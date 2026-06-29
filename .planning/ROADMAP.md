@@ -9,7 +9,7 @@
 - ✅ **v1.0.3 — Spring Tide + Planning Resumption & Cost Resilience** — Phases 22–29 (shipped 2026-06-25, tag `v1.0.3`, published: 7 images + 2 OCI charts). Global Execution DAG end-to-end (22–26) + operator resumption tooling (27–29): budget-bypass resume correctness, plan-import core, and `tide` export/import-envelopes with a kind E2E acceptance gate.
 - ✅ **v1.0.4 — tide-import image publish + release-matrix guardrail** — (shipped 2026-06-25, tag `v1.0.4`, published). Patch: publishes the `tide-import` image in the build-images matrix and adds the matrix↔chart image-coverage release gate.
 - ✅ **v1.0.5 — Resumable Import: Partial-Tree Resume** — Phase 30 (shipped 2026-06-27, tag `v1.0.5`, published: 8 images + 2 OCI charts + 5 binaries @ 1.0.5, verified anon). adopt-complete + re-plan-incomplete: fixes the v1.0.3 import defect dogfood run #2 surfaced (incomplete-envelope nodes materialized as `Running`-with-no-envelope zombies → stall). Unblocks deferred dogfood run #2. Requirements: RESUME-PARTIAL-01..04 (see REQUIREMENTS.md "v1.0.5 Requirements").
-- 🔧 **v1.0.6 — Adoption-Path Correctness & Dispatch Safety** — Phases 31–33 (in progress). Corrective patch closing the four code-level defects dogfood run #2b surfaced on the adoption path: D2 lifecycle advance + D1 cost rollup (shared seam, Phase 31), D3 dispatch concurrency cap (Phase 32, carries a mandatory design fork), and D4 planner failure semantics at phase/milestone (Phase 33). No new CRDs, no new dependencies, no new persistence surface.
+- ✅ **v1.0.6 — Adoption-Path Correctness & Dispatch Safety** — Phases 31–33 (shipped 2026-06-29, tag `v1.0.6`, published: 8 images + 2 OCI charts + 5 binaries @ 1.0.6, verified anon). Corrective patch closing the four code-level defects dogfood run #2b surfaced on the adoption path: D1+D2 lifecycle/cost seam (Phase 31), D3 dispatch concurrency cap (Phase 32), D4 planner failure semantics (Phase 33). Audit: tech_debt (13/13 reqs, 0 blockers). Full archive: [milestones/v1.0.6-ROADMAP.md](milestones/v1.0.6-ROADMAP.md) · [milestones/v1.0.6-REQUIREMENTS.md](milestones/v1.0.6-REQUIREMENTS.md) · [milestones/v1.0.6-MILESTONE-AUDIT.md](milestones/v1.0.6-MILESTONE-AUDIT.md).
 - 📋 **vNext — OpenAI Backend + Dogfood Run #2** — (planned; gated on v1.0.6 adoption-path correctness + adequate multi-node infrastructure)
 - 📋 **v1.x — Polyglot Subagent Runtimes: LangGraph Strategy** — (backlog; architecture locked, phases TBD) — [framing doc](milestones/v1.x-polyglot-subagent-MILESTONE.md)
 
@@ -76,7 +76,7 @@ Superseded after dogfood run #2 surfaced the per-plan-waves architecture defect.
 
 - [x] **Phase 30: Resumable Import — Partial-Tree Resume** — adopt-complete + re-plan-incomplete driven by shared `IsEnvelopeComplete`; Tier-c kind E2E drives a mixed partial import to `Project=Complete`
 
-### 🔧 v1.0.6 — Adoption-Path Correctness & Dispatch Safety (In Progress)
+### ✅ v1.0.6 — Adoption-Path Correctness & Dispatch Safety (Shipped 2026-06-29, tag v1.0.6)
 
 **Milestone Goal:** Close the four code-level defects dogfood run #2b surfaced on the v1.0.5 import/adoption path — so a completing TIDE-on-TIDE run can be relaunched without spending blind or OOM'ing the node. All fixes are narrow seam edits on existing controller code: no new CRDs, no new go.mod entries, no new persistence surface.
 
