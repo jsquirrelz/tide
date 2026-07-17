@@ -33,8 +33,8 @@ Requirements for this milestone. Each maps to roadmap phases. Grounded in `.plan
 
 ### Self-Hosted Phoenix Surface (PHX)
 
-- [ ] **PHX-01**: INSTALL.md/observability.md document a self-hosted Phoenix recipe using Phoenix's official OCI Helm chart, covering BOTH storage paths (PVC-backed SQLite for kind/dev matching TIDE's posture; bundled Postgres for durability) and calling out the chart's `auth.enableAuth=true` default (opposite of the raw image default)
-- [ ] **PHX-02**: The `otel.exporter.endpoint` wiring is documented end-to-end — including the bare `host:port` requirement (`otlptracegrpc.WithEndpoint` silently breaks on scheme-prefixed values) — and NOTES.txt nudges toward the Phoenix step when tracing is dark
+- [x] **PHX-01**: INSTALL.md/observability.md document a self-hosted Phoenix recipe using Phoenix's official OCI Helm chart, covering BOTH storage paths (PVC-backed SQLite for kind/dev matching TIDE's posture; bundled Postgres for durability) and calling out the chart's `auth.enableAuth=true` default (opposite of the raw image default)
+- [x] **PHX-02**: The `otel.exporter.endpoint` wiring is documented end-to-end — including the bare `host:port` requirement (`otlptracegrpc.WithEndpoint` silently breaks on scheme-prefixed values) — and NOTES.txt nudges toward the Phoenix step when tracing is dark
 
 ### Observability Add-Ons (OBS)
 
@@ -82,8 +82,8 @@ Deferred to later milestones:
 | MSG-02 | Phase 44 | Complete |
 | MSG-03 | Phase 44 | Complete |
 | ADAPT-01 | Phase 45 | Complete |
-| PHX-01 | Phase 47 | Pending |
-| PHX-02 | Phase 47 | Pending |
+| PHX-01 | Phase 47 | Complete |
+| PHX-02 | Phase 47 | Complete |
 | OBS-01 | Phase 46 | Complete |
 | OBS-02 | Phase 46 | Complete |
 | OBS-03 | Phase 46 | Complete |
