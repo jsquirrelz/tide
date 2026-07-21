@@ -35,8 +35,12 @@ package dispatch
 // responsibility — pkg/dispatch only guarantees the bytes round-trip.
 type ProviderSpec struct {
 	// Vendor is the provider sentinel string the subagent image checks at
-	// startup. Canonical values: "anthropic", "openai", "google", "xai",
-	// "opencode", "langgraph". Required (no omitempty) — every dispatch
+	// startup. Canonical values are the recognized LLM provider ENTITIES
+	// (pkg/dispatch.IsRecognizedVendor, Phase 54 D-05): "anthropic",
+	// "openai", "amazon", "google", "xai". Framework/runtime selection
+	// (which subagent image runs) is an orthogonal axis carried by the
+	// resolved image ref, NOT Vendor (D-01/D-03) — a framework name never
+	// belongs in this field. Required (no omitempty) — every dispatch
 	// declares a vendor.
 	Vendor string `json:"vendor"`
 

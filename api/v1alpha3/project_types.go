@@ -188,6 +188,20 @@ type SubagentConfig struct {
 	// +optional
 	Model string `json:"model,omitempty"`
 
+	// Vendor is the default LLM provider ENTITY for all levels (Phase 54
+	// MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+	// "xai". LangGraph is a framework, never a Vendor value: framework/
+	// runtime selection is the resolved Image (D-03), an orthogonal axis.
+	// Recognized != enabled — every value in the enum admits at
+	// `kubectl apply`, but only "anthropic" dispatches until Phase 65's
+	// conformance suite (PROV-03) enables the rest (D-05/D-06). Unset falls
+	// through the three-tier precedence chain (Levels.<level>.Vendor →
+	// Spec.Subagent.Vendor → chart TIDE_DEFAULT_VENDOR_*) to the compiled
+	// "anthropic" fallback — existing Projects resolve byte-identically.
+	// +optional
+	// +kubebuilder:validation:Enum=anthropic;openai;amazon;google;xai
+	Vendor string `json:"vendor,omitempty"`
+
 	// Levels carries per-level overrides; any subset is valid.
 	// +optional
 	Levels LevelOverrides `json:"levels,omitempty"`
@@ -230,10 +244,23 @@ type LevelConfig struct {
 	// +optional
 	Params map[string]string `json:"params,omitempty"`
 
-	// Image override is schema-present-but-not-enforced in v1.0 (deferred
-	// to v1.x per CONTEXT.md "Deferred Ideas" — per-level cross-vendor
-	// image overrides). Set this in v1.0 only if the consumer is prepared
-	// to ignore it.
+	// Vendor overrides the LLM provider ENTITY for this level (Phase 54
+	// MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+	// "xai". LangGraph is a framework, never a Vendor value (D-01); the
+	// framework/runtime choice is carried by Image, not Vendor (D-03).
+	// Recognized != enabled — an unset field falls through to
+	// Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
+	// D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
+	// and dispatch-time enabled-registry gate).
+	// +optional
+	// +kubebuilder:validation:Enum=anthropic;openai;amazon;google;xai
+	Vendor string `json:"vendor,omitempty"`
+
+	// Image is the per-level subagent container image override, active
+	// since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
+	// Spec.Subagent.Image → chart default). The image IS the framework
+	// selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
+	// LangGraph image — orthogonal to Vendor (the LLM provider entity).
 	// +optional
 	Image string `json:"image,omitempty"`
 }
