@@ -54,141 +54,188 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 ## Phase Details
 
 ### Phase 54: Runtime Selection Foundation + Observability Gap Closure
+
 **Goal**: Per-level runtime/vendor selection resolves through the existing config chain, and both LangGraph images (verifier + the forthcoming authoring image) emit real, correctly-parented OpenInference spans.
 **Depends on**: Nothing (first phase of v1.0.10)
 **Requirements**: MIG-03, OBS-05
 **Success Criteria** (what must be TRUE):
+
   1. An operator can set `Levels.<level>.Vendor` in chart/CRD config and the resolved dispatch uses that vendor — the three hand-rolled inline `Vendor: "langgraph"` call sites are gone, replaced by a generalized `ResolveProvider`.
   2. Selecting an unsupported vendor for a level fails fast at resolution time, not silently at dispatch.
   3. A live LangGraph dispatch produces OpenInference spans visible in Phoenix, correctly parented under the W3C traceparent contract — the shipped `SelfInstruments("langgraph")` zero-spans gap no longer exists.
+
 **Plans**: 5 plans
 
 Plans:
+**Wave 1**
+
 - [ ] 54-01-PLAN.md — Vendor schema + CEL enum + enabled-vendor registry + resolveVendor + manager fail-closed wiring (wave 1)
 - [ ] 54-02-PLAN.md — Python OpenInference instrumentation + redact.py port + shared golden fixture parity (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 54-03-PLAN.md — Atomic vendor flip (3 inline sites + Python sentinel) + SelfInstruments image re-key + UnsupportedVendor benign park (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 54-04-PLAN.md — Verifier-Job OTLP env plumbing (D-11) + chart vendor knobs (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 54-05-PLAN.md — SC3 live billable proof on kind + Phoenix, operator sign-off (wave 4, checkpoint)
 
 ### Phase 55: Oversight Classifier Feature Schema + Labeled-Record Emission
+
 **Goal**: Every CRD level carries classifier feature fields, and every loop iteration/gate decision emits a training-ready labeled record — the corpus future ML classifiers will train on, built from day one of every subsequent loop.
 **Depends on**: Nothing new (independent of Phase 54; sequenced early so every later loop generates training data from day one)
 **Requirements**: OVR-05, OVR-06
 **Success Criteria** (what must be TRUE):
+
   1. Every level's CRD (Task/Plan/Phase/Milestone/Project) exposes a schema-validated `deterministic | non-deterministic` verifiability field plus risk-tier/confidence-bucket/outcome enums.
   2. Each loop iteration and gate decision emits a labeled record (features + measured outcome) to the artifact store/trace stream, never to etcd.
   3. An operator can retrieve the corpus of labeled records for a completed run without querying CRD `.status` history arrays (LOOP-03 compliance).
+
 **Plans**: TBD
 
 ### Phase 56: System Loop — Eval-Gated Promotion Machinery
+
 **Goal**: A generic candidate (template/prompt/runtime/config change) can be dispatched through the eval harness, compared against a trailing baseline, and promoted or rejected with a recorded, rollback-tested artifact trail — the mechanism every subsequent migration rung rides.
 **Depends on**: Nothing new (extends `internal/eval` independently; sequenced before Phase 58, which consumes it)
 **Requirements**: SYS-01, SYS-03, SYS-04
 **Success Criteria** (what must be TRUE):
+
   1. A candidate change is evaluated against a trailing baseline and produces a pass/fail promotion decision with a recorded candidate identity/version and experiment outcome.
   2. Reverting a promoted candidate is a tested, one-step rollback.
   3. A candidate experiment that also touches its own evaluator/baseline/fixtures in the same change is hard-blocked or requires elevated approval — never silently promoted.
   4. System-loop eval/shadow spend reserves and settles against a capped eval budget distinct from production `BudgetCents`; exhausting it halts experiments without touching production dispatch.
+
 **Plans**: TBD
 
 ### Phase 57: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails
+
 **Goal**: One logical node can dispatch N sibling Jobs with a pluggable reduce step, bounded by per-shape and per-wave cost/concurrency ceilings proven under load — the single highest-leverage build item in the milestone, since the shadow-pair migration and all three dynamic-workflow patterns are the same mechanism with different N and reduce strategy.
 **Depends on**: Nothing new (independent primitive; sequenced before Phase 58, which is its first consumer)
 **Requirements**: FAN-01, FAN-02
 **Success Criteria** (what must be TRUE):
+
   1. A node can fan out to N sibling Jobs and converge on a single reduce step with no runtime DAG mutation — waves stay derived.
   2. The mechanism generalizes the existing `ChildCount` succession-gating pattern rather than introducing a parallel bespoke wait mechanism.
   3. A fan-out shape exceeding its configured `maxShape` or the per-wave aggregate cap is refused/parked at dispatch time, not discovered via OOM.
   4. A live single-node kind run drives a real fan-out shape at its configured ceiling without reproducing the dogfood run-2b OOM incident.
+
 **Plans**: TBD
 **Research**: true
 
 ### Phase 58: Write-Capable LangGraph Authoring Image — Planner Rung Migration
+
 **Goal**: Planner roles migrate to a write-capable LangGraph image behind the unchanged `pkg/dispatch.Subagent` seam, promoted rung-by-rung only on evidence from the System loop, with the shadow-pair comparison riding the fan-out primitive as its degenerate N=2 consumer.
 **Depends on**: Phase 54 (vendor/runtime selection), Phase 56 (promotion machinery), Phase 57 (fan-out primitive for shadow-pair)
 **Requirements**: MIG-01, MIG-02, MIG-04, SYS-02
 **Success Criteria** (what must be TRUE):
+
   1. A write-capable LangGraph authoring image emits schema-constrained `ChildCRDSpec` structured output, replacing prompt-and-parse for LangGraph-authored levels; the CLI-authored reporter path stays byte-identical for mixed fleets.
   2. A planner rung promotes to LangGraph only after a shadow-pair comparison (CLI vs. LangGraph dispatched on the same fixture) clears the Phase-56 promotion threshold, and can be rolled back to the CLI runtime per-rung.
   3. The shadow-pair comparison runs as a real N=2 consumer of the Phase-57 fan-out primitive, not a separate bespoke mechanism — proving SYS-02's "one promotion mechanism, not a parallel bespoke system" claim.
+
 **Plans**: TBD
 
 ### Phase 59: Adversarial Verification (Judge Panel) at Verify Seams
+
 **Goal**: Verify seams can run K independent, diversity-configured refuter-evaluators with a deterministic reduce policy.
 **Depends on**: Phase 57 (fan-out primitive)
 **Requirements**: FAN-03
 **Success Criteria** (what must be TRUE):
+
   1. A verify seam dispatches K sibling verifier Jobs with distinct prompts/model seats (not K clones of one config) and converges on a documented quorum/dominance reduce rule recorded in config.
   2. The judge panel's verdict rides the existing verdict schema unchanged.
+
 **Plans**: TBD
 
 ### Phase 60: Generate-and-Filter at Planner Seams
+
 **Goal**: Planner seams can generate N candidate artifacts in parallel, judge them on the shared verdict schema, and materialize only the winner's children.
 **Depends on**: Phase 57 (fan-out primitive)
 **Requirements**: FAN-04
 **Success Criteria** (what must be TRUE):
+
   1. N candidate planner artifacts are generated in parallel and judged on the shared verdict schema; only the winning candidate's `ChildCRDSpec`s materialize — the DAG is not multiplied by N.
   2. A runner-up candidate is recorded (salvage), not silently discarded.
   3. Generate-and-filter fan-out stays bounded by the Phase-57 `maxShape`/aggregate-cap rails.
+
 **Plans**: TBD
 
 ### Phase 61: Executor Rung Migration
+
 **Goal**: The task-executor rung migrates to the LangGraph runtime last, gated on new agent-loop-quality eval dimensions built specifically for it — the hardest parity bet in the ladder, closed as a scheduled build item rather than an assumption.
 **Depends on**: Phase 58 (planner rungs prove the ladder pattern), Phase 56 (promotion machinery, extended with new eval dimensions)
 **Requirements**: MIG-05
 **Success Criteria** (what must be TRUE):
+
   1. New eval dimensions (tool-loop behavior, commit-protocol fidelity, diff correctness, tool-error recovery) exist in the harness BEFORE the executor rung is judged — not assumed to fall out of the planner rungs.
   2. The LangGraph executor writes a real git commit inside the pod via the existing two-tier git model (agent identity in pod, `tide-push` keeps remote creds), unchanged from the CLI executor's contract.
   3. The executor rung promotes only after clearing the new eval dimensions against the CLI baseline via the Phase-56 promotion machinery, with a tested rollback to the CLI executor.
+
 **Plans**: TBD
 **Research**: true
 
 ### Phase 62: Tournament Selection (Cost-Gated Opt-In)
+
 **Goal**: Bracket-style tournament selection is available as an explicit, cost-gated opt-in, never a default posture — the highest-multiplier fan-out shape, proven live before it ships.
 **Depends on**: Phase 57 (fan-out primitive), Phase 59 and Phase 60 (reuses both patterns' proven reduce steps)
 **Requirements**: FAN-05
 **Success Criteria** (what must be TRUE):
+
   1. A tournament dispatch computes and reserves its full `N·(1+K)+1` budget up front before any bracket Job dispatches.
   2. Tournament judging runs as a bracket (O(n)), never round-robin.
   3. Tournament is off by default and only activates via explicit opt-in config.
   4. A live single-node kind run proves the tournament's highest-multiplier shape stays within its reserved budget and concurrency ceiling.
+
 **Plans**: TBD
 **Research**: true
 
 ### Phase 63: Product Loop
+
 **Goal**: The Product loop closes at the project/milestone boundary — the artifact tree is judged against the Project's outcome prompt, with bounded, thrash-guarded re-planning.
 **Depends on**: Phase 56 (System loop's evidence-gating precedent for high-stakes autonomous re-planning)
 **Requirements**: PROD-01, PROD-02, PROD-03
 **Success Criteria** (what must be TRUE):
+
   1. An independent evaluator judges the completed artifact tree against the Project's outcome prompt and returns a verdict on the shared schema.
   2. A REPAIRABLE-class verdict drives re-planning by authoring a NEW Milestone — the D-07 `maxIterations=0` clamp at phase/milestone/project stays untouched, and approve-at-descent is preserved.
   3. Re-planning is bounded by `LoopPolicy` iterations and halts on severity-weighted non-improvement, never discarding completed subtrees wholesale.
   4. A live billable kind run proves outcome-judged red leads to a new-milestone re-plan that converges or halts.
+
 **Plans**: TBD
 
 ### Phase 64: Oversight Loop + Full-Loop Observability Provenance
+
 **Goal**: Gate policy resolves from loop level + risk + confidence + measured track record, and — now that Product/System/Oversight loops and every fan-out shape exist — all of them are queryable in Phoenix via the existing loop-native conventions.
 **Depends on**: Phase 63 (Product loop, for real risk/history signal), Phase 56 (System loop promotion history)
 **Requirements**: OVR-01, OVR-02, OVR-03, OVR-04, OBS-06
 **Success Criteria** (what must be TRUE):
+
   1. `LoopPolicy.Autonomy` is consumed by an extension of the single `ResolveLoopPolicy` resolver — gate policy varies by risk tier + confidence + rolling pass/fail history, never LLM self-reported confidence.
   2. Autonomy adjusts down-fast on failure and up-slow only after a minimum sample size/window of passes at low risk.
   3. Track-record state is bounded rolling counters on status, never history arrays in etcd.
   4. A live cluster run shows a track-record-driven gate-policy change (auto→approve after failures; approve→auto after sustained passes) with human override always available.
   5. Product-loop iterations, System-loop promotions, Oversight escalations, and fan-out sibling groups are all queryable in Phoenix on the existing `loop.*`/`evaluation.*` conventions with no bespoke instrumentation.
+
 **Plans**: TBD
 **Research**: true
 
 ### Phase 65: Multi-Provider Endgame + CLI-Deprecation Decision
+
 **Goal**: The authoring/executor image dispatches through `init_chat_model` across providers, credproxy is provider-aware, and the accumulated rung evidence resolves the CLI-deprecation decision — the milestone's closing move, sequenced after the ladder proves out.
 **Depends on**: Phase 61 (executor rung proven), Phase 58 (planner rungs proven)
 **Requirements**: PROV-01, PROV-02, PROV-03, PROV-04, MIG-06
 **Success Criteria** (what must be TRUE):
+
   1. The authoring image resolves its model via `init_chat_model`, dispatching the same envelope through both Anthropic and OpenAI.
   2. credproxy classifies billing-exhaustion and routes upstream per-provider — no longer a singular hardcoded Anthropic matcher/URL.
   3. Each enabled provider passes a conformance suite (golden verdict fixture + child-CRD round-trip) before it can be selected anywhere, failing closed on nonconformance.
   4. A new provider's pricing rows are empirically probed and covered by the drift-check mechanism before that provider dispatches billable work.
   5. A recorded decision doc (parity table per role, cost deltas, incident list) resolves deprecate/retain-as-fallback/retain for the CLI runtime, wired into chart defaults.
+
 **Plans**: TBD
 
 ## Progress

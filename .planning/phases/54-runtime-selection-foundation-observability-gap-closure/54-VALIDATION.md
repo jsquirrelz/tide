@@ -1,8 +1,8 @@
 ---
 phase: 54
 slug: runtime-selection-foundation-observability-gap-closure
-status: draft
-nyquist_compliant: false
+status: approved
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-07-21
 ---
@@ -53,14 +53,16 @@ created: 2026-07-21
 
 ## Wave 0 Requirements
 
-- [ ] `internal/controller/dispatch_helpers_test.go` — `TestResolveVendor_*` table tests mirroring `TestResolveImage_*`
-- [ ] `internal/controller/unsupported_vendor_test.go` — bidirectional set/clear coverage mirroring `budget_blocked_test.go`
-- [ ] `pkg/dispatch/vendor_registry.go` + `vendor_registry_test.go` — enabled-vendor registry
-- [ ] `pkg/dispatch/testdata/message_redaction_golden.json` — shared golden fixture (D-10 cross-language proof, `gate_decision_golden.json` shape)
-- [ ] `internal/reporter/tracesynth_test.go` — Go-side golden-fixture consumer
-- [ ] `cmd/tide-langgraph-verifier/verifier/tests/test_tracing.py` — Python-side golden consumer + instrumentor/propagation tests
-- [ ] `cmd/manager/env_test.go` — vendor-defaults parsing coverage
-- [ ] Framework install: none — pytest/Ginkgo/envtest present; 4 new Python runtime deps land via `uv pip compile`
+All Wave 0 gaps are satisfied **inline by plan tasks** (no separate Wave 0 plan needed — assignment verified by plan-checker):
+
+- [x] `internal/controller/dispatch_helpers_test.go` — `TestResolveVendor_*` table tests mirroring `TestResolveImage_*` → 54-01 Task 2
+- [x] `internal/controller/unsupported_vendor_test.go` — bidirectional set/clear coverage mirroring `budget_blocked_test.go` → 54-03 Task 3
+- [x] `pkg/dispatch/vendor_registry.go` + `vendor_registry_test.go` — enabled-vendor registry → 54-01 Task 1
+- [x] `pkg/dispatch/testdata/message_redaction_golden.json` — shared golden fixture (D-10 cross-language proof, `gate_decision_golden.json` shape) → 54-02 Task 1
+- [x] `internal/reporter/tracesynth_test.go` — Go-side golden-fixture consumer → 54-02 Task 1
+- [x] `cmd/tide-langgraph-verifier/verifier/tests/test_tracing.py` — Python-side golden consumer + instrumentor/propagation tests → 54-02 Tasks 1–2
+- [x] `cmd/manager/env_test.go` — vendor-defaults parsing coverage → 54-01 Task 3
+- [x] Framework install: none — pytest/Ginkgo/envtest present; 4 new Python runtime deps land via `uv pip compile` → 54-02 Task 2
 
 ---
 
@@ -74,11 +76,11 @@ created: 2026-07-21
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 120s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references (satisfied inline by plan tasks)
+- [x] No watch-mode flags
+- [x] Feedback latency < 120s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-07-21 (plan-checker verified checks 8a–8d pass; warnings W1/W2 advisory, recorded in plan set)
