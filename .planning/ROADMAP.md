@@ -61,7 +61,14 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
   1. An operator can set `Levels.<level>.Vendor` in chart/CRD config and the resolved dispatch uses that vendor — the three hand-rolled inline `Vendor: "langgraph"` call sites are gone, replaced by a generalized `ResolveProvider`.
   2. Selecting an unsupported vendor for a level fails fast at resolution time, not silently at dispatch.
   3. A live LangGraph dispatch produces OpenInference spans visible in Phoenix, correctly parented under the W3C traceparent contract — the shipped `SelfInstruments("langgraph")` zero-spans gap no longer exists.
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+- [ ] 54-01-PLAN.md — Vendor schema + CEL enum + enabled-vendor registry + resolveVendor + manager fail-closed wiring (wave 1)
+- [ ] 54-02-PLAN.md — Python OpenInference instrumentation + redact.py port + shared golden fixture parity (wave 1)
+- [ ] 54-03-PLAN.md — Atomic vendor flip (3 inline sites + Python sentinel) + SelfInstruments image re-key + UnsupportedVendor benign park (wave 2)
+- [ ] 54-04-PLAN.md — Verifier-Job OTLP env plumbing (D-11) + chart vendor knobs (wave 3)
+- [ ] 54-05-PLAN.md — SC3 live billable proof on kind + Phoenix, operator sign-off (wave 4, checkpoint)
 
 ### Phase 55: Oversight Classifier Feature Schema + Labeled-Record Emission
 **Goal**: Every CRD level carries classifier feature fields, and every loop iteration/gate decision emits a training-ready labeled record — the corpus future ML classifiers will train on, built from day one of every subsequent loop.
