@@ -269,6 +269,110 @@ func TestResolveImage_ProjectLevel_NoLevelTier(t *testing.T) {
 	}
 }
 
+// ---------- resolveVendor tests (pure function — no envtest; Phase 54 MIG-03 Task 2) ----------
+
+// TestResolveVendor_LevelWins: level Vendor override beats project default and Helm default.
+func TestResolveVendor_LevelWins(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Vendor: "anthropic",
+				Levels: tideprojectv1alpha3.LevelOverrides{
+					Plan: &tideprojectv1alpha3.LevelConfig{Vendor: "openai"},
+				},
+			},
+		},
+	}
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"plan": "anthropic"}}
+	if got := resolveVendor(project, "plan", defaults); got != "openai" {
+		t.Errorf("resolveVendor = %q, want %q (level override wins)", got, "openai")
+	}
+}
+
+// TestResolveVendor_ProjectDefaultWinsOverHelm: project Vendor wins when no level override.
+func TestResolveVendor_ProjectDefaultWinsOverHelm(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Vendor: "openai",
+			},
+		},
+	}
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"task": "anthropic"}}
+	if got := resolveVendor(project, "task", defaults); got != "openai" {
+		t.Errorf("resolveVendor = %q, want %q (project default wins over helm)", got, "openai")
+	}
+}
+
+// TestResolveVendor_HelmPerLevelFallback: Helm per-level default applies when project has nothing set.
+func TestResolveVendor_HelmPerLevelFallback(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{}
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"phase": "openai"}}
+	if got := resolveVendor(project, "milestone", defaults); got != "openai" {
+		t.Errorf("resolveVendor = %q, want %q (helm per-level fallback)", got, "openai")
+	}
+}
+
+// TestResolveVendor_NilProject_ReturnsHelmDefault: nil project returns helm default, no panic.
+func TestResolveVendor_NilProject_ReturnsHelmDefault(t *testing.T) {
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"plan": "openai"}}
+	if got := resolveVendor(nil, "plan", defaults); got != "openai" {
+		t.Errorf("resolveVendor(nil) = %q, want %q", got, "openai")
+	}
+}
+
+// TestResolveVendor_EmptyEverywhere_ReturnsCompiledAnthropicFallback: nil map + no
+// CRD values → the compiled "anthropic" fallback (D-02) — the one shape with no
+// resolveImage analog: Vendor has a compiled fallback, Image does not.
+func TestResolveVendor_EmptyEverywhere_ReturnsCompiledAnthropicFallback(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{}
+	defaults := ProviderDefaults{}
+	if got := resolveVendor(project, "task", defaults); got != "anthropic" {
+		t.Errorf("resolveVendor = %q, want %q (compiled fallback, nil PerLevelVendors map)", got, "anthropic")
+	}
+	if got := resolveVendor(nil, "task", defaults); got != "anthropic" {
+		t.Errorf("resolveVendor(nil, empty defaults) = %q, want %q", got, "anthropic")
+	}
+}
+
+// TestResolveVendor_LevelConfigPresentVendorEmpty_FallsThrough: level config set
+// with Model only (Vendor "") falls through to project Spec.Subagent.Vendor.
+func TestResolveVendor_LevelConfigPresentVendorEmpty_FallsThrough(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Vendor: "openai",
+				Levels: tideprojectv1alpha3.LevelOverrides{
+					Plan: &tideprojectv1alpha3.LevelConfig{Model: "claude-sonnet-4-6"}, // Vendor is ""
+				},
+			},
+		},
+	}
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"plan": "anthropic"}}
+	if got := resolveVendor(project, "plan", defaults); got != "openai" {
+		t.Errorf("resolveVendor = %q, want %q (empty level Vendor falls through)", got, "openai")
+	}
+}
+
+// TestResolveProvider_VendorResolvesThroughChain: ResolveProvider's Vendor field
+// resolves through the full chain, not the old hardcoded "anthropic" literal.
+func TestResolveProvider_VendorResolvesThroughChain(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Levels: tideprojectv1alpha3.LevelOverrides{
+					Plan: &tideprojectv1alpha3.LevelConfig{Vendor: "openai", Model: "o1-mini"},
+				},
+			},
+		},
+	}
+	defaults := ProviderDefaults{}
+	spec := ResolveProvider(project, "plan", defaults)
+	if spec.Vendor != "openai" {
+		t.Errorf("ResolveProvider(...).Vendor = %q, want %q (level Vendor resolves through chain)", spec.Vendor, "openai")
+	}
+}
+
 // ---------- BuildPlannerEnvelope tests ----------
 
 // Test 4b: BuildPlannerEnvelope threads the supplied prompt into
