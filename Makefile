@@ -54,11 +54,14 @@ manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and Cust
 	# a violation fixture under tools/analyzers/dagimports/testdata/src/violation/pkg/dag/ that
 	# imports k8s.io/apimachinery/pkg/runtime — needed for analysistest's GOPATH resolver but
 	# unresolvable to controller-gen's standard module resolution. The api/ + internal/controller/
-	# + internal/webhook/ triple is exhaustive: api/ carries the type markers, internal/controller/
-	# carries the +kubebuilder:rbac: markers, internal/webhook/ carries the +kubebuilder:webhook: markers.
+	# + internal/systemloop/ + internal/webhook/ quadruple is exhaustive: api/ carries the type
+	# markers, internal/controller/ and internal/systemloop/ (Phase 55 — the System-loop
+	# CandidateReconciler/ExperimentReconciler) carry the +kubebuilder:rbac: markers,
+	# internal/webhook/ carries the +kubebuilder:webhook: markers.
 	"$(CONTROLLER_GEN)" rbac:roleName=manager-role crd webhook \
 		paths="./api/..." \
 		paths="./internal/controller/..." \
+		paths="./internal/systemloop/..." \
 		paths="./internal/webhook/..." \
 		output:crd:artifacts:config=config/crd/bases
 
