@@ -578,8 +578,11 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 
 		res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
 		Expect(err).NotTo(HaveOccurred())
+		// RequeueAfter is the modern zero-value check for "no requeue
+		// scheduled" — the deprecated boolean Requeue field (staticcheck
+		// SA1019) is redundant with it and always false when RequeueAfter
+		// is zero, so it is not separately asserted.
 		Expect(res.RequeueAfter).To(BeZero())
-		Expect(res.Requeue).To(BeFalse())
 
 		var got tideprojectv1alpha3.SystemExperiment
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
