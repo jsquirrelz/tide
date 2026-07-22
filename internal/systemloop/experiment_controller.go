@@ -44,6 +44,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/credproxy"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/finalizer"
+	"github.com/jsquirrelz/tide/internal/gates"
 	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
@@ -82,6 +83,16 @@ const (
 	// not exist" vocabulary, reused rather than duplicated per D-06).
 	reasonCandidateNotFound = "CandidateNotFound"
 	reasonProjectNotFound   = "ProjectNotFound"
+
+	// conditionRolledBack / reasonRolledBackByUser are package-local
+	// vocabulary — RolledBack is a SystemExperiment-only terminal state (no
+	// other CRD in this repo has an analogous phase), so unlike
+	// ConditionParentUnresolved above there is no existing shared constant
+	// to reuse per D-06; mirrors experiment_completion.go's own
+	// exitReasonVerifierEnvelopeUnreadable/exitReasonEvidenceRejected
+	// precedent for package-scoped-only vocabulary.
+	conditionRolledBack    = "RolledBack"
+	reasonRolledBackByUser = "RolledBackByUser"
 )
 
 // VerifierOutReader mirrors task_controller.go:3190's local-interface
@@ -128,10 +139,13 @@ type ExperimentDeps struct {
 	VerifierOut VerifierOutReader
 }
 
-// ExperimentReconciler reconciles a SystemExperiment object through its
-// Pending-phase pipeline (candidate/project resolution, SYS-03 manifest
-// hard-block, SYS-04 budget gate, evaluator Job dispatch). Running-phase
-// verdict consumption lands in 55-05; promotion/rollback in 55-06.
+// ExperimentReconciler reconciles a SystemExperiment object through its full
+// lifecycle: the Pending-phase pipeline (candidate/project resolution,
+// SYS-03 manifest hard-block, SYS-04 budget gate, evaluator Job dispatch,
+// 55-04), Running-phase verdict consumption (55-05), and the
+// AwaitingApproval/Succeeded-phase human-decision arms — approve-consumes-
+// and-promotes, reject-consumes-and-terminates, rollback-consumes-and-
+// reverts (55-06).
 type ExperimentReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
@@ -156,9 +170,11 @@ type ExperimentReconciler struct {
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get
 
 // Reconcile implements the six-step Standard-depth pattern (fetch; deletion;
-// finalizer; owner label) and then dispatches to the Pending-phase pipeline
-// for a Pending (or fresh, empty-phase) experiment. Every other phase is
-// out of THIS plan's scope — see the default arm below.
+// finalizer; owner label) and then dispatches on Status.Phase: Pending
+// (candidate/project resolution + dispatch, 55-04), Running (verdict
+// consumption, 55-05), AwaitingApproval (approve/reject consume, 55-06), and
+// Succeeded (rollback consume, 55-06). ManifestBlocked/Failed/
+// Rejected/RolledBack are terminal — see the default arm below.
 func (r *ExperimentReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
@@ -196,13 +212,19 @@ func (r *ExperimentReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return r.reconcilePending(ctx, &exp)
 	case tideprojectv1alpha3.LevelPhaseRunning:
 		return r.reconcileRunning(ctx, &exp)
+	case tideprojectv1alpha3.LevelPhaseAwaitingApproval:
+		return r.reconcileAwaitingApproval(ctx, &exp)
+	case tideprojectv1alpha3.LevelPhaseSucceeded:
+		return r.reconcileSucceeded(ctx, &exp)
 	default:
-		// AwaitingApproval-phase and beyond — approval/reject/rollback
-		// promotion machinery (55-06) — is out of this plan's scope. The
-		// Owns(&batchv1.Job{}) watch and the AnnotationChangedPredicate
-		// self-watch below re-trigger this reconciler on the events that
-		// matter; nothing to do here yet.
-		logger.V(1).Info("system experiment phase has no handler before plan 55-06",
+		// ManifestBlocked/Failed/Rejected/RolledBack are all terminal — no
+		// further action. reconcileSucceeded above already handles the one
+		// non-terminal-arm case of a re-annotation against a Succeeded
+		// experiment (it looks only for the rollback annotation and ignores
+		// a stray/replayed approve annotation entirely); a re-annotation
+		// against any of THESE four terminal phases lands here and is
+		// correctly ignored too.
+		logger.V(1).Info("system experiment phase is terminal; no handler",
 			"name", exp.Name, "phase", exp.Status.Phase)
 		return ctrl.Result{}, nil
 	}
@@ -438,6 +460,179 @@ func (r *ExperimentReconciler) dispatch(
 
 	logger.Info("dispatched system evaluator", "name", exp.Name, "job", job.Name, "candidate", candidate.Name)
 	return ctrl.Result{}, nil
+}
+
+// reconcileAwaitingApproval is the human-decision arm the whole plan exists
+// for: "evidence is necessary, human approval is sufficient." Reject wins
+// over a simultaneous approve (the conservative order — mirrors D-05's
+// reject-before-approve precedent at the planner-tier dispatch-entry hold,
+// generalized here to the experiment's own reject annotation since
+// promotion approval is explicit-target-only, T-55-07, never
+// project-discovered). No annotation at all is a permanent park — no
+// requeue-based auto-advance; the AnnotationChangedPredicate self-watch
+// (SetupWithManager below) is the only trigger.
+func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (ctrl.Result, error) {
+	if gates.CheckRejected(exp) {
+		return r.patchRejected(ctx, exp, gates.RejectedReason(exp))
+	}
+	if !gates.CheckApprove(exp, "system") {
+		return ctrl.Result{}, nil
+	}
+
+	// Idempotency guard: skip re-calling ApplyPromotion once
+	// exp.Status.Promotion is already recorded — a retry after a
+	// mid-sequence failure below (e.g. the annotation-consume patch
+	// conflicts) must not re-derive PreviousValue off a Project spec
+	// ApplyPromotion may have already mutated on the first attempt (see
+	// promotion.go's ApplyPromotion doc comment for the full crash-window
+	// reasoning).
+	if exp.Status.Promotion == nil {
+		var candidate tideprojectv1alpha3.SystemCandidate
+		if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.CandidateRef}, &candidate); err != nil {
+			if apierrors.IsNotFound(err) {
+				return r.patchParentUnresolved(ctx, exp, reasonCandidateNotFound,
+					fmt.Sprintf("SystemCandidate %q not found", exp.Spec.CandidateRef))
+			}
+			return ctrl.Result{}, err
+		}
+		var project tideprojectv1alpha3.Project
+		if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
+			if apierrors.IsNotFound(err) {
+				return r.patchParentUnresolved(ctx, exp, reasonProjectNotFound,
+					fmt.Sprintf("Project %q not found", exp.Spec.ProjectRef))
+			}
+			return ctrl.Result{}, err
+		}
+		if err := ApplyPromotion(ctx, r.Client, exp, &candidate, &project); err != nil {
+			return ctrl.Result{}, fmt.Errorf("apply promotion: %w", err)
+		}
+	}
+
+	// Consume the one-shot approve annotation via its OWN patch BEFORE the
+	// terminal status write (T-04-G2 mitigation — mirrors
+	// consumeApproveAndResume's ordering, internal/controller/level_status.go).
+	newAnno := gates.ConsumeApprove(exp, "system")
+	annoBase := exp.DeepCopy()
+	exp.SetAnnotations(newAnno)
+	if err := r.Patch(ctx, exp, client.MergeFrom(annoBase)); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	patch := client.MergeFrom(exp.DeepCopy())
+	exp.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
+	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+		Type:    tideprojectv1alpha3.ConditionSucceeded,
+		Status:  metav1.ConditionTrue,
+		Reason:  tideprojectv1alpha3.ReasonApprovedByUser,
+		Message: "SystemExperiment promotion approved and applied",
+	})
+	if err := r.Status().Patch(ctx, exp, patch); err != nil {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{}, nil
+}
+
+// reconcileSucceeded is the rollback consume arm: a Succeeded (promoted)
+// experiment carrying AnnotationSystemRollback=true has its promotion
+// reverted via ApplyRollback (T-55-19: reads the recorded
+// Level/Field/PreviousValue back — never a re-derivation). No annotation at
+// all is a pure no-op — a Succeeded experiment with no rollback request just
+// stays Succeeded; this arm never inspects the approve annotation (a stray
+// or replayed approve-system=true against an already-Succeeded experiment is
+// silently ignored, satisfying the T-04-G2 replay-defense behavior row).
+func (r *ExperimentReconciler) reconcileSucceeded(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (ctrl.Result, error) {
+	if exp.GetAnnotations()[tideprojectv1alpha3.AnnotationSystemRollback] != "true" {
+		return ctrl.Result{}, nil
+	}
+
+	var project tideprojectv1alpha3.Project
+	if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
+		if apierrors.IsNotFound(err) {
+			return r.patchParentUnresolved(ctx, exp, reasonProjectNotFound,
+				fmt.Sprintf("Project %q not found", exp.Spec.ProjectRef))
+		}
+		return ctrl.Result{}, err
+	}
+
+	// ApplyRollback persists project's spec revert AND exp.Status.RolledBackAt
+	// via its own status patch (self-contained, mirrors ApplyPromotion) —
+	// so exp already correctly reflects RolledBackAt server-side before the
+	// annotation-consume patch below runs.
+	message, err := ApplyRollback(ctx, r.Client, exp, &project)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("apply rollback: %w", err)
+	}
+
+	// Consume the one-shot rollback annotation via its OWN patch BEFORE the
+	// terminal status write — same T-04-G2 ordering as the approve arm
+	// above, via the local consumeAnnotation purity-contract helper (gates
+	// package's own consumeKey is unexported; this mirrors its shape
+	// exactly rather than duplicating a public export for one call site).
+	newAnno := consumeAnnotation(exp, tideprojectv1alpha3.AnnotationSystemRollback)
+	annoBase := exp.DeepCopy()
+	exp.SetAnnotations(newAnno)
+	if pErr := r.Patch(ctx, exp, client.MergeFrom(annoBase)); pErr != nil {
+		return ctrl.Result{}, pErr
+	}
+
+	patch := client.MergeFrom(exp.DeepCopy())
+	exp.Status.Phase = tideprojectv1alpha3.SystemExperimentPhaseRolledBack
+	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+		Type:    conditionRolledBack,
+		Status:  metav1.ConditionTrue,
+		Reason:  reasonRolledBackByUser,
+		Message: message,
+	})
+	if err := r.Status().Patch(ctx, exp, patch); err != nil {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{}, nil
+}
+
+// patchRejected stamps the SYS-01 reject path: Status.Phase =
+// SystemExperimentPhaseRejected (TERMINAL — distinct from the D-05
+// resumable-pause reject model Milestone/Phase/Plan use, since a
+// SystemExperiment's evidence packet is never re-evaluated in place) with
+// ExitReason set to the operator's own reject-annotation reason text, and
+// the reject annotation consumed one-shot. No promotion is ever applied on
+// this path — the candidate's evidence packet stays exactly as recorded by
+// 55-05's reconcileRunning.
+func (r *ExperimentReconciler) patchRejected(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment, reason string) (ctrl.Result, error) {
+	newAnno := gates.ConsumeReject(exp)
+	annoBase := exp.DeepCopy()
+	exp.SetAnnotations(newAnno)
+	if err := r.Patch(ctx, exp, client.MergeFrom(annoBase)); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	patch := client.MergeFrom(exp.DeepCopy())
+	exp.Status.Phase = tideprojectv1alpha3.SystemExperimentPhaseRejected
+	exp.Status.ExitReason = reason
+	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+		Type:    tideprojectv1alpha3.ConditionFailed,
+		Status:  metav1.ConditionTrue,
+		Reason:  tideprojectv1alpha3.ReasonRejectedByUser,
+		Message: fmt.Sprintf("Rejected: %s", reason),
+	})
+	if err := r.Status().Patch(ctx, exp, patch); err != nil {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{}, nil
+}
+
+// consumeAnnotation mirrors internal/gates's unexported consumeKey exactly
+// (same purity contract: returns a NEW map with key removed, never mutates
+// obj) — duplicated rather than exported from gates for this one
+// AnnotationSystemRollback call site.
+func consumeAnnotation(obj client.Object, key string) map[string]string {
+	src := obj.GetAnnotations()
+	out := make(map[string]string, len(src))
+	for k, v := range src {
+		if k != key {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // patchManifestBlocked stamps the SYS-03 hard-block: Status.Phase =

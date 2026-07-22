@@ -18,6 +18,16 @@ limitations under the License.
 // ApplyPromotion/ApplyRollback: the by-kind mechanism split, the
 // record-before-apply ordering, and the exact-tier recorded-lookup
 // round trip (SC2).
+//
+// Plan 55-06 Task 2 appends a second, Ginkgo-style block below the plain
+// stdlib-testing block above (both styles already coexist across this
+// package's other test files — mirroring, not duplicating, that split
+// within a single file here since this is where the plan's own <files>
+// list keeps ApplyPromotion/ApplyRollback's full coverage together):
+// envtest specs proving the AwaitingApproval/Succeeded human-decision arms
+// (experiment_controller.go) end to end — approve-consumes-and-promotes,
+// reject-consumes-and-terminates, rollback-consumes-and-reverts, the
+// no-annotation permanent park, and the approval-replay no-op.
 package systemloop
 
 import (
@@ -25,13 +35,18 @@ import (
 	"reflect"
 	"testing"
 
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/gates"
 )
 
 // promotionTestScheme mirrors billing_halt_test.go's fakeSchemeWithAll
@@ -452,3 +467,201 @@ func TestPromotionRollback_RoundTrip_SetTier(t *testing.T) {
 		t.Errorf("round trip mismatch (set-tier): before=%+v after=%+v", *preSpec, project.Spec)
 	}
 }
+
+// ===========================================================================
+// Plan 55-06 Task 2 — envtest specs for the AwaitingApproval/Succeeded
+// human-decision arms (experiment_controller.go).
+// ===========================================================================
+
+// newApprovalTestCandidate builds a SystemCandidate for the specs below;
+// ObjectMeta and ProjectRef are stamped by reachAwaitingApproval.
+func newApprovalTestCandidate(kind string, target *tideprojectv1alpha3.PromotionTarget) *tideprojectv1alpha3.SystemCandidate {
+	return &tideprojectv1alpha3.SystemCandidate{
+		Spec: tideprojectv1alpha3.SystemCandidateSpec{
+			Kind:         kind,
+			Version:      "v1",
+			ChangedPaths: []string{"internal/subagent/anthropic/subagent.go"},
+			Target:       target,
+		},
+	}
+}
+
+// reachAwaitingApproval creates a project/candidate/experiment triple (reusing
+// experiment_controller_test.go's newTestExperimentProject/newTestExperiment
+// fixtures — same package), adds the finalizer via one real Reconcile pass,
+// then force-patches Status.Phase directly to AwaitingApproval — these specs
+// test the approval/reject/rollback arms in isolation from the
+// Pending-phase dispatch pipeline 55-04/55-05 already cover (no admission
+// webhook exists on SystemExperiment to reject a direct phase patch, per
+// suite_test.go's own doc comment).
+func reachAwaitingApproval(candidate *tideprojectv1alpha3.SystemCandidate, expName string) (*ExperimentReconciler, *tideprojectv1alpha3.SystemExperiment, *tideprojectv1alpha3.Project) {
+	project := newTestExperimentProject(expName+"-proj", 10000)
+	Expect(k8sClient.Create(ctx, project)).To(Succeed())
+
+	candidate.ObjectMeta = metav1.ObjectMeta{Name: expName + "-cand", Namespace: "default"}
+	candidate.Spec.ProjectRef = project.Name
+	Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
+
+	exp := newTestExperiment(expName, project.Name, candidate.Name)
+	Expect(k8sClient.Create(ctx, exp)).To(Succeed())
+
+	deps := newTestExperimentDeps("tide-verifier:test", 50)
+	r := &ExperimentReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Deps: deps}
+	_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+	Expect(err).NotTo(HaveOccurred())
+
+	var got tideprojectv1alpha3.SystemExperiment
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+	phasePatch := client.MergeFrom(got.DeepCopy())
+	got.Status.Phase = tideprojectv1alpha3.LevelPhaseAwaitingApproval
+	Expect(k8sClient.Status().Patch(ctx, &got, phasePatch)).To(Succeed())
+
+	return r, &got, project
+}
+
+var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision arms", func() {
+	It("applies the promotion, consumes the approve annotation, and reaches Succeeded", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-approve")
+
+		annoPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, exp, annoPatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		Expect(got.Status.Promotion).NotTo(BeNil())
+		Expect(got.Status.Promotion.Mechanism).To(Equal("levelsPatch"))
+		Expect(got.Annotations).NotTo(HaveKey(gates.AnnotationApprovePrefix + "system"))
+
+		var gotProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
+		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
+		Expect(gotProject.Spec.Subagent.Levels.Task.Model).To(Equal("claude-sonnet-4-6"))
+	})
+
+	It("rejects with Phase=Rejected and ExitReason=reason, consumes the reject annotation, applies no promotion", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-reject")
+		preProject := project.DeepCopy()
+
+		annoPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationReject: "candidate regressed cost"}
+		Expect(k8sClient.Patch(ctx, exp, annoPatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.SystemExperimentPhaseRejected))
+		Expect(got.Status.ExitReason).To(Equal("candidate regressed cost"))
+		Expect(got.Status.Promotion).To(BeNil())
+		Expect(got.Annotations).NotTo(HaveKey(gates.AnnotationReject))
+
+		var gotProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
+		Expect(reflect.DeepEqual(preProject.Spec, gotProject.Spec)).To(BeTrue())
+	})
+
+	It("stays parked with no requeue when no annotation is present", func() {
+		candidate := newApprovalTestCandidate("prompt", nil)
+		r, exp, _ := reachAwaitingApproval(candidate, "exp-noannotation")
+
+		res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.RequeueAfter).To(BeZero())
+		Expect(res.Requeue).To(BeFalse())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseAwaitingApproval))
+	})
+
+	It("round trip: promote via annotation then rollback via annotation restores Project.Spec.Subagent", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "phase", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-roundtrip")
+
+		var preProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &preProject)).To(Succeed())
+		preSpec := preProject.Spec.DeepCopy()
+
+		approvePatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, exp, approvePatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var succeeded tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &succeeded)).To(Succeed())
+		Expect(succeeded.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+		var midProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &midProject)).To(Succeed())
+		Expect(reflect.DeepEqual(*preSpec, midProject.Spec)).To(BeFalse())
+
+		rollbackPatch := client.MergeFrom(succeeded.DeepCopy())
+		succeeded.Annotations = map[string]string{tideprojectv1alpha3.AnnotationSystemRollback: "true"}
+		Expect(k8sClient.Patch(ctx, &succeeded, rollbackPatch)).To(Succeed())
+
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var rolledBack tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &rolledBack)).To(Succeed())
+		Expect(rolledBack.Status.Phase).To(Equal(tideprojectv1alpha3.SystemExperimentPhaseRolledBack))
+		Expect(rolledBack.Status.RolledBackAt).NotTo(BeNil())
+		Expect(rolledBack.Annotations).NotTo(HaveKey(tideprojectv1alpha3.AnnotationSystemRollback))
+
+		var postProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &postProject)).To(Succeed())
+		Expect(reflect.DeepEqual(*preSpec, postProject.Spec)).To(BeTrue())
+	})
+
+	It("ignores a replayed approve annotation against an already-Succeeded experiment", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "task", Field: "vendor", Value: "openai",
+		})
+		r, exp, _ := reachAwaitingApproval(candidate, "exp-replay")
+
+		approvePatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, exp, approvePatch)).To(Succeed())
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var succeeded tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &succeeded)).To(Succeed())
+		Expect(succeeded.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		firstPromotion := succeeded.Status.Promotion.DeepCopy()
+
+		// Replay: re-annotate approve-system=true against the now-Succeeded
+		// experiment — reconcileSucceeded never inspects the approve
+		// annotation at all, so this must be a true no-op (state unchanged,
+		// annotation left untouched — proving it was ignored, not silently
+		// consumed).
+		replayPatch := client.MergeFrom(succeeded.DeepCopy())
+		succeeded.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, &succeeded, replayPatch)).To(Succeed())
+
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		Expect(got.Status.Promotion).To(Equal(firstPromotion))
+		Expect(got.Annotations).To(HaveKeyWithValue(gates.AnnotationApprovePrefix+"system", "true"))
+	})
+})

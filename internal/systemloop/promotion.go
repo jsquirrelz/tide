@@ -122,12 +122,14 @@ func ApplyPromotion(
 // PromotionRecord recorded at promotion time — never a re-derivation
 // (T-55-19: the partial-rollback threat is mitigated by construction, since
 // rollback reads back the exact Level/Field/PreviousValue promotion wrote).
-// Mutates exp.Status.RolledBackAt on the in-memory object rather than
-// issuing its own second sequential exp status patch — the caller folds it
-// into ONE combined status patch alongside Phase=RolledBack, mirroring
-// patchRunningTerminal's one-patch-per-terminal-transition precedent
-// (experiment_completion.go). Returns a human-readable message the caller
-// surfaces on the RolledBack condition.
+// Persists exp.Status.RolledBackAt via its OWN status patch — mirroring
+// ApplyPromotion's self-contained recordPromotion — rather than leaving it
+// as an in-memory-only mutation for the caller to fold into a later patch:
+// an intervening non-status Patch call on exp (e.g. the caller's own
+// annotation-consume write) has its API response overwrite the in-memory
+// object with the last-known SERVER state, which would silently clobber an
+// unpersisted field back to its pre-mutation value. Returns a
+// human-readable message the caller surfaces on the RolledBack condition.
 func ApplyRollback(
 	ctx context.Context,
 	c client.Client,
@@ -139,19 +141,17 @@ func ApplyRollback(
 		return "", fmt.Errorf("promotion: rollback requested but SystemExperiment %q has no recorded Promotion", exp.Name)
 	}
 
-	now := metav1.Now()
-
+	var message string
 	switch record.Mechanism {
 	case promotionMechanismGit:
 		// RESEARCH.md Pitfall 3: no cluster write — rollback of a
 		// template/prompt promotion is a git revert of the merged commit
 		// plus a redeploy, regression-proven by the existing
 		// internal/eval golden/ratchet suite, never a live toggle here.
-		exp.Status.RolledBackAt = &now
-		return fmt.Sprintf(
+		message = fmt.Sprintf(
 			"template/prompt promotion (candidate version %s) recorded via git — revert the merged commit and redeploy to complete rollback; the internal/eval golden/ratchet suite proves the regression",
 			exp.Status.CandidateVersion,
-		), nil
+		)
 
 	case promotionMechanismLevelsPatch:
 		levelPtr, lErr := levelConfigPointer(&project.Spec.Subagent.Levels, record.Level)
@@ -179,13 +179,19 @@ func ApplyRollback(
 		if pErr := c.Patch(ctx, project, projPatch); pErr != nil {
 			return "", pErr
 		}
-
-		exp.Status.RolledBackAt = &now
-		return fmt.Sprintf("rolled back Levels.%s.%s to its pre-promotion value", record.Level, record.Field), nil
+		message = fmt.Sprintf("rolled back Levels.%s.%s to its pre-promotion value", record.Level, record.Field)
 
 	default:
 		return "", fmt.Errorf("promotion: unknown PromotionRecord.Mechanism %q", record.Mechanism)
 	}
+
+	statusPatch := client.MergeFrom(exp.DeepCopy())
+	now := metav1.Now()
+	exp.Status.RolledBackAt = &now
+	if pErr := c.Status().Patch(ctx, exp, statusPatch); pErr != nil {
+		return "", pErr
+	}
+	return message, nil
 }
 
 // recordPromotion writes record to exp.Status.Promotion via a status patch —
