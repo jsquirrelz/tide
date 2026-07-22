@@ -1,8 +1,8 @@
 # Requirements: TIDE v1.0.10 — King Tide
 
-**Defined:** 2026-07-21
+**Defined:** 2026-07-21 (Oversight cluster rewritten 2026-07-22 per the Oversight reframe)
 **Milestone:** v1.0.10 — King Tide: Five Loops, One Successor Runtime, Dynamic Workflows
-**Sources:** `.planning/research/SUMMARY.md` (+ STACK/FEATURES/ARCHITECTURE/PITFALLS, committed `c00a7ffc`), `notes/langgraph-successor-runtime-strategy.md`, `notes/five-loop-model.md`, `notes/sounding-dynamic-orchestration-design.md` (fan-out/cost framing only — not pre-approved scope)
+**Sources:** `.planning/research/SUMMARY.md` (+ STACK/FEATURES/ARCHITECTURE/PITFALLS, committed `c00a7ffc`), `notes/langgraph-successor-runtime-strategy.md`, `notes/five-loop-model.md`, `notes/sounding-dynamic-orchestration-design.md` (fan-out/cost framing only — not pre-approved scope), `notes/oversight-reframe-2026-07-22.md` + `notes/oversight-command-surface-design.md` (the OVR cluster's governing design)
 
 ## v1.0.10 Requirements
 
@@ -11,8 +11,8 @@
 - [ ] **MIG-01**: A write-capable LangGraph authoring image exists behind the unchanged `pkg/dispatch.Subagent` envelope seam — verifier pin set reused, hand-authored `@tool` functions (no deepagents), commit-in-pod via the existing two-tier git model (agent identity in pod; `tide-push` keeps remote creds)
 - [ ] **MIG-02**: Child-CRD emission from the LangGraph image is schema-constrained structured output (the verifier's `ToolStrategy` pattern pointed at `ChildCRDSpec`) — replacing prompt-and-parse for LangGraph-authored levels; the reporter path stays byte-identical for CLI-authored levels (mixed fleets)
 - [x] **MIG-03**: Per-rung runtime selection resolves through the existing config chain — `ResolveProvider` generalizes past hardcoded `"anthropic"` so `LevelConfig`/chart defaults can select vendor per level, replacing the three hand-rolled inline `Vendor: "langgraph"` sites
-- [ ] **MIG-04**: Each planner rung promotes only on evidence — a shadow-pair comparison (both runtimes dispatch the same fixture; comparative judge on the Phase-49 verdict schema) gated through the System loop's promotion machinery (SYS-02), with per-rung rollback to the CLI runtime
-- [ ] **MIG-05**: The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions (tool-loop behavior, commit protocol fidelity) added to the harness BEFORE the rung is judged — the research-flagged build gap, closed not skipped
+- [ ] **MIG-04**: Each planner rung promotes only on evidence plus human approval — a shadow-pair comparison (both runtimes dispatch the same fixture; comparative judge on the Phase-49 verdict schema) gated through the System loop's promotion machinery (SYS-02), the promotion decision parked at the SYS-01 approval gate for the human, with per-rung rollback to the CLI runtime
+- [ ] **MIG-05**: The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions (tool-loop behavior, commit protocol fidelity) added to the harness BEFORE the rung is judged — the research-flagged build gap, closed not skipped — and promotes only via the SYS-01 evidence-plus-human-approval park
 - [ ] **MIG-06**: The CLI-deprecation decision is a recorded artifact — a decision doc driven by the accumulated rung evidence (parity table per role, cost deltas, incident list), with the chosen posture (deprecate / retain-as-fallback / retain) wired into chart defaults
 
 ### Multi-Provider Endgame (PROV)
@@ -22,27 +22,22 @@
 - [ ] **PROV-03**: A per-provider conformance suite proves the Phase-49 golden verdict fixture and the MIG-02 child-CRD emission round-trip on every enabled provider BEFORE that provider ships — structured-output mechanisms differ (tool-forcing vs `json_schema`); fail-closed on nonconformance
 - [ ] **PROV-04**: New provider pricing rows are empirically probed (the CACHE-01/pricing-drift lesson: never assume) and covered by the drift-check mechanism before a provider can dispatch billable work
 
-### Product Loop (PROD)
-
-- [ ] **PROD-01**: The Product loop closes at the project/milestone boundary as a five-element loop — the artifact tree is judged against the Project's outcome prompt (independent evaluator, verdict on the shared schema); a REPAIRABLE-class verdict drives re-planning by authoring a NEW Milestone (never reopening the D-07 `maxIterations=0` clamp; approve-at-descent preserved)
-- [ ] **PROD-02**: Product-loop re-planning is bounded and thrash-guarded — `LoopPolicy`-bounded iterations, severity-weighted non-improvement halt (the Phase-52 stall-detection precedent one level up), and paid-work preservation (re-plan scopes deltas, never discards completed subtrees wholesale)
-- [ ] **PROD-03**: The Product loop is proven by a live billable run on kind — outcome-judged red → new-milestone re-plan → converge/halt — before the milestone closes (the per-new-loop live-proof rule)
-
 ### System Loop (SYS)
 
-- [ ] **SYS-01**: Generic eval-gated promotion machinery exists — a candidate (template/prompt/runtime/config change) is dispatched through the eval harness against a trailing baseline, promoted only on evidence, with a TESTED rollback path; candidate identity/version and experiment outcome are recorded artifacts
+- [ ] **SYS-01**: Generic eval-gated promotion machinery exists — a candidate (template/prompt/runtime/config change) is dispatched through the eval harness against a trailing baseline and produces an evidence packet that parks at the existing approval-gate machinery for the human promotion decision (evidence is necessary, human approval is sufficient — never an autonomous promotion), with a TESTED rollback path; candidate identity/version and experiment outcome are recorded artifacts
 - [ ] **SYS-02**: The LangGraph rung ladder (MIG-04/05) rides SYS-01 as its first consumer — one promotion mechanism, not a parallel bespoke system
 - [ ] **SYS-03**: System-loop anti-gaming is structural — a candidate change that also touches its own evaluator/baseline/fixtures in the same experiment is a system escalation, never a promotion (the Task-loop actor-separation invariant one level up), enforced by manifest intersection not prompt
 - [ ] **SYS-04**: Eval/shadow spend is budget-capped through the existing reservation accounting — System-loop experiments and MIG shadow-pairs reserve and settle like any dispatch; a capped eval budget halts experiments, never production work
 
-### Oversight Loop (OVR)
+### Oversight Command Surface (OVR) — evidence informs, the human decides
 
-- [ ] **OVR-01**: `LoopPolicy.Autonomy` is consumed — gate policy resolves from loop level + risk tier + confidence + measured track record via an extension of the single `ResolveLoopPolicy` resolver (no per-controller switches), ML-model-free this milestone
-- [ ] **OVR-02**: Autonomy adjustment is asymmetric and evidence-gated — down-fast on failure, up-slow with minimum-sample-size/window gating; LLM self-reported confidence is never an input (only TIDE's own measured pass/fail history)
-- [ ] **OVR-03**: Track-record state respects LOOP-03 — rolling summaries on status (bounded counters/windows), never history arrays in etcd; full history lives in traces/artifacts
-- [ ] **OVR-04**: Oversight behavior is proven live — a track-record-driven gate-policy change (auto→approve after failures; approve→auto after sustained passes at low risk) observed on a real cluster with the human override always available
-- [ ] **OVR-05**: Every level's CRD carries classifier feature fields — at minimum a `deterministic | non-deterministic` classification of the node's verifiability (authored/derived at authoring time), plus the bounded scalar features the heuristic resolver already consumes (risk tier, confidence bucket, outcome) — schema-validated enums, LOOP-03-compliant (no feature history arrays in etcd)
-- [ ] **OVR-06**: Every loop iteration and gate decision emits a training-ready labeled record — classifier features + the eventual measured outcome label — to the artifact store/trace stream (not etcd), building the corpus future ML classifiers train on; no model training or serving this milestone
+Rewritten 2026-07-22: the prior OVR-01..06 (adaptive gate policy + classifier corpus) drifted from "evidence-gated" to "evidence-DECIDED" and were rejected — see `notes/oversight-reframe-2026-07-22.md`. The Oversight loop is the human's command surface: goals get set, budgets get allocated, work gets culled. Governing design: `notes/oversight-command-surface-design.md`.
+
+- [ ] **OVR-01**: A first-class cull verb exists — `tide cull <node>` sets a declarative superseded marker on the target's spec; transitive dependents in the global execution DAG are eagerly marked Culled (a new human-decided terminal reason reusing the strict-profile failure contract's shape — the sacred wave-boundary contract is not amended); in-flight pods in the subtree are killed; siblings and non-dependents keep flowing; the subtree's allocated-minus-spent refunds to the parent budget envelope
+- [ ] **OVR-02**: A first-class rescope verb exists — a goal edit always carries a human-named blast radius (`tide rescope <node>`): dispatch holds under the node, the goal text is edited, that level's planner re-runs, and re-planned artifacts park at the descent gate UNCONDITIONALLY (never gate-config-dependent); everything outside the named radius is untouched
+- [ ] **OVR-03**: Budget allocation is sparse, human-set envelopes — an optional per-Milestone/Phase `spec.budget` envelope enforced at dispatch time against subtree spend; a breach parks exactly that subtree (a scoped BudgetExhausted mirroring the project-wide BillingHalt class) while siblings flow; `tide budget set`/`tide budget move` reallocate; unset children draw from the nearest ancestor's residual
+- [ ] **OVR-04**: The command model is declarative — culled markers, goal text, and budget envelopes are spec fields on Project/child CRDs; CLI verbs and dashboard actions are patch-sugar over the same fields; no stored decision log (the dead-config class); `LoopPolicy.Autonomy` and `LoopPolicy.EvaluatorRef` are REMOVED (zero consumers, carried-never-resolved; Go↔Python envelope golden co-bumped) — autonomy stays derived from gate + escalation config
+- [ ] **OVR-05**: The command surface is proven live — a real cluster run demonstrates a mid-flight cull (kills, cascades, refunds), a rescope (holds, re-plans, parks for approval), and an envelope breach (parks only its subtree), per the per-new-surface live-proof rule
 
 ### Dynamic Workflows (FAN)
 
@@ -55,25 +50,31 @@
 ### Observability & Proof (OBS — continues v1.0.9 numbering)
 
 - [x] **OBS-05**: The shipped `SelfInstruments("langgraph")` zero-spans gap is closed — OpenInference LangChain instrumentation + OTLP exporter added to both LangGraph images, spans verified live parenting correctly under the W3C traceparent contract
-- [ ] **OBS-06**: Every new loop and fan-out shape emits loop-native provenance on the existing `loop.*`/`evaluation.*` conventions — Product/System/Oversight iterations and fan-out sibling groups are queryable in Phoenix without bespoke instrumentation
+- [ ] **OBS-06**: Every new loop and fan-out shape emits loop-native provenance on the existing `loop.*`/`evaluation.*` conventions — System-loop promotions, fan-out sibling groups, and Oversight command decisions are queryable in Phoenix without bespoke instrumentation
 
 ## Future Requirements
 
 Deferred to later milestones:
 
+- **Project-outcome verification** (the mechanism formerly scoped as Phase 63 "Product loop", deferred 2026-07-22) — an independent evaluator judges the completed artifact tree against the Project's outcome prompt; a REPAIRABLE verdict proposes re-planning. If revived: machine-initiated new-Milestone authoring is a *rescope proposal* that parks at the approval gate UNCONDITIONALLY (goal-setting is Oversight territory), never gate-config-dependent.
+- **Product-loop external-signal daemon** — continuous backlog triage (GitHub-issues-style) feeding real external signals (issues, logs, user feedback) into Projects; the five-loop model's long-run vision. The name "Product loop" is reserved for this arc.
+- **Freeze/thaw verb** — reversible dispatch hold (`.planning/seeds/freeze-thaw-verb.md`); deliberately excluded from the v1 Oversight surface.
+- **protectedPaths rails** — approval-park on high-risk path globs (`.planning/seeds/protected-paths-rails.md`); a rail, not a verb.
+- **Decision-history records** — the minimal-record JSONL decision diary (oversight-reframe note §"Minimal-record fallback") lands ONLY with a real consumer, per the grow-per-consumer rule (Phase 49 D-06). Any future ML-based Oversight *scoring* is evidence-informing only — the adaptive/auto-adjusting gate-policy concept was rejected outright.
 - **Gemini third provider** — dual CA-trust path (`SSL_CERT_FILE` + `REQUESTS_CA_BUNDLE`) unverified through credproxy; structured-output support MEDIUM confidence. Needs its own build spike first.
-- **Product-loop external-signal daemon** — continuous backlog triage (GitHub-issues-style) feeding the Product loop; the five-loop model's long-run vision.
-- **ML-based Oversight scoring** — training/serving confidence-risk classifiers beyond the heuristic resolver (staged-maturity precedent). The feature schema and labeled-data corpus land THIS milestone (OVR-05/06); the models train on it later.
 - **GPG signing (SIGN-02/03/04)** and **CACHE-F1 direct-SDK caching** — carried forward unchanged.
 
 ## Out of Scope
 
 | Item | Reasoning |
 |------|-----------|
+| Adaptive/auto-adjusting gate policy (the original OVR-01..04) | "Evidence-gated" drifted into "evidence-DECIDED" — machinery moving the human's dial. Rejected 2026-07-22; gates stay a human dial that evidence informs. |
+| Classifier feature schema + labeled-record corpus (the original OVR-05..06 / Phase 55) | Scaffolding for the rejected adaptive resolver; no consumer this milestone (grow-per-consumer rule). |
+| A stored autonomy/decision field on `LoopPolicy` | Autonomy is derived from gate + escalation config; a stored third field is the dead-config-that-can-disagree class (the v1.0.0 `spec.subagent.image` precedent). |
 | A second graph engine / cross-pod LangGraph `Send`/supervisor | Locked invariant: waves stay derived, cycles are bugs, no runtime DAG mutation — dynamism lives in-pod and at dispatch seams |
 | deepagents dependency in the authoring image | Mock-filesystem abstraction fights real git writes; widens the audit surface of a prompt-injection-exposed write path |
 | Hosted eval SaaS (LangSmith evals, promptfoo, DeepEval) | `internal/eval` + the shared verdict schema cover the need; no new external dependency for the System loop |
-| Reopening the D-07 `maxIterations=0` clamp at phase/milestone/project | Product-loop re-planning routes through NEW milestone authoring; post-execution rework discards paid work |
+| Reopening the D-07 `maxIterations=0` clamp at phase/milestone/project | Any future outcome-driven re-planning routes through NEW milestone authoring parked for approval; post-execution rework discards paid work |
 | Round-robin tournament judging | O(n²) cost; bracket/cascade shapes only |
 
 ## Traceability
@@ -82,35 +83,31 @@ Deferred to later milestones:
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| MIG-01 | Phase 58 | Pending |
-| MIG-02 | Phase 58 | Pending |
+| MIG-01 | Phase 57 | Pending |
+| MIG-02 | Phase 57 | Pending |
 | MIG-03 | Phase 54 | Complete |
-| MIG-04 | Phase 58 | Pending |
-| MIG-05 | Phase 61 | Pending |
-| MIG-06 | Phase 65 | Pending |
-| PROV-01 | Phase 65 | Pending |
-| PROV-02 | Phase 65 | Pending |
-| PROV-03 | Phase 65 | Pending |
-| PROV-04 | Phase 65 | Pending |
-| PROD-01 | Phase 63 | Pending |
-| PROD-02 | Phase 63 | Pending |
-| PROD-03 | Phase 63 | Pending |
-| SYS-01 | Phase 56 | Pending |
-| SYS-02 | Phase 58 | Pending |
-| SYS-03 | Phase 56 | Pending |
-| SYS-04 | Phase 56 | Pending |
-| OVR-01 | Phase 64 | Pending |
-| OVR-02 | Phase 64 | Pending |
-| OVR-03 | Phase 64 | Pending |
-| OVR-04 | Phase 64 | Pending |
-| OVR-05 | Phase 55 | Pending |
-| OVR-06 | Phase 55 | Pending |
-| FAN-01 | Phase 57 | Pending |
-| FAN-02 | Phase 57 | Pending |
-| FAN-03 | Phase 59 | Pending |
-| FAN-04 | Phase 60 | Pending |
-| FAN-05 | Phase 62 | Pending |
+| MIG-04 | Phase 57 | Pending |
+| MIG-05 | Phase 60 | Pending |
+| MIG-06 | Phase 63 | Pending |
+| PROV-01 | Phase 63 | Pending |
+| PROV-02 | Phase 63 | Pending |
+| PROV-03 | Phase 63 | Pending |
+| PROV-04 | Phase 63 | Pending |
+| SYS-01 | Phase 55 | Pending |
+| SYS-02 | Phase 57 | Pending |
+| SYS-03 | Phase 55 | Pending |
+| SYS-04 | Phase 55 | Pending |
+| OVR-01 | Phase 62 | Pending |
+| OVR-02 | Phase 62 | Pending |
+| OVR-03 | Phase 62 | Pending |
+| OVR-04 | Phase 62 | Pending |
+| OVR-05 | Phase 62 | Pending |
+| FAN-01 | Phase 56 | Pending |
+| FAN-02 | Phase 56 | Pending |
+| FAN-03 | Phase 58 | Pending |
+| FAN-04 | Phase 59 | Pending |
+| FAN-05 | Phase 61 | Pending |
 | OBS-05 | Phase 54 | Complete |
-| OBS-06 | Phase 64 | Pending |
+| OBS-06 | Phase 62 | Pending |
 
-**Coverage:** 30/30 requirements mapped, 0 orphans, 0 duplicates.
+**Coverage:** 26/26 requirements mapped, 0 orphans, 0 duplicates. (Was 30/30 — PROD-01..03 moved to Future Requirements; OVR-01..06 rewritten as OVR-01..05, 2026-07-22.)

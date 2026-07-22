@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide — Five Loops, One Successor Runtime, Dynamic Workflows
 status: planning
-stopped_at: Phase 55 REJECTED during discussion — Oversight arc (55+64) to be rethought from scratch; concept audit of phases 56-65 recorded; do NOT plan Phase 55 as-is
-last_updated: "2026-07-22T16:02:17.822Z"
+stopped_at: v1.0.10 roadmap surgery complete (Oversight reframe applied) — 10 phases (54–63), 26 requirements; next `/gsd:plan-phase 55` (System Loop)
+last_updated: "2026-07-22T18:30:00.000Z"
 last_activity: 2026-07-22
 progress:
-  total_phases: 12
+  total_phases: 10
   completed_phases: 1
   total_plans: 5
   completed_plans: 5
-  percent: 8
+  percent: 10
 ---
 
 # Project State
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-21)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** Phase 55 — oversight classifier feature schema + labeled record emission
+**Current focus:** Phase 55 — System Loop (eval-gated, human-approved promotion machinery)
 
 ## Current Position
 
-Phase: 55
+Phase: 55 (System Loop — Eval-Gated Promotion Machinery; renumbered from 56 in the 2026-07-22 surgery)
 Plan: Not started
 Status: Ready to plan
 Last activity: 2026-07-22
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [█░░░░░░░░░] 10%
 
 ## Performance Metrics
 
@@ -66,15 +66,15 @@ Decisions are logged in PROJECT.md Key Decisions table.
 **v1.0.10 "King Tide" binding constraints (research committed 2026-07-21, confidence MEDIUM-HIGH):**
 
 - **Nothing new needed at the dispatch spine** — every King Tide capability rides the seam the read-only verifier already proved: `EnvelopeIn`/`EnvelopeOut`, `pkg/dispatch.Subagent`, one Job per dispatch, and three precedence-chain resolvers (`ResolveProvider`, `resolveImage`, `ResolveLoopPolicy`) as the only config chokepoints.
-- **The fan-out + reduce primitive is the one genuinely new, highest-leverage build item** — shadow-pair runtime comparison and all three dynamic-workflow patterns (judge panel, generate-and-filter, tournament) are the SAME mechanism with different N and reduce strategy. Its cost/OOM rails (`maxShape`, per-wave aggregate cap) MUST land in the SAME phase as the first fan-out shape (Phase 57), never retrofitted — direct lesson from the dogfood run-2b OOM incident.
-- **"Wired but never ran the shipped path" is this project's own recurring defect class** (Phase 22 stale embed, Phase 51 nil-verdict relay, Phase 52 DEFECT-B/C). Every phase introducing a NEW loop-closing path (Product re-plan, System promotion, Oversight escalation, a fan-out reduce step) requires a live billable proof run attached to its verification record, not deferred to milestone close.
+- **The fan-out + reduce primitive is the one genuinely new, highest-leverage build item** — shadow-pair runtime comparison and all three dynamic-workflow patterns (judge panel, generate-and-filter, tournament) are the SAME mechanism with different N and reduce strategy. Its cost/OOM rails (`maxShape`, per-wave aggregate cap) MUST land in the SAME phase as the first fan-out shape (Phase 56), never retrofitted — direct lesson from the dogfood run-2b OOM incident.
+- **"Wired but never ran the shipped path" is this project's own recurring defect class** (Phase 22 stale embed, Phase 51 nil-verdict relay, Phase 52 DEFECT-B/C). Every phase introducing a NEW loop-closing path (System promotion, an Oversight command verb, a fan-out reduce step) requires a live billable proof run attached to its verification record, not deferred to milestone close.
 - **`SelfInstruments("langgraph")` already returns true with no instrumentation behind it** — every live LangGraph dispatch today produces zero trace spans. Closed in Phase 54, first, not inherited silently into the write-capable authoring image.
-- **System loop precedes the rungs that consume it** (Phase 56 before Phase 58) — the migration ladder's evidence-gate requirement makes System loop's core contract a hard dependency, not a parallel track. SYS-01 requires recorded candidate/experiment artifacts from day one (no separate later "persist it" phase).
-- **Oversight's classifier feature schema (OVR-05/06) lands EARLY** (Phase 55, second phase) specifically so every subsequent loop (System/Product/Oversight itself, every fan-out shape) generates labeled training data from its first iteration onward — not bolted on after the loops exist.
-- **Product/Oversight loops are sequenced last among the loop-closing phases** because each needs real signal (promotion history, verdict/track-record data) to be meaningful; building them earlier would produce loops with nothing real to compute over.
-- **Multi-provider + CLI-deprecation (Phase 65) is explicitly the closing move** — gated on the accumulated evidence from the full ladder (Phase 58 planner rungs + Phase 61 executor rung), not pulled forward just because `init_chat_model` is mechanically simple.
+- **System loop precedes the rungs that consume it** (Phase 55 before Phase 57) — the migration ladder's evidence-gate requirement makes System loop's core contract a hard dependency, not a parallel track. SYS-01 requires recorded candidate/experiment artifacts from day one (no separate later "persist it" phase), and the promotion decision PARKS at the approval gate — evidence informs, the human approves.
+- **SUPERSEDED (2026-07-22, Oversight reframe):** the "classifier feature schema lands EARLY" constraint died with the rejected adaptive-gate concept — Oversight is the human's command surface (cull/rescope/budget as declarative spec edits; evidence informs, the human decides; no ML corpus this milestone). Governing notes: [oversight-reframe-2026-07-22](notes/oversight-reframe-2026-07-22.md) + [oversight-command-surface-design](notes/oversight-command-surface-design.md).
+- **SUPERSEDED (2026-07-22, Oversight reframe):** "Product/Oversight sequenced last for real signal" no longer applies as written — the Product loop is deferred entirely to a future arc (project-outcome verification + external signals, under its true name); the Oversight command surface (Phase 62) still closes the loop story late, alongside full-loop provenance, because OBS-06 needs all shapes to exist.
+- **Multi-provider + CLI-deprecation (Phase 63) is explicitly the closing move** — gated on the accumulated evidence from the full ladder (Phase 57 planner rungs + Phase 60 executor rung), not pulled forward just because `init_chat_model` is mechanically simple.
 - **Gemini is out of scope this milestone** (Future Requirements) — its dual CA-trust path (`SSL_CERT_FILE` + `REQUESTS_CA_BUNDLE`) is unverified and needs its own build spike; only Anthropic + OpenAI ship as PROV-01..04.
-- **`sounding-dynamic-orchestration-design.md` is a precedent, not a locked design** — re-confirm the fan-out primitive's actual scope against Phase 57's real requirements at `/gsd:plan-phase 57`, don't assume its full apparatus (judge subagent escalation, ML classifier tiers) is in scope.
+- **`sounding-dynamic-orchestration-design.md` is a precedent, not a locked design** — re-confirm the fan-out primitive's actual scope against Phase 56's real requirements at `/gsd:plan-phase 56`, don't assume its full apparatus (judge subagent escalation, ML classifier tiers) is in scope.
 
 ### Pending Todos
 
@@ -85,10 +85,11 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 - None currently blocking — v1.0.10 roadmap just created; no phase execution has started.
 - **Carried lesson from v1.0.8/v1.0.9 release cascades:** GSD per-phase verification never runs the `ci.yaml`-only gates (`make lint`, `verify-dashboard-freshness`, kind image-pin tests) — wire these into each v1.0.10 phase's verification, don't wait for release pre-flight to catch them.
-- **Cross-pod clock skew (Pitfall 5, v1.0.8) remains unverified** — single-node kind can't surface child-span-outside-parent-window rendering; relevant again for OBS-06's fan-out-sibling-group Phoenix queries in Phase 64.
+- **Cross-pod clock skew (Pitfall 5, v1.0.8) remains unverified** — single-node kind can't surface child-span-outside-parent-window rendering; relevant again for OBS-06's fan-out-sibling-group Phoenix queries in Phase 62.
 
 ### Roadmap Evolution
 
+- **v1.0.10 roadmap surgery 2026-07-22 (Oversight reframe):** Phase 55 (classifier feature schema — rejected) and Phase 63 (Product loop — deferred to Future Requirements) REMOVED; remaining phases renumbered to 54–63 (10 phases). Old Phase 64 replaced wholesale by Phase 62 "Oversight Command Surface + Full-Loop Observability Provenance" (cull/rescope/budget as declarative spec edits; `LoopPolicy.Autonomy` + `EvaluatorRef` removal; OBS-06 re-homed here). SYS-01 / MIG-04 / MIG-05 amended: promotion parks at the approval gate — evidence informs, the human decides. Requirements 30 → 26 (OVR-01..06 rewritten as OVR-01..05; PROD-01..03 to Future). Dependency chain now: 55 (System) + 56 (fan-out) → 57 (planner rungs) → 58/59 (judge panel / generate-filter) → 61 (tournament) → 62 (oversight + provenance, also ← 55); 60 (executor) ← 57+55; 63 (endgame) ← 57+60. Governing notes: oversight-reframe-2026-07-22 + oversight-command-surface-design. NOTE: entries below this line predate the surgery and cite pre-renumber phase numbers.
 - **v1.0.10 roadmap defined 2026-07-21:** Phases 54–65 (12 phases), 30 requirements (MIG-01..06, PROV-01..04, PROD-01..03, SYS-01..04, OVR-01..06, FAN-01..05, OBS-05..06), 100% mapped, 0 orphans. Phase numbering continues from v1.0.9 (Phase 53 was the last phase); Phase 54 is the first v1.0.10 phase.
 - Sequencing deviates from research's suggested 12-phase order in one deliberate way: the System loop's controller-CRD persistence stage (research's separate Phase 10) is merged into Phase 56 up front, because SYS-01 requires recorded candidate/experiment artifacts from day one and MIG-04 (Phase 58) has a hard dependency on SYS-02 existing before any rung promotes — matches the milestone brief's explicit sequencing instruction over research's later-persistence suggestion.
 - Dependency chain: 54 (foundation) and 55 (Oversight schema, sequenced early per instruction) have no hard technical dependency on each other; 56 (System loop) and 57 (fan-out primitive) are each independent and both precede 58 (planner rung migration, consumes both); 59/60 (judge panel / generate-filter) each depend only on 57; 61 (executor rung) depends on 58; 62 (tournament) depends on 57+59+60; 63 (Product loop) depends on 56; 64 (Oversight loop + full observability closure) depends on 63+56; 65 (multi-provider + CLI-deprecation) depends on 61+58 as the milestone's closing move.
@@ -108,14 +109,14 @@ Items acknowledged and deferred at v1.0.9 close (2026-07-21) — 31 open artifac
 | uat_gaps | 2 | 51-HUMAN-UAT.md + 53-HUMAN-UAT.md — both phases' live proofs were operator-approved; files stay `partial` until `/gsd:verify-work` formally records results |
 | verification_gaps | 1 | 53-VERIFICATION.md `human_needed` — the approved live-render item's bookkeeping trail |
 
-Tech-debt still carried forward: `LoopPolicy.Autonomy` unconsumed until Phase 64 (Oversight loop — this is the v1.0.10 phase that finally consumes it), `level_verify_dispatch_test.go:682` Eventually-wrap advisory, no SECURITY.md for Phases 52/53 (`/gsd:secure-phase` recommended), W-4 agentName/agentEmail CRD pattern locks not re-established post-crank, Phase 36 residual 'bot' vocabulary (7 comment/fixture refs), 37-REVIEW advisory warnings (secrets RBAC blast radius, gitfetch timeouts, settings-match determinism, Job-name coupling) + GIT_PAT fetch-path allowance.
+Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRef` are dead schema scheduled for REMOVAL in Phase 62 (OVR-04 — zero consumers / carried-never-resolved; Go↔Python envelope golden co-bump), `level_verify_dispatch_test.go:682` Eventually-wrap advisory, no SECURITY.md for Phases 52/53 (`/gsd:secure-phase` recommended), W-4 agentName/agentEmail CRD pattern locks not re-established post-crank, Phase 36 residual 'bot' vocabulary (7 comment/fixture refs), 37-REVIEW advisory warnings (secrets RBAC blast radius, gitfetch timeouts, settings-match determinism, Job-name coupling) + GIT_PAT fetch-path allowance.
 
 ## Session Continuity
 
-Last session: 2026-07-22T16:02:17.794Z
-Stopped at: Phase 55 REJECTED during discussion — Oversight arc (55+64) to be rethought from scratch; concept audit of phases 56-65 recorded; do NOT plan Phase 55 as-is
-Resume file: .planning/notes/oversight-reframe-2026-07-22.md
+Last session: 2026-07-22T18:30:00.000Z
+Stopped at: v1.0.10 roadmap surgery complete — Oversight reframe applied (10 phases 54–63, 26 requirements); Phase 62 is the new Oversight Command Surface phase
+Resume file: .planning/notes/oversight-command-surface-design.md
 
 ## Operator Next Steps
 
-- Review and approve the v1.0.10 roadmap, then start `/gsd:plan-phase 54`
+- Roadmap surgery applied 2026-07-22 (explore → design note → surgery, all committed); next: `/gsd:plan-phase 55` (System Loop — Eval-Gated Promotion Machinery)
