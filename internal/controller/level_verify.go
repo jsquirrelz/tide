@@ -343,6 +343,14 @@ func dispatchLevelVerifier(
 		ProjectUID:     string(project.UID),
 		ReadOnly:       true,
 		GateCommand:    spec.GateCommand,
+		// 54-05 SC3 live-proof fix: mirrors task_controller.go's
+		// dispatchVerifier / plan_controller.go's dispatchPlanVerifier fix —
+		// the phase/milestone/project verifier Job's TRACEPARENT was never
+		// stamped, so native spans exported as orphan roots instead of
+		// parenting under the SAME span synthesizeEvaluatorSpan already uses
+		// for the coarse evaluator span (target.ParentSpanID — the level's
+		// own immediate parent, already resolved by the caller).
+		TraceParent: traceparentForLevel(project, target.ParentSpanID.String(), true),
 		// Phase 52 D-07/RESEARCH "The missing worktree": Phase/Milestone/
 		// Project never dispatch an executor at their own UID, so (unlike
 		// Task) there is no inherited worktree to read — the SECOND init

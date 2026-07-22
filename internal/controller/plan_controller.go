@@ -1193,10 +1193,23 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		}
 	}
 	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	// 54-05 SC3 live-proof fix: mirrors task_controller.go's dispatchVerifier
+	// fix — the plan-check verifier Job's TRACEPARENT was never stamped, so
+	// native spans exported as orphan roots instead of parenting under the
+	// SAME span emitPlanEvaluatorSpan already uses for the coarse evaluator
+	// span (Plan's own immediate parent, Phase's persisted span ID).
+	var verifierParentPhaseSpanHex string
+	if plan.Spec.PhaseRef != "" {
+		var parentPh tideprojectv1alpha3.Phase
+		if err := r.Get(ctx, client.ObjectKey{Namespace: plan.Namespace, Name: plan.Spec.PhaseRef}, &parentPh); err == nil {
+			verifierParentPhaseSpanHex = parentPh.Status.PhaseTraceSpanID
+		}
+	}
 	job := podjob.BuildJobSpec(podjob.BuildOptions{
 		Kind:                  podjob.JobKindVerifier,
 		ParentObj:             plan,
 		Level:                 "plan",
+		TraceParent:           traceparentForLevel(project, verifierParentPhaseSpanHex, true),
 		Project:               project,
 		Attempt:               attempt,
 		SignedToken:           token,

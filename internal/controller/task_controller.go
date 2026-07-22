@@ -2321,6 +2321,21 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		}
 	}
 	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	// 54-05 SC3 live-proof fix: the verifier Job's own TRACEPARENT was never
+	// stamped (unlike every executor/planner dispatch site), so a
+	// self-instrumenting verifier's native spans exported as orphan trace
+	// roots instead of parenting under the SAME span emitEvaluatorSpanForVerifier
+	// already uses for the coarse evaluator span — Plan's persisted span ID,
+	// task's own immediate parent. Mirrors the executor dispatch's identical
+	// parentPlanSpanHex resolution above (PROP-01) so native spans and the
+	// coarse evaluator span land as siblings under Plan, never nested.
+	var verifierParentPlanSpanHex string
+	if task.Spec.PlanRef != "" {
+		var parentPlan tideprojectv1alpha3.Plan
+		if err := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.PlanRef}, &parentPlan); err == nil {
+			verifierParentPlanSpanHex = parentPlan.Status.PlanTraceSpanID
+		}
+	}
 	job := podjob.BuildJobSpec(podjob.BuildOptions{
 		Kind:           podjob.JobKindVerifier,
 		Task:           task,
@@ -2346,6 +2361,8 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		// from the same main.go source values as PlannerReconcilerDeps).
 		OTLPEndpoint:      r.Deps.OTLPEndpoint,
 		OTLPHeadersSecret: r.Deps.OTLPHeadersSecret,
+		// 54-05 fix: see verifierParentPlanSpanHex comment above.
+		TraceParent: traceparentForLevel(project, verifierParentPlanSpanHex, true),
 		// Stamp the estimated-cost label so budget.RederiveReservations can
 		// restore this verifier's reservation after a manager restart while it
 		// is in-flight (it shares the executor's per-task reservation key, but
