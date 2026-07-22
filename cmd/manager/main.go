@@ -504,6 +504,7 @@ func main() {
 	// and reused everywhere so vendorGateCheck's Warning event actually
 	// fires at every dispatch chokepoint, not just the three that happen to
 	// have a top-level Recorder field (Phase 54 WR-01).
+	//nolint:staticcheck // SA1019: GetEventRecorderFor returns record.EventRecorder (the Recorder field type).
 	dispatchRecorder := mgr.GetEventRecorderFor("tide-manager")
 
 	// plannerDeps carries the dispatch-tier deps shared by the four
