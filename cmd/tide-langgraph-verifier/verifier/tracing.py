@@ -66,17 +66,33 @@ class RedactingOTLPSpanExporter(OTLPSpanExporter):
         return super().export(sanitized)
 
 
+def _sanitize_value(value: Any) -> Any:
+    """Redact-truncate a single span attribute value through
+    [redact.redact_truncate]. OTel span attributes are legally `str`,
+    `bool`, `int`, `float`, or a homogeneous sequence of one of those
+    (SpanAttributes semconv) — a bare `isinstance(value, str)` check misses
+    the sequence case entirely, silently passing a `list[str]`/`tuple[str,
+    ...]` value through unredacted (WR-03). Every `str` element of a
+    `list`/`tuple` is redacted individually, preserving the original
+    container type; non-`str` scalars and non-`str` sequence elements pass
+    through unchanged (no secret pattern can live in a bool/int/float).
+    Fails toward redaction: an unrecognized-but-string-bearing shape must
+    never silently skip past this function."""
+    if isinstance(value, str):
+        return redact.redact_truncate(value)
+    if isinstance(value, (list, tuple)):
+        return type(value)(_sanitize_value(item) for item in value)
+    return value
+
+
 def _sanitize_span(span: ReadableSpan) -> ReadableSpan:
-    """Return a new ReadableSpan with every string attribute value passed
-    through [redact.redact_truncate] (D-09: redact FIRST, truncate SECOND —
-    applies uniformly to message content, tool-call arguments, and the
-    input.value/output.value blobs the instrumentor emits), followed by the
-    D-10 joint whole-span budget degrade (mirrors tracesynth.go's
-    boundedSpanAttrs, :534-567)."""
-    attrs: dict[str, Any] = {
-        key: (redact.redact_truncate(value) if isinstance(value, str) else value)
-        for key, value in span.attributes.items()
-    }
+    """Return a new ReadableSpan with every string (and string-sequence)
+    attribute value passed through [redact.redact_truncate] (D-09: redact
+    FIRST, truncate SECOND — applies uniformly to message content, tool-call
+    arguments, and the input.value/output.value blobs the instrumentor
+    emits), followed by the D-10 joint whole-span budget degrade (mirrors
+    tracesynth.go's boundedSpanAttrs, :534-567)."""
+    attrs: dict[str, Any] = {key: _sanitize_value(value) for key, value in span.attributes.items()}
     attrs = _apply_joint_budget(attrs)
     return ReadableSpan(
         name=span.name,

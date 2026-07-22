@@ -178,6 +178,37 @@ def test_export_redacts_and_truncates_attributes() -> None:
     assert sanitized.attributes["llm.input_messages.0.message.role"] == "user"
 
 
+def test_export_redacts_list_and_tuple_valued_attributes() -> None:
+    """WR-03 regression: OTel span attributes may legally be a `list[str]`/
+    `tuple[str, ...]`, not just a bare `str` — a future instrumentor
+    attribute shape must not silently bypass redaction. Each string element
+    is redacted individually and the original container type is preserved."""
+    secret = "sk-ant-api03-aBcDeFgHiJkLmNoPqRsTuV"
+    span = _build_readable_span(
+        {
+            "llm.input_messages.0.message.content": [f"here is a key: {secret}", "plain text"],
+            "tool.tags": ("stable", secret),
+            "tool.retry_counts": [1, 2, 3],  # non-str sequence: must pass through unchanged
+        }
+    )
+
+    sanitized = tracing._sanitize_span(span)
+
+    content_list = sanitized.attributes["llm.input_messages.0.message.content"]
+    assert isinstance(content_list, list)
+    assert "[REDACTED]" in content_list[0]
+    assert secret not in content_list[0]
+    assert content_list[1] == "plain text"
+
+    tags_tuple = sanitized.attributes["tool.tags"]
+    assert isinstance(tags_tuple, tuple)
+    assert tags_tuple[0] == "stable"
+    assert "[REDACTED]" in tags_tuple[1]
+    assert secret not in tags_tuple[1]
+
+    assert sanitized.attributes["tool.retry_counts"] == [1, 2, 3]
+
+
 def test_joint_budget_degrades_larger_side_first() -> None:
     """D-10: when the input side's total content bytes alone exceed the
     joint MAX_SPAN_PAYLOAD_BYTES budget, input content attributes are
