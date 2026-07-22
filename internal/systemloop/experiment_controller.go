@@ -194,13 +194,15 @@ func (r *ExperimentReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	switch exp.Status.Phase {
 	case "", tideprojectv1alpha3.LevelPhasePending:
 		return r.reconcilePending(ctx, &exp)
+	case tideprojectv1alpha3.LevelPhaseRunning:
+		return r.reconcileRunning(ctx, &exp)
 	default:
-		// Running-phase and beyond — verdict consumption + settlement
-		// (55-05) and the approval-gate park / promotion / rollback
-		// machinery (55-06) — is out of this plan's scope. The
-		// Owns(&batchv1.Job{}) watch below re-triggers this reconciler when
-		// the dispatched evaluator Job completes; nothing to do here yet.
-		logger.V(1).Info("system experiment phase has no handler in plan 55-04; deferring to 55-05/55-06",
+		// AwaitingApproval-phase and beyond — approval/reject/rollback
+		// promotion machinery (55-06) — is out of this plan's scope. The
+		// Owns(&batchv1.Job{}) watch and the AnnotationChangedPredicate
+		// self-watch below re-trigger this reconciler on the events that
+		// matter; nothing to do here yet.
+		logger.V(1).Info("system experiment phase has no handler before plan 55-06",
 			"name", exp.Name, "phase", exp.Status.Phase)
 		return ctrl.Result{}, nil
 	}
