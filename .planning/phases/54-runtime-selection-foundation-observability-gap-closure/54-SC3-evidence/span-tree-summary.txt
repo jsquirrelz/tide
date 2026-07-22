@@ -1,0 +1,101 @@
+Trace ID: 5da7208961164ec6857973d103523168 (deterministic, derived from Project.UID
+5da72089-6116-4ec6-8579-73d103523168 via otelai.TraceIDFromUID)
+
+Phoenix GraphQL/REST query: GET /v1/projects/UHJvamVjdDox/spans?limit=1000
+filtered to context.trace_id == the trace above. 53 spans total across three
+verifier dispatches (runs 1/2/3, see EVIDENCE.md) plus the Project's own
+AGENT span.
+
+Format: span_id=<id> parent=<parent_id or None> name=<span name> kind=<OpenInference span kind>
+
+span_id=dc287a5008564888 parent=a1b2c3d4e5f6a7b8 name=tide.dispatch.task.verify kind=EVALUATOR
+span_id=6b30e17b35825076 parent=a1b2c3d4e5f6a7b8 name=LangGraph kind=CHAIN
+span_id=d0650b6738f14f41 parent=6b30e17b35825076 name=model kind=CHAIN
+span_id=5c214b4def943b51 parent=d0650b6738f14f41 name=ChatAnthropic kind=LLM
+span_id=a13091037b2878d3 parent=6b30e17b35825076 name=tools kind=CHAIN
+span_id=4e5c56c823074813 parent=a13091037b2878d3 name=git_read kind=TOOL
+span_id=08878b3a549c8410 parent=6b30e17b35825076 name=model kind=CHAIN
+span_id=9a0161986ba94dea parent=08878b3a549c8410 name=ChatAnthropic kind=LLM
+span_id=6de1bd18ce565eea parent=6b30e17b35825076 name=tools kind=CHAIN
+span_id=c9431114e84c5734 parent=6de1bd18ce565eea name=git_read kind=TOOL
+span_id=dfd34c3e2f97814a parent=6b30e17b35825076 name=model kind=CHAIN
+span_id=e617efe719a0d159 parent=dfd34c3e2f97814a name=ChatAnthropic kind=LLM
+span_id=6d2f55b264c363e3 parent=6b30e17b35825076 name=tools kind=CHAIN
+span_id=19b370f94e3c8ce8 parent=6d2f55b264c363e3 name=git_read kind=TOOL
+span_id=3366debc59233d70 parent=6b30e17b35825076 name=model kind=CHAIN
+span_id=942fbd5513f936b0 parent=3366debc59233d70 name=ChatAnthropic kind=LLM
+span_id=a4f88f8c832e8fb8 parent=6b30e17b35825076 name=tools kind=CHAIN
+span_id=76aa6f602a7a2aa9 parent=a4f88f8c832e8fb8 name=git_read kind=TOOL
+span_id=eab72ee1ba795d64 parent=6b30e17b35825076 name=model kind=CHAIN
+span_id=ccdc4f2d533ec392 parent=eab72ee1ba795d64 name=ChatAnthropic kind=LLM
+span_id=dd9c4948698ae01a parent=6b30e17b35825076 name=tools kind=CHAIN
+span_id=2694e821184e52ae parent=dd9c4948698ae01a name=git_read kind=TOOL
+span_id=9d5ae5d670d12571 parent=6b30e17b35825076 name=tools kind=CHAIN
+span_id=87b38e00ebf38289 parent=9d5ae5d670d12571 name=git_read kind=TOOL
+span_id=699d82bd7dbe1657 parent=6b30e17b35825076 name=model kind=CHAIN
+span_id=b873717b714c4af5 parent=699d82bd7dbe1657 name=ChatAnthropic kind=LLM
+span_id=600dc237534d92dc parent=6b30e17b35825076 name=tools kind=CHAIN
+span_id=3c5961b72402398c parent=600dc237534d92dc name=git_read kind=TOOL
+span_id=d393b418e323b574 parent=6b30e17b35825076 name=tools kind=CHAIN
+span_id=5e6f11a433ef1349 parent=d393b418e323b574 name=run_gate_command kind=TOOL
+span_id=3b97588cdd323072 parent=6b30e17b35825076 name=model kind=CHAIN
+span_id=5ec8c4be60814304 parent=3b97588cdd323072 name=ChatAnthropic kind=LLM
+span_id=078c64543a636a78 parent=a1b2c3d4e5f6a7b8 name=tide.dispatch.task kind=AGENT
+span_id=40bfb44674f3f6ee parent=a1b2c3d4e5f6a7b8 name=tide.dispatch.task.verify kind=EVALUATOR
+span_id=0206aaf1f4dda863 parent=a1b2c3d4e5f6a7b8 name=LangGraph kind=CHAIN
+span_id=49bb84f67f8f5955 parent=0206aaf1f4dda863 name=model kind=CHAIN
+span_id=651ae1a6aa35ae30 parent=49bb84f67f8f5955 name=ChatAnthropic kind=LLM
+span_id=36edc65bdf7bd77c parent=0206aaf1f4dda863 name=tools kind=CHAIN
+span_id=008a7bec3a23a65e parent=36edc65bdf7bd77c name=git_read kind=TOOL
+span_id=be7b7009a4b831d3 parent=0206aaf1f4dda863 name=tools kind=CHAIN
+span_id=5c9c9b73ec1aaff4 parent=be7b7009a4b831d3 name=git_read kind=TOOL
+span_id=a426c8015c9f0c6c parent=0206aaf1f4dda863 name=model kind=CHAIN
+span_id=bb822f997d9194f8 parent=a426c8015c9f0c6c name=ChatAnthropic kind=LLM
+span_id=714f4268750703da parent=0206aaf1f4dda863 name=tools kind=CHAIN
+span_id=93fbf6ee60971423 parent=714f4268750703da name=git_read kind=TOOL
+span_id=c36293dc34de76b9 parent=0206aaf1f4dda863 name=tools kind=CHAIN
+span_id=04e9467b2a39f6bf parent=c36293dc34de76b9 name=run_gate_command kind=TOOL
+span_id=2487e1ab539e80b9 parent=0206aaf1f4dda863 name=model kind=CHAIN
+span_id=ddff26666c608224 parent=2487e1ab539e80b9 name=ChatAnthropic kind=LLM
+span_id=1bcf3fc554cf60a9 parent=a1b2c3d4e5f6a7b8 name=tide.dispatch.task kind=AGENT
+span_id=16e4944c7769bd03 parent=None name=tide.dispatch.task.verify kind=EVALUATOR
+span_id=a513494286bbfc0a parent=None name=tide.dispatch.project kind=AGENT
+span_id=16546c3c7132d2c0 parent=None name=tide.dispatch.task kind=AGENT
+
+Reading key (per-run grouping):
+
+RUN 1 (proof-task-green, task UID 74c6623f...) — dispatched BEFORE Plan
+tide-54-proof-plan had ANY persisted span (Plan.Status.PlanTraceSpanID was
+still empty at dispatch time, since this fixture creates the Plan CR
+directly rather than through the real planning cascade). Its coarse
+evaluator span (16e4944c7769bd03) and its Task AGENT span (16546c3c7132d2c0)
+both correctly show parent=None (orphan root) — this is the SAME documented
+degrade-gracefully behavior traceparentForLevel already uses everywhere else
+(an empty/missing parent hex yields "" -> no TRACEPARENT env -> the
+self-instrumenting runtime creates a fresh root). No native LangChain spans
+exist for this run because tracing.setup() found no TRACEPARENT to extract
+context from, so LangGraph's own instrumentation created ITS OWN orphan
+trace, landing in Phoenix under a DIFFERENT trace_id entirely (not shown
+here) -- this is the exact "wired but the shipped path never ran" failure
+mode the live proof was built to catch, observed directly.
+
+RUN 2 (proof-task-green-2, task UID 84aa32b8...) — dispatched AFTER
+Plan.Status.PlanTraceSpanID was patched to a1b2c3d4e5f6a7b8 (simulating a
+real prior planning-descent reconcile, which in a live end-to-end run
+would already have stamped this field before any Task ever dispatches).
+Coarse evaluator span (40bfb44674f3f6ee) and native LangGraph root
+(0206aaf1f4dda863) BOTH parent = a1b2c3d4e5f6a7b8 -- SIBLINGS, confirming
+the fix. Task's own AGENT span (1bcf3fc554cf60a9) is also a sibling under
+the same Plan span (matches TRACE-02's existing "Task's immediate parent is
+Plan" contract). All native LangChain/tool spans nest correctly under the
+LangGraph root (0206aaf1f4dda863), never under the coarse evaluator span --
+no double emission, no nesting.
+
+RUN 3 (proof-task-green-3, task UID 67417d90...) — same fixed state as Run
+2, re-run with the planted secret moved into proof.go's own comment (see
+EVIDENCE.md) so the verifier's `git_read show HEAD:proof.go` investigation
+step reliably includes it in LLM message content. Coarse evaluator span
+(dc287a5008564888) and native LangGraph root (6b30e17b35825076) again BOTH
+parent = a1b2c3d4e5f6a7b8 -- siblings, reproducing Run 2's result. The
+verifier's own multi-step investigation (10 tool_calls/model turns visible
+above) nests entirely under the LangGraph root.

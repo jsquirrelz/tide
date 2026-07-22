@@ -49,6 +49,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/gates"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	"github.com/jsquirrelz/tide/pkg/otelai"
 )
 
 // ---------- verifierInFlightCount tests (ESC-04 concurrency cap — plain Go, fake client) ----------
@@ -414,6 +415,103 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 		Expect(task.Spec.PromptPath).NotTo(BeEmpty())
 		Expect(envIn.Prompt).To(ContainSubstring(task.Spec.PromptPath),
 			"the rendered verifier prompt must carry the executor's original task-instruction path")
+	})
+
+	// 54-05 SC3 live-proof regression (see task_dispatch_traceparent_test.go
+	// for the executor-dispatch analog this mirrors): the live proof found
+	// dispatchVerifier's BuildOptions never stamped TraceParent, so a
+	// self-instrumenting verifier's native OpenInference spans exported as
+	// orphan trace roots instead of parenting under Plan's persisted span —
+	// the same parent emitEvaluatorSpanForVerifier already uses for the
+	// coarse evaluator span, which is what makes native spans and the coarse
+	// span land as siblings rather than nested or double-parented.
+	It("stamps the verifier Job's TRACEPARENT from the parent Plan's persisted span ID (54-05 fix)", func() {
+		const projName = "vd-proj-traceparent"
+		const planName = "vd-plan-traceparent"
+		const taskName = "vd-task-traceparent"
+
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		makePlan(planName, "nonexistent-phase", "Validated")
+		defer func() {
+			plan := &tideprojectv1alpha3.Plan{}
+			if err := k8sClient.Get(ctx, types.NamespacedName{Name: planName, Namespace: "default"}, plan); err == nil {
+				plan.Finalizers = nil
+				_ = k8sClient.Update(ctx, plan)
+				_ = k8sClient.Delete(ctx, plan)
+			}
+		}()
+
+		// Seed the Plan's own persisted span ID — the parent value
+		// dispatchVerifier must read via traceparentForLevel (mirrors
+		// task_dispatch_traceparent_test.go's identical setup for the
+		// executor-dispatch hop).
+		var plan tideprojectv1alpha3.Plan
+		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: planName, Namespace: "default"}, &plan)).To(Succeed())
+		planPatch := client.MergeFrom(plan.DeepCopy())
+		plan.Status.PlanTraceSpanID = seededParentSpanIDHex
+		Expect(k8sClient.Status().Patch(ctx, &plan, planPatch)).To(Succeed())
+		Eventually(func(g Gomega) {
+			var synced tideprojectv1alpha3.Plan
+			g.Expect(mgrClient.Get(ctx, types.NamespacedName{Name: planName, Namespace: "default"}, &synced)).To(Succeed())
+			g.Expect(synced.Status.PlanTraceSpanID).To(Equal(seededParentSpanIDHex))
+		}, 5*time.Second, 50*time.Millisecond).Should(Succeed())
+
+		task := makeVerifyTask(taskName, planName, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase:         "Locked",
+			Version:       1,
+			GateCommand:   "make test-verify",
+			MaxIterations: 1,
+			OnExhaustion:  "requireApproval",
+		})
+		defer cleanupTask(taskName)
+
+		envReader := newMapEnvReader()
+		r := newVerifyDispatchTaskReconciler(envReader)
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID:     string(task.UID),
+			ExitCode:    0,
+			Result:      "success",
+			CompletedAt: time.Now(),
+			Usage:       pkgdispatch.Usage{InputTokens: 100, OutputTokens: 50, EstimatedCostCents: 10},
+		})
+
+		attempt := completeExecutorJob(ctx, task)
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
+			"a contract-bearing Task must transition to Verifying before the verifier Job dispatches")
+
+		var proj tideprojectv1alpha3.Project
+		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: "default"}, &proj)).To(Succeed())
+		expectedTID, tErr := otelai.TraceIDFromUID(string(proj.UID))
+		Expect(tErr).NotTo(HaveOccurred())
+		expectedTraceParent := fmt.Sprintf("00-%s-%s-01", expectedTID.String(), seededParentSpanIDHex)
+
+		verifierJobName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		var verifierJob batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)).To(Succeed())
+		Expect(verifierJob.Spec.Template.Spec.Containers).NotTo(BeEmpty())
+		subagent := verifierJob.Spec.Template.Spec.Containers[0]
+		var gotVal string
+		var found bool
+		for _, e := range subagent.Env {
+			if e.Name == "TRACEPARENT" {
+				found = true
+				gotVal = e.Value
+			}
+		}
+		Expect(found).To(BeTrue(), "verifier subagent container missing TRACEPARENT env var")
+		Expect(gotVal).To(Equal(expectedTraceParent),
+			"the verifier Job's TRACEPARENT must derive from the SAME parent Plan span emitEvaluatorSpanForVerifier uses for the coarse evaluator span, so native and coarse spans land as siblings, not orphan roots")
 	})
 
 	It("preserves the legacy exit-0 -> Succeeded path for a Task with no verification contract (OQ2)", func() {
