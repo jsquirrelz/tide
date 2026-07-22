@@ -230,7 +230,36 @@ type BuildOptions struct {
 	// tip. Empty → no checkout init container (see WorktreeCheckoutImage doc
 	// — the two fields are set together or not at all).
 	WorktreeBranch string
+
+	// OTLPEndpoint is the manager's own OTEL collector endpoint (D-11,
+	// Plan 54-04), forwarded onto the subagent container unchanged so its
+	// TracerProvider resolves the SAME collector value the manager's own
+	// otelinit reads. Mirrors reporter_jobspec.go's ReporterOptions.OTLPEndpoint
+	// exactly, but this is genuinely NEW plumbing for this Job type — the
+	// long-running verifier/subagent Job never had OTLP env before this plan
+	// (the reporter Job is a separate, short-lived Job type that already had
+	// it). Empty → tracing-dark no-op: none of the three OTLP env vars are
+	// stamped (otelinit precedent).
+	OTLPEndpoint string
+
+	// OTLPHeadersSecret is the per-namespace Secret NAME (never a decoded
+	// value) whose OTEL_EXPORTER_OTLP_HEADERS key is mounted via secretKeyRef
+	// with Optional:true — a missing mirror degrades to unauthenticated
+	// export rather than blocking dispatch. Only consulted when OTLPEndpoint
+	// is also non-empty. Mirrors the controller package's reporter_jobspec.go
+	// ReporterOTLPHeadersSecretName/ReporterOTLPHeadersSecretKey contract;
+	// podjob cannot import that package (dispatch import firewall), so the
+	// key name is a local constant (otlpHeadersEnvVarName) naming that
+	// contract instead.
+	OTLPHeadersSecret string
 }
+
+// otlpHeadersEnvVarName is the OTEL_EXPORTER_OTLP_HEADERS env var / secret
+// data key name. Mirrors the controller package's reporter_jobspec.go
+// ReporterOTLPHeadersSecretKey constant — podjob cannot import that package
+// (dispatch import firewall enforced by `make lint`'s verify-dispatch-imports
+// target), so the literal is duplicated here rather than shared.
+const otlpHeadersEnvVarName = "OTEL_EXPORTER_OTLP_HEADERS"
 
 // BuildJobSpec returns a complete *batchv1.Job for executor or planner dispatch
 // at the given attempt number, ready for client.Create. The caller is responsible
@@ -541,6 +570,11 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			Value: opts.TraceParent,
 		})
 	}
+	// D-11 (Plan 54-04): stamp OTLP env only when the manager has an OTLP
+	// endpoint configured. Extracted to its own function (mirrors
+	// buildWorktreeCheckoutContainer's extraction below) to keep this
+	// function's own cyclomatic complexity down (gocyclo).
+	subagentEnv = append(subagentEnv, buildOTLPEnv(opts)...)
 	// cascade-13: only wire the localhost-credproxy plumbing (base-url + cert trust + cert
 	// mount) when credproxy is actually injected. Without it, SSL_CERT_FILE would point at an
 	// empty emptyDir and the cert mount would reference a removed volume (hard API error).
@@ -673,6 +707,44 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			},
 		},
 	}
+}
+
+// buildOTLPEnv returns the subagent container env vars for D-11 (Plan 54-04)
+// OTLP export wiring — mirrors the controller package's
+// reporter_jobspec.go:373-396 env-block shape exactly:
+// OTEL_EXPORTER_OTLP_ENDPOINT (plain value) + the hardcoded
+// OTEL_BSP_MAX_EXPORT_BATCH_SIZE=6 literal (NOT a Helm value — values.yaml is
+// a FIXED contract) when OTLPEndpoint is non-empty, plus an optional
+// secretKeyRef-sourced OTEL_EXPORTER_OTLP_HEADERS when OTLPHeadersSecret is
+// also set. Empty OTLPEndpoint returns nil — zero OTLP env vars (tracing-dark
+// no-op), even if OTLPHeadersSecret is set. Extracted to its own function
+// (mirrors buildWorktreeCheckoutContainer below) to keep BuildJobSpec's own
+// cyclomatic complexity down (gocyclo).
+func buildOTLPEnv(opts BuildOptions) []corev1.EnvVar {
+	if opts.OTLPEndpoint == "" {
+		return nil
+	}
+	env := []corev1.EnvVar{
+		{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Value: opts.OTLPEndpoint},
+		{Name: "OTEL_BSP_MAX_EXPORT_BATCH_SIZE", Value: "6"},
+	}
+	if opts.OTLPHeadersSecret != "" {
+		// Optional=true: a missing per-namespace mirror degrades to an
+		// unauthenticated export (dark headers) rather than blocking
+		// dispatch with CreateContainerConfigError.
+		optionalTrue := true
+		env = append(env, corev1.EnvVar{
+			Name: otlpHeadersEnvVarName,
+			ValueFrom: &corev1.EnvVarSource{
+				SecretKeyRef: &corev1.SecretKeySelector{
+					LocalObjectReference: corev1.LocalObjectReference{Name: opts.OTLPHeadersSecret},
+					Key:                  otlpHeadersEnvVarName,
+					Optional:             &optionalTrue,
+				},
+			},
+		})
+	}
+	return env
 }
 
 // buildWorktreeCheckoutContainer builds the level-verify worktree-checkout

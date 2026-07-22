@@ -241,6 +241,17 @@ images:
 #   subagent.defaults.model                     ← Helm chart default (this block)
 #   subagent.levels.<level>.model               ← Helm per-level default (this block)
 #
+#   project.Spec.subagent.levels.<level>.vendor ← per-level vendor override (Phase 54 D-02)
+#   project.Spec.subagent.vendor                ← per-Project vendor default
+#   subagent.defaults.vendor                    ← Helm chart default (this block)
+#   subagent.levels.<level>.vendor              ← Helm per-level default (unset here — D-02's
+#                                                  FLAT fallback: unlike model, no level differs
+#                                                  from the chart default out of the box; set via
+#                                                  --set subagent.levels.<level>.vendor=<value> to
+#                                                  override just one level)
+#   → compiled "anthropic"                      ← byte-identical fallback (existing Projects
+#                                                  resolve exactly as before this axis existed)
+#
 # Phase 13 D-01 image posture: production default is the real Claude-backed subagent
 # (ghcr.io/jsquirrelz/tide-claude-subagent). The stub is explicit opt-in for tests/CI
 # only — it is never injected implicitly. To use the stub:
@@ -257,11 +268,21 @@ images:
 #   task      → claude-haiku-4-5   (highest fan-out, cost-bounded)
 #
 # Per-level models flow through the manager Deployment env block as
-# TIDE_DEFAULT_MODEL_{MILESTONE,PHASE,PLAN,TASK}.
+# TIDE_DEFAULT_MODEL_{MILESTONE,PHASE,PLAN,TASK}; the parallel per-level
+# vendor axis (Phase 54 MIG-03) flows as TIDE_DEFAULT_VENDOR_{MILESTONE,PHASE,
+# PLAN,TASK}. Vendor = LLM provider entity ONLY (anthropic, openai, amazon,
+# google, xai, …) — NOT a framework; the subagent/verifier IMAGE is the
+# framework selector (resolveImage, D-03), never this field. "Recognized"
+# (CRD CEL enum + chart-startup validation, broad) is distinct from "enabled"
+# (the compiled dispatch-time registry gating real dispatch, anthropic-only
+# until Phase 65 PROV-03) — a recognized-but-not-yet-enabled vendor value
+# parks the dispatching CR with an UnsupportedVendor condition rather than
+# silently dispatching or hard-failing (D-06).
 subagent:
   defaults:
     image: ghcr.io/jsquirrelz/tide-claude-subagent
     model: claude-sonnet-4-6
+    vendor: anthropic
   levels:
     milestone:
       model: claude-opus-4-8
@@ -303,8 +324,17 @@ subagent:
   #   phase/milestone/project deliberately omit maxIterations: ResolveLoopPolicy
   #     clamps them to 0 regardless (D-07 Phase 52) — listing a value here
   #     would imply a configurability that does not exist.
+  #   Vendor (Phase 54 D-08): subagent.verify.vendor is the verify tier's OWN
+  #     knob, independent of the authoring-tier vendor axis above —
+  #     verification can deliberately run on a different provider than
+  #     authoring (extends the evaluator-independence doctrine with
+  #     cross-provider diversity). Empty (default) = no chart default;
+  #     resolveVerifierVendor falls through to the authoring-tier resolution
+  #     (mirrors subagent.verify.model's own "" = borrow-the-executor-model
+  #     default). Flows through TIDE_VERIFIER_VENDOR.
   verify:
     model: ""
+    vendor: ""
     posture: auto
     levels:
       task:

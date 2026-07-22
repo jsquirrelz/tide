@@ -1191,6 +1191,99 @@ func TestBuildJobSpec_GateCommandEnvAbsentWhenEmpty(t *testing.T) {
 	}
 }
 
+// ---- Plan 54-04 D-11: OTLP env wiring on verifier/subagent Jobs ----
+
+// TestBuildJobSpec_OTLPEndpointEnvPresentWhenSet verifies that a non-empty
+// BuildOptions.OTLPEndpoint stamps OTEL_EXPORTER_OTLP_ENDPOINT and the
+// hardcoded OTEL_BSP_MAX_EXPORT_BATCH_SIZE=6 literal on the subagent
+// container — mirrors reporter_jobspec.go:373-396's env-block shape exactly.
+func TestBuildJobSpec_OTLPEndpointEnvPresentWhenSet(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.OTLPEndpoint = "otel-collector:4317"
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	var gotEndpoint, gotBatchSize string
+	var foundEndpoint, foundBatchSize bool
+	for _, e := range subagent.Env {
+		switch e.Name {
+		case "OTEL_EXPORTER_OTLP_ENDPOINT":
+			foundEndpoint = true
+			gotEndpoint = e.Value
+		case "OTEL_BSP_MAX_EXPORT_BATCH_SIZE":
+			foundBatchSize = true
+			gotBatchSize = e.Value
+		}
+	}
+	if !foundEndpoint {
+		t.Fatal("subagent missing OTEL_EXPORTER_OTLP_ENDPOINT env var when OTLPEndpoint is set")
+	}
+	if gotEndpoint != opts.OTLPEndpoint {
+		t.Errorf("OTEL_EXPORTER_OTLP_ENDPOINT = %q; want %q", gotEndpoint, opts.OTLPEndpoint)
+	}
+	if !foundBatchSize {
+		t.Fatal("subagent missing OTEL_BSP_MAX_EXPORT_BATCH_SIZE env var when OTLPEndpoint is set")
+	}
+	if gotBatchSize != "6" {
+		t.Errorf("OTEL_BSP_MAX_EXPORT_BATCH_SIZE = %q; want %q", gotBatchSize, "6")
+	}
+}
+
+// TestBuildJobSpec_OTLPHeadersSecretEnvPresentWhenSet verifies that
+// OTLPEndpoint + OTLPHeadersSecret together stamp OTEL_EXPORTER_OTLP_HEADERS
+// sourced via secretKeyRef {name: OTLPHeadersSecret, key:
+// OTEL_EXPORTER_OTLP_HEADERS, Optional: true} — mirrors
+// reporter_jobspec.go's ReporterOTLPHeadersSecretKey contract; degrades to
+// unauthenticated export rather than blocking dispatch when the secret is
+// absent at runtime.
+func TestBuildJobSpec_OTLPHeadersSecretEnvPresentWhenSet(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.OTLPEndpoint = "otel-collector:4317"
+	opts.OTLPHeadersSecret = "tide-otlp-headers"
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	var found bool
+	for _, e := range subagent.Env {
+		if e.Name != otlpHeadersEnvVarName {
+			continue
+		}
+		found = true
+		if e.ValueFrom == nil || e.ValueFrom.SecretKeyRef == nil {
+			t.Fatalf("%s should be sourced via secretKeyRef, got plain Value=%q", otlpHeadersEnvVarName, e.Value)
+		}
+		ref := e.ValueFrom.SecretKeyRef
+		if ref.Name != opts.OTLPHeadersSecret {
+			t.Errorf("secretKeyRef.Name = %q; want %q", ref.Name, opts.OTLPHeadersSecret)
+		}
+		if ref.Key != otlpHeadersEnvVarName {
+			t.Errorf("secretKeyRef.Key = %q; want %q", ref.Key, otlpHeadersEnvVarName)
+		}
+		if ref.Optional == nil || !*ref.Optional {
+			t.Error("secretKeyRef.Optional should be true (missing secret degrades to unauthenticated export)")
+		}
+	}
+	if !found {
+		t.Fatalf("subagent missing %s env var when OTLPHeadersSecret is set", otlpHeadersEnvVarName)
+	}
+}
+
+// TestBuildJobSpec_OTLPEnvAbsentWhenEndpointEmpty verifies that an empty
+// OTLPEndpoint suppresses ALL THREE OTLP env vars — tracing-dark no-op
+// (otelinit precedent) — even when OTLPHeadersSecret is non-empty.
+func TestBuildJobSpec_OTLPEnvAbsentWhenEndpointEmpty(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.OTLPHeadersSecret = "tide-otlp-headers" // set despite empty endpoint
+	if opts.OTLPEndpoint != "" {
+		t.Fatal("test fixture invariant broken: expected empty OTLPEndpoint")
+	}
+	job := BuildJobSpec(opts)
+	for _, e := range job.Spec.Template.Spec.Containers[0].Env {
+		switch e.Name {
+		case "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_BSP_MAX_EXPORT_BATCH_SIZE", otlpHeadersEnvVarName:
+			t.Errorf("subagent should NOT carry %s when OTLPEndpoint is empty (tracing-dark)", e.Name)
+		}
+	}
+}
+
 // ---- Phase 51 TASK-04: RW envelopes/ subPath mount (out.json write-back) ----
 
 // TestBuildJobSpec_Verifier_RWEnvelopesSubPathMount verifies the jobspec.go
