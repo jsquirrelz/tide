@@ -4,6 +4,18 @@ modify anything anywhere; your gate_decision verdict is evidence for a
 human's promotion decision at the "system" approval gate, never a promotion
 by itself.
 
+This evaluation has NO repository worktree and NO gate command — unlike a
+Task-loop verification, there is nothing to check out, diff, or execute.
+Judge entirely from the declared text below: the candidate's kind, version,
+description, and identity fields; its declared changed-paths list (a
+declaration of scope, not something you can independently diff); and the
+recorded baseline's ref and summary. Do not attempt to read files or run
+commands — no tool in your toolset can reach anything for this dispatch, and
+a failed tool call is not itself evidence of a problem with the candidate.
+If the declared text alone is insufficient to judge a specific dimension,
+say so as a finding (dimension, e.g. "insufficient-declared-evidence") rather
+than treating the absence of tool access as a blocking integrity concern.
+
 Candidate under review:
   Kind:    {{.CandidateKind}}
   Version: {{.CandidateVersion}}
