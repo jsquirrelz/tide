@@ -569,3 +569,77 @@ const (
 	// switch/== call site.
 	LevelPhaseVerifyHalted = "VerifyHalted"
 )
+
+// Phase 55 condition + reason vocabulary — System-loop eval-budget halt
+// (SYS-04). Fourth generation of the BillingHalt -> FailureHalt -> VerifyHalt
+// halt-condition mirror — deliberately NOT the same chokepoint as the prior
+// three.
+//
+// What SETS it — the internal/systemloop SystemExperiment controller's own
+// dispatch path, when the eval-budget ReservationStore (a SECOND, wholly
+// independent instance from the Project's production budget store) reports
+// no headroom for a candidate-vs-baseline dispatch, or when
+// Project.Spec.Budget.EvalCapCents is unset/zero (fail-closed: no allocated
+// eval budget means System-loop experiments refuse to dispatch at all).
+//
+// What READS it — ONLY the System-loop's own dispatch call site.
+// ConditionEvalBudgetHalt is deliberately NOT added to
+// internal/controller/dispatch_helpers.go's checkDispatchHolds — that
+// function is the shared chokepoint for Billing/Failure/Verify holds across
+// every planner-tier reconciler AND TaskReconciler, and folding this
+// condition in would halt PRODUCTION dispatch when the (unrelated) eval
+// budget is exhausted, violating SC4's "exhausting it halts experiments
+// without touching production dispatch." A future refactor that "cleans up"
+// this divergence by moving ConditionEvalBudgetHalt into checkDispatchHolds
+// is a regression, not a simplification (RESEARCH.md Pitfall 1).
+const (
+	// ConditionEvalBudgetHalt — the System-loop's eval-budget
+	// ReservationStore has no headroom for a candidate-vs-baseline dispatch,
+	// or no eval budget is allocated at all; new SystemExperiment dispatch
+	// is halted until the operator raises Project.Spec.Budget.EvalCapCents
+	// and/or runs `tide resume`. Scoped exclusively to System-loop dispatch —
+	// see the package doc comment above for the "never in checkDispatchHolds"
+	// invariant.
+	ConditionEvalBudgetHalt = "EvalBudgetHalt"
+
+	// ReasonEvalBudgetExceeded — the eval-budget ReservationStore's
+	// committed+reserved spend would exceed Project.Spec.Budget.EvalCapCents.
+	ReasonEvalBudgetExceeded = "EvalBudgetExceeded"
+
+	// ReasonEvalBudgetNotConfigured — Project.Spec.Budget.EvalCapCents is
+	// unset or zero; the operator has not allocated an eval budget, so
+	// System-loop experiments fail-closed rather than dispatching unbounded.
+	ReasonEvalBudgetNotConfigured = "EvalBudgetNotConfigured"
+
+	// ReasonManifestIntersection — a SystemCandidate's declared ChangedPaths
+	// intersects the experiment's protected-path set (its own evaluator,
+	// baseline, or fixtures); SYS-03's anti-gaming hard block, set BEFORE
+	// any eval dispatch.
+	ReasonManifestIntersection = "ManifestIntersection"
+
+	// AnnotationSystemRollback — stamped by an operator to request rollback
+	// of an already-promoted SystemExperiment's PromotionRecord, mirroring
+	// the AnnotationApprovePrefix handshake shape used by the gates package.
+	AnnotationSystemRollback = "tideproject.k8s/rollback-system"
+)
+
+// SystemExperiment-specific Status.Phase constants (SYS-01/SYS-03). The rest
+// of the experiment lifecycle reuses the existing LevelPhasePending/Running/
+// AwaitingApproval/Succeeded/Failed vocabulary above — these three cover the
+// System-loop-specific terminal/park states that vocabulary has no analog
+// for.
+const (
+	// SystemExperimentPhaseManifestBlocked is set when SYS-03's manifest
+	// intersection finds the candidate's declared ChangedPaths overlaps the
+	// experiment's protected-path set. Set BEFORE any eval dispatch.
+	SystemExperimentPhaseManifestBlocked = "ManifestBlocked"
+
+	// SystemExperimentPhaseRejected is set when the operator rejects the
+	// experiment's evidence packet at the "system" approval gate — the
+	// candidate's config is never applied.
+	SystemExperimentPhaseRejected = "Rejected"
+
+	// SystemExperimentPhaseRolledBack is set once a promoted experiment's
+	// PromotionRecord has been reverted (RolledBackAt stamped).
+	SystemExperimentPhaseRolledBack = "RolledBack"
+)
