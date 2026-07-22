@@ -25,13 +25,21 @@ limitations under the License.
 //     Milestone/Phase/Plan/Task (semantic rename, not a struct rename)
 //   - TestSchemaRevisionField  — D-09: ProjectSpec.SchemaRevision exists with
 //     json tag "schemaRevision"
+//   - TestSystemCandidateExperimentSchemeRegistration — Phase 55: both new
+//     kinds resolve via scheme.ObjectKinds
+//   - TestSystemExperimentStatus_ZeroValueNoAggregateFields — Phase 55:
+//     PERSIST-02/verify-no-aggregates discipline on the zero value
+//   - TestCandidateIdentityJSONTags — Phase 55: CandidateIdentity mirrors
+//     RunEvidence's model/promptVersion/runtimeVersion tags exactly
 package v1alpha3_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // TestProjectSpecV1alpha3 asserts D-10: ProjectSpec no longer carries a
@@ -103,5 +111,68 @@ func TestSchemaRevisionField(t *testing.T) {
 	}
 	if got := f.Tag.Get("json"); got != "schemaRevision" {
 		t.Errorf("SchemaRevision json tag = %q, want %q", got, "schemaRevision")
+	}
+}
+
+// TestSystemCandidateExperimentSchemeRegistration asserts Phase 55's two new
+// kinds (SystemCandidate, SystemExperiment) are resolvable through the
+// scheme after AddToScheme — the SchemeBuilder.Register call in each type
+// file's init() actually registered them, not just compiled.
+func TestSystemCandidateExperimentSchemeRegistration(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := tidev1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	for _, obj := range []runtime.Object{
+		&tidev1alpha3.SystemCandidate{},
+		&tidev1alpha3.SystemExperiment{},
+	} {
+		kinds, _, err := scheme.ObjectKinds(obj)
+		if err != nil {
+			t.Errorf("scheme.ObjectKinds(%T): %v", obj, err)
+			continue
+		}
+		if len(kinds) == 0 {
+			t.Errorf("scheme.ObjectKinds(%T) returned no kinds", obj)
+		}
+	}
+}
+
+// TestSystemExperimentStatus_ZeroValueNoAggregateFields asserts the zero
+// value of SystemExperimentStatus marshals without any accumulating-history/
+// aggregate field (PERSIST-02 / verify-no-aggregates) — every field is
+// optional/omitempty, so the zero value must serialize to the empty object.
+func TestSystemExperimentStatus_ZeroValueNoAggregateFields(t *testing.T) {
+	data, err := json.Marshal(tidev1alpha3.SystemExperimentStatus{})
+	if err != nil {
+		t.Fatalf("json.Marshal(SystemExperimentStatus{}): %v", err)
+	}
+	if got := string(data); got != "{}" {
+		t.Errorf("SystemExperimentStatus{} marshaled = %s, want {} (every field must be omitempty — an aggregate/history field would leak a key here)", got)
+	}
+}
+
+// TestCandidateIdentityJSONTags asserts CandidateIdentity mirrors
+// pkg/dispatch.RunEvidence's Model/PromptVersion/RuntimeVersion field names
+// and json tags exactly — the identity substrate this type persists, not
+// reinvents.
+func TestCandidateIdentityJSONTags(t *testing.T) {
+	candidateIdentityType := reflect.TypeFor[tidev1alpha3.CandidateIdentity]()
+
+	wantTags := map[string]string{
+		"Model":          "model,omitempty",
+		"PromptVersion":  "promptVersion,omitempty",
+		"RuntimeVersion": "runtimeVersion,omitempty",
+	}
+	for field, wantTag := range wantTags {
+		f, ok := candidateIdentityType.FieldByName(field)
+		if !ok {
+			t.Errorf("CandidateIdentity missing field %s", field)
+			continue
+		}
+		if got := f.Tag.Get("json"); got != wantTag {
+			t.Errorf("CandidateIdentity.%s json tag = %q, want %q", field, got, wantTag)
+		}
 	}
 }

@@ -59,6 +59,21 @@ spec:
                     format: int64
                     minimum: 0
                     type: integer
+                  evalCapCents:
+                    description: |-
+                      EvalCapCents is the System-loop eval/shadow pool cap (Phase 55 SYS-04)
+                      — distinct from AbsoluteCapCents/RollingWindowCapCents above.
+                      Production dispatch never reads this field; it bounds ONLY
+                      SystemExperiment candidate-vs-baseline dispatch cost, accounted by a
+                      second, independent budget.ReservationStore instance. Unset or 0 means
+                      NO eval budget is allocated and System-loop experiments refuse to
+                      dispatch (fail-closed, stamping ConditionEvalBudgetHalt with
+                      ReasonEvalBudgetNotConfigured) — the operator allocates eval budget
+                      explicitly, per the Oversight reframe's budget-allocation-is-human
+                      principle (evidence informs, the human decides).
+                    format: int64
+                    minimum: 0
+                    type: integer
                   rollingWindowCapCents:
                     description: |-
                       RollingWindowCapCents caps spending over the rolling window defined by
