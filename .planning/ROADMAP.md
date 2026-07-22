@@ -94,7 +94,17 @@ Plans:
   3. A candidate experiment that also touches its own evaluator/baseline/fixtures in the same change is hard-blocked or requires elevated approval — never silently promoted.
   4. System-loop eval/shadow spend reserves and settles against a capped eval budget distinct from production `BudgetCents`; exhausting it halts experiments without touching production dispatch.
 
-**Plans**: TBD
+**Plans**: 8 plans in 6 waves
+
+Plans:
+- [ ] 55-01-PLAN.md — SystemCandidate + SystemExperiment CRDs, EvalBudgetHalt vocabulary, BudgetSpec.EvalCapCents (wave 1)
+- [ ] 55-02-PLAN.md — internal/systemloop mechanics: SYS-03 manifest intersection + SYS-04 eval-budget pool (wave 2)
+- [ ] 55-03-PLAN.md — tide approve --system explicit promotion-approval flag (wave 2)
+- [ ] 55-04-PLAN.md — Candidate/Experiment reconcilers through evaluator dispatch: manifest hard-block, budget gate, JobKindVerifier seam (wave 3)
+- [ ] 55-05-PLAN.md — Completion loop: fail-closed verdict read, evidence packet, AwaitingApproval park (wave 4)
+- [ ] 55-06-PLAN.md — Human decision path: promotion apply + tested one-step rollback + reject (wave 5)
+- [ ] 55-07-PLAN.md — Manager wiring: second eval ReservationStore, deps threading, phase guard gates (wave 5)
+- [ ] 55-08-PLAN.md — Live billable proof: block/halt/park/approve/promote/rollback on kind + operator sign-off (wave 6, checkpoint)
 
 ### Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails
 
