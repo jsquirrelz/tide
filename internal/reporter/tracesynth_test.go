@@ -18,6 +18,7 @@ package reporter
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1035,5 +1036,87 @@ func TestEmitSpans_WholeSpanBudgetBothSidesOver(t *testing.T) {
 	degraded, ok := attrValue(spans[0].Attributes, "tide.trace.parse_degraded")
 	if !ok || !degraded.AsBool() {
 		t.Errorf("span missing tide.trace.parse_degraded=true for double-sided degrade")
+	}
+}
+
+// ─── D-10 shared golden fixture (Go side) ──────────────────────────────────
+
+// redactionGoldenCase mirrors one entry of
+// pkg/dispatch/testdata/message_redaction_golden.json — the shared
+// Go<->Python cross-language parity fixture (D-10). Field names match the
+// fixture's JSON keys exactly; the Python consumer
+// (verifier/tests/test_tracing.py) reads the SAME file.
+type redactionGoldenCase struct {
+	Name     string `json:"name"`
+	Input    string `json:"input"`
+	Expected string `json:"expected"`
+}
+
+type redactionGoldenDoc struct {
+	Cases []redactionGoldenCase `json:"cases"`
+}
+
+// TestRedactTruncateGolden proves redactTruncate produces byte-identical
+// output to the shared golden fixture's `expected` values for every case —
+// the Go side of the D-10 cross-language parity proof (Python's
+// verifier/tests/test_tracing.py::test_redact_truncate_golden reads the SAME
+// file). The fixture's `expected` values were generated FROM this exact
+// redactTruncate implementation (never hand-derived — see the fixture file's
+// own generation history), so this test is primarily a regression guard: a
+// future change to redactTruncate/truncateHeadTail/redact.String that
+// changes output shape trips this test before it can silently diverge from
+// the Python mirror.
+func TestRedactTruncateGolden(t *testing.T) {
+	data, err := os.ReadFile("../../pkg/dispatch/testdata/message_redaction_golden.json")
+	if err != nil {
+		t.Fatalf("read golden fixture: %v", err)
+	}
+	var doc redactionGoldenDoc
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("unmarshal golden fixture: %v", err)
+	}
+	if len(doc.Cases) < 8 {
+		t.Fatalf("golden fixture has %d cases, want >= 8", len(doc.Cases))
+	}
+	for _, c := range doc.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			got := redactTruncate(c.Input)
+			if got != c.Expected {
+				t.Errorf("redactTruncate(%q case) mismatch:\ngot:  %q\nwant: %q", c.Name, got, c.Expected)
+			}
+		})
+	}
+}
+
+// TestRedactTruncateGolden_OrderProofNeverLeaksSecretFragment is a
+// belt-and-suspenders assertion on top of the table-driven case above: the
+// order-proof golden case's expected value must contain the [REDACTED]
+// marker and must never contain an 8+-byte fragment of the planted secret —
+// the concrete D-09 guarantee ("redact FIRST, truncate SECOND" can never
+// leave a partial credential visible at a truncation cut).
+func TestRedactTruncateGolden_OrderProofNeverLeaksSecretFragment(t *testing.T) {
+	data, err := os.ReadFile("../../pkg/dispatch/testdata/message_redaction_golden.json")
+	if err != nil {
+		t.Fatalf("read golden fixture: %v", err)
+	}
+	var doc redactionGoldenDoc
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("unmarshal golden fixture: %v", err)
+	}
+	var found bool
+	for _, c := range doc.Cases {
+		if c.Name != "order_proof_straddling_secret" {
+			continue
+		}
+		found = true
+		if !strings.Contains(c.Expected, "[REDACTED]") {
+			t.Error("order-proof case's expected does not contain [REDACTED]")
+		}
+		if strings.Contains(c.Expected, "aBcDeFgHiJkLmNoPqRsTuV"[:8]) {
+			t.Error("order-proof case's expected leaks an 8+ byte fragment of the planted secret")
+		}
+	}
+	if !found {
+		t.Fatal(`golden fixture missing the "order_proof_straddling_secret" case`)
 	}
 }

@@ -44,6 +44,13 @@ def _repo_root() -> Path:
 GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "gate_decision_golden.json"
 ENVELOPE_OUT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_out_golden.json"
 
+# D-10: the shared redact-then-truncate golden fixture — the Go side is
+# internal/reporter/tracesynth_test.go's TestRedactTruncateGolden, reading
+# this SAME file.
+MESSAGE_REDACTION_GOLDEN_FIXTURE = (
+    _repo_root() / "pkg" / "dispatch" / "testdata" / "message_redaction_golden.json"
+)
+
 
 def _run_git(args: list[str], cwd: Path) -> None:
     subprocess.run(

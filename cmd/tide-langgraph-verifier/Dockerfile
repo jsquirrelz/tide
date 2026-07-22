@@ -48,6 +48,8 @@ COPY cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/tools.py \
      cmd/tide-langgraph-verifier/verifier/agent.py \
      cmd/tide-langgraph-verifier/verifier/verdict.py \
+     cmd/tide-langgraph-verifier/verifier/redact.py \
+     cmd/tide-langgraph-verifier/verifier/tracing.py \
      /app/verifier/
 
 # `python -m verifier` resolves the package from sys.path, and `-m` prepends the
@@ -65,7 +67,10 @@ USER 1000
 # needs works from an arbitrary CWD. __main__ is `if __name__` guarded, so
 # importing it executes no agent code. Fails the build for every consumer of
 # this Dockerfile (make targets, test-int-kind-prep, readonly script, release).
-RUN cd / && python -c "import verifier, verifier.__main__"
+# Extended (OBS-05/Pitfall 7) to also import the two new instrumentation
+# modules above, so a future COPY-list omission fails the BUILD, not a live
+# cluster run.
+RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this
