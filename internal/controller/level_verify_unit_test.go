@@ -211,8 +211,13 @@ func TestLevelVerifyEnvelopeShape(t *testing.T) {
 	if envIn.Role != "verifier" {
 		t.Errorf("envIn.Role = %q, want %q", envIn.Role, "verifier")
 	}
-	if envIn.Provider.Vendor != "langgraph" {
-		t.Errorf("envIn.Provider.Vendor = %q, want %q (the verifier is a logically independent process, TASK-04)", envIn.Provider.Vendor, "langgraph")
+	// Phase 54 D-01/D-07: the verifier envelope now carries the REAL
+	// resolved provider entity (resolveVerifierVendor), never the
+	// "langgraph" framework literal — an empty deps/project here falls
+	// through resolveVendor's full precedence chain to the compiled
+	// "anthropic" default (D-02).
+	if envIn.Provider.Vendor != "anthropic" {
+		t.Errorf("envIn.Provider.Vendor = %q, want %q (the verifier is a logically independent process, TASK-04)", envIn.Provider.Vendor, "anthropic")
 	}
 	if envIn.Verify == nil {
 		t.Fatal("envIn.Verify is nil")

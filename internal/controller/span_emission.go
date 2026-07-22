@@ -320,9 +320,10 @@ func synthesizePlannerSpan(
 //
 // This is the standalone emitter only: no live call site exists yet. Plan
 // 07 (51-07) wires the verifier-completion call. No double-emission risk
-// (D-11/OBS-03): SelfInstruments("langgraph")=true means the reporter never
-// synthesizes a competing span for this dispatch — this is the sole
-// loop-native evaluator span once wired.
+// (D-11/OBS-03): SelfInstruments(verifierImage)=true (the
+// tide-langgraph-verifier image) means the reporter never synthesizes a
+// competing span for this dispatch — this is the sole loop-native evaluator
+// span once wired.
 func synthesizeEvaluatorSpan(
 	ctx context.Context,
 	level string,

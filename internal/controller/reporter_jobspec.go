@@ -162,11 +162,12 @@ type ReporterOptions struct {
 	Attempt int
 
 	// SkipMessageSpans (ADAPT-01/Phase 45): set true when the manager's
-	// pkgdispatch.SelfInstruments(vendor) lookup reports the dispatching
-	// vendor emits OpenInference spans natively — the reporter skips
+	// pkgdispatch.SelfInstruments(image) lookup reports the dispatching
+	// image emits OpenInference spans natively — the reporter skips
 	// tracesynth.go's events.jsonl-based synthesis entirely. Zero value
 	// (false) is the existing behavior, byte-identical pre-Phase-45: every
-	// vendor resolves false today (D-03 default-safe).
+	// image resolves false today except tide-langgraph-verifier (Phase 54
+	// D-03 re-key; default-safe unchanged).
 	SkipMessageSpans bool
 
 	// SessionID (46 D-05/OBS-02) is TIDE's own run identity — the Project

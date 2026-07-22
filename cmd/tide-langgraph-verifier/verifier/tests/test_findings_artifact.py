@@ -45,7 +45,7 @@ def test_verdict_path_writes_findings_beside_out(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "true"]},
             )
         )
@@ -81,7 +81,7 @@ def test_dominance_rewrite_writes_findings_too(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "false", "true"]},
             )
         )
@@ -116,7 +116,7 @@ def test_empty_commands_blocked_arm_writes_findings_too(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "", "commands": []},
             )
         )
@@ -154,7 +154,7 @@ def test_no_verify_context_writes_no_findings(
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     in_path = tmp_path / "in.json"
     in_path.write_text(
-        json.dumps(envelope_in_dict(provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"}))
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
     )
     stub_path = tmp_path / "termination-log"
 
@@ -204,7 +204,7 @@ def test_agent_error_writes_no_findings(tmp_path: Path, envelope_in_dict) -> Non
     reasoning as envelope-missing/unsupported-vendor."""
     in_path = tmp_path / "in.json"
     in_path.write_text(
-        json.dumps(envelope_in_dict(provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"}))
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
     )
     stub_path = tmp_path / "termination-log"
 
@@ -249,7 +249,7 @@ def test_findings_write_oserror_never_masks_the_relay(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "true"]},
             )
         )

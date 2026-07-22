@@ -414,6 +414,16 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return ctrl.Result{RequeueAfter: 1 * time.Second}, false, nil
 	}
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the planner envelope and park benignly (never Failed, never
+	// silent) rather than dispatch a Job the subagent image would refuse.
+	vendor := resolveVendor(project, "plan", r.Deps.HelmProviderDefaults)
+	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, vendor, "plan"); gErr != nil {
+		return ctrl.Result{}, true, gErr
+	} else if parked {
+		return res, true, nil
+	}
+
 	// Phase 04.1 P1.2 fix: planner Jobs now share the full Phase 2 dispatch
 	// contract via podjob.BuildJobSpec(Kind=JobKindPlanner).
 	// Phase 52 D-04/OQ3: no longer single-shot — a REPAIRABLE plan-check
@@ -746,7 +756,7 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 			if !apierrors.IsNotFound(gErr) {
 				return ctrl.Result{}, fmt.Errorf("get reporter job %s: %w", reporterJobName, gErr)
 			}
-			skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "plan", r.Deps.HelmProviderDefaults).Vendor)
+			skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "plan", r.Deps.HelmProviderDefaults))
 			// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME
 			// inputs this level's AGENT span used above, so the reporter's LLM
 			// spans carry byte-identical session.id/metadata/tags.
@@ -1137,6 +1147,17 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, false, nil
 	}
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the plan-check verifier envelope (buildPlanVerifierEnvelopeIn
+	// resolves the SAME vendor via resolveVerifierVendor) and park benignly
+	// rather than dispatch a Job the subagent image would refuse.
+	vendor := resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, vendor, "plan"); gErr != nil {
+		return ctrl.Result{}, false, gErr
+	} else if parked {
+		return gateRes, false, nil
+	}
+
 	if r.Deps.ReserveEstimateCents > 0 {
 		r.Deps.Reservations.Reserve(string(plan.UID), r.Deps.ReserveEstimateCents)
 		reserved = true
@@ -1228,8 +1249,9 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 // buildPlanVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
 // plan-check verifier dispatch (Phase 52 D-01/D-03/D-09). Mirrors Task's
 // buildVerifierEnvelopeIn (task_controller.go): Role="verifier",
-// Provider.Vendor="langgraph" (the verifier is logically independent from
-// the planner that authored the plan). VerifyContext.GateCommand carries the
+// Provider.Vendor resolves via resolveVerifierVendor (Phase 54 D-07/D-08 —
+// the verifier is logically independent from the planner that authored the
+// plan). VerifyContext.GateCommand carries the
 // canonical single primary command from the resolved contract; Commands
 // carries the resolved ordered union [GateCommand] ++ commands — the full
 // pass-criteria list the verifier executes out-of-band (D-01). Branch is
@@ -1268,7 +1290,7 @@ func (r *PlanReconciler) buildPlanVerifierEnvelopeIn(ctx context.Context, plan *
 		LoopRunID:  string(plan.UID),
 		AttemptID:  fmt.Sprintf("%s-%d", plan.UID, attempt),
 		Provider: pkgdispatch.ProviderSpec{
-			Vendor: "langgraph",
+			Vendor: resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 			Model:  resolveVerifierModel(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 		},
 		ProxyEndpoint: credproxyEndpoint,

@@ -1737,6 +1737,16 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		defer r.PlannerPool.Release()
 	}
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the planner envelope and park benignly (never Failed, never
+	// silent) rather than dispatch a Job the subagent image would refuse.
+	vendor := resolveVendor(project, "project", r.Deps.HelmProviderDefaults)
+	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Recorder, project, &project.Status.Conditions, vendor, "project"); gErr != nil {
+		return ctrl.Result{}, gErr
+	} else if parked {
+		return res, nil
+	}
+
 	// Step 4: Build caps.
 	plannerCaps := podjob.DefaultCaps(nil, podjob.JobKindPlanner)
 	if plannerCaps.Iterations <= 0 {
@@ -1988,7 +1998,7 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 			if !apierrors.IsNotFound(gErr) {
 				return ctrl.Result{}, fmt.Errorf("get reporter job %s: %w", reporterJobName, gErr)
 			}
-			skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "project", r.Deps.HelmProviderDefaults).Vendor)
+			skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "project", r.Deps.HelmProviderDefaults))
 			// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME
 			// inputs this level's AGENT span used above, so the reporter's LLM
 			// spans carry byte-identical session.id/metadata/tags.

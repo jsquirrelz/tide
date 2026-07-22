@@ -246,7 +246,7 @@ def test_gate_command_dominance_forces_non_approved_on_red_command(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "false", "true"]},
             )
         )
@@ -285,7 +285,7 @@ def test_gate_command_all_green_plus_llm_approved_stays_approved(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "true"]},
             )
         )
@@ -321,7 +321,7 @@ def test_empty_commands_list_stays_fail_closed_never_approved(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "", "commands": []},
             )
         )
@@ -380,7 +380,7 @@ def test_timed_out_gate_command_writes_structured_verdict_not_crash(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "sleep 5", "commands": ["sleep 5"]},
             )
         )
@@ -419,7 +419,7 @@ def test_tide_gate_command_env_set_from_canonical_gate_command_before_agent_runs
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "make test", "commands": ["true"]},
             )
         )
@@ -441,17 +441,18 @@ def test_tide_gate_command_env_set_from_canonical_gate_command_before_agent_runs
     assert seen["gate_command_env"] == "make test"
 
 
-def test_main_rejects_langgraph_verify_dispatch_from_wrong_vendor(
+def test_main_rejects_verify_dispatch_from_wrong_vendor(
     tmp_path: Path, envelope_in_dict
 ) -> None:
-    """D-02: the image now refuses any vendor other than "langgraph" —
-    including "anthropic", the prior sentinel — at startup, before any
+    """Phase 54 D-01/D-04: the image refuses any vendor other than
+    "anthropic" — including "openai", a recognized-but-not-yet-enabled
+    vendor (pkg/dispatch.enabledVendors) — at startup, before any
     gate-command work happens."""
     in_path = tmp_path / "in.json"
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "openai", "model": "gpt-x"},
                 verify={"gateCommand": "true", "commands": ["true"]},
             )
         )

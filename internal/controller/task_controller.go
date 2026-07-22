@@ -740,6 +740,17 @@ func (r *TaskReconciler) checkReadinessGates(ctx context.Context, task *tideproj
 		}
 	}
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — the LAST gate
+	// before dispatch proceeds to prepareDispatch/createDispatchJob, so no
+	// attempt counter increments or Job/envelope is built for a dispatch
+	// that would park. Park benignly (never Failed, never silent).
+	vendor := resolveVendor(project, "task", r.Deps.HelmProviderDefaults)
+	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+		return taskGateResult{}, gErr
+	} else if parked {
+		return taskGateResult{shouldHalt: true, result: res}, nil
+	}
+
 	return taskGateResult{project: project}, nil
 }
 
@@ -1296,7 +1307,7 @@ func (r *TaskReconciler) spawnTaskTraceReporterIfNeeded(ctx context.Context, tas
 		return
 	}
 
-	skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "task", r.Deps.HelmProviderDefaults).Vendor)
+	skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "task", r.Deps.HelmProviderDefaults))
 	// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME inputs
 	// Task's own AGENT span used (emitTaskSpanOnce, called immediately
 	// above), so the trace-only reporter's LLM spans carry byte-identical
@@ -2265,6 +2276,17 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, false, nil
 	}
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the verifier envelope (buildVerifierEnvelopeIn resolves the
+	// SAME vendor via resolveVerifierVendor) and park benignly rather than
+	// dispatch a Job the subagent image would refuse.
+	vendor := resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+		return ctrl.Result{}, false, gErr
+	} else if parked {
+		return gateRes, false, nil
+	}
+
 	if r.Deps.ReserveEstimateCents > 0 {
 		r.Deps.Reservations.Reserve(string(task.UID), r.Deps.ReserveEstimateCents)
 		reserved = true
@@ -2360,7 +2382,9 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 
 // buildVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
 // verifier dispatch (Phase 51 TASK-01/TASK-04/D-01). Unlike buildEnvelopeIn
-// (executor): Role="verifier", Provider.Vendor="langgraph" (the verifier is
+// (executor): Role="verifier", Provider.Vendor resolves via
+// resolveVerifierVendor (Phase 54 D-07/D-08 — the verifier's own image is
+// what carries the langgraph-framework identity now; the verifier remains
 // a logically independent process from the implementation agent, TASK-04).
 // VerifyContext.GateCommand carries the canonical single primary command
 // from the LOCKED spec.verification; Commands carries the resolved ordered
@@ -2398,7 +2422,7 @@ func (r *TaskReconciler) buildVerifierEnvelopeIn(task *tideprojectv1alpha3.Task,
 		LoopRunID: string(task.UID),
 		AttemptID: fmt.Sprintf("%s-%d", task.UID, attempt),
 		Provider: pkgdispatch.ProviderSpec{
-			Vendor: "langgraph",
+			Vendor: resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 			Model:  resolveVerifierModel(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 		},
 		ProxyEndpoint: credproxyEndpoint,

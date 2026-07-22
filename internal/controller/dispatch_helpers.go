@@ -49,6 +49,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -302,6 +303,14 @@ type PlannerReconcilerDeps struct {
 	// verifier dispatches pre-charge against Reservations (mirrors
 	// TaskReconcilerDeps.ReserveEstimateCents). Zero means no pre-charge.
 	ReserveEstimateCents int64
+
+	// Recorder is the event recorder used by dispatch chokepoints that have
+	// no reconciler-receiver of their own (level_verify.go's shared
+	// dispatchLevelVerifier) and by PlanReconciler (which has no top-level
+	// Recorder field, unlike Milestone/Phase/Project). Nil-safe — every use
+	// is guarded by a nil check, mirroring the existing r.Recorder != nil
+	// convention on the other reconcilers (Phase 54 D-06).
+	Recorder record.EventRecorder
 }
 
 // levelOverrideKey maps a dispatch level (the 5-valued identity string
@@ -554,6 +563,27 @@ func resolveVerifierModel(project *tideprojectv1alpha3.Project, level string, ch
 		return chartDefaults.Model
 	}
 	return ResolveProvider(project, level, helmDefaults).Model
+}
+
+// resolveVerifierVendor resolves the vendor identifier a verifier dispatch
+// (Task/plan-check/level-verify) uses, mirroring resolveVerifierModel's
+// exact two-tier precedence (Phase 54 D-07/D-08):
+//
+//	chartDefaults.Vendor (subagent.verify.vendor, chart-tier, D-08 — the
+//	verify tier's own knob for cross-provider evaluator diversity) ->
+//	ResolveProvider(project, level, helmDefaults).Vendor (today's borrow of
+//	the level executor's own resolved vendor)
+//
+// D-08: verification can deliberately run on a different provider than
+// authoring (evaluator-independence doctrine) — chartDefaults.Vendor is the
+// escape hatch for that, exactly like resolveVerifierModel's chart-tier
+// Model override. When chartDefaults.Vendor is empty, behavior is
+// byte-identical to the level's own ResolveProvider(...).Vendor.
+func resolveVerifierVendor(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) string {
+	if chartDefaults.Vendor != "" {
+		return chartDefaults.Vendor
+	}
+	return ResolveProvider(project, level, helmDefaults).Vendor
 }
 
 // ResolveLoopPolicy is the phase's centerpiece (SC3): the ONE resolver
