@@ -66,17 +66,32 @@ import (
 var approveWaveRE = regexp.MustCompile(`^[^/]+/\d+$`)
 
 // approveRun is the testable seam. Resolves the target object (Project for
-// level discovery; Plan for --wave) and writes the canonical approve
-// annotation via client.MergeFrom + client.Patch.
+// level discovery; Plan for --wave; SystemExperiment for --system) and
+// writes the canonical approve annotation via client.MergeFrom + client.Patch.
 //
 // The out parameter is reserved for future stderr-style operator feedback
-// (e.g., "approved milestone ms-alpha on project my-project"). Currently the
-// seam exits silently on success; callers in production should add a single
-// confirmation line at the cobra adapter layer.
-//
-//nolint:unparam // out is a documented future seam (success-confirmation line); kept on the signature intentionally
-func approveRun(ctx context.Context, c client.Client, ns, projectName, waveFlag string, out io.Writer) error {
-	// Branch A: --wave plan/N — write approve-wave-N on the named Plan.
+// (e.g., "approved milestone ms-alpha on project my-project"). The level and
+// wave paths currently exit silently on success; the --system path already
+// prints a confirmation line since it was the first explicit-target path to
+// need one.
+func approveRun(
+	ctx context.Context, c client.Client, ns, projectName, waveFlag, systemFlag string, out io.Writer,
+) error {
+	// --wave and --system are both explicit-target surfaces; requiring
+	// exactly one (or neither, for discovery) keeps "which thing am I
+	// approving" unambiguous rather than silently picking one.
+	if waveFlag != "" && systemFlag != "" {
+		return fmt.Errorf("tide: --wave and --system are mutually exclusive; pass only one explicit target")
+	}
+	// Branch A: --system <experiment-name> — write approve-system=true on the
+	// named SystemExperiment. Explicit-target only (T-55-07): never inserted
+	// into the findAwaiting* discovery chain below, so an operator approving
+	// an experiment can never accidentally approve a Milestone (or vice
+	// versa) by accident of ordering.
+	if systemFlag != "" {
+		return approveSystem(ctx, c, ns, projectName, systemFlag, out)
+	}
+	// Branch B: --wave plan/N — write approve-wave-N on the named Plan.
 	// Option A (DEBT-03): --wave targets a specific Plan/wave, not a
 	// project-wide gate; it is not subject to the level-path failed-level
 	// guard. This is intentional — the operator is approving a precise wave
@@ -85,9 +100,54 @@ func approveRun(ctx context.Context, c client.Client, ns, projectName, waveFlag 
 	if waveFlag != "" {
 		return approveWave(ctx, c, ns, projectName, waveFlag)
 	}
-	// Branch B: discover the AwaitingApproval level on the Project's child
+	// Branch C: discover the AwaitingApproval level on the Project's child
 	// chain and write approve-<level>=true on that child.
 	return approveLevel(ctx, c, ns, projectName)
+}
+
+// approveSystem validates the named SystemExperiment and writes
+// approve-system=true, mirroring approveWave's explicit-target shape.
+//
+// Explicit-target only (T-55-07, design deviation from RESEARCH.md's
+// suggested discovery-chain insertion for system approval): system
+// promotion approval is never part of the findAwaiting* chain in
+// approveLevel. Discovery-chain insertion would let an operator intending
+// to approve an experiment silently approve a parked Milestone instead (or
+// vice versa) — a cross-level authority error. --system is a separate,
+// named write path, same as --wave.
+func approveSystem(ctx context.Context, c client.Client, ns, projectName, experimentName string, out io.Writer) error {
+	var exp tidev1alpha3.SystemExperiment
+	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: experimentName}, &exp); err != nil {
+		if apierrors.IsNotFound(err) {
+			return fmt.Errorf("tide: system experiment %q not found in namespace %q", experimentName, ns)
+		}
+		return fmt.Errorf("get system experiment: %w", err)
+	}
+
+	// Spec.ProjectRef is the authoritative project binding (T-55-08) — not
+	// the tideproject.k8s/project label, which is a discovery convenience
+	// elsewhere and not guaranteed present/correct on every write path.
+	if exp.Spec.ProjectRef != projectName {
+		return fmt.Errorf(
+			"tide: system experiment %q belongs to project %q, not %q",
+			experimentName, exp.Spec.ProjectRef, projectName,
+		)
+	}
+
+	if exp.Status.Phase != tidev1alpha3.LevelPhaseAwaitingApproval {
+		return fmt.Errorf(
+			"tide: system experiment %q is not awaiting approval (phase: %q)",
+			experimentName, exp.Status.Phase,
+		)
+	}
+
+	if err := patchApproveLevel(ctx, c, &exp, "system"); err != nil {
+		return err
+	}
+	fmt.Fprintf(out,
+		"tide: approved system experiment %q on project %q — promotion decision recorded for the controller to apply\n",
+		experimentName, projectName)
+	return nil
 }
 
 // approveWave validates the --wave flag, fetches the Plan, and writes
@@ -493,13 +553,16 @@ func patchApproveLevel(ctx context.Context, c client.Client, obj client.Object, 
 // newApproveCmd is the cobra command constructor for `tide approve`.
 func newApproveCmd() *cobra.Command {
 	var waveFlag string
+	var systemFlag string
 	c := &cobra.Command{
 		Use:   "approve <project>",
-		Short: "Approve the current AwaitingApproval level or a specific wave",
+		Short: "Approve the current AwaitingApproval level, a specific wave, or a parked SystemExperiment",
 		Long: "tide approve writes the canonical approve annotation " +
 			"(tideproject.k8s/approve-<level>=true) on the Project's current " +
 			"AwaitingApproval level. With --wave <plan>/<N>, writes " +
-			"tideproject.k8s/approve-wave-<N>=true on the named Plan instead.",
+			"tideproject.k8s/approve-wave-<N>=true on the named Plan instead. " +
+			"With --system <experiment-name>, writes tideproject.k8s/approve-system=true " +
+			"on the named SystemExperiment instead — an explicit target, never discovered.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := K8sClient()
@@ -513,9 +576,11 @@ func newApproveCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
-			return approveRun(cmd.Context(), c, ns, args[0], waveFlag, cmd.OutOrStdout())
+			return approveRun(cmd.Context(), c, ns, args[0], waveFlag, systemFlag, cmd.OutOrStdout())
 		},
 	}
 	c.Flags().StringVar(&waveFlag, "wave", "", "Approve a specific wave: <plan-name>/<integer>")
+	c.Flags().StringVar(&systemFlag, "system", "",
+		"Approve a parked SystemExperiment promotion by name (explicit target; never discovered)")
 	return c
 }
