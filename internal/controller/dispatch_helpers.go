@@ -155,6 +155,16 @@ type ProviderDefaults struct {
 	// that level".
 	Models map[string]string
 
+	// PerLevelVendors maps level name ("milestone"|"phase"|"plan"|"task")
+	// to the chart-default vendor identifier (Phase 54 MIG-03 D-02),
+	// filled at Manager startup from TIDE_DEFAULT_VENDOR_* env vars
+	// (cmd/manager/env.go resolvePerLevelVendors). Missing key means "no
+	// Helm default for that level" — unlike Models, resolveVendor never
+	// surfaces this as a config error: it falls through to the compiled
+	// "anthropic" literal (D-02 byte-identical resolution for existing
+	// Projects).
+	PerLevelVendors map[string]string
+
 	// AgentName is the chart-tier committer/author name (D-03 middle tier),
 	// populated at Manager startup from the TIDE_AGENT_NAME env var. Empty
 	// string means "no Helm default" — resolveAgentIdentity falls through to
@@ -186,6 +196,17 @@ type VerifyDefaults struct {
 	// "no chart default" — the resolver keeps today's borrow-the-level-
 	// executor-model fallback (D-02) when this is unset.
 	Model string
+
+	// Vendor is the chart-tier verifier vendor identifier (Phase 54 OBS-05/
+	// MIG-03 D-08), populated at Manager startup from TIDE_VERIFIER_VENDOR.
+	// Empty string means "no chart default" — verification can deliberately
+	// run on a different provider than authoring (evaluator-independence
+	// doctrine + cross-provider diversity). Consumed by
+	// resolveVerifierVendor, landing in plan 54-03 alongside its call
+	// sites; this field is deliberately unconsumed by this plan (a private
+	// resolver func with no caller would fail golangci-lint's unused
+	// check).
+	Vendor string
 
 	// Levels maps level name ("task"|"plan"|"phase"|"milestone"|"project")
 	// to its chart-supplied verify posture default. Missing key means "no
@@ -320,11 +341,51 @@ func levelOverrideKey(level string) string {
 	}
 }
 
+// resolveVendor walks Project.Spec.Subagent precedence chain for the given
+// dispatch level (Phase 54 MIG-03 D-02), first mapping it to its
+// Levels.<overrideKey> slot via levelOverrideKey (D-02), and returns the
+// resolved Vendor string (the LLM provider entity):
+//
+//	Levels.<overrideKey>.Vendor → Spec.Subagent.Vendor → helmDefaults.PerLevelVendors[key] → "anthropic"
+//
+// The compiled "anthropic" literal fallback is the ONE structural divergence
+// from resolveImage's shape: an unresolved Image is a config error the
+// caller must surface, but an unresolved Vendor byte-identically preserves
+// today's behavior for every existing Project (D-02) — Vendor did not exist
+// before Phase 54, so "nothing configured" must mean exactly what it always
+// meant.
+func resolveVendor(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) string {
+	key := levelOverrideKey(level)
+	var levelCfg *tideprojectv1alpha3.LevelConfig
+	if project != nil {
+		switch key {
+		case "milestone":
+			levelCfg = project.Spec.Subagent.Levels.Milestone
+		case "phase":
+			levelCfg = project.Spec.Subagent.Levels.Phase
+		case "plan":
+			levelCfg = project.Spec.Subagent.Levels.Plan
+		case "task":
+			levelCfg = project.Spec.Subagent.Levels.Task
+		}
+	}
+	switch {
+	case levelCfg != nil && levelCfg.Vendor != "":
+		return levelCfg.Vendor
+	case project != nil && project.Spec.Subagent.Vendor != "":
+		return project.Spec.Subagent.Vendor
+	case helmDefaults.PerLevelVendors != nil && helmDefaults.PerLevelVendors[key] != "":
+		return helmDefaults.PerLevelVendors[key]
+	default:
+		return "anthropic"
+	}
+}
+
 // ResolveProvider walks Project.Spec.Subagent precedence chain for the given
 // dispatch level (D-C2), first mapping it to its Levels.<overrideKey> slot via
-// levelOverrideKey (D-02). Returns a ProviderSpec with Vendor pinned to
-// "anthropic" in v1.0 (per-vendor selection deferred -- CONTEXT.md
-// "Deferred Ideas"). Model and Params resolve via:
+// levelOverrideKey (D-02). Vendor resolves via resolveVendor (Phase 54 MIG-03
+// D-02) — the three-tier chain with a compiled "anthropic" fallback. Model
+// and Params resolve via:
 //
 //	project.Spec.Subagent.Levels.<overrideKey>.Model ->
 //	project.Spec.Subagent.Model ->
@@ -377,7 +438,7 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 	// "level wins on conflict" semantics.)
 
 	return pkgdispatch.ProviderSpec{
-		Vendor: "anthropic",
+		Vendor: resolveVendor(project, level, helmDefaults),
 		Model:  model,
 		Params: params,
 	}

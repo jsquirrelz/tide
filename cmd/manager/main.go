@@ -23,6 +23,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
@@ -231,6 +232,13 @@ func main() {
 	// subagent.verify.model supplies a dedicated verifier model default.
 	verifierModel := envOrDefault("TIDE_VERIFIER_MODEL", "")
 
+	// TIDE_VERIFIER_VENDOR → VerifyDefaults.Vendor (Phase 54 MIG-03/OBS-05
+	// D-08). Empty means "no chart default" — verification can deliberately
+	// run on a different provider than authoring (evaluator-independence
+	// doctrine); resolveVerifierVendor (plan 54-03) falls through when
+	// unset. Validated fail-closed below alongside the per-level defaults.
+	verifierVendor := envOrDefault("TIDE_VERIFIER_VENDOR", "")
+
 	// Single source for the cluster-wide workspace PVC name, read by both the
 	// ProjectReconciler and the ImportReconciler so they cannot skew. The chart
 	// exposes this as workspaces.pvc.name; the import Job mounts this PVC, so a
@@ -272,6 +280,23 @@ func main() {
 		fmt.Fprintf(os.Stderr, "invalid --verify-levels-json: %v\n", err)
 		os.Exit(1)
 	}
+	// Phase 54 MIG-03/OBS-05 startup validation (D-05 tier 2 / T-54-02):
+	// fail-closed on ANY chart-supplied vendor value the dispatch-time
+	// registry does not enable (mirrors the ParseVerifyLevelDefaults
+	// fail-fast shape above) — running with a broadly-misconfigured chart
+	// default is worse than refusing to start.
+	for level, v := range helmProviderDefaults.PerLevelVendors {
+		if err := pkgdispatch.ValidateVendor(v); err != nil {
+			fmt.Fprintf(os.Stderr, "invalid TIDE_DEFAULT_VENDOR_%s: %v\n", strings.ToUpper(level), err)
+			os.Exit(1)
+		}
+	}
+	if verifierVendor != "" {
+		if err := pkgdispatch.ValidateVendor(verifierVendor); err != nil {
+			fmt.Fprintf(os.Stderr, "invalid TIDE_VERIFIER_VENDOR: %v\n", err)
+			os.Exit(1)
+		}
+	}
 	// VerifyDefaults is constructed ONCE and assigned onto BOTH Deps literals
 	// below (mirrors the existing VerifierImage dual-wiring — RESEARCH
 	// Assumption A2: if only one Deps gets it, one dispatch tier silently
@@ -279,6 +304,7 @@ func main() {
 	verifyDefaults := controller.VerifyDefaults{
 		Image:  verifierImage,
 		Model:  verifierModel,
+		Vendor: verifierVendor,
 		Levels: verifyLevelDefaults,
 	}
 
