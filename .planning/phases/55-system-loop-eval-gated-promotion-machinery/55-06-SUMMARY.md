@@ -116,3 +116,7 @@ None — every arm this plan adds (approve, reject, rollback) is wired to a real
 ---
 *Phase: 55-system-loop-eval-gated-promotion-machinery*
 *Completed: 2026-07-22*
+
+## Self-Check: PASSED
+
+All created/modified files present on disk (`internal/systemloop/promotion.go`, `internal/systemloop/promotion_test.go`, `internal/systemloop/experiment_controller.go`, this SUMMARY.md) and all four commit hashes (`b1ca2045`, `2439ee9d`, `0ff387b4`, `e79efd9b`) confirmed in `git log --oneline --all`.
