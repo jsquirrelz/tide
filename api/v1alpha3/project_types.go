@@ -144,6 +144,20 @@ type BudgetConfig struct {
 	// is a struct; controller-gen Pattern markers require a string type).
 	// +optional
 	RollingWindowDuration *metav1.Duration `json:"rollingWindowDuration,omitempty"`
+
+	// EvalCapCents is the System-loop eval/shadow pool cap (Phase 55 SYS-04)
+	// — distinct from AbsoluteCapCents/RollingWindowCapCents above.
+	// Production dispatch never reads this field; it bounds ONLY
+	// SystemExperiment candidate-vs-baseline dispatch cost, accounted by a
+	// second, independent budget.ReservationStore instance. Unset or 0 means
+	// NO eval budget is allocated and System-loop experiments refuse to
+	// dispatch (fail-closed, stamping ConditionEvalBudgetHalt with
+	// ReasonEvalBudgetNotConfigured) — the operator allocates eval budget
+	// explicitly, per the Oversight reframe's budget-allocation-is-human
+	// principle (evidence informs, the human decides).
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	EvalCapCents int64 `json:"evalCapCents,omitempty"`
 }
 
 // PlanAdmissionConfig controls file-touch policy during plan validation (Phase 2+).
