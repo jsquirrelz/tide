@@ -1,0 +1,32 @@
+=== 2026-07-22T20:42:06Z — gaming-experiment (SYS-03 manifest-intersection hard-block) ===
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"gaming-experiment","namespace":"tide-55-proof"},"spec":{"baseline":{"ref":"gaming-baseline-v1","summary":"n/a — this experiment must never dispatch"},"candidateRef":"gaming-candidate","projectRef":"tide-55-proof-project"}}
+  creationTimestamp: "2026-07-22T20:41:06Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: tide-55-proof-project
+  name: gaming-experiment
+  namespace: tide-55-proof
+  resourceVersion: "1922"
+  uid: db950c69-c47f-4e4f-8a93-c423c06432bc
+spec:
+  baseline:
+    ref: gaming-baseline-v1
+    summary: n/a — this experiment must never dispatch
+  candidateRef: gaming-candidate
+  projectRef: tide-55-proof-project
+status:
+  conditions:
+  - lastTransitionTime: "2026-07-22T20:41:06Z"
+    message: 'candidate''s declared ChangedPaths intersects the protected path set:
+      internal/eval/render_test.go'
+    reason: ManifestIntersection
+    status: "True"
+    type: Failed
+  phase: ManifestBlocked

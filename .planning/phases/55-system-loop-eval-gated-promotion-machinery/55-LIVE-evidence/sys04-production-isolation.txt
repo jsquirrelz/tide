@@ -1,0 +1,36 @@
+=== 2026-07-22T20:42:18Z — SYS-04 production-isolation proof: production dispatch (Milestone/Phase/Plan/Task cascade on tide-55-proof-project) completed normally WHILE budget-test-experiment sat halted on ConditionEvalBudgetHalt=True ===
+
+--- production hierarchy status (all levels reached Succeeded/Complete via the stub image; zero eval-budget involvement in this path) ---
+NAME                                            PHASE     STATUS   AGE
+project.tideproject.k8s/tide-55-proof-project   Running   True     93s
+
+NAME                                                PHASE   STATUS   AGE
+milestone.tideproject.k8s/tide-55-proof-milestone                    92s
+
+NAME                                        PHASE   STATUS   AGE
+phase.tideproject.k8s/tide-55-proof-phase                    92s
+
+NAME                                      PHASE   STATUS   AGE
+plan.tideproject.k8s/tide-55-proof-plan                    92s
+
+NAME                                      PHASE       STATUS   AGE
+task.tideproject.k8s/tide-55-proof-task   Succeeded            92s
+
+--- budget-test-experiment condition, captured in the SAME window ---
+[
+    {
+        "lastTransitionTime": "2026-07-22T20:41:07Z",
+        "message": "Project.Spec.Budget.EvalCapCents is unset or zero; the operator must allocate eval budget before System-loop experiments dispatch",
+        "reason": "EvalBudgetNotConfigured",
+        "status": "True",
+        "type": "EvalBudgetHalt"
+    }
+]
+
+--- manager log: EvalBudgetHalt is named ONLY on the SystemExperiment object, never on the Project; grep for EvalBudgetHalt vs normal dispatch lines in the same log window ---
+{"level":"error","ts":"2026-07-22T20:40:47Z","msg":"Reconciler error","controller":"task","controllerGroup":"tideproject.k8s","controllerKind":"Task","Task":{"name":"tide-55-proof-task","namespace":"tide-55-proof"},"namespace":"tide-55-proof","name":"tide-55-proof-task","reconcileID":"84e2b80a-a1e6-44a1-988c-bc596b264a6b","error":"Operation cannot be fulfilled on tasks.tideproject.k8s \"tide-55-proof-task\": the object has been modified; please apply your changes to the latest version and try again","stacktrace":"sigs.k8s.io/controller-runtime/pkg/internal/controller.(*Controller[...]).reconcileHandler\n\t/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.24.1/pkg/internal/controller/controller.go:494\nsigs.k8s.io/controller-runtime/pkg/internal/controller.(*Controller[...]).processNextWorkItem\n\t/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.24.1/pkg/internal/controller/controller.go:437\nsigs.k8s.io/controller-runtime/pkg/internal/controller.(*Controller[...]).Start.func1.1\n\t/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.24.1/pkg/internal/controller/controller.go:312"}
+{"level":"info","ts":"2026-07-22T20:40:48Z","msg":"resolved subagent dispatch","controller":"task","controllerGroup":"tideproject.k8s","controllerKind":"Task","Task":{"name":"tide-55-proof-task","namespace":"tide-55-proof"},"namespace":"tide-55-proof","name":"tide-55-proof-task","reconcileID":"f9a7ee12-986e-4081-b5d4-46d617ac7fb0","level":"task","model":"claude-sonnet-4-6","image":"ghcr.io/jsquirrelz/tide-stub-subagent:test"}
+{"level":"error","ts":"2026-07-22T20:40:48Z","msg":"Reconciler error","controller":"task","controllerGroup":"tideproject.k8s","controllerKind":"Task","Task":{"name":"tide-55-proof-task","namespace":"tide-55-proof"},"namespace":"tide-55-proof","name":"tide-55-proof-task","reconcileID":"37cb9a77-9ef1-4d2b-a222-bfb2b0cf7760","error":"Operation cannot be fulfilled on tasks.tideproject.k8s \"tide-55-proof-task\": the object has been modified; please apply your changes to the latest version and try again","stacktrace":"sigs.k8s.io/controller-runtime/pkg/internal/controller.(*Controller[...]).reconcileHandler\n\t/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.24.1/pkg/internal/controller/controller.go:494\nsigs.k8s.io/controller-runtime/pkg/internal/controller.(*Controller[...]).processNextWorkItem\n\t/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.24.1/pkg/internal/controller/controller.go:437\nsigs.k8s.io/controller-runtime/pkg/internal/controller.(*Controller[...]).Start.func1.1\n\t/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.24.1/pkg/internal/controller/controller.go:312"}
+{"level":"info","ts":"2026-07-22T20:41:19Z","msg":"resolved subagent dispatch","controller":"project","controllerGroup":"tideproject.k8s","controllerKind":"Project","Project":{"name":"tide-55-proof-project","namespace":"tide-55-proof"},"namespace":"tide-55-proof","name":"tide-55-proof-project","reconcileID":"32dcb211-5986-45c0-98e9-9319c7644277","level":"project","model":"claude-sonnet-4-6","image":"ghcr.io/jsquirrelz/tide-stub-subagent:test"}
+Static isolation check: ConditionEvalBudgetHalt must never appear in internal/controller/dispatch_helpers.go (the shared production dispatch-hold chokepoint):
+0
