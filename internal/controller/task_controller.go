@@ -2668,7 +2668,7 @@ func (r *TaskReconciler) emitEvaluatorSpanForVerifier(ctx context.Context, task 
 	if out.RunEvidence != nil && len(out.RunEvidence.EvaluatorVersions) > 0 {
 		evaluatorVersion = out.RunEvidence.EvaluatorVersions[0]
 	}
-	synthesizeEvaluatorSpan(ctx, "task", task.Name, project, r.Deps.HelmProviderDefaults, verifierJob, out, envReadOK, evaluatorVersion, parentSpanID)
+	synthesizeEvaluatorSpan(ctx, "task", task.Name, project, r.Deps.HelmProviderDefaults, r.Deps.VerifyDefaults, verifierJob, out, envReadOK, evaluatorVersion, parentSpanID)
 }
 
 // settleVerifierSpend rolls the verifier's own real token spend into

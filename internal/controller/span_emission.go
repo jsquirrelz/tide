@@ -330,6 +330,7 @@ func synthesizeEvaluatorSpan(
 	levelName string,
 	project *tideprojectv1alpha3.Project,
 	helmDefaults ProviderDefaults,
+	verifyDefaults VerifyDefaults,
 	completedJob *batchv1.Job,
 	out pkgdispatch.EnvelopeOut,
 	envReadOK bool,
@@ -366,15 +367,20 @@ func synthesizeEvaluatorSpan(
 	})
 	ctx = trace.ContextWithSpanContext(ctx, sc)
 
-	// D-04/D-07 parallel: a second, envelope-independent ResolveProvider call.
-	provider := ResolveProvider(project, level, helmDefaults)
+	// D-07/D-08 (WR-02 fix): the EVALUATOR span must report the VERIFIER's
+	// OWN resolved vendor/model, not the executor's ResolveProvider borrow —
+	// resolveVerifierVendor/resolveVerifierModel apply the same chart-tier
+	// (subagent.verify.vendor/model) -> executor-borrow precedence every
+	// other verifier dispatch site already resolves against.
+	vendor := resolveVerifierVendor(project, level, verifyDefaults, helmDefaults)
+	model := resolveVerifierModel(project, level, verifyDefaults, helmDefaults)
 
 	tracer := otel.Tracer("tide.dispatch")
 	spanName := "tide.dispatch." + level + ".verify"
 	_, span := tracer.Start(ctx, spanName, trace.WithTimestamp(startTime))
 
-	span.SetAttributes(otelai.EvaluatorInvocation(provider.Vendor, spanName, "verifier", level)...)
-	span.SetAttributes(otelai.LLMIdentity(provider.Vendor, provider.Model)...)
+	span.SetAttributes(otelai.EvaluatorInvocation(vendor, spanName, "verifier", level)...)
+	span.SetAttributes(otelai.LLMIdentity(vendor, model)...)
 	span.SetAttributes(otelai.SessionID(string(project.UID)))
 
 	md, tags := buildLevelEnrichment(project, level, levelName, "")

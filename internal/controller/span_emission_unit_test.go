@@ -1181,7 +1181,7 @@ func TestBuildLevelEnrichmentNilProject(t *testing.T) {
 
 func TestSynthesizeEvaluatorSpanNilJob(t *testing.T) {
 	exp := setupSpanExporter(t)
-	gotID, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", nil, ProviderDefaults{}, nil, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
+	gotID, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", nil, ProviderDefaults{}, VerifyDefaults{}, nil, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
 	if gotOK {
 		t.Errorf("synthesizeEvaluatorSpan(nil job) ok = true, want false")
 	}
@@ -1212,7 +1212,7 @@ func TestSynthesizeEvaluatorSpanNilProjectSkipsEmission(t *testing.T) {
 		},
 	}
 
-	gotID, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", nil, ProviderDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
+	gotID, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", nil, ProviderDefaults{}, VerifyDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
 	if gotOK {
 		t.Errorf("synthesizeEvaluatorSpan(nil project) ok = true, want false")
 	}
@@ -1255,7 +1255,7 @@ func TestSynthesizeEvaluatorSpanEmitsEvaluatorKind(t *testing.T) {
 	// rather than a hardcoded value.
 	helmDefaults := ProviderDefaults{Image: "verifier-fallback-image"}
 
-	gotID, gotSampled, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "test-task-1", project, helmDefaults, job, out, true, "verifier-v1", trace.SpanID{})
+	gotID, gotSampled, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "test-task-1", project, helmDefaults, VerifyDefaults{}, job, out, true, "verifier-v1", trace.SpanID{})
 	if !gotOK {
 		t.Fatalf("synthesizeEvaluatorSpan(succeeded) = false, want true")
 	}
@@ -1294,6 +1294,64 @@ func TestSynthesizeEvaluatorSpanEmitsEvaluatorKind(t *testing.T) {
 
 	if _, found := attrValue(span.Attributes, "human_intervention"); found {
 		t.Errorf("human_intervention must be absent for an APPROVED verdict, found it set")
+	}
+}
+
+// TestSynthesizeEvaluatorSpanUsesVerifierOwnVendorModel is the WR-02
+// regression: the EVALUATOR span must report the VERIFIER's OWN resolved
+// vendor/model (chartDefaults.Vendor/Model via resolveVerifierVendor/
+// resolveVerifierModel), not the executor's ResolveProvider borrow, once
+// subagent.verify.vendor/model (D-07/D-08) diverges from the level's own
+// Subagent config.
+func TestSynthesizeEvaluatorSpanUsesVerifierOwnVendorModel(t *testing.T) {
+	exp := setupSpanExporter(t)
+
+	start := mustTime(t, "2026-07-19T10:00:00Z")
+	end := mustTime(t, "2026-07-19T10:05:00Z")
+	job := &batchv1.Job{
+		Status: batchv1.JobStatus{
+			StartTime:      &metav1.Time{Time: start},
+			CompletionTime: &metav1.Time{Time: end},
+			Conditions: []batchv1.JobCondition{
+				{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
+			},
+		},
+	}
+	// The executor's own resolved model, via Project.Spec.Subagent.Model —
+	// deliberately DIFFERENT from verifyDefaults.Model below, so a passing
+	// assertion on the verifier's value proves the span did NOT fall through
+	// to the executor's ResolveProvider borrow.
+	project := spanEmissionFixtureProject(testProjectUID, "executor-own-model")
+	out := pkgdispatch.EnvelopeOut{
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved},
+	}
+	verifyDefaults := VerifyDefaults{Vendor: "verifier-only-vendor", Model: "verifier-only-model"}
+
+	_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "test-task-1", project, ProviderDefaults{}, verifyDefaults, job, out, true, "verifier-v1", trace.SpanID{})
+	if !gotOK {
+		t.Fatalf("synthesizeEvaluatorSpan = false, want true")
+	}
+
+	spans := exp.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("recorded %d spans, want exactly 1", len(spans))
+	}
+	span := spans[0]
+
+	provider, ok := attrValue(span.Attributes, "llm.provider")
+	if !ok {
+		t.Fatal("span missing llm.provider attribute")
+	}
+	if provider.AsString() != "verifier-only-vendor" {
+		t.Errorf("WR-02 regression: llm.provider = %q, want the verifier's OWN resolved vendor %q (not the executor's)", provider.AsString(), "verifier-only-vendor")
+	}
+
+	model, ok := attrValue(span.Attributes, "llm.model_name")
+	if !ok {
+		t.Fatal("span missing llm.model_name attribute")
+	}
+	if model.AsString() != "verifier-only-model" {
+		t.Errorf("WR-02 regression: llm.model_name = %q, want the verifier's OWN resolved model %q (not the executor's %q)", model.AsString(), "verifier-only-model", "executor-own-model")
 	}
 }
 
@@ -1342,7 +1400,7 @@ func TestSynthesizeEvaluatorSpanSiblingOfAgentSpan(t *testing.T) {
 	out := pkgdispatch.EnvelopeOut{
 		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictRepairable},
 	}
-	_, _, evalOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", project, ProviderDefaults{}, verifyJob, out, true, "verifier-v1", sharedParentSpanID)
+	_, _, evalOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", project, ProviderDefaults{}, VerifyDefaults{}, verifyJob, out, true, "verifier-v1", sharedParentSpanID)
 	if !evalOK {
 		t.Fatalf("synthesizeEvaluatorSpan = false, want true")
 	}
@@ -1427,7 +1485,7 @@ func TestSynthesizeEvaluatorSpanHumanInterventionOnBlockedOnly(t *testing.T) {
 			project := spanEmissionFixtureProject(testProjectUID, "claude-test-model")
 			out := pkgdispatch.EnvelopeOut{Verdict: tc.verdict}
 
-			_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", project, ProviderDefaults{}, job, out, tc.verdict != nil, "v1", trace.SpanID{})
+			_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", project, ProviderDefaults{}, VerifyDefaults{}, job, out, tc.verdict != nil, "v1", trace.SpanID{})
 			if !gotOK {
 				t.Fatalf("synthesizeEvaluatorSpan(%s) = false, want true", tc.name)
 			}
@@ -1470,7 +1528,7 @@ func TestSynthesizeEvaluatorSpanDegradedEnvelope(t *testing.T) {
 	// caller; Phase 52 parameterizes the same loop contract per level
 	// (plan-check re-plan, etc.), so this also proves the function does not
 	// hardcode "task".
-	_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "plan", "plan-1", project, ProviderDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
+	_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "plan", "plan-1", project, ProviderDefaults{}, VerifyDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
 	if !gotOK {
 		t.Fatalf("synthesizeEvaluatorSpan(degraded) = false, want true")
 	}

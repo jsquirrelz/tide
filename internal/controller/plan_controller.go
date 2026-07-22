@@ -1408,7 +1408,7 @@ func (r *PlanReconciler) emitPlanEvaluatorSpan(ctx context.Context, plan *tidepr
 	if out.RunEvidence != nil && len(out.RunEvidence.EvaluatorVersions) > 0 {
 		evaluatorVersion = out.RunEvidence.EvaluatorVersions[0]
 	}
-	synthesizeEvaluatorSpan(ctx, "plan", plan.Name, project, r.Deps.HelmProviderDefaults, verifierJob, out, envReadOK, evaluatorVersion, parentSpanID)
+	synthesizeEvaluatorSpan(ctx, "plan", plan.Name, project, r.Deps.HelmProviderDefaults, r.Deps.VerifyDefaults, verifierJob, out, envReadOK, evaluatorVersion, parentSpanID)
 }
 
 // settlePlanVerifierSpend rolls the plan-check verifier's real token spend

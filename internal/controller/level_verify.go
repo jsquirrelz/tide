@@ -485,12 +485,12 @@ func handleLevelVerifierCompletion(
 	out, rErr := readVerifierEnvelope(ctx, deps.EnvReader, string(project.UID), uid)
 	if rErr != nil {
 		synthOut := synthesizeNoLevelVerifyEnvelopeOut(target.Obj, verifierJob)
-		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, verifierJob, synthOut, false)
+		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, deps.VerifyDefaults, verifierJob, synthOut, false)
 		result, hErr := exhaustLevelVerify(ctx, c, deps, project, target, synthOut, rErr.Error(), "VerifierEnvelopeUnreadable")
 		return true, result, hErr
 	}
 	if out.Verdict == nil {
-		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, verifierJob, out, true)
+		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, deps.VerifyDefaults, verifierJob, out, true)
 		result, hErr := exhaustLevelVerify(ctx, c, deps, project, target, out, "verifier envelope carried no verdict (fail-closed BLOCKED)", "VerifierVerdictMissing")
 		return true, result, hErr
 	}
@@ -498,7 +498,7 @@ func handleLevelVerifierCompletion(
 	// OBS-03/D-11: the EVALUATOR sibling span, emitted before the terminal
 	// status patches below (span-loss-averse ordering, mirrors
 	// emitEvaluatorSpanForVerifier's own call-site ordering).
-	emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, verifierJob, out, true)
+	emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, deps.VerifyDefaults, verifierJob, out, true)
 
 	// D-04 (mirrors handleVerifierCompletion): re-derive the classification
 	// through the canonical fail-closed ClassifyVerdict function rather than
@@ -671,6 +671,7 @@ func emitLevelEvaluatorSpan(
 	target levelVerifyTarget,
 	project *tideprojectv1alpha3.Project,
 	helmDefaults ProviderDefaults,
+	verifyDefaults VerifyDefaults,
 	verifierJob *batchv1.Job,
 	out pkgdispatch.EnvelopeOut,
 	envReadOK bool,
@@ -679,7 +680,7 @@ func emitLevelEvaluatorSpan(
 	if out.RunEvidence != nil && len(out.RunEvidence.EvaluatorVersions) > 0 {
 		evaluatorVersion = out.RunEvidence.EvaluatorVersions[0]
 	}
-	synthesizeEvaluatorSpan(ctx, target.Level, target.Obj.GetName(), project, helmDefaults, verifierJob, out, envReadOK, evaluatorVersion, target.ParentSpanID)
+	synthesizeEvaluatorSpan(ctx, target.Level, target.Obj.GetName(), project, helmDefaults, verifyDefaults, verifierJob, out, envReadOK, evaluatorVersion, target.ParentSpanID)
 }
 
 // synthesizeNoLevelVerifyEnvelopeOut mirrors synthesizeNoEnvelopeOut
