@@ -78,7 +78,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 54-04-PLAN.md — Verifier-Job OTLP env plumbing (D-11) + chart vendor knobs (wave 3)
+- [x] 54-04-PLAN.md — Verifier-Job OTLP env plumbing (D-11) + chart vendor knobs (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -252,7 +252,7 @@ Plans:
 | 34–41 (see archive) | v1.0.7 | 51/51 | Complete | 2026-07-15 |
 | 42–47 (see archive) | v1.0.8 | 32/32 | Complete | 2026-07-17 |
 | 48–53 (see archive) | v1.0.9 | 46/46 | Complete | 2026-07-21 |
-| 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 3/5 | In Progress|  |
+| 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 4/5 | In Progress|  |
 | 55. Oversight Classifier Feature Schema + Labeled Records | v1.0.10 | 0/TBD | Not started | - |
 | 56. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 0/TBD | Not started | - |
 | 57. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 0/TBD | Not started | - |
