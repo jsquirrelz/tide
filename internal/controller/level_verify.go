@@ -351,6 +351,11 @@ func dispatchLevelVerifier(
 		WorktreeCheckoutImage: deps.TidePushImage,
 		WorktreeBranch:        runBranch,
 		EstimatedCostCents:    deps.ReserveEstimateCents,
+		// D-11 (Plan 54-04): forward the manager's own OTLP endpoint/headers
+		// onto the verifier Job so 54-02's LangGraph instrumentation can
+		// actually export — mirrors the reporter Job's identical forwarding.
+		OTLPEndpoint:      deps.OTLPEndpoint,
+		OTLPHeadersSecret: deps.OTLPHeadersSecret,
 	})
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + level +
 	// task-uid but not the project label (mirrors dispatchVerifier's own

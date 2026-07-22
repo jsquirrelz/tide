@@ -1213,6 +1213,11 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		EstimatedCostCents:    r.Deps.ReserveEstimateCents,
 		WorktreeCheckoutImage: r.Deps.TidePushImage,
 		WorktreeBranch:        project.Status.Git.BranchName,
+		// D-11 (Plan 54-04): forward the manager's own OTLP endpoint/headers
+		// onto the verifier Job so 54-02's LangGraph instrumentation can
+		// actually export — mirrors the reporter Job's identical forwarding.
+		OTLPEndpoint:      r.Deps.OTLPEndpoint,
+		OTLPHeadersSecret: r.Deps.OTLPHeadersSecret,
 	})
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + level +
 	// <level>-uid but not the project label — mirrors dispatchVerifier's own

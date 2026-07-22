@@ -2339,6 +2339,13 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		ProjectUID:     string(project.UID),
 		ReadOnly:       true,
 		GateCommand:    task.Spec.Verification.GateCommand,
+		// D-11 (Plan 54-04): forward the manager's own OTLP endpoint/headers
+		// onto the verifier Job so 54-02's LangGraph instrumentation can
+		// actually export — mirrors the reporter Job's identical forwarding
+		// (TaskReconcilerDeps.OTLPEndpoint/OTLPHeadersSecret, already dual-wired
+		// from the same main.go source values as PlannerReconcilerDeps).
+		OTLPEndpoint:      r.Deps.OTLPEndpoint,
+		OTLPHeadersSecret: r.Deps.OTLPHeadersSecret,
 		// Stamp the estimated-cost label so budget.RederiveReservations can
 		// restore this verifier's reservation after a manager restart while it
 		// is in-flight (it shares the executor's per-task reservation key, but
