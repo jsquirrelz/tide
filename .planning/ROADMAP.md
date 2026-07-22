@@ -97,13 +97,30 @@ Plans:
 **Plans**: 8 plans in 6 waves
 
 Plans:
+**Wave 1**
+
 - [ ] 55-01-PLAN.md — SystemCandidate + SystemExperiment CRDs, EvalBudgetHalt vocabulary, BudgetSpec.EvalCapCents (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 55-02-PLAN.md — internal/systemloop mechanics: SYS-03 manifest intersection + SYS-04 eval-budget pool (wave 2)
 - [ ] 55-03-PLAN.md — tide approve --system explicit promotion-approval flag (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 55-04-PLAN.md — Candidate/Experiment reconcilers through evaluator dispatch: manifest hard-block, budget gate, JobKindVerifier seam (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 55-05-PLAN.md — Completion loop: fail-closed verdict read, evidence packet, AwaitingApproval park (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 55-06-PLAN.md — Human decision path: promotion apply + tested one-step rollback + reject (wave 5)
 - [ ] 55-07-PLAN.md — Manager wiring: second eval ReservationStore, deps threading, phase guard gates (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
 - [ ] 55-08-PLAN.md — Live billable proof: block/halt/park/approve/promote/rollback on kind + operator sign-off (wave 6, checkpoint)
 
 ### Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails
