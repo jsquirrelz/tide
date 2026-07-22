@@ -116,8 +116,8 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 55-06-PLAN.md — Human decision path: promotion apply + tested one-step rollback + reject (wave 5)
-- [ ] 55-07-PLAN.md — Manager wiring: second eval ReservationStore, deps threading, phase guard gates (wave 5)
+- [x] 55-06-PLAN.md — Human decision path: promotion apply + tested one-step rollback + reject (wave 5)
+- [x] 55-07-PLAN.md — Manager wiring: second eval ReservationStore, deps threading, phase guard gates (wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
@@ -251,7 +251,7 @@ Plans:
 | 42–47 (see archive) | v1.0.8 | 32/32 | Complete | 2026-07-17 |
 | 48–53 (see archive) | v1.0.9 | 46/46 | Complete | 2026-07-21 |
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
-| 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 5/8 | In Progress|  |
+| 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 7/8 | In Progress|  |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 0/TBD | Not started | - |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 0/TBD | Not started | - |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
