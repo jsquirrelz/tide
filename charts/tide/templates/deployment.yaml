@@ -112,6 +112,15 @@ spec:
         - name: TIDE_LEADER_RETRY_SECONDS
           value: "{{ .Values.leaderElection.retryPeriodSeconds | default 2 }}"
         # phase3-env-injected
+        - name: TIDE_DEFAULT_VENDOR_MILESTONE
+          value: "{{ .Values.subagent.levels.milestone.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
+        - name: TIDE_DEFAULT_VENDOR_PHASE
+          value: "{{ .Values.subagent.levels.phase.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
+        - name: TIDE_DEFAULT_VENDOR_PLAN
+          value: "{{ .Values.subagent.levels.plan.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
+        - name: TIDE_DEFAULT_VENDOR_TASK
+          value: "{{ .Values.subagent.levels.task.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
+        # phase54-vendor-env-injected
         # Phase 4 plan 04-14 (D-O3): OTel env vars read by internal/otelinit.
         # Empty OTEL_EXPORTER_OTLP_ENDPOINT → no-op TracerProvider (zero
         # overhead, default posture for plain clusters). Sampler is env-driven
@@ -143,6 +152,11 @@ spec:
           value: {{ .Values.subagent.verify.model | quote }}
         {{- end }}
         # phase53-verify-model-env-injected
+        {{- if .Values.subagent.verify.vendor }}
+        - name: TIDE_VERIFIER_VENDOR
+          value: {{ .Values.subagent.verify.vendor | quote }}
+        {{- end }}
+        # phase54-verify-vendor-env-injected
         - name: TIDE_REPORTER_IMAGE
           value: "{{ .Values.images.tideReporter.repository }}:{{ .Values.images.tideReporter.tag | default .Chart.AppVersion }}"
         # phase9-reporter-env-injected

@@ -550,6 +550,60 @@ if ENVMODEL53_MARKER not in content:
         count=1,
     )
 
+# ── 8i: Phase 54 (MIG-03/D-02) — TIDE_DEFAULT_VENDOR_* per-level env ────────
+# Adds the four TIDE_DEFAULT_VENDOR_{MILESTONE,PHASE,PLAN,TASK} env vars on
+# the manager container — the chart tier of the vendor three-tier mirror of
+# Model (D-02). Unconditional, exactly mirroring the TIDE_DEFAULT_MODEL_*
+# block's own always-emit shape (not the guarded TIDE_VERIFIER_MODEL idiom):
+# per-level chart vendor first, falling back to subagent.defaults.vendor,
+# falling back to the compiled "anthropic" literal — the same fallback
+# cmd/manager/env.go's resolvePerLevelVendors applies when the env var is
+# absent entirely, so a default render and an absent-env-var manager startup
+# resolve identically (byte-identical-to-today requirement). Anchored
+# immediately after the Phase 3 per-level MODEL block (before the Phase 4
+# OTel block) so the vendor env sits alongside its model sibling.
+ENV54VENDOR_MARKER = "# phase54-vendor-env-injected"
+ENV54VENDOR_BLOCK = """        - name: TIDE_DEFAULT_VENDOR_MILESTONE
+          value: "{{ .Values.subagent.levels.milestone.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
+        - name: TIDE_DEFAULT_VENDOR_PHASE
+          value: "{{ .Values.subagent.levels.phase.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
+        - name: TIDE_DEFAULT_VENDOR_PLAN
+          value: "{{ .Values.subagent.levels.plan.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
+        - name: TIDE_DEFAULT_VENDOR_TASK
+          value: "{{ .Values.subagent.levels.task.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
+        # phase54-vendor-env-injected
+"""
+if ENV54VENDOR_MARKER not in content:
+    content = re.sub(
+        r'(        # phase3-env-injected\n)',
+        r'\1' + ENV54VENDOR_BLOCK,
+        content,
+        count=1,
+    )
+
+# ── 8j: Phase 54 (D-08) — TIDE_VERIFIER_VENDOR env injection ────────────────
+# Adds a guarded TIDE_VERIFIER_VENDOR env var on the manager container,
+# conditionally emitted IFF subagent.verify.vendor is non-empty — exactly
+# mirrors the ENVMODEL53_BLOCK guard idiom above (empty = genuinely unset,
+# not an explicit empty string that would shadow resolveVerifierVendor's
+# authoring-tier fallback). Anchored immediately after the Phase 53
+# TIDE_VERIFIER_MODEL block (the most recent marker) so the verify tier's
+# vendor/model knobs sit together.
+ENVVENDOR54_MARKER = "# phase54-verify-vendor-env-injected"
+ENVVENDOR54_BLOCK = """        {{- if .Values.subagent.verify.vendor }}
+        - name: TIDE_VERIFIER_VENDOR
+          value: {{ .Values.subagent.verify.vendor | quote }}
+        {{- end }}
+        # phase54-verify-vendor-env-injected
+"""
+if ENVVENDOR54_MARKER not in content:
+    content = re.sub(
+        r'(        # phase53-verify-model-env-injected\n)',
+        r'\1' + ENVVENDOR54_BLOCK,
+        content,
+        count=1,
+    )
+
 # ── 8g: podAnnotations passthrough on the manager pod template ───────────────
 # helmify emits only the static `kubectl.kubernetes.io/default-container: manager`
 # annotation on the pod template and drops any operator-supplied podAnnotations.
