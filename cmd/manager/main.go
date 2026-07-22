@@ -46,6 +46,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/controller"
 	"github.com/jsquirrelz/tide/internal/credproxy"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	"github.com/jsquirrelz/tide/internal/systemloop"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 
 	// Phase 4 D-O2: blank-import the central metric registry so its init()
@@ -460,6 +461,14 @@ func main() {
 	//    estimation. Rederived at startup from in-flight Job labels by the runnable
 	//    registered below (same pattern as budget.PreCharge for the rate-limiter).
 	reservationStore := budget.NewReservationStore()
+	//    b.3 Phase 55 SYS-04: a SECOND, wholly independent ReservationStore
+	//    for the System-loop eval-budget pool. Deliberately never handed to
+	//    any production reconciler (T-55-21 — the two pools must never
+	//    commingle) and deliberately NOT registered with RederiveReservations
+	//    below: the verifier-Job precedent (level_verify.go's dispatched
+	//    Jobs) carries no estimated-cost label, so on restart this pool
+	//    conservatively starts at zero rather than attempting rederivation.
+	evalReservations := budget.NewReservationStore()
 	//    c. Rate-limit defaults from Helm values (rateLimits.defaults.* in values.yaml).
 	defaults := budget.Limits{
 		RequestsPerMinute: rateLimitDefaultRPM,
@@ -684,6 +693,57 @@ func main() {
 		SharedPVCName:           sharedPVCName,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Import")
+		os.Exit(1)
+	}
+
+	// Phase 55 SYS-01/SYS-04: System loop (CandidateReconciler +
+	// ExperimentReconciler) registration. Mirrors the WaveReconciler block's
+	// exact idiom above (Client/Scheme/WatchNamespace/MaxConcurrentReconciles
+	// + SetupWithManager + os.Exit(1) on error). No new config knob is
+	// introduced — CandidateReconciler reuses the Wave concurrency default
+	// (a pure identity/status reconciler with no dispatch, like Wave) and
+	// ExperimentReconciler reuses the Task concurrency default (it dispatches
+	// evaluator Jobs, like Task).
+	if err := (&systemloop.CandidateReconciler{
+		Client:                  mgr.GetClient(),
+		Scheme:                  mgr.GetScheme(),
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Wave,
+		WatchNamespace:          watchNamespace,
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "SystemCandidate")
+		os.Exit(1)
+	}
+	if err := (&systemloop.ExperimentReconciler{
+		Client:                  mgr.GetClient(),
+		Scheme:                  mgr.GetScheme(),
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Task,
+		WatchNamespace:          watchNamespace,
+		Deps: systemloop.ExperimentDeps{
+			// SYS-04: the SECOND, wholly independent ReservationStore
+			// constructed above — never reservationStore (T-55-21).
+			EvalReservations: evalReservations,
+			// Same sources plannerDeps.ReserveEstimateCents/VerifierImage/
+			// CredproxyImage/SigningKey receive above — one config source,
+			// two consumers.
+			ReserveEstimateCents: budgetReservePerDispatchCents,
+			VerifierImage:        verifierImage,
+			CredproxyImage:       credproxyImage,
+			SigningKey:           signingKey,
+			// ResolveProvider closes over the one config chokepoint
+			// (internal/controller.ResolveProvider) plus the same Helm
+			// provider defaults every other reconciler resolves against, so
+			// internal/systemloop never imports internal/controller
+			// (RESEARCH.md Pitfall 2).
+			ResolveProvider: func(project *tidev1alpha3.Project, level string) pkgdispatch.ProviderSpec {
+				return controller.ResolveProvider(project, level, helmProviderDefaults)
+			},
+			// VerifierOut reuses the same envReader every other verifier
+			// dispatch path reads its EnvelopeOut through — envReader already
+			// implements systemloop.VerifierOutReader's ReadVerifierOut.
+			VerifierOut: envReader,
+		},
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "SystemExperiment")
 		os.Exit(1)
 	}
 
