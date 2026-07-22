@@ -95,3 +95,11 @@ None — this plan wires the manager's real reconciler registration; no new stub
 ---
 *Phase: 55-system-loop-eval-gated-promotion-machinery*
 *Completed: 2026-07-22*
+
+## Self-Check: PASSED
+
+- FOUND: cmd/manager/main.go
+- FOUND: .planning/phases/55-system-loop-eval-gated-promotion-machinery/55-07-SUMMARY.md
+- FOUND: commit 0224965d (Task 1)
+- FOUND: commit 26e31261 (SUMMARY.md)
+- Confirmed: `grep -c "systemloop.ExperimentReconciler\|systemloop.CandidateReconciler" cmd/manager/main.go` = 2
