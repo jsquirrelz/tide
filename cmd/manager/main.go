@@ -496,6 +496,16 @@ func main() {
 	//    Phase 3 plan 03-09: TidePushImage (Project) + HelmProviderDefaults
 	//    (Milestone/Phase/Plan) are wired from Helm env vars (D-C4 / D-B5).
 	//
+	// dispatchRecorder is the shared EventRecorder for dispatch chokepoints
+	// that have no reconciler-receiver of their own to lazily wire one from
+	// (PlanReconciler, TaskReconciler, and level_verify.go's shared
+	// dispatchLevelVerifier — unlike Milestone/Phase/Project, which each wire
+	// their own top-level r.Recorder in SetupWithManager). Built once here
+	// and reused everywhere so vendorGateCheck's Warning event actually
+	// fires at every dispatch chokepoint, not just the three that happen to
+	// have a top-level Recorder field (Phase 54 WR-01).
+	dispatchRecorder := mgr.GetEventRecorderFor("tide-manager")
+
 	// plannerDeps carries the dispatch-tier deps shared by the four
 	// planner-tier reconcilers (Milestone/Phase/Plan/Project), built once and
 	// assigned four times below (plan 41-06 consolidation). A forgotten
@@ -523,6 +533,10 @@ func main() {
 		// Phase 53 CFG-01/D-04: chart-supplied verify-tier defaults, mirroring
 		// the VerifierImage dual-wiring onto TaskReconcilerDeps below.
 		VerifyDefaults: verifyDefaults,
+		// Phase 54 WR-01: powers vendorGateCheck's Warning event at the Plan
+		// planner-tier gate, the Plan plan-check verifier gate, and the
+		// shared Phase/Milestone/Project level-verify gate.
+		Recorder: dispatchRecorder,
 	}
 	if err := (&controller.ProjectReconciler{
 		Client:                  mgr.GetClient(),
@@ -646,6 +660,10 @@ func main() {
 			// (maybeTriggerTaskFindingsPush) reuses the identical push image —
 			// no second image source.
 			TidePushImage: tidePushImage,
+			// Phase 54 WR-01: the SAME shared recorder plannerDeps receives
+			// above, powering vendorGateCheck's Warning event at the Task
+			// executor and Task verifier dispatch gates.
+			Recorder: dispatchRecorder,
 		},
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Task")

@@ -125,6 +125,26 @@ func TestReconcilerWiringComplete(t *testing.T) {
 	}
 }
 
+// TestDispatchRecorderWired guards against WR-01 regressing: the shared
+// dispatchRecorder built via mgr.GetEventRecorderFor must be assigned onto
+// BOTH PlannerReconcilerDeps and TaskReconcilerDeps at construction time in
+// main.go, or vendorGateCheck's Warning event silently goes dark again at
+// the Plan planner/verifier, Task executor/verifier, and shared level-verify
+// dispatch chokepoints (Phase 54 WR-01).
+func TestDispatchRecorderWired(t *testing.T) {
+	data, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatalf("read main.go: %v", err)
+	}
+	content := string(data)
+	if !strings.Contains(content, `mgr.GetEventRecorderFor("tide-manager")`) {
+		t.Fatal("expected main.go to build a shared dispatchRecorder via mgr.GetEventRecorderFor (Phase 54 WR-01)")
+	}
+	if got := strings.Count(content, "Recorder: dispatchRecorder,"); got != 2 {
+		t.Fatalf("expected dispatchRecorder assigned to BOTH PlannerReconcilerDeps and TaskReconcilerDeps literals; got %d occurrences", got)
+	}
+}
+
 // TestProductionOverrideMarkers asserts the PROD_OVERRIDE_REQUIRED marker
 // persists above the dev-tag default envOrDefault calls at main.go:164-165.
 // Phase 04.1 P4.3 — comment-only enforcement; prevents future maintainers
