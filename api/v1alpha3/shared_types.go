@@ -427,6 +427,40 @@ const (
 	ReasonAdoptionComplete = "AdoptionComplete"
 )
 
+// Phase 54 condition + reason vocabulary — recognized-but-not-enabled
+// vendor benign park (MIG-03 D-06).
+//
+// UnsupportedVendor is a PER-OBJECT condition on the DISPATCHING CR
+// (Milestone/Phase/Plan/Task/Project — never a project-wide
+// checkDispatchHolds entry, unlike BillingHalt/FailureHalt/VerifyHalt/
+// BudgetBlocked): an unsupported vendor is one level's config error, not a
+// project-wide spend/safety hold. A recognized-but-not-enabled vendor
+// (pkg/dispatch.IsRecognizedVendor true, IsEnabledVendor false — e.g.
+// "openai" until Phase 65 PROV-03) parks the dispatching CR benignly —
+// no error, no Failed transition, no Job — and re-resolves on the next
+// reconcile once the operator fixes the Project's vendor config. Set and
+// cleared by setUnsupportedVendorCondition/clearUnsupportedVendorCondition
+// (unsupported_vendor.go), gated at every dispatch chokepoint via
+// vendorGate before any Job/envelope is built.
+const (
+	// ConditionUnsupportedVendor — the resolved vendor for this dispatch is
+	// recognized (CRD-enum-valid, not a typo) but not enabled to dispatch
+	// today; new dispatch for THIS object is parked until the operator
+	// fixes the Project's vendor config. Never a Failed transition.
+	ConditionUnsupportedVendor = "UnsupportedVendor"
+
+	// ReasonUnsupportedVendor — the resolved vendor is recognized but not
+	// in pkg/dispatch's enabled-vendor set; set by
+	// setUnsupportedVendorCondition.
+	ReasonUnsupportedVendor = "UnsupportedVendor"
+
+	// ReasonVendorEnabled — the resolved vendor is now enabled (the
+	// operator fixed the Project's vendor config, or Phase 65 grew the
+	// enabled set); the condition is cleared to False by
+	// clearUnsupportedVendorCondition.
+	ReasonVendorEnabled = "VendorEnabled"
+)
+
 // FailureProfileType is the failure-propagation policy for this Project.
 // +kubebuilder:validation:Enum=strict;conservative
 type FailureProfileType string

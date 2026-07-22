@@ -1737,6 +1737,16 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		defer r.PlannerPool.Release()
 	}
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the planner envelope and park benignly (never Failed, never
+	// silent) rather than dispatch a Job the subagent image would refuse.
+	vendor := resolveVendor(project, "project", r.Deps.HelmProviderDefaults)
+	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Recorder, project, &project.Status.Conditions, vendor, "project"); gErr != nil {
+		return ctrl.Result{}, gErr
+	} else if parked {
+		return res, nil
+	}
+
 	// Step 4: Build caps.
 	plannerCaps := podjob.DefaultCaps(nil, podjob.JobKindPlanner)
 	if plannerCaps.Iterations <= 0 {

@@ -740,6 +740,17 @@ func (r *TaskReconciler) checkReadinessGates(ctx context.Context, task *tideproj
 		}
 	}
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — the LAST gate
+	// before dispatch proceeds to prepareDispatch/createDispatchJob, so no
+	// attempt counter increments or Job/envelope is built for a dispatch
+	// that would park. Park benignly (never Failed, never silent).
+	vendor := resolveVendor(project, "task", r.Deps.HelmProviderDefaults)
+	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+		return taskGateResult{}, gErr
+	} else if parked {
+		return taskGateResult{shouldHalt: true, result: res}, nil
+	}
+
 	return taskGateResult{project: project}, nil
 }
 
@@ -2263,6 +2274,17 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		logger.V(1).Info("verifier dispatch deferred: concurrency cap reached",
 			"inFlight", inFlight, "cap", defaultVerifierConcurrencyCap, "task", task.Name)
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, false, nil
+	}
+
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the verifier envelope (buildVerifierEnvelopeIn resolves the
+	// SAME vendor via resolveVerifierVendor) and park benignly rather than
+	// dispatch a Job the subagent image would refuse.
+	vendor := resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+		return ctrl.Result{}, false, gErr
+	} else if parked {
+		return gateRes, false, nil
 	}
 
 	if r.Deps.ReserveEstimateCents > 0 {

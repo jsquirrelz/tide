@@ -392,6 +392,16 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 
 	project := r.resolveProject(ctx, ph)
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the planner envelope and park benignly (never Failed, never
+	// silent) rather than dispatch a Job the subagent image would refuse.
+	vendor := resolveVendor(project, "phase", r.Deps.HelmProviderDefaults)
+	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Recorder, ph, &ph.Status.Conditions, vendor, "phase"); gErr != nil {
+		return ctrl.Result{}, gErr
+	} else if parked {
+		return res, nil
+	}
+
 	// Phase 04.1 P1.2 fix: planner Jobs now share the full Phase 2 dispatch
 	// contract via podjob.BuildJobSpec(Kind=JobKindPlanner).
 	attempt := 1 // phase planner dispatch is single-shot per ROADMAP scope

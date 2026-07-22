@@ -49,6 +49,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -302,6 +303,14 @@ type PlannerReconcilerDeps struct {
 	// verifier dispatches pre-charge against Reservations (mirrors
 	// TaskReconcilerDeps.ReserveEstimateCents). Zero means no pre-charge.
 	ReserveEstimateCents int64
+
+	// Recorder is the event recorder used by dispatch chokepoints that have
+	// no reconciler-receiver of their own (level_verify.go's shared
+	// dispatchLevelVerifier) and by PlanReconciler (which has no top-level
+	// Recorder field, unlike Milestone/Phase/Project). Nil-safe — every use
+	// is guarded by a nil check, mirroring the existing r.Recorder != nil
+	// convention on the other reconcilers (Phase 54 D-06).
+	Recorder record.EventRecorder
 }
 
 // levelOverrideKey maps a dispatch level (the 5-valued identity string

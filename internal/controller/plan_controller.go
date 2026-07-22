@@ -414,6 +414,16 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return ctrl.Result{RequeueAfter: 1 * time.Second}, false, nil
 	}
 
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the planner envelope and park benignly (never Failed, never
+	// silent) rather than dispatch a Job the subagent image would refuse.
+	vendor := resolveVendor(project, "plan", r.Deps.HelmProviderDefaults)
+	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, vendor, "plan"); gErr != nil {
+		return ctrl.Result{}, true, gErr
+	} else if parked {
+		return res, true, nil
+	}
+
 	// Phase 04.1 P1.2 fix: planner Jobs now share the full Phase 2 dispatch
 	// contract via podjob.BuildJobSpec(Kind=JobKindPlanner).
 	// Phase 52 D-04/OQ3: no longer single-shot — a REPAIRABLE plan-check
@@ -1135,6 +1145,17 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		logger.V(1).Info("plan-check verifier dispatch deferred: concurrency cap reached",
 			"inFlight", inFlight, "cap", defaultVerifierConcurrencyCap, "plan", plan.Name)
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, false, nil
+	}
+
+	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
+	// building the plan-check verifier envelope (buildPlanVerifierEnvelopeIn
+	// resolves the SAME vendor via resolveVerifierVendor) and park benignly
+	// rather than dispatch a Job the subagent image would refuse.
+	vendor := resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, vendor, "plan"); gErr != nil {
+		return ctrl.Result{}, false, gErr
+	} else if parked {
+		return gateRes, false, nil
 	}
 
 	if r.Deps.ReserveEstimateCents > 0 {
