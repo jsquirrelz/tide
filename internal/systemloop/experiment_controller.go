@@ -1,0 +1,578 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package systemloop
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/credproxy"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	"github.com/jsquirrelz/tide/internal/finalizer"
+	"github.com/jsquirrelz/tide/internal/owner"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
+)
+
+const (
+	// experimentFinalizer guards the eval-reservation release below.
+	experimentFinalizer = "tideproject.k8s/systemexperiment-cleanup"
+
+	// experimentFinalizerCleanupTimeout mirrors internal/controller's
+	// finalizerCleanupTimeout (project_controller.go) — this package cannot
+	// import that unexported constant, so the value is duplicated rather
+	// than shared (no coupling beyond "same reasonable bound").
+	experimentFinalizerCleanupTimeout = 5 * time.Minute
+
+	// credproxyLocalEndpoint mirrors internal/controller's unexported
+	// credproxyEndpoint (dispatch_helpers.go) and jobspec.go's own
+	// ANTHROPIC_BASE_URL literal — the localhost credproxy sidecar
+	// endpoint every subagent container is pointed at. Structural constant,
+	// not configuration.
+	credproxyLocalEndpoint = "https://127.0.0.1:8443"
+
+	// sharedPVCName mirrors internal/controller's unexported
+	// defaultSharedPVCName (project_controller.go) — the chart-provisioned
+	// PVC name every dispatch Job mounts (per-Project isolation via
+	// subPath). Structural constant, not configuration.
+	sharedPVCName = "tide-projects"
+
+	// systemVerifierJobPrefix is podjob.VerifierJobName("system", ...)'s
+	// deterministic prefix — used by the in-flight gate below.
+	systemVerifierJobPrefix = "tide-verifier-system-"
+
+	// reasonCandidateNotFound / reasonProjectNotFound are local Reason
+	// strings for ConditionParentUnresolved (api/v1alpha3/shared_types.go's
+	// existing "a resource's direct parent-ref names something that does
+	// not exist" vocabulary, reused rather than duplicated per D-06).
+	reasonCandidateNotFound = "CandidateNotFound"
+	reasonProjectNotFound   = "ProjectNotFound"
+)
+
+// VerifierOutReader mirrors task_controller.go:3190's local-interface
+// precedent — a minimal, package-local seam for reading a completed
+// evaluator Job's EnvelopeOut. Consumed starting in 55-05 (Running-phase
+// verdict handling); declared now so ExperimentDeps's shape — and therefore
+// main.go's 55-07 wiring — is stable across both plans.
+type VerifierOutReader interface {
+	ReadVerifierOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error)
+}
+
+// ExperimentDeps carries ExperimentReconciler's injected dependencies —
+// exactly the shape 55-04-PLAN.md's interfaces block defines, so 55-07's
+// main.go wiring lands unchanged by 55-05/55-06.
+type ExperimentDeps struct {
+	// EvalReservations is a SECOND, wholly independent
+	// budget.ReservationStore instance — never the Project's production
+	// store (SC4 / T-55-11).
+	EvalReservations *budget.ReservationStore
+
+	// ReserveEstimateCents is the same default source as verifier dispatch
+	// (podjob.DefaultCaps-derived, injected rather than hardcoded here).
+	ReserveEstimateCents int64
+
+	// VerifierImage is the evaluator subagent image ref. Empty → benign
+	// park (LO-01 precedent) — never a Job built with an empty image ref.
+	VerifierImage string
+
+	// CredproxyImage is the tide-credproxy sidecar image ref.
+	CredproxyImage string
+
+	// SigningKey mints the credproxy HMAC token for the dispatched
+	// evaluator Job.
+	SigningKey []byte
+
+	// ResolveProvider closes over internal/controller.ResolveProvider plus
+	// the Helm chart's provider defaults — the ONE config chokepoint,
+	// injected as a function so this package never imports
+	// internal/controller (RESEARCH.md Pitfall 2).
+	ResolveProvider func(*tideprojectv1alpha3.Project, string) pkgdispatch.ProviderSpec
+
+	// VerifierOut reads a completed evaluator Job's EnvelopeOut. Consumed
+	// starting in 55-05 — unused by this plan's Pending-phase pipeline.
+	VerifierOut VerifierOutReader
+}
+
+// ExperimentReconciler reconciles a SystemExperiment object through its
+// Pending-phase pipeline (candidate/project resolution, SYS-03 manifest
+// hard-block, SYS-04 budget gate, evaluator Job dispatch). Running-phase
+// verdict consumption lands in 55-05; promotion/rollback in 55-06.
+type ExperimentReconciler struct {
+	client.Client
+	Scheme *runtime.Scheme
+
+	MaxConcurrentReconciles int
+
+	// WatchNamespace narrows the watch (AUTH-02). Empty = watch-all-namespaces.
+	WatchNamespace string
+
+	Deps ExperimentDeps
+}
+
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=systemexperiments,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=systemexperiments/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=systemexperiments/finalizers,verbs=update
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=systemcandidates,verbs=get;list;watch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=systemcandidates/status,verbs=get
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=projects,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=projects/status,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=batch,resources=jobs,verbs=create;get;list;watch
+// +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=secrets,verbs=get
+
+// Reconcile implements the six-step Standard-depth pattern (fetch; deletion;
+// finalizer; owner label) and then dispatches to the Pending-phase pipeline
+// for a Pending (or fresh, empty-phase) experiment. Every other phase is
+// out of THIS plan's scope — see the default arm below.
+func (r *ExperimentReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	logger := logf.FromContext(ctx)
+
+	var exp tideprojectv1alpha3.SystemExperiment
+	if err := r.Get(ctx, req.NamespacedName, &exp); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+
+	if !exp.DeletionTimestamp.IsZero() {
+		return finalizer.HandleDeletion(ctx, r.Client, &exp, experimentFinalizer,
+			func(_ context.Context) error {
+				r.Deps.EvalReservations.Release(string(exp.UID))
+				return nil
+			}, experimentFinalizerCleanupTimeout)
+	}
+
+	if !controllerutil.ContainsFinalizer(&exp, experimentFinalizer) {
+		controllerutil.AddFinalizer(&exp, experimentFinalizer)
+		if err := r.Update(ctx, &exp); err != nil {
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{}, nil
+	}
+
+	if exp.Labels[owner.LabelProject] != exp.Spec.ProjectRef {
+		labelPatch := client.MergeFrom(exp.DeepCopy())
+		owner.StampProjectLabel(&exp, exp.Spec.ProjectRef)
+		if err := r.Patch(ctx, &exp, labelPatch); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+
+	switch exp.Status.Phase {
+	case "", tideprojectv1alpha3.LevelPhasePending:
+		return r.reconcilePending(ctx, &exp)
+	default:
+		// Running-phase and beyond — verdict consumption + settlement
+		// (55-05) and the approval-gate park / promotion / rollback
+		// machinery (55-06) — is out of this plan's scope. The
+		// Owns(&batchv1.Job{}) watch below re-triggers this reconciler when
+		// the dispatched evaluator Job completes; nothing to do here yet.
+		logger.V(1).Info("system experiment phase has no handler in plan 55-04; deferring to 55-05/55-06",
+			"name", exp.Name, "phase", exp.Status.Phase)
+		return ctrl.Result{}, nil
+	}
+}
+
+// reconcilePending runs the Pending-phase pipeline in the exact order
+// SYS-03/SYS-04 require: each park/block step MUST precede any Job creation
+// (the plan_controller.go intersection-before-dispatch precedent).
+func (r *ExperimentReconciler) reconcilePending(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (ctrl.Result, error) {
+	logger := logf.FromContext(ctx)
+
+	// Step 1: resolve the SystemCandidate.
+	var candidate tideprojectv1alpha3.SystemCandidate
+	if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.CandidateRef}, &candidate); err != nil {
+		if apierrors.IsNotFound(err) {
+			return r.patchParentUnresolved(ctx, exp, reasonCandidateNotFound,
+				fmt.Sprintf("SystemCandidate %q not found", exp.Spec.CandidateRef))
+		}
+		return ctrl.Result{}, err
+	}
+
+	// Step 2: resolve the Project.
+	var project tideprojectv1alpha3.Project
+	if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
+		if apierrors.IsNotFound(err) {
+			return r.patchParentUnresolved(ctx, exp, reasonProjectNotFound,
+				fmt.Sprintf("Project %q not found", exp.Spec.ProjectRef))
+		}
+		return ctrl.Result{}, err
+	}
+
+	// Step 3: SYS-03 manifest hard-block — structural, computed BEFORE any
+	// dispatch, TERMINAL (never a soft park, never an LLM check).
+	hits := ComputeManifestIntersection(candidate.Spec.ChangedPaths, ProtectedPaths(candidate.Spec.Kind))
+	if len(hits) > 0 {
+		return r.patchManifestBlocked(ctx, exp, hits)
+	}
+
+	// Step 4: SYS-04 eval-budget gate. Fail-closed: an unconfigured pool
+	// (capCents <= 0) halts exactly like an exhausted one — the operator
+	// allocates eval budget explicitly (D-D).
+	capCents := project.Spec.Budget.EvalCapCents
+	spentCents, err := SumSettledEvalSpend(ctx, r.Client, exp.Namespace, project.Name)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("sum settled eval spend: %w", err)
+	}
+	switch {
+	case capCents <= 0:
+		if hErr := SetEvalBudgetHalt(ctx, r.Client, exp, tideprojectv1alpha3.ReasonEvalBudgetNotConfigured,
+			"Project.Spec.Budget.EvalCapCents is unset or zero; the operator must allocate eval budget before System-loop experiments dispatch"); hErr != nil {
+			return ctrl.Result{}, hErr
+		}
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	case !EvalHeadroom(capCents, spentCents, r.Deps.EvalReservations.TotalReserved(), r.Deps.ReserveEstimateCents):
+		if hErr := SetEvalBudgetHalt(ctx, r.Client, exp, tideprojectv1alpha3.ReasonEvalBudgetExceeded,
+			"eval-budget pool has no headroom for this experiment's dispatch"); hErr != nil {
+			return ctrl.Result{}, hErr
+		}
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	default:
+		if cErr := ClearEvalBudgetHalt(ctx, r.Client, exp); cErr != nil {
+			return ctrl.Result{}, cErr
+		}
+	}
+
+	// Step 5: LO-01 benign park — no verifier image configured.
+	if r.Deps.VerifierImage == "" {
+		logger.Info("verifier image not configured (TIDE_VERIFIER_IMAGE empty); leaving experiment parked in Pending without dispatching an evaluator job",
+			"name", exp.Name)
+		return ctrl.Result{}, nil
+	}
+
+	// Step 6: in-flight gate. Cap-before-acquire, self-excluding this
+	// experiment's own deterministic Job name (ESC-04 precedent,
+	// level_verify.go) — a fresh experiment's own attempt-1 Job never
+	// exists yet at this point, so the count is exclusively OTHER
+	// in-flight system-evaluator dispatches.
+	jobName := podjob.VerifierJobName("system", string(exp.UID), 1)
+	inFlight, cErr := systemExperimentInFlightCount(ctx, r.Client, exp.Namespace, jobName)
+	if cErr != nil {
+		return ctrl.Result{}, fmt.Errorf("system experiment in-flight count: %w", cErr)
+	}
+	if inFlight >= 1 {
+		logger.V(1).Info("system evaluator dispatch deferred: concurrency cap reached", "inFlight", inFlight, "name", exp.Name)
+		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+	}
+
+	// Step 7: dispatch.
+	return r.dispatch(ctx, exp, &candidate, &project)
+}
+
+// dispatch reserves eval-pool headroom, renders the evaluator prompt, mints
+// a signed token, builds the evaluator Job via the existing
+// podjob.BuildJobSpec/JobKindVerifier seam (which derives the same
+// deterministic podjob.VerifierJobName("system", uid, 1) internally — the
+// in-flight gate above computes it independently only to query for OTHER
+// experiments' Jobs, so it is not threaded through here), and patches the
+// experiment to Running with its recorded candidate identity/version
+// (SYS-01).
+func (r *ExperimentReconciler) dispatch(
+	ctx context.Context,
+	exp *tideprojectv1alpha3.SystemExperiment,
+	candidate *tideprojectv1alpha3.SystemCandidate,
+	project *tideprojectv1alpha3.Project,
+) (ctrl.Result, error) {
+	logger := logf.FromContext(ctx)
+	uid := string(exp.UID)
+
+	reserved := false
+	if r.Deps.ReserveEstimateCents > 0 {
+		r.Deps.EvalReservations.Reserve(uid, r.Deps.ReserveEstimateCents)
+		reserved = true
+	}
+	releaseOnError := func() {
+		if reserved {
+			r.Deps.EvalReservations.Release(uid)
+			reserved = false
+		}
+	}
+
+	prompt, pErr := RenderSystemEvaluatorPrompt(SystemEvalContext{
+		CandidateKind:        candidate.Spec.Kind,
+		CandidateVersion:     candidate.Spec.Version,
+		CandidateDescription: candidate.Spec.Description,
+		Model:                candidate.Spec.Identity.Model,
+		PromptVersion:        candidate.Spec.Identity.PromptVersion,
+		RuntimeVersion:       candidate.Spec.Identity.RuntimeVersion,
+		ChangedPaths:         candidate.Spec.ChangedPaths,
+		BaselineRef:          exp.Spec.Baseline.Ref,
+		BaselineSummary:      exp.Spec.Baseline.Summary,
+	})
+	if pErr != nil {
+		releaseOnError()
+		return ctrl.Result{}, fmt.Errorf("render system evaluator prompt: %w", pErr)
+	}
+
+	verifierCaps := podjob.DefaultCaps(nil, podjob.JobKindVerifier)
+	wallClock := verifierCaps.WallClockSeconds
+	token, sErr := credproxy.Sign(r.Deps.SigningKey, uid,
+		time.Duration(wallClock+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if sErr != nil {
+		releaseOnError()
+		return ctrl.Result{}, fmt.Errorf("mint system evaluator signed token: %w", sErr)
+	}
+
+	envIn := pkgdispatch.EnvelopeIn{
+		APIVersion:    pkgdispatch.APIVersionV1Alpha1,
+		Kind:          pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:       uid,
+		Role:          "verifier",
+		Level:         "system",
+		Branch:        project.Status.Git.BranchName,
+		LoopRunID:     uid,
+		AttemptID:     fmt.Sprintf("%s-%d", uid, 1),
+		Provider:      r.Deps.ResolveProvider(project, "system"),
+		ProxyEndpoint: credproxyLocalEndpoint,
+		SignedToken:   token,
+		Prompt:        prompt,
+	}
+	envInJSON, mErr := json.Marshal(envIn)
+	if mErr != nil {
+		releaseOnError()
+		return ctrl.Result{}, fmt.Errorf("marshal system evaluator envelope: %w", mErr)
+	}
+
+	var secretUID string
+	if project.Spec.ProviderSecretRef != "" {
+		var secret corev1.Secret
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: project.Spec.ProviderSecretRef}, &secret); gErr == nil {
+			secretUID = string(secret.UID)
+		}
+	}
+
+	agentName, agentEmail := resolveExperimentAgentIdentity(project)
+	job := podjob.BuildJobSpec(podjob.BuildOptions{
+		Kind:               podjob.JobKindVerifier,
+		ParentObj:          exp,
+		Level:              "system",
+		Project:            project,
+		Attempt:            1,
+		SignedToken:        token,
+		EnvelopeInJSON:     envInJSON,
+		SubagentImage:      r.Deps.VerifierImage,
+		CredproxyImage:     r.Deps.CredproxyImage,
+		AgentName:          agentName,
+		AgentEmail:         agentEmail,
+		SecretUID:          secretUID,
+		PVCName:            sharedPVCName,
+		ProjectUID:         string(project.UID),
+		ReadOnly:           true,
+		EstimatedCostCents: r.Deps.ReserveEstimateCents,
+	})
+	// BuildJobSpec's JobKindVerifier case stamps role/level/task-uid but not
+	// the project label (mirrors dispatchLevelVerifier's identical post-build
+	// stamp, level_verify.go) — systemExperimentInFlightCount doesn't need
+	// it, but keeping every dispatched Job project-labeled is the uniform
+	// discovery convention every other Job in this codebase follows.
+	if job.Labels == nil {
+		job.Labels = map[string]string{}
+	}
+	job.Labels[owner.LabelProject] = project.Name
+	if job.Spec.Template.Labels == nil {
+		job.Spec.Template.Labels = map[string]string{}
+	}
+	job.Spec.Template.Labels[owner.LabelProject] = project.Name
+
+	if oErr := owner.EnsureOwnerRef(job, exp, r.Scheme); oErr != nil {
+		releaseOnError()
+		return ctrl.Result{}, fmt.Errorf("ensure owner ref on system evaluator job: %w", oErr)
+	}
+	if cErr := r.Create(ctx, job); cErr != nil {
+		if !apierrors.IsAlreadyExists(cErr) {
+			releaseOnError()
+			return ctrl.Result{}, fmt.Errorf("create system evaluator job: %w", cErr)
+		}
+		logger.Info("system evaluator job already exists; treating as successful dispatch", "job", job.Name)
+	}
+
+	statusPatch := client.MergeFrom(exp.DeepCopy())
+	exp.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
+	identity := candidate.Spec.Identity
+	exp.Status.CandidateIdentity = &identity
+	exp.Status.CandidateVersion = candidate.Spec.Version
+	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+		Type:    tideprojectv1alpha3.ConditionRunning,
+		Status:  metav1.ConditionTrue,
+		Reason:  "EvaluatorDispatched",
+		Message: fmt.Sprintf("Dispatched evaluator job %s for candidate %s@%s", job.Name, candidate.Name, candidate.Spec.Version),
+	})
+	if err := r.Status().Patch(ctx, exp, statusPatch); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	logger.Info("dispatched system evaluator", "name", exp.Name, "job", job.Name, "candidate", candidate.Name)
+	return ctrl.Result{}, nil
+}
+
+// patchManifestBlocked stamps the SYS-03 hard-block: Status.Phase =
+// SystemExperimentPhaseManifestBlocked with a ReasonManifestIntersection
+// condition naming the intersecting paths. TERMINAL — this experiment never
+// dispatches; a new SystemExperiment (or a manifest-corrected candidate)
+// must be created to retry.
+func (r *ExperimentReconciler) patchManifestBlocked(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment, hits []string) (ctrl.Result, error) {
+	patch := client.MergeFrom(exp.DeepCopy())
+	exp.Status.Phase = tideprojectv1alpha3.SystemExperimentPhaseManifestBlocked
+	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+		Type:    tideprojectv1alpha3.ConditionFailed,
+		Status:  metav1.ConditionTrue,
+		Reason:  tideprojectv1alpha3.ReasonManifestIntersection,
+		Message: fmt.Sprintf("candidate's declared ChangedPaths intersects the protected path set: %s", strings.Join(hits, ", ")),
+	})
+	if err := r.Status().Patch(ctx, exp, patch); err != nil {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{}, nil
+}
+
+// patchParentUnresolved stamps the shared ConditionParentUnresolved
+// vocabulary (api/v1alpha3/shared_types.go, reused per D-06 rather than
+// duplicated) when CandidateRef or ProjectRef names an object that does not
+// exist, and requeues so a later-created parent self-heals the stall.
+func (r *ExperimentReconciler) patchParentUnresolved(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment, reason, message string) (ctrl.Result, error) {
+	patch := client.MergeFrom(exp.DeepCopy())
+	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+		Type:    tideprojectv1alpha3.ConditionParentUnresolved,
+		Status:  metav1.ConditionTrue,
+		Reason:  reason,
+		Message: message,
+	})
+	if err := r.Status().Patch(ctx, exp, patch); err != nil {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}
+
+// resolveExperimentAgentIdentity resolves the (name, email) pair
+// unconditionally stamped on every dispatch Job (jobspec.go's own "uniform
+// injection beats kind-discrimination" doctrine — the evaluator never
+// commits, but BuildJobSpec injects the identity regardless). Precedence:
+// Project.Spec.Git.{AgentName,AgentEmail} -> compiled default
+// (pkggit.Default{AgentName,AgentEmail}). This is internal/controller's
+// resolveAgentIdentity chain MINUS its Helm-chart tier: ExperimentDeps
+// carries no helm-defaults field (55-04-PLAN.md's interfaces block fixes
+// ExperimentDeps's shape), so only the two tiers reachable without
+// importing internal/controller are honored here.
+func resolveExperimentAgentIdentity(project *tideprojectv1alpha3.Project) (name, email string) {
+	name = pkggit.DefaultAgentName
+	email = pkggit.DefaultAgentEmail
+	if project != nil && project.Spec.Git != nil {
+		if project.Spec.Git.AgentName != "" {
+			name = project.Spec.Git.AgentName
+		}
+		if project.Spec.Git.AgentEmail != "" {
+			email = project.Spec.Git.AgentEmail
+		}
+	}
+	return name, email
+}
+
+// systemExperimentInFlightCount counts active (non-terminal, non-deleting)
+// Jobs in ns whose name carries the deterministic system-evaluator prefix,
+// excluding excludeJobName (this experiment's own about-to-be-created Job
+// name) — the ESC-04 cap-before-acquire, self-exclusion shape
+// (level_verify.go's verifierInFlightCount precedent, generalized here to a
+// name-prefix check per RESEARCH.md's "no fan-out dependency" governing
+// decision: exactly one system-evaluator dispatch in flight at a time,
+// namespace-wide, not per-project).
+func systemExperimentInFlightCount(ctx context.Context, c client.Client, ns, excludeJobName string) (int, error) {
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs,
+		client.InNamespace(ns),
+		client.MatchingLabels{"tideproject.k8s/role": "verifier", "tideproject.k8s/level": "system"},
+	); err != nil {
+		return 0, err
+	}
+	n := 0
+	for i := range jobs.Items {
+		job := &jobs.Items[i]
+		if !strings.HasPrefix(job.Name, systemVerifierJobPrefix) {
+			continue
+		}
+		if job.Name == excludeJobName {
+			continue
+		}
+		if job.DeletionTimestamp != nil {
+			continue
+		}
+		if !isSystemVerifierJobTerminal(job) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// isSystemVerifierJobTerminal mirrors task_controller.go's isJobTerminal
+// exactly (duplicated rather than shared — that function is unexported in
+// internal/controller).
+func isSystemVerifierJobTerminal(job *batchv1.Job) bool {
+	for _, c := range job.Status.Conditions {
+		if c.Status == corev1.ConditionTrue && (c.Type == batchv1.JobComplete || c.Type == batchv1.JobFailed) {
+			return true
+		}
+	}
+	return false
+}
+
+// SetupWithManager wires the watch with Owns(&batchv1.Job{}) (the
+// dispatched evaluator Job's completion re-triggers reconciliation), the
+// AnnotationChangedPredicate self-watch (approve/reject/rollback
+// annotations, landing in 55-05/55-06, must re-trigger reconcile — mirrors
+// wave_controller.go's identical self-watch shape), the nsPred
+// WatchNamespace predicate (AUTH-02), and MaxConcurrentReconciles.
+func (r *ExperimentReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	nsPred := predicate.NewPredicateFuncs(func(obj client.Object) bool {
+		if r.WatchNamespace == "" {
+			return true
+		}
+		return obj.GetNamespace() == r.WatchNamespace
+	})
+	annotationOnly := predicate.AnnotationChangedPredicate{}
+	return ctrl.NewControllerManagedBy(mgr).
+		For(&tideprojectv1alpha3.SystemExperiment{}).
+		Owns(&batchv1.Job{}).
+		Watches(
+			&tideprojectv1alpha3.SystemExperiment{},
+			handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {
+				return []reconcile.Request{{NamespacedName: client.ObjectKeyFromObject(obj)}}
+			}),
+			builder.WithPredicates(annotationOnly),
+		).
+		WithEventFilter(nsPred).
+		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles}).
+		Named("systemexperiment").
+		Complete(r)
+}

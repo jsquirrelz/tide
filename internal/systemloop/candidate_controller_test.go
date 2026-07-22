@@ -34,7 +34,13 @@ import (
 
 // newTestCandidate builds a minimal, admission-valid SystemCandidate — Kind
 // "prompt" so the CEL promotion-target rule (config/runtime kinds require
-// Target) does not apply.
+// Target) does not apply. ChangedPaths deliberately names a path OUTSIDE
+// ProtectedPaths's compiled-in set (unlike a real prompt-candidate, which
+// would legitimately touch internal/subagent/common/templates/) — this is
+// the shared "clean" fixture both this file's and
+// experiment_controller_test.go's non-manifest-blocked specs build on;
+// SYS-03 manifest-intersection coverage lives in the dedicated
+// ManifestBlocked spec, which overrides ChangedPaths explicitly.
 func newTestCandidate(name, namespace, projectRef string) *tideprojectv1alpha3.SystemCandidate {
 	return &tideprojectv1alpha3.SystemCandidate{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
@@ -42,7 +48,7 @@ func newTestCandidate(name, namespace, projectRef string) *tideprojectv1alpha3.S
 			ProjectRef:   projectRef,
 			Kind:         "prompt",
 			Version:      "v1",
-			ChangedPaths: []string{"internal/subagent/common/templates/task_verifier.tmpl"},
+			ChangedPaths: []string{"internal/subagent/anthropic/subagent.go"},
 		},
 	}
 }
