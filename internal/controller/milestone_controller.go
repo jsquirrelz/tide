@@ -697,7 +697,7 @@ func (r *MilestoneReconciler) handleJobCompletion(ctx context.Context, ms *tidep
 	alreadySpawned := ms.Status.MilestoneReporterSpawnedUID != "" &&
 		(completedJob == nil || ms.Status.MilestoneReporterSpawnedUID == spawnKey)
 	if !alreadySpawned {
-		skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "milestone", r.Deps.HelmProviderDefaults).Vendor)
+		skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "milestone", r.Deps.HelmProviderDefaults))
 		// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME inputs
 		// this level's AGENT span used above, so the reporter's LLM spans carry
 		// byte-identical session.id/metadata/tags.

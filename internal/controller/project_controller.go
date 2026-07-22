@@ -1988,7 +1988,7 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 			if !apierrors.IsNotFound(gErr) {
 				return ctrl.Result{}, fmt.Errorf("get reporter job %s: %w", reporterJobName, gErr)
 			}
-			skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "project", r.Deps.HelmProviderDefaults).Vendor)
+			skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "project", r.Deps.HelmProviderDefaults))
 			// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME
 			// inputs this level's AGENT span used above, so the reporter's LLM
 			// spans carry byte-identical session.id/metadata/tags.

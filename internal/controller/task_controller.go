@@ -1296,7 +1296,7 @@ func (r *TaskReconciler) spawnTaskTraceReporterIfNeeded(ctx context.Context, tas
 		return
 	}
 
-	skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "task", r.Deps.HelmProviderDefaults).Vendor)
+	skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "task", r.Deps.HelmProviderDefaults))
 	// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME inputs
 	// Task's own AGENT span used (emitTaskSpanOnce, called immediately
 	// above), so the trace-only reporter's LLM spans carry byte-identical

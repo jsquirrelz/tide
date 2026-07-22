@@ -648,7 +648,7 @@ func (r *PhaseReconciler) handleJobCompletion(ctx context.Context, ph *tideproje
 	alreadySpawned := ph.Status.PhaseReporterSpawnedUID != "" &&
 		(completedJob == nil || ph.Status.PhaseReporterSpawnedUID == spawnKey)
 	if !alreadySpawned {
-		skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "phase", r.Deps.HelmProviderDefaults).Vendor)
+		skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "phase", r.Deps.HelmProviderDefaults))
 		// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME inputs
 		// this level's AGENT span used above, so the reporter's LLM spans carry
 		// byte-identical session.id/metadata/tags.
