@@ -415,22 +415,25 @@ type WaveStatus struct {
 
 **If this table is empty:** N/A — table is populated; five assumptions require awareness before/during planning, none are HIGH risk.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **What exactly is a "trailing baseline"?**
    - What we know: The requirement text says a candidate is "compared against a trailing baseline." The only existing precedent for a "frozen prior value to diff against" in this codebase is the byte-ratchet mechanism (`internal/eval/testdata/ratchets/*.txt`) — a git-committed integer, manually re-baselined per deliberate commit.
    - What's unclear: Whether "trailing" implies a rolling/recent-N-runs statistical baseline (which would require new telemetry-query machinery this research found no precedent for) or a versioned snapshot (cheap, precedented).
    - Recommendation: Default to the versioned-snapshot interpretation (A2) unless discuss-phase or the planner has additional context; flag explicitly in the plan's own CONTEXT if adopted so it's a recorded decision, not a silent assumption carried forward.
+   - **RESOLVED:** trailing baseline = a git-committed versioned snapshot declared on SystemExperimentSpec.Baseline (BaselineSnapshot{Ref, Summary}) — adopted as plan 55-01 decisions D-A/D-B.
 
 2. **Does `SystemExperiment` need its own `Gates.System` field on `Project.Spec.Gates`, or is `"system"` always `PolicyApprove` (never configurable to `auto`)?**
    - What we know: The governing decision is unambiguous that promotion must NEVER be autonomous — "evidence is necessary, human approval is sufficient... never an autonomous promotion" is requirement text, not a policy default.
    - What's unclear: Whether that means `"system"` should not even appear in `Gates`'s configurable vocabulary (hardcoded always-approve, no `auto` option ever, unlike milestone/phase/plan/task which all support `auto`), or whether it should be configurable but default to `approve`.
    - Recommendation: Given the wording, treat `"system"` as **hardcoded always-requires-approval** (never wired into `Gates`'s `GatePolicy` enum at all) rather than a fourth configurable `Gates` field — this is the more conservative, requirement-literal reading, and avoids a foot-gun where an operator could misconfigure `Gates.System=auto` and silently violate the phase's core invariant.
+   - **RESOLVED:** the `"system"` gate is hardcoded always-requires-human-approval; no `Gates.System` config field exists — plan 55-06 consumes approval via the annotation gate only, and 55-07's guard grep asserts "system" never enters GatePolicy.
 
 3. **Should `SystemCandidate`/`SystemExperiment` be Project-scoped (owned by/under a Project, namespaced like Milestone/Phase/Plan/Task) or cluster-scoped/independent of any single Project?**
    - What we know: Every existing CRD in this repo is Project-scoped via `owner.LabelProject` + namespace. The System loop conceptually operates on TIDE's own prompt templates/runtime/config — which are shared across ALL Projects in a cluster, not owned by one.
    - What's unclear: Whether v1 ties experiments to the Project that happens to trigger them (simplest, matches every existing pattern) or treats them as cluster-wide singleton resources (more conceptually correct for "promoting TIDE's own runtime," more architectural change).
    - Recommendation: Project-scoped for v1 (matches every existing precedent, lowest risk, and the phase's first real consumer — Phase 57's shadow-pair — is itself Project-scoped dispatch). Flag the cluster-wide framing as a possible future refinement, not a v1 requirement.
+   - **RESOLVED:** Project-scoped/namespaced CRDs, matching every existing kind — plan 55-01 decision D-C.
 
 ## Environment Availability
 
