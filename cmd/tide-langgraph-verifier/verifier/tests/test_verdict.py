@@ -79,6 +79,52 @@ def test_classify_verdict_fails_closed(raw: str, want: verdict.Verdict) -> None:
     assert verdict.classify_verdict(raw) == want
 
 
+def test_parse_gate_decision_preserves_summary_and_findings() -> None:
+    raw = json.dumps(
+        {
+            "verdict": "REPAIRABLE",
+            "summary": "one deviation found",
+            "findings": [
+                {
+                    "dimension": "correctness",
+                    "severity": "advisory",
+                    "confidence": "medium",
+                    "evidence": "model differs from baseline",
+                    "suggestedFix": "re-run with the baseline model",
+                }
+            ],
+        }
+    )
+
+    decoded = verdict.parse_gate_decision(raw)
+
+    assert decoded.verdict == verdict.Verdict.REPAIRABLE
+    assert decoded.summary == "one deviation found"
+    assert len(decoded.findings) == 1
+    assert decoded.findings[0].dimension == "correctness"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "{not valid json",
+        '{"summary":"no verdict field","findings":[]}',
+        '{"verdict":"REJECTED"}',
+    ],
+)
+def test_parse_gate_decision_fails_closed_matches_classify_verdict(raw: str) -> None:
+    """parse_gate_decision's verdict enum must NEVER diverge from
+    classify_verdict on the same input — the fail-closed guarantee this
+    phase's whole raison d'être depends on."""
+    decoded = verdict.parse_gate_decision(raw)
+
+    assert decoded.verdict == verdict.classify_verdict(raw)
+    assert decoded.verdict == verdict.Verdict.BLOCKED
+    assert decoded.summary == ""
+    assert decoded.findings == []
+
+
 def test_verify_extraction_round_trips(tmp_path: Path, envelope_in_dict) -> None:
     # gateCommand is a STRING on the Go wire contract (VerifyContext.GateCommand
     # is `string`, envelope.go:399; Go tests use "go test ./..."), not an argv
@@ -338,6 +384,77 @@ def test_empty_commands_list_stays_fail_closed_never_approved(
     assert exit_code == 0
     out = json.loads((tmp_path / "out.json").read_text())
     assert out["verdict"]["verdict"] != "APPROVED"
+
+
+def test_system_level_dispatch_with_no_verify_writes_llm_verdict_directly(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """Phase 55 SC1 regression: a System-loop dispatch (role=verifier,
+    level=system, NO env.verify — internal/systemloop/experiment_controller.go
+    never sets EnvelopeIn.Verify) must have its LLM judgment actually
+    written, not silently dropped. Before this fix, verdict_out stayed None
+    unconditionally whenever command_results was None, so `out.json` never
+    carried a "verdict" key at all and the Go-side ClassifyVerdict fail-closed
+    every System-loop dispatch to BLOCKED regardless of the LLM's real
+    judgment (found live on kind: a real APPROVED-worthy candidate came back
+    BLOCKED with an empty gateDecision)."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt: _approved_llm_result("candidate meets baseline"),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert "verdict" in out
+    assert out["verdict"]["verdict"] == "APPROVED"
+    assert out["verdict"]["summary"] == "candidate meets baseline"
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["gateDecision"] == "APPROVED"
+
+
+def test_system_level_dispatch_stays_fail_closed_on_unparseable_llm_output(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """The System-loop pure-judgment path is fail-closed exactly like every
+    other verdict path: prose (no structured_response) never becomes a
+    silent APPROVED."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt: "I think this looks fine.",
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "BLOCKED"
 
 
 def test_run_commands_out_of_band_records_timeout_as_nonzero(

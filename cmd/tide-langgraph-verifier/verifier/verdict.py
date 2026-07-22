@@ -88,3 +88,25 @@ def classify_verdict(raw: str | bytes) -> Verdict:
         return Verdict(verdict_str)
     except ValueError:
         return Verdict.BLOCKED  # missing/unrecognized verdict field
+
+
+def parse_gate_decision(raw: str | bytes) -> GateDecision:
+    """Parse raw as a full gate_decision document, fail-closed exactly like
+    [classify_verdict]: the returned `.verdict` enum is ALWAYS
+    `classify_verdict(raw)` — same input, same fail-closed 3-branch parse —
+    so this can never diverge from the canonical, golden-fixture-proven
+    classification. Unlike classify_verdict (verdict enum only), this also
+    preserves `summary`/`findings` when the document parses as a full
+    GateDecision, defaulting to empty when it doesn't.
+
+    Used by dispatch shapes that never assemble a verdict any other way —
+    Phase 55's System-loop pure-judgment evaluator (no out-of-band gate
+    commands exist for that dispatch shape by design; see
+    __main__.py's level=="system" branch) is the first consumer.
+    """
+    llm_verdict = classify_verdict(raw)
+    try:
+        parsed = GateDecision.model_validate_json(raw)
+    except (pydantic.ValidationError, ValueError, TypeError):
+        return GateDecision(verdict=llm_verdict)
+    return GateDecision(verdict=llm_verdict, summary=parsed.summary, findings=parsed.findings)

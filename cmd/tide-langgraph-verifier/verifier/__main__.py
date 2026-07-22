@@ -224,6 +224,23 @@ def main(
     if command_results is not None:
         assembled = _assemble_verdict(result_text, command_results)
         verdict_out = assembled.model_dump(by_alias=True)
+    elif env.level == "system":
+        # Phase 55 System-loop pure-judgment dispatch: env.verify is never
+        # populated for this dispatch shape (a candidate-vs-baseline
+        # comparison has no out-of-band gate command to run at all — SYS-01
+        # compares declared candidate metadata against a declared baseline,
+        # never executes a shell command), so command_results above stays
+        # None and _assemble_verdict's command-dominance model (built for
+        # the Task loop, T-51-02) does not apply here. Without this branch
+        # verdict_out stays None unconditionally and NO verdict is EVER
+        # written for a System-loop dispatch, regardless of what the LLM
+        # judge decided — found live on kind during the Phase 55 SC1 proof
+        # (every dispatch fail-closed to BLOCKED with an empty gateDecision,
+        # not because the judgment was bad, but because it was never read).
+        # Trust the LLM's own structured GateDecision directly — still
+        # fail-closed exactly like every other verdict path, since
+        # verdict.parse_gate_decision's enum is backed by classify_verdict.
+        verdict_out = verdict.parse_gate_decision(result_text).model_dump(by_alias=True)
 
     # T-53-28: findings.json is written iff a parseable verdict was
     # assembled — the EXACT condition applyLoopStatus's LastEvaluation
