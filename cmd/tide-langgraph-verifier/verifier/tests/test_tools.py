@@ -199,3 +199,62 @@ def test_run_gate_command_pins_cwd_and_timeout(monkeypatch, fixture_worktree: Pa
     assert captured["kwargs"]["cwd"] == str(fixture_worktree)
     assert captured["kwargs"]["timeout"] == tools.GATE_COMMAND_TIMEOUT_SECONDS
     assert captured["kwargs"]["shell"] is True
+
+
+def test_git_read_returns_error_string_when_no_worktree_exists(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """Phase 55 SC1 live-proof regression: dispatches with no materialized
+    worktree (the System-loop evaluator, which judges declared prompt text
+    only) must get a normal recoverable tool-result string — never an
+    uncaught FileNotFoundError that crashes the whole agent loop and
+    fail-closes the verdict to BLOCKED with zero real judgment. Found live
+    on kind (agent-error: [Errno 2] No such file or directory)."""
+    missing = tmp_path / "does-not-exist"
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(missing))
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("subprocess must never be spawned when the worktree dir is absent")
+
+    monkeypatch.setattr(tools.subprocess, "run", _boom)
+
+    output = tools.git_read.invoke("log --oneline -1")
+
+    assert "no worktree is available" in output
+
+
+def test_run_gate_command_returns_error_string_when_no_worktree_exists(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """Same regression as git_read above, for run_gate_command's identical
+    cwd-existence dependency."""
+    missing = tmp_path / "does-not-exist"
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(missing))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("subprocess must never be spawned when the worktree dir is absent")
+
+    monkeypatch.setattr(tools.subprocess, "run", _boom)
+
+    output = tools.run_gate_command.invoke({})
+
+    assert "exit_code=1" in output
+    assert "no worktree is available" in output
+
+
+def test_git_read_returns_error_string_on_subprocess_oserror(
+    monkeypatch, fixture_worktree: Path
+) -> None:
+    """Defense-in-depth: even with an existing worktree dir, any OSError
+    subprocess.run raises (e.g. a TOCTOU race, permissions) must stay a
+    recoverable tool-result string, never an uncaught exception."""
+
+    def _raise(*args, **kwargs):
+        raise OSError("simulated exec failure")
+
+    monkeypatch.setattr(tools.subprocess, "run", _raise)
+
+    output = tools.git_read.invoke("log --oneline -1")
+
+    assert "could not run git" in output

@@ -69,6 +69,14 @@ def _worktree_dir() -> str:
     return f"/workspace/worktrees/{os.environ.get('TIDE_TASK_UID', '')}"
 
 
+def _worktree_unavailable_message() -> str:
+    return (
+        "no worktree is available for this dispatch (this evaluator's prompt "
+        "does not reference repository content — reason from the prompt text "
+        "alone, do not retry this tool)"
+    )
+
+
 @tool
 def git_read(git_args: str) -> str:
     """Run a read-only git command against the ALREADY-MATERIALIZED Task
@@ -111,14 +119,30 @@ def git_read(git_args: str) -> str:
         ):
             return f"git_read: {token!r} is not allowed (confinement escape / arbitrary file access)"
 
-    result = subprocess.run(  # noqa: S603 — fixed argv, no shell, allowlisted subcommand
-        ["git", *tokens],
-        cwd=_worktree_dir(),
-        capture_output=True,
-        text=True,
-        timeout=GIT_READ_TIMEOUT_SECONDS,
-        check=False,
-    )
+    # Not every dispatch provisions a worktree (the System-loop evaluator,
+    # Phase 55, judges declared prompt text only — no worktree checkout).
+    # subprocess.run raises FileNotFoundError/NotADirectoryError when `cwd`
+    # does not exist, which __main__.main()'s outer try/except turns into an
+    # unstructured "agent-error" that crashes the WHOLE agent loop before any
+    # GateDecision is emitted — fail-closing to BLOCKED with zero real
+    # judgment. Checking first (and catching the same race defensively)
+    # keeps this a normal, recoverable tool result instead of a process
+    # crash — found live on kind during the Phase 55 SC1 proof.
+    worktree_dir = _worktree_dir()
+    if not os.path.isdir(worktree_dir):
+        return f"git_read: {_worktree_unavailable_message()}"
+
+    try:
+        result = subprocess.run(  # noqa: S603 — fixed argv, no shell, allowlisted subcommand
+            ["git", *tokens],
+            cwd=worktree_dir,
+            capture_output=True,
+            text=True,
+            timeout=GIT_READ_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except OSError as exc:
+        return f"git_read: could not run git in {worktree_dir!r}: {exc}"
     return result.stdout or result.stderr
 
 
@@ -154,13 +178,23 @@ def run_gate_command(command: str | None = None) -> str:
             f"{GATE_COMMAND_ENV} is unset or empty; refusing to run a gate command"
         )
 
-    result = subprocess.run(  # noqa: S602 — gate_command is read from the orchestrator-set TIDE_GATE_COMMAND env var, never a model-supplied tool argument
-        gate_command,
-        shell=True,
-        cwd=_worktree_dir(),
-        capture_output=True,
-        text=True,
-        timeout=GATE_COMMAND_TIMEOUT_SECONDS,
-        check=False,
-    )
+    # See git_read's identical guard above: not every dispatch provisions a
+    # worktree, and an OSError from a missing cwd must stay a recoverable
+    # tool result, never an uncaught crash of the whole agent loop.
+    worktree_dir = _worktree_dir()
+    if not os.path.isdir(worktree_dir):
+        return f"exit_code=1\nstdout:\nstderr:\n{_worktree_unavailable_message()}"
+
+    try:
+        result = subprocess.run(  # noqa: S602 — gate_command is read from the orchestrator-set TIDE_GATE_COMMAND env var, never a model-supplied tool argument
+            gate_command,
+            shell=True,
+            cwd=worktree_dir,
+            capture_output=True,
+            text=True,
+            timeout=GATE_COMMAND_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except OSError as exc:
+        return f"exit_code=1\nstdout:\nstderr:\ncould not run gate command in {worktree_dir!r}: {exc}"
     return f"exit_code={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
