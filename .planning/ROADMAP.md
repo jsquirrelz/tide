@@ -38,7 +38,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 
 **Milestone Goal:** TIDE's authoring stack completes the evidence-gated migration to the LangGraph runtime, all five loops of the five-loop model run live (Product/System/Oversight join Execution/Task), and the three dynamic-workflow patterns operate behind a shared fan-out primitive.
 
-- [ ] **Phase 54: Runtime Selection Foundation + Observability Gap Closure** - Per-level vendor/runtime selection resolves through config; both LangGraph images emit real, correctly-parented spans
+- [x] **Phase 54: Runtime Selection Foundation + Observability Gap Closure** - Per-level vendor/runtime selection resolves through config; both LangGraph images emit real, correctly-parented spans (completed 2026-07-22)
 - [ ] **Phase 55: Oversight Classifier Feature Schema + Labeled-Record Emission** - Every CRD level carries classifier features; every loop iteration/gate decision emits a training-ready labeled record
 - [ ] **Phase 56: System Loop — Eval-Gated Promotion Machinery** - Generic candidate promotion against a trailing baseline, with tested rollback and structural anti-gaming
 - [ ] **Phase 57: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails** - N-way dispatch + reduce, with cost/concurrency ceilings proven live before any consumer ships
@@ -82,7 +82,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 54-05-PLAN.md — SC3 live billable proof on kind + Phoenix, operator sign-off (wave 4, checkpoint)
+- [x] 54-05-PLAN.md — SC3 live billable proof on kind + Phoenix, operator sign-off (wave 4, checkpoint)
 
 ### Phase 55: Oversight Classifier Feature Schema + Labeled-Record Emission
 
@@ -252,7 +252,7 @@ Plans:
 | 34–41 (see archive) | v1.0.7 | 51/51 | Complete | 2026-07-15 |
 | 42–47 (see archive) | v1.0.8 | 32/32 | Complete | 2026-07-17 |
 | 48–53 (see archive) | v1.0.9 | 46/46 | Complete | 2026-07-21 |
-| 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 4/5 | In Progress|  |
+| 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete   | 2026-07-22 |
 | 55. Oversight Classifier Feature Schema + Labeled Records | v1.0.10 | 0/TBD | Not started | - |
 | 56. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 0/TBD | Not started | - |
 | 57. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 0/TBD | Not started | - |
