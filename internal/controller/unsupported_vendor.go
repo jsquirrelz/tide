@@ -153,13 +153,14 @@ func vendorGateCheck(
 		}
 		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 	}
+	before, ok := obj.DeepCopyObject().(client.Object)
+	if !ok {
+		return false, ctrl.Result{}, nil
+	}
+	patch := client.MergeFrom(before)
 	if clearUnsupportedVendorCondition(conditions) {
-		before, ok := obj.DeepCopyObject().(client.Object)
-		if ok {
-			patch := client.MergeFrom(before)
-			if pErr := c.Status().Patch(ctx, obj, patch); pErr != nil {
-				logf.FromContext(ctx).Error(pErr, "could not clear UnsupportedVendor condition (non-fatal)")
-			}
+		if pErr := c.Status().Patch(ctx, obj, patch); pErr != nil {
+			logf.FromContext(ctx).Error(pErr, "could not clear UnsupportedVendor condition (non-fatal)")
 		}
 	}
 	return false, ctrl.Result{}, nil
