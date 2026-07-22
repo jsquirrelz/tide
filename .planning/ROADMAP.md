@@ -103,8 +103,8 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 55-02-PLAN.md — internal/systemloop mechanics: SYS-03 manifest intersection + SYS-04 eval-budget pool (wave 2)
-- [ ] 55-03-PLAN.md — tide approve --system explicit promotion-approval flag (wave 2)
+- [x] 55-02-PLAN.md — internal/systemloop mechanics: SYS-03 manifest intersection + SYS-04 eval-budget pool (wave 2)
+- [x] 55-03-PLAN.md — tide approve --system explicit promotion-approval flag (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -251,7 +251,7 @@ Plans:
 | 42–47 (see archive) | v1.0.8 | 32/32 | Complete | 2026-07-17 |
 | 48–53 (see archive) | v1.0.9 | 46/46 | Complete | 2026-07-21 |
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
-| 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 1/8 | In Progress|  |
+| 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 3/8 | In Progress|  |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 0/TBD | Not started | - |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 0/TBD | Not started | - |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
