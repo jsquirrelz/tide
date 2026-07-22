@@ -15,6 +15,7 @@ you may not use this file except in compliance with the License.
 package main
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
@@ -80,7 +81,7 @@ func TestApproveLevelDiscoversAwaitingMilestone(t *testing.T) {
 	ms := makeMilestoneAwaiting("ms-alpha", "my-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
 
-	if err := approveRun(context.Background(), c, "default", "my-project", "", nil); err != nil {
+	if err := approveRun(context.Background(), c, "default", "my-project", "", "", nil); err != nil {
 		t.Fatalf("approveRun: %v", err)
 	}
 
@@ -117,7 +118,7 @@ func TestApproveLevelDiscoversAwaitingProjectFirst(t *testing.T) {
 	ms := makeMilestoneAwaiting("ms-alpha", "my-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
 
-	if err := approveRun(context.Background(), c, "default", "my-project", "", nil); err != nil {
+	if err := approveRun(context.Background(), c, "default", "my-project", "", "", nil); err != nil {
 		t.Fatalf("approveRun: %v", err)
 	}
 
@@ -143,7 +144,7 @@ func TestApproveWaveFormatRejection(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
 
 	for _, bad := range []string{"my-plan", "my-plan/", "my-plan/abc", "/3", ""} {
-		if err := approveRun(context.Background(), c, "default", "my-project", bad, nil); err == nil {
+		if err := approveRun(context.Background(), c, "default", "my-project", bad, "", nil); err == nil {
 			t.Errorf("expected error for invalid --wave %q; got nil", bad)
 		}
 	}
@@ -154,7 +155,7 @@ func TestApproveWaveWritesAnnotationOnPlan(t *testing.T) {
 	pl := makePlan("my-plan", "my-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, pl).Build()
 
-	if err := approveRun(context.Background(), c, "default", "my-project", "my-plan/3", nil); err != nil {
+	if err := approveRun(context.Background(), c, "default", "my-project", "my-plan/3", "", nil); err != nil {
 		t.Fatalf("approveRun: %v", err)
 	}
 	var got tidev1alpha3.Plan
@@ -168,7 +169,7 @@ func TestApproveWaveWritesAnnotationOnPlan(t *testing.T) {
 
 func TestApproveProjectNotFound(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).Build()
-	err := approveRun(context.Background(), c, "default", "missing", "", nil)
+	err := approveRun(context.Background(), c, "default", "missing", "", "", nil)
 	if err == nil {
 		t.Fatal("expected not-found error; got nil")
 	}
@@ -177,7 +178,7 @@ func TestApproveProjectNotFound(t *testing.T) {
 func TestApproveNoAwaitingLevel(t *testing.T) {
 	p := makeProject("my-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
-	err := approveRun(context.Background(), c, "default", "my-project", "", nil)
+	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
 	if err == nil {
 		t.Fatal("expected error when no level is AwaitingApproval; got nil")
 	}
@@ -192,7 +193,7 @@ func TestApproveUsesMergeFromPatch(t *testing.T) {
 	ms.Annotations = map[string]string{"unrelated.example.com/key": "preserve-me"}
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
 
-	if err := approveRun(context.Background(), c, "default", "my-project", "", nil); err != nil {
+	if err := approveRun(context.Background(), c, "default", "my-project", "", "", nil); err != nil {
 		t.Fatalf("approveRun: %v", err)
 	}
 	var got tidev1alpha3.Milestone
@@ -220,7 +221,7 @@ func TestApproveRunFailedLevelError(t *testing.T) {
 
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
 
-	err := approveRun(context.Background(), c, "default", "my-project", "", nil)
+	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
 	if err == nil {
 		t.Fatal("expected error when a Failed level exists; got nil")
 	}
@@ -250,7 +251,7 @@ func TestApproveFailedLevelErrorIncludesReason(t *testing.T) {
 
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
 
-	err := approveRun(context.Background(), c, "default", "my-project", "", nil)
+	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
 	if err == nil {
 		t.Fatal("expected error when a Failed level exists; got nil")
 	}
@@ -285,7 +286,7 @@ func TestApproveUnlabeledMilestoneNotDiscovered(t *testing.T) {
 	}
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
 
-	err := approveRun(context.Background(), c, "default", "proj-unlabeled", "", nil)
+	err := approveRun(context.Background(), c, "default", "proj-unlabeled", "", "", nil)
 	if err == nil {
 		t.Fatal("expected 'no level awaiting approval' error for unlabeled Milestone; got nil")
 	}
@@ -304,7 +305,7 @@ func TestApproveLabeledMilestoneDiscoveredFirstCall(t *testing.T) {
 	ms := makeMilestoneAwaiting("ms-labeled", "proj-labeled")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
 
-	if err := approveRun(context.Background(), c, "default", "proj-labeled", "", nil); err != nil {
+	if err := approveRun(context.Background(), c, "default", "proj-labeled", "", "", nil); err != nil {
 		t.Fatalf("approveRun on labeled Milestone: %v — should discover it on first call (CUTS-01 fix)", err)
 	}
 
@@ -326,7 +327,7 @@ func TestApproveFailedLevelNoAnnotationWritten(t *testing.T) {
 
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
 
-	_ = approveRun(context.Background(), c, "default", "my-project", "", nil)
+	_ = approveRun(context.Background(), c, "default", "my-project", "", "", nil)
 
 	var got tidev1alpha3.Milestone
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-alpha"}, &got); err != nil {
@@ -372,7 +373,7 @@ func TestApproveUnrelatedFailedLevelDoesNotBlockHealthyPhase(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, failedPlan, awaitingPhase).Build()
 
 	// With Option A the approve must SUCCEED — the Failed Plan is unrelated to ph-beta.
-	if err := approveRun(context.Background(), c, "default", "my-project", "", nil); err != nil {
+	if err := approveRun(context.Background(), c, "default", "my-project", "", "", nil); err != nil {
 		t.Fatalf("approveRun should succeed when unrelated Failed Plan exists but target Phase is healthy; got error: %v", err)
 	}
 
@@ -397,7 +398,7 @@ func TestApproveFailedTargetStillRefused(t *testing.T) {
 
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, failedPhase).Build()
 
-	err := approveRun(context.Background(), c, "default", "my-project", "", nil)
+	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
 	// No level is AwaitingApproval here — but the existing D-07 tests already cover
 	// the case where the Failed level IS the discovered target. This test pins that
 	// a Failed Plan discovered as the target causes the resume-pointer error.
@@ -427,7 +428,7 @@ func TestApproveWaveDoesNotRequireCleanProjectState(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, failedMs, pl).Build()
 
 	// --wave path targets a specific Plan/wave; must succeed despite Failed Milestone.
-	if err := approveRun(context.Background(), c, "default", "my-project", "my-plan/2", nil); err != nil {
+	if err := approveRun(context.Background(), c, "default", "my-project", "my-plan/2", "", nil); err != nil {
 		t.Fatalf("approveRun --wave should succeed regardless of unrelated Failed Milestone; got error: %v", err)
 	}
 
@@ -437,5 +438,163 @@ func TestApproveWaveDoesNotRequireCleanProjectState(t *testing.T) {
 	}
 	if v := got.Annotations["tideproject.k8s/approve-wave-2"]; v != "true" {
 		t.Errorf("expected approve-wave-2=true on Plan; got %q (annotations=%v)", v, got.Annotations)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Plan 55-03 additions: --system explicit-target approval for SystemExperiment
+// ---------------------------------------------------------------------------
+
+// makeSystemExperimentAwaiting builds a SystemExperiment fixture parked at
+// Status.Phase="AwaitingApproval" for the given project.
+func makeSystemExperimentAwaiting(name, projectName string) *tidev1alpha3.SystemExperiment {
+	return &tidev1alpha3.SystemExperiment{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+		Spec: tidev1alpha3.SystemExperimentSpec{
+			ProjectRef:   projectName,
+			CandidateRef: "cand-1",
+			Baseline:     tidev1alpha3.BaselineSnapshot{Ref: "v1.0.9"},
+		},
+		Status: tidev1alpha3.SystemExperimentStatus{Phase: "AwaitingApproval"},
+	}
+}
+
+// TestApproveSystemWritesAnnotation asserts the success path: --system
+// against an AwaitingApproval experiment matching the project writes
+// approve-system=true and prints a confirmation line naming the experiment.
+func TestApproveSystemWritesAnnotation(t *testing.T) {
+	p := makeProject("my-project")
+	exp := makeSystemExperimentAwaiting("exp-1", "my-project")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, exp).Build()
+
+	var out bytes.Buffer
+	if err := approveRun(context.Background(), c, "default", "my-project", "", "exp-1", &out); err != nil {
+		t.Fatalf("approveRun --system: %v", err)
+	}
+
+	var got tidev1alpha3.SystemExperiment
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "exp-1"}, &got); err != nil {
+		t.Fatalf("get system experiment: %v", err)
+	}
+	if v := got.Annotations["tideproject.k8s/approve-system"]; v != "true" {
+		t.Errorf("expected approve-system=true on SystemExperiment; got %q (annotations=%v)", v, got.Annotations)
+	}
+	if !strings.Contains(out.String(), "exp-1") {
+		t.Errorf("expected success message naming the experiment; got %q", out.String())
+	}
+}
+
+// TestApproveSystemWrongPhaseErrors asserts a non-AwaitingApproval experiment
+// errors naming the actual phase, with no annotation written.
+func TestApproveSystemWrongPhaseErrors(t *testing.T) {
+	p := makeProject("my-project")
+	exp := makeSystemExperimentAwaiting("exp-1", "my-project")
+	exp.Status.Phase = "Pending"
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, exp).Build()
+
+	err := approveRun(context.Background(), c, "default", "my-project", "", "exp-1", nil)
+	if err == nil {
+		t.Fatal("expected error for non-AwaitingApproval experiment; got nil")
+	}
+	if !strings.Contains(err.Error(), "Pending") {
+		t.Errorf("expected error naming the actual phase 'Pending'; got: %q", err.Error())
+	}
+
+	var got tidev1alpha3.SystemExperiment
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "exp-1"}, &got); err != nil {
+		t.Fatalf("get system experiment: %v", err)
+	}
+	if _, has := got.Annotations["tideproject.k8s/approve-system"]; has {
+		t.Errorf("no annotation should be written on rejection; annotations=%v", got.Annotations)
+	}
+}
+
+// TestApproveSystemWrongProjectErrors asserts Spec.ProjectRef mismatch errors
+// naming both projects, with no annotation written.
+func TestApproveSystemWrongProjectErrors(t *testing.T) {
+	p := makeProject("my-project")
+	exp := makeSystemExperimentAwaiting("exp-1", "other-project")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, exp).Build()
+
+	err := approveRun(context.Background(), c, "default", "my-project", "", "exp-1", nil)
+	if err == nil {
+		t.Fatal("expected error for cross-project experiment; got nil")
+	}
+	if !strings.Contains(err.Error(), "other-project") || !strings.Contains(err.Error(), "my-project") {
+		t.Errorf("expected error naming both projects; got: %q", err.Error())
+	}
+
+	var got tidev1alpha3.SystemExperiment
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "exp-1"}, &got); err != nil {
+		t.Fatalf("get system experiment: %v", err)
+	}
+	if _, has := got.Annotations["tideproject.k8s/approve-system"]; has {
+		t.Errorf("no annotation should be written on rejection; annotations=%v", got.Annotations)
+	}
+}
+
+// TestApproveSystemNotFoundErrors asserts a missing experiment produces a
+// not-found error naming the experiment.
+func TestApproveSystemNotFoundErrors(t *testing.T) {
+	p := makeProject("my-project")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
+
+	err := approveRun(context.Background(), c, "default", "my-project", "", "missing-exp", nil)
+	if err == nil {
+		t.Fatal("expected not-found error; got nil")
+	}
+	if !strings.Contains(err.Error(), "missing-exp") {
+		t.Errorf("expected error naming the missing experiment; got: %q", err.Error())
+	}
+}
+
+// TestApproveSystemAndWaveMutuallyExclusive asserts --system and --wave
+// together error before any target is resolved.
+func TestApproveSystemAndWaveMutuallyExclusive(t *testing.T) {
+	p := makeProject("my-project")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
+
+	err := approveRun(context.Background(), c, "default", "my-project", "my-plan/1", "exp-1", nil)
+	if err == nil {
+		t.Fatal("expected error when --system and --wave are both set; got nil")
+	}
+}
+
+// TestApproveNoDiscoveryOfSystemExperiment pins the explicit-only design
+// (T-55-07): a plain `tide approve myproj` with a parked SystemExperiment but
+// no parked five-level target must NOT discover/approve the experiment — the
+// existing "no AwaitingApproval level found" behavior fires UNCHANGED.
+func TestApproveNoDiscoveryOfSystemExperiment(t *testing.T) {
+	p := makeProject("my-project")
+	exp := makeSystemExperimentAwaiting("exp-1", "my-project")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, exp).Build()
+
+	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
+	if err == nil {
+		t.Fatal("expected 'no level awaiting approval' error; got nil (SystemExperiment must never be discovered)")
+	}
+	if !strings.Contains(err.Error(), "no level awaiting approval") {
+		t.Errorf("expected unchanged discovery-chain error; got: %q", err.Error())
+	}
+
+	var got tidev1alpha3.SystemExperiment
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "exp-1"}, &got); err != nil {
+		t.Fatalf("get system experiment: %v", err)
+	}
+	if _, has := got.Annotations["tideproject.k8s/approve-system"]; has {
+		t.Errorf("SystemExperiment must never be auto-approved via discovery; annotations=%v", got.Annotations)
+	}
+}
+
+// TestApproveCmdRegistersSystemFlag pins the cobra flag registration itself
+// (acceptance criterion: --help output includes the --system flag).
+func TestApproveCmdRegistersSystemFlag(t *testing.T) {
+	cmd := newApproveCmd()
+	f := cmd.Flags().Lookup("system")
+	if f == nil {
+		t.Fatal("expected --system flag to be registered on `tide approve`")
+	}
+	if !strings.Contains(f.Usage, "SystemExperiment") {
+		t.Errorf("expected --system flag usage to mention SystemExperiment; got %q", f.Usage)
 	}
 }
