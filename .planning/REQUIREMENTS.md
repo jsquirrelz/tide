@@ -10,7 +10,7 @@
 
 - [ ] **MIG-01**: A write-capable LangGraph authoring image exists behind the unchanged `pkg/dispatch.Subagent` envelope seam — verifier pin set reused, hand-authored `@tool` functions (no deepagents), commit-in-pod via the existing two-tier git model (agent identity in pod; `tide-push` keeps remote creds)
 - [ ] **MIG-02**: Child-CRD emission from the LangGraph image is schema-constrained structured output (the verifier's `ToolStrategy` pattern pointed at `ChildCRDSpec`) — replacing prompt-and-parse for LangGraph-authored levels; the reporter path stays byte-identical for CLI-authored levels (mixed fleets)
-- [ ] **MIG-03**: Per-rung runtime selection resolves through the existing config chain — `ResolveProvider` generalizes past hardcoded `"anthropic"` so `LevelConfig`/chart defaults can select vendor per level, replacing the three hand-rolled inline `Vendor: "langgraph"` sites
+- [x] **MIG-03**: Per-rung runtime selection resolves through the existing config chain — `ResolveProvider` generalizes past hardcoded `"anthropic"` so `LevelConfig`/chart defaults can select vendor per level, replacing the three hand-rolled inline `Vendor: "langgraph"` sites
 - [ ] **MIG-04**: Each planner rung promotes only on evidence — a shadow-pair comparison (both runtimes dispatch the same fixture; comparative judge on the Phase-49 verdict schema) gated through the System loop's promotion machinery (SYS-02), with per-rung rollback to the CLI runtime
 - [ ] **MIG-05**: The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions (tool-loop behavior, commit protocol fidelity) added to the harness BEFORE the rung is judged — the research-flagged build gap, closed not skipped
 - [ ] **MIG-06**: The CLI-deprecation decision is a recorded artifact — a decision doc driven by the accumulated rung evidence (parity table per role, cost deltas, incident list), with the chosen posture (deprecate / retain-as-fallback / retain) wired into chart defaults
@@ -54,7 +54,7 @@
 
 ### Observability & Proof (OBS — continues v1.0.9 numbering)
 
-- [ ] **OBS-05**: The shipped `SelfInstruments("langgraph")` zero-spans gap is closed — OpenInference LangChain instrumentation + OTLP exporter added to both LangGraph images, spans verified live parenting correctly under the W3C traceparent contract
+- [x] **OBS-05**: The shipped `SelfInstruments("langgraph")` zero-spans gap is closed — OpenInference LangChain instrumentation + OTLP exporter added to both LangGraph images, spans verified live parenting correctly under the W3C traceparent contract
 - [ ] **OBS-06**: Every new loop and fan-out shape emits loop-native provenance on the existing `loop.*`/`evaluation.*` conventions — Product/System/Oversight iterations and fan-out sibling groups are queryable in Phoenix without bespoke instrumentation
 
 ## Future Requirements
@@ -84,7 +84,7 @@ Deferred to later milestones:
 |-------------|-------|--------|
 | MIG-01 | Phase 58 | Pending |
 | MIG-02 | Phase 58 | Pending |
-| MIG-03 | Phase 54 | Pending |
+| MIG-03 | Phase 54 | Complete |
 | MIG-04 | Phase 58 | Pending |
 | MIG-05 | Phase 61 | Pending |
 | MIG-06 | Phase 65 | Pending |
@@ -110,7 +110,7 @@ Deferred to later milestones:
 | FAN-03 | Phase 59 | Pending |
 | FAN-04 | Phase 60 | Pending |
 | FAN-05 | Phase 62 | Pending |
-| OBS-05 | Phase 54 | Pending |
+| OBS-05 | Phase 54 | Complete |
 | OBS-06 | Phase 64 | Pending |
 
 **Coverage:** 30/30 requirements mapped, 0 orphans, 0 duplicates.
