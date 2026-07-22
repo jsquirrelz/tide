@@ -555,17 +555,26 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 
 		attempt := completeExecutorJob(ctx, task)
 
-		result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(Equal(10*time.Second),
-			"a cap-hit verifier dispatch must defer via requeue, never error or block")
+		// Same cache-race class as the filler-Job Eventually above (and the
+		// level_verify_dispatch_test.go:682 advisory): the suite manager's own
+		// TaskReconciler can interleave with this direct Reconcile call around
+		// the executor-Job completion edge, yielding a transient zero-requeue
+		// pass. Re-reconcile until the cap deferral is observed — a REAL cap
+		// leak still fails below on the Job-existence assertion, which
+		// tolerates no verifier Job at any point.
+		Eventually(func(g Gomega) {
+			result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(result.RequeueAfter).To(Equal(10*time.Second),
+				"a cap-hit verifier dispatch must defer via requeue, never error or block")
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 
 		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
 		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying))
 
 		verifierJobName := podjob.VerifierJobName("task", string(task.UID), attempt)
 		var verifierJob batchv1.Job
-		err = k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "no verifier Job may be created while the ESC-04 cap is saturated")
 
 		Expect(r.Deps.Reservations.TotalReserved()).To(Equal(int64(0)),
