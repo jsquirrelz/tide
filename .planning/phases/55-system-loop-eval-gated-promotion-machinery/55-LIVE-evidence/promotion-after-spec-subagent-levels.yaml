@@ -1,0 +1,22 @@
+=== 2026-07-22T21:16:14Z — Project.Spec.Subagent AFTER promotion (Levels.task.model flipped to claude-opus-4-8) ===
+spec:
+  budget:
+    absoluteCapCents: 500
+    evalCapCents: 500
+  failureProfile: strict
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+  planAdmission: {}
+  providerSecretRef: tide-provider-secret
+  schemaRevision: v1alpha3
+  secretRefs: {}
+  subagent:
+    levels:
+      task:
+        model: claude-opus-4-8
+    model: claude-sonnet-4-6
+  targetRepo: https://github.com/example/tide-55-proof.git
+  verification: {}

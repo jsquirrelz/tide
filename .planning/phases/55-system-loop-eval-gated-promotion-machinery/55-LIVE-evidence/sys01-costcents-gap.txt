@@ -1,0 +1,9 @@
+=== 2026-07-22T21:19:37Z — status.costCents gap (honest capture, NOT fabricated) ===
+
+promotion-experiment's status.costCents:
+
+(empty/0 — see deferred-items.md D-1)
+
+Real spend DID occur: a real claude-opus-4-8 Anthropic API call was made (credproxy-sidecar-mediated, real key from ~/.tide/anthropic.key), producing a real APPROVED verdict with 5 findings. The gap is that cmd/tide-langgraph-verifier's EnvelopeOut.Usage is never populated by the Python image (confirmed via grep: zero references to usage/EstimatedCostCents anywhere in cmd/tide-langgraph-verifier/verifier/*.py) — internal/systemloop/experiment_completion.go:189 (exp.Status.CostCents = out.Usage.EstimatedCostCents) reads a field the image never writes.
+
+This is PRE-EXISTING (predates Phase 55) and CROSS-CUTTING (internal/controller/level_verify.go's settleLevelVerifierSpend reads the identical always-zero out.Usage for the Task loop's own verify-completion cost rollup) — not something plans 55-01..55-07 introduced. Deferred per the scope-boundary rule; full writeup: deferred-items.md D-1.

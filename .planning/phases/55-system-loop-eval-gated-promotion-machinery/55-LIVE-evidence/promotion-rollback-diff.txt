@@ -1,0 +1,23 @@
+=== 2026-07-22T21:16:46Z — Project.Spec.Subagent AFTER rollback (restored) ===
+spec:
+  budget:
+    absoluteCapCents: 500
+    evalCapCents: 500
+  failureProfile: strict
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+  planAdmission: {}
+  providerSecretRef: tide-provider-secret
+  schemaRevision: v1alpha3
+  secretRefs: {}
+  subagent:
+    levels: {}
+    model: claude-sonnet-4-6
+  targetRepo: https://github.com/example/tide-55-proof.git
+  verification: {}
+
+--- diff: before-promotion vs rolled-back (must be EMPTY = byte-identical restore) ---
+DIFF EMPTY — byte-identical restore confirmed
