@@ -127,3 +127,12 @@ None - no external service configuration required.
 ---
 *Phase: 55-system-loop-eval-gated-promotion-machinery*
 *Completed: 2026-07-22*
+
+## Self-Check: PASSED
+
+All created files verified present on disk; all task/summary commits verified present in `git log --oneline --all`:
+- `api/v1alpha3/system_candidate_types.go`, `api/v1alpha3/system_experiment_types.go`
+- `config/crd/bases/tideproject.k8s_systemcandidates.yaml`, `tideproject.k8s_systemexperiments.yaml`
+- `charts/tide-crds/templates/systemcandidate-crd.yaml`, `systemexperiment-crd.yaml`
+- `.planning/phases/55-system-loop-eval-gated-promotion-machinery/55-01-SUMMARY.md`
+- Commits `8128e281`, `0b6f726c`, `bb6aa977` all found
