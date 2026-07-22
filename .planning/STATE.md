@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide — Five Loops, One Successor Runtime, Dynamic Workflows
-status: ready_to_plan
-stopped_at: Phase 54 complete (5/5) — ready to discuss Phase 55
-last_updated: 2026-07-22T04:47:30.234Z
-last_activity: 2026-07-21 -- Phase 54 execution started
+status: planning
+stopped_at: Phase 55 REJECTED during discussion — Oversight arc (55+64) to be rethought from scratch; concept audit of phases 56-65 recorded; do NOT plan Phase 55 as-is
+last_updated: "2026-07-22T16:02:17.822Z"
+last_activity: 2026-07-22
 progress:
   total_phases: 12
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 5
   completed_plans: 5
-  percent: 0
+  percent: 8
 ---
 
 # Project State
@@ -112,9 +112,9 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` unconsumed until Phase 64
 
 ## Session Continuity
 
-Last session: 2026-07-21T22:52:06.763Z
-Stopped at: Phase 54 context gathered
-Resume file: .planning/phases/54-runtime-selection-foundation-observability-gap-closure/54-CONTEXT.md
+Last session: 2026-07-22T16:02:17.794Z
+Stopped at: Phase 55 REJECTED during discussion — Oversight arc (55+64) to be rethought from scratch; concept audit of phases 56-65 recorded; do NOT plan Phase 55 as-is
+Resume file: .planning/notes/oversight-reframe-2026-07-22.md
 
 ## Operator Next Steps
 
