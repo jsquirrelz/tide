@@ -111,6 +111,44 @@ func TestResolvePerLevelModels_EnvOverride(t *testing.T) {
 	}
 }
 
+// TestResolvePerLevelVendors_Defaults verifies that with no env vars set,
+// resolvePerLevelVendors returns "anthropic" for all four levels (Phase 54
+// MIG-03 D-02: flat fallback, unlike Models — no level differs by default).
+func TestResolvePerLevelVendors_Defaults(t *testing.T) {
+	t.Setenv("TIDE_DEFAULT_VENDOR_MILESTONE", "")
+	t.Setenv("TIDE_DEFAULT_VENDOR_PHASE", "")
+	t.Setenv("TIDE_DEFAULT_VENDOR_PLAN", "")
+	t.Setenv("TIDE_DEFAULT_VENDOR_TASK", "")
+	got := resolvePerLevelVendors()
+	want := map[string]string{
+		"milestone": "anthropic",
+		"phase":     "anthropic",
+		"plan":      "anthropic",
+		"task":      "anthropic",
+	}
+	for level, expected := range want {
+		if got[level] != expected {
+			t.Errorf("resolvePerLevelVendors[%q]: got %q, want %q", level, got[level], expected)
+		}
+	}
+}
+
+// TestResolvePerLevelVendors_EnvOverride verifies env vars override the
+// compiled "anthropic" default independently per level.
+func TestResolvePerLevelVendors_EnvOverride(t *testing.T) {
+	t.Setenv("TIDE_DEFAULT_VENDOR_TASK", "openai")
+	got := resolvePerLevelVendors()
+	if got["task"] != "openai" {
+		t.Errorf("resolvePerLevelVendors[task]: got %q, want openai", got["task"])
+	}
+	// Milestone/Phase/Plan unset → "anthropic" default still applies.
+	for _, level := range []string{"milestone", "phase", "plan"} {
+		if got[level] != "anthropic" {
+			t.Errorf("resolvePerLevelVendors[%q]: got %q, want anthropic", level, got[level])
+		}
+	}
+}
+
 // TestResolveLeaderElectionTiming verifies the leader-election durations are
 // composed from env vars with controller-runtime-compatible defaults (D-D1).
 // Plan 03-09 commit-time defaults: lease=15s renew=10s retry=2s.

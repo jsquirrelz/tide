@@ -73,7 +73,8 @@ func ValidateVendor(v string) error {
 	}
 	if IsRecognizedVendor(v) {
 		return fmt.Errorf(
-			"vendor %q is recognized but not enabled (must be one of anthropic; enabled set grows via Phase 65 PROV-03 conformance, never a schema bump)",
+			"vendor %q is recognized but not enabled (must be one of anthropic; "+
+				"enabled set grows via Phase 65 PROV-03 conformance, never a schema bump)",
 			v)
 	}
 	return fmt.Errorf(

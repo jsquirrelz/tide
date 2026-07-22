@@ -85,6 +85,30 @@ func resolvePerLevelModels() map[string]string {
 	}
 }
 
+// resolvePerLevelVendors returns the four-key map from level name
+// ("milestone"|"phase"|"plan"|"task") to the vendor identifier used as the
+// last-fallback in dispatch_helpers.resolveVendor (Phase 54 MIG-03 D-02).
+//
+// Unlike resolvePerLevelModels, every level defaults flat to "anthropic"
+// (D-02 — no level differs by default; existing Projects must resolve
+// byte-identically).
+//
+// Override per-level via env vars (set by the manager Deployment from Helm
+// values.yaml subagent.levels.{level}.vendor):
+//
+//	TIDE_DEFAULT_VENDOR_MILESTONE
+//	TIDE_DEFAULT_VENDOR_PHASE
+//	TIDE_DEFAULT_VENDOR_PLAN
+//	TIDE_DEFAULT_VENDOR_TASK
+func resolvePerLevelVendors() map[string]string {
+	return map[string]string{
+		"milestone": envOrDefault("TIDE_DEFAULT_VENDOR_MILESTONE", "anthropic"),
+		"phase":     envOrDefault("TIDE_DEFAULT_VENDOR_PHASE", "anthropic"),
+		"plan":      envOrDefault("TIDE_DEFAULT_VENDOR_PLAN", "anthropic"),
+		"task":      envOrDefault("TIDE_DEFAULT_VENDOR_TASK", "anthropic"),
+	}
+}
+
 // tideHelmProviderDefaults builds the controller.ProviderDefaults struct
 // (D-C2 last-fallback in ResolveProvider) from the Helm-chart subagent image
 // + per-level model map. claudeImage is the default subagent image
@@ -96,8 +120,9 @@ func resolvePerLevelModels() map[string]string {
 // PhaseReconciler / PlanReconciler).
 func tideHelmProviderDefaults(claudeImage string) controller.ProviderDefaults {
 	return controller.ProviderDefaults{
-		Image:  claudeImage,
-		Models: resolvePerLevelModels(),
+		Image:           claudeImage,
+		Models:          resolvePerLevelModels(),
+		PerLevelVendors: resolvePerLevelVendors(),
 		// Chart tier of the D-03 agent-identity chain. The "" fallback is
 		// load-bearing (envOrDefault empty-is-unset convention): an unset chart
 		// value must stay empty so resolveAgentIdentity falls through to the
