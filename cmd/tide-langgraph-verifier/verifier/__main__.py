@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import envelope, tools, verdict
+from verifier import envelope, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -184,6 +184,12 @@ def main(
         return _fail(resolved_in_path, stub_path, "envelope-missing")
     except envelope.EnvelopeError as exc:
         return _fail(resolved_in_path, stub_path, f"envelope-invalid: {exc}")
+
+    # OBS-05/D-11: register OpenInference LangChain instrumentation + a
+    # redacting OTLP exporter BEFORE build_model/run_agent so every span the
+    # agent run produces is born under the extracted TRACEPARENT context.
+    # No-ops when the pod env carries no OTLP endpoint (tracing-dark).
+    tracing.setup(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", ""))
 
     if env.provider_vendor != SUPPORTED_VENDOR:
         return _fail(
