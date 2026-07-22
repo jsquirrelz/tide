@@ -556,6 +556,27 @@ func resolveVerifierModel(project *tideprojectv1alpha3.Project, level string, ch
 	return ResolveProvider(project, level, helmDefaults).Model
 }
 
+// resolveVerifierVendor resolves the vendor identifier a verifier dispatch
+// (Task/plan-check/level-verify) uses, mirroring resolveVerifierModel's
+// exact two-tier precedence (Phase 54 D-07/D-08):
+//
+//	chartDefaults.Vendor (subagent.verify.vendor, chart-tier, D-08 — the
+//	verify tier's own knob for cross-provider evaluator diversity) ->
+//	ResolveProvider(project, level, helmDefaults).Vendor (today's borrow of
+//	the level executor's own resolved vendor)
+//
+// D-08: verification can deliberately run on a different provider than
+// authoring (evaluator-independence doctrine) — chartDefaults.Vendor is the
+// escape hatch for that, exactly like resolveVerifierModel's chart-tier
+// Model override. When chartDefaults.Vendor is empty, behavior is
+// byte-identical to the level's own ResolveProvider(...).Vendor.
+func resolveVerifierVendor(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) string {
+	if chartDefaults.Vendor != "" {
+		return chartDefaults.Vendor
+	}
+	return ResolveProvider(project, level, helmDefaults).Vendor
+}
+
 // ResolveLoopPolicy is the phase's centerpiece (SC3): the ONE resolver
 // function, keyed on level (not CRD kind), that every reconciler calls to
 // decide gate policy — none of the five reconcilers may switch on CRD kind

@@ -2360,7 +2360,9 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 
 // buildVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
 // verifier dispatch (Phase 51 TASK-01/TASK-04/D-01). Unlike buildEnvelopeIn
-// (executor): Role="verifier", Provider.Vendor="langgraph" (the verifier is
+// (executor): Role="verifier", Provider.Vendor resolves via
+// resolveVerifierVendor (Phase 54 D-07/D-08 — the verifier's own image is
+// what carries the langgraph-framework identity now; the verifier remains
 // a logically independent process from the implementation agent, TASK-04).
 // VerifyContext.GateCommand carries the canonical single primary command
 // from the LOCKED spec.verification; Commands carries the resolved ordered
@@ -2398,7 +2400,7 @@ func (r *TaskReconciler) buildVerifierEnvelopeIn(task *tideprojectv1alpha3.Task,
 		LoopRunID: string(task.UID),
 		AttemptID: fmt.Sprintf("%s-%d", task.UID, attempt),
 		Provider: pkgdispatch.ProviderSpec{
-			Vendor: "langgraph",
+			Vendor: resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 			Model:  resolveVerifierModel(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 		},
 		ProxyEndpoint: credproxyEndpoint,

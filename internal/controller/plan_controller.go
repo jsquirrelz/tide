@@ -1228,8 +1228,9 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 // buildPlanVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
 // plan-check verifier dispatch (Phase 52 D-01/D-03/D-09). Mirrors Task's
 // buildVerifierEnvelopeIn (task_controller.go): Role="verifier",
-// Provider.Vendor="langgraph" (the verifier is logically independent from
-// the planner that authored the plan). VerifyContext.GateCommand carries the
+// Provider.Vendor resolves via resolveVerifierVendor (Phase 54 D-07/D-08 —
+// the verifier is logically independent from the planner that authored the
+// plan). VerifyContext.GateCommand carries the
 // canonical single primary command from the resolved contract; Commands
 // carries the resolved ordered union [GateCommand] ++ commands — the full
 // pass-criteria list the verifier executes out-of-band (D-01). Branch is
@@ -1268,7 +1269,7 @@ func (r *PlanReconciler) buildPlanVerifierEnvelopeIn(ctx context.Context, plan *
 		LoopRunID:  string(plan.UID),
 		AttemptID:  fmt.Sprintf("%s-%d", plan.UID, attempt),
 		Provider: pkgdispatch.ProviderSpec{
-			Vendor: "langgraph",
+			Vendor: resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 			Model:  resolveVerifierModel(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 		},
 		ProxyEndpoint: credproxyEndpoint,

@@ -322,7 +322,7 @@ func decodeEnvelopeIn(job *batchv1.Job) pkgdispatch.EnvelopeIn {
 var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispatch)", Label("envtest", "phase51", "verifier-dispatch"), func() {
 	ctx := context.Background()
 
-	It("dispatches an independent verifier Job with the locked contract, langgraph vendor, and lockedSHA stamped", func() {
+	It("dispatches an independent verifier Job with the locked contract, resolved vendor, and lockedSHA stamped", func() {
 		const projName = "vd-proj-contract"
 		const planRef = "vd-plan-contract"
 		const taskName = "vd-task-contract"
@@ -394,7 +394,12 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 
 		envIn := decodeEnvelopeIn(&verifierJob)
 		Expect(envIn.Role).To(Equal("verifier"))
-		Expect(envIn.Provider.Vendor).To(Equal("langgraph"))
+		// Phase 54 D-01/D-07: the verifier envelope now carries the REAL
+		// resolved provider entity (resolveVerifierVendor), never the
+		// "langgraph" framework literal — the Project here has no
+		// Subagent.Vendor configured, so resolution falls through to the
+		// compiled "anthropic" default (resolveVendor's D-02 fallback).
+		Expect(envIn.Provider.Vendor).To(Equal("anthropic"))
 		Expect(envIn.Verify).NotTo(BeNil())
 		Expect(envIn.Verify.GateCommand).To(Equal("make test-verify"))
 		Expect(envIn.Verify.Commands).To(Equal([]string{"make test-verify", "make lint"}),

@@ -375,8 +375,9 @@ func dispatchLevelVerifier(
 
 // buildLevelVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
 // level-verify dispatch. Mirrors buildVerifierEnvelopeIn (task_controller.go:
-// 2295-2362): Role="verifier", Provider.Vendor="langgraph" (the verifier is
-// a logically independent process, TASK-04), Verify.Commands is the resolved
+// 2295-2362): Role="verifier", Provider.Vendor resolves via
+// resolveVerifierVendor (Phase 54 D-07/D-08 — the verifier is a logically
+// independent process, TASK-04), Verify.Commands is the resolved
 // ordered union [GateCommand] ++ spec.Commands. Unlike Task's variant, Branch
 // is populated (D-07 point 4 — the Task verifier never needed it; the
 // level-verify worktree-checkout container does) and the prompt renders
@@ -407,7 +408,7 @@ func buildLevelVerifierEnvelopeIn(
 		LoopRunID: uid,
 		AttemptID: fmt.Sprintf("%s-%d", uid, 1),
 		Provider: pkgdispatch.ProviderSpec{
-			Vendor: "langgraph",
+			Vendor: resolveVerifierVendor(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults),
 			Model:  resolveVerifierModel(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults),
 		},
 		ProxyEndpoint: credproxyEndpoint,

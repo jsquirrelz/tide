@@ -33,11 +33,15 @@ TASK_UID_ENV = "TIDE_TASK_UID"
 TERMINATION_MESSAGE_PATH_ENV = "TIDE_TERMINATION_MESSAGE_PATH"
 DEFAULT_TERMINATION_MESSAGE_PATH = "/dev/termination-log"
 
-# D-02: this image now presents provider.vendor == "langgraph" only — the
-# first (and so far only) self-instrumenting vendor (pkg/dispatch.
-# SelfInstruments). "anthropic" (this phase's prior sentinel) is refused
-# like every other vendor.
-SUPPORTED_VENDOR = "langgraph"
+# Phase 54 D-01/D-04: langgraph is the FRAMEWORK this image embeds, never a
+# vendor — the image tag itself is what proves correct runtime routing (the
+# manager selects this image via Levels.<level>.Image / resolveImage, and
+# pkg/dispatch.SelfInstruments keys off that same image ref, not Vendor).
+# provider.vendor now carries the real LLM provider entity, matching every
+# other dispatch. "anthropic" is the sole enabled vendor until Phase 65
+# broadens SUPPORTED_VENDORS when init_chat_model lands multi-provider
+# support (mirrors pkg/dispatch.enabledVendors on the Go side).
+SUPPORTED_VENDORS = frozenset({"anthropic"})
 
 
 def _default_envelope_path() -> str:
@@ -191,11 +195,11 @@ def main(
     # No-ops when the pod env carries no OTLP endpoint (tracing-dark).
     tracing.setup(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", ""))
 
-    if env.provider_vendor != SUPPORTED_VENDOR:
+    if env.provider_vendor not in SUPPORTED_VENDORS:
         return _fail(
             resolved_in_path,
             stub_path,
-            f"unsupported-vendor: expected {SUPPORTED_VENDOR!r}, got {env.provider_vendor!r}",
+            f"unsupported-vendor: expected one of {sorted(SUPPORTED_VENDORS)!r}, got {env.provider_vendor!r}",
         )
 
     # D-06: TIDE_GATE_COMMAND is set from the canonical gateCommand BEFORE
