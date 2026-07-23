@@ -751,3 +751,126 @@ func TestResolveAgentIdentity_NilGitConfig(t *testing.T) {
 		t.Errorf("resolveAgentIdentity = (%q, %q), want compiled default", name, email)
 	}
 }
+
+// ---------- ResolveTidepoolRails tests (Phase 56 FAN-02, pure function — no envtest) ----------
+
+// int32p returns a pointer to an int32 literal — FanoutConfig's pointer
+// fields are load-bearing (nil means unset, per Plan 56-01's doc comment).
+func int32p(v int32) *int32 {
+	return &v
+}
+
+// TestResolveTidepoolRails covers every permutation of the two independent
+// precedence chains (MaxShape, AggregateCap) plus nil-project safety, per
+// 56-02-PLAN.md Task 2's acceptance criteria.
+func TestResolveTidepoolRails(t *testing.T) {
+	t.Run("MaxShape: level override wins over spec default and helm default", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{
+				MaxShape: int32p(4),
+				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
+					Task: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: int32p(3)},
+				},
+			},
+		}}
+		helm := FanoutDefaults{MaxShapes: map[string]int{"task": 2}}
+		rails := ResolveTidepoolRails(project, "task", helm)
+		if rails.MaxShape != 3 {
+			t.Errorf("MaxShape = %d, want 3 (level override wins)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: spec default wins when level unset", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{MaxShape: int32p(4)},
+		}}
+		helm := FanoutDefaults{MaxShapes: map[string]int{"task": 2}}
+		rails := ResolveTidepoolRails(project, "task", helm)
+		if rails.MaxShape != 4 {
+			t.Errorf("MaxShape = %d, want 4 (spec default wins over helm)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: helm default wins when spec unset", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{}
+		helm := FanoutDefaults{MaxShapes: map[string]int{"task": 2}}
+		rails := ResolveTidepoolRails(project, "task", helm)
+		if rails.MaxShape != 2 {
+			t.Errorf("MaxShape = %d, want 2 (helm default fallback)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: compiled default when all tiers unset", func(t *testing.T) {
+		rails := ResolveTidepoolRails(&tideprojectv1alpha3.Project{}, "task", FanoutDefaults{})
+		if rails.MaxShape != 5 {
+			t.Errorf("MaxShape = %d, want 5 (compiled default)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: non-task level ignores the Levels.Task override and falls to spec/helm/compiled", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{
+				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
+					Task: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: int32p(3)},
+				},
+			},
+		}}
+		rails := ResolveTidepoolRails(project, "plan", FanoutDefaults{})
+		if rails.MaxShape != 5 {
+			t.Errorf("MaxShape = %d, want 5 (Levels.Task is task-only this phase, OQ-2)", rails.MaxShape)
+		}
+	})
+
+	t.Run("AggregateCap: spec value wins over helm default", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{AggregateCap: int32p(20)},
+		}}
+		helm := FanoutDefaults{AggregateCap: 8}
+		rails := ResolveTidepoolRails(project, "task", helm)
+		if rails.AggregateCap != 20 {
+			t.Errorf("AggregateCap = %d, want 20 (spec wins)", rails.AggregateCap)
+		}
+	})
+
+	t.Run("AggregateCap: helm default wins when spec unset", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{}
+		helm := FanoutDefaults{AggregateCap: 8}
+		rails := ResolveTidepoolRails(project, "task", helm)
+		if rails.AggregateCap != 8 {
+			t.Errorf("AggregateCap = %d, want 8 (helm default fallback)", rails.AggregateCap)
+		}
+	})
+
+	t.Run("AggregateCap: compiled default when all tiers unset", func(t *testing.T) {
+		rails := ResolveTidepoolRails(&tideprojectv1alpha3.Project{}, "task", FanoutDefaults{})
+		if rails.AggregateCap != 10 {
+			t.Errorf("AggregateCap = %d, want 10 (compiled default)", rails.AggregateCap)
+		}
+	})
+
+	t.Run("nil project is safe and resolves to compiled defaults", func(t *testing.T) {
+		rails := ResolveTidepoolRails(nil, "task", FanoutDefaults{})
+		if rails.MaxShape != 5 || rails.AggregateCap != 10 {
+			t.Errorf("ResolveTidepoolRails(nil, ...) = %+v, want {MaxShape:5 AggregateCap:10}", rails)
+		}
+	})
+
+	t.Run("nil project with helm defaults set still resolves through the helm tier", func(t *testing.T) {
+		helm := FanoutDefaults{MaxShapes: map[string]int{"task": 2}, AggregateCap: 8}
+		rails := ResolveTidepoolRails(nil, "task", helm)
+		if rails.MaxShape != 2 || rails.AggregateCap != 8 {
+			t.Errorf("ResolveTidepoolRails(nil, ...) = %+v, want {MaxShape:2 AggregateCap:8} (helm tier still resolves with nil project)", rails)
+		}
+	})
+
+	t.Run("non-nil project with nil Fanout is safe (no panic)", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{}
+		if project.Spec.Fanout != nil {
+			t.Fatalf("test precondition: Spec.Fanout must be nil")
+		}
+		rails := ResolveTidepoolRails(project, "task", FanoutDefaults{})
+		if rails.MaxShape != 5 || rails.AggregateCap != 10 {
+			t.Errorf("ResolveTidepoolRails(non-nil project, nil Fanout) = %+v, want compiled defaults", rails)
+		}
+	})
+}

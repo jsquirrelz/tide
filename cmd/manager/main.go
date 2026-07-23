@@ -254,6 +254,11 @@ func main() {
 	// controller env). The :v0.1.0-dev tag tracks main and is NOT a release-stable placeholder.
 	claudeSubagentImage := envOrDefault("CLAUDE_SUBAGENT_IMAGE", "ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0-dev")
 	helmProviderDefaults := tideHelmProviderDefaults(claudeSubagentImage)
+	// Phase 56 FAN-02: chart-supplied fan-out/reduce (tidepool) cost/OOM
+	// rails, constructed ONCE and assigned onto BOTH plannerDeps and
+	// TaskReconcilerDeps below — mirrors the VerifyDefaults dual-wiring
+	// comment above (one config chokepoint, never a second re-resolution).
+	fanoutDefaults := resolveFanoutDefaults()
 	leaderLease, leaderRenew, leaderRetry := resolveLeaderElectionTiming()
 
 	opts := zap.Options{Development: false}
@@ -551,6 +556,10 @@ func main() {
 		// planner-tier gate, the Plan plan-check verifier gate, and the
 		// shared Phase/Milestone/Project level-verify gate.
 		Recorder: dispatchRecorder,
+		// Phase 56 FAN-02: the SAME FanoutDefaults instance TaskReconcilerDeps
+		// receives below — one resolved-rails source (ResolveTidepoolRails),
+		// no re-resolution drift between the planner and executor tiers.
+		FanoutDefaults: fanoutDefaults,
 	}
 	if err := (&controller.ProjectReconciler{
 		Client:                  mgr.GetClient(),
@@ -678,6 +687,10 @@ func main() {
 			// above, powering vendorGateCheck's Warning event at the Task
 			// executor and Task verifier dispatch gates.
 			Recorder: dispatchRecorder,
+			// Phase 56 FAN-02: the SAME FanoutDefaults instance plannerDeps
+			// receives above — one resolved-rails source, no drift between
+			// the planner and executor dispatch tiers.
+			FanoutDefaults: fanoutDefaults,
 		},
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Task")

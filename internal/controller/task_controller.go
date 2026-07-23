@@ -175,6 +175,13 @@ type TaskReconcilerDeps struct {
 	// which reuses the SAME triggerArtifactPush machinery the planner tier
 	// already dispatches through — no second push mechanism.
 	TidePushImage string
+
+	// FanoutDefaults carry the Helm-chart-supplied fan-out/reduce (tidepool)
+	// cost/OOM rails (Phase 56 FAN-02), mirroring PlannerReconcilerDeps'
+	// identically-named field — assigned from the SAME construction site in
+	// main.go so ResolveTidepoolRails resolves byte-identically regardless
+	// of which reconciler calls it.
+	FanoutDefaults FanoutDefaults
 }
 
 // TaskReconciler reconciles a Task object at Standard depth (D-C1).
