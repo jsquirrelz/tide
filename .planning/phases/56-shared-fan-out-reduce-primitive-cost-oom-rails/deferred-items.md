@@ -22,3 +22,15 @@ below is pre-existing and untouched by the task that surfaced it).
   (`test/integration/kind/testdata/`). Recommend a small follow-up (`/gsd:quick`
   or folded into 56-09's own gap-closure if one runs) to apply the modernize
   suggestion and get `make lint` fully green again for Phase 56.
+
+  **RESOLVED (orchestrator, 2026-07-23):** Fixed at the root as part of the
+  phase's ci.yaml-gate verification (the standing v1.0.8/v1.0.9 lesson: `make
+  lint` MUST be green before phase close). Two findings were cleared:
+  (1) the `modernize` finding above (`tidepool_ceiling_test.go:283` →
+  `for i := range n`); and (2) a separate, genuinely pre-existing `goconst`
+  finding (`dispatch_helpers.go:431` `"anthropic"` — phase 54's D-02 vendor
+  fallback, package literal count byte-identical at the phase-56 base), cleared
+  by adding `anthropic` to `.golangci.yml`'s `ignore-string-values` allowlist
+  per the codebase's documented domain-vocabulary convention. `make lint` now
+  exits 0. NOTE: finding (1) was phase-56-introduced (by sibling plan 56-09),
+  not "pre-existing" as originally characterized above.

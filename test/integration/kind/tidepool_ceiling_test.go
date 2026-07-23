@@ -280,7 +280,7 @@ func withTidepool(n int32, strategy string, minSuccess int32) taskOpt {
 // naming ("<logicalName>-s<i>", i in [0, n)).
 func ceilingSiblingNames(group string, n int) []string {
 	names := make([]string, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		names[i] = fmt.Sprintf("%s-s%d", group, i)
 	}
 	return names
