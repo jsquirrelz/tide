@@ -77,12 +77,11 @@ import (
 // SystemExperiment, mirroring approveRun's --system branch (T-55-07: never
 // discovered, always named). --retry-failed has no Failed-levels concept on
 // a SystemExperiment, so combining it with --system is rejected up front.
-func resumeRun(ctx context.Context, c client.Client, ns, projectName string, retryFailed bool, systemFlag string, out io.Writer) error {
+func resumeRun(
+	ctx context.Context, c client.Client, ns, projectName string, retryFailed bool, systemFlag string, out io.Writer,
+) error {
 	if systemFlag != "" {
-		if retryFailed {
-			return fmt.Errorf("tide: --retry-failed and --system are mutually exclusive; pass only one")
-		}
-		return resumeSystem(ctx, c, ns, projectName, systemFlag, out)
+		return resumeSystemDispatch(ctx, c, ns, projectName, retryFailed, systemFlag, out)
 	}
 
 	var proj tidev1alpha3.Project
@@ -226,6 +225,19 @@ func resumeRun(ctx context.Context, c client.Client, ns, projectName string, ret
 	return nil
 }
 
+// resumeSystemDispatch validates the --system/--retry-failed mutual
+// exclusion and delegates to resumeSystem. Split out of resumeRun purely to
+// keep resumeRun's own cyclomatic complexity down (gocyclo) — this is a
+// dispatch decision, not part of the base recovery pipeline.
+func resumeSystemDispatch(
+	ctx context.Context, c client.Client, ns, projectName string, retryFailed bool, systemFlag string, out io.Writer,
+) error {
+	if retryFailed {
+		return fmt.Errorf("tide: --retry-failed and --system are mutually exclusive; pass only one")
+	}
+	return resumeSystem(ctx, c, ns, projectName, systemFlag, out)
+}
+
 // resumeSystem validates the named SystemExperiment and writes
 // tideproject.k8s/resume-system=true (AnnotationSystemResume), mirroring
 // approveSystem's explicit-target shape (approve.go). Explicit-target only
@@ -277,7 +289,8 @@ func resumeSystem(ctx context.Context, c client.Client, ns, projectName, experim
 	}
 	if out != nil {
 		fmt.Fprintf(out,
-			"tide: resumed system experiment %q on project %q — the controller will re-derive the eval-budget gate on its next reconcile\n",
+			"tide: resumed system experiment %q on project %q — the controller will "+
+				"re-derive the eval-budget gate on its next reconcile\n",
 			experimentName, projectName)
 	}
 	return nil

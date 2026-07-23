@@ -230,7 +230,7 @@ var _ = Describe("ExperimentReconciler", func() {
 		project.Spec.Budget.EvalCapCents = 10000
 		Expect(k8sClient.Patch(ctx, project, projPatch)).To(Succeed())
 
-		for i := 0; i < 3; i++ {
+		for range 3 {
 			_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
 			Expect(err).NotTo(HaveOccurred())
 		}
