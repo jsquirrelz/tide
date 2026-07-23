@@ -51,12 +51,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -75,6 +77,83 @@ import (
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
+
+// tidepoolShapeRejectedAnnotation is the parent-CR annotation key the
+// reporter stamps when MaterializeChildCRDs rejects a planner-emitted
+// tidepool shape (D-10 leg 1). 56-04's manager-side controller turns this
+// into a synthetic re-plan finding; the annotation must be stamped BEFORE the
+// reporter exits so the rejection is never swallowed into a silent success.
+const tidepoolShapeRejectedAnnotation = "tideproject.k8s/tidepool-shape-rejected"
+
+// fanoutMaxShapeTaskEnv is the env var 56-04 wires the manager to stamp onto
+// the reporter container from ResolveTidepoolRails. Until then it is unset
+// and reporter.DefaultMaxShapeCeilingTask governs every dispatch.
+const fanoutMaxShapeTaskEnv = "TIDE_FANOUT_MAXSHAPE_TASK"
+
+// tidepoolShapeRejection is the small JSON object marshaled as the
+// tidepoolShapeRejectedAnnotation value.
+type tidepoolShapeRejection struct {
+	Child      string `json:"child"`
+	RequestedN int32  `json:"requestedN"`
+	Ceiling    int32  `json:"ceiling"`
+}
+
+// resolveFanoutMaxShapeTask reads fanoutMaxShapeTaskEnv (atoi, D-10: an
+// unset or unparsable/non-positive value falls back to
+// reporter.DefaultMaxShapeCeilingTask so the gate never silently disables).
+func resolveFanoutMaxShapeTask() int32 {
+	raw := os.Getenv(fanoutMaxShapeTaskEnv)
+	if raw == "" {
+		return reporter.DefaultMaxShapeCeilingTask
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return reporter.DefaultMaxShapeCeilingTask
+	}
+	return int32(n)
+}
+
+// annotateTidepoolShapeRejection patches the parent CR with the D-10 leg-1
+// rejection detail BEFORE the caller exits exitInvariant. Best-effort: a
+// patch failure only logs to stderr — the invariant-violation exit code is
+// authoritative regardless, so the rejection is never swallowed into a
+// silent success even if this relay itself fails.
+func annotateTidepoolShapeRejection(
+	ctx context.Context, c client.Client, parent metav1.Object,
+	shapeErr *reporter.TidepoolShapeRejectedError, stderr io.Writer,
+) {
+	obj, ok := parent.(client.Object)
+	if !ok {
+		fmt.Fprintf(stderr, "tide-reporter: tidepool shape rejection: parent %T is not a client.Object; cannot annotate\n",
+			parent)
+		return
+	}
+	data, err := json.Marshal(tidepoolShapeRejection{
+		Child:      shapeErr.ChildName,
+		RequestedN: shapeErr.RequestedN,
+		Ceiling:    shapeErr.Ceiling,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "tide-reporter: marshal tidepool shape rejection: %v\n", err)
+		return
+	}
+	before, ok := obj.DeepCopyObject().(client.Object)
+	if !ok {
+		fmt.Fprintf(stderr, "tide-reporter: tidepool shape rejection: DeepCopyObject on %T did not yield a client.Object\n",
+			obj)
+		return
+	}
+	patch := client.MergeFrom(before)
+	anno := obj.GetAnnotations()
+	if anno == nil {
+		anno = make(map[string]string, 1)
+	}
+	anno[tidepoolShapeRejectedAnnotation] = string(data)
+	obj.SetAnnotations(anno)
+	if pErr := c.Patch(ctx, obj, patch); pErr != nil {
+		fmt.Fprintf(stderr, "tide-reporter: patch %s annotation: %v\n", tidepoolShapeRejectedAnnotation, pErr)
+	}
+}
 
 // newTracerProvider is a package-level seam over otelinit.NewTracerProvider
 // so tests can inject a stub TracerProvider/ShutdownFunc pair — otelinit
@@ -304,8 +383,21 @@ func runWithClient(
 		return exitSuccess
 	}
 
-	// 8. Materialize children via K8s API.
+	// 8. Materialize children via K8s API. Resolve the tidepool maxShape
+	// ceiling from TIDE_FANOUT_MAXSHAPE_TASK before every call — this is the
+	// one caller that overrides the reporter package's compiled default
+	// (D-10: reporter.MaterializeChildCRDs's two other callers sit outside
+	// this plan's file boundary and keep inheriting the compiled default).
+	reporter.MaxShapeCeilingTask = resolveFanoutMaxShapeTask()
 	if err := reporter.MaterializeChildCRDs(ctx, c, scheme, parent, envOut.ChildCRDs); err != nil {
+		var shapeErr *reporter.TidepoolShapeRejectedError
+		if errors.As(err, &shapeErr) {
+			// D-10 leg 1: relay the rejection onto the parent CR BEFORE
+			// exiting so 56-04's manager-side controller can turn it into a
+			// synthetic re-plan finding — the rejection must never be
+			// swallowed into a silent success.
+			annotateTidepoolShapeRejection(ctx, c, parent, shapeErr, stderr)
+		}
 		fmt.Fprintf(stderr, "tide-reporter: materialize: %v\n", err)
 		// allowlist rejections and spec violations are invariant (2), not generic (1).
 		return exitInvariant

@@ -193,6 +193,76 @@ func TestReservationStore_ReservedFor(t *testing.T) {
 	}
 }
 
+// ---------- ReserveGroup (Phase 56 D-13 whole-shape reservation) ----------
+
+func TestReservationStore_ReserveGroup(t *testing.T) {
+	s := NewReservationStore()
+	s.ReserveGroup(map[string]int64{
+		"uid-sibling-0": 100,
+		"uid-sibling-1": 100,
+		"uid-reduce":    0,
+	})
+
+	if got := s.TotalReserved(); got != 200 {
+		t.Errorf("TotalReserved after ReserveGroup: want 200, got %d", got)
+	}
+	if got := s.ReservedFor("uid-sibling-0"); got != 100 {
+		t.Errorf("ReservedFor(uid-sibling-0): want 100, got %d", got)
+	}
+	if got := s.ReservedFor("uid-reduce"); got != 0 {
+		t.Errorf("ReservedFor(uid-reduce): want 0, got %d", got)
+	}
+}
+
+func TestReservationStore_ReserveGroup_Idempotent(t *testing.T) {
+	s := NewReservationStore()
+	estimates := map[string]int64{"uid-a": 50, "uid-b": 75}
+
+	s.ReserveGroup(estimates)
+	s.ReserveGroup(estimates) // second call must not double-count (Reserve overwrites)
+
+	if got := s.TotalReserved(); got != 125 {
+		t.Errorf("TotalReserved after repeated ReserveGroup: want 125 (idempotent), got %d", got)
+	}
+}
+
+func TestReservationStore_ReserveGroup_NilReceiver(t *testing.T) {
+	var s *ReservationStore
+	s.ReserveGroup(map[string]int64{"uid": 100}) // must not panic
+}
+
+// ---------- RederiveReservations: tidepool sibling Jobs (T-56-03-03) ----------
+
+// TestRederiveReservations_TidepoolSiblingJobs proves the crash-mid-batch
+// mitigation path needs no new rederivation logic: a dispatched tidepool
+// sibling or reduce is an ORDINARY task Job carrying its own task-uid label,
+// so RederiveReservations' existing per-Job scan already restores every
+// already-dispatched group member's reservation after a manager restart.
+func TestRederiveReservations_TidepoolSiblingJobs(t *testing.T) {
+	siblingA := makeJobWithCostLabel("job-gen-s0", "task-uid-gen-s0", 100, 1)
+	siblingB := makeJobWithCostLabel("job-gen-s1", "task-uid-gen-s1", 100, 1)
+	reduceJob := makeJobWithCostLabel("job-gen-reduce", "task-uid-gen-reduce", 0, 1)
+	c := newBudgetFakeClient(t, siblingA, siblingB, reduceJob)
+
+	store := NewReservationStore()
+	if err := RederiveReservations(context.Background(), c, store); err != nil {
+		t.Fatalf("RederiveReservations: %v", err)
+	}
+
+	// Note: reservedCostLabel of "0" fails RederiveReservations' cents<=0
+	// skip (conservative — matches every other zero/malformed-value case);
+	// only the two non-zero sibling reservations rederive.
+	if got := store.TotalReserved(); got != 200 {
+		t.Errorf("TotalReserved after tidepool-group rederive: want 200, got %d", got)
+	}
+	if got := store.ReservedFor("task-uid-gen-s0"); got != 100 {
+		t.Errorf("ReservedFor(sibling-0): want 100, got %d", got)
+	}
+	if got := store.ReservedFor("task-uid-gen-s1"); got != 100 {
+		t.Errorf("ReservedFor(sibling-1): want 100, got %d", got)
+	}
+}
+
 // ---------- Nil-receiver safety ----------
 
 func TestReservationStore_NilReceiver(t *testing.T) {

@@ -16,7 +16,10 @@ limitations under the License.
 
 package dispatch
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // APIVersionV1Alpha1 is the envelope contract version. The group
 // "dispatch.tideproject.k8s" is the dispatch-contract's OWN subdomain group,
@@ -538,11 +541,15 @@ type TerminationStub struct {
 	// Project.Status.git.lastPushedSHA for the --force-with-lease fence.
 	HeadSHA string `json:"headSHA,omitempty"`
 
-	// ChildCount is the number of child CRDs the planner authored
-	// (len(EnvelopeOut.ChildCRDs)). Used by the four planner-level controllers
-	// as the "expected" child count for race-free succession gating: a level
-	// cannot Succeed until observed owned children >= ChildCount (plan 09-08).
-	// Zero for executor-level dispatches and genuine leaf planners.
+	// ChildCount is the count of child CRs that will exist AFTER
+	// materialization — tidepool-expanded (Phase 56 SC2) — the expected value
+	// for race-free succession gating. Used by the four planner-level
+	// controllers: a level cannot Succeed until observed owned children >=
+	// ChildCount (plan 09-08 Defect B). A tidepool Task child (a fan-out
+	// group's logical name) counts as N siblings + 1 reduce, not 1; every
+	// other child counts as 1, exactly as before Phase 56 (see
+	// NewTerminationStub). Zero for executor-level dispatches and genuine
+	// leaf planners.
 	ChildCount int `json:"childCount"`
 
 	// GateDecision is the verdict enum string only (EVAL-05 / D-05a) — NEVER
@@ -578,14 +585,64 @@ type TerminationStub struct {
 // Phase 51's rubric work can retune it in one place.
 const highSeverityFindingToken = "blocker"
 
+// tidepoolNProbe generically decodes a ChildCRDSpec.Spec.Raw's "tidepool.n"
+// field without importing api/v1alpha3 — pkg/dispatch must stay import-clean
+// of the API package (childcrd.go's own doc: RawExtension exists precisely
+// so this package never inverts the dependency arrow). A minimal probe is
+// sufficient: expandedChildCount only needs N, never Reduce/Strategy.
+type tidepoolNProbe struct {
+	Tidepool *struct {
+		N int32 `json:"n"`
+	} `json:"tidepool,omitempty"`
+}
+
+// childExpansionCount returns the number of child CRs child will materialize
+// into: N+1 (N siblings + 1 reduce) for a Task child carrying a well-formed
+// tidepool block (N>=2 — anything else is malformed/rejected upstream by
+// internal/reporter.MaterializeChildCRDs's pre-flight, so this generically-
+// decoded probe treats N<2 as "not a real tidepool" and falls back to the
+// ordinary count), else 1 for every other child — exactly the pre-Phase-56
+// count. Malformed Spec.Raw JSON also falls back to 1: this is a best-effort
+// expected-count projection for succession gating, never a validation gate
+// (validation lives at materialization, not here).
+func childExpansionCount(child ChildCRDSpec) int {
+	if child.Kind != "Task" {
+		return 1
+	}
+	var probe tidepoolNProbe
+	if err := json.Unmarshal(child.Spec.Raw, &probe); err != nil || probe.Tidepool == nil || probe.Tidepool.N < 2 {
+		return 1
+	}
+	return int(probe.Tidepool.N) + 1
+}
+
+// expandedChildCount sums childExpansionCount over children — the
+// tidepool-expanded count of child CRs that will exist after materialization
+// (Phase 56 SC2 / D-06). Envelopes with zero tidepool blocks sum to exactly
+// len(children), the pre-Phase-56 value (regression-safe by construction).
+func expandedChildCount(children []ChildCRDSpec) int {
+	count := 0
+	for _, child := range children {
+		count += childExpansionCount(child)
+	}
+	return count
+}
+
 // NewTerminationStub builds a TerminationStub from a full EnvelopeOut by
 // copying the tiny-status subset: ExitCode, Reason, Usage, Git.HeadSHA,
-// ChildCount (= len(out.ChildCRDs)), and — when out.Verdict is non-nil — the
+// ChildCount (tidepool-expanded — see [expandedChildCount] and the
+// [TerminationStub.ChildCount] doc), and — when out.Verdict is non-nil — the
 // verdict enum string plus two bounded findings counts. ChildCRD payloads,
 // Result, Artifacts, and the full findings array are deliberately excluded.
 // A nil out.Git is safe and produces an empty HeadSHA. A nil or empty
 // ChildCRDs slice produces ChildCount == 0. A nil out.Verdict is safe and
 // produces an empty GateDecision + zero counts.
+//
+// The expansion lives ONLY here, never in EnvelopeOut.ChildCount itself —
+// [IsEnvelopeComplete]'s len(ChildCRDs)==ChildCount invariant must keep
+// holding on the producer/reporter side, where the full ChildCRDs slice is
+// still present (tide-import / export tooling, verified by grep: no
+// IsEnvelopeComplete call site runs against a stub-populated envelope).
 func NewTerminationStub(out EnvelopeOut) TerminationStub {
 	headSHA := ""
 	if out.Git != nil {
@@ -596,7 +653,7 @@ func NewTerminationStub(out EnvelopeOut) TerminationStub {
 		Reason:     out.Reason,
 		Usage:      out.Usage,
 		HeadSHA:    headSHA,
-		ChildCount: len(out.ChildCRDs),
+		ChildCount: expandedChildCount(out.ChildCRDs),
 	}
 	if out.Verdict != nil {
 		stub.GateDecision = string(out.Verdict.Verdict)

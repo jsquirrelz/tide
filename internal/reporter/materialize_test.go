@@ -13,6 +13,9 @@ package reporter
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,6 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
@@ -631,5 +635,266 @@ func TestMaterializeChildCRDsTaskPromptPathNoRegression(t *testing.T) {
 	// SharedContext stamped from ChildCRDSpec.SharedContext (new Phase 20 behavior).
 	if got.Spec.SharedContext != wantCtx {
 		t.Errorf("Task.Spec.SharedContext = %q, want %q", got.Spec.SharedContext, wantCtx)
+	}
+}
+
+// ---------- Phase 56 FAN-01/FAN-02: tidepool pre-flight + expansion tests ----------
+
+// tidepoolTaskSpec builds a raw-JSON Task spec carrying a tidepool block with
+// the given n/reduce — the common fixture shape across the tidepool tests
+// below.
+func tidepoolTaskSpec(t *testing.T, planRef string, tidepool *tideprojectv1alpha3.TidepoolSpec) []byte {
+	t.Helper()
+	spec := tideprojectv1alpha3.TaskSpec{
+		PlanRef:             planRef,
+		FilesTouched:        []string{"main.go"},
+		DeclaredOutputPaths: []string{"main.go"},
+		Tidepool:            tidepool,
+	}
+	return mustJSON(t, spec)
+}
+
+func TestMaterializeChildCRDsTidepoolExpansion(t *testing.T) {
+	orig := MaxShapeCeilingTask
+	MaxShapeCeilingTask = DefaultMaxShapeCeilingTask
+	t.Cleanup(func() { MaxShapeCeilingTask = orig })
+
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			UID:       types.UID("plan-uid-tidepool"),
+			Name:      "parent-plan-tidepool",
+			Namespace: "default",
+		},
+	}
+
+	rawSpec := tidepoolTaskSpec(t, "parent-plan-tidepool", &tideprojectv1alpha3.TidepoolSpec{
+		N: 3,
+		Reduce: &tideprojectv1alpha3.ReduceSpec{
+			Strategy:   "quorum",
+			MinSuccess: 2,
+		},
+	})
+	children := []pkgdispatch.ChildCRDSpec{
+		{Kind: "Task", Name: "gen", Spec: runtime.RawExtension{Raw: rawSpec}, SourcePath: "envelopes/x/children/gen.json"},
+	}
+
+	if err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children); err != nil {
+		t.Fatalf("MaterializeChildCRDs: %v", err)
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("List tasks: %v", err)
+	}
+	if len(tasks.Items) != 4 {
+		t.Fatalf("materialized %d Task CRs, want 4 (3 siblings + 1 reduce)", len(tasks.Items))
+	}
+
+	for i := range 3 {
+		name := fmt.Sprintf("gen-s%d", i)
+		var got tideprojectv1alpha3.Task
+		if err := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: name}, &got); err != nil {
+			t.Fatalf("Get sibling %q: %v", name, err)
+		}
+		if got.Labels[owner.LabelTidepoolGroup] != "gen" {
+			t.Errorf("sibling %q group label = %q, want %q", name, got.Labels[owner.LabelTidepoolGroup], "gen")
+		}
+		if got.Labels[owner.LabelTidepoolRole] != "sibling" {
+			t.Errorf("sibling %q role label = %q, want %q", name, got.Labels[owner.LabelTidepoolRole], "sibling")
+		}
+		if got.Labels[owner.LabelTidepoolIndex] != strconv.Itoa(i) {
+			t.Errorf("sibling %q index label = %q, want %q", name, got.Labels[owner.LabelTidepoolIndex], strconv.Itoa(i))
+		}
+		if got.Spec.Tidepool != nil {
+			t.Errorf("sibling %q Spec.Tidepool = %+v, want nil (stripped)", name, got.Spec.Tidepool)
+		}
+		if got.Spec.PlanRef != "parent-plan-tidepool" {
+			t.Errorf("sibling %q Spec.PlanRef = %q, want stamped parent-plan-tidepool", name, got.Spec.PlanRef)
+		}
+	}
+
+	var reduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: "gen"}, &reduce); err != nil {
+		t.Fatalf("Get reduce %q: %v", "gen", err)
+	}
+	if reduce.Labels[owner.LabelTidepoolGroup] != "gen" {
+		t.Errorf("reduce group label = %q, want %q", reduce.Labels[owner.LabelTidepoolGroup], "gen")
+	}
+	if reduce.Labels[owner.LabelTidepoolRole] != "reduce" {
+		t.Errorf("reduce role label = %q, want %q", reduce.Labels[owner.LabelTidepoolRole], "reduce")
+	}
+	if reduce.Spec.Tidepool == nil {
+		t.Fatal("reduce Spec.Tidepool = nil, want the full tidepool spec retained")
+	}
+	if reduce.Spec.Tidepool.N != 3 || reduce.Spec.Tidepool.Reduce == nil || reduce.Spec.Tidepool.Reduce.Strategy != "quorum" {
+		t.Errorf("reduce Spec.Tidepool = %+v, want n=3/reduce.strategy=quorum retained", reduce.Spec.Tidepool)
+	}
+	wantDeps := []string{"gen-s0", "gen-s1", "gen-s2"}
+	if len(reduce.Spec.DependsOn) != len(wantDeps) {
+		t.Fatalf("reduce Spec.DependsOn = %v, want %v", reduce.Spec.DependsOn, wantDeps)
+	}
+	for i, dep := range wantDeps {
+		if reduce.Spec.DependsOn[i] != dep {
+			t.Errorf("reduce Spec.DependsOn[%d] = %q, want %q", i, reduce.Spec.DependsOn[i], dep)
+		}
+	}
+}
+
+// TestMaterializeChildCRDsTidepoolOverCeilingRejected proves D-10 leg 1:
+// reject-before-create, whole batch aborted, zero CRs materialized.
+func TestMaterializeChildCRDsTidepoolOverCeilingRejected(t *testing.T) {
+	orig := MaxShapeCeilingTask
+	MaxShapeCeilingTask = 5
+	t.Cleanup(func() { MaxShapeCeilingTask = orig })
+
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{UID: types.UID("plan-uid-overceiling"), Name: "parent-plan-overceiling", Namespace: "default"},
+	}
+	rawSpec := tidepoolTaskSpec(t, "parent-plan-overceiling", &tideprojectv1alpha3.TidepoolSpec{
+		N:      8,
+		Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 5},
+	})
+	children := []pkgdispatch.ChildCRDSpec{
+		{Kind: "Task", Name: "gen-over", Spec: runtime.RawExtension{Raw: rawSpec}, SourcePath: "envelopes/x/children/gen-over.json"},
+	}
+
+	err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children)
+	if !errors.Is(err, ErrTidepoolShapeRejected) {
+		t.Fatalf("MaterializeChildCRDs err = %v, want errors.Is match against ErrTidepoolShapeRejected", err)
+	}
+	var shapeErr *TidepoolShapeRejectedError
+	if !errors.As(err, &shapeErr) {
+		t.Fatalf("errors.As(err, *TidepoolShapeRejectedError) failed for err = %v", err)
+	}
+	if shapeErr.ChildName != "gen-over" || shapeErr.RequestedN != 8 || shapeErr.Ceiling != 5 {
+		t.Errorf("shapeErr = %+v, want {gen-over 8 5}", shapeErr)
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("List tasks: %v", err)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("materialized %d Task CRs after over-ceiling rejection, want 0 (reject-before-create)", len(tasks.Items))
+	}
+}
+
+// TestMaterializeChildCRDsTidepoolNonTaskKindRejected proves T-56-03-02: a
+// tidepool block on a non-Task Kind is rejected even though PhaseSpec has no
+// Tidepool Go field (the generic probe must still catch it).
+func TestMaterializeChildCRDsTidepoolNonTaskKindRejected(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	milestone := &tideprojectv1alpha3.Milestone{
+		ObjectMeta: metav1.ObjectMeta{UID: types.UID("ms-uid-tidepool-nontask"), Name: "parent-milestone-tidepool", Namespace: "default"},
+	}
+	rawSpec := []byte(`{"milestoneRef":"parent-milestone-tidepool","tidepool":{"n":3,"reduce":{"strategy":"quorum","minSuccess":2}}}`)
+	children := []pkgdispatch.ChildCRDSpec{
+		{Kind: "Phase", Name: "phase-with-tidepool", Spec: runtime.RawExtension{Raw: rawSpec}},
+	}
+
+	err := MaterializeChildCRDs(context.Background(), c, scheme, milestone, children)
+	if err == nil {
+		t.Fatal("MaterializeChildCRDs accepted a tidepool block on Kind=Phase; expected rejection")
+	}
+	if !strings.Contains(err.Error(), "non-Task") {
+		t.Errorf("error %q should mention non-Task kind rejection", err.Error())
+	}
+
+	var phases tideprojectv1alpha3.PhaseList
+	if err := c.List(context.Background(), &phases, client.InNamespace("default")); err != nil {
+		t.Fatalf("List phases: %v", err)
+	}
+	if len(phases.Items) != 0 {
+		t.Errorf("materialized %d Phase CRs after non-Task tidepool rejection, want 0", len(phases.Items))
+	}
+}
+
+// TestMaterializeChildCRDsTidepoolNilReduceRejected proves an unreducible
+// group (tidepool block with no reduce) is rejected before any Create.
+func TestMaterializeChildCRDsTidepoolNilReduceRejected(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{UID: types.UID("plan-uid-nilreduce"), Name: "parent-plan-nilreduce", Namespace: "default"},
+	}
+	rawSpec := tidepoolTaskSpec(t, "parent-plan-nilreduce", &tideprojectv1alpha3.TidepoolSpec{N: 3})
+	children := []pkgdispatch.ChildCRDSpec{
+		{Kind: "Task", Name: "gen-nilreduce", Spec: runtime.RawExtension{Raw: rawSpec}, SourcePath: "envelopes/x/children/gen-nilreduce.json"},
+	}
+
+	err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children)
+	if err == nil {
+		t.Fatal("MaterializeChildCRDs accepted a tidepool block with nil reduce; expected rejection")
+	}
+	if !strings.Contains(err.Error(), "nil reduce") {
+		t.Errorf("error %q should mention nil reduce rejection", err.Error())
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("List tasks: %v", err)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("materialized %d Task CRs after nil-reduce rejection, want 0", len(tasks.Items))
+	}
+}
+
+// TestMaterializeChildCRDsTidepoolIdempotent proves the existing
+// AlreadyExists-is-success posture covers every expanded member (siblings +
+// reduce): re-running the same tidepool batch is a no-op success.
+func TestMaterializeChildCRDsTidepoolIdempotent(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{UID: types.UID("plan-uid-idem-tidepool"), Name: "parent-plan-idem-tidepool", Namespace: "default"},
+	}
+	rawSpec := tidepoolTaskSpec(t, "parent-plan-idem-tidepool", &tideprojectv1alpha3.TidepoolSpec{
+		N:      3,
+		Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 2},
+	})
+	children := []pkgdispatch.ChildCRDSpec{
+		{Kind: "Task", Name: "gen-idem", Spec: runtime.RawExtension{Raw: rawSpec}, SourcePath: "envelopes/x/children/gen-idem.json"},
+	}
+
+	if err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children); err != nil {
+		t.Fatalf("first MaterializeChildCRDs: %v", err)
+	}
+	// Re-run the exact same batch — every member (3 siblings + 1 reduce)
+	// already exists; AlreadyExists must be treated as idempotent success.
+	if err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children); err != nil {
+		t.Errorf("second MaterializeChildCRDs (idempotent re-run): %v, want nil", err)
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("List tasks: %v", err)
+	}
+	if len(tasks.Items) != 4 {
+		t.Errorf("materialized %d Task CRs after idempotent re-run, want 4 (no duplicates)", len(tasks.Items))
 	}
 }

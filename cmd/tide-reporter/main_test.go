@@ -31,6 +31,7 @@ import (
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/otelinit"
+	"github.com/jsquirrelz/tide/internal/reporter"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
@@ -925,4 +926,106 @@ func TestRunCombined_SynthFailureDoesNotChangeExit(t *testing.T) {
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "phase-combined-no-events"}, &ph); err != nil {
 		t.Errorf("Get Phase: %v (materialization should succeed despite missing events.jsonl)", err)
 	}
+}
+
+// ─── Phase 56 FAN-01/FAN-02: tidepool rejection relay + maxShape env wiring ────
+
+// Test 13: TestRunTidepoolShapeRejectedAnnotatesParent — D-10 leg 1: a
+// planner-emitted tidepool shape over the resolved ceiling is rejected
+// BEFORE any Create, and the parent CR gets annotated with the rejection
+// detail before runWithClient exits exitInvariant.
+func TestRunTidepoolShapeRejectedAnnotatesParent(t *testing.T) {
+	orig := reporter.MaxShapeCeilingTask
+	t.Cleanup(func() { reporter.MaxShapeCeilingTask = orig })
+
+	workspace := t.TempDir()
+	taskUID := "task-tidepool-reject"
+	parentName := "parent-plan-tidepool-reject"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-tidepool-reject"),
+		},
+	}
+
+	taskSpec := tidev1alpha3.TaskSpec{
+		PlanRef:             parentName,
+		FilesTouched:        []string{"main.go"},
+		DeclaredOutputPaths: []string{"main.go"},
+		Tidepool: &tidev1alpha3.TidepoolSpec{
+			N:      8,
+			Reduce: &tidev1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 5},
+		},
+	}
+	rawSpec, err := json.Marshal(taskSpec)
+	if err != nil {
+		t.Fatalf("marshal TaskSpec: %v", err)
+	}
+
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "gen", Spec: runtime.RawExtension{Raw: rawSpec}, SourcePath: "envelopes/x/children/gen.json"},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan",
+	}
+	t.Setenv("TIDE_FANOUT_MAXSHAPE_TASK", "5")
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitInvariant {
+		t.Fatalf("runWithClient exit=%d, want exitInvariant; stderr=%q", code, stderr.String())
+	}
+
+	var got tidev1alpha3.Plan
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: parentName}, &got); err != nil {
+		t.Fatalf("Get Plan: %v", err)
+	}
+	anno, ok := got.Annotations[tidepoolShapeRejectedAnnotation]
+	if !ok {
+		t.Fatal("expected tidepool-shape-rejected annotation on parent Plan, got none")
+	}
+	var rejection tidepoolShapeRejection
+	if err := json.Unmarshal([]byte(anno), &rejection); err != nil {
+		t.Fatalf("unmarshal annotation: %v", err)
+	}
+	if rejection.Child != "gen" || rejection.RequestedN != 8 || rejection.Ceiling != 5 {
+		t.Errorf("rejection = %+v, want {gen 8 5}", rejection)
+	}
+}
+
+// Test 14: TestResolveFanoutMaxShapeTask covers the env-var → ceiling
+// resolution: present+valid overrides, absent/garbage/non-positive falls
+// back to reporter.DefaultMaxShapeCeilingTask (D-10: the gate must never
+// silently disable).
+func TestResolveFanoutMaxShapeTask(t *testing.T) {
+	t.Run("present and valid", func(t *testing.T) {
+		t.Setenv("TIDE_FANOUT_MAXSHAPE_TASK", "12")
+		if got := resolveFanoutMaxShapeTask(); got != 12 {
+			t.Errorf("resolveFanoutMaxShapeTask() = %d, want 12", got)
+		}
+	})
+	t.Run("absent falls back to compiled default", func(t *testing.T) {
+		if got := resolveFanoutMaxShapeTask(); got != reporter.DefaultMaxShapeCeilingTask {
+			t.Errorf("resolveFanoutMaxShapeTask() = %d, want %d (compiled default)", got, reporter.DefaultMaxShapeCeilingTask)
+		}
+	})
+	t.Run("garbage falls back to compiled default", func(t *testing.T) {
+		t.Setenv("TIDE_FANOUT_MAXSHAPE_TASK", "not-a-number")
+		if got := resolveFanoutMaxShapeTask(); got != reporter.DefaultMaxShapeCeilingTask {
+			t.Errorf("resolveFanoutMaxShapeTask() = %d, want %d (compiled default)", got, reporter.DefaultMaxShapeCeilingTask)
+		}
+	})
+	t.Run("non-positive falls back to compiled default", func(t *testing.T) {
+		t.Setenv("TIDE_FANOUT_MAXSHAPE_TASK", "0")
+		if got := resolveFanoutMaxShapeTask(); got != reporter.DefaultMaxShapeCeilingTask {
+			t.Errorf("resolveFanoutMaxShapeTask() = %d, want %d (compiled default)", got, reporter.DefaultMaxShapeCeilingTask)
+		}
+	})
 }

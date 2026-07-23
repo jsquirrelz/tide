@@ -103,6 +103,33 @@ func (s *ReservationStore) Release(taskUID string) {
 	s.m.Delete(taskUID)
 }
 
+// ReserveGroup atomically reserves cost estimates for every member of a
+// tidepool group in one call (Phase 56 D-13: whole-shape reservation). Each
+// entry in estimates becomes one Reserve call inside this single Go function
+// body — since ReservationStore's sync.Map is only visible within this
+// process, no intervening reconcile can observe a partially-reserved group
+// between the first and last Reserve in the loop (RESEARCH Pattern 5: a
+// single-goroutine, single-function-body loop needs no additional locking
+// beyond sync.Map's own per-entry safety). Nil-receiver safe (no-op),
+// matching every other ReservationStore method.
+//
+// Settle/refund contract: group members settle INDIVIDUALLY via the existing
+// Settle as each completes — there is no new ledger. A deterministic reduce
+// with a zero-cost estimate (e.g. quorum) still gets a Reserve(uid, 0) entry
+// so the group's rederivation shape stays uniform across every member;
+// residual headroom (an overestimated reservation, or the reduce's unspent
+// slot) releases at group close via the existing Release. Calling
+// ReserveGroup twice with the same estimates map is idempotent — Reserve is
+// a Store overwrite, not an accumulate.
+func (s *ReservationStore) ReserveGroup(estimates map[string]int64) {
+	if s == nil {
+		return
+	}
+	for uid, cents := range estimates {
+		s.Reserve(uid, cents)
+	}
+}
+
 // ReservedFor returns the reservation currently recorded for taskUID, or 0
 // when none exists. Nil-receiver safe (returns 0). Lets a re-entrant
 // dispatch pipeline self-exclude its own still-held reservation from a
@@ -192,6 +219,15 @@ func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedC
 // pool, never this production store — absorbing one here would commingle the
 // two pools on restart (T-55-21) with a reservation no production settle
 // path ever releases.
+//
+// Tidepool groups (Phase 56 D-13/T-56-03-03) need no new rederivation logic:
+// a dispatched sibling or reduce is an ORDINARY task Job carrying its own
+// task-uid label, so a crash mid-batch is covered by the exact same scan —
+// every already-dispatched member's reservation is restored here. A
+// not-yet-dispatched member holds no Job yet (nothing to rederive) and
+// self-heals at admission instead: 56-05's admission path re-runs the
+// group's ReserveGroup call idempotently, re-establishing any reservation
+// this scan could not find.
 func RederiveReservations(ctx context.Context, c client.Client, store *ReservationStore) error {
 	var jobs batchv1.JobList
 	// client.HasLabels filters to Jobs that have the label key present (any value).
