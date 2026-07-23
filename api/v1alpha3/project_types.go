@@ -279,6 +279,61 @@ type LevelConfig struct {
 	Image string `json:"image,omitempty"`
 }
 
+// FanoutConfig declares the per-Project cost/OOM rails for the tidepool
+// fan-out primitive (Phase 56 FAN-02). These rails bound EVERY tidepool
+// regardless of shape source — config-declared, planner-emitted, or
+// controller-initiated (D-01) — and MUST land in the same phase as the
+// first fan-out shape, never retrofitted (the dogfood run-2b OOM lesson).
+//
+// Pointer fields are load-bearing: nil means unset, falling through the
+// precedence chain (Levels.Task.MaxShape → Spec.Fanout.MaxShape → chart env
+// default → compiled default), mirroring how SubagentConfig's chain
+// semantics work.
+//
+// NO CLAMPING, ANYWHERE (D-10): a breach is REJECT (a planner-emitted shape
+// over the ceiling — routed through the plan-level re-plan loop as
+// evaluator feedback), PARK (a config-declared shape over the ceiling —
+// benign, mirrors Phase 54's UnsupportedVendor pattern, re-resolves on
+// edit), or HOLD (a per-wave aggregate cap breach — capacity backpressure,
+// no re-plan). Never silently rewritten to fit.
+type FanoutConfig struct {
+	// MaxShape is the per-shape ceiling: the project-wide default maximum N
+	// a single tidepool may declare (Levels below may override per level).
+	// +kubebuilder:validation:Minimum=2
+	// +optional
+	MaxShape *int32 `json:"maxShape,omitempty"`
+
+	// AggregateCap is the per-wave aggregate cap (D-12): the maximum total
+	// fanned sibling Jobs a single derived wave may contain across all
+	// tidepools — the queue-depth/etcd-churn/cost-blowup rail, independent
+	// of the Phase-32 executorConcurrency pod-memory rail beneath it.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	AggregateCap *int32 `json:"aggregateCap,omitempty"`
+
+	// Levels carries per-level fan-out rail overrides; any subset is valid.
+	// +optional
+	Levels *FanoutLevelOverrides `json:"levels,omitempty"`
+}
+
+// FanoutLevelOverrides carries per-level fan-out rail overrides (Phase 56).
+// Task-only this phase (grow-per-consumer, per OQ-2's resolution matching
+// TidepoolSpec's own scope note) — Plan/Phase/Milestone entries are not
+// added until a future phase actually fans out at those levels.
+type FanoutLevelOverrides struct {
+	// Task optionally overrides the fan-out rails for Task-level tidepools.
+	// +optional
+	Task *FanoutLevelConfig `json:"task,omitempty"`
+}
+
+// FanoutLevelConfig declares the per-level fan-out rail override (Phase 56).
+type FanoutLevelConfig struct {
+	// MaxShape overrides the per-shape ceiling for this level.
+	// +kubebuilder:validation:Minimum=2
+	// +optional
+	MaxShape *int32 `json:"maxShape,omitempty"`
+}
+
 // GitConfig declares the per-Project git target + creds (Phase 3 D-B6).
 // HTTPS+PAT is the primary v1.0 path; SSH is documented with host-key caveats
 // per REQUIREMENTS.md ART-05 but defaults to HTTPS+PAT.
@@ -536,6 +591,14 @@ type ProjectSpec struct {
 	// ImportComplete=True (Phase 28 D-01/D-02).
 	// +optional
 	ImportSource *ImportSourceRef `json:"importSource,omitempty"`
+
+	// Fanout declares the cost/OOM rails for the tidepool fan-out primitive
+	// (Phase 56 FAN-02) — the precedence-chain source every fan-out
+	// dispatch site resolves against, mirroring how Subagent/Verification
+	// declare their own per-level default chains. When empty, chart/compiled
+	// defaults apply.
+	// +optional
+	Fanout *FanoutConfig `json:"fanout,omitempty"`
 }
 
 // Project Phase constants for Project.Status.Phase (Plan 10 — init Job + budget gate).

@@ -49,6 +49,25 @@ const LabelWaveIndex = "tideproject.k8s/wave-index"
 // retry-accounting scan to compute the next attempt.
 const LabelAttempt = "tideproject.k8s/attempt"
 
+// LabelTidepoolGroup identifies the tidepool group a sibling or reduce CR
+// belongs to. Value is the reduce CR's name — the group ID (Phase 56
+// FAN-01 D-15).
+const LabelTidepoolGroup = "tideproject.k8s/tidepool-group"
+
+// LabelTidepoolRole distinguishes a tidepool member's role within its
+// group: "sibling" or "reduce" (Phase 56 FAN-01 D-15).
+const LabelTidepoolRole = "tideproject.k8s/tidepool-role"
+
+// LabelTidepoolIndex carries a sibling's position within its group
+// ("0".."N-1"); absent on the reduce CR (Phase 56 FAN-01 D-15).
+const LabelTidepoolIndex = "tideproject.k8s/tidepool-index"
+
+// LabelTidepoolWinner is stamped "true" on exactly one sibling by the
+// reduce outcome — the D-07 branch-per-sibling integration marker: only the
+// winner's git ref integrates into the node's real output line (Phase 56
+// FAN-01 D-15).
+const LabelTidepoolWinner = "tideproject.k8s/tidepool-winner"
+
 // StampProjectLabel stamps the canonical tideproject.k8s/project label on obj.
 // Must be called at every child CR create site BEFORE c.Create().
 //
