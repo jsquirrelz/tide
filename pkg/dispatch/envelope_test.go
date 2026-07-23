@@ -945,6 +945,59 @@ func TestNewTerminationStub_ChildCount(t *testing.T) {
 	}
 }
 
+// --- Phase 56 SC2: expansion-aware TerminationStub.ChildCount ---
+
+// TestNewTerminationStub_ChildCount_TidepoolExpansion asserts that
+// NewTerminationStub's ChildCount is expansion-aware: a tidepool Task child
+// with n=3 counts as 4 (3 siblings + 1 reduce), alongside 2 ordinary
+// children counting as 1 each — total 6. This is the stub's projection of
+// what MaterializeChildCRDs will actually create, generalizing the
+// plan_controller ChildCount succession gate with zero controller changes.
+func TestNewTerminationStub_ChildCount_TidepoolExpansion(t *testing.T) {
+	out := EnvelopeOut{
+		ExitCode: 0,
+		ChildCRDs: []ChildCRDSpec{
+			{Kind: "Phase", Name: "phase-a", Spec: runtime.RawExtension{Raw: []byte(`{"milestoneRef":"m1"}`)}},
+			{Kind: "Phase", Name: "phase-b", Spec: runtime.RawExtension{Raw: []byte(`{"milestoneRef":"m1"}`)}},
+			{Kind: "Task", Name: "gen", Spec: runtime.RawExtension{Raw: []byte(
+				`{"planRef":"p1","filesTouched":["a.go"],"declaredOutputPaths":["a.go"],"tidepool":{"n":3,"reduce":{"strategy":"quorum","minSuccess":2}}}`,
+			)}},
+		},
+	}
+	stub := NewTerminationStub(out)
+	if stub.ChildCount != 6 {
+		t.Errorf("ChildCount = %d, want 6 (2 plain + 3 siblings + 1 reduce)", stub.ChildCount)
+	}
+}
+
+// TestNewTerminationStub_ChildCount_NoTidepoolUnchanged is the regression
+// guard: envelopes carrying zero tidepool blocks keep
+// ChildCount == len(ChildCRDs), exactly as before Phase 56.
+func TestNewTerminationStub_ChildCount_NoTidepoolUnchanged(t *testing.T) {
+	out := fullyPopulatedEnvelopeOut()
+	stub := NewTerminationStub(out)
+	if stub.ChildCount != len(out.ChildCRDs) {
+		t.Errorf("ChildCount = %d, want %d (len(ChildCRDs), no tidepool present)", stub.ChildCount, len(out.ChildCRDs))
+	}
+}
+
+// TestNewTerminationStub_ChildCount_MalformedTidepoolFallsBackToOne asserts
+// that a Task child whose tidepool block is malformed (n<2, not a genuine
+// fan-out group) falls back to the ordinary count of 1 rather than
+// under/over-counting — expandedChildCount is a best-effort succession-gate
+// projection, not a validation gate (validation lives at materialization).
+func TestNewTerminationStub_ChildCount_MalformedTidepoolFallsBackToOne(t *testing.T) {
+	out := EnvelopeOut{
+		ChildCRDs: []ChildCRDSpec{
+			{Kind: "Task", Name: "bad-tidepool", Spec: runtime.RawExtension{Raw: []byte(`{"tidepool":{"n":1}}`)}},
+		},
+	}
+	stub := NewTerminationStub(out)
+	if stub.ChildCount != 1 {
+		t.Errorf("ChildCount = %d, want 1 (n<2 tidepool treated as malformed, falls back to ordinary count)", stub.ChildCount)
+	}
+}
+
 // --- Phase 20 plan 01: SharedContext field tests ---
 
 // TestEnvelopeIn_SharedContext_OmittedWhenEmpty asserts that an EnvelopeIn with
