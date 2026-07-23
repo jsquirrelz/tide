@@ -60,9 +60,40 @@ func ApplyPromotion(
 	candidate *tideprojectv1alpha3.SystemCandidate,
 	project *tideprojectv1alpha3.Project,
 ) error {
+	return applyPromotion(ctx, c, exp, candidate.Spec.Kind, candidate.Spec.Target,
+		fmt.Sprintf("candidate %q", candidate.Name), project)
+}
+
+// ApplyPromotionFromSnapshot applies the dispatch-time snapshot recorded on
+// exp.Status (CandidateKind/CandidateTarget) — the anti-bait-and-switch
+// promotion path: the live SystemCandidate is never re-read at approval
+// time, so a candidate mutated between the AwaitingApproval park and the
+// human approve cannot ride through the gate on evidence that never covered
+// it. "Evidence is necessary" holds for what actually lands.
+func ApplyPromotionFromSnapshot(
+	ctx context.Context,
+	c client.Client,
+	exp *tideprojectv1alpha3.SystemExperiment,
+	project *tideprojectv1alpha3.Project,
+) error {
+	return applyPromotion(ctx, c, exp, exp.Status.CandidateKind, exp.Status.CandidateTarget,
+		fmt.Sprintf("experiment %q dispatch-time snapshot", exp.Name), project)
+}
+
+// applyPromotion is the shared kind-switched core of ApplyPromotion /
+// ApplyPromotionFromSnapshot; subject names the promotion source in errors.
+func applyPromotion(
+	ctx context.Context,
+	c client.Client,
+	exp *tideprojectv1alpha3.SystemExperiment,
+	kind string,
+	target *tideprojectv1alpha3.PromotionTarget,
+	subject string,
+	project *tideprojectv1alpha3.Project,
+) error {
 	now := metav1.Now()
 
-	switch candidate.Spec.Kind {
+	switch kind {
 	case "template", "prompt":
 		return recordPromotion(ctx, c, exp, &tideprojectv1alpha3.PromotionRecord{
 			Mechanism: promotionMechanismGit,
@@ -70,10 +101,9 @@ func ApplyPromotion(
 		})
 
 	case "config", "runtime":
-		if candidate.Spec.Target == nil {
-			return fmt.Errorf("promotion: candidate %q of kind %q has no Spec.Target", candidate.Name, candidate.Spec.Kind)
+		if target == nil {
+			return fmt.Errorf("promotion: %s of kind %q has no promotion target", subject, kind)
 		}
-		target := candidate.Spec.Target
 
 		levelPtr, lErr := levelConfigPointer(&project.Spec.Subagent.Levels, target.Level)
 		if lErr != nil {
@@ -114,7 +144,7 @@ func ApplyPromotion(
 		return c.Patch(ctx, project, projPatch)
 
 	default:
-		return fmt.Errorf("promotion: unknown SystemCandidate.Spec.Kind %q", candidate.Spec.Kind)
+		return fmt.Errorf("promotion: unknown SystemCandidate kind %q (%s)", kind, subject)
 	}
 }
 

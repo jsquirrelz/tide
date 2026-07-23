@@ -1119,6 +1119,11 @@ func (in *SystemExperimentStatus) DeepCopyInto(out *SystemExperimentStatus) {
 		*out = new(CandidateIdentity)
 		**out = **in
 	}
+	if in.CandidateTarget != nil {
+		in, out := &in.CandidateTarget, &out.CandidateTarget
+		*out = new(PromotionTarget)
+		**out = **in
+	}
 	if in.Promotion != nil {
 		in, out := &in.Promotion, &out.Promotion
 		*out = new(PromotionRecord)

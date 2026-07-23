@@ -110,6 +110,50 @@ spec:
                       candidate runs under, mirroring pkg/dispatch.RunEvidence.RuntimeVersion.
                     type: string
                 type: object
+              candidateKind:
+                description: |-
+                  CandidateKind echoes SystemCandidate.Spec.Kind at dispatch time.
+                  Together with CandidateTarget it snapshots the exact promotable
+                  surface the evidence covers: promotion applies THIS snapshot, never a
+                  re-read of the live SystemCandidate at approval time — a candidate
+                  mutated between the AwaitingApproval park and the human approve
+                  (bait-and-switch on Target.Value) can no longer ride through the gate
+                  on evidence that never covered it.
+                type: string
+              candidateTarget:
+                description: |-
+                  CandidateTarget echoes SystemCandidate.Spec.Target at dispatch time
+                  (nil for template/prompt kinds, which have no live toggle). See
+                  CandidateKind for the snapshot-promotion rationale.
+                properties:
+                  field:
+                    description: Field names which LevelConfig field a promoted candidate
+                      patches.
+                    enum:
+                    - model
+                    - vendor
+                    - image
+                    type: string
+                  level:
+                    description: Level names which Levels.<level> tier a promoted candidate
+                      patches.
+                    enum:
+                    - milestone
+                    - phase
+                    - plan
+                    - task
+                    type: string
+                  value:
+                    description: |-
+                      Value is the candidate's proposed value for Field at Level, applied on
+                      promotion approval.
+                    minLength: 1
+                    type: string
+                required:
+                - field
+                - level
+                - value
+                type: object
               candidateVersion:
                 description: CandidateVersion echoes SystemCandidate.Spec.Version at
                   dispatch time.

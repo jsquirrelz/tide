@@ -125,6 +125,9 @@ var _ = Describe("ExperimentReconciler", func() {
 		Expect(got.Status.CandidateVersion).To(Equal(candidate.Spec.Version))
 		Expect(got.Status.CandidateIdentity).NotTo(BeNil())
 		Expect(got.Status.CandidateIdentity.Model).To(Equal("claude-sonnet-5"))
+		// The promotable-surface snapshot the approve arm later promotes
+		// from (never a live-candidate re-read) is recorded at dispatch.
+		Expect(got.Status.CandidateKind).To(Equal(candidate.Spec.Kind))
 
 		jobName := podjob.VerifierJobName("system", string(got.UID), 1)
 		var job batchv1.Job

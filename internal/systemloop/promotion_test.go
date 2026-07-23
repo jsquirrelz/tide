@@ -587,6 +587,12 @@ func reachAwaitingApproval(candidate *tideprojectv1alpha3.SystemCandidate, expNa
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
 	phasePatch := client.MergeFrom(got.DeepCopy())
 	got.Status.Phase = tideprojectv1alpha3.LevelPhaseAwaitingApproval
+	// Mirror what dispatch() records alongside the Running transition: the
+	// promotable-surface snapshot the approve arm promotes from
+	// (ApplyPromotionFromSnapshot — never a live-candidate re-read).
+	got.Status.CandidateKind = candidate.Spec.Kind
+	got.Status.CandidateTarget = candidate.Spec.Target.DeepCopy()
+	got.Status.CandidateVersion = candidate.Spec.Version
 	Expect(k8sClient.Status().Patch(ctx, &got, phasePatch)).To(Succeed())
 
 	return r, &got, project
@@ -617,6 +623,68 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
 		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
 		Expect(gotProject.Spec.Subagent.Levels.Task.Model).To(Equal("claude-sonnet-4-6"))
+	})
+
+	It("promotes the dispatch-time snapshot, never a candidate mutated after the evidence was recorded (bait-and-switch defense)", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-baitswitch")
+
+		// Mutate the LIVE candidate between the AwaitingApproval park and
+		// the human approve — the evidence covered claude-sonnet-4-6; the
+		// switched value was never evaluated and must never land.
+		candPatch := client.MergeFrom(candidate.DeepCopy())
+		candidate.Spec.Target.Value = "evil-unevaluated-model"
+		Expect(k8sClient.Patch(ctx, candidate, candPatch)).To(Succeed())
+
+		annoPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, exp, annoPatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		Expect(got.Status.Promotion).NotTo(BeNil())
+		Expect(got.Status.Promotion.Value).To(Equal("claude-sonnet-4-6"))
+
+		var gotProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
+		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
+		Expect(gotProject.Spec.Subagent.Levels.Task.Model).To(Equal("claude-sonnet-4-6"))
+	})
+
+	It("falls back to resolving the live candidate for legacy experiments that predate the snapshot fields", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "plan", Field: "model", Value: "claude-haiku-4-5",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-legacy")
+
+		// Strip the snapshot the helper stamped — a pre-snapshot object
+		// parked at AwaitingApproval by an older manager.
+		stripPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Status.CandidateKind = ""
+		exp.Status.CandidateTarget = nil
+		Expect(k8sClient.Status().Patch(ctx, exp, stripPatch)).To(Succeed())
+
+		annoPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, exp, annoPatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+		var gotProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
+		Expect(gotProject.Spec.Subagent.Levels.Plan).NotTo(BeNil())
+		Expect(gotProject.Spec.Subagent.Levels.Plan.Model).To(Equal("claude-haiku-4-5"))
 	})
 
 	It("re-applies a recorded-but-unapplied promotion FROM THE RECORD on approve retry (crash window between record and apply)", func() {

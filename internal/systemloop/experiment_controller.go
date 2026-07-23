@@ -500,6 +500,12 @@ func (r *ExperimentReconciler) dispatch(
 	identity := candidate.Spec.Identity
 	exp.Status.CandidateIdentity = &identity
 	exp.Status.CandidateVersion = candidate.Spec.Version
+	// Snapshot the promotable surface the evidence covers (SYS-01 TOCTOU
+	// defense): the approve arm promotes from THIS snapshot via
+	// ApplyPromotionFromSnapshot, never a re-read of the live candidate —
+	// see SystemExperimentStatus.CandidateKind's doc comment.
+	exp.Status.CandidateKind = candidate.Spec.Kind
+	exp.Status.CandidateTarget = candidate.Spec.Target.DeepCopy()
 	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
 		Type:    tideprojectv1alpha3.ConditionRunning,
 		Status:  metav1.ConditionTrue,
@@ -544,14 +550,6 @@ func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, ex
 	// while Project.Spec was never mutated, and a later rollback would
 	// "restore" a value already in place, silently masking the miss.
 	if exp.Status.Promotion == nil {
-		var candidate tideprojectv1alpha3.SystemCandidate
-		if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.CandidateRef}, &candidate); err != nil {
-			if apierrors.IsNotFound(err) {
-				return r.patchParentUnresolved(ctx, exp, reasonCandidateNotFound,
-					fmt.Sprintf("SystemCandidate %q not found", exp.Spec.CandidateRef))
-			}
-			return ctrl.Result{}, err
-		}
 		var project tideprojectv1alpha3.Project
 		if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
 			if apierrors.IsNotFound(err) {
@@ -560,8 +558,30 @@ func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, ex
 			}
 			return ctrl.Result{}, err
 		}
-		if err := ApplyPromotion(ctx, r.Client, exp, &candidate, &project); err != nil {
-			return ctrl.Result{}, fmt.Errorf("apply promotion: %w", err)
+		if exp.Status.CandidateKind != "" {
+			// SYS-01 TOCTOU defense: promote from the dispatch-time
+			// snapshot the evidence actually covers — the live candidate is
+			// deliberately NOT re-read here, so mutating it between the
+			// AwaitingApproval park and the human approve (bait-and-switch
+			// on Target.Value) changes nothing about what lands.
+			if err := ApplyPromotionFromSnapshot(ctx, r.Client, exp, &project); err != nil {
+				return ctrl.Result{}, fmt.Errorf("apply promotion from snapshot: %w", err)
+			}
+		} else {
+			// Legacy fallback: experiments dispatched before the snapshot
+			// fields existed carry no CandidateKind — resolve the live
+			// candidate exactly as the pre-snapshot code did.
+			var candidate tideprojectv1alpha3.SystemCandidate
+			if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.CandidateRef}, &candidate); err != nil {
+				if apierrors.IsNotFound(err) {
+					return r.patchParentUnresolved(ctx, exp, reasonCandidateNotFound,
+						fmt.Sprintf("SystemCandidate %q not found", exp.Spec.CandidateRef))
+				}
+				return ctrl.Result{}, err
+			}
+			if err := ApplyPromotion(ctx, r.Client, exp, &candidate, &project); err != nil {
+				return ctrl.Result{}, fmt.Errorf("apply promotion: %w", err)
+			}
 		}
 	} else if exp.Status.Promotion.Mechanism == promotionMechanismLevelsPatch {
 		var project tideprojectv1alpha3.Project

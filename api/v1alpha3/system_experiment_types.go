@@ -122,6 +122,22 @@ type SystemExperimentStatus struct {
 	// +optional
 	CandidateVersion string `json:"candidateVersion,omitempty"`
 
+	// CandidateKind echoes SystemCandidate.Spec.Kind at dispatch time.
+	// Together with CandidateTarget it snapshots the exact promotable
+	// surface the evidence covers: promotion applies THIS snapshot, never a
+	// re-read of the live SystemCandidate at approval time — a candidate
+	// mutated between the AwaitingApproval park and the human approve
+	// (bait-and-switch on Target.Value) can no longer ride through the gate
+	// on evidence that never covered it.
+	// +optional
+	CandidateKind string `json:"candidateKind,omitempty"`
+
+	// CandidateTarget echoes SystemCandidate.Spec.Target at dispatch time
+	// (nil for template/prompt kinds, which have no live toggle). See
+	// CandidateKind for the snapshot-promotion rationale.
+	// +optional
+	CandidateTarget *PromotionTarget `json:"candidateTarget,omitempty"`
+
 	// CostCents is the settled actual evaluator cost for this experiment —
 	// the derived eval-pool input (SYS-04): the pool spend is DERIVED by
 	// summing SystemExperiment.Status.CostCents across experiments, never
