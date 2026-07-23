@@ -135,7 +135,19 @@ Plans:
   3. A fan-out shape exceeding its configured `maxShape` or the per-wave aggregate cap is refused/parked at dispatch time, not discovered via OOM.
   4. A live single-node kind run drives a real fan-out shape at its configured ceiling without reproducing the dogfood run-2b OOM incident.
 
-**Plans**: TBD
+**Plans**: 10 plans in 6 waves
+
+Plans:
+- [ ] 56-01-PLAN.md — CRD schema: TidepoolSpec/ReduceSpec + FanoutConfig + labels/conditions + CEL (wave 1)
+- [ ] 56-02-PLAN.md — Rails config chain: chart fanout block → env → ResolveTidepoolRails → Deps (wave 2)
+- [ ] 56-03-PLAN.md — Materializer expansion + expansion-aware stub ChildCount + ReserveGroup (wave 2)
+- [ ] 56-08-PLAN.md — Dashboard tidepool hull/badge + additive API fields + fresh embed (wave 2)
+- [ ] 56-04-PLAN.md — Planner ceiling injection + fan-out emission directive + reject→re-plan loop (wave 3)
+- [ ] 56-05-PLAN.md — Rails admission: shape park, aggregate-cap hold, group reservation + config-declared expansion (wave 3)
+- [ ] 56-06-PLAN.md — Tidepool readiness (all-terminal+minSuccess) + quorum reduce + failure semantics (wave 4)
+- [ ] 56-07-PLAN.md — LLM judge reduce + winner relay + winner-only branch integration (wave 5)
+- [ ] 56-09-PLAN.md — Kind ceiling fixture + D-14.1 ceiling-load live proof (wave 5, checkpoint)
+- [ ] 56-10-PLAN.md — D-14.2 billable N=3 judge proof + operator sign-off (wave 6, checkpoint)
 **Research**: true
 
 ### Phase 57: Write-Capable LangGraph Authoring Image — Planner Rung Migration
