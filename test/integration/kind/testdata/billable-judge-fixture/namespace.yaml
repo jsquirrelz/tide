@@ -1,0 +1,129 @@
+# test/integration/kind/testdata/billable-judge-fixture/ — D-14.2 billable
+# N=3 judge fixture for plan 56-10 Task 2 (the live-billable-proof rule for
+# every new loop-closing path — v1.0.10 binding constraint, STATE.md).
+#
+# Proves the FULL write path for the fan-out + reduce primitive (Phase 56
+# FAN-01): three siblings do real (small) authoring work with REAL Claude,
+# each on its own tide/wt-<uid> branch (D-07 branch-per-sibling isolation),
+# converging on an LLM judge reduce (D-04/D-05's LLM execution class) that
+# selects ONE winner whose branch alone integrates into the run branch
+# (internal/controller/git_writer.go's succeededTaskBranches winner-only
+# filter — this fixture's PRIMARY assertion target, T-56-10-02).
+#
+# Reuses the house fixture-repo mechanism already proven by the ~$5 "medium"
+# sample (examples/projects/medium/): an in-cluster HTTP git remote —
+# demo-remote-init Job (cmd/tide-demo-init) bootstraps a bare repo from the
+# embedded examples/tide-demo-fixture/ Go module onto demo-remote-pvc; the
+# git-http-server Deployment (git-http-backend CGI + nginx + fcgiwrap) then
+# serves it over http:// with anonymous push enabled. Same two images
+# (ghcr.io/jsquirrelz/tide-demo-init:1.0.0, ghcr.io/jsquirrelz/tide-git-http-server:1.0.0),
+# same two-step RWO-ordering discipline, new namespace so this fixture never
+# collides with any other kind spec or sample.
+#
+# THIS IS A REAL-SPEND FIXTURE (T-56-10-03 DoS/cost mitigation via a hard
+# $2 absoluteCapCents on the Project — see hierarchy.yaml). It is NOT a
+# stub/zero-spend fixture like the other files in this directory. Task 1
+# (this executor) only AUTHORS these files and runs no-cluster static
+# checks — it stands up nothing. Task 2 (a separate operator checkpoint)
+# drives the actual live run. Do not `kubectl apply` any file in this
+# directory as part of Task 1.
+#
+# ============================================================================
+# TASK 2 APPLY ORDER (9 steps — order matters; mirrors examples/projects/
+# medium/README.md's proven sequence plus this fixture's two extra dynamic
+# steps: tide-signing-key mirror and prompt-file seeding by real Project UID)
+# ============================================================================
+#
+#   1. kubectl apply -f namespace.yaml
+#      kubectl apply -f demo-remote-pvc.yaml
+#
+#   2. kubectl apply -f demo-remote-init-job.yaml
+#      kubectl wait --for=condition=Complete job/demo-remote-init \
+#        -n tide-billable-judge-fixture --timeout=2m
+#      (RWO ordering — demo-remote-pvc is ReadWriteOnce; the init Job's pod
+#      MUST terminate and release the mount before git-http-server starts,
+#      mirroring medium's Pitfall 3 discipline.)
+#
+#   3. kubectl apply -f git-http-server-deployment.yaml
+#      kubectl wait --for=condition=Available deployment/git-http-server \
+#        -n tide-billable-judge-fixture --timeout=2m
+#
+#   4. kubectl apply -f per-namespace-resources.yaml
+#      (tide-projects PVC [ReadWriteOnce — kind local-path, no RWX dance
+#      needed since this fixture targets kind directly] + PVC prewarm Pod +
+#      tide-subagent SA + tide-push SA/Role/RoleBinding. NO tide-reporter SA:
+#      this fixture hand-authors the full Milestone/Phase/Plan hierarchy in
+#      hierarchy.yaml, so no planner Job ever dispatches and no reporter Job
+#      ever needs to materialize children from an out.json.)
+#      kubectl wait --for=condition=Succeeded pod/tide-pvc-warmup \
+#        -n tide-billable-judge-fixture --timeout=60s || true
+#      kubectl delete pod tide-pvc-warmup -n tide-billable-judge-fixture
+#
+#   5. Mirror the cluster-unique signing-key Secret from tide-system
+#      (dynamic — cannot be committed statically):
+#        SIGNING_KEY=$(kubectl get secret tide-signing-key -n tide-system \
+#          -o jsonpath='{.data.TIDE_SIGNING_KEY}')
+#        kubectl apply -f - <<EOF
+#        apiVersion: v1
+#        kind: Secret
+#        metadata:
+#          name: tide-signing-key
+#          namespace: tide-billable-judge-fixture
+#        type: Opaque
+#        data:
+#          TIDE_SIGNING_KEY: ${SIGNING_KEY}
+#        EOF
+#
+#   6. Deploy the REAL provider credential (D-14 key handling — NEVER commit
+#      or echo the key; source is ~/.tide/anthropic.key, outside the repo):
+#        kubectl create secret generic tide-secrets \
+#          --from-literal=ANTHROPIC_API_KEY="$(cat ~/.tide/anthropic.key)" \
+#          --from-literal=GIT_PAT="" \
+#          -n tide-billable-judge-fixture
+#      (GIT_PAT="" is correct and safe to commit as a LITERAL empty string —
+#      git-http-backend accepts anonymous push when http.receivepack=true,
+#      the mode tide-demo-init always configures. This is the SAME pattern
+#      examples/projects/medium/project.yaml uses.)
+#
+#   7. kubectl apply -f hierarchy.yaml
+#      (Project + Milestone + Phase + Plan — NO Task yet. Confirm the
+#      Project's clone Job completes and Status.Phase reaches Running/
+#      Initialized before the next step — the real committing generate
+#      shape needs a real clone of the demo-remote fixture on the shared
+#      PVC before any Task branch can be created off it.)
+#
+#   8. Seed the shared executor prompt onto the now-real per-Project PVC
+#      subpath (the promptPath file every sibling + the reduce CR reads
+#      in-pod — internal/subagent/anthropic/subagent.go:readPromptArtifact):
+#        PROJECT_UID=$(kubectl get project judge-fixture-project \
+#          -n tide-billable-judge-fixture -o jsonpath='{.metadata.uid}')
+#        sed "s/__PROJECT_UID__/${PROJECT_UID}/" seed-prompt-job.yaml | \
+#          kubectl apply -f -
+#        kubectl wait --for=condition=Complete job/judge-fixture-seed-prompt \
+#          -n tide-billable-judge-fixture --timeout=60s
+#
+#   9. kubectl apply -f tidepool-task.yaml
+#      (The single config-declared reduce-shaped Task. The controller's
+#      expandConfigDeclaredTidepool [task_controller.go D-01] auto-expands
+#      this into 3 sibling Tasks + patches this Task into the group's reduce
+#      CR — no sibling YAML to hand-author.)
+#
+# Then drive to completion and capture evidence per the plan's Task 2
+# <action>/<how-to-verify> — git log --graph on the fixture repo (via a
+# throwaway git-capable pod mounting the SAME tide-projects PVC, or by
+# cloning http://git-http-server.tide-billable-judge-fixture.svc.cluster.local/demo-remote.git
+# from outside the cluster via a kubectl port-forward), manager log lines
+# for judge dispatch + LabelTidepoolWinner stamp, Project.Status.budget
+# captures, dashboard screenshot, actual cost figure.
+#
+# Grep gate (T-56-10-01, run before every commit touching this directory):
+#   grep -rn "sk-" test/integration/kind/testdata/   # must be empty
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tide-billable-judge-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: billable-judge-n3

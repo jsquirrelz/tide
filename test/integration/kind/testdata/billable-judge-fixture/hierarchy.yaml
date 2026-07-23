@@ -1,0 +1,107 @@
+# hierarchy.yaml — Project + Milestone + Phase + Plan for the D-14.2 billable
+# N=3 judge proof. NO Task here (see tidepool-task.yaml, applied last per
+# namespace.yaml's apply order) — the tidepool Task's promptPath file must be
+# seeded onto the PVC at this Project's REAL (server-assigned) UID first
+# (seed-prompt-job.yaml), and seeding needs this Project to exist and have
+# cloned successfully.
+#
+# Full hierarchy is hand-authored (config-declared), exactly like
+# test/integration/kind/testdata/chaos-resume-three-task.yaml and
+# up-stack-project.yaml — this bypasses the planner entirely (no LLM
+# decomposition dispatch, no cost beyond the tidepool Task itself) since
+# every Milestone/Phase/Plan a reconciler would otherwise author already
+# exists at apply time.
+#
+# Real (non-stub) subagent image + real in-cluster git remote, unlike this
+# directory's other (stub, $0) fixtures — see namespace.yaml's header for
+# the full threat/cost framing (T-56-10-03).
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: judge-fixture-project
+  namespace: tide-billable-judge-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: billable-judge-n3
+spec:
+  schemaRevision: v1alpha3
+
+  # In-cluster anonymous git remote — the SAME demo-remote content the ~$5
+  # "medium" sample clones (examples/tide-demo-fixture/'s tiny Greeting(name)
+  # Go module), served by this fixture's own git-http-server Deployment.
+  targetRepo: http://git-http-server.tide-billable-judge-fixture.svc.cluster.local/demo-remote.git
+
+  providerSecretRef: tide-secrets
+
+  # T-56-10-03 (DoS/cost) mitigation: a hard $2 cap. Three haiku-tier
+  # siblings each writing one small function plus one haiku-tier judge
+  # comparing three tiny diffs should cost low-single-digit cents; $2 is
+  # generous headroom while still being a real, non-infinite backstop.
+  # If this fires, Project.Status.phase=BudgetExceeded — a legitimate
+  # outcome, not a bug (examples/projects/medium/README.md's own framing).
+  budget:
+    absoluteCapCents: 200
+
+  # Image pinned to the chart's current appVersion (1.0.9 as of this
+  # fixture's authoring — charts/tide/Chart.yaml). D-08 dispatch is strict
+  # equality between the manager and subagent envelope apiVersion; a
+  # version-skewed pin makes every dispatch exit 2 (small/project.yaml's own
+  # comment documents this exact failure mode). CONFIRM this tag still
+  # matches the deployed chart's appVersion before Task 2 applies this file
+  # — bump it here first if the chart has moved on since this fixture was
+  # authored.
+  #
+  # model is intentionally UNSET: charts/tide/values.yaml's
+  # subagent.defaults.levels.task.model is already claude-haiku-4-5 (the
+  # cheapest-capable tier the plan's logistics call for), so both the
+  # siblings and the judge reduce (dispatchTidepoolJudge resolves via the
+  # SAME resolveImage(project, "task", ...) precedence chain as an ordinary
+  # Task) inherit it with no override needed here.
+  subagent:
+    image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+
+  # Phase 3 D-B6 per-project git target — pushes the run branch to the SAME
+  # in-cluster remote. GIT_PAT="" (empty, anonymous http:// push) lives on
+  # the tide-secrets Secret alongside ANTHROPIC_API_KEY (namespace.yaml step
+  # 6) — never committed here.
+  git:
+    repoURL: http://git-http-server.tide-billable-judge-fixture.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+
+  # All gates auto — this fixture proves the tidepool mechanism unattended;
+  # gate-policy demonstration is a separate concern.
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+
+  maxAttemptsPerTask: 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: judge-fixture-milestone
+  namespace: tide-billable-judge-fixture
+spec:
+  projectRef: judge-fixture-project
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: judge-fixture-phase
+  namespace: tide-billable-judge-fixture
+spec:
+  milestoneRef: judge-fixture-milestone
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Plan
+metadata:
+  name: judge-fixture-plan
+  namespace: tide-billable-judge-fixture
+  labels:
+    tideproject.k8s/project: judge-fixture-project
+spec:
+  phaseRef: judge-fixture-phase
