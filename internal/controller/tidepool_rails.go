@@ -236,7 +236,7 @@ func tidepoolWaveCapCheck(
 ) (held bool, res ctrl.Result, err error) {
 	groupID := task.Labels[owner.LabelTidepoolGroup]
 
-	listLabels := client.MatchingLabels{owner.LabelTidepoolRole: "sibling"}
+	listLabels := client.MatchingLabels{owner.LabelTidepoolRole: tidepoolRoleSibling}
 	if pn := task.Labels[owner.LabelProject]; pn != "" {
 		listLabels[owner.LabelProject] = pn
 	}
@@ -346,12 +346,12 @@ func ensureTidepoolGroupReservation(
 	}
 
 	var siblings tideprojectv1alpha3.TaskList
-	listLabels := client.MatchingLabels{owner.LabelTidepoolRole: "sibling", owner.LabelTidepoolGroup: groupID}
+	listLabels := client.MatchingLabels{owner.LabelTidepoolRole: tidepoolRoleSibling, owner.LabelTidepoolGroup: groupID}
 	if lErr := c.List(ctx, &siblings, client.InNamespace(task.Namespace), listLabels); lErr != nil {
 		return false, fmt.Errorf("ensureTidepoolGroupReservation: list sibling tasks: %w", lErr)
 	}
 
-	reduceIsJudge := reduce.Spec.Tidepool != nil && reduce.Spec.Tidepool.Reduce != nil && reduce.Spec.Tidepool.Reduce.Strategy == "judge"
+	reduceIsJudge := reduce.Spec.Tidepool != nil && reduce.Spec.Tidepool.Reduce != nil && reduce.Spec.Tidepool.Reduce.Strategy == reduceStrategyJudge
 
 	total := int64(len(siblings.Items)) * reserveEstimateCents
 	if reduceIsJudge {

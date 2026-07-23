@@ -71,7 +71,7 @@ import (
 func listTidepoolSiblings(ctx context.Context, c client.Client, reduce *tideprojectv1alpha3.Task) ([]tideprojectv1alpha3.Task, error) {
 	listLabels := client.MatchingLabels{
 		owner.LabelTidepoolGroup: reduce.Name,
-		owner.LabelTidepoolRole:  "sibling",
+		owner.LabelTidepoolRole:  tidepoolRoleSibling,
 	}
 	if pn := reduce.Labels[owner.LabelProject]; pn != "" {
 		listLabels[owner.LabelProject] = pn
@@ -143,7 +143,7 @@ func (r *TaskReconciler) computeTidepoolReadiness(siblings []tideprojectv1alpha3
 // indegree>0 branch uses; groupFailed stamps the reduce Failed
 // (failTidepoolGroup); ready hands off to the reduce's execution class
 // (dispatchTidepoolReduce, Phase 56 Plan 06 Task 2).
-func (r *TaskReconciler) checkTidepoolReduceReadiness(ctx context.Context, task *tideprojectv1alpha3.Task) (taskGateResult, error) {
+func (r *TaskReconciler) checkTidepoolReduceReadiness(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (taskGateResult, error) {
 	siblings, err := listTidepoolSiblings(ctx, r.Client, task)
 	if err != nil {
 		return taskGateResult{}, err
@@ -181,21 +181,22 @@ func (r *TaskReconciler) checkTidepoolReduceReadiness(ctx context.Context, task 
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
 
 	default:
-		return r.dispatchTidepoolReduce(ctx, task, siblings)
+		return r.dispatchTidepoolReduce(ctx, task, project, siblings)
 	}
 }
 
 // dispatchTidepoolReduce executes the reduce CR's convergence strategy once
 // checkTidepoolReduceReadiness has determined ready=true (D-04/D-05).
 // "quorum" completes synchronously in-controller — no billable Job, D-04's
-// deterministic class. "judge" parks Pending awaiting Phase 56 Plan 07's LLM
-// dispatch path: it must NEVER fall through to the ordinary executor
+// deterministic class. "judge" dispatches ONE normal subagent Job through the
+// existing envelope seam (Phase 56 Plan 07's dispatchTidepoolJudge,
+// task_controller.go) — it must NEVER fall through to the ordinary executor
 // dispatch below with an unsynthesized prompt.
-func (r *TaskReconciler) dispatchTidepoolReduce(ctx context.Context, task *tideprojectv1alpha3.Task, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
+func (r *TaskReconciler) dispatchTidepoolReduce(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
 	reduce := task.Spec.Tidepool.Reduce
 
 	switch reduce.Strategy {
-	case "quorum":
+	case reduceStrategyQuorum:
 		approvals := countQuorumApprovals(siblings)
 		if approvals < int(reduce.MinSuccess) {
 			if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
@@ -203,16 +204,16 @@ func (r *TaskReconciler) dispatchTidepoolReduce(ctx context.Context, task *tidep
 			}
 			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 		}
-		if sErr := r.succeedTidepoolQuorum(ctx, task); sErr != nil {
+		if sErr := r.succeedTidepoolQuorum(ctx, task, siblings); sErr != nil {
 			return taskGateResult{}, sErr
 		}
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 
-	case "judge":
-		// Phase 56 Plan 07 builds the judge reduce's LLM dispatch (prompt
-		// synthesis over sibling artifacts through the existing envelope
-		// seam). Park here in the meantime with a bounded requeue.
-		return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
+	case reduceStrategyJudge:
+		// Phase 56 Plan 07 D-04: dispatch the judge's LLM Job through the
+		// SAME Job/envelope path an ordinary Task uses — no new dispatch
+		// machinery (task_controller.go's dispatchTidepoolJudge).
+		return r.dispatchTidepoolJudge(ctx, task, project, siblings)
 
 	default:
 		// CRD enum validation (ReduceSpec.Strategy) makes this unreachable in
@@ -242,14 +243,73 @@ func countQuorumApprovals(siblings []tideprojectv1alpha3.Task) int {
 	return approvals
 }
 
+// pickQuorumWinner deterministically selects the D-07 winner-only
+// integration ref for a quorum group: the lexicographically-first Succeeded
+// sibling counted as an approval by countQuorumApprovals (no verdict, or an
+// APPROVED verdict). Returns nil when no sibling approves — unreachable from
+// succeedTidepoolQuorum's own call site (it only runs once approvals >=
+// minSuccess >= 1, so at least one candidate always exists), but guarded
+// defensively rather than assumed. The deterministic class needs no LLM
+// judgment to pick this ref — the quorum vote already decided WHICH siblings
+// approve; this only breaks the tie among them deterministically so a
+// re-reconcile of the same terminal siblings always picks the same winner.
+func pickQuorumWinner(siblings []tideprojectv1alpha3.Task) *tideprojectv1alpha3.Task {
+	var winner *tideprojectv1alpha3.Task
+	for i := range siblings {
+		s := &siblings[i]
+		if s.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
+			continue
+		}
+		le := s.Status.LoopStatus.LastEvaluation
+		approves := le == nil || le.Decision == "" || le.Decision == string(pkgdispatch.VerdictApproved)
+		if !approves {
+			continue
+		}
+		if winner == nil || s.Name < winner.Name {
+			winner = s
+		}
+	}
+	return winner
+}
+
+// stampTidepoolWinner idempotently stamps LabelTidepoolWinner="true" on
+// sibling — the D-07 branch-per-sibling integration marker
+// succeededTaskBranches (git_writer.go) consults: only a winner-labeled
+// sibling's `tide/wt-<uid>` branch integrates into the run branch, uniformly
+// across BOTH reduce execution classes (Assumption A2 — "the integration
+// rule stays uniform").
+func stampTidepoolWinner(ctx context.Context, c client.Client, sibling *tideprojectv1alpha3.Task) error {
+	patch := client.MergeFrom(sibling.DeepCopy())
+	labels := sibling.GetLabels()
+	if labels == nil {
+		labels = make(map[string]string, 1)
+	}
+	labels[owner.LabelTidepoolWinner] = "true"
+	sibling.SetLabels(labels)
+	if err := c.Patch(ctx, sibling, patch); err != nil {
+		return fmt.Errorf("stampTidepoolWinner: patch winner label on %q: %w", sibling.Name, err)
+	}
+	return nil
+}
+
 // succeedTidepoolQuorum stamps the reduce CR Succeeded directly — D-04's
 // deterministic execution class completes with NO Job/pod ever created.
-// Releases the reduce's own reservation slot (D-13 close-out): a quorum
-// reduce reserved 0 at admission (56-05's ensureTidepoolGroupReservation),
-// so this Release is a ledger no-op, but keeps every group member's
-// close-out symmetric — siblings settle individually through their own
-// existing task-completion path, untouched by this function.
-func (r *TaskReconciler) succeedTidepoolQuorum(ctx context.Context, task *tideprojectv1alpha3.Task) error {
+// Stamps pickQuorumWinner's deterministic selection with LabelTidepoolWinner
+// FIRST (Phase 56 Plan 07 D-07: the winner-only succeededTaskBranches filter
+// applies uniformly to both reduce classes — without this stamp a quorum
+// group's Succeeded siblings would ALL be excluded from the run branch,
+// since none carry the label otherwise). Releases the reduce's own
+// reservation slot (D-13 close-out): a quorum reduce reserved 0 at admission
+// (56-05's ensureTidepoolGroupReservation), so this Release is a ledger
+// no-op, but keeps every group member's close-out symmetric — siblings
+// settle individually through their own existing task-completion path,
+// untouched by this function.
+func (r *TaskReconciler) succeedTidepoolQuorum(ctx context.Context, task *tideprojectv1alpha3.Task, siblings []tideprojectv1alpha3.Task) error {
+	if winner := pickQuorumWinner(siblings); winner != nil {
+		if wErr := stampTidepoolWinner(ctx, r.Client, winner); wErr != nil {
+			return fmt.Errorf("succeedTidepoolQuorum: %w", wErr)
+		}
+	}
 	patch := client.MergeFrom(task.DeepCopy())
 	task.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
 	completedAt := metav1.Now()

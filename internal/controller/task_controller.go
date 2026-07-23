@@ -28,6 +28,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -68,9 +69,32 @@ import (
 	"github.com/jsquirrelz/tide/internal/reporter"
 	"github.com/jsquirrelz/tide/internal/subagent/common"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
 )
 
 const taskFinalizer = "tideproject.k8s/task-cleanup"
+
+// metricReasonInternal is the bounded metrics-label reason for a
+// controller-side policy failure (goconst: a shared literal used across
+// OutputValidationError, OutputPathsViolation, metricFailureReason's
+// defensive default, and the tidepool judge's invalid-winner path — one
+// constant, not five independently-drifting literals).
+const metricReasonInternal = "internal"
+
+// Phase 56 FAN-01 tidepool-domain string literals shared across this file,
+// tidepool.go, tidepool_rails.go, git_writer.go, and failure_halt.go
+// (goconst: each crossed the 3-occurrence threshold once this plan's own
+// judge-dispatch additions landed). owner.LabelTidepoolRole's VALUE space
+// ("sibling"/"reduce") and ReduceSpec.Strategy's VALUE space ("judge"/
+// "quorum") are distinct domains that happen to share tokens with other
+// packages' own literals (e.g. pkgdispatch.EnvelopeIn.Role=="reduce") —
+// these consts are scoped to internal/controller's tidepool-role/strategy
+// comparisons only, not a repo-wide rename.
+const (
+	tidepoolRoleSibling  = "sibling"
+	reduceStrategyJudge  = "judge"
+	reduceStrategyQuorum = "quorum"
+)
 
 // taskPlanRefIndexKey is the field indexer key for Task.Spec.PlanRef.
 // Registered in SetupWithManager; used by listSiblingTasks.
@@ -670,7 +694,7 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 	// LabelTidepoolRole=sibling label and never consume cap slots (D-12: the
 	// cap counts fanned SIBLING Jobs, not the convergence node) — they fall
 	// through to the ordinary per-task checks below, unchanged.
-	if task.Labels[owner.LabelTidepoolRole] == "sibling" {
+	if task.Labels[owner.LabelTidepoolRole] == tidepoolRoleSibling {
 		rails := ResolveTidepoolRails(project, "task", r.Deps.FanoutDefaults)
 		if held, res, cErr := tidepoolWaveCapCheck(ctx, r.Client, task, &task.Status.Conditions, rails); cErr != nil {
 			return taskGateResult{}, cErr
@@ -796,7 +820,7 @@ func (r *TaskReconciler) checkReadinessGates(ctx context.Context, task *tideproj
 	// reporter.ExpandTidepool) — falls through to computeGlobalIndegree
 	// unchanged below.
 	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil {
-		return r.checkTidepoolReduceReadiness(ctx, task)
+		return r.checkTidepoolReduceReadiness(ctx, task, project)
 	}
 
 	// DISP-01: list ALL project tasks (global scope) so computeGlobalIndegree
@@ -1665,6 +1689,19 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 	// D-06-gated idempotent spawn as the EnvelopeReadFailed call site above.
 	r.spawnTaskTraceReporterIfNeeded(ctx, task, project, completedJob, sampled)
 
+	// Phase 56 FAN-01 D-04: a judge reduce Task's completion is NOT the
+	// standard executor contract — its Job writes reduce.json (a workspace
+	// artifact outside DeclaredOutputPaths, which are byte-copied from the
+	// ORIGINAL sibling spec and irrelevant to a judge dispatch) and its
+	// Succeeded/Failed determination hinges on fail-closed winner validation
+	// (D-08/D-09), never a plain exit-code check. Intercept BEFORE the
+	// output-path validation block below — that check would otherwise flag
+	// reduce.json itself as an undeclared write and wrongly fail every judge
+	// dispatch.
+	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil && task.Spec.Tidepool.Reduce.Strategy == reduceStrategyJudge {
+		return r.handleTidepoolJudgeCompletion(ctx, task, project, out)
+	}
+
 	// Output-path validation (Warning #5 — wires HARN-05 into dispatch chain).
 	// Performed controller-side in Phase 2 (RESEARCH.md Responsibility Map deviation).
 	// Phase 3 moves validation into the Pod once the harness-wrapped runtime lands.
@@ -1700,7 +1737,7 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 			// budget.RollUpUsage — guarantees Prometheus cost totals never diverge from
 			// Budget accounting (Phase 16 D-12). Non-fatal: task is already terminal.
 			// OutputValidationError is a controller-side policy failure → "internal" reason.
-			if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, "internal", true); emitErr != nil {
+			if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricReasonInternal, true); emitErr != nil {
 				logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
 			}
 			return ctrl.Result{}, nil
@@ -1738,7 +1775,7 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 			// budget.RollUpUsage — guarantees Prometheus cost totals never diverge from
 			// Budget accounting (Phase 16 D-12). Non-fatal: task is already terminal.
 			// OutputPathsViolation is a controller-side policy failure → "internal" reason.
-			if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, "internal", true); emitErr != nil {
+			if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricReasonInternal, true); emitErr != nil {
 				logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
 			}
 			return ctrl.Result{}, nil
@@ -1969,13 +2006,13 @@ func metricFailureReason(envelopeResult string, exitCode int) string {
 		return "budget"
 	case outputPathsViolation:
 		// Policy violation surfaced by the controller (not a CLI exit class).
-		return "internal"
+		return metricReasonInternal
 	default:
 		if exitCode != 0 {
 			return "exit-1"
 		}
 		// Defensive default — only reachable if the :905 failure predicate changes.
-		return "internal"
+		return metricReasonInternal
 	}
 }
 
@@ -2800,6 +2837,272 @@ func applyLoopStatus(task *tideprojectv1alpha3.Task, out pkgdispatch.EnvelopeOut
 		summary.CompletedAt = &ct
 	}
 	task.Status.LoopStatus.LastEvaluation = &summary
+}
+
+// buildReduceEnvelopeIn constructs and marshals the EnvelopeIn for a tidepool
+// judge reduce dispatch (Phase 56 FAN-01 D-04's LLM execution class).
+// Role=="reduce" — deliberately never "executor": cmd/claude-subagent's
+// mandatory commit-on-completion contract (empty-diff -> Failed) only fires
+// for Role=="executor", and a judge's only output is a winner SELECTION,
+// never a code commit. Branch stays unset (zero value) so
+// harness.EnsureWorktree's own Role!="executor" short-circuit means no
+// worktree is ever provisioned for this dispatch — matching D-07's "the
+// reduce Task's own branch never integrates" (a judge needs no git
+// capability of its own). The sibling table is built from CRD status
+// ONLY — refs (name, branch, terminal phase) and a bounded verdict summary,
+// never git blobs (D-06), so no repo access is required to assemble it.
+func (r *TaskReconciler) buildReduceEnvelopeIn(task *tideprojectv1alpha3.Task, siblings []tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, attempt int, token string) (pkgdispatch.EnvelopeIn, []byte, error) {
+	rows := make([]pkgdispatch.ReduceSiblingSummary, 0, len(siblings))
+	for i := range siblings {
+		s := &siblings[i]
+		row := pkgdispatch.ReduceSiblingSummary{
+			Name:   s.Name,
+			Branch: pkggit.TaskBranchName(string(s.UID)),
+			Status: s.Status.Phase,
+		}
+		if le := s.Status.LoopStatus.LastEvaluation; le != nil && le.Decision != "" {
+			row.Verdict = fmt.Sprintf("%s (%d finding(s))", le.Decision, le.FindingsCount)
+		}
+		rows = append(rows, row)
+	}
+	// Deterministic ordering (PROMPT-05 doctrine: no nondeterministic
+	// ordering in a template's stable prefix) — sibling names are unique
+	// within a group (materialized as "<group>-s<index>"), so sorting by
+	// Name alone fully determines row order across reconciles/retries.
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
+
+	envIn := pkgdispatch.EnvelopeIn{
+		APIVersion:    pkgdispatch.APIVersionV1Alpha1,
+		Kind:          pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:       string(task.UID),
+		Role:          "reduce",
+		Level:         "task",
+		LoopRunID:     string(task.UID),
+		AttemptID:     fmt.Sprintf("%s-%d", task.UID, attempt),
+		Provider:      ResolveProvider(project, "task", r.Deps.HelmProviderDefaults),
+		ProxyEndpoint: credproxyEndpoint,
+		SignedToken:   token,
+		Reduce: &pkgdispatch.ReduceDispatchContext{
+			Siblings:   rows,
+			MinSuccess: task.Spec.Tidepool.Reduce.MinSuccess,
+			Strategy:   task.Spec.Tidepool.Reduce.Strategy,
+		},
+	}
+	data, err := json.Marshal(envIn)
+	if err != nil {
+		return pkgdispatch.EnvelopeIn{}, nil, fmt.Errorf("marshal reduce envelope in: %w", err)
+	}
+	return envIn, data, nil
+}
+
+// dispatchTidepoolJudge dispatches the ONE normal subagent Job a judge
+// reduce's LLM execution class uses (Phase 56 FAN-01 D-04) — the SAME
+// Job/envelope path an ordinary Task executor dispatch uses (Kind:
+// JobKindExecutor, JobName(task.UID, attempt) — the exact name
+// checkRunningState/handleJobCompletion already look up), so no new dispatch
+// machinery exists: only buildReduceEnvelopeIn's Role/Prompt-source data
+// differs from the ordinary executor's buildEnvelopeIn. Mirrors
+// createDispatchJob's Attempt-patch / Job-create / Running-patch sequence
+// (Pitfall 2 mitigation: status patched before Create; AlreadyExists treated
+// as idempotent success, SUB-03).
+//
+// No fresh budget reservation is taken here: D-13's whole-shape up-front
+// reservation (ensureTidepoolGroupReservation, tidepool_rails.go) already
+// reserved this reduce CR's own slot — keyed by string(task.UID), the SAME
+// key handleJobCompletion's deferred Settle releases — when the first
+// sibling passed through checkReadinessGates at group materialization.
+//
+// Returns shouldHalt=true unconditionally: the caller
+// (checkTidepoolReduceReadiness via dispatchTidepoolReduce) consumes this in
+// place of the ordinary prepareDispatch/createDispatchJob call chain that
+// reconcileDispatch would otherwise run for a ready Task.
+func (r *TaskReconciler) dispatchTidepoolJudge(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
+	attempt, err := r.nextAttempt(ctx, task)
+	if err != nil {
+		return taskGateResult{}, err
+	}
+
+	taskCaps := podjob.DefaultCaps(task.Spec.Caps, podjob.JobKindExecutor)
+	wallClock := taskCaps.WallClockSeconds
+	token, err := credproxy.Sign(r.Deps.SigningKey, string(task.UID), time.Duration(wallClock+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if err != nil {
+		return taskGateResult{}, fmt.Errorf("mint reduce judge signed token: %w", err)
+	}
+
+	_, envInJSON, err := r.buildReduceEnvelopeIn(task, siblings, project, attempt, token)
+	if err != nil {
+		return taskGateResult{}, err
+	}
+
+	// Patch Status.Attempt BEFORE Create (mirrors createDispatchJob step 10).
+	{
+		patch := client.MergeFromWithOptions(task.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		task.Status.Attempt = attempt
+		now := metav1.Now()
+		task.Status.StartedAt = &now
+		if pErr := r.Status().Patch(ctx, task, patch); pErr != nil {
+			return taskGateResult{}, pErr
+		}
+	}
+
+	var secretUID string
+	if project.Spec.ProviderSecretRef != "" {
+		var secret corev1.Secret
+		if sErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: project.Spec.ProviderSecretRef}, &secret); sErr == nil {
+			secretUID = string(secret.UID)
+		}
+	}
+	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	resolvedImage := resolveImage(project, "task", r.Deps.HelmProviderDefaults)
+
+	var parentPlanSpanHex string
+	if task.Spec.PlanRef != "" {
+		var parentPlan tideprojectv1alpha3.Plan
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.PlanRef}, &parentPlan); gErr == nil {
+			parentPlanSpanHex = parentPlan.Status.PlanTraceSpanID
+		}
+	}
+
+	opts := podjob.BuildOptions{
+		Kind:                 podjob.JobKindExecutor,
+		Task:                 task,
+		ParentObj:            task,
+		Level:                "task",
+		Project:              project,
+		Attempt:              attempt,
+		SignedToken:          token,
+		EnvelopeInJSON:       envInJSON,
+		SubagentImage:        resolvedImage,
+		AgentName:            agentName,
+		AgentEmail:           agentEmail,
+		CredproxyImage:       r.Deps.CredproxyImage,
+		SecretUID:            secretUID,
+		PVCName:              r.sharedPVCName(),
+		ProjectUID:           string(project.UID),
+		EstimatedCostCents:   r.Deps.ReserveEstimateCents,
+		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		TraceParent:          traceparentForLevel(project, parentPlanSpanHex, true),
+	}
+	job := podjob.BuildJobSpec(opts)
+	if err := owner.EnsureOwnerRef(job, task, r.Scheme); err != nil {
+		return taskGateResult{}, fmt.Errorf("ensure owner ref on reduce judge job: %w", err)
+	}
+	if err := r.Create(ctx, job); err != nil {
+		if !apierrors.IsAlreadyExists(err) {
+			return taskGateResult{}, fmt.Errorf("create reduce judge job: %w", err)
+		}
+		// AlreadyExists: idempotent success — watch-lag race (Pitfall F / SUB-03).
+		logf.FromContext(ctx).Info("reduce judge job already exists; treating as successful dispatch", "job", job.Name)
+	}
+
+	// Patch Status.Phase=Running (mirrors createDispatchJob step 12) — the
+	// EXISTING checkRunningState/handleJobCompletion machinery takes over
+	// from here, unmodified.
+	{
+		patch := client.MergeFromWithOptions(task.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		task.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
+		meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+			Type:               tideprojectv1alpha3.ConditionRunning,
+			Status:             metav1.ConditionTrue,
+			Reason:             "Dispatched",
+			Message:            fmt.Sprintf("tidepool judge Job %s dispatched (attempt %d)", job.Name, attempt),
+			LastTransitionTime: metav1.Now(),
+		})
+		if pErr := r.Status().Patch(ctx, task, patch); pErr != nil {
+			return taskGateResult{}, pErr
+		}
+	}
+	return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+}
+
+// handleTidepoolJudgeCompletion handles a tidepool judge reduce Task's Job
+// completion (Phase 56 FAN-01 D-04/D-08/D-09) — called from
+// handleJobCompletion BEFORE the standard output-path-validation/result-
+// interpretation flow, which does not apply here: the judge's only artifact
+// is reduce.json (outside DeclaredOutputPaths, a byte-copy of the ORIGINAL
+// sibling spec, irrelevant to judging), and Succeeded/Failed hinges on
+// fail-closed winner validation, never a plain exit-code check.
+//
+// Valid winner (non-empty, a real group member, itself Succeeded) -> stamp
+// LabelTidepoolWinner on that sibling, reduce Succeeded (D-07 integration).
+// Anything else (empty/missing/non-member/Failed-sibling winner, or a
+// non-zero Job exit code) -> reduce Failed with ReasonTidepoolGroupFailed,
+// mirroring failTidepoolGroup's Reason — never a guessed default winner (the
+// P51 nil-verdict-relay lesson, D-08/D-09).
+//
+//nolint:unparam // ctrl.Result kept so the call site can `return r.handleTidepoolJudgeCompletion(...)` directly in handleJobCompletion's reconcile chain — mirrors handleJobCompletion's own identical nolint precedent.
+func (r *TaskReconciler) handleTidepoolJudgeCompletion(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut) (ctrl.Result, error) {
+	logger := logf.FromContext(ctx)
+	siblings, err := listTidepoolSiblings(ctx, r.Client, task)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+
+	winner := ""
+	if out.Reduce != nil {
+		winner = out.Reduce.Winner
+	}
+	var winnerSibling *tideprojectv1alpha3.Task
+	for i := range siblings {
+		if siblings[i].Name == winner {
+			winnerSibling = &siblings[i]
+			break
+		}
+	}
+	valid := out.ExitCode == 0 && winner != "" && winnerSibling != nil &&
+		winnerSibling.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded
+
+	patch := client.MergeFrom(task.DeepCopy())
+	completedAt := metav1.NewTime(out.CompletedAt)
+	task.Status.CompletedAt = &completedAt
+
+	var metricReason string
+	if valid {
+		if wErr := stampTidepoolWinner(ctx, r.Client, winnerSibling); wErr != nil {
+			return ctrl.Result{}, wErr
+		}
+		task.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
+		meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+			Type:               tideprojectv1alpha3.ConditionSucceeded,
+			Status:             metav1.ConditionTrue,
+			Reason:             "TidepoolJudgeApproved",
+			Message:            fmt.Sprintf("tidepool judge selected winner %q", winner),
+			LastTransitionTime: metav1.Now(),
+		})
+	} else {
+		msg := fmt.Sprintf(
+			"tidepool judge reduce failed: invalid winner %q (exitCode=%d) — fail-closed, no winner ever guessed (P51 nil-verdict-relay lesson)",
+			winner, out.ExitCode)
+		task.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
+		meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+			Type:               tideprojectv1alpha3.ConditionFailed,
+			Status:             metav1.ConditionTrue,
+			Reason:             tideprojectv1alpha3.ReasonTidepoolGroupFailed,
+			Message:            msg,
+			LastTransitionTime: metav1.Now(),
+		})
+		if r.Deps.Recorder != nil {
+			r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTidepoolGroupFailed, msg)
+		}
+		metricReason = metricReasonInternal
+	}
+	if err := r.Status().Patch(ctx, task, patch); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	if err := budget.RollUpUsage(ctx, r.Client, project, out.Usage); err != nil {
+		logger.Error(err, "failed to roll up budget usage (tidepool judge reduce)", "task", task.Name)
+	}
+	if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
+		logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
+	}
+	if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricReason, true); emitErr != nil {
+		logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+	}
+	if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+		logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
+	}
+	return ctrl.Result{}, nil
 }
 
 // emitEvaluatorSpanForVerifier resolves the SAME parentSpanID Task's own

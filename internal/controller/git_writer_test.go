@@ -159,6 +159,71 @@ var _ = Describe("git-writer shared helpers (Phase 34 D-02/D-03/D-07)", Label("e
 				"a paused plan's Succeeded branches leaked into the cumulative set, bypassing the operator's wave hold")
 			Expect(branches).NotTo(ContainElement(pkggit.TaskBranchName(string(held.UID))))
 		})
+
+		// Phase 56 FAN-01 D-07: the four-row tidepool winner-only integration
+		// matrix — an ordinary Succeeded Task passes through unchanged, a
+		// Succeeded sibling WITHOUT the winner stamp is excluded, a Succeeded
+		// sibling WITH the winner stamp is included, and the reduce-role
+		// Task's own branch is ALWAYS excluded regardless of its own phase.
+		It("integrates only the winner-labeled sibling, excludes the reduce CR's own branch, and passes an ordinary Task through unchanged", func() {
+			makeLabeledTask := func(name, phase string, extraLabels map[string]string) *tideprojectv1alpha3.Task {
+				labels := map[string]string{"tideproject.k8s/project": projectName}
+				maps.Copy(labels, extraLabels)
+				tsk := &tideprojectv1alpha3.Task{
+					ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: labels},
+					Spec: tideprojectv1alpha3.TaskSpec{
+						PlanRef:             "tp-plan",
+						FilesTouched:        []string{"file.go"},
+						PromptPath:          "envelopes/x/children/task-01.json",
+						DeclaredOutputPaths: []string{"file.go"},
+					},
+				}
+				Expect(k8sClient.Create(ctx, tsk)).To(Succeed())
+				waitForCacheSync(name, "default", &tideprojectv1alpha3.Task{})
+				var got tideprojectv1alpha3.Task
+				Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &got)).To(Succeed())
+				patch := client.MergeFrom(got.DeepCopy())
+				got.Status.Phase = phase
+				Expect(k8sClient.Status().Patch(ctx, &got, patch)).To(Succeed())
+				Eventually(func() string {
+					var g tideprojectv1alpha3.Task
+					if err := k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &g); err != nil {
+						return ""
+					}
+					return g.Status.Phase
+				}, 5*time.Second, 50*time.Millisecond).Should(Equal(phase))
+				return &got
+			}
+			defer cleanupTasks("gw-tp-plain", "gw-tp-loser", "gw-tp-winner", "gw-tp-reduce")
+
+			plain := makeLabeledTask("gw-tp-plain", "Succeeded", nil)
+			loser := makeLabeledTask("gw-tp-loser", "Succeeded", map[string]string{
+				"tideproject.k8s/tidepool-group": "gw-tp-reduce",
+				"tideproject.k8s/tidepool-role":  "sibling",
+			})
+			winner := makeLabeledTask("gw-tp-winner", "Succeeded", map[string]string{
+				"tideproject.k8s/tidepool-group":  "gw-tp-reduce",
+				"tideproject.k8s/tidepool-role":   "sibling",
+				"tideproject.k8s/tidepool-winner": "true",
+			})
+			reduce := makeLabeledTask("gw-tp-reduce", "Succeeded", map[string]string{
+				"tideproject.k8s/tidepool-group": "gw-tp-reduce",
+				"tideproject.k8s/tidepool-role":  "reduce",
+			})
+
+			branches, err := succeededTaskBranches(ctx, k8sClient, "default", projectName)
+			Expect(err).NotTo(HaveOccurred())
+
+			want := []string{pkggit.TaskBranchName(string(plain.UID)), pkggit.TaskBranchName(string(winner.UID))}
+			if want[0] > want[1] {
+				want[0], want[1] = want[1], want[0]
+			}
+			Expect(branches).To(Equal(want), "expected exactly the plain Task and the winner-labeled sibling")
+			Expect(branches).NotTo(ContainElement(pkggit.TaskBranchName(string(loser.UID))),
+				"a Succeeded sibling WITHOUT the winner label must be excluded")
+			Expect(branches).NotTo(ContainElement(pkggit.TaskBranchName(string(reduce.UID))),
+				"the reduce CR's own branch must always be excluded, even when Succeeded")
+		})
 	})
 
 	Describe("gitWriterInFlightCount", func() {
