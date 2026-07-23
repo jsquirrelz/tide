@@ -1,0 +1,68 @@
+# git-http-server-deployment.yaml — serves the bare repo populated by
+# demo-remote-init onto the fixture's own in-cluster http:// endpoint, via
+# git-http-backend (CGI) + nginx + fcgiwrap. Byte-identical mechanism to
+# examples/projects/medium/git-http-server-deployment.yaml, retargeted to
+# this fixture's namespace. ClusterIP only — never reachable outside the
+# cluster; anonymous push is intentional for this in-cluster fixture only
+# (T-56-10 threat register: no external exposure).
+#
+# Service DNS: http://git-http-server.tide-billable-judge-fixture.svc.cluster.local/demo-remote.git
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: git-http-server
+  namespace: tide-billable-judge-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: billable-judge-n3
+    app.kubernetes.io/component: git-http-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: git-http-server
+  template:
+    metadata:
+      labels:
+        app: git-http-server
+        app.kubernetes.io/component: git-http-server
+        tideproject.k8s/fixture: billable-judge-n3
+    spec:
+      containers:
+        - name: git-http-server
+          image: ghcr.io/jsquirrelz/tide-git-http-server:1.0.0
+          ports:
+            - containerPort: 8080
+              protocol: TCP
+          volumeMounts:
+            - name: demo-remote
+              mountPath: /srv/git
+          securityContext:
+            runAsUser: 1000
+            runAsNonRoot: true
+            readOnlyRootFilesystem: false
+      volumes:
+        - name: demo-remote
+          persistentVolumeClaim:
+            claimName: demo-remote-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: git-http-server
+  namespace: tide-billable-judge-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: billable-judge-n3
+    app.kubernetes.io/component: git-http-server
+spec:
+  type: ClusterIP
+  selector:
+    app: git-http-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      protocol: TCP

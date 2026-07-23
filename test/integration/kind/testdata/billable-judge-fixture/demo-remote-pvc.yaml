@@ -1,0 +1,23 @@
+# demo-remote-pvc.yaml — bare-repo storage for the in-cluster fixture git
+# remote, mirroring examples/projects/medium/demo-remote-pvc.yaml exactly
+# (same size, same access mode — this fixture's repo content is the
+# identical tiny embedded examples/tide-demo-fixture/ Go module the medium
+# sample already uses). ReadWriteOnce is correct: the demo-remote-init Job
+# and the git-http-server Deployment never mount this PVC simultaneously
+# (see namespace.yaml's apply-order step 2 — wait for Complete before
+# applying the Deployment).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-remote-pvc
+  namespace: tide-billable-judge-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: billable-judge-n3
+    app.kubernetes.io/component: demo-remote
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Mi
