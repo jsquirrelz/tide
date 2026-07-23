@@ -157,6 +157,11 @@ spec:
           value: {{ .Values.subagent.verify.vendor | quote }}
         {{- end }}
         # phase54-verify-vendor-env-injected
+        - name: TIDE_FANOUT_MAXSHAPE_TASK
+          value: "{{ .Values.fanout.levels.task.maxShape | default .Values.fanout.defaults.maxShape | default 5 }}"
+        - name: TIDE_FANOUT_AGGREGATE_CAP
+          value: "{{ .Values.fanout.defaults.aggregateCap | default 10 }}"
+        # phase56-fanout-env-injected
         - name: TIDE_REPORTER_IMAGE
           value: "{{ .Values.images.tideReporter.repository }}:{{ .Values.images.tideReporter.tag | default .Chart.AppVersion }}"
         # phase9-reporter-env-injected

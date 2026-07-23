@@ -354,6 +354,45 @@ subagent:
         enabled: true
         onExhaustion: requireApproval
 
+# Phase 56 FAN-02: fan-out/reduce (tidepool) cost/OOM rails. Mirrors the
+# subagent.defaults/subagent.levels shape above — chart is the FIXED contract,
+# binary catches up to chart, never reverse.
+#
+# Resolution chain (highest priority wins, ResolveTidepoolRails):
+#   project.Spec.Fanout.Levels.Task.MaxShape  ← per-level Project CRD override
+#   project.Spec.Fanout.MaxShape              ← per-Project default
+#   fanout.levels.task.maxShape               ← this chart's per-level default
+#   fanout.defaults.maxShape                  ← this chart's project-wide default
+#   → compiled 5                              ← byte-identical fallback
+#
+#   project.Spec.Fanout.AggregateCap ← per-Project override
+#   fanout.defaults.aggregateCap     ← this chart's default
+#   → compiled 10                    ← byte-identical fallback
+#
+# D-10 breach semantics — NO CLAMPING, ANYWHERE:
+#   - A planner-emitted shape over maxShape is REJECTed (routed through the
+#     plan-level re-plan loop as evaluator feedback; the planner re-emits).
+#   - A config-declared shape over maxShape is PARKed with a loud condition +
+#     event (benign, re-resolves on edit — mirrors Phase 54's UnsupportedVendor
+#     pattern), never silently rewritten.
+#   - A per-wave aggregate cap breach HOLDs the whole tidepool group with a
+#     visible condition until wave capacity frees (capacity backpressure, not
+#     an authoring error — never clamped to residual capacity).
+#
+# D-12: two rails, two resources. aggregateCap bounds the total fanned sibling
+# Jobs a single derived wave may contain (queue-depth/etcd-churn/cost-blowup
+# rail) — it is INDEPENDENT of the Phase-32 executorConcurrency pool semaphore
+# beneath it, which bounds simultaneous running pods (memory). Raising
+# aggregateCap without raising executorConcurrency still throttles at the pod
+# level; the two knobs are never conflated.
+fanout:
+  defaults:
+    maxShape: 5
+    aggregateCap: 10
+  levels:
+    task:
+      maxShape: 5
+
 # Phase 3 plan 03-09 (D-B3): optional cluster-wide gitleaks override.
 # Empty (default) → push Job uses the compiled-in gitleaks v8 ruleset.
 # Per-Project overrides are still supported via Project.Spec.git.leaksConfigRef

@@ -180,6 +180,30 @@ type ProviderDefaults struct {
 	AgentEmail string
 }
 
+// FanoutDefaults carries the Helm-chart-supplied fan-out/reduce (tidepool)
+// cost/OOM rails (Phase 56 FAN-02) used as the last-fallback tier in
+// ResolveTidepoolRails' precedence chain, mirroring ProviderDefaults' role
+// for model/vendor resolution.
+//
+// MaxShapes maps level name ("task" only this phase — grow-per-consumer,
+// OQ-2) to the chart-default per-shape ceiling. AggregateCap is the
+// project-wide chart-default per-wave aggregate cap (D-12 — a single
+// project-wide value, not per-level, since it bounds total fanned sibling
+// Jobs across ALL tidepools sharing a derived wave). Both are filled at
+// Manager startup from TIDE_FANOUT_* env vars (cmd/manager/env.go
+// resolveFanoutDefaults).
+type FanoutDefaults struct {
+	// MaxShapes maps level→per-shape ceiling. Missing key means "no Helm
+	// default for that level" — ResolveTidepoolRails falls through to the
+	// compiled default (5).
+	MaxShapes map[string]int
+
+	// AggregateCap is the chart-default per-wave aggregate cap. Zero means
+	// "no Helm default" — ResolveTidepoolRails falls through to the compiled
+	// default (10).
+	AggregateCap int
+}
+
 // VerifyDefaults carries the Helm-chart-supplied verify-tier defaults (D-01/
 // D-04): the evaluator image/model scalars and the per-level LoopPolicy
 // defaults (enabled/maxIterations/onExhaustion), all filled at Manager
@@ -311,6 +335,14 @@ type PlannerReconcilerDeps struct {
 	// is guarded by a nil check, mirroring the existing r.Recorder != nil
 	// convention on the other reconcilers (Phase 54 D-06).
 	Recorder record.EventRecorder
+
+	// FanoutDefaults carry the Helm-chart-supplied fan-out/reduce (tidepool)
+	// cost/OOM rails (Phase 56 FAN-02), the last-fallback tier in
+	// ResolveTidepoolRails. Assigned from the same construction site in
+	// main.go as TaskReconcilerDeps.FanoutDefaults — one config chokepoint,
+	// never a second re-resolution (56-04/56-05 both consume rails resolved
+	// through this same struct).
+	FanoutDefaults FanoutDefaults
 }
 
 // levelOverrideKey maps a dispatch level (the 5-valued identity string
@@ -461,6 +493,80 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 		Model:  model,
 		Params: params,
 	}
+}
+
+// TidepoolRails carries the resolved fan-out/reduce (tidepool) cost/OOM
+// rails for a single dispatch level (Phase 56 FAN-02) — the ONE resolved-
+// rails source every tidepool materialization and dispatch-admission site
+// consumes (56-04's planner ceiling injection, 56-05's admission rails), so
+// there is no re-resolution drift between them.
+type TidepoolRails struct {
+	// MaxShape is the per-shape ceiling: the maximum N a single tidepool at
+	// this level may declare.
+	MaxShape int
+
+	// AggregateCap is the per-wave aggregate cap (D-12) — project-wide, not
+	// per-level (it bounds total fanned sibling Jobs across ALL tidepools
+	// sharing a derived wave, regardless of which level materialized them).
+	AggregateCap int
+}
+
+// ResolveTidepoolRails walks the Project.Spec.Fanout precedence chain for the
+// given dispatch level (Phase 56 FAN-02), mirroring ResolveProvider's
+// three-tier chain shape:
+//
+//	MaxShape:     project.Spec.Fanout.Levels.<level>.MaxShape ->
+//	              project.Spec.Fanout.MaxShape ->
+//	              helmDefaults.MaxShapes[level] ->
+//	              compiled 5
+//	AggregateCap: project.Spec.Fanout.AggregateCap ->
+//	              helmDefaults.AggregateCap ->
+//	              compiled 10
+//
+// Only level "task" has a Levels entry this phase (grow-per-consumer, OQ-2 —
+// FanoutLevelOverrides mirrors TidepoolSpec's own Task-only scope, since
+// tidepool is a TaskSpec-only field per Plan 56-01); any other level
+// resolves through the project-wide/helm/compiled tiers directly, same as an
+// unset per-level override would. nil project and nil project.Spec.Fanout
+// both fall through cleanly (no panics — mirrors ResolveProvider's
+// nil-guards).
+//
+// AggregateCap is deliberately project-wide, never per-level (D-12): it
+// bounds the total fanned sibling Jobs a single derived wave may contain
+// across ALL tidepools sharing that wave, not any one level's contribution.
+//
+// D-10: this resolver NEVER clamps a Project-authored value — an
+// over-ceiling shape is a REJECT/PARK/HOLD decision made by the
+// dispatch-site caller, not a silent rewrite here.
+func ResolveTidepoolRails(project *tideprojectv1alpha3.Project, level string, helmDefaults FanoutDefaults) TidepoolRails {
+	var levelCfg *tideprojectv1alpha3.FanoutLevelConfig
+	if level == "task" && project != nil && project.Spec.Fanout != nil && project.Spec.Fanout.Levels != nil {
+		levelCfg = project.Spec.Fanout.Levels.Task
+	}
+
+	var maxShape int
+	switch {
+	case levelCfg != nil && levelCfg.MaxShape != nil:
+		maxShape = int(*levelCfg.MaxShape)
+	case project != nil && project.Spec.Fanout != nil && project.Spec.Fanout.MaxShape != nil:
+		maxShape = int(*project.Spec.Fanout.MaxShape)
+	case helmDefaults.MaxShapes != nil && helmDefaults.MaxShapes[level] > 0:
+		maxShape = helmDefaults.MaxShapes[level]
+	default:
+		maxShape = 5
+	}
+
+	var aggregateCap int
+	switch {
+	case project != nil && project.Spec.Fanout != nil && project.Spec.Fanout.AggregateCap != nil:
+		aggregateCap = int(*project.Spec.Fanout.AggregateCap)
+	case helmDefaults.AggregateCap > 0:
+		aggregateCap = helmDefaults.AggregateCap
+	default:
+		aggregateCap = 10
+	}
+
+	return TidepoolRails{MaxShape: maxShape, AggregateCap: aggregateCap}
 }
 
 // projectLevelVerificationDefault returns the Project's per-level
