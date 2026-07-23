@@ -1,0 +1,379 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// tidepool_rails.go — FAN-02 dispatch-admission rails for the Phase 56
+// tidepool fan-out/reduce primitive: three distinct, independently-
+// diagnosable gates (Pitfall 8 discipline — never one combined condition):
+//
+//  1. tidepoolShapeGateCheck — a config-declared tidepool shape over the
+//     resolved maxShape ceiling PARKS benignly (D-10 leg 2), mirroring
+//     unsupported_vendor.go's vendorGateCheck shape verbatim in structure.
+//  2. tidepoolWaveCapCheck — dispatching a group whose siblings would push
+//     the project's in-flight fanned-sibling count past the resolved
+//     aggregate cap HOLDS the WHOLE group (D-10 leg 3 / D-12), one more
+//     entry in the dispatch-admission hold chain alongside
+//     checkDispatchHolds.
+//  3. ensureTidepoolGroupReservation — the whole-shape budget reservation is
+//     ensured before the first group member's Job is created (D-13); an
+//     insufficient-headroom refusal routes through the EXISTING
+//     ConditionBudgetBlocked condition (never a new "tidepool budget"
+//     condition — Pitfall 8), before any group member spends a cent.
+//
+// D-10: NO CLAMPING, ANYWHERE. Every gate here either parks/holds/refuses —
+// none of them ever rewrites a shape's declared N.
+package controller
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/record"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/owner"
+)
+
+// reasonTidepoolShapeCleared / reasonTidepoolWaveCapCleared are the Reason
+// strings stamped on the recover (clear) path of the two tidepool rails
+// conditions. metav1.Condition.Reason is a free-form string (not CRD-enum
+// constrained, unlike ReduceSpec.Strategy) — kept package-local here rather
+// than added to api/v1alpha3/shared_types.go's ReasonTidepool* block, which
+// this plan's file boundary does not touch (only ReasonTidepoolOverMaxShape/
+// ReasonTidepoolWaveCapExceeded/ReasonTidepoolGroupFailed exist there today).
+const (
+	reasonTidepoolShapeCleared   = "TidepoolShapeCleared"
+	reasonTidepoolWaveCapCleared = "TidepoolWaveCapCleared"
+)
+
+// ---------- tidepoolShapeGateCheck (D-10 leg 2) ----------
+
+// tidepoolShapeParkedMessage names both the requested width and the
+// resolved ceiling for operator remediation — mirrors
+// unsupportedVendorMessage's naming-both-sides convention.
+func tidepoolShapeParkedMessage(n int32, rails TidepoolRails) string {
+	return fmt.Sprintf(
+		"tidepool shape requests n=%d, exceeding the resolved maxShape ceiling %d; edit the Task's tidepool.n or raise Project.Spec.Fanout(.Levels.Task).MaxShape",
+		n, rails.MaxShape,
+	)
+}
+
+// setTidepoolShapeParkedCondition stamps ConditionTidepoolShapeParked=True
+// when a config-declared tidepool shape exceeds rails.MaxShape. Idempotent —
+// returns false (no caller-visible change) when already True; returns true
+// when a NEW True transition occurred, signalling the caller should
+// Status().Patch and emit a Warning event. Mirrors
+// setUnsupportedVendorCondition's exact idempotent shape.
+func setTidepoolShapeParkedCondition(conditions *[]metav1.Condition, n int32, rails TidepoolRails) bool {
+	existing := meta.FindStatusCondition(*conditions, tideprojectv1alpha3.ConditionTidepoolShapeParked)
+	if existing != nil && existing.Status == metav1.ConditionTrue {
+		return false // idempotent
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionTidepoolShapeParked,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonTidepoolOverMaxShape,
+		Message:            tidepoolShapeParkedMessage(n, rails),
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// clearTidepoolShapeParkedCondition flips ConditionTidepoolShapeParked to
+// False (Reason=TidepoolShapeCleared) ONLY when currently True — the
+// recover path once the shape is edited down or the ceiling is raised.
+// Returns true when a change occurred (caller should Status().Patch);
+// returns false when absent or already False (no spurious patch on every
+// green reconcile). Mirrors clearUnsupportedVendorCondition.
+func clearTidepoolShapeParkedCondition(conditions *[]metav1.Condition) bool {
+	existing := meta.FindStatusCondition(*conditions, tideprojectv1alpha3.ConditionTidepoolShapeParked)
+	if existing == nil || existing.Status != metav1.ConditionTrue {
+		return false
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionTidepoolShapeParked,
+		Status:             metav1.ConditionFalse,
+		Reason:             reasonTidepoolShapeCleared,
+		Message:            "tidepool shape is within the resolved maxShape ceiling; expansion resumed.",
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// tidepoolShapeGateCheck is the uniform D-10-leg-2 gate the config-declared
+// expansion path calls BEFORE creating any sibling CR. task is the
+// dispatching CR whose Status.Conditions receives the condition; conditions
+// is a pointer to task's own Status.Conditions slice (mirrors
+// vendorGateCheck's obj/conditions split, specialized to *Task since
+// tidepool is Task-scoped only — task_types.go's own OQ-2 resolution).
+//
+// parked=true means the caller must return (res, nil) immediately without
+// creating any sibling CR or dispatching any Job — no error, no Failed
+// transition, benign park (the Phase-54 UnsupportedVendor D-06 precedent).
+// parked=false means expansion/dispatch may proceed; any stale True
+// condition was already cleared as the recover path. recorder may be nil
+// (nil-safe — every other reconciler's "every use guarded by
+// r.Recorder != nil" convention) — a nil recorder skips the Warning event,
+// never the condition patch itself, so "never silent" holds on the
+// condition alone.
+func tidepoolShapeGateCheck(
+	ctx context.Context,
+	c client.Client,
+	recorder record.EventRecorder,
+	task *tideprojectv1alpha3.Task,
+	conditions *[]metav1.Condition,
+	n int32,
+	rails TidepoolRails,
+) (parked bool, res ctrl.Result, err error) {
+	if int(n) > rails.MaxShape {
+		patch := client.MergeFrom(task.DeepCopy())
+		if setTidepoolShapeParkedCondition(conditions, n, rails) {
+			if pErr := c.Status().Patch(ctx, task, patch); pErr != nil {
+				return true, ctrl.Result{}, fmt.Errorf("patch TidepoolShapeParked condition: %w", pErr)
+			}
+			if recorder != nil {
+				recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTidepoolOverMaxShape, tidepoolShapeParkedMessage(n, rails))
+			}
+		}
+		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+
+	patch := client.MergeFrom(task.DeepCopy())
+	if clearTidepoolShapeParkedCondition(conditions) {
+		if pErr := c.Status().Patch(ctx, task, patch); pErr != nil {
+			logf.FromContext(ctx).Error(pErr, "could not clear TidepoolShapeParked condition (non-fatal)")
+		}
+	}
+	return false, ctrl.Result{}, nil
+}
+
+// ---------- tidepoolWaveCapCheck (D-10 leg 3 / D-12) ----------
+
+// tidepoolWaveCapMessage names the group size, the resulting total, and the
+// resolved cap for operator remediation.
+func tidepoolWaveCapMessage(otherNonTerminal, groupN, cap int) string {
+	return fmt.Sprintf(
+		"tidepool group of %d sibling(s) would push the project's in-flight fanned-sibling count to %d, exceeding the resolved aggregate cap %d; holding the WHOLE group until capacity frees",
+		groupN, otherNonTerminal+groupN, cap,
+	)
+}
+
+// setTidepoolWaveCapHeldCondition stamps ConditionTidepoolWaveCapHeld=True.
+// Idempotent — mirrors setTidepoolShapeParkedCondition's shape.
+func setTidepoolWaveCapHeldCondition(conditions *[]metav1.Condition, otherNonTerminal, groupN, cap int) bool {
+	existing := meta.FindStatusCondition(*conditions, tideprojectv1alpha3.ConditionTidepoolWaveCapHeld)
+	if existing != nil && existing.Status == metav1.ConditionTrue {
+		return false // idempotent
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionTidepoolWaveCapHeld,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonTidepoolWaveCapExceeded,
+		Message:            tidepoolWaveCapMessage(otherNonTerminal, groupN, cap),
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// clearTidepoolWaveCapHeldCondition flips ConditionTidepoolWaveCapHeld to
+// False (Reason=TidepoolWaveCapCleared) ONLY when currently True — the
+// recover path once other groups' fanned siblings drain to terminal.
+func clearTidepoolWaveCapHeldCondition(conditions *[]metav1.Condition) bool {
+	existing := meta.FindStatusCondition(*conditions, tideprojectv1alpha3.ConditionTidepoolWaveCapHeld)
+	if existing == nil || existing.Status != metav1.ConditionTrue {
+		return false
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionTidepoolWaveCapHeld,
+		Status:             metav1.ConditionFalse,
+		Reason:             reasonTidepoolWaveCapCleared,
+		Message:            "wave capacity freed; tidepool group dispatch resumed.",
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// tidepoolWaveCapCheck is the D-12 whole-group hold gate: it lists every
+// sibling-role Task in task's namespace (scoped additionally by
+// owner.LabelProject when present on task, keeping distinct projects
+// sharing a namespace from cross-counting), partitions them into "this
+// task's own group" (groupN — the shape's fixed width; all N siblings are
+// materialized atomically so a live count over the group label IS N) and
+// "non-terminal siblings belonging to OTHER groups" (otherNonTerminal —
+// D-12's project-wide in-flight count). Holds the WHOLE group iff
+// otherNonTerminal+groupN > rails.AggregateCap — NEVER a partial admission,
+// never clamped (D-10).
+//
+// held=true means the caller must return (res, nil) immediately without
+// creating any Job for this sibling. held=false means the aggregate cap has
+// headroom for this group; any stale True condition was already cleared.
+func tidepoolWaveCapCheck(
+	ctx context.Context,
+	c client.Client,
+	task *tideprojectv1alpha3.Task,
+	conditions *[]metav1.Condition,
+	rails TidepoolRails,
+) (held bool, res ctrl.Result, err error) {
+	groupID := task.Labels[owner.LabelTidepoolGroup]
+
+	listLabels := client.MatchingLabels{owner.LabelTidepoolRole: "sibling"}
+	if pn := task.Labels[owner.LabelProject]; pn != "" {
+		listLabels[owner.LabelProject] = pn
+	}
+
+	var siblings tideprojectv1alpha3.TaskList
+	if lErr := c.List(ctx, &siblings, client.InNamespace(task.Namespace), listLabels); lErr != nil {
+		return true, ctrl.Result{}, fmt.Errorf("tidepoolWaveCapCheck: list sibling tasks: %w", lErr)
+	}
+
+	groupN := 0
+	otherNonTerminal := 0
+	for i := range siblings.Items {
+		s := &siblings.Items[i]
+		if s.Labels[owner.LabelTidepoolGroup] == groupID {
+			groupN++
+			continue
+		}
+		if s.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || s.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+			continue // terminal — no longer occupies wave capacity
+		}
+		otherNonTerminal++
+	}
+
+	if otherNonTerminal+groupN > rails.AggregateCap {
+		patch := client.MergeFrom(task.DeepCopy())
+		if setTidepoolWaveCapHeldCondition(conditions, otherNonTerminal, groupN, rails.AggregateCap) {
+			if pErr := c.Status().Patch(ctx, task, patch); pErr != nil {
+				return true, ctrl.Result{}, fmt.Errorf("patch TidepoolWaveCapHeld condition: %w", pErr)
+			}
+		}
+		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+
+	patch := client.MergeFrom(task.DeepCopy())
+	if clearTidepoolWaveCapHeldCondition(conditions) {
+		if pErr := c.Status().Patch(ctx, task, patch); pErr != nil {
+			logf.FromContext(ctx).Error(pErr, "could not clear TidepoolWaveCapHeld condition (non-fatal)")
+		}
+	}
+	return false, ctrl.Result{}, nil
+}
+
+// ---------- ensureTidepoolGroupReservation (D-13) ----------
+
+// setTidepoolGroupBudgetBlocked stamps the PROJECT-wide ConditionBudgetBlocked
+// (the SAME condition/reason setBudgetBlockedIfNeeded uses — Pitfall 8: never
+// a new "tidepool budget" condition) when reserving an entire group's
+// whole-shape total would exceed the configured budget cap. Idempotent — a
+// no-op when the condition is already True (setBudgetBlockedIfNeeded's own
+// bidirectional set/clear, driven by the real committed-spend check, is
+// still what clears it on cap-raise; this function only ever sets).
+func setTidepoolGroupBudgetBlocked(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, total, reserved int64) error {
+	existing := meta.FindStatusCondition(project.Status.Conditions, tideprojectv1alpha3.ConditionBudgetBlocked)
+	if existing != nil && existing.Status == metav1.ConditionTrue {
+		return nil // idempotent
+	}
+	patch := client.MergeFrom(project.DeepCopy())
+	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
+		Type:   tideprojectv1alpha3.ConditionBudgetBlocked,
+		Status: metav1.ConditionTrue,
+		Reason: tideprojectv1alpha3.ReasonBudgetCapReached,
+		Message: fmt.Sprintf(
+			"tidepool group reservation of %d cents (+ %d already reserved) would exceed the budget cap; refusing to reserve or dispatch any group member (D-13: refuse before any spend)",
+			total, reserved,
+		),
+		LastTransitionTime: metav1.Now(),
+	})
+	return c.Status().Patch(ctx, project, patch)
+}
+
+// ensureTidepoolGroupReservation implements D-13's whole-shape up-front
+// reservation: it resolves task's group members (via LabelTidepoolGroup),
+// fetches the group's reduce CR (named by the group ID — D-15) to determine
+// its reduce.strategy execution class (D-04: "judge" dispatches a billable
+// Job and needs its own reservation slot; "quorum" completes in-controller
+// with a zero-cost reservation slot so the group's rederivation shape stays
+// uniform across every member), computes the group TOTAL, and checks
+// HasHeadroom with that TOTAL before reserving a single cent.
+//
+// blocked=true means the caller must halt dispatch for this sibling without
+// creating any Job — insufficient headroom routes through the EXISTING
+// ConditionBudgetBlocked condition (setTidepoolGroupBudgetBlocked), never a
+// new condition type. blocked=false means the WHOLE group was reserved
+// (ReserveGroup — idempotent on re-run, Store overwrite not accumulate) and
+// dispatch may proceed for this sibling.
+//
+// task with no LabelTidepoolGroup label is not a tidepool member — a
+// no-op (false, nil), so this function is safe to call unconditionally
+// from any dispatch-admission site that already knows to gate the call on
+// LabelTidepoolRole=sibling.
+func ensureTidepoolGroupReservation(
+	ctx context.Context,
+	c client.Client,
+	reservations *budget.ReservationStore,
+	project *tideprojectv1alpha3.Project,
+	task *tideprojectv1alpha3.Task,
+	reserveEstimateCents int64,
+) (blocked bool, err error) {
+	groupID := task.Labels[owner.LabelTidepoolGroup]
+	if groupID == "" {
+		return false, nil
+	}
+
+	var reduce tideprojectv1alpha3.Task
+	if gErr := c.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: groupID}, &reduce); gErr != nil {
+		return false, fmt.Errorf("ensureTidepoolGroupReservation: get reduce task %q: %w", groupID, gErr)
+	}
+
+	var siblings tideprojectv1alpha3.TaskList
+	listLabels := client.MatchingLabels{owner.LabelTidepoolRole: "sibling", owner.LabelTidepoolGroup: groupID}
+	if lErr := c.List(ctx, &siblings, client.InNamespace(task.Namespace), listLabels); lErr != nil {
+		return false, fmt.Errorf("ensureTidepoolGroupReservation: list sibling tasks: %w", lErr)
+	}
+
+	reduceIsJudge := reduce.Spec.Tidepool != nil && reduce.Spec.Tidepool.Reduce != nil && reduce.Spec.Tidepool.Reduce.Strategy == "judge"
+
+	total := int64(len(siblings.Items)) * reserveEstimateCents
+	if reduceIsJudge {
+		total += reserveEstimateCents
+	}
+
+	if !reservations.HasHeadroom(project, total) {
+		if pErr := setTidepoolGroupBudgetBlocked(ctx, c, project, total, reservations.TotalReserved()); pErr != nil {
+			return true, fmt.Errorf("ensureTidepoolGroupReservation: %w", pErr)
+		}
+		return true, nil
+	}
+
+	estimates := make(map[string]int64, len(siblings.Items)+1)
+	for i := range siblings.Items {
+		estimates[string(siblings.Items[i].UID)] = reserveEstimateCents
+	}
+	if reduceIsJudge {
+		estimates[string(reduce.UID)] = reserveEstimateCents
+	} else {
+		estimates[string(reduce.UID)] = 0
+	}
+	reservations.ReserveGroup(estimates)
+	return false, nil
+}
