@@ -461,6 +461,44 @@ const (
 	ReasonVendorEnabled = "VendorEnabled"
 )
 
+// Phase 56 condition + reason vocabulary — tidepool fan-out rails (FAN-02
+// D-10). TWO DISTINCT condition types, never one combined "tidepool
+// blocked" condition (Pitfall 8): ConditionTidepoolShapeParked is a benign
+// per-object park (config-declared shape over maxShape — mirrors Phase 54's
+// UnsupportedVendor pattern); ConditionTidepoolWaveCapHeld is a dispatch-
+// admission hold (per-wave aggregate cap breach — one more entry in
+// checkDispatchHolds' ordered chain, independent of budget headroom).
+const (
+	// ConditionTidepoolShapeParked — a config-declared tidepool shape
+	// exceeds the resolved per-shape maxShape rail; dispatch for THIS
+	// object is parked (benign — no error, no Failed transition, no Job —
+	// and re-resolves on the next reconcile once the operator edits the
+	// Project's fanout config). D-10 leg 2.
+	ConditionTidepoolShapeParked = "TidepoolShapeParked"
+
+	// ReasonTidepoolOverMaxShape — the resolved shape N exceeds the
+	// resolved maxShape rail; set by the tidepool rails gate.
+	ReasonTidepoolOverMaxShape = "TidepoolOverMaxShape"
+
+	// ConditionTidepoolWaveCapHeld — dispatching this tidepool group would
+	// exceed the resolved per-wave aggregate cap (D-12); dispatch is held
+	// until wave capacity frees. Capacity backpressure, not an authoring
+	// error — never clamped, never re-planned. D-10 leg 3.
+	ConditionTidepoolWaveCapHeld = "TidepoolWaveCapHeld"
+
+	// ReasonTidepoolWaveCapExceeded — the wave's fanned-sibling count would
+	// exceed the resolved aggregate cap; set by the wave-cap hold check.
+	ReasonTidepoolWaveCapExceeded = "TidepoolWaveCapExceeded"
+
+	// ReasonTidepoolGroupFailed — the group's terminal-succeeded sibling
+	// count fell below reduce.minSuccess (D-08); stamped on the reduce CR,
+	// which then fails normally like any ordinary Task failure — every
+	// parent reconciler's existing BoundaryDetected succession check
+	// already denies advancement on a non-Succeeded child, so no new
+	// failure-propagation code path is needed.
+	ReasonTidepoolGroupFailed = "TidepoolGroupFailed"
+)
+
 // FailureProfileType is the failure-propagation policy for this Project.
 // +kubebuilder:validation:Enum=strict;conservative
 type FailureProfileType string

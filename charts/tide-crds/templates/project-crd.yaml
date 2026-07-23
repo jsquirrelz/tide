@@ -112,6 +112,47 @@ spec:
                   stamps ConditionFailureHalt and halts all new dispatch project-wide until
                   `tide resume --retry-failed` is run.
                 type: string
+              fanout:
+                description: |-
+                  Fanout declares the cost/OOM rails for the tidepool fan-out primitive
+                  (Phase 56 FAN-02) — the precedence-chain source every fan-out
+                  dispatch site resolves against, mirroring how Subagent/Verification
+                  declare their own per-level default chains. When empty, chart/compiled
+                  defaults apply.
+                properties:
+                  aggregateCap:
+                    description: |-
+                      AggregateCap is the per-wave aggregate cap (D-12): the maximum total
+                      fanned sibling Jobs a single derived wave may contain across all
+                      tidepools — the queue-depth/etcd-churn/cost-blowup rail, independent
+                      of the Phase-32 executorConcurrency pod-memory rail beneath it.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  levels:
+                    description: Levels carries per-level fan-out rail overrides; any
+                      subset is valid.
+                    properties:
+                      task:
+                        description: Task optionally overrides the fan-out rails for
+                          Task-level tidepools.
+                        properties:
+                          maxShape:
+                            description: MaxShape overrides the per-shape ceiling for
+                              this level.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                        type: object
+                    type: object
+                  maxShape:
+                    description: |-
+                      MaxShape is the per-shape ceiling: the project-wide default maximum N
+                      a single tidepool may declare (Levels below may override per level).
+                    format: int32
+                    minimum: 2
+                    type: integer
+                type: object
               gates:
                 description: Gates declares per-level human gate policy (Phase 4).
                 properties:

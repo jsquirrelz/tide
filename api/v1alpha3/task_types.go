@@ -163,6 +163,69 @@ type VerificationSpec struct {
 	OnExhaustion string `json:"onExhaustion,omitempty"`
 }
 
+// TidepoolSpec declares this Task as a member of an N-way fan-out group
+// converging on a pluggable reduce step (Phase 56 FAN-01/FAN-02). A
+// "tidepool" reuses the spec's existing water-metaphor vocabulary
+// ("Tidepool = sub-DAG developed in parallel isolation", D-15): siblings are
+// ordinary same-Kind CRs materialized like any planner child — no new CRD
+// Kind, waves re-derived over them (D-02) — and the reduce step is one more
+// DAG node with dependsOn = all N siblings, so the global indegree map
+// handles convergence for free (D-03). Spec.Tidepool.Reduce != nil is the
+// reduce-CR discriminator the Task reconciler consults to tell a sibling
+// apart from the group's convergence node.
+//
+// Scope (OQ-2 resolution): the tidepool block lands on TaskSpec ONLY this
+// phase, per loop_types.go's own grow-per-consumer doctrine — Plan/Phase/
+// Milestone/Wave specs do NOT gain this field here. Phase 57's shadow-pair
+// (literal N=2) and FAN-03/04/05's wider shapes reuse this exact mechanism
+// via the same internal machinery, not new schema.
+//
+// T-56-01-01 (DoS mitigation): N's floor is CEL-enforced (Minimum=2) but its
+// CEILING is deliberately NOT expressed in CEL — the maxShape rail is
+// config-resolved and enforced at materialization/dispatch admission
+// (D-10), never a hard-coded CEL max. Do not "helpfully" add one later.
+//
+// +kubebuilder:validation:XValidation:rule="!has(self.reduce) || self.reduce.minSuccess <= self.n",message="reduce.minSuccess cannot exceed tidepool n"
+type TidepoolSpec struct {
+	// N is the fan-out width: the number of sibling Tasks in this tidepool
+	// group. Fixed at materialization (D-09) — a genuinely failed sibling is
+	// never replaced/topped-up; reduce.minSuccess absorbs tolerated losses,
+	// keeping cost pre-computable.
+	// +kubebuilder:validation:Minimum=2
+	N int32 `json:"n"`
+
+	// Reduce declares the pluggable convergence strategy for this group. A
+	// nil Reduce means this Task is an ordinary sibling; a non-nil Reduce
+	// marks this Task as the group's reduce CR — the discriminator the Task
+	// reconciler consults to apply tidepool-readiness gating (D-03) instead
+	// of ordinary dependsOn indegree gating.
+	// +optional
+	Reduce *ReduceSpec `json:"reduce,omitempty"`
+}
+
+// ReduceSpec declares the convergence policy for a tidepool's reduce step
+// (Phase 56 D-04/D-05). Strategy selects one of two execution classes:
+// deterministic strategies (e.g. quorum) complete in-controller with no
+// billable Job; LLM strategies (e.g. judge) dispatch a normal subagent Job
+// through the existing envelope seam. Phase 56 ships one of each class —
+// FAN-03/04/05's specific policies (e.g. "tournament") are NOT pre-built
+// (grow-per-consumer).
+type ReduceSpec struct {
+	// Strategy names the reduce policy this group converges with.
+	// +kubebuilder:validation:Enum=quorum;judge
+	Strategy string `json:"strategy"`
+
+	// MinSuccess is the minimum number of terminal-Succeeded siblings
+	// required for the group to be considered successful (D-08). Below this
+	// threshold the group fails and the parent node fails normally — the
+	// reduce CR is stamped Failed like any ordinary Task failure, and every
+	// parent reconciler's existing BoundaryDetected succession check already
+	// denies advancement while any child (now including the reduce CR) is
+	// non-Succeeded. No new failure-propagation code path.
+	// +kubebuilder:validation:Minimum=1
+	MinSuccess int32 `json:"minSuccess"`
+}
+
 // TaskSpec carries the executor envelope per D-F1 (retired), D-F2.
 // In v1alpha3 the plan-local D-F1 restriction on DependsOn stays retired
 // (retired in the prior schema revision); Tasks may declare dependencies on
@@ -246,6 +309,21 @@ type TaskSpec struct {
 	// emitted no SharedContext; omitempty keeps older CRD objects small.
 	// +optional
 	SharedContext string `json:"sharedContext,omitempty"`
+
+	// Tidepool declares this Task's membership in an N-way fan-out group
+	// (Phase 56 FAN-01). Absent means this Task is an ordinary node, not a
+	// tidepool member/reduce CR.
+	//
+	// Immutable once set (defensive transition rule, mirrors VerificationSpec's
+	// immutable-once-Locked precedent at :90): CEL transition rules only
+	// evaluate when oldSelf exists, so the initial set on CREATE (or on a
+	// prior UPDATE from nil) is unaffected, while a later edit to n/reduce is
+	// rejected at admission. 56-05's config-declared expansion patches only
+	// dependsOn and labels, never Spec.Tidepool, so this rule cannot conflict
+	// with materialization.
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="tidepool shape is immutable once set"
+	// +optional
+	Tidepool *TidepoolSpec `json:"tidepool,omitempty"`
 }
 
 // ChangedFileRef is the api-local mirror of pkg/dispatch.ChangedFile — a
