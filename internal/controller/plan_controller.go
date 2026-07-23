@@ -439,7 +439,7 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		plannerCaps.Iterations = defaultPlannerIterations
 	}
 	plannerPrompt := outcomePromptOf(project)
-	envIn, envInJSON, err := BuildPlannerEnvelope("plan", plan, project, attempt, "", plannerPrompt, pkgdispatch.Caps{
+	envIn, _, err := BuildPlannerEnvelope("plan", plan, project, attempt, "", plannerPrompt, pkgdispatch.Caps{
 		WallClockSeconds: int(plannerCaps.WallClockSeconds),
 		Iterations:       int(plannerCaps.Iterations),
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, plan.Spec.SharedContext)
@@ -447,17 +447,33 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return ctrl.Result{}, true, fmt.Errorf("build planner envelope: %w", err)
 	}
 
+	// Phase 56 D-11: tell the planner the per-shape fan-out ceiling BEFORE
+	// any fan-out block is authored — resolved through the SAME
+	// resolveTaskFanoutMaxShape/ResolveTidepoolRails chokepoint
+	// (dispatch_helpers.go) that stamps the reporter's
+	// TIDE_FANOUT_MAXSHAPE_TASK enforcement env below, in
+	// handlePlannerJobCompletion's reporter-Job build (T-56-04-03: one
+	// resolution point, prompt-promise and reporter-enforcement can never
+	// drift). "task" is hardcoded inside the resolver — the plan level is
+	// the only planner tier that emits Task children, the only Kind a
+	// tidepool block can appear on this phase (OQ-2).
+	envIn.FanoutMaxShape = resolveTaskFanoutMaxShape(project, r.Deps.FanoutDefaults)
+
 	// Phase 52 D-04: a re-plan attempt's bounded findings block — staged by
 	// dispatchPlanRepair onto replanFindingsAnnotation — seeds this fresh
 	// planner's prompt via the 52-03-pinned EnvelopeIn.RepairFindings field.
-	// Re-marshal only when present: the common (non-re-plan) case leaves
-	// envInJSON byte-identical to today's output.
 	if repairFindings := decodeReplanFindings(plan); len(repairFindings) > 0 {
 		envIn.RepairFindings = repairFindings
-		envInJSON, err = json.Marshal(envIn)
-		if err != nil {
-			return ctrl.Result{}, true, fmt.Errorf("marshal planner envelope with repair findings: %w", err)
-		}
+	}
+
+	// Phase 56: ResolveTidepoolRails' compiled floor is 5 (never zero), so
+	// FanoutMaxShape (above) is non-zero on every plan-level dispatch —
+	// BuildPlannerEnvelope's own marshal (discarded above) never carried
+	// this field, so this remarshal is unconditional now, not the rare
+	// re-plan-only case Phase 52 D-04 originally scoped it to.
+	envInJSON, err := json.Marshal(envIn)
+	if err != nil {
+		return ctrl.Result{}, true, fmt.Errorf("marshal planner envelope with fan-out ceiling: %w", err)
 	}
 
 	// Mint a signed token for the credproxy sidecar.
@@ -588,6 +604,42 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 	// D-05: park (not fail) — in-flight Jobs drain; state is preserved for resume.
 	if project != nil && gates.CheckRejected(project) {
 		return r.patchPlanRejected(ctx, plan, gates.RejectedReason(project))
+	}
+
+	// Phase 56 D-10 leg 1: a tidepool-shape rejection is stamped by the
+	// reporter Job (cmd/tide-reporter's annotateTidepoolShapeRejection, Plan
+	// 56-03) directly onto THIS Plan's own annotations — never surfaced
+	// through the planner Job's own envelope out.json — so this check must
+	// run BEFORE the envelope read and the generic ChildCount-gated
+	// succession logic below. A rejected shape's MaterializeChildCRDs call
+	// aborted the WHOLE BATCH before any Create (reject-before-create), so
+	// out.ChildCount's expected Task children will NEVER materialize:
+	// without this early check the Plan would requeue every 5s forever
+	// waiting for children that do not exist. The rejection drives the SAME
+	// plan-level re-plan loop a real plan-check REPAIRABLE verdict drives —
+	// sharing its LoopStatus.Iteration counter (OQ-3), never a second,
+	// parallel counter. The artifact stays planner-authored: this
+	// synthesizes a Finding FROM the rejection detail, it never rewrites the
+	// emitted tidepool spec.
+	if rejection, rejected := decodeTidepoolShapeRejection(plan); rejected {
+		if cErr := r.clearTidepoolShapeRejectionAnnotation(ctx, plan); cErr != nil {
+			logger.Error(cErr, "clear tidepool-shape-rejected annotation failed (non-fatal)", "plan", plan.Name)
+		}
+		syntheticOut := pkgdispatch.EnvelopeOut{
+			CompletedAt: time.Now(),
+			Verdict: &pkgdispatch.GateDecision{
+				Verdict: pkgdispatch.VerdictRepairable,
+				Summary: fmt.Sprintf("fan-out shape rejected: %q requested n=%d, ceiling is %d", rejection.Child, rejection.RequestedN, rejection.Ceiling),
+				Findings: []pkgdispatch.Finding{{
+					Dimension:    "fanOutShape",
+					Severity:     gateCommandFindingSeverity,
+					Confidence:   "high",
+					Evidence:     fmt.Sprintf("fan-out requested n=%d, ceiling is %d — re-emit within bounds", rejection.RequestedN, rejection.Ceiling),
+					SuggestedFix: fmt.Sprintf("Re-emit the %q tidepool block with n <= %d.", rejection.Child, rejection.Ceiling),
+				}},
+			},
+		}
+		return r.repairOrHaltPlan(ctx, plan, project, syntheticOut)
 	}
 
 	// Read tiny status from the dispatch Job's termination message for budget
@@ -772,6 +824,13 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 					MetadataJSON:      enrichmentMD,
 					Tags:              enrichmentTags,
 					Attempt:           attempt,
+					// Phase 56 D-11/T-56-04-03: the SAME resolved ceiling
+					// stamped into this Plan's own planner prompt above
+					// (reconcilePlannerDispatch's envIn.FanoutMaxShape) —
+					// one resolution point, so the plan's Task children can
+					// never see a prompt promise the reporter doesn't
+					// enforce identically.
+					FanoutMaxShapeTask: resolveTaskFanoutMaxShape(project, r.Deps.FanoutDefaults),
 				}, r.Scheme)
 			if cErr := r.Create(ctx, reporterJob); cErr != nil {
 				if !apierrors.IsAlreadyExists(cErr) {
@@ -1568,6 +1627,67 @@ func (r *PlanReconciler) exhaustPlanVerifyLoop(ctx context.Context, plan *tidepr
 // the gates-annotation precedent, mirroring the approve/reject annotations'
 // own one-shot shape).
 const replanFindingsAnnotation = "tideproject.k8s/replan-findings"
+
+// tidepoolShapeRejectedAnnotation is the parent-CR annotation key
+// cmd/tide-reporter/main.go stamps when MaterializeChildCRDs rejects a
+// planner-emitted tidepool shape (Phase 56 D-10 leg 1, Plan 56-03's
+// annotateTidepoolShapeRejection). Duplicated here byte-identically rather
+// than imported — cmd/tide-reporter is a main package, and the annotation
+// key is a plain string wire contract, the same duplication discipline this
+// file already applies to replanFindingsAnnotation above and the gates
+// package's own annotation constants.
+const tidepoolShapeRejectedAnnotation = "tideproject.k8s/tidepool-shape-rejected"
+
+// tidepoolShapeRejection mirrors cmd/tide-reporter/main.go's
+// identically-named private struct — the small JSON object marshaled as
+// tidepoolShapeRejectedAnnotation's value. Field names/tags MUST stay
+// byte-identical to the reporter's struct: this is a cross-binary wire
+// contract with no shared Go type (pkg/dispatch stays import-clean of
+// api/v1alpha3, and cmd/tide-reporter is a main package neither side can
+// import).
+type tidepoolShapeRejection struct {
+	Child      string `json:"child"`
+	RequestedN int32  `json:"requestedN"`
+	Ceiling    int32  `json:"ceiling"`
+}
+
+// decodeTidepoolShapeRejection reads tidepoolShapeRejectedAnnotation back
+// into its structured shape. Fail-soft (mirrors decodeReplanFindings): a
+// missing annotation returns (zero, false); malformed JSON ALSO returns
+// (zero, false) rather than panicking or blocking the reconcile — per the
+// threat model, the annotation VALUE is derived from untrusted LLM output
+// and must be decoded defensively, while the reporter's exitInvariant(2)
+// exit code remains the authoritative rejection signal regardless of
+// whether this decode succeeds.
+func decodeTidepoolShapeRejection(plan *tideprojectv1alpha3.Plan) (tidepoolShapeRejection, bool) {
+	raw, ok := plan.Annotations[tidepoolShapeRejectedAnnotation]
+	if !ok || raw == "" {
+		return tidepoolShapeRejection{}, false
+	}
+	var rejection tidepoolShapeRejection
+	if err := json.Unmarshal([]byte(raw), &rejection); err != nil {
+		return tidepoolShapeRejection{}, false
+	}
+	return rejection, true
+}
+
+// clearTidepoolShapeRejectionAnnotation removes
+// tidepoolShapeRejectedAnnotation once consumed — mirrors
+// clearReplanFindingsAnnotation's "consume once acted on" idiom. A stale
+// annotation must never re-trigger the synthetic re-plan on a later,
+// unrelated reconcile. A no-op (zero API calls) when the annotation is
+// already absent — true for every ordinary (non-rejected) completion.
+func (r *PlanReconciler) clearTidepoolShapeRejectionAnnotation(ctx context.Context, plan *tideprojectv1alpha3.Plan) error {
+	if _, ok := plan.Annotations[tidepoolShapeRejectedAnnotation]; !ok {
+		return nil
+	}
+	annoPatch := client.MergeFrom(plan.DeepCopy())
+	newAnno := make(map[string]string, len(plan.Annotations))
+	maps.Copy(newAnno, plan.Annotations)
+	delete(newAnno, tidepoolShapeRejectedAnnotation)
+	plan.SetAnnotations(newAnno)
+	return r.Patch(ctx, plan, annoPatch)
+}
 
 // T-52-29 DoS mitigation: an unbounded findings block must never accumulate
 // on the Plan object. replanFindingsMaxCount caps the finding count;

@@ -1068,6 +1068,46 @@ func TestEnvelopeOut_SharedContext_RoundTrip(t *testing.T) {
 	}
 }
 
+// TestEnvelopeIn_FanoutMaxShape_OmittedWhenZero asserts that an EnvelopeIn
+// with FanoutMaxShape at its zero value (D-11: fan-out dark) omits the
+// "fanoutMaxShape" key entirely — mirroring SharedContext's identical
+// omitempty contract.
+func TestEnvelopeIn_FanoutMaxShape_OmittedWhenZero(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.FanoutMaxShape = 0 // explicit zero value
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(EnvelopeIn): %v", err)
+	}
+	if strings.Contains(string(data), `"fanoutMaxShape"`) {
+		t.Errorf(`serialized JSON contains "fanoutMaxShape" key but FanoutMaxShape was zero; got: %s`, string(data))
+	}
+}
+
+// TestEnvelopeIn_FanoutMaxShape_RoundTrip asserts that an EnvelopeIn with a
+// non-zero FanoutMaxShape round-trips through json.Marshal/Unmarshal
+// preserving the exact value (Phase 56 D-11).
+func TestEnvelopeIn_FanoutMaxShape_RoundTrip(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.FanoutMaxShape = 5
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(EnvelopeIn): %v", err)
+	}
+	if !strings.Contains(string(data), `"fanoutMaxShape"`) {
+		t.Errorf(`serialized JSON missing "fanoutMaxShape" key; got: %s`, string(data))
+	}
+	var got EnvelopeIn
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("json.Unmarshal(EnvelopeIn): %v", err)
+	}
+	if got.FanoutMaxShape != in.FanoutMaxShape {
+		t.Errorf("FanoutMaxShape round-trip: got %d, want %d", got.FanoutMaxShape, in.FanoutMaxShape)
+	}
+}
+
 // TestChildCRDSpec_SharedContext_RoundTrip asserts that a ChildCRDSpec with
 // SharedContext="wave-blob" round-trips preserving SharedContext (D-05: the
 // orchestrator stamps EnvelopeOut.SharedContext onto each ChildCRDSpec before

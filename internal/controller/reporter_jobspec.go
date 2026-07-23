@@ -35,6 +35,7 @@ package controller
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -209,6 +210,20 @@ type ReporterOptions struct {
 	// Arg, not Env, per this file's 100% Args-based convention. Empty
 	// string omits the Arg entirely.
 	LoopRunID string
+
+	// FanoutMaxShapeTask (Phase 56 D-11/T-56-04-03) is the resolved
+	// per-shape fan-out ceiling this reporter must enforce when a planner
+	// child carries a tidepool block — resolved via
+	// resolveTaskFanoutMaxShape/ResolveTidepoolRails at the SAME call site
+	// that stamps the identical value into the planner's own prompt
+	// (EnvelopeIn.FanoutMaxShape), so the prompt's promise and this
+	// enforcement env can never drift. Carried as Env (TIDE_FANOUT_MAXSHAPE_TASK,
+	// consumed by cmd/tide-reporter's resolveFanoutMaxShapeTask), not an Arg
+	// — it configures the reporter's materialization behavior, mirroring
+	// OTLPEndpoint's Env placement rather than the per-span Args above.
+	// Zero/unset omits the Env entirely; cmd/tide-reporter falls back to its
+	// own compiled DefaultMaxShapeCeilingTask.
+	FanoutMaxShapeTask int
 }
 
 // BuildReporterJob constructs the K8s batchv1.Job that runs the in-namespace
@@ -394,6 +409,17 @@ func BuildReporterJob(
 				},
 			})
 		}
+	}
+	// Phase 56 D-11/T-56-04-03: stamp the resolved per-shape fan-out ceiling
+	// unconditionally of OTLPEndpoint (a materialization-mode reporter with
+	// no tracing configured must still enforce the rail) — the SAME
+	// resolved value the planner's own prompt was told (EnvelopeIn.
+	// FanoutMaxShape), so the two can never drift.
+	if opts.FanoutMaxShapeTask > 0 {
+		env = append(env, corev1.EnvVar{
+			Name:  "TIDE_FANOUT_MAXSHAPE_TASK",
+			Value: strconv.Itoa(opts.FanoutMaxShapeTask),
+		})
 	}
 
 	// resolvedPVCName defaults to the project-shared PVC name when the caller
