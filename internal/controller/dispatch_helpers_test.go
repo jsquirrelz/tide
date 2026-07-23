@@ -754,12 +754,6 @@ func TestResolveAgentIdentity_NilGitConfig(t *testing.T) {
 
 // ---------- ResolveTidepoolRails tests (Phase 56 FAN-02, pure function — no envtest) ----------
 
-// int32p returns a pointer to an int32 literal — FanoutConfig's pointer
-// fields are load-bearing (nil means unset, per Plan 56-01's doc comment).
-func int32p(v int32) *int32 {
-	return &v
-}
-
 // TestResolveTidepoolRails covers every permutation of the two independent
 // precedence chains (MaxShape, AggregateCap) plus nil-project safety, per
 // 56-02-PLAN.md Task 2's acceptance criteria.
@@ -767,9 +761,9 @@ func TestResolveTidepoolRails(t *testing.T) {
 	t.Run("MaxShape: level override wins over spec default and helm default", func(t *testing.T) {
 		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
 			Fanout: &tideprojectv1alpha3.FanoutConfig{
-				MaxShape: int32p(4),
+				MaxShape: new(int32(4)),
 				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
-					Task: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: int32p(3)},
+					Task: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(3))},
 				},
 			},
 		}}
@@ -782,7 +776,7 @@ func TestResolveTidepoolRails(t *testing.T) {
 
 	t.Run("MaxShape: spec default wins when level unset", func(t *testing.T) {
 		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
-			Fanout: &tideprojectv1alpha3.FanoutConfig{MaxShape: int32p(4)},
+			Fanout: &tideprojectv1alpha3.FanoutConfig{MaxShape: new(int32(4))},
 		}}
 		helm := FanoutDefaults{MaxShapes: map[string]int{"task": 2}}
 		rails := ResolveTidepoolRails(project, "task", helm)
@@ -811,7 +805,7 @@ func TestResolveTidepoolRails(t *testing.T) {
 		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
 			Fanout: &tideprojectv1alpha3.FanoutConfig{
 				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
-					Task: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: int32p(3)},
+					Task: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(3))},
 				},
 			},
 		}}
@@ -823,7 +817,7 @@ func TestResolveTidepoolRails(t *testing.T) {
 
 	t.Run("AggregateCap: spec value wins over helm default", func(t *testing.T) {
 		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
-			Fanout: &tideprojectv1alpha3.FanoutConfig{AggregateCap: int32p(20)},
+			Fanout: &tideprojectv1alpha3.FanoutConfig{AggregateCap: new(int32(20))},
 		}}
 		helm := FanoutDefaults{AggregateCap: 8}
 		rails := ResolveTidepoolRails(project, "task", helm)
