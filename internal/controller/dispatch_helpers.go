@@ -180,6 +180,30 @@ type ProviderDefaults struct {
 	AgentEmail string
 }
 
+// FanoutDefaults carries the Helm-chart-supplied fan-out/reduce (tidepool)
+// cost/OOM rails (Phase 56 FAN-02) used as the last-fallback tier in
+// ResolveTidepoolRails' precedence chain, mirroring ProviderDefaults' role
+// for model/vendor resolution.
+//
+// MaxShapes maps level name ("task" only this phase — grow-per-consumer,
+// OQ-2) to the chart-default per-shape ceiling. AggregateCap is the
+// project-wide chart-default per-wave aggregate cap (D-12 — a single
+// project-wide value, not per-level, since it bounds total fanned sibling
+// Jobs across ALL tidepools sharing a derived wave). Both are filled at
+// Manager startup from TIDE_FANOUT_* env vars (cmd/manager/env.go
+// resolveFanoutDefaults).
+type FanoutDefaults struct {
+	// MaxShapes maps level→per-shape ceiling. Missing key means "no Helm
+	// default for that level" — ResolveTidepoolRails falls through to the
+	// compiled default (5).
+	MaxShapes map[string]int
+
+	// AggregateCap is the chart-default per-wave aggregate cap. Zero means
+	// "no Helm default" — ResolveTidepoolRails falls through to the compiled
+	// default (10).
+	AggregateCap int
+}
+
 // VerifyDefaults carries the Helm-chart-supplied verify-tier defaults (D-01/
 // D-04): the evaluator image/model scalars and the per-level LoopPolicy
 // defaults (enabled/maxIterations/onExhaustion), all filled at Manager

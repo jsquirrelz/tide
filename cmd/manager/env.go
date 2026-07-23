@@ -109,6 +109,32 @@ func resolvePerLevelVendors() map[string]string {
 	}
 }
 
+// resolveFanoutDefaults builds the controller.FanoutDefaults struct (Phase 56
+// FAN-02 last-fallback tier in ResolveTidepoolRails) from the chart-supplied
+// TIDE_FANOUT_* env vars, mirroring resolvePerLevelModels' shape.
+//
+// MaxShapes carries only "task" this phase (grow-per-consumer, OQ-2 —
+// TidepoolLevelOverrides itself is Task-only). AggregateCap is a single
+// project-wide value (D-12), not per-level.
+//
+// Override via env vars (set by the manager Deployment from Helm
+// values.yaml fanout.levels.task.maxShape / fanout.defaults.aggregateCap):
+//
+//	TIDE_FANOUT_MAXSHAPE_TASK
+//	TIDE_FANOUT_AGGREGATE_CAP
+//
+// Unset or non-integer values fall through to the compiled defaults (5 / 10)
+// via atoiOrDefault — a stray non-numeric chart value cannot crash-loop the
+// controller.
+func resolveFanoutDefaults() controller.FanoutDefaults {
+	return controller.FanoutDefaults{
+		MaxShapes: map[string]int{
+			"task": atoiOrDefault("TIDE_FANOUT_MAXSHAPE_TASK", 5),
+		},
+		AggregateCap: atoiOrDefault("TIDE_FANOUT_AGGREGATE_CAP", 10),
+	}
+}
+
 // tideHelmProviderDefaults builds the controller.ProviderDefaults struct
 // (D-C2 last-fallback in ResolveProvider) from the Helm-chart subagent image
 // + per-level model map. claudeImage is the default subagent image

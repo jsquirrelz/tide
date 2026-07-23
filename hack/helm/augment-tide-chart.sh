@@ -604,6 +604,30 @@ if ENVVENDOR54_MARKER not in content:
         count=1,
     )
 
+# ── 8k: Phase 56 (FAN-02) — TIDE_FANOUT_* rails env injection ───────────────
+# Adds TIDE_FANOUT_MAXSHAPE_TASK and TIDE_FANOUT_AGGREGATE_CAP env vars on the
+# manager container. Read by cmd/manager/env.go's resolveFanoutDefaults
+# (atoiOrDefault, compiled fallbacks 5/10) and threaded into
+# controller.FanoutDefaults, the last-fallback tier of ResolveTidepoolRails.
+# Unconditional, mirroring the TIDE_DEFAULT_MODEL_* block's always-emit shape:
+# per-level chart maxShape falls back to fanout.defaults.maxShape, matching
+# the same template-fallback idiom the subagent model env uses. Anchored
+# immediately after the Phase 54 verify-vendor block (the most recent marker).
+ENV56FANOUT_MARKER = "# phase56-fanout-env-injected"
+ENV56FANOUT_BLOCK = """        - name: TIDE_FANOUT_MAXSHAPE_TASK
+          value: "{{ .Values.fanout.levels.task.maxShape | default .Values.fanout.defaults.maxShape | default 5 }}"
+        - name: TIDE_FANOUT_AGGREGATE_CAP
+          value: "{{ .Values.fanout.defaults.aggregateCap | default 10 }}"
+        # phase56-fanout-env-injected
+"""
+if ENV56FANOUT_MARKER not in content:
+    content = re.sub(
+        r'(        # phase54-verify-vendor-env-injected\n)',
+        r'\1' + ENV56FANOUT_BLOCK,
+        content,
+        count=1,
+    )
+
 # ── 8g: podAnnotations passthrough on the manager pod template ───────────────
 # helmify emits only the static `kubectl.kubernetes.io/default-container: manager`
 # annotation on the pod template and drops any operator-supplied podAnnotations.
