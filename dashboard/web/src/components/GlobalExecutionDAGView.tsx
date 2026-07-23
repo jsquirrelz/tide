@@ -43,9 +43,23 @@ import type { ExecutionTaskData } from "./ExecutionDAGView";
  *   Contract — "NOT shown on individual nodes").
  */
 
+/**
+ * Phase 56 FAN-01/D-16: additive tidepool provenance fields on top of the
+ * plan-scoped ExecutionTaskData shape. All undefined on a plain (non-
+ * tidepool) Task — mirrors the API's omitempty contract
+ * (cmd/dashboard/api/execution_dag.go's tidepoolCard).
+ */
+export type GlobalExecutionTaskData = ExecutionTaskData & {
+  tidepoolGroup?: string;
+  tidepoolRole?: "sibling" | "reduce";
+  tidepoolWinner?: boolean;
+  reduceStrategy?: string;
+  reduceMinSuccess?: number;
+};
+
 export type ProjectExecutionDAGData = {
   projectName: string;
-  tasks: ExecutionTaskData[];
+  tasks: GlobalExecutionTaskData[];
   /** Global wave currently dispatching Jobs (gets accent dash stroke). */
   activeDispatchWave?: number;
 };
@@ -77,18 +91,45 @@ function buildExecutionGraph(project: ProjectExecutionDAGData): {
   nodes: Node[];
   edges: Edge[];
   waveMap: Map<string, number>;
+  groupMap: Map<string, string>;
 } {
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   const waveMap = new Map<string, number>();
+  const groupMap = new Map<string, string>();
+
+  // Sibling tally per group — the reduce badge's "N" (e.g. "quorum 2/3") is
+  // derived from the sibling count already present in the task list; Task 1
+  // deliberately did not add a separate N field to the API (D-16 scope).
+  const siblingCountByGroup = new Map<string, number>();
+  for (const t of project.tasks) {
+    if (t.tidepoolGroup && t.tidepoolRole === "sibling") {
+      siblingCountByGroup.set(
+        t.tidepoolGroup,
+        (siblingCountByGroup.get(t.tidepoolGroup) ?? 0) + 1,
+      );
+    }
+  }
 
   for (const t of project.tasks) {
     waveMap.set(t.name, t.waveIndex);
+    if (t.tidepoolGroup) {
+      groupMap.set(t.name, t.tidepoolGroup);
+    }
+    let tidepoolBadge: string | undefined;
+    if (t.tidepoolRole === "reduce" && t.reduceStrategy) {
+      const tally = t.tidepoolGroup
+        ? (siblingCountByGroup.get(t.tidepoolGroup) ?? 0)
+        : 0;
+      tidepoolBadge = `${t.reduceStrategy} ${t.reduceMinSuccess ?? 0}/${tally}`;
+    }
     const data: TaskNodeData = {
       name: t.name,
       status: t.status,
       waveIndex: t.waveIndex,
       attempt: t.attempt,
+      tidepoolBadge,
+      tidepoolWinner: t.tidepoolWinner,
     };
     nodes.push({
       id: t.name,
@@ -108,7 +149,7 @@ function buildExecutionGraph(project: ProjectExecutionDAGData): {
       });
     }
   }
-  return { nodes, edges, waveMap };
+  return { nodes, edges, waveMap, groupMap };
 }
 
 /**
@@ -191,6 +232,50 @@ function computeBands(
   return bands.sort((a, b) => a.waveIndex - b.waveIndex);
 }
 
+export type TidepoolHull = {
+  group: string;
+  bounds: { x: number; y: number; width: number; height: number };
+  memberCount: number;
+};
+
+/**
+ * Groups laid-out nodes by tidepool group (Phase 56 FAN-01/D-16) and returns
+ * one bounding-box hull per group — mirrors computeBands' bounding-box +
+ * PADDING geometry, keyed by group ID instead of waveIndex. Tasks absent
+ * from groupMap (no tidepoolGroup) are excluded; a project with zero
+ * tidepool groups returns [] and nothing renders.
+ */
+export function computeTidepoolHulls(
+  nodes: Node[],
+  groupMap: Map<string, string>,
+): TidepoolHull[] {
+  const grouped = new Map<string, Node[]>();
+  for (const n of nodes) {
+    const g = groupMap.get(n.id);
+    if (g === undefined) continue;
+    if (!grouped.has(g)) grouped.set(g, []);
+    grouped.get(g)!.push(n);
+  }
+  const hulls: TidepoolHull[] = [];
+  for (const [g, ns] of grouped.entries()) {
+    if (ns.length === 0) continue;
+    const xs = ns.map((n) => n.position.x);
+    const ys = ns.map((n) => n.position.y);
+    const ws = ns.map((n) => (n.width ?? TASK_WIDTH) + n.position.x);
+    const hs = ns.map((n) => (n.height ?? TASK_HEIGHT) + n.position.y);
+    const minX = Math.min(...xs) - PADDING;
+    const minY = Math.min(...ys) - PADDING;
+    const maxX = Math.max(...ws) + PADDING;
+    const maxY = Math.max(...hs) + PADDING;
+    hulls.push({
+      group: g,
+      bounds: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+      memberCount: ns.length,
+    });
+  }
+  return hulls.sort((a, b) => a.group.localeCompare(b.group));
+}
+
 const executionNodeTypes = {
   task: TaskNode,
 } as const;
@@ -205,7 +290,9 @@ function GlobalExecutionDAGViewInner({
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [waveMap, setWaveMap] = useState<Map<string, number>>(new Map());
+  const [groupMap, setGroupMap] = useState<Map<string, string>>(new Map());
   const [bands, setBands] = useState<WaveBand[]>([]);
+  const [hulls, setHulls] = useState<TidepoolHull[]>([]);
   const [flickerReady, setFlickerReady] = useState(false);
   const ready = useNodesInitialized();
   const layoutBatchRef = useRef(0);
@@ -215,18 +302,26 @@ function GlobalExecutionDAGViewInner({
   // Build graph from project prop.
   useEffect(() => {
     if (!project) return;
-    const { nodes: ns, edges: es, waveMap: wm } = buildExecutionGraph(project);
+    const {
+      nodes: ns,
+      edges: es,
+      waveMap: wm,
+      groupMap: gm,
+    } = buildExecutionGraph(project);
     layoutBatchRef.current += 1;
     setNodes(
       ns.map((n) => ({ ...n, style: { ...n.style, opacity: 0 } })),
     );
     setEdges(annotateEdges(es, wm));
     setWaveMap(wm);
+    setGroupMap(gm);
     setBands([]);
+    setHulls([]);
     setFlickerReady(false);
   }, [project, setNodes, setEdges]);
 
-  // Run dagre LR layout once useNodesInitialized fires; compute wave bands.
+  // Run dagre LR layout once useNodesInitialized fires; compute wave bands
+  // + tidepool hulls (Phase 56 D-16).
   useEffect(() => {
     if (!ready) return;
     if (nodes.length === 0) return;
@@ -234,6 +329,7 @@ function GlobalExecutionDAGViewInner({
     const positioned = applyDagreLayout(nodes, edges, "LR");
     lastPositionedBatchRef.current = layoutBatchRef.current;
     const computedBands = computeBands(positioned, waveMap);
+    const computedHulls = computeTidepoolHulls(positioned, groupMap);
     setNodes(
       positioned.map((n) => ({
         ...n,
@@ -241,8 +337,9 @@ function GlobalExecutionDAGViewInner({
       })),
     );
     setBands(computedBands);
+    setHulls(computedHulls);
     setFlickerReady(true);
-  }, [ready, nodes, edges, waveMap, setNodes]);
+  }, [ready, nodes, edges, waveMap, groupMap, setNodes]);
 
   // Re-fit after dagre-positioned nodes paint.
   useEffect(() => {
@@ -338,6 +435,40 @@ function GlobalExecutionDAGViewInner({
                   taskCount={b.taskCount}
                   isActiveDispatch={project?.activeDispatchWave === b.waveIndex}
                   failedCount={b.failedCount}
+                />
+              ))}
+            </div>
+          </ViewportPortal>
+          {/*
+            Tidepool hulls (Phase 56 D-16) — a subtle tint/border over a
+            group's sibling + reduce nodes, painted above the wave band but
+            still beneath nodes/edges (same ViewportPortal layer strategy as
+            WaveBackground). Zero groups → hulls=[] → nothing renders, so a
+            plain (non-tidepool) graph's DOM is unaffected beyond an empty
+            wrapper.
+          */}
+          <ViewportPortal>
+            <div data-z-layer="tidepool-hulls">
+              {hulls.map((h) => (
+                <div
+                  key={h.group}
+                  data-testid={`tidepool-hull-${h.group}`}
+                  data-tidepool-group={h.group}
+                  data-tidepool-member-count={h.memberCount}
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    left: h.bounds.x,
+                    top: h.bounds.y,
+                    width: h.bounds.width,
+                    height: h.bounds.height,
+                    background: "var(--color-surface-overlay)",
+                    opacity: 0.2,
+                    border: "1px dashed var(--color-border-strong)",
+                    borderRadius: 6,
+                    pointerEvents: "none",
+                    zIndex: 0,
+                  }}
                 />
               ))}
             </div>
