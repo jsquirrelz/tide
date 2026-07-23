@@ -14,30 +14,44 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// tidepool_rails_test.go — Phase 56 Plan 56-05 Task 1: unit coverage for the
+// tidepool_rails_test.go — Phase 56 Plan 56-05: Task 1 unit coverage for the
 // three tidepool_rails.go gates (plain Go tests against a fake client,
 // mirroring unsupported_vendor_test.go/budget_blocked_test.go's
-// Set/Idempotent/Clear/NilSafe shape). Task 2 appends Ginkgo envtest
-// coverage for the task_controller.go wiring to this same file (both test
-// styles coexist in one file per this package's established convention —
-// task_controller_test.go itself mixes Ginkgo Describe blocks with plain
-// func Test... at the bottom).
+// Set/Idempotent/Clear/NilSafe shape) plus Task 2 Ginkgo envtest coverage
+// for the task_controller.go wiring (config-declared expansion + sibling
+// dispatch-admission rails), mirroring task_controller_test.go's Ginkgo/
+// real-envtest shape. Both test styles coexist in one file per this
+// package's established convention (task_controller_test.go itself mixes
+// Ginkgo Describe blocks with plain func Test... at the bottom).
 package controller
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	batchv1 "k8s.io/api/batch/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/owner"
 )
+
+// ============================================================
+// Part A: plain Go unit tests (fake client) for tidepool_rails.go
+// ============================================================
 
 // ---------- tidepoolShapeGateCheck ----------
 
@@ -402,3 +416,289 @@ func TestEnsureTidepoolGroupReservation_NonMember_NoOp(t *testing.T) {
 		t.Errorf("expected zero reservations for a non-member; got %d", reservations.TotalReserved())
 	}
 }
+
+// ============================================================
+// Part B: Ginkgo envtest coverage for task_controller.go wiring
+// ============================================================
+
+// makePlanForTidepool creates a minimal Plan CR (PhaseRef only) so
+// expandConfigDeclaredTidepool can set a valid owner ref on every sibling.
+func makePlanForTidepool(name, projectName string) *tideprojectv1alpha3.Plan {
+	p := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: "default",
+			Labels:    map[string]string{owner.LabelProject: projectName},
+		},
+		Spec: tideprojectv1alpha3.PlanSpec{PhaseRef: "tidepool-rails-phase"},
+	}
+	Expect(k8sClient.Create(context.Background(), p)).To(Succeed())
+	waitForCacheSync(name, "default", &tideprojectv1alpha3.Plan{})
+	return p
+}
+
+func cleanupPlanForTidepool(name string) {
+	_ = k8sClient.Delete(context.Background(), &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+	})
+}
+
+// makeTidepoolReduceTask creates a config-declared tidepool Task (the
+// authored node that becomes the reduce once expanded).
+func makeTidepoolReduceTask(name, planRef, projectName string, tidepool *tideprojectv1alpha3.TidepoolSpec) *tideprojectv1alpha3.Task {
+	tk := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: "default",
+			Labels:    map[string]string{owner.LabelProject: projectName},
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             planRef,
+			FilesTouched:        []string{"src/main.go"},
+			DeclaredOutputPaths: []string{"artifacts/out.txt"},
+			PromptPath:          "envelopes/test/children/" + name + ".json",
+			Tidepool:            tidepool,
+		},
+	}
+	Expect(k8sClient.Create(context.Background(), tk)).To(Succeed())
+	waitForCacheSync(name, "default", &tideprojectv1alpha3.Task{})
+	return tk
+}
+
+// makeTidepoolSiblingTask creates an already-materialized sibling Task
+// directly (bypassing expansion), used to simulate an "other group" sharing
+// aggregate-cap capacity.
+func makeTidepoolSiblingTask(name, planRef, projectName, groupID string, index int) *tideprojectv1alpha3.Task {
+	tk := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: "default",
+			Labels: map[string]string{
+				owner.LabelProject:       projectName,
+				owner.LabelTidepoolGroup: groupID,
+				owner.LabelTidepoolRole:  "sibling",
+				owner.LabelTidepoolIndex: strconv.Itoa(index),
+			},
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             planRef,
+			FilesTouched:        []string{"src/main.go"},
+			DeclaredOutputPaths: []string{"artifacts/out.txt"},
+			PromptPath:          "envelopes/test/children/" + name + ".json",
+		},
+	}
+	Expect(k8sClient.Create(context.Background(), tk)).To(Succeed())
+	waitForCacheSync(name, "default", &tideprojectv1alpha3.Task{})
+	return tk
+}
+
+// waitForProjectMaxShapeSync polls the manager's cached client until
+// Project.Spec.Fanout.MaxShape reflects want, so a subsequent Reconcile call
+// is guaranteed to observe the raised ceiling rather than a stale cache read.
+func waitForProjectMaxShapeSync(name string, want int32) {
+	Eventually(func() int32 {
+		var p tideprojectv1alpha3.Project
+		if err := mgrClient.Get(context.Background(), types.NamespacedName{Name: name, Namespace: "default"}, &p); err != nil {
+			return -1
+		}
+		if p.Spec.Fanout == nil || p.Spec.Fanout.MaxShape == nil {
+			return -1
+		}
+		return *p.Spec.Fanout.MaxShape
+	}, 5*time.Second, 50*time.Millisecond).Should(Equal(want))
+}
+
+// waitForProjectAggregateCapSync mirrors waitForProjectMaxShapeSync for the
+// aggregate-cap field.
+func waitForProjectAggregateCapSync(name string, want int32) {
+	Eventually(func() int32 {
+		var p tideprojectv1alpha3.Project
+		if err := mgrClient.Get(context.Background(), types.NamespacedName{Name: name, Namespace: "default"}, &p); err != nil {
+			return -1
+		}
+		if p.Spec.Fanout == nil || p.Spec.Fanout.AggregateCap == nil {
+			return -1
+		}
+		return *p.Spec.Fanout.AggregateCap
+	}, 5*time.Second, 50*time.Millisecond).Should(Equal(want))
+}
+
+var _ = Describe("TaskReconciler config-declared tidepool expansion", Label("envtest", "phase56", "tidepool-rails"), func() {
+	ctx := context.Background()
+
+	Describe("within-ceiling shape expands into siblings + reduce", func() {
+		const planRef = "plan-tidepool-expand"
+		const reduceName = "task-tidepool-expand"
+		const projectName = "proj-tidepool-expand"
+
+		BeforeEach(func() {
+			makeProjectForTask(projectName)
+			makePlanForTidepool(planRef, projectName)
+		})
+		AfterEach(func() {
+			cleanupTask(reduceName)
+			cleanupTask(reduceName + "-s0")
+			cleanupTask(reduceName + "-s1")
+			cleanupTask(reduceName + "-s2")
+			cleanupPlanForTidepool(planRef)
+			cleanupProject(projectName)
+		})
+
+		It("creates 3 sibling Tasks and labels the original as reduce with dependsOn", func() {
+			makeTidepoolReduceTask(reduceName, planRef, projectName, &tideprojectv1alpha3.TidepoolSpec{
+				N:      3,
+				Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 2},
+			})
+
+			r := newTaskReconciler(newMapEnvReader())
+			name := types.NamespacedName{Name: reduceName, Namespace: "default"}
+			Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+
+			var reduce tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, name, &reduce)).To(Succeed())
+			Expect(reduce.Labels[owner.LabelTidepoolRole]).To(Equal("reduce"))
+			Expect(reduce.Labels[owner.LabelTidepoolGroup]).To(Equal(reduceName))
+			Expect(reduce.Spec.DependsOn).To(ConsistOf(reduceName+"-s0", reduceName+"-s1", reduceName+"-s2"))
+
+			for i := range 3 {
+				var sib tideprojectv1alpha3.Task
+				sibName := fmt.Sprintf("%s-s%d", reduceName, i)
+				Expect(k8sClient.Get(ctx, types.NamespacedName{Name: sibName, Namespace: "default"}, &sib)).To(Succeed())
+				Expect(sib.Labels[owner.LabelTidepoolRole]).To(Equal("sibling"))
+				Expect(sib.Labels[owner.LabelTidepoolGroup]).To(Equal(reduceName))
+				Expect(sib.Spec.Tidepool).To(BeNil())
+			}
+		})
+	})
+
+	Describe("over-ceiling shape parks; raising maxShape clears the park", func() {
+		const planRef = "plan-tidepool-park"
+		const reduceName = "task-tidepool-park"
+		const projectName = "proj-tidepool-park"
+
+		BeforeEach(func() {
+			makeProjectForTask(projectName)
+			makePlanForTidepool(planRef, projectName)
+		})
+		AfterEach(func() {
+			cleanupTask(reduceName)
+			for i := range 8 {
+				cleanupTask(fmt.Sprintf("%s-s%d", reduceName, i))
+			}
+			cleanupPlanForTidepool(planRef)
+			cleanupProject(projectName)
+		})
+
+		It("parks with TidepoolShapeParked and zero sibling CRs; raising the ceiling proceeds", func() {
+			makeTidepoolReduceTask(reduceName, planRef, projectName, &tideprojectv1alpha3.TidepoolSpec{
+				N:      8,
+				Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 2},
+			})
+
+			r := newTaskReconciler(newMapEnvReader())
+			name := types.NamespacedName{Name: reduceName, Namespace: "default"}
+			Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+
+			var task tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			Expect(meta.IsStatusConditionTrue(task.Status.Conditions, tideprojectv1alpha3.ConditionTidepoolShapeParked)).To(BeTrue())
+			Expect(task.Labels[owner.LabelTidepoolGroup]).To(BeEmpty())
+
+			for i := range 8 {
+				var sib tideprojectv1alpha3.Task
+				sibErr := k8sClient.Get(ctx, types.NamespacedName{Name: fmt.Sprintf("%s-s%d", reduceName, i), Namespace: "default"}, &sib)
+				Expect(apierrors.IsNotFound(sibErr)).To(BeTrue())
+			}
+
+			// Raise the Project's fanout.maxShape from the compiled default (5) to 8.
+			var project tideprojectv1alpha3.Project
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
+			patch := client.MergeFrom(project.DeepCopy())
+			newCeiling := int32(8)
+			project.Spec.Fanout = &tideprojectv1alpha3.FanoutConfig{MaxShape: &newCeiling}
+			Expect(k8sClient.Patch(ctx, &project, patch)).To(Succeed())
+			waitForProjectMaxShapeSync(projectName, 8)
+
+			Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			Expect(meta.IsStatusConditionFalse(task.Status.Conditions, tideprojectv1alpha3.ConditionTidepoolShapeParked)).To(BeTrue())
+			Expect(task.Labels[owner.LabelTidepoolGroup]).To(Equal(reduceName))
+
+			for i := range 8 {
+				var sib tideprojectv1alpha3.Task
+				Expect(k8sClient.Get(ctx, types.NamespacedName{Name: fmt.Sprintf("%s-s%d", reduceName, i), Namespace: "default"}, &sib)).To(Succeed())
+			}
+		})
+	})
+})
+
+var _ = Describe("TaskReconciler sibling dispatch admission — wave-cap hold", Label("envtest", "phase56", "tidepool-rails"), func() {
+	ctx := context.Background()
+
+	const planRef = "plan-tidepool-cap"
+	const reduceName = "task-tidepool-cap"
+	const otherGroup = "task-tidepool-cap-other"
+	const projectName = "proj-tidepool-cap"
+
+	BeforeEach(func() {
+		makeProjectForTask(projectName)
+		makePlanForTidepool(planRef, projectName)
+	})
+	AfterEach(func() {
+		cleanupTask(reduceName)
+		cleanupTask(reduceName + "-s0")
+		cleanupTask(reduceName + "-s1")
+		cleanupTask(otherGroup + "-s0")
+		cleanupTask(otherGroup + "-s1")
+		cleanupPlanForTidepool(planRef)
+		cleanupProject(projectName)
+	})
+
+	It("holds sibling dispatch at the aggregate cap and clears once other-group siblings drain", func() {
+		// Lower the aggregate cap to 2 for a tight, deterministic test.
+		var project tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
+		patch := client.MergeFrom(project.DeepCopy())
+		cap2 := int32(2)
+		project.Spec.Fanout = &tideprojectv1alpha3.FanoutConfig{AggregateCap: &cap2}
+		Expect(k8sClient.Patch(ctx, &project, patch)).To(Succeed())
+		waitForProjectAggregateCapSync(projectName, 2)
+
+		// Other group: 2 already-materialized, non-terminal siblings.
+		makeTidepoolSiblingTask(otherGroup+"-s0", planRef, projectName, otherGroup, 0)
+		makeTidepoolSiblingTask(otherGroup+"-s1", planRef, projectName, otherGroup, 1)
+
+		// Target group: 2 siblings via config-declared expansion.
+		makeTidepoolReduceTask(reduceName, planRef, projectName, &tideprojectv1alpha3.TidepoolSpec{
+			N:      2,
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 1},
+		})
+		r := newTaskReconciler(newMapEnvReader())
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed()) // expands into 2 siblings
+
+		sib0Key := types.NamespacedName{Name: reduceName + "-s0", Namespace: "default"}
+		_, err := reconcileWithRetryResult(r.Reconcile, sib0Key, 4)
+		Expect(err).NotTo(HaveOccurred())
+
+		var sib0 tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, sib0Key, &sib0)).To(Succeed())
+		Expect(meta.IsStatusConditionTrue(sib0.Status.Conditions, tideprojectv1alpha3.ConditionTidepoolWaveCapHeld)).To(BeTrue())
+
+		var job batchv1.Job
+		jobErr := k8sClient.Get(ctx, types.NamespacedName{Name: podjob.JobName(sib0.UID, 1), Namespace: "default"}, &job)
+		Expect(apierrors.IsNotFound(jobErr)).To(BeTrue())
+
+		// Drain the other group's siblings to terminal.
+		markTaskSucceeded(otherGroup + "-s0")
+		markTaskSucceeded(otherGroup + "-s1")
+
+		_, err = reconcileWithRetryResult(r.Reconcile, sib0Key, 4)
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, sib0Key, &sib0)).To(Succeed())
+		Expect(meta.IsStatusConditionFalse(sib0.Status.Conditions, tideprojectv1alpha3.ConditionTidepoolWaveCapHeld)).To(BeTrue())
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: podjob.JobName(sib0.UID, sib0.Status.Attempt), Namespace: "default"}, &job)).To(Succeed())
+	})
+})

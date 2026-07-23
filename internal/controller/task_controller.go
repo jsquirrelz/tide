@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -64,6 +65,7 @@ import (
 	tidemetrics "github.com/jsquirrelz/tide/internal/metrics"
 	"github.com/jsquirrelz/tide/internal/owner"
 	"github.com/jsquirrelz/tide/internal/pool"
+	"github.com/jsquirrelz/tide/internal/reporter"
 	"github.com/jsquirrelz/tide/internal/subagent/common"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
@@ -281,12 +283,26 @@ func (r *TaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		}
 	}
 
-	// 5. Phase 2 dispatch body inside the Dispatcher seam (REQ-SUB-01).
+	// 5. Phase 56 FAN-02 D-01 (config-declared expansion): a Task carrying
+	// Spec.Tidepool.Reduce with NO existing group-membership label is the
+	// CONFIG/controller-initiated source — planner-materialized tidepools
+	// arrive pre-expanded and already labeled reduce/sibling (Phase 56-03
+	// D-02, reporter.MaterializeChildCRDs). Expand it before any dispatch
+	// logic ever treats this Task as an ordinary node. A plain
+	// (non-tidepool) Task takes zero new code paths — guard clauses first,
+	// no behavior change (Task 2 acceptance criterion).
+	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil {
+		if _, hasGroup := task.Labels[owner.LabelTidepoolGroup]; !hasGroup {
+			return r.expandConfigDeclaredTidepool(ctx, &task)
+		}
+	}
+
+	// 6. Phase 2 dispatch body inside the Dispatcher seam (REQ-SUB-01).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcileDispatch(ctx, &task)
 	}
 
-	// 6. Update status conditions and persist via Status().Update.
+	// 7. Update status conditions and persist via Status().Update.
 	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
 		Type:               tideprojectv1alpha3.ConditionReady,
 		Status:             metav1.ConditionTrue,
@@ -296,6 +312,97 @@ func (r *TaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 	})
 	if err := r.Status().Update(ctx, &task); err != nil {
 		return ctrl.Result{}, err
+	}
+
+	return ctrl.Result{}, nil
+}
+
+// expandConfigDeclaredTidepool materializes a config/controller-authored
+// Task's tidepool block (Phase 56 FAN-02 D-01 second leg, D-02/D-03) — the
+// counterpart to the reporter's planner-path expansion
+// (reporter.MaterializeChildCRDs → reporter.ExpandTidepool), reusing the
+// SAME helper so sibling naming/labeling never drifts between the two
+// sources (this is also Phase 57's shadow-pair controller-initiated N=2
+// entry point). The shape gate runs FIRST (D-10 leg 2): an over-ceiling
+// shape parks with zero sibling CRs ever created. A within-ceiling shape
+// creates N sibling Tasks (idempotent — AlreadyExists is success) and
+// patches THIS Task (the reduce — it already has the logical name) with
+// group/role labels and dependsOn extended over every sibling, in one Spec
+// patch.
+func (r *TaskReconciler) expandConfigDeclaredTidepool(ctx context.Context, task *tideprojectv1alpha3.Task) (ctrl.Result, error) {
+	project, err := r.resolveProject(ctx, task)
+	if errors.Is(err, ErrParentUnresolved) {
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: resolve project: %w", err)
+	}
+
+	rails := ResolveTidepoolRails(project, "task", r.Deps.FanoutDefaults)
+	if parked, res, gErr := tidepoolShapeGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, task.Spec.Tidepool.N, rails); gErr != nil {
+		return ctrl.Result{}, gErr
+	} else if parked {
+		return res, nil
+	}
+
+	// The parent Plan is needed to set a valid controller owner ref on every
+	// sibling (owner.EnsureOwnerRef requires same-namespace, non-nil parent —
+	// Pitfall 23). NotFound is transient informer lag (the same posture
+	// Reconcile step 4 already takes for the reduce Task's own owner ref);
+	// requeue rather than fail.
+	var plan tideprojectv1alpha3.Plan
+	if gErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.PlanRef}, &plan); gErr != nil {
+		if apierrors.IsNotFound(gErr) {
+			return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+		}
+		return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: get parent plan %q: %w", task.Spec.PlanRef, gErr)
+	}
+
+	// base carries ONLY what every member must inherit (Namespace + Spec) —
+	// never the live task object itself, whose UID/ResourceVersion would
+	// leak onto every DeepCopy'd sibling and break Create (ExpandTidepool's
+	// own contract).
+	base := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Namespace: task.Namespace},
+		Spec:       *task.Spec.DeepCopy(),
+	}
+	members := reporter.ExpandTidepool(task.Name, base)
+
+	var reduceMember *tideprojectv1alpha3.Task
+	for _, obj := range members {
+		if obj.GetName() == task.Name {
+			if tm, ok := obj.(*tideprojectv1alpha3.Task); ok {
+				reduceMember = tm
+			}
+			continue // the reduce member IS this Task — patched below, never (re-)Created.
+		}
+		obj.SetNamespace(task.Namespace)
+		owner.StampProjectLabel(obj, project.Name)
+		if oErr := owner.EnsureOwnerRef(obj, &plan, r.Scheme); oErr != nil {
+			return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: ensure owner ref on sibling %q: %w", obj.GetName(), oErr)
+		}
+		if cErr := r.Create(ctx, obj); cErr != nil {
+			if !apierrors.IsAlreadyExists(cErr) {
+				return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: create sibling %q: %w", obj.GetName(), cErr)
+			}
+			// AlreadyExists: idempotent success (mirrors reporter.MaterializeChildCRDs).
+		}
+	}
+
+	before := task.DeepCopy()
+	patch := client.MergeFrom(before)
+	labels := task.GetLabels()
+	if labels == nil {
+		labels = make(map[string]string, len(reduceMember.GetLabels())+1)
+	}
+	maps.Copy(labels, reduceMember.GetLabels())
+	if project.Name != "" {
+		labels[owner.LabelProject] = project.Name
+	}
+	task.SetLabels(labels)
+	task.Spec.DependsOn = reduceMember.Spec.DependsOn
+	if pErr := r.Patch(ctx, task, patch); pErr != nil {
+		return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: patch reduce labels/dependsOn: %w", pErr)
 	}
 
 	return ctrl.Result{}, nil
@@ -549,6 +656,33 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 	// order — see co_occurring_holds_test.go.
 	if held, result := checkDispatchHolds(ctx, project, "task", task.Name); held {
 		return taskGateResult{shouldHalt: true, result: result}, nil
+	}
+
+	// Phase 56 FAN-02: tidepool sibling rails — wave-cap hold (D-10 leg 3/
+	// D-12) then whole-group reservation (D-13). Position: immediately after
+	// checkDispatchHolds (existing holds keep priority) and BEFORE the
+	// task-only budget checks below, because ensureTidepoolGroupReservation
+	// already reserves THIS sibling's own estimate as part of the group
+	// total — re-running the generic single-task BUDGET-03 headroom check
+	// afterward would double-count the same reservation against the cap, so
+	// a sibling that passes both tidepool gates proceeds straight to
+	// checkReadinessGates. Reduce-role Tasks carry no
+	// LabelTidepoolRole=sibling label and never consume cap slots (D-12: the
+	// cap counts fanned SIBLING Jobs, not the convergence node) — they fall
+	// through to the ordinary per-task checks below, unchanged.
+	if task.Labels[owner.LabelTidepoolRole] == "sibling" {
+		rails := ResolveTidepoolRails(project, "task", r.Deps.FanoutDefaults)
+		if held, res, cErr := tidepoolWaveCapCheck(ctx, r.Client, task, &task.Status.Conditions, rails); cErr != nil {
+			return taskGateResult{}, cErr
+		} else if held {
+			return taskGateResult{shouldHalt: true, result: res}, nil
+		}
+		if blocked, rErr := ensureTidepoolGroupReservation(ctx, r.Client, r.Deps.Reservations, project, task, r.Deps.ReserveEstimateCents); rErr != nil {
+			return taskGateResult{}, rErr
+		} else if blocked {
+			return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil
+		}
+		return r.checkReadinessGates(ctx, task, project)
 	}
 
 	// Task-only: legacy BudgetExceeded phase fallback (pre-Phase-14 mechanism).

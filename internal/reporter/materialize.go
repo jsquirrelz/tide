@@ -401,7 +401,7 @@ func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) 
 		// lock is enforced at dispatch time by buildEnvelopeIn which omits it).
 		tk.Spec.SharedContext = child.SharedContext
 		if tk.Spec.Tidepool != nil {
-			return expandTidepool(child.Name, tk), nil
+			return ExpandTidepool(child.Name, tk), nil
 		}
 		tk.SetName(child.Name)
 		return []client.Object{tk}, nil
@@ -418,7 +418,7 @@ func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) 
 	}
 }
 
-// expandTidepool materializes one logical Task child carrying a tidepool
+// ExpandTidepool materializes one logical Task child carrying a tidepool
 // block into base.Spec.Tidepool.N sibling Task objects (Tidepool stripped,
 // sibling labels, own index) plus one reduce Task object (Phase 56 D-02/
 // D-03). The reduce keeps the LOGICAL name (logicalName == child.Name) so
@@ -427,7 +427,21 @@ func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) 
 // sibling's name, and the group ID label value is the reduce's own name
 // (D-15). Sibling spec = the logical child's spec minus Tidepool (same
 // Prompt/PromptPath/SharedContext — diversity-per-sibling is FAN-03 scope).
-func expandTidepool(logicalName string, base *tideprojectv1alpha3.Task) []client.Object {
+//
+// Exported (Phase 56 Plan 56-05 Task 2) so internal/controller's
+// config-declared expansion path (a Task applied directly with
+// Spec.Tidepool set, materialized by the controller rather than the
+// reporter — D-01's second shape source) reuses this SAME implementation
+// instead of duplicating the sibling-naming/label rules — one expansion
+// implementation, two callers, and the same entry point Phase 57's
+// shadow-pair (literal N=2) will invoke.
+//
+// base's ObjectMeta must carry ONLY Namespace/Labels the caller wants every
+// member to inherit — never a live, already-persisted object (its
+// UID/ResourceVersion would leak onto every DeepCopy'd member and break
+// Create). The reporter's own caller (buildChildMembers) already satisfies
+// this: tk is decoded fresh from JSON with a blank ObjectMeta.
+func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task) []client.Object {
 	n := int(base.Spec.Tidepool.N)
 	members := make([]client.Object, 0, n+1)
 	siblingNames := make([]string, 0, n)
