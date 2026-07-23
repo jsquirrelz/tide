@@ -266,28 +266,74 @@ func (r *ExperimentReconciler) reconcilePending(ctx context.Context, exp *tidepr
 	// Step 4: SYS-04 eval-budget gate. Fail-closed: an unconfigured pool
 	// (capCents <= 0) halts exactly like an exhausted one — the operator
 	// allocates eval budget explicitly (D-D).
+	//
+	// STICKY (55-08 hazard-fix, operator decision): once
+	// ConditionEvalBudgetHalt is already True on THIS experiment, headroom
+	// reappearing on a routine poll is NEVER sufficient to resume it — only
+	// an explicit tideproject.k8s/resume-system=true annotation
+	// (AnnotationSystemResume) does. Root cause this closes: the halted
+	// branches used to requeue every 30s, so the routine poll itself was
+	// indistinguishable from an operator resume signal — raising
+	// Project.Spec.Budget.EvalCapCents to fund ONE experiment implicitly
+	// re-authorized EVERY halted experiment on its next poll (live incident:
+	// a parked fixture won the in-flight race against the intended
+	// experiment). A never-halted experiment with headroom at its first
+	// reconcile is unaffected — stickiness applies only once a halt has
+	// actually been set.
+	resumeRequested := exp.GetAnnotations()[tideprojectv1alpha3.AnnotationSystemResume] == "true"
+	if CheckEvalBudgetHalt(exp) && !resumeRequested {
+		// Parked. No timer requeue — the AnnotationChangedPredicate
+		// self-watch (SetupWithManager below) is the only trigger back into
+		// this gate now, which is the point: no more silent auto-clear.
+		return ctrl.Result{}, nil
+	}
+
 	capCents := project.Spec.Budget.EvalCapCents
 	spentCents, err := SumSettledEvalSpend(ctx, r.Client, exp.Namespace, project.Name)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("sum settled eval spend: %w", err)
 	}
+	resumeHint := fmt.Sprintf(" Once resolved, the operator must explicitly resume: tide resume %s --system %s (annotation %s=true).",
+		project.Name, exp.Name, tideprojectv1alpha3.AnnotationSystemResume)
+
+	halted := false
 	switch {
 	case capCents <= 0:
 		if hErr := SetEvalBudgetHalt(ctx, r.Client, exp, tideprojectv1alpha3.ReasonEvalBudgetNotConfigured,
-			"Project.Spec.Budget.EvalCapCents is unset or zero; the operator must allocate eval budget before System-loop experiments dispatch"); hErr != nil {
+			"Project.Spec.Budget.EvalCapCents is unset or zero; the operator must allocate eval budget before System-loop experiments dispatch."+resumeHint); hErr != nil {
 			return ctrl.Result{}, hErr
 		}
-		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		halted = true
 	case !EvalHeadroom(capCents, spentCents, r.Deps.EvalReservations.TotalReserved(), r.Deps.ReserveEstimateCents):
 		if hErr := SetEvalBudgetHalt(ctx, r.Client, exp, tideprojectv1alpha3.ReasonEvalBudgetExceeded,
-			"eval-budget pool has no headroom for this experiment's dispatch"); hErr != nil {
+			"eval-budget pool has no headroom for this experiment's dispatch."+resumeHint); hErr != nil {
 			return ctrl.Result{}, hErr
 		}
-		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		halted = true
 	default:
 		if cErr := ClearEvalBudgetHalt(ctx, r.Client, exp); cErr != nil {
 			return ctrl.Result{}, cErr
 		}
+	}
+
+	if resumeRequested {
+		// Consume the one-shot resume annotation via its OWN patch,
+		// regardless of outcome above (mirrors the approve/reject/rollback
+		// consume-before-terminal-write ordering elsewhere in this file) —
+		// a resume that still finds no headroom re-halts (sticky again)
+		// rather than looping; the operator must resume again once they've
+		// acted.
+		newAnno := consumeAnnotation(exp, tideprojectv1alpha3.AnnotationSystemResume)
+		annoBase := exp.DeepCopy()
+		exp.SetAnnotations(newAnno)
+		if pErr := r.Patch(ctx, exp, client.MergeFrom(annoBase)); pErr != nil {
+			return ctrl.Result{}, pErr
+		}
+	}
+
+	if halted {
+		// Sticky — no timer requeue. See the STICKY comment above.
+		return ctrl.Result{}, nil
 	}
 
 	// Step 5: LO-01 benign park — no verifier image configured.

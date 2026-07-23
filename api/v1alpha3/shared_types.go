@@ -596,10 +596,15 @@ const (
 	// ConditionEvalBudgetHalt — the System-loop's eval-budget
 	// ReservationStore has no headroom for a candidate-vs-baseline dispatch,
 	// or no eval budget is allocated at all; new SystemExperiment dispatch
-	// is halted until the operator raises Project.Spec.Budget.EvalCapCents
-	// and/or runs `tide resume`. Scoped exclusively to System-loop dispatch —
-	// see the package doc comment above for the "never in checkDispatchHolds"
-	// invariant.
+	// is halted. STICKY (55-08 hazard-fix, operator decision): once True on
+	// an experiment, headroom reappearing on a routine poll is NEVER
+	// sufficient to clear it — only an explicit
+	// tideproject.k8s/resume-system=true annotation (AnnotationSystemResume)
+	// re-derives the gate and may clear it. This closes the live incident
+	// where raising Project.Spec.Budget.EvalCapCents to fund ONE experiment
+	// implicitly re-authorized EVERY halted experiment on its next poll.
+	// Scoped exclusively to System-loop dispatch — see the package doc
+	// comment above for the "never in checkDispatchHolds" invariant.
 	ConditionEvalBudgetHalt = "EvalBudgetHalt"
 
 	// ReasonEvalBudgetExceeded — the eval-budget ReservationStore's
@@ -621,6 +626,16 @@ const (
 	// of an already-promoted SystemExperiment's PromotionRecord, mirroring
 	// the AnnotationApprovePrefix handshake shape used by the gates package.
 	AnnotationSystemRollback = "tideproject.k8s/rollback-system"
+
+	// AnnotationSystemResume — stamped by an operator (via `tide resume
+	// <project> --system <experiment>`, or directly with kubectl as the
+	// sanctioned escape hatch) to explicitly clear a sticky
+	// ConditionEvalBudgetHalt on a SystemExperiment. One-shot: the
+	// controller consumes it on the reconcile that re-derives the budget
+	// gate fresh, regardless of outcome — a resume that still finds no
+	// headroom re-halts (sticky again) rather than looping. Mirrors the
+	// AnnotationApprovePrefix / AnnotationSystemRollback handshake shape.
+	AnnotationSystemResume = "tideproject.k8s/resume-system"
 )
 
 // SystemExperiment-specific Status.Phase constants (SYS-01/SYS-03). The rest
