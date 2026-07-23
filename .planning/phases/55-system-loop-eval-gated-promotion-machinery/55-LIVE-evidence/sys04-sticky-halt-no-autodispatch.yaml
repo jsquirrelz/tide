@@ -1,0 +1,36 @@
+=== 2026-07-23T02:09:27Z — sticky-halt-check-experiment (55-08 hazard-fix sticky-halt re-check) ===
+Manager image rebuilt from commit 42d85291 (fix(55-08): satisfy golangci-lint...), kind-loaded controller:test, pod rolled at 2026-07-23T02:06:xx (new pod tide-controller-manager-54788f7665-867bf).
+
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"sticky-halt-check-experiment","namespace":"tide-55-proof"},"spec":{"baseline":{"ref":"sticky-halt-baseline-v1","summary":"n/a — this experiment proves the halt is sticky, it must never dispatch in this check"},"candidateRef":"budget-test-candidate","projectRef":"tide-55-proof-project"}}
+  creationTimestamp: "2026-07-23T02:07:25Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: tide-55-proof-project
+  name: sticky-halt-check-experiment
+  namespace: tide-55-proof
+  resourceVersion: "40024"
+  uid: 4df70796-59a8-4d62-8ec2-d9883da040f0
+spec:
+  baseline:
+    ref: sticky-halt-baseline-v1
+    summary: n/a — this experiment proves the halt is sticky, it must never dispatch
+      in this check
+  candidateRef: budget-test-candidate
+  projectRef: tide-55-proof-project
+status:
+  conditions:
+  - lastTransitionTime: "2026-07-23T02:07:25Z"
+    message: 'Project.Spec.Budget.EvalCapCents is unset or zero; the operator must
+      allocate eval budget before System-loop experiments dispatch. Once resolved,
+      the operator must explicitly resume: tide resume tide-55-proof-project --system
+      sticky-halt-check-experiment (annotation tideproject.k8s/resume-system=true).'
+    reason: EvalBudgetNotConfigured
+    status: "True"
+    type: EvalBudgetHalt

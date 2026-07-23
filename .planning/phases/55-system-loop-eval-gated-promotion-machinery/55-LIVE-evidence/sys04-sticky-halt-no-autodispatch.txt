@@ -1,0 +1,118 @@
+=== 2026-07-23T02:09:27Z — SYS-04 sticky-halt hazard-closure, live re-check ===
+
+Context: this re-check reproduces the exact incident the operator asked to
+be root-caused after reviewing the Task 2 billable-proof evidence: raising
+Project.Spec.Budget.EvalCapCents to fund the promotion-experiment dispatch
+also cleared the eval-budget halt on the free-path budget-test-experiment
+fixture, which began dispatching its own (unintended) second evaluator Job —
+caught and deleted before it produced output, but only by luck of manual
+observation. Root cause: the halted branch used to requeue every 30s, so a
+routine poll was indistinguishable from an operator resume signal.
+
+Fix under test (commits on `main`):
+  f2e90623 fix(55-08): make eval-budget halt sticky — require explicit operator resume
+  8c1b8b8a test(55-08): pin sticky eval-budget halt + explicit resume-system annotation
+  45c7b018 fix(55-08): add tide resume --system for the sticky eval-budget halt
+  da025969 test(55-08): cover tide resume --system explicit-target resume
+  42d85291 fix(55-08): satisfy golangci-lint (gocyclo/lll/modernize) on the resume fix
+
+Manager image: rebuilt from the current commit tree (`docker build -t
+controller:test .`, image sha256:f0bfe7ea6e90459a043fa88bedf576d7bfd3b6fbd9e77d4ee558bca8c51cc77a),
+`kind load docker-image controller:test --name tide-test`, `kubectl rollout
+restart deployment/tide-controller-manager -n tide-system`. New pod
+tide-controller-manager-54788f7665-867bf confirmed running the freshly
+loaded image digest (imageID matches the just-built sha256 exactly) before
+any of the steps below.
+
+Cluster: kind-tide-test, namespace tide-55-proof (the same live-proof
+namespace from Task 1/Task 2 — reused per the plan's "no second heavy
+cluster on this VM" constraint). Reused SystemCandidate
+budget-test-candidate (config kind, changedPaths=[charts/tide/values.yaml],
+zero manifest overlap — the same free-path fixture from Task 1's SYS-04
+unset-cap check).
+
+Sequence:
+
+1. Reset Project.Spec.Budget.EvalCapCents to 0 (unset) on
+   tide-55-proof-project (was 500 from Task 2's billable proof).
+
+2. Created a FRESH SystemExperiment sticky-halt-check-experiment
+   referencing budget-test-candidate. Within seconds it reached
+   ConditionEvalBudgetHalt=True Reason=EvalBudgetNotConfigured, with the
+   NEW message naming the exact resume command:
+
+     "Project.Spec.Budget.EvalCapCents is unset or zero; the operator must
+     allocate eval budget before System-loop experiments dispatch. Once
+     resolved, the operator must explicitly resume: tide resume
+     tide-55-proof-project --system sticky-halt-check-experiment (annotation
+     tideproject.k8s/resume-system=true)."
+
+   Zero evaluator Jobs at this point (first-halt behavior unchanged).
+
+3. Raised Project.Spec.Budget.EvalCapCents back to 500 at
+   2026-07-23T02:07:40Z — WITHOUT writing any resume-system annotation on
+   the experiment. This is exactly the operator action that triggered the
+   live incident under the OLD code.
+
+4. Polled every 5s for 95s (18 samples, well over the 3x30s / 90s
+   requirement) — kubectl get jobs -n tide-55-proof
+   -l 'tideproject.k8s/role=verifier,tideproject.k8s/level=system' and the
+   experiment's ConditionEvalBudgetHalt status, both captured each sample:
+
+     [1..18] 2026-07-23T02:07:52Z .. 02:09:27Z   jobCount=0   haltStatus=True   phase=<empty>
+
+   jobCount was 0 and haltStatus stayed True at EVERY sample. Full raw
+   transcript reproduced below.
+
+5. Final state (see sys04-sticky-halt-no-autodispatch.yaml): the halt
+   condition is UNCHANGED byte-for-byte from step 2 (same
+   lastTransitionTime, same message naming the resume command,
+   resourceVersion unchanged since the halt was first set) — the
+   reconciler never touched this object again after the cap raise. Manager
+   logs for the full window contain zero "dispatched system evaluator"
+   lines for sticky-halt-check-experiment, and zero System-loop verifier
+   Jobs ever existed for it.
+
+RESULT: PASSED. Raising the cap alone is no longer sufficient to resume a
+halted experiment — the live incident this plan continuation exists to fix
+is now reproduced-and-refuted on the shipped path. No resume-system
+annotation was applied in this check (that path is proven in envtest per
+the plan's explicit "do not spend a live dispatch proving the resume path"
+instruction — see internal/systemloop/experiment_controller_test.go's two
+new specs: "clears the halt and dispatches once the operator writes the
+resume-system annotation and headroom exists" and "re-halts and still
+consumes the resume-system annotation one-shot when headroom does not
+actually exist").
+
+--- raw polling transcript ---
+[1] 2026-07-23T02:07:52Z jobCount=0 haltStatus=True phase=<empty>
+[2] 2026-07-23T02:07:58Z jobCount=0 haltStatus=True phase=<empty>
+[3] 2026-07-23T02:08:04Z jobCount=0 haltStatus=True phase=<empty>
+[4] 2026-07-23T02:08:10Z jobCount=0 haltStatus=True phase=<empty>
+[5] 2026-07-23T02:08:16Z jobCount=0 haltStatus=True phase=<empty>
+[6] 2026-07-23T02:08:22Z jobCount=0 haltStatus=True phase=<empty>
+[7] 2026-07-23T02:08:27Z jobCount=0 haltStatus=True phase=<empty>
+[8] 2026-07-23T02:08:33Z jobCount=0 haltStatus=True phase=<empty>
+[9] 2026-07-23T02:08:38Z jobCount=0 haltStatus=True phase=<empty>
+[10] 2026-07-23T02:08:44Z jobCount=0 haltStatus=True phase=<empty>
+[11] 2026-07-23T02:08:49Z jobCount=0 haltStatus=True phase=<empty>
+[12] 2026-07-23T02:08:55Z jobCount=0 haltStatus=True phase=<empty>
+[13] 2026-07-23T02:09:00Z jobCount=0 haltStatus=True phase=<empty>
+[14] 2026-07-23T02:09:05Z jobCount=0 haltStatus=True phase=<empty>
+[15] 2026-07-23T02:09:11Z jobCount=0 haltStatus=True phase=<empty>
+[16] 2026-07-23T02:09:16Z jobCount=0 haltStatus=True phase=<empty>
+[17] 2026-07-23T02:09:22Z jobCount=0 haltStatus=True phase=<empty>
+[18] 2026-07-23T02:09:27Z jobCount=0 haltStatus=True phase=<empty>
+
+--- manager log grep for this experiment (only the transient finalizer-add
+    conflict during initial creation; no dispatch, no further reconciles
+    after the halt) ---
+{"level":"error","ts":"2026-07-23T02:07:25Z","msg":"Reconciler error","controller":"systemexperiment","...","SystemExperiment":{"name":"sticky-halt-check-experiment","namespace":"tide-55-proof"},"error":"Operation cannot be fulfilled on systemexperiments.tideproject.k8s \"sticky-halt-check-experiment\": the object has been modified; please apply your changes to the latest version and try again"}
+(normal AddFinalizer retry race, self-heals on next reconcile — same shape
+every finalizer-bearing reconciler in this codebase uses)
+
+kubectl logs -n tide-system deployment/tide-controller-manager --since=3m | grep "dispatched system evaluator"
+  -> (zero lines)
+
+kubectl get jobs -n tide-55-proof -l 'tideproject.k8s/role=verifier,tideproject.k8s/level=system'
+  -> No resources found in tide-55-proof namespace.
