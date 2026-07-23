@@ -24,10 +24,10 @@
 
 ### System Loop (SYS)
 
-- [ ] **SYS-01**: Generic eval-gated promotion machinery exists — a candidate (template/prompt/runtime/config change) is dispatched through the eval harness against a trailing baseline and produces an evidence packet that parks at the existing approval-gate machinery for the human promotion decision (evidence is necessary, human approval is sufficient — never an autonomous promotion), with a TESTED rollback path; candidate identity/version and experiment outcome are recorded artifacts
+- [x] **SYS-01**: Generic eval-gated promotion machinery exists — a candidate (template/prompt/runtime/config change) is dispatched through the eval harness against a trailing baseline and produces an evidence packet that parks at the existing approval-gate machinery for the human promotion decision (evidence is necessary, human approval is sufficient — never an autonomous promotion), with a TESTED rollback path; candidate identity/version and experiment outcome are recorded artifacts
 - [ ] **SYS-02**: The LangGraph rung ladder (MIG-04/05) rides SYS-01 as its first consumer — one promotion mechanism, not a parallel bespoke system
-- [ ] **SYS-03**: System-loop anti-gaming is structural — a candidate change that also touches its own evaluator/baseline/fixtures in the same experiment is a system escalation, never a promotion (the Task-loop actor-separation invariant one level up), enforced by manifest intersection not prompt
-- [ ] **SYS-04**: Eval/shadow spend is budget-capped through the existing reservation accounting — System-loop experiments and MIG shadow-pairs reserve and settle like any dispatch; a capped eval budget halts experiments, never production work
+- [x] **SYS-03**: System-loop anti-gaming is structural — a candidate change that also touches its own evaluator/baseline/fixtures in the same experiment is a system escalation, never a promotion (the Task-loop actor-separation invariant one level up), enforced by manifest intersection not prompt
+- [x] **SYS-04**: Eval/shadow spend is budget-capped through the existing reservation accounting — System-loop experiments and MIG shadow-pairs reserve and settle like any dispatch; a capped eval budget halts experiments, never production work
 
 ### Oversight Command Surface (OVR) — evidence informs, the human decides
 
@@ -93,10 +93,10 @@ Deferred to later milestones:
 | PROV-02 | Phase 63 | Pending |
 | PROV-03 | Phase 63 | Pending |
 | PROV-04 | Phase 63 | Pending |
-| SYS-01 | Phase 55 | Pending |
+| SYS-01 | Phase 55 | Complete |
 | SYS-02 | Phase 57 | Pending |
-| SYS-03 | Phase 55 | Pending |
-| SYS-04 | Phase 55 | Pending |
+| SYS-03 | Phase 55 | Complete |
+| SYS-04 | Phase 55 | Complete |
 | OVR-01 | Phase 62 | Pending |
 | OVR-02 | Phase 62 | Pending |
 | OVR-03 | Phase 62 | Pending |

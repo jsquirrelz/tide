@@ -65,8 +65,11 @@ returns **0** Jobs, captured in the same window as both free-path checks.
 
 ### 4. "Operator sign-off recorded — the live proof attaches to the phase verification record per the milestone's binding constraint for every new loop-closing path"
 
-Pending Task 3 (this task/plan's blocking checkpoint) — not yet PASSED;
-recorded in `55-08-SUMMARY.md` frontmatter once the operator responds.
+**PASSED.** Operator reviewed this EVIDENCE.md index (including the
+sticky-halt fix and its live re-check) against the checkpoint's
+`how-to-verify` steps and responded "Approved" on 2026-07-22. Approval
+recorded in `55-08-SUMMARY.md` frontmatter (`sign-off` field) and Task
+Commits section.
 
 ## Known gap (documented, not fabricated)
 
