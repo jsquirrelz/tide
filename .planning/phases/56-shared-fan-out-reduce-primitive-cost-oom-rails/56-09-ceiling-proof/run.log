@@ -1,0 +1,101 @@
+Running Suite: Integration Kind Suite - /Users/justinsearles/Projects/tide/test/integration/kind
+================================================================================================
+Random Seed: [1m1784847375[0m
+
+Will run [1m1[0m of [1m30[0m specs
+[38;5;243m------------------------------[0m
+[0m[1m[BeforeSuite] [0m
+[38;5;243m/Users/justinsearles/Projects/tide/test/integration/kind/suite_test.go:147[0m
+  [1mSTEP:[0m Ensuring TIDE CRD types are registered in the scheme [38;5;243m@ 07/23/26 18:56:17.689[0m
+  [1mSTEP:[0m Checking if kind is available [38;5;243m@ 07/23/26 18:56:17.69[0m
+  [1mSTEP:[0m Checking if docker is available [38;5;243m@ 07/23/26 18:56:17.691[0m
+  [1mSTEP:[0m Creating or reusing kind cluster tide-test [38;5;243m@ 07/23/26 18:56:17.691[0m
+  Reusing existing kind cluster: tide-test
+  [1mSTEP:[0m Obtaining kubeconfig for kind cluster [38;5;243m@ 07/23/26 18:56:17.905[0m
+  [1mSTEP:[0m Building k8s client from kind kubeconfig [38;5;243m@ 07/23/26 18:56:19.555[0m
+  [1mSTEP:[0m Applying TIDE CRDs to kind cluster [38;5;243m@ 07/23/26 18:56:19.558[0m
+  [1mSTEP:[0m Installing cert-manager (required by config/default webhook certs) [38;5;243m@ 07/23/26 18:56:24.786[0m
+  Installing cert-manager v1.20.2 from https://github.com/cert-manager/cert-manager/releases/download/v1.20.2/cert-manager.yaml
+  cert-manager ready
+  [1mSTEP:[0m Applying TIDE controller Deployment via helm [38;5;243m@ 07/23/26 18:56:56.274[0m
+  helm upgrade --install completed in 23.291044802s
+  Release "tide" does not exist. Installing it now.
+  NAME: tide
+  LAST DEPLOYED: Thu Jul 23 18:56:57 2026
+  NAMESPACE: tide-system
+  STATUS: deployed
+  REVISION: 1
+  TEST SUITE: None
+  NOTES:
+  TIDE 1.0.9 installed in tide-system.
+
+  Dashboard:  kubectl -n tide-system port-forward svc/tide-dashboard 8080:80
+  Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
+
+  WARNING: run telemetry beyond the budget tally is unavailable —
+  prometheus.enabled is false.
+  Token spend over time, dispatch counts, and per-level durations will be dark.
+  Enable: see the "Enable telemetry" step in docs/INSTALL.md.
+
+  WARNING: tracing is dark — otel.exporter.endpoint is empty.
+  Run trace trees (five levels, plus redacted LLM message spans) are not
+  exported anywhere, and the dashboard's Phoenix deep links stay hidden.
+  Enable: see the "Enable tracing" step in docs/INSTALL.md.
+
+  [1mSTEP:[0m Waiting for controller-manager Deployment to become ready [38;5;243m@ 07/23/26 18:57:20.743[0m
+  tide-controller-manager is ready in namespace "tide-system"
+  [1mSTEP:[0m Mirroring tide-signing-key into kindNamespace (helm-failure-resilient) [38;5;243m@ 07/23/26 18:57:21.147[0m
+  Layer B kind suite ready; cluster: tide-test
+[38;5;10m[BeforeSuite] PASSED [64.118 seconds][0m
+[38;5;243m------------------------------[0m
+[0mTidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) [0m[1mD-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:120[0m
+  2026-07-23T18:57:31-04:00	INFO	plan tidepool-ceiling-test/ceiling-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  [1mSTEP:[0m Creating group-a's config-declared tidepool (n=3, quorum minSuccess=2) [38;5;243m@ 07/23/26 18:57:31.986[0m
+  [1mSTEP:[0m Waiting for group-a's 3 siblings to materialize with sibling labels [38;5;243m@ 07/23/26 18:57:32.013[0m
+  [1mSTEP:[0m Waiting for group-a's 3 siblings to dispatch (Running) — occupying 3 of the 4 cap slots [38;5;243m@ 07/23/26 18:57:33.158[0m
+  [1mSTEP:[0m Creating group-b's config-declared tidepool (n=2, quorum minSuccess=2) while group-a occupies the cap [38;5;243m@ 07/23/26 18:57:35.206[0m
+  [1mSTEP:[0m Waiting for group-b's 2 siblings to materialize with sibling labels [38;5;243m@ 07/23/26 18:57:35.225[0m
+  [1mSTEP:[0m Asserting group-b HOLDS: ConditionTidepoolWaveCapHeld=True (3 + 2 > cap 4) [38;5;243m@ 07/23/26 18:57:36.293[0m
+  [1mSTEP:[0m Asserting zero Jobs exist for group-b's siblings while held (not just the end state) [38;5;243m@ 07/23/26 18:57:36.339[0m
+  [1mSTEP:[0m Resolving the Project UID for the release-signal PVC subPath [38;5;243m@ 07/23/26 18:57:51.384[0m
+  [1mSTEP:[0m Releasing group-a's siblings so the group goes terminal [38;5;243m@ 07/23/26 18:57:51.402[0m
+  [1mSTEP:[0m Asserting group-a's quorum reduce converges Succeeded with NO reduce Job [38;5;243m@ 07/23/26 18:58:01.838[0m
+  [1mSTEP:[0m Asserting group-b's hold clears once group-a is terminal, and group-b dispatches [38;5;243m@ 07/23/26 18:58:01.867[0m
+  [1mSTEP:[0m Releasing group-b's siblings so its quorum reduce converges [38;5;243m@ 07/23/26 18:58:05.972[0m
+  [1mSTEP:[0m Asserting group-b's quorum reduce converges Succeeded with NO reduce Job [38;5;243m@ 07/23/26 18:58:46.209[0m
+  [1mSTEP:[0m Asserting each group stamped exactly one quorum winner [38;5;243m@ 07/23/26 18:58:46.217[0m
+  [1mSTEP:[0m Asserting the parent Plan succeeds only once both tidepool reduces are terminal [38;5;243m@ 07/23/26 18:58:46.235[0m
+  [38;5;9m[FAILED][0m in [It] - /Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:244 [38;5;243m@ 07/23/26 19:00:16.24[0m
+  namespace tidepool-ceiling-test fully deleted
+  Kind logs exported to: /var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/kind-logs-tide-test/spec-1784847628643230000
+[38;5;9m• [FAILED] [189.725 seconds][0m
+[0mTidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) [38;5;9m[1m[It] D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:120[0m
+
+  [38;5;9m[FAILED] Timed out after 90.002s.
+  ceiling-plan should succeed once both tidepool groups converge
+  Expected
+      <string>: 
+  to equal
+      <string>: Succeeded[0m
+  [38;5;9mIn [1m[It][0m[38;5;9m at: [1m/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:244[0m [38;5;243m@ 07/23/26 19:00:16.24[0m
+[38;5;243m------------------------------[0m
+[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m
+[38;5;243m------------------------------[0m
+[0m[1m[AfterSuite] [0m
+[38;5;243m/Users/justinsearles/Projects/tide/test/integration/kind/suite_test.go:207[0m
+  [1mSTEP:[0m Deleting kind cluster tide-test [38;5;243m@ 07/23/26 19:00:31.546[0m
+[38;5;10m[AfterSuite] PASSED [10.243 seconds][0m
+[38;5;243m------------------------------[0m
+
+[38;5;9m[1mSummarizing 1 Failure:[0m
+  [38;5;9m[FAIL][0m [0mTidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) [38;5;9m[1m[It] D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs[0m [38;5;204m[kind][0m
+  [38;5;243m/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:244[0m
+
+[38;5;9m[1mRan 1 of 30 Specs in 264.092 seconds[0m
+[38;5;9m[1mFAIL![0m -- [38;5;10m[1m0 Passed[0m | [38;5;9m[1m1 Failed[0m | [38;5;11m[1m0 Pending[0m | [38;5;14m[1m29 Skipped[0m
+--- FAIL: TestIntegrationKind (264.10s)
+FAIL
+FAIL	github.com/jsquirrelz/tide/test/integration/kind	270.151s
+FAIL
