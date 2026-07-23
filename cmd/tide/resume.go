@@ -56,7 +56,8 @@ import (
 	"github.com/jsquirrelz/tide/internal/owner"
 )
 
-// resumeRun is the testable seam. Fetches the Project, calls
+// resumeRun is the testable seam. With systemFlag empty, resolves the
+// Project-wide recovery path exactly as before: fetches the Project, calls
 // gates.ConsumeReject to get a new annotation map with the reject key
 // removed, then Patches via MergeFrom.
 //
@@ -70,7 +71,20 @@ import (
 // levels were found, prints "tide: no Failed levels found". out may be nil
 // when the caller does not need feedback (e.g. tests checking annotation-only
 // behaviour).
-func resumeRun(ctx context.Context, c client.Client, ns, projectName string, retryFailed bool, out io.Writer) error {
+//
+// With systemFlag set (55-08 hazard-fix), dispatches to resumeSystem instead
+// — an explicit-target write of AnnotationSystemResume on the named
+// SystemExperiment, mirroring approveRun's --system branch (T-55-07: never
+// discovered, always named). --retry-failed has no Failed-levels concept on
+// a SystemExperiment, so combining it with --system is rejected up front.
+func resumeRun(ctx context.Context, c client.Client, ns, projectName string, retryFailed bool, systemFlag string, out io.Writer) error {
+	if systemFlag != "" {
+		if retryFailed {
+			return fmt.Errorf("tide: --retry-failed and --system are mutually exclusive; pass only one")
+		}
+		return resumeSystem(ctx, c, ns, projectName, systemFlag, out)
+	}
+
 	var proj tidev1alpha3.Project
 	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -209,6 +223,63 @@ func resumeRun(ctx context.Context, c client.Client, ns, projectName string, ret
 		}
 	}
 
+	return nil
+}
+
+// resumeSystem validates the named SystemExperiment and writes
+// tideproject.k8s/resume-system=true (AnnotationSystemResume), mirroring
+// approveSystem's explicit-target shape (approve.go). Explicit-target only
+// (T-55-07 precedent, generalized to the 55-08 sticky-halt resume path):
+// never inserted into any discovery chain — an operator resuming an
+// experiment can never accidentally touch an unrelated Project-wide halt,
+// and vice versa.
+//
+// Refuses when the experiment does not currently carry
+// ConditionEvalBudgetHalt=True — resume has nothing to do on a
+// never-halted or already-dispatched experiment, and writing the
+// annotation anyway would just leave a stray no-op annotation behind.
+func resumeSystem(ctx context.Context, c client.Client, ns, projectName, experimentName string, out io.Writer) error {
+	var exp tidev1alpha3.SystemExperiment
+	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: experimentName}, &exp); err != nil {
+		if apierrors.IsNotFound(err) {
+			return fmt.Errorf("tide: system experiment %q not found in namespace %q", experimentName, ns)
+		}
+		return fmt.Errorf("get system experiment: %w", err)
+	}
+
+	// Spec.ProjectRef is the authoritative project binding (mirrors
+	// approveSystem's identical check) — not the tideproject.k8s/project
+	// label, which is a discovery convenience elsewhere and not guaranteed
+	// present/correct on every write path.
+	if exp.Spec.ProjectRef != projectName {
+		return fmt.Errorf(
+			"tide: system experiment %q belongs to project %q, not %q",
+			experimentName, exp.Spec.ProjectRef, projectName,
+		)
+	}
+
+	if !meta.IsStatusConditionTrue(exp.Status.Conditions, tidev1alpha3.ConditionEvalBudgetHalt) {
+		return fmt.Errorf(
+			"tide: system experiment %q is not halted on eval budget (phase: %q); resume has nothing to do",
+			experimentName, exp.Status.Phase,
+		)
+	}
+
+	patch := client.MergeFrom(exp.DeepCopy())
+	anno := exp.GetAnnotations()
+	if anno == nil {
+		anno = map[string]string{}
+	}
+	anno[tidev1alpha3.AnnotationSystemResume] = "true"
+	exp.SetAnnotations(anno)
+	if err := c.Patch(ctx, &exp, patch); err != nil {
+		return fmt.Errorf("patch system experiment %s: %w", experimentName, err)
+	}
+	if out != nil {
+		fmt.Fprintf(out,
+			"tide: resumed system experiment %q on project %q — the controller will re-derive the eval-budget gate on its next reconcile\n",
+			experimentName, projectName)
+	}
 	return nil
 }
 
@@ -477,9 +548,10 @@ func deleteStaleWaveJobs(ctx context.Context, c client.Client, ns, planUID strin
 // newResumeCmd constructs the cobra command for `tide resume`.
 func newResumeCmd() *cobra.Command {
 	var retryFailed bool
+	var systemFlag string
 	c := &cobra.Command{
 		Use:   "resume <project>",
-		Short: "Clear a tideproject.k8s/reject annotation on a Project",
+		Short: "Clear a tideproject.k8s/reject annotation on a Project, or explicitly resume a halted SystemExperiment",
 		Long: "tide resume clears the tideproject.k8s/reject annotation via " +
 			"gates.ConsumeReject + client.Patch. The reconcilers re-enter the " +
 			"normal advance path. It also unconditionally resets any boundary-push " +
@@ -495,7 +567,15 @@ func newResumeCmd() *cobra.Command {
 			"(Milestone/Phase/Plan/Task) of the project via the status subresource " +
 			"and stamps a ResumedByUser condition. This is the sanctioned replacement " +
 			"for the manual kubectl status-patch recipe from run-1 finding 9a. " +
-			"Running levels are never touched.",
+			"Running levels are never touched.\n\n" +
+			"With --system <experiment-name>, writes tideproject.k8s/resume-system=true " +
+			"on the named SystemExperiment instead — an explicit target, never discovered " +
+			"(55-08 hazard-fix). ConditionEvalBudgetHalt is STICKY: once a SystemExperiment " +
+			"has halted on the eval budget, headroom reappearing on its own is never " +
+			"sufficient to resume it — only this explicit, one-shot annotation does, " +
+			"which the controller re-derives the gate against fresh (clearing the halt " +
+			"if headroom now exists, or re-halting if it still doesn't). Mutually " +
+			"exclusive with --retry-failed.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cl, err := K8sClient()
@@ -509,10 +589,12 @@ func newResumeCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
-			return resumeRun(cmd.Context(), cl, ns, args[0], retryFailed, cmd.OutOrStdout())
+			return resumeRun(cmd.Context(), cl, ns, args[0], retryFailed, systemFlag, cmd.OutOrStdout())
 		},
 	}
 	c.Flags().BoolVar(&retryFailed, "retry-failed", false,
 		"Also reset Status.Phase on Failed levels so reconcilers re-dispatch them")
+	c.Flags().StringVar(&systemFlag, "system", "",
+		"Explicitly resume a halted SystemExperiment promotion by name (explicit target; never discovered)")
 	return c
 }
