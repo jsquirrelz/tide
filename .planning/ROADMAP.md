@@ -150,8 +150,8 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 56-04-PLAN.md — Planner ceiling injection + fan-out emission directive + reject→re-plan loop (wave 3)
-- [ ] 56-05-PLAN.md — Rails admission: shape park, aggregate-cap hold, group reservation + config-declared expansion (wave 3)
+- [x] 56-04-PLAN.md — Planner ceiling injection + fan-out emission directive + reject→re-plan loop (wave 3)
+- [x] 56-05-PLAN.md — Rails admission: shape park, aggregate-cap hold, group reservation + config-declared expansion (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -282,7 +282,7 @@ Plans:
 | 48–53 (see archive) | v1.0.9 | 46/46 | Complete | 2026-07-21 |
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
-| 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 4/10 | In Progress|  |
+| 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 6/10 | In Progress|  |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 0/TBD | Not started | - |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
