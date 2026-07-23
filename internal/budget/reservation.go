@@ -37,6 +37,18 @@ const reservedCostLabel = "tideproject.k8s/estimated-cost"
 // Stamped alongside reservedCostLabel at Job-create time.
 const taskUIDLabel = "tideproject.k8s/task-uid"
 
+// levelLabel is the K8s label key naming a dispatch Job's level
+// ("milestone"/"phase"/"plan"/"task" for production dispatches, "system" for
+// System-loop evaluator Jobs, Phase 55). RederiveReservations reads it to
+// keep the production and eval-budget reservation pools apart on restart.
+const levelLabel = "tideproject.k8s/level"
+
+// systemLevel is the levelLabel value stamped on System-loop evaluator Jobs.
+// Their spend belongs to the SEPARATE eval-budget pool (T-55-21 — the two
+// pools must never commingle), which deliberately restarts at zero rather
+// than rederiving; see cmd/manager/main.go's evalReservations wiring.
+const systemLevel = "system"
+
 // ReservationStore is a sync.Map-backed in-process pre-charge store.
 // Keys are task UIDs (string); values are estimated cost in cents (int64).
 //
@@ -158,6 +170,12 @@ func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedC
 // first dispatch post-restart, which is no worse than pre-Phase-14 behavior.
 // Jobs with missing, zero, or malformed estimated-cost label values are also
 // skipped.
+//
+// System-loop evaluator Jobs (level=system) are skipped structurally,
+// whatever other labels they carry: their spend belongs to the eval-budget
+// pool, never this production store — absorbing one here would commingle the
+// two pools on restart (T-55-21) with a reservation no production settle
+// path ever releases.
 func RederiveReservations(ctx context.Context, c client.Client, store *ReservationStore) error {
 	var jobs batchv1.JobList
 	// client.HasLabels filters to Jobs that have the label key present (any value).
@@ -167,6 +185,11 @@ func RederiveReservations(ctx context.Context, c client.Client, store *Reservati
 	for _, job := range jobs.Items {
 		// Skip terminated Jobs — they no longer hold reserved cost headroom.
 		if job.Status.Active <= 0 {
+			continue
+		}
+		// Skip System-loop evaluator Jobs — eval-pool spend, never
+		// production (T-55-21; see the doc comment above).
+		if job.Labels[levelLabel] == systemLevel {
 			continue
 		}
 		rawCents := job.Labels[reservedCostLabel]

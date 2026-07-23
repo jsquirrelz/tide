@@ -465,9 +465,13 @@ func main() {
 	//    for the System-loop eval-budget pool. Deliberately never handed to
 	//    any production reconciler (T-55-21 — the two pools must never
 	//    commingle) and deliberately NOT registered with RederiveReservations
-	//    below: the verifier-Job precedent (level_verify.go's dispatched
-	//    Jobs) carries no estimated-cost label, so on restart this pool
-	//    conservatively starts at zero rather than attempting rederivation.
+	//    below: system-evaluator Jobs carry no estimated-cost label (the
+	//    ExperimentReconciler omits the estimate at Job build) AND
+	//    RederiveReservations itself skips level=system Jobs, so a restart
+	//    can never absorb eval-pool spend into the production store. This
+	//    pool restarting at zero reserved is the PERMISSIVE direction for
+	//    its cap; the namespace-wide in-flight-1 evaluator gate bounds the
+	//    overshoot to a single dispatch estimate.
 	evalReservations := budget.NewReservationStore()
 	//    c. Rate-limit defaults from Helm values (rateLimits.defaults.* in values.yaml).
 	defaults := budget.Limits{

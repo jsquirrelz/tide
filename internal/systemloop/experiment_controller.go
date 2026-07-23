@@ -445,23 +445,29 @@ func (r *ExperimentReconciler) dispatch(
 	}
 
 	agentName, agentEmail := resolveExperimentAgentIdentity(project)
+	// EstimatedCostCents deliberately omitted (0): stamping the
+	// estimated-cost label would let the PRODUCTION
+	// budget.RederiveReservations pass absorb this eval-pool Job's
+	// reservation on manager restart (T-55-21 pool commingle) — the eval
+	// pool restarts at zero and never rederives (cmd/manager/main.go).
+	// RederiveReservations additionally skips level=system Jobs
+	// structurally; the omission here keeps the label truthful too.
 	job := podjob.BuildJobSpec(podjob.BuildOptions{
-		Kind:               podjob.JobKindVerifier,
-		ParentObj:          exp,
-		Level:              "system",
-		Project:            project,
-		Attempt:            1,
-		SignedToken:        token,
-		EnvelopeInJSON:     envInJSON,
-		SubagentImage:      r.Deps.VerifierImage,
-		CredproxyImage:     r.Deps.CredproxyImage,
-		AgentName:          agentName,
-		AgentEmail:         agentEmail,
-		SecretUID:          secretUID,
-		PVCName:            sharedPVCName,
-		ProjectUID:         string(project.UID),
-		ReadOnly:           true,
-		EstimatedCostCents: r.Deps.ReserveEstimateCents,
+		Kind:           podjob.JobKindVerifier,
+		ParentObj:      exp,
+		Level:          "system",
+		Project:        project,
+		Attempt:        1,
+		SignedToken:    token,
+		EnvelopeInJSON: envInJSON,
+		SubagentImage:  r.Deps.VerifierImage,
+		CredproxyImage: r.Deps.CredproxyImage,
+		AgentName:      agentName,
+		AgentEmail:     agentEmail,
+		SecretUID:      secretUID,
+		PVCName:        sharedPVCName,
+		ProjectUID:     string(project.UID),
+		ReadOnly:       true,
 	})
 	// BuildJobSpec's JobKindVerifier case stamps role/level/task-uid but not
 	// the project label (mirrors dispatchLevelVerifier's identical post-build

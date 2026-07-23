@@ -272,3 +272,26 @@ func TestRederiveReservations_SkipsMissingLabel(t *testing.T) {
 		t.Errorf("Job missing estimated-cost label must not be rederived; TotalReserved: want 0, got %d", got)
 	}
 }
+
+func TestRederiveReservations_SkipsSystemEvaluatorJobs(t *testing.T) {
+	// T-55-21 pool isolation: a System-loop evaluator Job must NEVER be
+	// absorbed into the PRODUCTION store on restart — no production settle
+	// path ever fires for an experiment UID, so the entry would permanently
+	// shrink production headroom by eval-pool spend (pool commingle). The
+	// skip must hold even when the Job carries a well-formed estimated-cost
+	// label; a production verifier Job in the same list must still absorb.
+	evalJob := makeJobWithCostLabel("job-system-eval", "exp-uid-1", 100, 1)
+	evalJob.Labels[levelLabel] = systemLevel
+	prodJob := makeJobWithCostLabel("job-prod-verifier", "task-uid-3", 250, 1)
+	prodJob.Labels[levelLabel] = "task"
+	c := newBudgetFakeClient(t, evalJob, prodJob)
+
+	store := NewReservationStore()
+	if err := RederiveReservations(context.Background(), c, store); err != nil {
+		t.Fatalf("RederiveReservations: %v", err)
+	}
+
+	if got := store.TotalReserved(); got != 250 {
+		t.Errorf("system-evaluator Job absorbed into the production store (want only the production Job's 250); TotalReserved = %d", got)
+	}
+}

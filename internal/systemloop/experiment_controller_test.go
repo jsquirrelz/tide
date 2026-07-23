@@ -132,6 +132,11 @@ var _ = Describe("ExperimentReconciler", func() {
 		Expect(job.Name).To(Equal(jobName))
 		Expect(job.Labels["tideproject.k8s/role"]).To(Equal("verifier"))
 		Expect(job.Labels["tideproject.k8s/task-uid"]).To(Equal(string(got.UID)))
+		// T-55-21 pool isolation: the estimated-cost label must never be
+		// stamped on a system-evaluator Job — the production
+		// budget.RederiveReservations pass would absorb it into the
+		// production store on manager restart (pool commingle).
+		Expect(job.Labels).NotTo(HaveKey("tideproject.k8s/estimated-cost"))
 
 		// envtest runs no garbage collector — an owned Job outlives its
 		// parent's deletion and would otherwise count against every later
