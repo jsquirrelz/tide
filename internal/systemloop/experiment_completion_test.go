@@ -25,6 +25,7 @@ package systemloop
 
 import (
 	"context"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -223,5 +224,97 @@ var _ = Describe("ExperimentReconciler Running-phase completion", func() {
 		Expect(second.Status.Evaluation.CompletedAt).To(Equal(first.Status.Evaluation.CompletedAt))
 		Expect(second.Status.CostCents).To(Equal(first.Status.CostCents))
 		Expect(deps.EvalReservations.TotalReserved()).To(Equal(int64(0)))
+	})
+
+	It("consumes the verdict from a still-readable envelope when the evaluator Job was TTL-GC'd before consumption", func() {
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		deps.VerifierOut = stubVerifierOutReader{out: pkgdispatch.EnvelopeOut{
+			Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Summary: "candidate matches baseline"},
+			Usage:   pkgdispatch.Usage{EstimatedCostCents: 42},
+		}}
+
+		r, exp, jobName := reachRunning(deps, "proj-ttlgc-readable", "cand-ttlgc-readable", "exp-ttlgc-readable")
+
+		// Simulate the TTL controller deleting the completed Job before any
+		// reconcile consumed the verdict (manager down across the 600s TTL).
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
+		// Background propagation: envtest runs no GC — a default (orphan-
+		// finalizer) delete would leave the Job visible in a Terminating
+		// state instead of actually removing it.
+		Expect(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseAwaitingApproval))
+		Expect(got.Status.CostCents).To(Equal(int64(42)))
+		Expect(deps.EvalReservations.TotalReserved()).To(Equal(int64(0)))
+	})
+
+	It("requeues instead of failing while a missing evaluator Job is inside the informer-lag grace fence", func() {
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		deps.VerifierOut = stubVerifierOutReader{err: context.DeadlineExceeded}
+
+		r, exp, jobName := reachRunning(deps, "proj-jobmissing-grace", "cand-jobmissing-grace", "exp-jobmissing-grace")
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
+		// Background propagation: envtest runs no GC — a default (orphan-
+		// finalizer) delete would leave the Job visible in a Terminating
+		// state instead of actually removing it.
+		Expect(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+
+		// The Running condition was stamped moments ago — a NotFound here is
+		// still plausibly informer lag, so the experiment must NOT fail
+		// closed yet; it polls.
+		res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.RequeueAfter).To(BeNumerically(">", 0))
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+	})
+
+	It("fails closed as VerifierEnvelopeUnreadable when the Job is gone beyond the grace fence and the envelope is unreadable", func() {
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		deps.VerifierOut = stubVerifierOutReader{err: context.DeadlineExceeded}
+
+		r, exp, jobName := reachRunning(deps, "proj-jobmissing-failclosed", "cand-jobmissing-failclosed", "exp-jobmissing-failclosed")
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
+		// Background propagation: envtest runs no GC — a default (orphan-
+		// finalizer) delete would leave the Job visible in a Terminating
+		// state instead of actually removing it.
+		Expect(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+
+		// Backdate the Running condition past the grace fence — informer lag
+		// is no longer a plausible explanation for the missing Job.
+		var cur tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &cur)).To(Succeed())
+		agePatch := client.MergeFrom(cur.DeepCopy())
+		for i := range cur.Status.Conditions {
+			if cur.Status.Conditions[i].Type == tideprojectv1alpha3.ConditionRunning {
+				cur.Status.Conditions[i].LastTransitionTime = metav1.NewTime(time.Now().Add(-10 * time.Minute))
+			}
+		}
+		Expect(k8sClient.Status().Patch(ctx, &cur, agePatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseFailed))
+		Expect(got.Status.ExitReason).To(Equal("VerifierEnvelopeUnreadable"))
+		Expect(got.Status.Evaluation).NotTo(BeNil())
+		Expect(got.Status.Evaluation.Decision).To(Equal("BLOCKED"))
+		Expect(deps.EvalReservations.TotalReserved()).To(Equal(int64(0)))
+
+		cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionFailed)
+		Expect(cond).NotTo(BeNil())
+		Expect(cond.Message).To(ContainSubstring("no longer exists"))
 	})
 })

@@ -296,6 +296,16 @@ func (r *ExperimentReconciler) reconcilePending(ctx context.Context, exp *tidepr
 	resumeHint := fmt.Sprintf(" Once resolved, the operator must explicitly resume: tide resume %s --system %s (annotation %s=true).",
 		project.Name, exp.Name, tideprojectv1alpha3.AnnotationSystemResume)
 
+	// Self-exclusion: a crash between dispatch()'s Job create and its
+	// Running status patch re-runs this whole pipeline while the
+	// experiment's OWN reservation is still held — without subtracting it,
+	// the experiment double-counts itself (held reservation + fresh
+	// estimate) and can stamp a STICKY EvalBudgetHalt for a Job that is
+	// already running, forcing a manual resume while the evaluator burns
+	// tokens. Mirrors the in-flight gate's own-Job-name self-exclusion
+	// below; dispatch()'s Reserve overwrites the same UID, never additive.
+	reservedCents := r.Deps.EvalReservations.TotalReserved() - r.Deps.EvalReservations.ReservedFor(string(exp.UID))
+
 	halted := false
 	switch {
 	case capCents <= 0:
@@ -304,7 +314,7 @@ func (r *ExperimentReconciler) reconcilePending(ctx context.Context, exp *tidepr
 			return ctrl.Result{}, hErr
 		}
 		halted = true
-	case !EvalHeadroom(capCents, spentCents, r.Deps.EvalReservations.TotalReserved(), r.Deps.ReserveEstimateCents):
+	case !EvalHeadroom(capCents, spentCents, reservedCents, r.Deps.ReserveEstimateCents):
 		if hErr := SetEvalBudgetHalt(ctx, r.Client, exp, tideprojectv1alpha3.ReasonEvalBudgetExceeded,
 			"eval-budget pool has no headroom for this experiment's dispatch."+resumeHint); hErr != nil {
 			return ctrl.Result{}, hErr

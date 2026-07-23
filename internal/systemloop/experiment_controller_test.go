@@ -386,6 +386,48 @@ var _ = Describe("ExperimentReconciler", func() {
 		assertNoEvaluatorJob(string(got.UID))
 	})
 
+	It("does not self-halt on its own still-held reservation when the Pending pipeline re-runs after a crash before the Running patch", func() {
+		// Cap sized so exactly ONE estimate fits: 0 spent + 0 reserved + 50 < 51.
+		project := newTestExperimentProject("proj-exp-rerun", 51)
+		Expect(k8sClient.Create(ctx, project)).To(Succeed())
+
+		candidate := newTestCandidate("cand-exp-rerun", "default", project.Name)
+		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
+
+		exp := newTestExperiment("exp-rerun", project.Name, candidate.Name)
+		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
+
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		r := &ExperimentReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Deps: deps}
+		_, err := reconcileTwice(r, client.ObjectKeyFromObject(exp))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(deps.EvalReservations.TotalReserved()).To(Equal(int64(50)))
+
+		jobName := podjob.VerifierJobName("system", string(exp.UID), 1)
+		DeferCleanup(func() {
+			_ = k8sClient.Delete(ctx, &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: jobName}})
+		})
+
+		// Simulate the crash window: the Job exists and the reservation is
+		// held, but the Running status patch never landed — force the phase
+		// back to Pending and re-run the whole pipeline.
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		phasePatch := client.MergeFrom(got.DeepCopy())
+		got.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+		Expect(k8sClient.Status().Patch(ctx, &got, phasePatch)).To(Succeed())
+
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		// The re-run must NOT double-count its own held reservation into a
+		// sticky halt (own 50 + fresh 50 vs cap 51); it re-dispatches
+		// (AlreadyExists treated as success) and returns to Running.
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(CheckEvalBudgetHalt(&got)).To(BeFalse())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+	})
+
 	It("releases its eval reservation when a Running experiment is deleted", func() {
 		project := newTestExperimentProject("proj-exp-delete", 10000)
 		Expect(k8sClient.Create(ctx, project)).To(Succeed())

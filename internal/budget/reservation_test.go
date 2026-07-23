@@ -174,6 +174,25 @@ func TestReservationStore_HasHeadroom(t *testing.T) {
 	}
 }
 
+// ---------- ReservedFor ----------
+
+func TestReservationStore_ReservedFor(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+	s.Reserve("uid-b", 250)
+
+	if got := s.ReservedFor("uid-a"); got != 100 {
+		t.Errorf("ReservedFor(uid-a) = %d, want 100", got)
+	}
+	if got := s.ReservedFor("uid-missing"); got != 0 {
+		t.Errorf("ReservedFor(uid-missing) = %d, want 0", got)
+	}
+	// Self-exclusion arithmetic: TotalReserved minus the caller's own entry.
+	if got := s.TotalReserved() - s.ReservedFor("uid-a"); got != 250 {
+		t.Errorf("TotalReserved - ReservedFor(uid-a) = %d, want 250", got)
+	}
+}
+
 // ---------- Nil-receiver safety ----------
 
 func TestReservationStore_NilReceiver(t *testing.T) {
@@ -183,6 +202,10 @@ func TestReservationStore_NilReceiver(t *testing.T) {
 	s.Reserve("uid", 100)
 	s.Settle("uid")
 	s.Release("uid")
+
+	if got := s.ReservedFor("uid"); got != 0 {
+		t.Errorf("nil ReservedFor: want 0, got %d", got)
+	}
 
 	got := s.TotalReserved()
 	if got != 0 {

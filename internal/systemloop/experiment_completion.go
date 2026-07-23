@@ -30,6 +30,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -64,6 +65,13 @@ const (
 	// high-severity token 'blocker' is the value
 	// [pkg/dispatch.TerminationStub]'s HighSeverityCount keys off."
 	highSeverityFindingToken = "blocker"
+
+	// evaluatorJobMissingGrace bounds how long a Running experiment
+	// tolerates its evaluator Job being absent from the (possibly lagging)
+	// informer cache before the absence is treated as a real deletion
+	// (TTL-GC or external delete). Comfortably above informer lag, far
+	// below jobspec.go's 600s DefaultTTLSecondsAfterFinished.
+	evaluatorJobMissingGrace = 2 * time.Minute
 )
 
 // reconcileRunning consumes a terminal evaluator Job's verdict for a Running
@@ -91,10 +99,7 @@ func (r *ExperimentReconciler) reconcileRunning(ctx context.Context, exp *tidepr
 	var job batchv1.Job
 	if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: jobName}, &job); err != nil {
 		if apierrors.IsNotFound(err) {
-			// Not dispatched yet (or externally removed) — nothing to
-			// consume this reconcile; the Owns(&batchv1.Job{}) watch
-			// re-triggers when it appears/completes.
-			return ctrl.Result{}, nil
+			return r.reconcileRunningJobMissing(ctx, exp, string(project.UID), jobName)
 		}
 		return ctrl.Result{}, err
 	}
@@ -115,6 +120,35 @@ func (r *ExperimentReconciler) reconcileRunning(ctx context.Context, exp *tidepr
 		return r.patchRunningFailed(ctx, exp, string(pkgdispatch.VerdictBlocked), exitReasonVerifierEnvelopeUnreadable, rErr.Error())
 	}
 	return r.patchRunningTerminal(ctx, exp, out)
+}
+
+// reconcileRunningJobMissing handles a Running experiment whose evaluator
+// Job cannot be found. Two very different windows land here: (a) the Job
+// was JUST created and the informer cache has not caught up yet, and (b)
+// the Job completed and the TTL controller GC'd it (jobspec.go's 600s TTL)
+// before this reconcile consumed the verdict — e.g. the manager was down
+// across the TTL window. The delete event fires exactly one reconcile, so
+// parking silently here would strand the experiment in Running forever with
+// no sanctioned recovery (resume --system refuses: no halt condition).
+//
+// Order of operations: try the envelope FIRST — a completed-then-GC'd Job
+// may have left a readable EnvelopeOut; readable means the verdict is
+// consumable exactly as if the Job were still present. Otherwise requeue
+// inside a short grace fence for (a); beyond the fence, fail closed as
+// VerifierEnvelopeUnreadable — never a silent park.
+func (r *ExperimentReconciler) reconcileRunningJobMissing(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment, projectUID, jobName string) (ctrl.Result, error) {
+	out, rErr := r.Deps.VerifierOut.ReadVerifierOut(ctx, projectUID, string(exp.UID))
+	if rErr == nil {
+		return r.patchRunningTerminal(ctx, exp, out)
+	}
+	running := meta.FindStatusCondition(exp.Status.Conditions, tideprojectv1alpha3.ConditionRunning)
+	if running != nil && time.Since(running.LastTransitionTime.Time) < evaluatorJobMissingGrace {
+		// (a) plausible informer lag after a fresh dispatch — give the
+		// cache time; the Owns watch usually beats this timer anyway.
+		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+	}
+	return r.patchRunningFailed(ctx, exp, string(pkgdispatch.VerdictBlocked), exitReasonVerifierEnvelopeUnreadable,
+		fmt.Sprintf("evaluator job %s no longer exists (TTL-GC or external delete) and its envelope is unreadable: %v", jobName, rErr))
 }
 
 // patchRunningFailed records a fail-closed evidence packet (Decision=decision)

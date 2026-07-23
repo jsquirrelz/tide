@@ -103,6 +103,22 @@ func (s *ReservationStore) Release(taskUID string) {
 	s.m.Delete(taskUID)
 }
 
+// ReservedFor returns the reservation currently recorded for taskUID, or 0
+// when none exists. Nil-receiver safe (returns 0). Lets a re-entrant
+// dispatch pipeline self-exclude its own still-held reservation from a
+// TotalReserved headroom check (Phase 55: the Pending pipeline re-running
+// after a crash between Job create and the Running status patch must not
+// double-count itself into a sticky halt).
+func (s *ReservationStore) ReservedFor(taskUID string) int64 {
+	if s == nil {
+		return 0
+	}
+	if v, ok := s.m.Load(taskUID); ok {
+		return v.(int64) //nolint:forcetypeassert // only int64 written to the map
+	}
+	return 0
+}
+
 // TotalReserved sums all in-flight estimated costs across the store.
 // Returns 0 for a nil receiver.
 func (s *ReservationStore) TotalReserved() int64 {
