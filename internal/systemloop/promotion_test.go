@@ -32,6 +32,7 @@ package systemloop
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -44,6 +45,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/gates"
@@ -541,6 +543,50 @@ func TestReapplyPromotion_MissingRecordReturnsError(t *testing.T) {
 	}
 }
 
+// ---------- patchRejected: terminal-write-before-consume ordering ----------
+
+func TestPatchRejected_DecisionSurvivesAnnotationConsumeFailure(t *testing.T) {
+	// The terminal Rejected status write lands BEFORE the annotation
+	// consume, so a failed consume patch (crash window) leaves the
+	// operator's decision recorded — the retry finds a terminal phase,
+	// never a silently-dropped reject.
+	exp := newPromotionTestExperiment("exp")
+	exp.Annotations = map[string]string{gates.AnnotationReject: "regressed"}
+	project := newPromotionTestProject("proj")
+
+	s := promotionTestScheme(t)
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(exp, project).
+		WithStatusSubresource(exp).
+		WithInterceptorFuncs(interceptor.Funcs{
+			// Intercepts main-resource patches only — Status().Patch routes
+			// through SubResourcePatch and lands untouched.
+			Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+				if _, ok := obj.(*tideprojectv1alpha3.SystemExperiment); ok {
+					return errors.New("injected annotation-consume failure")
+				}
+				return cl.Patch(ctx, obj, patch, opts...)
+			},
+		}).
+		Build()
+
+	r := &ExperimentReconciler{Client: c, Scheme: s}
+	if _, err := r.patchRejected(context.Background(), exp, "regressed"); err == nil {
+		t.Fatal("expected the injected annotation-consume failure to surface")
+	}
+
+	var got tideprojectv1alpha3.SystemExperiment
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "exp"}, &got); err != nil {
+		t.Fatalf("get experiment: %v", err)
+	}
+	if got.Status.Phase != tideprojectv1alpha3.SystemExperimentPhaseRejected {
+		t.Fatalf("Status.Phase = %q, want Rejected — the decision must land before the consume", got.Status.Phase)
+	}
+	if got.Status.ExitReason != "regressed" {
+		t.Errorf("ExitReason = %q, want regressed", got.Status.ExitReason)
+	}
+}
+
 // ===========================================================================
 // Plan 55-06 Task 2 — envtest specs for the AwaitingApproval/Succeeded
 // human-decision arms (experiment_controller.go).
@@ -718,6 +764,66 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
 		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
 		Expect(gotProject.Spec.Subagent.Levels.Task.Model).To(Equal("claude-sonnet-4-6"))
+	})
+
+	It("completes a crash-interrupted approve (promotion recorded, annotation already consumed) to Succeeded with no annotation at all", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-inflight")
+
+		// Simulate the WR-04 crash window: the approve annotation was
+		// consumed one-shot, the promotion was recorded (and possibly
+		// applied), then the Succeeded status write failed. The retry
+		// reconcile sees NO annotation — it must still finish the sequence,
+		// never park the experiment at AwaitingApproval forever.
+		recordPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Status.Promotion = &tideprojectv1alpha3.PromotionRecord{
+			Mechanism: "levelsPatch", Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		}
+		Expect(k8sClient.Status().Patch(ctx, exp, recordPatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+		var gotProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
+		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
+		Expect(gotProject.Spec.Subagent.Levels.Task.Model).To(Equal("claude-sonnet-4-6"))
+	})
+
+	It("does not let a late reject cancel an in-flight approve whose promotion is already recorded", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, _ := reachAwaitingApproval(candidate, "exp-latereject")
+
+		recordPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Status.Promotion = &tideprojectv1alpha3.PromotionRecord{
+			Mechanism: "levelsPatch", Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		}
+		Expect(k8sClient.Status().Patch(ctx, exp, recordPatch)).To(Succeed())
+
+		// A reject arriving inside the crash window must not win: the
+		// promotion may already be applied to Project.Spec, and a Rejected
+		// terminal has no rollback arm — completing the approve preserves
+		// the sanctioned rollback path.
+		annoPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationReject: "too late"}
+		Expect(k8sClient.Patch(ctx, exp, annoPatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		// Ignored, not consumed — the annotation stays as a visible trace.
+		Expect(got.Annotations).To(HaveKeyWithValue(gates.AnnotationReject, "too late"))
 	})
 
 	It("rejects with Phase=Rejected and ExitReason=reason, consumes the reject annotation, applies no promotion", func() {

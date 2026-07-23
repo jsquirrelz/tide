@@ -526,16 +526,32 @@ func (r *ExperimentReconciler) dispatch(
 // reject-before-approve precedent at the planner-tier dispatch-entry hold,
 // generalized here to the experiment's own reject annotation since
 // promotion approval is explicit-target-only, T-55-07, never
-// project-discovered). No annotation at all is a permanent park — no
-// requeue-based auto-advance; the AnnotationChangedPredicate self-watch
-// (SetupWithManager below) is the only trigger.
+// project-discovered) — unless a promotion is already recorded, in which
+// case the in-flight approve completes first (see the in-code comment).
+// No annotation at all is a permanent park — no requeue-based
+// auto-advance; the AnnotationChangedPredicate self-watch (SetupWithManager
+// below) is the only trigger — EXCEPT when a recorded promotion marks a
+// crash-interrupted approve, which self-heals to Succeeded annotation-free.
 func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (ctrl.Result, error) {
-	if gates.CheckRejected(exp) {
+	// Reject wins over a simultaneous approve — but only while no promotion
+	// is recorded yet. Once exp.Status.Promotion exists the approve
+	// sequence is in flight (its Project.Spec patch may already have
+	// landed): rejecting at that point would strand an applied promotion on
+	// a Rejected experiment with no rollback arm — completing the approve
+	// below (which preserves the rollback path) is the only safe exit.
+	if exp.Status.Promotion == nil && gates.CheckRejected(exp) {
 		return r.patchRejected(ctx, exp, gates.RejectedReason(exp))
 	}
-	if !gates.CheckApprove(exp, "system") {
+	approved := gates.CheckApprove(exp, "system")
+	if !approved && exp.Status.Promotion == nil {
 		return ctrl.Result{}, nil
 	}
+	// Reached with either a live approve annotation, or a recorded
+	// promotion whose terminal write is still outstanding — the annotation
+	// was consumed one-shot and then the Succeeded status patch failed (or
+	// the manager crashed). Without this approve-in-flight retry the
+	// experiment would sit at AwaitingApproval forever with the promotion
+	// already recorded/applied and zero signal that anything is pending.
 
 	// Idempotency guard: skip re-calling ApplyPromotion once
 	// exp.Status.Promotion is already recorded — a retry after a
@@ -600,11 +616,15 @@ func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, ex
 	// Consume the one-shot approve annotation via its OWN patch BEFORE the
 	// terminal status write (T-04-G2 mitigation — mirrors
 	// consumeApproveAndResume's ordering, internal/controller/level_status.go).
-	newAnno := gates.ConsumeApprove(exp, "system")
-	annoBase := exp.DeepCopy()
-	exp.SetAnnotations(newAnno)
-	if err := r.Patch(ctx, exp, client.MergeFrom(annoBase)); err != nil {
-		return ctrl.Result{}, err
+	// Skipped on the approve-in-flight retry above: the annotation is
+	// already gone, and an empty consume patch would be pure noise.
+	if approved {
+		newAnno := gates.ConsumeApprove(exp, "system")
+		annoBase := exp.DeepCopy()
+		exp.SetAnnotations(newAnno)
+		if err := r.Patch(ctx, exp, client.MergeFrom(annoBase)); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 
 	patch := client.MergeFrom(exp.DeepCopy())
@@ -687,13 +707,15 @@ func (r *ExperimentReconciler) reconcileSucceeded(ctx context.Context, exp *tide
 // this path — the candidate's evidence packet stays exactly as recorded by
 // 55-05's reconcileRunning.
 func (r *ExperimentReconciler) patchRejected(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment, reason string) (ctrl.Result, error) {
-	newAnno := gates.ConsumeReject(exp)
-	annoBase := exp.DeepCopy()
-	exp.SetAnnotations(newAnno)
-	if err := r.Patch(ctx, exp, client.MergeFrom(annoBase)); err != nil {
-		return ctrl.Result{}, err
-	}
-
+	// Terminal status write FIRST, annotation consume SECOND — the inverse
+	// of the approve arm's consume-first ordering, deliberately: if the
+	// consume patch below fails, the retry finds the phase already Rejected
+	// and lands in Reconcile's terminal default arm — the operator's
+	// decision is preserved. Consume-first lost the reject entirely when
+	// the status write failed (annotation gone, CheckRejected false, the
+	// experiment parked at AwaitingApproval with zero signal). The T-04-G2
+	// replay defense is preserved by the phase itself: a replayed reject
+	// annotation against the now-terminal phase is already a no-op.
 	patch := client.MergeFrom(exp.DeepCopy())
 	exp.Status.Phase = tideprojectv1alpha3.SystemExperimentPhaseRejected
 	exp.Status.ExitReason = reason
@@ -704,6 +726,13 @@ func (r *ExperimentReconciler) patchRejected(ctx context.Context, exp *tideproje
 		Message: fmt.Sprintf("Rejected: %s", reason),
 	})
 	if err := r.Status().Patch(ctx, exp, patch); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	newAnno := gates.ConsumeReject(exp)
+	annoBase := exp.DeepCopy()
+	exp.SetAnnotations(newAnno)
+	if err := r.Patch(ctx, exp, client.MergeFrom(annoBase)); err != nil {
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{}, nil
