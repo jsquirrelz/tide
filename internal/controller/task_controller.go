@@ -771,7 +771,7 @@ func (r *TaskReconciler) handleFailedTerminal(ctx context.Context, task *tidepro
 		if task.Status.CompletedAt != nil {
 			taskCompletedAt = task.Status.CompletedAt.Time
 		}
-		if hErr := setFailureHaltIfNeeded(ctx, r.Client, project, taskCompletedAt); hErr != nil {
+		if hErr := setFailureHaltIfNeeded(ctx, r.Client, project, task, taskCompletedAt); hErr != nil {
 			logf.FromContext(ctx).Error(hErr, "setFailureHaltIfNeeded at terminal short-circuit failed (non-fatal)", "task", task.Name)
 		}
 	}
@@ -785,6 +785,20 @@ func (r *TaskReconciler) handleFailedTerminal(ctx context.Context, task *tidepro
 //
 // Phase 04.1 P3.1 — extracted from gateChecks (steps 5+) to keep gateChecks ≤ 80 lines.
 func (r *TaskReconciler) checkReadinessGates(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (taskGateResult, error) {
+	// Phase 56 FAN-01 D-03: a reduce CR's readiness is a STRUCTURALLY
+	// SEPARATE edge class from the global indegree map below — see
+	// computeTidepoolReadiness's doc comment (tidepool.go) for why
+	// computeGlobalIndegree must never be reused here (a Failed-but-tolerated
+	// sibling would permanently block the reduce, the exact deadlock D-08
+	// exists to avoid). Only a reduce CR (Spec.Tidepool.Reduce != nil)
+	// consults this branch; an ordinary Task — including a tidepool SIBLING,
+	// whose own Spec.Tidepool is nil'd at materialization (see
+	// reporter.ExpandTidepool) — falls through to computeGlobalIndegree
+	// unchanged below.
+	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil {
+		return r.checkTidepoolReduceReadiness(ctx, task)
+	}
+
 	// DISP-01: list ALL project tasks (global scope) so computeGlobalIndegree
 	// resolves DependsOn edges across plan/phase/milestone boundaries. project.Name
 	// is guaranteed non-empty (resolveProject returned it without error above).
@@ -1765,7 +1779,7 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 		// CR-02 resume time-fence: pass the envelope's CompletedAt (the same value
 		// stamped into task.Status.CompletedAt below) so a failure predating
 		// `tide resume --retry-failed` does not re-stamp the halt.
-		if hErr := setFailureHaltIfNeeded(ctx, r.Client, project, out.CompletedAt); hErr != nil {
+		if hErr := setFailureHaltIfNeeded(ctx, r.Client, project, task, out.CompletedAt); hErr != nil {
 			logger.Error(hErr, "setFailureHaltIfNeeded failed (non-fatal)", "task", task.Name)
 		}
 	} else if hasVerificationContract(task) && verificationEnabledForLevel(project, "task", r.Deps.VerifyDefaults) {
