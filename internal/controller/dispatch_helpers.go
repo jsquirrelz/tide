@@ -569,6 +569,19 @@ func ResolveTidepoolRails(project *tideprojectv1alpha3.Project, level string, he
 	return TidepoolRails{MaxShape: maxShape, AggregateCap: aggregateCap}
 }
 
+// resolveTaskFanoutMaxShape resolves the per-shape fan-out ceiling that
+// governs the Task children a "plan"-level planner dispatch MAY emit
+// (Phase 56 D-11) — the SAME resolved value the reporter's
+// TIDE_FANOUT_MAXSHAPE_TASK enforcement env is stamped with at the same
+// dispatch site (T-56-04-03: one resolution point, so the planner's prompt
+// promise and the reporter's enforcement can never drift). "task" is
+// hardcoded: only Task children ever carry a tidepool block this phase
+// (OQ-2 — Task-level tidepools only), and the plan level is the only
+// planner tier that emits Task children.
+func resolveTaskFanoutMaxShape(project *tideprojectv1alpha3.Project, fanoutDefaults FanoutDefaults) int {
+	return ResolveTidepoolRails(project, "task", fanoutDefaults).MaxShape
+}
+
 // projectLevelVerificationDefault returns the Project's per-level
 // verification default for the given dispatch level ("task"|"plan"|
 // "phase"|"milestone"|"project"), or nil when the Project is nil or the

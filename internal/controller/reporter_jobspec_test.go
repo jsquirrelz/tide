@@ -908,6 +908,54 @@ func TestBuildReporterJob_NoOTLPEndpointNoEnv(t *testing.T) {
 	}
 }
 
+// TestBuildReporterJob_FanoutMaxShapeTaskEnv asserts that a positive
+// opts.FanoutMaxShapeTask stamps TIDE_FANOUT_MAXSHAPE_TASK onto the reporter
+// container — the SAME resolved value (Phase 56 D-11/T-56-04-03) the
+// dispatching planner's own prompt was told, so cmd/tide-reporter's
+// materialization-time enforcement can never drift from the prompt promise.
+func TestBuildReporterJob_FanoutMaxShapeTaskEnv(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj", Namespace: "ns-fan", UID: "project-uid-fan"},
+	}
+	parent := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "plan-fan", Namespace: "ns-fan", UID: "parent-uid-fan"},
+	}
+	scheme := newTestScheme()
+	opts := controller.ReporterOptions{
+		ReporterImage:      "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev",
+		FanoutMaxShapeTask: 5,
+	}
+	job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-fan", "Plan", opts, scheme)
+
+	env := job.Spec.Template.Spec.Containers[0].Env
+	if len(env) != 1 {
+		t.Fatalf("expected exactly 1 Env entry, got %d: %v", len(env), env)
+	}
+	if env[0].Name != "TIDE_FANOUT_MAXSHAPE_TASK" || env[0].Value != "5" {
+		t.Errorf("expected Env TIDE_FANOUT_MAXSHAPE_TASK=5, got %s=%q", env[0].Name, env[0].Value)
+	}
+}
+
+// TestBuildReporterJob_NoFanoutMaxShapeTaskNoEnv asserts that a zero
+// opts.FanoutMaxShapeTask (the unset default) omits the Env entirely —
+// cmd/tide-reporter falls back to its own compiled DefaultMaxShapeCeilingTask.
+func TestBuildReporterJob_NoFanoutMaxShapeTaskNoEnv(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj", Namespace: "ns-nofan", UID: "project-uid-nofan"},
+	}
+	parent := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "plan-nofan", Namespace: "ns-nofan", UID: "parent-uid-nofan"},
+	}
+	scheme := newTestScheme()
+	opts := controller.ReporterOptions{ReporterImage: "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev"}
+	job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-nofan", "Plan", opts, scheme)
+
+	env := job.Spec.Template.Spec.Containers[0].Env
+	if len(env) != 0 {
+		t.Errorf("expected zero Env entries when FanoutMaxShapeTask is unset, got %v", env)
+	}
+}
+
 // TestBuildReporterJob_OTLPHeadersEnv asserts that setting
 // opts.OTLPHeadersSecret alongside a non-empty opts.OTLPEndpoint stamps a
 // third Env entry, OTEL_EXPORTER_OTLP_HEADERS, sourced via

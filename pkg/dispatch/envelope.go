@@ -204,6 +204,19 @@ type EnvelopeIn struct {
 	// byte-identical to its pre-D-04 output. Omitted from JSON when empty,
 	// mirroring SharedContext/Dispatch/Dev.
 	RepairFindings []RepairFinding `json:"repairFindings,omitempty"`
+
+	// FanoutMaxShape is the resolved per-shape fan-out ceiling (Phase 56
+	// FAN-02, D-11) a "plan"-level planner dispatch is bound by when it MAY
+	// emit a Task child carrying a tidepool block — sourced from
+	// ResolveTidepoolRails(project, "task", ...).MaxShape, the SAME resolved
+	// value stamped as the reporter's TIDE_FANOUT_MAXSHAPE_TASK enforcement
+	// env at the same dispatch site (T-56-04-03: one resolution point, so
+	// the prompt's promise and the reporter's enforcement can never drift).
+	// Zero/omitted when fan-out rails are dark for this dispatch (D-11:
+	// fan-out dark means the prompt is unchanged) — plan_planner.tmpl's
+	// {{if .FanoutMaxShape}} block renders nothing. Every other dispatch
+	// (executor, non-plan planners) leaves this unset.
+	FanoutMaxShape int `json:"fanoutMaxShape,omitempty"`
 }
 
 // RepairFinding is a single finding rendered into a re-plan planner prompt's

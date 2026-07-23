@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // alphaThroughThetaFixture creates the α…θ Tasks matching pkg/dag/kahn_test.go:
@@ -474,5 +476,167 @@ var _ = Describe("PlanReconciler nil-Project dispatch guard (cascade-7)", Label(
 			Expect(result.RequeueAfter).To(Equal(time.Duration(0)),
 				"empty-PhaseRef arm must not requeue (permanent error)")
 		})
+	})
+})
+
+// stampTidepoolShapeRejection simulates cmd/tide-reporter's
+// annotateTidepoolShapeRejection (Plan 56-03): in production the reporter
+// Job patches this annotation directly onto the parent Plan's annotations
+// when MaterializeChildCRDs rejects an over-ceiling tidepool shape. No
+// reporter binary runs in this envtest suite, so the test stamps the
+// identical wire shape directly via the plain k8sClient, then waits for the
+// RECONCILER's cached client (mgrClient) to observe it — a status-adjacent
+// mutation on an already-cached object can lag the primary object-store sync
+// by a beat (mirrors waitForJobTerminalCacheSync's identical rationale).
+func stampTidepoolShapeRejection(ctx context.Context, planName, child string, requestedN, ceiling int32) {
+	key := types.NamespacedName{Name: planName, Namespace: "default"}
+	var plan tideprojectv1alpha3.Plan
+	ExpectWithOffset(1, k8sClient.Get(ctx, key, &plan)).To(Succeed())
+	patch := client.MergeFrom(plan.DeepCopy())
+	data, err := json.Marshal(struct {
+		Child      string `json:"child"`
+		RequestedN int32  `json:"requestedN"`
+		Ceiling    int32  `json:"ceiling"`
+	}{Child: child, RequestedN: requestedN, Ceiling: ceiling})
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	anno := plan.GetAnnotations()
+	if anno == nil {
+		anno = map[string]string{}
+	}
+	anno[tidepoolShapeRejectedAnnotation] = string(data)
+	plan.SetAnnotations(anno)
+	ExpectWithOffset(1, k8sClient.Patch(ctx, &plan, patch)).To(Succeed())
+
+	EventuallyWithOffset(1, func() bool {
+		var cached tideprojectv1alpha3.Plan
+		if err := mgrClient.Get(ctx, key, &cached); err != nil {
+			return false
+		}
+		_, ok := cached.Annotations[tidepoolShapeRejectedAnnotation]
+		return ok
+	}, 5*time.Second, 50*time.Millisecond).Should(BeTrue(),
+		"manager cache must observe the tidepool-shape-rejected annotation before the next reconcile")
+}
+
+var _ = Describe("Tidepool D-10 leg 1: shape-rejection drives the plan-level re-plan loop (Phase 56 Plan 04)", Label("envtest", "phase56", "tidepool"), func() {
+	ctx := context.Background()
+
+	It("(a) a rejection-annotated Plan synthesizes a fanOutShape Finding, consumes the SHARED LoopStatus.Iteration counter, seeds the fresh planner's RepairFindings + FanoutMaxShape, and clears the annotation", func() {
+		const projName = "tp-reject-proj-a"
+		const planName = "tp-reject-plan-a"
+
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		plan := makeVerifyPlan(planName, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make plan-check", OnExhaustion: "escalate",
+		})
+		name := types.NamespacedName{Name: planName, Namespace: "default"}
+		envReader := newMapEnvReader()
+		r := newVerifyDispatchPlanReconciler(envReader)
+
+		dispatchPlanPlanner(ctx, r, name)
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+
+		// The planner attempt 1 itself succeeds (ExitCode 0) — the rejection
+		// is a SEPARATE signal the reporter Job stamps directly onto the
+		// Plan's annotations (Plan 56-03's annotateTidepoolShapeRejection),
+		// never surfaced through the planner's own envelope.
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{ExitCode: 0, ChildCount: 4, CompletedAt: time.Now()})
+		completePlanPlannerJob(ctx, plan)
+		stampTidepoolShapeRejection(ctx, planName, "task-01-fanout", 8, 5)
+
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+		Expect(plan.Status.LoopStatus.Iteration).To(Equal(int32(1)),
+			"OQ-3: a rejection consumes exactly the SAME LoopStatus.Iteration a real plan-check REPAIRABLE verdict would")
+		Expect(plan.Annotations).NotTo(HaveKey(tidepoolShapeRejectedAnnotation),
+			"the rejection annotation must be cleared once consumed — no stale re-trigger on a later reconcile")
+		Expect(plan.Status.Phase).To(BeEmpty(),
+			"dispatchPlanRepair clears Phase off Running so the dispatch tail re-engages on the next reconcile")
+
+		// No Task child from the rejected attempt was ever created —
+		// MaterializeChildCRDs aborted the WHOLE BATCH before any Create — so
+		// nothing was rewritten and nothing needed deleting.
+		var taskList tideprojectv1alpha3.TaskList
+		Expect(mgrClient.List(ctx, &taskList, client.InNamespace("default"), client.MatchingFields{taskPlanRefIndexKey: planName})).To(Succeed())
+		Expect(taskList.Items).To(BeEmpty(), "the rejected attempt never materialized any child Task")
+
+		// A second reconcile is required for reconcilePlannerDispatch's
+		// dispatch tail to actually create the fresh planner Job (mirrors
+		// driveThroughPlanRepairCycle's identical two-reconcile shape: the
+		// first reconcile only runs dispatchPlanRepair's status patch).
+		_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		plannerJob2Name := fmt.Sprintf("tide-plan-%s-2", plan.UID)
+		var plannerJob2 batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: plannerJob2Name, Namespace: "default"}, &plannerJob2)).To(Succeed(),
+			"a fresh, findings-seeded planner attempt 2 must dispatch once the rejection is processed")
+
+		envIn2 := decodeEnvelopeIn(&plannerJob2)
+		Expect(envIn2.RepairFindings).To(HaveLen(1), "the fresh attempt must be seeded with the synthesized fanOutShape finding")
+		Expect(envIn2.RepairFindings[0].Severity).To(Equal("blocker"))
+		Expect(envIn2.RepairFindings[0].Summary).To(ContainSubstring("n=8"))
+		Expect(envIn2.RepairFindings[0].Summary).To(ContainSubstring("ceiling is 5"))
+		Expect(envIn2.FanoutMaxShape).To(BeNumerically(">", 0),
+			"D-11: the fresh planner attempt must also see the per-shape ceiling")
+	})
+
+	It("(b) a rejection at MaxIterations exhausts to the requireApproval backstop — never an infinite reject/re-emit cycle", func() {
+		const projName = "tp-reject-proj-b"
+		const planName = "tp-reject-plan-b"
+
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		plan := makeVerifyPlan(planName, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make plan-check", MaxIterations: 1, OnExhaustion: "requireApproval",
+		})
+		name := types.NamespacedName{Name: planName, Namespace: "default"}
+		envReader := newMapEnvReader()
+		r := newVerifyDispatchPlanReconciler(envReader)
+
+		dispatchPlanPlanner(ctx, r, name)
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+
+		// Attempt 1 rejected: Iteration(0) < MaxIterations(1) -> one re-plan.
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{ExitCode: 0, ChildCount: 3, CompletedAt: time.Now()})
+		completePlanPlannerJob(ctx, plan)
+		stampTidepoolShapeRejection(ctx, planName, "task-02-fanout", 9, 4)
+
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+		Expect(plan.Status.LoopStatus.Iteration).To(Equal(int32(1)))
+		Expect(plan.Annotations).NotTo(HaveKey(tidepoolShapeRejectedAnnotation))
+
+		_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		plannerJob2Name := fmt.Sprintf("tide-plan-%s-2", plan.UID)
+		var plannerJob2 batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: plannerJob2Name, Namespace: "default"}, &plannerJob2)).To(Succeed())
+
+		// Attempt 2 ALSO rejected: Iteration(1) >= MaxIterations(1) -> exhaust.
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{ExitCode: 0, ChildCount: 3, CompletedAt: time.Now()})
+		completePlanPlannerJobAttempt(ctx, plan, 2)
+		stampTidepoolShapeRejection(ctx, planName, "task-02-fanout", 9, 4)
+
+		_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+		Expect(plan.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseAwaitingApproval),
+			"requireApproval backstop: a rejection at MaxIterations parks, it never spins")
+		Expect(plan.Status.LoopStatus.Iteration).To(Equal(int32(1)), "exhaustion must not increment Iteration past MaxIterations")
+		Expect(plan.Annotations).NotTo(HaveKey(tidepoolShapeRejectedAnnotation),
+			"the rejection annotation must be cleared even on the exhaustion leg")
+
+		plannerJob3Name := fmt.Sprintf("tide-plan-%s-3", plan.UID)
+		err = k8sClient.Get(ctx, types.NamespacedName{Name: plannerJob3Name, Namespace: "default"}, &batchv1.Job{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "no third planner Job may ever dispatch — the backstop parks, it never loops")
 	})
 })

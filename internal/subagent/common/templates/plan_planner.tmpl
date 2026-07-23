@@ -96,6 +96,19 @@ Markdown is the human-review surface; the JSON files are the machine contract.
 {{if .SharedContext}}
 {{.SharedContext}}
 {{end}}
+{{- /* WHY: fan-out ceiling injection (D-11) — the planner MUST know the
+     per-shape rail before authoring a fan-out block, or D-10's REJECT/re-plan
+     cycle fires on every wide-shape attempt instead of being the rare
+     backstop. Guarded so a dark (zero) ceiling renders nothing — fan-out
+     dark means this prompt stays byte-identical to pre-Phase-56 output. */ -}}
+{{if .FanoutMaxShape}}
+A Task child you emit MAY carry a fan-out block in its spec JSON:
+"tidepool": {"n": <N>, "reduce": {"strategy": "quorum"|"judge", "minSuccess": <M>}}
+— N sibling Tasks run that child's prompt in parallel and a reduce step
+converges them; minSuccess is the required success count. EVERY fan-out
+block you emit — not just the first — must request N <= {{.FanoutMaxShape}}.
+Exceeding this ceiling is rejected and costs you your one re-plan attempt.
+{{end}}
 {{- if .RepairFindings}}
 A prior plan-check attempt was rejected — this is your one re-plan attempt.
 Address EVERY finding below in the fresh plan, not just the first one:

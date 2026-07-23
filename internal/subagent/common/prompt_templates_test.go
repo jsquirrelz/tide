@@ -462,6 +462,90 @@ func TestPlanPlannerTemplate_RepairFindingsBlock(t *testing.T) {
 	}
 }
 
+// TestPlanPlannerTemplate_FanoutCeilingAbsentUnchanged asserts that rendering
+// plan_planner.tmpl with FanoutMaxShape unset (its zero value) produces
+// output byte-identical to rendering with FanoutMaxShape explicitly set to
+// 0 — proving the D-11 fan-out ceiling block contributes zero bytes when
+// there is no ceiling to advertise (fan-out dark = prompt unchanged for
+// non-fanout deployments, matching the pre-Phase-56 output exactly).
+func TestPlanPlannerTemplate_FanoutCeilingAbsentUnchanged(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "plan")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, plan): %v", err)
+	}
+
+	base := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "uid-fanout-ceiling-absent",
+		Role:       "planner",
+		Level:      "plan",
+		Prompt:     "fixture prompt",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var unset, zero bytes.Buffer
+	if err := tmpl.Execute(&unset, base); err != nil {
+		t.Fatalf("template.Execute (unset): %v", err)
+	}
+
+	zeroIn := base
+	zeroIn.FanoutMaxShape = 0
+	if err := tmpl.Execute(&zero, zeroIn); err != nil {
+		t.Fatalf("template.Execute (explicit zero): %v", err)
+	}
+
+	if unset.String() != zero.String() {
+		t.Errorf("plan_planner.tmpl renders differently for unset vs. explicit-zero FanoutMaxShape:\nunset:\n%s\nzero:\n%s", unset.String(), zero.String())
+	}
+	if strings.Contains(unset.String(), "fan-out block") {
+		t.Errorf("plan_planner.tmpl rendered the D-11 fan-out ceiling block with no FanoutMaxShape set:\n%s", unset.String())
+	}
+}
+
+// TestPlanPlannerTemplate_FanoutCeilingBlock asserts that a non-zero
+// FanoutMaxShape renders the D-11 ceiling directive with explicit
+// per-emission scope and the tidepool JSON shape example.
+func TestPlanPlannerTemplate_FanoutCeilingBlock(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "plan")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, plan): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion:     pkgdispatch.APIVersionV1Alpha1,
+		Kind:           pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:        "uid-fanout-ceiling-block",
+		Role:           "planner",
+		Level:          "plan",
+		Prompt:         "fixture prompt",
+		FanoutMaxShape: 5,
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+	rendered := buf.String()
+
+	if !strings.Contains(rendered, "N <= 5") {
+		t.Errorf("plan_planner.tmpl FanoutMaxShape block missing the per-emission ceiling interpolation; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, `"tidepool": {"n": <N>, "reduce"`) {
+		t.Errorf("plan_planner.tmpl FanoutMaxShape block missing the tidepool JSON shape example; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "not just the first") {
+		t.Errorf("plan_planner.tmpl FanoutMaxShape block missing the every-emission (not just the first) scope directive; rendered:\n%s", rendered)
+	}
+}
+
 // TestLoadPromptTemplate_Unknown asserts LoadPromptTemplate returns an error
 // for unknown (role, level) combinations. The file template.ParseFS attempts
 // to load does not exist in the embed.FS, so this should surface fs.ErrNotExist
