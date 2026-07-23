@@ -468,6 +468,79 @@ func TestPromotionRollback_RoundTrip_SetTier(t *testing.T) {
 	}
 }
 
+// ---------- ReapplyPromotion: the record-landed/apply-lost retry half ----------
+
+func TestReapplyPromotion_AppliesFromRecordWhenSpecPatchNeverLanded(t *testing.T) {
+	exp := newPromotionTestExperiment("exp")
+	exp.Status.Promotion = &tideprojectv1alpha3.PromotionRecord{
+		Mechanism: promotionMechanismLevelsPatch,
+		Level:     "task",
+		Field:     "model",
+		Value:     "claude-sonnet-4-6",
+	}
+	// Project spec deliberately untouched — the crash-between-record-and-apply state.
+	project := newPromotionTestProject("proj")
+	c := newPromotionFakeClient(t, exp, project)
+
+	if err := ReapplyPromotion(context.Background(), c, exp, project); err != nil {
+		t.Fatalf("ReapplyPromotion: %v", err)
+	}
+
+	var gotProject tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "proj"}, &gotProject); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	if gotProject.Spec.Subagent.Levels.Task == nil || gotProject.Spec.Subagent.Levels.Task.Model != "claude-sonnet-4-6" {
+		t.Errorf("persisted Levels.Task = %+v, want Model=claude-sonnet-4-6 applied from the record", gotProject.Spec.Subagent.Levels.Task)
+	}
+}
+
+func TestReapplyPromotion_IdempotentWhenFirstApplyLanded(t *testing.T) {
+	exp := newPromotionTestExperiment("exp")
+	project := newPromotionTestProject("proj")
+	candidate := newPromotionTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+		Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+	})
+	c := newPromotionFakeClient(t, exp, project)
+
+	if err := ApplyPromotion(context.Background(), c, exp, candidate, project); err != nil {
+		t.Fatalf("ApplyPromotion: %v", err)
+	}
+	postApply := project.Spec.DeepCopy()
+
+	if err := ReapplyPromotion(context.Background(), c, exp, project); err != nil {
+		t.Fatalf("ReapplyPromotion: %v", err)
+	}
+	if !reflect.DeepEqual(*postApply, project.Spec) {
+		t.Errorf("re-apply after a landed apply must be a no-op: before=%+v after=%+v", *postApply, project.Spec)
+	}
+}
+
+func TestReapplyPromotion_GitMechanismIsNoOp(t *testing.T) {
+	exp := newPromotionTestExperiment("exp")
+	exp.Status.Promotion = &tideprojectv1alpha3.PromotionRecord{Mechanism: promotionMechanismGit}
+	project := newPromotionTestProject("proj")
+	preSpec := project.Spec.DeepCopy()
+	c := newPromotionFakeClient(t, exp, project)
+
+	if err := ReapplyPromotion(context.Background(), c, exp, project); err != nil {
+		t.Fatalf("ReapplyPromotion (git mechanism): %v", err)
+	}
+	if !reflect.DeepEqual(*preSpec, project.Spec) {
+		t.Errorf("git-mechanism re-apply must never write the cluster: before=%+v after=%+v", *preSpec, project.Spec)
+	}
+}
+
+func TestReapplyPromotion_MissingRecordReturnsError(t *testing.T) {
+	exp := newPromotionTestExperiment("exp")
+	project := newPromotionTestProject("proj")
+	c := newPromotionFakeClient(t, exp, project)
+
+	if err := ReapplyPromotion(context.Background(), c, exp, project); err == nil {
+		t.Fatal("expected error when no Promotion record exists")
+	}
+}
+
 // ===========================================================================
 // Plan 55-06 Task 2 — envtest specs for the AwaitingApproval/Succeeded
 // human-decision arms (experiment_controller.go).
@@ -540,6 +613,39 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 		Expect(got.Status.Promotion.Mechanism).To(Equal("levelsPatch"))
 		Expect(got.Annotations).NotTo(HaveKey(gates.AnnotationApprovePrefix + "system"))
 
+		var gotProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
+		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
+		Expect(gotProject.Spec.Subagent.Levels.Task.Model).To(Equal("claude-sonnet-4-6"))
+	})
+
+	It("re-applies a recorded-but-unapplied promotion FROM THE RECORD on approve retry (crash window between record and apply)", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-reapply")
+
+		// Simulate ApplyPromotion's crash window: the PromotionRecord landed
+		// on status, the Project spec patch never did.
+		recordPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Status.Promotion = &tideprojectv1alpha3.PromotionRecord{
+			Mechanism: "levelsPatch", Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		}
+		Expect(k8sClient.Status().Patch(ctx, exp, recordPatch)).To(Succeed())
+
+		annoPatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, exp, annoPatch)).To(Succeed())
+
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+		// The miss is repaired: Project.Spec now carries the recorded value —
+		// never a Succeeded stamp over an unmutated spec.
 		var gotProject tideprojectv1alpha3.Project
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
 		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())

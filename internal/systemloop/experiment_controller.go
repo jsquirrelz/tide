@@ -537,7 +537,12 @@ func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, ex
 	// conflicts) must not re-derive PreviousValue off a Project spec
 	// ApplyPromotion may have already mutated on the first attempt (see
 	// promotion.go's ApplyPromotion doc comment for the full crash-window
-	// reasoning).
+	// reasoning). The guard skips only the RECORD step: a levelsPatch
+	// record whose spec patch never landed (crash/API error between
+	// ApplyPromotion's two writes) is re-applied FROM THE RECORD below —
+	// otherwise the retry would stamp Succeeded ("approved and applied")
+	// while Project.Spec was never mutated, and a later rollback would
+	// "restore" a value already in place, silently masking the miss.
 	if exp.Status.Promotion == nil {
 		var candidate tideprojectv1alpha3.SystemCandidate
 		if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.CandidateRef}, &candidate); err != nil {
@@ -557,6 +562,18 @@ func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, ex
 		}
 		if err := ApplyPromotion(ctx, r.Client, exp, &candidate, &project); err != nil {
 			return ctrl.Result{}, fmt.Errorf("apply promotion: %w", err)
+		}
+	} else if exp.Status.Promotion.Mechanism == promotionMechanismLevelsPatch {
+		var project tideprojectv1alpha3.Project
+		if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
+			if apierrors.IsNotFound(err) {
+				return r.patchParentUnresolved(ctx, exp, reasonProjectNotFound,
+					fmt.Sprintf("Project %q not found", exp.Spec.ProjectRef))
+			}
+			return ctrl.Result{}, err
+		}
+		if err := ReapplyPromotion(ctx, r.Client, exp, &project); err != nil {
+			return ctrl.Result{}, fmt.Errorf("re-apply recorded promotion: %w", err)
 		}
 	}
 

@@ -118,6 +118,43 @@ func ApplyPromotion(
 	}
 }
 
+// ReapplyPromotion re-applies exp's recorded PromotionRecord to project —
+// the retry half of ApplyPromotion's record-before-apply ordering. A crash
+// (or failed Project patch) between the record write and the spec patch
+// leaves a recorded intent whose apply never landed; the reconciler's
+// idempotency guard must skip only the RECORD step on retry, never the
+// APPLY step. This function patches Project.Spec strictly FROM THE RECORD
+// (Level/Field/Value — PreviousValue is never re-derived off the live
+// spec), so it is idempotent whether or not the first attempt's patch
+// landed. A git-mechanism record is a no-op — that mechanism never writes
+// the cluster (RESEARCH.md Pitfall 3).
+func ReapplyPromotion(
+	ctx context.Context,
+	c client.Client,
+	exp *tideprojectv1alpha3.SystemExperiment,
+	project *tideprojectv1alpha3.Project,
+) error {
+	record := exp.Status.Promotion
+	if record == nil {
+		return fmt.Errorf("promotion: re-apply requested but SystemExperiment %q has no recorded Promotion", exp.Name)
+	}
+	if record.Mechanism != promotionMechanismLevelsPatch {
+		return nil
+	}
+	levelPtr, lErr := levelConfigPointer(&project.Spec.Subagent.Levels, record.Level)
+	if lErr != nil {
+		return lErr
+	}
+	projPatch := client.MergeFrom(project.DeepCopy())
+	if *levelPtr == nil {
+		*levelPtr = &tideprojectv1alpha3.LevelConfig{}
+	}
+	if sErr := setLevelField(*levelPtr, record.Field, record.Value); sErr != nil {
+		return sErr
+	}
+	return c.Patch(ctx, project, projPatch)
+}
+
 // ApplyRollback reverts exp's applied promotion using ONLY the
 // PromotionRecord recorded at promotion time — never a re-derivation
 // (T-55-19: the partial-rollback threat is mitigated by construction, since
