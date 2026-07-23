@@ -31,7 +31,9 @@ package reporter
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strconv"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -67,6 +69,69 @@ var ChildKindAllowlist = map[string]bool{
 	"Plan":      true,
 	"Task":      true,
 	"Wave":      true,
+}
+
+// DefaultMaxShapeCeilingTask is the compiled-in tidepool fan-out ceiling
+// MaterializeChildCRDs falls back to when nothing overrides
+// MaxShapeCeilingTask (D-10: the gate must never silently disable). 56-04
+// wires the manager to resolve+stamp TIDE_FANOUT_MAXSHAPE_TASK onto the
+// reporter container from ResolveTidepoolRails; cmd/tide-reporter/main.go
+// reads that env var back at process start and overrides MaxShapeCeilingTask
+// before calling MaterializeChildCRDs.
+const DefaultMaxShapeCeilingTask int32 = 5
+
+// MaxShapeCeilingTask is the tidepool fan-out ceiling MaterializeChildCRDs
+// enforces for Task-scoped tidepool blocks (D-10 leg 1: a planner-emitted
+// shape over this ceiling is REJECTED before any Create, never clamped).
+//
+// Package-level rather than a MaterializeChildCRDs parameter: the function's
+// two other callers — internal/controller/dispatch_helpers.go's thin
+// delegate and test/integration/envtest's reporter suite — sit outside this
+// plan's file boundary and must keep their existing 5-argument call
+// signature unchanged. cmd/tide-reporter/main.go is the one caller that
+// overrides this at process start; every other caller inherits
+// DefaultMaxShapeCeilingTask.
+var MaxShapeCeilingTask = DefaultMaxShapeCeilingTask
+
+// ErrTidepoolShapeRejected is the errors.Is sentinel a caller (cmd/tide-
+// reporter/main.go) matches to distinguish a D-10 leg-1 tidepool shape
+// rejection from a generic materialization failure. Never returned bare —
+// always wrapped by *TidepoolShapeRejectedError via Unwrap, which carries the
+// structured child/requestedN/ceiling detail the reporter relays onto the
+// parent CR's rejection annotation (56-04 turns it into a synthetic re-plan
+// finding).
+var ErrTidepoolShapeRejected = errors.New("materialize: tidepool shape rejected")
+
+// TidepoolShapeRejectedError carries the structured detail behind
+// ErrTidepoolShapeRejected. errors.Is(err, ErrTidepoolShapeRejected) matches
+// via Unwrap; errors.As unpacks this type for the Child/RequestedN/Ceiling
+// fields the reporter marshals into the rejection annotation.
+type TidepoolShapeRejectedError struct {
+	// ChildName is the planner-authored name of the rejected tidepool child.
+	ChildName string
+	// RequestedN is the planner-requested tidepool width.
+	RequestedN int32
+	// Ceiling is the maxShape ceiling that was exceeded.
+	Ceiling int32
+}
+
+func (e *TidepoolShapeRejectedError) Error() string {
+	return fmt.Sprintf("materialize: tidepool shape for child %q requests n=%d, exceeding maxShape ceiling %d — rejecting whole batch (D-10: reject, never clamp)",
+		e.ChildName, e.RequestedN, e.Ceiling)
+}
+
+func (e *TidepoolShapeRejectedError) Unwrap() error {
+	return ErrTidepoolShapeRejected
+}
+
+// tidepoolProbe generically detects a "tidepool" JSON key on ANY child's raw
+// spec, regardless of the child's Kind — Milestone/Phase/Plan/Wave specs have
+// no Tidepool Go field, so a planner-authored tidepool block on one of those
+// kinds would silently vanish under a typed json.Unmarshal into their real
+// Spec struct. Probing generically first lets the pre-flight loop reject
+// "tidepool on a non-Task Kind" (grow-per-consumer) before any Create.
+type tidepoolProbe struct {
+	Tidepool json.RawMessage `json:"tidepool,omitempty"`
 }
 
 // ChildrenAlreadyMaterialized reports whether the parent already has >=1
@@ -196,10 +261,9 @@ func stampParentRef(obj client.Object, parentName string) {
 // handling). Any other error short-circuits the loop and returns —
 // callers should patch their parent's Status.Phase=Failed.
 func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.Scheme, parent metav1.Object, children []pkgdispatch.ChildCRDSpec) error {
-	// Pre-flight: enforce Kind allowlist BEFORE any K8s API call.
-	// Any rejected Kind aborts the whole batch (planner contract
-	// violation — the envelope is poisoned; refuse to materialize any
-	// of it).
+	// Pre-flight: enforce Kind allowlist + tidepool shape rails BEFORE any K8s
+	// API call. Any violation aborts the WHOLE batch (planner contract
+	// violation — the envelope is poisoned; refuse to materialize any of it).
 	for _, child := range children {
 		if !ChildKindAllowlist[child.Kind] {
 			return fmt.Errorf("MaterializeChildCRDs: kind %q not in allowlist (allowed: Milestone, Phase, Plan, Task, Wave); refusing to create — T-308 mitigation", child.Kind)
@@ -210,96 +274,192 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 		if len(child.SharedContext) > maxSharedContextBytes {
 			return fmt.Errorf("MaterializeChildCRDs: child %q SharedContext size %d bytes exceeds maxSharedContextBytes (%d); refusing to create — T-20-03-01 etcd DoS guard", child.Name, len(child.SharedContext), maxSharedContextBytes)
 		}
+
+		// Phase 56 FAN-01/FAN-02 (D-10 leg 1): a tidepool block is Task-scoped
+		// only (T-56-03-02) and must carry a Reduce and a shape within
+		// MaxShapeCeilingTask. Probe generically first — Milestone/Phase/Plan/
+		// Wave specs have no Tidepool Go field, so a typed decode would
+		// silently swallow a planner-authored tidepool block on the wrong Kind.
+		var probe tidepoolProbe
+		if err := json.Unmarshal(child.Spec.Raw, &probe); err != nil {
+			return fmt.Errorf("MaterializeChildCRDs: unmarshal %q tidepool probe: %w", child.Name, err)
+		}
+		if len(probe.Tidepool) == 0 || string(probe.Tidepool) == "null" {
+			continue // no tidepool block — ordinary child, nothing to validate.
+		}
+		if child.Kind != "Task" {
+			return fmt.Errorf("MaterializeChildCRDs: tidepool block on non-Task kind %q rejected for child %q — tidepool is Task-scoped only (T-56-03-02)", child.Kind, child.Name)
+		}
+		var tp tideprojectv1alpha3.TidepoolSpec
+		if err := json.Unmarshal(probe.Tidepool, &tp); err != nil {
+			return fmt.Errorf("MaterializeChildCRDs: unmarshal %q tidepool spec: %w", child.Name, err)
+		}
+		if tp.Reduce == nil {
+			return fmt.Errorf("MaterializeChildCRDs: tidepool for child %q has a nil reduce — an unreducible group is rejected", child.Name)
+		}
+		if tp.N > MaxShapeCeilingTask {
+			return &TidepoolShapeRejectedError{ChildName: child.Name, RequestedN: tp.N, Ceiling: MaxShapeCeilingTask}
+		}
 	}
 
 	for _, child := range children {
-		var obj client.Object
-		switch child.Kind {
-		case "Milestone":
-			ms := &tideprojectv1alpha3.Milestone{}
-			if err := json.Unmarshal(child.Spec.Raw, &ms.Spec); err != nil {
-				return fmt.Errorf("MaterializeChildCRDs: unmarshal Milestone %q spec: %w", child.Name, err)
-			}
-			// D-05/D-07: stamp the parent-curated blob byte-identically (mirrors
-			// tk.Spec.PromptPath = child.SourcePath at the Task branch below).
-			ms.Spec.SharedContext = child.SharedContext
-			obj = ms
-		case "Phase":
-			ph := &tideprojectv1alpha3.Phase{}
-			if err := json.Unmarshal(child.Spec.Raw, &ph.Spec); err != nil {
-				return fmt.Errorf("MaterializeChildCRDs: unmarshal Phase %q spec: %w", child.Name, err)
-			}
-			// D-05/D-07: stamp SharedContext byte-identically onto the Phase spec.
-			ph.Spec.SharedContext = child.SharedContext
-			obj = ph
-		case "Plan":
-			pl := &tideprojectv1alpha3.Plan{}
-			if err := json.Unmarshal(child.Spec.Raw, &pl.Spec); err != nil {
-				return fmt.Errorf("MaterializeChildCRDs: unmarshal Plan %q spec: %w", child.Name, err)
-			}
-			// D-05/D-07: stamp SharedContext byte-identically onto the Plan spec.
-			pl.Spec.SharedContext = child.SharedContext
-			obj = pl
-		case "Task":
-			tk := &tideprojectv1alpha3.Task{}
-			if err := json.Unmarshal(child.Spec.Raw, &tk.Spec); err != nil {
-				return fmt.Errorf("MaterializeChildCRDs: unmarshal Task %q spec: %w", child.Name, err)
-			}
-			// Wire the executor instruction artifact (defect #10b): the prompt is
-			// NOT inline on the Task spec — it lives at .spec.prompt inside the
-			// originating children/<name>.json on the PVC. The subagent stamped
-			// that file's workspace-relative path onto child.SourcePath; copy it to
-			// PromptPath so the controller reads the prompt fresh at each dispatch.
-			// PromptPath is required (MinLength=1) at the API boundary, so a missing
-			// SourcePath fails Create with a clear validation error rather than
-			// silently dispatching an empty-prompt executor (the #4 class).
-			tk.Spec.PromptPath = child.SourcePath
-			// D-05/D-07: stamp SharedContext byte-identically onto the Task spec
-			// (mirrors the PromptPath = child.SourcePath stamp above; CACHE-02
-			// lock is enforced at dispatch time by buildEnvelopeIn which omits it).
-			tk.Spec.SharedContext = child.SharedContext
-			obj = tk
-		case "Wave":
-			wv := &tideprojectv1alpha3.Wave{}
-			if err := json.Unmarshal(child.Spec.Raw, &wv.Spec); err != nil {
-				return fmt.Errorf("MaterializeChildCRDs: unmarshal Wave %q spec: %w", child.Name, err)
-			}
-			obj = wv
-		default:
-			// Unreachable — allowlist was checked above. Defensive.
-			return fmt.Errorf("MaterializeChildCRDs: kind %q unreachable after allowlist", child.Kind)
+		members, err := buildChildMembers(child)
+		if err != nil {
+			return err
 		}
 
-		obj.SetName(child.Name)
-		obj.SetNamespace(parent.GetNamespace())
+		for _, obj := range members {
+			obj.SetNamespace(parent.GetNamespace())
 
-		// defect #17: stamp the parent-ref from the REAL parent, overriding the
-		// LLM-authored value, before EnsureOwnerRef. ownerRef and parent-ref now
-		// agree on the same authoritative parent.
-		stampParentRef(obj, parent.GetName())
+			// defect #17: stamp the parent-ref from the REAL parent, overriding the
+			// LLM-authored value, before EnsureOwnerRef. ownerRef and parent-ref now
+			// agree on the same authoritative parent.
+			stampParentRef(obj, parent.GetName())
 
-		// D-01 (CUTS-01): stamp the canonical project label from the parent at
-		// create-site. Fail-open when the parent has no project label (StampProjectLabel
-		// is a no-op on empty string — RESEARCH Pitfall 1).
-		// 15-WR-03: *Project special-case — a Project does not carry
-		// tideproject.k8s/project pointing at itself, so resolve the project
-		// name from parent.GetName() when the parent IS a Project.
-		projectName := parent.GetLabels()[owner.LabelProject]
-		if _, isProject := parent.(*tideprojectv1alpha3.Project); isProject {
-			projectName = parent.GetName()
-		}
-		owner.StampProjectLabel(obj, projectName)
-
-		if err := owner.EnsureOwnerRef(obj, parent, scheme); err != nil {
-			return fmt.Errorf("MaterializeChildCRDs: ensure owner ref on %s/%s: %w", child.Kind, child.Name, err)
-		}
-
-		if err := c.Create(ctx, obj); err != nil {
-			if !apierrors.IsAlreadyExists(err) {
-				return fmt.Errorf("MaterializeChildCRDs: create %s/%s: %w", child.Kind, child.Name, err)
+			// D-01 (CUTS-01): stamp the canonical project label from the parent at
+			// create-site. Fail-open when the parent has no project label (StampProjectLabel
+			// is a no-op on empty string — RESEARCH Pitfall 1).
+			// 15-WR-03: *Project special-case — a Project does not carry
+			// tideproject.k8s/project pointing at itself, so resolve the project
+			// name from parent.GetName() when the parent IS a Project.
+			projectName := parent.GetLabels()[owner.LabelProject]
+			if _, isProject := parent.(*tideprojectv1alpha3.Project); isProject {
+				projectName = parent.GetName()
 			}
-			// AlreadyExists: idempotent success (SUB-03 / Pitfall F).
+			owner.StampProjectLabel(obj, projectName)
+
+			if err := owner.EnsureOwnerRef(obj, parent, scheme); err != nil {
+				return fmt.Errorf("MaterializeChildCRDs: ensure owner ref on %s/%s: %w", child.Kind, obj.GetName(), err)
+			}
+
+			if err := c.Create(ctx, obj); err != nil {
+				if !apierrors.IsAlreadyExists(err) {
+					return fmt.Errorf("MaterializeChildCRDs: create %s/%s: %w", child.Kind, obj.GetName(), err)
+				}
+				// AlreadyExists: idempotent success (SUB-03 / Pitfall F) — covers
+				// every expanded tidepool member (siblings + reduce) too.
+			}
 		}
 	}
 	return nil
+}
+
+// buildChildMembers decodes one ChildCRDSpec into the client.Object(s) that
+// must be created for it. The common case returns a single-element slice
+// (Name already set to child.Name). A Task child carrying a valid tidepool
+// block (Spec.Tidepool != nil — pre-flight already validated shape/Kind/
+// Reduce above) expands into N sibling Task objects plus one reduce Task
+// object via expandTidepool (D-02/D-03) instead of the single ordinary
+// object — extending the existing per-Kind decode, never forking a parallel
+// materialization path.
+func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) {
+	switch child.Kind {
+	case "Milestone":
+		ms := &tideprojectv1alpha3.Milestone{}
+		if err := json.Unmarshal(child.Spec.Raw, &ms.Spec); err != nil {
+			return nil, fmt.Errorf("MaterializeChildCRDs: unmarshal Milestone %q spec: %w", child.Name, err)
+		}
+		// D-05/D-07: stamp the parent-curated blob byte-identically (mirrors
+		// tk.Spec.PromptPath = child.SourcePath at the Task branch below).
+		ms.Spec.SharedContext = child.SharedContext
+		ms.SetName(child.Name)
+		return []client.Object{ms}, nil
+	case "Phase":
+		ph := &tideprojectv1alpha3.Phase{}
+		if err := json.Unmarshal(child.Spec.Raw, &ph.Spec); err != nil {
+			return nil, fmt.Errorf("MaterializeChildCRDs: unmarshal Phase %q spec: %w", child.Name, err)
+		}
+		// D-05/D-07: stamp SharedContext byte-identically onto the Phase spec.
+		ph.Spec.SharedContext = child.SharedContext
+		ph.SetName(child.Name)
+		return []client.Object{ph}, nil
+	case "Plan":
+		pl := &tideprojectv1alpha3.Plan{}
+		if err := json.Unmarshal(child.Spec.Raw, &pl.Spec); err != nil {
+			return nil, fmt.Errorf("MaterializeChildCRDs: unmarshal Plan %q spec: %w", child.Name, err)
+		}
+		// D-05/D-07: stamp SharedContext byte-identically onto the Plan spec.
+		pl.Spec.SharedContext = child.SharedContext
+		pl.SetName(child.Name)
+		return []client.Object{pl}, nil
+	case "Task":
+		tk := &tideprojectv1alpha3.Task{}
+		if err := json.Unmarshal(child.Spec.Raw, &tk.Spec); err != nil {
+			return nil, fmt.Errorf("MaterializeChildCRDs: unmarshal Task %q spec: %w", child.Name, err)
+		}
+		// Wire the executor instruction artifact (defect #10b): the prompt is
+		// NOT inline on the Task spec — it lives at .spec.prompt inside the
+		// originating children/<name>.json on the PVC. The subagent stamped
+		// that file's workspace-relative path onto child.SourcePath; copy it to
+		// PromptPath so the controller reads the prompt fresh at each dispatch.
+		// PromptPath is required (MinLength=1) at the API boundary, so a missing
+		// SourcePath fails Create with a clear validation error rather than
+		// silently dispatching an empty-prompt executor (the #4 class).
+		tk.Spec.PromptPath = child.SourcePath
+		// D-05/D-07: stamp SharedContext byte-identically onto the Task spec
+		// (mirrors the PromptPath = child.SourcePath stamp above; CACHE-02
+		// lock is enforced at dispatch time by buildEnvelopeIn which omits it).
+		tk.Spec.SharedContext = child.SharedContext
+		if tk.Spec.Tidepool != nil {
+			return expandTidepool(child.Name, tk), nil
+		}
+		tk.SetName(child.Name)
+		return []client.Object{tk}, nil
+	case "Wave":
+		wv := &tideprojectv1alpha3.Wave{}
+		if err := json.Unmarshal(child.Spec.Raw, &wv.Spec); err != nil {
+			return nil, fmt.Errorf("MaterializeChildCRDs: unmarshal Wave %q spec: %w", child.Name, err)
+		}
+		wv.SetName(child.Name)
+		return []client.Object{wv}, nil
+	default:
+		// Unreachable — allowlist was checked above. Defensive.
+		return nil, fmt.Errorf("MaterializeChildCRDs: kind %q unreachable after allowlist", child.Kind)
+	}
+}
+
+// expandTidepool materializes one logical Task child carrying a tidepool
+// block into base.Spec.Tidepool.N sibling Task objects (Tidepool stripped,
+// sibling labels, own index) plus one reduce Task object (Phase 56 D-02/
+// D-03). The reduce keeps the LOGICAL name (logicalName == child.Name) so
+// downstream dependsOn references to the fanned node resolve to the reduce
+// with zero rewriting — the reduce's dependsOn is extended with every
+// sibling's name, and the group ID label value is the reduce's own name
+// (D-15). Sibling spec = the logical child's spec minus Tidepool (same
+// Prompt/PromptPath/SharedContext — diversity-per-sibling is FAN-03 scope).
+func expandTidepool(logicalName string, base *tideprojectv1alpha3.Task) []client.Object {
+	n := int(base.Spec.Tidepool.N)
+	members := make([]client.Object, 0, n+1)
+	siblingNames := make([]string, 0, n)
+
+	for i := range n {
+		siblingName := fmt.Sprintf("%s-s%d", logicalName, i)
+		sibling := base.DeepCopy()
+		sibling.SetName(siblingName)
+		sibling.Spec.Tidepool = nil
+		labels := sibling.GetLabels()
+		if labels == nil {
+			labels = make(map[string]string, 3)
+		}
+		labels[owner.LabelTidepoolGroup] = logicalName
+		labels[owner.LabelTidepoolRole] = "sibling"
+		labels[owner.LabelTidepoolIndex] = strconv.Itoa(i)
+		sibling.SetLabels(labels)
+		siblingNames = append(siblingNames, siblingName)
+		members = append(members, sibling)
+	}
+
+	reduce := base.DeepCopy()
+	reduce.SetName(logicalName)
+	reduce.Spec.DependsOn = append(append([]string{}, reduce.Spec.DependsOn...), siblingNames...)
+	labels := reduce.GetLabels()
+	if labels == nil {
+		labels = make(map[string]string, 2)
+	}
+	labels[owner.LabelTidepoolGroup] = logicalName
+	labels[owner.LabelTidepoolRole] = "reduce"
+	reduce.SetLabels(labels)
+	members = append(members, reduce)
+
+	return members
 }
