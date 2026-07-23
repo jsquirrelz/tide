@@ -46,6 +46,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 )
 
 // checkFailureHalt returns true if the Project has a FailureHalt=True condition,
@@ -65,6 +66,15 @@ func checkFailureHalt(project *tideprojectv1alpha3.Project) bool {
 // a second call when halt is already True is a no-op (avoids patch churn on
 // concurrent wave failures).
 //
+// task is the failing Task itself (nilable — every pre-Phase-56 call site that
+// does not carry one may pass nil). Phase 56 D-09: a tolerated tidepool
+// SIBLING death under conservative profile is absorbed — only the GROUP
+// outcome (the reduce CR's own Failed stamp, which carries
+// LabelTidepoolRole="reduce", never "sibling") halts the project. The sibling
+// still gets its OWN ordinary Failed condition/event (D-09 visibility;
+// task_controller.go's handleJobCompletion/handleFailedTerminal stamp those
+// regardless) — only this project-wide halt raise is skipped for it.
+//
 // taskCompletedAt is the failing Task's Status.CompletedAt (passed by each call
 // site; zero when not yet set). CR-02 resume time-fence: when the project carries
 // AnnotationFailureResumedAt and taskCompletedAt is non-zero and predates that
@@ -76,12 +86,19 @@ func checkFailureHalt(project *tideprojectv1alpha3.Project) bool {
 // Called from TaskReconciler.handleJobCompletion on task execution failure only
 // (not on planning Job failures — FailureHalt is an execution-layer signal).
 // Nil project is a safe no-op.
-func setFailureHaltIfNeeded(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, taskCompletedAt time.Time) error {
+func setFailureHaltIfNeeded(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, task *tideprojectv1alpha3.Task, taskCompletedAt time.Time) error {
 	if project == nil {
 		return nil
 	}
 	if project.Spec.FailureProfile != tideprojectv1alpha3.FailureProfileConservative {
 		return nil // strict profile (or unset default): no-op
+	}
+	// Phase 56 D-09: absorb a tolerated tidepool sibling death — see the doc
+	// comment above. Checked before the idempotent-halt short-circuit below
+	// so a sibling failure can never accidentally piggyback on an
+	// already-True halt raised by something else.
+	if task != nil && task.Labels[owner.LabelTidepoolRole] == "sibling" {
+		return nil
 	}
 	// Already halted: idempotent no-op.
 	if meta.IsStatusConditionTrue(project.Status.Conditions, tideprojectv1alpha3.ConditionFailureHalt) {

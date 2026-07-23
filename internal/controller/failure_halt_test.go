@@ -77,7 +77,7 @@ func TestSetFailureHaltIfNeeded_StrictProfile_NoOp(t *testing.T) {
 		WithStatusSubresource(project).
 		Build()
 
-	if err := setFailureHaltIfNeeded(context.Background(), c, project, time.Time{}); err != nil {
+	if err := setFailureHaltIfNeeded(context.Background(), c, project, nil, time.Time{}); err != nil {
 		t.Fatalf("setFailureHaltIfNeeded: %v", err)
 	}
 
@@ -106,7 +106,7 @@ func TestSetFailureHaltIfNeeded_ConservativeStampsHalt(t *testing.T) {
 		WithStatusSubresource(project).
 		Build()
 
-	if err := setFailureHaltIfNeeded(context.Background(), c, project, time.Time{}); err != nil {
+	if err := setFailureHaltIfNeeded(context.Background(), c, project, nil, time.Time{}); err != nil {
 		t.Fatalf("setFailureHaltIfNeeded: %v", err)
 	}
 
@@ -139,7 +139,7 @@ func TestSetFailureHaltIfNeeded_IdempotentSecondCall(t *testing.T) {
 		Build()
 
 	// First call stamps the condition.
-	if err := setFailureHaltIfNeeded(context.Background(), c, project, time.Time{}); err != nil {
+	if err := setFailureHaltIfNeeded(context.Background(), c, project, nil, time.Time{}); err != nil {
 		t.Fatalf("first setFailureHaltIfNeeded: %v", err)
 	}
 
@@ -150,7 +150,7 @@ func TestSetFailureHaltIfNeeded_IdempotentSecondCall(t *testing.T) {
 	}
 
 	// Second call must be a no-op (no patch churn).
-	if err := setFailureHaltIfNeeded(context.Background(), c, &refreshed, time.Time{}); err != nil {
+	if err := setFailureHaltIfNeeded(context.Background(), c, &refreshed, nil, time.Time{}); err != nil {
 		t.Fatalf("second setFailureHaltIfNeeded: %v", err)
 	}
 
@@ -168,7 +168,7 @@ func TestSetFailureHaltIfNeeded_NilProject_NoOp(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	c := fake.NewClientBuilder().WithScheme(s).Build()
 	// Must not panic and must return nil.
-	if err := setFailureHaltIfNeeded(context.Background(), c, nil, time.Time{}); err != nil {
+	if err := setFailureHaltIfNeeded(context.Background(), c, nil, nil, time.Time{}); err != nil {
 		t.Fatalf("expected nil error for nil project; got %v", err)
 	}
 }
@@ -199,7 +199,7 @@ func TestSetFailureHaltIfNeeded_StaleFailureBeforeResume_NoOp(t *testing.T) {
 
 	// Failure completed an hour before the resume fence → no re-stamp.
 	stale := resumedAt.Add(-time.Hour)
-	if err := setFailureHaltIfNeeded(context.Background(), c, project, stale); err != nil {
+	if err := setFailureHaltIfNeeded(context.Background(), c, project, nil, stale); err != nil {
 		t.Fatalf("setFailureHaltIfNeeded (stale): %v", err)
 	}
 
@@ -237,7 +237,7 @@ func TestSetFailureHaltIfNeeded_FreshFailureAfterResume_Stamps(t *testing.T) {
 		Build()
 
 	fresh := resumedAt.Add(time.Hour)
-	if err := setFailureHaltIfNeeded(context.Background(), c, project, fresh); err != nil {
+	if err := setFailureHaltIfNeeded(context.Background(), c, project, nil, fresh); err != nil {
 		t.Fatalf("setFailureHaltIfNeeded (fresh): %v", err)
 	}
 
