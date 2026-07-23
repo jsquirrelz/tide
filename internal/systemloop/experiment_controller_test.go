@@ -194,7 +194,12 @@ var _ = Describe("ExperimentReconciler", func() {
 		assertNoEvaluatorJob(string(got.UID))
 	})
 
-	It("halts with EvalBudgetExceeded when headroom is insufficient, then dispatches once the cap is raised", func() {
+	It("halts with EvalBudgetExceeded when headroom is insufficient and STAYS halted after the cap is raised without an explicit resume (55-08 hazard-closure)", func() {
+		// This is the exact live incident, now impossible: previously the
+		// halted branch requeued every 30s, so raising the cap alone caused
+		// the NEXT poll to silently clear the halt and dispatch — a routine
+		// poll indistinguishable from an operator resume signal. Sticky halt
+		// means raising the cap must NEVER be sufficient on its own.
 		project := newTestExperimentProject("proj-exp-exceeded", 1)
 		Expect(k8sClient.Create(ctx, project)).To(Succeed())
 
@@ -215,12 +220,65 @@ var _ = Describe("ExperimentReconciler", func() {
 		Expect(cond).NotTo(BeNil())
 		Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 		Expect(cond.Reason).To(Equal(tideprojectv1alpha3.ReasonEvalBudgetExceeded))
+		Expect(cond.Message).To(ContainSubstring("tide resume proj-exp-exceeded --system exp-exceeded"))
 		assertNoEvaluatorJob(string(got.UID))
 
-		// Raise the cap and re-reconcile — the halt clears and dispatch proceeds.
+		// Raise the cap and reconcile repeatedly (simulating the 30s poll
+		// window several times over) WITHOUT any resume annotation — the
+		// halt must remain True and no Job may ever be created.
 		projPatch := client.MergeFrom(project.DeepCopy())
 		project.Spec.Budget.EvalCapCents = 10000
 		Expect(k8sClient.Patch(ctx, project, projPatch)).To(Succeed())
+
+		for i := 0; i < 3; i++ {
+			_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+			Expect(err).NotTo(HaveOccurred())
+		}
+
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(BeElementOf("", tideprojectv1alpha3.LevelPhasePending))
+
+		stillHalted := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionEvalBudgetHalt)
+		Expect(stillHalted).NotTo(BeNil())
+		Expect(stillHalted.Status).To(Equal(metav1.ConditionTrue))
+		Expect(stillHalted.Reason).To(Equal(tideprojectv1alpha3.ReasonEvalBudgetExceeded))
+		Expect(stillHalted.Message).To(ContainSubstring("tide resume proj-exp-exceeded --system exp-exceeded"))
+
+		assertNoEvaluatorJob(string(got.UID))
+	})
+
+	It("clears the halt and dispatches once the operator writes the resume-system annotation and headroom exists", func() {
+		project := newTestExperimentProject("proj-exp-resume-ok", 1)
+		Expect(k8sClient.Create(ctx, project)).To(Succeed())
+
+		candidate := newTestCandidate("cand-exp-resume-ok", "default", project.Name)
+		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
+
+		exp := newTestExperiment("exp-resume-ok", project.Name, candidate.Name)
+		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
+
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		r := &ExperimentReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Deps: deps}
+		_, err := reconcileTwice(r, client.ObjectKeyFromObject(exp))
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(CheckEvalBudgetHalt(&got)).To(BeTrue())
+
+		// Raise the cap AND write the explicit resume annotation.
+		projPatch := client.MergeFrom(project.DeepCopy())
+		project.Spec.Budget.EvalCapCents = 10000
+		Expect(k8sClient.Patch(ctx, project, projPatch)).To(Succeed())
+
+		annoPatch := client.MergeFrom(got.DeepCopy())
+		anno := got.GetAnnotations()
+		if anno == nil {
+			anno = map[string]string{}
+		}
+		anno[tideprojectv1alpha3.AnnotationSystemResume] = "true"
+		got.SetAnnotations(anno)
+		Expect(k8sClient.Patch(ctx, &got, annoPatch)).To(Succeed())
 
 		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
 		Expect(err).NotTo(HaveOccurred())
@@ -232,6 +290,9 @@ var _ = Describe("ExperimentReconciler", func() {
 		Expect(clearedCond).NotTo(BeNil())
 		Expect(clearedCond.Status).To(Equal(metav1.ConditionFalse))
 
+		// One-shot: the resume annotation must be consumed.
+		Expect(got.GetAnnotations()).NotTo(HaveKey(tideprojectv1alpha3.AnnotationSystemResume))
+
 		jobName := podjob.VerifierJobName("system", string(got.UID), 1)
 		var job batchv1.Job
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
@@ -239,6 +300,60 @@ var _ = Describe("ExperimentReconciler", func() {
 		// See the "dispatches exactly one evaluator Job" spec's identical
 		// DeferCleanup comment — envtest runs no garbage collector.
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, &job)).To(Succeed()) })
+	})
+
+	It("re-halts and still consumes the resume-system annotation one-shot when headroom does not actually exist", func() {
+		project := newTestExperimentProject("proj-exp-resume-nohead", 1)
+		Expect(k8sClient.Create(ctx, project)).To(Succeed())
+
+		candidate := newTestCandidate("cand-exp-resume-nohead", "default", project.Name)
+		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
+
+		exp := newTestExperiment("exp-resume-nohead", project.Name, candidate.Name)
+		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
+
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		r := &ExperimentReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Deps: deps}
+		_, err := reconcileTwice(r, client.ObjectKeyFromObject(exp))
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(CheckEvalBudgetHalt(&got)).To(BeTrue())
+
+		// Write the resume annotation WITHOUT raising the cap — no headroom
+		// actually exists.
+		annoPatch := client.MergeFrom(got.DeepCopy())
+		anno := got.GetAnnotations()
+		if anno == nil {
+			anno = map[string]string{}
+		}
+		anno[tideprojectv1alpha3.AnnotationSystemResume] = "true"
+		got.SetAnnotations(anno)
+		Expect(k8sClient.Patch(ctx, &got, annoPatch)).To(Succeed())
+
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(BeElementOf("", tideprojectv1alpha3.LevelPhasePending))
+
+		reHalted := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionEvalBudgetHalt)
+		Expect(reHalted).NotTo(BeNil())
+		Expect(reHalted.Status).To(Equal(metav1.ConditionTrue))
+
+		// One-shot: consumed even though the outcome was a re-halt.
+		Expect(got.GetAnnotations()).NotTo(HaveKey(tideprojectv1alpha3.AnnotationSystemResume))
+
+		assertNoEvaluatorJob(string(got.UID))
+
+		// A SECOND reconcile without a fresh resume annotation must stay
+		// halted — proves the consume was real, not a fluke of this one pass.
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(CheckEvalBudgetHalt(&got)).To(BeTrue())
+		assertNoEvaluatorJob(string(got.UID))
 	})
 
 	It("parks benignly in Pending with no Job when no verifier image is configured (LO-01)", func() {
