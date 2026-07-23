@@ -39,7 +39,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 **Milestone Goal:** TIDE's authoring stack completes the evidence-gated migration to the LangGraph runtime, the System loop and the human's Oversight command surface run live alongside the Execution and Task loops (evidence informs, the human decides), and the three dynamic-workflow patterns operate behind a shared fan-out primitive.
 
 - [x] **Phase 54: Runtime Selection Foundation + Observability Gap Closure** - Per-level vendor/runtime selection resolves through config; both LangGraph images emit real, correctly-parented spans (completed 2026-07-22)
-- [ ] **Phase 55: System Loop — Eval-Gated Promotion Machinery** - Candidates evaluated against a trailing baseline park for human promotion approval, with tested rollback and structural anti-gaming
+- [x] **Phase 55: System Loop — Eval-Gated Promotion Machinery** - Candidates evaluated against a trailing baseline park for human promotion approval, with tested rollback and structural anti-gaming (completed 2026-07-23)
 - [ ] **Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails** - N-way dispatch + reduce, with cost/concurrency ceilings proven live before any consumer ships
 - [ ] **Phase 57: Write-Capable LangGraph Authoring Image — Planner Rung Migration** - Planner roles migrate to LangGraph, promoted rung-by-rung on shadow-pair evidence plus human rung approval
 - [ ] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule
@@ -121,7 +121,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 55-08-PLAN.md — Live billable proof: block/halt/park/approve/promote/rollback on kind + operator sign-off (wave 6, checkpoint)
+- [x] 55-08-PLAN.md — Live billable proof: block/halt/park/approve/promote/rollback on kind + operator sign-off (wave 6, checkpoint)
 
 ### Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails
 
@@ -251,7 +251,7 @@ Plans:
 | 42–47 (see archive) | v1.0.8 | 32/32 | Complete | 2026-07-17 |
 | 48–53 (see archive) | v1.0.9 | 46/46 | Complete | 2026-07-21 |
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
-| 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 7/8 | In Progress|  |
+| 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete   | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 0/TBD | Not started | - |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 0/TBD | Not started | - |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
