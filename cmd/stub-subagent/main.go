@@ -606,6 +606,51 @@ func plannerDoc(level, parentName string) (name, body string, ok bool) {
 	return name, body, true
 }
 
+// dispatchReduceSuccess handles a Role=="reduce" dispatch (Phase 56 FAN-01
+// D-04's judge strategy stub — the kind ceiling-load prong drives a real
+// judge dispatch through the stub image at zero API spend). Emits the
+// configured canned winner directly onto EnvelopeOut.Reduce (Dev.ReduceWinner)
+// — no reduce.json file round-trip, mirroring how dispatchPlannerSuccess
+// emits ChildCRDs directly rather than making the controller re-parse a file
+// the real claude-subagent produces. An empty Dev.ReduceWinner (fixture
+// forgot to set it, or deliberately wants to exercise the controller's
+// fail-closed invalid-winner path) produces a nil-Winner ReduceOutcome —
+// never a guessed default, mirroring the real claude-subagent's own
+// tolerant-absence contract for a missing reduce.json.
+func dispatchReduceSuccess(env pkgdispatch.EnvelopeIn, outPath string, stderr io.Writer) int {
+	var reduceOut *pkgdispatch.ReduceOutcome
+	if env.Dev != nil && env.Dev.ReduceWinner != "" {
+		reduceOut = &pkgdispatch.ReduceOutcome{Winner: env.Dev.ReduceWinner}
+	}
+
+	// D-03/EXEC-03: a minimal RunEvidence, mirroring dispatchSuccess's own
+	// stub-runtime literal.
+	evidence := pkgdispatch.RunEvidence{
+		Model:          env.Provider.Model,
+		RuntimeVersion: "stub",
+	}.Bounded()
+
+	out := pkgdispatch.EnvelopeOut{
+		APIVersion:     pkgdispatch.APIVersionV1Alpha1,
+		Kind:           pkgdispatch.KindTaskEnvelopeOut,
+		TaskUID:        env.TaskUID,
+		ExitCode:       0,
+		Result:         testModeSuccess,
+		Reason:         "reduce stub success",
+		Reduce:         reduceOut,
+		CompletedAt:    time.Now().UTC(),
+		TerminalReason: pkgdispatch.TerminalReasonCompleted,
+		LoopRunID:      env.LoopRunID,
+		AttemptID:      env.AttemptID,
+		RunEvidence:    &evidence,
+	}
+	if err := writeEnvelope(outPath, out); err != nil {
+		fmt.Fprintf(stderr, "stub-subagent: dispatchReduceSuccess: write out.json: %v\n", err)
+		return 2
+	}
+	return 0
+}
+
 // dispatchSuccess handles testMode == "success" (or empty). It writes a canned
 // result.txt under the first DeclaredOutputPath and then writes out.json.
 func dispatchSuccess(ctx context.Context, env pkgdispatch.EnvelopeIn, outPath string, stderr io.Writer) int {
@@ -615,6 +660,14 @@ func dispatchSuccess(ctx context.Context, env pkgdispatch.EnvelopeIn, outPath st
 	// Dev.TestMode — they branch on Role, not testMode).
 	if env.Role == "planner" {
 		return dispatchPlannerSuccess(ctx, env, outPath, stderr)
+	}
+	// Phase 56 FAN-01 D-14.1: a tidepool judge reduce dispatch (Role=="reduce")
+	// writes no artifacts and touches no worktree — its only output is the
+	// canned winner selection (Dev.ReduceWinner), driving the kind
+	// ceiling-load prong's deterministic quorum-reduce coverage at zero API
+	// spend without a real claude-subagent CLI in the loop.
+	if env.Role == "reduce" {
+		return dispatchReduceSuccess(env, outPath, stderr)
 	}
 
 	artifacts := []string{}

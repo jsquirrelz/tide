@@ -709,3 +709,90 @@ func readEnvelopeOutFile(t *testing.T, outPath string) pkgdispatch.EnvelopeOut {
 	}
 	return got
 }
+
+// TestClaudeSubagentMain_ReduceRole_ParsesReduceJSON asserts that a
+// Role=="reduce" dispatch (Phase 56 FAN-01 D-04's judge strategy) whose
+// completed run wrote reduce.json into its own envelope directory has that
+// winner selection parsed onto EnvelopeOut.Reduce. Uses fakeReasonRunner
+// (not the real anthropic CLI path) since the judge's file-write happens via
+// the model's Write tool in production — this test simulates that side
+// effect directly, matching TestClaudeSubagentMain_CommitFailedPreservesRunEvidence's
+// fake-Run() pattern.
+func TestClaudeSubagentMain_ReduceRole_ParsesReduceJSON(t *testing.T) {
+	tmp := t.TempDir()
+	origSA := newSubagent
+	t.Cleanup(func() { newSubagent = origSA })
+	newSubagent = func(_, _ string, _ map[string]pkgdispatch.PriceOverride) anthropicRunner {
+		return fakeReasonRunner{out: pkgdispatch.EnvelopeOut{
+			APIVersion: pkgdispatch.APIVersionV1Alpha1, Kind: pkgdispatch.KindTaskEnvelopeOut,
+			TaskUID: "t-reduce-1", TerminalReason: pkgdispatch.TerminalReasonCompleted,
+		}}
+	}
+	origEW := ensureWorktreeFunc
+	t.Cleanup(func() { ensureWorktreeFunc = origEW })
+	ensureWorktreeFunc = func(_ pkgdispatch.EnvelopeIn, _, _ string) error { return nil }
+
+	envelopePath := filepath.Join(tmp, "envelopes", "t-reduce-1", "in.json")
+	writeEnvelopeInFile(t, envelopePath, pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1, Kind: pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID: "t-reduce-1", Role: "reduce", Level: "task",
+		Provider: pkgdispatch.ProviderSpec{Vendor: "anthropic", Model: "claude-sonnet-4-6"},
+	})
+	// Simulate the judge's Write-tool output — the same directory out.json
+	// lives in (both are workspace/envelopes/<uid>/, per anthropic.Run's
+	// eventsDir convention).
+	reducePath := filepath.Join(filepath.Dir(envelopePath), "reduce.json")
+	if err := os.WriteFile(reducePath, []byte(`{"winner":"task-01-s0"}`), 0o644); err != nil {
+		t.Fatalf("write reduce.json fixture: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), envelopePath, tmp, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit code: got %d, want 0; stderr=%s", code, stderr.String())
+	}
+	got := readEnvelopeOutFile(t, filepath.Join(filepath.Dir(envelopePath), "out.json"))
+	if got.Reduce == nil || got.Reduce.Winner != "task-01-s0" {
+		t.Fatalf("EnvelopeOut.Reduce: got %+v, want Winner=%q", got.Reduce, "task-01-s0")
+	}
+}
+
+// TestClaudeSubagentMain_ReduceRole_MissingReduceJSONIsNotAnError asserts
+// that a Role=="reduce" dispatch whose completed run never wrote reduce.json
+// (a genuinely failed judge selection) produces a nil EnvelopeOut.Reduce with
+// exit 0 and no stderr diagnostic — a missing file is not an error (D-08's
+// fail-closed validation lives in the controller, not here).
+func TestClaudeSubagentMain_ReduceRole_MissingReduceJSONIsNotAnError(t *testing.T) {
+	tmp := t.TempDir()
+	origSA := newSubagent
+	t.Cleanup(func() { newSubagent = origSA })
+	newSubagent = func(_, _ string, _ map[string]pkgdispatch.PriceOverride) anthropicRunner {
+		return fakeReasonRunner{out: pkgdispatch.EnvelopeOut{
+			APIVersion: pkgdispatch.APIVersionV1Alpha1, Kind: pkgdispatch.KindTaskEnvelopeOut,
+			TaskUID: "t-reduce-2", TerminalReason: pkgdispatch.TerminalReasonCompleted,
+		}}
+	}
+	origEW := ensureWorktreeFunc
+	t.Cleanup(func() { ensureWorktreeFunc = origEW })
+	ensureWorktreeFunc = func(_ pkgdispatch.EnvelopeIn, _, _ string) error { return nil }
+
+	envelopePath := filepath.Join(tmp, "envelopes", "t-reduce-2", "in.json")
+	writeEnvelopeInFile(t, envelopePath, pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1, Kind: pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID: "t-reduce-2", Role: "reduce", Level: "task",
+		Provider: pkgdispatch.ProviderSpec{Vendor: "anthropic", Model: "claude-sonnet-4-6"},
+	})
+
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), envelopePath, tmp, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit code: got %d, want 0; stderr=%s", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("expected no stderr diagnostic for a missing reduce.json; got: %s", stderr.String())
+	}
+	got := readEnvelopeOutFile(t, filepath.Join(filepath.Dir(envelopePath), "out.json"))
+	if got.Reduce != nil {
+		t.Errorf("EnvelopeOut.Reduce: got %+v, want nil (no reduce.json written)", got.Reduce)
+	}
+}

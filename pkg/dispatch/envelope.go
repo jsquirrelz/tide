@@ -217,6 +217,63 @@ type EnvelopeIn struct {
 	// {{if .FanoutMaxShape}} block renders nothing. Every other dispatch
 	// (executor, non-plan planners) leaves this unset.
 	FanoutMaxShape int `json:"fanoutMaxShape,omitempty"`
+
+	// Reduce carries the sibling table + shape context a tidepool judge
+	// reduce dispatch (Phase 56 FAN-01 D-04's LLM execution class) needs to
+	// select a winner. Populated ONLY when Role=="reduce" — every other
+	// dispatch (planner/executor/verifier) leaves this nil. task_reduce.tmpl
+	// (loaded in-pod via common.LoadPromptTemplate("reduce","task"), the same
+	// mechanism every planner/executor template already uses) renders this
+	// data; the controller never renders the template itself — it resolves
+	// the DATA orchestrator-side (the sibling table, D-06: refs only, never
+	// blobs) and injects it as this field, matching the RepairFindings/
+	// FanoutMaxShape precedent above.
+	Reduce *ReduceDispatchContext `json:"reduce,omitempty"`
+}
+
+// ReduceSiblingSummary is one row of the sibling table a judge reduce
+// dispatch renders via task_reduce.tmpl (Phase 56 D-04/D-06) — refs only,
+// never blobs: Branch names a git ref the judge cites in its rationale but
+// never reads directly (D-07's winner-only integration keeps sibling diffs
+// off this wire entirely), and Verdict is a short human-readable projection
+// of the sibling's own bounded EvaluationSummary (never a re-fetched raw
+// finding array).
+type ReduceSiblingSummary struct {
+	// Name is the sibling Task's own CRD name. The judge's winner selection
+	// MUST echo one of these names verbatim — the controller's fail-closed
+	// membership check (D-08/D-09) rejects anything else.
+	Name string `json:"name"`
+
+	// Branch is the sibling's own `tide/wt-<uid>` git ref (pkg/git.TaskBranchName).
+	Branch string `json:"branch"`
+
+	// Status is the sibling's terminal Task phase ("Succeeded" or "Failed").
+	Status string `json:"status"`
+
+	// Verdict is a short human-readable summary of the sibling's recorded
+	// verifier verdict (e.g. "APPROVED (0 finding(s))"), or empty when the
+	// sibling carries no LoopStatus.LastEvaluation (the D-14.1 stub-image
+	// ceiling-prong compatibility case — mirrors countQuorumApprovals' own
+	// no-verdict tolerance in internal/controller/tidepool.go).
+	Verdict string `json:"verdict,omitempty"`
+}
+
+// ReduceDispatchContext carries the sibling table + shape context a judge
+// reduce dispatch needs to select a winner (Phase 56 D-04/D-05). See
+// EnvelopeIn.Reduce's doc comment for the population contract.
+type ReduceDispatchContext struct {
+	// Siblings is the group's sibling table, ordered deterministically by
+	// name (PROMPT-05 doctrine: no nondeterministic ordering in a template's
+	// stable prefix).
+	Siblings []ReduceSiblingSummary `json:"siblings"`
+
+	// MinSuccess mirrors the group's ReduceSpec.MinSuccess — surfaced so the
+	// judge understands the group's own success threshold.
+	MinSuccess int32 `json:"minSuccess"`
+
+	// Strategy mirrors the group's ReduceSpec.Strategy (always "judge" for a
+	// live LLM dispatch — "quorum" never reaches the envelope seam, D-04).
+	Strategy string `json:"strategy"`
 }
 
 // RepairFinding is a single finding rendered into a re-plan planner prompt's
@@ -342,6 +399,33 @@ type EnvelopeOut struct {
 	// evals/README.md contract list. Pointer + omitempty so dispatches that
 	// don't populate it don't serialize a "runEvidence: null" placeholder.
 	RunEvidence *RunEvidence `json:"runEvidence,omitempty"`
+
+	// Reduce carries a tidepool judge reduce dispatch's winner selection
+	// (Phase 56 FAN-01 D-04's LLM execution class). Populated by
+	// cmd/claude-subagent from the workspace reduce.json file the judge
+	// writes (claude-subagent parses it after the CLI run, mirroring how
+	// other output artifacts are read post-run); nil on every non-judge
+	// dispatch and on a judge attempt that never wrote the file (a
+	// missing/malformed reduce.json is NOT a dispatch-level error — the
+	// controller's fail-closed winner validation, D-08/D-09, treats a nil
+	// Reduce the same as an empty winner name: the whole group fails, never
+	// a guessed default). Pointer + omitempty so non-judge dispatches don't
+	// serialize a "reduce: null" placeholder.
+	Reduce *ReduceOutcome `json:"reduce,omitempty"`
+}
+
+// ReduceOutcome carries a judge reduce dispatch's winner selection (Phase 56
+// D-04/D-06). By D-06 (refs, never blobs) this carries ONLY the winner's
+// NAME — the stub seam this relays through (TerminationStub.ReduceWinner)
+// stays well under the 4KB termination-message budget regardless of group
+// size.
+type ReduceOutcome struct {
+	// Winner is the name of the sibling Task the judge selected — MUST be one
+	// of the sibling names the dispatch's ReduceDispatchContext.Siblings
+	// listed verbatim. Empty when the judge produced no valid selection (the
+	// controller's fail-closed validation treats this identically to a
+	// missing reduce.json: the group fails, never a guessed winner).
+	Winner string `json:"winner"`
 }
 
 // IsEnvelopeComplete reports whether env represents a fully-completed dispatch.
@@ -481,6 +565,15 @@ type Dev struct {
 	//   "exceed-output-paths"  — writes outside declaredOutputPaths (HARN-05 test).
 	// An empty string is treated as "success" by the stub.
 	TestMode string `json:"testMode,omitempty"`
+
+	// ReduceWinner is the canned winner name the stub emits directly onto
+	// EnvelopeOut.Reduce.Winner for a Role=="reduce" dispatch (Phase 56
+	// FAN-01 D-14.1's zero-spend ceiling-load prong — a kind fixture drives a
+	// judge reduce through the stub image without any reduce.json file
+	// dance, mirroring how dispatchPlannerSuccess emits ChildCRDs directly).
+	// Empty deliberately exercises the controller's fail-closed invalid-
+	// winner path — never a guessed default.
+	ReduceWinner string `json:"reduceWinner,omitempty"`
 }
 
 // VerifyContext carries the minimal data a verifier dispatch needs (D-03).
@@ -590,6 +683,14 @@ type TerminationStub struct {
 	// The full ChangedFiles array stays on the namespace-local PVC out.json;
 	// never copied here (T-50-01).
 	ChangedFileCount int `json:"changedFileCount,omitempty"`
+
+	// ReduceWinner mirrors EnvelopeOut.Reduce.Winner (Phase 56 FAN-01 D-04's
+	// judge strategy) — the tiny cross-namespace carrier of a tidepool
+	// judge's winner SELECTION, never the sibling artifacts themselves (D-06:
+	// refs, never blobs; a name stays trivially under the 4KB budget
+	// regardless of group size). Empty on any non-judge dispatch and on a
+	// judge attempt whose winner never validated (nil EnvelopeOut.Reduce).
+	ReduceWinner string `json:"reduceWinner,omitempty"`
 }
 
 // highSeverityFindingToken is the Finding.Severity value NewTerminationStub
@@ -649,7 +750,10 @@ func expandedChildCount(children []ChildCRDSpec) int {
 // Result, Artifacts, and the full findings array are deliberately excluded.
 // A nil out.Git is safe and produces an empty HeadSHA. A nil or empty
 // ChildCRDs slice produces ChildCount == 0. A nil out.Verdict is safe and
-// produces an empty GateDecision + zero counts.
+// produces an empty GateDecision + zero counts. A nil out.Reduce (every
+// non-judge dispatch, or a judge attempt whose reduce.json never validated)
+// is safe and produces an empty ReduceWinner (Phase 56 D-06: a name, never a
+// blob).
 //
 // The expansion lives ONLY here, never in EnvelopeOut.ChildCount itself —
 // [IsEnvelopeComplete]'s len(ChildCRDs)==ChildCount invariant must keep
@@ -680,6 +784,9 @@ func NewTerminationStub(out EnvelopeOut) TerminationStub {
 	stub.TerminalReason = string(out.TerminalReason)
 	if out.RunEvidence != nil {
 		stub.ChangedFileCount = out.RunEvidence.ChangedFileTotal
+	}
+	if out.Reduce != nil {
+		stub.ReduceWinner = out.Reduce.Winner
 	}
 	return stub
 }

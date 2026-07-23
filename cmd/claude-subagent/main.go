@@ -168,6 +168,20 @@ func run(ctx context.Context, envelopePath, workspaceRoot string, stdout, stderr
 			completeRunEvidenceWithChangedFiles(stderr, &out, worktreeDir)
 		}
 	}
+	// Phase 56 FAN-01 D-04: a judge reduce dispatch (Role=="reduce") never
+	// commits — its ONLY output is the winner selection task_reduce.tmpl
+	// instructs it to write to reduce.json, in the same envelope directory
+	// out.json lives in. A missing file (a run that never reached the write,
+	// or a non-"reduce" dispatch) is not an error here — the controller's
+	// fail-closed winner validation (D-08/D-09) already treats a nil
+	// EnvelopeOut.Reduce identically to an empty winner name.
+	if runErr == nil && env.Role == "reduce" && out.TerminalReason == pkgdispatch.TerminalReasonCompleted {
+		outcome, rErr := readReduceOutcome(filepath.Dir(outPath))
+		if rErr != nil {
+			fmt.Fprintf(stderr, "claude-subagent: read reduce.json: %v\n", rErr)
+		}
+		out.Reduce = outcome
+	}
 	if err := writeEnvelope(outPath, out); err != nil {
 		fmt.Fprintf(stderr, "claude-subagent: write out.json: %v\n", err)
 		return 2
@@ -194,6 +208,32 @@ func completeRunEvidenceWithChangedFiles(stderr io.Writer, out *pkgdispatch.Enve
 	evidence.ChangedFileTotal = total
 	bounded := evidence.Bounded()
 	out.RunEvidence = &bounded
+}
+
+// readReduceOutcome reads reduce.json ({"winner":"<task-name>"}) from dir
+// (the sibling of out.json) into a *pkgdispatch.ReduceOutcome for a
+// Role=="reduce" dispatch (Phase 56 FAN-01 D-04's judge strategy). A missing
+// file returns (nil, nil) — not an error: only a judge dispatch ever
+// produces it, and a genuinely failed judge attempt (model never wrote the
+// file) must fall through to a nil Reduce, which the controller's
+// fail-closed winner validation already treats as an invalid winner (empty),
+// never guessing a default (D-08/D-09, the P51 nil-verdict-relay lesson). A
+// present-but-malformed file returns a non-nil error for stderr visibility;
+// the caller still proceeds with a nil outcome rather than failing the whole
+// dispatch — the SAME fail-closed controller-side validation covers it.
+func readReduceOutcome(dir string) (*pkgdispatch.ReduceOutcome, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "reduce.json"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read reduce.json: %w", err)
+	}
+	var outcome pkgdispatch.ReduceOutcome
+	if err := json.Unmarshal(data, &outcome); err != nil {
+		return nil, fmt.Errorf("parse reduce.json: %w", err)
+	}
+	return &outcome, nil
 }
 
 // failEnvelope builds a failure-shaped EnvelopeOut. TaskUID/LoopRunID/AttemptID

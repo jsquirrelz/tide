@@ -294,6 +294,61 @@ func TestPromptTemplateVersion_BumpedForVerifier(t *testing.T) {
 	}
 }
 
+// TestLoadPromptTemplate_TaskReduce asserts that task_reduce.tmpl (role=
+// "reduce", level="task" — Phase 56 FAN-01 D-04's judge strategy) loads,
+// renders a 3-sibling fixture without error, names every sibling verbatim,
+// and instructs the model to pick exactly one winner (the D-08/D-09
+// fail-closed relay this template exists to drive).
+func TestLoadPromptTemplate_TaskReduce(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("reduce", "task")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(reduce, task): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "uid-reduce-fixture",
+		Role:       "reduce",
+		Level:      "task",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+		Reduce: &pkgdispatch.ReduceDispatchContext{
+			Siblings: []pkgdispatch.ReduceSiblingSummary{
+				{Name: "task-01-s0", Branch: "tide/wt-uid0", Status: "Succeeded", Verdict: "APPROVED (0 finding(s))"},
+				{Name: "task-01-s1", Branch: "tide/wt-uid1", Status: "Succeeded"},
+				{Name: "task-01-s2", Branch: "tide/wt-uid2", Status: "Failed"},
+			},
+			MinSuccess: 2,
+			Strategy:   "judge",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+	rendered := buf.String()
+
+	for _, sibling := range []string{"task-01-s0", "task-01-s1", "task-01-s2"} {
+		if !strings.Contains(rendered, sibling) {
+			t.Errorf("task_reduce.tmpl missing sibling name %q; rendered:\n%s", sibling, rendered)
+		}
+	}
+	lower := strings.ToLower(rendered)
+	if !strings.Contains(lower, "exactly one winner") {
+		t.Errorf("task_reduce.tmpl missing the single-winner instruction; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "reduce.json") {
+		t.Errorf("task_reduce.tmpl missing the reduce.json output-path instruction; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "uid-reduce-fixture") {
+		t.Errorf("task_reduce.tmpl did not thread TaskUID through; rendered:\n%s", rendered)
+	}
+}
+
 // TestLoadPromptTemplate_RendersEnvelopeFields asserts that at least one
 // shipped template references {{.Level}} or {{.TaskUID}} or {{.Provider.Model}},
 // verifying the EnvelopeIn struct is the template-context shape callers must
