@@ -705,9 +705,16 @@ func main() {
 	// exact idiom above (Client/Scheme/WatchNamespace/MaxConcurrentReconciles
 	// + SetupWithManager + os.Exit(1) on error). No new config knob is
 	// introduced — CandidateReconciler reuses the Wave concurrency default
-	// (a pure identity/status reconciler with no dispatch, like Wave) and
-	// ExperimentReconciler reuses the Task concurrency default (it dispatches
-	// evaluator Jobs, like Task).
+	// (a pure identity/status reconciler with no dispatch, like Wave);
+	// ExperimentReconciler is deliberately SERIAL (MaxConcurrentReconciles
+	// 1): the System loop's stated model is exactly one evaluator dispatch
+	// in flight namespace-wide, and both its in-flight gate (a cached-
+	// informer List) and its eval-budget headroom check (TotalReserved read
+	// before Reserve) are check-then-act — N concurrent reconciles of
+	// different Pending experiments could each observe zero in-flight and
+	// collectively overshoot EvalCapCents by (N-1) estimates. Serializing
+	// the reconciler collapses both races to informer-lag only; there is no
+	// throughput argument for more (one experiment at a time is the model).
 	if err := (&systemloop.CandidateReconciler{
 		Client:                  mgr.GetClient(),
 		Scheme:                  mgr.GetScheme(),
@@ -718,9 +725,10 @@ func main() {
 		os.Exit(1)
 	}
 	if err := (&systemloop.ExperimentReconciler{
-		Client:                  mgr.GetClient(),
-		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Task,
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+		// Serial by design — see the block comment above (WR-05).
+		MaxConcurrentReconciles: 1,
 		WatchNamespace:          watchNamespace,
 		Deps: systemloop.ExperimentDeps{
 			// SYS-04: the SECOND, wholly independent ReservationStore
