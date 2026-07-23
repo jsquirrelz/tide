@@ -93,6 +93,17 @@ const (
 	// precedent for package-scoped-only vocabulary.
 	conditionRolledBack    = "RolledBack"
 	reasonRolledBackByUser = "RolledBackByUser"
+
+	// conditionProviderUnresolved / reasonModelUnconfigured are package-
+	// local vocabulary (same precedent as conditionRolledBack above) for
+	// the benign no-model park: an EnvelopeIn with provider.model "" passes
+	// the Python verifier's envelope validation and then dies in
+	// ChatAnthropic(model="") as an opaque agent-error/BLOCKED — parking
+	// with a config-naming condition instead makes the missing model
+	// operator-visible before any token is burned.
+	conditionProviderUnresolved = "ProviderUnresolved"
+	reasonModelUnconfigured     = "ModelUnconfigured"
+	reasonModelResolved         = "ModelResolved"
 )
 
 // VerifierOutReader mirrors task_controller.go:3190's local-interface
@@ -353,6 +364,16 @@ func (r *ExperimentReconciler) reconcilePending(ctx context.Context, exp *tidepr
 		return ctrl.Result{}, nil
 	}
 
+	// Step 5.b: benign park — no model resolves for the system dispatch
+	// tier. levelOverrideKey maps "system" to the task tier, so this only
+	// fires on installs with no Levels.Task.Model, no project-wide
+	// Spec.Subagent.Model, AND no chart task-tier default. Condition +
+	// requeue mirror patchParentUnresolved's self-healing posture: a later
+	// config fix dispatches without operator intervention on the object.
+	if provider := r.Deps.ResolveProvider(&project, "system"); provider.Model == "" {
+		return r.patchModelUnconfigured(ctx, exp)
+	}
+
 	// Step 6: in-flight gate. Cap-before-acquire, self-excluding this
 	// experiment's own deterministic Job name (ESC-04 precedent,
 	// level_verify.go) — a fresh experiment's own attempt-1 Job never
@@ -522,6 +543,16 @@ func (r *ExperimentReconciler) dispatch(
 		Reason:  "EvaluatorDispatched",
 		Message: fmt.Sprintf("Dispatched evaluator job %s for candidate %s@%s", job.Name, candidate.Name, candidate.Spec.Version),
 	})
+	// A dispatch reaching here resolved a real model — clear any lingering
+	// no-model park stamped by an earlier reconcile (step 5.b).
+	if meta.IsStatusConditionTrue(exp.Status.Conditions, conditionProviderUnresolved) {
+		meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+			Type:    conditionProviderUnresolved,
+			Status:  metav1.ConditionFalse,
+			Reason:  reasonModelResolved,
+			Message: "provider model resolves; evaluator dispatched",
+		})
+	}
 	if err := r.Status().Patch(ctx, exp, statusPatch); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -781,6 +812,25 @@ func (r *ExperimentReconciler) patchManifestBlocked(ctx context.Context, exp *ti
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{}, nil
+}
+
+// patchModelUnconfigured stamps the benign no-model park (see step 5.b in
+// reconcilePending and conditionProviderUnresolved's doc comment) and
+// requeues so a later config fix self-heals the stall — the same posture as
+// patchParentUnresolved below.
+func (r *ExperimentReconciler) patchModelUnconfigured(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (ctrl.Result, error) {
+	patch := client.MergeFrom(exp.DeepCopy())
+	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+		Type:   conditionProviderUnresolved,
+		Status: metav1.ConditionTrue,
+		Reason: reasonModelUnconfigured,
+		Message: "no model resolves for the system evaluator dispatch: set Project.Spec.Subagent.Levels.Task.Model, " +
+			"Project.Spec.Subagent.Model, or the chart's task-tier default model — the experiment dispatches on a later reconcile once one resolves",
+	})
+	if err := r.Status().Patch(ctx, exp, patch); err != nil {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 }
 
 // patchParentUnresolved stamps the shared ConditionParentUnresolved

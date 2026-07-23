@@ -85,6 +85,33 @@ func TestResolveProviderHelmDefaultFallback(t *testing.T) {
 	}
 }
 
+// Test 3.1: dispatch level "system" (Phase 55 System-loop evaluator) maps to
+// the Levels.Task / helm "task" slot — the other verifier tier. A
+// per-level-model install (no project-wide Subagent.Model) must still
+// resolve a real model for the system evaluator.
+func TestResolveProviderSystemMapsToTaskTier(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Levels: tideprojectv1alpha3.LevelOverrides{
+					Task: &tideprojectv1alpha3.LevelConfig{Model: "claude-sonnet-4-6"},
+				},
+			},
+		},
+	}
+	spec := ResolveProvider(project, "system", ProviderDefaults{})
+	if spec.Model != "claude-sonnet-4-6" {
+		t.Errorf("Model = %q, want %q (system maps to the task tier)", spec.Model, "claude-sonnet-4-6")
+	}
+
+	// Helm task-tier default fallback with an empty Project.
+	spec = ResolveProvider(&tideprojectv1alpha3.Project{}, "system",
+		ProviderDefaults{Models: map[string]string{"task": "claude-haiku-4-5"}})
+	if spec.Model != "claude-haiku-4-5" {
+		t.Errorf("Model = %q, want %q (system falls back to the helm task default)", spec.Model, "claude-haiku-4-5")
+	}
+}
+
 // Test 3b: Params merge — level Params override Project-level Params on key conflict.
 // D-02: dispatch level "phase" (authors PLAN.md) maps to the Levels.Plan
 // override slot (D-11 collapse — shared with dispatch level "plan").

@@ -329,6 +329,14 @@ type PlannerReconcilerDeps struct {
 //	                                     plan's content")
 //	task      (task execution)       -> Levels.Task (unchanged -- was never
 //	                                     off-by-one)
+//	system    (System-loop evaluator, -> Levels.Task (the other verifier
+//	           Phase 55)                 tier: no Levels.system slot exists
+//	                                     and the chart wires no system-tier
+//	                                     default model, so resolving
+//	                                     "system" to itself left Model ""
+//	                                     on per-level-model installs and
+//	                                     every system dispatch failed
+//	                                     opaquely in the Python verifier)
 //
 // This is an override-key remap only -- dispatch identity (the level string
 // itself) is untouched; every call site keeps passing its existing literal.
@@ -344,6 +352,8 @@ func levelOverrideKey(level string) string {
 	case "plan":
 		return "plan"
 	case "task":
+		return "task"
+	case "system":
 		return "task"
 	default:
 		return level

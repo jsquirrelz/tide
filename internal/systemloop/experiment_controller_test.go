@@ -386,6 +386,59 @@ var _ = Describe("ExperimentReconciler", func() {
 		assertNoEvaluatorJob(string(got.UID))
 	})
 
+	It("parks with a ProviderUnresolved condition and no Job when no model resolves for the system tier, then dispatches once one does", func() {
+		project := newTestExperimentProject("proj-exp-nomodel", 10000)
+		Expect(k8sClient.Create(ctx, project)).To(Succeed())
+
+		candidate := newTestCandidate("cand-exp-nomodel", "default", project.Name)
+		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
+
+		exp := newTestExperiment("exp-nomodel", project.Name, candidate.Name)
+		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
+
+		resolvedModel := ""
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		deps.ResolveProvider = func(_ *tideprojectv1alpha3.Project, _ string) pkgdispatch.ProviderSpec {
+			return pkgdispatch.ProviderSpec{Vendor: "anthropic", Model: resolvedModel}
+		}
+		r := &ExperimentReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Deps: deps}
+		res, err := reconcileTwice(r, client.ObjectKeyFromObject(exp))
+		Expect(err).NotTo(HaveOccurred())
+		// Self-healing park: requeued, never a permanent stall.
+		Expect(res.RequeueAfter).To(BeNumerically(">", 0))
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(BeElementOf("", tideprojectv1alpha3.LevelPhasePending))
+
+		cond := meta.FindStatusCondition(got.Status.Conditions, conditionProviderUnresolved)
+		Expect(cond).NotTo(BeNil())
+		Expect(cond.Status).To(Equal(metav1.ConditionTrue))
+		Expect(cond.Reason).To(Equal(reasonModelUnconfigured))
+		Expect(cond.Message).To(ContainSubstring("Levels.Task.Model"))
+
+		assertNoEvaluatorJob(string(got.UID))
+
+		// Operator fixes the config: the next (requeued) reconcile
+		// dispatches and clears the park condition.
+		resolvedModel = "claude-test"
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+		cleared := meta.FindStatusCondition(got.Status.Conditions, conditionProviderUnresolved)
+		Expect(cleared).NotTo(BeNil())
+		Expect(cleared.Status).To(Equal(metav1.ConditionFalse))
+
+		jobName := podjob.VerifierJobName("system", string(got.UID), 1)
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
+		// See the "dispatches exactly one evaluator Job" spec's identical
+		// DeferCleanup comment — envtest runs no garbage collector.
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, &job)).To(Succeed()) })
+	})
+
 	It("does not self-halt on its own still-held reservation when the Pending pipeline re-runs after a crash before the Running patch", func() {
 		// Cap sized so exactly ONE estimate fits: 0 spent + 0 reserved + 50 < 51.
 		project := newTestExperimentProject("proj-exp-rerun", 51)
