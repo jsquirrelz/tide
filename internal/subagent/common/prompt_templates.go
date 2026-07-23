@@ -45,7 +45,11 @@ var templateFS embed.FS
 // cross-attempt evidence comparison (EXEC-03); a stale value silently
 // corrupts that comparison by claiming two attempts ran the same prompt when
 // they did not.
-const PromptTemplateVersion = "v5"
+//
+// v6 (Phase 56 FAN-01 Plan 07): added templates/task_reduce.tmpl (role=
+// "reduce", the judge strategy's dispatch prompt) to the set this const
+// versions.
+const PromptTemplateVersion = "v6"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple. Phase 52 D-09 ships ten templates — one per
@@ -62,6 +66,9 @@ const PromptTemplateVersion = "v5"
 //   - role="verifier", level="phase"      → templates/phase_verifier.tmpl
 //   - role="verifier", level="milestone"  → templates/milestone_verifier.tmpl
 //   - role="verifier", level="project"    → templates/project_verifier.tmpl
+//   - role="reduce",   level="task"       → templates/task_reduce.tmpl (Phase
+//     56 FAN-01 D-04's judge reduce strategy — the ONLY role/level combo this
+//     phase adds; siblings/reduce-quorum never reach this seam)
 //
 // The project-level planner authors the Milestone from Project.Spec.outcome —
 // mirroring the stub-subagent's case "project" project→Milestone authoring

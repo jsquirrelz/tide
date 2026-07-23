@@ -51,6 +51,17 @@ const (
 // STATE.md binding constraint). sort.Strings gives deterministic Job args
 // across retries so a re-dispatch after a transient failure is byte-for-byte
 // the same --integrate-task-branches value.
+//
+// Phase 56 FAN-01 D-07 tidepool exception: "every Succeeded Task's work
+// belongs in the run branch" no longer holds unconditionally once a Task
+// carries a tidepool role label. A reduce-role Task's own branch NEVER
+// integrates — its work product is a winner SELECTION, not code (Assumption
+// A2). A sibling-role Task's branch integrates ONLY when it carries
+// LabelTidepoolWinner=="true", the D-08/D-09 fail-closed judge/quorum
+// selection stamp (internal/controller/tidepool.go) — an un-stamped
+// Succeeded sibling (the loser(s) of the group) is excluded exactly like an
+// unapproved wave-paused Task above. An ordinary (non-tidepool) Task carries
+// no tidepool-role label and passes through unchanged.
 func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName string) ([]string, error) {
 	var tasks tideprojectv1alpha3.TaskList
 	if err := c.List(ctx, &tasks,
@@ -79,6 +90,17 @@ func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName
 		t := &tasks.Items[i]
 		if t.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded || pausedPlans[t.Spec.PlanRef] {
 			continue
+		}
+		// Phase 56 D-07 winner-only integration (see doc comment above): a
+		// reduce-role Task's own branch is ALWAYS excluded; a sibling-role
+		// Task's branch is excluded unless it carries the winner stamp.
+		if role := t.Labels[owner.LabelTidepoolRole]; role != "" {
+			if role == "reduce" {
+				continue
+			}
+			if role == tidepoolRoleSibling && t.Labels[owner.LabelTidepoolWinner] != "true" {
+				continue
+			}
 		}
 		branches = append(branches, pkggit.TaskBranchName(string(t.UID)))
 	}

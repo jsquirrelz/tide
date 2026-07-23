@@ -53,6 +53,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/gates"
 	"github.com/jsquirrelz/tide/internal/owner"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // ============================================================
@@ -226,7 +227,7 @@ func TestSucceedTidepoolQuorum_StampsSucceededAndReleasesReservation(t *testing.
 
 	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{Reservations: reservations}}
 
-	if err := r.succeedTidepoolQuorum(context.Background(), reduce); err != nil {
+	if err := r.succeedTidepoolQuorum(context.Background(), reduce, nil); err != nil {
 		t.Fatalf("succeedTidepoolQuorum: %v", err)
 	}
 
@@ -246,6 +247,100 @@ func TestSucceedTidepoolQuorum_StampsSucceededAndReleasesReservation(t *testing.
 	}
 	if reservations.TotalReserved() != 0 {
 		t.Errorf("expected zero total reservations after release; got %d", reservations.TotalReserved())
+	}
+}
+
+// ---------- pickQuorumWinner / winner stamping (Phase 56 Plan 07 D-07) ----------
+
+// TestPickQuorumWinner_PicksLexicographicallyFirstApprover asserts the
+// deterministic tie-break: among Succeeded siblings countQuorumApprovals
+// would count as approvals, the lexicographically-first NAME wins — a
+// Failed sibling is never a candidate.
+func TestPickQuorumWinner_PicksLexicographicallyFirstApprover(t *testing.T) {
+	siblings := []tideprojectv1alpha3.Task{
+		{ObjectMeta: metav1.ObjectMeta{Name: "b"}, Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded}},
+		{ObjectMeta: metav1.ObjectMeta{Name: "a"}, Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded}},
+		{ObjectMeta: metav1.ObjectMeta{Name: "c"}, Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseFailed}},
+	}
+	got := pickQuorumWinner(siblings)
+	if got == nil || got.Name != "a" {
+		t.Fatalf("pickQuorumWinner: got %+v, want sibling named %q", got, "a")
+	}
+}
+
+// TestPickQuorumWinner_NoApprovingSibling_ReturnsNil asserts the defensive
+// nil return when no sibling approves (unreachable from
+// succeedTidepoolQuorum's own call site, which only runs once approvals >=
+// minSuccess >= 1, but guarded rather than assumed).
+func TestPickQuorumWinner_NoApprovingSibling_ReturnsNil(t *testing.T) {
+	siblings := []tideprojectv1alpha3.Task{
+		{ObjectMeta: metav1.ObjectMeta{Name: "a"}, Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseFailed}},
+	}
+	if got := pickQuorumWinner(siblings); got != nil {
+		t.Errorf("pickQuorumWinner: got %+v, want nil", got)
+	}
+}
+
+// TestPickQuorumWinner_RepairableVerdict_NotChosen asserts that a Succeeded
+// sibling carrying a REPAIRABLE verdict (an operator override) is never
+// chosen as the winner — mirrors countQuorumApprovals' own non-counting
+// treatment of a REPAIRABLE/BLOCKED-verdicted Succeeded sibling.
+func TestPickQuorumWinner_RepairableVerdict_NotChosen(t *testing.T) {
+	s := tidepoolSiblingPhase(tideprojectv1alpha3.LevelPhaseSucceeded)
+	s.Name = "repairable-sib"
+	s.Status.LoopStatus.LastEvaluation = &tideprojectv1alpha3.EvaluationSummary{Decision: "REPAIRABLE"}
+	if got := pickQuorumWinner([]tideprojectv1alpha3.Task{s}); got != nil {
+		t.Errorf("pickQuorumWinner: got %+v, want nil (REPAIRABLE verdict never counts as an approval)", got)
+	}
+}
+
+// TestSucceedTidepoolQuorum_StampsWinnerOnFirstApprovingSibling asserts the
+// D-07 fix this plan makes: succeedTidepoolQuorum stamps LabelTidepoolWinner
+// on pickQuorumWinner's deterministic selection BEFORE marking the reduce CR
+// Succeeded — without this stamp, git_writer.go's winner-only
+// succeededTaskBranches filter would exclude EVERY quorum group's Succeeded
+// siblings from the run branch (Assumption A2: "the integration rule stays
+// uniform" across both reduce classes).
+func TestSucceedTidepoolQuorum_StampsWinnerOnFirstApprovingSibling(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	reduce := newTidepoolReduceFixture("reduce-ok2", "quorum", 1)
+	sibS0 := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "reduce-ok2-s0", Namespace: "default", UID: types.UID("s0-uid")},
+		Status:     tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+	}
+	sibS1 := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "reduce-ok2-s1", Namespace: "default", UID: types.UID("s1-uid")},
+		Status:     tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(reduce, sibS0, sibS1).
+		WithStatusSubresource(reduce, sibS0, sibS1).
+		Build()
+
+	reservations := budget.NewReservationStore()
+	reservations.Reserve("reduce-ok2-uid", 0)
+
+	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{Reservations: reservations}}
+
+	siblings := []tideprojectv1alpha3.Task{*sibS1, *sibS0} // deliberately out of name order
+	if err := r.succeedTidepoolQuorum(context.Background(), reduce, siblings); err != nil {
+		t.Fatalf("succeedTidepoolQuorum: %v", err)
+	}
+
+	var gotWinner tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "reduce-ok2-s0", Namespace: "default"}, &gotWinner); err != nil {
+		t.Fatalf("get winner: %v", err)
+	}
+	if gotWinner.Labels[owner.LabelTidepoolWinner] != "true" {
+		t.Errorf("expected LabelTidepoolWinner=true on the lexicographically-first sibling; got labels %v", gotWinner.Labels)
+	}
+
+	var gotOther tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "reduce-ok2-s1", Namespace: "default"}, &gotOther); err != nil {
+		t.Fatalf("get non-winner: %v", err)
+	}
+	if gotOther.Labels[owner.LabelTidepoolWinner] == "true" {
+		t.Errorf("expected the non-selected sibling to carry no winner label; got labels %v", gotOther.Labels)
 	}
 }
 
@@ -558,7 +653,7 @@ var _ = Describe("TaskReconciler tidepool reduce readiness wiring (D-08/D-04/D-0
 		})
 	})
 
-	Describe("judge strategy parks awaiting Plan 56-07's dispatch path", func() {
+	Describe("judge strategy dispatches a normal subagent Job (Phase 56 Plan 07 D-04)", func() {
 		const planRef = "plan-tp-judge"
 		const reduceName = "task-tp-judge"
 		const projectName = "proj-tp-judge"
@@ -573,27 +668,118 @@ var _ = Describe("TaskReconciler tidepool reduce readiness wiring (D-08/D-04/D-0
 			cleanupProject(projectName)
 		})
 
-		It("parks Pending with a bounded requeue instead of falling through to executor dispatch", func() {
+		It("dispatches ONE Job through the existing envelope seam and transitions to Running instead of parking", func() {
 			reduce := makeTidepoolGroup(reduceName, planRef, projectName, "judge", 2, 2)
 			markTaskSucceeded(reduceName + "-s0")
 			markTaskSucceeded(reduceName + "-s1")
 
 			r := newTaskReconciler(newMapEnvReader())
+			r.Deps.Reservations = budget.NewReservationStore()
+			r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+
 			reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
-			result, err := reconcileWithRetryResult(r.Reconcile, reduceKey, 3)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(result.RequeueAfter).To(Equal(10 * time.Second))
+			Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
 
 			var got tideprojectv1alpha3.Task
 			Expect(k8sClient.Get(ctx, reduceKey, &got)).To(Succeed())
-			Expect(got.Status.Phase).NotTo(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
-			Expect(got.Status.Phase).NotTo(Equal(tideprojectv1alpha3.LevelPhaseFailed))
-			Expect(got.Status.Phase).NotTo(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+			Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning),
+				"the judge dispatch must transition Running, not park Pending")
 
+			// D-04: exactly ONE normal subagent Job — the SAME JobName(uid,
+			// attempt) function/Kind an ordinary executor dispatch uses (no
+			// new dispatch machinery), and Role=="reduce" on its envelope.
 			var job batchv1.Job
-			jobErr := k8sClient.Get(ctx, types.NamespacedName{Name: podjob.JobName(reduce.UID, 1), Namespace: "default"}, &job)
-			Expect(apierrors.IsNotFound(jobErr)).To(BeTrue())
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: podjob.JobName(got.UID, 1), Namespace: "default"}, &job)).To(Succeed())
+			Expect(job.Labels).To(HaveKeyWithValue("tideproject.k8s/role", "executor"))
 		})
+
+		// dispatchAndComplete drives the judge reduce through both reconcile
+		// passes: the first dispatches the Job and transitions Running; the
+		// second (after the Job is faked terminal and envReader carries the
+		// judge's EnvelopeOut) consumes the completion via
+		// handleTidepoolJudgeCompletion.
+		dispatchAndComplete := func(reduce *tideprojectv1alpha3.Task, out pkgdispatch.EnvelopeOut) *TaskReconciler {
+			envReader := newMapEnvReader()
+			r := newTaskReconciler(envReader)
+			r.Deps.Reservations = budget.NewReservationStore()
+			r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+
+			reduceKey := types.NamespacedName{Name: reduce.Name, Namespace: "default"}
+			Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+			var running tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, reduceKey, &running)).To(Succeed())
+			Expect(running.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+
+			Expect(makeFakeJobTerminal(ctx, k8sClient, podjob.JobName(running.UID, 1), "default", true)).To(Succeed())
+			envReader.SetOut(string(running.UID), out)
+
+			Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+			return r
+		}
+
+		It("stamps exactly one LabelTidepoolWinner and the reduce goes Succeeded on a valid winner", func() {
+			reduce := makeTidepoolGroup(reduceName, planRef, projectName, "judge", 2, 2)
+			markTaskSucceeded(reduceName + "-s0")
+			markTaskSucceeded(reduceName + "-s1")
+
+			dispatchAndComplete(reduce, pkgdispatch.EnvelopeOut{
+				ExitCode:       0,
+				TerminalReason: pkgdispatch.TerminalReasonCompleted,
+				CompletedAt:    time.Now().UTC(),
+				Reduce:         &pkgdispatch.ReduceOutcome{Winner: reduceName + "-s0"},
+			})
+
+			var got tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: reduceName, Namespace: "default"}, &got)).To(Succeed())
+			Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+			var winner tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: reduceName + "-s0", Namespace: "default"}, &winner)).To(Succeed())
+			Expect(winner.Labels).To(HaveKeyWithValue(owner.LabelTidepoolWinner, "true"))
+
+			var loser tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: reduceName + "-s1", Namespace: "default"}, &loser)).To(Succeed())
+			Expect(loser.Labels).NotTo(HaveKeyWithValue(owner.LabelTidepoolWinner, "true"))
+		})
+
+		DescribeTable("fails the group with zero winner labels stamped on an invalid winner (D-08/D-09 fail-closed)",
+			func(winner string) {
+				// minSuccess=1 (not 2): readiness only requires the ONE
+				// Succeeded sibling to reach the judge dispatch at all — a
+				// higher threshold would fail the group at the READINESS
+				// gate (computeTidepoolReadiness), before the judge Job (and
+				// its own independent winner-validation fail-closed path
+				// this test exercises) ever dispatches.
+				reduce := makeTidepoolGroup(reduceName, planRef, projectName, "judge", 2, 1)
+				markTaskSucceeded(reduceName + "-s0")
+				setTidepoolTaskPhase(reduceName+"-s1", tideprojectv1alpha3.LevelPhaseFailed)
+
+				dispatchAndComplete(reduce, pkgdispatch.EnvelopeOut{
+					ExitCode:       0,
+					TerminalReason: pkgdispatch.TerminalReasonCompleted,
+					CompletedAt:    time.Now().UTC(),
+					Reduce:         &pkgdispatch.ReduceOutcome{Winner: winner},
+				})
+
+				var got tideprojectv1alpha3.Task
+				Expect(k8sClient.Get(ctx, types.NamespacedName{Name: reduceName, Namespace: "default"}, &got)).To(Succeed())
+				Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseFailed))
+				cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionFailed)
+				Expect(cond).NotTo(BeNil())
+				Expect(cond.Reason).To(Equal(tideprojectv1alpha3.ReasonTidepoolGroupFailed))
+
+				for _, name := range []string{reduceName + "-s0", reduceName + "-s1"} {
+					var sib tideprojectv1alpha3.Task
+					Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &sib)).To(Succeed())
+					Expect(sib.Labels).NotTo(HaveKeyWithValue(owner.LabelTidepoolWinner, "true"),
+						"no sibling may carry the winner label when the winner relay is invalid")
+				}
+			},
+			Entry("empty winner", ""),
+			Entry("non-member winner", "task-tp-judge-nonexistent"),
+			Entry("Failed-sibling winner", reduceName+"-s1"),
+		)
 	})
 })
 

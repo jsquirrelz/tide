@@ -195,6 +195,77 @@ func TestStub_SuccessMode_EmptyTestMode(t *testing.T) {
 	}
 }
 
+// TestStub_ReduceRole_EmitsConfiguredWinner asserts that a Role=="reduce"
+// dispatch (Phase 56 FAN-01 D-14.1's zero-spend ceiling-load prong) emits the
+// Dev.ReduceWinner canned value directly onto EnvelopeOut.Reduce.Winner, with
+// no worktree/artifact writes and no reduce.json file round-trip.
+func TestStub_ReduceRole_EmitsConfiguredWinner(t *testing.T) {
+	dir := t.TempDir()
+	env := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "test-uid-reduce",
+		Role:       "reduce",
+		Level:      "task",
+		Provider:   pkgdispatch.ProviderSpec{Vendor: "anthropic", Model: "claude-sonnet-4-6"},
+		Dev:        &pkgdispatch.Dev{ReduceWinner: "task-01-s0"},
+	}
+	data, err := json.Marshal(env)
+	if err != nil {
+		t.Fatalf("marshal envelope: %v", err)
+	}
+	inPath := filepath.Join(dir, "in.json")
+	if err := os.WriteFile(inPath, data, 0o644); err != nil {
+		t.Fatalf("write in.json: %v", err)
+	}
+
+	code := run(context.Background(), inPath, os.Stdout, os.Stderr)
+	if code != 0 {
+		t.Fatalf("reduce role: want exit 0, got %d", code)
+	}
+
+	out := readOutEnvelope(t, dir)
+	if out.Reduce == nil || out.Reduce.Winner != "task-01-s0" {
+		t.Fatalf("EnvelopeOut.Reduce: got %+v, want Winner=%q", out.Reduce, "task-01-s0")
+	}
+	if out.TerminalReason != pkgdispatch.TerminalReasonCompleted {
+		t.Errorf("TerminalReason: got %q, want %q", out.TerminalReason, pkgdispatch.TerminalReasonCompleted)
+	}
+}
+
+// TestStub_ReduceRole_EmptyWinnerProducesNilReduce asserts that a
+// Role=="reduce" dispatch with no Dev.ReduceWinner configured produces a nil
+// EnvelopeOut.Reduce — never a guessed default (mirrors the real
+// claude-subagent's missing-reduce.json contract, D-08/D-09).
+func TestStub_ReduceRole_EmptyWinnerProducesNilReduce(t *testing.T) {
+	dir := t.TempDir()
+	env := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "test-uid-reduce-2",
+		Role:       "reduce",
+		Level:      "task",
+		Provider:   pkgdispatch.ProviderSpec{Vendor: "anthropic", Model: "claude-sonnet-4-6"},
+	}
+	data, err := json.Marshal(env)
+	if err != nil {
+		t.Fatalf("marshal envelope: %v", err)
+	}
+	inPath := filepath.Join(dir, "in.json")
+	if err := os.WriteFile(inPath, data, 0o644); err != nil {
+		t.Fatalf("write in.json: %v", err)
+	}
+
+	code := run(context.Background(), inPath, os.Stdout, os.Stderr)
+	if code != 0 {
+		t.Fatalf("reduce role: want exit 0, got %d", code)
+	}
+	out := readOutEnvelope(t, dir)
+	if out.Reduce != nil {
+		t.Errorf("EnvelopeOut.Reduce: got %+v, want nil (no Dev.ReduceWinner configured)", out.Reduce)
+	}
+}
+
 func TestStub_FailExit1Mode(t *testing.T) {
 	dir := t.TempDir()
 	inPath := makeEnvelope(t, dir, "fail-exit-1", []string{})

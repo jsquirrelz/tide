@@ -97,7 +97,7 @@ func setFailureHaltIfNeeded(ctx context.Context, c client.Client, project *tidep
 	// comment above. Checked before the idempotent-halt short-circuit below
 	// so a sibling failure can never accidentally piggyback on an
 	// already-True halt raised by something else.
-	if task != nil && task.Labels[owner.LabelTidepoolRole] == "sibling" {
+	if task != nil && task.Labels[owner.LabelTidepoolRole] == tidepoolRoleSibling {
 		return nil
 	}
 	// Already halted: idempotent no-op.

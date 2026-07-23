@@ -133,6 +133,32 @@ func assertRoundTripIn(t *testing.T, in EnvelopeIn) {
 			t.Errorf("Verify.EvidencePacketPath: got %q, want %q", got.Verify.EvidencePacketPath, in.Verify.EvidencePacketPath)
 		}
 	}
+	// Reduce pointer comparison (Phase 56 D-04).
+	if in.Reduce == nil && got.Reduce != nil {
+		t.Errorf("Reduce: got %+v, want nil", got.Reduce)
+	}
+	if in.Reduce != nil && got.Reduce == nil {
+		t.Errorf("Reduce: got nil, want %+v", in.Reduce)
+	}
+	if in.Reduce != nil && got.Reduce != nil {
+		if in.Reduce.MinSuccess != got.Reduce.MinSuccess {
+			t.Errorf("Reduce.MinSuccess: got %d, want %d", got.Reduce.MinSuccess, in.Reduce.MinSuccess)
+		}
+		if in.Reduce.Strategy != got.Reduce.Strategy {
+			t.Errorf("Reduce.Strategy: got %q, want %q", got.Reduce.Strategy, in.Reduce.Strategy)
+		}
+		if len(in.Reduce.Siblings) != len(got.Reduce.Siblings) {
+			t.Errorf("Reduce.Siblings length: got %d, want %d", len(got.Reduce.Siblings), len(in.Reduce.Siblings))
+		}
+		for i := range in.Reduce.Siblings {
+			if i >= len(got.Reduce.Siblings) {
+				break
+			}
+			if in.Reduce.Siblings[i] != got.Reduce.Siblings[i] {
+				t.Errorf("Reduce.Siblings[%d]: got %+v, want %+v", i, got.Reduce.Siblings[i], in.Reduce.Siblings[i])
+			}
+		}
+	}
 }
 
 // assertRoundTripOut is the equivalent helper for EnvelopeOut.
@@ -217,6 +243,16 @@ func assertRoundTripOut(t *testing.T, out EnvelopeOut) {
 		if len(out.Verdict.Findings) != len(got.Verdict.Findings) {
 			t.Errorf("Verdict.Findings length: got %d, want %d", len(got.Verdict.Findings), len(out.Verdict.Findings))
 		}
+	}
+	// Reduce pointer comparison (Phase 56 D-04).
+	if out.Reduce == nil && got.Reduce != nil {
+		t.Errorf("Reduce: got %+v, want nil", got.Reduce)
+	}
+	if out.Reduce != nil && got.Reduce == nil {
+		t.Errorf("Reduce: got nil, want %+v", out.Reduce)
+	}
+	if out.Reduce != nil && got.Reduce != nil && out.Reduce.Winner != got.Reduce.Winner {
+		t.Errorf("Reduce.Winner: got %q, want %q", got.Reduce.Winner, out.Reduce.Winner)
 	}
 }
 
@@ -380,6 +416,39 @@ func TestEnvelopeIn_Verify_RoundTrip(t *testing.T) {
 		EvidencePacketPath: "envelopes/uid-beta-0002/evidence.json",
 	}
 	assertRoundTripIn(t, in)
+}
+
+// TestEnvelopeIn_Reduce_RoundTrip asserts that a populated ReduceDispatchContext
+// (Role="reduce") preserves its sibling table + MinSuccess + Strategy through
+// a json round trip (Phase 56 FAN-01 D-04).
+func TestEnvelopeIn_Reduce_RoundTrip(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.Role = "reduce"
+	in.Reduce = &ReduceDispatchContext{
+		Siblings: []ReduceSiblingSummary{
+			{Name: "task-01-s0", Branch: "tide/wt-uid0", Status: "Succeeded", Verdict: "APPROVED (0 finding(s))"},
+			{Name: "task-01-s1", Branch: "tide/wt-uid1", Status: "Failed"},
+		},
+		MinSuccess: 1,
+		Strategy:   "judge",
+	}
+	assertRoundTripIn(t, in)
+}
+
+// TestEnvelopeIn_RoundTrip_OmitsReduceWhenNil asserts that the serialized
+// JSON does NOT contain "reduce" when Reduce is nil (omitempty contract —
+// every non-judge dispatch).
+func TestEnvelopeIn_RoundTrip_OmitsReduceWhenNil(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.Reduce = nil
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if strings.Contains(string(data), `"reduce"`) {
+		t.Errorf("serialized JSON contains \"reduce\" key but Reduce was nil; got: %s", string(data))
+	}
 }
 
 // TestEnvelopeIn_RoundTrip_OmitsDependsOnWhenNil asserts that the serialized
@@ -698,6 +767,25 @@ func TestEnvelopeOut_Verdict_RoundTrip(t *testing.T) {
 	}
 }
 
+// TestEnvelopeOut_Reduce_RoundTrip asserts that an EnvelopeOut with
+// Reduce=&ReduceOutcome{...} round-trips; nil Reduce omits the "reduce" JSON
+// field per the *ReduceOutcome + omitempty contract (Phase 56 FAN-01 D-04).
+func TestEnvelopeOut_Reduce_RoundTrip(t *testing.T) {
+	out := fullyPopulatedEnvelopeOut()
+	out.Reduce = &ReduceOutcome{Winner: "task-01-s0"}
+	assertRoundTripOut(t, out)
+
+	// Nil Reduce → no "reduce" key in JSON.
+	out.Reduce = nil
+	data, err := json.Marshal(out)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if strings.Contains(string(data), `"reduce"`) {
+		t.Errorf(`serialized JSON contains "reduce" key but Reduce was nil; got: %s`, string(data))
+	}
+}
+
 // TestUsage_CacheTokens is plan-03-01 Task 2 Test 5: Usage.CacheReadTokens
 // and Usage.CacheCreationTokens round-trip via JSON. Field tags MUST be
 // `cacheReadTokens` and `cacheCreationTokens` per D-C5 (maps to Anthropic
@@ -842,6 +930,10 @@ func TestNewTerminationStub_StaysSmall(t *testing.T) {
 		Summary:  strings.Repeat("summary-", 20),
 		Findings: findings,
 	}
+	// Phase 56 FAN-01 D-04: a maximal-length winner name (K8s object names cap
+	// at 253 chars — DNS subdomain) proves the <4KB stub bound holds with
+	// Reduce populated too, not just Verdict/RunEvidence.
+	out.Reduce = &ReduceOutcome{Winner: strings.Repeat("w", 253)}
 
 	stub := NewTerminationStub(out)
 	data, err := json.Marshal(stub)
@@ -862,6 +954,29 @@ func TestNewTerminationStub_StaysSmall(t *testing.T) {
 	}
 	if stub.ChangedFileCount != 500 {
 		t.Errorf("ChangedFileCount: got %d, want 500 (pre-truncation ChangedFileTotal survives flattening)", stub.ChangedFileCount)
+	}
+	if stub.ReduceWinner != out.Reduce.Winner {
+		t.Errorf("ReduceWinner: got %q, want %q", stub.ReduceWinner, out.Reduce.Winner)
+	}
+}
+
+// TestNewTerminationStub_Reduce asserts that NewTerminationStub maps
+// EnvelopeOut.Reduce.Winner onto TerminationStub.ReduceWinner, and that a nil
+// Reduce (every non-judge dispatch) produces an empty ReduceWinner without
+// panicking (Phase 56 FAN-01 D-04/D-06).
+func TestNewTerminationStub_Reduce(t *testing.T) {
+	out := fullyPopulatedEnvelopeOut()
+	out.Reduce = &ReduceOutcome{Winner: "task-01-s0"}
+	stub := NewTerminationStub(out)
+	if stub.ReduceWinner != "task-01-s0" {
+		t.Errorf("ReduceWinner: got %q, want %q", stub.ReduceWinner, "task-01-s0")
+	}
+
+	out2 := fullyPopulatedEnvelopeOut()
+	out2.Reduce = nil
+	stub2 := NewTerminationStub(out2)
+	if stub2.ReduceWinner != "" {
+		t.Errorf("ReduceWinner: got %q, want empty string when Reduce is nil", stub2.ReduceWinner)
 	}
 }
 
@@ -885,6 +1000,7 @@ func TestTerminationStub_NoForbiddenFields(t *testing.T) {
 		HighSeverityCount: 0,
 		TerminalReason:    "",
 		ChangedFileCount:  0,
+		ReduceWinner:      "",
 	}
 	// Runtime assertion: marshalled JSON must not contain these keys. A
 	// pathological RunEvidence proves "changedFiles"/"commands" (the
