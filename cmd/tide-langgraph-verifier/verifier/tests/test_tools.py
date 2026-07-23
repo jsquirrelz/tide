@@ -258,3 +258,45 @@ def test_git_read_returns_error_string_on_subprocess_oserror(
     output = tools.git_read.invoke("log --oneline -1")
 
     assert "could not run git" in output
+
+
+def test_git_read_returns_error_string_on_subprocess_timeout(
+    monkeypatch, fixture_worktree: Path
+) -> None:
+    """A hung git subprocess raises subprocess.TimeoutExpired on expiry — a
+    SubprocessError, NOT an OSError. Uncaught it crashes the whole agent
+    loop (the same crash class as the missing-worktree FileNotFoundError
+    found live in Phase 55) and fail-closes the verdict to BLOCKED with
+    zero real judgment; it must stay a recoverable tool-result string."""
+
+    def _raise(*args, **kwargs):
+        raise subprocess.TimeoutExpired(
+            cmd="git log", timeout=tools.GIT_READ_TIMEOUT_SECONDS
+        )
+
+    monkeypatch.setattr(tools.subprocess, "run", _raise)
+
+    output = tools.git_read.invoke("log --oneline -1")
+
+    assert "timed out" in output
+
+
+def test_run_gate_command_returns_exit_124_on_subprocess_timeout(
+    monkeypatch, fixture_worktree: Path
+) -> None:
+    """Same class as git_read's timeout above; the result string records
+    exit_code=124, mirroring _run_commands_out_of_band's out-of-band
+    timeout convention (ME-03)."""
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "sleep 999")
+
+    def _raise(*args, **kwargs):
+        raise subprocess.TimeoutExpired(
+            cmd="sleep 999", timeout=tools.GATE_COMMAND_TIMEOUT_SECONDS
+        )
+
+    monkeypatch.setattr(tools.subprocess, "run", _raise)
+
+    output = tools.run_gate_command.invoke({})
+
+    assert "exit_code=124" in output
+    assert "timed out" in output

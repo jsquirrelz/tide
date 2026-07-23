@@ -141,6 +141,12 @@ def git_read(git_args: str) -> str:
             timeout=GIT_READ_TIMEOUT_SECONDS,
             check=False,
         )
+    except subprocess.TimeoutExpired:
+        # TimeoutExpired is a SubprocessError, NOT an OSError — uncaught it
+        # would crash the whole agent loop (the exact crash class the
+        # missing-worktree guard above exists for), turning a hung git
+        # command into an agent-error/BLOCKED with zero real judgment.
+        return f"git_read: command timed out after {GIT_READ_TIMEOUT_SECONDS}s"
     except OSError as exc:
         return f"git_read: could not run git in {worktree_dir!r}: {exc}"
     return result.stdout or result.stderr
@@ -194,6 +200,15 @@ def run_gate_command(command: str | None = None) -> str:
             text=True,
             timeout=GATE_COMMAND_TIMEOUT_SECONDS,
             check=False,
+        )
+    except subprocess.TimeoutExpired:
+        # See git_read's identical handler: TimeoutExpired is not an
+        # OSError and must never escape the tool layer. exit_code=124
+        # mirrors _run_commands_out_of_band's timeout convention
+        # (__main__.py, ME-03).
+        return (
+            "exit_code=124\nstdout:\nstderr:\n"
+            f"gate command timed out after {GATE_COMMAND_TIMEOUT_SECONDS}s"
         )
     except OSError as exc:
         return f"exit_code=1\nstdout:\nstderr:\ncould not run gate command in {worktree_dir!r}: {exc}"
