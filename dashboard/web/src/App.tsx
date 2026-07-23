@@ -309,8 +309,12 @@ export default function App() {
 
   // Plan 26-04 (D-07): fetch the project-scoped global execution DAG when
   // showGlobalDAG is active. Mirrors the fetchPlan hook pattern in lib/tasks.ts.
-  // The API shape {projectName, tasks[]{name,phase,waveIndex,attempt,dependsOn}}
-  // maps identically to ProjectExecutionDAGData (phase → status coercion).
+  // The API shape {projectName, tasks[]{name,phase,waveIndex,attempt,dependsOn,
+  // tidepoolGroup?,tidepoolRole?,tidepoolWinner?,reduceStrategy?,
+  // reduceMinSuccess?}} maps to ProjectExecutionDAGData (phase → status
+  // coercion; the five tidepool fields — Phase 56 FAN-01/D-16 — pass through
+  // verbatim, omitempty on the wire so they're simply undefined here for a
+  // plain Task).
   useEffect(() => {
     if (!showGlobalDAG || !selectedProject) return;
     let cancelled = false;
@@ -340,6 +344,11 @@ export default function App() {
             waveIndex: number;
             attempt: number;
             dependsOn: string[];
+            tidepoolGroup?: string;
+            tidepoolRole?: "sibling" | "reduce";
+            tidepoolWinner?: boolean;
+            reduceStrategy?: string;
+            reduceMinSuccess?: number;
           }[];
         };
         if (cancelled) return;
@@ -352,6 +361,11 @@ export default function App() {
             waveIndex: t.waveIndex,
             attempt: t.attempt,
             dependsOn: t.dependsOn ?? [],
+            tidepoolGroup: t.tidepoolGroup,
+            tidepoolRole: t.tidepoolRole,
+            tidepoolWinner: t.tidepoolWinner,
+            reduceStrategy: t.reduceStrategy,
+            reduceMinSuccess: t.reduceMinSuccess,
           })),
         });
       })

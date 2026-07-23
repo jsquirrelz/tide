@@ -123,6 +123,14 @@ export type TideNodeShellProps = {
    * Defaults to [] so zero-condition render is byte-identical to today.
    */
   blockingConditions?: ProjectBlockingCondition[];
+  /**
+   * Phase 56 D-16: optional extra badge content rendered in the summary row
+   * immediately after any ConditionBadges, before the summary text — the
+   * tidepool reduce-node strategy/tally badge and sibling winner marker are
+   * the first consumer. Defaults to nothing, so every other node kind's
+   * render stays byte-identical to today.
+   */
+  extraBadges?: ReactNode;
 };
 
 export default function TideNodeShell({
@@ -139,6 +147,7 @@ export default function TideNodeShell({
   clickable = true,
   handleAxis = "vertical",
   blockingConditions = [],
+  extraBadges,
 }: TideNodeShellProps) {
   const onNodeClick = useNodeClick();
 
@@ -273,6 +282,7 @@ export default function TideNodeShell({
             <ConditionBadge condition={c} />
           </span>
         ))}
+        {extraBadges && <span className="shrink-0">{extraBadges}</span>}
         <span className="min-w-0 truncate">{summary}</span>
       </div>
       <Handle
