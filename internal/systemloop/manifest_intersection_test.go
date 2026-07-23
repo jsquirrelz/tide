@@ -156,6 +156,42 @@ func TestManifestIntersection(t *testing.T) {
 			want:         []string{"internal/eval/a.go", "internal/subagent/common/templates/z.tmpl"},
 		},
 		{
+			name:         "absolute path form fails closed as a hit (cannot dodge the relative-prefix match)",
+			changedPaths: []string{"/internal/eval/x.go"},
+			protected:    ProtectedPaths("runtime"),
+			want:         []string{"/internal/eval/x.go"},
+		},
+		{
+			name:         "parent-relative path form fails closed as a hit",
+			changedPaths: []string{"../tide/internal/eval/x.go"},
+			protected:    ProtectedPaths("runtime"),
+			want:         []string{"../tide/internal/eval/x.go"},
+		},
+		{
+			name:         "bare .. fails closed as a hit",
+			changedPaths: []string{".."},
+			protected:    ProtectedPaths("runtime"),
+			want:         []string{".."},
+		},
+		{
+			name:         "path Cleaning to a parent-relative form fails closed as a hit",
+			changedPaths: []string{"a/../../internal/eval/x.go"},
+			protected:    ProtectedPaths("runtime"),
+			want:         []string{"../internal/eval/x.go"},
+		},
+		{
+			name:         "absolute path fails closed even when it names nothing protected",
+			changedPaths: []string{"/etc/passwd"},
+			protected:    ProtectedPaths("runtime"),
+			want:         []string{"/etc/passwd"},
+		},
+		{
+			name:         "interior .. that still Cleans repo-relative matches normally",
+			changedPaths: []string{"internal/../internal/eval/foo.go"},
+			protected:    ProtectedPaths("runtime"),
+			want:         []string{"internal/eval/foo.go"},
+		},
+		{
 			name:         "nil changedPaths returns nil",
 			changedPaths: nil,
 			protected:    ProtectedPaths("runtime"),

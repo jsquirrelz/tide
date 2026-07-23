@@ -63,7 +63,13 @@ func ProtectedPaths(kind string) []string {
 // changedPaths that intersects protected — the SYS-03 structural anti-gaming
 // check. Every changed path is normalized via path.Clean before matching, so
 // an unclean candidate-declared path (e.g. "./internal/eval/foo.go") cannot
-// dodge the check by formatting alone.
+// dodge the check by formatting alone. Clean only reduces "./"-style noise,
+// though: forms it cannot canonicalize to a repo-relative path — absolute
+// paths ("/internal/eval/x.go") and paths escaping the repo root via ".."
+// ("../tide/internal/eval/x.go") — would silently miss the relative-prefix
+// match, so they FAIL CLOSED as intersection hits instead: ChangedPaths is
+// candidate-authored (the exact adversary this check exists for), and a
+// canonical candidate has no reason to declare either form.
 //
 // Matching semantics, per protected entry:
 //   - Entries ending in "/" are directory prefixes. A changed path matches
@@ -84,6 +90,14 @@ func ComputeManifestIntersection(changedPaths, protected []string) []string {
 	seen := make(map[string]struct{})
 	for _, raw := range changedPaths {
 		cleaned := path.Clean(raw)
+		// Fail closed on non-canonical forms BEFORE prefix matching — see
+		// the doc comment above. This holds regardless of the protected
+		// set's contents: a path that cannot be proven repo-relative cannot
+		// be proven to avoid the protected set either.
+		if path.IsAbs(cleaned) || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+			seen[cleaned] = struct{}{}
+			continue
+		}
 		for _, p := range protected {
 			if matchesProtected(cleaned, p) {
 				seen[cleaned] = struct{}{}
