@@ -138,16 +138,34 @@ Plans:
 **Plans**: 10 plans in 6 waves
 
 Plans:
+**Wave 1**
+
 - [ ] 56-01-PLAN.md — CRD schema: TidepoolSpec/ReduceSpec + FanoutConfig + labels/conditions + CEL (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 56-02-PLAN.md — Rails config chain: chart fanout block → env → ResolveTidepoolRails → Deps (wave 2)
 - [ ] 56-03-PLAN.md — Materializer expansion + expansion-aware stub ChildCount + ReserveGroup (wave 2)
 - [ ] 56-08-PLAN.md — Dashboard tidepool hull/badge + additive API fields + fresh embed (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 56-04-PLAN.md — Planner ceiling injection + fan-out emission directive + reject→re-plan loop (wave 3)
 - [ ] 56-05-PLAN.md — Rails admission: shape park, aggregate-cap hold, group reservation + config-declared expansion (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 56-06-PLAN.md — Tidepool readiness (all-terminal+minSuccess) + quorum reduce + failure semantics (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 56-07-PLAN.md — LLM judge reduce + winner relay + winner-only branch integration (wave 5)
 - [ ] 56-09-PLAN.md — Kind ceiling fixture + D-14.1 ceiling-load live proof (wave 5, checkpoint)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
 - [ ] 56-10-PLAN.md — D-14.2 billable N=3 judge proof + operator sign-off (wave 6, checkpoint)
+
 **Research**: true
 
 ### Phase 57: Write-Capable LangGraph Authoring Image — Planner Rung Migration
