@@ -1,8 +1,8 @@
 ---
 phase: 56
 slug: shared-fan-out-reduce-primitive-cost-oom-rails
-status: draft
-nyquist_compliant: false
+status: planned
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-07-23
 ---
@@ -38,8 +38,17 @@ created: 2026-07-23
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| (filled by planner) | | | FAN-01 | | | unit (envtest) | `go test ./internal/controller/... -run TestControllers` (`tidepool_test.go`) | ❌ W0 | ⬜ pending |
-| (filled by planner) | | | FAN-02 | | | unit (envtest) | `go test ./internal/controller/... -run TestControllers` (`tidepool_rails_test.go`) | ❌ W0 | ⬜ pending |
+| 56-01/T2 | 56-01 | 1 | FAN-01, FAN-02 | T-56-01-01/02 | CEL rejects invalid/mutated tidepool shapes | schema (envtest/CEL) | `go test ./api/v1alpha3/... -count=1` | ❌ W0 | ⬜ pending |
+| 56-03/T1 | 56-03 | 2 | FAN-01, FAN-02 | T-56-03-01/02 | reject-before-create; 4-CR expansion; idempotent | unit | `go test ./internal/reporter/... ./cmd/tide-reporter/... -count=1` | ❌ W0 | ⬜ pending |
+| 56-03/T2 | 56-03 | 2 | FAN-01, FAN-02 | T-56-03-03/04 | expansion-aware stub ChildCount; ReserveGroup idempotent | unit | `go test ./pkg/dispatch/... ./internal/budget/... -count=1` | ❌ W0 | ⬜ pending |
+| 56-04/T2 | 56-04 | 3 | FAN-02 | T-56-04-01 | rejection → shared-counter re-plan; exhaustion backstop | unit (envtest) | `go test ./internal/controller/... -run TestControllers -count=1` | ❌ W0 | ⬜ pending |
+| 56-05/T1 | 56-05 | 3 | FAN-02 | T-56-05-01..04 | park/hold/refuse lifecycles (`tidepool_rails_test.go`) | unit (envtest) | `go test ./internal/controller/... -run TestControllers -count=1` | ❌ W0 | ⬜ pending |
+| 56-06/T1+T2 | 56-06 | 4 | FAN-01 | T-56-06-01..04 | readiness, group failure, quorum-no-Job, halt absorption (`tidepool_test.go`) | unit (envtest) | `go test ./internal/controller/... -run TestControllers -count=1` | ❌ W0 | ⬜ pending |
+| 56-07/T2 | 56-07 | 5 | FAN-01 | T-56-07-01..03 | fail-closed winner; winner-only branch matrix (`git_writer_test.go`) | unit (envtest) | `go test ./internal/controller/... -run TestControllers -count=1` | ❌ W0 | ⬜ pending |
+| 56-08/T2 | 56-08 | 2 | FAN-01 | T-56-08-02 | hulls/badges render; embed fresh | unit (vitest) + gate | `(cd dashboard/web && npx vitest run) && make verify-dashboard-freshness` | ❌ W0 | ⬜ pending |
+| 56-09/T1 | 56-09 | 5 | FAN-02 | T-56-09-01 | cap-hold engage/clear on kind (`tidepool_ceiling_test.go`) | integration (kind) | `make test-int` (MAKE_EXIT + '^--- FAIL' grep) | ❌ W0 | ⬜ pending |
+| 56-09/T2 | 56-09 | 5 | FAN-02 | T-56-09-01 | ceiling-load live proof, no OOM (manual, D-14.1) | manual-only | operator review of 56-09-ceiling-proof/ | — | ⬜ pending |
+| 56-10/T2 | 56-10 | 6 | FAN-01 | T-56-10-02 | billable winner-only integration (manual, D-14.2) | manual-only | operator review of 56-10-billable-proof/ | — | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -67,11 +76,11 @@ created: 2026-07-23
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 90s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (both checkpoints are manual-only live proofs, justified in the map)
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references (test files created within their owning plans' tasks)
+- [x] No watch-mode flags
+- [x] Feedback latency < 90s (quick envtest loop ~60s)
+- [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending
