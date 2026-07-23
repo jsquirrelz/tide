@@ -55,7 +55,7 @@ func TestResumeRunClearsFailureHalt(t *testing.T) {
 		Build()
 
 	var buf bytes.Buffer
-	if err := resumeRun(context.Background(), c, "default", "my-project", true, &buf); err != nil {
+	if err := resumeRun(context.Background(), c, "default", "my-project", true, "", &buf); err != nil {
 		t.Fatalf("resumeRun(retryFailed=true): %v", err)
 	}
 
@@ -94,7 +94,7 @@ func TestResumeWithoutRetryFailedLeavesFailureHalt(t *testing.T) {
 		Build()
 
 	// retryFailed=false — bare resume must not clear FailureHalt.
-	if err := resumeRun(context.Background(), c, "default", "my-project-noflag", false, nil); err != nil {
+	if err := resumeRun(context.Background(), c, "default", "my-project-noflag", false, "", nil); err != nil {
 		t.Fatalf("resumeRun(retryFailed=false): %v", err)
 	}
 
@@ -141,7 +141,7 @@ func TestResumeRetryFailedRecoversConservativeHalt(t *testing.T) {
 		Build()
 
 	var buf bytes.Buffer
-	if err := resumeRun(context.Background(), c, "default", "conservative-proj", true, &buf); err != nil {
+	if err := resumeRun(context.Background(), c, "default", "conservative-proj", true, "", &buf); err != nil {
 		t.Fatalf("resumeRun(retryFailed=true): %v", err)
 	}
 
@@ -200,7 +200,7 @@ func TestResumeRecoversVerifyHalt(t *testing.T) {
 
 	var buf bytes.Buffer
 	// retryFailed=false — plain resume owns VerifyHalt recovery (distinct class).
-	if err := resumeRun(context.Background(), c, "default", "verify-halt-proj", false, &buf); err != nil {
+	if err := resumeRun(context.Background(), c, "default", "verify-halt-proj", false, "", &buf); err != nil {
 		t.Fatalf("resumeRun(retryFailed=false): %v", err)
 	}
 
@@ -252,7 +252,7 @@ func TestResumeLeavesFailedTaskUnderVerifyHaltRecovery(t *testing.T) {
 		WithStatusSubresource(&tidev1alpha3.Project{}, &tidev1alpha3.Milestone{}, &tidev1alpha3.Phase{}, &tidev1alpha3.Plan{}, &tidev1alpha3.Task{}).
 		Build()
 
-	if err := resumeRun(context.Background(), c, "default", "mixed-halt-proj", false, nil); err != nil {
+	if err := resumeRun(context.Background(), c, "default", "mixed-halt-proj", false, "", nil); err != nil {
 		t.Fatalf("resumeRun(retryFailed=false): %v", err)
 	}
 
