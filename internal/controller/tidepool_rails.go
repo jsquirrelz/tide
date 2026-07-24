@@ -358,13 +358,6 @@ func ensureTidepoolGroupReservation(
 		total += reserveEstimateCents
 	}
 
-	if !reservations.HasHeadroom(project, total) {
-		if pErr := setTidepoolGroupBudgetBlocked(ctx, c, project, total, reservations.TotalReserved()); pErr != nil {
-			return true, fmt.Errorf("ensureTidepoolGroupReservation: %w", pErr)
-		}
-		return true, nil
-	}
-
 	estimates := make(map[string]int64, len(siblings.Items)+1)
 	for i := range siblings.Items {
 		estimates[string(siblings.Items[i].UID)] = reserveEstimateCents
@@ -374,6 +367,32 @@ func ensureTidepoolGroupReservation(
 	} else {
 		estimates[string(reduce.UID)] = 0
 	}
+
+	// D-13 idempotent admission (regression: the D-14.2 billable-proof deadlock).
+	// The headroom gate must charge only the INCREMENTAL reservation this call
+	// adds — not the full group total. HasHeadroom sums TotalReserved()
+	// internally, which ALREADY includes any reservation a prior member's
+	// admission made for this same group (ReserveGroup is a Store overwrite, so
+	// re-running never grows the pool). Re-checking the full total against it
+	// double-counts the group's own reservation, so once the cap is < ~2x the
+	// group total every member after the first blocks permanently and the
+	// tidepool deadlocks at one dispatched sibling (minSuccess unreachable).
+	// Subtracting what the group already holds makes admission idempotent: the
+	// first member pays the full total; re-reconciles and later siblings see a
+	// zero delta and pass without re-gating.
+	var groupAlreadyReserved int64
+	for uid := range estimates {
+		groupAlreadyReserved += reservations.ReservedFor(uid)
+	}
+	incremental := max(total-groupAlreadyReserved, 0)
+
+	if incremental > 0 && !reservations.HasHeadroom(project, incremental) {
+		if pErr := setTidepoolGroupBudgetBlocked(ctx, c, project, total, reservations.TotalReserved()); pErr != nil {
+			return true, fmt.Errorf("ensureTidepoolGroupReservation: %w", pErr)
+		}
+		return true, nil
+	}
+
 	reservations.ReserveGroup(estimates)
 	return false, nil
 }

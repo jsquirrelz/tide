@@ -399,6 +399,69 @@ func TestEnsureTidepoolGroupReservation_Idempotent(t *testing.T) {
 	}
 }
 
+func TestEnsureTidepoolGroupReservation_ReEntrant_AdmitsAllSiblingsUnderTightCap(t *testing.T) {
+	// Regression for the D-13 double-count deadlock surfaced live by the
+	// D-14.2 billable proof. TestEnsureTidepoolGroupReservation_Idempotent
+	// above uses a nil (unlimited) project, so it never exercises the
+	// HasHeadroom gate — the bug lives THERE. With a real cap, once the first
+	// sibling admits the whole group, a SECOND sibling reconciling through the
+	// gate must NOT re-check the full group total against TotalReserved()
+	// (which already holds this group's own reservation) or every sibling
+	// after the first blocks permanently, making minSuccess unreachable and
+	// deadlocking the tidepool at one dispatched sibling. Cap 500, judge group
+	// of 3 siblings + reduce = 400 total: fits once (400 < 500), but the naive
+	// re-check computes 400 (reserved) + 400 (re-estimate) = 800 > 500.
+	s := fakeSchemeWithAll(t)
+	reduce := newReduceTaskForReservation("reduce-r5", "judge")
+	reduce.Spec.Tidepool.N = 3
+	sib0 := tidepoolSibling("reduce-r5-s0", "reduce-r5", "", "")
+	sib0.UID = types.UID("d13-sib0-uid")
+	sib1 := tidepoolSibling("reduce-r5-s1", "reduce-r5", "", "")
+	sib1.UID = types.UID("d13-sib1-uid")
+	sib2 := tidepoolSibling("reduce-r5-s2", "reduce-r5", "", "")
+	sib2.UID = types.UID("d13-sib2-uid")
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj-d13", Namespace: "default"},
+		Spec: tideprojectv1alpha3.ProjectSpec{
+			SchemaRevision: "v1alpha3",
+			Budget:         tideprojectv1alpha3.BudgetConfig{AbsoluteCapCents: 500},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(reduce, sib0, sib1, sib2, project).WithStatusSubresource(project).Build()
+
+	reservations := budget.NewReservationStore()
+
+	// First sibling admits the whole group: 3*100 + judge 100 = 400 < 500.
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib0, 100)
+	if err != nil {
+		t.Fatalf("first sibling: %v", err)
+	}
+	if blocked {
+		t.Fatal("first sibling: expected blocked=false (400 total < 500 cap)")
+	}
+	if got := reservations.TotalReserved(); got != 400 {
+		t.Fatalf("after first admission TotalReserved = %d, want 400", got)
+	}
+
+	// Re-entrant siblings (incl. sib0 re-reconciling) must all pass: the group
+	// is already admitted, so the gate charges only the zero incremental,
+	// never the full total again.
+	for _, sib := range []*tideprojectv1alpha3.Task{sib1, sib2, sib0} {
+		blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib, 100)
+		if err != nil {
+			t.Fatalf("re-entrant sibling %s: %v", sib.Name, err)
+		}
+		if blocked {
+			t.Fatalf("re-entrant sibling %s: blocked=true — D-13 double-count regression "+
+				"(a group already reserved must not re-gate the full total)", sib.Name)
+		}
+	}
+	if got := reservations.TotalReserved(); got != 400 {
+		t.Errorf("TotalReserved after re-entrant admissions = %d, want 400 (idempotent, never accumulated)", got)
+	}
+}
+
 func TestEnsureTidepoolGroupReservation_NonMember_NoOp(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	task := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "plain-task", Namespace: "default"}}
