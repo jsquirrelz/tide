@@ -1,10 +1,11 @@
 ---
 phase: 57
 slug: write-capable-langgraph-authoring-image-planner-rung-migrati
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: planned
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-07-24
+updated: 2026-07-24
 ---
 
 # Phase 57 — Validation Strategy
@@ -52,6 +53,8 @@ Task-level rows are populated by the planner — each task's `<acceptance_criter
 | MIG-04 / SC2 | Per-rung promotion applies `PromotionTarget{Level, Field:"image"}` and rolls back to the exact `PreviousValue` | Go envtest | `go test ./internal/systemloop/... -run TestApplyPromotion` and `-run TestApplyRollback` | ✅ `internal/systemloop/promotion_test.go` (Phase 55) — confirms **zero schema change** needed | ⬜ pending |
 | D-10 | Egress deny-all + proxy allowlist blocks an unlisted host and permits a listed one | kind integration (Layer B) | `test/integration/kind/egress_policy_test.go` | ❌ W0 (genuinely new infra) | ⬜ pending |
 | SYS-02 / SC3 | Shadow-pair dispatches as a real N=2 consumer of the Phase-56 fan-out primitive (no bespoke mechanism) | Go envtest | `go test ./internal/controller/... -run TestTidepool` (extend) | ✅ extend existing tidepool expansion coverage | ⬜ pending |
+| MIG-02 / root fix | The planner termination stub carries the **tidepool-expanded** `childCount`, so an `envReadOK=false` fallback cannot mis-gate succession (P51 verdict-relay twin) | Python unit | `pytest verifier/tests/test_envelope.py -k child_count` · `pytest verifier/tests/test_planner_dispatch.py -q` | ✅ `test_envelope.py` (extend, plan 57-06 Task 3) · ❌ W0 `test_planner_dispatch.py` (plan 57-08 Task 3) | ⬜ pending |
+| SYS-02 / SC3 | The shadow-pair rung is declared ONCE on `TidepoolSpec.Rung` and stamped uniformly onto every sibling — a cross-rung pair is unrepresentable, with no CEL uniformity rule | Go unit + envtest | `go test ./internal/reporter/... -run TestExpandTidepool` · `go test ./internal/controller/... -run TestDispatchLevelForTask` | ✅ `materialize_test.go` (extend) · ❌ W0 resolver table (plan 57-07 Task 3) | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -59,12 +62,23 @@ Task-level rows are populated by the planner — each task's `<acceptance_criter
 
 ## Wave 0 Requirements
 
-- [ ] `cmd/tide-langgraph-verifier/verifier/tests/test_childcrd.py` — MIG-02 structured-output round-trip + Kind allowlist enforcement
-- [ ] `cmd/tide-langgraph-verifier/verifier/tests/test_commit.py` — MIG-01 deterministic post-loop commit (identity resolution, empty-diff no-op)
-- [ ] Go test for D-13 bounded re-emit on structured-output miss (level=`plan` first, per D-06 bottom-up order)
-- [ ] `test/integration/kind/egress_policy_test.go` — the **only** genuinely new kind-integration file this phase needs
-- [ ] Go template-render test for the floor-semantics judge variant, mirroring `internal/systemloop/evaluator_prompt_test.go`
-- [ ] Wire `make lint` into CI or this phase's verification loop (see below)
+**Checked = the item has an owning plan and task, with an `<automated>` verify and
+acceptance criteria.** The artifacts themselves are authored during execution; this is a
+planning-completeness flag, which is what `wave_0_complete` records.
+
+- [x] `cmd/tide-langgraph-verifier/verifier/tests/test_childcrd.py` — MIG-02 structured-output round-trip + Kind allowlist enforcement — **plan 57-02 Task 3**
+- [x] `cmd/tide-langgraph-verifier/verifier/tests/test_commit.py` — MIG-01 deterministic post-loop commit (identity resolution, empty-diff no-op) — **plan 57-01 Task 3**
+- [x] Go test for D-13 bounded re-emit on structured-output miss (level=`plan` first, per D-06 bottom-up order) — **plan 57-11 Task 3** (`TestPlanEmissionMiss|TestPlanReEmit` in `internal/controller/plan_controller_test.go`)
+- [x] `test/integration/kind/egress_policy_test.go` — the **only** genuinely new kind-integration file this phase needs — **plan 57-12 Task 1**
+- [x] Go template-render test for the floor-semantics judge variant, mirroring `internal/systemloop/evaluator_prompt_test.go` — **plan 57-04 Task 1** (`TestRenderShadowFloorPrompt`)
+- [x] Wire `make lint` into CI or this phase's verification loop (see below) — **plan 57-12 Task 2**
+
+**Ordering rule applied across the phase (revision 1):** where a plan's intermediate task
+would otherwise name a test file its own Task 3 creates, its `<automated>` verify is scoped
+to the directory (`pytest verifier/tests/ -x -q`) instead. `pytest` hard-errors on a
+missing target, unlike Go's `-run` filter which silently no-ops, so a file-scoped command
+would fail every per-commit run for a reason unrelated to code correctness. Affects
+57-01 Task 2, 57-02 Task 2, and 57-08 Tasks 1-2; each carries an inline note recording why.
 
 ---
 
@@ -89,12 +103,18 @@ Independently re-verified 2026-07-24, per the standing v1.0.8/v1.0.9 lesson:
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all ❌ MISSING references above
-- [ ] No watch-mode flags
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies — every task in all 15 plans carries an `<automated>` block
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify — continuity is total; there is no gap of any length
+- [x] Wave 0 covers all ❌ MISSING references above — each has a named owning plan and task
+- [x] No watch-mode flags — no `--watch`, `-w`, or `--watchAll` appears in any automated command
 - [ ] Feedback latency < 90s at the per-commit tier
-- [ ] `make test-int` verified by `MAKE_EXIT` + `^--- FAIL|^FAIL\s` grep, not by the Ginkgo summary line
-- [ ] `nyquist_compliant: true` set in frontmatter
+      *Not met, by design, at four documented points — everything else is inside budget.*
+      *57-12 Task 1 runs `make test-int` (~10-20 min): the phase's only genuinely-new*
+      *Layer B infrastructure, where a live cluster is the only honest proof of a*
+      *network-policy boundary. 57-05 Task 1-2 and 57-08 Task 3 run docker image builds.*
+      *57-14 Task 2 and 57-15 Task 1 are live-cluster runs (cheap tier, then billable).*
+      *Each is annotated in its own plan; do not read them as oversights.*
+- [x] `make test-int` verified by `MAKE_EXIT` + `^--- FAIL|^FAIL\s` grep, not by the Ginkgo summary line — 57-12 and 57-14 both assert this way, and neither cites the Ginkgo summary as evidence
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** planner sign-off 2026-07-24 (revision 1, post plan-check: 0 blockers, 7 warnings addressed)

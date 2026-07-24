@@ -440,12 +440,14 @@ envIn := pkgdispatch.EnvelopeIn{
 
 ## Open Questions
 
-1. **Does the shadow-pair floor judge need bounded artifact reads, or does it stay zero-tool like the existing `task_reduce.tmpl`?**
+1. **(RESOLVED — plan 57-06)** **Does the shadow-pair floor judge need bounded artifact reads, or does it stay zero-tool like the existing `task_reduce.tmpl`?**
+   - **Resolution:** the recommendation below was adopted. Plan 57-06 Task 1 registers a `"reduce"` entry in `ROLE_REGISTRY` with an EMPTY tool list and `ToolStrategy(GateDecision)`, and plan 57-04 authors a NEW floor-semantics verdict template rather than reusing `system_verifier.tmpl`'s comparative wording. Extending to a bounded `children/*.json` read stays a later decision, gated on the cheap-tier iteration laps in plan 57-14.
    - What we know: Phase 56's `reduce.Strategy=judge` template (`task_reduce.tmpl`, verified) is explicitly zero-tool/zero-worktree by design ("D-06: the reducer receives refs, never blobs") — sufficient for "pick a winner among interchangeable attempts" where a bounded verdict-summary table is enough signal. D-03 says the floor judge must assess "valid schema-constrained children, faithful decomposition, no catastrophic regression" and that "both artifacts attached" at the SYS-01 park is where the human does deep review.
    - What's unclear: Whether "faithful decomposition" is judgeable from a bounded sibling-status table alone, or whether the automated judge needs at least a bounded read of each sibling's `children/*.json` (D-14's persisted artifact — small, structured, NOT a full git diff) to render a meaningful automated floor verdict.
    - Recommendation: Start with the zero-tool shape (reuse `task_reduce.tmpl`'s pattern, extended with a NEW floor-semantics verdict template — the existing `system_verifier.tmpl`'s "meets or improves on baseline" wording is explicitly the WRONG semantic per D-04 and must not be reused verbatim). If the cheap-tier iteration laps (D-07) show the judge routinely can't distinguish a valid-but-empty decomposition from a faithful one using only the sibling table, extend to a bounded `children/*.json` read (both siblings' PVC paths) — NOT full git worktree/`git_read` access, which would reopen the "refs never blobs" boundary Phase 56 deliberately drew.
 
-2. **What forward-proxy image ships for D-10, and does it live in this repo's Docker build lineage or as an external chart dependency?**
+2. **(RESOLVED — plan 57-05)** **What forward-proxy image ships for D-10, and does it live in this repo's Docker build lineage or as an external chart dependency?**
+   - **Resolution:** the recommendation below was adopted. Plan 57-05 authors a thin project-owned Squid image (`images/tide-egress-proxy/Dockerfile` + `entrypoint.sh` + `squid.conf.tmpl`), wired into `make docker-build-egress-proxy` and the `release.yaml` build matrix so digest-pinning and the release image-coverage guardrail apply uniformly. Plan 57-09 templates its ACL from `subagent.egress.classes.<class>.allowedHosts`; plan 57-12 proves the boundary live on kind.
    - What we know: Squid is the externally-verified standard pattern; no existing precedent in this repo to anchor a specific choice.
    - What's unclear: Whether the planner should author a thin custom Dockerfile (mirroring the project's existing multi-stage Dockerfile precedents) wrapping a pinned Squid base image with a config-templated ACL, or reference an existing published Squid image directly from the chart (simpler, but loses the project's digest-pinning discipline unless carefully chosen).
    - Recommendation: Author a thin project-owned Dockerfile (mirrors `cmd/tide-langgraph-verifier/Dockerfile`'s pinned-base-image discipline), templating the ACL from `subagent.egress.<class>.allowedHosts`-shaped chart values — keeps digest-pinning and the release-matrix image-coverage gate (v1.0.4's release guardrail) applicable uniformly.
@@ -458,11 +460,11 @@ envIn := pkgdispatch.EnvelopeIn{
 | `datamodel-code-generator` | D-12 codegen | ✓ (installed + slopcheck OK this session) | 0.71.0 | — |
 | `slopcheck` | Package legitimacy gate | ✓ (asdf shim found) | — | — |
 | kind | Live billable proof per rung (D-07) | Not probed this session — STATE.md confirms "no kind clusters currently up," stand up fresh per the constrained-VM recipe | — | Constrained-VM recipe from CLAUDE.md Operating Notes (delete → recreate → pre-warm, one heavy run at a time). |
-| A forward-proxy container image (Squid or equivalent) | D-10 | Not yet selected | — | Author project-owned Dockerfile; see Open Question 2. |
+| A forward-proxy container image (Squid or equivalent) | D-10 | Selected: project-owned Squid image, authored by plan 57-05 | pinned base digest, set at authoring time | Resolved — see Open Question 2. |
 
 **Missing dependencies with no fallback:** none identified — kind cluster absence has a documented, already-proven recipe (used successfully through Phases 54–56).
 
-**Missing dependencies with fallback:** forward-proxy image selection (Open Question 2).
+**Missing dependencies with fallback:** none remaining — forward-proxy image selection (Open Question 2) is resolved by plan 57-05.
 
 ## Validation Architecture
 
