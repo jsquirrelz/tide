@@ -34,14 +34,22 @@ spec:
 
   providerSecretRef: tide-secrets
 
-  # T-56-10-03 (DoS/cost) mitigation: a hard $2 cap. Three haiku-tier
+  # T-56-10-03 (DoS/cost) mitigation: a hard $5 cap. Three haiku-tier
   # siblings each writing one small function plus one haiku-tier judge
-  # comparing three tiny diffs should cost low-single-digit cents; $2 is
-  # generous headroom while still being a real, non-infinite backstop.
-  # If this fires, Project.Status.phase=BudgetExceeded — a legitimate
-  # outcome, not a bug (examples/projects/medium/README.md's own framing).
+  # comparing three tiny diffs cost low-single-digit cents in ACTUAL spend
+  # (~$0.20 settled). The cap must nonetheless clear the D-13 whole-group
+  # PRE-FLIGHT reservation, which refuses to dispatch any member unless the
+  # entire group's reservation fits under the cap: N siblings + 1 judge
+  # reduce, each reserving the manager's --budget-reserve-per-dispatch-cents
+  # (default 100¢) → 3×100 + 100 = 400¢ reserved up front, checked
+  # strictly-less-than the cap. A 200¢ ($2) cap therefore blocks the fan-out
+  # before any spend ("tidepool group reservation of 400 cents would exceed
+  # the budget cap"), so the cap is sized to the RESERVATION (400¢ + headroom
+  # = 500¢), not the tiny settled spend. Reservations release as siblings
+  # settle, so real spend stays far under this backstop. If the cap fires,
+  # Project.Status.phase=BudgetExceeded — a legitimate outcome, not a bug.
   budget:
-    absoluteCapCents: 200
+    absoluteCapCents: 500
 
   # Image pinned to the chart's current appVersion (1.0.9 as of this
   # fixture's authoring — charts/tide/Chart.yaml). D-08 dispatch is strict
@@ -59,7 +67,21 @@ spec:
   # SAME resolveImage(project, "task", ...) precedence chain as an ordinary
   # Task) inherit it with no override needed here.
   subagent:
-    image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+    # Real image scoped to the TASK level ONLY (resolveImage: Levels.task.image
+    # → Spec.Subagent.image → chart default). The tidepool siblings AND the
+    # judge reduce both dispatch at level "task", so this covers the entire
+    # billable surface this proof targets. Project/milestone/phase/plan-level
+    # planners intentionally fall through to the deploy default image: the whole
+    # hierarchy is hand-authored, so any planner the reconcilers still dispatch
+    # is an idempotent no-op that must never do real (billable) authoring. This
+    # keeps real spend confined to the fan-out+reduce the fixture exists to
+    # prove. CONFIRM this tag matches the loaded real subagent image before
+    # applying (D-08 envelope apiVersion is a compiled constant, decoupled from
+    # the image tag, so any main-built tag works — but the tag must resolve to
+    # an image actually loaded into the cluster, IfNotPresent).
+    levels:
+      task:
+        image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
 
   # Phase 3 D-B6 per-project git target — pushes the run branch to the SAME
   # in-cluster remote. GIT_PAT="" (empty, anonymous http:// push) lives on

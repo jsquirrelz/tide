@@ -34,7 +34,10 @@ spec:
   declaredOutputPaths:
     - main.go
   tidepool:
-    n: 3
+    # "n" is quoted: kubectl's YAML 1.1 parser coerces the bare key n: (like
+    # y:/no:/off:) to the boolean false, which then strict-decodes as the
+    # unknown field spec.tidepool.false. Quoting forces the literal key "n".
+    "n": 3
     reduce:
       strategy: judge
       minSuccess: 2
