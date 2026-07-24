@@ -40,7 +40,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 
 - [x] **Phase 54: Runtime Selection Foundation + Observability Gap Closure** - Per-level vendor/runtime selection resolves through config; both LangGraph images emit real, correctly-parented spans (completed 2026-07-22)
 - [x] **Phase 55: System Loop — Eval-Gated Promotion Machinery** - Candidates evaluated against a trailing baseline park for human promotion approval, with tested rollback and structural anti-gaming (completed 2026-07-23)
-- [ ] **Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails** - N-way dispatch + reduce, with cost/concurrency ceilings proven live before any consumer ships
+- [x] **Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails** - N-way dispatch + reduce, with cost/concurrency ceilings proven live before any consumer ships (completed 2026-07-24 — D-14.2 billable judge proof PASSED: winner-only integration proven live, $1.06; surfaced+root-fixed 2 defects the zero-spend ceiling proof could not — D-13 group-reservation double-count + reduce winner-relay drop)
 - [ ] **Phase 57: Write-Capable LangGraph Authoring Image — Planner Rung Migration** - Planner roles migrate to LangGraph, promoted rung-by-rung on shadow-pair evidence plus human rung approval
 - [ ] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule
 - [ ] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children
