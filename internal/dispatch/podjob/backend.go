@@ -182,6 +182,21 @@ func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskU
 				if err := json.Unmarshal([]byte(msg), &out); err != nil {
 					return pkgdispatch.EnvelopeOut{}, fmt.Errorf("unmarshal termination envelope for pod %s/%s: %w", pod.Namespace, pod.Name, err)
 				}
+				// Phase 56 FAN-01 D-06: the cross-namespace message is the tiny
+				// TerminationStub, whose winner rides on the "reduceWinner" key —
+				// NOT the "reduce" object EnvelopeOut.Reduce unmarshals from. So a
+				// real judge's winner is silently dropped here unless grafted back,
+				// exactly as ReadVerifierOut grafts stub.GateDecision -> Verdict
+				// (the P51 nil-verdict-relay lesson). Without this, every judge
+				// reduce fail-closes on an empty winner even though the subagent
+				// wrote reduce.json + out.json.reduce.winner correctly (surfaced
+				// live by the D-14.2 billable proof).
+				if out.Reduce == nil {
+					var stub pkgdispatch.TerminationStub
+					if err := json.Unmarshal([]byte(msg), &stub); err == nil && stub.ReduceWinner != "" {
+						out.Reduce = &pkgdispatch.ReduceOutcome{Winner: stub.ReduceWinner}
+					}
+				}
 				return out, nil
 			}
 		}

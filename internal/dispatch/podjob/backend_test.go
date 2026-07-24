@@ -255,6 +255,46 @@ func TestPodStatusEnvelopeReader_ReadOut_SkipsVerifierPods(t *testing.T) {
 	}
 }
 
+// The reduce judge pod writes the tiny TerminationStub (D-06) to its
+// termination message — the winner rides on the reduceWinner key, NOT the
+// "reduce" object EnvelopeOut.Reduce unmarshals from. ReadOut must graft that
+// stub winner into EnvelopeOut.Reduce, exactly as ReadVerifierOut grafts
+// GateDecision -> Verdict; before this every live judge reduce fail-closed on
+// an empty winner even though the subagent wrote reduce.json +
+// out.json.reduce.winner correctly (found live 2026-07-24, the D-14.2
+// billable proof — the P51 nil-verdict-relay lesson's twin).
+func TestPodStatusEnvelopeReader_ReadOut_GraftsStubReduceWinner(t *testing.T) {
+	taskUID := "task-uid-reduce"
+	reduceStub, err := json.Marshal(pkgdispatch.TerminationStub{
+		ExitCode:     0,
+		ReduceWinner: "group-a-s0",
+	})
+	if err != nil {
+		t.Fatalf("marshal reduce TerminationStub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("reduce-pod", taskUID, string(reduceStub),
+					map[string]string{"tideproject.k8s/role": "executor"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadOut(context.Background(), "project-uid", taskUID)
+	if err != nil {
+		t.Fatalf("ReadOut() error = %v", err)
+	}
+	if got.Reduce == nil {
+		t.Fatalf("ReadOut() Reduce = nil; stub reduceWinner must be grafted (D-14.2 winner-relay regression)")
+	}
+	if got.Reduce.Winner != "group-a-s0" {
+		t.Fatalf("ReadOut() Reduce.Winner = %q, want group-a-s0", got.Reduce.Winner)
+	}
+}
+
 // The verifier image writes the tiny TerminationStub (D-05a) to its
 // termination message — gateDecision enum string, never a full EnvelopeOut.
 // ReadVerifierOut must select the verifier-role pod and graft that stub
