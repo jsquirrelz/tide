@@ -41,7 +41,8 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 54: Runtime Selection Foundation + Observability Gap Closure** - Per-level vendor/runtime selection resolves through config; both LangGraph images emit real, correctly-parented spans (completed 2026-07-22)
 - [x] **Phase 55: System Loop — Eval-Gated Promotion Machinery** - Candidates evaluated against a trailing baseline park for human promotion approval, with tested rollback and structural anti-gaming (completed 2026-07-23)
 - [x] **Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails** - N-way dispatch + reduce, with cost/concurrency ceilings proven live before any consumer ships (completed 2026-07-24 — D-14.2 billable judge proof PASSED: winner-only integration proven live, $1.06; surfaced+root-fixed 2 defects the zero-spend ceiling proof could not — D-13 group-reservation double-count + reduce winner-relay drop)
-- [ ] **Phase 57: Write-Capable LangGraph Authoring Image — Planner Rung Migration** - Planner roles migrate to LangGraph, promoted rung-by-rung on shadow-pair evidence plus human rung approval
+- [ ] **Phase 57: Write-Capable LangGraph Authoring Image + Shadow-Pair Mechanism + Rung 1** - The authoring image, structured child emission, the egress boundary, and the shadow-pair machinery — proven end-to-end by promoting the first rung (plan) live
+- [ ] **Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project** - The remaining three rungs promoted on live billable shadow-pair evidence plus human approval; closes D-05's all-four condition
 - [ ] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule
 - [ ] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children
 - [ ] **Phase 60: Executor Rung Migration** - The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions built for it
@@ -168,16 +169,33 @@ Plans:
 
 **Research**: true
 
-### Phase 57: Write-Capable LangGraph Authoring Image — Planner Rung Migration
+### Phase 57: Write-Capable LangGraph Authoring Image + Shadow-Pair Mechanism + Rung 1
 
-**Goal**: Planner roles migrate to a write-capable LangGraph image behind the unchanged `pkg/dispatch.Subagent` seam, promoted rung-by-rung only on evidence from the System loop plus human approval of each rung, with the shadow-pair comparison riding the fan-out primitive as its degenerate N=2 consumer.
+**Goal**: Planner roles migrate to a write-capable LangGraph image behind the unchanged `pkg/dispatch.Subagent` seam, promoted rung-by-rung only on evidence from the System loop plus human approval of each rung, with the shadow-pair comparison riding the fan-out primitive as its degenerate N=2 consumer. This phase builds the whole mechanism and proves it end-to-end by promoting the FIRST rung (plan) live.
 **Depends on**: Phase 54 (vendor/runtime selection), Phase 55 (promotion machinery), Phase 56 (fan-out primitive for shadow-pair)
 **Requirements**: MIG-01, MIG-02, MIG-04, SYS-02
 **Success Criteria** (what must be TRUE):
 
   1. A write-capable LangGraph authoring image emits schema-constrained `ChildCRDSpec` structured output, replacing prompt-and-parse for LangGraph-authored levels; the CLI-authored reporter path stays byte-identical for mixed fleets.
-  2. A planner rung promotes to LangGraph only after a shadow-pair comparison (CLI vs. LangGraph dispatched on the same fixture) clears the Phase-55 promotion threshold AND the human approves the rung at the SYS-01 approval park, and can be rolled back to the CLI runtime per-rung.
+  2. A planner rung promotes to LangGraph only after a shadow-pair comparison (CLI vs. LangGraph dispatched on the same fixture) clears the Phase-55 promotion threshold AND the human approves the rung at the SYS-01 approval park, and can be rolled back to the CLI runtime per-rung — demonstrated live on the plan rung (D-06's bottom-up first rung).
   3. The shadow-pair comparison runs as a real N=2 consumer of the Phase-56 fan-out primitive, not a separate bespoke mechanism — proving SYS-02's "one promotion mechanism, not a parallel bespoke system" claim.
+
+**Scope note (split 2026-07-24)**: The planner returned `PHASE SPLIT RECOMMENDED` at 16 plans / 7 waves. The boundary is build-work vs. the four serial live billable rung proofs, which share zero files with the build plans and cannot start until all of them land. This is an artifact boundary, **not** a scope reduction and **not** a D-05 partial-migration exit — Phase 57.1 is mandatory, and no rung may record a "stays CLI" outcome in either phase.
+
+**Plans**: TBD
+
+### Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project
+
+**Goal**: The remaining three planner rungs promote to LangGraph on live billable shadow-pair evidence plus human approval at the SYS-01 park, closing D-05's condition that ALL FOUR rungs (project/milestone/phase/plan) run on LangGraph.
+**Depends on**: Phase 57 (authoring image, structured emission, shadow-pair machinery, rung 1 proven)
+**Requirements**: MIG-04, SYS-02
+**Success Criteria** (what must be TRUE):
+
+  1. The phase, milestone, and project rungs each promote after a live billable shadow-pair clears the absolute floor (D-04 — never a contest against the CLI) and the human approves at the SYS-01 park, with per-rung rollback to the exact recorded `PreviousValue` proven.
+  2. All four `Levels.<key>.Image` values are confirmed flipped to the LangGraph image — D-05's all-four condition, with no rung recorded as "stays CLI". A rung that resists the floor gets a gap-closure plan, never a partial exit.
+  3. A mixed-fleet regression proves the CLI-authored reporter path is still byte-identical, and `make test-int` is verified on `MAKE_EXIT` plus a `^--- FAIL|^FAIL\s` grep — never on the Ginkgo summary line alone.
+
+**Note on the project rung**: its promotion target is `PromotionTarget{Level: "milestone", Field: "image"}`. Level keys name the artifact each dispatch PRODUCES (`levelOverrideKey("project") == "milestone"`), so `PromotionTarget.Level` correctly has no `project` value. A task titled "add project to the enum" is the tell that this convention was misread.
 
 **Plans**: TBD
 
