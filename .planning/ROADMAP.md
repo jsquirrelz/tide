@@ -182,7 +182,46 @@ Plans:
 
 **Scope note (split 2026-07-24)**: The planner returned `PHASE SPLIT RECOMMENDED` at 16 plans / 7 waves. The boundary is build-work vs. the four serial live billable rung proofs, which share zero files with the build plans and cannot start until all of them land. This is an artifact boundary, **not** a scope reduction and **not** a D-05 partial-migration exit — Phase 57.1 is mandatory, and no rung may record a "stays CLI" outcome in either phase.
 
-**Plans**: TBD
+**Blast-radius note for Phase 57.1** (verified from `levelOverrideKey`): `levelOverrideKey("phase") == "plan"` AND `levelOverrideKey("plan") == "plan"` — the phase-level and plan-level dispatches share the `Levels.Plan` config key ("two dispatches share this one slot", per `LevelOverrides.Plan`'s own doc comment). Promoting the plan rung in Phase 57 therefore also switches phase-level dispatch to the LangGraph image. This does NOT discharge 57.1's obligation to produce the phase rung's own live billable evidence and human approval — it means that rung's config flip may already be in place when its evidence lands.
+
+**Plans**: 15 plans in 7 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 57-01-PLAN.md — Authoring tool surface (read/write/edit, worktree-confined) + deterministic post-loop commit (wave 1)
+- [ ] 57-02-PLAN.md — CRD-schema → Pydantic codegen + ChildCRDEmission structured-output model + drift gate (wave 1)
+- [ ] 57-03-PLAN.md — Per-sibling DispatchOverride on TidepoolSpec + ExpandTidepool application (wave 1)
+- [ ] 57-04-PLAN.md — Floor-semantics shadow judge template + PromptTemplateVersion bump + render tests (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 57-05-PLAN.md — tide-egress-proxy image (digest-pinned, fail-closed ACL) + Makefile + release matrix (wave 2)
+- [ ] 57-06-PLAN.md — Fail-closed ROLE_REGISTRY (D-11 proof test) + envelope childCRDs/children writer (wave 2)
+- [ ] 57-07-PLAN.md — Override-aware image/provider resolution + rung-shaped planner envelope for siblings (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 57-08-PLAN.md — Entrypoint planner branch: promptPath, emission, children write, commit, fail-closed miss (wave 3)
+- [ ] 57-09-PLAN.md — Chart egress surface + backend seam + proxy/NetworkPolicy templates + image-key collapse (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 57-10-PLAN.md — Dispatch-pod proxy env wiring with credproxy excluded from NO_PROXY (wave 4)
+- [ ] 57-11-PLAN.md — D-13 bounded re-emit through the plan-level loop + mixed-fleet materializer parity (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 57-12-PLAN.md — Live kind egress-policy proof + `make lint` wired into CI (wave 5)
+- [ ] 57-13-PLAN.md — ShadowPair block + floor-evaluator dispatch + park/promote/rollback coverage (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 57-14-PLAN.md — Plan-rung shadow-pair fixture + cheap-tier mechanics lap on kind (wave 6)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 7, checkpoint)
 
 ### Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project
 
