@@ -92,6 +92,20 @@
 #      shape needs a real clone of the demo-remote fixture on the shared
 #      PVC before any Task branch can be created off it.)
 #
+#   7b. Stamp ValidationState=Validated on judge-fixture-plan (REQUIRED — a
+#       directly-applied Plan runs no planner Job, so it never gets the stamp
+#       handlePlannerJobCompletion (plan_controller.go:938) applies on real
+#       planner completion. Without it, reconcileWaveMaterialization no-ops at
+#       its gate (plan_controller.go:2385) and the parent Plan's succession +
+#       the winner-only integration NEVER run — the tidepool siblings converge
+#       via the Project-driven global wave DAG but the winner branch is never
+#       integrated, i.e. real spend with the PRIMARY assertion unprovable.
+#       Discovered live by the 56-09 ceiling proof; mirrors
+#       integration_miss_test.go's stub-Plan stamp):
+#         kubectl patch plan judge-fixture-plan -n tide-billable-judge-fixture \
+#           --subresource=status --type=merge \
+#           -p '{"status":{"validationState":"Validated"}}'
+#
 #   8. Seed the shared executor prompt onto the now-real per-Project PVC
 #      subpath (the promptPath file every sibling + the reduce CR reads
 #      in-pod — internal/subagent/anthropic/subagent.go:readPromptArtifact):
