@@ -37,3 +37,42 @@ Test-fixture realism gap. The tidepool primitive (cap rails + quorum reduce) wor
 - **Option B — narrow the ceiling assertion to its SC4 scope.** Drop the "Plan reaches Succeeded" assertion (which needs real git integration) and keep the cap-hold + quorum + no-OOM assertions (all passing); let the billable proof (56-10, real repo) prove winner-integration→Plan-succession.
 
 Recommendation: **A** — prove the winner-only integration + Plan succession zero-spend before spending real money on 56-10, and kill the "wired but never ran" risk without relying solely on a billable run. 56-10's fixture already contains the reusable real-remote pattern.
+
+---
+
+## RESOLUTION (2026-07-24) — PASSED
+
+The fake-remote hypothesis above was only half the story. Live-state capture
+(`dumpNamespaceState` + `get task -o yaml`, added to the AfterEach which had a
+diagnostic bug — it deleted the namespace before exporting) showed the decisive
+fact: **all 7 tasks and both waves reached `Succeeded`, but `ceiling-plan` had
+no `status` block at all** — never even `Running`.
+
+Root cause: `reconcileWaveMaterialization` (which holds the entire
+wave-integration + `patchPlanSucceeded` succession path) no-ops at its very
+first line (`plan_controller.go:2385`) unless `Status.ValidationState ==
+"Validated"`. That stamp is applied only by `handlePlannerJobCompletion`
+(`plan_controller.go:938`) when a real planner Job completes. A directly-applied
+stub Plan runs no planner, so it never gets `Validated`; its tasks still
+converge (they flow through the Project-driven global wave DAG, independent of
+the Plan's own materialization path), but the Plan's succession never runs.
+`verifier_concurrency_test.go` (stub Plan + Tasks) asserts only *Task*
+succession for exactly this reason; `bare_project_test.go` reaches `Validated`
+only by driving a real planner.
+
+Two load-bearing fixes (both principled — they make the stub Plan represent a
+real validated, running Plan whose children then converge):
+1. **Real in-cluster git remote** (Option A) — git-http-server + demo-remote-pvc
+   (the medium_http pattern), so the per-wave winner-only integration push lands
+   the winning sibling's `tide/wt-*` branch. Zero API spend (git only).
+2. **`ValidationState=Validated` stamp** on the stub Plan (mirrors
+   `integration_miss_test.go`), so `reconcileWaveMaterialization` proceeds to the
+   succession gate.
+
+Also fixed the AfterEach diagnostic-ordering bug (dump before delete).
+
+**Result (run-final.log):** `SUCCESS! -- 1 Passed | 0 Failed`,
+"D-14.1: ceiling scenario verified — group-a dispatched, group-b held then
+dispatched, both quorum reduces converged with zero reduce Jobs, ceiling-plan
+succeeded", 226.7s. Zero OOM (0 OOMKilled/exit-137, 0 manager restarts). Cluster
+torn down after. SC4 zero-spend prong PROVEN end-to-end.

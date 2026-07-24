@@ -45,6 +45,15 @@ package kind_integration
 // driven deterministically by an explicit release signal, never by
 // incidental completion timing.
 //
+// Parent-Plan succession (step 6) rides the per-wave winner-only integration
+// gate (D-07): once the winning sibling of each group is stamped, its tide/wt-*
+// branch is pushed into the run branch and the Plan reaches Succeeded only after
+// that push lands. So this spec stands up a REAL in-cluster git remote
+// (git-http-server + demo-remote-pvc, the medium_http pattern) rather than a
+// fake URL — anonymous smart-HTTP, still ZERO API spend (the stub subagent
+// drives the siblings; only git traffic hits the remote). A fake remote leaves
+// the Plan stalled at the integration gate forever.
+//
 // Deviation from the plan's illustrative fixture text: the low aggregate
 // cap is set via the Project's own Spec.Fanout.AggregateCap (D-12's
 // documented per-Project override, internal/controller/dispatch_helpers.go
@@ -55,7 +64,9 @@ package kind_integration
 // default stays 10 for every other spec sharing the "tide" release).
 
 import (
+	"context"
 	"fmt"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -83,6 +94,14 @@ const (
 	ceilingGroupA = "group-a" // n=3, quorum minSuccess=2
 	ceilingGroupB = "group-b" // n=2, quorum minSuccess=2
 
+	// ceilingTargetRepo is a REAL in-cluster git remote (git-http-server serving
+	// a bootstrapped bare repo on demo-remote-pvc), NOT a fake URL. The parent
+	// Plan only reaches Succeeded once the per-wave winner-only integration
+	// (D-07) pushes the winning sibling's tide/wt-* branch into the run branch —
+	// that push needs a reachable remote. Anonymous smart-HTTP: zero API spend
+	// (git push is not LLM spend). Mirrors medium_http_test.go's remote.
+	ceilingTargetRepo = "http://git-http-server." + ceilingNS + ".svc.cluster.local/demo-remote.git"
+
 	// taskUIDLabel mirrors internal/dispatch/podjob's executor Job label
 	// (no exported constant there — the production code itself uses this
 	// literal, e.g. jobspec.go:366 and backend.go:160/218).
@@ -95,9 +114,51 @@ var _ = Describe("Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-0
 		createNamespace(ceilingNS)
 		ensureProviderSecret(ceilingNS)
 
+		// Stand up a REAL in-cluster git remote so the per-wave winner-only
+		// integration push (D-07) can land the winning sibling's tide/wt-*
+		// branch — the parent Plan gates its Succeeded on that integration. The
+		// tide-push integration Jobs run in this namespace, so they need the
+		// tide-push SA/RBAC the chart only installs in tide-system. All of this
+		// is git-only: ZERO API spend (the stub subagent drives the siblings).
+		ensurePushSARBAC(ceilingNS)
+		loadRequiredImage(mediumHTTPDemoInitImage)
+		loadRequiredImage(mediumHTTPServerImage)
+
+		By("Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job)")
+		Expect(applyYAML(mediumDemoRemotePVCYAML(ceilingNS))).To(Succeed(),
+			"demo-remote-pvc must be created in "+ceilingNS)
+		Expect(applyYAML(mediumDemoRemoteInitJobYAML(ceilingNS))).To(Succeed(),
+			"demo-remote-init Job must be applied into "+ceilingNS)
+		Eventually(func() error {
+			cmd := exec.CommandContext(ctx, "kubectl", "--kubeconfig", kubeconfigPath,
+				"wait", "--for=condition=Complete",
+				"job/demo-remote-init", "-n", ceilingNS, "--timeout=10s")
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("demo-remote-init Job not yet Complete: %w\n%s", err, out)
+			}
+			return nil
+		}, 2*time.Minute, 5*time.Second).Should(Succeed(),
+			"demo-remote-init Job must reach Complete within 2 minutes")
+
+		By("Applying the git-http-server Deployment + Service and waiting for Available")
+		Expect(applyYAML(mediumGitHTTPServerYAML(ceilingNS))).To(Succeed(),
+			"git-http-server Deployment+Service must be applied into "+ceilingNS)
+		Eventually(func() error {
+			cmd := exec.CommandContext(ctx, "kubectl", "--kubeconfig", kubeconfigPath,
+				"wait", "--for=condition=Available",
+				"deployment/git-http-server", "-n", ceilingNS, "--timeout=10s")
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("git-http-server Deployment not yet Available: %w\n%s", err, out)
+			}
+			return nil
+		}, 2*time.Minute, 5*time.Second).Should(Succeed(),
+			"git-http-server Deployment must reach Available within 2 minutes")
+
 		parents := []client.Object{
 			newStubProject(ceilingNS, ceilingProject,
-				withTargetRepo("https://github.com/example/tidepool-ceiling.git"),
+				withTargetRepo(ceilingTargetRepo),
 				withProviderSecret("tide-provider-secret"),
 				withBudget(100000),
 				withFanoutAggregateCap(ceilingCap)),
@@ -108,13 +169,45 @@ var _ = Describe("Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-0
 		for _, o := range parents {
 			Expect(createFixture(ctx, o)).To(Succeed())
 		}
+
+		// A directly-applied stub Plan never runs a planner Job, so it never
+		// gets ValidationState=Validated stamped — that stamp is
+		// handlePlannerJobCompletion's job (plan_controller.go:938), the
+		// real planner-completion seam. Without it, reconcileWaveMaterialization
+		// no-ops at its ValidationState gate (plan_controller.go:2385) and the
+		// parent-Plan succession path never runs, even though the tidepool Tasks
+		// converge via the Project-driven global wave DAG. Stamp it directly —
+		// the precondition a real validated, running Plan carries before its
+		// child Tasks converge. Mirrors integration_miss_test.go's stub-Plan stamp.
+		Eventually(func() error {
+			var pl tideprojectv1alpha3.Plan
+			if err := k8sClient.Get(ctx, client.ObjectKey{Name: ceilingPlan, Namespace: ceilingNS}, &pl); err != nil {
+				return err
+			}
+			if pl.Status.ValidationState == "Validated" {
+				return nil
+			}
+			patch := client.MergeFrom(pl.DeepCopy())
+			pl.Status.ValidationState = "Validated"
+			return k8sClient.Status().Patch(ctx, &pl, patch)
+		}, 30*time.Second, time.Second).Should(Succeed(),
+			"stub ceiling-plan must accept the ValidationState=Validated stamp")
 	})
 
 	AfterEach(func() {
-		deleteNamespaceAndWait(ceilingNS)
+		// Dump CR/Job/Pod/Event state BEFORE deleting the namespace — otherwise
+		// the failure diagnostics are unrecoverable (the medium_http precedent).
 		if CurrentSpecReport().Failed() {
+			dumpNamespaceState(ceilingNS)
+			dumpCtx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			cmd := exec.CommandContext(dumpCtx, "kubectl", "--kubeconfig", kubeconfigPath,
+				"get", "task", "-n", ceilingNS, "-o", "yaml")
+			out, _ := cmd.CombinedOutput()
+			cancel()
+			GinkgoWriter.Printf("--- kubectl get task -o yaml (%s) ---\n%s", ceilingNS, string(out))
 			exportKindLogs()
 		}
+		deleteNamespaceAndWait(ceilingNS)
 	})
 
 	It("D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs", func() {
