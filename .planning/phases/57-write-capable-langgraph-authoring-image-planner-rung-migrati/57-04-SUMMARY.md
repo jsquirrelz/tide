@@ -110,3 +110,11 @@ None - no external service configuration required.
 ---
 *Phase: 57-write-capable-langgraph-authoring-image-planner-rung-migrati*
 *Completed: 2026-07-24*
+
+## Self-Check: PASSED
+
+All 5 files created/modified by this plan (`system_shadow.tmpl`,
+`prompt_templates.go`, `evaluator_prompt.go`, `evaluator_prompt_test.go`,
+`prompt_templates_test.go`) plus `deferred-items.md` verified present on
+disk. All 4 commits (`1657088b`, `05a0ca68`, `5fc0afd0`, `fffa1342`)
+verified present in `git log`.
