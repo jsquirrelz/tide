@@ -321,6 +321,12 @@ jobs:
           - component: tide-langgraph-verifier
             dockerfile: cmd/tide-langgraph-verifier/Dockerfile
             context: .
+          # Phase 57 D-10 — not yet chart-referenced (plan 57-09 wires the
+          # chart key in the same phase, per this project's own release
+          # history: tide-langgraph-verifier sat unwired for two phases).
+          - component: tide-egress-proxy
+            dockerfile: images/tide-egress-proxy/Dockerfile
+            context: .
     steps:
       - name: Clone the code
         uses: actions/checkout@v4
