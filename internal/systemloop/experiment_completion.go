@@ -222,8 +222,8 @@ func (r *ExperimentReconciler) patchRunningTerminal(ctx context.Context, exp *ti
 	}
 	exp.Status.CostCents = out.Usage.EstimatedCostCents
 
-	switch verdict {
-	case pkgdispatch.VerdictApproved:
+	switch {
+	case verdict == pkgdispatch.VerdictApproved:
 		exp.Status.Phase = tideprojectv1alpha3.LevelPhaseAwaitingApproval
 		meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
 			Type:   tideprojectv1alpha3.ConditionWaveOrLevelPaused,
@@ -234,7 +234,27 @@ func (r *ExperimentReconciler) patchRunningTerminal(ctx context.Context, exp *ti
 				exp.Spec.ProjectRef, exp.Name,
 			),
 		})
-	default: // pkgdispatch.VerdictRepairable, pkgdispatch.VerdictBlocked (and ClassifyVerdict's own fail-closed default)
+	case exp.Spec.ShadowPair != nil:
+		// Phase 57 D-03: a shadow-pair floor judgment is an absolute-floor
+		// check, never a comparative gate — "every outcome parks at SYS-01
+		// with both artifacts attached, no auto-promote, no auto-reject, no
+		// pre-filter" (a match-or-beat pre-filter is exactly the
+		// evidence-DECIDED pattern the 2026-07-22 Oversight reframe
+		// rejected). Unlike the comparative candidate-vs-baseline path
+		// below, a REPAIRABLE/BLOCKED floor verdict is still evidence for
+		// the human, never an automatic termination — the human decides
+		// whether to approve, reject, or iterate.
+		exp.Status.Phase = tideprojectv1alpha3.LevelPhaseAwaitingApproval
+		meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+			Type:   tideprojectv1alpha3.ConditionWaveOrLevelPaused,
+			Status: metav1.ConditionTrue,
+			Reason: tideprojectv1alpha3.ReasonAwaitingApproval,
+			Message: fmt.Sprintf(
+				"Shadow-pair floor verdict %s recorded — evidence informs, the human decides: run tide approve %s --system %s to promote (annotation tideproject.k8s/approve-system=true) or annotate tideproject.k8s/reject=<reason> to decline",
+				verdict, exp.Spec.ProjectRef, exp.Name,
+			),
+		})
+	default: // pkgdispatch.VerdictRepairable, pkgdispatch.VerdictBlocked (non-shadow) and ClassifyVerdict's own fail-closed default
 		exp.Status.ExitReason = exitReasonEvidenceRejected
 		exp.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
 		meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{

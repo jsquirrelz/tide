@@ -11,7 +11,7 @@
 - [ ] **MIG-01**: A write-capable LangGraph authoring image exists behind the unchanged `pkg/dispatch.Subagent` envelope seam — verifier pin set reused, hand-authored `@tool` functions (no deepagents), commit-in-pod via the existing two-tier git model (agent identity in pod; `tide-push` keeps remote creds)
 - [ ] **MIG-02**: Child-CRD emission from the LangGraph image is schema-constrained structured output (the verifier's `ToolStrategy` pattern pointed at `ChildCRDSpec`) — replacing prompt-and-parse for LangGraph-authored levels; the reporter path stays byte-identical for CLI-authored levels (mixed fleets)
 - [x] **MIG-03**: Per-rung runtime selection resolves through the existing config chain — `ResolveProvider` generalizes past hardcoded `"anthropic"` so `LevelConfig`/chart defaults can select vendor per level, replacing the three hand-rolled inline `Vendor: "langgraph"` sites
-- [ ] **MIG-04**: Each planner rung promotes only on evidence plus human approval — a shadow-pair comparison (both runtimes dispatch the same fixture; comparative judge on the Phase-49 verdict schema) gated through the System loop's promotion machinery (SYS-02), the promotion decision parked at the SYS-01 approval gate for the human, with per-rung rollback to the CLI runtime
+- [x] **MIG-04**: Each planner rung promotes only on evidence plus human approval — a shadow-pair comparison (both runtimes dispatch the same fixture; comparative judge on the Phase-49 verdict schema) gated through the System loop's promotion machinery (SYS-02), the promotion decision parked at the SYS-01 approval gate for the human, with per-rung rollback to the CLI runtime
 - [ ] **MIG-05**: The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions (tool-loop behavior, commit protocol fidelity) added to the harness BEFORE the rung is judged — the research-flagged build gap, closed not skipped — and promotes only via the SYS-01 evidence-plus-human-approval park
 - [ ] **MIG-06**: The CLI-deprecation decision is a recorded artifact — a decision doc driven by the accumulated rung evidence (parity table per role, cost deltas, incident list), with the chosen posture (deprecate / retain-as-fallback / retain) wired into chart defaults
 
@@ -25,7 +25,7 @@
 ### System Loop (SYS)
 
 - [x] **SYS-01**: Generic eval-gated promotion machinery exists — a candidate (template/prompt/runtime/config change) is dispatched through the eval harness against a trailing baseline and produces an evidence packet that parks at the existing approval-gate machinery for the human promotion decision (evidence is necessary, human approval is sufficient — never an autonomous promotion), with a TESTED rollback path; candidate identity/version and experiment outcome are recorded artifacts
-- [ ] **SYS-02**: The LangGraph rung ladder (MIG-04/05) rides SYS-01 as its first consumer — one promotion mechanism, not a parallel bespoke system
+- [x] **SYS-02**: The LangGraph rung ladder (MIG-04/05) rides SYS-01 as its first consumer — one promotion mechanism, not a parallel bespoke system
 - [x] **SYS-03**: System-loop anti-gaming is structural — a candidate change that also touches its own evaluator/baseline/fixtures in the same experiment is a system escalation, never a promotion (the Task-loop actor-separation invariant one level up), enforced by manifest intersection not prompt
 - [x] **SYS-04**: Eval/shadow spend is budget-capped through the existing reservation accounting — System-loop experiments and MIG shadow-pairs reserve and settle like any dispatch; a capped eval budget halts experiments, never production work
 
@@ -86,7 +86,7 @@ Deferred to later milestones:
 | MIG-01 | Phase 57 | Pending |
 | MIG-02 | Phase 57 | Pending |
 | MIG-03 | Phase 54 | Complete |
-| MIG-04 | Phase 57 | Pending |
+| MIG-04 | Phase 57 | Complete |
 | MIG-05 | Phase 60 | Pending |
 | MIG-06 | Phase 63 | Pending |
 | PROV-01 | Phase 63 | Pending |
@@ -94,7 +94,7 @@ Deferred to later milestones:
 | PROV-03 | Phase 63 | Pending |
 | PROV-04 | Phase 63 | Pending |
 | SYS-01 | Phase 55 | Complete |
-| SYS-02 | Phase 57 | Pending |
+| SYS-02 | Phase 57 | Complete |
 | SYS-03 | Phase 55 | Complete |
 | SYS-04 | Phase 55 | Complete |
 | OVR-01 | Phase 62 | Pending |

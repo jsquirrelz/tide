@@ -20,6 +20,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -104,6 +107,29 @@ const (
 	conditionProviderUnresolved = "ProviderUnresolved"
 	reasonModelUnconfigured     = "ModelUnconfigured"
 	reasonModelResolved         = "ModelResolved"
+
+	// conditionShadowPairMalformed / reasonSiblingCountMismatch are
+	// package-local vocabulary (same precedent as conditionRolledBack above)
+	// for a shadow-pair experiment whose named tidepool group does not
+	// resolve to exactly two sibling Tasks — T-57-13-06: a malformed pair is
+	// refused rather than judged partially.
+	conditionShadowPairMalformed = "ShadowPairMalformed"
+	reasonSiblingCountMismatch   = "SiblingCountMismatch"
+
+	// shadowPairSiblingRole mirrors internal/controller/tidepool.go's
+	// unexported tidepoolRoleSibling literal ("sibling") — duplicated rather
+	// than imported (systemloop must not import internal/controller,
+	// RESEARCH.md Pitfall 2).
+	shadowPairSiblingRole = "sibling"
+
+	// maxShadowChildSummaryBytes / maxShadowFixturePromptBytes bound the two
+	// free-text fields synthesized into ShadowFloorContext before they are
+	// interpolated into the judge's prompt (T-57-13-03): these strings
+	// derive from LLM-authored artifacts (child names) or an
+	// orchestrator-assembled CRD field (Baseline.Summary, already
+	// CRD-bounded at 4096 bytes) — bounded here too, defense in depth.
+	maxShadowChildSummaryBytes  = 2048
+	maxShadowFixturePromptBytes = 4096
 )
 
 // VerifierOutReader mirrors task_controller.go:3190's local-interface
@@ -418,6 +444,28 @@ func (r *ExperimentReconciler) dispatch(
 	logger := logf.FromContext(ctx)
 	uid := string(exp.UID)
 
+	// Phase 57 D-01/D-02/D-03: a shadow-pair experiment derives its floor
+	// prompt's context from the live sibling Tasks BEFORE any reservation is
+	// made — a malformed pair or a still-running sibling must never burn
+	// eval-pool headroom. Everything downstream of this block (reservation,
+	// token mint, Role="verifier", Level="system", JobKindVerifier caps, the
+	// in-flight gate already checked by the caller) is UNCHANGED; only which
+	// prompt renderer runs differs.
+	var floorCtx *ShadowFloorContext
+	if exp.Spec.ShadowPair != nil {
+		fc, notReady, dErr := r.deriveShadowFloorContext(ctx, exp)
+		if dErr != nil {
+			return ctrl.Result{}, dErr
+		}
+		if fc == nil {
+			// Not ready yet (a sibling has not reached a terminal phase) —
+			// requeue without dispatching and without touching the eval
+			// reservation.
+			return notReady, nil
+		}
+		floorCtx = fc
+	}
+
 	reserved := false
 	if r.Deps.ReserveEstimateCents > 0 {
 		r.Deps.EvalReservations.Reserve(uid, r.Deps.ReserveEstimateCents)
@@ -430,17 +478,26 @@ func (r *ExperimentReconciler) dispatch(
 		}
 	}
 
-	prompt, pErr := RenderSystemEvaluatorPrompt(SystemEvalContext{
-		CandidateKind:        candidate.Spec.Kind,
-		CandidateVersion:     candidate.Spec.Version,
-		CandidateDescription: candidate.Spec.Description,
-		Model:                candidate.Spec.Identity.Model,
-		PromptVersion:        candidate.Spec.Identity.PromptVersion,
-		RuntimeVersion:       candidate.Spec.Identity.RuntimeVersion,
-		ChangedPaths:         candidate.Spec.ChangedPaths,
-		BaselineRef:          exp.Spec.Baseline.Ref,
-		BaselineSummary:      exp.Spec.Baseline.Summary,
-	})
+	var prompt string
+	var pErr error
+	if floorCtx != nil {
+		// The absolute-floor shadow-pair judgment (D-03/D-04) — never
+		// replaces the comparative renderer below; both coexist permanently
+		// (see RenderShadowFloorPrompt's own doc comment).
+		prompt, pErr = RenderShadowFloorPrompt(*floorCtx)
+	} else {
+		prompt, pErr = RenderSystemEvaluatorPrompt(SystemEvalContext{
+			CandidateKind:        candidate.Spec.Kind,
+			CandidateVersion:     candidate.Spec.Version,
+			CandidateDescription: candidate.Spec.Description,
+			Model:                candidate.Spec.Identity.Model,
+			PromptVersion:        candidate.Spec.Identity.PromptVersion,
+			RuntimeVersion:       candidate.Spec.Identity.RuntimeVersion,
+			ChangedPaths:         candidate.Spec.ChangedPaths,
+			BaselineRef:          exp.Spec.Baseline.Ref,
+			BaselineSummary:      exp.Spec.Baseline.Summary,
+		})
+	}
 	if pErr != nil {
 		releaseOnError()
 		return ctrl.Result{}, fmt.Errorf("render system evaluator prompt: %w", pErr)
@@ -568,6 +625,234 @@ func (r *ExperimentReconciler) dispatch(
 
 	logger.Info("dispatched system evaluator", "name", exp.Name, "job", job.Name, "candidate", candidate.Name)
 	return ctrl.Result{}, nil
+}
+
+// shadowPairMalformedError names a shadow-pair experiment whose tidepool
+// group does not resolve to exactly two sibling Tasks (T-57-13-06) — a
+// malformed pair is refused rather than judged partially.
+type shadowPairMalformedError struct {
+	group string
+	got   int
+}
+
+func (e *shadowPairMalformedError) Error() string {
+	return fmt.Sprintf("shadow-pair tidepool group %q resolved to %d sibling tasks, want exactly 2", e.group, e.got)
+}
+
+// deriveShadowFloorContext resolves exp.Spec.ShadowPair's tidepool group
+// into the two sibling Tasks (index 0 = reference/CLI, index 1 =
+// candidate/LangGraph — LabelTidepoolIndex, numerically sorted, decides
+// order, never name order) and builds a ShadowFloorContext from their live
+// state.
+//
+// Returns (nil, ctrl.Result{RequeueAfter: ...}, nil) when the pair resolves
+// but a sibling has not reached a terminal phase yet — judging a
+// still-running sibling would produce a verdict on incomplete artifacts.
+// Returns (nil, ctrl.Result{}, err) for a malformed pair (a named
+// *shadowPairMalformedError, condition surfaced first) or any other read
+// failure — the caller propagates err from Reconcile so controller-runtime
+// requeues with its own backoff, dispatching no Job either way.
+func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (*ShadowFloorContext, ctrl.Result, error) {
+	sp := exp.Spec.ShadowPair
+
+	siblings, lErr := listShadowPairSiblings(ctx, r.Client, exp.Namespace, sp.TidepoolGroup)
+	if lErr != nil {
+		return nil, ctrl.Result{}, lErr
+	}
+	if len(siblings) != 2 {
+		mErr := &shadowPairMalformedError{group: sp.TidepoolGroup, got: len(siblings)}
+		if pErr := r.patchShadowPairMalformed(ctx, exp, mErr.Error()); pErr != nil {
+			return nil, ctrl.Result{}, pErr
+		}
+		return nil, ctrl.Result{}, mErr
+	}
+
+	// Numeric index order, never name order (T-57-13-02): a lexical sort of
+	// "10" vs "2" would silently swap candidate and reference.
+	sort.Slice(siblings, func(i, j int) bool {
+		iv, _ := strconv.Atoi(siblings[i].Labels[owner.LabelTidepoolIndex])
+		jv, _ := strconv.Atoi(siblings[j].Labels[owner.LabelTidepoolIndex])
+		return iv < jv
+	})
+	referenceTask, candidateTask := &siblings[0], &siblings[1]
+
+	if !siblingTerminal(referenceTask) || !siblingTerminal(candidateTask) {
+		return nil, ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+	}
+
+	refCount, refSummary, rErr := siblingChildEvidence(ctx, r.Client, exp.Namespace, sp.Rung, referenceTask.UID)
+	if rErr != nil {
+		return nil, ctrl.Result{}, rErr
+	}
+	candCount, candSummary, cErr := siblingChildEvidence(ctx, r.Client, exp.Namespace, sp.Rung, candidateTask.UID)
+	if cErr != nil {
+		return nil, ctrl.Result{}, cErr
+	}
+
+	return &ShadowFloorContext{
+		Rung:                  sp.Rung,
+		FixturePrompt:         boundShadowText(exp.Spec.Baseline.Summary, maxShadowFixturePromptBytes),
+		CandidateBranch:       pkggit.TaskBranchName(string(candidateTask.UID)),
+		CandidateChildCount:   candCount,
+		CandidateChildSummary: candSummary,
+		ReferenceBranch:       pkggit.TaskBranchName(string(referenceTask.UID)),
+		ReferenceChildCount:   refCount,
+		ReferenceChildSummary: refSummary,
+		CandidateImage:        dispatchOverrideImage(candidateTask),
+		ReferenceImage:        dispatchOverrideImage(referenceTask),
+	}, ctrl.Result{}, nil
+}
+
+// listShadowPairSiblings lists every sibling-role Task labeled with the
+// given tidepool group in ns — re-implementing
+// internal/controller/tidepool.go's listTidepoolSiblings locally (systemloop
+// must not import internal/controller, RESEARCH.md Pitfall 2; the same
+// duplication discipline plan_controller.go applies to the reporter's
+// annotation constants).
+func listShadowPairSiblings(ctx context.Context, c client.Client, ns, group string) ([]tideprojectv1alpha3.Task, error) {
+	var list tideprojectv1alpha3.TaskList
+	if err := c.List(ctx, &list, client.InNamespace(ns), client.MatchingLabels{
+		owner.LabelTidepoolGroup: group,
+		owner.LabelTidepoolRole:  shadowPairSiblingRole,
+	}); err != nil {
+		return nil, fmt.Errorf("list shadow-pair siblings for group %q: %w", group, err)
+	}
+	return list.Items, nil
+}
+
+// siblingTerminal reports whether t has reached a terminal phase
+// (Succeeded or Failed) — mirrors internal/controller/tidepool.go's
+// tidepoolTerminalCount predicate.
+func siblingTerminal(t *tideprojectv1alpha3.Task) bool {
+	switch t.Status.Phase {
+	case tideprojectv1alpha3.LevelPhaseSucceeded, tideprojectv1alpha3.LevelPhaseFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// shadowChildKindForRung maps a shadow-pair's dispatch rung to the child
+// Kind that rung's sibling authors when it dispatches as a planner —
+// mirroring internal/controller/dispatch_helpers.go's levelOverrideKey
+// dispatch-level table (a "project"-level planner authors MILESTONE.md, a
+// "milestone"-level planner authors phase briefs, a "phase"-level planner
+// authors PLAN.md, a "plan"-level planner authors the task DAG), the exact
+// per-Kind reconciler shape (ProjectReconciler dispatches Level="project"
+// and counts child Milestones, MilestoneReconciler dispatches
+// Level="milestone" and counts child Phases, and so on down to
+// PlanReconciler/Level="plan"/child Tasks).
+func shadowChildKindForRung(rung string) string {
+	switch rung {
+	case "project":
+		return "Milestone"
+	case "milestone":
+		return "Phase"
+	case "phase":
+		return "Plan"
+	case "plan":
+		return "Task"
+	default:
+		return ""
+	}
+}
+
+// siblingChildEvidence counts the live children a rung-marked sibling
+// (identified by siblingUID) has authored, and returns a bounded prose
+// summary of their names. Children are ordinary CRs owned via a
+// Controller=true owner ref (internal/owner.EnsureOwnerRef →
+// controllerutil.SetControllerReference, reporter.MaterializeChildCRDs's
+// create path) — the same Controller+UID predicate
+// internal/controller/level_status.go's countChildren uses, re-implemented
+// locally here (systemloop must not import internal/controller).
+func siblingChildEvidence(ctx context.Context, c client.Client, ns, rung string, siblingUID types.UID) (count int, summary string, err error) {
+	kind := shadowChildKindForRung(rung)
+	if kind == "" {
+		return 0, "", fmt.Errorf("shadow-pair: unknown rung %q", rung)
+	}
+
+	var list client.ObjectList
+	switch kind {
+	case "Milestone":
+		list = &tideprojectv1alpha3.MilestoneList{}
+	case "Phase":
+		list = &tideprojectv1alpha3.PhaseList{}
+	case "Plan":
+		list = &tideprojectv1alpha3.PlanList{}
+	case "Task":
+		list = &tideprojectv1alpha3.TaskList{}
+	}
+	if err := c.List(ctx, list, client.InNamespace(ns)); err != nil {
+		return 0, "", fmt.Errorf("shadow-pair: list %s children for rung %q: %w", kind, rung, err)
+	}
+
+	items, eErr := meta.ExtractList(list)
+	if eErr != nil {
+		return 0, "", fmt.Errorf("shadow-pair: extract %s child list for rung %q: %w", kind, rung, eErr)
+	}
+
+	var names []string
+	for _, item := range items {
+		obj, ok := item.(metav1.Object)
+		if !ok {
+			continue
+		}
+		for _, ref := range obj.GetOwnerReferences() {
+			if ref.UID == siblingUID && ref.Controller != nil && *ref.Controller {
+				names = append(names, obj.GetName())
+				break
+			}
+		}
+	}
+	sort.Strings(names)
+	return len(names), boundShadowChildSummary(names), nil
+}
+
+// boundShadowChildSummary joins names into bounded prose for
+// ShadowFloorContext's optional Children line (T-57-13-03: an
+// artifact-derived, LLM-influenced string bounded before it is interpolated
+// into the judge's prompt). Empty names yields "" (the template omits the
+// line entirely).
+func boundShadowChildSummary(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return boundShadowText(strings.Join(names, ", "), maxShadowChildSummaryBytes)
+}
+
+// boundShadowText truncates s to at most max bytes, appending a truncation
+// marker when it does — the shared bounding primitive both
+// ShadowFloorContext free-text fields go through (T-57-13-03).
+func boundShadowText(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "…(truncated)"
+}
+
+// dispatchOverrideImage returns t.Spec.DispatchOverride.Image, or "" when no
+// override is set — ShadowFloorContext's CandidateImage/ReferenceImage
+// omit their "Image:" line on empty (optional field).
+func dispatchOverrideImage(t *tideprojectv1alpha3.Task) string {
+	if t.Spec.DispatchOverride == nil {
+		return ""
+	}
+	return t.Spec.DispatchOverride.Image
+}
+
+// patchShadowPairMalformed stamps conditionShadowPairMalformed on exp — the
+// "surface it as a condition" half of a malformed pair's refusal (the
+// caller separately returns the named error so controller-runtime requeues
+// with backoff).
+func (r *ExperimentReconciler) patchShadowPairMalformed(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment, message string) error {
+	patch := client.MergeFrom(exp.DeepCopy())
+	meta.SetStatusCondition(&exp.Status.Conditions, metav1.Condition{
+		Type:    conditionShadowPairMalformed,
+		Status:  metav1.ConditionTrue,
+		Reason:  reasonSiblingCountMismatch,
+		Message: message,
+	})
+	return r.Status().Patch(ctx, exp, patch)
 }
 
 // reconcileAwaitingApproval is the human-decision arm the whole plan exists

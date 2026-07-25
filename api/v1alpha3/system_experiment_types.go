@@ -74,6 +74,33 @@ type PromotionRecord struct {
 	PreviousValue *string `json:"previousValue,omitempty"`
 }
 
+// ShadowPairRef names the Phase-56 tidepool group and planner rung a
+// shadow-pair SystemExperiment judges (Phase 57 SYS-02/D-01/D-02/D-03). The
+// controller derives both siblings' branches, child counts, and images from
+// the live sibling Tasks the group names — nothing about the artifacts is
+// re-declared here, so there is no second source of truth to drift.
+type ShadowPairRef struct {
+	// TidepoolGroup is the name of the tidepool group (the reduce Task's own
+	// name, which is the group ID stamped as owner.LabelTidepoolGroup on
+	// every sibling — internal/owner's D-15 vocabulary) whose N=2 siblings
+	// this experiment judges.
+	// +kubebuilder:validation:MinLength=1
+	TidepoolGroup string `json:"tidepoolGroup"`
+
+	// Rung is the planner DISPATCH level under judgment — the envelope
+	// Level value a rung-marked sibling actually dispatched as
+	// (TidepoolSpec.Rung), NOT a PromotionTarget.Level config key. The two
+	// intentionally differ: internal/controller/dispatch_helpers.go's
+	// levelOverrideKey maps a "project" rung's dispatch to the
+	// Levels.Milestone config tier (level keys name the artifact each
+	// dispatch PRODUCES: project authors MILESTONE.md, so
+	// levelOverrideKey("project") == "milestone"), while this field always
+	// names the DISPATCH level itself.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:Enum=project;milestone;phase;plan
+	Rung string `json:"rung"`
+}
+
 // SystemExperimentSpec declares a candidate-vs-baseline comparison run — the
 // SYS-01 evidence-gated promotion unit. References a SystemCandidate rather
 // than embedding it, so the same candidate identity can be re-evaluated
@@ -90,8 +117,22 @@ type SystemExperimentSpec struct {
 	CandidateRef string `json:"candidateRef"`
 
 	// Baseline declares the trailing baseline this experiment compares the
-	// candidate against.
+	// candidate against. Stays REQUIRED and keeps its meaning even for a
+	// shadow-pair experiment: Baseline.Ref is the CLI sibling's committed
+	// branch (D-02), which satisfies Phase 55's declared-baseline contract —
+	// a git-committed ref plus prose, deliberately never a rolling
+	// telemetry query.
 	Baseline BaselineSnapshot `json:"baseline"`
+
+	// ShadowPair, when set, marks this experiment as a Phase-57 shadow-pair
+	// rung judgment: it renders the floor-semantics evaluator prompt
+	// (RenderShadowFloorPrompt / templates/system_shadow.tmpl) instead of
+	// the comparative candidate-vs-baseline one (D-03/D-04 — the gate is an
+	// absolute floor, never a contest; the incumbent CLI runtime is
+	// disqualified on structural grounds a quality judge cannot measure).
+	// When unset, behavior is byte-identical to today.
+	// +optional
+	ShadowPair *ShadowPairRef `json:"shadowPair,omitempty"`
 }
 
 // SystemExperimentStatus defines the observed state of SystemExperiment.
