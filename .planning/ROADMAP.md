@@ -202,8 +202,8 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 57-08-PLAN.md — Entrypoint planner branch: promptPath, emission, children write, commit, fail-closed miss (wave 3)
-- [ ] 57-09-PLAN.md — Chart egress surface + backend seam + proxy/NetworkPolicy templates + image-key collapse (wave 3)
+- [x] 57-08-PLAN.md — Entrypoint planner branch: promptPath, emission, children write, commit, fail-closed miss (wave 3)
+- [x] 57-09-PLAN.md — Chart egress surface + backend seam + proxy/NetworkPolicy templates + image-key collapse (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -340,7 +340,7 @@ Plans:
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
-| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 7/15 | In Progress|  |
+| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 9/15 | In Progress|  |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
