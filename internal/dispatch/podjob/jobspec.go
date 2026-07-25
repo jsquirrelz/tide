@@ -602,6 +602,33 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			ReadOnly:  true,
 		})
 	}
+	// Phase 57 MIG-01 (plan 57-10): route subprocess-issued HTTP/HTTPS traffic
+	// through the shared egress proxy the plan 57-09 NetworkPolicy requires.
+	// Empty EgressProxyEndpoint means egress proxying is off — appended
+	// nothing, so the PodSpec stays byte-identical to pre-egress behavior.
+	// Both upper and lower case are stamped for all three variables since
+	// tools disagree on which they read (T-57-10-02). NO_PROXY MUST cover the
+	// credproxy sidecar's loopback endpoint (https://127.0.0.1:8443, set
+	// above when credproxyEnabled): proxying that request would both break
+	// every LLM call and route provider credentials through the egress
+	// proxy — the exact T-57-10-01 threat this exclusion mitigates. Applied
+	// unconditionally for every JobKind (executor, planner, verifier); the
+	// verifier's ReadOnly mount and credential omission are unrelated to
+	// network egress. RESEARCH.md Assumption A1: httpx (the transport under
+	// langchain-anthropic) honors standard HTTPS_PROXY/NO_PROXY with
+	// trust_env=True by default — this only matters for tool-issued HTTP
+	// calls, since the LLM call itself is loopback-bound and NO_PROXY-excluded.
+	if opts.EgressProxyEndpoint != "" {
+		noProxy := "127.0.0.1,localhost,::1,.svc,.svc.cluster.local"
+		subagentEnv = append(subagentEnv,
+			corev1.EnvVar{Name: "HTTPS_PROXY", Value: opts.EgressProxyEndpoint},
+			corev1.EnvVar{Name: "https_proxy", Value: opts.EgressProxyEndpoint},
+			corev1.EnvVar{Name: "HTTP_PROXY", Value: opts.EgressProxyEndpoint},
+			corev1.EnvVar{Name: "http_proxy", Value: opts.EgressProxyEndpoint},
+			corev1.EnvVar{Name: "NO_PROXY", Value: noProxy},
+			corev1.EnvVar{Name: "no_proxy", Value: noProxy},
+		)
+	}
 	subagent := corev1.Container{
 		Name:         ContainerNameSubagent,
 		Image:        opts.SubagentImage,
