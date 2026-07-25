@@ -196,9 +196,9 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 57-05-PLAN.md — tide-egress-proxy image (digest-pinned, fail-closed ACL) + Makefile + release matrix (wave 2)
-- [ ] 57-06-PLAN.md — Fail-closed ROLE_REGISTRY (D-11 proof test) + envelope childCRDs/children writer (wave 2)
-- [ ] 57-07-PLAN.md — Override-aware image/provider resolution + rung-shaped planner envelope for siblings (wave 2)
+- [x] 57-05-PLAN.md — tide-egress-proxy image (digest-pinned, fail-closed ACL) + Makefile + release matrix (wave 2)
+- [x] 57-06-PLAN.md — Fail-closed ROLE_REGISTRY (D-11 proof test) + envelope childCRDs/children writer (wave 2)
+- [x] 57-07-PLAN.md — Override-aware image/provider resolution + rung-shaped planner envelope for siblings (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -340,7 +340,7 @@ Plans:
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
-| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 4/15 | In Progress|  |
+| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 7/15 | In Progress|  |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
