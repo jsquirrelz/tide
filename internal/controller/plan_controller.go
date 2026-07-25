@@ -1077,6 +1077,25 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 
+	// 57-11 T-57-11-02: a genuine planner failure (isPlannerFailure — envelope
+	// readable, ExitCode!=0, zero children) that reaches this point is NOT a
+	// re-emittable emission miss: the isEmissionMiss branch above already
+	// returned for TerminalReason==invalid_output, so any isPlannerFailure
+	// match remaining here is tool_failure, blocked, cap_exceeded, or an
+	// UNSET terminal reason. Below this point the function's only remaining
+	// behavior is the boundary-push trigger and the verify-engagement/clear-
+	// to-"" tail — the SAME tail a genuine zero-Task SUCCESS (ExitCode==0)
+	// takes. Falling through would treat a crashed/blocked/cap-exceeded
+	// planner identically to a successful empty leaf, silently parking the
+	// Plan at Phase="" forever with no terminal signal — telemetry (the
+	// AGENT span above), budget rollup, and billing-halt classification have
+	// already run by this point, so this check runs last, after every other
+	// side effect a genuine failure must still produce.
+	if isPlannerFailure(out, envReadOK) {
+		return r.patchPlanFailed(ctx, plan, "PlannerFailed",
+			fmt.Sprintf("planner exited nonzero with no children: %s", out.Reason))
+	}
+
 	// Plan 04-06 W-2: boundary push trigger AFTER gate, BEFORE clearing
 	// the Running phase. Plan boundary is the only D-B2 shape with the
 	// `+ executed` suffix (Tasks have already run by this seam).
