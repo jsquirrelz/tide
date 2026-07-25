@@ -676,6 +676,64 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 		envReadOK = true
 	}
 
+	// 57-11 D-13: a LangGraph planner's structured-output miss (plan 57-08's
+	// _fail_emission_miss: exitCode!=0, zero children, terminalReason=
+	// invalid_output) is re-emittable, not terminally failed — route it
+	// through the SAME plan-level re-plan loop the tidepool-shape-rejection
+	// branch above drives, sharing its LoopStatus.Iteration counter (OQ-3:
+	// one shared counter, never a second parallel one). Checked immediately
+	// after the envelope read resolves (envReadOK/out are required inputs to
+	// isEmissionMiss, unlike the annotation-sourced tidepool rejection above)
+	// and BEFORE the ChildCount-gated succession further down. The artifact
+	// stays planner-authored: this synthesizes a Finding FROM the miss
+	// detail, it never fabricates children.
+	if isEmissionMiss(out, envReadOK) {
+		syntheticOut := pkgdispatch.EnvelopeOut{
+			CompletedAt: time.Now(),
+			Verdict: &pkgdispatch.GateDecision{
+				Verdict: pkgdispatch.VerdictRepairable,
+				Summary: fmt.Sprintf("child emission miss: %s", out.Reason),
+				Findings: []pkgdispatch.Finding{{
+					Dimension:  "childEmission",
+					Severity:   gateCommandFindingSeverity,
+					Confidence: "high",
+					Evidence:   out.Reason,
+					SuggestedFix: "Emit the decomposition by calling the structured emission tool " +
+						"(the planner's structured child-CRD output), with every child's kind drawn " +
+						"from the five allowlisted Kinds: Milestone, Phase, Plan, Task, Wave.",
+				}},
+			},
+		}
+		res, rErr := r.repairOrHaltPlan(ctx, plan, project, syntheticOut)
+		if rErr != nil {
+			return res, rErr
+		}
+		// Phase 33 PLANFAIL-02/03: repairOrHaltPlan's exhaustion leg
+		// (exhaustPlanVerifyLoop -> exhaustVerifyLoop) parks the Plan at
+		// VerifyHalted (or, under an EscalationRequireApproval policy,
+		// AwaitingApproval) by default — the correct outcome for a genuine
+		// plan-check REPAIRABLE verdict, where real children already exist
+		// and can proceed once the park lifts. An emission miss NEVER
+		// produced any children (isEmissionMiss requires ChildCount==0), so
+		// letting IT exhaust into the same benign park would hide
+		// planning-DAG corruption — exactly what isPlannerFailure's
+		// false-leaf guard exists to prevent (33-CONTEXT.md D-02). Detect
+		// exhaustion via the Phase patchLevelStatus just stamped in-memory
+		// (dispatchPlanRepair is the ONLY leg that clears Phase back to ""
+		// to continue the loop) and override to terminally Failed. Guarded
+		// on isPlannerFailure(out, envReadOK) — always true whenever
+		// isEmissionMiss(out, envReadOK) is true, since isEmissionMiss's
+		// ExitCode/ChildCount shape is a strict subset of isPlannerFailure's
+		// — kept explicit so this override's intent (and its dependency on
+		// the shared Phase-33 predicate) survives an independent edit to
+		// either predicate.
+		if plan.Status.Phase != "" && isPlannerFailure(out, envReadOK) {
+			return r.patchPlanFailed(ctx, plan, "EmissionMissExhausted",
+				fmt.Sprintf("bounded re-emit exhausted without a valid child-CRD emission: %s", out.Reason))
+		}
+		return res, nil
+	}
+
 	// Phase 42 D-01/D-02/D-04: synthesize at most one retroactive AGENT span
 	// per planner Job attempt, gated by the durable PlanSpanEmittedUID
 	// marker keyed by Job UID (42-REVIEW WR-02: planner Job names are
