@@ -31,6 +31,11 @@
 # nightly workflow (.github/workflows/nightly-integration.yml), which also runs
 # on workflow_dispatch for on-demand verification.
 #
+#   Phase 57 invariants:
+#   - (CI hygiene, MIG-01) full golangci-lint + the three import-firewall
+#     verifies, closing the confirmed-unrun `make lint` gap (RESEARCH.md) —
+#     make lint
+#
 # Phase 5's distribution work extends this workflow with chart-publish steps.
 
 name: ci
@@ -94,6 +99,14 @@ jobs:
 
       - name: Run custom analyzers (POOL-03 / Pitfall 6)
         run: make tide-lint
+
+      # Phase 57: full golangci-lint + the three import-firewall verifies
+      # (verify-dag-imports/verify-dispatch-imports/verify-import-firewall,
+      # already run standalone above) run nowhere in .github/workflows/
+      # before this — CI only ran the narrower make tide-lint. Sits next to
+      # that step so the two lint tiers read together.
+      - name: golangci-lint + import firewalls
+        run: make lint
 
       - name: Verify chart version consistency (release version-skew gate)
         run: make verify-version-consistency

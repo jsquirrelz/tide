@@ -92,17 +92,26 @@ metadata:
     {{- include "tide.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.subagent.egress.proxy.replicas | default 1 }}
+  # Live-cluster-caught bug (plan 57-12's egress_policy_test.go): a YAML
+  # mapping tolerates duplicate keys and silently keeps only the LAST one —
+  # tide.selectorLabels ALSO sets app.kubernetes.io/name (to the generic
+  # chart name "tide"), so with the include ordered first, the literal
+  # app.kubernetes.io/name: tide-egress-proxy below wins the duplicate-key
+  # collapse and is what pods/Service/Deployment actually carry. Reversing
+  # this order (include last) silently reverts every dispatch-egress
+  # NetworkPolicy's podSelector to matching zero real pods — a rendered-YAML
+  # assertion cannot see this; only a live selector-to-pod match can.
   selector:
     matchLabels:
+      {{- include "tide.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/name: tide-egress-proxy
       control-plane: egress-proxy
-      {{- include "tide.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
+        {{- include "tide.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/name: tide-egress-proxy
         control-plane: egress-proxy
-        {{- include "tide.selectorLabels" . | nindent 8 }}
       annotations:
         kubectl.kubernetes.io/default-container: egress-proxy
     spec:
@@ -183,10 +192,14 @@ metadata:
     {{- include "tide.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
+  # Same duplicate-key ordering as the Deployment above — the include must
+  # come first so the literal app.kubernetes.io/name: tide-egress-proxy
+  # wins the collapse and this selector matches the pod template's real
+  # labels (and the NetworkPolicy's own literal podSelector value).
   selector:
+    {{- include "tide.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/name: tide-egress-proxy
     control-plane: egress-proxy
-    {{- include "tide.selectorLabels" . | nindent 4 }}
   ports:
   - name: proxy
     port: {{ .Values.subagent.egress.proxy.port | default 3128 }}

@@ -189,7 +189,7 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	# strand in Verifying (the harness sets TIDE_VERIFIER_IMAGE=...:test post-install).
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
 	# Phase 57 plan 57-05 (D-10): build the default egress.backend=proxy
-	# enforcement image. Plan 57-11's egress_policy_test.go needs the real
+	# enforcement image. Plan 57-12's egress_policy_test.go needs the real
 	# proxy running in-cluster, so this is required, not optional.
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-egress-proxy:test -f images/tide-egress-proxy/Dockerfile .
 	# SC-5 (medium_http_test.go): build the two Layer-B fixture images the spec
