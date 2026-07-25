@@ -119,3 +119,7 @@ None - no external service configuration required.
 ---
 *Phase: 57-write-capable-langgraph-authoring-image-planner-rung-migrati*
 *Completed: 2026-07-24*
+
+## Self-Check: PASSED
+
+All 5 files_modified paths verified present; all 4 commit hashes (25cf7eca, b953ce81, 55a31382, 9c6facf2) verified present in git log.
