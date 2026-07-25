@@ -1,11 +1,17 @@
-"""The only two tools this image ships (D-02): git_read + run_gate_command.
+"""Tool functions this image ships: the original read-only pair (git_read,
+run_gate_command, D-02) plus the Phase-57 D-08 authoring tools (read_file,
+write_file, edit_file). Which subset a given dispatch actually receives is
+decided by the role registry in `agent.py` (plan 57-06), never by this
+module — importing a tool from here does not mean a dispatch can call it.
 
-No file-edit/commit/push tools, no deepagents, no checkpointer. Both tools
-run pinned to the already-materialized Task worktree
-(/workspace/worktrees/{task-uid}/, pkg/git/worktree.go:50-58) and enforce a
-timeout so a hung subprocess cannot stall the agent loop indefinitely
-(T-48-08 — the K8s Job's activeDeadlineSeconds remains the ultimate
-backstop).
+No commit/push tool, no deepagents, no checkpointer. Every tool runs pinned
+to the already-materialized Task worktree
+(/workspace/worktrees/{task-uid}/, pkg/git/worktree.go:50-58) and enforces a
+timeout (subprocess-based tools) or a worktree-confinement check
+(filesystem tools) so neither a hung subprocess nor a path-escape attempt
+can stall or corrupt state outside the pinned directory (T-48-08 — the K8s
+Job's activeDeadlineSeconds remains the ultimate backstop; commit itself is
+a separate, non-agentic post-loop step — see verifier/commit.py).
 """
 
 from __future__ import annotations
@@ -55,6 +61,11 @@ GATE_COMMAND_TIMEOUT_SECONDS = 60
 # Never a model-supplied tool-call argument, never repo content.
 GATE_COMMAND_ENV = "TIDE_GATE_COMMAND"
 
+# T-57-01-04: caps a single read_file response so one adversarial large
+# file (or a legitimate but huge generated artifact) cannot blow the
+# agent's context window in one tool call.
+MAX_READ_FILE_BYTES = 262144
+
 
 def _worktree_dir() -> str:
     """Resolve the already-materialized Task worktree directory.
@@ -75,6 +86,143 @@ def _worktree_unavailable_message() -> str:
         "does not reference repository content — reason from the prompt text "
         "alone, do not retry this tool)"
     )
+
+
+def _resolve_in_worktree(rel_path: str) -> str | None:
+    """Resolve `rel_path` against the worktree root and return the resolved
+    absolute path ONLY when it is the root itself or a descendant of it.
+
+    T-57-01-01 (ASVS V12): both the worktree root and the joined candidate
+    are passed through `os.path.realpath` before comparison, so this
+    defeats `..`-segment traversal AND symlink-based escapes alike (a
+    symlink inside the worktree pointing outside it resolves to its real
+    target here, same as `FORBIDDEN_GIT_OPTIONS` defeats git-flag
+    confinement escapes above). Absolute inputs are not special-cased —
+    `os.path.join` with an absolute second argument discards the first, so
+    an absolute `rel_path` still round-trips through realpath and is judged
+    purely on whether the RESULT is inside the root; it is not implicitly
+    trusted.
+
+    Returns None on escape (or on an unresolvable worktree root); the
+    caller is expected to refuse with a diagnostic string, never raise.
+    """
+    root = os.path.realpath(_worktree_dir())
+    candidate = os.path.realpath(os.path.join(root, rel_path))
+    if candidate == root or candidate.startswith(root + os.sep):
+        return candidate
+    return None
+
+
+def _write_worktree_file(abs_path: str, content: str) -> None:
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+    with open(abs_path, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    os.chmod(abs_path, 0o644)
+
+
+@tool
+def read_file(path: str) -> str:
+    """Read a UTF-8 text file from the ALREADY-MATERIALIZED Task worktree
+    and return its contents.
+
+    `path` is resolved against the worktree root; any path that resolves
+    outside it (`..` traversal, an absolute path, or a symlink pointing
+    outside) is refused before any filesystem call. The returned text is
+    capped at MAX_READ_FILE_BYTES with an explicit truncation marker so one
+    large file cannot blow the agent's context.
+    """
+    if not os.path.isdir(_worktree_dir()):
+        return f"read_file: {_worktree_unavailable_message()}"
+
+    resolved = _resolve_in_worktree(path)
+    if resolved is None:
+        return f"read_file: path {path!r} escapes the worktree; refused"
+
+    try:
+        with open(resolved, "rb") as fh:
+            raw = fh.read(MAX_READ_FILE_BYTES + 1)
+    except OSError as exc:
+        return f"read_file: could not read {path!r}: {exc}"
+
+    truncated = len(raw) > MAX_READ_FILE_BYTES
+    if truncated:
+        raw = raw[:MAX_READ_FILE_BYTES]
+
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return f"read_file: {path!r} is not valid UTF-8: {exc}"
+
+    if truncated:
+        text += "\n...(truncated)"
+    return text
+
+
+@tool
+def write_file(path: str, content: str) -> str:
+    """Write UTF-8 text to a file inside the ALREADY-MATERIALIZED Task
+    worktree, creating parent directories as needed.
+
+    `path` is resolved against the worktree root; any path that resolves
+    outside it is refused before any filesystem call — no directory is
+    created and no file is written. Existing files are overwritten in
+    full; use `edit_file` for a targeted in-place change.
+    """
+    if not os.path.isdir(_worktree_dir()):
+        return f"write_file: {_worktree_unavailable_message()}"
+
+    resolved = _resolve_in_worktree(path)
+    if resolved is None:
+        return f"write_file: path {path!r} escapes the worktree; refused"
+
+    try:
+        _write_worktree_file(resolved, content)
+    except OSError as exc:
+        return f"write_file: could not write {path!r}: {exc}"
+
+    return f"write_file: wrote {len(content.encode('utf-8'))} bytes to {path}"
+
+
+@tool
+def edit_file(path: str, old: str, new: str) -> str:
+    """Replace an exact-match substring in a worktree file with `new`.
+
+    `old` must occur EXACTLY once in the file's current contents — zero
+    occurrences and multiple occurrences are both refused (with a
+    diagnostic naming the count) rather than silently replacing the first
+    match, which could corrupt an unintended location. `path` is resolved
+    against the worktree root the same way `write_file` is; a path that
+    escapes it is refused before any filesystem call.
+    """
+    if not os.path.isdir(_worktree_dir()):
+        return f"edit_file: {_worktree_unavailable_message()}"
+
+    resolved = _resolve_in_worktree(path)
+    if resolved is None:
+        return f"edit_file: path {path!r} escapes the worktree; refused"
+
+    try:
+        with open(resolved, "r", encoding="utf-8") as fh:
+            current = fh.read()
+    except OSError as exc:
+        return f"edit_file: could not read {path!r}: {exc}"
+    except UnicodeDecodeError as exc:
+        return f"edit_file: {path!r} is not valid UTF-8: {exc}"
+
+    count = current.count(old)
+    if count != 1:
+        return (
+            f"edit_file: {path!r} has {count} occurrence(s) of the given "
+            "`old` text; refused (must be exactly 1)"
+        )
+
+    updated = current.replace(old, new, 1)
+    try:
+        _write_worktree_file(resolved, updated)
+    except OSError as exc:
+        return f"edit_file: could not write {path!r}: {exc}"
+
+    return f"edit_file: applied 1 replacement in {path}"
 
 
 @tool
