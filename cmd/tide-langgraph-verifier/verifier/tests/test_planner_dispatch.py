@@ -1,0 +1,421 @@
+"""End-to-end offline coverage for the planner dispatch branch (Phase 57
+MIG-01/MIG-02/D-13), driving `main()` fully offline via the existing
+injection seams — no network, no real model."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+from verifier import __main__ as entrypoint
+from verifier import commit
+
+
+def _plan_child(name: str = "child-plan") -> dict:
+    return {"kind": "Plan", "name": name, "spec": {"phaseRef": "phase-1"}}
+
+
+def _task_child(name: str = "child-task", *, tidepool_n: int | None = None) -> dict:
+    spec: dict = {
+        "planRef": "plan-1",
+        "promptPath": "envelopes/parent-uid/children/task-01.json",
+        "declaredOutputPaths": ["out.txt"],
+        "filesTouched": ["out.txt"],
+    }
+    if tidepool_n is not None:
+        spec["tidepool"] = {"n": tidepool_n}
+    return {"kind": "Task", "name": name, "spec": spec}
+
+
+def _emission_json(children: list[dict]) -> str:
+    return json.dumps({"children": children})
+
+
+def _fake_run_agent(text: str):
+    """Build a run_agent_fn double accepting both call conventions main()
+    uses: `(model, prompt)` for non-planner roles and `(model, prompt,
+    role=...)` for the planner branch."""
+
+    def _fn(model, prompt, role: str = "verifier"):  # noqa: ARG001
+        return text
+
+    return _fn
+
+
+def _planner_envelope(envelope_in_dict, **overrides):
+    defaults = dict(
+        role="planner",
+        level="plan",
+        provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+    )
+    defaults.update(overrides)
+    return envelope_in_dict(**defaults)
+
+
+# ---------------------------------------------------------------------------
+# Happy path: two plain children, one serialization, two destinations.
+# ---------------------------------------------------------------------------
+
+
+def test_happy_path_writes_children_and_stamps_expanded_stub(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    emission = _emission_json([_plan_child(), _task_child()])
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(emission),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 0
+    assert out["terminalReason"] == "completed"
+    assert out["childCount"] == 2
+    assert len(out["childCRDs"]) == 2
+
+    children_dir = tmp_path / "children"
+    written_files = sorted(children_dir.iterdir())
+    assert len(written_files) == 2
+    written_by_name = {json.loads(f.read_text())["name"]: json.loads(f.read_text()) for f in written_files}
+    for child in out["childCRDs"]:
+        assert written_by_name[child["name"]] == child
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["exitCode"] == 0
+    assert stub["terminalReason"] == "completed"
+    assert stub["childCount"] == 2
+
+
+# ---------------------------------------------------------------------------
+# Tidepool expansion: unexpanded childCount on out.json diverges from the
+# tidepool-expanded childCount on the termination stub.
+# ---------------------------------------------------------------------------
+
+
+def test_tidepool_expansion_diverges_stub_from_envelope_childcount(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    emission = _emission_json([_plan_child(), _task_child(tidepool_n=3)])
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(emission),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    # Unexpanded: 1 Plan child (counts 1) + 1 Task child (counts 1, raw).
+    assert out["childCount"] == 2
+
+    stub = json.loads(stub_path.read_text())
+    # Expanded: 1 (Plan) + (3 + 1) (the tidepool Task's n siblings + reduce).
+    assert stub["childCount"] == 5
+
+
+# ---------------------------------------------------------------------------
+# promptPath resolution.
+# ---------------------------------------------------------------------------
+
+
+def test_prompt_path_resolution_reads_referenced_file(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir()
+    prompt_file = workspace_root / "envelopes" / "parent-uid" / "children" / "task-01.json"
+    prompt_file.parent.mkdir(parents=True)
+    prompt_text = "the referenced prompt text for this dispatch"
+    prompt_file.write_text(prompt_text)
+
+    monkeypatch.setenv("TIDE_WORKSPACE_ROOT", str(workspace_root))
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="task",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                prompt="",
+                promptPath="envelopes/parent-uid/children/task-01.json",
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    captured: dict = {}
+
+    def _capture_run_agent(model, prompt):  # noqa: ARG001
+        captured["prompt"] = prompt
+        return "the gate command passed"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_capture_run_agent,
+    )
+
+    assert exit_code == 0
+    assert captured["prompt"] == prompt_text
+
+
+def test_prompt_path_escape_fails_closed(tmp_path: Path, monkeypatch, envelope_in_dict) -> None:
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir()
+    monkeypatch.setenv("TIDE_WORKSPACE_ROOT", str(workspace_root))
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="task",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                prompt="",
+                promptPath="../outside-the-workspace.txt",
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path))
+
+    assert exit_code != 0
+    stub = json.loads(stub_path.read_text())
+    assert "prompt-unresolved" in stub["reason"]
+
+
+def test_prompt_path_missing_file_fails_closed(tmp_path: Path, monkeypatch, envelope_in_dict) -> None:
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir()
+    monkeypatch.setenv("TIDE_WORKSPACE_ROOT", str(workspace_root))
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="task",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                prompt="",
+                promptPath="envelopes/does-not-exist.json",
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path))
+
+    assert exit_code != 0
+    stub = json.loads(stub_path.read_text())
+    assert "prompt-unresolved" in stub["reason"]
+
+
+# ---------------------------------------------------------------------------
+# Emission miss: prose result and an invalid Kind both fail closed with
+# terminalReason="invalid_output" and zero children/childCRDs artifacts.
+# ---------------------------------------------------------------------------
+
+
+def test_emission_miss_prose_result_fails_closed(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("I looked at the repo and decided not to create any children."),
+    )
+
+    assert exit_code == 1
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 1
+    assert out["terminalReason"] == "invalid_output"
+    assert "childCRDs" not in out
+    assert entrypoint.EMISSION_MISS_REASON in out["reason"]
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["terminalReason"] == "invalid_output"
+    assert entrypoint.EMISSION_MISS_REASON in stub["reason"]
+
+    assert not (tmp_path / "children").exists()
+
+
+def test_emission_miss_invalid_kind_fails_closed(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    bad_emission = json.dumps({"children": [{"kind": "ConfigMap", "name": "x", "spec": {}}]})
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(bad_emission),
+    )
+
+    assert exit_code == 1
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["terminalReason"] == "invalid_output"
+    assert "childCRDs" not in out
+    assert not (tmp_path / "children").exists()
+
+
+def test_emission_miss_empty_children_list_fails_closed(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(_emission_json([])),
+    )
+
+    assert exit_code == 1
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["terminalReason"] == "invalid_output"
+    assert not (tmp_path / "children").exists()
+
+
+# ---------------------------------------------------------------------------
+# Commit: dirty worktree commits exactly once under the compiled agent
+# identity; a clean worktree still exits 0 with no commit.
+# ---------------------------------------------------------------------------
+
+
+def _commit_count(worktree: Path) -> int:
+    log = subprocess.run(
+        ["git", "-C", str(worktree), "log", "--oneline"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return len(log.stdout.strip().splitlines())
+
+
+def test_commit_dirty_worktree_creates_exactly_one_commit(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    assert _commit_count(fixture_worktree) == 1
+    (fixture_worktree / "PLANNER_WROTE_THIS.txt").write_text("authored content\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict, taskUID="commit-test-uid")))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(_emission_json([_plan_child()])),
+    )
+
+    assert exit_code == 0
+    assert _commit_count(fixture_worktree) == 2
+
+    author = subprocess.run(
+        ["git", "-C", str(fixture_worktree), "log", "-1", "--format=%an <%ae>"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    name, email = commit.agent_identity()
+    assert name in author
+    assert email in author
+
+
+def test_commit_clean_worktree_exits_zero_without_commit(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    assert _commit_count(fixture_worktree) == 1
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(_emission_json([_plan_child()])),
+    )
+
+    assert exit_code == 0
+    assert _commit_count(fixture_worktree) == 1
+
+
+# ---------------------------------------------------------------------------
+# Role gating: a verifier-role dispatch never takes the planner branch, even
+# given an envelope shaped identically to a planner dispatch — the
+# mixed-fleet regression pin.
+# ---------------------------------------------------------------------------
+
+
+def test_role_gating_verifier_role_never_takes_planner_branch(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="task",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                verify={"gateCommand": "true", "commands": ["true"]},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    # The LLM's raw text happens to look like a valid child-CRD emission —
+    # proving role, not result shape, gates the planner branch.
+    emission = _emission_json([_plan_child(), _task_child()])
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(emission),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert "childCRDs" not in out
+    assert "childCount" not in out
+    assert "verdict" in out
+    assert not (tmp_path / "children").exists()
