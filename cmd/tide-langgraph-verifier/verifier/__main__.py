@@ -52,6 +52,17 @@ SUPPORTED_VENDORS = frozenset({"anthropic"})
 WORKSPACE_ROOT_ENV = "TIDE_WORKSPACE_ROOT"
 DEFAULT_WORKSPACE_ROOT = "/workspace"
 
+# T-57-08-02: the ONE reason string both structured-output-miss classes route
+# through (RESEARCH.md Pitfall 1) — a run that never calls the emission tool
+# at all (structured_response stays unset, no exception raised) and a run
+# whose call validates to zero children are indistinguishable from a
+# refusal, and both must fail closed identically rather than reading as a
+# legitimate (if childless) leaf planner. `detail` strings passed to
+# [_fail_emission_miss] are prefixed with this constant so the evaluator
+# feedback plan 57-10's bounded re-emit loop shows the next attempt is
+# machine-greppable back to this exact failure class.
+EMISSION_MISS_REASON = "emission-miss"
+
 
 def _default_envelope_path() -> str:
     """Mirrors cmd/claude-subagent/main.go:79-93's path resolution."""
@@ -106,6 +117,51 @@ def _resolve_prompt_path(prompt_path: str) -> str | None:
     return None
 
 
+def _fail_emission_miss(in_path: str, stub_path: str, detail: str) -> int:
+    """Fail-closed helper for BOTH structured-output-miss classes
+    (T-57-08-02): the model never called the emission tool at all
+    (`structured_response` stays unset, no exception — RESEARCH.md
+    Pitfall 1) and a `ToolStrategy` validation failure (`childcrd.
+    EmissionError`). Both route here identically — a run that never calls
+    the tool is indistinguishable from a refusal, and a silent
+    zero-children "success" could read as a legitimate leaf planner.
+
+    Writes exitCode=1 + terminalReason="invalid_output" to BOTH out.json
+    and the termination stub — the exact closed-enum value
+    (pkg/dispatch.TerminalReason) plan 57-10's bounded re-emit routes on —
+    and writes NO children/ files and NO childCRDs array: a partial
+    emission is a poisoned batch, matching MaterializeChildCRDs' own
+    reject-the-whole-batch posture (T-57-08-03).
+
+    `detail` is a bounded, actionable string beginning with
+    EMISSION_MISS_REASON naming what to fix (absent vs invalid, and for a
+    validation failure the first pydantic error) — this becomes the
+    evaluator feedback the re-emit loop shows the next attempt.
+
+    Two-layer split (RESEARCH.md Pitfall 1): `ToolStrategy(handle_errors=...)`
+    is the right layer for malformed tool-call ARGUMENTS (cheap, in-graph,
+    same invocation); this path is specifically for "never called the
+    tool" and for domain-level violations JSON Schema cannot express.
+    `ToolStrategy(handle_errors=...)` is not yet configured on the planner
+    entry (agent.py, plan 57-06's scope, not this plan's) — noted as a
+    candidate improvement in the SUMMARY rather than added here.
+    """
+    envelope.write_termination_stub(
+        stub_path, exit_code=1, reason=detail, terminal_reason="invalid_output"
+    )
+    try:
+        envelope.write_envelope_out(
+            _out_path_for(in_path),
+            exit_code=1,
+            result="",
+            reason=detail,
+            terminal_reason="invalid_output",
+        )
+    except OSError:
+        pass  # mirrors _fail: in.json's own directory may not exist at all
+    return 1
+
+
 def _handle_planner_result(
     in_path: str, stub_path: str, env: EnvelopeIn, result_text: str
 ) -> int:
@@ -113,20 +169,24 @@ def _handle_planner_result(
     agent's structured child-CRD emission, persist it to BOTH out.json and
     children/*.json from ONE serialization (D-14), commit the worktree
     deterministically, and stamp the tidepool-expanded childCount onto the
-    termination stub (T-57-08-07) — or fail closed when the model never
-    emitted (RESEARCH.md Pitfall 1: a run that never calls the structured
-    tool leaves structured_response unset with no exception, indistinguishable
-    from a refusal, so both cases fail closed identically). Plan 57-08 Task 2
-    replaces this fail-closed arm's generic reason with a
-    machine-classifiable terminalReason="invalid_output".
+    termination stub (T-57-08-07) — or fail closed via [_fail_emission_miss]
+    when the model never emitted.
     """
     try:
         emission = childcrd.parse_emission(result_text)
     except childcrd.EmissionError as exc:
-        return _fail(in_path, stub_path, f"emission-invalid: {exc}")
+        return _fail_emission_miss(
+            in_path, stub_path, f"{EMISSION_MISS_REASON}: validation failed: {exc}"
+        )
 
     if not emission.children:
-        return _fail(in_path, stub_path, "emission-empty: no children in the structured emission")
+        return _fail_emission_miss(
+            in_path,
+            stub_path,
+            f"{EMISSION_MISS_REASON}: no children in the structured emission "
+            "(the model never called the emission tool, or called it with an "
+            "empty children list)",
+        )
 
     children = childcrd.serialize_children(emission)
 
