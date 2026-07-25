@@ -89,3 +89,24 @@
   matching the pre-existing, already-tracked "layer-a-envtest-flakes-pr9"
   CPU-contention flake noted in STATE.md's Deferred Items. Not fixed here —
   unrelated code path, pre-existing flake class, not introduced by this plan.
+
+## From Plan 57-13
+
+- **`make lint` still reports the SAME pre-existing `goconst` finding on
+  `span_emission.go:206`** (string `planner` has 3 occurrences) — re-confirmed
+  via `git log --oneline -1 -- internal/controller/span_emission.go`, last
+  touched by commit `07d50053` (unrelated Phase 54 WR-02 fix), not by any
+  57-13 commit. Same finding plans 57-07/57-10 already logged above.
+- **`make lint` reports one new-to-this-run `staticcheck` finding**:
+  `internal/controller/plan_controller_test.go:903:14: QF1008: could remove
+  embedded field "Client" from selector`. Verified pre-existing via
+  `git log --oneline -1 -- internal/controller/plan_controller_test.go` →
+  last touched by commit `0e882dbb` (plan 57-11, unrelated to this plan);
+  `plan_controller_test.go` is not in this plan's `files_modified`. Not
+  fixed here — pre-existing, out of scope, unchanged by this plan.
+- (Fixed, not deferred) `make lint` also reported one `unconvert` finding in
+  this plan's OWN new code — `internal/systemloop/experiment_controller_test.go:828`,
+  a redundant `string(...)` wrap around `EvaluationSummary.Decision` (already
+  a plain `string`). Fixed inline in the same commit; noted here only for the
+  record since it showed up in the same `make lint` run as the two
+  pre-existing findings above.
