@@ -433,8 +433,15 @@ func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) 
 // Spec.Tidepool set, materialized by the controller rather than the
 // reporter — D-01's second shape source) reuses this SAME implementation
 // instead of duplicating the sibling-naming/label rules — one expansion
-// implementation, two callers, and the same entry point Phase 57's
-// shadow-pair (literal N=2) will invoke.
+// implementation, two callers.
+//
+// Phase 57 D-01 extended this entry point with two independent mechanisms:
+// SiblingOverrides (per-sibling divergence — e.g. sibling-0 the CLI image,
+// sibling-1 the LangGraph image) and Rung (a uniform group-level planner
+// rung stamped onto every sibling). Both are propagated onto siblings ONLY
+// — the reduce CR NEVER inherits either: a judge that silently ran on a
+// candidate's runtime would break evaluator independence, and one that
+// dispatched as a planner instead of a judge would be nonsensical.
 //
 // base's ObjectMeta must carry ONLY Namespace/Labels the caller wants every
 // member to inherit — never a live, already-persisted object (its
@@ -443,6 +450,8 @@ func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) 
 // this: tk is decoded fresh from JSON with a blank ObjectMeta.
 func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task) []client.Object {
 	n := int(base.Spec.Tidepool.N)
+	overrides := base.Spec.Tidepool.SiblingOverrides
+	rung := base.Spec.Tidepool.Rung
 	members := make([]client.Object, 0, n+1)
 	siblingNames := make([]string, 0, n)
 
@@ -451,6 +460,19 @@ func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task) []client
 		sibling := base.DeepCopy()
 		sibling.SetName(siblingName)
 		sibling.Spec.Tidepool = nil
+		if overrides != nil && i < len(overrides) {
+			// Explicit value-copy into a fresh pointer — never share a
+			// pointer into base's slice, which would alias across siblings
+			// and across the caller's live object (T-57-03-02).
+			ov := overrides[i]
+			sibling.Spec.DispatchOverride = &ov
+		}
+		if rung != "" {
+			// One group value, uniform by construction — there is no
+			// per-sibling rung to disagree with, which is exactly why no
+			// CEL uniformity rule exists for Rung.
+			sibling.Spec.Rung = rung
+		}
 		labels := sibling.GetLabels()
 		if labels == nil {
 			labels = make(map[string]string, 3)
@@ -466,6 +488,15 @@ func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task) []client
 	reduce := base.DeepCopy()
 	reduce.SetName(logicalName)
 	reduce.Spec.DependsOn = append(append([]string{}, reduce.Spec.DependsOn...), siblingNames...)
+	// The reduce CR must NEVER inherit a sibling's runtime override or the
+	// group's planner rung: a judge that silently ran on a candidate's
+	// image would break evaluator independence, and one that dispatched as
+	// a planner instead of a judge would be nonsensical. reduce.Spec.Tidepool
+	// still carries the group's Rung/SiblingOverrides — that is harmless
+	// (the reduce path keys off Spec.Tidepool.Reduce != nil, and dispatch
+	// reads the level from Spec.Rung, never Spec.Tidepool.Rung).
+	reduce.Spec.DispatchOverride = nil
+	reduce.Spec.Rung = ""
 	labels := reduce.GetLabels()
 	if labels == nil {
 		labels = make(map[string]string, 2)

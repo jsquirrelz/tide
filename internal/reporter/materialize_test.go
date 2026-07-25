@@ -898,3 +898,154 @@ func TestMaterializeChildCRDsTidepoolIdempotent(t *testing.T) {
 		t.Errorf("materialized %d Task CRs after idempotent re-run, want 4 (no duplicates)", len(tasks.Items))
 	}
 }
+
+// ---------- Phase 57 D-01: ExpandTidepool per-sibling override + rung tests ----------
+
+// expandTidepoolBaseTask builds a Task carrying only the given Tidepool
+// block — ExpandTidepool is a pure function, so these tests call it
+// directly rather than round-tripping through MaterializeChildCRDs.
+func expandTidepoolBaseTask(tidepool *tideprojectv1alpha3.TidepoolSpec) *tideprojectv1alpha3.Task {
+	return &tideprojectv1alpha3.Task{
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             "parent-plan",
+			FilesTouched:        []string{"main.go"},
+			DeclaredOutputPaths: []string{"main.go"},
+			Tidepool:            tidepool,
+		},
+	}
+}
+
+func TestExpandTidepool(t *testing.T) {
+	t.Run("divergent N=2 sibling overrides plus uniform rung", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      2,
+			Rung:   "plan",
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "judge", MinSuccess: 1},
+			SiblingOverrides: []tideprojectv1alpha3.DispatchOverride{
+				{Image: "ghcr.io/jsquirrelz/tide-claude-subagent:test"},
+				{Image: "ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},
+			},
+		})
+
+		members := ExpandTidepool("shadow", base)
+		if len(members) != 3 {
+			t.Fatalf("len(members) = %d, want 3 (2 siblings + 1 reduce)", len(members))
+		}
+		s0 := members[0].(*tideprojectv1alpha3.Task)
+		s1 := members[1].(*tideprojectv1alpha3.Task)
+		reduce := members[2].(*tideprojectv1alpha3.Task)
+
+		if s0.Spec.DispatchOverride == nil || s0.Spec.DispatchOverride.Image != "ghcr.io/jsquirrelz/tide-claude-subagent:test" {
+			t.Errorf("s0 DispatchOverride = %+v, want CLI image", s0.Spec.DispatchOverride)
+		}
+		if s1.Spec.DispatchOverride == nil || s1.Spec.DispatchOverride.Image != "ghcr.io/jsquirrelz/tide-langgraph-verifier:test" {
+			t.Errorf("s1 DispatchOverride = %+v, want LangGraph image", s1.Spec.DispatchOverride)
+		}
+		if s0.Spec.Rung != "plan" || s1.Spec.Rung != "plan" {
+			t.Errorf("sibling Rung = %q/%q, want both %q (group value, uniform by construction)", s0.Spec.Rung, s1.Spec.Rung, "plan")
+		}
+		if reduce.Spec.DispatchOverride != nil {
+			t.Errorf("reduce DispatchOverride = %+v, want nil", reduce.Spec.DispatchOverride)
+		}
+		if reduce.Spec.Rung != "" {
+			t.Errorf("reduce Rung = %q, want empty", reduce.Spec.Rung)
+		}
+	})
+
+	t.Run("aliasing guard: mutating a returned sibling override does not leak", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      2,
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "judge", MinSuccess: 1},
+			SiblingOverrides: []tideprojectv1alpha3.DispatchOverride{
+				{Image: "image-a"},
+				{Image: "image-b"},
+			},
+		})
+
+		members := ExpandTidepool("alias", base)
+		s0 := members[0].(*tideprojectv1alpha3.Task)
+		s1 := members[1].(*tideprojectv1alpha3.Task)
+
+		s0.Spec.DispatchOverride.Image = "mutated-after-expand"
+
+		if s1.Spec.DispatchOverride.Image != "image-b" {
+			t.Errorf("s1 image after mutating s0 = %q, want unchanged %q (proves deep-copy, not shared pointer)", s1.Spec.DispatchOverride.Image, "image-b")
+		}
+		if base.Spec.Tidepool.SiblingOverrides[0].Image != "image-a" {
+			t.Errorf("base.SiblingOverrides[0] after mutating s0 = %q, want unchanged %q (caller's live object untouched)", base.Spec.Tidepool.SiblingOverrides[0].Image, "image-a")
+		}
+	})
+
+	t.Run("backward compatibility: neither overrides nor rung declared", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      2,
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 1},
+		})
+
+		members := ExpandTidepool("plain", base)
+		if len(members) != 3 {
+			t.Fatalf("len(members) = %d, want 3", len(members))
+		}
+		for i, m := range members[:2] {
+			tk := m.(*tideprojectv1alpha3.Task)
+			if tk.Spec.DispatchOverride != nil {
+				t.Errorf("sibling %d DispatchOverride = %+v, want nil", i, tk.Spec.DispatchOverride)
+			}
+			if tk.Spec.Rung != "" {
+				t.Errorf("sibling %d Rung = %q, want empty", i, tk.Spec.Rung)
+			}
+		}
+		reduce := members[2].(*tideprojectv1alpha3.Task)
+		if reduce.Spec.DispatchOverride != nil || reduce.Spec.Rung != "" {
+			t.Errorf("reduce override/rung = %+v/%q, want nil/empty", reduce.Spec.DispatchOverride, reduce.Spec.Rung)
+		}
+	})
+
+	t.Run("rung declared without sibling overrides — mechanisms are independent", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      2,
+			Rung:   "plan",
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 1},
+		})
+
+		members := ExpandTidepool("rung-only", base)
+		for i, m := range members[:2] {
+			tk := m.(*tideprojectv1alpha3.Task)
+			if tk.Spec.Rung != "plan" {
+				t.Errorf("sibling %d Rung = %q, want %q", i, tk.Spec.Rung, "plan")
+			}
+			if tk.Spec.DispatchOverride != nil {
+				t.Errorf("sibling %d DispatchOverride = %+v, want nil", i, tk.Spec.DispatchOverride)
+			}
+		}
+	})
+
+	t.Run("short SiblingOverrides slice tolerated, unmatched siblings still get rung", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      3,
+			Rung:   "plan",
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 1},
+			SiblingOverrides: []tideprojectv1alpha3.DispatchOverride{
+				{Image: "only-one"},
+			},
+		})
+
+		members := ExpandTidepool("short", base)
+		if len(members) != 4 {
+			t.Fatalf("len(members) = %d, want 4 (3 siblings + 1 reduce)", len(members))
+		}
+		s0 := members[0].(*tideprojectv1alpha3.Task)
+		if s0.Spec.DispatchOverride == nil || s0.Spec.DispatchOverride.Image != "only-one" {
+			t.Errorf("s0 DispatchOverride = %+v, want image %q", s0.Spec.DispatchOverride, "only-one")
+		}
+		for i, m := range members[1:3] {
+			tk := m.(*tideprojectv1alpha3.Task)
+			if tk.Spec.DispatchOverride != nil {
+				t.Errorf("sibling %d DispatchOverride = %+v, want nil (short slice, no panic)", i+1, tk.Spec.DispatchOverride)
+			}
+			if tk.Spec.Rung != "plan" {
+				t.Errorf("sibling %d Rung = %q, want %q (independent of the short override slice)", i+1, tk.Spec.Rung, "plan")
+			}
+		}
+	})
+}
