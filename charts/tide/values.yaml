@@ -218,11 +218,27 @@ images:
     repository: ghcr.io/jsquirrelz/tide-import
     tag: ""
     pullPolicy: IfNotPresent
-  # Phase 51 (the Task loop) / Phase 53 (CFG-01): read-only LangGraph verifier
-  # image. Runs the planner-authored gate command(s) against the ReadOnly
-  # worktree and writes a gate_decision verdict. Wired to the manager via
-  # TIDE_VERIFIER_IMAGE env var. When empty, dispatchVerifier logs and leaves
-  # the Task benignly parked in Verifying (mirrors tideReporter empty-skip).
+  # Phase 51 (the Task loop) / Phase 53 (CFG-01) / Phase 57 (D-09): ONE
+  # role-gated LangGraph image now serves BOTH the read-only verifier role
+  # and the write-capable planner/authoring role — the envelope's `Role`
+  # field (never a separate image) selects the tool set at process start
+  # (fail-closed on an unknown/absent Role — D-11). `tideLanggraph` is the
+  # CANONICAL key going forward; `tideLanggraphVerifier` is RETAINED as a
+  # back-compat alias (never remove a FIXED-contract key) and both default
+  # to the same repository/tag. Wired to the manager via TIDE_VERIFIER_IMAGE
+  # (verify-role dispatch, unchanged this phase). When empty, dispatchVerifier
+  # logs and leaves the Task benignly parked in Verifying (mirrors
+  # tideReporter empty-skip). A future plan may add a TIDE_PLANNER_LANGGRAPH_
+  # IMAGE-style env for planner-role dispatch — not added here (Task 1
+  # deliberately adds no new manager env var; nothing on the Go side
+  # consumes one yet, and an unconsumed env var is this project's own
+  # dead-config anti-pattern, the v1.0.0 spec.subagent.image precedent).
+  tideLanggraph:
+    repository: ghcr.io/jsquirrelz/tide-langgraph-verifier
+    tag: ""
+    pullPolicy: IfNotPresent
+  # Back-compat alias for tideLanggraph above (Phase 57 D-09) — do not
+  # remove; charts/tide/values.yaml is a FIXED contract, additive-only.
   tideLanggraphVerifier:
     repository: ghcr.io/jsquirrelz/tide-langgraph-verifier
     tag: ""
@@ -353,6 +369,77 @@ subagent:
       project:
         enabled: true
         onExhaustion: requireApproval
+
+  # Phase 57 D-10: declarative egress control for the write-capable
+  # authoring image's bash/gate-command SUBPROCESS network path — NOT the
+  # LLM call path. LLM API traffic already terminates at the localhost
+  # credproxy sidecar (a K8s 1.33 native sidecar in the SAME pod) and never
+  # crosses the pod network boundary a NetworkPolicy or proxy governs; an
+  # allowedHosts entry for an LLM provider host (e.g. api.anthropic.com) is
+  # a no-op and a tell the credproxy topology was misread. This exists
+  # because a write-capable image that reads untrusted repo content and
+  # holds commit capability is exactly the path egress control exists for.
+  #
+  # `backend` is a SEAM, not a fixed mechanism — mirrors how this project
+  # already abstracts git host / LLM provider / auth model behind an
+  # interface. `proxy` is the ONLY implemented value this phase: it renders
+  # a project-owned forward proxy (images/tide-egress-proxy, a pinned Squid
+  # build) plus a deny-all-except-{proxy,DNS} NetworkPolicy on dispatch
+  # pods. It needs zero cluster dependencies and works on plain kind. An
+  # `istio` renderer (ServiceEntry + outboundTrafficPolicy: REGISTRY_ONLY)
+  # is the documented alternative — evaluated and REJECTED as the default
+  # because requiring a mesh control plane to enforce egress for one pod
+  # class is the largest hidden host dependency this project could take on,
+  # and would break its own kind-based test and dogfood loops. Someone who
+  # needs it builds that renderer later; it is NOT this phase. An
+  # unrecognized backend value render-FAILS (charts/tide/templates/
+  # egress-proxy.yaml and dispatch-egress-networkpolicy.yaml both call
+  # Helm's `fail` on any value outside the implemented set) — it NEVER
+  # silently renders no enforcement.
+  #
+  # Stock Kubernetes NetworkPolicy is strictly L3/L4 (IP/CIDR + port) and
+  # CANNOT express hostname/FQDN allowlisting — NPEP-133 is still
+  # in-progress as of this writing. This is why allowedHosts below is
+  # enforced by a proxy that resolves DNS itself, at request time, and is
+  # NEVER rendered into a NetworkPolicy's ipBlock.cidr. An allowedHosts
+  # value appearing inside an ipBlock is the tell that the FQDN/CIDR
+  # distinction was missed — a SaaS provider's IP rotates and an IP-pinned
+  # rule breaks silently the moment it does.
+  #
+  # enabled: false is the default posture for THIS release, so an existing
+  # install upgrading in place does not suddenly lose egress it never had
+  # before — the same least-surprise contract subagent.verify.posture
+  # documents above. Operators opt in with --set subagent.egress.enabled=true.
+  egress:
+    enabled: false
+    backend: proxy
+    proxy:
+      image:
+        repository: ghcr.io/jsquirrelz/tide-egress-proxy
+        tag: ""             # default to .Chart.AppVersion
+        pullPolicy: IfNotPresent
+      port: 3128
+      replicas: 1
+    # Per-dispatch-class allowlist, keyed by the SAME class names dispatch
+    # pods already carry on tideproject.k8s/role (planner/executor/verifier)
+    # — nested-map-keyed-by-class, mirroring subagent.verify.levels.<level>
+    # above. This phase ships ONE shared proxy for every class (the default
+    # backend's scope); per-class routing/enforcement is a future
+    # extension, not a contract this release makes. packageManagers is a
+    # declarative flag whose effect (which additional hosts it implies) is
+    # rendered as DATA in the ConfigMap the proxy reads, never as
+    # proxy-side logic — the effective ACL stays fully auditable with
+    # `kubectl get cm -o yaml`.
+    classes:
+      planner:
+        allowedHosts: []
+        packageManagers: false
+      executor:
+        allowedHosts: []
+        packageManagers: false
+      verifier:
+        allowedHosts: []
+        packageManagers: false
 
 # Phase 56 FAN-02: fan-out/reduce (tidepool) cost/OOM rails. Mirrors the
 # subagent.defaults/subagent.levels shape above — chart is the FIXED contract,
