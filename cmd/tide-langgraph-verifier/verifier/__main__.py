@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import envelope, tools, tracing, verdict
+from verifier import agent, childcrd, commit, envelope, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -42,6 +42,15 @@ DEFAULT_TERMINATION_MESSAGE_PATH = "/dev/termination-log"
 # broadens SUPPORTED_VENDORS when init_chat_model lands multi-provider
 # support (mirrors pkg/dispatch.enabledVendors on the Go side).
 SUPPORTED_VENDORS = frozenset({"anthropic"})
+
+# MIG-01: promptPath is resolved against the workspace root, mirroring
+# tools._worktree_dir's test-seam override pattern (a narrower path one
+# level down). Production default is the pod's PVC mount root (matches
+# cmd/claude-subagent/main.go's --workspace-root default); tests may
+# redirect it via TIDE_WORKSPACE_ROOT the same way TIDE_WORKTREE_DIR
+# redirects the narrower worktree path.
+WORKSPACE_ROOT_ENV = "TIDE_WORKSPACE_ROOT"
+DEFAULT_WORKSPACE_ROOT = "/workspace"
 
 
 def _default_envelope_path() -> str:
@@ -71,6 +80,86 @@ def _findings_path_for(in_path: str | os.PathLike[str]) -> Path:
 def _one_line(text: str) -> str:
     """Collapse the agent's final message into a single-line D-01 result."""
     return " ".join(text.split())
+
+
+def _children_dir_for(in_path: str | os.PathLike[str]) -> Path:
+    return Path(in_path).parent / "children"
+
+
+def _workspace_root() -> str:
+    return os.environ.get(WORKSPACE_ROOT_ENV, DEFAULT_WORKSPACE_ROOT)
+
+
+def _resolve_prompt_path(prompt_path: str) -> str | None:
+    """Resolve a manager-authored, workspace-relative promptPath against the
+    workspace root, confined the same way tools._resolve_in_worktree
+    confines worktree paths (T-57-08-01): realpath both the root and the
+    candidate so neither a ".."-segment nor a symlink can smuggle an escape
+    past a plain string check. Returns None on escape (or an unresolvable
+    root); the caller fails closed rather than falling back to an
+    unconfined or empty-prompt read.
+    """
+    root = os.path.realpath(_workspace_root())
+    candidate = os.path.realpath(os.path.join(root, prompt_path))
+    if candidate == root or candidate.startswith(root + os.sep):
+        return candidate
+    return None
+
+
+def _handle_planner_result(
+    in_path: str, stub_path: str, env: EnvelopeIn, result_text: str
+) -> int:
+    """The planner branch (MIG-01/MIG-02, D-13's pod-side half): validate the
+    agent's structured child-CRD emission, persist it to BOTH out.json and
+    children/*.json from ONE serialization (D-14), commit the worktree
+    deterministically, and stamp the tidepool-expanded childCount onto the
+    termination stub (T-57-08-07) — or fail closed when the model never
+    emitted (RESEARCH.md Pitfall 1: a run that never calls the structured
+    tool leaves structured_response unset with no exception, indistinguishable
+    from a refusal, so both cases fail closed identically). Plan 57-08 Task 2
+    replaces this fail-closed arm's generic reason with a
+    machine-classifiable terminalReason="invalid_output".
+    """
+    try:
+        emission = childcrd.parse_emission(result_text)
+    except childcrd.EmissionError as exc:
+        return _fail(in_path, stub_path, f"emission-invalid: {exc}")
+
+    if not emission.children:
+        return _fail(in_path, stub_path, "emission-empty: no children in the structured emission")
+
+    children = childcrd.serialize_children(emission)
+
+    # Between serialization and the envelope write: the ONE, unconditional,
+    # non-agentic post-loop commit (verifier/commit.py) — an empty diff is
+    # not a failure for a planner whose only output is the children
+    # directory, but a CommitError is.
+    try:
+        _, is_empty = commit.commit_worktree(tools._worktree_dir(), env.task_uid)
+    except commit.CommitError as exc:
+        return _fail(in_path, stub_path, f"commit-failed: {exc}")
+    if is_empty:
+        print(
+            "planner worktree diff is empty; continuing without a commit "
+            "(the only output was the children directory)",
+            file=sys.stderr,
+        )
+
+    envelope.write_children_dir(_children_dir_for(in_path), children=children)
+    envelope.write_envelope_out(
+        _out_path_for(in_path),
+        exit_code=0,
+        result=_one_line(result_text),
+        terminal_reason="completed",
+        child_crds=children,
+    )
+    envelope.write_termination_stub(
+        stub_path,
+        exit_code=0,
+        terminal_reason="completed",
+        child_count=envelope.expanded_child_count(children),
+    )
+    return 0
 
 
 def _build_default_model(env: EnvelopeIn) -> Any:
@@ -202,6 +291,33 @@ def main(
             f"unsupported-vendor: expected one of {sorted(SUPPORTED_VENDORS)!r}, got {env.provider_vendor!r}",
         )
 
+    # D-11: resolve Role EXACTLY ONCE, immediately after the vendor gate and
+    # before any model is built — mirrors agent.build_agent_for_role's own
+    # ROLE_REGISTRY lookup without constructing an agent here. A role that is
+    # not a registry key (including "" and None, the shapes a malformed or
+    # absent envelope Role produces) fails closed: the process must never
+    # reach build_model with an unresolved role.
+    role = env.role
+    if role not in agent.ROLE_REGISTRY:
+        return _fail(resolved_in_path, stub_path, f"unknown-role: {role!r}")
+
+    # MIG-01: read the prompt from promptPath when the envelope carries no
+    # inline prompt. promptPath is manager-authored, never model-authored,
+    # but is still resolved+confined against the workspace root before
+    # reading — the same confinement discipline the write tools use. A
+    # missing/unreadable/escaping promptPath fails closed; it is never a
+    # fallback to an empty-prompt dispatch.
+    prompt = env.prompt
+    prompt_path = env.raw.get("promptPath") or ""
+    if not prompt and prompt_path:
+        resolved_prompt_path = _resolve_prompt_path(prompt_path)
+        if resolved_prompt_path is None:
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}")
+        try:
+            prompt = Path(resolved_prompt_path).read_text(encoding="utf-8")
+        except OSError as exc:
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: {exc}")
+
     # D-06: TIDE_GATE_COMMAND is set from the canonical gateCommand BEFORE
     # the agent runs, so the LLM's run_gate_command tool still functions —
     # advisory narration only, never the authoritative result (that's the
@@ -216,10 +332,21 @@ def main(
 
     try:
         model = (build_model or _build_default_model)(env)
-        result_text = run_agent_fn(model, env.prompt)
+        if role == "planner":
+            result_text = run_agent_fn(model, prompt, role=role)
+        else:
+            result_text = run_agent_fn(model, prompt)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
         return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
 
+    if role == "planner":
+        return _handle_planner_result(resolved_in_path, stub_path, env, result_text)
+
+    # Everything below is the verifier/system path — Phase 51's T-51-02
+    # command-dominance verdict assembly and the Phase 55 System-loop
+    # pure-judgment branch (keyed on env.level below) — and stays
+    # BYTE-UNCHANGED for any role other than "planner" (T-57-08-04's
+    # mixed-fleet guarantee).
     verdict_out: dict[str, Any] | None = None
     if command_results is not None:
         assembled = _assemble_verdict(result_text, command_results)
