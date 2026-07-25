@@ -1124,7 +1124,23 @@ func (r *TaskReconciler) prepareDispatch(ctx context.Context, task *tideprojectv
 	// drift between derivations is exactly the bug class audit P1.3 closed. Task
 	// dispatch is always executor Kind; planner reconcilers (milestone/phase/plan)
 	// pass JobKindPlanner via Plan 04.1-05 (P1.2) and get the 600s floor instead.
-	taskCaps := podjob.DefaultCaps(task.Spec.Caps, podjob.JobKindExecutor)
+	//
+	// Phase 57 D-01 (T-57-07-03 mitigation): a rung-marked sibling dispatches
+	// as a planner (buildEnvelopeIn's rung branch) and needs a token that
+	// outlives the longer planning-workload wall-clock floor — an
+	// executor-floor token on a planner-shaped dispatch would expire
+	// mid-run. The Job's own BuildOptions.Kind stays JobKindExecutor
+	// unconditionally (createDispatchJob, unchanged): that Kind drives
+	// podjob.JobName's naming/lookup contract that checkRunningState's exact
+	// Get() depends on, and a Task's dispatch Job must never adopt
+	// PlannerJobName's different naming shape. Only the token's validity
+	// widens; the Job's activeDeadlineSeconds stays at the executor floor,
+	// so the token can never expire before the Job itself is capped.
+	tokenJobKind := podjob.JobKindExecutor
+	if dispatchLevelForTask(task) != "task" {
+		tokenJobKind = podjob.JobKindPlanner
+	}
+	taskCaps := podjob.DefaultCaps(task.Spec.Caps, tokenJobKind)
 	wallClock := taskCaps.WallClockSeconds
 	token, err := credproxy.Sign(r.Deps.SigningKey, string(task.UID), time.Duration(wallClock+podjob.DefaultWallClockGraceSeconds)*time.Second)
 	if err != nil {
@@ -1202,11 +1218,11 @@ func (r *TaskReconciler) createDispatchJob(ctx context.Context, task *tideprojec
 	// SIGN-01 / D-03: resolve committer/author identity (mirrors resolveImage's
 	// r.Deps.HelmProviderDefaults tier) and stamp it into the subagent Job env.
 	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
-	resolvedImage := resolveImage(project, "task", r.Deps.HelmProviderDefaults)
-	resolvedModel := ResolveProvider(project, "task", r.Deps.HelmProviderDefaults).Model
+	resolvedImage := resolveTaskImage(project, task, r.Deps.HelmProviderDefaults)
+	resolvedModel := resolveTaskProvider(project, task, r.Deps.HelmProviderDefaults).Model
 	// D-02 / T-40-12: log the resolved model at dispatch — previously the
 	// resolved model appeared nowhere outside the PVC envelope.
-	logger.Info("resolved subagent dispatch", "level", "task", "model", resolvedModel, "image", resolvedImage)
+	logger.Info("resolved subagent dispatch", "level", dispatchLevelForTask(task), "model", resolvedModel, "image", resolvedImage)
 	// PROP-01: Task's dispatch-hop TRACEPARENT is sourced from the IMMEDIATE
 	// PARENT's (Plan's) persisted span ID — resolveProject's label fast-path
 	// never touches Plan, so this is a genuinely new fetch (mirrors Plan's own
@@ -1486,7 +1502,10 @@ func (r *TaskReconciler) spawnTaskTraceReporterIfNeeded(ctx context.Context, tas
 		return
 	}
 
-	skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "task", r.Deps.HelmProviderDefaults))
+	// resolveTaskImage: a shadow-pair sibling dispatched on an overridden
+	// (e.g. LangGraph) image must be recognized as self-instrumenting here
+	// too, or its spans go missing exactly on the dispatch this phase proves.
+	skipMessageSpans := pkgdispatch.SelfInstruments(resolveTaskImage(project, task, r.Deps.HelmProviderDefaults))
 	// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME inputs
 	// Task's own AGENT span used (emitTaskSpanOnce, called immediately
 	// above), so the trace-only reporter's LLM spans carry byte-identical
@@ -2366,11 +2385,38 @@ func (r *TaskReconciler) buildEnvelopeIn(_ context.Context, task *tideprojectv1a
 		// Provider is the zero value and the anthropic runner refuses the task
 		// ("refusing vendor=\"\""). Latent until a run first reached real task
 		// execution (the planner paths set Provider; this builder never did).
-		Provider:      ResolveProvider(project, "task", r.Deps.HelmProviderDefaults),
+		Provider:      resolveTaskProvider(project, task, r.Deps.HelmProviderDefaults),
 		ProxyEndpoint: credproxyEndpoint,
 		SignedToken:   token,
 		Dev:           dev,
 	}
+
+	// Phase 57 D-01: a rung-marked shadow-pair sibling dispatches as a
+	// genuine planner at its rung instead of an executor look-alike — the
+	// "wired but never ran the shipped path" defect class this milestone
+	// exists to stop repeating. Every other field above stays exactly as
+	// built for the executor path (PromptPath retained, Prompt never set,
+	// Branch/Caps/ProxyEndpoint/SignedToken/Dev unchanged); only Role,
+	// Level, and Dispatch are overwritten. Deliberately not routed through
+	// dispatch_helpers.go's shared planner-envelope builder — that helper
+	// takes a parent CRD and stamps planner-specific SharedContext semantics
+	// this Task-parented dispatch does not have (D-07 lock: executor-shaped
+	// dispatches never populate SharedContext).
+	//
+	// Guarded explicitly against the group's reduce CR (belt-and-braces,
+	// not an assumption): plan 57-03 already nils DispatchOverride and
+	// empties Rung on the reduce CR, so dispatchLevelForTask already
+	// returns "task" for it — but a reduce CR still carries the group's
+	// Spec.Tidepool.Rung, and this explicit condition is what stops that
+	// field from ever being mistaken for a dispatch instruction, since the
+	// dispatch level is read only from Spec.Rung.
+	isReduceCR := task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil
+	if rungLevel := dispatchLevelForTask(task); rungLevel != "task" && !isReduceCR {
+		envIn.Role = "planner"
+		envIn.Level = rungLevel
+		envIn.Dispatch = &pkgdispatch.DispatchMeta{ParentName: task.Name}
+	}
+
 	if evidencePacketPath != "" {
 		envIn.Verify = &pkgdispatch.VerifyContext{EvidencePacketPath: evidencePacketPath}
 	}
@@ -2953,7 +2999,12 @@ func (r *TaskReconciler) dispatchTidepoolJudge(ctx context.Context, task *tidepr
 		}
 	}
 	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
-	resolvedImage := resolveImage(project, "task", r.Deps.HelmProviderDefaults)
+	// resolveTaskImage: the reduce CR's own DispatchOverride/Rung are always
+	// nil/empty (plan 57-03 invariant, reasserted by this function's own
+	// reduce-CR identity), so this resolves byte-identically to resolveImage
+	// — Kind stays JobKindExecutor unconditionally above; the reduce CR
+	// never takes the rung branch.
+	resolvedImage := resolveTaskImage(project, task, r.Deps.HelmProviderDefaults)
 
 	var parentPlanSpanHex string
 	if task.Spec.PlanRef != "" {
@@ -3551,7 +3602,16 @@ func (r *TaskReconciler) dispatchRepairAttempt(ctx context.Context, task *tidepr
 		return ctrl.Result{}, fmt.Errorf("compute next repair attempt: %w", aErr)
 	}
 
-	taskCaps := podjob.DefaultCaps(task.Spec.Caps, podjob.JobKindExecutor)
+	// Phase 57 D-01 (T-57-07-03 mitigation, mirrors prepareDispatch): this
+	// repair attempt shares buildEnvelopeIn below, so a rung-marked sibling's
+	// repaired attempt is planner-shaped too — widen the token the same way
+	// so it never expires mid-run. BuildOptions.Kind stays JobKindExecutor
+	// unconditionally at this Job's build site (naming/lookup invariant).
+	tokenJobKind := podjob.JobKindExecutor
+	if dispatchLevelForTask(task) != "task" {
+		tokenJobKind = podjob.JobKindPlanner
+	}
+	taskCaps := podjob.DefaultCaps(task.Spec.Caps, tokenJobKind)
 	wallClock := taskCaps.WallClockSeconds
 	token, tErr := credproxy.Sign(r.Deps.SigningKey, string(task.UID), time.Duration(wallClock+podjob.DefaultWallClockGraceSeconds)*time.Second)
 	if tErr != nil {
@@ -3598,7 +3658,7 @@ func (r *TaskReconciler) dispatchRepairAttempt(ctx context.Context, task *tidepr
 		}
 	}
 	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
-	resolvedImage := resolveImage(project, "task", r.Deps.HelmProviderDefaults)
+	resolvedImage := resolveTaskImage(project, task, r.Deps.HelmProviderDefaults)
 	job := podjob.BuildJobSpec(podjob.BuildOptions{
 		Kind:                 podjob.JobKindExecutor,
 		Task:                 task,
