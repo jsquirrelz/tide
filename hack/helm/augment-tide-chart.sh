@@ -174,6 +174,15 @@ cp "${HACK_DIR}/projects-pvc.yaml" "${CHART_DIR}/templates/projects-pvc.yaml"
 #     emitted; opt-in for multi-Project installs.
 cp "${HACK_DIR}/per-namespace-rolebinding.yaml" "${CHART_DIR}/templates/per-namespace-rolebinding.yaml"
 
+# 9. egress-proxy.yaml — Phase 57 D-10 default egress.backend="proxy" renderer
+#    (ConfigMap ACL + Deployment + Service, one file). Hand-authored because
+#    this Deployment has no kustomize source for helmify to discover — it is
+#    a NEW project-owned component (images/tide-egress-proxy), not a
+#    controller-manager augmentation. Guarded by subagent.egress.enabled +
+#    a fail-closed backend check; renders nothing when egress is disabled
+#    (the default posture).
+cp "${HACK_DIR}/egress-proxy.yaml" "${CHART_DIR}/templates/egress-proxy.yaml"
+
 # 8. Phase 2 Deployment augmentation: envFrom (TIDE_SIGNING_KEY secret), Phase 2 CLI
 #    args (--credproxy-image, --default-file-touch-mode, --rate-limit-default-rpm,
 #    --rate-limit-default-burst) plus Phase 14 args (--budget-reserve-per-dispatch-cents
