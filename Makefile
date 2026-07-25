@@ -908,7 +908,7 @@ verify-langgraph-schema: ## Gate: regenerate the Pydantic child-spec models into
 		uv venv --python 3.13 .venv --allow-existing && \
 		uv pip install --python .venv/bin/python --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null && \
 		.venv/bin/python scripts/gen_models.py --output /tmp/langgraph-models-check
-	@if ! diff -rq /tmp/langgraph-models-check cmd/tide-langgraph-verifier/verifier/models/; then \
+	@if ! diff -rq -x __pycache__ /tmp/langgraph-models-check cmd/tide-langgraph-verifier/verifier/models/; then \
 		echo "cmd/tide-langgraph-verifier/verifier/models/ drifted from config/crd/bases/*.yaml — regenerate with make gen-langgraph-models and commit the result"; \
 		exit 1; \
 	fi
