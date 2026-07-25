@@ -1,5 +1,6 @@
-"""Tests for verifier.tools — git_read + run_gate_command, the only two
-tools this image ships (D-02)."""
+"""Tests for verifier.tools — the read-only pair (git_read,
+run_gate_command, D-02) plus the Phase-57 D-08 authoring tools
+(read_file, write_file, edit_file)."""
 
 from __future__ import annotations
 
@@ -300,3 +301,115 @@ def test_run_gate_command_returns_exit_124_on_subprocess_timeout(
 
     assert "exit_code=124" in output
     assert "timed out" in output
+
+
+def test_write_file_then_read_file_round_trip(fixture_worktree: Path) -> None:
+    write_result = tools.write_file.invoke({"path": "notes/new.txt", "content": "hello worktree"})
+
+    assert "wrote" in write_result
+    assert (fixture_worktree / "notes" / "new.txt").read_text() == "hello worktree"
+
+    read_result = tools.read_file.invoke({"path": "notes/new.txt"})
+
+    assert read_result == "hello worktree"
+
+
+def test_write_file_rejects_relative_traversal_escape(
+    fixture_worktree: Path, tmp_path: Path
+) -> None:
+    output = tools.write_file.invoke({"path": "../escape.txt", "content": "evil"})
+
+    assert "escapes the worktree" in output
+    assert not (tmp_path / "escape.txt").exists()
+
+
+def test_write_file_rejects_symlink_escape(fixture_worktree: Path, tmp_path: Path) -> None:
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+    symlink = fixture_worktree / "escape-link"
+    symlink.symlink_to(outside_dir)
+
+    output = tools.write_file.invoke({"path": "escape-link/evil.txt", "content": "evil"})
+
+    assert "escapes the worktree" in output
+    assert not (outside_dir / "evil.txt").exists()
+
+
+def test_edit_file_replaces_unique_match(fixture_worktree: Path) -> None:
+    target = fixture_worktree / "README.md"
+
+    result = tools.edit_file.invoke(
+        {
+            "path": "README.md",
+            "old": "fixture worktree for tide-langgraph-verifier tests\n",
+            "new": "edited fixture worktree\n",
+        }
+    )
+
+    assert "applied 1 replacement" in result
+    assert target.read_text() == "edited fixture worktree\n"
+
+
+def test_edit_file_refuses_zero_matches(fixture_worktree: Path) -> None:
+    target = fixture_worktree / "README.md"
+    original = target.read_text()
+
+    result = tools.edit_file.invoke(
+        {"path": "README.md", "old": "text that does not appear", "new": "x"}
+    )
+
+    assert "0 occurrence" in result
+    assert target.read_text() == original
+
+
+def test_edit_file_refuses_multiple_matches(fixture_worktree: Path) -> None:
+    target = fixture_worktree / "dup.txt"
+    target.write_text("dup\ndup\n")
+
+    result = tools.edit_file.invoke({"path": "dup.txt", "old": "dup", "new": "x"})
+
+    assert "2 occurrence" in result
+    assert target.read_text() == "dup\ndup\n"
+
+
+def test_read_file_truncates_at_max_bytes(fixture_worktree: Path) -> None:
+    large = fixture_worktree / "large.txt"
+    large.write_bytes(b"a" * (tools.MAX_READ_FILE_BYTES + 100))
+
+    result = tools.read_file.invoke({"path": "large.txt"})
+
+    assert result.endswith("...(truncated)")
+    assert len(result) < tools.MAX_READ_FILE_BYTES + 100
+
+
+def test_read_file_returns_error_string_when_no_worktree_exists(
+    monkeypatch, tmp_path: Path
+) -> None:
+    missing = tmp_path / "does-not-exist"
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(missing))
+
+    output = tools.read_file.invoke({"path": "README.md"})
+
+    assert "no worktree is available" in output
+
+
+def test_write_file_returns_error_string_when_no_worktree_exists(
+    monkeypatch, tmp_path: Path
+) -> None:
+    missing = tmp_path / "does-not-exist"
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(missing))
+
+    output = tools.write_file.invoke({"path": "x.txt", "content": "x"})
+
+    assert "no worktree is available" in output
+
+
+def test_edit_file_returns_error_string_when_no_worktree_exists(
+    monkeypatch, tmp_path: Path
+) -> None:
+    missing = tmp_path / "does-not-exist"
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(missing))
+
+    output = tools.edit_file.invoke({"path": "x.txt", "old": "a", "new": "b"})
+
+    assert "no worktree is available" in output
