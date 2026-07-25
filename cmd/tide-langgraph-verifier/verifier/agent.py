@@ -1,9 +1,16 @@
-"""create_agent wiring for the tide-langgraph-verifier runtime (D-02).
+"""Role-gated agent factory for the unified write-capable LangGraph image
+(D-09/D-11).
 
 Uses `langchain.agents.create_agent` — NOT the langgraph-prebuilt module's
 older factory, which is formally deprecated at the pinned langgraph==1.2.9
 (RESEARCH Pitfall B). No checkpointer is wired (D-02); this is a bare
 seam-conformance shell (D-01), not a multi-turn/resumable agent.
+
+D-09: one generic image serves every LangGraph-backed role; `Role` (the
+dispatch envelope's `role` field) selects the tool set, never a build-time
+image variant. D-11: role resolution happens EXACTLY ONCE per process, via
+`ROLE_REGISTRY`/`build_agent_for_role` — never re-derived, unioned, or
+defaulted mid-run.
 """
 
 from __future__ import annotations
@@ -13,7 +20,8 @@ from typing import TYPE_CHECKING, Any
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 
-from verifier.tools import git_read, run_gate_command
+from verifier.childcrd import ChildCRDEmission
+from verifier.tools import edit_file, git_read, read_file, run_gate_command, write_file
 from verifier.verdict import GateDecision
 
 if TYPE_CHECKING:
@@ -34,48 +42,102 @@ RECURSION_LIMIT = 50
 TOOLS = [git_read, run_gate_command]
 
 
-def build_agent(model: BaseChatModel, *, system_prompt: str | None = None) -> Any:
-    """Build the read-only verifier's LangGraph agent: exactly the two tools
-    in TOOLS, no checkpointer.
+class UnknownRoleError(Exception):
+    """Raised by [build_agent_for_role] when `role` is not a ROLE_REGISTRY
+    key — including the empty string and None, the shapes a malformed or
+    absent envelope `Role` produces (D-11, T-57-06-02). Carries the
+    offending role string so the caller's fail-closed termination path can
+    report it verbatim."""
 
-    response_format=ToolStrategy(GateDecision) is the structured-output
-    wiring verdict.py's docstring declares as the reason GateDecision is a
-    pydantic.BaseModel: the model emits its verdict by calling a synthesized
-    GateDecision tool, and the loop returns the validated instance as
-    `structured_response`. Without it every final message is prose, and
-    verdict.classify_verdict (D-04, strict json.loads) fail-closes to
-    BLOCKED — making APPROVED/REPAIRABLE structurally unreachable (proven
-    live on kind, 2026-07-19: a red gate escalated at attempt 1 instead of
-    REPAIRABLE→repair because the LLM's prose verdict never parsed)."""
+    def __init__(self, role: str | None) -> None:
+        self.role = role
+        super().__init__(f"unknown or absent Role: {role!r}")
+
+
+# ROLE_REGISTRY resolves an envelope `Role` to the (tools, response_format)
+# pair a dispatch of that role receives — D-11's fail-closed authority: a
+# role not present here gets NO tools, never a default/union superset.
+#
+# No task-executor rung entry is added this phase (that role's string
+# value, deliberately not spelled out literally here so a blunt grep for it
+# stays a true negative). It is MIG-05/Phase 60; adding an entry here would
+# pre-build that rung's surface before it is designed. A shadow-pair
+# sibling dispatches with Role="planner" (plan 57-07 builds the
+# rung-shaped envelope), not as that rung.
+ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
+    # The original read-only behavior, byte-preserved.
+    "verifier": ([git_read, run_gate_command], ToolStrategy(GateDecision)),
+    # D-08's authoring tools, gated to this role alone.
+    "planner": (
+        [git_read, read_file, write_file, edit_file, run_gate_command],
+        ToolStrategy(ChildCRDEmission),
+    ),
+    # Zero tools, intentionally. Phase 56 D-06: "the reducer receives refs,
+    # never blobs" — a reduce dispatch judges from declared prompt text
+    # alone. RESEARCH.md Open Question 1 resolves to START zero-tool;
+    # extending to a bounded `children/*.json` read is a later decision.
+    # Full git_read/worktree access would reopen the boundary Phase 56
+    # deliberately drew around the reducer.
+    "reduce": ([], ToolStrategy(GateDecision)),
+}
+
+
+def build_agent_for_role(
+    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None
+) -> Any:
+    """Build the LangGraph agent for `role`, resolving its tool set and
+    response_format from ROLE_REGISTRY exactly once (D-11).
+
+    Raises UnknownRoleError for any role that is not a registry key —
+    including "" and None, which cover a malformed or absent envelope Role.
+    Fail closed means NO TOOLS, never a superset: there is no
+    default-to-verifier fallback and no tool-list union.
+    """
+    if role not in ROLE_REGISTRY:
+        raise UnknownRoleError(role)
+    tools, response_format = ROLE_REGISTRY[role]
     return create_agent(
         model,
-        tools=TOOLS,
+        tools=tools,
         system_prompt=system_prompt,
-        response_format=ToolStrategy(GateDecision),
+        response_format=response_format,
     )
 
 
-def run_agent(model: BaseChatModel, prompt: str) -> str:
-    """Invoke the agent and return the verdict JSON, falling back to the
-    final message's text.
+def build_agent(model: BaseChatModel, *, system_prompt: str | None = None) -> Any:
+    """Retained for compatibility: a thin `build_agent_for_role(model,
+    "verifier", ...)` wrapper. New callers should prefer
+    `build_agent_for_role` directly so the role that selected the tool set
+    is explicit at the call site."""
+    return build_agent_for_role(model, "verifier", system_prompt=system_prompt)
+
+
+def run_agent(model: BaseChatModel, prompt: str, role: str = "verifier") -> str:
+    """Invoke the agent for `role` and return its structured output as JSON,
+    falling back to the final message's text.
 
     The happy path serializes `structured_response` (the ToolStrategy-
-    validated GateDecision) with by_alias=True — byte-compatible with what
-    verdict.classify_verdict parses. A run that ends without calling the
-    GateDecision tool leaves structured_response unset (verified at the
-    pinned langchain==1.3.14: no retry, no raise); the prose fallback then
-    classifies fail-closed to BLOCKED downstream — never a silent APPROVED.
+    validated instance of the role's response model — GateDecision for
+    verifier/reduce, ChildCRDEmission for planner) with by_alias=True —
+    byte-compatible with what each consumer parses. A run that ends without
+    calling the synthesized structured-output tool leaves structured_response
+    unset (verified at the pinned langchain==1.3.14: no retry, no raise); the
+    prose fallback is what a fail-closed caller (verdict.classify_verdict
+    today; plan 57-08 for the planner path) then classifies as unsuccessful
+    — never a silent success.
 
     Passes `config={"recursion_limit": RECURSION_LIMIT}` EXPLICITLY at
     invoke time — never rely on create_agent's framework default.
     """
-    compiled = build_agent(model, system_prompt=prompt)
+    compiled = build_agent_for_role(model, role, system_prompt=prompt)
     result = compiled.invoke(
         {"messages": [{"role": "user", "content": prompt}]},
         config={"recursion_limit": RECURSION_LIMIT},
     )
+    _, response_format = ROLE_REGISTRY[role]
+    expected_type = response_format.schema
     structured = result.get("structured_response")
-    if isinstance(structured, GateDecision):
+    if isinstance(structured, expected_type):
         return structured.model_dump_json(by_alias=True)
     content = result["messages"][-1].content
     return content if isinstance(content, str) else str(content)

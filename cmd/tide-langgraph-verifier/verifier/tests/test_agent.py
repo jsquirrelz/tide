@@ -7,11 +7,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from verifier import __main__ as entrypoint
 from verifier import agent
+from verifier.childcrd import ChildCRDEmission
 
 
 class FakeToolCallingModel(GenericFakeChatModel):
@@ -150,6 +152,88 @@ def test_run_agent_prose_final_message_falls_back_to_text(monkeypatch, fixture_w
     assert result_text == "looks fine to me"
 
 
+def _install_create_agent_spy(monkeypatch) -> list[dict[str, Any]]:
+    """Patch agent.create_agent to record each call's kwargs instead of
+    building a real graph, returning the list of captured kwarg dicts —
+    shared by every D-11 fail-closed-registry test below so each one
+    asserts on the actual argument create_agent received, never on
+    ROLE_REGISTRY's literal contents (a registry that is correct but wired
+    wrong is exactly the bug this proof exists to catch)."""
+    calls: list[dict[str, Any]] = []
+
+    def _spy(model, *, tools, system_prompt=None, response_format=None):
+        calls.append(
+            {
+                "model": model,
+                "tools": tools,
+                "system_prompt": system_prompt,
+                "response_format": response_format,
+            }
+        )
+        return object()
+
+    monkeypatch.setattr(agent, "create_agent", _spy)
+    return calls
+
+
+def test_fail_closed_registry_unknown_role(monkeypatch) -> None:
+    calls = _install_create_agent_spy(monkeypatch)
+
+    with pytest.raises(agent.UnknownRoleError):
+        agent.build_agent_for_role(_fake_model(["unused"]), "nope")
+
+    assert calls == []
+
+
+def test_fail_closed_registry_empty_role(monkeypatch) -> None:
+    """D-11's 'absent Role' clause — the case a malformed envelope produces."""
+    calls = _install_create_agent_spy(monkeypatch)
+
+    with pytest.raises(agent.UnknownRoleError):
+        agent.build_agent_for_role(_fake_model(["unused"]), "")
+
+    assert calls == []
+
+
+def test_fail_closed_registry_none_role(monkeypatch) -> None:
+    """D-11's 'absent Role' clause — the case a malformed envelope produces."""
+    calls = _install_create_agent_spy(monkeypatch)
+
+    with pytest.raises(agent.UnknownRoleError):
+        agent.build_agent_for_role(_fake_model(["unused"]), None)
+
+    assert calls == []
+
+
+def test_fail_closed_registry_verify_role_has_no_write_tool(monkeypatch) -> None:
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "verifier")
+
+    tool_names = {t.name for t in calls[0]["tools"]}
+    assert "write_file" not in tool_names
+    assert "edit_file" not in tool_names
+
+
+def test_planner_role_has_write_tools_and_emission_schema(monkeypatch) -> None:
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "planner")
+
+    tool_names = {t.name for t in calls[0]["tools"]}
+    assert "write_file" in tool_names
+    assert "edit_file" in tool_names
+    assert calls[0]["response_format"].schema is ChildCRDEmission
+
+
+def test_reduce_role_has_no_tools(monkeypatch) -> None:
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "reduce")
+
+    assert calls[0]["tools"] == []
+
+
 def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
     captured: dict[str, Any] = {}
 
@@ -158,7 +242,9 @@ def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
             captured["config"] = config
             return {"messages": [AIMessage(content="final answer")]}
 
-    monkeypatch.setattr(agent, "build_agent", lambda model, **kwargs: _FakeCompiledGraph())
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _FakeCompiledGraph()
+    )
 
     result = agent.run_agent(_fake_model(["unused"]), "go")
 

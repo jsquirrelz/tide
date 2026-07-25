@@ -148,15 +148,16 @@ def write_envelope_out(
     attempt_id: str = "",
     run_evidence: dict[str, Any] | None = None,
     verdict: dict[str, Any] | None = None,
+    child_crds: list[dict[str, Any]] | None = None,
 ) -> None:
     """Write an EnvelopeOut document to path (D-01 scope, extended by
-    Phase 50 D-02/D-03, Phase 51 D-06).
+    Phase 50 D-02/D-03, Phase 51 D-06, Phase 57 D-14/MIG-02).
 
     Emits apiVersion/kind/exitCode/result/terminalReason (+reason when
-    exit_code is nonzero) — no `git`/`childCRDs` keys. Per
-    pkg/dispatch/envelope.go IsEnvelopeComplete (:254), a complete envelope
-    has ExitCode==0 AND len(ChildCRDs)==ChildCount; omitting both keys leaves
-    ChildCount implicitly 0, which is complete for an executor-level
+    exit_code is nonzero). Per pkg/dispatch/envelope.go IsEnvelopeComplete
+    (:445), a complete envelope has ExitCode==0 AND
+    len(ChildCRDs)==ChildCount; omitting both `childCRDs`/`childCount` keys
+    leaves ChildCount implicitly 0, which is complete for an executor-level
     dispatch. Written 0o644 (harness.WriteEnvelopeOut's own permission).
 
     terminal_reason mirrors pkg/dispatch.TerminalReason (D-02) — the closed
@@ -184,6 +185,20 @@ def write_envelope_out(
     Populated only by verifier dispatches (the caller's responsibility to
     assemble the dict, e.g. via `GateDecision.model_dump(by_alias=True)`);
     non-verify dispatches pass None and never serialize a "verdict" key.
+
+    child_crds mirrors EnvelopeOut.ChildCRDs (Phase 57 D-14) — when not
+    None, joins BOTH `childCRDs` (the list, verbatim) and `childCount`
+    (`len(child_crds)`, UNEXPANDED) in the same branch; both keys are
+    omitted entirely when child_crds is None, mirroring Go's `omitempty` on
+    both fields. Never emit one without the other: Go's IsEnvelopeComplete
+    requires len(ChildCRDs)==ChildCount, so a mismatch is an incomplete
+    envelope. This `childCount` is DISTINCT from
+    [write_termination_stub]'s `child_count` — this one is unexpanded
+    because the producer-side completeness check compares it against
+    len(childCRDs) on THIS document, while the stub's is tidepool-expanded
+    because the controller compares it against materialized CRs. Getting
+    these backwards is the easy mistake; see [expanded_child_count]'s
+    docstring for the full contrast.
     """
     out: dict[str, Any] = {
         "apiVersion": API_VERSION,
@@ -202,11 +217,116 @@ def write_envelope_out(
         out["runEvidence"] = run_evidence
     if verdict is not None:
         out["verdict"] = verdict
+    if child_crds is not None:
+        out["childCRDs"] = child_crds
+        out["childCount"] = len(child_crds)
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(json.dumps(out).encode("utf-8"))
     os.chmod(target, 0o644)
+
+
+# T-57-06-04: filename sanitization for write_children_dir. Mirrors the
+# confinement discipline verifier/tools.py's _resolve_in_worktree
+# establishes for the write tools — allowlist the character set, then
+# re-confirm containment with os.path.realpath so a symlink cannot smuggle
+# an escape past the character check.
+_SAFE_CHILD_NAME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+)
+
+
+class ChildWriteError(Exception):
+    """Raised by [write_children_dir] when a child's name is unsafe
+    (escapes dir_path or contains a disallowed character) or collides with
+    a name already written in this call."""
+
+
+def write_children_dir(
+    dir_path: str | os.PathLike[str], *, children: list[dict[str, Any]]
+) -> list[str]:
+    """Write one `<dir_path>/<sanitized-name>.json` file per child, each
+    containing that child's dict VERBATIM (Phase 57 D-14) — the same dicts
+    `serialize_children` produced for `out.json`'s `childCRDs`, never a
+    re-derivation. Mirrors [write_findings]'s writer idiom (mkdir-parents,
+    write_bytes, chmod 0o644).
+
+    These files are a SERIALIZATION of already-validated structured
+    output and are NEVER a parse source — that distinction is what
+    separates D-14 from the prompt-and-parse mechanism MIG-02 replaces.
+
+    Returns the list of paths written (as strings, workspace-relative to
+    dir_path's own path shape), in the same order `children` was given, so
+    the caller can stamp them.
+
+    Raises ChildWriteError when a child's `name` contains any character
+    outside `_SAFE_CHILD_NAME_CHARS`, when the resulting path does not
+    resolve (via os.path.realpath) inside dir_path, or when two children
+    resolve to the same filename — a planner contract violation, never
+    silently coalesced by overwriting.
+    """
+    target_dir = Path(dir_path)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    root = os.path.realpath(target_dir)
+
+    written: list[str] = []
+    seen_names: set[str] = set()
+    for child in children:
+        name = child.get("name", "")
+        if not name or any(ch not in _SAFE_CHILD_NAME_CHARS for ch in name):
+            raise ChildWriteError(f"child name {name!r} contains a disallowed character")
+
+        filename = f"{name}.json"
+        if filename in seen_names:
+            raise ChildWriteError(f"duplicate child filename {filename!r}; refusing to overwrite")
+
+        candidate = os.path.realpath(os.path.join(root, filename))
+        if candidate != root and not candidate.startswith(root + os.sep):
+            raise ChildWriteError(f"child name {name!r} escapes {dir_path!s}")
+
+        target = Path(candidate)
+        target.write_bytes(json.dumps(child).encode("utf-8"))
+        os.chmod(target, 0o644)
+        seen_names.add(filename)
+        written.append(str(target))
+
+    return written
+
+
+def expanded_child_count(children: list[dict[str, Any]]) -> int:
+    """Sum the tidepool-expanded materialization count over `children` —
+    the Python mirror of pkg/dispatch/envelope.go's `expandedChildCount`
+    (which sums `childExpansionCount` over each ChildCRDSpec).
+
+    A child whose `kind` is not `"Task"` counts 1. A `Task` child whose
+    `spec.tidepool.n` is present and an int `>= 2` counts `n + 1` (n
+    siblings + 1 reduce, Phase 56 SC2). Anything else — no `tidepool`
+    block, `n < 2`, a non-integer `n`, or a malformed `spec` — falls back
+    to 1, exactly matching childExpansionCount's malformed/N<2 fallback.
+
+    Never raises: this is a best-effort expected-count projection for
+    succession gating, never a validation gate (validation lives at
+    materialization, in internal/reporter.MaterializeChildCRDs)."""
+    count = 0
+    for child in children:
+        if not isinstance(child, dict) or child.get("kind") != "Task":
+            count += 1
+            continue
+        spec = child.get("spec")
+        if not isinstance(spec, dict):
+            count += 1
+            continue
+        tidepool = spec.get("tidepool")
+        if not isinstance(tidepool, dict):
+            count += 1
+            continue
+        n = tidepool.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or n < 2:
+            count += 1
+            continue
+        count += n + 1
+    return count
 
 
 def write_findings(path: str | os.PathLike[str], *, verdict: dict[str, Any]) -> None:
@@ -243,6 +363,7 @@ def write_termination_stub(
     high_severity_count: int = 0,
     terminal_reason: str = "",
     changed_file_count: int = 0,
+    child_count: int = 0,
 ) -> None:
     """Write a TerminationStub (pkg/dispatch/envelope.go:394) to path.
 
@@ -262,6 +383,20 @@ def write_termination_stub(
     `reason` is unbounded free text and needs the truncation loop; the loop
     terminates by emptying `reason` (never spinning) even if a caller
     mis-sizes a bounded field past the cap.
+
+    child_count (Phase 57 D-14/MIG-02) mirrors TerminationStub.ChildCount —
+    joined into the dict UNCONDITIONALLY under the Go key `childCount`,
+    matching Go's non-`omitempty` `json:"childCount"` tag (never gated,
+    never dragged into the reason-truncation loop; an int is bounded by
+    construction). The CALLER is responsible for passing the
+    tidepool-EXPANDED count (see [expanded_child_count]), never
+    `len(childCRDs)` — `plan_controller.go` reads this field as `expected`
+    when the full envelope read fails (`envReadOK=false`), so a caller that
+    passes the unexpanded count here would under-report a tidepool child's
+    materialized fan-out and let a level Succeed before its children exist.
+    This is the same producer-never-populates-a-fallback-field shape as the
+    P51 verdict-relay defect — root-fixed here, not deferred to a live run
+    surfacing it.
     """
     stub: dict[str, Any] = {
         "exitCode": exit_code,
@@ -271,6 +406,7 @@ def write_termination_stub(
         "highSeverityCount": high_severity_count,
         "terminalReason": terminal_reason,
         "changedFileCount": changed_file_count,
+        "childCount": child_count,
     }
     data = json.dumps(stub).encode("utf-8")
 
