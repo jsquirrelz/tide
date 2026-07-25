@@ -98,6 +98,13 @@ spec:
   # budget — internal/systemloop's distinct ReservationStore).
   budget:
     absoluteCapCents: 500
+    # evalCapCents gates the SystemExperiment evaluator dispatch (Phase 55
+    # System-loop eval-budget gate) — separate from absoluteCapCents (the
+    # dispatch budget pool). Missing this stalls system-experiment.yaml at
+    # ConditionEvalBudgetHalt=EvalBudgetNotConfigured forever (found live,
+    # Task 2, DEFECTS.md #6). Sized well under absoluteCapCents for one
+    # cheap-tier evaluator Job.
+    evalCapCents: 200
 
   # Image resolution chain: Levels.plan.image (this fixture's whole point —
   # PRE-promotion CLI pin) → Spec.Subagent.image → chart default. Every

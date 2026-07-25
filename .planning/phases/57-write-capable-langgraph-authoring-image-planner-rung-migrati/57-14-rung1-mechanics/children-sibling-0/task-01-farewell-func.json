@@ -1,0 +1,11 @@
+{
+  "kind": "Task",
+  "name": "task-01-farewell-func",
+  "spec": {
+    "planRef": "farewell-feature-plan",
+    "dependsOn": [],
+    "filesTouched": ["main.go"],
+    "declaredOutputPaths": ["main.go"],
+    "prompt": "Add `func Farewell(name string) string` to `main.go` in the repo root.\n\nThe file currently contains:\n\n```go\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"fmt\"\n\n// Greeting returns a deterministic greeting for name. The TIDE medium-sample\n// outcome prompt operates on this function — TIDE plans a modification,\n// commits the change to the local-only git remote, and pushes back.\nfunc Greeting(name string) string {\n\treturn \"Hello, \" + name + \"!\"\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n}\n```\n\nInsert `func Farewell` immediately after the closing brace of `func Greeting`, separated by a blank line. Use the identical one-line body style (single return statement, same tab indentation) and add a short doc comment mirroring the Greeting comment style.\n\nThe final `main.go` must be exactly:\n\n```go\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"fmt\"\n\n// Greeting returns a deterministic greeting for name. The TIDE medium-sample\n// outcome prompt operates on this function — TIDE plans a modification,\n// commits the change to the local-only git remote, and pushes back.\nfunc Greeting(name string) string {\n\treturn \"Hello, \" + name + \"!\"\n}\n\n// Farewell returns a deterministic farewell for name.\nfunc Farewell(name string) string {\n\treturn \"Goodbye, \" + name + \"!\"\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n}\n```\n\nConstraints:\n- Touch ONLY `main.go`. Do NOT modify `go.mod`, `go.sum`, `main_test.go`, or any other file.\n- The body of `Farewell` must be the single statement: `return \"Goodbye, \" + name + \"!\"`\n- Do NOT change `func main()` -- updating main() is handled by task-02-main-update.\n\nAcceptance criterion (verifiable from disk): `main.go` contains `func Farewell(name string) string` whose body is `return \"Goodbye, \" + name + \"!\"`, and `func main()` still contains only `fmt.Println(Greeting(\"world\"))`."
+  }
+}

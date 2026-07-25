@@ -77,6 +77,50 @@ def _run(argv: list[str]) -> subprocess.CompletedProcess:
     return result
 
 
+def ensure_worktree(task_uid: str, branch: str, worktree_dir: str) -> None:
+    """Materialize the per-Task linked worktree the agent loop and
+    commit_worktree both assume already exists — the Python-side
+    counterpart to pkg/git/worktree.go's AddWorktree, called deterministically
+    before the agent loop starts (not a LangChain tool, same non-agentic
+    discipline as commit_worktree above).
+
+    internal/harness/worktree.go's EnsureWorktree short-circuits (no
+    worktree) for any envelope Role other than "executor" — a D-A4
+    invariant from plan 03-07, when planners only ever emitted
+    children/*.json and never touched the repo. That invariant no longer
+    holds for THIS image: agent.ROLE_REGISTRY grants write_file/edit_file
+    to role="planner" unconditionally (plan 57-06 D-08), so a planner
+    dispatch here is write-capable and needs a real worktree before any
+    tool call, not just at the final commit. The CLI subagent's own
+    harness-side EnsureWorktree is untouched (a separate Go binary) —
+    Claude Code's bash tool access lets it create a worktree ad hoc as an
+    agentic action if its prompt calls for one; this image has no such
+    escape hatch by design (git "worktree" is deliberately never in
+    tools.ALLOWED_GIT_SUBCOMMANDS — Pitfall D), so materialization MUST
+    happen here, deterministically.
+
+    Idempotent: a re-call for a task_uid whose worktree_dir already has a
+    `.git` entry is a no-op, mirroring EnsureWorktree's own idempotency
+    check (safe for a re-spawned Pod after a chaos-resume restart).
+    """
+    if os.path.exists(os.path.join(worktree_dir, ".git")):
+        return
+    if not task_uid:
+        raise CommitError("ensure_worktree: empty task_uid")
+    if not branch:
+        raise CommitError("ensure_worktree: empty branch")
+
+    workspace_root = os.environ.get("TIDE_WORKSPACE_ROOT", "/workspace")
+    repo_path = os.path.join(workspace_root, "repo.git")
+    if not os.path.isdir(repo_path):
+        raise CommitError(
+            f"ensure_worktree: bare repo at {repo_path} missing — Project clone must complete first"
+        )
+
+    task_branch = "tide/wt-" + task_uid
+    _run(["git", "-C", repo_path, "worktree", "add", "-b", task_branch, worktree_dir, branch])
+
+
 def commit_worktree(worktree_dir: str, task_uid: str) -> tuple[str, bool]:
     """Stage and commit all changes in worktree_dir under the TIDE agent
     identity. Returns (head_sha, is_empty).

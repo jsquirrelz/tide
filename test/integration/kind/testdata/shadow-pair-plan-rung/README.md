@@ -30,12 +30,69 @@ already-shipped, permanent in-cluster git remote (namespace
    already applied in this cluster (in that directory's own documented
    order) — this fixture's `targetRepo` depends on that Service existing.
 
+0b. Apply `per-namespace-resources.yaml` (ServiceAccounts + Roles/
+    RoleBindings for `tide-subagent`/`tide-push`/`tide-reporter` in THIS
+    fixture's own namespace — the chart only provisions these in
+    `tide-system`). Also mirror the signing-key Secret:
+
+    ```sh
+    kubectl apply -f per-namespace-resources.yaml
+    SIGNING_KEY=$(kubectl get secret tide-signing-key -n tide-system \
+      -o jsonpath='{.data.TIDE_SIGNING_KEY}')
+    kubectl apply -f - <<EOF
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: tide-signing-key
+      namespace: tide-shadow-pair-plan-rung
+    type: Opaque
+    data:
+      TIDE_SIGNING_KEY: ${SIGNING_KEY}
+    EOF
+    ```
+
+    Without this step every dispatch Job in this namespace FailedCreates
+    with `serviceaccount "tide-subagent"/"tide-reporter" not found`
+    (found live, Task 2, DEFECTS.md #3).
+
 1. Substitute the sibling images and apply the hierarchy:
 
    ```sh
    CLI_IMAGE=ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
    LANGGRAPH_IMAGE=ghcr.io/jsquirrelz/tide-langgraph-verifier:test
    sed "s|__CLI_IMAGE__|${CLI_IMAGE}|" project.yaml | kubectl apply -f -
+   ```
+
+   1b. kind-only PVC prewarm (DEFECTS.md #4): kind's `rancher.io/local-path`
+   StorageClass is `WaitForFirstConsumer` — the Project reconciler's own
+   PVC-Bound gate blocks the one thing (`tide-init` Job) that would
+   normally trigger first-consumer binding, deadlocking forever with no
+   consumer pod. Break it with a throwaway pause Pod (mirrors
+   `test/integration/kind/suite_test.go`'s `pvcPrewarmPod`):
+
+   ```sh
+   kubectl apply -f - <<EOF
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: tide-projects-prewarm
+     namespace: tide-shadow-pair-plan-rung
+   spec:
+     restartPolicy: Never
+     containers:
+       - name: pause
+         image: busybox:1.36
+         command: ["sleep", "60"]
+     volumes:
+       - name: workspace
+         persistentVolumeClaim:
+           claimName: tide-projects
+   EOF
+   kubectl wait --for=jsonpath='{.status.phase}'=Bound pod/tide-projects-prewarm \
+     -n tide-shadow-pair-plan-rung --timeout=60s 2>/dev/null || true
+   # (the Pod itself won't report Bound; poll the PVC instead)
+   until [ "$(kubectl get pvc tide-projects -n tide-shadow-pair-plan-rung -o jsonpath='{.status.phase}')" = "Bound" ]; do sleep 3; done
+   kubectl delete pod tide-projects-prewarm -n tide-shadow-pair-plan-rung
    ```
 
    Wait for the Project to clone successfully
@@ -60,11 +117,15 @@ already-shipped, permanent in-cluster git remote (namespace
    PROJECT_UID=$(kubectl get project shadow-pair-plan-rung-project \
      -n tide-shadow-pair-plan-rung -o jsonpath='{.metadata.uid}')
    PROMPT_JSON=$(jq -Rn --rawfile p fixture-prompt.md '{"spec":{"prompt":$p}}')
+   # base64 round-trip, NOT a heredoc: a heredoc nested inside this jq-built
+   # shell string breaks under a real shell ("syntax error: unexpected word
+   # (expecting ")")" — found live, Task 2, DEFECTS.md #5).
+   PROMPT_B64=$(printf '%s' "$PROMPT_JSON" | base64 | tr -d '\n')
    kubectl run shadow-pair-plan-rung-seed-prompt \
      --image=busybox:1.36 --restart=Never -n tide-shadow-pair-plan-rung \
-     --overrides="$(jq -n --arg uid "$PROJECT_UID" --arg json "$PROMPT_JSON" '
+     --overrides="$(jq -n --arg uid "$PROJECT_UID" --arg b64 "$PROMPT_B64" '
        {spec:{containers:[{name:"seed",image:"busybox:1.36",
-         command:["/bin/sh","-c","mkdir -p /workspace/children && cat > /workspace/children/shadow-pair-plan-rung-task.json <<EOF\n" + $json + "\nEOF"],
+         command:["/bin/sh","-c","mkdir -p /workspace/children && echo " + $b64 + " | base64 -d > /workspace/children/shadow-pair-plan-rung-task.json"],
          volumeMounts:[{name:"workspace",mountPath:"/workspace",subPath:($uid+"/workspace")}]}],
          volumes:[{name:"workspace",persistentVolumeClaim:{claimName:"tide-projects"}}],
          restartPolicy:"Never"}}')"
@@ -90,6 +151,24 @@ already-shipped, permanent in-cluster git remote (namespace
    CLI_BRANCH=$(kubectl get task shadow-pair-plan-rung-reduce-s0 \
      -n tide-shadow-pair-plan-rung -o jsonpath='{.status.branchName}')
    sed "s|__CLI_SIBLING_BRANCH__|${CLI_BRANCH}|" system-experiment.yaml | kubectl apply -f -
+   ```
+
+   `Task.status` carries no `branchName` field today (this README's
+   original claim was never live-verified — DEFECTS.md #2 in the Task 2
+   evidence directory). Until that is fixed, resolve the run branch instead
+   (`kubectl get project shadow-pair-plan-rung-project -n
+   tide-shadow-pair-plan-rung -o jsonpath='{.status.git.branchName}'`) and
+   use it as `__CLI_SIBLING_BRANCH__` — the CLI sibling's real diff lands
+   there today, not on its own `tide/wt-<uid>` ref (see DEFECTS.md #2 for
+   why).
+
+   The experiment halts at `ConditionEvalBudgetHalt=EvalBudgetNotConfigured`
+   unless `project.yaml`'s `spec.budget.evalCapCents` is set (it is, by
+   default, in this fixture). If it still halts, resume explicitly:
+
+   ```sh
+   kubectl annotate project shadow-pair-plan-rung-project \
+     -n tide-shadow-pair-plan-rung tideproject.k8s/resume-system=true --overwrite
    ```
 
 ## Reusing this fixture for another rung

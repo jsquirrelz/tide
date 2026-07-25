@@ -361,6 +361,18 @@ def main(
     if role not in agent.ROLE_REGISTRY:
         return _fail(resolved_in_path, stub_path, f"unknown-role: {role!r}")
 
+    # T-57-14 (plan 57-14 Task 2 live-lap defect): a write-capable planner
+    # dispatch (agent.ROLE_REGISTRY grants write_file/edit_file to
+    # role="planner") needs its worktree materialized BEFORE the agent loop
+    # runs — write_file/edit_file confine to it during the loop, and
+    # commit_worktree assumes it exists afterward. See commit.ensure_worktree's
+    # docstring for why this can't be a model-invoked tool call.
+    if role == "planner":
+        try:
+            commit.ensure_worktree(env.task_uid, env.raw.get("branch", ""), tools._worktree_dir())
+        except commit.CommitError as exc:
+            return _fail(resolved_in_path, stub_path, f"worktree-setup-failed: {exc}")
+
     # MIG-01: read the prompt from promptPath when the envelope carries no
     # inline prompt. promptPath is manager-authored, never model-authored,
     # but is still resolved+confined against the workspace root before

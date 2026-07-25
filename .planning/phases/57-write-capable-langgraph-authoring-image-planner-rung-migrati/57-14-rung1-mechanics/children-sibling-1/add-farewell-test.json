@@ -1,0 +1,1 @@
+{"kind": "Task", "name": "add-farewell-test", "spec": {"declaredOutputPaths": ["main_test.go"], "dependsOn": ["add-farewell-function-and-main-call"], "filesTouched": ["main_test.go"], "planRef": "add-farewell-feature", "promptPath": "main_test.go"}}
