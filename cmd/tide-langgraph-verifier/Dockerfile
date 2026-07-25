@@ -50,7 +50,18 @@ COPY cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/verdict.py \
      cmd/tide-langgraph-verifier/verifier/redact.py \
      cmd/tide-langgraph-verifier/verifier/tracing.py \
+     cmd/tide-langgraph-verifier/verifier/childcrd.py \
+     cmd/tide-langgraph-verifier/verifier/commit.py \
      /app/verifier/
+
+# verifier/models/ is a directory COPY — the one deliberate exception to
+# this file's per-file discipline above. The generated *_spec.py package
+# (Phase 57 D-12, `make gen-langgraph-models`) has no independent existence
+# outside childcrd.py's import of it and is regenerated as a unit, never
+# hand-edited file-by-file, so copying it as a unit mirrors how it is
+# authored rather than hand-listing five filenames that must be kept in
+# sync with codegen output.
+COPY cmd/tide-langgraph-verifier/verifier/models/ /app/verifier/models/
 
 # `python -m verifier` resolves the package from sys.path, and `-m` prepends the
 # process CWD — which is /workspace in the dispatched pod (jobspec sets
@@ -69,8 +80,11 @@ USER 1000
 # this Dockerfile (make targets, test-int-kind-prep, readonly script, release).
 # Extended (OBS-05/Pitfall 7) to also import the two new instrumentation
 # modules above, so a future COPY-list omission fails the BUILD, not a live
-# cluster run.
-RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact"
+# cluster run. Extended again (Phase 57 D-12/D-14) for verifier.childcrd,
+# verifier.commit, and verifier.models — verifier.models is imported only
+# indirectly (by childcrd.py), so an omitted COPY of it would ship a broken
+# image that only fails at live planner dispatch without this direct import.
+RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this

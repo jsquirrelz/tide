@@ -106,7 +106,15 @@ def envelope_in_dict() -> Callable[..., dict[str, Any]]:
             "apiVersion": API_VERSION,
             "kind": KIND_TASK_ENVELOPE_IN,
             "taskUID": "00000000-0000-0000-0000-000000000001",
-            "role": "executor",
+            # D-11 (plan 57-08): __main__.main() now resolves Role once,
+            # fail-closed against agent.ROLE_REGISTRY, before any model is
+            # built. This image only ever dispatches verifier/planner/reduce
+            # roles (agent.py's ROLE_REGISTRY comment — the task-executor
+            # rung is deliberately NOT a registry entry this phase); the
+            # default envelope here must be a registry-valid role or every
+            # test that doesn't explicitly override role fails closed at
+            # that gate before reaching the behavior under test.
+            "role": "verifier",
             "level": "task",
             "prompt": "Run the declared read-only gate command and report the result.",
             "filesTouched": [],
