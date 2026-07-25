@@ -189,10 +189,10 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 57-01-PLAN.md — Authoring tool surface (read/write/edit, worktree-confined) + deterministic post-loop commit (wave 1)
-- [ ] 57-02-PLAN.md — CRD-schema → Pydantic codegen + ChildCRDEmission structured-output model + drift gate (wave 1)
-- [ ] 57-03-PLAN.md — Per-sibling DispatchOverride on TidepoolSpec + ExpandTidepool application (wave 1)
-- [ ] 57-04-PLAN.md — Floor-semantics shadow judge template + PromptTemplateVersion bump + render tests (wave 1)
+- [x] 57-01-PLAN.md — Authoring tool surface (read/write/edit, worktree-confined) + deterministic post-loop commit (wave 1)
+- [x] 57-02-PLAN.md — CRD-schema → Pydantic codegen + ChildCRDEmission structured-output model + drift gate (wave 1)
+- [x] 57-03-PLAN.md — Per-sibling DispatchOverride on TidepoolSpec + ExpandTidepool application (wave 1)
+- [x] 57-04-PLAN.md — Floor-semantics shadow judge template + PromptTemplateVersion bump + render tests (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -340,7 +340,7 @@ Plans:
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
-| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 0/TBD | Not started | - |
+| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 4/15 | In Progress|  |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
