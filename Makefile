@@ -893,6 +893,27 @@ test-langgraph-verifier: ## Idempotently create cmd/tide-langgraph-verifier/.ven
 test-verifier-readonly: ## Phase 48 EVAL-01 / D-09b — adversarial behavioral proof that git commit/push/writes fail at the mount/credential layer inside the real image (builds the image first unless IMG is set).
 	@bash hack/scripts/test-verifier-readonly.sh
 
+.PHONY: gen-langgraph-models
+gen-langgraph-models: ## Regenerate cmd/tide-langgraph-verifier/verifier/models/ in place from config/crd/bases/*.yaml (D-12). Commit the result.
+	@cd cmd/tide-langgraph-verifier && \
+		uv venv --python 3.13 .venv --allow-existing && \
+		uv pip install --python .venv/bin/python --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null && \
+		.venv/bin/python scripts/gen_models.py
+
+.PHONY: verify-langgraph-schema
+verify-langgraph-schema: ## Gate: regenerate the Pydantic child-spec models into a temp dir and diff -rq against the committed verifier/models/ tree (D-12; a CRD change that is not regenerated must fail this target, not a live run).
+	@echo "verifying cmd/tide-langgraph-verifier/verifier/models/ matches a fresh regeneration from config/crd/bases/*.yaml..."
+	@rm -rf /tmp/langgraph-models-check
+	@cd cmd/tide-langgraph-verifier && \
+		uv venv --python 3.13 .venv --allow-existing && \
+		uv pip install --python .venv/bin/python --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null && \
+		.venv/bin/python scripts/gen_models.py --output /tmp/langgraph-models-check
+	@if ! diff -rq -x __pycache__ /tmp/langgraph-models-check cmd/tide-langgraph-verifier/verifier/models/; then \
+		echo "cmd/tide-langgraph-verifier/verifier/models/ drifted from config/crd/bases/*.yaml — regenerate with make gen-langgraph-models and commit the result"; \
+		exit 1; \
+	fi
+	@echo "OK: cmd/tide-langgraph-verifier/verifier/models/ is reproducible from config/crd/bases/*.yaml"
+
 ##@ LangGraph Pin Gate (EVAL-02 / Pitfall 3)
 
 # PINS_GLOB is overridable so a negative self-test can point the gate at a
