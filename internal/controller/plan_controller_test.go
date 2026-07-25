@@ -900,7 +900,7 @@ func TestPlanReEmitExhaustion(t *testing.T) {
 
 	// Cross-check via the fake API-server client that the terminal state is durable.
 	var fresh tideprojectv1alpha3.Plan
-	if err := r.Client.Get(context.Background(), types.NamespacedName{Name: planName, Namespace: "default"}, &fresh); err != nil {
+	if err := r.Get(context.Background(), types.NamespacedName{Name: planName, Namespace: "default"}, &fresh); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	if fresh.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {

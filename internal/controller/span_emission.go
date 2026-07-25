@@ -203,7 +203,7 @@ func synthesizePlannerSpan(
 
 	// POOL-01 vocabulary: every level is a "planner" dispatch except Task,
 	// which is an "executor" dispatch (plan 43-05 reuses this synthesizer).
-	role := "planner"
+	role := rolePlanner
 	if level == "task" {
 		role = "executor"
 	}

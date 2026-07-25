@@ -77,6 +77,16 @@ const (
 	// per-Kind iteration defaults; only the wall-clock floor differs by Kind
 	// via podjob.DefaultCaps).
 	defaultPlannerIterations = 20
+
+	// rolePlanner is the shared "planner" dispatch-role literal (envelope
+	// Role field, tideproject.k8s/role label value, and the span-emission
+	// AgentInvocation role — POOL-01 vocabulary). Consolidated to one
+	// constant, derived from podjob.JobKindPlanner rather than a second
+	// hand-typed literal, after `make lint`'s goconst check flagged the
+	// pre-existing 3-occurrence spread across this file, span_emission.go,
+	// and task_controller.go (Phase 57 plan 57-12 — closing the confirmed
+	// unrun `make lint` CI gap surfaced this finding for the first time).
+	rolePlanner = string(podjob.JobKindPlanner)
 )
 
 // spawnReporterIfNeeded idempotently spawns the tide-reporter reader Job for a
@@ -862,7 +872,7 @@ func BuildPlannerEnvelope(level string, parent metav1.Object, project *tideproje
 		APIVersion:    pkgdispatch.APIVersionV1Alpha1,
 		Kind:          pkgdispatch.KindTaskEnvelopeIn,
 		TaskUID:       string(parent.GetUID()),
-		Role:          "planner",
+		Role:          rolePlanner,
 		Level:         level,
 		Prompt:        prompt,
 		Caps:          caps,
@@ -1058,7 +1068,7 @@ func resolveAgentIdentity(project *tideprojectv1alpha3.Project, helmDefaults Pro
 func plannerInFlightCount(ctx context.Context, c client.Client, watchNamespace string) (int, error) {
 	var jobs batchv1.JobList
 	opts := []client.ListOption{
-		client.MatchingLabels{"tideproject.k8s/role": "planner"},
+		client.MatchingLabels{"tideproject.k8s/role": rolePlanner},
 	}
 	if watchNamespace != "" {
 		opts = append(opts, client.InNamespace(watchNamespace))

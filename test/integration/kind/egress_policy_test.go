@@ -47,6 +47,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -242,13 +243,9 @@ func TestEgressPolicyBoundary(t *testing.T) {
 func egressEnsureKindCluster(t *testing.T, ctx context.Context) {
 	t.Helper()
 	out, err := exec.Command("kind", "get", "clusters").CombinedOutput()
-	if err == nil {
-		for _, name := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			if name == kindClusterName {
-				t.Logf("reusing existing kind cluster %q", kindClusterName)
-				return
-			}
-		}
+	if err == nil && slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), kindClusterName) {
+		t.Logf("reusing existing kind cluster %q", kindClusterName)
+		return
 	}
 	cmd := exec.CommandContext(ctx, "kind", "create", "cluster",
 		"--name", kindClusterName, "--config", "cluster.yaml", "--wait", "120s")

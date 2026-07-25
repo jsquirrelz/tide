@@ -2421,7 +2421,7 @@ func (r *TaskReconciler) buildEnvelopeIn(_ context.Context, task *tideprojectv1a
 	// dispatch level is read only from Spec.Rung.
 	isReduceCR := task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil
 	if rungLevel := dispatchLevelForTask(task); rungLevel != "task" && !isReduceCR {
-		envIn.Role = "planner"
+		envIn.Role = rolePlanner
 		envIn.Level = rungLevel
 		envIn.Dispatch = &pkgdispatch.DispatchMeta{ParentName: task.Name}
 	}
