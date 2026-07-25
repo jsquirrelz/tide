@@ -31,6 +31,10 @@
 !images/tide-git-http-server/nginx.conf
 !images/tide-git-http-server/entrypoint.sh
 
+# Re-include tide-egress-proxy entrypoint (Phase 57 D-10). squid.conf.tmpl is
+# already covered by the !**/*.tmpl re-include above; entrypoint.sh is not.
+!images/tide-egress-proxy/entrypoint.sh
+
 # Re-include dashboard/web source for the spa-builder node stage in Dockerfile.dashboard
 # (Phase 22 FIX-01: multi-stage build regenerates dist/ from source, never trusts committed dist/).
 # node_modules/ is intentionally excluded — npm ci runs inside the container and populates it there.
