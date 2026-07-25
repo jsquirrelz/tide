@@ -20,3 +20,17 @@
   plain `Test*` render functions in the same package (including the new
   `TestRenderShadowFloorPrompt`) run and pass independently of the Ginkgo
   suite bootstrap. Not fixed here.
+
+## From Plan 57-07
+
+- **`golangci-lint run ./internal/controller/...` reports one `goconst`
+  finding**: `span_emission.go:206:10: string \`planner\` has 3 occurrences,
+  make it a constant`. Verified pre-existing at commit `d22ff49d` (before
+  any 57-07 work) via `git show d22ff49d:internal/controller/{dispatch_helpers,span_emission}.go`
+  — dispatch_helpers.go already carried 2 code-level `"planner"` literals
+  and span_emission.go 1, totaling 3, matching the finding exactly. Plan
+  57-07 Task 2 added a 4th literal (`task_controller.go`'s
+  `envIn.Role = "planner"`) but golangci-lint's reported count/location is
+  byte-identical before and after (verified via `git stash`), so goconst is
+  not counting the new occurrence toward this finding. Not fixed here —
+  pre-existing, out of scope, and not worsened by this plan's changes.
