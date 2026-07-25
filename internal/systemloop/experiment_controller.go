@@ -148,6 +148,14 @@ type ExperimentDeps struct {
 	// VerifierOut reads a completed evaluator Job's EnvelopeOut. Consumed
 	// starting in 55-05 — unused by this plan's Pending-phase pipeline.
 	VerifierOut VerifierOutReader
+
+	// EgressProxyEndpoint is the resolved egress-proxy Service URL (Phase 57
+	// MIG-01, plan 57-10), threaded onto the evaluator Job's
+	// EgressProxyEndpoint option — same config source as
+	// TaskReconcilerDeps.EgressProxyEndpoint / PlannerReconcilerDeps'
+	// identically-named field (main.go's single TIDE_EGRESS_PROXY_ENDPOINT
+	// read). Empty = no proxy env emitted.
+	EgressProxyEndpoint string
 }
 
 // ExperimentReconciler reconciles a SystemExperiment object through its full
@@ -496,9 +504,10 @@ func (r *ExperimentReconciler) dispatch(
 		AgentName:      agentName,
 		AgentEmail:     agentEmail,
 		SecretUID:      secretUID,
-		PVCName:        sharedPVCName,
-		ProjectUID:     string(project.UID),
-		ReadOnly:       true,
+		PVCName:             sharedPVCName,
+		ProjectUID:          string(project.UID),
+		ReadOnly:            true,
+		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
 	// BuildJobSpec's JobKindVerifier case stamps role/level/task-uid but not
 	// the project label (mirrors dispatchLevelVerifier's identical post-build

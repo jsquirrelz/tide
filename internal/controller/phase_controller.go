@@ -477,6 +477,7 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		ProjectUID:           projectUID,
 		Caps:                 plannerCaps,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		// D-02/Phase 46: literal true — cross-reconcile dispatch-time site;
 		// the parent's sampled bit is not persisted (RESEARCH Pitfall 3's
 		// rejected schema change; see docs/observability.md).

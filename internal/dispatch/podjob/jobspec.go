@@ -252,6 +252,16 @@ type BuildOptions struct {
 	// key name is a local constant (otlpHeadersEnvVarName) naming that
 	// contract instead.
 	OTLPHeadersSecret string
+
+	// EgressProxyEndpoint is the full proxy URL (scheme + host + port)
+	// resolved by the chart for the shared egress-proxy Service (Phase 57
+	// MIG-01, plan 57-10). When set, HTTPS_PROXY/HTTP_PROXY/NO_PROXY (both
+	// letter cases) are stamped on the subagent container so its subprocess
+	// traffic routes through the allowlist the plan 57-09 NetworkPolicy
+	// requires. Empty means no proxy env is emitted at all — the PodSpec
+	// stays byte-identical to pre-egress behavior (mirrors every other
+	// "empty = off" chokepoint in this struct).
+	EgressProxyEndpoint string
 }
 
 // otlpHeadersEnvVarName is the OTEL_EXPORTER_OTLP_HEADERS env var / secret

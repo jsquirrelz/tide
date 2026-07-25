@@ -240,6 +240,18 @@ func main() {
 	// unset. Validated fail-closed below alongside the per-level defaults.
 	verifierVendor := envOrDefault("TIDE_VERIFIER_VENDOR", "")
 
+	// TIDE_EGRESS_PROXY_ENDPOINT → EgressProxyEndpoint field on
+	// PlannerReconcilerDeps/TaskReconcilerDeps/systemloop.ExperimentDeps
+	// (Phase 57 MIG-01, plan 57-10). The chart's default egress-proxy
+	// backend renders this as a full proxy URL (scheme + host + port,
+	// plan 57-09's Service name + subagent.egress.proxy.port); empty means
+	// egress proxying is off — mirrors the established "empty = skip"
+	// posture TIDE_VERIFIER_IMAGE/TIDE_REPORTER_IMAGE already use, never a
+	// hardcoded fallback endpoint that could point dispatch pods at a
+	// Service that may not exist. Injected by the chart's
+	// phase57-egress-proxy-endpoint-injected block. PROD_OVERRIDE_REQUIRED.
+	egressProxyEndpoint := envOrDefault("TIDE_EGRESS_PROXY_ENDPOINT", "")
+
 	// Single source for the cluster-wide workspace PVC name, read by both the
 	// ProjectReconciler and the ImportReconciler so they cannot skew. The chart
 	// exposes this as workspaces.pvc.name; the import Job mounts this PVC, so a
@@ -560,6 +572,10 @@ func main() {
 		// receives below — one resolved-rails source (ResolveTidepoolRails),
 		// no re-resolution drift between the planner and executor tiers.
 		FanoutDefaults: fanoutDefaults,
+		// Phase 57 MIG-01: the SAME egressProxyEndpoint value TaskReconcilerDeps
+		// and systemloop.ExperimentDeps receive below — one config chokepoint,
+		// mirrors the VerifierImage dual-wiring precedent above.
+		EgressProxyEndpoint: egressProxyEndpoint,
 	}
 	if err := (&controller.ProjectReconciler{
 		Client:                  mgr.GetClient(),
@@ -691,6 +707,10 @@ func main() {
 			// receives above — one resolved-rails source, no drift between
 			// the planner and executor dispatch tiers.
 			FanoutDefaults: fanoutDefaults,
+			// Phase 57 MIG-01: the SAME egressProxyEndpoint value plannerDeps
+			// receives above — one config chokepoint, mirrors the VerifierImage
+			// dual-wiring precedent.
+			EgressProxyEndpoint: egressProxyEndpoint,
 		},
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Task")
@@ -766,6 +786,10 @@ func main() {
 			// dispatch path reads its EnvelopeOut through — envReader already
 			// implements systemloop.VerifierOutReader's ReadVerifierOut.
 			VerifierOut: envReader,
+			// Phase 57 MIG-01: the SAME egressProxyEndpoint value plannerDeps/
+			// TaskReconcilerDeps receive above — one config chokepoint, no
+			// dual-wiring miss (T-57-10-05).
+			EgressProxyEndpoint: egressProxyEndpoint,
 		},
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "SystemExperiment")

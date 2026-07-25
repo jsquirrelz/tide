@@ -208,6 +208,14 @@ type TaskReconcilerDeps struct {
 	// main.go so ResolveTidepoolRails resolves byte-identically regardless
 	// of which reconciler calls it.
 	FanoutDefaults FanoutDefaults
+
+	// EgressProxyEndpoint is the resolved egress-proxy Service URL (Phase 57
+	// MIG-01, plan 57-10), threaded onto every BuildJobSpec call site's
+	// EgressProxyEndpoint option. Mirrors PlannerReconcilerDeps' identically-
+	// named field — assigned from the SAME construction site in main.go
+	// (TIDE_EGRESS_PROXY_ENDPOINT) so the resolved endpoint is byte-identical
+	// regardless of which reconciler dispatches. Empty = no proxy env emitted.
+	EgressProxyEndpoint string
 }
 
 // TaskReconciler reconciles a Task object at Standard depth (D-C1).
@@ -1254,6 +1262,7 @@ func (r *TaskReconciler) createDispatchJob(ctx context.Context, task *tideprojec
 		ProjectUID:           string(project.UID),
 		EstimatedCostCents:   r.Deps.ReserveEstimateCents,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		// D-02/Phase 46: literal true — cross-reconcile dispatch-time site;
 		// the parent's sampled bit is not persisted (RESEARCH Pitfall 3's
 		// rejected schema change; see docs/observability.md).
@@ -2605,7 +2614,8 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		// restore this verifier's reservation after a manager restart while it
 		// is in-flight (it shares the executor's per-task reservation key, but
 		// the terminated executor Job is skipped on rederive — TASK-05/ESC-04).
-		EstimatedCostCents: r.Deps.ReserveEstimateCents,
+		EstimatedCostCents:  r.Deps.ReserveEstimateCents,
+		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + task-uid but
 	// not the project label (only role/task-uid — mirrors the executor/
@@ -3032,6 +3042,7 @@ func (r *TaskReconciler) dispatchTidepoolJudge(ctx context.Context, task *tidepr
 		ProjectUID:           string(project.UID),
 		EstimatedCostCents:   r.Deps.ReserveEstimateCents,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		TraceParent:          traceparentForLevel(project, parentPlanSpanHex, true),
 	}
 	job := podjob.BuildJobSpec(opts)
@@ -3677,6 +3688,7 @@ func (r *TaskReconciler) dispatchRepairAttempt(ctx context.Context, task *tidepr
 		ProjectUID:           string(project.UID),
 		EstimatedCostCents:   r.Deps.ReserveEstimateCents,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 	})
 	if oErr := owner.EnsureOwnerRef(job, task, r.Scheme); oErr != nil {
 		return ctrl.Result{}, fmt.Errorf("ensure owner ref on repair-attempt job: %w", oErr)

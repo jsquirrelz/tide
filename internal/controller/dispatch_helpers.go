@@ -343,6 +343,14 @@ type PlannerReconcilerDeps struct {
 	// never a second re-resolution (56-04/56-05 both consume rails resolved
 	// through this same struct).
 	FanoutDefaults FanoutDefaults
+
+	// EgressProxyEndpoint is the resolved egress-proxy Service URL (Phase 57
+	// MIG-01, plan 57-10), threaded onto every planner-tier BuildJobSpec call
+	// site's EgressProxyEndpoint option. Assigned from the same construction
+	// site in main.go (TIDE_EGRESS_PROXY_ENDPOINT) as TaskReconcilerDeps'
+	// identically-named field — mirrors the VerifierImage dual-wiring
+	// precedent above. Empty = no proxy env emitted, byte-identical PodSpec.
+	EgressProxyEndpoint string
 }
 
 // levelOverrideKey maps a dispatch level (the 5-valued identity string

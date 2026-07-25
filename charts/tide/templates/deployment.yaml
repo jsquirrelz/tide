@@ -147,6 +147,11 @@ spec:
         - name: TIDE_VERIFIER_IMAGE
           value: "{{ .Values.images.tideLanggraphVerifier.repository }}:{{ .Values.images.tideLanggraphVerifier.tag | default .Chart.AppVersion }}"
         # phase53-verifier-image-env-injected
+        {{- if .Values.subagent.egress.enabled }}
+        - name: TIDE_EGRESS_PROXY_ENDPOINT
+          value: "http://{{ include "tide.fullname" . }}-egress-proxy.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.subagent.egress.proxy.port | default 3128 }}"
+        {{- end }}
+        # phase57-egress-proxy-endpoint-injected
         {{- if .Values.subagent.verify.model }}
         - name: TIDE_VERIFIER_MODEL
           value: {{ .Values.subagent.verify.model | quote }}
