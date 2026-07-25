@@ -183,6 +183,14 @@ cp "${HACK_DIR}/per-namespace-rolebinding.yaml" "${CHART_DIR}/templates/per-name
 #    (the default posture).
 cp "${HACK_DIR}/egress-proxy.yaml" "${CHART_DIR}/templates/egress-proxy.yaml"
 
+# 9a. dispatch-egress-networkpolicy.yaml — Phase 57 D-10. Deny-all-except-
+#     {proxy,DNS} NetworkPolicy for executor/planner/verifier dispatch pods.
+#     Same hand-authored rationale as egress-proxy.yaml above: zero egress
+#     NetworkPolicy precedent exists anywhere in this repo (the only prior
+#     NetworkPolicy, config/network-policy/allow-metrics-traffic.yaml, is
+#     ingress-only and manager-scoped) — authored fresh, not helmified.
+cp "${HACK_DIR}/dispatch-egress-networkpolicy.yaml" "${CHART_DIR}/templates/dispatch-egress-networkpolicy.yaml"
+
 # 8. Phase 2 Deployment augmentation: envFrom (TIDE_SIGNING_KEY secret), Phase 2 CLI
 #    args (--credproxy-image, --default-file-touch-mode, --rate-limit-default-rpm,
 #    --rate-limit-default-burst) plus Phase 14 args (--budget-reserve-per-dispatch-cents
