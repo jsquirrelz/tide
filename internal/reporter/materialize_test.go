@@ -1049,3 +1049,141 @@ func TestExpandTidepool(t *testing.T) {
 		}
 	})
 }
+
+// TestMaterializeChildCRDsMixedFleetParity is 57-11 Task 3's mixed-fleet
+// proof: MIG-02's SC1 claim ("LangGraph-sourced children materialize into
+// byte-identical CRs to CLI-sourced children") made executable. Both source
+// runtimes ultimately hand MaterializeChildCRDs the SAME
+// []pkgdispatch.ChildCRDSpec wire shape — the CLI subagent reads children off
+// children/*.json (SourcePath populated by the PVC read); the LangGraph
+// planner branch (plan 57-08's childcrd.serialize_children) writes the
+// identical children/*.json format from one serialization AND stamps
+// SourcePath the same way. This test constructs one ChildCRDSpec shaped as
+// each path produces it — semantically identical content, deliberately
+// different Name/SourcePath (the one field a materialized sibling must
+// legitimately differ on) — runs both through the SAME MaterializeChildCRDs
+// call, and asserts on the RESULTING objects: the ONE materialization path
+// treats both sources identically in every field it controls.
+func TestMaterializeChildCRDsMixedFleetParity(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	parent := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			UID:       types.UID("plan-uid-mixed-fleet"),
+			Name:      "parent-plan-mixed-fleet",
+			Namespace: "default",
+			Labels:    map[string]string{owner.LabelProject: "mixed-fleet-project"},
+		},
+	}
+
+	const sharedBlob = "Parent goal: build the API layer.\nLoad-bearing constraints: use REST."
+
+	// Semantically identical model-authored Task spec content for both
+	// sources — including a deliberately WRONG planRef (defect #17), so
+	// stampParentRef's override is proven identical across both paths too.
+	// FilesTouched/DeclaredOutputPaths differ only in a per-sibling suffix
+	// to keep names distinguishable; the materializer-controlled fields
+	// under test never depend on these.
+	cliSpec := tideprojectv1alpha3.TaskSpec{
+		PlanRef:             "wrong-plan-ref",
+		FilesTouched:        []string{"cli/main.go"},
+		DeclaredOutputPaths: []string{"cli/main.go"},
+	}
+	rawCLI, err := json.Marshal(cliSpec)
+	if err != nil {
+		t.Fatalf("Marshal CLI task spec: %v", err)
+	}
+	lgSpec := tideprojectv1alpha3.TaskSpec{
+		PlanRef:             "wrong-plan-ref",
+		FilesTouched:        []string{"lg/main.go"},
+		DeclaredOutputPaths: []string{"lg/main.go"},
+	}
+	rawLG, err := json.Marshal(lgSpec)
+	if err != nil {
+		t.Fatalf("Marshal LangGraph task spec: %v", err)
+	}
+
+	const cliSourcePath = "envelopes/plan-uid-mixed-fleet/children/task-cli.json"
+	const lgSourcePath = "envelopes/plan-uid-mixed-fleet/children/task-lg.json"
+
+	children := []pkgdispatch.ChildCRDSpec{
+		// CLI-sourced shape: children read off children/*.json on the PVC,
+		// SourcePath populated by that file read (plan 09-08's #10b wiring).
+		{Kind: "Task", Name: "task-mixed-cli", Spec: runtime.RawExtension{Raw: rawCLI}, SourcePath: cliSourcePath, SharedContext: sharedBlob},
+		// LangGraph-sourced shape: structured emission via
+		// childcrd.serialize_children, SourcePath stamped by the subagent the
+		// same way (plan 57-08's planner dispatch branch).
+		{Kind: "Task", Name: "task-mixed-lg", Spec: runtime.RawExtension{Raw: rawLG}, SourcePath: lgSourcePath, SharedContext: sharedBlob},
+	}
+
+	if err := MaterializeChildCRDs(context.Background(), c, scheme, parent, children); err != nil {
+		t.Fatalf("MaterializeChildCRDs: %v", err)
+	}
+
+	var gotCLI, gotLG tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: "task-mixed-cli"}, &gotCLI); err != nil {
+		t.Fatalf("Get CLI-sourced Task: %v", err)
+	}
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: "task-mixed-lg"}, &gotLG); err != nil {
+		t.Fatalf("Get LangGraph-sourced Task: %v", err)
+	}
+
+	// ownerRef: both point at the SAME parent, Controller=true, identically.
+	for _, tc := range []struct {
+		label string
+		obj   tideprojectv1alpha3.Task
+	}{{"CLI-sourced", gotCLI}, {"LangGraph-sourced", gotLG}} {
+		refs := tc.obj.GetOwnerReferences()
+		if len(refs) != 1 {
+			t.Fatalf("%s Task ownerReferences len = %d, want 1", tc.label, len(refs))
+		}
+		if refs[0].Kind != "Plan" || refs[0].UID != parent.UID {
+			t.Errorf("%s Task ownerRef = %+v, want Kind=Plan UID=%s", tc.label, refs[0], parent.UID)
+		}
+		if refs[0].Controller == nil || !*refs[0].Controller {
+			t.Errorf("%s Task ownerRef Controller not true", tc.label)
+		}
+	}
+
+	// project label: both inherit the SAME parent project label.
+	if gotCLI.GetLabels()[owner.LabelProject] != "mixed-fleet-project" {
+		t.Errorf("CLI-sourced Task project label = %q, want %q", gotCLI.GetLabels()[owner.LabelProject], "mixed-fleet-project")
+	}
+	if gotLG.GetLabels()[owner.LabelProject] != "mixed-fleet-project" {
+		t.Errorf("LangGraph-sourced Task project label = %q, want %q", gotLG.GetLabels()[owner.LabelProject], "mixed-fleet-project")
+	}
+
+	// stamped parentRef (defect #17): both overridden to the REAL parent
+	// name, identically — the deliberately-wrong authored planRef never survives.
+	if gotCLI.Spec.PlanRef != parent.Name {
+		t.Errorf("CLI-sourced Task.Spec.PlanRef = %q, want %q (stamped from real parent)", gotCLI.Spec.PlanRef, parent.Name)
+	}
+	if gotLG.Spec.PlanRef != parent.Name {
+		t.Errorf("LangGraph-sourced Task.Spec.PlanRef = %q, want %q (stamped from real parent)", gotLG.Spec.PlanRef, parent.Name)
+	}
+
+	// SharedContext: byte-identical on both, stamped from the SAME blob.
+	if gotCLI.Spec.SharedContext != sharedBlob {
+		t.Errorf("CLI-sourced Task.Spec.SharedContext = %q, want %q", gotCLI.Spec.SharedContext, sharedBlob)
+	}
+	if gotLG.Spec.SharedContext != sharedBlob {
+		t.Errorf("LangGraph-sourced Task.Spec.SharedContext = %q, want %q", gotLG.Spec.SharedContext, sharedBlob)
+	}
+	if gotCLI.Spec.SharedContext != gotLG.Spec.SharedContext {
+		t.Errorf("SharedContext diverged between sources: CLI=%q LangGraph=%q", gotCLI.Spec.SharedContext, gotLG.Spec.SharedContext)
+	}
+
+	// Spec.PromptPath: each wired from its OWN SourcePath by the SAME
+	// copy-from-SourcePath rule (defect #10b) — proving the rule applies
+	// uniformly regardless of which runtime produced the ChildCRDSpec.
+	if gotCLI.Spec.PromptPath != cliSourcePath {
+		t.Errorf("CLI-sourced Task.Spec.PromptPath = %q, want %q (wired from SourcePath)", gotCLI.Spec.PromptPath, cliSourcePath)
+	}
+	if gotLG.Spec.PromptPath != lgSourcePath {
+		t.Errorf("LangGraph-sourced Task.Spec.PromptPath = %q, want %q (wired from SourcePath)", gotLG.Spec.PromptPath, lgSourcePath)
+	}
+}
