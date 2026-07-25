@@ -1,0 +1,46 @@
+# system-candidate.yaml — the SystemCandidate this shadow pair's
+# SystemExperiment judges (Phase 55 schema, unchanged; Phase 57 SYS-02
+# reuses it verbatim per system_candidate_types.go's own doc comment: "do
+# not narrow Kind to a single candidate class").
+#
+# kind: runtime — this candidate proposes a runtime change (the LangGraph
+# authoring image as the plan-level planner runtime), which requires
+# spec.target (the CEL rule on SystemCandidateSpec: kind in
+# ['config','runtime'] requires target).
+#
+# changedPaths is the SYS-03 anti-gaming manifest — the declared file set
+# this candidate touches. Deliberately clear of every ProtectedPaths(kind)
+# prefix (internal/systemloop/manifest_intersection.go): internal/systemloop/,
+# internal/eval/, internal/gates/, internal/subagent/common/templates/. A
+# candidate whose manifest intersected those would be attempting to change
+# the judge alongside the thing being judged, and the experiment controller
+# hard-blocks it before any eval dispatch.
+#
+# __LANGGRAPH_IMAGE__ is substituted at apply time — see README.md's
+# apply-order step 4 (same substitution as tidepool-task.yaml's index-1
+# sibling override, so the candidate under judgment and the actual dispatched
+# image stay byte-identical).
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemCandidate
+metadata:
+  name: shadow-pair-plan-rung-candidate
+  namespace: tide-shadow-pair-plan-rung
+spec:
+  projectRef: shadow-pair-plan-rung-project
+  kind: runtime
+  version: "rung1-plan-mechanics"
+  description: >-
+    Rung 1 (plan) shadow-pair candidate: the LangGraph write-capable
+    authoring image as the plan-level planner runtime, compared against the
+    CLI subagent incumbent at the SAME rung (Phase 57 MIG-04). This
+    experiment is the cheap-tier mechanics lap (plan 57-14) — no promotion
+    is applied from it.
+  identity:
+    runtimeVersion: __LANGGRAPH_IMAGE__
+  changedPaths:
+    - cmd/tide-langgraph-verifier/
+    - charts/tide/values.yaml
+  target:
+    level: plan
+    field: image
+    value: __LANGGRAPH_IMAGE__
