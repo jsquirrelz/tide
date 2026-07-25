@@ -188,6 +188,10 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	# with. Without it, verifier Jobs ImagePullBackoff and contract-bearing Tasks
 	# strand in Verifying (the harness sets TIDE_VERIFIER_IMAGE=...:test post-install).
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+	# Phase 57 plan 57-05 (D-10): build the default egress.backend=proxy
+	# enforcement image. Plan 57-11's egress_policy_test.go needs the real
+	# proxy running in-cluster, so this is required, not optional.
+	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-egress-proxy:test -f images/tide-egress-proxy/Dockerfile .
 	# SC-5 (medium_http_test.go): build the two Layer-B fixture images the spec
 	# references by their :1.0.0 tag — tide-demo-init bootstraps the bare repo on
 	# demo-remote-pvc, tide-git-http-server serves it over in-cluster http://.
@@ -216,6 +220,9 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	# Phase 51: preload the verifier image so dispatchVerifier's Jobs run (paired
 	# with the harness post-install TIDE_VERIFIER_IMAGE=...:test env patch).
 	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-langgraph-verifier:test --name tide-test
+	# Phase 57 plan 57-05: preload tide-egress-proxy so egress_policy_test.go's
+	# Jobs run without ImagePullBackoff.
+	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-egress-proxy:test --name tide-test
 	# SC-5: load the medium_http fixture images so loadRequiredImage finds them.
 	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 --name tide-test
 	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 --name tide-test
@@ -380,8 +387,8 @@ docker-buildx: ## Build and push docker image for the manager for cross-platform
 	rm Dockerfile.cross
 
 .PHONY: docker-buildx-snapshot
-docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of all 8 component images (no push; IMAGE_TAG=$(IMAGE_TAG)).
-	@echo "Building all 8 component images for linux/amd64,linux/arm64 (no push; tag=$(IMAGE_TAG))..."
+docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of all 9 component images (no push; IMAGE_TAG=$(IMAGE_TAG)).
+	@echo "Building all 9 component images for linux/amd64,linux/arm64 (no push; tag=$(IMAGE_TAG))..."
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-controller:$(IMAGE_TAG) -f ./Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
@@ -398,10 +405,16 @@ docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of
 		-t ghcr.io/jsquirrelz/tide-claude-subagent:$(IMAGE_TAG) -f images/claude-subagent/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-langgraph-verifier:$(IMAGE_TAG) -f cmd/tide-langgraph-verifier/Dockerfile .
+	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
+		-t ghcr.io/jsquirrelz/tide-egress-proxy:$(IMAGE_TAG) -f images/tide-egress-proxy/Dockerfile .
 
 .PHONY: docker-build-langgraph-verifier
 docker-build-langgraph-verifier: ## Phase 48 EVAL-01/02 — single-arch local build of tide-langgraph-verifier, tag :test (reused by make test-verifier-readonly and the D-06 spike).
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+
+.PHONY: docker-build-egress-proxy
+docker-build-egress-proxy: ## Phase 57 D-10 — single-arch local build of tide-egress-proxy, tag :test (the default egress.backend=proxy enforcement image).
+	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-egress-proxy:test -f images/tide-egress-proxy/Dockerfile .
 
 .PHONY: build-installer
 build-installer: manifests generate kustomize ## Generate a consolidated YAML with CRDs and deployment.
