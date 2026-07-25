@@ -49,7 +49,11 @@ var templateFS embed.FS
 // v6 (Phase 56 FAN-01 Plan 07): added templates/task_reduce.tmpl (role=
 // "reduce", the judge strategy's dispatch prompt) to the set this const
 // versions.
-const PromptTemplateVersion = "v6"
+//
+// v7 (Phase 57 D-03): added templates/system_shadow.tmpl
+// (LoadPromptTemplate("shadow", "system") — the floor-semantics shadow-pair
+// judge prompt).
+const PromptTemplateVersion = "v7"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple. Phase 52 D-09 ships ten templates — one per
@@ -67,8 +71,13 @@ const PromptTemplateVersion = "v6"
 //   - role="verifier", level="milestone"  → templates/milestone_verifier.tmpl
 //   - role="verifier", level="project"    → templates/project_verifier.tmpl
 //   - role="reduce",   level="task"       → templates/task_reduce.tmpl (Phase
-//     56 FAN-01 D-04's judge reduce strategy — the ONLY role/level combo this
-//     phase adds; siblings/reduce-quorum never reach this seam)
+//     56 FAN-01 D-04's judge reduce strategy; siblings/reduce-quorum never
+//     reach this seam)
+//   - role="shadow",   level="system"     → templates/system_shadow.tmpl
+//     (Phase 57 D-03's floor-semantics shadow-pair judge — coexists with
+//     role="verifier", level="system" (templates/system_verifier.tmpl, the
+//     comparative System-loop evaluator); "shadow" is a TEMPLATE-SELECTION
+//     key only, the dispatched envelope's Role stays "verifier")
 //
 // The project-level planner authors the Milestone from Project.Spec.outcome —
 // mirroring the stub-subagent's case "project" project→Milestone authoring
