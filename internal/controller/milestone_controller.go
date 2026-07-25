@@ -504,6 +504,7 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 		ProjectUID:           string(project.UID),
 		Caps:                 plannerCaps,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		// PROP-01: Milestone's immediate parent is Project, already resolved
 		// above — no new fetch needed. D-02/Phase 46: literal true — this is a
 		// cross-reconcile dispatch-time site (the Job env), and Project's own

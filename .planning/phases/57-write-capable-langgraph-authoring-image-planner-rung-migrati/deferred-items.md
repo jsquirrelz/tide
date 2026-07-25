@@ -60,3 +60,32 @@
   byte-identical before and after (verified via `git stash`), so goconst is
   not counting the new occurrence toward this finding. Not fixed here —
   pre-existing, out of scope, and not worsened by this plan's changes.
+
+## From Plan 57-10
+
+- **`make lint` still reports the SAME pre-existing `goconst` finding on
+  `span_emission.go:206`** (string `planner` has 3 occurrences, make it a
+  constant). Re-confirmed via `git log --oneline -1 -- internal/controller/span_emission.go`
+  → last touched by commit `07d50053` (an unrelated Phase 54 WR-02 fix), not
+  by any 57-10 commit. None of this plan's `files_modified` touch
+  `span_emission.go`. Not fixed here — pre-existing, out of scope, unchanged
+  by this plan (same finding plan 57-07 already logged above).
+
+- **`go test ./internal/controller/... -run TestControllers` intermittently
+  fails one spec**: `project_boundary_push_test.go:685`, "Test 9: succeeded
+  Job already stamped with the FULL cumulative map → terminal success, no
+  re-dispatch" — an `Eventually` with a 5s bound timing out waiting for a
+  condition status flip. This spec exercises the W-2 TidePush boundary-push
+  retry state machine and never references `BuildJobSpec`,
+  `EgressProxyEndpoint`, or any symbol this plan touches (verified via grep
+  of the test file). This plan's only edit to `project_controller.go` is one
+  additive struct-literal field in the unrelated JobKindPlanner dispatch
+  path. The full `make test` run earlier in this same session (after all
+  three 57-10 task commits landed) reported `internal/controller` green (`ok`,
+  125.8s, 76.3% coverage); two subsequent isolated re-runs of just
+  `TestControllers` both failed on this SAME spec with a tight 5s Eventually
+  bound while this worktree shared the host with concurrent `make
+  lint`/`make test` invocations and several other active agent worktrees —
+  matching the pre-existing, already-tracked "layer-a-envtest-flakes-pr9"
+  CPU-contention flake noted in STATE.md's Deferred Items. Not fixed here —
+  unrelated code path, pre-existing flake class, not introduced by this plan.

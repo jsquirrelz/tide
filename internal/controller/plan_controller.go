@@ -534,6 +534,7 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		ProjectUID:           projectUID,
 		Caps:                 plannerCaps,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		// D-02/Phase 46: literal true — cross-reconcile dispatch-time site;
 		// the parent's sampled bit is not persisted (RESEARCH Pitfall 3's
 		// rejected schema change; see docs/observability.md).
@@ -1288,8 +1289,9 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		// D-11 (Plan 54-04): forward the manager's own OTLP endpoint/headers
 		// onto the verifier Job so 54-02's LangGraph instrumentation can
 		// actually export — mirrors the reporter Job's identical forwarding.
-		OTLPEndpoint:      r.Deps.OTLPEndpoint,
-		OTLPHeadersSecret: r.Deps.OTLPHeadersSecret,
+		OTLPEndpoint:        r.Deps.OTLPEndpoint,
+		OTLPHeadersSecret:   r.Deps.OTLPHeadersSecret,
+		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + level +
 	// <level>-uid but not the project label — mirrors dispatchVerifier's own

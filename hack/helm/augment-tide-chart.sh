@@ -645,6 +645,34 @@ if ENV56FANOUT_MARKER not in content:
         count=1,
     )
 
+# ── 8l: Phase 57 (MIG-01) — TIDE_EGRESS_PROXY_ENDPOINT env injection ────────
+# Adds a guarded TIDE_EGRESS_PROXY_ENDPOINT env var on the manager container,
+# read by cmd/manager/main.go via envOrDefault and threaded into
+# PlannerReconcilerDeps/TaskReconcilerDeps/systemloop.ExperimentDeps'
+# EgressProxyEndpoint field (plan 57-10), consumed by BuildJobSpec to stamp
+# HTTPS_PROXY/HTTP_PROXY/NO_PROXY on dispatch pods. Conditionally emitted IFF
+# subagent.egress.enabled — matches the guarded TIDE_VERIFIER_MODEL/
+# TIDE_VERIFIER_VENDOR idiom above (empty = genuinely unset, not an explicit
+# empty string). Value is built from plan 57-09's egress-proxy Service name
+# (`{{ include "tide.fullname" . }}-egress-proxy`, resolvable cluster-wide via
+# .Release.Namespace) and subagent.egress.proxy.port. Anchored immediately
+# after the Phase 53 verifier-image block (the nearest prior marker) so the
+# verify-tier and egress knobs are easy to find together.
+ENV57EGRESS_MARKER = "# phase57-egress-proxy-endpoint-injected"
+ENV57EGRESS_BLOCK = """        {{- if .Values.subagent.egress.enabled }}
+        - name: TIDE_EGRESS_PROXY_ENDPOINT
+          value: "http://{{ include \"tide.fullname\" . }}-egress-proxy.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.subagent.egress.proxy.port | default 3128 }}"
+        {{- end }}
+        # phase57-egress-proxy-endpoint-injected
+"""
+if ENV57EGRESS_MARKER not in content:
+    content = re.sub(
+        r'(        # phase53-verifier-image-env-injected\n)',
+        r'\1' + ENV57EGRESS_BLOCK,
+        content,
+        count=1,
+    )
+
 # ── 8g: podAnnotations passthrough on the manager pod template ───────────────
 # helmify emits only the static `kubectl.kubernetes.io/default-container: manager`
 # annotation on the pod template and drops any operator-supplied podAnnotations.

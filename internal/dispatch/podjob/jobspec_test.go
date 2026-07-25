@@ -1523,3 +1523,141 @@ func TestBuildJobSpec_WorktreeCheckoutAbsentOnPlannerEvenIfFieldsSet(t *testing.
 		}
 	}
 }
+
+// ---- Phase 57 MIG-01 (plan 57-10): egress-proxy env vars ----
+
+// proxyEnvVarNames are the six env var names (both letter cases) the egress
+// block stamps when opts.EgressProxyEndpoint is set.
+var proxyEnvVarNames = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"}
+
+// findEnvVar returns the value and presence of the named env var in env.
+func findEnvVar(env []corev1.EnvVar, name string) (string, bool) {
+	for _, e := range env {
+		if e.Name == name {
+			return e.Value, true
+		}
+	}
+	return "", false
+}
+
+// TestBuildJobSpec_EgressProxyEnvAbsentWhenEndpointEmpty verifies that an
+// empty EgressProxyEndpoint appends none of the six proxy env vars, and that
+// the subagent env slice is byte-identical to what buildTestOptions()
+// already produces without ever touching EgressProxyEndpoint — so an
+// accidental reordering of the surrounding env assembly also fails this test,
+// not just a presence check.
+func TestBuildJobSpec_EgressProxyEnvAbsentWhenEndpointEmpty(t *testing.T) {
+	baseline := BuildJobSpec(buildTestOptions())
+	opts := buildTestOptions()
+	if opts.EgressProxyEndpoint != "" {
+		t.Fatal("test fixture invariant broken: expected empty EgressProxyEndpoint")
+	}
+	job := BuildJobSpec(opts)
+	gotEnv := job.Spec.Template.Spec.Containers[0].Env
+	wantEnv := baseline.Spec.Template.Spec.Containers[0].Env
+	if len(gotEnv) != len(wantEnv) {
+		t.Fatalf("subagent env length = %d; want %d (byte-identical to pre-egress baseline)", len(gotEnv), len(wantEnv))
+	}
+	for i := range wantEnv {
+		if gotEnv[i] != wantEnv[i] {
+			t.Errorf("subagent env[%d] = %+v; want %+v (byte-identical to pre-egress baseline)", i, gotEnv[i], wantEnv[i])
+		}
+	}
+	for _, name := range proxyEnvVarNames {
+		if _, found := findEnvVar(gotEnv, name); found {
+			t.Errorf("subagent carries %s env var when EgressProxyEndpoint is empty", name)
+		}
+	}
+}
+
+// TestBuildJobSpec_EgressProxyEnvPresentWhenEndpointSet verifies that a
+// non-empty EgressProxyEndpoint stamps all six proxy env vars, that the four
+// proxy variables equal the configured endpoint, and that NO_PROXY covers
+// the loopback + in-cluster DNS suffixes.
+func TestBuildJobSpec_EgressProxyEnvPresentWhenEndpointSet(t *testing.T) {
+	opts := buildTestOptions()
+	opts.EgressProxyEndpoint = "http://tide-egress-proxy.tide-system.svc.cluster.local:3128"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+
+	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"} {
+		val, found := findEnvVar(env, name)
+		if !found {
+			t.Errorf("subagent missing %s env var when EgressProxyEndpoint is set", name)
+			continue
+		}
+		if val != opts.EgressProxyEndpoint {
+			t.Errorf("%s = %q; want %q", name, val, opts.EgressProxyEndpoint)
+		}
+	}
+	for _, name := range []string{"NO_PROXY", "no_proxy"} {
+		val, found := findEnvVar(env, name)
+		if !found {
+			t.Errorf("subagent missing %s env var when EgressProxyEndpoint is set", name)
+			continue
+		}
+		for _, want := range []string{"127.0.0.1", "localhost", ".svc.cluster.local"} {
+			if !strings.Contains(val, want) {
+				t.Errorf("%s = %q; want it to contain %q", name, val, want)
+			}
+		}
+	}
+}
+
+// TestBuildJobSpec_EgressProxyExcludesCredproxyLoopback is the direct
+// regression pin for T-57-10-01 (the "credentials routed through the egress
+// proxy" failure): with both credproxy AND the egress proxy configured,
+// ANTHROPIC_BASE_URL must still point at the loopback credproxy sidecar, and
+// that URL's host (127.0.0.1) must appear in NO_PROXY.
+func TestBuildJobSpec_EgressProxyExcludesCredproxyLoopback(t *testing.T) {
+	opts := buildTestOptions() // Project.Spec.ProviderSecretRef set -> credproxyEnabled
+	opts.EgressProxyEndpoint = "http://tide-egress-proxy.tide-system.svc.cluster.local:3128"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+
+	baseURL, found := findEnvVar(env, "ANTHROPIC_BASE_URL")
+	if !found {
+		t.Fatal("subagent missing ANTHROPIC_BASE_URL env var when credproxy is enabled")
+	}
+	wantBaseURL := "https://127.0.0.1:8443"
+	if baseURL != wantBaseURL {
+		t.Fatalf("ANTHROPIC_BASE_URL = %q; want %q", baseURL, wantBaseURL)
+	}
+
+	noProxy, found := findEnvVar(env, "NO_PROXY")
+	if !found {
+		t.Fatal("subagent missing NO_PROXY env var when EgressProxyEndpoint is set")
+	}
+	if !strings.Contains(noProxy, "127.0.0.1") {
+		t.Errorf("NO_PROXY = %q; must contain 127.0.0.1 (ANTHROPIC_BASE_URL's host) or credproxy traffic would route through the egress proxy", noProxy)
+	}
+}
+
+// TestBuildJobSpec_EgressProxyEnvPresentForEveryJobKind proves the egress
+// block is applied unconditionally for JobKindExecutor, JobKindPlanner, and
+// JobKindVerifier — a future refactor cannot quietly exempt one dispatch
+// class (T-57-10-04).
+func TestBuildJobSpec_EgressProxyEnvPresentForEveryJobKind(t *testing.T) {
+	endpoint := "http://tide-egress-proxy.tide-system.svc.cluster.local:3128"
+	cases := []struct {
+		name string
+		opts BuildOptions
+	}{
+		{"JobKindExecutor", buildTestOptions()},
+		{"JobKindPlanner", buildPlannerTestOptions()},
+		{"JobKindVerifier", buildVerifierTestOptions()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := tc.opts
+			opts.EgressProxyEndpoint = endpoint
+			job := BuildJobSpec(opts)
+			env := job.Spec.Template.Spec.Containers[0].Env
+			for _, name := range proxyEnvVarNames {
+				if _, found := findEnvVar(env, name); !found {
+					t.Errorf("subagent missing %s env var for %s when EgressProxyEndpoint is set", name, tc.name)
+				}
+			}
+		})
+	}
+}
