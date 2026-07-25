@@ -41,6 +41,12 @@
   pass independently of this gap. Flagging for a gap-closure plan (the
   pattern the phase has already used for cross-plan regeneration gaps, e.g.
   53-10/53-11) rather than fixing here.
+
+  **RESOLVED at the wave-2 post-merge gate** (orchestrator, not a gap-closure
+  plan): the drift was a live red gate on `main`, so it was fixed at the root
+  with `make gen-langgraph-models` rather than carried forward.
+  `make verify-langgraph-schema` and `make test-langgraph-verifier` (156/156)
+  both pass on the regenerated tree.
 ## From Plan 57-07
 
 - **`golangci-lint run ./internal/controller/...` reports one `goconst`

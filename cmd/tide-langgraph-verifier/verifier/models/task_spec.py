@@ -42,6 +42,29 @@ class Dev(BaseModel):
     )
 
 
+class Vendor(Enum):
+    anthropic = 'anthropic'
+    openai = 'openai'
+    amazon = 'amazon'
+    google = 'google'
+    xai = 'xai'
+
+
+class DispatchOverride(BaseModel):
+    image: str | None = Field(
+        None,
+        description='Image overrides resolveImage\'s result for THIS Task\'s dispatch — per\nPhase 54 D-03, the image is the framework selector, so a LangGraph\nimage ref here is what makes a sibling the LangGraph half of a\nshadow-pair. Deliberately carries no CEL enum: an image ref is\nfree-form, mirroring TidepoolSpec.N\'s "its CEILING is deliberately NOT\nexpressed in CEL" non-constraint.',
+    )
+    model: str | None = Field(
+        None,
+        description="Model overrides the model identifier for THIS Task's dispatch.",
+    )
+    vendor: Vendor | None = Field(
+        None,
+        description="Vendor overrides the LLM provider ENTITY for THIS Task's dispatch,\nbyte-identical to LevelConfig.Vendor's enum. Repeats the Phase 54 D-01\ninvariant: LangGraph is a framework, never a Vendor value.",
+    )
+
+
 class Milestone(Enum):
     auto = 'auto'
     approve = 'approve'
@@ -86,6 +109,13 @@ class Gates(BaseModel):
     )
 
 
+class Rung(Enum):
+    project = 'project'
+    milestone = 'milestone'
+    phase = 'phase'
+    plan = 'plan'
+
+
 class Strategy(Enum):
     quorum = 'quorum'
     judge = 'judge'
@@ -101,6 +131,21 @@ class Reduce(BaseModel):
     )
 
 
+class SiblingOverride(BaseModel):
+    image: str | None = Field(
+        None,
+        description='Image overrides resolveImage\'s result for THIS Task\'s dispatch — per\nPhase 54 D-03, the image is the framework selector, so a LangGraph\nimage ref here is what makes a sibling the LangGraph half of a\nshadow-pair. Deliberately carries no CEL enum: an image ref is\nfree-form, mirroring TidepoolSpec.N\'s "its CEILING is deliberately NOT\nexpressed in CEL" non-constraint.',
+    )
+    model: str | None = Field(
+        None,
+        description="Model overrides the model identifier for THIS Task's dispatch.",
+    )
+    vendor: Vendor | None = Field(
+        None,
+        description="Vendor overrides the LLM provider ENTITY for THIS Task's dispatch,\nbyte-identical to LevelConfig.Vendor's enum. Repeats the Phase 54 D-01\ninvariant: LangGraph is a framework, never a Vendor value.",
+    )
+
+
 class Tidepool(BaseModel):
     n: conint(ge=2) = Field(
         ...,
@@ -109,6 +154,14 @@ class Tidepool(BaseModel):
     reduce: Reduce | None = Field(
         None,
         description="Reduce declares the pluggable convergence strategy for this group. A\nnil Reduce means this Task is an ordinary sibling; a non-nil Reduce\nmarks this Task as the group's reduce CR — the discriminator the Task\nreconciler consults to apply tidepool-readiness gating (D-03) instead\nof ordinary dependsOn indegree gating.",
+    )
+    rung: Rung | None = Field(
+        None,
+        description='Rung makes EVERY sibling in this group dispatch as a PLANNER at the\nnamed rung (Phase 57 D-01 operator-approved extension) — envelope\nRole="planner", Level=<rung>, planner caps — so a shadow-pair sibling\nexercises the SHIPPED planner path rather than an executor look-alike\n(the "wired but never ran the shipped path" defect class this\nmilestone exists to stop repeating).\n\nThis field sits on the GROUP, deliberately, never on\nDispatchOverride: a shadow pair compares two runtimes at ONE rung, so\na cross-rung pair is structurally unrepresentable here rather than\nexpressible-then-rejected — which is why there is deliberately NO CEL\nuniformity rule, and adding one later would be a regression in the\nwrong direction.\n\nRung names the DISPATCH level, not the config key: a "plan" rung\nresolves through Levels.Plan, and a "project" rung through\nLevels.Milestone, per levelOverrideKey (internal/controller/\ndispatch_helpers.go) — adding a Levels.Project key is the tell that\nthis convention was misread.',
+    )
+    siblingOverrides: list[SiblingOverride] | None = Field(
+        None,
+        description="SiblingOverrides is an optional, index-aligned per-sibling dispatch\noverride — SiblingOverrides[i] materializes onto sibling i's\nTask.Spec.DispatchOverride. CEL enforces that when present it\ndeclares exactly N entries.\n\nScope fence: this exists for Phase 57's shadow-pair (literal N=2,\nsibling-0 CLI image, sibling-1 LangGraph image); FAN-03's general\nper-sibling diversity (distinct prompts/lenses/model seats) is Phase\n58 and MUST NOT be pre-built here.",
     )
 
 
@@ -176,6 +229,10 @@ class TaskSpec(BaseModel):
         None,
         description='Dev carries dev/test-only overrides for the stub subagent (Phase 2+).\nZero-value embed (not pointer) — field presence is governed by the TestMode\nenum constraint, mirroring the Gates pattern in shared_types.go.',
     )
+    dispatchOverride: DispatchOverride | None = Field(
+        None,
+        description="DispatchOverride is the materialized landing spot for\nTidepoolSpec.SiblingOverrides[i] (Phase 57 D-01) — siblings have\nSpec.Tidepool nil'd by ExpandTidepool, so the group-level field\ncannot survive expansion. Also directly authorable for a hand-applied\nfixture Task.",
+    )
     filesTouched: list[str] = Field(
         ...,
         description='FilesTouched declares the workspace paths this Task intends to write (D-F2).',
@@ -192,6 +249,10 @@ class TaskSpec(BaseModel):
     promptPath: constr(min_length=1) = Field(
         ...,
         description='PromptPath is the PVC-relative path (under the per-Project workspace root)\nto the durable children/task-NN.json artifact this Task was materialized\nfrom. The executor instruction lives at .spec.prompt inside that file; the\ncontroller reads it FRESH from the PVC on every dispatch (buildEnvelopeIn →\nEnvelopeIn.Prompt). Editing the children file and re-dispatching re-applies\nthe edit with nothing to clobber — the file is the source of truth, not a\ncached CRD body. The materializer always sets this; a Task without it is\nundispatchable, so it is required at the API boundary (MinLength=1).\n\nPath is workspace-relative (e.g. "envelopes/<plannerUID>/children/task-01.json")\nso it resolves under both the controller PVC mount and the executor pod mount.',
+    )
+    rung: Rung | None = Field(
+        None,
+        description='Rung is the materialized landing spot for TidepoolSpec.Rung —\nuniform across the group by construction, because ExpandTidepool\ncopies the one group value onto every sibling. Also directly\nauthorable for a hand-applied fixture Task. This is a plain TaskSpec\nfield and NOT part of DispatchOverride, so a future reader must not\n"tidy" it into the override struct and silently make cross-rung pairs\nexpressible again.',
     )
     sharedContext: str | None = Field(
         None,
