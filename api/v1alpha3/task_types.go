@@ -186,6 +186,7 @@ type VerificationSpec struct {
 // (D-10), never a hard-coded CEL max. Do not "helpfully" add one later.
 //
 // +kubebuilder:validation:XValidation:rule="!has(self.reduce) || self.reduce.minSuccess <= self.n",message="reduce.minSuccess cannot exceed tidepool n"
+// +kubebuilder:validation:XValidation:rule="!has(self.siblingOverrides) || size(self.siblingOverrides) == self.n",message="siblingOverrides must declare exactly n entries when present"
 type TidepoolSpec struct {
 	// N is the fan-out width: the number of sibling Tasks in this tidepool
 	// group. Fixed at materialization (D-09) — a genuinely failed sibling is
@@ -201,6 +202,71 @@ type TidepoolSpec struct {
 	// of ordinary dependsOn indegree gating.
 	// +optional
 	Reduce *ReduceSpec `json:"reduce,omitempty"`
+
+	// Rung makes EVERY sibling in this group dispatch as a PLANNER at the
+	// named rung (Phase 57 D-01 operator-approved extension) — envelope
+	// Role="planner", Level=<rung>, planner caps — so a shadow-pair sibling
+	// exercises the SHIPPED planner path rather than an executor look-alike
+	// (the "wired but never ran the shipped path" defect class this
+	// milestone exists to stop repeating).
+	//
+	// This field sits on the GROUP, deliberately, never on
+	// DispatchOverride: a shadow pair compares two runtimes at ONE rung, so
+	// a cross-rung pair is structurally unrepresentable here rather than
+	// expressible-then-rejected — which is why there is deliberately NO CEL
+	// uniformity rule, and adding one later would be a regression in the
+	// wrong direction.
+	//
+	// Rung names the DISPATCH level, not the config key: a "plan" rung
+	// resolves through Levels.Plan, and a "project" rung through
+	// Levels.Milestone, per levelOverrideKey (internal/controller/
+	// dispatch_helpers.go) — adding a Levels.Project key is the tell that
+	// this convention was misread.
+	// +optional
+	// +kubebuilder:validation:Enum=project;milestone;phase;plan
+	Rung string `json:"rung,omitempty"`
+
+	// SiblingOverrides is an optional, index-aligned per-sibling dispatch
+	// override — SiblingOverrides[i] materializes onto sibling i's
+	// Task.Spec.DispatchOverride. CEL enforces that when present it
+	// declares exactly N entries.
+	//
+	// Scope fence: this exists for Phase 57's shadow-pair (literal N=2,
+	// sibling-0 CLI image, sibling-1 LangGraph image); FAN-03's general
+	// per-sibling diversity (distinct prompts/lenses/model seats) is Phase
+	// 58 and MUST NOT be pre-built here.
+	// +optional
+	SiblingOverrides []DispatchOverride `json:"siblingOverrides,omitempty"`
+}
+
+// DispatchOverride carries the per-sibling divergence a tidepool group's
+// shadow-pair needs (Phase 57 D-01) — ONLY what genuinely differs BETWEEN
+// siblings. The group-level planner Rung is deliberately NOT a field here
+// (see TidepoolSpec.Rung's doc comment for why); this struct stays scoped to
+// runtime identity. Scope fence: this exists for Phase 57's shadow-pair
+// (literal N=2, sibling-0 CLI image, sibling-1 LangGraph image) — FAN-03's
+// general per-sibling diversity (distinct prompts/lenses/model seats) is
+// Phase 58 and MUST NOT be pre-built here.
+type DispatchOverride struct {
+	// Image overrides resolveImage's result for THIS Task's dispatch — per
+	// Phase 54 D-03, the image is the framework selector, so a LangGraph
+	// image ref here is what makes a sibling the LangGraph half of a
+	// shadow-pair. Deliberately carries no CEL enum: an image ref is
+	// free-form, mirroring TidepoolSpec.N's "its CEILING is deliberately NOT
+	// expressed in CEL" non-constraint.
+	// +optional
+	Image string `json:"image,omitempty"`
+
+	// Vendor overrides the LLM provider ENTITY for THIS Task's dispatch,
+	// byte-identical to LevelConfig.Vendor's enum. Repeats the Phase 54 D-01
+	// invariant: LangGraph is a framework, never a Vendor value.
+	// +optional
+	// +kubebuilder:validation:Enum=anthropic;openai;amazon;google;xai
+	Vendor string `json:"vendor,omitempty"`
+
+	// Model overrides the model identifier for THIS Task's dispatch.
+	// +optional
+	Model string `json:"model,omitempty"`
 }
 
 // ReduceSpec declares the convergence policy for a tidepool's reduce step
@@ -324,6 +390,25 @@ type TaskSpec struct {
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="tidepool shape is immutable once set"
 	// +optional
 	Tidepool *TidepoolSpec `json:"tidepool,omitempty"`
+
+	// DispatchOverride is the materialized landing spot for
+	// TidepoolSpec.SiblingOverrides[i] (Phase 57 D-01) — siblings have
+	// Spec.Tidepool nil'd by ExpandTidepool, so the group-level field
+	// cannot survive expansion. Also directly authorable for a hand-applied
+	// fixture Task.
+	// +optional
+	DispatchOverride *DispatchOverride `json:"dispatchOverride,omitempty"`
+
+	// Rung is the materialized landing spot for TidepoolSpec.Rung —
+	// uniform across the group by construction, because ExpandTidepool
+	// copies the one group value onto every sibling. Also directly
+	// authorable for a hand-applied fixture Task. This is a plain TaskSpec
+	// field and NOT part of DispatchOverride, so a future reader must not
+	// "tidy" it into the override struct and silently make cross-rung pairs
+	// expressible again.
+	// +optional
+	// +kubebuilder:validation:Enum=project;milestone;phase;plan
+	Rung string `json:"rung,omitempty"`
 }
 
 // ChangedFileRef is the api-local mirror of pkg/dispatch.ChangedFile — a
