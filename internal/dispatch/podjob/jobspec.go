@@ -604,31 +604,10 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	}
 	// Phase 57 MIG-01 (plan 57-10): route subprocess-issued HTTP/HTTPS traffic
 	// through the shared egress proxy the plan 57-09 NetworkPolicy requires.
-	// Empty EgressProxyEndpoint means egress proxying is off — appended
-	// nothing, so the PodSpec stays byte-identical to pre-egress behavior.
-	// Both upper and lower case are stamped for all three variables since
-	// tools disagree on which they read (T-57-10-02). NO_PROXY MUST cover the
-	// credproxy sidecar's loopback endpoint (https://127.0.0.1:8443, set
-	// above when credproxyEnabled): proxying that request would both break
-	// every LLM call and route provider credentials through the egress
-	// proxy — the exact T-57-10-01 threat this exclusion mitigates. Applied
-	// unconditionally for every JobKind (executor, planner, verifier); the
-	// verifier's ReadOnly mount and credential omission are unrelated to
-	// network egress. RESEARCH.md Assumption A1: httpx (the transport under
-	// langchain-anthropic) honors standard HTTPS_PROXY/NO_PROXY with
-	// trust_env=True by default — this only matters for tool-issued HTTP
-	// calls, since the LLM call itself is loopback-bound and NO_PROXY-excluded.
-	if opts.EgressProxyEndpoint != "" {
-		noProxy := "127.0.0.1,localhost,::1,.svc,.svc.cluster.local"
-		subagentEnv = append(subagentEnv,
-			corev1.EnvVar{Name: "HTTPS_PROXY", Value: opts.EgressProxyEndpoint},
-			corev1.EnvVar{Name: "https_proxy", Value: opts.EgressProxyEndpoint},
-			corev1.EnvVar{Name: "HTTP_PROXY", Value: opts.EgressProxyEndpoint},
-			corev1.EnvVar{Name: "http_proxy", Value: opts.EgressProxyEndpoint},
-			corev1.EnvVar{Name: "NO_PROXY", Value: noProxy},
-			corev1.EnvVar{Name: "no_proxy", Value: noProxy},
-		)
-	}
+	// Extracted to its own function (mirrors buildOTLPEnv/
+	// buildWorktreeCheckoutContainer's identical extraction rationale) to
+	// keep this function's own cyclomatic complexity down (gocyclo).
+	subagentEnv = append(subagentEnv, buildEgressProxyEnv(opts)...)
 	subagent := corev1.Container{
 		Name:         ContainerNameSubagent,
 		Image:        opts.SubagentImage,
@@ -782,6 +761,40 @@ func buildOTLPEnv(opts BuildOptions) []corev1.EnvVar {
 		})
 	}
 	return env
+}
+
+// buildEgressProxyEnv returns the HTTPS_PROXY/HTTP_PROXY/NO_PROXY env vars
+// (both letter cases, since tools disagree on which they read — T-57-10-02)
+// that route the subagent's subprocess-issued HTTP/HTTPS traffic through the
+// shared egress proxy the plan 57-09 NetworkPolicy requires. Applied
+// unconditionally for every JobKind (executor, planner, verifier); the
+// verifier's ReadOnly mount and credential omission are unrelated to network
+// egress. Empty opts.EgressProxyEndpoint means egress proxying is off — nil
+// is returned, so the PodSpec stays byte-identical to pre-egress behavior.
+//
+// NO_PROXY MUST cover the credproxy sidecar's loopback endpoint
+// (https://127.0.0.1:8443, ANTHROPIC_BASE_URL set above when
+// credproxyEnabled): proxying that request would both break every LLM call
+// and route provider credentials through the egress proxy — the exact
+// T-57-10-01 threat this exclusion mitigates.
+//
+// RESEARCH.md Assumption A1: httpx (the transport under langchain-anthropic)
+// honors standard HTTPS_PROXY/NO_PROXY with trust_env=True by default — this
+// only matters for tool-issued HTTP calls, since the LLM call itself is
+// loopback-bound and NO_PROXY-excluded.
+func buildEgressProxyEnv(opts BuildOptions) []corev1.EnvVar {
+	if opts.EgressProxyEndpoint == "" {
+		return nil
+	}
+	noProxy := "127.0.0.1,localhost,::1,.svc,.svc.cluster.local"
+	return []corev1.EnvVar{
+		{Name: "HTTPS_PROXY", Value: opts.EgressProxyEndpoint},
+		{Name: "https_proxy", Value: opts.EgressProxyEndpoint},
+		{Name: "HTTP_PROXY", Value: opts.EgressProxyEndpoint},
+		{Name: "http_proxy", Value: opts.EgressProxyEndpoint},
+		{Name: "NO_PROXY", Value: noProxy},
+		{Name: "no_proxy", Value: noProxy},
+	}
 }
 
 // buildWorktreeCheckoutContainer builds the level-verify worktree-checkout
