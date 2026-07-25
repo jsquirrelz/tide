@@ -52,7 +52,11 @@ spec:
               baseline:
                 description: |-
                   Baseline declares the trailing baseline this experiment compares the
-                  candidate against.
+                  candidate against. Stays REQUIRED and keeps its meaning even for a
+                  shadow-pair experiment: Baseline.Ref is the CLI sibling's committed
+                  branch (D-02), which satisfies Phase 55's declared-baseline contract —
+                  a git-committed ref plus prose, deliberately never a rolling
+                  telemetry query.
                 properties:
                   ref:
                     description: |-
@@ -79,6 +83,46 @@ spec:
                 description: ProjectRef is the name of the owning Project (same namespace).
                 minLength: 1
                 type: string
+              shadowPair:
+                description: |-
+                  ShadowPair, when set, marks this experiment as a Phase-57 shadow-pair
+                  rung judgment: it renders the floor-semantics evaluator prompt
+                  (RenderShadowFloorPrompt / templates/system_shadow.tmpl) instead of
+                  the comparative candidate-vs-baseline one (D-03/D-04 — the gate is an
+                  absolute floor, never a contest; the incumbent CLI runtime is
+                  disqualified on structural grounds a quality judge cannot measure).
+                  When unset, behavior is byte-identical to today.
+                properties:
+                  rung:
+                    description: |-
+                      Rung is the planner DISPATCH level under judgment — the envelope
+                      Level value a rung-marked sibling actually dispatched as
+                      (TidepoolSpec.Rung), NOT a PromotionTarget.Level config key. The two
+                      intentionally differ: internal/controller/dispatch_helpers.go's
+                      levelOverrideKey maps a "project" rung's dispatch to the
+                      Levels.Milestone config tier (level keys name the artifact each
+                      dispatch PRODUCES: project authors MILESTONE.md, so
+                      levelOverrideKey("project") == "milestone"), while this field always
+                      names the DISPATCH level itself.
+                    enum:
+                    - project
+                    - milestone
+                    - phase
+                    - plan
+                    minLength: 1
+                    type: string
+                  tidepoolGroup:
+                    description: |-
+                      TidepoolGroup is the name of the tidepool group (the reduce Task's own
+                      name, which is the group ID stamped as owner.LabelTidepoolGroup on
+                      every sibling — internal/owner's D-15 vocabulary) whose N=2 siblings
+                      this experiment judges.
+                    minLength: 1
+                    type: string
+                required:
+                - rung
+                - tidepoolGroup
+                type: object
             required:
             - baseline
             - candidateRef
