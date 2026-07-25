@@ -1,0 +1,159 @@
+# project.yaml — the plan-rung shadow-pair fixture's owning hierarchy: a
+# dedicated Namespace + workspace PVC + provider Secret + Project +
+# hand-authored Milestone/Phase/Plan. Plan 57-14's Task 1 (this file).
+#
+# Rung-parameterized (see README.md "Reusing this fixture for another
+# rung"): the ONLY rung-specific values in this whole directory are
+# spec.tidepool.rung (tidepool-task.yaml), SystemCandidate.spec.target.level
+# and SystemExperiment.spec.shadowPair.rung (system-candidate.yaml /
+# system-experiment.yaml), and the fixture prompt if a rung needs a
+# different artifact shape (fixture-prompt.md). This file changes ONLY if a
+# different rung needs a different pre-promotion Levels.<key> set — for the
+# "plan" rung that key is Levels.plan (below).
+#
+# spec.subagent.levels.plan.image is pinned to __CLI_IMAGE__ — the
+# PRE-PROMOTION state (the CLI subagent is the incumbent at every rung until
+# a SystemCandidate promotes). The promotion itself (flipping this key to
+# the LangGraph image) is explicitly OUT of scope for plan 57-14 (T-57-14-02)
+# and is plan 57-15's operator-gated act.
+#
+# __CLI_IMAGE__ / __LANGGRAPH_IMAGE__ are substituted at apply time so a
+# cheap-tier lap can point at a stub or a cheap-tier tag without editing this
+# committed file — see README.md's apply-order step 1.
+#
+# targetRepo deliberately reuses the ALREADY-SHIPPED examples/projects/medium
+# in-cluster git remote (namespace tide-sample-medium) rather than
+# duplicating a git-http-server/demo-remote-init Deployment in this
+# directory: this fixture is a thin comparison overlay (Project/Task/
+# SystemCandidate/SystemExperiment/prompt only, per the plan's own artifact
+# list) and examples/projects/medium is a permanent, already-proven example
+# fixture, not a throwaway test fixture that could be deleted out from under
+# this one. Task 2 MUST apply examples/projects/medium's namespace.yaml,
+# demo-remote-pvc.yaml, demo-remote-init-job.yaml, and
+# git-http-server-deployment.yaml (in that order, per that directory's own
+# README) into the SAME cluster before applying this file — see this
+# directory's own README.md apply-order step 0.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tide-shadow-pair-plan-rung
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: shadow-pair-plan-rung
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tide-projects
+  namespace: tide-shadow-pair-plan-rung
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Provider secret. This committed value is a STUB key for `kubectl apply
+# --dry-run=server` / structural validation only (Task 1's static-only
+# scope, mirroring test/integration/kind/testdata/up-stack-project.yaml's
+# same discipline) — Task 2's live cheap-tier lap MUST replace this Secret
+# with a real ANTHROPIC_API_KEY from outside the repo
+# (`~/.tide/anthropic.key`, never committed/echoed) before applying, exactly
+# like test/integration/kind/testdata/billable-judge-fixture/'s apply-order
+# step 6.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tide-provider-secret
+  namespace: tide-shadow-pair-plan-rung
+type: Opaque
+data:
+  ANTHROPIC_API_KEY: dGVzdC1hcGkta2V5LXN0dWItc3ViYWdlbnQtZG9lcy1ub3QtdXNlLWl0
+  GIT_PAT: ""
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: shadow-pair-plan-rung-project
+  namespace: tide-shadow-pair-plan-rung
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: shadow-pair-plan-rung
+spec:
+  schemaRevision: v1alpha3
+
+  # In-cluster remote reused from examples/projects/medium — see this
+  # file's header comment.
+  targetRepo: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+
+  providerSecretRef: tide-provider-secret
+
+  # T-57-14-03 (DoS/cost) mitigation: a hard cap sized for TWO cheap-tier
+  # planner dispatches (siblings) — no reduce-step Job (strategy: quorum is
+  # deterministic, D-08) and no billable judge in this plan (the floor
+  # judgment happens at the SystemExperiment evaluator, dispatched
+  # separately by the System loop's own budget pool, not this Project's
+  # budget — internal/systemloop's distinct ReservationStore).
+  budget:
+    absoluteCapCents: 500
+
+  # Image resolution chain: Levels.plan.image (this fixture's whole point —
+  # PRE-promotion CLI pin) → Spec.Subagent.image → chart default. Every
+  # other level (milestone/phase/task) intentionally falls through to the
+  # deploy default: the hierarchy below is hand-authored (no planner Job
+  # dispatches at those levels), so nothing but the tidepool siblings'
+  # plan-rung dispatch spends anything.
+  subagent:
+    levels:
+      plan:
+        image: __CLI_IMAGE__
+
+  git:
+    repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-provider-secret
+
+  # All gates auto — this fixture proves the shadow-pair mechanism
+  # unattended (T-57-14-02: no `tide approve --system` runs in this plan).
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+
+  maxAttemptsPerTask: 1
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: shadow-pair-plan-rung-milestone
+  namespace: tide-shadow-pair-plan-rung
+spec:
+  projectRef: shadow-pair-plan-rung-project
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: shadow-pair-plan-rung-phase
+  namespace: tide-shadow-pair-plan-rung
+spec:
+  milestoneRef: shadow-pair-plan-rung-milestone
+---
+# The owning Plan for the tidepool group's PlanRef. Hand-authored exactly
+# like billable-judge-fixture/hierarchy.yaml's Plan — no real Plan-level
+# planner ever dispatches to author this Plan (the tidepool siblings ARE
+# the plan-rung dispatch under comparison, so a real ancestor planner would
+# be redundant/confusing). It must be stamped ValidationState=Validated
+# post-apply (README.md apply-order step 2) or reconcileWaveMaterialization
+# never advances succession over the tidepool group's children.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Plan
+metadata:
+  name: shadow-pair-plan-rung-plan
+  namespace: tide-shadow-pair-plan-rung
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+spec:
+  phaseRef: shadow-pair-plan-rung-phase

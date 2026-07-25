@@ -1,0 +1,116 @@
+# shadow-pair-plan-rung — the plan-rung shadow-pair fixture
+
+Plan 57-14, Task 1. The reusable rung fixture: a Project scoped to the
+existing `examples/projects/medium` in-cluster git remote, an N=2 tidepool
+Task carrying group-level `rung: plan` plus `siblingOverrides` (index 0 =
+the CLI subagent image, index 1 = the LangGraph unified image), and a
+`SystemCandidate`/`SystemExperiment` pair that judges the pair's cheap-tier
+mechanics lap output.
+
+This directory intentionally does NOT include its own git-http-server /
+demo-remote-init plumbing — it reuses `examples/projects/medium`'s
+already-shipped, permanent in-cluster git remote (namespace
+`tide-sample-medium`) rather than duplicating a throwaway copy. See
+`project.yaml`'s header comment.
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `project.yaml` | Namespace + workspace PVC + provider Secret (stub key, static-checks only) + Project + hand-authored Milestone/Phase/Plan. `spec.subagent.levels.plan.image` is pinned to the pre-promotion CLI image. |
+| `fixture-prompt.md` | The plan-level decomposition prompt BOTH siblings run, rendered into `plan_planner.tmpl`'s "Original prompt:" section. Enumerates three named, checkable deliverables. |
+| `tidepool-task.yaml` | The single config-declared reduce-shaped Task: `n: 2`, `rung: plan`, `siblingOverrides` (CLI / LangGraph images), `reduce: {strategy: quorum, minSuccess: 2}`. The controller auto-expands this into the two sibling Tasks — no sibling YAML to hand-author. |
+| `system-candidate.yaml` | The `SystemCandidate` (`kind: runtime`, `target: {level: plan, field: image, value: <LangGraph image>}`) this pair's output feeds into evidence for. |
+| `system-experiment.yaml` | The `SystemExperiment` with `shadowPair: {tidepoolGroup: shadow-pair-plan-rung-reduce, rung: plan}` — renders the floor-semantics evaluator prompt (an absolute floor, never a contest). `spec.baseline.ref` is a placeholder filled in from the CLI sibling's actual committed branch after the pair completes. |
+
+## Apply order
+
+0. Ensure `examples/projects/medium`'s namespace, `demo-remote-pvc.yaml`,
+   `demo-remote-init-job.yaml`, and `git-http-server-deployment.yaml` are
+   already applied in this cluster (in that directory's own documented
+   order) — this fixture's `targetRepo` depends on that Service existing.
+
+1. Substitute the sibling images and apply the hierarchy:
+
+   ```sh
+   CLI_IMAGE=ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+   LANGGRAPH_IMAGE=ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+   sed "s|__CLI_IMAGE__|${CLI_IMAGE}|" project.yaml | kubectl apply -f -
+   ```
+
+   Wait for the Project to clone successfully
+   (`kubectl get project shadow-pair-plan-rung-project -n tide-shadow-pair-plan-rung -o jsonpath='{.status.phase}'`
+   reaches `Running`/`Initialized`).
+
+2. Stamp the hand-authored Plan `Validated` (a directly-applied Plan runs no
+   planner Job, so it never gets the stamp a real planner completion
+   applies — without it, wave materialization never advances succession
+   over the tidepool group's children):
+
+   ```sh
+   kubectl patch plan shadow-pair-plan-rung-plan -n tide-shadow-pair-plan-rung \
+     --subresource=status --type=merge \
+     -p '{"status":{"validationState":"Validated"}}'
+   ```
+
+3. Seed this Task's `promptPath` artifact onto the real per-Project PVC
+   subpath, from `fixture-prompt.md`'s content (JSON-escaped via `jq -Rs`):
+
+   ```sh
+   PROJECT_UID=$(kubectl get project shadow-pair-plan-rung-project \
+     -n tide-shadow-pair-plan-rung -o jsonpath='{.metadata.uid}')
+   PROMPT_JSON=$(jq -Rn --rawfile p fixture-prompt.md '{"spec":{"prompt":$p}}')
+   kubectl run shadow-pair-plan-rung-seed-prompt \
+     --image=busybox:1.36 --restart=Never -n tide-shadow-pair-plan-rung \
+     --overrides="$(jq -n --arg uid "$PROJECT_UID" --arg json "$PROMPT_JSON" '
+       {spec:{containers:[{name:"seed",image:"busybox:1.36",
+         command:["/bin/sh","-c","mkdir -p /workspace/children && cat > /workspace/children/shadow-pair-plan-rung-task.json <<EOF\n" + $json + "\nEOF"],
+         volumeMounts:[{name:"workspace",mountPath:"/workspace",subPath:($uid+"/workspace")}]}],
+         volumes:[{name:"workspace",persistentVolumeClaim:{claimName:"tide-projects"}}],
+         restartPolicy:"Never"}}')"
+   kubectl wait --for=jsonpath='{.status.phase}'=Succeeded \
+     pod/shadow-pair-plan-rung-seed-prompt -n tide-shadow-pair-plan-rung --timeout=60s
+   kubectl delete pod shadow-pair-plan-rung-seed-prompt -n tide-shadow-pair-plan-rung
+   ```
+
+4. Substitute both sibling images and apply the tidepool Task + the
+   SystemCandidate:
+
+   ```sh
+   sed -e "s|__CLI_IMAGE__|${CLI_IMAGE}|" -e "s|__LANGGRAPH_IMAGE__|${LANGGRAPH_IMAGE}|" \
+     tidepool-task.yaml | kubectl apply -f -
+   sed "s|__LANGGRAPH_IMAGE__|${LANGGRAPH_IMAGE}|" system-candidate.yaml | kubectl apply -f -
+   ```
+
+5. After both siblings reach a terminal phase, read the CLI sibling's
+   (`shadow-pair-plan-rung-reduce-s0`) committed branch and substitute it
+   into `system-experiment.yaml` before applying:
+
+   ```sh
+   CLI_BRANCH=$(kubectl get task shadow-pair-plan-rung-reduce-s0 \
+     -n tide-shadow-pair-plan-rung -o jsonpath='{.status.branchName}')
+   sed "s|__CLI_SIBLING_BRANCH__|${CLI_BRANCH}|" system-experiment.yaml | kubectl apply -f -
+   ```
+
+## Reusing this fixture for another rung
+
+This directory is deliberately parameterized so Phase 57.1's three
+remaining rungs reuse it by changing exactly three values, not by copying
+the tree:
+
+- `tidepool-task.yaml`'s `spec.tidepool.rung`
+- `system-candidate.yaml`'s `spec.target.level`
+- `system-experiment.yaml`'s `spec.shadowPair.rung`
+
+`fixture-prompt.md` also changes if — and only if — the new rung needs a
+different artifact shape than "decompose into Task children" (e.g. a
+project-rung fixture prompt would need to be answerable by
+`project_planner.tmpl`'s MILESTONE.md-authoring behavior instead).
+
+A `project` rung is the one case where the config key does NOT match the
+rung name: per `levelOverrideKey` (`internal/controller/dispatch_helpers.go`),
+a `project` rung's dispatch resolves through `Levels.milestone`
+(`target.level: milestone`), not a nonexistent `Levels.project` key — a
+project-scoped dispatch authors `MILESTONE.md`, so the artifact-naming
+convention offsets by one level. Do not add a `project` enum value to
+`Levels`.
