@@ -83,3 +83,87 @@ func RenderSystemEvaluatorPrompt(evalCtx SystemEvalContext) (string, error) {
 	}
 	return buf.String(), nil
 }
+
+// ShadowFloorContext is the render-data contract for
+// templates/system_shadow.tmpl — Phase 57 D-03/D-04's absolute-floor
+// shadow-pair judgment of ONE candidate (the LangGraph sibling) with the
+// incumbent CLI sibling supplied only as a regression-spotting reference,
+// never a score to beat. Like SystemEvalContext, this is a deliberate
+// deviation from common.LoadPromptTemplate's documented "context is an
+// EnvelopeIn value" note: a shadow-pair floor judgment compares two
+// declared fan-out siblings, neither of which an EnvelopeIn carries. The
+// loader contract itself (filename convention + embed.FS) is unchanged;
+// only the execution context type differs for this (role, level) tuple.
+type ShadowFloorContext struct {
+	// Rung is the planner rung under judgment: project|milestone|phase|plan
+	// (D-06's bottom-up promotion order).
+	Rung string
+
+	// FixturePrompt is bounded prose describing the fixture both shadow-pair
+	// siblings ran against (D-02: same fixture, fresh dispatch each).
+	FixturePrompt string
+
+	// CandidateBranch is the LangGraph sibling's committed branch
+	// (Phase 56 D-07 branch-per-sibling isolation).
+	CandidateBranch string
+
+	// CandidateChildCount is the LangGraph sibling's emitted child count.
+	// Always rendered (never guarded): a zero count is itself floor
+	// criterion 4 evidence (empty emission), not an absent field.
+	CandidateChildCount int
+
+	// CandidateChildSummary is a bounded prose summary of the LangGraph
+	// sibling's emitted children. Empty omits the "Children:" line
+	// (optional field).
+	CandidateChildSummary string
+
+	// ReferenceBranch is the incumbent CLI sibling's committed branch —
+	// D-02's BaselineSnapshot.Ref, supplied here as shadow-pair context.
+	ReferenceBranch string
+
+	// ReferenceChildCount is the CLI sibling's emitted child count. Always
+	// rendered for the same reason as CandidateChildCount.
+	ReferenceChildCount int
+
+	// ReferenceChildSummary is a bounded prose summary of the CLI sibling's
+	// emitted children. Empty omits the "Children:" line (optional field).
+	ReferenceChildSummary string
+
+	// CandidateImage is the LangGraph sibling's dispatch image. Empty omits
+	// the "Image:" line (optional field).
+	CandidateImage string
+
+	// ReferenceImage is the CLI sibling's dispatch image. Empty omits the
+	// "Image:" line (optional field).
+	ReferenceImage string
+}
+
+// RenderShadowFloorPrompt loads templates/system_shadow.tmpl via
+// common.LoadPromptTemplate("shadow", "system") and executes it against
+// floorCtx, returning the rendered prompt body.
+//
+// Two facts the next reader will otherwise get wrong:
+//
+//  1. "shadow" is a TEMPLATE-SELECTION key only. The dispatched envelope's
+//     Role stays "verifier" and Level stays "system" — the image's
+//     entrypoint (cmd/tide-langgraph-verifier/verifier/__main__.py) writes a
+//     verdict for a pure-judgment dispatch only on the level == "system"
+//     branch, so a different envelope Level would silently produce no
+//     verdict at all.
+//  2. This renderer never replaces RenderSystemEvaluatorPrompt. Both
+//     coexist: RenderSystemEvaluatorPrompt renders the comparative
+//     candidate-vs-baseline judgment (templates/system_verifier.tmpl),
+//     RenderShadowFloorPrompt renders the absolute-floor shadow-pair
+//     judgment (templates/system_shadow.tmpl). Plan 57-12 selects between
+//     them at dispatch time.
+func RenderShadowFloorPrompt(floorCtx ShadowFloorContext) (string, error) {
+	tmpl, err := common.LoadPromptTemplate("shadow", "system")
+	if err != nil {
+		return "", fmt.Errorf("systemloop: load shadow floor prompt template: %w", err)
+	}
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, floorCtx); err != nil {
+		return "", fmt.Errorf("systemloop: render shadow floor prompt template: %w", err)
+	}
+	return buf.String(), nil
+}

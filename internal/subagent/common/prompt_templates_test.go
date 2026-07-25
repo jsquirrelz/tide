@@ -601,6 +601,21 @@ func TestPlanPlannerTemplate_FanoutCeilingBlock(t *testing.T) {
 	}
 }
 
+// TestLoadPromptTemplate_Shadow asserts that LoadPromptTemplate("shadow",
+// "system") resolves templates/system_shadow.tmpl (Phase 57 D-03's
+// floor-semantics shadow-pair judge — the "shadow" role is a
+// template-selection key only, the dispatched envelope's Role stays
+// "verifier").
+func TestLoadPromptTemplate_Shadow(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("shadow", "system")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(shadow, system): %v", err)
+	}
+	if tmpl == nil {
+		t.Fatal("LoadPromptTemplate returned nil template")
+	}
+}
+
 // TestLoadPromptTemplate_Unknown asserts LoadPromptTemplate returns an error
 // for unknown (role, level) combinations. The file template.ParseFS attempts
 // to load does not exist in the embed.FS, so this should surface fs.ErrNotExist
@@ -610,6 +625,9 @@ func TestLoadPromptTemplate_Unknown(t *testing.T) {
 		{"invalid", "invalid"},
 		{"planner", "task"},   // valid role + valid level, invalid combo
 		{"executor", "phase"}, // valid role + valid level, invalid combo
+		{"shadow", "plan"},    // valid new role, wrong level — the loader's
+		// fail-closed behavior must not have widened beyond the single
+		// registered (shadow, system) combo
 	}
 	for _, c := range cases {
 		t.Run(c[0]+"_"+c[1], func(t *testing.T) {
