@@ -106,6 +106,10 @@ None - no external service configuration required.
 - Plan 57-07 (the resolution/dispatch half) can now read `Task.Spec.DispatchOverride` and `Task.Spec.Rung` at dispatch time — neither field has any consumer yet (confirmed: zero references to `DispatchOverride`/`.Rung` outside `api/v1alpha3` and `internal/reporter` in this worktree), which is expected and matches the plan's stated scope fence.
 - No blockers. `make manifests generate` zero-diff, `go build`/`go vet`/`go test ./internal/reporter/...` all green, `make lint` 0 issues.
 
+## Self-Check: PASSED
+
+All modified files confirmed present on disk; all 4 commits (5ad5e0fe, 83bf33a6, d6906e72, efee19b8) confirmed in `git log`.
+
 ---
 *Phase: 57-write-capable-langgraph-authoring-image-planner-rung-migrati*
 *Completed: 2026-07-25*
