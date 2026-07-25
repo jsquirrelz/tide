@@ -1,0 +1,42 @@
+# squid.conf.tmpl — TIDE egress-proxy ACL skeleton (Phase 57 D-10).
+#
+# Rendered by entrypoint.sh at container start: TIDE_EGRESS_ALLOWED_HOSTS_ACL
+# below is replaced with the hostname allowlist ACL derived from
+# TIDE_EGRESS_ALLOWED_HOSTS / TIDE_EGRESS_ALLOWED_HOSTS_FILE. This template
+# file is never used directly as a runtime config — only the rendered copy
+# under /var/cache/squid/squid.conf is.
+#
+# This proxy is the sanctioned path for the write-capable image's
+# bash/gate-command subprocess network traffic ONLY (T-57-05-01). LLM API
+# traffic already terminates at the localhost credproxy sidecar and never
+# reaches this proxy — do not add an allow rule for an LLM provider's API
+# host here; that traffic never leaves the pod, so such a rule is always a
+# no-op and a tell the credproxy topology was misread (Pitfall 3).
+
+# Single listener port, configurable via TIDE_EGRESS_PROXY_PORT (default
+# 3128) and substituted by entrypoint.sh below.
+# TIDE_EGRESS_PROXY_PORT_LINE
+
+# Disable outbound cache-peer discovery protocols (ICP/HTCP) — this proxy
+# never chains to a sibling/parent cache peer.
+icp_port 0
+htcp_port 0
+
+# No disk cache: this is a hostname-ACL choke point, not a content cache.
+cache deny all
+coredump_dir /var/cache/squid
+
+# Default /var/run/squid.pid is not writable by the non-root runtime user;
+# /var/cache/squid is the one writable path in this image (owned by uid 31).
+pid_filename /var/cache/squid/squid.pid
+
+access_log stdio:/dev/stdout squid
+cache_log /dev/stdout
+cache_store_log none
+
+# TIDE_EGRESS_ALLOWED_HOSTS_ACL
+
+# Terminal deny — every request not matched by an allow rule above this
+# line is denied (T-57-05-02: an empty/unparseable allowlist renders no
+# allow rule at all, so this is the only verdict that ever fires).
+http_access deny all
