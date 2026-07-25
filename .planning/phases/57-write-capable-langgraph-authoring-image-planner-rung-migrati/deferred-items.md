@@ -110,3 +110,24 @@
   a plain `string`). Fixed inline in the same commit; noted here only for the
   record since it showed up in the same `make lint` run as the two
   pre-existing findings above.
+
+## From Plan 57-14
+
+- **Task 2 (cheap-tier mechanics lap on a fresh kind cluster) was NOT
+  executed** — this session hit a hard context-budget wall during Task 1's
+  schema research (mid-session context warning fired at 74% used/26%
+  remaining before any cluster work began). Task 1 (the fixture) is
+  complete and committed; Task 2 needs a fresh execution session. See
+  `57-14-SUMMARY.md` for the full apply-order handoff.
+- **Flagging forward (not this plan's to fix): `cmd/tide-reporter` has no
+  `--parent-kind Task` support** (per Wave 5's 57-13 SUMMARY, which flagged
+  but did not fix this). A `rung: plan` shadow-pair sibling is the first
+  Task-parented planner dispatch in the codebase — every existing planner
+  dispatch is parented by Milestone/Phase/Plan. When Task 2 runs, the
+  LangGraph sibling's candidate child-count may read 0 not because the
+  runtime failed to emit children but because the counting/materialization
+  path doesn't yet recognize a Task parent. Whoever resumes Task 2 should
+  treat this as the first hypothesis if `children-sibling-1/` comes up
+  empty, and root-fix it in `task_controller.go`'s config-declared-tidepool
+  expansion path and/or `cmd/tide-reporter` per plan 57-14's own
+  root-fix-not-workaround instruction — not in this fixture.
