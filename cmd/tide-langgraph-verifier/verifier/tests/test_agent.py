@@ -158,7 +158,9 @@ def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
             captured["config"] = config
             return {"messages": [AIMessage(content="final answer")]}
 
-    monkeypatch.setattr(agent, "build_agent", lambda model, **kwargs: _FakeCompiledGraph())
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _FakeCompiledGraph()
+    )
 
     result = agent.run_agent(_fake_model(["unused"]), "go")
 
