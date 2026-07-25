@@ -923,6 +923,83 @@ func resolveImage(project *tideprojectv1alpha3.Project, level string, helmDefaul
 	}
 }
 
+// dispatchLevelForTask returns the dispatch level a Task's Job should
+// resolve config against: task.Spec.Rung when non-empty, else "task" (the
+// pre-Phase-57 default, byte-identical for every Task without a rung).
+//
+// The rung is read from TaskSpec.Rung ONLY — it is deliberately not a
+// DispatchOverride field (plan 57-03, operator ruling: a shadow pair
+// compares two runtimes at ONE rung, so a cross-rung pair is structurally
+// unrepresentable rather than expressible-then-rejected). Reaching through
+// DispatchOverride for a rung is the tell that this placement was misread.
+//
+// The rung value feeds levelOverrideKey (see that function's doc comment
+// for the full table), reproduced here verbatim so this call site's
+// mapping is legible without cross-referencing:
+//
+//	project   -> Levels.Milestone
+//	milestone -> Levels.Phase
+//	phase     -> Levels.Plan
+//	plan      -> Levels.Plan (D-11 collapse: same slot as "phase")
+//	task      -> Levels.Task
+//
+// A Rung: "project" dispatch therefore resolves through Levels.Milestone —
+// no project-named Levels key exists, and adding one is the tell that this
+// convention was misread.
+func dispatchLevelForTask(task *tideprojectv1alpha3.Task) string {
+	if task != nil && task.Spec.Rung != "" {
+		return task.Spec.Rung
+	}
+	return "task"
+}
+
+// resolveTaskImage is resolveImage's override-aware wrapper for a Task
+// dispatch (Phase 57 D-01). It leaves resolveImage itself untouched — every
+// existing planner call site keeps resolving byte-identically — and adds one
+// higher-precedence tier plus rung-aware level selection:
+//
+//	task.Spec.DispatchOverride.Image → Levels.<levelOverrideKey(dispatchLevel)>.Image →
+//	 Spec.Subagent.Image → helmDefaults.Image → ""
+//
+// An override with an empty Image field falls through to the normal chain —
+// a sibling that overrides only Vendor/Model must not blank out its image.
+// dispatchLevelForTask supplies the dispatch level: an unmarked Task
+// resolves at "task" exactly as before; a rung-marked sibling resolves
+// through the rung's own Levels.<key> tier.
+func resolveTaskImage(project *tideprojectv1alpha3.Project, task *tideprojectv1alpha3.Task, helmDefaults ProviderDefaults) string {
+	if task != nil && task.Spec.DispatchOverride != nil && task.Spec.DispatchOverride.Image != "" {
+		return task.Spec.DispatchOverride.Image
+	}
+	return resolveImage(project, dispatchLevelForTask(task), helmDefaults)
+}
+
+// resolveTaskProvider is ResolveProvider's override-aware wrapper for a Task
+// dispatch (Phase 57 D-01). It leaves ResolveProvider itself untouched and
+// starts from its normal rung-aware result, then overwrites Vendor and/or
+// Model from a non-nil DispatchOverride's non-empty fields:
+//
+//	task.Spec.DispatchOverride.Vendor → Levels.<levelOverrideKey(dispatchLevel)>.Vendor →
+//	 Spec.Subagent.Vendor → helmDefaults.PerLevelVendors[key] → "anthropic"
+//	task.Spec.DispatchOverride.Model → Levels.<levelOverrideKey(dispatchLevel)>.Model →
+//	 Spec.Subagent.Model → helmDefaults.Models[key] → ""
+//
+// An override that sets only Vendor (or only Model) leaves the other field
+// resolved from the normal chain — the partial-override fallthrough. Params
+// are untouched by the override; they are not part of DispatchOverride's
+// scope (Phase 57 D-01 scope fence).
+func resolveTaskProvider(project *tideprojectv1alpha3.Project, task *tideprojectv1alpha3.Task, helmDefaults ProviderDefaults) pkgdispatch.ProviderSpec {
+	provider := ResolveProvider(project, dispatchLevelForTask(task), helmDefaults)
+	if task != nil && task.Spec.DispatchOverride != nil {
+		if task.Spec.DispatchOverride.Vendor != "" {
+			provider.Vendor = task.Spec.DispatchOverride.Vendor
+		}
+		if task.Spec.DispatchOverride.Model != "" {
+			provider.Model = task.Spec.DispatchOverride.Model
+		}
+	}
+	return provider
+}
+
 // resolveAgentIdentity walks the D-03 precedence chain for the committer/author
 // identity TIDE stamps at all three commit sites (SIGN-01), returning the
 // resolved (name, email) pair. Each field resolves independently:

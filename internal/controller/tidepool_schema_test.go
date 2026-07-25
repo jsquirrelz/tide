@@ -150,6 +150,38 @@ var _ = Describe("Task.Spec.Tidepool — CEL/enum admission (Phase 56 FAN-01)", 
 
 		Expect(k8sClient.Delete(ctx, task)).To(Succeed())
 	})
+
+	// Phase 57 D-01: siblingOverrides is index-aligned to n — a mismatched
+	// count is a shape error CEL must catch at admission, before expansion
+	// ever runs.
+	It("rejects siblingOverrides declaring a different count than n", func() {
+		task := newTidepoolTask("tidepool-reject-override-count", &tideprojectv1alpha3.TidepoolSpec{
+			N: 2,
+			SiblingOverrides: []tideprojectv1alpha3.DispatchOverride{
+				{Image: "ghcr.io/tide/cli-executor:test"},
+				{Image: "ghcr.io/tide/langgraph-planner:test"},
+				{Image: "ghcr.io/tide/third:test"},
+			},
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 2},
+		})
+		err := k8sClient.Create(ctx, task)
+		Expect(err).To(HaveOccurred())
+		Expect(apierrors.IsInvalid(err)).To(BeTrue(),
+			"expected CEL XValidation rejection of siblingOverrides must declare exactly n entries when present, got: %v", err)
+	})
+
+	It("accepts siblingOverrides declaring exactly n entries", func() {
+		task := newTidepoolTask("tidepool-accept-override-count", &tideprojectv1alpha3.TidepoolSpec{
+			N: 2,
+			SiblingOverrides: []tideprojectv1alpha3.DispatchOverride{
+				{Image: "ghcr.io/tide/cli-executor:test"},
+				{Image: "ghcr.io/tide/langgraph-planner:test"},
+			},
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 2},
+		})
+		Expect(k8sClient.Create(ctx, task)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, task)).To(Succeed())
+	})
 })
 
 var _ = Describe("Project.Spec.Fanout — Minimum admission (Phase 56 FAN-02)", Label("envtest", "phase56", "fanout-schema"), func() {

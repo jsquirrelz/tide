@@ -833,3 +833,97 @@ var _ = Describe("TaskReconciler tidepool conservative FailureProfile absorption
 			"D-09: the group's own failure halts the project exactly like an ordinary task failure")
 	})
 })
+
+// Phase 57 D-01: a shadow-pair group (Rung="plan", per-sibling
+// SiblingOverrides) dispatches each sibling as a genuine planner at the
+// rung, on its own overridden image — the dispatch half of SC3. Mirrors
+// tidepool_rails_test.go's "within-ceiling shape expands into siblings +
+// reduce" shape, extended with the rung/override assertions this plan adds.
+var _ = Describe("TaskReconciler tidepool shadow-pair dispatch (Phase 57 D-01)", Label("envtest", "phase57", "tidepool"), func() {
+	ctx := context.Background()
+
+	const planRef = "plan-tp-shadow"
+	const reduceName = "task-tp-shadow"
+	const projectName = "proj-tp-shadow"
+	const cliRef = "ghcr.io/tide/cli-executor:test"
+	const lgRef = "ghcr.io/tide/langgraph-planner:test"
+
+	BeforeEach(func() {
+		makeProjectForTask(projectName)
+		makePlanForTidepool(planRef, projectName)
+	})
+	AfterEach(func() {
+		cleanupTidepoolGroup(reduceName, 2)
+		cleanupPlanForTidepool(planRef)
+		cleanupProject(projectName)
+	})
+
+	It("expands into two rung-marked siblings carrying their own image override, and leaves the reduce CR untouched", func() {
+		makeTidepoolReduceTask(reduceName, planRef, projectName, &tideprojectv1alpha3.TidepoolSpec{
+			N:    2,
+			Rung: "plan",
+			SiblingOverrides: []tideprojectv1alpha3.DispatchOverride{
+				{Image: cliRef},
+				{Image: lgRef},
+			},
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 2},
+		})
+
+		r := newTaskReconciler(newMapEnvReader())
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		// The reduce CR never inherits a sibling override or the group's rung
+		// (plan 57-03 invariant, reasserted here on the LIVE expanded object).
+		var reduce tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &reduce)).To(Succeed())
+		Expect(reduce.Spec.DispatchOverride).To(BeNil())
+		Expect(reduce.Spec.Rung).To(BeEmpty())
+
+		wantImages := []string{cliRef, lgRef}
+		for i, wantImage := range wantImages {
+			sibName := fmt.Sprintf("%s-s%d", reduceName, i)
+			var sib tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: sibName, Namespace: "default"}, &sib)).To(Succeed())
+			Expect(sib.Spec.Rung).To(Equal("plan"))
+			Expect(sib.Spec.DispatchOverride).NotTo(BeNil())
+			Expect(sib.Spec.DispatchOverride.Image).To(Equal(wantImage))
+
+			// Dispatch the sibling and assert the LIVE Job/envelope, not just
+			// the resolver's return value (per this plan's own acceptance
+			// criteria — the Job's container image and the envelope's
+			// role/level are the ground truth).
+			sibKey := types.NamespacedName{Name: sibName, Namespace: "default"}
+			Expect(reconcileWithRetry(r.Reconcile, sibKey, 4)).To(Succeed())
+
+			var dispatched tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, sibKey, &dispatched)).To(Succeed())
+			Expect(dispatched.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+
+			var job batchv1.Job
+			jobName := podjob.JobName(dispatched.UID, dispatched.Status.Attempt)
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jobName, Namespace: "default"}, &job)).To(Succeed())
+			Expect(job.Spec.Template.Spec.Containers).NotTo(BeEmpty())
+			Expect(job.Spec.Template.Spec.Containers[0].Image).To(Equal(wantImage),
+				"the sibling's dispatch Job must reference its OWN overridden image")
+
+			envIn := decodeEnvelopeIn(&job)
+			Expect(envIn.Role).To(Equal("planner"))
+			Expect(envIn.Level).To(Equal("plan"))
+		}
+
+		// The reduce CR's own execution path is unaffected by the group's
+		// rung/overrides: both siblings Succeeded converges the quorum
+		// reduce in-controller with zero billable Jobs, exactly like an
+		// ordinary (non-rung) tidepool group.
+		markTaskSucceeded(reduceName + "-s0")
+		markTaskSucceeded(reduceName + "-s1")
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		Expect(k8sClient.Get(ctx, reduceKey, &reduce)).To(Succeed())
+		Expect(reduce.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		var reduceJob batchv1.Job
+		reduceJobErr := k8sClient.Get(ctx, types.NamespacedName{Name: podjob.JobName(reduce.UID, 1), Namespace: "default"}, &reduceJob)
+		Expect(apierrors.IsNotFound(reduceJobErr)).To(BeTrue())
+	})
+})
