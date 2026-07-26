@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: Completed 57-14-PLAN.md
-last_updated: "2026-07-25T21:01:54.224Z"
+stopped_at: context exhaustion at 75% (2026-07-26)
+last_updated: "2026-07-26T21:20:54.100Z"
 last_activity: 2026-07-25
 progress:
   total_phases: 11
@@ -26,9 +26,27 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 ## Current Position
 
 Phase: 57 (write-capable-langgraph-authoring-image-planner-rung-migrati) — EXECUTING
-Plan: 2 of 15
-Status: Ready to execute
-Last activity: 2026-07-25
+Plan: 14 of 15 complete — wave 7 (57-15, billable) BLOCKED
+Status: Blocked on 57-14 DEFECTS.md #2 before the billable promotion lap
+Last activity: 2026-07-26
+
+**Blocker (operator decision 2026-07-26 — gap-close before billable):** plan
+57-14's cheap-tier mechanics lap root-caused but did NOT fix defect #2 — the CLI
+(REFERENCE) sibling commits to the shared run branch instead of its own
+`tide/wt-<uid>` branch. Three-part root cause: `harness.EnsureWorktree`
+short-circuits on the CLI Role gate; `internal/subagent/anthropic/subagent.go`'s
+`Run()` never sets `cmd.Dir`; and `plan_planner.tmpl` (the template BOTH
+shadow-pair siblings render) carries no worktree instruction that
+`task_executor.tmpl` has. The proper fix needs a design decision — no
+`EnvelopeIn` field today distinguishes a read-only hierarchy planner from a
+write-capable rung sibling — so it is Rule-4/architectural, not a same-file patch.
+
+This blocks plan 57-15: its acceptance criterion requires `sibling-branches.txt`
+to show two distinct branches with ≥1 commit each, and its `baseline.ref` (D-02)
+IS the CLI sibling's own branch. Do NOT spend billable budget on 57-15 until a
+gap-closure plan root-fixes this. Every Phase 57.1 rung reuses the same fixture,
+so the gap is paid down once. Full writeup:
+`.planning/phases/57-.../57-14-rung1-mechanics/DEFECTS.md` #2.
 
 Progress: [██████████] 97%
 
@@ -115,8 +133,8 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-07-25T21:01:54.185Z
-Stopped at: Completed 57-14-PLAN.md
+Last session: 2026-07-26T21:20:54.074Z
+Stopped at: context exhaustion at 75% (2026-07-26)
 Resume file: None
 
 ## Operator Next Steps
