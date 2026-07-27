@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: "Blocked on 57-14 DEFECTS.md #2 before the billable promotion lap"
-stopped_at: context exhaustion at 76% (2026-07-27)
-last_updated: "2026-07-27T12:40:44.591Z"
-last_activity: 2026-07-26
+status: executing
+stopped_at: context exhaustion at 75% (2026-07-27)
+last_updated: "2026-07-27T13:37:50.856Z"
+last_activity: 2026-07-27 -- Phase 57 planning complete
 progress:
   total_phases: 11
   completed_phases: 3
@@ -27,8 +27,8 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 
 Phase: 57 (write-capable-langgraph-authoring-image-planner-rung-migrati) — EXECUTING
 Plan: 14 of 18 complete — gap-closure plans 57-16..57-18 PLANNED (waves 7/8/9)
-Status: Gap plans authored; 57-15 (billable) re-gated to wave 10 behind all three
-Last activity: 2026-07-27
+Status: Ready to execute
+Last activity: 2026-07-27 -- Phase 57 planning complete
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:
@@ -41,16 +41,42 @@ locked at the plan-phase checkpoint:
   hierarchy planner (`Rung==""`) keeps the D-A4 zero-repo-write invariant — asserted,
   not assumed. REJECTED: a new `WriteCapable` bool (second source of truth, can drift);
   redefining `Role=="planner"` write-capable system-wide (breaks D-A4 everywhere).
+
 - **D-G2 — proof tier = cheap-tier live re-lap on kind** (57-18), asserting two distinct
   `tide/wt-<uid>` branches with ≥1 commit each, before 57-15 spends billable budget.
+
 - **`cmd.Dir` scope:** operator signed off on the ROOT fix — set for all write-capable
   dispatches incl. executors, guarded on worktree-dir existence (degrade, not fail).
   Real regression surface on the shipped executor path; carried as a required
   green-suite acceptance criterion (MAKE_EXIT + `^--- FAIL|^FAIL\s`, not Ginkgo SUCCESS).
 
-**⚠ NOT YET RUN: the `gsd-plan-checker` gate on 57-16..57-18.** Plan-phase stopped at
-context exhaustion before step 10. Run `/gsd:plan-phase 57 --gaps --skip-research`
-in a fresh session to complete the verification loop, or accept and execute as-is.
+**✓ `gsd-plan-checker` gate CLEARED 2026-07-27** (`d2f321e5`). The verification loop
+that context exhaustion cut short has run to completion: iteration 1 returned 1 BLOCKER
+
++ 5 warnings, the planner revised, iteration 2 returned `VERIFICATION PASSED`. Waves and
+
+`depends_on` were preserved across the revision (57-14→16→17→18→15 at 7/8/9/10).
+
+The BLOCKER was a live D-02 hazard the gap plans would have *created*: `system-experiment.yaml`
+ships `spec.baseline.ref: "__CLI_SIBLING_BRANCH__"`, and both `README.md` step 5 and the
+yaml header instructed `kubectl get task ... -o jsonpath='{.status.branchName}'` — a field
+that does not exist (`grep -rn branchName api/v1alpha3/` returns only
+`Project.Status.Git.BranchName`). The documented run-branch fallback is correct ONLY while
+DEFECTS.md #2 is open; once 57-16/17/18 land, the CLI sibling's commit moves to its own
+`tide/wt-<uid>` and the run branch goes empty of it — so 57-15's billable lap would have
+recorded a **vacuous baseline**. Fix: both instruction sites now carry the deterministic
+`tide/wt-$(kubectl get task <s0> -o jsonpath='{.metadata.uid}')` derivation
+(`pkg/git/worktree.go:31`); 57-18 emits a `baseline-ref.txt` handoff; 57-15 Task 1
+re-resolves against **its own** run's sibling UID, substitutes, applies, and reads the ref
+back off the live object into a 4-line `baseline-ref-applied.txt` asserted to be neither
+the placeholder nor a `tide/run-` ref.
+
+Four warnings also closed: 57-16 gained a plan-level `make test-int` gate in
+`MAKE_EXIT` + `^--- FAIL|^FAIL\s` form (it edits `task_controller.go`); 57-16 gained
+`pkg/dispatch/testdata/envelope_in_golden.json`, a Go-emitted golden both a Go and a
+Python test read, so the `rung` wire key can no longer drift by rename; 57-15 Task 3
+gained `check_promotion.py` machine-verifying the image flip and the exact `PreviousValue`
+rollback (nil-vs-empty distinguished); `57-VALIDATION.md` went to revision 2.
 
 **Original blocker (operator decision 2026-07-26 — gap-close before billable), now
 addressed by 57-16..57-18:** plan
@@ -156,8 +182,8 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-07-27T12:40:44.576Z
-Stopped at: context exhaustion at 76% (2026-07-27)
+Last session: 2026-07-27T13:37:50.843Z
+Stopped at: context exhaustion at 75% (2026-07-27)
 Resume file: None
 
 ## Operator Next Steps
