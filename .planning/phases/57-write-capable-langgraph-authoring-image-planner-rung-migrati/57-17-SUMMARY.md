@@ -148,3 +148,11 @@ None - no external service configuration required.
 ---
 *Phase: 57-write-capable-langgraph-authoring-image-planner-rung-migrati*
 *Completed: 2026-07-27*
+
+## Self-Check: PASSED
+
+- FOUND: internal/subagent/anthropic/subagent.go
+- FOUND: internal/subagent/common/templates/plan_planner.tmpl
+- FOUND: .planning/phases/57-write-capable-langgraph-authoring-image-planner-rung-migrati/57-17-SUMMARY.md
+- FOUND commit: 740c0f7e (Task 1)
+- FOUND commit: 3566fa94 (Task 2)
