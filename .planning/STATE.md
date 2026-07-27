@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: Completed 57-17-PLAN.md
-last_updated: "2026-07-27T16:54:39.471Z"
-last_activity: 2026-07-27
+stopped_at: "57-18 Task 1 BLOCKED: Anthropic account credit exhausted mid-live-lap (BillingHalt/CreditBalanceTooLow). Code fixes committed+unit-tested (a3d1c576); live re-confirmation pending credit top-up."
+last_updated: "2026-07-27T19:25:05.166Z"
+last_activity: 2026-07-27 -- Phase 57 execution started
 progress:
   total_phases: 11
   completed_phases: 3
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 ## Current Position
 
 Phase: 57 (write-capable-langgraph-authoring-image-planner-rung-migrati) — EXECUTING
-Plan: 2 of 18
-Status: Ready to execute
-Last activity: 2026-07-27
+Plan: 1 of 18
+Status: Executing Phase 57
+Last activity: 2026-07-27 -- Phase 57 execution started
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:
@@ -145,6 +145,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - [Phase 57]: Root-fixed the LangGraph write-capable planner worktree gap as a deterministic Python pre-step (verifier.commit.ensure_worktree); the CLI subagent's parallel gap (commits to the run branch, not its own sibling branch) needs a real envelope-schema design decision, routed to a follow-up gap-closure plan.
 - [Phase 57]: cmd.Dir is set for EVERY write-capable dispatch (executors included, not just Rung != "") — operator-approved root fix; the narrower Rung-only gate was rejected at plan time
 - [Phase 57]: internal/eval's plan_planner golden+ratchet stay untouched: D-A4 is proven by them continuing to pass UNMODIFIED (Rung=="" renders zero new bytes by construction), not by regenerating them
+- [Phase 57]: Rung-marked write-capable planner commits are now deterministic (env.IsRepoWriteCapable() gate), never model-invoked — A model-invoked git commit under --permission-mode acceptEdits (Write/Edit auto-approved, Bash not) either silently no-ops or crashes the claude CLI; the commit now happens as a Go-side post-step mirroring the LangGraph sibling's own commit_worktree
 
 ### Pending Todos
 
@@ -153,9 +154,9 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 ### Blockers/Concerns
 
-- None currently blocking — v1.0.10 roadmap just created; no phase execution has started.
 - **Carried lesson from v1.0.8/v1.0.9 release cascades:** GSD per-phase verification never runs the `ci.yaml`-only gates (`make lint`, `verify-dashboard-freshness`, kind image-pin tests) — wire these into each v1.0.10 phase's verification, don't wait for release pre-flight to catch them.
 - **Cross-pod clock skew (Pitfall 5, v1.0.8) remains unverified** — single-node kind can't surface child-span-outside-parent-window rendering; relevant again for OBS-06's fan-out-sibling-group Phoenix queries in Phase 62.
+- Plan 57-18 Task 1: Anthropic account credit exhausted mid-lap (BillingHalt/CreditBalanceTooLow on shadow-pair-plan-rung-project) — blocks live re-confirmation of the branch-isolation fix. Top up ~/.tide/anthropic.key's account, then re-run Task 1's attempt-4 shape before presenting Task 2's checkpoint.
 
 ### Roadmap Evolution
 
@@ -185,9 +186,9 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-07-27T16:54:39.414Z
-Stopped at: Completed 57-17-PLAN.md
-Resume file: None
+Last session: 2026-07-27T19:24:53.997Z
+Stopped at: 57-18 Task 1 BLOCKED: Anthropic account credit exhausted mid-live-lap (BillingHalt/CreditBalanceTooLow). Code fixes committed+unit-tested (a3d1c576); live re-confirmation pending credit top-up.
+Resume file: .planning/phases/57-write-capable-langgraph-authoring-image-planner-rung-migrati/57-18-PLAN.md
 
 ## Operator Next Steps
 

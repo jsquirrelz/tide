@@ -155,3 +155,25 @@ See `key-decisions` in frontmatter. The most consequential: reverting the first,
 ---
 *Phase: 57-write-capable-langgraph-authoring-image-planner-rung-migrati*
 *Completed: 2026-07-27 (BLOCKED)*
+
+## Self-Check: PASSED
+
+```
+FOUND: cmd/claude-subagent/main.go
+FOUND: cmd/claude-subagent/commit_test.go
+FOUND: cmd/tide-langgraph-verifier/verifier/agent.py
+FOUND: internal/subagent/common/prompt_templates.go
+FOUND: internal/subagent/common/prompt_templates_test.go
+FOUND: internal/subagent/common/templates/plan_planner.tmpl
+FOUND: test/integration/kind/testdata/shadow-pair-plan-rung/README.md
+FOUND: test/integration/kind/testdata/shadow-pair-plan-rung/system-experiment.yaml
+FOUND: .planning/phases/57-.../57-18-branch-isolation-proof/check_branches.py
+FOUND: .planning/phases/57-.../57-18-branch-isolation-proof/BLOCKER.md
+FOUND: .planning/phases/57-.../57-18-SUMMARY.md
+FOUND commit a3d1c576 (Task 1 — code fixes)
+FOUND commit f5e6dc1d (Task 1 — fixture docs)
+FOUND commit 2a5a8223 (Task 1 — evidence bundle)
+FOUND commit 3027d290 (docs — this summary)
+```
+
+kind cluster `tide-shadow-rung-18` confirmed deleted (`kind get clusters` -> "No kind clusters found").
