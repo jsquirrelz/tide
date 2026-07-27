@@ -143,24 +143,32 @@ already-shipped, permanent in-cluster git remote (namespace
    sed "s|__LANGGRAPH_IMAGE__|${LANGGRAPH_IMAGE}|" system-candidate.yaml | kubectl apply -f -
    ```
 
-5. After both siblings reach a terminal phase, read the CLI sibling's
-   (`shadow-pair-plan-rung-reduce-s0`) committed branch and substitute it
-   into `system-experiment.yaml` before applying:
+5. After both siblings reach a terminal phase, derive the CLI sibling's
+   (`shadow-pair-plan-rung-reduce-s0`) own branch from its Task UID and
+   substitute it into `system-experiment.yaml` before applying:
 
    ```sh
-   CLI_BRANCH=$(kubectl get task shadow-pair-plan-rung-reduce-s0 \
-     -n tide-shadow-pair-plan-rung -o jsonpath='{.status.branchName}')
+   CLI_BRANCH="tide/wt-$(kubectl get task shadow-pair-plan-rung-reduce-s0 \
+     -n tide-shadow-pair-plan-rung -o jsonpath='{.metadata.uid}')"
    sed "s|__CLI_SIBLING_BRANCH__|${CLI_BRANCH}|" system-experiment.yaml | kubectl apply -f -
    ```
 
-   `Task.status` carries no `branchName` field today (this README's
-   original claim was never live-verified — DEFECTS.md #2 in the Task 2
-   evidence directory). Until that is fixed, resolve the run branch instead
-   (`kubectl get project shadow-pair-plan-rung-project -n
-   tide-shadow-pair-plan-rung -o jsonpath='{.status.git.branchName}'`) and
-   use it as `__CLI_SIBLING_BRANCH__` — the CLI sibling's real diff lands
-   there today, not on its own `tide/wt-<uid>` ref (see DEFECTS.md #2 for
-   why).
+   This is the deterministic derivation, not a live status read: `Task.status`
+   carries no `branchName` field today — `pkg/git.TaskBranchName`
+   (`pkg/git/worktree.go`) mints every write-capable dispatch's branch as
+   `"tide/wt-" + taskUID`, so the Task's own `metadata.uid` fully determines
+   it before the Task ever reaches a terminal phase. This is the same
+   derivation `EnvelopeIn.Branch` is documented against at
+   `pkg/dispatch/envelope.go:247`.
+
+   The run-branch fallback this README previously documented (reading the
+   shared run branch off the Project's own git status) is now WRONG, not
+   merely obsolete: DEFECTS.md #2's three root causes (the
+   `EnsureWorktree` write-capability gate, the `claude` subprocess's
+   `cmd.Dir`, and `plan_planner.tmpl`'s worktree directive) are closed as of
+   plan 57-18, so the CLI sibling's commit lands on its own `tide/wt-<uid>`
+   branch, not on the shared run branch — following the old fallback would
+   hand `baseline.ref` a branch now empty of the sibling's work.
 
    The experiment halts at `ConditionEvalBudgetHalt=EvalBudgetNotConfigured`
    unless `project.yaml`'s `spec.budget.evalCapCents` is set (it is, by

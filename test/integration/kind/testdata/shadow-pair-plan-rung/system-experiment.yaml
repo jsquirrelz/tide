@@ -6,19 +6,26 @@
 #
 # spec.baseline stays REQUIRED even for a shadow-pair experiment
 # (system_experiment_types.go's own doc comment): Baseline.Ref is the CLI
-# sibling's (index 0) own committed branch. It CANNOT be known before the
-# pair completes — the tidepool controller mints sibling branch names at
-# materialization (tide/wt-<sibling-task-uid>), so this field is a
-# PLACEHOLDER filled in from Task 2's live run:
+# sibling's (index 0) own committed branch. It is DETERMINISTIC, not read
+# from live Task status: pkg/git.TaskBranchName (pkg/git/worktree.go) mints
+# every write-capable dispatch's branch as "tide/wt-" + taskUID, so the
+# Task's own metadata.uid fully determines it — the same derivation
+# EnvelopeIn.Branch is documented against at pkg/dispatch/envelope.go:247.
+# Task.status carries no branchName field; there never was one. Resolve it
+# with:
 #
-#   kubectl get task shadow-pair-plan-rung-reduce-s0 \
-#     -n tide-shadow-pair-plan-rung -o jsonpath='{.status.branchName}'
+#   tide/wt-$(kubectl get task shadow-pair-plan-rung-reduce-s0 \
+#     -n tide-shadow-pair-plan-rung -o jsonpath='{.metadata.uid}')
 #
 # then patched onto this object (kubectl patch ... --type=merge -p
 # '{"spec":{"baseline":{"ref":"<that branch>"}}}') before applying, or
 # applied fresh with the real ref substituted — see README.md apply-order
 # step 5. Do NOT apply this file with the placeholder ref still in place;
-# the evaluator has nothing real to compare against otherwise (D-02).
+# the evaluator has nothing real to compare against otherwise (D-02). Do
+# NOT substitute the shared tide/run-<project>-<unix> run branch here
+# either: as of plan 57-18 (DEFECTS.md #2 closed) the CLI sibling's commit
+# lands on its own tide/wt-<uid> branch, not the run branch, so the run
+# branch is no longer a valid stand-in.
 apiVersion: tideproject.k8s/v1alpha3
 kind: SystemExperiment
 metadata:
