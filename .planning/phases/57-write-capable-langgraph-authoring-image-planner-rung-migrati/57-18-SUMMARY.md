@@ -173,3 +173,34 @@ On **Option A**, a re-lap is needed after the candidate-image change; the recipe
 ---
 *Phase: 57-write-capable-langgraph-authoring-image-planner-rung-migrati*
 *Completed: 2026-07-27 (Task 1 complete; Task 2 checkpoint pending)*
+
+## Self-Check: PASSED
+
+```
+FOUND: 57-18-branch-isolation-proof/branches.txt
+FOUND: 57-18-branch-isolation-proof/sibling-uids.txt
+FOUND: 57-18-branch-isolation-proof/in-sibling-0.json
+FOUND: 57-18-branch-isolation-proof/in-sibling-1.json
+FOUND: 57-18-branch-isolation-proof/d-a4-live.txt
+FOUND: 57-18-branch-isolation-proof/crd-state.txt
+FOUND: 57-18-branch-isolation-proof/COST.md
+FOUND: 57-18-branch-isolation-proof/RESULT.md
+FOUND: 57-18-branch-isolation-proof/baseline-ref.txt
+FOUND: 57-18-branch-isolation-proof/teardown.txt
+FOUND: 57-18-branch-isolation-proof/check_branches.py
+FOUND: 57-18-SUMMARY.md   (57-18-SUMMARY.partial.md removed)
+FOUND commit a3d1c576 (Task 1 — code fixes, prior session)
+FOUND commit f5e6dc1d (Task 1 — fixture docs, prior session)
+FOUND commit 2a5a8223 (Task 1 — partial evidence, prior session)
+FOUND commit 95b008f3 (Task 1 — lap-5 live evidence + RESULT.md)
+FOUND commit 0abf889b (docs — this summary)
+```
+
+Artifacts exist and commits are on `main`. Note that the plan's own gating
+checker `check_branches.py` still reports FAIL by design — the self-check
+verifies that this summary's claims are backed by real files and real commits,
+not that the plan's success criteria are all met. They are not: Task 2's
+checkpoint is unanswered.
+
+kind cluster `tide-shadow-rung-18b` confirmed deleted (`kind get clusters` →
+"No kind clusters found.").
