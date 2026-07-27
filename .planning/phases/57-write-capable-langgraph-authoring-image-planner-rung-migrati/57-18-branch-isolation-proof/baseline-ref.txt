@@ -1,0 +1,12 @@
+shadow-pair-plan-rung-reduce-s0
+b38604c9-57f4-4d60-a7ea-605a403b07ae
+tide/wt-b38604c9-57f4-4d60-a7ea-605a403b07ae
+# UNRESOLVED: this is the CLI sibling from attempt 4 (the attempt carrying
+# all three root-fixes) by name/uid/derived-ref shape only. Its worktree and
+# branch were created by the deterministic harness pre-step exactly as
+# expected, but the attempt itself never reached a real model response
+# (BillingHalt/CreditBalanceTooLow -- see BLOCKER.md) and so never produced
+# a commit. check_branches.py is expected to FAIL against this file until a
+# follow-up lap re-runs attempt 4's shape with a funded key and produces a
+# CLI sibling branch that actually carries a commit -- do NOT hand this ref
+# to 57-15 as BaselineSnapshot.Ref.

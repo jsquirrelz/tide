@@ -1,0 +1,6 @@
+$ kind delete cluster --name tide-shadow-rung-18
+Deleting cluster "tide-shadow-rung-18" ...
+Deleted nodes: ["tide-shadow-rung-18-control-plane"]
+
+$ kind get clusters
+No kind clusters found.

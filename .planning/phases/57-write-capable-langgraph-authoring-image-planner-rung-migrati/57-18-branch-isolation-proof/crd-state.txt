@@ -1,0 +1,19 @@
+=== kubectl get task -n tide-shadow-pair-plan-rung -o wide ===
+NAME                              PHASE       STATUS   AGE
+shadow-pair-plan-rung-reduce                           4m6s
+shadow-pair-plan-rung-reduce-s0   Failed               4m6s
+shadow-pair-plan-rung-reduce-s1   Failed               4m6s
+task-01-update-greeting           Succeeded            51m
+
+=== kubectl get plan -n tide-shadow-pair-plan-rung -o yaml (status only) ===
+{"conditions":[{"lastTransitionTime":"2026-07-27T18:20:54Z","message":"Planner Job tide-plan-ab949365-00d2-446b-9b6f-14c42d74a356-1 dispatched","reason":"PlannerDispatched","status":"True","type":"AuthoringPlanner"},{"lastTransitionTime":"2026-07-27T18:24:51Z","message":"All owned Tasks reached Succeeded; Plan complete","reason":"TasksCompleted","status":"True","type":"Succeeded"},{"lastTransitionTime":"2026-07-27T18:24:51Z","message":"Plan complete; all Tasks Succeeded","reason":"ResumedByUser","status":"False","type":"WaveOrLevelPaused"}],"integratedThroughWave":1,"loopStatus":{},"phase":"Succeeded","planReporterSpawnedUID":"0bba89cc-dca5-477b-aa30-a3555b1d5647","planRolledUpUID":"tide-plan-ab949365-00d2-446b-9b6f-14c42d74a356-1","planSpanEmittedUID":"0bba89cc-dca5-477b-aa30-a3555b1d5647","validationState":"Validated","waveIntegration":{}}
+
+=== kubectl get project -n tide-shadow-pair-plan-rung -o jsonpath status ===
+{"boundaryPush":{"attempts":1,"lastAttemptTime":"2026-07-27T18:25:49Z"},"budget":{"costSpentCents":273,"plannerRolledUpUID":"tide-project-31c26214-d911-450a-86e0-3600afc55fa3-1","tokensSpent":75383,"windowStart":"2026-07-27T18:22:23Z"},"conditions":[{"lastTransitionTime":"2026-07-27T18:21:37Z","message":"Init Job tide-init-31c26214-d911-450a-86e0-3600afc55fa3 completed successfully","reason":"Initialized","status":"True","type":"Ready"},{"lastTransitionTime":"2026-07-27T18:21:37Z","message":"Planner Job tide-project-31c26214-d911-450a-86e0-3600afc55fa3-1 dispatched","reason":"PlannerDispatched","status":"True","type":"AuthoringPlanner"},{"lastTransitionTime":"2026-07-27T18:22:23Z","message":"Clone Job succeeded; run branch provisioned.","observedGeneration":2,"reason":"CloneSucceeded","status":"False","type":"CloneFailed"},{"lastTransitionTime":"2026-07-27T18:25:53Z","message":"Run branch \"tide/run-shadow-pair-plan-rung-project-1785176497\" pushed to remote (job tide-push-31c26214-d911-450a-86e0-3600afc55fa3)","reason":"Pushed","status":"True","type":"BoundaryPushed"},{"lastTransitionTime":"2026-07-27T19:11:56Z","message":"Provider billing 400: credit balance too low. New dispatch halted project-wide. Run `tide resume` after refilling credits.","reason":"CreditBalanceTooLow","status":"True","type":"BillingHalt"}],"git":{"baseSHA":"6da99a5d48519e860977229ca6af610a39d47959","branchName":"tide/run-shadow-pair-plan-rung-project-1785176497","cloneComplete":true,"lastPushedSHA":"d67c8f4bfb5387b37aeb41973fc982615974c5ef"},"loopStatus":{},"phase":"Running","plannerSpanEmittedUID":"473738a2-497c-49f7-bfd6-ea77b67ae5ec","projectReporterSpawnedUID":"473738a2-497c-49f7-bfd6-ea77b67ae5ec"}
+
+=== SystemExperiment/SystemCandidate: NOT applied this run (scope decision -- see SUMMARY) ===
+NAME                                                              KIND      PHASE     AGE
+systemcandidate.tideproject.k8s/shadow-pair-plan-rung-candidate   runtime   Pending   49m
+
+=== PromotionRecord check ===
+(none applied -- no PromotionRecord possible)

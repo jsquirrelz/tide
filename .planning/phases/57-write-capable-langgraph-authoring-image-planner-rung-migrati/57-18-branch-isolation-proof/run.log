@@ -1,0 +1,33 @@
+Session narrative (condensed) — plan 57-18 Task 1, cluster tide-shadow-rung-18
+
+1. Built 8 required images (controller/dashboard/stub-subagent/credproxy/
+   push/claude-subagent/reporter/langgraph-verifier) tag 57-18 from HEAD
+   (already carrying 57-16/57-17). Confirmed digests + grepped compiled
+   binaries for IsRepoWriteCapable/ensure_worktree/rung strings before use.
+2. kind cluster tide-shadow-rung-18 (kindest/node:v1.33.7, pinned config),
+   cert-manager v1.20.2, helm-installed tide-crds + tide (stub-subagent
+   cluster default, RWO PVC override).
+3. Applied examples/projects/medium's git infra (namespace, demo-remote-pvc,
+   demo-remote-init Job, git-http-server Deployment) — steps 1/2/5/6 of that
+   directory's own README, skipping its own Project/secrets (not needed;
+   this fixture only reuses its git remote).
+4. Applied the fixture: project.yaml (CLI_IMAGE=...:57-18), real
+   ~/.tide/anthropic.key swapped in over the stub secret, per-namespace RBAC
+   + signing-key mirror, PVC prewarm.
+5. An ORDINARY planner dispatch fired for the fixture's own hand-authored
+   Plan before it was stamped Validated (reconcile-timing side effect of
+   this session's own step ordering, not a fixture defect) — ran to
+   Succeeded, $0.25, and incidentally supplied this plan's D-A4 live
+   evidence (see d-a4-live.txt).
+6. Seeded the tidepool prompt, applied tidepool-task.yaml + system-
+   candidate.yaml four times across the fix iterations described in
+   COST.md / BLOCKER.md / SUMMARY.md Deviations. Attempt 4 (all three
+   root-fixes applied) was halted by the Anthropic account's own credit
+   exhaustion (BillingHalt/CreditBalanceTooLow) before any real model
+   response — see BLOCKER.md.
+7. system-experiment.yaml deliberately NOT applied this run — Task 1's
+   required artifacts don't include a floor-verdict, and the scope stop
+   ("cheap tier, mechanics only... do NOT apply any promotion") argues
+   against spending further real budget on the evaluator dispatch once the
+   billing halt fired.
+8. Cluster torn down at the end — see teardown.txt.

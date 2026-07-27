@@ -1,0 +1,40 @@
+D-A4 non-regression, observed live (not inferred).
+
+An ordinary hierarchy planner dispatch occurred naturally in this cluster:
+the fixture's hand-authored Plan (shadow-pair-plan-rung-plan) had not yet
+been stamped validationState=Validated when the controller's reconcile loop
+ran, so it dispatched a REAL planner Job for the Plan itself before any
+tidepool sibling existed -- Role=planner, Level=plan, Task UID
+ab949365-00d2-446b-9b6f-14c42d74a356 (job tide-plan-ab949365-...-1, image
+ghcr.io/jsquirrelz/tide-claude-subagent:57-18).
+
+1. in.json carries NO "rung" key:
+
+   {"apiVersion":"dispatch.tideproject.k8s/v1alpha1","kind":"TaskEnvelopeIn",
+    "taskUID":"ab949365-00d2-446b-9b6f-14c42d74a356","role":"planner",
+    "level":"plan","prompt":"","filesTouched":null,"declaredOutputPaths":null,
+    "caps":{"wallClockSeconds":1800,"iterations":20,"inputTokens":0,
+    "outputTokens":0},"proxyEndpoint":"https://127.0.0.1:8443",
+    "signedToken":"","provider":{"vendor":"anthropic","model":"claude-sonnet-4-6"},
+    "dispatch":{"parentName":"shadow-pair-plan-rung-plan"},"fanoutMaxShape":5}
+
+   (captured live via a debug pod reading
+   /workspace/<project-uid>/workspace/envelopes/ab949365-.../in.json)
+
+2. /workspace/<project-uid>/workspace/worktrees/ held NO directory for
+   ab949365-00d2-446b-9b6f-14c42d74a356 (only "run-tide" existed at the time
+   of this check).
+
+3. `git -C /workspace/repo.git branch -a` showed NO
+   tide/wt-ab949365-00d2-446b-9b6f-14c42d74a356 branch (only
+   tide/run-shadow-pair-plan-rung-project-1785176497 existed at that point).
+
+This dispatch went on to author a real PLAN.md + one real Task
+(task-01-update-greeting) and completed successfully (Plan.status.phase=
+Succeeded), spending $0.25 of real API cost -- an unplanned but harmless
+side effect of this session's own apply-order timing (the Validated stamp
+step was reached after the reconciler had already dispatched a planner),
+not a defect in the mechanics under test. It incidentally proves D-A4 live:
+an ordinary hierarchy planner still gets no rung marker, no worktree, and
+no branch under the SAME 57-18 image that the rung-marked shadow-pair
+siblings dispatch against.
