@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: executing
-stopped_at: context exhaustion at 75% (2026-07-26)
-last_updated: "2026-07-26T21:20:54.100Z"
-last_activity: 2026-07-25
+status: "Blocked on 57-14 DEFECTS.md #2 before the billable promotion lap"
+stopped_at: context exhaustion at 76% (2026-07-27)
+last_updated: "2026-07-27T12:40:44.591Z"
+last_activity: 2026-07-26
 progress:
   total_phases: 11
   completed_phases: 3
-  total_plans: 38
+  total_plans: 41
   completed_plans: 37
   percent: 27
 ---
@@ -26,11 +26,34 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 ## Current Position
 
 Phase: 57 (write-capable-langgraph-authoring-image-planner-rung-migrati) — EXECUTING
-Plan: 14 of 15 complete — wave 7 (57-15, billable) BLOCKED
-Status: Blocked on 57-14 DEFECTS.md #2 before the billable promotion lap
-Last activity: 2026-07-26
+Plan: 14 of 18 complete — gap-closure plans 57-16..57-18 PLANNED (waves 7/8/9)
+Status: Gap plans authored; 57-15 (billable) re-gated to wave 10 behind all three
+Last activity: 2026-07-27
 
-**Blocker (operator decision 2026-07-26 — gap-close before billable):** plan
+**Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
+locked at the plan-phase checkpoint:
+
+- **D-G1 — discriminator = plumb the EXISTING `Rung` into `EnvelopeIn`.** DEFECTS.md
+  framed this as needing a new discriminator; it does not. `TaskSpec.Rung` already
+  exists (`api/v1alpha3/task_types.go:402`, materialized by `ExpandTidepool`) and is
+  already mirrored in `verifier/models/task_spec.py:253`. Only the envelope hop was
+  missing. All three fix sites gate on `Role=="executor" || Rung != ""`, so an ordinary
+  hierarchy planner (`Rung==""`) keeps the D-A4 zero-repo-write invariant — asserted,
+  not assumed. REJECTED: a new `WriteCapable` bool (second source of truth, can drift);
+  redefining `Role=="planner"` write-capable system-wide (breaks D-A4 everywhere).
+- **D-G2 — proof tier = cheap-tier live re-lap on kind** (57-18), asserting two distinct
+  `tide/wt-<uid>` branches with ≥1 commit each, before 57-15 spends billable budget.
+- **`cmd.Dir` scope:** operator signed off on the ROOT fix — set for all write-capable
+  dispatches incl. executors, guarded on worktree-dir existence (degrade, not fail).
+  Real regression surface on the shipped executor path; carried as a required
+  green-suite acceptance criterion (MAKE_EXIT + `^--- FAIL|^FAIL\s`, not Ginkgo SUCCESS).
+
+**⚠ NOT YET RUN: the `gsd-plan-checker` gate on 57-16..57-18.** Plan-phase stopped at
+context exhaustion before step 10. Run `/gsd:plan-phase 57 --gaps --skip-research`
+in a fresh session to complete the verification loop, or accept and execute as-is.
+
+**Original blocker (operator decision 2026-07-26 — gap-close before billable), now
+addressed by 57-16..57-18:** plan
 57-14's cheap-tier mechanics lap root-caused but did NOT fix defect #2 — the CLI
 (REFERENCE) sibling commits to the shared run branch instead of its own
 `tide/wt-<uid>` branch. Three-part root cause: `harness.EnsureWorktree`
@@ -133,8 +156,8 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-07-26T21:20:54.074Z
-Stopped at: context exhaustion at 75% (2026-07-26)
+Last session: 2026-07-27T12:40:44.576Z
+Stopped at: context exhaustion at 76% (2026-07-27)
 Resume file: None
 
 ## Operator Next Steps
