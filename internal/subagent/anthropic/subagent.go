@@ -202,12 +202,23 @@ func NewWithExec(opts Options, execFunc func(ctx context.Context, name string, a
 //  4. Build `claude -p <rendered> --model <Provider.Model> --output-format
 //     stream-json --verbose --include-partial-messages --bare` (the --bare
 //     flag is REQUIRED per RESEARCH §"Critical new finding").
-//  5. Wire credproxy env: ANTHROPIC_BASE_URL = in.ProxyEndpoint;
+//  5. Sets cmd.Dir to the per-Task git worktree
+//     (<WorkspaceRoot>/worktrees/<TaskUID>) for every write-capable dispatch
+//     (the shared predicate on EnvelopeIn: an executor Task or a Phase-57
+//     rung-marked planner sibling) — DEFECTS.md #2's second root cause. This
+//     is WHY the cwd matters: it is what makes the prompt template's
+//     worktree directive land on a real directory instead of relying on the
+//     model to navigate there itself. Left empty when the dispatch is not
+//     write-capable, or when the worktree directory does not exist yet (the
+//     harness's pre-Run EnsureWorktree step was skipped or failed) — this
+//     function degrades to today's behaviour rather than failing on a
+//     precondition it does not own.
+//  6. Wire credproxy env: ANTHROPIC_BASE_URL = in.ProxyEndpoint;
 //     ANTHROPIC_API_KEY = in.SignedToken (never the raw key);
 //     NODE_EXTRA_CA_CERTS = /etc/tide/proxy/ca.crt.
-//  6. Tee stdout through ParseStream into events.jsonl at
+//  7. Tee stdout through ParseStream into events.jsonl at
 //     <WorkspaceRoot>/envelopes/<TaskUID>/events.jsonl.
-//  7. Assemble EnvelopeOut with parsed Usage + Result.
+//  8. Assemble EnvelopeOut with parsed Usage + Result.
 //
 // Dispatch-level errors (I/O setting up events.jsonl, exec.Cmd start
 // failure) return non-nil error. Task-level errors (claude exits non-zero)
@@ -297,7 +308,30 @@ func (a *Anthropic) Run(ctx context.Context, in pkgdispatch.EnvelopeIn) (pkgdisp
 	cmd := a.execFunc(ctx, a.opts.ClaudeBinary, args...)
 	cmd.Stdin = strings.NewReader(renderedPrompt)
 
-	// 5. Credproxy env wiring (Phase 2 D-C1..C4). ANTHROPIC_API_KEY carries
+	// 5. cmd.Dir per-Task worktree wiring (DEFECTS.md #2 part 2, Phase 57
+	// D-G1). A write-capable dispatch — the single shared predicate below,
+	// NEVER a locally re-spelled in.Role=="executor"||in.Rung!="" — starts
+	// the claude subprocess inside its per-Task worktree. This is
+	// unconditional across the whole write-capable class, not just rung
+	// siblings: the executor was already reaching its worktree only because
+	// task_executor.tmpl tells it to `cd` there, and pointing the subprocess
+	// cwd at the directory the template already commands is strictly more
+	// correct than an arbitrary container default (blast-radius decision
+	// recorded in 57-17-PLAN.md, operator signed off). Gated on the worktree
+	// directory already existing so a dispatch whose harness pre-step
+	// (EnsureWorktree) was skipped or failed degrades to today's behaviour
+	// instead of failing on a precondition this function does not own. Does
+	// NOT touch the granted write-capability scope set above — this only
+	// moves the process's starting directory, which Claude Code always has
+	// in scope regardless of that scope.
+	if in.IsRepoWriteCapable() {
+		worktreeDir := filepath.Join(a.opts.WorkspaceRoot, "worktrees", in.TaskUID)
+		if fi, statErr := os.Stat(worktreeDir); statErr == nil && fi.IsDir() {
+			cmd.Dir = worktreeDir
+		}
+	}
+
+	// 6. Credproxy env wiring (Phase 2 D-C1..C4). ANTHROPIC_API_KEY carries
 	// the HMAC-signed token, NEVER the raw API key -- the real key lives
 	// only in the credproxy sidecar Secret mount.
 	cmd.Env = append(cmd.Environ(),
@@ -306,7 +340,7 @@ func (a *Anthropic) Run(ctx context.Context, in pkgdispatch.EnvelopeIn) (pkgdisp
 		"NODE_EXTRA_CA_CERTS="+nodeExtraCACertsPath,
 	)
 
-	// 6. Create the events.jsonl audit log. Phase 4 OpenInference parsing
+	// 7. Create the events.jsonl audit log. Phase 4 OpenInference parsing
 	// reads this file untouched; we tee every line through ParseStream as
 	// it arrives.
 	eventsPath := filepath.Join(eventsDir, "events.jsonl")
@@ -316,7 +350,7 @@ func (a *Anthropic) Run(ctx context.Context, in pkgdispatch.EnvelopeIn) (pkgdisp
 	}
 	defer func() { _ = eventsFile.Close() }() // best-effort event sink; close error is non-actionable cleanup
 
-	// 7. Pipe stdout → ParseStream(stdout, events.jsonl). Stderr surfaces
+	// 8. Pipe stdout → ParseStream(stdout, events.jsonl). Stderr surfaces
 	// as task-level Reason on non-zero exit.
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

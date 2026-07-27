@@ -487,6 +487,162 @@ func TestRun_PricingFallbackModel(t *testing.T) {
 	})
 }
 
+// cmdCapture is a test-only holder that newFakeExecAnthropicWithCapture
+// populates with the *exec.Cmd Run() built. Production code sets cmd.Dir on
+// this exact object AFTER execFunc returns (and before cmd.Start()), so
+// reading capture.cmd.Dir once Run() completes observes the real value Run()
+// assigned — no separate field on *Anthropic is needed for this test seam.
+type cmdCapture struct {
+	cmd *exec.Cmd
+}
+
+// newFakeExecAnthropicWithCapture returns an *Anthropic whose execFunc runs
+// the same `bash -c 'cat <fixture-file>'` fixture as newFakeExecAnthropic,
+// additionally recording the built *exec.Cmd into capture so callers can
+// inspect cmd.Dir after Run() returns.
+func newFakeExecAnthropicWithCapture(t *testing.T, workspaceRoot, fixtureContent string, capture *cmdCapture) *Anthropic {
+	t.Helper()
+	fixturePath := filepath.Join(workspaceRoot, "fixture.jsonl")
+	if err := os.WriteFile(fixturePath, []byte(fixtureContent), 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	a := New(Options{
+		ClaudeBinary:  "/nonexistent/claude", // overridden via execFunc
+		WorkspaceRoot: workspaceRoot,
+	})
+	a.execFunc = func(ctx context.Context, name string, args ...string) *exec.Cmd {
+		cmd := exec.CommandContext(ctx, "bash", "-c", "cat "+fixturePath)
+		capture.cmd = cmd
+		return cmd
+	}
+	return a
+}
+
+// TestRun_Dir asserts the DEFECTS.md #2 part-2 fix (Phase 57 D-G1): cmd.Dir
+// is set to the per-Task worktree for every write-capable dispatch when the
+// worktree directory exists, and left empty otherwise — proving both the
+// D-A4 non-regression (an ordinary planner never gets a cwd change) and the
+// degrade-not-fail choice (a missing worktree dir is not an error).
+func TestRun_Dir(t *testing.T) {
+	t.Run("rung planner sets Dir", func(t *testing.T) {
+		tmp := t.TempDir()
+		capture := &cmdCapture{}
+		a := newFakeExecAnthropicWithCapture(t, tmp, fixtureStreamJSON, capture)
+		in := envelopeFixture("uid-rung-planner")
+		in.Role = "planner"
+		in.Level = "plan" // dispatchLevelForTask's rung level (D-G1: Role/Level match a real plan planner dispatch)
+		in.Rung = "plan"
+		wantDir := filepath.Join(tmp, "worktrees", in.TaskUID)
+		if err := os.MkdirAll(wantDir, 0o755); err != nil {
+			t.Fatalf("mkdir worktree dir: %v", err)
+		}
+
+		out, err := a.Run(context.Background(), in)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if out.ExitCode != 0 {
+			t.Fatalf("ExitCode: got %d, want 0", out.ExitCode)
+		}
+		if capture.cmd.Dir != wantDir {
+			t.Errorf("cmd.Dir: got %q, want %q", capture.cmd.Dir, wantDir)
+		}
+	})
+
+	t.Run("executor sets Dir", func(t *testing.T) {
+		tmp := t.TempDir()
+		capture := &cmdCapture{}
+		a := newFakeExecAnthropicWithCapture(t, tmp, fixtureStreamJSON, capture)
+		in := envelopeFixture("uid-executor-dir")
+		wantDir := filepath.Join(tmp, "worktrees", in.TaskUID)
+		if err := os.MkdirAll(wantDir, 0o755); err != nil {
+			t.Fatalf("mkdir worktree dir: %v", err)
+		}
+
+		out, err := a.Run(context.Background(), in)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if out.ExitCode != 0 {
+			t.Fatalf("ExitCode: got %d, want 0", out.ExitCode)
+		}
+		if capture.cmd.Dir != wantDir {
+			t.Errorf("cmd.Dir: got %q, want %q", capture.cmd.Dir, wantDir)
+		}
+	})
+
+	t.Run("ordinary planner D-A4 leaves Dir empty", func(t *testing.T) {
+		tmp := t.TempDir()
+		capture := &cmdCapture{}
+		a := newFakeExecAnthropicWithCapture(t, tmp, fixtureStreamJSON, capture)
+		in := envelopeFixture("uid-ordinary-planner")
+		in.Role = "planner"
+		in.Level = "plan"
+		in.Rung = "" // ordinary hierarchy planner — the D-A4 invariant
+		// Even if a worktree dir happened to exist, an ordinary planner must
+		// not receive one — IsRepoWriteCapable() is false regardless.
+		wouldBeDir := filepath.Join(tmp, "worktrees", in.TaskUID)
+		if err := os.MkdirAll(wouldBeDir, 0o755); err != nil {
+			t.Fatalf("mkdir worktree dir: %v", err)
+		}
+
+		out, err := a.Run(context.Background(), in)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if out.ExitCode != 0 {
+			t.Fatalf("ExitCode: got %d, want 0 (reason=%q)", out.ExitCode, out.Reason)
+		}
+		if capture.cmd.Dir != "" {
+			t.Errorf("cmd.Dir: got %q, want empty (D-A4: ordinary planner must not get a worktree cwd)", capture.cmd.Dir)
+		}
+	})
+
+	t.Run("verifier leaves Dir empty", func(t *testing.T) {
+		tmp := t.TempDir()
+		capture := &cmdCapture{}
+		a := newFakeExecAnthropicWithCapture(t, tmp, fixtureStreamJSON, capture)
+		in := envelopeFixture("uid-verifier-dir")
+		in.Role = "verifier"
+		in.Verify = &pkgdispatch.VerifyContext{GateCommand: "true"}
+		wouldBeDir := filepath.Join(tmp, "worktrees", in.TaskUID)
+		if err := os.MkdirAll(wouldBeDir, 0o755); err != nil {
+			t.Fatalf("mkdir worktree dir: %v", err)
+		}
+
+		out, err := a.Run(context.Background(), in)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if out.ExitCode != 0 {
+			t.Fatalf("ExitCode: got %d, want 0", out.ExitCode)
+		}
+		if capture.cmd.Dir != "" {
+			t.Errorf("cmd.Dir: got %q, want empty (verifier is not repo-write-capable)", capture.cmd.Dir)
+		}
+	})
+
+	t.Run("missing worktree dir leaves Dir empty", func(t *testing.T) {
+		tmp := t.TempDir()
+		capture := &cmdCapture{}
+		a := newFakeExecAnthropicWithCapture(t, tmp, fixtureStreamJSON, capture)
+		in := envelopeFixture("uid-missing-worktree")
+		// Write-capable (executor), but the harness's EnsureWorktree pre-step
+		// never ran — no worktrees/<TaskUID> directory exists.
+
+		out, err := a.Run(context.Background(), in)
+		if err != nil {
+			t.Fatalf("Run: %v (a missing worktree dir must degrade, not fail)", err)
+		}
+		if out.ExitCode != 0 {
+			t.Fatalf("ExitCode: got %d, want 0 (degrade, not fail)", out.ExitCode)
+		}
+		if capture.cmd.Dir != "" {
+			t.Errorf("cmd.Dir: got %q, want empty (missing worktree dir must degrade to today's behaviour)", capture.cmd.Dir)
+		}
+	})
+}
+
 // containsArg reports whether want appears as a standalone element of args.
 func containsArg(args []string, want string) bool {
 	return slices.Contains(args, want)
