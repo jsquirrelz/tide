@@ -5,13 +5,15 @@ status: planned
 nyquist_compliant: true
 wave_0_complete: true
 created: 2026-07-24
-updated: 2026-07-24
+updated: 2026-07-27
 ---
 
 # Phase 57 — Validation Strategy
 
 > Per-phase validation contract for feedback sampling during execution.
 > Derived from `57-RESEARCH.md` §Validation Architecture (grep-verified 2026-07-24).
+> Revision 2 (2026-07-27): extended for gap-closure plans 57-16/57-17/57-18, which did not
+> exist when revision 1 was signed off.
 
 ---
 
@@ -54,6 +56,11 @@ Task-level rows are populated by the planner — each task's `<acceptance_criter
 | D-10 | Egress deny-all + proxy allowlist blocks an unlisted host and permits a listed one | kind integration (Layer B) | `test/integration/kind/egress_policy_test.go` | ❌ W0 (genuinely new infra) | ⬜ pending |
 | SYS-02 / SC3 | Shadow-pair dispatches as a real N=2 consumer of the Phase-56 fan-out primitive (no bespoke mechanism) | Go envtest | `go test ./internal/controller/... -run TestTidepool` (extend) | ✅ extend existing tidepool expansion coverage | ⬜ pending |
 | MIG-02 / root fix | The planner termination stub carries the **tidepool-expanded** `childCount`, so an `envReadOK=false` fallback cannot mis-gate succession (P51 verdict-relay twin) | Python unit | `pytest verifier/tests/test_envelope.py -k child_count` · `pytest verifier/tests/test_planner_dispatch.py -q` | ✅ `test_envelope.py` (extend, plan 57-06 Task 3) · ❌ W0 `test_planner_dispatch.py` (plan 57-08 Task 3) | ⬜ pending |
+| MIG-01 / D-G1 | `EnvelopeIn.Rung` is on the wire in Go and Python and its JSON key parity is pinned by ONE shared Go-emitted golden, not two independently-typed literals | Go unit + Python unit | `go test ./pkg/dispatch/... -run 'Rung\|Envelope\|WriteCapable' -count=1` · `make test-langgraph-verifier` (reads `pkg/dispatch/testdata/envelope_in_golden.json` via a new `conftest.py` constant) | ❌ W0 `pkg/dispatch/testdata/envelope_in_golden.json` (new; mirror `gate_decision_golden.json`'s shared-golden pattern) — **plan 57-16 Task 1** | ⬜ pending |
+| MIG-01 / D-G1 | `EnsureWorktree` materializes a worktree for a rung sibling and still refuses an ordinary hierarchy planner (the D-A4 non-regression) | Go unit | `go test ./internal/harness/... -run EnsureWorktree -v` | ✅ `internal/harness/worktree_test.go` — extend the existing table, do not fork — **plan 57-16 Task 2** | ⬜ pending |
+| MIG-04 / D-G2 | Two distinct `tide/wt-<uid>` branches exist live, one per sibling, each with a commit; the baseline ref is derivable and non-vacuous | kind live lap (manual tier) | `python3 .../57-18-branch-isolation-proof/check_branches.py` | ❌ W0 (authored during the run) — **plan 57-18 Task 1** | ⬜ pending |
+| MIG-04 / D-02 | The applied `SystemExperiment.spec.baseline.ref` is sibling 0's own `tide/wt-<uid>` branch — never the placeholder, never the run branch | kind live lap (manual tier) | folded into plan 57-15 Task 1's `<automated>` (asserts `baseline-ref-applied.txt` line 3 == `"tide/wt-" + ` line 2 == line 4) | ❌ W0 (authored during the run) — **plan 57-15 Task 1** | ⬜ pending |
+| MIG-04 / SC2 | The promotion flip and the exact-`PreviousValue` rollback are machine-verified, not asserted in prose | kind live lap (manual tier) | `python3 .../57-15-rung1-billable-proof/check_promotion.py` | ❌ W0 (authored during the run) — **plan 57-15 Task 3** | ⬜ pending |
 | SYS-02 / SC3 | The shadow-pair rung is declared ONCE on `TidepoolSpec.Rung` and stamped uniformly onto every sibling — a cross-rung pair is unrepresentable, with no CEL uniformity rule | Go unit + envtest | `go test ./internal/reporter/... -run TestExpandTidepool` · `go test ./internal/controller/... -run TestDispatchLevelForTask` | ✅ `materialize_test.go` (extend) · ❌ W0 resolver table (plan 57-07 Task 3) | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
@@ -72,6 +79,9 @@ planning-completeness flag, which is what `wave_0_complete` records.
 - [x] `test/integration/kind/egress_policy_test.go` — the **only** genuinely new kind-integration file this phase needs — **plan 57-12 Task 1**
 - [x] Go template-render test for the floor-semantics judge variant, mirroring `internal/systemloop/evaluator_prompt_test.go` — **plan 57-04 Task 1** (`TestRenderShadowFloorPrompt`)
 - [x] Wire `make lint` into CI or this phase's verification loop (see below) — **plan 57-12 Task 2**
+- [x] `pkg/dispatch/testdata/envelope_in_golden.json` — the shared Go-emitted golden pinning the `rung` JSON key across Go and Python, plus its `conftest.py` path constant — **plan 57-16 Task 1**
+- [x] `.../57-18-branch-isolation-proof/check_branches.py` — the D-G2 branch-isolation + baseline-ref checker — **plan 57-18 Task 1**
+- [x] `.../57-15-rung1-billable-proof/check_promotion.py` — the promotion-flip + exact-`PreviousValue`-rollback checker — **plan 57-15 Task 3**
 
 **Ordering rule applied across the phase (revision 1):** where a plan's intermediate task
 would otherwise name a test file its own Task 3 creates, its `<automated>` verify is scoped
@@ -108,13 +118,21 @@ Independently re-verified 2026-07-24, per the standing v1.0.8/v1.0.9 lesson:
 - [x] Wave 0 covers all ❌ MISSING references above — each has a named owning plan and task
 - [x] No watch-mode flags — no `--watch`, `-w`, or `--watchAll` appears in any automated command
 - [ ] Feedback latency < 90s at the per-commit tier
-      *Not met, by design, at four documented points — everything else is inside budget.*
+      *Not met, by design, at six documented points — everything else is inside budget.*
       *57-12 Task 1 runs `make test-int` (~10-20 min): the phase's only genuinely-new*
       *Layer B infrastructure, where a live cluster is the only honest proof of a*
       *network-policy boundary. 57-05 Task 1-2 and 57-08 Task 3 run docker image builds.*
-      *57-14 Task 2 and 57-15 Task 1 are live-cluster runs (cheap tier, then billable).*
+      *57-14 Task 2, 57-18 Task 1 and 57-15 Task 1 are live-cluster runs (cheap tier,*
+      *cheap tier again for the branch-isolation proof, then billable). 57-16 carries a*
+      *plan-level (not task-level) `make test-int` gate at its close, deliberately kept off*
+      *the per-commit tier for the same reason: it edits `task_controller.go` and*
+      *`worktree.go`, so the full suite must run, but once per plan rather than per task.*
       *Each is annotated in its own plan; do not read them as oversights.*
-- [x] `make test-int` verified by `MAKE_EXIT` + `^--- FAIL|^FAIL\s` grep, not by the Ginkgo summary line — 57-12 and 57-14 both assert this way, and neither cites the Ginkgo summary as evidence
+- [x] `make test-int` verified by `MAKE_EXIT` + `^--- FAIL|^FAIL\s` grep, not by the Ginkgo summary line — 57-12, 57-14, 57-16 and 57-18 all assert this way, and none cites the Ginkgo summary as evidence
 - [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** planner sign-off 2026-07-24 (revision 1, post plan-check: 0 blockers, 7 warnings addressed)
+**Revision 2:** planner sign-off 2026-07-27 — extended for gap-closure plans 57-16/57-17/57-18
+(post plan-check: 1 blocker, 5 warnings addressed). Adds five per-task rows, the
+`envelope_in_golden.json` Wave 0 item, 57-18 Task 1 and 57-16's plan-level gate to the
+latency exception list.
