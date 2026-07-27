@@ -115,24 +115,34 @@ Address EVERY finding below in the fresh plan, not just the first one:
 {{range .RepairFindings}}  - [{{.Severity}}/{{.Confidence}}] {{.Summary}}
 {{end}}{{end}}
 {{- /* WHY: a rung-marked shadow-pair sibling (Phase 57 D-G1) is a
-     WRITE-CAPABLE planner — it authors directly into the repo and commits,
-     unlike an ordinary hierarchy planner, which only ever emits
-     children/*.json. DEFECTS.md #2's root cause was this dispatch landing on
-     the shared run branch instead of its own per-Task worktree; this block
-     closes it by telling the model explicitly where to work, what to
-     commit, and what not to do — one directive per sentence, because the
-     model does not generalize a single "work in your worktree" line into
-     "and commit there, and don't push elsewhere". Guarded so a non-rung
-     dispatch (Rung=="") renders nothing — the D-A4 byte-identity invariant
-     for an ordinary hierarchy planner. */ -}}
+     WRITE-CAPABLE planner — it authors directly into the repo, unlike an
+     ordinary hierarchy planner, which only ever emits children/*.json.
+     DEFECTS.md #2's root cause was this dispatch landing on the shared run
+     branch instead of its own per-Task worktree; this block closes the
+     worktree-location half of that gap. It deliberately does NOT ask the
+     model to `git commit` itself (a plan 57-18 correction): a live
+     cheap-tier lap showed that instruction either silently no-op (the
+     model reports success having only written files, never staging/
+     committing) or hard-fail the whole `claude` invocation (`claude exit 1`)
+     when the model's own Bash call hit `--permission-mode acceptEdits`,
+     which auto-approves only the Write/Edit tools, not Bash. Committing is
+     instead a DETERMINISTIC post-step the Go harness runs unconditionally
+     for every write-capable dispatch (cmd/claude-subagent/main.go,
+     env.IsRepoWriteCapable()) — mirroring the LangGraph sibling's own
+     commit_worktree, which was never agent-invoked either. Guarded so a
+     non-rung dispatch (Rung=="") renders nothing — the D-A4 byte-identity
+     invariant for an ordinary hierarchy planner. */ -}}
 {{if .Rung}}
 You are a WRITE-CAPABLE planner for this dispatch (unlike an ordinary
 hierarchy planner, which only emits children/*.json):
   - Operate inside your per-Task worktree at /workspace/worktrees/{{.TaskUID}}/
     — that is already your process's working directory. It is the only tree
     you may write to.
-  - Commit your work in that worktree, on its own branch tide/wt-{{.TaskUID}}
-    (forked from the run branch {{.Branch}}).
+  - Just write your files there (PLAN.md, children/*.json). Do not run any
+    git commands yourself — committing your worktree onto its branch
+    tide/wt-{{.TaskUID}} (forked from the run branch {{.Branch}}) happens
+    automatically after you finish; attempting `git add`/`git commit`
+    yourself is unnecessary and may fail in this sandbox.
   - Do not push, and do not switch branches or check out another worktree.
     Subagent pods carry no git credentials — the orchestrator's push Job
     fast-forwards the branch afterward.

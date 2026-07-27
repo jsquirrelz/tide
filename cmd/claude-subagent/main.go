@@ -144,7 +144,26 @@ func run(ctx context.Context, envelopePath, workspaceRoot string, stdout, stderr
 	// with no diff shipping as blocked, a commit error rebuilding a cap_exceeded
 	// run as tool_failure) and commit a suspect capped run's partial work as a
 	// normal head commit — defeating the exact classification Phase 51 consumes.
-	if runErr == nil && env.Role == "executor" && out.TerminalReason == pkgdispatch.TerminalReasonCompleted {
+	//
+	// Gated on env.IsRepoWriteCapable() (Role=="executor" || Rung!=""), not a
+	// locally re-spelled env.Role=="executor" — plan 57-18 gap closure. 57-17
+	// wired cmd.Dir and a prompt directive telling a rung-marked planner
+	// sibling to `git commit` itself via its OWN Bash tool call, but a live
+	// cheap-tier lap showed that call never lands: `--permission-mode
+	// acceptEdits` (this package's claude CLI invocation, see subagent.go)
+	// auto-approves only the Write/Edit tools, not Bash, so the model's own
+	// commit attempt is silently denied in this headless run and the sibling
+	// reports exitCode=0/Succeeded having written PLAN.md/children/*.json but
+	// never run `git add`/`git commit` — DEFECTS.md #2 was only half-closed.
+	// The LangGraph sibling never had this gap: its commit is this SAME kind
+	// of deterministic post-loop step (verifier.commit.commit_worktree),
+	// never an agent-invoked tool. This mirrors that discipline on the Go
+	// side for every write-capable dispatch, not just executors — safe for
+	// the executor path too since CommitWorktree stages+commits unconditionally
+	// and creates no empty commit, so a planner that DID commit via its own
+	// Bash call (e.g. a non-restricted future permission mode) hits isEmpty
+	// and no-ops here.
+	if runErr == nil && env.IsRepoWriteCapable() && out.TerminalReason == pkgdispatch.TerminalReasonCompleted {
 		worktreeDir := filepath.Join(workspaceRoot, "worktrees", env.TaskUID)
 		hash, isEmpty, commitErr := commitWorktreeFunc(worktreeDir, env.TaskUID)
 		if commitErr != nil {

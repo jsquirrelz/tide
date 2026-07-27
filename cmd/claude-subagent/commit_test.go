@@ -174,8 +174,69 @@ func TestRunEmptyDiffOverridesExitCode(t *testing.T) {
 	}
 }
 
+// TestRunRungPlannerCommitsWorktree asserts that run() calls CommitWorktree
+// after the subagent exits 0 for a rung-marked planner sibling (Role=
+// "planner", Rung!="") exactly like it does for Role="executor" — plan 57-18
+// gap closure. A live cheap-tier lap showed a rung sibling write PLAN.md into
+// its own worktree, report exitCode=0/Succeeded (its OWN prompt-driven `git
+// commit` silently denied under --permission-mode acceptEdits, which only
+// auto-approves Write/Edit), and leave its tide/wt-<uid> branch with zero new
+// commits — DEFECTS.md #2 only half-closed. This proves the deterministic
+// commit path (env.IsRepoWriteCapable(), not a narrower Role=="executor"
+// check) now covers that dispatch shape too.
+func TestRunRungPlannerCommitsWorktree(t *testing.T) {
+	tmp := t.TempDir()
+
+	worktreeDir := filepath.Join(tmp, "worktrees", "task-rung-plan-01")
+	if err := os.MkdirAll(worktreeDir, 0o755); err != nil {
+		t.Fatalf("mkdir worktreeDir: %v", err)
+	}
+	initGitWorktreeDir(t, worktreeDir)
+	if err := os.WriteFile(filepath.Join(worktreeDir, "PLAN.md"), []byte("# Plan\n"), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+
+	withFakeSubagentSuccess(t, tmp)
+
+	origEW := ensureWorktreeFunc
+	t.Cleanup(func() { ensureWorktreeFunc = origEW })
+	ensureWorktreeFunc = func(in pkgdispatch.EnvelopeIn, workspaceRoot, branch string) error { return nil }
+
+	envelopePath := filepath.Join(tmp, "envelopes", "task-rung-plan-01", "in.json")
+	env := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "task-rung-plan-01",
+		Role:       "planner",
+		Level:      "plan",
+		Rung:       "plan",
+		Provider:   pkgdispatch.ProviderSpec{Vendor: "anthropic", Model: "claude-sonnet-4-6"},
+	}
+	writeEnvelopeInFile(t, envelopePath, env)
+
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), envelopePath, tmp, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit code: got %d, want 0; stderr=%s", code, stderr.String())
+	}
+
+	outPath := filepath.Join(filepath.Dir(envelopePath), "out.json")
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read out.json: %v", err)
+	}
+	var got pkgdispatch.EnvelopeOut
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("unmarshal out.json: %v", err)
+	}
+	if got.Git == nil || got.Git.HeadSHA == "" {
+		t.Errorf("out.Git.HeadSHA: got empty/nil, want a non-empty SHA (rung planner + non-empty diff)")
+	}
+}
+
 // TestRunPlannerSkipsCommit asserts that CommitWorktree is NOT called when
-// Role="planner", and that ExitCode=0 from the runner is preserved.
+// Role="planner" and Rung=="" (an ordinary hierarchy planner, D-A4) — the
+// non-regression this fixture's rung-marked counterpart above must not erode.
 func TestRunPlannerSkipsCommit(t *testing.T) {
 	tmp := t.TempDir()
 

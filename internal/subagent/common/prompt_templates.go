@@ -58,7 +58,23 @@ var templateFS embed.FS
 // worktree/commit/no-push directive block to templates/plan_planner.tmpl.
 // Renders as zero bytes when Rung=="" (the D-A4 non-regression for an
 // ordinary hierarchy planner) — see plan_planner.tmpl's own WHY comment.
-const PromptTemplateVersion = "v8"
+//
+// v9 (plan 57-18, gap closure): the v8 directive told a write-capable rung
+// sibling to "commit your work" without a literal command — a live cheap-tier
+// lap showed the CLI sibling (claude-subagent) write PLAN.md into its own
+// worktree, report exitCode=0/Succeeded, and never run `git commit`, leaving
+// its tide/wt-<uid> branch with zero new commits. A first fix spelled out
+// the literal `git add -A && git commit -m ...` sequence; re-lapping showed
+// that instruction is actively unsafe — the model's own Bash call for it
+// either silently no-ops or hard-fails the whole `claude` invocation
+// (`claude exit 1`) under `--permission-mode acceptEdits`, which auto-
+// approves only the Write/Edit tools, not Bash. The directive now tells the
+// model NOT to run git itself; committing is a deterministic Go-side
+// post-step (cmd/claude-subagent/main.go, env.IsRepoWriteCapable()) that
+// runs unconditionally, mirroring the LangGraph sibling's own
+// commit_worktree (never agent-invoked either). Still renders as zero bytes
+// when Rung=="".
+const PromptTemplateVersion = "v9"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple. Phase 52 D-09 ships ten templates — one per

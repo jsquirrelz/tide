@@ -37,7 +37,18 @@ if TYPE_CHECKING:
 # live agent mid-verification (proven on kind, 2026-07-19). The K8s Job's
 # activeDeadlineSeconds remains the ultimate backstop regardless; this cap
 # bounds the LangGraph loop itself.
-RECURSION_LIMIT = 50
+#
+# Bumped 50 -> 100 in plan 57-18 (gap closure): 50 was tuned against the
+# 2-tool verifier role (git_read, run_gate_command). Phase 57's "planner"
+# role (plan 57-07/57-13) carries FIVE tools (git_read, read_file,
+# write_file, edit_file, run_gate_command) for a plan-rung decomposition —
+# explore the repo, author PLAN.md, emit N children/*.json — a wider surface
+# the original 50-step sizing never accounted for. A live cheap-tier
+# shadow-pair lap hit "Recursion limit of 50 reached" twice in a row on the
+# SAME fixture prompt (reproducible, not flaky) before ever reaching a
+# terminal write. Still a small multiple of the tuned verifier cost, and
+# orders of magnitude below create_agent's own 9999 default.
+RECURSION_LIMIT = 100
 
 TOOLS = [git_read, run_gate_command]
 

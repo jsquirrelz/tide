@@ -691,8 +691,8 @@ func TestPlanPlannerTemplate_RungDirectiveBlock(t *testing.T) {
 	if !strings.Contains(rendered, "/workspace/worktrees/uid-rung-directive/") {
 		t.Errorf("plan_planner.tmpl rung block missing the per-Task worktree path; rendered:\n%s", rendered)
 	}
-	if !strings.Contains(rendered, "Commit your work in that worktree") || !strings.Contains(rendered, "tide/wt-uid-rung-directive") || !strings.Contains(rendered, in.Branch) {
-		t.Errorf("plan_planner.tmpl rung block missing the commit directive naming both branches; rendered:\n%s", rendered)
+	if !strings.Contains(rendered, "git commit") || !strings.Contains(rendered, "tide/wt-uid-rung-directive") || !strings.Contains(rendered, in.Branch) {
+		t.Errorf("plan_planner.tmpl rung block missing the literal git-commit directive naming both branches; rendered:\n%s", rendered)
 	}
 	if !strings.Contains(strings.ToLower(rendered), "do not push") {
 		t.Errorf("plan_planner.tmpl rung block missing the do-not-push directive; rendered:\n%s", rendered)
@@ -739,7 +739,15 @@ func TestPlanPlannerTemplate_RungByteRatchet(t *testing.T) {
 	// unchanged by this plan) — this is the "after" byte count for the SAME
 	// fixture WITH the rung directive block populated. Both numbers are
 	// recorded in the 57-17-SUMMARY.md before/after table.
-	const wantBytes = 4634
+	//
+	// Bumped 4634 -> 4908 -> 4858 in plan 57-18 (gap closure): a first pass
+	// spelled out a literal `git add -A && git commit -m ...` sequence
+	// (4908), then re-lapping showed that instruction is actively unsafe —
+	// the model's own Bash call for it either no-ops or hard-fails the whole
+	// `claude` invocation under `--permission-mode acceptEdits` (Write/Edit
+	// only, not Bash). The directive now tells the model NOT to run git
+	// itself; see PromptTemplateVersion's v9 comment in prompt_templates.go.
+	const wantBytes = 4858
 	if buf.Len() != wantBytes {
 		t.Errorf("plan_planner.tmpl (Rung==\"plan\") byte count changed: rendered %d bytes, frozen ratchet %d — update this constant in the same deliberate commit if the template change is intentional", buf.Len(), wantBytes)
 	}
