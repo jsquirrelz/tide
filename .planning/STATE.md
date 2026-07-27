@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: context exhaustion at 75% (2026-07-27)
-last_updated: "2026-07-27T13:41:12.542Z"
-last_activity: 2026-07-27 -- Phase 57 execution started
+stopped_at: Completed 57-17-PLAN.md
+last_updated: "2026-07-27T16:54:39.471Z"
+last_activity: 2026-07-27
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 41
-  completed_plans: 37
+  completed_plans: 39
   percent: 27
 ---
 
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 ## Current Position
 
 Phase: 57 (write-capable-langgraph-authoring-image-planner-rung-migrati) — EXECUTING
-Plan: 15 of 18 complete — 57-16 (rung discriminator + widened EnsureWorktree, D-G1) DONE; gap-closure plans 57-17/57-18 remain (waves 8/9), 57-15's billable lap still gated behind them at wave 10
-Status: Executing Phase 57
-Last activity: 2026-07-27 -- plan 57-16 executed (commits ac1ec2da, 7bf9bb2a, 51540969)
+Plan: 2 of 18
+Status: Ready to execute
+Last activity: 2026-07-27
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:
@@ -97,7 +97,7 @@ gap-closure plan root-fixes this. Every Phase 57.1 rung reuses the same fixture,
 so the gap is paid down once. Full writeup:
 `.planning/phases/57-.../57-14-rung1-mechanics/DEFECTS.md` #2.
 
-Progress: [██████████] 97%
+Progress: [██████████] 95%
 
 ## Performance Metrics
 
@@ -143,6 +143,8 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - **Gemini is out of scope this milestone** (Future Requirements) — its dual CA-trust path (`SSL_CERT_FILE` + `REQUESTS_CA_BUNDLE`) is unverified and needs its own build spike; only Anthropic + OpenAI ship as PROV-01..04.
 - **`sounding-dynamic-orchestration-design.md` is a precedent, not a locked design** — re-confirm the fan-out primitive's actual scope against Phase 56's real requirements at `/gsd:plan-phase 56`, don't assume its full apparatus (judge subagent escalation, ML classifier tiers) is in scope.
 - [Phase 57]: Root-fixed the LangGraph write-capable planner worktree gap as a deterministic Python pre-step (verifier.commit.ensure_worktree); the CLI subagent's parallel gap (commits to the run branch, not its own sibling branch) needs a real envelope-schema design decision, routed to a follow-up gap-closure plan.
+- [Phase 57]: cmd.Dir is set for EVERY write-capable dispatch (executors included, not just Rung != "") — operator-approved root fix; the narrower Rung-only gate was rejected at plan time
+- [Phase 57]: internal/eval's plan_planner golden+ratchet stay untouched: D-A4 is proven by them continuing to pass UNMODIFIED (Rung=="" renders zero new bytes by construction), not by regenerating them
 
 ### Pending Todos
 
@@ -179,11 +181,12 @@ Items acknowledged and deferred at v1.0.9 close (2026-07-21) — 31 open artifac
 
 Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRef` are dead schema scheduled for REMOVAL in Phase 62 (OVR-04 — zero consumers / carried-never-resolved; Go↔Python envelope golden co-bump), `level_verify_dispatch_test.go:682` Eventually-wrap advisory, no SECURITY.md for Phases 52/53 (`/gsd:secure-phase` recommended), W-4 agentName/agentEmail CRD pattern locks not re-established post-crank, Phase 36 residual 'bot' vocabulary (7 comment/fixture refs), 37-REVIEW advisory warnings (secrets RBAC blast radius, gitfetch timeouts, settings-match determinism, Job-name coupling) + GIT_PAT fetch-path allowance.
 | Phase 57 P14 | ~4h | 2 tasks | 9 files |
+| Phase 57 P17 | ~40min+65min-verify | 2 tasks | 5 files |
 
 ## Session Continuity
 
-Last session: 2026-07-27T13:37:50.843Z
-Stopped at: context exhaustion at 75% (2026-07-27)
+Last session: 2026-07-27T16:54:39.414Z
+Stopped at: Completed 57-17-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
