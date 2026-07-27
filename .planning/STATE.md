@@ -4,8 +4,8 @@ milestone: v1.0.10
 milestone_name: King Tide
 status: executing
 stopped_at: context exhaustion at 75% (2026-07-27)
-last_updated: "2026-07-27T13:37:50.856Z"
-last_activity: 2026-07-27 -- Phase 57 planning complete
+last_updated: "2026-07-27T13:41:12.542Z"
+last_activity: 2026-07-27 -- Phase 57 execution started
 progress:
   total_phases: 11
   completed_phases: 3
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 ## Current Position
 
 Phase: 57 (write-capable-langgraph-authoring-image-planner-rung-migrati) — EXECUTING
-Plan: 14 of 18 complete — gap-closure plans 57-16..57-18 PLANNED (waves 7/8/9)
-Status: Ready to execute
-Last activity: 2026-07-27 -- Phase 57 planning complete
+Plan: 15 of 18 complete — 57-16 (rung discriminator + widened EnsureWorktree, D-G1) DONE; gap-closure plans 57-17/57-18 remain (waves 8/9), 57-15's billable lap still gated behind them at wave 10
+Status: Executing Phase 57
+Last activity: 2026-07-27 -- plan 57-16 executed (commits ac1ec2da, 7bf9bb2a, 51540969)
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:
