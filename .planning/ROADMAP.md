@@ -184,7 +184,7 @@ Plans:
 
 **Blast-radius note for Phase 57.1** (verified from `levelOverrideKey`): `levelOverrideKey("phase") == "plan"` AND `levelOverrideKey("plan") == "plan"` — the phase-level and plan-level dispatches share the `Levels.Plan` config key ("two dispatches share this one slot", per `LevelOverrides.Plan`'s own doc comment). Promoting the plan rung in Phase 57 therefore also switches phase-level dispatch to the LangGraph image. This does NOT discharge 57.1's obligation to produce the phase rung's own live billable evidence and human approval — it means that rung's config flip may already be in place when its evidence lands.
 
-**Plans**: 15 plans in 7 waves
+**Plans**: 18 plans in 10 waves
 
 Plans:
 **Wave 1**
@@ -221,7 +221,19 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 7, checkpoint)
+- [ ] 57-16-PLAN.md — Gap closure: plumb Rung onto EnvelopeIn (Go+Python) + widen EnsureWorktree to write-capable dispatches (wave 7)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
+- [ ] 57-17-PLAN.md — Gap closure: cmd.Dir on the claude subprocess + plan_planner.tmpl worktree directive (version/golden/ratchet co-bump) (wave 8)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+
+- [ ] 57-18-PLAN.md — Gap closure: cheap-tier live re-lap proving two distinct tide/wt-<uid> sibling branches (wave 9, checkpoint)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+
+- [ ] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 10, checkpoint)
 
 ### Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project
 
