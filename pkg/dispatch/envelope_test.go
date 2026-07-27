@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -1415,5 +1416,133 @@ func TestEnvelopeOut_NoCorrectnessField(t *testing.T) {
 		if strings.Contains(string(data), forbidden) {
 			t.Errorf("EnvelopeOut JSON contains forbidden correctness-asserting key %s; got: %s", forbidden, string(data))
 		}
+	}
+}
+
+// --- Phase 57 gap-closure plan 57-16 (D-G1): EnvelopeIn.Rung + IsRepoWriteCapable ---
+
+// TestEnvelopeIn_Rung_RoundTrip asserts that an EnvelopeIn with Rung=="plan"
+// (a rung-marked shadow-pair sibling) round-trips through json.Marshal/
+// Unmarshal preserving the exact value, and that the JSON carries the key
+// under its wire spelling "rung".
+func TestEnvelopeIn_Rung_RoundTrip(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.Rung = "plan"
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(EnvelopeIn): %v", err)
+	}
+	if !strings.Contains(string(data), `"rung":"plan"`) {
+		t.Errorf(`serialized JSON missing "rung":"plan"; got: %s`, string(data))
+	}
+	var got EnvelopeIn
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("json.Unmarshal(EnvelopeIn): %v", err)
+	}
+	if got.Rung != in.Rung {
+		t.Errorf("Rung round-trip: got %q, want %q", got.Rung, in.Rung)
+	}
+}
+
+// TestEnvelopeIn_Rung_OmittedWhenEmpty asserts that an EnvelopeIn with Rung
+// at its zero value (every ordinary hierarchy-planner, executor, verifier,
+// and reduce dispatch) omits the "rung" key entirely — the D-A4
+// non-regression on the wire: an ordinary planner must not carry this key.
+func TestEnvelopeIn_Rung_OmittedWhenEmpty(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.Rung = "" // explicit zero value
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(EnvelopeIn): %v", err)
+	}
+	if strings.Contains(string(data), `"rung"`) {
+		t.Errorf(`serialized JSON contains "rung" key but Rung was empty; got: %s`, string(data))
+	}
+}
+
+// TestIsRepoWriteCapable is the D-G1 truth table: the single predicate both
+// internal/harness.EnsureWorktree and internal/subagent/anthropic gate
+// write-capability on.
+func TestIsRepoWriteCapable(t *testing.T) {
+	cases := []struct {
+		name string
+		in   EnvelopeIn
+		want bool
+	}{
+		{
+			name: "executor, empty Rung -> write-capable (D-B4)",
+			in:   EnvelopeIn{Role: "executor", Rung: ""},
+			want: true,
+		},
+		{
+			name: "planner, Rung=plan -> write-capable (D-G1 rung sibling)",
+			in:   EnvelopeIn{Role: "planner", Rung: "plan"},
+			want: true,
+		},
+		{
+			name: "planner, empty Rung -> NOT write-capable (D-A4)",
+			in:   EnvelopeIn{Role: "planner", Rung: ""},
+			want: false,
+		},
+		{
+			name: "verifier, empty Rung -> NOT write-capable",
+			in:   EnvelopeIn{Role: "verifier", Rung: ""},
+			want: false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.in.IsRepoWriteCapable(); got != c.want {
+				t.Errorf("IsRepoWriteCapable() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestEnvelopeIn_RungGoldenFixtureRoundTrip reads the canonical shared golden
+// fixture (pkg/dispatch/testdata/envelope_in_golden.json) — the Go-emitted
+// document a Python test (test_envelope.py) ALSO reads (T-57-16-03) — and
+// asserts it unmarshals to a rung-marked EnvelopeIn. This is the
+// cross-language parity anchor: a rename of the "rung" wire key on either
+// side turns the other side red, mirroring TestEnvelopeOut_GoldenFixtureRoundTrip
+// and TestGateDecision_GoldenFixtureRoundTrip's established pattern. This
+// deliberately does NOT byte-compare a re-marshal (Go/Python serializer key
+// order is not guaranteed to match) — asserting decoded values, then proving
+// re-marshal/re-unmarshal value-equivalence, is the stable check.
+func TestEnvelopeIn_RungGoldenFixtureRoundTrip(t *testing.T) {
+	golden, err := os.ReadFile("testdata/envelope_in_golden.json")
+	if err != nil {
+		t.Fatalf("read golden fixture: %v", err)
+	}
+	var decoded EnvelopeIn
+	if err := json.Unmarshal(golden, &decoded); err != nil {
+		t.Fatalf("unmarshal golden fixture: %v", err)
+	}
+
+	if decoded.Rung != "plan" {
+		t.Errorf("Rung = %q, want %q", decoded.Rung, "plan")
+	}
+	if decoded.Role != "planner" {
+		t.Errorf("Role = %q, want %q", decoded.Role, "planner")
+	}
+	if decoded.Level != "plan" {
+		t.Errorf("Level = %q, want %q", decoded.Level, "plan")
+	}
+	if !decoded.IsRepoWriteCapable() {
+		t.Error("IsRepoWriteCapable() = false, want true for the rung-marked golden fixture")
+	}
+
+	remarshaled, err := json.Marshal(decoded)
+	if err != nil {
+		t.Fatalf("re-marshal decoded EnvelopeIn: %v", err)
+	}
+	var reparsed EnvelopeIn
+	if err := json.Unmarshal(remarshaled, &reparsed); err != nil {
+		t.Fatalf("re-unmarshal EnvelopeIn: %v", err)
+	}
+	if reparsed.Rung != decoded.Rung {
+		t.Errorf("re-parsed Rung = %q, want %q", reparsed.Rung, decoded.Rung)
 	}
 }

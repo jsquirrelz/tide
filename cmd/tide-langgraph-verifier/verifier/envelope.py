@@ -59,6 +59,13 @@ class EnvelopeIn:
     pass-criteria list, `[gateCommand] ++ commands` per Plan 06) fields
     directly off this raw dict; the field itself stays an untyped passthrough
     rather than growing a typed VerifyContext dataclass.
+
+    `rung` mirrors the Go EnvelopeIn.Rung field (Phase 57 D-G1) — the
+    shadow-pair DISPATCH level ("project"|"milestone"|"phase"|"plan"),
+    empty on every non-rung dispatch. It is the same kind of dispatch-shape
+    field as `role`/`level` (conceptually adjacent to them), but is declared
+    with the other defaulted fields below to satisfy Python dataclass field
+    ordering (fields without defaults must precede fields with one).
     """
 
     api_version: str
@@ -69,6 +76,7 @@ class EnvelopeIn:
     prompt: str
     provider_vendor: str
     provider_model: str
+    rung: str = ""
     verify: dict[str, Any] | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -132,6 +140,7 @@ def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
         prompt=raw.get("prompt", ""),
         provider_vendor=provider.get("vendor", ""),
         provider_model=provider.get("model", ""),
+        rung=raw.get("rung", ""),
         verify=verify,
         raw=raw,
     )

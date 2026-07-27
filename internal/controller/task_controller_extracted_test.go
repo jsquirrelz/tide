@@ -24,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -703,6 +704,81 @@ func TestBuildEnvelopeIn_PromptPath(t *testing.T) {
 			if envIn.AttemptID != want {
 				t.Errorf("attempt=%d: EnvelopeIn.AttemptID = %q, want %q", attempt, envIn.AttemptID, want)
 			}
+		}
+	})
+}
+
+// TestBuildEnvelopeIn_RungSibling is the controller-level D-G1 proof (Phase
+// 57 gap-closure plan 57-16): a rung-marked Task's rendered envelope carries
+// the "rung" key on the wire, while an ordinary (non-rung) Task's does not —
+// the same buildEnvelopeIn call site, gated only by Task.Spec.Rung.
+func TestBuildEnvelopeIn_RungSibling(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj-rung", Namespace: "default", UID: types.UID("proj-uid-rung")},
+		Status: tideprojectv1alpha3.ProjectStatus{
+			Git: tideprojectv1alpha3.GitStatus{BranchName: "tide/run-proj-rung-1700000000"},
+		},
+	}
+	r := &TaskReconciler{
+		Client: fake.NewClientBuilder().WithScheme(fakeSchemeWithAll(t)).Build(),
+		Scheme: fakeSchemeWithAll(t),
+		Deps: TaskReconcilerDeps{
+			Budget:         budget.NewStore(),
+			Defaults:       budget.Limits{RequestsPerMinute: 120, BurstSize: 10},
+			SigningKey:     []byte("tide-test-signing-key-32-bytes!!"),
+			CredproxyImage: "tide-credproxy:test",
+		},
+	}
+
+	t.Run("rung-marked Task carries rung on the wire", func(t *testing.T) {
+		task := &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{Name: "task-rung-sibling", Namespace: "default", UID: types.UID("uid-rung-sibling")},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:             "plan-01",
+				FilesTouched:        []string{"main.go"},
+				DeclaredOutputPaths: []string{"main.go"},
+				Rung:                "plan",
+			},
+		}
+		envIn, envBytes, err := r.buildEnvelopeIn(context.Background(), task, project, 1, "tok", "")
+		if err != nil {
+			t.Fatalf("buildEnvelopeIn: %v", err)
+		}
+		if envIn.Rung != "plan" {
+			t.Errorf("EnvelopeIn.Rung = %q, want %q", envIn.Rung, "plan")
+		}
+		if envIn.Role != rolePlanner {
+			t.Errorf("EnvelopeIn.Role = %q, want %q (rung sibling dispatches as a planner)", envIn.Role, rolePlanner)
+		}
+		if envIn.Level != "plan" {
+			t.Errorf("EnvelopeIn.Level = %q, want %q", envIn.Level, "plan")
+		}
+		if !strings.Contains(string(envBytes), `"rung":"plan"`) {
+			t.Errorf(`rendered envelope JSON missing "rung":"plan"; got: %s`, string(envBytes))
+		}
+		if !envIn.IsRepoWriteCapable() {
+			t.Error("IsRepoWriteCapable() = false, want true for a rung-marked sibling")
+		}
+	})
+
+	t.Run("ordinary (non-rung) Task never carries rung on the wire", func(t *testing.T) {
+		task := &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{Name: "task-ordinary", Namespace: "default", UID: types.UID("uid-ordinary")},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:             "plan-01",
+				FilesTouched:        []string{"main.go"},
+				DeclaredOutputPaths: []string{"main.go"},
+			},
+		}
+		envIn, envBytes, err := r.buildEnvelopeIn(context.Background(), task, project, 1, "tok", "")
+		if err != nil {
+			t.Fatalf("buildEnvelopeIn: %v", err)
+		}
+		if envIn.Rung != "" {
+			t.Errorf("EnvelopeIn.Rung = %q, want empty for an ordinary executor Task", envIn.Rung)
+		}
+		if strings.Contains(string(envBytes), `"rung"`) {
+			t.Errorf(`ordinary executor Task envelope JSON contains "rung" key; got: %s`, string(envBytes))
 		}
 	})
 }

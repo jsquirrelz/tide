@@ -2406,11 +2406,11 @@ func (r *TaskReconciler) buildEnvelopeIn(_ context.Context, task *tideprojectv1a
 	// exists to stop repeating. Every other field above stays exactly as
 	// built for the executor path (PromptPath retained, Prompt never set,
 	// Branch/Caps/ProxyEndpoint/SignedToken/Dev unchanged); only Role,
-	// Level, and Dispatch are overwritten. Deliberately not routed through
-	// dispatch_helpers.go's shared planner-envelope builder — that helper
-	// takes a parent CRD and stamps planner-specific SharedContext semantics
-	// this Task-parented dispatch does not have (D-07 lock: executor-shaped
-	// dispatches never populate SharedContext).
+	// Level, Dispatch, and Rung are overwritten. Deliberately not routed
+	// through dispatch_helpers.go's shared planner-envelope builder — that
+	// helper takes a parent CRD and stamps planner-specific SharedContext
+	// semantics this Task-parented dispatch does not have (D-07 lock:
+	// executor-shaped dispatches never populate SharedContext).
 	//
 	// Guarded explicitly against the group's reduce CR (belt-and-braces,
 	// not an assumption): plan 57-03 already nils DispatchOverride and
@@ -2419,11 +2419,18 @@ func (r *TaskReconciler) buildEnvelopeIn(_ context.Context, task *tideprojectv1a
 	// Spec.Tidepool.Rung, and this explicit condition is what stops that
 	// field from ever being mistaken for a dispatch instruction, since the
 	// dispatch level is read only from Spec.Rung.
+	//
+	// Stamping Rung here (Phase 57 D-G1) is the wire-level discriminator
+	// that tells this write-capable rung sibling apart from an ordinary
+	// hierarchy planner, which is byte-identical on Role/Level alone — it is
+	// what internal/harness.EnsureWorktree's IsRepoWriteCapable gate reads to
+	// materialize this sibling's own worktree/branch.
 	isReduceCR := task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil
 	if rungLevel := dispatchLevelForTask(task); rungLevel != "task" && !isReduceCR {
 		envIn.Role = rolePlanner
 		envIn.Level = rungLevel
 		envIn.Dispatch = &pkgdispatch.DispatchMeta{ParentName: task.Name}
+		envIn.Rung = rungLevel
 	}
 
 	if evidencePacketPath != "" {

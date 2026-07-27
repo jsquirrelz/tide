@@ -70,6 +70,22 @@ type EnvelopeIn struct {
 	// comment correctly lists all five — this comment was simply stale.
 	Level string `json:"level"`
 
+	// Rung carries the shadow-pair DISPATCH level ("project" | "milestone" |
+	// "phase" | "plan"), sourced verbatim from TaskSpec.Rung (D-G1). It is
+	// empty on every ordinary hierarchy-planner, executor, verifier, and
+	// reduce dispatch — populated ONLY at the rung-sibling dispatch site in
+	// task_controller.go's buildEnvelopeIn. This is the discriminator that
+	// tells a write-capable rung sibling apart from an ordinary read-only
+	// hierarchy planner, which Role/Level alone cannot do: both dispatch
+	// shapes carry Role=="planner" and, once a rung sibling is stamped, the
+	// SAME Level value — Role/Level are byte-identical for both. D-G1's
+	// rejected alternatives (do not re-open): a separate WriteCapable bool
+	// (a second source of truth that can drift from Rung); redefining
+	// Role=="planner" as write-capable system-wide (provisions a worktree
+	// for every project/milestone/phase/plan planner dispatch and breaks
+	// D-A4 everywhere).
+	Rung string `json:"rung,omitempty"`
+
 	// Prompt is the full prompt body the subagent should act on.
 	// For executor dispatches this field is empty — the executor reads the
 	// prompt in-pod from PromptPath off its own namespace PVC (defect #10b).
@@ -229,6 +245,22 @@ type EnvelopeIn struct {
 	// blobs) and injects it as this field, matching the RepairFindings/
 	// FanoutMaxShape precedent above.
 	Reduce *ReduceDispatchContext `json:"reduce,omitempty"`
+}
+
+// IsRepoWriteCapable reports whether this dispatch is entitled to a
+// materialized git worktree (D-G1): true for an executor Task
+// (Role=="executor", D-B4) and true for a Phase-57 rung-marked shadow-pair
+// sibling (Rung != "", D-G1). False for an ordinary hierarchy planner
+// (Role=="planner", Rung=="") and for a verifier dispatch — both keep the
+// D-A4 zero-repo-write invariant.
+//
+// This is the SINGLE definition of write-capability: internal/harness's
+// EnsureWorktree and internal/subagent/anthropic both gate on this one
+// predicate, so a future write-capable dispatch class is added by editing
+// THIS method, nowhere else — that is what stops the two gates from
+// drifting apart.
+func (in EnvelopeIn) IsRepoWriteCapable() bool {
+	return in.Role == "executor" || in.Rung != ""
 }
 
 // ReduceSiblingSummary is one row of the sibling table a judge reduce

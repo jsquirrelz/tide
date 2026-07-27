@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from verifier import envelope
-from verifier.tests.conftest import ENVELOPE_OUT_GOLDEN_FIXTURE
+from verifier.tests.conftest import ENVELOPE_IN_GOLDEN_FIXTURE, ENVELOPE_OUT_GOLDEN_FIXTURE
 
 
 def _write_stub_with_timeout(timeout: float = 8.0, **kwargs) -> bool:
@@ -47,6 +47,9 @@ def test_read_envelope_in_valid_round_trip(tmp_path: Path, envelope_in_dict) -> 
     assert env.prompt == payload["prompt"]
     assert env.provider_vendor == payload["provider"]["vendor"]
     assert env.provider_model == payload["provider"]["model"]
+    # No "rung" key in the default fixture -> the never-KeyError, never-None
+    # default (Phase 57 D-G1).
+    assert env.rung == ""
 
 
 def test_read_envelope_in_rejects_skewed_api_version(tmp_path: Path, envelope_in_dict) -> None:
@@ -95,6 +98,31 @@ def test_read_envelope_in_rejects_non_object_provider(
 
     with pytest.raises(envelope.EnvelopeError, match="provider"):
         envelope.read_envelope_in(in_path)
+
+
+def test_read_envelope_in_rung_populated(tmp_path: Path, envelope_in_dict) -> None:
+    """Phase 57 D-G1: a rung-marked shadow-pair sibling's in.json carries the
+    rung on the same wire key ("rung") the Go side emits."""
+    payload = envelope_in_dict(role="planner", level="plan", rung="plan")
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(payload))
+
+    env = envelope.read_envelope_in(in_path)
+
+    assert env.rung == "plan"
+
+
+def test_envelope_in_rung_golden_fixture_parity() -> None:
+    """Phase 57 D-G1/T-57-16-03: read the SAME Go-emitted
+    pkg/dispatch/testdata/envelope_in_golden.json a Go test
+    (TestEnvelopeIn_RungGoldenFixtureRoundTrip) also reads — the
+    cross-language parity proof that the "rung" wire key cannot drift by a
+    rename on either side without turning the other side red."""
+    env = envelope.read_envelope_in(ENVELOPE_IN_GOLDEN_FIXTURE)
+
+    assert env.rung == "plan"
+    assert env.role == "planner"
+    assert env.level == "plan"
 
 
 def test_read_envelope_in_tolerates_unknown_fields(tmp_path: Path, envelope_in_dict) -> None:

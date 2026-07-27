@@ -13,6 +13,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,6 +206,36 @@ func TestBuildPlannerEnvelopeStructure(t *testing.T) {
 	}
 	if roundTrip.TaskUID != envIn.TaskUID || roundTrip.Role != envIn.Role || roundTrip.Level != envIn.Level {
 		t.Errorf("round-trip mismatch: got %+v, want %+v", roundTrip, envIn)
+	}
+}
+
+// TestBuildPlannerEnvelope_NeverEmitsRung is the D-A4 non-regression on the
+// wire (Phase 57 gap-closure plan 57-16, D-G1): an ordinary hierarchy
+// planner's envelope — built by BuildPlannerEnvelope, never by the
+// Task-parented rung-sibling path in task_controller.go's buildEnvelopeIn —
+// must never carry the "rung" key. BuildPlannerEnvelope does not set
+// EnvelopeIn.Rung anywhere in its body; this test pins that absence on the
+// actual marshalled wire output, not just by code inspection.
+func TestBuildPlannerEnvelope_NeverEmitsRung(t *testing.T) {
+	milestone := &tideprojectv1alpha3.Milestone{
+		ObjectMeta: metav1.ObjectMeta{
+			UID:       types.UID("milestone-uid-rung-guard"),
+			Name:      "test-milestone-rung-guard",
+			Namespace: "default",
+		},
+	}
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-project-rung-guard", Namespace: "default"},
+		Spec:       tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3"},
+	}
+	caps := pkgdispatch.Caps{WallClockSeconds: 600, Iterations: 10}
+
+	_, envBytes, err := BuildPlannerEnvelope("milestone", milestone, project, 1, "signed-token-abc", "author the first milestone", caps, "https://127.0.0.1:8443", ProviderDefaults{}, "")
+	if err != nil {
+		t.Fatalf("BuildPlannerEnvelope: %v", err)
+	}
+	if strings.Contains(string(envBytes), `"rung"`) {
+		t.Errorf(`ordinary hierarchy planner envelope JSON contains "rung" key; got: %s`, string(envBytes))
 	}
 }
 

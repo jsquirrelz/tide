@@ -44,6 +44,12 @@ def _repo_root() -> Path:
 GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "gate_decision_golden.json"
 ENVELOPE_OUT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_out_golden.json"
 
+# Phase 57 D-G1/T-57-16-03: the shared Go-emitted EnvelopeIn golden carrying
+# "rung":"plan" — a Go test AND a Python test both read this ONE file, so a
+# rename of the "rung" wire key on either side turns the other side red at
+# unit speed instead of silently drifting.
+ENVELOPE_IN_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_in_golden.json"
+
 # D-10: the shared redact-then-truncate golden fixture — the Go side is
 # internal/reporter/tracesynth_test.go's TestRedactTruncateGolden, reading
 # this SAME file.
