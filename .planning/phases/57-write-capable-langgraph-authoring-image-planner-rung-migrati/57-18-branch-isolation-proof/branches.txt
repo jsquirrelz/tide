@@ -1,69 +1,62 @@
+plan 57-18 Task 1 - live branch evidence, lap 5 (resume lap; the first lap to reach a real model response with all three 57-17/57-18 fixes live).
+captured: 2026-07-27T23:41:47Z
+bare repo: /workspace/repo.git (mounted in this debug pod at /pvc/053e2cb1-0dc4-49fe-ac7a-a4a7b295414c/workspace/repo.git)
+
 === git -C /workspace/repo.git branch -a ===
 * master
-+ tide/run-shadow-pair-plan-rung-project-1785176497
-+ tide/wt-0fe1eb0a-0d87-46ea-950f-561ec5745aec
-+ tide/wt-6cd68725-5fd8-47c2-96e2-bd0050053035
-+ tide/wt-7906c0e3-2a85-414b-922d-5020ace3f2f8
-+ tide/wt-8f164c04-15ad-4f50-9222-77ce0797515d
-+ tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1
-+ tide/wt-ad8fbe0a-680c-4f87-a4da-dd06d84c8aa4
-+ tide/wt-b38604c9-57f4-4d60-a7ea-605a403b07ae
-+ tide/wt-dbb3307e-a721-441f-881d-290f9db8f539
-+ tide/wt-efe3acee-083d-4065-8ed8-7645cd423a51
++ tide/run-shadow-pair-plan-rung-project-1785195343
++ tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e
++ tide/wt-f1962461-fc45-43b1-bad0-c73bc66da6a2
   remotes/origin/master
-  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785176497
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785195343
 
-=== git log --oneline -5 tide/run-shadow-pair-plan-rung-project-1785176497 ===
-d67c8f4 tide: project complete
-ce4fc1b tide: integrate tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1
-1098b51 tide: task 950ebf10-fb19-4a70-94d3-a31792b658a1 authored
-24b1a2a tide: stage planning artifacts (project)
-6da99a5 Initial fixture content (Phase 5 D-B3)
+=== git -C /workspace/repo.git for-each-ref ===
+master dbe5517
+tide/run-shadow-pair-plan-rung-project-1785195343 b909e3b
+tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e 50e0715
+tide/wt-f1962461-fc45-43b1-bad0-c73bc66da6a2 b909e3b
+origin/master dbe5517
+origin/tide/run-shadow-pair-plan-rung-project-1785195343 b909e3b
 
-=== git log --oneline -5 tide/wt-dbb3307e-a721-441f-881d-290f9db8f539 ===
-d67c8f4 tide: project complete
-ce4fc1b tide: integrate tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1
-1098b51 tide: task 950ebf10-fb19-4a70-94d3-a31792b658a1 authored
-24b1a2a tide: stage planning artifacts (project)
-6da99a5 Initial fixture content (Phase 5 D-B3)
+=== git log --oneline -5 master ===
+dbe5517 Initial fixture content (Phase 5 D-B3)
 
-=== git log --oneline -5 tide/wt-0fe1eb0a-0d87-46ea-950f-561ec5745aec ===
-d67c8f4 tide: project complete
-ce4fc1b tide: integrate tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1
-1098b51 tide: task 950ebf10-fb19-4a70-94d3-a31792b658a1 authored
-24b1a2a tide: stage planning artifacts (project)
-6da99a5 Initial fixture content (Phase 5 D-B3)
+=== git log --oneline -5 tide/run-shadow-pair-plan-rung-project-1785195343 ===
+b909e3b tide: stage planning artifacts (project)
+dbe5517 Initial fixture content (Phase 5 D-B3)
 
-=== git log --oneline -5 tide/wt-ad8fbe0a-680c-4f87-a4da-dd06d84c8aa4 ===
-d67c8f4 tide: project complete
-ce4fc1b tide: integrate tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1
-1098b51 tide: task 950ebf10-fb19-4a70-94d3-a31792b658a1 authored
-24b1a2a tide: stage planning artifacts (project)
-6da99a5 Initial fixture content (Phase 5 D-B3)
+=== git log --oneline -5 tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e ===
+50e0715 tide: task a6a22d07-f68d-4e5e-be90-6e9cb131bb6e authored
+b909e3b tide: stage planning artifacts (project)
+dbe5517 Initial fixture content (Phase 5 D-B3)
 
-=== git log --oneline -5 tide/wt-6cd68725-5fd8-47c2-96e2-bd0050053035 ===
-d67c8f4 tide: project complete
-ce4fc1b tide: integrate tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1
-1098b51 tide: task 950ebf10-fb19-4a70-94d3-a31792b658a1 authored
-24b1a2a tide: stage planning artifacts (project)
-6da99a5 Initial fixture content (Phase 5 D-B3)
+=== git log --oneline -5 tide/wt-f1962461-fc45-43b1-bad0-c73bc66da6a2 ===
+b909e3b tide: stage planning artifacts (project)
+dbe5517 Initial fixture content (Phase 5 D-B3)
 
-=== git log --oneline -5 tide/wt-efe3acee-083d-4065-8ed8-7645cd423a51 ===
-d67c8f4 tide: project complete
-ce4fc1b tide: integrate tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1
-1098b51 tide: task 950ebf10-fb19-4a70-94d3-a31792b658a1 authored
-24b1a2a tide: stage planning artifacts (project)
-6da99a5 Initial fixture content (Phase 5 D-B3)
+=== git log --oneline -5 origin/master ===
+dbe5517 Initial fixture content (Phase 5 D-B3)
 
-=== git log --oneline -5 tide/wt-8f164c04-15ad-4f50-9222-77ce0797515d ===
-d67c8f4 tide: project complete
-ce4fc1b tide: integrate tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1
-1098b51 tide: task 950ebf10-fb19-4a70-94d3-a31792b658a1 authored
-24b1a2a tide: stage planning artifacts (project)
-6da99a5 Initial fixture content (Phase 5 D-B3)
+=== git log --oneline -5 origin/tide/run-shadow-pair-plan-rung-project-1785195343 ===
+b909e3b tide: stage planning artifacts (project)
+dbe5517 Initial fixture content (Phase 5 D-B3)
 
-=== git log --oneline -5 tide/wt-950ebf10-fb19-4a70-94d3-a31792b658a1 ===
-1098b51 tide: task 950ebf10-fb19-4a70-94d3-a31792b658a1 authored
-24b1a2a tide: stage planning artifacts (project)
-6da99a5 Initial fixture content (Phase 5 D-B3)
+=== per-sibling-branch commits and diffstat vs the shared run branch ===
+run branch: tide/run-shadow-pair-plan-rung-project-1785195343
 
+--- git log --oneline tide/run-shadow-pair-plan-rung-project-1785195343..tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e ---
+50e0715 tide: task a6a22d07-f68d-4e5e-be90-6e9cb131bb6e authored
+--- git diff --stat tide/run-shadow-pair-plan-rung-project-1785195343..tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e ---
+ PLAN.md                                 | 74 +++++++++++++++++++++++++++++++++
+ children/task-01-add-farewell-func.json | 11 +++++
+ children/task-02-update-main.json       | 11 +++++
+ children/task-03-farewell-test.json     | 11 +++++
+ 4 files changed, 107 insertions(+)
+
+--- git log --oneline tide/run-shadow-pair-plan-rung-project-1785195343..tide/wt-f1962461-fc45-43b1-bad0-c73bc66da6a2 ---
+--- git diff --stat tide/run-shadow-pair-plan-rung-project-1785195343..tide/wt-f1962461-fc45-43b1-bad0-c73bc66da6a2 ---
+
+=== worktree dirs on the PVC ===
+a6a22d07-f68d-4e5e-be90-6e9cb131bb6e
+f1962461-fc45-43b1-bad0-c73bc66da6a2
+run-tide

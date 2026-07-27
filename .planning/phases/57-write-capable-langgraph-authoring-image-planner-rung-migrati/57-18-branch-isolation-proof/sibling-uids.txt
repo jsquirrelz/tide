@@ -1,41 +1,19 @@
-# Sibling Task UIDs across this session's 4 dispatch attempts.
-# shadow-pair-plan-rung-reduce-s0 = CLI reference sibling (index 0)
-# shadow-pair-plan-rung-reduce-s1 = LangGraph candidate sibling (index 1)
+plan 57-18 Task 1 — sibling Task UID map, lap 5 (2026-07-27)
+namespace: tide-shadow-pair-plan-rung   project UID: 053e2cb1-0dc4-49fe-ac7a-a4a7b295414c
 
-## Attempt 1 (pre-fix images)
-s0 (CLI):      dbb3307e-a721-441f-881d-290f9db8f539  -> Succeeded, worktree+branch created, NO commit (found gap 1)
-s1 (LangGraph): 0fe1eb0a-0d87-46ea-950f-561ec5745aec -> Failed (LangGraph recursion_limit=50), worktree+branch created, NO commit
+=== kubectl get task -n tide-shadow-pair-plan-rung -o wide ===
+NAME                              PHASE       STATUS   AGE
+shadow-pair-plan-rung-reduce      Succeeded            8m28s
+shadow-pair-plan-rung-reduce-s0   Succeeded            8m28s
+shadow-pair-plan-rung-reduce-s1   Succeeded            8m28s
 
-## Attempt 2 (after fix 1: literal git-command directive in plan_planner.tmpl)
-s0 (CLI):      ad8fbe0a-680c-4f87-a4da-dd06d84c8aa4  -> Succeeded, worktree+branch created, STILL no commit (fix 1 insufficient)
-s1 (LangGraph): 6cd68725-5fd8-47c2-96e2-bd0050053035 -> Failed (same recursion_limit=50), worktree+branch created, NO commit
+=== name -> uid -> image -> phase ===
+shadow-pair-plan-rung-reduce      d30b0914-965a-4e8c-9d2d-e1706794870c   Succeeded   <none>
+shadow-pair-plan-rung-reduce-s0   a6a22d07-f68d-4e5e-be90-6e9cb131bb6e   Succeeded   <none>
+shadow-pair-plan-rung-reduce-s1   f1962461-fc45-43b1-bad0-c73bc66da6a2   Succeeded   <none>
 
-## Attempt 3 (after fix 2: RECURSION_LIMIT 50 -> 100 in agent.py)
-s0 (CLI):      efe3acee-083d-4065-8ed8-7645cd423a51  -> Failed ("claude exit 1" -- the model's own git-commit Bash
-                                                          attempt, per fix 1's directive, appears to have crashed the
-                                                          whole claude CLI invocation under --permission-mode acceptEdits,
-                                                          which auto-approves only Write/Edit, not Bash)
-s1 (LangGraph): 8f164c04-15ad-4f50-9222-77ce0797515d -> Failed ("Exceeded max attempts 1" -- controller-side retry
-                                                          exhaustion, likely a consequence of s0 already failing the
-                                                          tidepool group's quorum (minSuccess=2))
+=== tidepool group + siblingOverrides ===
+{"n":2,"reduce":{"minSuccess":2,"strategy":"quorum"},"rung":"plan","siblingOverrides":[{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:57-18"},{"image":"ghcr.io/jsquirrelz/tide-langgraph-verifier:57-18"}]}
 
-## Attempt 4 (after fix 3: deterministic commit gated on env.IsRepoWriteCapable() in
-##            cmd/claude-subagent/main.go; plan_planner.tmpl directive REVISED to tell
-##            the model NOT to run git itself)
-s0 (CLI):      b38604c9-57f4-4d60-a7ea-605a403b07ae  -> Failed instantly, exitCode=1, usage all zero
-                                                          (inputTokens=0, outputTokens=0) -- see BLOCKER.md
-s1 (LangGraph): 7906c0e3-2a85-414b-922d-5020ace3f2f8 -> Failed instantly: "Your credit balance is too low to access
-                                                          the Anthropic API." -- see BLOCKER.md
-
-## D-G2 mechanics (worktree + branch creation), confirmed across ALL FOUR attempts
-Every one of the 8 sibling dispatches above received its OWN /workspace/worktrees/<uid>/
-directory and its OWN tide/wt-<uid> branch (git branch -a in branches.txt shows all 8
-refs). This is the part of DEFECTS.md #2 that 57-16/57-17 already closed and this plan
-re-confirms live, repeatedly, including under later dispatch attempts.
-
-## D-G2 "at least one commit", NOT achieved in a single coherent run
-No attempt produced a run where BOTH siblings committed. Attempts 1-2 succeeded (s0)
-without committing (the root cause this plan chased and root-fixed across three
-iterations). Attempt 3 discovered fix 1 was actively unsafe. Attempt 4 (all three fixes
-applied, the version this plan considers correct) never got a real model response at all
--- the Anthropic account backing ~/.tide/anthropic.key ran out of credit mid-session.
+sibling index 0 (CLI reference)   = shadow-pair-plan-rung-reduce-s0 = a6a22d07-f68d-4e5e-be90-6e9cb131bb6e
+sibling index 1 (LangGraph cand.) = shadow-pair-plan-rung-reduce-s1 = f1962461-fc45-43b1-bad0-c73bc66da6a2

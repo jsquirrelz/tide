@@ -1,6 +1,13 @@
-$ kind delete cluster --name tide-shadow-rung-18
-Deleting cluster "tide-shadow-rung-18" ...
-Deleted nodes: ["tide-shadow-rung-18-control-plane"]
+=== teardown — plan 57-18 Task 1, lap 5 (2026-07-27) ===
+before:
+tide-shadow-rung-18b
 
-$ kind get clusters
+$ kind delete cluster --name tide-shadow-rung-18b
+Deleting cluster "tide-shadow-rung-18b" ...
+Deleted nodes: ["tide-shadow-rung-18b-control-plane"]
+
+after:
 No kind clusters found.
+
+(the earlier session's cluster tide-shadow-rung-18 was already deleted;
+ no kind cluster from plan 57-18 remains up.)

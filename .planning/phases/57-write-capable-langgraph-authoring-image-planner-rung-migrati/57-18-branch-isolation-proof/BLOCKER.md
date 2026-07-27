@@ -1,5 +1,13 @@
 # Blocker — Anthropic account credit exhausted mid-lap
 
+> **HISTORICAL — CLEARED 2026-07-27. Superseded by `RESULT.md`.**
+> The account was re-funded and re-probed live (HTTP 200 with a real
+> completion) before lap 5, which then ran end-to-end with real model
+> responses and produced this bundle's evidence. Nothing below is a current
+> condition; it is retained only as the record of why the earlier session
+> stopped. Read `RESULT.md` for the live outcome and the one assertion that
+> still fails (which is unrelated to billing).
+
 **Discovered:** attempt 4 of the live cheap-tier lap (the attempt carrying
 all three root-fixes: deterministic commit gate, corrected prompt
 directive, bumped LangGraph recursion limit).
