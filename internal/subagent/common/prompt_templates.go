@@ -53,7 +53,12 @@ var templateFS embed.FS
 // v7 (Phase 57 D-03): added templates/system_shadow.tmpl
 // (LoadPromptTemplate("shadow", "system") — the floor-semantics shadow-pair
 // judge prompt).
-const PromptTemplateVersion = "v7"
+//
+// v8 (Phase 57 D-G1, plan 57-17): added the {{if .Rung}}-guarded
+// worktree/commit/no-push directive block to templates/plan_planner.tmpl.
+// Renders as zero bytes when Rung=="" (the D-A4 non-regression for an
+// ordinary hierarchy planner) — see plan_planner.tmpl's own WHY comment.
+const PromptTemplateVersion = "v8"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple. Phase 52 D-09 ships ten templates — one per

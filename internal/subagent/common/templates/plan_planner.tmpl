@@ -114,6 +114,29 @@ A prior plan-check attempt was rejected — this is your one re-plan attempt.
 Address EVERY finding below in the fresh plan, not just the first one:
 {{range .RepairFindings}}  - [{{.Severity}}/{{.Confidence}}] {{.Summary}}
 {{end}}{{end}}
+{{- /* WHY: a rung-marked shadow-pair sibling (Phase 57 D-G1) is a
+     WRITE-CAPABLE planner — it authors directly into the repo and commits,
+     unlike an ordinary hierarchy planner, which only ever emits
+     children/*.json. DEFECTS.md #2's root cause was this dispatch landing on
+     the shared run branch instead of its own per-Task worktree; this block
+     closes it by telling the model explicitly where to work, what to
+     commit, and what not to do — one directive per sentence, because the
+     model does not generalize a single "work in your worktree" line into
+     "and commit there, and don't push elsewhere". Guarded so a non-rung
+     dispatch (Rung=="") renders nothing — the D-A4 byte-identity invariant
+     for an ordinary hierarchy planner. */ -}}
+{{if .Rung}}
+You are a WRITE-CAPABLE planner for this dispatch (unlike an ordinary
+hierarchy planner, which only emits children/*.json):
+  - Operate inside your per-Task worktree at /workspace/worktrees/{{.TaskUID}}/
+    — that is already your process's working directory. It is the only tree
+    you may write to.
+  - Commit your work in that worktree, on its own branch tide/wt-{{.TaskUID}}
+    (forked from the run branch {{.Branch}}).
+  - Do not push, and do not switch branches or check out another worktree.
+    Subagent pods carry no git credentials — the orchestrator's push Job
+    fast-forwards the branch afterward.
+{{end}}
 
 TaskUID: {{.TaskUID}}
 Your task dir: /workspace/envelopes/{{.TaskUID}}/  (children/  out.json  worktrees/...)

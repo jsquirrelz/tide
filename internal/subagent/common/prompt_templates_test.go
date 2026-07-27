@@ -601,6 +601,150 @@ func TestPlanPlannerTemplate_FanoutCeilingBlock(t *testing.T) {
 	}
 }
 
+// TestPlanPlannerTemplate_RungAbsentUnchanged asserts the D-A4 non-regression
+// (Phase 57 D-G1, plan 57-17): rendering plan_planner.tmpl with Rung=="" (the
+// ordinary hierarchy-planner shape) is byte-identical to the same render with
+// no Rung field touched at all — proving the new {{if .Rung}} block
+// contributes zero bytes when there is nothing rung-specific to report. The
+// AUTHORITATIVE byte-for-byte proof against the PRE-D-G1 template is the
+// frozen internal/eval golden file + byte ratchet for plan_planner (both LEFT
+// UNCOMMITTED-TO-CHANGE by this plan, per its own envelopeFor fixture never
+// setting Rung): TestGoldenRender_PlanPlanner and TestByteRatchet_PlanPlanner
+// continue to pass unmodified after this template edit, which is the
+// unregenerated proof — this in-package test cannot reproduce that without
+// duplicating the eval fixture (mirroring the identical rationale already
+// recorded above for TestPlanPlannerTemplate_RepairFindingsAbsentUnchanged).
+func TestPlanPlannerTemplate_RungAbsentUnchanged(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "plan")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, plan): %v", err)
+	}
+
+	base := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "uid-rung-absent",
+		Role:       "planner",
+		Level:      "plan",
+		Prompt:     "fixture prompt",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var untouched, explicitEmpty bytes.Buffer
+	if err := tmpl.Execute(&untouched, base); err != nil {
+		t.Fatalf("template.Execute (Rung untouched): %v", err)
+	}
+
+	emptyIn := base
+	emptyIn.Rung = ""
+	if err := tmpl.Execute(&explicitEmpty, emptyIn); err != nil {
+		t.Fatalf("template.Execute (Rung explicit empty): %v", err)
+	}
+
+	if untouched.String() != explicitEmpty.String() {
+		t.Errorf("plan_planner.tmpl renders differently for untouched vs. explicit-empty Rung:\nuntouched:\n%s\nexplicit-empty:\n%s", untouched.String(), explicitEmpty.String())
+	}
+	for _, absent := range []string{"WRITE-CAPABLE planner", "worktrees/" + base.TaskUID, "do not push"} {
+		if strings.Contains(untouched.String(), absent) {
+			t.Errorf("plan_planner.tmpl rendered the D-G1 rung directive block with no Rung set (found %q); rendered:\n%s", absent, untouched.String())
+		}
+	}
+}
+
+// TestPlanPlannerTemplate_RungDirectiveBlock asserts that a rung-marked
+// dispatch (Rung=="plan") renders all three required directives (Phase 57
+// D-G1): the per-Task worktree path, an explicit commit instruction naming
+// both branches, and an explicit do-not-push/do-not-switch-checkout
+// prohibition — three separate sentences, since the model does not
+// generalize one directive's scope to the others (CLAUDE.md Opus prompting
+// guidance).
+func TestPlanPlannerTemplate_RungDirectiveBlock(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "plan")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, plan): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "uid-rung-directive",
+		Role:       "planner",
+		Level:      "plan",
+		Rung:       "plan",
+		Branch:     "tide/run-test-project-123",
+		Prompt:     "fixture prompt",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+	rendered := buf.String()
+
+	if !strings.Contains(rendered, "/workspace/worktrees/uid-rung-directive/") {
+		t.Errorf("plan_planner.tmpl rung block missing the per-Task worktree path; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "Commit your work in that worktree") || !strings.Contains(rendered, "tide/wt-uid-rung-directive") || !strings.Contains(rendered, in.Branch) {
+		t.Errorf("plan_planner.tmpl rung block missing the commit directive naming both branches; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(strings.ToLower(rendered), "do not push") {
+		t.Errorf("plan_planner.tmpl rung block missing the do-not-push directive; rendered:\n%s", rendered)
+	}
+}
+
+// TestPlanPlannerTemplate_RungByteRatchet is a STRICT frozen-byte-count
+// ratchet for the Rung=="plan" render, scoped to this file per plan 57-17's
+// file list (internal/eval/testdata/ratchets/plan_planner.txt is
+// deliberately left untouched — see TestPlanPlannerTemplate_RungAbsentUnchanged).
+// Any divergence — growth or shrink — means the block changed and this
+// constant must move in the SAME deliberate commit (the STRICT ratchet rule
+// applied at file scope, mirroring internal/eval's ratchetAssert).
+func TestPlanPlannerTemplate_RungByteRatchet(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "plan")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, plan): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "eval-fixture-uid-000",
+		Role:       "planner",
+		Level:      "plan",
+		Rung:       "plan",
+		Branch:     "tide/run-test-project-123",
+		Prompt:     "EVAL FIXTURE: do not submit",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+
+	// Frozen ratchet: the byte count of the SAME fixture shape as the
+	// internal/eval golden (TaskUID "eval-fixture-uid-000"), with Rung=="plan"
+	// and Branch set. The internal/eval ordinary-planner ratchet for this
+	// fixture (Rung=="") is 3985 bytes (testdata/ratchets/plan_planner.txt,
+	// unchanged by this plan) — this is the "after" byte count for the SAME
+	// fixture WITH the rung directive block populated. Both numbers are
+	// recorded in the 57-17-SUMMARY.md before/after table.
+	const wantBytes = 4634
+	if buf.Len() != wantBytes {
+		t.Errorf("plan_planner.tmpl (Rung==\"plan\") byte count changed: rendered %d bytes, frozen ratchet %d — update this constant in the same deliberate commit if the template change is intentional", buf.Len(), wantBytes)
+	}
+}
+
 // TestLoadPromptTemplate_Shadow asserts that LoadPromptTemplate("shadow",
 // "system") resolves templates/system_shadow.tmpl (Phase 57 D-03's
 // floor-semantics shadow-pair judge — the "shadow" role is a
