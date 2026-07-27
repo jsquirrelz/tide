@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: "57-18 Task 1 NOT started this session (orchestrator context exhaustion). Credit blocker RESOLVED (live 200 probe). Cluster tide-shadow-rung-18b is WARM: all 8 :57-18 images loaded, TIDE deployed, NO TIDE CRs yet. Resume at shadow-pair-plan-rung/README.md step 0b — do NOT rebuild images or recreate the cluster."
-last_updated: "2026-07-27T22:59:22.866Z"
+stopped_at: context exhaustion at 75% (2026-07-27)
+last_updated: "2026-07-27T23:51:32.025Z"
 last_activity: 2026-07-27 -- Phase 57 execution started
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 41
-  completed_plans: 39
+  completed_plans: 40
   percent: 27
 ---
 
@@ -146,6 +146,8 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - [Phase 57]: cmd.Dir is set for EVERY write-capable dispatch (executors included, not just Rung != "") — operator-approved root fix; the narrower Rung-only gate was rejected at plan time
 - [Phase 57]: internal/eval's plan_planner golden+ratchet stay untouched: D-A4 is proven by them continuing to pass UNMODIFIED (Rung=="" renders zero new bytes by construction), not by regenerating them
 - [Phase 57]: Rung-marked write-capable planner commits are now deterministic (env.IsRepoWriteCapable() gate), never model-invoked — A model-invoked git commit under --permission-mode acceptEdits (Write/Edit auto-approved, Bash not) either silently no-ops or crashes the claude CLI; the commit now happens as a Go-side post-step mirroring the LangGraph sibling's own commit_worktree
+- [Phase ?]: 57-18: DEFECTS.md #2 proven closed LIVE for the CLI sibling (commit 50e0715 on tide/wt-a6a22d07-...); D-G1 and D-A4 confirmed on the live wire; 46c spend, cluster torn down
+- [Phase ?]: 57-18: did NOT weaken check_branches.py, did NOT self-approve Task 2 — the LangGraph sibling's branch is empty because it emits children through the envelope, not the worktree (Rule 4 Option A/B decision in RESULT.md)
 
 ### Pending Todos
 
@@ -157,6 +159,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - **Carried lesson from v1.0.8/v1.0.9 release cascades:** GSD per-phase verification never runs the `ci.yaml`-only gates (`make lint`, `verify-dashboard-freshness`, kind image-pin tests) — wire these into each v1.0.10 phase's verification, don't wait for release pre-flight to catch them.
 - **Cross-pod clock skew (Pitfall 5, v1.0.8) remains unverified** — single-node kind can't surface child-span-outside-parent-window rendering; relevant again for OBS-06's fan-out-sibling-group Phoenix queries in Phase 62.
 - Plan 57-18 Task 1: Anthropic account credit exhausted mid-lap (BillingHalt/CreditBalanceTooLow on shadow-pair-plan-rung-project) — blocks live re-confirmation of the branch-isolation fix. Top up ~/.tide/anthropic.key's account, then re-run Task 1's attempt-4 shape before presenting Task 2's checkpoint.
+- 57-18 Task 2 checkpoint UNANSWERED: 57-15's billable lap is held. Valid BaselineSnapshot.Ref exists (tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e) but check_branches.py still FAILS on the LangGraph sibling's empty branch — operator picks Option A (LangGraph authors into worktree, re-lap) or Option B (accept asymmetry, amend assertion)
 
 ### Roadmap Evolution
 
@@ -186,7 +189,7 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-07-27T22:59:22.837Z
+Last session: 2026-07-27T23:51:25.169Z
 Stopped at: context exhaustion at 75% (2026-07-27)
 Resume file: None
 
