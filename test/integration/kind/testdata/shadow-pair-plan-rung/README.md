@@ -179,6 +179,45 @@ already-shipped, permanent in-cluster git remote (namespace
      -n tide-shadow-pair-plan-rung tideproject.k8s/resume-system=true --overwrite
    ```
 
+6. **Assert the winner-materialization fix end-to-end (Plan 57-19).** After
+   the quorum reduce (`shadow-pair-plan-rung-reduce`) converges to
+   `Succeeded`, the winner's plan decomposition MUST exist as real child
+   `Task` CRDs owned by the Plan `shadow-pair-plan-rung-plan` — never zero:
+
+   ```sh
+   kubectl get task -n tide-shadow-pair-plan-rung -o json | \
+     jq -r '.items[] | select(.metadata.ownerReferences[]?.kind=="Plan" and
+       .metadata.ownerReferences[]?.name=="shadow-pair-plan-rung-plan") | .metadata.name'
+   ```
+
+   This list MUST be non-empty and MUST resolve to the winner sibling's own
+   emitted children (cross-check the winner's `out.json` — whichever sibling
+   `stampTidepoolWinner` labeled `tideproject.k8s/tidepool-winner=true` —
+   the names printed above must match the child names that sibling's
+   `EnvelopeOut.ChildCRDs` declared, not the loser's).
+
+   Separately, confirm the winner's own `tide/wt-<uid>` branch is NOT the
+   carrier — it must never appear in the boundary push's
+   `--integrate-task-branches` value (readable off the `tide-push` Job spec
+   or the boundary-push log line that echoes it):
+
+   ```sh
+   kubectl get task -n tide-shadow-pair-plan-rung \
+     -l tideproject.k8s/tidepool-winner=true \
+     -o jsonpath='{.items[0].metadata.uid}'
+   # "tide/wt-<that uid>" must be ABSENT from --integrate-task-branches
+   ```
+
+   **A green push with ZERO materialized children under the Plan is the
+   exact false-green Plan 57-19 closes — it MUST fail this lap, never pass
+   silently.** Before 57-19, a write-capable (LangGraph) winner's empty
+   worktree branch merged as a silent "Already up to date" no-op and the
+   reduce reported `Succeeded` having promoted nothing; 57-19's
+   `ensureRungWinnerCarried` leg + the `--require-children` reporter
+   guardrail make that outcome structurally unreachable — a winner that
+   carries no product now fails the reduce with `ReasonWinnerCarriedNothing`
+   instead of reporting green.
+
 ## Reusing this fixture for another rung
 
 This directory is deliberately parameterized so Phase 57.1's three

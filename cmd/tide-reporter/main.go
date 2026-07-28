@@ -222,7 +222,8 @@ func parseFlags(args []string) (reporterConfig, error) {
 	loopRunID := fs.String("loop-run-id", "",
 		"parent Task-loop run (taskUID); threaded for signature symmetry, not yet stamped (50 D-01/D-05)")
 	requireChildren := fs.Bool("require-children", false,
-		"materialization mode: a zero-ChildCRDs envelope is a hard invariant failure, not a green zero-materialize (Plan 57-19 winner-carrier guardrail)")
+		"materialization mode: a zero-ChildCRDs envelope is a hard invariant failure, "+
+			"not a green zero-materialize (Plan 57-19 winner-carrier guardrail)")
 
 	if err := fs.Parse(args); err != nil {
 		return reporterConfig{}, err
@@ -374,7 +375,8 @@ func runWithClient(
 	// green "materialized 0 … CRDs" zero-materialize below — a tidepool
 	// winner that carried nothing must fail loudly, not report success.
 	if cfg.RequireChildren && len(envOut.ChildCRDs) == 0 {
-		fmt.Fprintf(stderr, "tide-reporter: --require-children set but envelope carries zero child CRDs — refusing a silent zero-carry (Plan 57-19 winner-carrier guardrail)\n")
+		fmt.Fprintf(stderr, "tide-reporter: --require-children set but envelope carries zero child CRDs — "+
+			"refusing a silent zero-carry (Plan 57-19 winner-carrier guardrail)\n")
 		return exitInvariant
 	}
 

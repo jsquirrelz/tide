@@ -502,7 +502,7 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 		return carryPending, fmt.Errorf("ensureRungWinnerCarried: get target Plan %q: %w", parentName, err)
 	}
 
-	attempt := int(reduce.Status.Attempt)
+	attempt := reduce.Status.Attempt
 	reporterJobName := ReporterJobNameFor(parentPlan.UID, attempt)
 	var existing batchv1.Job
 	getErr := r.Get(ctx, client.ObjectKey{Namespace: project.Namespace, Name: reporterJobName}, &existing)

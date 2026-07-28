@@ -53,8 +53,8 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/gates"
 	"github.com/jsquirrelz/tide/internal/owner"
-	pkggit "github.com/jsquirrelz/tide/pkg/git"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
 )
 
 // ============================================================
@@ -1209,7 +1209,7 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 			Expect(reconcileWithRetry(r.Reconcile, reduceKey, 1)).To(Succeed())
 
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
-			Expect(project.Status.Budget.CostSpentCents - startingCost).To(Equal(costCents),
+			Expect(project.Status.Budget.CostSpentCents-startingCost).To(Equal(costCents),
 				fmt.Sprintf("reconcile #%d: CostSpentCents must increment by exactly %d ONCE, not per re-entry", i+1, costCents))
 
 			var got tideprojectv1alpha3.Task
@@ -1219,7 +1219,7 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 				"the reduce must stay Running while the winner-carrier reporter is non-terminal")
 		}
 
-		reporterJobName := ReporterJobNameFor(plan.UID, int(running.Status.Attempt))
+		reporterJobName := ReporterJobNameFor(plan.UID, running.Status.Attempt)
 		Expect(makeFakeJobTerminal(ctx, k8sClient, reporterJobName, "default", true)).To(Succeed())
 
 		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
@@ -1228,7 +1228,7 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 		Expect(done.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
 
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
-		Expect(project.Status.Budget.CostSpentCents - startingCost).To(Equal(costCents),
+		Expect(project.Status.Budget.CostSpentCents-startingCost).To(Equal(costCents),
 			"the final convergence to Succeeded must NOT re-roll the budget")
 	})
 })
