@@ -253,6 +253,55 @@ def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
     assert agent.RECURSION_LIMIT < 9999
 
 
+def test_run_agent_planner_role_gets_emission_contract_system_prompt(monkeypatch) -> None:
+    """Plan 57-20 ROOT fix: role="planner" splits the HOW (system_prompt =
+    the compiled-in emission contract) from the WHAT (the user-turn message
+    content = the raw fixture prompt, unchanged)."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            captured["messages"] = inputs["messages"]
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["role"] = role
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    raw_prompt = "the raw fixture prompt text"
+    result = agent.run_agent(_fake_model(["unused"]), raw_prompt, role="planner")
+
+    assert result == "final answer"
+    assert captured["system_prompt"] == agent.render_planner_system_prompt()
+    assert captured["system_prompt"] != raw_prompt
+    assert captured["messages"][0]["content"] == raw_prompt
+
+
+def test_run_agent_non_planner_role_keeps_raw_prompt_as_system_prompt(monkeypatch) -> None:
+    """D-A4 non-leak: the emission contract must never reach verifier/reduce
+    — every non-planner role keeps system_prompt == the raw prompt exactly
+    as before this plan."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    raw_prompt = "verify the candidate"
+    agent.run_agent(_fake_model(["unused"]), raw_prompt, role="verifier")
+
+    assert captured["system_prompt"] == raw_prompt
+
+
 # ---------------------------------------------------------------------------
 # __main__.py entrypoint
 # ---------------------------------------------------------------------------

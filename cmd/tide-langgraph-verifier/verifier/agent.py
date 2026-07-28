@@ -21,6 +21,7 @@ from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 
 from verifier.childcrd import ChildCRDEmission
+from verifier.planner_prompt import render_planner_system_prompt
 from verifier.tools import edit_file, git_read, read_file, run_gate_command, write_file
 from verifier.verdict import GateDecision
 
@@ -139,8 +140,18 @@ def run_agent(model: BaseChatModel, prompt: str, role: str = "verifier") -> str:
 
     Passes `config={"recursion_limit": RECURSION_LIMIT}` EXPLICITLY at
     invoke time — never rely on create_agent's framework default.
+
+    The planner role ALONE splits the HOW from the WHAT (plan 57-20 ROOT
+    fix): its system_prompt is the compiled-in
+    `render_planner_system_prompt()` emission contract (the four required
+    TaskSpec fields + the structured-ChildCRDEmission directive), while the
+    raw `prompt` (the fixture's WHAT-to-do text) still goes in as the
+    user-turn message content, unchanged. Every other role keeps
+    system_prompt=prompt exactly as before (D-A4) — no emission contract
+    leaks to verifier/reduce.
     """
-    compiled = build_agent_for_role(model, role, system_prompt=prompt)
+    system_prompt = render_planner_system_prompt() if role == "planner" else prompt
+    compiled = build_agent_for_role(model, role, system_prompt=system_prompt)
     result = compiled.invoke(
         {"messages": [{"role": "user", "content": prompt}]},
         config={"recursion_limit": RECURSION_LIMIT},
