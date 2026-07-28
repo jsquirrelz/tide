@@ -1,0 +1,194 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  creationTimestamp: "2026-07-28T22:30:23Z"
+  generation: 1
+  labels:
+    tideproject.k8s/attempt: "1"
+    tideproject.k8s/estimated-cost: "100"
+    tideproject.k8s/provider-secret-uid: 96e949ae-8ad6-49af-b917-4a3478a2acea
+    tideproject.k8s/role: executor
+    tideproject.k8s/task-uid: da319908-8f84-432e-a2ea-6a40b3c098ac
+  name: tide-task-da319908-8f84-432e-a2ea-6a40b3c098ac-1
+  namespace: tide-shadow-pair-plan-rung
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Task
+    name: shadow-pair-plan-rung-reduce-s1
+    uid: da319908-8f84-432e-a2ea-6a40b3c098ac
+  resourceVersion: "18613"
+  uid: 4015da2a-ee12-4373-8239-edc8a0e47170
+spec:
+  activeDeadlineSeconds: 1260
+  backoffLimit: 0
+  completionMode: NonIndexed
+  completions: 1
+  manualSelector: false
+  parallelism: 1
+  podReplacementPolicy: TerminatingOrFailed
+  selector:
+    matchLabels:
+      batch.kubernetes.io/controller-uid: 4015da2a-ee12-4373-8239-edc8a0e47170
+  suspend: false
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        batch.kubernetes.io/controller-uid: 4015da2a-ee12-4373-8239-edc8a0e47170
+        batch.kubernetes.io/job-name: tide-task-da319908-8f84-432e-a2ea-6a40b3c098ac-1
+        controller-uid: 4015da2a-ee12-4373-8239-edc8a0e47170
+        job-name: tide-task-da319908-8f84-432e-a2ea-6a40b3c098ac-1
+        tideproject.k8s/attempt: "1"
+        tideproject.k8s/estimated-cost: "100"
+        tideproject.k8s/provider-secret-uid: 96e949ae-8ad6-49af-b917-4a3478a2acea
+        tideproject.k8s/role: executor
+        tideproject.k8s/task-uid: da319908-8f84-432e-a2ea-6a40b3c098ac
+    spec:
+      containers:
+      - env:
+        - name: TIDE_TASK_UID
+          value: da319908-8f84-432e-a2ea-6a40b3c098ac
+        - name: ANTHROPIC_API_KEY
+          value: rAjBw8t2tuH_CqoJj29PEgAAAABqaTTDYc95uPSMCwszyu16CqrRwGgqNUopDlsVm2Ikja8tX4g
+        - name: ANTHROPIC_AUTH_TOKEN
+          value: rAjBw8t2tuH_CqoJj29PEgAAAABqaTTDYc95uPSMCwszyu16CqrRwGgqNUopDlsVm2Ikja8tX4g
+        - name: TIDE_AGENT_NAME
+          value: TIDE Agent
+        - name: TIDE_AGENT_EMAIL
+          value: tide-agent@tideproject.k8s
+        - name: ANTHROPIC_BASE_URL
+          value: https://127.0.0.1:8443
+        - name: SSL_CERT_FILE
+          value: /etc/tide/proxy/ca.crt
+        - name: NODE_EXTRA_CA_CERTS
+          value: /etc/tide/proxy/ca.crt
+        image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+        imagePullPolicy: IfNotPresent
+        name: subagent
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: false
+          runAsGroup: 1000
+          runAsNonRoot: true
+          runAsUser: 1000
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /workspace
+          name: project-workspace
+          subPath: 2a3f5eb1-5444-476e-9b77-6eab087638d3/workspace
+        - mountPath: /etc/tide/proxy
+          name: cert-shared
+          readOnly: true
+        workingDir: /workspace
+      dnsPolicy: ClusterFirst
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - mkdir -p /workspace/envelopes/${TIDE_TASK_UID} && echo "$ENVELOPE_IN_B64"
+          | base64 -d > /workspace/envelopes/${TIDE_TASK_UID}/in.json
+        env:
+        - name: TIDE_TASK_UID
+          value: da319908-8f84-432e-a2ea-6a40b3c098ac
+        - name: ENVELOPE_IN_B64
+          value: eyJhcGlWZXJzaW9uIjoiZGlzcGF0Y2gudGlkZXByb2plY3QuazhzL3YxYWxwaGExIiwia2luZCI6IlRhc2tFbnZlbG9wZUluIiwidGFza1VJRCI6ImRhMzE5OTA4LThmODQtNDMyZS1hMmVhLTZhNDBiM2MwOThhYyIsInJvbGUiOiJwbGFubmVyIiwibGV2ZWwiOiJwbGFuIiwicnVuZyI6InBsYW4iLCJwcm9tcHQiOiIiLCJwcm9tcHRQYXRoIjoiY2hpbGRyZW4vc2hhZG93LXBhaXItcGxhbi1ydW5nLXRhc2suanNvbiIsImJyYW5jaCI6InRpZGUvcnVuLXNoYWRvdy1wYWlyLXBsYW4tcnVuZy1wcm9qZWN0LTE3ODUyNzc2NTIiLCJmaWxlc1RvdWNoZWQiOlsiUExBTi5tZCJdLCJkZWNsYXJlZE91dHB1dFBhdGhzIjpbIlBMQU4ubWQiXSwiY2FwcyI6eyJ3YWxsQ2xvY2tTZWNvbmRzIjowLCJpdGVyYXRpb25zIjowLCJpbnB1dFRva2VucyI6MCwib3V0cHV0VG9rZW5zIjowfSwibG9vcFJ1bklEIjoiZGEzMTk5MDgtOGY4NC00MzJlLWEyZWEtNmE0MGIzYzA5OGFjIiwiYXR0ZW1wdElEIjoiZGEzMTk5MDgtOGY4NC00MzJlLWEyZWEtNmE0MGIzYzA5OGFjLTEiLCJwcm94eUVuZHBvaW50IjoiaHR0cHM6Ly8xMjcuMC4wLjE6ODQ0MyIsInNpZ25lZFRva2VuIjoickFqQnc4dDJ0dUhfQ3FvSmoyOVBFZ0FBQUFCcWFUVERZYzk1dVBTTUN3c3p5dTE2Q3FyUndHZ3FOVW9wRGxzVm0ySWtqYTh0WDRnIiwicHJvdmlkZXIiOnsidmVuZG9yIjoiYW50aHJvcGljIiwibW9kZWwiOiJjbGF1ZGUtc29ubmV0LTQtNiJ9LCJkaXNwYXRjaCI6eyJwYXJlbnROYW1lIjoic2hhZG93LXBhaXItcGxhbi1ydW5nLXJlZHVjZS1zMSJ9fQ==
+        image: busybox:stable
+        imagePullPolicy: IfNotPresent
+        name: envelope-writer
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 1000
+          runAsNonRoot: true
+          runAsUser: 1000
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /workspace
+          name: project-workspace
+          subPath: 2a3f5eb1-5444-476e-9b77-6eab087638d3/workspace
+      - env:
+        - name: TIDE_TASK_UID
+          value: da319908-8f84-432e-a2ea-6a40b3c098ac
+        - name: TIDE_PROXY_LISTEN
+          value: 0.0.0.0:8443
+        - name: TIDE_ALLOWED_ROUTES
+          value: '[]'
+        envFrom:
+        - secretRef:
+            name: tide-signing-key
+        - secretRef:
+            name: tide-provider-secret
+        image: ghcr.io/jsquirrelz/tide-credproxy:test
+        imagePullPolicy: IfNotPresent
+        name: tide-credproxy
+        readinessProbe:
+          failureThreshold: 3
+          periodSeconds: 10
+          successThreshold: 1
+          tcpSocket:
+            port: 8443
+          timeoutSeconds: 1
+        resources: {}
+        restartPolicy: Always
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 1000
+          runAsNonRoot: true
+          runAsUser: 1000
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /etc/tide/proxy
+          name: cert-shared
+      restartPolicy: Never
+      schedulerName: default-scheduler
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsUser: 1000
+      serviceAccount: tide-subagent
+      serviceAccountName: tide-subagent
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: project-workspace
+        persistentVolumeClaim:
+          claimName: tide-projects
+      - emptyDir: {}
+        name: cert-shared
+  ttlSecondsAfterFinished: 600
+status:
+  completionTime: "2026-07-28T22:31:25Z"
+  conditions:
+  - lastProbeTime: "2026-07-28T22:31:25Z"
+    lastTransitionTime: "2026-07-28T22:31:25Z"
+    message: Reached expected number of succeeded pods
+    reason: CompletionsReached
+    status: "True"
+    type: SuccessCriteriaMet
+  - lastProbeTime: "2026-07-28T22:31:25Z"
+    lastTransitionTime: "2026-07-28T22:31:25Z"
+    message: Reached expected number of succeeded pods
+    reason: CompletionsReached
+    status: "True"
+    type: Complete
+  ready: 0
+  startTime: "2026-07-28T22:30:23Z"
+  succeeded: 1
+  terminating: 0
+  uncountedTerminatedPods: {}

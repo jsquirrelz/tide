@@ -1,12 +1,122 @@
 # Plan 57-15 Task 1 — live billable plan-rung shadow-pair — RESULT
 
-**Run:** 2026-07-28, kind `tide-test`, HEAD-built images (controller:test /
-tide-reporter:test carrying plan 57-19's winner-integration fix), real
-`ghcr.io/jsquirrelz/tide-claude-subagent:57-18` (CLI reference) +
-`ghcr.io/jsquirrelz/tide-langgraph-verifier:test` (LangGraph candidate, HEAD),
-real Anthropic API, production-tier model `claude-sonnet-4-6`.
+## Lap 2 (re-lap after 57-20) — 2026-07-28, same `tide-test` cluster
 
-## Verdict: FLOOR NOT CLEARED — STOPPED before Task 2
+**STOPPED before Task 2 — for a NEW and DIFFERENT reason than Lap 1.**
+
+**Headline: 57-20's fix WORKS.** The LangGraph candidate's real dispatch
+Job (`tide-task-da319908-8f84-432e-a2ea-6a40b3c098ac-1`) reached
+`Complete`/exitCode 0 with terminationMessage
+`{"exitCode": 0, "reason": "", "gateDecision": "", "findingsCount": 0,
+"highSeverityCount": 0, "terminalReason": "completed", "changedFileCount": 0,
+"childCount": 2}` — schema-valid emission, no recursion-limit crash, mirroring
+57-14's and 57-18's earlier successes. This directly confirms 57-20's
+emission-contract root fix holds at full production scale.
+
+**But the evidence this lap would produce is corrupted by an unrelated,
+newly-discovered controller defect, not the candidate.** Before the Job's
+real success could be recorded, the Task's own reconcile loop raced itself:
+`prepareDispatch`'s attempt-counter (`nextAttempt`, `task_controller.go:2286`)
+lists Jobs by `tideproject.k8s/task-uid` label to compute the next attempt
+number, with NO memory of "did THIS reconcile's own Job creation just
+succeed." Sequence observed live (`relap2-manager-race-excerpt.log`,
+reconcileID `720c7582`):
+
+1. `22:30:23Z` — `resolved subagent dispatch` (step 10's optimistic-lock
+   Status.Attempt patch succeeded; Job about to be created).
+2. `22:30:23Z` — `Reconciler error`: `"the object has been modified; please
+   apply your changes to the latest version and try again"` on a LATER
+   status patch (step 12, Running) for the SAME reconcile — a routine,
+   otherwise-benign conflict that fires constantly across every controller
+   in this codebase (confirmed identical pattern in Lap 1's own
+   `manager.log`, e.g. Plan/Phase/Milestone/Task conflicts at `20:24:38Z`
+   and `20:26:05-06Z`, none of which corrupted state that time).
+3. The automatic requeue re-entered `prepareDispatch` from scratch. It
+   re-listed Jobs by task-uid, found the Job it had ALREADY created in step 2
+   above (labeled attempt `1`), computed `nextAttempt = 1 + 1 = 2`, saw
+   `2 > maxAttemptsPerTask(1)`, and stamped the Task **Failed**
+   (`reason: ExceededAttempts`) via an **unprotected `client.MergeFrom` patch
+   with no optimistic lock** (`task_controller.go:1112`) — unlike step 10's
+   locked patch, this branch has no defense against clobbering a dispatch
+   that is, in fact, already live and will succeed.
+
+Confirmed live (`relap2-task-s1-final.yaml`, `relap2-job-s1-final.yaml`):
+the Task shows `phase: Failed`, `reason: ExceededAttempts`,
+`message: "Exceeded max attempts 1"` — while its own Job independently shows
+`Complete`, `succeeded: 1`, and the pod's real termination message reports a
+clean, schema-valid, 2-child decomposition. Because `handleFailedTerminal`
+(`task_controller.go:797`) short-circuits terminal-Failed Tasks
+unconditionally, this real success is now permanently unreachable — no
+reporter, no winner-materialization, no reduce credit will ever see it.
+
+**This is not the candidate's failure. It is a pre-existing Task-dispatch
+attempt-counting race, orthogonal to 57-19/57-20, that this lap is the first
+to expose at exactly this timing window.** The tidepool reduce
+(`shadow-pair-plan-rung-reduce`) already reports `Failed` ("1/2 sibling(s)
+succeeded, below reduce.minSuccess=2") purely as a downstream consequence of
+this corrupted Task record — `relap2-task-reduce-final.yaml`.
+
+**Per this plan's own stop-contract ("never fake evidence, never apply a
+vacuous baseline"), `system-experiment.yaml` was deliberately NOT applied
+this lap.** Applying it would dispatch the floor evaluator against a Task
+record we independently know to be wrong (`deriveShadowFloorContext` treats
+`Succeeded`/`Failed` as equally terminal per Lap 1's own finding, so it would
+score sibling 1 as "0 children, catastrophic regression" — a verdict that
+would misrepresent what the candidate actually did). No `floor-verdict.json`
+was produced this lap, deliberately — writing one from this corrupted state
+would be the exact "fake evidence" this plan's stop-contract forbids.
+
+**Cost this lap: 19 cents tracked** (`Project.Status.Budget.costSpentCents`),
+well under both caps (`absoluteCapCents: 500`, `evalCapCents: 200`) —
+`relap2-project-final.yaml`.
+
+**Deviation logged (Rule 3 — blocking issue, unrelated to the controller
+race above):** the LangGraph image did not build from HEAD at all until a
+one-line Dockerfile fix — plan 57-20 added
+`cmd/tide-langgraph-verifier/verifier/planner_prompt.py` (the module
+`render_planner_system_prompt` that carries the whole fix) but never added
+it to `cmd/tide-langgraph-verifier/Dockerfile`'s explicit per-file `COPY`
+list or its build-time import-guard `RUN`. Fixed inline (both the `COPY` and
+the `RUN ... python -c "import ... verifier.planner_prompt"` guard so a
+future omission fails the BUILD again, matching the file's own established
+per-file discipline) before any billable dispatch — see commit `<TBD>`.
+The pre-spend gate (`render_planner_system_prompt()` asserting
+`planRef`/`declaredOutputPaths`/`ChildCRDEmission` all present) passed
+cleanly after the fix, confirmed via `docker run --entrypoint python` (the
+image's `ENTRYPOINT ["python","-m","verifier"]` means a bare
+`docker run <image> python -c ...` appends args to that entrypoint instead
+of replacing it — an override is required for any ad hoc invocation of this
+image).
+
+**Recommendation — NOT a promotion decision:** author a gap-closure plan for
+the `nextAttempt`/`prepareDispatch` race (make the max-attempts check locked
+against the Job it may have just itself created within the same dispatch,
+or make `nextAttempt` idempotent per-reconcile rather than recomputed from
+a live Job list on every retry) before attempting Task 1 a third time. This
+is a correctness-affecting defect in the shared Task-dispatch path — not
+scoped to this fixture — and should get the same root-cause treatment 57-19
+gave the winner-integration false-green, including a regression test. Task 2
+(operator approval) and Task 3 (promotion + rollback) remain UNREACHED.
+
+**Cluster left up, NOT torn down**, so the operator or a gap-closure plan can
+inspect `tide-shadow-pair-plan-rung` live: the real, successful LangGraph Job
+output is still readable off the pod's terminated container status and the
+PVC, even though the Task CR itself is stuck Failed.
+
+## Files added this lap
+
+- `relap2-task-s1-final.yaml` / `relap2-task-s0-final.yaml` /
+  `relap2-task-reduce-final.yaml` — live Task state proving the corruption
+- `relap2-job-s1-final.yaml` — the real Job showing `Complete`/`succeeded: 1`
+  against the Task's `Failed` record
+- `relap2-manager-race-excerpt.log` — the manager log window containing the
+  race (secret-scanned: 0 matches beyond the `ANTHROPIC_API_KEY` env var
+  NAME in the Job spec, no values)
+- `relap2-project-final.yaml` — live budget state (19 cents, both caps intact)
+
+---
+
+## Lap 1 (original) — Verdict: FLOOR NOT CLEARED — STOPPED before Task 2
 
 **This is not a routine approve/reject checkpoint.** The LangGraph candidate
 crashed before producing any output. Task 1's own automated verify FAILS
