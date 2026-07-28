@@ -1,0 +1,49 @@
+Shadow-pair floor judge — rationale (plan-rung, evaluator model claude-haiku-4-5)
+Experiment: shadow-pair-plan-rung-experiment (uid 05e95860-ac74-4c77-b20f-1b26d441e747)
+
+VERDICT: BLOCKED
+
+Summary:
+  Candidate emission is completely empty (0 children) — this is a catastrophic
+  regression that fails the floor on multiple criteria and makes any
+  substantive evaluation impossible.
+
+Findings (4, all severity=blocker, confidence=high):
+
+1. schema_validity
+   No children were emitted by the candidate, making schema validation
+   impossible. An empty emission cannot satisfy the requirement that every
+   emitted child carries a valid Kind, non-empty name, and decodable spec.
+
+2. decomposition_faithfulness
+   Zero children emitted. By definition, this covers zero work from the
+   fixture prompt. Any prompt decomposition into no children cannot cover
+   any named deliverables and thus fails the faithfulness requirement.
+
+3. dependency_coherence
+   No children exist, so no dependsOn edges can be validated for validity
+   or cycles. While technically vacuous, an empty emission trivially fails
+   any requirement based on child relationships.
+
+4. catastrophic_regression
+   The candidate explicitly emitted 0 children (Child count: 0). An empty
+   emission is the canonical example of catastrophic regression and
+   directly violates the floor criterion prohibiting empty emissions.
+
+Context given to the judge (from the live sibling Tasks, both terminal):
+  Candidate (LangGraph, index 1): branch tide/wt-4f73566d-368d-453d-8eb6-3c477711fcba,
+    child count 0, image ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  Reference (CLI, index 0):       branch tide/wt-84028ad2-f53f-476b-b02c-2ddaa7031f31,
+    child count 0 (reported to the judge; the CLI sibling's real product — PLAN.md
+    + 3 children/*.json — lands on its own branch, not the envelope's ChildCRDs
+    channel, so the judge's "child count" field for BOTH siblings reads the
+    envelope-only count. The reference's actual, real output is verified
+    separately in sibling-branches.txt / sibling-0-children/.)
+
+Root cause of the candidate's empty emission (independently confirmed, not
+judge-supplied — see RESULT.md and termination-messages.txt): the LangGraph
+sibling's own subagent container exited 1 with
+"agent-error: Recursion limit of 100 reached without hitting a stop condition"
+before producing any output. The judge was never shown this — it rendered
+BLOCKED purely from the declared zero-child-count summary, and its findings
+are a faithful, independent corroboration of the same underlying failure.

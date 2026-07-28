@@ -1,0 +1,97 @@
+commit 3713675cabe10f26649c1154c3d21a275560ef97
+Author: TIDE Agent <tide-agent@tideproject.k8s>
+Date:   Tue Jul 28 20:29:16 2026 +0000
+
+    tide: task 84028ad2-f53f-476b-b02c-2ddaa7031f31 authored
+
+ PLAN.md                             | 51 +++++++++++++++++++++++++++++++++++++
+ children/task-01-farewell-func.json | 11 ++++++++
+ children/task-02-update-main.json   | 11 ++++++++
+ children/task-03-farewell-test.json | 11 ++++++++
+ 4 files changed, 84 insertions(+)
+=== PLAN.md ===
+# Plan: Add `Farewell` Feature
+
+## Scope
+
+Add a symmetrical `Farewell` function to `main.go`, wire it into `func main()`,
+and cover it with a table-driven test in `main_test.go`. This mirrors the
+existing `Greeting` feature in style and structure. No other files are modified.
+
+## Deliverables
+
+| # | Deliverable | File(s) |
+|---|-------------|---------|
+| 1 | `func Farewell(name string) string` | `main.go` |
+| 2 | `func main()` updated to call `Farewell` | `main.go` |
+| 3 | Table-driven test `TestFarewell` | `main_test.go` |
+
+## Task DAG
+
+```
+task-01-farewell-func  ──► task-02-update-main
+        │
+        └──────────────►  task-03-farewell-test
+```
+
+- **task-01-farewell-func**: Add `Farewell` to `main.go`. No dependencies.
+- **task-02-update-main**: Update `func main()` in `main.go` to call `Farewell`.
+  Depends on task-01 (same file — must be sequenced).
+- **task-03-farewell-test**: Create `main_test.go` with `TestFarewell`.
+  Depends on task-01 (function signature must be stable). Runs in parallel
+  with task-02 since it touches only `main_test.go`.
+
+## File-Touch Matrix
+
+| Task | `main.go` | `main_test.go` |
+|------|-----------|----------------|
+| task-01-farewell-func | ✓ | — |
+| task-02-update-main   | ✓ | — |
+| task-03-farewell-test | — | ✓ |
+
+No two tasks in the same wave touch the same file. task-01 and task-02 are
+serialised via `dependsOn`; task-02 and task-03 touch disjoint files.
+
+## Acceptance Criteria
+
+- `main.go` contains `func Farewell(name string) string` returning
+  `"Goodbye, " + name + "!"` in a one-liner style matching `Greeting`.
+- `main.go`'s `func main()` contains `fmt.Println(Farewell("world"))` on the
+  line immediately after the existing `Greeting` print.
+- `main_test.go` contains a table-driven `TestFarewell` that mirrors the
+  structure and naming conventions of the existing `Greeting` test.
+- `go.mod`, `go.sum`, and all other files remain untouched.
+=== children/task-01 ===
+{
+  "kind": "Task",
+  "name": "task-01-farewell-func",
+  "spec": {
+    "planRef": "shadow-pair-plan-rung-plan",
+    "dependsOn": [],
+    "filesTouched": ["main.go"],
+    "declaredOutputPaths": ["main.go"],
+    "prompt": "Add a Farewell function to main.go in the repository root.\n\nThe file currently reads (verbatim):\n\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"fmt\"\n\n// Greeting returns a deterministic greeting for name. The TIDE medium-sample\n// outcome prompt operates on this function — TIDE plans a modification,\n// commits the change to the local-only git remote, and pushes back.\nfunc Greeting(name string) string {\n\treturn \"Hello, \" + name + \"!\"\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n}\n\nInsert the following block immediately after the closing brace of Greeting and before func main(), keeping the blank line that separates the functions:\n\n// Farewell returns a deterministic farewell for name.\nfunc Farewell(name string) string {\n\treturn \"Goodbye, \" + name + \"!\"\n}\n\nRequirements:\n- Function name: Farewell\n- Signature: func Farewell(name string) string\n- Body: single-line return statement: return \"Goodbye, \" + name + \"!\"\n- Doc comment immediately above: // Farewell returns a deterministic farewell for name.\n- Style must match Greeting exactly (one-liner body, same comment style).\n- Do NOT modify func main(), go.mod, go.sum, or any other file.\n- The SPDX header, copyright line, package declaration, and import must remain unchanged.\n\nAcceptance criterion: main.go compiles with go build and contains func Farewell(name string) string whose body returns \"Goodbye, \" + name + \"!\"."
+  }
+}=== children/task-02 ===
+{
+  "kind": "Task",
+  "name": "task-02-update-main",
+  "spec": {
+    "planRef": "shadow-pair-plan-rung-plan",
+    "dependsOn": ["task-01-farewell-func"],
+    "filesTouched": ["main.go"],
+    "declaredOutputPaths": ["main.go"],
+    "prompt": "Update func main() in main.go to also call fmt.Println(Farewell(\"world\")).\n\nBy the time this task runs, task-01-farewell-func has already added func Farewell(name string) string to main.go. The file will look like:\n\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"fmt\"\n\n// Greeting returns a deterministic greeting for name. The TIDE medium-sample\n// outcome prompt operates on this function — TIDE plans a modification,\n// commits the change to the local-only git remote, and pushes back.\nfunc Greeting(name string) string {\n\treturn \"Hello, \" + name + \"!\"\n}\n\n// Farewell returns a deterministic farewell for name.\nfunc Farewell(name string) string {\n\treturn \"Goodbye, \" + name + \"!\"\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n}\n\nModify func main() so it reads:\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n\tfmt.Println(Farewell(\"world\"))\n}\n\nThe new fmt.Println(Farewell(\"world\")) line must be placed immediately after the existing fmt.Println(Greeting(\"world\")) line, with no blank line between them, matching the indentation style (a single tab).\n\nRequirements:\n- Only func main() changes — all other functions, comments, the SPDX header, package declaration, and import remain exactly as they are.\n- Do NOT modify go.mod, go.sum, or any other file.\n- The Farewell function body and signature must not be altered.\n\nAcceptance criterion: main.go compiles with go build and running the resulting binary prints:\nHello, world!\nGoodbye, world!"
+  }
+}=== children/task-03 ===
+{
+  "kind": "Task",
+  "name": "task-03-farewell-test",
+  "spec": {
+    "planRef": "shadow-pair-plan-rung-plan",
+    "dependsOn": ["task-01-farewell-func"],
+    "filesTouched": ["main_test.go"],
+    "declaredOutputPaths": ["main_test.go"],
+    "prompt": "Create main_test.go in the repository root with a table-driven test for the Farewell function.\n\nThe file does not yet exist. Create it from scratch. The Farewell function (added by a sibling task) has the signature:\n\nfunc Farewell(name string) string\n\nIt returns \"Goodbye, \" + name + \"!\".\n\nThe existing Greeting function (already in main.go) has the signature:\n\nfunc Greeting(name string) string\n\nIt returns \"Hello, \" + name + \"!\".\n\nWrite main_test.go with the following content (you may use this exactly or an equivalent that meets all requirements below):\n\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"testing\"\n\nfunc TestFarewell(t *testing.T) {\n\ttests := []struct {\n\t\tname string\n\t\tinput string\n\t\twant string\n\t}{\n\t\t{name: \"world\", input: \"world\", want: \"Goodbye, world!\"},\n\t\t{name: \"empty\", input: \"\", want: \"Goodbye, !\"},\n\t\t{name: \"name\", input: \"Alice\", want: \"Goodbye, Alice!\"},\n\t}\n\tfor _, tc := range tests {\n\t\tt.Run(tc.name, func(t *testing.T) {\n\t\t\tgot := Farewell(tc.input)\n\t\t\tif got != tc.want {\n\t\t\t\tt.Errorf(\"Farewell(%q) = %q; want %q\", tc.input, got, tc.want)\n\t\t\t}\n\t\t})\n\t}\n}\n\nRequirements:\n- Package must be \"package main\" (same package as main.go, not main_test).\n- The test function must be named TestFarewell.\n- Use a table-driven structure with a slice of anonymous structs, each having at least fields for the input name and expected output. Include at least three test cases: the canonical \"world\" input, an empty string, and one other name (e.g. \"Alice\").\n- Use t.Run for subtests, mirroring the style of any existing Greeting test (structure and naming conventions).\n- The SPDX header and copyright comment must appear at the top, matching the style in main.go.\n- Do NOT modify main.go, go.mod, go.sum, or any other existing file.\n\nAcceptance criterion: main_test.go exists, compiles as part of the package, and go test ./... passes with all TestFarewell subtests green."
+  }
+}

@@ -1,0 +1,29 @@
+=== git branch -a ===
+* master
++ tide/run-shadow-pair-plan-rung-project-1785270313
++ tide/wt-4f73566d-368d-453d-8eb6-3c477711fcba
++ tide/wt-84028ad2-f53f-476b-b02c-2ddaa7031f31
+  remotes/origin/master
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785270313
+
+=== s0 (CLI, wt-84028ad2) log oneline, diff from run branch ===
+3713675 tide: task 84028ad2-f53f-476b-b02c-2ddaa7031f31 authored
+ee91867 tide: stage planning artifacts (project)
+0d90111 Initial fixture content (Phase 5 D-B3)
+
+=== s0 diff-stat vs run branch tip ===
+ PLAN.md                             | 51 +++++++++++++++++++++++++++++++++++++
+ children/task-01-farewell-func.json | 11 ++++++++
+ children/task-02-update-main.json   | 11 ++++++++
+ children/task-03-farewell-test.json | 11 ++++++++
+ 4 files changed, 84 insertions(+)
+
+=== s1 (LangGraph, wt-4f73566d) log oneline ===
+ee91867 tide: stage planning artifacts (project)
+0d90111 Initial fixture content (Phase 5 D-B3)
+
+=== s1 diff-stat vs run branch tip (expect empty) ===
+
+=== s1 branch SHA == run branch tip SHA? ===
+s1_branch=ee9186758fcb3884cf01563427b9e0be65218fda
+run_branch=ee9186758fcb3884cf01563427b9e0be65218fda
