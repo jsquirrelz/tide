@@ -47,6 +47,7 @@ COPY cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/envelope.py \
      cmd/tide-langgraph-verifier/verifier/tools.py \
      cmd/tide-langgraph-verifier/verifier/agent.py \
+     cmd/tide-langgraph-verifier/verifier/planner_prompt.py \
      cmd/tide-langgraph-verifier/verifier/verdict.py \
      cmd/tide-langgraph-verifier/verifier/redact.py \
      cmd/tide-langgraph-verifier/verifier/tracing.py \
@@ -84,7 +85,7 @@ USER 1000
 # verifier.commit, and verifier.models — verifier.models is imported only
 # indirectly (by childcrd.py), so an omitted COPY of it would ship a broken
 # image that only fails at live planner dispatch without this direct import.
-RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models"
+RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this
