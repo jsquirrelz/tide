@@ -230,6 +230,7 @@ Plans:
 **Wave 9** *(blocked on Wave 8 completion)*
 
 - [x] 57-18-PLAN.md — Gap closure: cheap-tier live re-lap proving two distinct tide/wt-<uid> sibling branches (wave 9, checkpoint)
+- [ ] 57-19-PLAN.md — Gap closure: winner-integration child-CRD carrier leg for rung-planner winners + empty-carrier hard error (closes 57-18 false-green; wave 9)
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
