@@ -166,7 +166,35 @@ not self-approve. Once the operator answers, their decision and reasoning are to
 be written verbatim below, and — on approval — 57-15 is released against the
 `BaselineSnapshot.Ref` named above.
 
-> _(operator response to be recorded here verbatim)_
+**Operator decision — 2026-07-28: ROOT-FIX THE FALSE-GREEN FIRST. Task 2 NOT approved as-is.**
+
+The branch-isolation mechanism is accepted as proven (DEFECTS.md #2 closed for the
+CLI sibling; D-G1/D-A4 confirmed live). But 57-18 does not close on Option A or B.
+The post-lap finding stands, and its load-bearing claims were re-verified against
+live code on 2026-07-28:
+
+- Winner integration is git-merge-only — `IntegrateTaskBranches` → `git merge --no-ff`
+  (`pkg/git/integrate.go:70`). An empty sibling branch merges as a silent "Already up
+  to date" (exit 0), and the post-merge `git merge-base --is-ancestor` gate passes for a
+  ref equal to the run-branch tip → green push, nothing promoted.
+- The only Task-parent reporter Job is `TraceOnly: true`
+  (`internal/controller/task_controller.go:1528` → `cmd/tide-reporter/main.go:296`
+  early-returns before materialization), so no envelope/child-CRD carrier exists in the
+  winner path.
+- `stampTidepoolWinner` sets only `LabelTidepoolWinner="true"` (`tidepool.go:281`); the
+  winner produces a label, not an integration.
+
+Decision: neither A (masks the gap by forcing the candidate to emit unrequested files)
+nor B (releases 57-15 into the false-green path) is acceptable. Close the false-green
+**first**, via a gap-closure plan (57-19): give the winner-integration path a
+child-CRD/envelope leg for rung planners whose product is `ChildCRDs`, **or** make an
+empty winner branch a hard error instead of a silent no-op. Only after that lands do we
+finalize assertion #2's wording and release 57-15's billable lap.
+
+57-15 remains HELD. `BaselineSnapshot.Ref` `tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e`
+is recorded but NOT released. `check_branches.py` was NOT weakened.
+
+Next action: `/gsd:plan-phase 57 --gaps` to author 57-19.
 
 ---
 

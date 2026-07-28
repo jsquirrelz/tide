@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: context exhaustion at 75% (2026-07-27)
-last_updated: "2026-07-27T23:51:32.025Z"
+stopped_at: context exhaustion at 75% (2026-07-28)
+last_updated: "2026-07-28T01:17:00.548Z"
 last_activity: 2026-07-27 -- Phase 57 execution started
 progress:
   total_phases: 11
@@ -148,6 +148,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - [Phase 57]: Rung-marked write-capable planner commits are now deterministic (env.IsRepoWriteCapable() gate), never model-invoked — A model-invoked git commit under --permission-mode acceptEdits (Write/Edit auto-approved, Bash not) either silently no-ops or crashes the claude CLI; the commit now happens as a Go-side post-step mirroring the LangGraph sibling's own commit_worktree
 - [Phase ?]: 57-18: DEFECTS.md #2 proven closed LIVE for the CLI sibling (commit 50e0715 on tide/wt-a6a22d07-...); D-G1 and D-A4 confirmed on the live wire; 46c spend, cluster torn down
 - [Phase ?]: 57-18: did NOT weaken check_branches.py, did NOT self-approve Task 2 — the LangGraph sibling's branch is empty because it emits children through the envelope, not the worktree (Rule 4 Option A/B decision in RESULT.md)
+- [Phase 57]: 57-18 Task 2 RESOLVED 2026-07-28 — operator "root-fix false-green first". Discovered+live-verified defect: an envelope-only planner that WINS a promotion integrates to nothing (empty branch → silent git-merge no-op; Task-parent reporter is TraceOnly so no child-CRD carrier). Gap plan 57-19 closes it (winner-path child-CRD leg OR empty-winner-branch hard error) BEFORE assertion #2 is finalized and 57-15's billable lap is released. Options A (masks) and B (ships false-green) both rejected.
 
 ### Pending Todos
 
@@ -158,8 +159,8 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 - **Carried lesson from v1.0.8/v1.0.9 release cascades:** GSD per-phase verification never runs the `ci.yaml`-only gates (`make lint`, `verify-dashboard-freshness`, kind image-pin tests) — wire these into each v1.0.10 phase's verification, don't wait for release pre-flight to catch them.
 - **Cross-pod clock skew (Pitfall 5, v1.0.8) remains unverified** — single-node kind can't surface child-span-outside-parent-window rendering; relevant again for OBS-06's fan-out-sibling-group Phoenix queries in Phase 62.
-- Plan 57-18 Task 1: Anthropic account credit exhausted mid-lap (BillingHalt/CreditBalanceTooLow on shadow-pair-plan-rung-project) — blocks live re-confirmation of the branch-isolation fix. Top up ~/.tide/anthropic.key's account, then re-run Task 1's attempt-4 shape before presenting Task 2's checkpoint.
-- 57-18 Task 2 checkpoint UNANSWERED: 57-15's billable lap is held. Valid BaselineSnapshot.Ref exists (tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e) but check_branches.py still FAILS on the LangGraph sibling's empty branch — operator picks Option A (LangGraph authors into worktree, re-lap) or Option B (accept asymmetry, amend assertion)
+- **57-18 Task 2 checkpoint ANSWERED 2026-07-28 — operator chose "root-fix the false-green first" (NOT approved as-is).** Branch-isolation accepted as proven (lap 5 ran end-to-end; the earlier credit-exhaustion blocker is cleared). But the winner-INTEGRATION path is false-green for envelope-only planners: an empty sibling branch merges as a silent "Already up to date" (`pkg/git/integrate.go:70`, `IntegrateTaskBranches` git-merge-only), the `--is-ancestor` post-merge gate passes, and the only Task-parent reporter Job is `TraceOnly` (`task_controller.go:1528` → `cmd/tide-reporter/main.go:296`, no child-CRD leg) → TIDE reports a green push having promoted nothing. Options A/B both rejected (A masks the gap, B ships the false-green). Decision recorded verbatim in `57-18-.../RESULT.md`.
+- **57-15 (wave 10) still HELD** — billable lap must not run until the false-green is closed. `BaselineSnapshot.Ref` `tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e` recorded, NOT released. Next: author gap-closure plan **57-19** (winner-path child-CRD/envelope leg for rung planners, OR empty-winner-branch = hard error) via `/gsd:plan-phase 57 --gaps`, THEN finalize assertion #2 wording, THEN release 57-15.
 
 ### Roadmap Evolution
 
@@ -189,10 +190,10 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-07-27T23:51:25.169Z
-Stopped at: context exhaustion at 75% (2026-07-27)
+Last session: 2026-07-28T01:17:00.513Z
+Stopped at: context exhaustion at 75% (2026-07-28)
 Resume file: None
 
 ## Operator Next Steps
 
-- Roadmap surgery applied 2026-07-22 (explore → design note → surgery, all committed); next: `/gsd:plan-phase 55` (System Loop — Eval-Gated Promotion Machinery)
+- **Phase 57 wave 9 (57-18) checkpoint resolved 2026-07-28 → root-fix the false-green first.** Next: `/gsd:plan-phase 57 --gaps` to author gap plan **57-19** (give the winner-integration path a child-CRD/envelope leg for rung planners whose product is `ChildCRDs`, OR make an empty winner branch a hard error). After 57-19 lands: finalize assertion #2's wording, then run 57-15's billable proof (`/gsd:execute-phase 57 --wave 10`). 57-15 stays HELD until then.
