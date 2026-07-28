@@ -167,3 +167,72 @@ be written verbatim below, and — on approval — 57-15 is released against the
 `BaselineSnapshot.Ref` named above.
 
 > _(operator response to be recorded here verbatim)_
+
+---
+
+## Post-lap finding — assertion #2 is mis-specified AND the fallback is a false-green
+
+Two things surfaced after the lap, during orchestrator review. Neither changes the
+evidence above; both change what "closing this plan" means.
+
+### (a) Assertion #2 encodes a CLI-shaped assumption
+
+`fixture-prompt.md` asks the planner to *"Decompose this plan into Tasks"* and names
+three deliverables. It never asks for a `PLAN.md`. The LangGraph sibling emitted its
+children through the structured tool into the envelope — exactly what was requested.
+The CLI sibling passes assertion #2 only as a side effect of volunteering an
+unrequested 74-line `PLAN.md`.
+
+So "each branch carries ≥ 1 commit" tests *how* a planner emits, not *whether* it
+planned. That framed the fork as: (A) change the candidate image to write files, (B)
+accept the asymmetry and judge on emitted children, or (C) tighten the prompt to
+demand a `PLAN.md` from both.
+
+### (b) Option B does not work today — envelope-only winners integrate to nothing
+
+Traced in the manager/reporter/push code (no speculation; call sites cited):
+
+- Winner selection produces only a **label**: `out.Reduce.Winner` →
+  `stampTidepoolWinner` sets `LabelTidepoolWinner="true"` and nothing else
+  (`internal/controller/task_controller.go:3110-3145`,
+  `internal/controller/tidepool.go:256-310`).
+- Its only consumer is `succeededTaskBranches`
+  (`internal/controller/git_writer.go:97-105`), which contributes the winner's
+  `tide/wt-<uid>` to `--integrate-task-branches`
+  (`internal/controller/push_helpers.go:208-211` → `cmd/tide-push/main.go:835-836`).
+- Integration is **git-merge-only** — `git merge --no-ff <taskBranch>`
+  (`pkg/git/integrate.go:70-132`). There is no envelope/child-CRD leg in the winner
+  path at all.
+- **When the winner's branch is empty it silently no-ops and reports green.** The ref
+  equals the run-branch tip, so the merge is "Already up to date", exit 0, no commit
+  (`pkg/git/integrate_test.go:122-139` asserts exactly this shape); `IntegrateTaskBranches`
+  only errors on non-zero exit, so it returns nil; and the post-merge gate
+  `verifyIntegrationComplete` (`cmd/tide-push/main.go:1129-1144`) uses
+  `git merge-base --is-ancestor`, which is TRUE for a ref equal to the tip. Result:
+  no commits, no CRDs, no error, verified-complete push.
+- No envelope fallback exists. `reporter.MaterializeChildCRDs` has one production
+  caller (`cmd/tide-reporter/main.go:392`), gated to `Project|Milestone|Phase|Plan`
+  parents (`:504-534`), and the only reporter Job spawned for a Task parent is
+  `TraceOnly: true` (`internal/controller/task_controller.go:1523-1528`), which returns
+  at `cmd/tide-reporter/main.go:296-303` before materializing. So **no** sibling's
+  children are materialized — no loser-children leak, but no carrier for the winner
+  either.
+
+**Consequence for 57-15:** if the LangGraph image wins the promotion lap, TIDE
+promotes *nothing* and reports success. Amending assertion #2 to judge on emitted
+children — without closing this — would release a billable lap into a false-green
+integration path. That is a product defect, not a fixture problem.
+
+**Ambiguity named:** only `internal/controller`, `cmd/tide-reporter`, and `cmd/tide-push`
+were traced. If some harness outside those materializes Task-parented children, it was
+not found — `MaterializeChildCRDs` has exactly one non-test call site and
+`internal/controller/dispatch_helpers.go:903`'s exported wrapper has zero non-test callers.
+
+### Recommended shape (NOT approved — operator's call)
+
+Close the false-green first, then decide the assertion. Concretely: either give the
+winner path an envelope/child-CRD integration leg for rung planners whose product is
+`ChildCRDs`, or make an empty winner branch a hard error instead of a silent
+"Already up to date". Until one of those lands, neither B nor C is safe to release
+57-15 on, and A only masks the gap by forcing the candidate to emit files it was
+never asked for.
