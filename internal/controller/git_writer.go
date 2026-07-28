@@ -62,6 +62,17 @@ const (
 // Succeeded sibling (the loser(s) of the group) is excluded exactly like an
 // unapproved wave-paused Task above. An ordinary (non-tidepool) Task carries
 // no tidepool-role label and passes through unchanged.
+//
+// Plan 57-19 winner-integration guardrail: a winner-labeled sibling that is
+// ALSO a write-capable rung planner (Spec.Rung != "") is excluded here too —
+// its real product is carried by the child-CRD materialization leg
+// (ensureRungWinnerCarried, tidepool.go), never by its deliberately-empty
+// tide/wt-<uid> worktree branch (57-06/57-08's airtight envelope channel
+// means a rung planner writes nothing a git merge can see). Feeding that
+// empty branch into --integrate-task-branches would merge as a silent
+// "Already up to date" no-op — the exact false-green 57-18 found. An
+// executor winner (Rung=="") is unaffected: its non-empty branch is still
+// the carrier, exactly as before this plan.
 func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName string) ([]string, error) {
 	var tasks tideprojectv1alpha3.TaskList
 	if err := c.List(ctx, &tasks,
@@ -99,6 +110,13 @@ func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName
 				continue
 			}
 			if role == tidepoolRoleSibling && t.Labels[owner.LabelTidepoolWinner] != "true" {
+				continue
+			}
+			// Plan 57-19: a winner-labeled sibling that is also a write-capable
+			// rung planner carries its product via the child-CRD materialization
+			// leg, never via this (deliberately empty) branch — exclude it so it
+			// can never reach --integrate-task-branches as a silent no-op merge.
+			if role == tidepoolRoleSibling && t.Labels[owner.LabelTidepoolWinner] == "true" && t.Spec.Rung != "" {
 				continue
 			}
 		}

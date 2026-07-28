@@ -224,6 +224,63 @@ var _ = Describe("git-writer shared helpers (Phase 34 D-02/D-03/D-07)", Label("e
 			Expect(branches).NotTo(ContainElement(pkggit.TaskBranchName(string(reduce.UID))),
 				"the reduce CR's own branch must always be excluded, even when Succeeded")
 		})
+
+		// Plan 57-19 winner-integration guardrail: a winner-labeled sibling
+		// that is ALSO a write-capable rung planner (Spec.Rung != "") is
+		// excluded here too — its product rides the child-CRD materialization
+		// leg (ensureRungWinnerCarried, tidepool.go), never its deliberately
+		// empty tide/wt-<uid> branch. An executor winner (Rung=="") keeps its
+		// branch carrier exactly as before this plan.
+		It("excludes a Rung!=\"\" winner-labeled sibling but includes a Rung==\"\" winner-labeled sibling", func() {
+			makeRungTask := func(name, rung, phase string, extraLabels map[string]string) *tideprojectv1alpha3.Task {
+				labels := map[string]string{"tideproject.k8s/project": projectName}
+				maps.Copy(labels, extraLabels)
+				tsk := &tideprojectv1alpha3.Task{
+					ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: labels},
+					Spec: tideprojectv1alpha3.TaskSpec{
+						PlanRef:             "tp-rung-plan",
+						FilesTouched:        []string{"file.go"},
+						PromptPath:          "envelopes/x/children/task-01.json",
+						DeclaredOutputPaths: []string{"file.go"},
+						Rung:                rung,
+					},
+				}
+				Expect(k8sClient.Create(ctx, tsk)).To(Succeed())
+				waitForCacheSync(name, "default", &tideprojectv1alpha3.Task{})
+				var got tideprojectv1alpha3.Task
+				Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &got)).To(Succeed())
+				patch := client.MergeFrom(got.DeepCopy())
+				got.Status.Phase = phase
+				Expect(k8sClient.Status().Patch(ctx, &got, patch)).To(Succeed())
+				Eventually(func() string {
+					var g tideprojectv1alpha3.Task
+					if err := k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &g); err != nil {
+						return ""
+					}
+					return g.Status.Phase
+				}, 5*time.Second, 50*time.Millisecond).Should(Equal(phase))
+				return &got
+			}
+			defer cleanupTasks("gw-tp-rung-winner", "gw-tp-executor-winner")
+
+			rungWinner := makeRungTask("gw-tp-rung-winner", "plan", "Succeeded", map[string]string{
+				"tideproject.k8s/tidepool-group":  "gw-tp-reduce-2",
+				"tideproject.k8s/tidepool-role":   "sibling",
+				"tideproject.k8s/tidepool-winner": "true",
+			})
+			executorWinner := makeRungTask("gw-tp-executor-winner", "", "Succeeded", map[string]string{
+				"tideproject.k8s/tidepool-group":  "gw-tp-reduce-2",
+				"tideproject.k8s/tidepool-role":   "sibling",
+				"tideproject.k8s/tidepool-winner": "true",
+			})
+
+			branches, err := succeededTaskBranches(ctx, k8sClient, "default", projectName)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(branches).To(ContainElement(pkggit.TaskBranchName(string(executorWinner.UID))),
+				"a Rung==\"\" (executor) winner's branch must still integrate")
+			Expect(branches).NotTo(ContainElement(pkggit.TaskBranchName(string(rungWinner.UID))),
+				"a Rung!=\"\" (write-capable rung planner) winner's empty branch must be excluded — its product carries via child-CRD materialization instead")
+		})
 	})
 
 	Describe("gitWriterInFlightCount", func() {

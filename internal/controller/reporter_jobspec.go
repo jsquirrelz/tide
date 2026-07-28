@@ -224,6 +224,19 @@ type ReporterOptions struct {
 	// Zero/unset omits the Env entirely; cmd/tide-reporter falls back to its
 	// own compiled DefaultMaxShapeCeilingTask.
 	FanoutMaxShapeTask int
+
+	// RequireChildren (Plan 57-19 winner-carrier guardrail) selects
+	// materialization-mode's hard-fail posture: a run with this set that
+	// finds ZERO ChildCRDs in the envelope is a hard invariant failure
+	// (exitInvariant), not a green zero-materialize — the guardrail that
+	// closes the 57-18 false-green (a tidepool winner that carried neither
+	// a non-empty branch nor materialized children must never report a
+	// green integration of nothing). Inert in trace-only mode (that shape
+	// early-returns before materialization and never emits this Arg — see
+	// BuildReporterJob's trace-only branch). Zero value (false) is the
+	// existing ordinary-planner-level zero-children-is-fine behavior,
+	// byte-identical pre-Plan-57-19.
+	RequireChildren bool
 }
 
 // BuildReporterJob constructs the K8s batchv1.Job that runs the in-namespace
@@ -336,6 +349,12 @@ func BuildReporterJob(
 			"--parent-name=" + parent.GetName(),
 			"--parent-namespace=" + parent.GetNamespace(),
 			"--parent-kind=" + parentKind,
+		}
+		// Plan 57-19: bareword flag (mirrors --trace-only's shape), appended
+		// only in the materialization branch — never in trace-only mode,
+		// which makes no materialization call at all.
+		if opts.RequireChildren {
+			args = append(args, "--require-children")
 		}
 	}
 	// Phase 43 PROP-01: --traceparent Arg, not Env (Pitfall 3 — this file is

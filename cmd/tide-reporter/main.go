@@ -179,6 +179,7 @@ type reporterConfig struct {
 	TagsCSV          string // 46 D-05/OBS-03: comma-separated tags, split before threading into EmitSpans
 	AttemptID        string // 50 D-01/D-05: Execution-loop attempt identity, stamped as loop.run_id on every LLM span
 	LoopRunID        string // 50 D-01/D-05: parent Task-loop run (taskUID); signature symmetry only, not yet stamped
+	RequireChildren  bool   // Plan 57-19: hard-fail (exitInvariant) on zero ChildCRDs instead of a green zero-materialize
 }
 
 const (
@@ -220,6 +221,8 @@ func parseFlags(args []string) (reporterConfig, error) {
 		"Execution-loop attempt identity, stamped as loop.run_id on every emitted LLM span (50 D-01/D-05)")
 	loopRunID := fs.String("loop-run-id", "",
 		"parent Task-loop run (taskUID); threaded for signature symmetry, not yet stamped (50 D-01/D-05)")
+	requireChildren := fs.Bool("require-children", false,
+		"materialization mode: a zero-ChildCRDs envelope is a hard invariant failure, not a green zero-materialize (Plan 57-19 winner-carrier guardrail)")
 
 	if err := fs.Parse(args); err != nil {
 		return reporterConfig{}, err
@@ -240,6 +243,7 @@ func parseFlags(args []string) (reporterConfig, error) {
 		TagsCSV:          *tagsCSV,
 		AttemptID:        *attemptID,
 		LoopRunID:        *loopRunID,
+		RequireChildren:  *requireChildren,
 	}, nil
 }
 
@@ -362,6 +366,15 @@ func runWithClient(
 	var envOut pkgdispatch.EnvelopeOut
 	if err := json.Unmarshal(data, &envOut); err != nil {
 		fmt.Fprintf(stderr, "tide-reporter: unmarshal out.json %q: %v\n", outPath, err)
+		return exitInvariant
+	}
+
+	// 5b. Plan 57-19 winner-carrier guardrail: --require-children set but the
+	// envelope carries zero ChildCRDs is a hard invariant failure, never the
+	// green "materialized 0 … CRDs" zero-materialize below — a tidepool
+	// winner that carried nothing must fail loudly, not report success.
+	if cfg.RequireChildren && len(envOut.ChildCRDs) == 0 {
+		fmt.Fprintf(stderr, "tide-reporter: --require-children set but envelope carries zero child CRDs — refusing a silent zero-carry (Plan 57-19 winner-carrier guardrail)\n")
 		return exitInvariant
 	}
 

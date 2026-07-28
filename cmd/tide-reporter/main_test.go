@@ -1000,6 +1000,134 @@ func TestRunTidepoolShapeRejectedAnnotatesParent(t *testing.T) {
 	}
 }
 
+// ─── Plan 57-19: --require-children winner-carrier guardrail ────
+
+// TestRunRequireChildrenZeroChildrenFails: a materialization run with a
+// zero-ChildCRDs out.json AND --require-children must hard-fail
+// (exitInvariant), never the ordinary green zero-materialize — the winner-
+// carrier guardrail that closes the 57-18 false-green (a tidepool winner
+// that carried nothing must never report success).
+func TestRunRequireChildrenZeroChildrenFails(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-require-children-zero"
+	parentName := "parent-plan-require-children-zero"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-require-zero")},
+	}
+	writeOutJSON(t, workspace, taskUID, pkgdispatch.EnvelopeOut{ChildCRDs: nil})
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan", RequireChildren: true,
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitInvariant {
+		t.Fatalf("runWithClient exit=%d, want exitInvariant (zero children + --require-children); stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "require-children") {
+		t.Errorf("stderr = %q, want a --require-children guardrail message", stderr.String())
+	}
+}
+
+// TestRunRequireChildrenZeroChildrenWithoutFlagStaysSuccess: the SAME
+// zero-ChildCRDs envelope, without --require-children, stays the ordinary
+// green zero-materialize (ordinary planner levels legitimately emit zero
+// children — governed by the Plan zero-children rule, not this flag).
+func TestRunRequireChildrenZeroChildrenWithoutFlagStaysSuccess(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-require-children-zero-noflag"
+	parentName := "parent-plan-require-children-zero-noflag"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-require-zero-noflag")},
+	}
+	writeOutJSON(t, workspace, taskUID, pkgdispatch.EnvelopeOut{ChildCRDs: nil})
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan",
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, want exitSuccess (zero children without --require-children); stderr=%q", code, stderr.String())
+	}
+}
+
+// TestRunRequireChildrenWithChildrenSucceeds: a >=1-child out.json WITH
+// --require-children materializes normally and returns exitSuccess — the
+// flag is inert once the envelope carries a real product.
+func TestRunRequireChildrenWithChildrenSucceeds(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-require-children-present"
+	parentName := "parent-plan-require-children-present"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-require-present")},
+	}
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "task-alpha", Spec: runtime.RawExtension{Raw: []byte(`{"planRef":"` + parentName + `","filesTouched":["a.go"],"declaredOutputPaths":["a.go"]}`)}},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan", RequireChildren: true,
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, want exitSuccess (>=1 child + --require-children); stderr=%q", code, stderr.String())
+	}
+
+	var got tidev1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "task-alpha"}, &got); err != nil {
+		t.Errorf("Get Task %q: %v (materialization should succeed with >=1 child present)", "task-alpha", err)
+	}
+}
+
+// TestParseFlagsRequireChildren: the bareword --require-children flag parses
+// onto cfg.RequireChildren; its absence parses to false (Pitfall 3 — a
+// registered-but-never-copied flag silently no-ops).
+func TestParseFlagsRequireChildren(t *testing.T) {
+	t.Run("present", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--require-children",
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if !cfg.RequireChildren {
+			t.Errorf("cfg.RequireChildren = false, want true when --require-children is present")
+		}
+	})
+	t.Run("absent", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if cfg.RequireChildren {
+			t.Errorf("cfg.RequireChildren = true, want false when --require-children is absent")
+		}
+	})
+}
+
 // Test 14: TestResolveFanoutMaxShapeTask covers the env-var → ceiling
 // resolution: present+valid overrides, absent/garbage/non-positive falls
 // back to reporter.DefaultMaxShapeCeilingTask (D-10: the gate must never
