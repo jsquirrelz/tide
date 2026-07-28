@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from langgraph.errors import GraphRecursionError
 
 from verifier import __main__ as entrypoint
 from verifier import agent
@@ -300,6 +301,44 @@ def test_run_agent_non_planner_role_keeps_raw_prompt_as_system_prompt(monkeypatc
     agent.run_agent(_fake_model(["unused"]), raw_prompt, role="verifier")
 
     assert captured["system_prompt"] == raw_prompt
+
+
+def test_run_agent_planner_recursion_error_converts_to_emission_exhausted(monkeypatch) -> None:
+    """Plan 57-20 HARDENING (c): a planner GraphRecursionError is the
+    deterministic reclassification target for a schema-blind/non-converging
+    loop — it must become agent.EmissionExhaustedError, never propagate as
+    the raw langgraph exception."""
+
+    class _RecursionLimitCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            raise GraphRecursionError(
+                "Recursion limit of 100 reached without hitting a stop condition."
+            )
+
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _RecursionLimitCompiledGraph()
+    )
+
+    with pytest.raises(agent.EmissionExhaustedError) as excinfo:
+        agent.run_agent(_fake_model(["unused"]), "go", role="planner")
+
+    assert "Recursion limit of 100" in str(excinfo.value)
+
+
+def test_run_agent_non_planner_recursion_error_reraises_unchanged(monkeypatch) -> None:
+    """D-A4: a non-planner GraphRecursionError still surfaces exactly as
+    before — no reclassification for verifier/reduce."""
+
+    class _RecursionLimitCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            raise GraphRecursionError("Recursion limit of 100 reached without hitting a stop condition.")
+
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _RecursionLimitCompiledGraph()
+    )
+
+    with pytest.raises(GraphRecursionError):
+        agent.run_agent(_fake_model(["unused"]), "go", role="verifier")
 
 
 # ---------------------------------------------------------------------------

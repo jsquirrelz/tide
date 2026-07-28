@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
+from langgraph.errors import GraphRecursionError
 
 from verifier.childcrd import ChildCRDEmission
 from verifier.planner_prompt import render_planner_system_prompt
@@ -64,6 +65,18 @@ class UnknownRoleError(Exception):
     def __init__(self, role: str | None) -> None:
         self.role = role
         super().__init__(f"unknown or absent Role: {role!r}")
+
+
+class EmissionExhaustedError(Exception):
+    """Raised by [run_agent], for role=="planner" ONLY, when the planner
+    agent loop hits RECURSION_LIMIT without ever producing a schema-valid
+    ChildCRDEmission (plan 57-20 HARDENING c) — the deterministic
+    reclassification of the 57-15 recursion crash into a fail-closed
+    emission miss. `__main__.py`'s planner branch catches this and routes
+    it through `_fail_emission_miss` (terminalReason="invalid_output")
+    instead of the generic "agent-error" path. Every other role's
+    GraphRecursionError propagates UNCHANGED — this is not a general
+    recursion-limit handler."""
 
 
 # ROLE_REGISTRY resolves an envelope `Role` to the (tools, response_format)
@@ -152,10 +165,18 @@ def run_agent(model: BaseChatModel, prompt: str, role: str = "verifier") -> str:
     """
     system_prompt = render_planner_system_prompt() if role == "planner" else prompt
     compiled = build_agent_for_role(model, role, system_prompt=system_prompt)
-    result = compiled.invoke(
-        {"messages": [{"role": "user", "content": prompt}]},
-        config={"recursion_limit": RECURSION_LIMIT},
-    )
+    try:
+        result = compiled.invoke(
+            {"messages": [{"role": "user", "content": prompt}]},
+            config={"recursion_limit": RECURSION_LIMIT},
+        )
+    except GraphRecursionError as exc:
+        if role == "planner":
+            # HARDENING (c): a schema-blind/non-converging planner loop
+            # must fail CLOSED as a structured emission miss, never crash
+            # as an opaque agent-error — see EmissionExhaustedError.
+            raise EmissionExhaustedError(str(exc)) from exc
+        raise
     _, response_format = ROLE_REGISTRY[role]
     expected_type = response_format.schema
     structured = result.get("structured_response")

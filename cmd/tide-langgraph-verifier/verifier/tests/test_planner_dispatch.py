@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 from verifier import __main__ as entrypoint
-from verifier import commit
+from verifier import agent, commit
 
 
 def _plan_child(name: str = "child-plan") -> dict:
@@ -305,6 +305,46 @@ def test_emission_miss_empty_children_list_fails_closed(
     assert exit_code == 1
     out = json.loads((tmp_path / "out.json").read_text())
     assert out["terminalReason"] == "invalid_output"
+    assert not (tmp_path / "children").exists()
+
+
+def test_emission_exhausted_recursion_limit_fails_closed(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """Plan 57-20 HARDENING (c): a planner run_agent_fn that raises
+    agent.EmissionExhaustedError (the deterministic reclassification of a
+    GraphRecursionError) must exit 1 with terminalReason="invalid_output",
+    NOT crash and NOT read as a generic "agent-error" — mirrors
+    test_emission_miss_prose_result_fails_closed's assertions."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    def _raising_run_agent(model, prompt, role: str = "verifier"):  # noqa: ARG001
+        raise agent.EmissionExhaustedError(
+            "Recursion limit of 100 reached without hitting a stop condition."
+        )
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_raising_run_agent,
+    )
+
+    assert exit_code == 1
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 1
+    assert out["terminalReason"] == "invalid_output"
+    assert "childCRDs" not in out
+    assert entrypoint.EMISSION_MISS_REASON in out["reason"]
+    assert "agent-error" not in out["reason"]
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["terminalReason"] == "invalid_output"
+    assert entrypoint.EMISSION_MISS_REASON in stub["reason"]
+
     assert not (tmp_path / "children").exists()
 
 

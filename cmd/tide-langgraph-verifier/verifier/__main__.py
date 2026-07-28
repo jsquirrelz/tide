@@ -404,15 +404,32 @@ def main(
 
     try:
         model = (build_model or _build_default_model)(env)
-        if role == "planner":
-            result_text = run_agent_fn(model, prompt, role=role)
-        else:
-            result_text = run_agent_fn(model, prompt)
-    except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
+    except Exception as exc:  # noqa: BLE001 — fail-closed: a build_model failure is a structured, nonzero exit
         return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
 
     if role == "planner":
+        # HARDENING (c): a planner run that exhausts RECURSION_LIMIT without
+        # a schema-valid emission converts to agent.EmissionExhaustedError
+        # (agent.run_agent) and routes here as a structured invalid_output —
+        # NOT the generic agent-error crash path below. This except clause
+        # takes precedence over any broader catch; any OTHER planner
+        # agent-loop exception still falls through to agent-error, unchanged.
+        try:
+            result_text = run_agent_fn(model, prompt, role=role)
+        except agent.EmissionExhaustedError as exc:
+            return _fail_emission_miss(
+                resolved_in_path,
+                stub_path,
+                f"{EMISSION_MISS_REASON}: recursion limit reached without a schema-valid emission: {exc}",
+            )
+        except Exception as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
+            return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
         return _handle_planner_result(resolved_in_path, stub_path, env, result_text)
+
+    try:
+        result_text = run_agent_fn(model, prompt)
+    except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
+        return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
     # command-dominance verdict assembly and the Phase 55 System-loop
