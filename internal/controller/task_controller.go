@@ -3093,11 +3093,24 @@ func (r *TaskReconciler) dispatchTidepoolJudge(ctx context.Context, task *tidepr
 // fail-closed winner validation, never a plain exit-code check.
 //
 // Valid winner (non-empty, a real group member, itself Succeeded) -> stamp
-// LabelTidepoolWinner on that sibling, reduce Succeeded (D-07 integration).
-// Anything else (empty/missing/non-member/Failed-sibling winner, or a
-// non-zero Job exit code) -> reduce Failed with ReasonTidepoolGroupFailed,
-// mirroring failTidepoolGroup's Reason — never a guessed default winner (the
-// P51 nil-verdict-relay lesson, D-08/D-09).
+// LabelTidepoolWinner on that sibling, then (Plan 57-19) evaluate the
+// winner-carrier leg before the reduce may reach Succeeded. Anything else
+// (empty/missing/non-member/Failed-sibling winner, or a non-zero Job exit
+// code) -> reduce Failed with ReasonTidepoolGroupFailed, mirroring
+// failTidepoolGroup's Reason — never a guessed default winner (the P51
+// nil-verdict-relay lesson, D-08/D-09).
+//
+// Blocker-1 (T-52-15 double-count class): while the winner-carrier reporter
+// Job is non-terminal, this handler stays reachable every ~10s
+// (Running -> checkRunningState -> handleJobCompletion -> here, against the
+// SAME completed judge Job). The settlement below — winner stamp, budget
+// roll-up, completion metric, and (on an invalid winner) the reduce's own
+// Failed terminal patch — is NOT idempotent on its own (RollUpUsage is a
+// pure += accumulator, internal/budget/tally.go), so it is guarded by the
+// durable TidepoolWinnerSettledUID marker (mirrors the T-52-15
+// LoopStatus.ExitReason sentinel at :592) and runs EXACTLY ONCE per attempt.
+// Everything evaluated AFTER the guard (the winner-carrier check itself) is
+// read-only/idempotent by construction, so re-entry there is always safe.
 //
 //nolint:unparam // ctrl.Result kept so the call site can `return r.handleTidepoolJudgeCompletion(...)` directly in handleJobCompletion's reconcile chain — mirrors handleJobCompletion's own identical nolint precedent.
 func (r *TaskReconciler) handleTidepoolJudgeCompletion(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut) (ctrl.Result, error) {
@@ -3121,15 +3134,103 @@ func (r *TaskReconciler) handleTidepoolJudgeCompletion(ctx context.Context, task
 	valid := out.ExitCode == 0 && winner != "" && winnerSibling != nil &&
 		winnerSibling.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded
 
-	patch := client.MergeFrom(task.DeepCopy())
-	completedAt := metav1.NewTime(out.CompletedAt)
-	task.Status.CompletedAt = &completedAt
+	settleKey := fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt)
+	if task.Status.TidepoolWinnerSettledUID != settleKey {
+		// Stamp the durable marker FIRST — on a patch failure, return the
+		// error (retried by controller-runtime's standard backoff) WITHOUT
+		// proceeding to the roll-up below: a crash between the stamp and the
+		// roll-up at worst undercounts by one, which the budget cap already
+		// tolerates as a backstop; an overcount (the alternative ordering)
+		// could spuriously trip IsCapExceeded.
+		if mErr := r.stampTidepoolWinnerSettledUID(ctx, task, settleKey); mErr != nil {
+			return ctrl.Result{}, fmt.Errorf("handleTidepoolJudgeCompletion: stamp winner-settled marker: %w", mErr)
+		}
 
-	var metricReason string
-	if valid {
+		if !valid {
+			msg := fmt.Sprintf(
+				"tidepool judge reduce failed: invalid winner %q (exitCode=%d) — fail-closed, no winner ever guessed (P51 nil-verdict-relay lesson)",
+				winner, out.ExitCode)
+			patch := client.MergeFrom(task.DeepCopy())
+			completedAt := metav1.NewTime(out.CompletedAt)
+			task.Status.CompletedAt = &completedAt
+			task.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
+			meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+				Type:               tideprojectv1alpha3.ConditionFailed,
+				Status:             metav1.ConditionTrue,
+				Reason:             tideprojectv1alpha3.ReasonTidepoolGroupFailed,
+				Message:            msg,
+				LastTransitionTime: metav1.Now(),
+			})
+			if err := r.Status().Patch(ctx, task, patch); err != nil {
+				return ctrl.Result{}, err
+			}
+			if r.Deps.Recorder != nil {
+				r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTidepoolGroupFailed, msg)
+			}
+			if err := budget.RollUpUsage(ctx, r.Client, project, out.Usage); err != nil {
+				logger.Error(err, "failed to roll up budget usage (tidepool judge reduce)", "task", task.Name)
+			}
+			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
+				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
+			}
+			if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricReasonInternal, true); emitErr != nil {
+				logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+			}
+			if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+				logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
+			}
+			return ctrl.Result{}, nil
+		}
+
+		// Valid winner: stamp it (Assumption A2's winner-only integration
+		// filter needs the label regardless of which carry path resolves it
+		// below), then settle cost/metrics exactly once — the SAME calls
+		// that used to sit unconditionally after every completion, now
+		// guarded so a later carryPending re-entry never re-runs them.
 		if wErr := stampTidepoolWinner(ctx, r.Client, winnerSibling); wErr != nil {
 			return ctrl.Result{}, wErr
 		}
+		if err := budget.RollUpUsage(ctx, r.Client, project, out.Usage); err != nil {
+			logger.Error(err, "failed to roll up budget usage (tidepool judge reduce)", "task", task.Name)
+		}
+		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
+			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
+		}
+		if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, "", true); emitErr != nil {
+			logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+		}
+		if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+			logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
+		}
+	}
+
+	if !valid {
+		// The once-only block above already finalized this INVALID-winner
+		// reduce to Failed (a terminal phase is off Running, so a genuine
+		// re-entry can never reach here) — kept only as a defensive guard so
+		// a future change can never fall through to the carrier below for an
+		// invalid winner.
+		return ctrl.Result{}, nil
+	}
+
+	// Plan 57-19 winner-carrier leg — evaluated on EVERY reconcile, including
+	// re-entries the once-only guard above skipped: every one of its own
+	// side effects is idempotent (a winner-label re-patch no-ops, the
+	// reporter spawn is Get->IsNotFound->Create with AlreadyExists treated as
+	// success, and the terminal-state read is read-only), so re-entry here
+	// never double-counts anything.
+	carry, cErr := r.ensureRungWinnerCarried(ctx, winnerSibling, task, project)
+	if cErr != nil {
+		return ctrl.Result{}, cErr
+	}
+
+	switch carry {
+	case carryPending:
+		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+	case carryFailedEmpty:
+		return ctrl.Result{}, r.failTidepoolWinnerCarriedNothing(ctx, task, winnerSibling)
+	default: // carryViaBranch (executor winner, D-A4) or carryDone
+		patch := client.MergeFrom(task.DeepCopy())
 		task.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
 		meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
 			Type:               tideprojectv1alpha3.ConditionSucceeded,
@@ -3138,40 +3239,36 @@ func (r *TaskReconciler) handleTidepoolJudgeCompletion(ctx context.Context, task
 			Message:            fmt.Sprintf("tidepool judge selected winner %q", winner),
 			LastTransitionTime: metav1.Now(),
 		})
-	} else {
-		msg := fmt.Sprintf(
-			"tidepool judge reduce failed: invalid winner %q (exitCode=%d) — fail-closed, no winner ever guessed (P51 nil-verdict-relay lesson)",
-			winner, out.ExitCode)
-		task.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
-		meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
-			Type:               tideprojectv1alpha3.ConditionFailed,
-			Status:             metav1.ConditionTrue,
-			Reason:             tideprojectv1alpha3.ReasonTidepoolGroupFailed,
-			Message:            msg,
-			LastTransitionTime: metav1.Now(),
-		})
-		if r.Deps.Recorder != nil {
-			r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTidepoolGroupFailed, msg)
+		if err := r.Status().Patch(ctx, task, patch); err != nil {
+			return ctrl.Result{}, err
 		}
-		metricReason = metricReasonInternal
+		return ctrl.Result{}, nil
 	}
-	if err := r.Status().Patch(ctx, task, patch); err != nil {
-		return ctrl.Result{}, err
-	}
+}
 
-	if err := budget.RollUpUsage(ctx, r.Client, project, out.Usage); err != nil {
-		logger.Error(err, "failed to roll up budget usage (tidepool judge reduce)", "task", task.Name)
-	}
-	if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
-		logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
-	}
-	if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricReason, true); emitErr != nil {
-		logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
-	}
-	if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
-		logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
-	}
-	return ctrl.Result{}, nil
+// stampTidepoolWinnerSettledUID durably records that
+// handleTidepoolJudgeCompletion's once-only settlement (winner stamp +
+// budget roll-up + completion metric) has run for this reduce Task's
+// current attempt (settleKey = "{taskUID}-{attempt}") — the T-52-15-class
+// guard closing the async winner-carrier wait's re-entry window. Mirrors
+// stampTaskTraceReporterSpawnedUID's RetryOnConflict + optimistic-lock
+// shape, but — unlike that marker's non-fatal posture — RETURNS the patch
+// error to its caller: an unstamped marker here must never let the
+// non-idempotent roll-up run unguarded, so the caller stops and retries via
+// the ordinary reconcile-error backoff instead of degrading forward.
+func (r *TaskReconciler) stampTidepoolWinnerSettledUID(ctx context.Context, task *tideprojectv1alpha3.Task, settleKey string) error {
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		latest := &tideprojectv1alpha3.Task{}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(task), latest); err != nil {
+			return err
+		}
+		if latest.Status.TidepoolWinnerSettledUID == settleKey {
+			return nil // already set by a concurrent reconcile — idempotent
+		}
+		patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		latest.Status.TidepoolWinnerSettledUID = settleKey
+		return r.Status().Patch(ctx, latest, patch)
+	})
 }
 
 // emitEvaluatorSpanForVerifier resolves the SAME parentSpanID Task's own

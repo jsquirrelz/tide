@@ -811,6 +811,21 @@ spec:
                   persisted for Phase 46's dashboard deep-link (OBS-04). Never store the
                   TraceID — always re-derivable from Project.UID via otelai.TraceIDFromUID.
                 type: string
+              tidepoolWinnerSettledUID:
+                description: |-
+                  TidepoolWinnerSettledUID (Plan 57-19) records that THIS reduce Task's
+                  judge-completion settlement — the winner stamp + budget roll-up +
+                  completion metric emitted by handleTidepoolJudgeCompletion — has
+                  already run for the given attempt key ("{taskUID}-{attempt}"), so the
+                  async winner-carrier wait re-entering handleTidepoolJudgeCompletion via
+                  checkRunningState (every 10s while the winner-carrier reporter Job is
+                  non-terminal) cannot re-roll the same out.Usage into
+                  Project.Status.Budget.CostSpentCents — the T-52-15 double-count class,
+                  now closed on this new pending window. Mirrors
+                  TaskTraceReporterSpawnedUID's durable per-attempt marker shape; only
+                  ever set on a tidepool judge reduce CR (Spec.Tidepool.Reduce.Strategy
+                  == "judge"), never on an ordinary Task.
+                type: string
             type: object
         required:
         - spec

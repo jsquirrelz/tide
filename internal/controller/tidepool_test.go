@@ -53,6 +53,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/gates"
 	"github.com/jsquirrelz/tide/internal/owner"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
@@ -227,8 +228,18 @@ func TestSucceedTidepoolQuorum_StampsSucceededAndReleasesReservation(t *testing.
 
 	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{Reservations: reservations}}
 
-	if err := r.succeedTidepoolQuorum(context.Background(), reduce, nil); err != nil {
+	carry, winner, err := r.succeedTidepoolQuorum(context.Background(), reduce, nil, nil)
+	if err != nil {
 		t.Fatalf("succeedTidepoolQuorum: %v", err)
+	}
+	if carry != carryViaBranch {
+		t.Errorf("carry = %v, want carryViaBranch (no siblings supplied, no rung product to evaluate)", carry)
+	}
+	if winner != nil {
+		t.Errorf("winner = %+v, want nil (no siblings supplied)", winner)
+	}
+	if err := r.finalizeTidepoolQuorumSucceeded(context.Background(), reduce); err != nil {
+		t.Fatalf("finalizeTidepoolQuorumSucceeded: %v", err)
 	}
 
 	var got tideprojectv1alpha3.Task
@@ -323,8 +334,15 @@ func TestSucceedTidepoolQuorum_StampsWinnerOnFirstApprovingSibling(t *testing.T)
 	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{Reservations: reservations}}
 
 	siblings := []tideprojectv1alpha3.Task{*sibS1, *sibS0} // deliberately out of name order
-	if err := r.succeedTidepoolQuorum(context.Background(), reduce, siblings); err != nil {
+	carry, winner, err := r.succeedTidepoolQuorum(context.Background(), reduce, nil, siblings)
+	if err != nil {
 		t.Fatalf("succeedTidepoolQuorum: %v", err)
+	}
+	if carry != carryViaBranch {
+		t.Errorf("carry = %v, want carryViaBranch (neither sibling carries a rung — D-A4 executor path)", carry)
+	}
+	if winner == nil || winner.Name != "reduce-ok2-s0" {
+		t.Errorf("winner = %+v, want the lexicographically-first sibling reduce-ok2-s0", winner)
 	}
 
 	var gotWinner tideprojectv1alpha3.Task
@@ -912,18 +930,305 @@ var _ = Describe("TaskReconciler tidepool shadow-pair dispatch (Phase 57 D-01)",
 			Expect(envIn.Level).To(Equal("plan"))
 		}
 
-		// The reduce CR's own execution path is unaffected by the group's
-		// rung/overrides: both siblings Succeeded converges the quorum
-		// reduce in-controller with zero billable Jobs, exactly like an
-		// ordinary (non-rung) tidepool group.
+		// Plan 57-19 winner-integration guardrail: with both siblings
+		// carrying Rung="plan", the winner is now a write-capable rung
+		// planner — the reduce no longer converges synchronously the moment
+		// both siblings Succeed (that was the exact false-green 57-18
+		// found: an empty-branch rung winner reporting a green integration
+		// of nothing). It parks Pending awaiting the winner-carrier
+		// reporter Job (this fixture's reconciler carries no ReporterImage,
+		// so ensureRungWinnerCarried returns carryPending rather than
+		// spawning one — never guessing success). The full carry-to-
+		// Succeeded path (a configured ReporterImage + a completed
+		// materializing reporter Job) is covered by the "winner-carrier
+		// guardrail" Describe block below.
 		markTaskSucceeded(reduceName + "-s0")
 		markTaskSucceeded(reduceName + "-s1")
 		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
 
 		Expect(k8sClient.Get(ctx, reduceKey, &reduce)).To(Succeed())
-		Expect(reduce.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		Expect(reduce.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhasePending))
 		var reduceJob batchv1.Job
 		reduceJobErr := k8sClient.Get(ctx, types.NamespacedName{Name: podjob.JobName(reduce.UID, 1), Namespace: "default"}, &reduceJob)
 		Expect(apierrors.IsNotFound(reduceJobErr)).To(BeTrue())
+	})
+})
+
+// ============================================================
+// Plan 57-19: winner-integration guardrail — ensureRungWinnerCarried +
+// the async judge-path exactly-once settlement guard. Reproduces and closes
+// the exact 57-18 false-green: a rung-planner winner's empty worktree
+// branch used to merge as a silent "Already up to date" no-op and report
+// green having promoted nothing.
+// ============================================================
+
+var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)", Label("envtest", "phase57", "tidepool", "winnercarry"), func() {
+	ctx := context.Background()
+
+	const planRef = "plan-tp-carry"
+	const projectName = "proj-tp-carry"
+	const reporterImage = "ghcr.io/jsquirrelz/tide-reporter:test"
+
+	BeforeEach(func() {
+		makeProjectForTask(projectName)
+		makePlanForTidepool(planRef, projectName)
+	})
+	AfterEach(func() {
+		cleanupPlanForTidepool(planRef)
+		cleanupProject(projectName)
+	})
+
+	// makeCarryReduce creates the reduce CR directly (already-expanded style,
+	// mirrors makeTidepoolGroup) with the given reduce strategy.
+	makeCarryReduce := func(reduceName, strategy string, minSuccess int32) *tideprojectv1alpha3.Task {
+		reduce := &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      reduceName,
+				Namespace: "default",
+				Labels: map[string]string{
+					owner.LabelProject:       projectName,
+					owner.LabelTidepoolGroup: reduceName,
+					owner.LabelTidepoolRole:  "reduce",
+				},
+			},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:             planRef,
+				FilesTouched:        []string{"src/main.go"},
+				DeclaredOutputPaths: []string{"artifacts/out.txt"},
+				PromptPath:          "envelopes/test/children/" + reduceName + ".json",
+				DependsOn:           []string{reduceName + "-s0", reduceName + "-s1"},
+				Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+					N:      2,
+					Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: strategy, MinSuccess: minSuccess},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, reduce)).To(Succeed())
+		waitForCacheSync(reduceName, "default", &tideprojectv1alpha3.Task{})
+		return reduce
+	}
+
+	// makeCarrySibling creates a sibling Task carrying the given Rung value
+	// directly (bypassing ExpandTidepool — this Describe block exercises
+	// ensureRungWinnerCarried/handleTidepoolJudgeCompletion in isolation, not
+	// materialization itself).
+	makeCarrySibling := func(reduceName, name, rung string) *tideprojectv1alpha3.Task {
+		tsk := &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: "default",
+				Labels: map[string]string{
+					owner.LabelProject:       projectName,
+					owner.LabelTidepoolGroup: reduceName,
+					owner.LabelTidepoolRole:  tidepoolRoleSibling,
+				},
+			},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:             planRef,
+				FilesTouched:        []string{"src/main.go"},
+				DeclaredOutputPaths: []string{"artifacts/out.txt"},
+				PromptPath:          "envelopes/test/children/" + name + ".json",
+				Rung:                rung,
+			},
+		}
+		Expect(k8sClient.Create(ctx, tsk)).To(Succeed())
+		waitForCacheSync(name, "default", &tideprojectv1alpha3.Task{})
+		return tsk
+	}
+
+	cleanupCarryGroup := func(reduceName string) {
+		cleanupTask(reduceName)
+		cleanupTask(reduceName + "-s0")
+		cleanupTask(reduceName + "-s1")
+	}
+
+	It("(a) HAPPY: a Rung==\"plan\" quorum winner materializes via a required-children reporter Job, is excluded from succeededTaskBranches, and the reduce Succeeds once that reporter Succeeds", func() {
+		const reduceName = "task-tp-carry-happy"
+		defer cleanupCarryGroup(reduceName)
+
+		var plan tideprojectv1alpha3.Plan
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: planRef, Namespace: "default"}, &plan)).To(Succeed())
+
+		s0 := makeCarrySibling(reduceName, reduceName+"-s0", "plan")
+		makeCarrySibling(reduceName, reduceName+"-s1", "plan")
+		reduce := makeCarryReduce(reduceName, "quorum", 2)
+		markTaskSucceeded(reduceName + "-s0")
+		markTaskSucceeded(reduceName + "-s1")
+
+		r := newTaskReconciler(newMapEnvReader())
+		r.Deps.Reservations = budget.NewReservationStore()
+		r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+		r.Deps.ReporterImage = reporterImage
+
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		var pending tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &pending)).To(Succeed())
+		Expect(pending.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhasePending),
+			"the reduce must park, not guess success, while the winner's materialization is in flight")
+
+		reporterJobName := ReporterJobNameFor(plan.UID, 0)
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: reporterJobName, Namespace: "default"}, &job)).To(Succeed())
+		Expect(job.Spec.Template.Spec.Containers).NotTo(BeEmpty())
+		args := job.Spec.Template.Spec.Containers[0].Args
+		Expect(args).To(ContainElement("--task-uid=" + string(s0.UID)))
+		Expect(args).To(ContainElement("--parent-kind=Plan"))
+		Expect(args).To(ContainElement("--require-children"))
+		Expect(args).NotTo(ContainElement("--trace-only"))
+
+		branches, bErr := succeededTaskBranches(ctx, k8sClient, "default", projectName)
+		Expect(bErr).NotTo(HaveOccurred())
+		Expect(branches).NotTo(ContainElement(pkggit.TaskBranchName(string(s0.UID))),
+			"the Rung!=\"\" winner's empty branch must never integrate — cross-check with Task 1's succeededTaskBranches exclusion")
+
+		Expect(makeFakeJobTerminal(ctx, k8sClient, reporterJobName, "default", true)).To(Succeed())
+
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+		var done tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &done)).To(Succeed())
+		Expect(done.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+	})
+
+	It("(b) LOUD FAIL: a Failed winner-carrier reporter Job fails the reduce with ReasonWinnerCarriedNothing, never Succeeded", func() {
+		const reduceName = "task-tp-carry-fail"
+		defer cleanupCarryGroup(reduceName)
+
+		var plan tideprojectv1alpha3.Plan
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: planRef, Namespace: "default"}, &plan)).To(Succeed())
+
+		makeCarrySibling(reduceName, reduceName+"-s0", "plan")
+		makeCarrySibling(reduceName, reduceName+"-s1", "plan")
+		reduce := makeCarryReduce(reduceName, "quorum", 2)
+		markTaskSucceeded(reduceName + "-s0")
+		markTaskSucceeded(reduceName + "-s1")
+
+		r := newTaskReconciler(newMapEnvReader())
+		r.Deps.Reservations = budget.NewReservationStore()
+		r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+		r.Deps.ReporterImage = reporterImage
+
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		reporterJobName := ReporterJobNameFor(plan.UID, 0)
+		Expect(makeFakeJobTerminal(ctx, k8sClient, reporterJobName, "default", false)).To(Succeed())
+
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+		var got tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseFailed))
+		cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionFailed)
+		Expect(cond).NotTo(BeNil())
+		Expect(cond.Reason).To(Equal(tideprojectv1alpha3.ReasonWinnerCarriedNothing),
+			"a winner that carried nothing must fail with a DISTINCT reason from ReasonTidepoolGroupFailed — never a guessed green")
+	})
+
+	It("(c) D-A4: a Rung==\"\" (executor) winner opens no materializing reporter and still integrates via its own branch", func() {
+		const reduceName = "task-tp-carry-da4"
+		defer cleanupCarryGroup(reduceName)
+
+		var plan tideprojectv1alpha3.Plan
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: planRef, Namespace: "default"}, &plan)).To(Succeed())
+
+		s0 := makeCarrySibling(reduceName, reduceName+"-s0", "")
+		makeCarrySibling(reduceName, reduceName+"-s1", "")
+		reduce := makeCarryReduce(reduceName, "quorum", 2)
+		markTaskSucceeded(reduceName + "-s0")
+		markTaskSucceeded(reduceName + "-s1")
+
+		r := newTaskReconciler(newMapEnvReader())
+		r.Deps.Reservations = budget.NewReservationStore()
+		r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+		r.Deps.ReporterImage = reporterImage
+
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		var got tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+			"a Rung==\"\" winner must converge synchronously exactly like before this plan (D-A4)")
+
+		var noJob batchv1.Job
+		jobErr := k8sClient.Get(ctx, types.NamespacedName{Name: ReporterJobNameFor(plan.UID, 0), Namespace: "default"}, &noJob)
+		Expect(apierrors.IsNotFound(jobErr)).To(BeTrue(), "a Rung==\"\" winner must never spawn a materializing reporter Job")
+
+		branches, bErr := succeededTaskBranches(ctx, k8sClient, "default", projectName)
+		Expect(bErr).NotTo(HaveOccurred())
+		Expect(branches).To(ContainElement(pkggit.TaskBranchName(string(s0.UID))),
+			"a Rung==\"\" (executor) winner's branch must still integrate")
+	})
+
+	It("(d) ASYNC JUDGE EXACTLY-ONCE: the winner-carrier pending wait settles budget/metrics exactly once across N re-entries (Blocker 1 — T-52-15 double-count class)", func() {
+		const reduceName = "task-tp-carry-judge"
+		defer cleanupCarryGroup(reduceName)
+
+		var plan tideprojectv1alpha3.Plan
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: planRef, Namespace: "default"}, &plan)).To(Succeed())
+
+		makeCarrySibling(reduceName, reduceName+"-s0", "plan")
+		makeCarrySibling(reduceName, reduceName+"-s1", "plan")
+		reduce := makeCarryReduce(reduceName, "judge", 2)
+		markTaskSucceeded(reduceName + "-s0")
+		markTaskSucceeded(reduceName + "-s1")
+
+		envReader := newMapEnvReader()
+		r := newTaskReconciler(envReader)
+		r.Deps.Reservations = budget.NewReservationStore()
+		r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+		r.Deps.ReporterImage = reporterImage
+
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		var running tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &running)).To(Succeed())
+		Expect(running.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+
+		Expect(makeFakeJobTerminal(ctx, k8sClient, podjob.JobName(running.UID, running.Status.Attempt), "default", true)).To(Succeed())
+		const costCents int64 = 777
+		envReader.SetOut(string(running.UID), pkgdispatch.EnvelopeOut{
+			ExitCode:       0,
+			TerminalReason: pkgdispatch.TerminalReasonCompleted,
+			CompletedAt:    time.Now().UTC(),
+			Reduce:         &pkgdispatch.ReduceOutcome{Winner: reduceName + "-s0"},
+			Usage:          pkgdispatch.Usage{EstimatedCostCents: costCents},
+		})
+
+		var project tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
+		startingCost := project.Status.Budget.CostSpentCents
+		settleKey := fmt.Sprintf("%s-%d", running.UID, running.Status.Attempt)
+
+		// Reconcile N>=3 times while the winner-carrier reporter Job stays
+		// non-terminal (never marked terminal in this loop) — the settlement
+		// must fire on the FIRST of these and never again.
+		for i := range 3 {
+			Expect(reconcileWithRetry(r.Reconcile, reduceKey, 1)).To(Succeed())
+
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
+			Expect(project.Status.Budget.CostSpentCents - startingCost).To(Equal(costCents),
+				fmt.Sprintf("reconcile #%d: CostSpentCents must increment by exactly %d ONCE, not per re-entry", i+1, costCents))
+
+			var got tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, reduceKey, &got)).To(Succeed())
+			Expect(got.Status.TidepoolWinnerSettledUID).To(Equal(settleKey))
+			Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning),
+				"the reduce must stay Running while the winner-carrier reporter is non-terminal")
+		}
+
+		reporterJobName := ReporterJobNameFor(plan.UID, int(running.Status.Attempt))
+		Expect(makeFakeJobTerminal(ctx, k8sClient, reporterJobName, "default", true)).To(Succeed())
+
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+		var done tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &done)).To(Succeed())
+		Expect(done.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents - startingCost).To(Equal(costCents),
+			"the final convergence to Succeeded must NOT re-roll the budget")
 	})
 })

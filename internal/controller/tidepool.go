@@ -50,7 +50,9 @@ import (
 	"fmt"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -204,10 +206,27 @@ func (r *TaskReconciler) dispatchTidepoolReduce(ctx context.Context, task *tidep
 			}
 			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 		}
-		if sErr := r.succeedTidepoolQuorum(ctx, task, siblings); sErr != nil {
+		carry, winner, sErr := r.succeedTidepoolQuorum(ctx, task, project, siblings)
+		if sErr != nil {
 			return taskGateResult{}, sErr
 		}
-		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+		switch carry {
+		case carryPending:
+			// Plan 57-19: the winner's rung-planner product is still
+			// materializing — park exactly like checkTidepoolReduceReadiness's
+			// own not-ready branch (bounded 10s requeue), never guess success.
+			return r.parkTidepoolReduceCarryPending(ctx, task)
+		case carryFailedEmpty:
+			if fErr := r.failTidepoolWinnerCarriedNothing(ctx, task, winner); fErr != nil {
+				return taskGateResult{}, fErr
+			}
+			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+		default: // carryViaBranch (executor winner, D-A4) or carryDone
+			if fErr := r.finalizeTidepoolQuorumSucceeded(ctx, task); fErr != nil {
+				return taskGateResult{}, fErr
+			}
+			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+		}
 
 	case reduceStrategyJudge:
 		// Phase 56 Plan 07 D-04: dispatch the judge's LLM Job through the
@@ -292,24 +311,49 @@ func stampTidepoolWinner(ctx context.Context, c client.Client, sibling *tideproj
 	return nil
 }
 
-// succeedTidepoolQuorum stamps the reduce CR Succeeded directly — D-04's
-// deterministic execution class completes with NO Job/pod ever created.
-// Stamps pickQuorumWinner's deterministic selection with LabelTidepoolWinner
-// FIRST (Phase 56 Plan 07 D-07: the winner-only succeededTaskBranches filter
-// applies uniformly to both reduce classes — without this stamp a quorum
-// group's Succeeded siblings would ALL be excluded from the run branch,
-// since none carry the label otherwise). Releases the reduce's own
+// succeedTidepoolQuorum stamps pickQuorumWinner's deterministic selection
+// with LabelTidepoolWinner FIRST (Phase 56 Plan 07 D-07: the winner-only
+// succeededTaskBranches filter applies uniformly to both reduce classes —
+// without this stamp a quorum group's Succeeded siblings would ALL be
+// excluded from the run branch, since none carry the label otherwise), then
+// evaluates Plan 57-19's winner-carrier leg (ensureRungWinnerCarried) and
+// returns the resulting winnerCarryResult (plus the winner itself, needed by
+// the carryFailedEmpty caller) so its caller (dispatchTidepoolReduce) can
+// translate it into the right taskGateResult: carryViaBranch/carryDone keep
+// today's synchronous Succeed (finalizeTidepoolQuorumSucceeded); carryPending
+// parks Pending + bounded requeue (parkTidepoolReduceCarryPending, mirroring
+// checkTidepoolReduceReadiness's own not-ready shape); carryFailedEmpty fails
+// the reduce with ReasonWinnerCarriedNothing
+// (failTidepoolWinnerCarriedNothing). No siblings / a nil winner (defensive;
+// unreachable from this function's own call site, which only runs once
+// approvals >= minSuccess >= 1) short-circuits to carryViaBranch — there is
+// no rung product to evaluate a carry for.
+func (r *TaskReconciler) succeedTidepoolQuorum(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (winnerCarryResult, *tideprojectv1alpha3.Task, error) {
+	winner := pickQuorumWinner(siblings)
+	if winner == nil {
+		return carryViaBranch, nil, nil
+	}
+	if wErr := stampTidepoolWinner(ctx, r.Client, winner); wErr != nil {
+		return 0, nil, fmt.Errorf("succeedTidepoolQuorum: %w", wErr)
+	}
+	carry, cErr := r.ensureRungWinnerCarried(ctx, winner, task, project)
+	if cErr != nil {
+		return 0, nil, fmt.Errorf("succeedTidepoolQuorum: %w", cErr)
+	}
+	return carry, winner, nil
+}
+
+// finalizeTidepoolQuorumSucceeded stamps the reduce CR Succeeded directly —
+// D-04's deterministic execution class completes with NO Job/pod ever
+// created. Called once succeedTidepoolQuorum's carry evaluation resolves to
+// carryViaBranch (an executor winner, D-A4) or carryDone (a rung winner
+// whose materializing reporter Succeeded). Releases the reduce's own
 // reservation slot (D-13 close-out): a quorum reduce reserved 0 at admission
 // (56-05's ensureTidepoolGroupReservation), so this Release is a ledger
 // no-op, but keeps every group member's close-out symmetric — siblings
 // settle individually through their own existing task-completion path,
 // untouched by this function.
-func (r *TaskReconciler) succeedTidepoolQuorum(ctx context.Context, task *tideprojectv1alpha3.Task, siblings []tideprojectv1alpha3.Task) error {
-	if winner := pickQuorumWinner(siblings); winner != nil {
-		if wErr := stampTidepoolWinner(ctx, r.Client, winner); wErr != nil {
-			return fmt.Errorf("succeedTidepoolQuorum: %w", wErr)
-		}
-	}
+func (r *TaskReconciler) finalizeTidepoolQuorumSucceeded(ctx context.Context, task *tideprojectv1alpha3.Task) error {
 	patch := client.MergeFrom(task.DeepCopy())
 	task.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
 	completedAt := metav1.Now()
@@ -322,10 +366,179 @@ func (r *TaskReconciler) succeedTidepoolQuorum(ctx context.Context, task *tidepr
 		LastTransitionTime: metav1.Now(),
 	})
 	if err := r.Status().Patch(ctx, task, patch); err != nil {
-		return fmt.Errorf("succeedTidepoolQuorum: patch reduce succeeded: %w", err)
+		return fmt.Errorf("finalizeTidepoolQuorumSucceeded: patch reduce succeeded: %w", err)
 	}
 	r.Deps.Reservations.Release(string(task.UID))
 	return nil
+}
+
+// parkTidepoolReduceCarryPending parks the quorum reduce CR Pending with a
+// bounded 10s requeue while a Rung!="" winner's materializing reporter Job
+// (Plan 57-19) has not yet reached a terminal phase — mirrors
+// checkTidepoolReduceReadiness's own not-ready branch shape (tidepool.go)
+// exactly, so the reduce re-derives readiness (and, transitively, the carry
+// outcome) on every subsequent reconcile until the reporter Job resolves.
+func (r *TaskReconciler) parkTidepoolReduceCarryPending(ctx context.Context, task *tideprojectv1alpha3.Task) (taskGateResult, error) {
+	patch := client.MergeFrom(task.DeepCopy())
+	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionReconciling,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonAwaitingDispatch,
+		Message:            fmt.Sprintf("tidepool %s: waiting for the winner's plan decomposition to materialize under its target Plan", task.Name),
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, patch); err != nil {
+		return taskGateResult{}, fmt.Errorf("parkTidepoolReduceCarryPending: patch reduce pending: %w", err)
+	}
+	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
+}
+
+// failTidepoolWinnerCarriedNothing stamps the reduce CR Failed with
+// ReasonWinnerCarriedNothing (Plan 57-19 winner-integration guardrail) — a
+// VALID winner (a real group member, itself Succeeded) whose materializing
+// reporter Job Failed (most commonly --require-children tripped on a
+// zero-ChildCRDs envelope, or a materialization error): the winner carried
+// neither a non-empty branch nor materialized children, so the promotion
+// halts here rather than reporting a green integration of nothing. Distinct
+// from failTidepoolGroup's ReasonTidepoolGroupFailed (that Reason means
+// "below reduce.minSuccess votes"; this one means "a valid winner carried no
+// product"). Shared by BOTH the quorum path (dispatchTidepoolReduce) and the
+// async judge path (handleTidepoolJudgeCompletion, task_controller.go).
+func (r *TaskReconciler) failTidepoolWinnerCarriedNothing(ctx context.Context, task *tideprojectv1alpha3.Task, winner *tideprojectv1alpha3.Task) error {
+	msg := fmt.Sprintf(
+		"tidepool winner %q carried no product — neither branch commits nor child CRDs (Plan 57-19 winner-carrier guardrail)",
+		winner.Name)
+	patch := client.MergeFrom(task.DeepCopy())
+	task.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
+	completedAt := metav1.Now()
+	task.Status.CompletedAt = &completedAt
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionFailed,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonWinnerCarriedNothing,
+		Message:            msg,
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, patch); err != nil {
+		return fmt.Errorf("failTidepoolWinnerCarriedNothing: patch reduce failed: %w", err)
+	}
+	if r.Deps.Recorder != nil {
+		r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonWinnerCarriedNothing, msg)
+	}
+	r.Deps.Reservations.Release(string(task.UID))
+	return nil
+}
+
+// winnerCarryResult classifies ensureRungWinnerCarried's determination of
+// how — or whether yet — a tidepool winner's real product has been carried
+// forward onto the run (Plan 57-19 winner-integration guardrail; closes the
+// 57-18 false-green: a rung-planner winner's empty worktree branch silently
+// merged "Already up to date" with no envelope/child-CRD carrier in the
+// winner path).
+type winnerCarryResult int
+
+const (
+	// carryViaBranch: winnerSibling.Spec.Rung == "" — an ordinary executor
+	// winner. Its non-empty tide/wt-<uid> branch is the carrier
+	// (succeededTaskBranches, git_writer.go) exactly as before this plan; no
+	// materializing reporter is spawned. D-A4: the Rung=="" read-only/
+	// executor path is untouched.
+	carryViaBranch winnerCarryResult = iota
+	// carryPending: a Rung != "" winner's materializing reporter Job has
+	// been spawned (or already exists) but has not yet reached a terminal
+	// phase — the caller must park/requeue, never guess success or failure.
+	carryPending
+	// carryDone: the materializing reporter Job Succeeded — the winner's
+	// EnvelopeOut.ChildCRDs are now real CRDs under the rung's target
+	// parent. The reduce may now reach its own Succeeded terminal phase.
+	carryDone
+	// carryFailedEmpty: the materializing reporter Job Failed (most
+	// commonly --require-children tripped on a zero-ChildCRDs envelope, or a
+	// materialization error) — the winner carried neither a non-empty branch
+	// nor materialized children. The reduce must fail, never report a green
+	// integration of nothing.
+	carryFailedEmpty
+)
+
+// ensureRungWinnerCarried is the Plan 57-19 winner-integration guardrail:
+// for a write-capable rung-planner winner (Spec.Rung != ""), the winner's
+// real product is its EnvelopeOut.ChildCRDs, not its (deliberately empty —
+// 57-06/57-08's airtight child-CRD channel) worktree branch. This spawns a
+// materializing (--require-children) reporter Job against the rung's target
+// parent and reports back whether that carrier has resolved yet.
+//
+// Only "plan" is implemented today — the only rung 57-15 exercises. Any
+// other Rung value fails closed rather than silently guessing a parent; the
+// phase/milestone/project rungs land against this same seam in a future
+// phase (57.1).
+//
+// A Rung=="" winner (D-A4: the executor/read-only path) is untouched —
+// returns carryViaBranch immediately, before touching project or the API,
+// so an ordinary tidepool group (Phase 56's original shape) never spawns a
+// reporter it did not need before this plan.
+func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibling *tideprojectv1alpha3.Task, reduce *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (winnerCarryResult, error) {
+	if winnerSibling.Spec.Rung == "" {
+		return carryViaBranch, nil
+	}
+
+	var parentKind, parentName string
+	switch winnerSibling.Spec.Rung {
+	case "plan":
+		parentKind = "Plan"
+		parentName = winnerSibling.Spec.PlanRef
+	default:
+		return carryFailedEmpty, fmt.Errorf(
+			"ensureRungWinnerCarried: rung %q on winner %q has no materialization parent resolver yet (only \"plan\" is implemented — Plan 57-19)",
+			winnerSibling.Spec.Rung, winnerSibling.Name)
+	}
+	if parentName == "" {
+		return carryFailedEmpty, fmt.Errorf(
+			"ensureRungWinnerCarried: winner %q has rung %q but no target parent ref", winnerSibling.Name, winnerSibling.Spec.Rung)
+	}
+
+	var parentPlan tideprojectv1alpha3.Plan
+	if err := r.Get(ctx, client.ObjectKey{Namespace: winnerSibling.Namespace, Name: parentName}, &parentPlan); err != nil {
+		return carryPending, fmt.Errorf("ensureRungWinnerCarried: get target Plan %q: %w", parentName, err)
+	}
+
+	attempt := int(reduce.Status.Attempt)
+	reporterJobName := ReporterJobNameFor(parentPlan.UID, attempt)
+	var existing batchv1.Job
+	getErr := r.Get(ctx, client.ObjectKey{Namespace: project.Namespace, Name: reporterJobName}, &existing)
+	switch {
+	case getErr == nil:
+		if isJobSucceeded(&existing) {
+			return carryDone, nil
+		}
+		if isJobFailed(&existing) {
+			return carryFailedEmpty, nil
+		}
+		return carryPending, nil
+	case apierrors.IsNotFound(getErr):
+		if r.Deps.ReporterImage == "" {
+			// No reporter image configured (stub/test posture) — cannot
+			// materialize the winner's product at all; park rather than
+			// silently declaring either outcome.
+			return carryPending, nil
+		}
+		skipMessageSpans := pkgdispatch.SelfInstruments(resolveTaskImage(project, winnerSibling, r.Deps.HelmProviderDefaults))
+		job := BuildReporterJob(&parentPlan, project, r.sharedPVCName(), string(winnerSibling.UID), parentKind,
+			ReporterOptions{
+				ReporterImage:     r.Deps.ReporterImage,
+				OTLPEndpoint:      r.Deps.OTLPEndpoint,
+				OTLPHeadersSecret: r.Deps.OTLPHeadersSecret,
+				SkipMessageSpans:  skipMessageSpans,
+				RequireChildren:   true,
+				Attempt:           attempt,
+			}, r.Scheme)
+		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
+			return carryPending, fmt.Errorf("ensureRungWinnerCarried: create winner-carrier reporter Job %s: %w", reporterJobName, cErr)
+		}
+		return carryPending, nil
+	default:
+		return carryPending, fmt.Errorf("ensureRungWinnerCarried: get winner-carrier reporter Job %s: %w", reporterJobName, getErr)
+	}
 }
 
 // failTidepoolGroup stamps the reduce CR Failed with ReasonTidepoolGroupFailed

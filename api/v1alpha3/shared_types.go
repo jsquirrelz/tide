@@ -497,6 +497,18 @@ const (
 	// already denies advancement on a non-Succeeded child, so no new
 	// failure-propagation code path is needed.
 	ReasonTidepoolGroupFailed = "TidepoolGroupFailed"
+
+	// ReasonWinnerCarriedNothing (Plan 57-19 winner-integration guardrail) —
+	// a VALID tidepool winner (a real group member, itself Succeeded) whose
+	// product never landed: neither a non-empty tide/wt-<uid> branch nor
+	// materialized child CRDs. Stamped on the reduce CR instead of the
+	// ordinary TidepoolQuorumApproved/TidepoolJudgeApproved Succeeded
+	// condition — distinct from ReasonTidepoolGroupFailed (that Reason means
+	// "below reduce.minSuccess votes"; this one means "a valid winner carried
+	// no product"). Closes the 57-18 false-green: a rung-planner winner's
+	// empty worktree branch used to merge as a silent "Already up to date"
+	// no-op and report green having promoted nothing.
+	ReasonWinnerCarriedNothing = "WinnerCarriedNothing"
 )
 
 // FailureProfileType is the failure-propagation policy for this Project.

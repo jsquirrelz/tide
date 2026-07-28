@@ -497,6 +497,21 @@ type TaskStatus struct {
 	// +optional
 	TaskTraceReporterSpawnedUID string `json:"taskTraceReporterSpawnedUID,omitempty"`
 
+	// TidepoolWinnerSettledUID (Plan 57-19) records that THIS reduce Task's
+	// judge-completion settlement — the winner stamp + budget roll-up +
+	// completion metric emitted by handleTidepoolJudgeCompletion — has
+	// already run for the given attempt key ("{taskUID}-{attempt}"), so the
+	// async winner-carrier wait re-entering handleTidepoolJudgeCompletion via
+	// checkRunningState (every 10s while the winner-carrier reporter Job is
+	// non-terminal) cannot re-roll the same out.Usage into
+	// Project.Status.Budget.CostSpentCents — the T-52-15 double-count class,
+	// now closed on this new pending window. Mirrors
+	// TaskTraceReporterSpawnedUID's durable per-attempt marker shape; only
+	// ever set on a tidepool judge reduce CR (Spec.Tidepool.Reduce.Strategy
+	// == "judge"), never on an ordinary Task.
+	// +optional
+	TidepoolWinnerSettledUID string `json:"tidepoolWinnerSettledUID,omitempty"`
+
 	// LoopStatus carries the Task loop's current-iteration summary + exit
 	// reason only (Phase 51 D-07/LOOP-03 — no accumulating iteration
 	// history; see TestLoopStatus_NoForbiddenFields). Re-derivable across a
