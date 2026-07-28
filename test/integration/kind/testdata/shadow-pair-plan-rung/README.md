@@ -25,37 +25,37 @@ already-shipped, permanent in-cluster git remote (namespace
 
 ## Apply order
 
-0. Ensure `examples/projects/medium`'s namespace, `demo-remote-pvc.yaml`,
+1. Ensure `examples/projects/medium`'s namespace, `demo-remote-pvc.yaml`,
    `demo-remote-init-job.yaml`, and `git-http-server-deployment.yaml` are
    already applied in this cluster (in that directory's own documented
    order) — this fixture's `targetRepo` depends on that Service existing.
 
-0b. Apply `per-namespace-resources.yaml` (ServiceAccounts + Roles/
-    RoleBindings for `tide-subagent`/`tide-push`/`tide-reporter` in THIS
-    fixture's own namespace — the chart only provisions these in
-    `tide-system`). Also mirror the signing-key Secret:
+2. Apply `per-namespace-resources.yaml` (ServiceAccounts + Roles/
+   RoleBindings for `tide-subagent`/`tide-push`/`tide-reporter` in THIS
+   fixture's own namespace — the chart only provisions these in
+   `tide-system`). Also mirror the signing-key Secret:
 
-    ```sh
-    kubectl apply -f per-namespace-resources.yaml
-    SIGNING_KEY=$(kubectl get secret tide-signing-key -n tide-system \
-      -o jsonpath='{.data.TIDE_SIGNING_KEY}')
-    kubectl apply -f - <<EOF
-    apiVersion: v1
-    kind: Secret
-    metadata:
-      name: tide-signing-key
-      namespace: tide-shadow-pair-plan-rung
-    type: Opaque
-    data:
-      TIDE_SIGNING_KEY: ${SIGNING_KEY}
-    EOF
-    ```
+   ```sh
+   kubectl apply -f per-namespace-resources.yaml
+   SIGNING_KEY=$(kubectl get secret tide-signing-key -n tide-system \
+     -o jsonpath='{.data.TIDE_SIGNING_KEY}')
+   kubectl apply -f - <<EOF
+   apiVersion: v1
+   kind: Secret
+   metadata:
+     name: tide-signing-key
+     namespace: tide-shadow-pair-plan-rung
+   type: Opaque
+   data:
+     TIDE_SIGNING_KEY: ${SIGNING_KEY}
+   EOF
+   ```
 
-    Without this step every dispatch Job in this namespace FailedCreates
-    with `serviceaccount "tide-subagent"/"tide-reporter" not found`
-    (found live, Task 2, DEFECTS.md #3).
+   Without this step every dispatch Job in this namespace FailedCreates
+   with `serviceaccount "tide-subagent"/"tide-reporter" not found`
+   (found live, Task 2, DEFECTS.md #3).
 
-1. Substitute the sibling images and apply the hierarchy:
+3. Substitute the sibling images and apply the hierarchy:
 
    ```sh
    CLI_IMAGE=ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
@@ -63,7 +63,7 @@ already-shipped, permanent in-cluster git remote (namespace
    sed "s|__CLI_IMAGE__|${CLI_IMAGE}|" project.yaml | kubectl apply -f -
    ```
 
-   1b. kind-only PVC prewarm (DEFECTS.md #4): kind's `rancher.io/local-path`
+   3b. kind-only PVC prewarm (DEFECTS.md #4): kind's `rancher.io/local-path`
    StorageClass is `WaitForFirstConsumer` — the Project reconciler's own
    PVC-Bound gate blocks the one thing (`tide-init` Job) that would
    normally trigger first-consumer binding, deadlocking forever with no
@@ -99,7 +99,7 @@ already-shipped, permanent in-cluster git remote (namespace
    (`kubectl get project shadow-pair-plan-rung-project -n tide-shadow-pair-plan-rung -o jsonpath='{.status.phase}'`
    reaches `Running`/`Initialized`).
 
-2. Stamp the hand-authored Plan `Validated` (a directly-applied Plan runs no
+4. Stamp the hand-authored Plan `Validated` (a directly-applied Plan runs no
    planner Job, so it never gets the stamp a real planner completion
    applies — without it, wave materialization never advances succession
    over the tidepool group's children):
@@ -110,7 +110,34 @@ already-shipped, permanent in-cluster git remote (namespace
      -p '{"status":{"validationState":"Validated"}}'
    ```
 
-3. Seed this Task's `promptPath` artifact onto the real per-Project PVC
+5. **Delete the rogue plan-level planner Job before continuing.**
+   `project.yaml`'s `spec.subagent.levels.plan.image` (the real, billable
+   CLI image — pinned there for the tidepool group in step 3) resolves for
+   ANY plan-level dispatch, not only the tidepool group's siblings. Stamping
+   the Plan `Validated` above also unparks the ORDINARY hierarchy planner
+   dispatch against this hand-authored Plan — a Job this fixture never
+   intends to run (only the two tidepool siblings applied in step 7 are
+   meant to spend). Left alone, it spends real billable budget on nothing.
+   Find and remove it:
+
+   ```sh
+   PLAN_UID=$(kubectl get plan shadow-pair-plan-rung-plan \
+     -n tide-shadow-pair-plan-rung -o jsonpath='{.metadata.uid}')
+   kubectl get jobs -n tide-shadow-pair-plan-rung \
+     -l tideproject.k8s/role=planner,tideproject.k8s/plan-uid="${PLAN_UID}"
+   kubectl delete job -n tide-shadow-pair-plan-rung \
+     -l tideproject.k8s/role=planner,tideproject.k8s/plan-uid="${PLAN_UID}" \
+     --ignore-not-found
+   ```
+
+   The selector (`tideproject.k8s/role=planner` + this Plan's own UID) can
+   only ever match a hierarchy planner Job dispatched FOR this Plan — the
+   two tidepool siblings (`shadow-pair-plan-rung-reduce-s0` / `-s1`) are
+   Task dispatches labeled `tideproject.k8s/role=executor`, so they are
+   structurally excluded from this selector and never at risk of being
+   deleted here.
+
+6. Seed this Task's `promptPath` artifact onto the real per-Project PVC
    subpath, from `fixture-prompt.md`'s content (JSON-escaped via `jq -Rs`):
 
    ```sh
@@ -134,7 +161,7 @@ already-shipped, permanent in-cluster git remote (namespace
    kubectl delete pod shadow-pair-plan-rung-seed-prompt -n tide-shadow-pair-plan-rung
    ```
 
-4. Substitute both sibling images and apply the tidepool Task + the
+7. Substitute both sibling images and apply the tidepool Task + the
    SystemCandidate:
 
    ```sh
@@ -143,7 +170,7 @@ already-shipped, permanent in-cluster git remote (namespace
    sed "s|__LANGGRAPH_IMAGE__|${LANGGRAPH_IMAGE}|" system-candidate.yaml | kubectl apply -f -
    ```
 
-5. After both siblings reach a terminal phase, derive the CLI sibling's
+8. After both siblings reach a terminal phase, derive the CLI sibling's
    (`shadow-pair-plan-rung-reduce-s0`) own branch from its Task UID and
    substitute it into `system-experiment.yaml` before applying:
 
@@ -179,7 +206,7 @@ already-shipped, permanent in-cluster git remote (namespace
      -n tide-shadow-pair-plan-rung tideproject.k8s/resume-system=true --overwrite
    ```
 
-6. **Assert the winner-materialization fix end-to-end (Plan 57-19).** After
+9. **Assert the winner-materialization fix end-to-end (Plan 57-19).** After
    the quorum reduce (`shadow-pair-plan-rung-reduce`) converges to
    `Succeeded`, the winner's plan decomposition MUST exist as real child
    `Task` CRDs owned by the Plan `shadow-pair-plan-rung-plan` — never zero:
