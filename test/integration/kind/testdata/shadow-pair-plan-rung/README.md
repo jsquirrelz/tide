@@ -186,8 +186,8 @@ already-shipped, permanent in-cluster git remote (namespace
 
    ```sh
    kubectl get task -n tide-shadow-pair-plan-rung -o json | \
-     jq -r '.items[] | select(.metadata.ownerReferences[]?.kind=="Plan" and
-       .metadata.ownerReferences[]?.name=="shadow-pair-plan-rung-plan") | .metadata.name'
+     jq -r '.items[] | select((.metadata.ownerReferences // []) |
+       any(.kind=="Plan" and .name=="shadow-pair-plan-rung-plan")) | .metadata.name'
    ```
 
    This list MUST be non-empty and MUST resolve to the winner sibling's own
