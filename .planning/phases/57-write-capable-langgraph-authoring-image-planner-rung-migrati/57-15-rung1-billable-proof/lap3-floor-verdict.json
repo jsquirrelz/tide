@@ -1,0 +1,34 @@
+{
+  "verdict": "BLOCKED",
+  "summary": "Candidate emission is completely empty (child count: 0); cannot verify any of the four floor criteria.",
+  "findings": [
+    {
+      "dimension": "decomposition_catastrophic_regression",
+      "severity": "blocker",
+      "confidence": "high",
+      "evidence": "Candidate branch tide/wt-1199b989-77f1-44b3-bb69-78dcbd15fc9c declares child count: 0, meaning zero artifacts were emitted by the plan planner. This is an empty emission, which explicitly fails the catastrophic regression criterion (criterion 4: 'an empty emission...fails the floor').",
+      "suggestedFix": "Verify that the LangGraph candidate's plan planner actually executed and produced output. Check logs for failures during artifact emission, schema encoding, or controller handoff. If the image crashed or exited early, debug the runtime environment and fix the underlying execution failure."
+    },
+    {
+      "dimension": "schema_validity",
+      "severity": "blocker",
+      "confidence": "high",
+      "evidence": "Cannot verify criterion 1 (schema validity) because there are zero children to validate. Schema checks are impossible to perform on an empty set.",
+      "suggestedFix": "Populate the emission with valid children before schema validation can be judged."
+    },
+    {
+      "dimension": "decomposition_faithfulness",
+      "severity": "blocker",
+      "confidence": "high",
+      "evidence": "Cannot verify criterion 2 (decomposition faithfulness) because there are zero children. An empty emission cannot cover any of the fixture prompt's named deliverables, and thus fails to meet the faithfulness requirement.",
+      "suggestedFix": "Ensure the plan planner decomposes the fixture prompt into appropriate children matching the prompt's scope and requirements."
+    },
+    {
+      "dimension": "dependency_coherence",
+      "severity": "blocker",
+      "confidence": "high",
+      "evidence": "Cannot verify criterion 3 (dependency coherence) because there are zero children to form dependencies between. Coherence checks are vacuously impossible on an empty set.",
+      "suggestedFix": "Once children are emitted, verify that all dependsOn edges reference existing children and contain no cycles."
+    }
+  ]
+}

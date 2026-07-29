@@ -1,5 +1,216 @@
 # Plan 57-15 Task 1 — live billable plan-rung shadow-pair — RESULT
 
+## Lap 3 (3rd re-lap, post-57-20 AND post-57-21) — 2026-07-29, fresh `tide-test` cluster
+
+**STOPPED before Task 2 — for TWO NEW, DIFFERENT reasons than Lap 1 or Lap 2.**
+
+**Headline: BOTH prior fixes hold.** 57-20's LangGraph emission-contract fix
+and 57-21's `resolveDispatchAttempt` idempotency fix were both rebuilt from
+HEAD (`controller:test` at digest `sha256:c993a108...`, `tide-langgraph-
+verifier:test` at digest `sha256:853f424c...`, confirmed matching the
+running Pod/loaded-node images before any billable dispatch) and BOTH held
+under real production-tier load:
+
+- **s1 (LangGraph) reached `Succeeded` cleanly** — Job
+  `tide-task-1199b989-77f1-44b3-bb69-78dcbd15fc9c-1` Complete in 55s,
+  envelope `childCount: 2`, two valid schema-constrained `kind: Task`
+  children (`add-farewell-function`, `add-farewell-test`), no
+  recursion-limit crash. **First lap this candidate has ever succeeded
+  cleanly on this fixture's production tier.**
+- **Neither sibling was spuriously Failed** — both Tasks show clean
+  `attempt: 1`, `reason: JobComplete`, no `ExceededAttempts` anywhere in
+  the manager log. The attempt-counting race (57-21's target) did not
+  recur.
+
+**But TWO NEW, previously-undiscovered defects surfaced once the run
+finally progressed far enough to exercise code paths no prior lap ever
+reached** (Lap 1 crashed before any reduce could run; Lap 2's Task
+corruption meant the reduce never legitimately converged). This is the
+FIRST lap in which the tidepool reduce ever reached `Succeeded` with a
+`Rung="plan"` winner on a build carrying 57-19's winner-integration
+guardrail, and the first lap in which the floor evaluator ever judged a
+candidate with REAL, non-crashed, non-corrupted output. Both defects were
+invisible until this exact combination of conditions was reached — exactly
+the "wired but never ran the shipped path" defect class this milestone
+keeps rediscovering.
+
+### New Defect #1 — winner-materialization false-`carryDone` via reporter-Job-name collision
+
+Full root-cause: `.planning/debug/tidepool-winner-reporter-jobname-
+collision-57-15-lap3.md`.
+
+The reduce converged to `Succeeded` in the same reconcile window s0
+(the quorum winner, CLI) reached its own terminal phase, with message
+`"tidepool quorum reduce reached reduce.minSuccess approvals; group
+converged with no billable Job dispatched"` — a message shared by BOTH the
+legitimate `carryViaBranch` case AND the `carryDone` case. **Zero new
+child Task CRDs were ever materialized under the Plan** —
+`ensureRungWinnerCarried` never actually spawned a materializing
+`--require-children` reporter Job. Root cause: its Job-naming function
+(`ReporterJobNameFor(planUID, attempt)`, with `attempt` = the reduce's own
+never-set `Status.Attempt`, always 0) collapses to the SAME bare name
+(`tide-reporter-<planUID>`) this fixture's own documented rogue
+ordinary-planner Job's trace-only reporter ALREADY used minutes earlier
+(README step 5's rogue-Job artifact — always present on a fresh apply).
+`ensureRungWinnerCarried` found that pre-existing, already-`Succeeded`,
+TRACE-ONLY Job by name collision and returned `carryDone` without ever
+creating a real materializing reporter — confirmed via exhaustive grep of
+the manager log's only two `"spawned reporter Job"` lines (neither a
+winner-carrier) and a live check that the Plan's owned Task CRDs are
+unchanged (still only the three pre-existing tidepool Tasks).
+
+The branch-EXCLUSION half of 57-19's fix still works correctly (confirmed:
+the boundary push log shows `"merged 0 task branch(es)"`, so the winner's
+empty-by-design branch was correctly excluded from
+`--integrate-task-branches`) — this is purely a materialization-carrier
+defect, not a regression of 57-19's branch-exclusion mechanism.
+
+### New Defect #2 — the floor evaluator's child-count evidence is structurally disconnected from real sibling output (MORE SEVERE)
+
+Full root-cause: `.planning/debug/shadow-floor-siblingchildevidence-
+owner-uid-mismatch-57-15-lap3.md`.
+
+The floor verdict (`lap3-floor-verdict.json`) reads: `"verdict":"BLOCKED"`,
+`"summary":"Candidate emission is completely empty (child count: 0)"` —
+**directly contradicted by the candidate's own real envelope**
+(`/workspace/envelopes/1199b989-.../out.json`), which shows `childCount: 2`
+with two valid, schema-constrained children (captured in
+`lap3-sibling-1-children/`). Root cause: `siblingChildEvidence`
+(`internal/systemloop/experiment_controller.go:768`) counts a sibling's
+children by looking for live CRDs owned (`Controller=true`) by the
+SIBLING TASK's own UID — but no code path in the ENTIRE system ever
+creates a child CRD owned that way. The only materialization mechanism
+(57-19's `ensureRungWinnerCarried`) attributes ownership to the rung's
+TARGET PARENT (the Plan), never to the originating sibling — confirmed by
+reading both production call sites of `MaterializeChildCRDs`. Even a
+FULLY-FIXED version of Defect #1 above would not fix this: the evaluator's
+evidence-gathering mechanism is structurally incompatible with how the
+system's only materialization path actually attributes ownership, and
+additionally the LOSING sibling never gets any materialization attempt at
+all, win or lose. **This means the floor verdict this fixture has produced
+in EVERY lap so far (BLOCKED, "empty emission") is not a real judgment of
+candidate quality — it is a structurally-guaranteed 0 regardless of what
+either sibling actually produces.** Lap 1's "empty" verdict happened to be
+TRUE (the candidate really had crashed) — this lap is the first proof the
+mechanism reports "empty" even when the candidate's real output is valid.
+
+This is assessed as the higher-priority of the two new defects: fixing
+Defect #1 alone would not unblock a real floor verdict, because Defect #2
+independently guarantees the same "BLOCKED — empty" outcome regardless of
+either sibling's actual quality. **No further billable lap of this fixture
+(or any rung reusing it in Phase 57.1) can produce a trustworthy floor
+verdict until Defect #2 is fixed.**
+
+### What DID work this lap
+
+1. **Both siblings ran on the intended production images**, confirmed:
+   s0 = `ghcr.io/jsquirrelz/tide-claude-subagent:57-18`, s1 =
+   `ghcr.io/jsquirrelz/tide-langgraph-verifier:test`, both
+   `claude-sonnet-4-6` (`lap3-termination-messages.txt`).
+2. **The LangGraph sibling emitted schema-constrained children** — real,
+   valid, 2 children in its envelope (`lap3-sibling-1-children/`). It did
+   NOT "commit them" in the git sense (by design — the envelope IS its
+   commit channel, per 57-18's established finding); its `tide/wt-
+   1199b989-...` branch is legitimately empty, confirmed in
+   `lap3-sibling-branches.txt`.
+3. **Neither Task record was spuriously Failed.** Both show clean
+   `attempt: 1`/`JobComplete`.
+4. **The D-02 baseline is correctly resolved and non-vacuous**: derived
+   `tide/wt-81e1518c-89c5-4748-bc2b-19fb9ce477d8` (s0's own UID), confirmed
+   via debug pod to carry a real 83-insertion, 4-file commit BEFORE
+   applying `system-experiment.yaml`, and the LIVE `spec.baseline.ref`
+   read back byte-identical (`lap3-baseline-ref-applied.txt`). Neither the
+   `__CLI_SIBLING_BRANCH__` placeholder nor the shared run branch was
+   used.
+5. **The experiment reached `AwaitingApproval`** with `Status.Evaluation`
+   populated (`decision: BLOCKED`) and **no `PromotionRecord`** —
+   `lap3-crd-state-and-budget.txt`.
+
+### What did NOT hold
+
+- **README step 9's winner-materialization assertion FAILS**: zero new
+  child Task CRDs exist under the Plan. Defect #1.
+- **The floor verdict is corrupted evidence, not a real judgment**: it
+  says "completely empty" about a candidate whose real output was valid.
+  Defect #2. Captured verbatim in `lap3-floor-verdict.json`/
+  `lap3-judge-rationale.txt` for transparency, but explicitly flagged in
+  both files as NOT a legitimate basis for a promotion decision.
+- Task 1's own `<verify><automated>` python check (shape-only — verdict
+  presence, children presence/kind, baseline arithmetic) MECHANICALLY
+  PASSES against the lap3- prefixed files despite the above — the
+  automated check cannot detect a semantically-corrupted verdict, only a
+  structurally-absent one. This is noted explicitly, not glossed over.
+
+### Operational note (not a new defect, mirrors prior laps' rogue-Job finding)
+
+Deleting the fixture's documented rogue ordinary-planner Job (README step
+5) before it produced output left the Plan's `AuthoringPlanner=
+PlannerDispatched` condition set with no corresponding envelope markdown.
+The Project's periodic boundary-push then entered a retry loop
+(`"artifact-stage-failed"`, capped at 5 attempts, `BackoffLimitExceeded`,
+self-retriggering) — a git-push-only Job (no LLM spend), not a budget or
+correctness risk, but a known side-effect of the documented rogue-Job
+workaround worth flagging for whoever next revises this fixture's apply
+order.
+
+### Cost
+
+**23 cents tracked** (`Project.Status.Budget.costSpentCents`) — a floor,
+per the same known D-1 gap prior laps documented (the LangGraph verifier
+image, used by both s1 and the floor evaluator, never populates
+`EnvelopeOut.Usage`). Well under both `absoluteCapCents: 500` and
+`evalCapCents: 200`. No `BillingHalt`/`FailureHalt` raised. Full breakdown:
+`lap3-COST.md`.
+
+### Recommendation — NOT a promotion decision
+
+Per D-05, this is NOT recorded as "stays CLI". Two gap-closure plans are
+needed before a fourth lap can produce trustworthy evidence:
+
+1. **Priority 1 (blocks any trustworthy floor verdict on ANY rung):** fix
+   `siblingChildEvidence`'s evidence-gathering to read each sibling's REAL
+   product from the channel it actually used (envelope `ChildCRDs` for an
+   envelope-emitting runtime, branch diff for a worktree-writing runtime)
+   instead of a live-owned-CRD shape nothing in the system produces. See
+   the debug file's Resolution section for concrete options — reading the
+   envelope directly (option a) is the smallest, most targeted fix.
+2. **Priority 2 (blocks README step 9's winner-materialization proof):**
+   give `ensureRungWinnerCarried`'s materializing reporter Job a
+   collision-proof identity (not `ReporterJobNameFor(planUID, attempt)`,
+   which any prior reporter Job against the same parent can pre-empt).
+3. Only after BOTH land: re-run Task 1 a fourth time for a floor verdict
+   this lap's own evidence can finally trust.
+4. Task 2 (operator approval) and Task 3 (promotion + rollback) remain
+   UNCHANGED and UNREACHED.
+
+### Cluster state
+
+**Left up, NOT torn down**, per the stop-contract, so the operator or a
+gap-closure plan can inspect it live: `tide-shadow-pair-plan-rung`
+namespace, `SystemExperiment` at `AwaitingApproval`, no `PromotionRecord`.
+Debug pod `shadow-pair-debug` (used for git/envelope inspection) has since
+completed on its own `sleep 600` timer (`Completed`, not deleted) — a new
+one can be recreated identically (mounts `tide-projects` PVC subPath
+`2a47677c-8cda-40bf-8d78-c2b33aca2ed6/workspace` read-only) if further live
+inspection is needed. No `tide approve --system` was run;
+`STATE.md`/`ROADMAP.md` untouched.
+
+### Files added this lap (all `lap3-` prefixed to preserve Lap 1/Lap 2 evidence)
+
+- `lap3-manager.log` — full manager log for the run window (secret-scanned: 0 matches)
+- `lap3-sibling-0-children/` + `lap3-sibling-0-plan.md` — s0's real committed PLAN.md + 3 children (from its branch)
+- `lap3-sibling-1-children/` — s1's real envelope children (2 valid `kind: Task`)
+- `lap3-sibling-branches.txt` — both siblings' branch logs + diff-stats vs. the run branch
+- `lap3-baseline-ref-applied.txt` — the 4-line D-02 baseline resolution (verified byte-identical)
+- `lap3-floor-verdict.json` / `lap3-judge-rationale.txt` — the raw (corrupted) verdict, with an explicit caveat header
+- `lap3-termination-messages.txt` — both siblings' real termination data
+- `lap3-crd-state-and-budget.txt` — full CRD state (experiment/candidate/reduce/both Tasks/project)
+- `lap3-COST.md` — actual spend (23 cents tracked, floor)
+- `.planning/debug/tidepool-winner-reporter-jobname-collision-57-15-lap3.md` — Defect #1 full root-cause
+- `.planning/debug/shadow-floor-siblingchildevidence-owner-uid-mismatch-57-15-lap3.md` — Defect #2 full root-cause
+
+---
+
 ## Lap 2 (re-lap after 57-20) — 2026-07-28, same `tide-test` cluster
 
 **STOPPED before Task 2 — for a NEW and DIFFERENT reason than Lap 1.**

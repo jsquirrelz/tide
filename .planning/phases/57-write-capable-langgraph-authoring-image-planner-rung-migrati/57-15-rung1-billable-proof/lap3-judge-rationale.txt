@@ -1,0 +1,59 @@
+Plan 57-15 Task 1 — Lap 3 — floor-semantics evaluator rationale
+==================================================================
+
+*** CAVEAT — READ BEFORE TRUSTING THIS VERDICT ***
+
+This verdict is CORRUPTED EVIDENCE, not a legitimate judgment of the
+LangGraph candidate's quality. It is captured here VERBATIM (unedited,
+as the system actually produced it) for transparency and root-cause
+purposes only. Do NOT use it as the basis for a Task 2 promotion decision.
+
+Root cause (full detail in .planning/debug/shadow-floor-siblingchild
+evidence-owner-uid-mismatch-57-15-lap3.md): the evaluator's context-builder
+(`siblingChildEvidence`) counts each sibling's children by looking for
+live CRDs owned (Controller=true) by the sibling Task's OWN UID. No code
+path in the system ever creates a child CRD owned that way — the only
+materialization mechanism (Plan 57-19's `ensureRungWinnerCarried`)
+attributes ownership to the TARGET PARENT (the Plan), never to the
+originating sibling, and even that mechanism did not run this lap (see
+the separate collision defect in
+tidepool-winner-reporter-jobname-collision-57-15-lap3.md). The result:
+`CandidateChildCount` was 0 not because the candidate produced nothing,
+but because the evidence-gathering mechanism cannot see ANY sibling's
+real output under the current design.
+
+GROUND TRUTH (directly contradicting this verdict):
+- The candidate's real envelope
+  (/workspace/envelopes/1199b989-77f1-44b3-bb69-78dcbd15fc9c/out.json)
+  shows childCount: 2, with two valid, schema-constrained Task children
+  (add-farewell-function, add-farewell-test) — captured in this bundle's
+  lap3-sibling-1-children/.
+- The reference (CLI) sibling's own branch carries a real 83-insertion,
+  4-file commit (PLAN.md + 3 children/*.json) — captured in
+  lap3-sibling-0-children/ and lap3-sibling-0-plan.md.
+
+Both siblings produced real, substantive, schema-valid output. The
+"BLOCKED — completely empty" verdict below reflects a defect in the
+evaluator's evidence-gathering, not the candidate's actual quality.
+
+==================================================================
+
+RAW VERDICT (as rendered by the evaluator, unedited):
+
+verdict:  BLOCKED
+summary:  Candidate emission is completely empty (child count: 0); cannot
+          verify any of the four floor criteria.
+
+4 findings, all severity=blocker, confidence=high, one per floor
+criterion (schema_validity, decomposition_faithfulness,
+dependency_coherence, decomposition_catastrophic_regression) — full JSON
+in lap3-floor-verdict.json.
+
+Evaluator: model claude-haiku-4-5, Job
+tide-verifier-system-0f743821-6ce8-4a70-af46-9f8edc58bdf2-1, exitCode 0,
+completed 2026-07-29T05:29:27Z.
+
+Baseline used: tide/wt-81e1518c-89c5-4748-bc2b-19fb9ce477d8 (the CLI
+sibling's own branch, correctly resolved per D-02 — see
+lap3-baseline-ref-applied.txt. The baseline RESOLUTION is correct; only
+the CHILD-COUNTING mechanism is broken.)
