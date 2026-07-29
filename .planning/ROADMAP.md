@@ -184,7 +184,7 @@ Plans:
 
 **Blast-radius note for Phase 57.1** (verified from `levelOverrideKey`): `levelOverrideKey("phase") == "plan"` AND `levelOverrideKey("plan") == "plan"` — the phase-level and plan-level dispatches share the `Levels.Plan` config key ("two dispatches share this one slot", per `LevelOverrides.Plan`'s own doc comment). Promoting the plan rung in Phase 57 therefore also switches phase-level dispatch to the LangGraph image. This does NOT discharge 57.1's obligation to produce the phase rung's own live billable evidence and human approval — it means that rung's config flip may already be in place when its evidence lands.
 
-**Plans**: 18 plans in 10 waves
+**Plans**: 22 plans in 12 waves
 
 Plans:
 **Wave 1**
@@ -235,7 +235,14 @@ Plans:
 **Wave 10** *(blocked on Wave 9 completion)*
 
 - [x] 57-21-PLAN.md — Gap closure: fix the task-dispatch attempt-count race (post-Job-creation status-patch Conflict requeue over-counts a Task's own in-flight Job → false ExceededAttempts); ROOT resolveDispatchAttempt idempotency guard + optimistic-lock defense-in-depth + RED regression — unblocks the 57-15 re-lap (deterministic proof, no billable run)
-- [ ] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 10, checkpoint)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+
+- [ ] 57-22-PLAN.md — Gap closure: shadow-pair floor-evidence read (`siblingChildEvidence` → each sibling's REAL out.json `EnvelopeOut.ChildCRDs`, not a structurally-zero CRD-ownership scan — DEFECT 1) + winner-carry reporter Job-name collision (name the winner-carry reporter off the winner-sibling UID — DEFECT 2); deterministic NON-billable coverage: systemloop envtest (floor-evidence read) + kind full-path (winner-carry materialization), RED-at-HEAD → GREEN. Gates the 57-15 re-lap (wave 11)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+
+- [ ] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 12, checkpoint)
 
 ### Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project
 
@@ -354,7 +361,7 @@ Plans:
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
-| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 20/21 | In Progress|  |
+| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 20/22 | In Progress|  |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
