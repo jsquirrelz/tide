@@ -180,6 +180,9 @@ type reporterConfig struct {
 	AttemptID        string // 50 D-01/D-05: Execution-loop attempt identity, stamped as loop.run_id on every LLM span
 	LoopRunID        string // 50 D-01/D-05: parent Task-loop run (taskUID); signature symmetry only, not yet stamped
 	RequireChildren  bool   // Plan 57-19: hard-fail (exitInvariant) on zero ChildCRDs instead of a green zero-materialize
+	WinnerCarry      bool   // Plan 57-23 DEFECT-3 fix: skip step-7 ChildrenAlreadyMaterialized (its *Plan case
+	// false-positives on the tidepool group's own sibling Tasks); MaterializeChildCRDs's
+	// per-child AlreadyExists idempotency still protects retries.
 }
 
 const (
@@ -224,6 +227,11 @@ func parseFlags(args []string) (reporterConfig, error) {
 	requireChildren := fs.Bool("require-children", false,
 		"materialization mode: a zero-ChildCRDs envelope is a hard invariant failure, "+
 			"not a green zero-materialize (Plan 57-19 winner-carrier guardrail)")
+	winnerCarry := fs.Bool("winner-carry", false,
+		"winner-carry dispatch: skip the step-7 ChildrenAlreadyMaterialized pre-check, whose "+
+			"*Plan case false-positives on the tidepool group's own pre-existing sibling Tasks "+
+			"(Plan 57-23 DEFECT-3 fix); MaterializeChildCRDs's per-child AlreadyExists idempotency "+
+			"still protects retries")
 
 	if err := fs.Parse(args); err != nil {
 		return reporterConfig{}, err
@@ -245,6 +253,7 @@ func parseFlags(args []string) (reporterConfig, error) {
 		AttemptID:        *attemptID,
 		LoopRunID:        *loopRunID,
 		RequireChildren:  *requireChildren,
+		WinnerCarry:      *winnerCarry,
 	}, nil
 }
 
@@ -387,15 +396,32 @@ func runWithClient(
 	}
 
 	// 7. Check idempotency: if children are already materialized, exit 0.
-	already, err := reporter.ChildrenAlreadyMaterialized(ctx, c, parent)
-	if err != nil {
-		fmt.Fprintf(stderr, "tide-reporter: idempotency check: %v\n", err)
-		return exitGenericFail
-	}
-	if already {
-		fmt.Fprintf(stderr, "tide-reporter: children already materialized for %s/%s — idempotent skip\n",
-			cfg.ParentKind, cfg.ParentName)
-		return exitSuccess
+	// Plan 57-23 DEFECT-3 fix: the winner-carry path's target Plan is, BY
+	// CONSTRUCTION, the SAME Plan that already hosts the tidepool group's
+	// own reduce+sibling Tasks (all PlanRef == that Plan) — so the *Plan
+	// case of ChildrenAlreadyMaterialized is vacuously true before the
+	// winner's own decomposition has ever been materialized. Skip the
+	// pre-check entirely on this path and rely on MaterializeChildCRDs's
+	// own per-child Create + AlreadyExists idempotency (materialize.go:335-341),
+	// which is genuinely retry-safe without a higher-level pre-check.
+	// HARD CONSTRAINT: this skip keys strictly on cfg.WinnerCarry, emitted
+	// only for the winner-carry dispatch — every ordinary hierarchy dispatch
+	// leaves it false and keeps the pre-check in force (cascade-11 intact).
+	if cfg.WinnerCarry {
+		fmt.Fprintf(stderr, "tide-reporter: winner-carry dispatch — skipping ChildrenAlreadyMaterialized "+
+			"pre-check (Plan 57-23 DEFECT-3 fix); relying on MaterializeChildCRDs's per-child "+
+			"AlreadyExists idempotency\n")
+	} else {
+		already, err := reporter.ChildrenAlreadyMaterialized(ctx, c, parent)
+		if err != nil {
+			fmt.Fprintf(stderr, "tide-reporter: idempotency check: %v\n", err)
+			return exitGenericFail
+		}
+		if already {
+			fmt.Fprintf(stderr, "tide-reporter: children already materialized for %s/%s — idempotent skip\n",
+				cfg.ParentKind, cfg.ParentName)
+			return exitSuccess
+		}
 	}
 
 	// 8. Materialize children via K8s API. Resolve the tidepool maxShape

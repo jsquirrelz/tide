@@ -1157,3 +1157,141 @@ func TestResolveFanoutMaxShapeTask(t *testing.T) {
 		}
 	})
 }
+
+// ─── Plan 57-23 DEFECT-3 fix: --winner-carry skip path ────
+
+// preExistingSiblingTask returns a Task CR mirroring an ordinary tidepool
+// sibling already materialized under planName — the exact shape that makes
+// ChildrenAlreadyMaterialized's *Plan case vacuously true for a winner-carry
+// target Plan (DEFECT 3: the winner-carry target IS, by construction, the
+// same Plan that already hosts the tidepool group's own reduce+siblings).
+func preExistingSiblingTask(name, planName, ns string) *tidev1alpha3.Task {
+	return &tidev1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+		Spec:       tidev1alpha3.TaskSpec{PlanRef: planName},
+	}
+}
+
+// TestRunWinnerCarrySkipsIdempotencyPreCheck: DEFECT-3 fix — a winner-carry
+// dispatch (cfg.WinnerCarry=true) against a Plan that already hosts the
+// tidepool group's own sibling Task (PlanRef==the Plan, mirroring
+// wc-group-s0) still materializes the winner's real child ("stub-task-1")
+// instead of vacuously idempotent-skipping on the pre-existing sibling —
+// the exact false-positive shape confirmed live in the 57-22 debug artifact.
+func TestRunWinnerCarrySkipsIdempotencyPreCheck(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-winner-carry"
+	parentName := "wc-plan"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-winner-carry")},
+	}
+	sibling := preExistingSiblingTask("wc-group-s0", parentName, parentNS)
+
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "stub-task-1", Spec: runtime.RawExtension{
+				Raw: []byte(`{"planRef":"` + parentName + `","filesTouched":["a.go"],"declaredOutputPaths":["a.go"]}`),
+			}},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan, sibling)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan", WinnerCarry: true,
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, stderr=%q, want 0 (winner-carry materializes despite pre-existing sibling)",
+			code, stderr.String())
+	}
+
+	var got tidev1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "stub-task-1"}, &got); err != nil {
+		t.Errorf("Get Task %q: %v (winner-carry must materialize the winner's child even though the Plan "+
+			"already has sibling %q)", "stub-task-1", err, sibling.Name)
+	}
+}
+
+// TestRunOrdinaryPathStillIdempotentSkipsOverSameScene: HARD CONSTRAINT — the
+// SAME seeded scene as above, with cfg.WinnerCarry left false (the ordinary
+// hierarchy dispatch shape), still hits the pre-existing
+// ChildrenAlreadyMaterialized idempotent-skip branch and does NOT
+// materialize stub-task-1 — proving the two paths diverge ONLY on the
+// --winner-carry flag (cascade-11's ordinary-hierarchy guarantee is intact).
+func TestRunOrdinaryPathStillIdempotentSkipsOverSameScene(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-ordinary-over-sibling"
+	parentName := "wc-plan-ordinary"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-ordinary")},
+	}
+	sibling := preExistingSiblingTask("wc-group-s0-ordinary", parentName, parentNS)
+
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "stub-task-1", Spec: runtime.RawExtension{
+				Raw: []byte(`{"planRef":"` + parentName + `","filesTouched":["a.go"],"declaredOutputPaths":["a.go"]}`),
+			}},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan, sibling)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan", // WinnerCarry left false.
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, stderr=%q, want 0 (idempotent skip)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "idempotent skip") {
+		t.Errorf("stderr = %q, want an idempotent-skip message (cascade-11 guarantee)", stderr.String())
+	}
+
+	var got tidev1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "stub-task-1"}, &got); err == nil {
+		t.Errorf("Task %q was materialized, want NotFound (ordinary path must still idempotent-skip over "+
+			"the pre-existing sibling)", "stub-task-1")
+	}
+}
+
+// TestParseFlagsWinnerCarry: the bareword --winner-carry flag parses onto
+// cfg.WinnerCarry; its absence parses to false (mirrors
+// TestParseFlagsRequireChildren — a registered-but-never-copied flag
+// silently no-ops).
+func TestParseFlagsWinnerCarry(t *testing.T) {
+	t.Run("present", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--winner-carry",
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if !cfg.WinnerCarry {
+			t.Errorf("cfg.WinnerCarry = false, want true when --winner-carry is present")
+		}
+	})
+	t.Run("absent", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if cfg.WinnerCarry {
+			t.Errorf("cfg.WinnerCarry = true, want false when --winner-carry is absent")
+		}
+	})
+}
