@@ -225,3 +225,18 @@ func withFiles(files ...string) taskOpt {
 		t.Spec.DeclaredOutputPaths = files
 	}
 }
+
+// withTidepoolRung sets Spec.Tidepool.Rung — Phase 57 D-01's operator-approved
+// extension marking EVERY sibling in a config-declared tidepool group as a
+// planner-rung dispatch (Role="planner", Level=<rung>) rather than an
+// ordinary executor. Lazily initializes Spec.Tidepool so it composes
+// regardless of option order (mirrors withFanoutAggregateCap's lazy-init
+// pattern in tidepool_ceiling_test.go).
+func withTidepoolRung(rung string) taskOpt {
+	return func(t *tideprojectv1alpha3.Task) {
+		if t.Spec.Tidepool == nil {
+			t.Spec.Tidepool = &tideprojectv1alpha3.TidepoolSpec{}
+		}
+		t.Spec.Tidepool.Rung = rung
+	}
+}

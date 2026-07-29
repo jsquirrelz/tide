@@ -237,6 +237,32 @@ type ReporterOptions struct {
 	// existing ordinary-planner-level zero-children-is-fine behavior,
 	// byte-identical pre-Plan-57-19.
 	RequireChildren bool
+
+	// WinnerCarrySiblingUID (Plan 57-22 DEFECT 2 fix,
+	// .planning/debug/tidepool-winner-reporter-jobname-collision-57-15-lap3.md)
+	// selects the winner-carry Job-naming branch: when non-empty,
+	// BuildReporterJob names the Job via
+	// WinnerCarryReporterJobNameFor(UID(this)) instead of
+	// ReporterJobNameFor(parent.GetUID(), opts.Attempt) — so
+	// ensureRungWinnerCarried's materializing reporter for a tidepool rung
+	// winner can never collide with an ordinary ancestor-planner's own
+	// reporter Job for the same parent Plan (the collision that silently
+	// short-circuited winner-carry to a false carryDone). Empty (the
+	// default) keeps every non-winner-carry caller's naming byte-identical.
+	WinnerCarrySiblingUID string
+}
+
+// WinnerCarryReporterJobNameFor returns the deterministic Job name for a
+// tidepool rung winner's materializing reporter, keyed on the WINNER
+// SIBLING'S OWN UID rather than the parent Plan's UID (Plan 57-22 DEFECT 2
+// fix). A winner sibling's UID is unique per dispatch and stable across
+// requeues, so this name can never collide with ReporterJobNameFor's
+// "tide-reporter-<parentUID>" (an ordinary ancestor-planner's own
+// trace-only or materialization reporter for the SAME parent Plan) or with
+// "tide-reporter-trace-<jobUID>" (the trace-only shape) — a distinct name
+// namespace for a distinct purpose.
+func WinnerCarryReporterJobNameFor(winnerSiblingUID types.UID) string {
+	return fmt.Sprintf("tide-reporter-winner-%s", winnerSiblingUID)
 }
 
 // BuildReporterJob constructs the K8s batchv1.Job that runs the in-namespace
