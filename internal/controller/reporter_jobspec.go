@@ -382,6 +382,17 @@ func BuildReporterJob(
 		if opts.RequireChildren {
 			args = append(args, "--require-children")
 		}
+		// Plan 57-23 DEFECT-3 fix: bareword flag, appended under the SAME
+		// predicate the job-name branch below already keys on
+		// (opts.WinnerCarrySiblingUID != ""), so the skip signal and the
+		// distinct Job name can never disagree. Only ensureRungWinnerCarried
+		// sets WinnerCarrySiblingUID, so ordinary Project/Milestone/Phase/Plan
+		// planner dispatches never emit this flag and keep the reporter's
+		// step-7 ChildrenAlreadyMaterialized pre-check in force (cascade-11
+		// intact).
+		if opts.WinnerCarrySiblingUID != "" {
+			args = append(args, "--winner-carry")
+		}
 	}
 	// Phase 43 PROP-01: --traceparent Arg, not Env (Pitfall 3 — this file is
 	// 100% Args-based via stdlib flag; zero Env entries on the reporter container).

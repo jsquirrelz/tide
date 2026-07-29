@@ -138,6 +138,77 @@ func TestBuildReporterJob_Args(t *testing.T) {
 			t.Errorf("expected arg %q not present in %v", arg, args)
 		}
 	}
+	// Plan 57-23 HARD CONSTRAINT: the ordinary materialization shape
+	// (WinnerCarrySiblingUID empty) must never emit --winner-carry —
+	// cascade-11's ordinary-hierarchy idempotency pre-check stays in force.
+	for _, a := range args {
+		if a == "--winner-carry" {
+			t.Errorf("did not expect --winner-carry in the ordinary materialization shape, got %v", args)
+		}
+	}
+}
+
+// TestBuildReporterJob_WinnerCarryArg asserts BuildReporterJob appends the
+// bareword --winner-carry Arg (Plan 57-23 DEFECT-3 fix) iff
+// opts.WinnerCarrySiblingUID is non-empty — the SAME predicate the job-name
+// branch already keys on — and never in the trace-only shape (which makes
+// no materialization call at all).
+func TestBuildReporterJob_WinnerCarryArg(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj", Namespace: "ns-wc", UID: "project-uid-wc"},
+	}
+	parent := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "wc-plan", Namespace: "ns-wc", UID: "parent-uid-wc"},
+	}
+	scheme := newTestScheme()
+
+	t.Run("present when WinnerCarrySiblingUID set", func(t *testing.T) {
+		opts := controller.ReporterOptions{
+			ReporterImage:         "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev",
+			RequireChildren:       true,
+			WinnerCarrySiblingUID: "sibling-uid-wc-1",
+		}
+		job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-wc", "Plan", opts, scheme)
+		args := job.Spec.Template.Spec.Containers[0].Args
+		var found bool
+		for _, a := range args {
+			if a == "--winner-carry" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("expected arg %q not present in %v", "--winner-carry", args)
+		}
+	})
+
+	t.Run("absent when WinnerCarrySiblingUID empty (ordinary shape)", func(t *testing.T) {
+		opts := controller.ReporterOptions{
+			ReporterImage: "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev",
+		}
+		job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-wc", "Plan", opts, scheme)
+		args := job.Spec.Template.Spec.Containers[0].Args
+		for _, a := range args {
+			if a == "--winner-carry" {
+				t.Errorf("did not expect --winner-carry when WinnerCarrySiblingUID is empty, got %v", args)
+			}
+		}
+	})
+
+	t.Run("absent in trace-only shape even when WinnerCarrySiblingUID set", func(t *testing.T) {
+		opts := controller.ReporterOptions{
+			ReporterImage:         "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev",
+			TraceOnly:             true,
+			TraceOnlyJobKey:       "job-uid-wc-trace",
+			WinnerCarrySiblingUID: "sibling-uid-wc-2",
+		}
+		job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-wc", "Plan", opts, scheme)
+		args := job.Spec.Template.Spec.Containers[0].Args
+		for _, a := range args {
+			if a == "--winner-carry" {
+				t.Errorf("did not expect --winner-carry in the trace-only shape, got %v", args)
+			}
+		}
+	})
 }
 
 // TestBuildReporterJob_TraceparentArg asserts BuildReporterJob carries
