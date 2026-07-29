@@ -141,6 +141,21 @@ type VerifierOutReader interface {
 	ReadVerifierOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error)
 }
 
+// SiblingOutReader mirrors podjob.EnvelopeReader's ReadOut signature — a
+// package-local seam (systemloop must not import internal/controller or
+// internal/dispatch/podjob's concrete types, RESEARCH.md Pitfall 2) for
+// reading a shadow-pair tidepool sibling's REAL emitted EnvelopeOut off the
+// shared PVC. Any concrete type satisfying podjob.EnvelopeReader (e.g.
+// podjob.FilesystemEnvelopeReader) implicitly satisfies this too — Go
+// interfaces are structural. This is the DEFECT 1 fix
+// (.planning/debug/shadow-floor-siblingchildevidence-owner-uid-mismatch-57-15-lap3.md):
+// the floor evaluator's child-count evidence now comes from the same
+// artifact ensureRungWinnerCarried's materializing reporter reads, not a
+// live-CRD ownership scan no materialization path ever produces.
+type SiblingOutReader interface {
+	ReadOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error)
+}
+
 // ExperimentDeps carries ExperimentReconciler's injected dependencies —
 // exactly the shape 55-04-PLAN.md's interfaces block defines, so 55-07's
 // main.go wiring lands unchanged by 55-05/55-06.
@@ -174,6 +189,17 @@ type ExperimentDeps struct {
 	// VerifierOut reads a completed evaluator Job's EnvelopeOut. Consumed
 	// starting in 55-05 — unused by this plan's Pending-phase pipeline.
 	VerifierOut VerifierOutReader
+
+	// SiblingOut reads a shadow-pair sibling's REAL emitted EnvelopeOut
+	// (specifically ChildCRDs) off the shared PVC — the floor evaluator's
+	// child-count evidence source (Plan 57-22 DEFECT 1 fix). MUST be a
+	// fresh podjob.FilesystemEnvelopeReader{WorkspaceRoot: "/workspaces"} in
+	// production, NEVER the pod-status VerifierOut reader above (its
+	// termination-stub path carries no ChildCRDs and would silently
+	// reproduce the bug this fixes). Wired in cmd/manager/main.go and
+	// guarded by a required-field row in cmd/manager/wiring_test.go's
+	// TestReconcilerWiringComplete.
+	SiblingOut SiblingOutReader
 
 	// EgressProxyEndpoint is the resolved egress-proxy Service URL (Phase 57
 	// MIG-01, plan 57-10), threaded onto the evaluator Job's
