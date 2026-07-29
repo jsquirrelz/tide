@@ -1,0 +1,11 @@
+{
+  "kind": "Task",
+  "name": "task-03-add-test",
+  "spec": {
+    "planRef": "shadow-pair-plan-rung-plan",
+    "dependsOn": ["task-01-add-farewell"],
+    "filesTouched": ["main_test.go"],
+    "declaredOutputPaths": ["main_test.go"],
+    "prompt": "You are working in the demo-remote fixture module (package main).\n\nThe package already has a Greeting function and a Farewell function in main.go. There is currently no main_test.go file.\n\nYour ONLY task: create main_test.go with a table-driven test for Farewell that mirrors the structure and naming conventions of the existing Greeting test pattern. Write the file as follows (adjust only if Go style requires it):\n\n    // SPDX-License-Identifier: MIT\n    // Copyright (c) 2026 The TIDE Authors\n\n    package main\n\n    import \"testing\"\n\n    func TestFarewell(t *testing.T) {\n        cases := []struct {\n            name string\n            want string\n        }{\n            {name: \"world\", want: \"Goodbye, world!\"},\n            {name: \"TIDE\", want: \"Goodbye, TIDE!\"},\n        }\n        for _, tc := range cases {\n            got := Farewell(tc.name)\n            if got != tc.want {\n                t.Errorf(\"Farewell(%q) = %q; want %q\", tc.name, got, tc.want)\n            }\n        }\n    }\n\nRULES:\n- Create ONLY main_test.go.\n- Do NOT modify main.go, go.mod, go.sum, or any other file.\n- The test must be in package main (not package main_test).\n- The file must compile and the test must pass when Farewell returns \"Goodbye, \" + name + \"!\".\n\nACCEPTANCE CRITERION: main_test.go exists, contains a table-driven TestFarewell function in package main, and the test passes against the Farewell implementation."
+  }
+}

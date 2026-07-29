@@ -1,0 +1,11 @@
+{
+  "kind": "Task",
+  "name": "task-01-add-farewell",
+  "spec": {
+    "planRef": "shadow-pair-plan-rung-plan",
+    "dependsOn": [],
+    "filesTouched": ["main.go"],
+    "declaredOutputPaths": ["main.go"],
+    "prompt": "You are working in the demo-remote fixture module (package main).\n\nThe file main.go currently contains:\n- An MIT copyright header\n- package main\n- import \"fmt\"\n- func Greeting(name string) string { return \"Hello, \" + name + \"!\" }\n- func main() { fmt.Println(Greeting(\"world\")) }\n\nYour ONLY task for this step: add a new exported function Farewell immediately after the Greeting function and before func main. Write it as a one-liner return body in exactly the same style as Greeting:\n\n    func Farewell(name string) string {\n        return \"Goodbye, \" + name + \"!\"\n    }\n\nRULES:\n- Modify ONLY main.go.\n- Do NOT change go.mod, go.sum, main_test.go, or any other file.\n- Do NOT alter the existing Greeting function or the existing func main body.\n- Preserve the copyright header and the import statement.\n- The resulting main.go must compile cleanly.\n\nACCEPTANCE CRITERION: main.go contains func Farewell(name string) string returning \"Goodbye, \" + name + \"!\" placed between Greeting and main, using the same one-line return body style."
+  }
+}

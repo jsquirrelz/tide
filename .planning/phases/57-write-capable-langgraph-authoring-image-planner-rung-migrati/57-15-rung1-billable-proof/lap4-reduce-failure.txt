@@ -1,0 +1,1 @@
+Failed: WinnerCarriedNothing: tidepool winner "shadow-pair-plan-rung-reduce-s0" carried no product — neither branch commits nor child CRDs (Plan 57-19 winner-carrier guardrail)
