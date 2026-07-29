@@ -1100,7 +1100,7 @@ func (e *rateLimitedError) Error() string {
 // Phase 04.1 P3.1 — extracted from reconcileDispatch steps 7-9.
 func (r *TaskReconciler) prepareDispatch(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (taskDispatchSpec, error) {
 	// Step 7: Attempt counter.
-	attempt, err := r.nextAttempt(ctx, task)
+	attempt, err := r.resolveDispatchAttempt(ctx, task)
 	if err != nil {
 		return taskDispatchSpec{}, err
 	}
@@ -1109,7 +1109,13 @@ func (r *TaskReconciler) prepareDispatch(ctx context.Context, task *tideprojectv
 		maxAttempts = 3 // Helm default
 	}
 	if attempt > maxAttempts {
-		patch := client.MergeFrom(task.DeepCopy())
+		// Defense-in-depth (task-dispatch-attempt-race-57-15-relap.md bug #2):
+		// optimistic-locked to match createDispatchJob step 10's discipline.
+		// This alone is insufficient — on a lock-conflict requeue,
+		// resolveDispatchAttempt (not nextAttempt) is what actually prevents
+		// the over-count; this lock only stops a STALE exhaustion decision
+		// from clobbering a Task that has meanwhile progressed past dispatch.
+		patch := client.MergeFromWithOptions(task.DeepCopy(), client.MergeFromWithOptimisticLock{})
 		task.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
 		meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
 			Type:               tideprojectv1alpha3.ConditionFailed,
@@ -2279,6 +2285,46 @@ func (r *TaskReconciler) computeGlobalIndegree(
 	}
 
 	return indegree
+}
+
+// resolveDispatchAttempt makes attempt derivation idempotent about a Job the
+// CURRENT dispatch call has already created this pass — the root fix for the
+// task-dispatch attempt-count race (task-dispatch-attempt-race-57-15-relap.md).
+//
+// createDispatchJob step 10 commits Status.Attempt under an optimistic lock
+// immediately before Job Create. A routine Conflict on a LATER status patch
+// in the SAME dispatch (step 12, patching Phase=Running) triggers an
+// automatic requeue that re-enters prepareDispatch with Status.Attempt
+// already equal to the in-flight Job's attempt — re-deriving the attempt
+// from a fresh Job List (nextAttempt) at that point over-counts the Job this
+// very dispatch just created, tripping maxAttemptsPerTask and discarding a
+// live (or already-succeeded) dispatch.
+//
+// If task.Status.Attempt > 0, this checks whether a Job named
+// podjob.JobName(task.UID, task.Status.Attempt) exists and is not FAILED
+// (isJobFailed): live or already-succeeded, both cases mean the committed
+// attempt is still in flight (or done) — createDispatchJob's idempotent
+// Create (AlreadyExists → success) and the Running patch simply re-drive the
+// Task forward, so the attempt is returned unchanged instead of re-derived.
+//
+// A NotFound Job, a genuinely-FAILED Job at Status.Attempt, or a fresh Task
+// (Status.Attempt == 0) all fall through to nextAttempt so max-attempts
+// enforcement is preserved — a truly-exhausted Task must still fail.
+func (r *TaskReconciler) resolveDispatchAttempt(ctx context.Context, task *tideprojectv1alpha3.Task) (int, error) {
+	if task.Status.Attempt > 0 {
+		var job batchv1.Job
+		key := client.ObjectKey{Namespace: task.Namespace, Name: podjob.JobName(task.UID, task.Status.Attempt)}
+		err := r.Get(ctx, key, &job)
+		switch {
+		case err == nil:
+			if !isJobFailed(&job) {
+				return task.Status.Attempt, nil
+			}
+		case !apierrors.IsNotFound(err):
+			return 0, fmt.Errorf("get in-flight dispatch job: %w", err)
+		}
+	}
+	return r.nextAttempt(ctx, task)
 }
 
 // nextAttempt returns the next attempt number (current max + 1, minimum 1).
