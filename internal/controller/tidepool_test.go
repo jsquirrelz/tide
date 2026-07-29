@@ -1046,9 +1046,6 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 		const reduceName = "task-tp-carry-happy"
 		defer cleanupCarryGroup(reduceName)
 
-		var plan tideprojectv1alpha3.Plan
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: planRef, Namespace: "default"}, &plan)).To(Succeed())
-
 		s0 := makeCarrySibling(reduceName, reduceName+"-s0", "plan")
 		makeCarrySibling(reduceName, reduceName+"-s1", "plan")
 		reduce := makeCarryReduce(reduceName, "quorum", 2)
@@ -1068,7 +1065,10 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 		Expect(pending.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhasePending),
 			"the reduce must park, not guess success, while the winner's materialization is in flight")
 
-		reporterJobName := ReporterJobNameFor(plan.UID, 0)
+		// Job 57-22 DEFECT 2 fix: named off the winner sibling's own UID, never
+		// ReporterJobNameFor(plan.UID, 0) — that name would collide with an
+		// ordinary ancestor-planner's own reporter Job for the same Plan.
+		reporterJobName := WinnerCarryReporterJobNameFor(s0.UID)
 		var job batchv1.Job
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: reporterJobName, Namespace: "default"}, &job)).To(Succeed())
 		Expect(job.Spec.Template.Spec.Containers).NotTo(BeEmpty())
@@ -1095,10 +1095,7 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 		const reduceName = "task-tp-carry-fail"
 		defer cleanupCarryGroup(reduceName)
 
-		var plan tideprojectv1alpha3.Plan
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: planRef, Namespace: "default"}, &plan)).To(Succeed())
-
-		makeCarrySibling(reduceName, reduceName+"-s0", "plan")
+		s0 := makeCarrySibling(reduceName, reduceName+"-s0", "plan")
 		makeCarrySibling(reduceName, reduceName+"-s1", "plan")
 		reduce := makeCarryReduce(reduceName, "quorum", 2)
 		markTaskSucceeded(reduceName + "-s0")
@@ -1112,7 +1109,8 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
 		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
 
-		reporterJobName := ReporterJobNameFor(plan.UID, 0)
+		// Job 57-22 DEFECT 2 fix: named off the winner sibling's own UID.
+		reporterJobName := WinnerCarryReporterJobNameFor(s0.UID)
 		Expect(makeFakeJobTerminal(ctx, k8sClient, reporterJobName, "default", false)).To(Succeed())
 
 		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
@@ -1128,9 +1126,6 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 	It("(c) D-A4: a Rung==\"\" (executor) winner opens no materializing reporter and still integrates via its own branch", func() {
 		const reduceName = "task-tp-carry-da4"
 		defer cleanupCarryGroup(reduceName)
-
-		var plan tideprojectv1alpha3.Plan
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: planRef, Namespace: "default"}, &plan)).To(Succeed())
 
 		s0 := makeCarrySibling(reduceName, reduceName+"-s0", "")
 		makeCarrySibling(reduceName, reduceName+"-s1", "")
@@ -1152,7 +1147,7 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 			"a Rung==\"\" winner must converge synchronously exactly like before this plan (D-A4)")
 
 		var noJob batchv1.Job
-		jobErr := k8sClient.Get(ctx, types.NamespacedName{Name: ReporterJobNameFor(plan.UID, 0), Namespace: "default"}, &noJob)
+		jobErr := k8sClient.Get(ctx, types.NamespacedName{Name: WinnerCarryReporterJobNameFor(s0.UID), Namespace: "default"}, &noJob)
 		Expect(apierrors.IsNotFound(jobErr)).To(BeTrue(), "a Rung==\"\" winner must never spawn a materializing reporter Job")
 
 		branches, bErr := succeededTaskBranches(ctx, k8sClient, "default", projectName)
@@ -1165,10 +1160,7 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 		const reduceName = "task-tp-carry-judge"
 		defer cleanupCarryGroup(reduceName)
 
-		var plan tideprojectv1alpha3.Plan
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: planRef, Namespace: "default"}, &plan)).To(Succeed())
-
-		makeCarrySibling(reduceName, reduceName+"-s0", "plan")
+		s0 := makeCarrySibling(reduceName, reduceName+"-s0", "plan")
 		makeCarrySibling(reduceName, reduceName+"-s1", "plan")
 		reduce := makeCarryReduce(reduceName, "judge", 2)
 		markTaskSucceeded(reduceName + "-s0")
@@ -1219,7 +1211,7 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 				"the reduce must stay Running while the winner-carrier reporter is non-terminal")
 		}
 
-		reporterJobName := ReporterJobNameFor(plan.UID, running.Status.Attempt)
+		reporterJobName := WinnerCarryReporterJobNameFor(s0.UID)
 		Expect(makeFakeJobTerminal(ctx, k8sClient, reporterJobName, "default", true)).To(Succeed())
 
 		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())

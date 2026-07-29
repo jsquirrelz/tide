@@ -93,7 +93,7 @@ func TestEnsureRungWinnerCarried_NoFalsePositiveFromCollidingReporterJob(t *test
 		WithObjects(project, plan, winnerSibling, reduce, staleJob).
 		Build()
 
-	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{ReporterImage: "ghcr.io/example/tide-reporter:test"}}
+	r := &TaskReconciler{Client: c, Scheme: s, Deps: TaskReconcilerDeps{ReporterImage: "ghcr.io/example/tide-reporter:test"}}
 
 	carry, err := r.ensureRungWinnerCarried(context.Background(), winnerSibling, reduce, project)
 	if err != nil {

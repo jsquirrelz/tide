@@ -477,6 +477,15 @@ const (
 // returns carryViaBranch immediately, before touching project or the API,
 // so an ordinary tidepool group (Phase 56's original shape) never spawns a
 // reporter it did not need before this plan.
+//
+// production callers — succeedTidepoolQuorum and task_controller.go's
+// judge-completion leg — already carry the reduce CR at their own call
+// site and pass it through); Plan 57-22 DEFECT 2's fix retired its one use
+// (reduce.Status.Attempt fed the OLD colliding Job name) without a
+// replacement use, and removing the parameter would ripple the signature
+// change up through both callers for no behavior change.
+//
+//nolint:unparam // reduce is kept for call-site signature stability (both
 func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibling *tideprojectv1alpha3.Task, reduce *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (winnerCarryResult, error) {
 	if winnerSibling.Spec.Rung == "" {
 		return carryViaBranch, nil
@@ -502,8 +511,17 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 		return carryPending, fmt.Errorf("ensureRungWinnerCarried: get target Plan %q: %w", parentName, err)
 	}
 
-	attempt := reduce.Status.Attempt
-	reporterJobName := ReporterJobNameFor(parentPlan.UID, attempt)
+	// reporterJobName is keyed on the WINNER SIBLING's own UID (Plan 57-22
+	// DEFECT 2 fix), never ReporterJobNameFor(parentPlan.UID, attempt) — that
+	// name collides with an ordinary ancestor-planner's own reporter Job for
+	// the SAME parent Plan (attempt<=1 collapses to the identical bare
+	// name), which silently short-circuited winner-carry to a false
+	// carryDone the moment any prior reporter for this Plan happened to
+	// still be Succeeded and un-TTL'd
+	// (.planning/debug/tidepool-winner-reporter-jobname-collision-57-15-lap3.md).
+	// A winner sibling's UID is unique per dispatch, so this name can never
+	// collide with any other reporter Job in the system.
+	reporterJobName := WinnerCarryReporterJobNameFor(winnerSibling.UID)
 	var existing batchv1.Job
 	getErr := r.Get(ctx, client.ObjectKey{Namespace: project.Namespace, Name: reporterJobName}, &existing)
 	switch {
@@ -525,12 +543,12 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 		skipMessageSpans := pkgdispatch.SelfInstruments(resolveTaskImage(project, winnerSibling, r.Deps.HelmProviderDefaults))
 		job := BuildReporterJob(&parentPlan, project, r.sharedPVCName(), string(winnerSibling.UID), parentKind,
 			ReporterOptions{
-				ReporterImage:     r.Deps.ReporterImage,
-				OTLPEndpoint:      r.Deps.OTLPEndpoint,
-				OTLPHeadersSecret: r.Deps.OTLPHeadersSecret,
-				SkipMessageSpans:  skipMessageSpans,
-				RequireChildren:   true,
-				Attempt:           attempt,
+				ReporterImage:         r.Deps.ReporterImage,
+				OTLPEndpoint:          r.Deps.OTLPEndpoint,
+				OTLPHeadersSecret:     r.Deps.OTLPHeadersSecret,
+				SkipMessageSpans:      skipMessageSpans,
+				RequireChildren:       true,
+				WinnerCarrySiblingUID: string(winnerSibling.UID),
 			}, r.Scheme)
 		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
 			return carryPending, fmt.Errorf("ensureRungWinnerCarried: create winner-carrier reporter Job %s: %w", reporterJobName, cErr)

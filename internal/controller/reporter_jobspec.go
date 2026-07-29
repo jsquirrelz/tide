@@ -495,11 +495,20 @@ func BuildReporterJob(
 	// jobName: the materialization shape keys on the parent UID plus the
 	// re-plan attempt number (deterministic per parent+attempt, AlreadyExists
 	// on Create is idempotent success, D-B5; see ReporterOptions.Attempt for
-	// the DEFECT-B suffix rule). The trace-only shape keys on TraceOnlyJobKey
-	// (the completed dispatch Job's UID) instead, in the
+	// the DEFECT-B suffix rule). The winner-carry shape (opts.WinnerCarrySiblingUID
+	// non-empty, Plan 57-22 DEFECT 2 fix) keys on the winner SIBLING's own
+	// UID instead — a namespace no ordinary ancestor-planner reporter for the
+	// same parent can ever collide with. The trace-only shape keys on
+	// TraceOnlyJobKey (the completed dispatch Job's UID) instead, in the
 	// "tide-reporter-trace-" namespace so it can never collide with a
-	// materialization reporter's name for the same parent.
+	// materialization reporter's name for the same parent. TraceOnly and
+	// WinnerCarrySiblingUID are never both set (mutually exclusive dispatch
+	// shapes); TraceOnly's check runs last so it wins if that invariant is
+	// ever violated.
 	jobName := ReporterJobNameFor(parent.GetUID(), opts.Attempt)
+	if opts.WinnerCarrySiblingUID != "" {
+		jobName = WinnerCarryReporterJobNameFor(types.UID(opts.WinnerCarrySiblingUID))
+	}
 	if opts.TraceOnly {
 		jobName = "tide-reporter-trace-" + opts.TraceOnlyJobKey
 	}
