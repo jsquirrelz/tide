@@ -479,7 +479,7 @@ func (r *ExperimentReconciler) dispatch(
 	// prompt renderer runs differs.
 	var floorCtx *ShadowFloorContext
 	if exp.Spec.ShadowPair != nil {
-		fc, notReady, dErr := r.deriveShadowFloorContext(ctx, exp)
+		fc, notReady, dErr := r.deriveShadowFloorContext(ctx, exp, string(project.UID))
 		if dErr != nil {
 			return ctrl.Result{}, dErr
 		}
@@ -678,7 +678,7 @@ func (e *shadowPairMalformedError) Error() string {
 // *shadowPairMalformedError, condition surfaced first) or any other read
 // failure — the caller propagates err from Reconcile so controller-runtime
 // requeues with its own backoff, dispatching no Job either way.
-func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (*ShadowFloorContext, ctrl.Result, error) {
+func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment, projectUID string) (*ShadowFloorContext, ctrl.Result, error) {
 	sp := exp.Spec.ShadowPair
 
 	siblings, lErr := listShadowPairSiblings(ctx, r.Client, exp.Namespace, sp.TidepoolGroup)
@@ -706,14 +706,8 @@ func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp
 		return nil, ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 
-	refCount, refSummary, rErr := siblingChildEvidence(ctx, r.Client, exp.Namespace, sp.Rung, referenceTask.UID)
-	if rErr != nil {
-		return nil, ctrl.Result{}, rErr
-	}
-	candCount, candSummary, cErr := siblingChildEvidence(ctx, r.Client, exp.Namespace, sp.Rung, candidateTask.UID)
-	if cErr != nil {
-		return nil, ctrl.Result{}, cErr
-	}
+	refCount, refSummary := siblingEnvelopeChildEvidence(ctx, r.Deps.SiblingOut, projectUID, referenceTask.UID)
+	candCount, candSummary := siblingEnvelopeChildEvidence(ctx, r.Deps.SiblingOut, projectUID, candidateTask.UID)
 
 	return &ShadowFloorContext{
 		Rung:                  sp.Rung,
@@ -758,80 +752,38 @@ func siblingTerminal(t *tideprojectv1alpha3.Task) bool {
 	}
 }
 
-// shadowChildKindForRung maps a shadow-pair's dispatch rung to the child
-// Kind that rung's sibling authors when it dispatches as a planner —
-// mirroring internal/controller/dispatch_helpers.go's levelOverrideKey
-// dispatch-level table (a "project"-level planner authors MILESTONE.md, a
-// "milestone"-level planner authors phase briefs, a "phase"-level planner
-// authors PLAN.md, a "plan"-level planner authors the task DAG), the exact
-// per-Kind reconciler shape (ProjectReconciler dispatches Level="project"
-// and counts child Milestones, MilestoneReconciler dispatches
-// Level="milestone" and counts child Phases, and so on down to
-// PlanReconciler/Level="plan"/child Tasks).
-func shadowChildKindForRung(rung string) string {
-	switch rung {
-	case "project":
-		return "Milestone"
-	case "milestone":
-		return "Phase"
-	case "phase":
-		return "Plan"
-	case "plan":
-		return "Task"
-	default:
-		return ""
+// siblingEnvelopeChildEvidence reads siblingUID's REAL emitted
+// EnvelopeOut.ChildCRDs from the shared PVC via reader — the SAME artifact
+// (/workspaces/{projectUID}/workspace/envelopes/{siblingUID}/out.json)
+// internal/controller/tidepool.go's ensureRungWinnerCarried reads to
+// materialize a rung winner's children, and the same unified channel both
+// the CLI runtime (internal/subagent/anthropic/subagent.go:459-482 funnels
+// children/*.json into EnvelopeOut.ChildCRDs) and the LangGraph runtime
+// write through (Plan 57-22 DEFECT 1 fix — replaces a live-CRD
+// Controller=true ownership scan that no materialization path in the
+// system ever produces, so it always read 0).
+//
+// Fail-open: a nil reader, a missing/unreadable out.json, or an empty
+// ChildCRDs slice all yield count 0, summary "" — NEVER a hard error. This
+// is deliberate: a sibling that crashed before writing out.json must still
+// score empty (the real-regression case, Lap 1's legitimate "catastrophic
+// regression" candidate), indistinguishable in shape from a genuinely-empty
+// emission — both are floor criterion 4 evidence, not a plumbing failure to
+// propagate up as a reconcile error.
+func siblingEnvelopeChildEvidence(ctx context.Context, reader SiblingOutReader, projectUID string, siblingUID types.UID) (count int, summary string) {
+	if reader == nil {
+		return 0, ""
 	}
-}
-
-// siblingChildEvidence counts the live children a rung-marked sibling
-// (identified by siblingUID) has authored, and returns a bounded prose
-// summary of their names. Children are ordinary CRs owned via a
-// Controller=true owner ref (internal/owner.EnsureOwnerRef →
-// controllerutil.SetControllerReference, reporter.MaterializeChildCRDs's
-// create path) — the same Controller+UID predicate
-// internal/controller/level_status.go's countChildren uses, re-implemented
-// locally here (systemloop must not import internal/controller).
-func siblingChildEvidence(ctx context.Context, c client.Client, ns, rung string, siblingUID types.UID) (count int, summary string, err error) {
-	kind := shadowChildKindForRung(rung)
-	if kind == "" {
-		return 0, "", fmt.Errorf("shadow-pair: unknown rung %q", rung)
+	out, err := reader.ReadOut(ctx, projectUID, string(siblingUID))
+	if err != nil || len(out.ChildCRDs) == 0 {
+		return 0, ""
 	}
-
-	var list client.ObjectList
-	switch kind {
-	case "Milestone":
-		list = &tideprojectv1alpha3.MilestoneList{}
-	case "Phase":
-		list = &tideprojectv1alpha3.PhaseList{}
-	case "Plan":
-		list = &tideprojectv1alpha3.PlanList{}
-	case "Task":
-		list = &tideprojectv1alpha3.TaskList{}
-	}
-	if err := c.List(ctx, list, client.InNamespace(ns)); err != nil {
-		return 0, "", fmt.Errorf("shadow-pair: list %s children for rung %q: %w", kind, rung, err)
-	}
-
-	items, eErr := meta.ExtractList(list)
-	if eErr != nil {
-		return 0, "", fmt.Errorf("shadow-pair: extract %s child list for rung %q: %w", kind, rung, eErr)
-	}
-
-	var names []string
-	for _, item := range items {
-		obj, ok := item.(metav1.Object)
-		if !ok {
-			continue
-		}
-		for _, ref := range obj.GetOwnerReferences() {
-			if ref.UID == siblingUID && ref.Controller != nil && *ref.Controller {
-				names = append(names, obj.GetName())
-				break
-			}
-		}
+	names := make([]string, 0, len(out.ChildCRDs))
+	for _, c := range out.ChildCRDs {
+		names = append(names, c.Name)
 	}
 	sort.Strings(names)
-	return len(names), boundShadowChildSummary(names), nil
+	return len(names), boundShadowChildSummary(names)
 }
 
 // boundShadowChildSummary joins names into bounded prose for
