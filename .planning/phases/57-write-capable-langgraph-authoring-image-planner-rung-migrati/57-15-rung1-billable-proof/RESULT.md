@@ -1,5 +1,29 @@
 # Plan 57-15 Task 1 — live billable plan-rung shadow-pair — RESULT
 
+## Lap 4 (post-57-22/23 "final-lap" attempt) — 2026-07-29, fresh `tide-test` cluster
+
+**Non-clearing lap (D-05): a NEW winner-carrier defect, root-fix + re-lap required. Full
+detail in `lap4-DEFECT.md`; evidence in the `lap4-*` bundle.**
+
+All 57-22/23 fixes were confirmed present in the freshly-rebuilt images before dispatch. Both
+siblings produced real, valid output on the production tier (`claude-sonnet-4-6`, cost 38¢):
+- **s0 (CLI reference, the quorum winner):** committed a real decomposition — `PLAN.md` + 3 valid
+  `Task` children, 93 insertions (`tide/wt-9b468c18…` @ `a3d5eea`). Envelope `ChildCRDs` empty.
+- **s1 (LangGraph candidate):** 2 valid schema-constrained `Task` children in its envelope.
+
+The reduce **Failed** (`WinnerCarriedNothing`) BEFORE the floor verdict, because the
+`--winner-carry --require-children` reporter reads the winner's product from its envelope
+`out.json.ChildCRDs` ONLY (`cmd/tide-reporter/main.go:386`) — but the CLI winner emits via the
+git-commit channel, so `--require-children` trips → reporter fails → `carryFailedEmpty` → reduce
+fails. `pickQuorumWinner` always selects index-0 (the CLI), so every plan-rung shadow-pair hits
+this now that 57-22/23 removed the false-`carryDone` short-circuit that masked it. Zero children
+materialized under the Plan (README step-9 assertion fails). NOT recorded as "stays CLI"; the
+floor was never relaxed. Recommended root fix: unify the child channel at the CLI sibling's
+envelope-writer (shape B) — see `lap4-DEFECT.md`. This is the 4th lap in the surface→root-fix→
+re-lap sequence laps 1–3 established.
+
+---
+
 ## Lap 3 (3rd re-lap, post-57-20 AND post-57-21) — 2026-07-29, fresh `tide-test` cluster
 
 **STOPPED before Task 2 — for TWO NEW, DIFFERENT reasons than Lap 1 or Lap 2.**
