@@ -234,6 +234,7 @@ Plans:
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
+- [ ] 57-21-PLAN.md — Gap closure: fix the task-dispatch attempt-count race (post-Job-creation status-patch Conflict requeue over-counts a Task's own in-flight Job → false ExceededAttempts); ROOT resolveDispatchAttempt idempotency guard + optimistic-lock defense-in-depth + RED regression — unblocks the 57-15 re-lap (deterministic proof, no billable run)
 - [ ] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 10, checkpoint)
 
 ### Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project
