@@ -131,3 +131,51 @@
   empty, and root-fix it in `task_controller.go`'s config-declared-tidepool
   expansion path and/or `cmd/tide-reporter` per plan 57-14's own
   root-fix-not-workaround instruction — not in this fixture.
+
+## From Plan 57-21
+
+- **`make test-int` Layer B: "Import resume E2E Tier b: salvage-20260618
+  adoption" fails** (`test/integration/kind/import_resume_test.go:355`,
+  `Eventually` timeout at line 682 — "Project
+  import-resume-salvage/dogfood-codex-runtime not yet ImportComplete",
+  181.6s). This is the ONLY failure in an otherwise 29/30-green kind run
+  (2452s wall-clock); `make lint` is clean (0 issues); all 6 targeted
+  regression/constraint tests (`TestPrepareDispatch_InFlightJobNotOvercounted`,
+  `SucceededInFlightJobHonored`, `TestDispatch_PostJobCreationConflictDoesNotExhaust`,
+  `FailedPriorAttemptStillExhausts`, `ExceedMaxAttempts`, `AttemptIncrement`)
+  are green. Investigated per CLAUDE.md's git-archaeology protocol rather
+  than dismissed on sight:
+  - **Code-path separation**: `ConditionImportComplete` is set exclusively
+    by `ImportReconciler` (`internal/controller/import_controller.go`) and
+    consumed/patched by `ProjectController`
+    (`internal/controller/project_controller.go:1617-1642`). Neither file
+    is touched by plan 57-21 — the entire diff is `task_controller.go`
+    (`prepareDispatch`/`resolveDispatchAttempt`/the `:1112` lock) plus the
+    new `task_dispatch_attempt_race_test.go`
+    (`git diff --stat d6761217..HEAD` confirms exactly these two files).
+    Tier b's salvage fixture is designed to skip planner Job dispatch
+    entirely ("0 planner Jobs {milestone,phase}"), so `TaskReconciler`'s
+    dispatch path — the only code this plan changed — is not even
+    reachable before the timeout fires; the failure occurs while waiting
+    for the Project's OWN `ImportComplete` condition, upstream of any Task
+    dispatch.
+  - **Pre-existing, code-documented race in the exact area that failed**:
+    `import_controller.go:712-725` (`newImportCompleteReassertPredicate`)
+    describes precisely this failure class — "a concurrent, non-optimistic
+    Project status patch... replaces the whole conditions array with a base
+    read that predates the mark and drops ImportComplete... leaving
+    ImportComplete=False for minutes and failing waitForImportComplete" —
+    already observed and partially mitigated for the sibling
+    `import-resume-partial` fixture. Tier b (`salvage-20260618`) is a
+    different fixture exercising the same condition-clobber-prone code.
+  - **Vintage**: `git log -S "salvage-20260618" -- test/integration/kind/import_resume_test.go`
+    → commit `3afc0afc` (Phase 29, "two-tier kind E2E for zero-cost import
+    resumption"), long predating Phase 57.
+  - Per the plan's own verification criterion ("A FAIL anywhere in
+    internal/controller/ is this plan's and blocks") this FAIL is in
+    `test/integration/kind/`, not `internal/controller/`. Not fixed here —
+    pre-existing environmental/timing flake in an already-documented
+    condition-clobber race, unrelated code path, not introduced by this
+    plan. Flagging for a future gap-closure plan if it recurs (the
+    `newImportCompleteReassertPredicate` fix may need to cover the salvage
+    fixture's specific status-patch source too).
