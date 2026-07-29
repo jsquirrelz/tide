@@ -238,7 +238,7 @@ Plans:
 
 **Wave 11** *(blocked on Wave 10 completion)*
 
-- [ ] 57-22-PLAN.md — Gap closure: shadow-pair floor-evidence read (`siblingChildEvidence` → each sibling's REAL out.json `EnvelopeOut.ChildCRDs`, not a structurally-zero CRD-ownership scan — DEFECT 1) + winner-carry reporter Job-name collision (name the winner-carry reporter off the winner-sibling UID — DEFECT 2); deterministic NON-billable coverage: systemloop envtest (floor-evidence read) + kind full-path (winner-carry materialization), RED-at-HEAD → GREEN. Gates the 57-15 re-lap (wave 11)
+- [x] 57-22-PLAN.md — Gap closure: shadow-pair floor-evidence read (`siblingChildEvidence` → each sibling's REAL out.json `EnvelopeOut.ChildCRDs`, not a structurally-zero CRD-ownership scan — DEFECT 1) + winner-carry reporter Job-name collision (name the winner-carry reporter off the winner-sibling UID — DEFECT 2); deterministic NON-billable coverage: systemloop envtest (floor-evidence read) + kind full-path (winner-carry materialization), RED-at-HEAD → GREEN. Gates the 57-15 re-lap (wave 11)
 
 **Wave 12** *(blocked on Wave 11 completion)*
 
@@ -361,7 +361,7 @@ Plans:
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
-| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 20/22 | In Progress|  |
+| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 21/22 | In Progress|  |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
