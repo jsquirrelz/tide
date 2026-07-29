@@ -234,7 +234,7 @@ Plans:
 
 **Wave 10** *(blocked on Wave 9 completion)*
 
-- [ ] 57-21-PLAN.md — Gap closure: fix the task-dispatch attempt-count race (post-Job-creation status-patch Conflict requeue over-counts a Task's own in-flight Job → false ExceededAttempts); ROOT resolveDispatchAttempt idempotency guard + optimistic-lock defense-in-depth + RED regression — unblocks the 57-15 re-lap (deterministic proof, no billable run)
+- [x] 57-21-PLAN.md — Gap closure: fix the task-dispatch attempt-count race (post-Job-creation status-patch Conflict requeue over-counts a Task's own in-flight Job → false ExceededAttempts); ROOT resolveDispatchAttempt idempotency guard + optimistic-lock defense-in-depth + RED regression — unblocks the 57-15 re-lap (deterministic proof, no billable run)
 - [ ] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 10, checkpoint)
 
 ### Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project
@@ -354,7 +354,7 @@ Plans:
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
-| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 19/20 | In Progress|  |
+| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 20/21 | In Progress|  |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
