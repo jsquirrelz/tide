@@ -41,7 +41,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 54: Runtime Selection Foundation + Observability Gap Closure** - Per-level vendor/runtime selection resolves through config; both LangGraph images emit real, correctly-parented spans (completed 2026-07-22)
 - [x] **Phase 55: System Loop — Eval-Gated Promotion Machinery** - Candidates evaluated against a trailing baseline park for human promotion approval, with tested rollback and structural anti-gaming (completed 2026-07-23)
 - [x] **Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails** - N-way dispatch + reduce, with cost/concurrency ceilings proven live before any consumer ships (completed 2026-07-24 — D-14.2 billable judge proof PASSED: winner-only integration proven live, $1.06; surfaced+root-fixed 2 defects the zero-spend ceiling proof could not — D-13 group-reservation double-count + reduce winner-relay drop)
-- [ ] **Phase 57: Write-Capable LangGraph Authoring Image + Shadow-Pair Mechanism + Rung 1** - The authoring image, structured child emission, the egress boundary, and the shadow-pair machinery — proven end-to-end by promoting the first rung (plan) live
+- [x] **Phase 57: Write-Capable LangGraph Authoring Image + Shadow-Pair Mechanism + Rung 1** - The authoring image, structured child emission, the egress boundary, and the shadow-pair machinery — proven end-to-end by promoting the first rung (plan) live (completed 2026-07-30)
 - [ ] **Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project** - The remaining three rungs promoted on live billable shadow-pair evidence plus human approval; closes D-05's all-four condition
 - [ ] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule
 - [ ] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children
@@ -242,7 +242,7 @@ Plans:
 
 **Wave 12** *(blocked on Wave 11 completion)*
 
-- [ ] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 12, checkpoint)
+- [x] 57-15-PLAN.md — Rung 1 (plan) live billable shadow-pair + SYS-01 approval + rollback proof (wave 12, checkpoint)
 
 ### Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project
 
@@ -361,7 +361,7 @@ Plans:
 | 54. Runtime Selection Foundation + Obs Gap Closure | v1.0.10 | 5/5 | Complete    | 2026-07-22 |
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
-| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 22/23 | In Progress|  |
+| 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
