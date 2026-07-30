@@ -53,6 +53,7 @@ COPY cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/tracing.py \
      cmd/tide-langgraph-verifier/verifier/childcrd.py \
      cmd/tide-langgraph-verifier/verifier/commit.py \
+     cmd/tide-langgraph-verifier/verifier/shadow_evidence.py \
      /app/verifier/
 
 # verifier/models/ is a directory COPY — the one deliberate exception to
@@ -85,7 +86,7 @@ USER 1000
 # verifier.commit, and verifier.models — verifier.models is imported only
 # indirectly (by childcrd.py), so an omitted COPY of it would ship a broken
 # image that only fails at live planner dispatch without this direct import.
-RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt"
+RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.shadow_evidence"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this
