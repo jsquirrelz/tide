@@ -1224,3 +1224,235 @@ var _ = Describe("TaskReconciler tidepool winner-carrier guardrail (Plan 57-19)"
 			"the final convergence to Succeeded must NOT re-roll the budget")
 	})
 })
+
+// ============================================================
+// Plan 57.1-01: winner-carrier guardrail generalized to the phase/
+// milestone/project rungs — the real reconcile loop (not the fake-client
+// unit harness in tidepool_winner_carry_rung_test.go) is proven to spawn a
+// winner-carry reporter Job whose --parent-kind/--parent-name args target
+// the correct parent for each new rung, walked through a real Project->
+// Milestone->Phase->Plan hierarchy.
+// ============================================================
+
+var _ = Describe("TaskReconciler tidepool winner-carrier guardrail — phase/milestone/project rungs (Plan 57.1-01)", Label("envtest", "phase571", "tidepool", "winnercarry"), func() {
+	ctx := context.Background()
+	const reporterImage = "ghcr.io/jsquirrelz/tide-reporter:test"
+
+	// makePhase571/makeMilestone571/makePlan571 build the Project->
+	// Milestone->Phase->Plan hierarchy each rung's walk traverses. Unlike
+	// makePlanForTidepool (Plan 57-19's helper, which hardcodes a single
+	// PhaseRef constant), these scenarios span THREE DIFFERENT hierarchies
+	// — one per rung under test — so every ref is an explicit parameter.
+	makeMilestone571 := func(name, projectName string) *tideprojectv1alpha3.Milestone {
+		m := &tideprojectv1alpha3.Milestone{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+			Spec:       tideprojectv1alpha3.MilestoneSpec{ProjectRef: projectName},
+		}
+		Expect(k8sClient.Create(ctx, m)).To(Succeed())
+		waitForCacheSync(name, "default", &tideprojectv1alpha3.Milestone{})
+		return m
+	}
+	makePhase571 := func(name, milestoneRef string) *tideprojectv1alpha3.Phase {
+		p := &tideprojectv1alpha3.Phase{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+			Spec:       tideprojectv1alpha3.PhaseSpec{MilestoneRef: milestoneRef},
+		}
+		Expect(k8sClient.Create(ctx, p)).To(Succeed())
+		waitForCacheSync(name, "default", &tideprojectv1alpha3.Phase{})
+		return p
+	}
+	makePlan571 := func(name, phaseRef string) *tideprojectv1alpha3.Plan {
+		p := &tideprojectv1alpha3.Plan{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+			Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: phaseRef},
+		}
+		Expect(k8sClient.Create(ctx, p)).To(Succeed())
+		waitForCacheSync(name, "default", &tideprojectv1alpha3.Plan{})
+		return p
+	}
+
+	// makeCarryReduce571/makeCarrySibling571 mirror the Plan 57-19 Describe
+	// block's own makeCarryReduce/makeCarrySibling but take an explicit
+	// planRef parameter instead of a closured constant, since each rung
+	// scenario here hosts its siblings under a DIFFERENT Plan.
+	makeCarryReduce571 := func(reduceName, planRef, projectName string) *tideprojectv1alpha3.Task {
+		reduce := &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      reduceName,
+				Namespace: "default",
+				Labels: map[string]string{
+					owner.LabelProject:       projectName,
+					owner.LabelTidepoolGroup: reduceName,
+					owner.LabelTidepoolRole:  "reduce",
+				},
+			},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:             planRef,
+				FilesTouched:        []string{"src/main.go"},
+				DeclaredOutputPaths: []string{"artifacts/out.txt"},
+				PromptPath:          "envelopes/test/children/" + reduceName + ".json",
+				DependsOn:           []string{reduceName + "-s0", reduceName + "-s1"},
+				Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+					N:      2,
+					Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 2},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, reduce)).To(Succeed())
+		waitForCacheSync(reduceName, "default", &tideprojectv1alpha3.Task{})
+		return reduce
+	}
+	makeCarrySibling571 := func(reduceName, name, planRef, projectName, rung string) *tideprojectv1alpha3.Task {
+		tsk := &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: "default",
+				Labels: map[string]string{
+					owner.LabelProject:       projectName,
+					owner.LabelTidepoolGroup: reduceName,
+					owner.LabelTidepoolRole:  tidepoolRoleSibling,
+				},
+			},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:             planRef,
+				FilesTouched:        []string{"src/main.go"},
+				DeclaredOutputPaths: []string{"artifacts/out.txt"},
+				PromptPath:          "envelopes/test/children/" + name + ".json",
+				Rung:                rung,
+			},
+		}
+		Expect(k8sClient.Create(ctx, tsk)).To(Succeed())
+		waitForCacheSync(name, "default", &tideprojectv1alpha3.Task{})
+		return tsk
+	}
+	cleanupCarryGroup571 := func(reduceName string) {
+		cleanupTask(reduceName)
+		cleanupTask(reduceName + "-s0")
+		cleanupTask(reduceName + "-s1")
+	}
+
+	It("(a) PHASE RUNG: the winner-carry reporter Job targets the hosting Plan's Phase via a real reconcile loop", func() {
+		const projectName = "proj-wc571-phase"
+		const reduceName = "task-wc571-phase-reduce"
+		defer cleanupProject(projectName)
+		defer cleanupCarryGroup571(reduceName)
+		defer func() {
+			_ = k8sClient.Delete(ctx, &tideprojectv1alpha3.Plan{ObjectMeta: metav1.ObjectMeta{Name: "plan-wc571-phase-host", Namespace: "default"}})
+			_ = k8sClient.Delete(ctx, &tideprojectv1alpha3.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase-wc571-phase-target", Namespace: "default"}})
+		}()
+
+		makeProjectForTask(projectName)
+		targetPhase := makePhase571("phase-wc571-phase-target", "milestone-wc571-unused")
+		hostPlan := makePlan571("plan-wc571-phase-host", targetPhase.Name)
+
+		s0 := makeCarrySibling571(reduceName, reduceName+"-s0", hostPlan.Name, projectName, "phase")
+		makeCarrySibling571(reduceName, reduceName+"-s1", hostPlan.Name, projectName, "phase")
+		reduce := makeCarryReduce571(reduceName, hostPlan.Name, projectName)
+		markTaskSucceeded(reduceName + "-s0")
+		markTaskSucceeded(reduceName + "-s1")
+
+		r := newTaskReconciler(newMapEnvReader())
+		r.Deps.Reservations = budget.NewReservationStore()
+		r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+		r.Deps.ReporterImage = reporterImage
+
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		var pending tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &pending)).To(Succeed())
+		Expect(pending.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhasePending))
+
+		var job batchv1.Job
+		jobName := WinnerCarryReporterJobNameFor(s0.UID)
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jobName, Namespace: "default"}, &job)).To(Succeed())
+		args := job.Spec.Template.Spec.Containers[0].Args
+		Expect(args).To(ContainElement("--parent-kind=Phase"))
+		Expect(args).To(ContainElement("--parent-name=" + targetPhase.Name))
+	})
+
+	It("(b) MILESTONE RUNG: the winner-carry reporter Job targets the hosting Plan's Phase's Milestone via a real reconcile loop", func() {
+		const projectName = "proj-wc571-milestone"
+		const reduceName = "task-wc571-milestone-reduce"
+		defer cleanupProject(projectName)
+		defer cleanupCarryGroup571(reduceName)
+		defer func() {
+			_ = k8sClient.Delete(ctx, &tideprojectv1alpha3.Plan{ObjectMeta: metav1.ObjectMeta{Name: "plan-wc571-milestone-host", Namespace: "default"}})
+			_ = k8sClient.Delete(ctx, &tideprojectv1alpha3.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase-wc571-milestone-host", Namespace: "default"}})
+			_ = k8sClient.Delete(ctx, &tideprojectv1alpha3.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "milestone-wc571-target", Namespace: "default"}})
+		}()
+
+		makeProjectForTask(projectName)
+		targetMilestone := makeMilestone571("milestone-wc571-target", projectName)
+		hostPhase := makePhase571("phase-wc571-milestone-host", targetMilestone.Name)
+		hostPlan := makePlan571("plan-wc571-milestone-host", hostPhase.Name)
+
+		s0 := makeCarrySibling571(reduceName, reduceName+"-s0", hostPlan.Name, projectName, "milestone")
+		makeCarrySibling571(reduceName, reduceName+"-s1", hostPlan.Name, projectName, "milestone")
+		reduce := makeCarryReduce571(reduceName, hostPlan.Name, projectName)
+		markTaskSucceeded(reduceName + "-s0")
+		markTaskSucceeded(reduceName + "-s1")
+
+		r := newTaskReconciler(newMapEnvReader())
+		r.Deps.Reservations = budget.NewReservationStore()
+		r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+		r.Deps.ReporterImage = reporterImage
+
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		var pending tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &pending)).To(Succeed())
+		Expect(pending.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhasePending))
+
+		var job batchv1.Job
+		jobName := WinnerCarryReporterJobNameFor(s0.UID)
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jobName, Namespace: "default"}, &job)).To(Succeed())
+		args := job.Spec.Template.Spec.Containers[0].Args
+		Expect(args).To(ContainElement("--parent-kind=Milestone"))
+		Expect(args).To(ContainElement("--parent-name=" + targetMilestone.Name))
+	})
+
+	It("(c) PROJECT RUNG: the winner-carry reporter Job targets the Project itself via a real reconcile loop", func() {
+		const projectName = "proj-wc571-project"
+		const reduceName = "task-wc571-project-reduce"
+		defer cleanupProject(projectName)
+		defer cleanupCarryGroup571(reduceName)
+		defer func() {
+			_ = k8sClient.Delete(ctx, &tideprojectv1alpha3.Plan{ObjectMeta: metav1.ObjectMeta{Name: "plan-wc571-project-host", Namespace: "default"}})
+			_ = k8sClient.Delete(ctx, &tideprojectv1alpha3.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase-wc571-project-host", Namespace: "default"}})
+		}()
+
+		makeProjectForTask(projectName)
+		// A hosting Plan/Phase still exists (a real Task requires a
+		// non-empty PlanRef), but the project rung's resolver must NEVER
+		// traverse it — it resolves straight to the Project parameter.
+		hostPhase := makePhase571("phase-wc571-project-host", "milestone-wc571-unused")
+		hostPlan := makePlan571("plan-wc571-project-host", hostPhase.Name)
+
+		s0 := makeCarrySibling571(reduceName, reduceName+"-s0", hostPlan.Name, projectName, "project")
+		makeCarrySibling571(reduceName, reduceName+"-s1", hostPlan.Name, projectName, "project")
+		reduce := makeCarryReduce571(reduceName, hostPlan.Name, projectName)
+		markTaskSucceeded(reduceName + "-s0")
+		markTaskSucceeded(reduceName + "-s1")
+
+		r := newTaskReconciler(newMapEnvReader())
+		r.Deps.Reservations = budget.NewReservationStore()
+		r.Deps.Reservations.Reserve(string(reduce.UID), 0)
+		r.Deps.ReporterImage = reporterImage
+
+		reduceKey := types.NamespacedName{Name: reduceName, Namespace: "default"}
+		Expect(reconcileWithRetry(r.Reconcile, reduceKey, 4)).To(Succeed())
+
+		var pending tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, reduceKey, &pending)).To(Succeed())
+		Expect(pending.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhasePending))
+
+		var job batchv1.Job
+		jobName := WinnerCarryReporterJobNameFor(s0.UID)
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jobName, Namespace: "default"}, &job)).To(Succeed())
+		args := job.Spec.Template.Spec.Containers[0].Args
+		Expect(args).To(ContainElement("--parent-kind=Project"))
+		Expect(args).To(ContainElement("--parent-name=" + projectName))
+	})
+})
