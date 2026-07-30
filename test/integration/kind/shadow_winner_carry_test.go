@@ -230,15 +230,27 @@ var _ = Describe("Tidepool winner-carry survives a colliding reporter Job name (
 		}
 
 		By("Asserting exactly one quorum winner was stamped")
-		winners := 0
-		for _, name := range []string{s0, s1} {
-			t := &tideprojectv1alpha3.Task{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t)).To(Succeed())
-			if t.Labels[owner.LabelTidepoolWinner] == "true" {
-				winners++
+		// Eventually-wrapped: winner-stamping is a SEPARATE reconcile pass after
+		// both siblings reach Succeeded (the quorum/reduce controller logic runs
+		// on its own reconcile, not synchronously with a sibling's own phase
+		// transition) — a race invisible at normal reconcile latency but real
+		// under host contention severe enough to delay that follow-up reconcile
+		// past the moment this assertion first checks (observed live: a
+		// synchronous check flaked 0-of-2 stamped under sustained CPU
+		// starvation). Mirrors the reduce-Succeeded Eventually immediately below.
+		Eventually(func() int {
+			winners := 0
+			for _, name := range []string{s0, s1} {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t); err != nil {
+					return -1
+				}
+				if t.Labels[owner.LabelTidepoolWinner] == "true" {
+					winners++
+				}
 			}
-		}
-		Expect(winners).To(Equal(1), "exactly one sibling must be stamped the quorum winner")
+			return winners
+		}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the quorum winner")
 
 		By("Asserting the quorum reduce converges Succeeded — the winner-carry reporter must resolve on ITS OWN Job, never the stale colliding one")
 		Eventually(func() string {
@@ -347,15 +359,27 @@ var _ = Describe("Tidepool winner-carry survives a colliding reporter Job name (
 		}
 
 		By("Asserting exactly one quorum winner was stamped")
-		winners := 0
-		for _, name := range []string{s0, s1} {
-			t := &tideprojectv1alpha3.Task{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t)).To(Succeed())
-			if t.Labels[owner.LabelTidepoolWinner] == "true" {
-				winners++
+		// Eventually-wrapped: winner-stamping is a SEPARATE reconcile pass after
+		// both siblings reach Succeeded (the quorum/reduce controller logic runs
+		// on its own reconcile, not synchronously with a sibling's own phase
+		// transition) — a race invisible at normal reconcile latency but real
+		// under host contention severe enough to delay that follow-up reconcile
+		// past the moment this assertion first checks (observed live: a
+		// synchronous check flaked 0-of-2 stamped under sustained CPU
+		// starvation). Mirrors the reduce-Succeeded Eventually immediately below.
+		Eventually(func() int {
+			winners := 0
+			for _, name := range []string{s0, s1} {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t); err != nil {
+					return -1
+				}
+				if t.Labels[owner.LabelTidepoolWinner] == "true" {
+					winners++
+				}
 			}
-		}
-		Expect(winners).To(Equal(1), "exactly one sibling must be stamped the quorum winner")
+			return winners
+		}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the quorum winner")
 
 		By("Asserting the quorum reduce converges Succeeded once the phase-rung winner-carry reporter completes")
 		Eventually(func() string {
@@ -441,15 +465,27 @@ var _ = Describe("Tidepool winner-carry survives a colliding reporter Job name (
 		}
 
 		By("Asserting exactly one quorum winner was stamped")
-		winners := 0
-		for _, name := range []string{s0, s1} {
-			t := &tideprojectv1alpha3.Task{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t)).To(Succeed())
-			if t.Labels[owner.LabelTidepoolWinner] == "true" {
-				winners++
+		// Eventually-wrapped: winner-stamping is a SEPARATE reconcile pass after
+		// both siblings reach Succeeded (the quorum/reduce controller logic runs
+		// on its own reconcile, not synchronously with a sibling's own phase
+		// transition) — a race invisible at normal reconcile latency but real
+		// under host contention severe enough to delay that follow-up reconcile
+		// past the moment this assertion first checks (observed live: a
+		// synchronous check flaked 0-of-2 stamped under sustained CPU
+		// starvation). Mirrors the reduce-Succeeded Eventually immediately below.
+		Eventually(func() int {
+			winners := 0
+			for _, name := range []string{s0, s1} {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t); err != nil {
+					return -1
+				}
+				if t.Labels[owner.LabelTidepoolWinner] == "true" {
+					winners++
+				}
 			}
-		}
-		Expect(winners).To(Equal(1), "exactly one sibling must be stamped the quorum winner")
+			return winners
+		}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the quorum winner")
 
 		By("Asserting the quorum reduce converges Succeeded once the milestone-rung winner-carry reporter completes")
 		Eventually(func() string {
@@ -535,15 +571,27 @@ var _ = Describe("Tidepool winner-carry survives a colliding reporter Job name (
 		}
 
 		By("Asserting exactly one quorum winner was stamped")
-		winners := 0
-		for _, name := range []string{s0, s1} {
-			t := &tideprojectv1alpha3.Task{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t)).To(Succeed())
-			if t.Labels[owner.LabelTidepoolWinner] == "true" {
-				winners++
+		// Eventually-wrapped: winner-stamping is a SEPARATE reconcile pass after
+		// both siblings reach Succeeded (the quorum/reduce controller logic runs
+		// on its own reconcile, not synchronously with a sibling's own phase
+		// transition) — a race invisible at normal reconcile latency but real
+		// under host contention severe enough to delay that follow-up reconcile
+		// past the moment this assertion first checks (observed live: a
+		// synchronous check flaked 0-of-2 stamped under sustained CPU
+		// starvation). Mirrors the reduce-Succeeded Eventually immediately below.
+		Eventually(func() int {
+			winners := 0
+			for _, name := range []string{s0, s1} {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t); err != nil {
+					return -1
+				}
+				if t.Labels[owner.LabelTidepoolWinner] == "true" {
+					winners++
+				}
 			}
-		}
-		Expect(winners).To(Equal(1), "exactly one sibling must be stamped the quorum winner")
+			return winners
+		}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the quorum winner")
 
 		By("Asserting the quorum reduce converges Succeeded once the project-rung winner-carry reporter completes")
 		Eventually(func() string {
