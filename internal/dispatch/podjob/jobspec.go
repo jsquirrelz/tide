@@ -262,6 +262,20 @@ type BuildOptions struct {
 	// stays byte-identical to pre-egress behavior (mirrors every other
 	// "empty = off" chokepoint in this struct).
 	EgressProxyEndpoint string
+
+	// ShadowCandidateUID / ShadowReferenceUID are the shadow-pair floor
+	// evaluator's sibling Task UIDs (quick task 260729-lge2). Set ONLY by
+	// the systemloop shadow dispatch when it builds the evaluator's
+	// JobKindVerifier Job; empty on every other Job. Non-empty →
+	// TIDE_SHADOW_CANDIDATE_UID / TIDE_SHADOW_REFERENCE_UID are stamped on
+	// the subagent container so the pod-side deterministic pre-step
+	// (cmd/tide-langgraph-verifier/verifier/shadow_evidence.py) can read
+	// each sibling's out.json from its OWN mounted project PVC — the
+	// manager itself no longer reads sibling envelopes cross-namespace.
+	// Empty = off, mirrors GateCommand/EgressProxyEndpoint's "empty = off"
+	// doc voice.
+	ShadowCandidateUID string
+	ShadowReferenceUID string
 }
 
 // otlpHeadersEnvVarName is the OTEL_EXPORTER_OTLP_HEADERS env var / secret
@@ -578,6 +592,22 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		subagentEnv = append(subagentEnv, corev1.EnvVar{
 			Name:  "TRACEPARENT",
 			Value: opts.TraceParent,
+		})
+	}
+	// Quick task 260729-lge2: stamp TIDE_SHADOW_CANDIDATE_UID/
+	// TIDE_SHADOW_REFERENCE_UID only when the systemloop shadow dispatch has
+	// set the sibling UIDs. Absent on every non-shadow dispatch (empty = off,
+	// mirrors GateCommand/TraceParent above).
+	if opts.ShadowCandidateUID != "" {
+		subagentEnv = append(subagentEnv, corev1.EnvVar{
+			Name:  "TIDE_SHADOW_CANDIDATE_UID",
+			Value: opts.ShadowCandidateUID,
+		})
+	}
+	if opts.ShadowReferenceUID != "" {
+		subagentEnv = append(subagentEnv, corev1.EnvVar{
+			Name:  "TIDE_SHADOW_REFERENCE_UID",
+			Value: opts.ShadowReferenceUID,
 		})
 	}
 	// D-11 (Plan 54-04): stamp OTLP env only when the manager has an OTLP
