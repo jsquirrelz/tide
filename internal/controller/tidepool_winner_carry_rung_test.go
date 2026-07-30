@@ -26,6 +26,7 @@ package controller
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -289,10 +290,7 @@ func TestEnsureRungWinnerCarried_MilestoneRung_EmptyMilestoneRef(t *testing.T) {
 // assertContainsArg fails the test if want is not present in args.
 func assertContainsArg(t *testing.T, args []string, want string) {
 	t.Helper()
-	for _, a := range args {
-		if a == want {
-			return
-		}
+	if !slices.Contains(args, want) {
+		t.Fatalf("job args %v: want to contain %q", args, want)
 	}
-	t.Fatalf("job args %v: want to contain %q", args, want)
 }
