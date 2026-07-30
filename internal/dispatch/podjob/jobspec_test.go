@@ -1661,3 +1661,63 @@ func TestBuildJobSpec_EgressProxyEnvPresentForEveryJobKind(t *testing.T) {
 		})
 	}
 }
+
+// ---- quick 260729-lge2: shadow sibling-UID transport ----
+
+// TestBuildJobSpec_ShadowUIDEnvPresentWhenSet verifies that non-empty
+// BuildOptions.ShadowCandidateUID/ShadowReferenceUID stamp
+// TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID on the subagent
+// container with the exact values (mirrors the GateCommand/TraceParent
+// conditional-append shape).
+func TestBuildJobSpec_ShadowUIDEnvPresentWhenSet(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.ShadowCandidateUID = "candidate-uid-test"
+	opts.ShadowReferenceUID = "reference-uid-test"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+
+	val, found := findEnvVar(env, "TIDE_SHADOW_CANDIDATE_UID")
+	if !found {
+		t.Fatal("subagent missing TIDE_SHADOW_CANDIDATE_UID env var when ShadowCandidateUID is set")
+	}
+	if val != opts.ShadowCandidateUID {
+		t.Errorf("TIDE_SHADOW_CANDIDATE_UID = %q; want %q", val, opts.ShadowCandidateUID)
+	}
+
+	val, found = findEnvVar(env, "TIDE_SHADOW_REFERENCE_UID")
+	if !found {
+		t.Fatal("subagent missing TIDE_SHADOW_REFERENCE_UID env var when ShadowReferenceUID is set")
+	}
+	if val != opts.ShadowReferenceUID {
+		t.Errorf("TIDE_SHADOW_REFERENCE_UID = %q; want %q", val, opts.ShadowReferenceUID)
+	}
+}
+
+// TestBuildJobSpec_ShadowUIDEnvAbsentWhenEmpty verifies that empty
+// ShadowCandidateUID/ShadowReferenceUID (every non-shadow dispatch) appends
+// neither env var, and that the subagent env slice is byte-identical to the
+// untouched baseline — a regression pin mirroring
+// TestBuildJobSpec_EgressProxyEnvAbsentWhenEndpointEmpty.
+func TestBuildJobSpec_ShadowUIDEnvAbsentWhenEmpty(t *testing.T) {
+	baseline := BuildJobSpec(buildTestOptions())
+	opts := buildTestOptions()
+	if opts.ShadowCandidateUID != "" || opts.ShadowReferenceUID != "" {
+		t.Fatal("test fixture invariant broken: expected empty ShadowCandidateUID/ShadowReferenceUID")
+	}
+	job := BuildJobSpec(opts)
+	gotEnv := job.Spec.Template.Spec.Containers[0].Env
+	wantEnv := baseline.Spec.Template.Spec.Containers[0].Env
+	if len(gotEnv) != len(wantEnv) {
+		t.Fatalf("subagent env length = %d; want %d (byte-identical to untouched baseline)", len(gotEnv), len(wantEnv))
+	}
+	for i := range wantEnv {
+		if gotEnv[i] != wantEnv[i] {
+			t.Errorf("subagent env[%d] = %+v; want %+v (byte-identical to untouched baseline)", i, gotEnv[i], wantEnv[i])
+		}
+	}
+	for _, name := range []string{"TIDE_SHADOW_CANDIDATE_UID", "TIDE_SHADOW_REFERENCE_UID"} {
+		if _, found := findEnvVar(gotEnv, name); found {
+			t.Errorf("subagent carries %s env var when ShadowCandidateUID/ShadowReferenceUID are empty", name)
+		}
+	}
+}

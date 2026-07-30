@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, childcrd, commit, envelope, tools, tracing, verdict
+from verifier import agent, childcrd, commit, envelope, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -389,6 +389,18 @@ def main(
             prompt = Path(resolved_prompt_path).read_text(encoding="utf-8")
         except OSError as exc:
             return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: {exc}")
+
+    # Quick task 260729-lge2: a deterministic, non-agentic pre-step —
+    # substitutes __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__
+    # in the resolved prompt with each shadow-pair sibling's real child
+    # evidence, read from THIS pod's own mounted project-namespace PVC
+    # (/workspace/envelopes/<uid>/out.json) rather than the manager's
+    # cross-namespace read. A single guarded call, not a role/level branch:
+    # TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID presence already
+    # gates it, so this is a true no-op (byte-identical prompt) on every
+    # dispatch shape that doesn't carry either env var — plain SYS-01
+    # included.
+    prompt = shadow_evidence.substitute_shadow_evidence(prompt, _workspace_root())
 
     # D-06: TIDE_GATE_COMMAND is set from the canonical gateCommand BEFORE
     # the agent runs, so the LLM's run_gate_command tool still functions —

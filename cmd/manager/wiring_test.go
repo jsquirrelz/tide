@@ -23,7 +23,6 @@ import (
 
 	"github.com/jsquirrelz/tide/internal/controller"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
-	"github.com/jsquirrelz/tide/internal/systemloop"
 )
 
 // TestReconcilerWiringComplete asserts that every reconciler constructed by
@@ -114,13 +113,6 @@ func TestReconcilerWiringComplete(t *testing.T) {
 				return (&controller.TaskReconciler{Deps: controller.TaskReconcilerDeps{Dispatcher: dispatcher}}).Deps.Dispatcher == nil
 			},
 			message: "TaskReconciler.Deps.Dispatcher must be non-nil (Phase 04.1 P3.2 — dispatch-tier deps now carried in Deps)",
-		},
-		{
-			name: "Experiment.Deps.SiblingOut",
-			nilFn: func() bool {
-				return (&systemloop.ExperimentReconciler{Deps: systemloop.ExperimentDeps{SiblingOut: envReader}}).Deps.SiblingOut == nil
-			},
-			message: "ExperimentReconciler.Deps.SiblingOut must be non-nil (Plan 57-22 DEFECT 1 fix — the shadow-pair floor evaluator reads a sibling's real emitted ChildCRDs through this seam; a dropped wiring silently reproduces the structurally-zero child-count bug)",
 		},
 	}
 

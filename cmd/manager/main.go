@@ -786,16 +786,6 @@ func main() {
 			// dispatch path reads its EnvelopeOut through — envReader already
 			// implements systemloop.VerifierOutReader's ReadVerifierOut.
 			VerifierOut: envReader,
-			// SiblingOut (Plan 57-22 DEFECT 1 fix) MUST be a FRESH
-			// FilesystemEnvelopeReader, NEVER envReader above: envReader is
-			// the pod-status-first PodStatusEnvelopeReader, whose
-			// termination-stub path carries ChildCount only (no ChildCRDs
-			// names) — reusing it here would silently reproduce the bug
-			// this fixes. The Manager already mounts the shared tide-projects
-			// PVC at /workspaces (same mount FilesystemEnvelopeReader's
-			// Fallback above uses), so a direct filesystem read is always
-			// available.
-			SiblingOut: &podjob.FilesystemEnvelopeReader{WorkspaceRoot: "/workspaces"},
 			// Phase 57 MIG-01: the SAME egressProxyEndpoint value plannerDeps/
 			// TaskReconcilerDeps receive above — one config chokepoint, no
 			// dual-wiring miss (T-57-10-05).

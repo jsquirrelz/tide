@@ -18,7 +18,6 @@ limitations under the License.
 package systemloop
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 
@@ -111,16 +110,14 @@ func TestRenderSystemEvaluatorPrompt_EmptyIdentityOmitted(t *testing.T) {
 func TestRenderShadowFloorPrompt(t *testing.T) {
 	t.Run("fully populated renders every field", func(t *testing.T) {
 		floorCtx := ShadowFloorContext{
-			Rung:                  "plan",
-			FixturePrompt:         "Decompose the widget-export feature into tasks.",
-			CandidateBranch:       "tide/wt-shadow-candidate-1",
-			CandidateChildCount:   4,
-			CandidateChildSummary: "4 tasks: schema, handler, tests, docs",
-			ReferenceBranch:       "tide/wt-shadow-reference-1",
-			ReferenceChildCount:   5,
-			ReferenceChildSummary: "5 tasks: schema, handler, tests, docs, changelog",
-			CandidateImage:        "ghcr.io/jsquirrelz/tide-langgraph-verifier:test",
-			ReferenceImage:        "ghcr.io/jsquirrelz/tide-claude-subagent:test",
+			Rung:            "plan",
+			FixturePrompt:   "Decompose the widget-export feature into tasks.",
+			CandidateBranch: "tide/wt-shadow-candidate-1",
+			CandidateUID:    "candidate-task-uid",
+			ReferenceBranch: "tide/wt-shadow-reference-1",
+			ReferenceUID:    "reference-task-uid",
+			CandidateImage:  "ghcr.io/jsquirrelz/tide-langgraph-verifier:test",
+			ReferenceImage:  "ghcr.io/jsquirrelz/tide-claude-subagent:test",
 		}
 
 		out, err := RenderShadowFloorPrompt(floorCtx)
@@ -139,20 +136,8 @@ func TestRenderShadowFloorPrompt(t *testing.T) {
 		if !strings.Contains(out, floorCtx.CandidateBranch) {
 			t.Errorf("rendered prompt missing CandidateBranch %q\n---\n%s", floorCtx.CandidateBranch, out)
 		}
-		if !strings.Contains(out, strconv.Itoa(floorCtx.CandidateChildCount)) {
-			t.Errorf("rendered prompt missing CandidateChildCount %d\n---\n%s", floorCtx.CandidateChildCount, out)
-		}
-		if !strings.Contains(out, floorCtx.CandidateChildSummary) {
-			t.Errorf("rendered prompt missing CandidateChildSummary %q\n---\n%s", floorCtx.CandidateChildSummary, out)
-		}
 		if !strings.Contains(out, floorCtx.ReferenceBranch) {
 			t.Errorf("rendered prompt missing ReferenceBranch %q\n---\n%s", floorCtx.ReferenceBranch, out)
-		}
-		if !strings.Contains(out, strconv.Itoa(floorCtx.ReferenceChildCount)) {
-			t.Errorf("rendered prompt missing ReferenceChildCount %d\n---\n%s", floorCtx.ReferenceChildCount, out)
-		}
-		if !strings.Contains(out, floorCtx.ReferenceChildSummary) {
-			t.Errorf("rendered prompt missing ReferenceChildSummary %q\n---\n%s", floorCtx.ReferenceChildSummary, out)
 		}
 		if !strings.Contains(out, floorCtx.CandidateImage) {
 			t.Errorf("rendered prompt missing CandidateImage %q\n---\n%s", floorCtx.CandidateImage, out)
@@ -160,16 +145,32 @@ func TestRenderShadowFloorPrompt(t *testing.T) {
 		if !strings.Contains(out, floorCtx.ReferenceImage) {
 			t.Errorf("rendered prompt missing ReferenceImage %q\n---\n%s", floorCtx.ReferenceImage, out)
 		}
+		// The evidence SUBSTITUTION TOKENS render literally — CandidateUID/
+		// ReferenceUID are transport-only (never rendered themselves; quick
+		// task 260729-lge2). The pod-side pre-step substitutes these tokens
+		// before the agent runs.
+		if !strings.Contains(out, "__CANDIDATE_CHILD_EVIDENCE__") {
+			t.Errorf("rendered prompt missing __CANDIDATE_CHILD_EVIDENCE__ token\n---\n%s", out)
+		}
+		if !strings.Contains(out, "__REFERENCE_CHILD_EVIDENCE__") {
+			t.Errorf("rendered prompt missing __REFERENCE_CHILD_EVIDENCE__ token\n---\n%s", out)
+		}
+		if strings.Contains(out, floorCtx.CandidateUID) {
+			t.Errorf("rendered prompt must NOT render CandidateUID %q — transport-only field\n---\n%s", floorCtx.CandidateUID, out)
+		}
+		if strings.Contains(out, floorCtx.ReferenceUID) {
+			t.Errorf("rendered prompt must NOT render ReferenceUID %q — transport-only field\n---\n%s", floorCtx.ReferenceUID, out)
+		}
 	})
 
 	t.Run("floor semantics not comparative", func(t *testing.T) {
 		floorCtx := ShadowFloorContext{
-			Rung:                "phase",
-			FixturePrompt:       "fixture prompt",
-			CandidateBranch:     "candidate-branch",
-			CandidateChildCount: 1,
-			ReferenceBranch:     "reference-branch",
-			ReferenceChildCount: 1,
+			Rung:            "phase",
+			FixturePrompt:   "fixture prompt",
+			CandidateBranch: "candidate-branch",
+			CandidateUID:    "candidate-uid",
+			ReferenceBranch: "reference-branch",
+			ReferenceUID:    "reference-uid",
 		}
 		out, err := RenderShadowFloorPrompt(floorCtx)
 		if err != nil {
@@ -188,34 +189,31 @@ func TestRenderShadowFloorPrompt(t *testing.T) {
 
 	t.Run("unset optional fields omit their label lines", func(t *testing.T) {
 		floorCtx := ShadowFloorContext{
-			Rung:                "project",
-			FixturePrompt:       "fixture prompt",
-			CandidateBranch:     "candidate-branch",
-			CandidateChildCount: 2,
-			ReferenceBranch:     "reference-branch",
-			ReferenceChildCount: 2,
-			// CandidateChildSummary, ReferenceChildSummary, CandidateImage,
-			// ReferenceImage deliberately left unset.
+			Rung:            "project",
+			FixturePrompt:   "fixture prompt",
+			CandidateBranch: "candidate-branch",
+			CandidateUID:    "candidate-uid",
+			ReferenceBranch: "reference-branch",
+			ReferenceUID:    "reference-uid",
+			// CandidateImage, ReferenceImage deliberately left unset.
 		}
 		out, err := RenderShadowFloorPrompt(floorCtx)
 		if err != nil {
 			t.Fatalf("RenderShadowFloorPrompt: %v", err)
 		}
-		for _, notWant := range []string{"Children:", "Image:"} {
-			if strings.Contains(out, notWant) {
-				t.Errorf("rendered prompt should omit unset-field label %q\n---\n%s", notWant, out)
-			}
+		if strings.Contains(out, "Image:") {
+			t.Errorf("rendered prompt should omit unset-field label %q\n---\n%s", "Image:", out)
 		}
 	})
 
 	t.Run("diverges from the comparative renderer", func(t *testing.T) {
 		floorOut, err := RenderShadowFloorPrompt(ShadowFloorContext{
-			Rung:                "plan",
-			FixturePrompt:       "shared fixture prompt",
-			CandidateBranch:     "shared-branch",
-			CandidateChildCount: 3,
-			ReferenceBranch:     "shared-branch",
-			ReferenceChildCount: 3,
+			Rung:            "plan",
+			FixturePrompt:   "shared fixture prompt",
+			CandidateBranch: "shared-branch",
+			CandidateUID:    "shared-candidate-uid",
+			ReferenceBranch: "shared-branch",
+			ReferenceUID:    "shared-reference-uid",
 		})
 		if err != nil {
 			t.Fatalf("RenderShadowFloorPrompt: %v", err)
