@@ -257,7 +257,17 @@ Plans:
 
 **Note on the project rung**: its promotion target is `PromotionTarget{Level: "milestone", Field: "image"}`. Level keys name the artifact each dispatch PRODUCES (`levelOverrideKey("project") == "milestone"`), so `PromotionTarget.Level` correctly has no `project` value. A task titled "add project to the enum" is the tell that this convention was misread.
 
-**Plans**: TBD
+**Plans**: 8 plans in 8 waves (strictly serial: one build gap closes first, then three rungs each get a cheap mechanics lap + a billable proof, in D-06 bottom-up order phase -> milestone -> project)
+
+Plans:
+- [ ] 57.1-01-PLAN.md — Generalize `ensureRungWinnerCarried`'s parent resolver via the zero-new-schema hierarchy walk (phase/milestone/project cases, fail-closed) + unit/envtest/mixed-fleet Layer-A coverage
+- [ ] 57.1-02-PLAN.md — Extend kind Layer-B `shadow_winner_carry_test.go` to prove per-rung winner materialization under the correct target Kind on a live cluster (Pitfall 1 gate) + ci.yaml-only gates green
+- [ ] 57.1-03-PLAN.md — Phase-rung cheap-tier mechanics lap (re-point fixture, phase-answerable prompt, winner Plan child under target Phase, park, no promotion)
+- [ ] 57.1-04-PLAN.md — Phase-rung billable proof + SYS-01 approval park + promotion/rollback (idempotent shared-slot confirmation, disclosed)
+- [ ] 57.1-05-PLAN.md — Milestone-rung cheap-tier mechanics lap (winner Phase child under target Milestone via the two-hop walk, park, no promotion)
+- [ ] 57.1-06-PLAN.md — Milestone-rung billable proof + SYS-01 approval + genuine Levels.phase flip/rollback
+- [ ] 57.1-07-PLAN.md — Project-rung cheap-tier mechanics lap (level-offset honored: target.level milestone; winner Milestone child under target Project, zero-hop, park, no promotion)
+- [ ] 57.1-08-PLAN.md — Project-rung billable proof + SYS-01 approval + genuine Levels.milestone flip/rollback; confirms all four rungs on LangGraph (D-05 closed)
 
 ### Phase 58: Adversarial Verification (Judge Panel) at Verify Seams
 
@@ -362,6 +372,7 @@ Plans:
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
+| 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 0/8 | Not started | - |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
