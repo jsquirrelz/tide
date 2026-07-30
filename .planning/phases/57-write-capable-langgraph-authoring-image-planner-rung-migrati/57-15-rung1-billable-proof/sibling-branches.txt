@@ -1,29 +1,18 @@
-=== git branch -a ===
 * master
-+ tide/run-shadow-pair-plan-rung-project-1785270313
-+ tide/wt-4f73566d-368d-453d-8eb6-3c477711fcba
-+ tide/wt-84028ad2-f53f-476b-b02c-2ddaa7031f31
++ tide/run-shadow-pair-plan-rung-project-1785383143
++ tide/wt-12895da7-8b29-4964-bbaf-10477aa3339c
++ tide/wt-43e2e397-cd85-406d-8707-e3ec8bf375ad
++ tide/wt-57b44acc-2096-4d44-9d81-663ceb638976
++ tide/wt-a448c244-7caa-44b6-a4bc-3bd3d8993efb
   remotes/origin/master
-  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785270313
-
-=== s0 (CLI, wt-84028ad2) log oneline, diff from run branch ===
-3713675 tide: task 84028ad2-f53f-476b-b02c-2ddaa7031f31 authored
-ee91867 tide: stage planning artifacts (project)
-0d90111 Initial fixture content (Phase 5 D-B3)
-
-=== s0 diff-stat vs run branch tip ===
- PLAN.md                             | 51 +++++++++++++++++++++++++++++++++++++
- children/task-01-farewell-func.json | 11 ++++++++
- children/task-02-update-main.json   | 11 ++++++++
- children/task-03-farewell-test.json | 11 ++++++++
- 4 files changed, 84 insertions(+)
-
-=== s1 (LangGraph, wt-4f73566d) log oneline ===
-ee91867 tide: stage planning artifacts (project)
-0d90111 Initial fixture content (Phase 5 D-B3)
-
-=== s1 diff-stat vs run branch tip (expect empty) ===
-
-=== s1 branch SHA == run branch tip SHA? ===
-s1_branch=ee9186758fcb3884cf01563427b9e0be65218fda
-run_branch=ee9186758fcb3884cf01563427b9e0be65218fda
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785350424
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785383143
+--- s0 ---
+17708fa tide: task 57b44acc-2096-4d44-9d81-663ceb638976 authored
+ PLAN.md                             | 50 +++++++++++++++++++++++++++++++++++++
+ children/task-01-farewell-impl.json | 11 ++++++++
+ children/task-02-farewell-test.json | 11 ++++++++
+ 3 files changed, 72 insertions(+)
+--- s1 (envelope-emitting; branch legitimately at base) ---
+b9d5800 tide: stage planning artifacts (project)
+f54097f Initial fixture content (Phase 5 D-B3)

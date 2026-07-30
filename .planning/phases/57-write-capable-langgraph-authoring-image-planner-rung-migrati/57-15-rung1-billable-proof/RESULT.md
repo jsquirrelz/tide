@@ -1,5 +1,52 @@
 # Plan 57-15 Task 1 — live billable plan-rung shadow-pair — RESULT
 
+## Lap 5 (THE CLEARING LAP) — 2026-07-29/30, same fresh `tide-test` cluster
+
+**Task 1 COMPLETE: floor CLEARED (`APPROVED`, 0 findings), experiment parked at
+`AwaitingApproval`, NO promotion applied. The plan's Task-1 automated verify passes:
+`verdict APPROVED children 2 baseline tide/wt-57b44acc-2096-4d44-9d81-663ceb638976`.**
+
+Run on the two same-day root fixes (both landed as quick tasks in the 260729-lge arc):
+
+1. **Worktree child-CRD lift** (`de11ef3e` + Dockerfile guard `959c5b73`): the CLI
+   sibling image (`tide-claude-subagent:260729-lift`) now lifts its worktree-committed
+   `children/*.json` into `EnvelopeOut.ChildCRDs` (ChildCount stamped, same
+   `readChildCRDs` allowlist). Proven live: s0's `out.json` carries
+   `childCount=2` with `sourcePath=worktrees/<uid>/children/...`, the winner-carry
+   reporter Succeeded, and — the assertion every prior lap failed — **the winner's
+   decomposition materialized as real Task CRDs under the Plan**
+   (`task-01-farewell-impl`, `task-02-farewell-test`), which then **dispatched (stub),
+   Succeeded, and integrated their branches** — the full downstream flow end-to-end.
+2. **Pod-side shadow evidence** (`39c3596b`..`9b45abb1`): the floor evaluator's child
+   evidence now comes from a deterministic pre-step (`verifier/shadow_evidence.py`)
+   reading both siblings' envelopes off the project PVC the evaluator pod itself
+   mounts (`TIDE_SHADOW_{CANDIDATE,REFERENCE}_UID` env vars; template tokens), replacing
+   the manager-side cross-namespace read that structurally failed open to 0/0 in every
+   real deployment (the #11/#12 lesson recreated — see the lap-5 defect note below).
+
+**Lap-5 evidence (root-named files = this lap):** `floor-verdict.json` (APPROVED, 0
+findings), `judge-rationale.txt`, `baseline-ref-applied.txt` (4-line D-02 assertion,
+byte-identical derived/live), `sibling-0-plan.md` + `sibling-0-children/` (s0's real
+72-insertion commit `17708fa`), `sibling-1-children/` + both `*-envelope-out.json`,
+`sibling-branches.txt`, `evaluator-{in,out}.json`, `crd-state-and-budget.txt`
+(AwaitingApproval, decision APPROVED, 5 Plan-owned Tasks incl. both materialized
+children, costSpentCents=29, empty promotionRecord), `COST.md` (29¢ tracked, floor),
+`manager.log` (secret-scanned clean).
+
+**Mid-lap defect found + root-fixed (the 6th of this plan's arc):** the first lap-5
+evaluator run returned BLOCKED claiming "child count: 0" for BOTH siblings while both
+envelopes carried 2 — `Deps.SiblingOut` was a `FilesystemEnvelopeReader` inside the
+manager pod reading `/workspaces` = the **tide-system** PVC, while the project's
+envelopes live on the **project-namespace** PVC (same name, different PVC; the
+main.go:798 comment's "shared PVC always available" assumption is false
+cross-namespace). Fix #2 above; evidence `lap5-evaluator-{in,out}.json` (the 0/0
+prompt + BLOCKED verdict) vs `evaluator-{in,out}.json` (tokens + APPROVED).
+
+**Next: Task 2 — the operator reviews this bundle and approves or rejects the plan
+rung. Nothing has been promoted; `tide approve --system` has NOT run.**
+
+---
+
 ## Lap 4 (post-57-22/23 "final-lap" attempt) — 2026-07-29, fresh `tide-test` cluster
 
 **Non-clearing lap (D-05): a NEW winner-carrier defect, root-fix + re-lap required. Full

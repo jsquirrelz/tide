@@ -1,0 +1,11 @@
+{
+  "kind": "Task",
+  "name": "task-01-farewell-impl",
+  "spec": {
+    "planRef": "shadow-pair-plan-rung-plan",
+    "dependsOn": [],
+    "filesTouched": ["main.go"],
+    "declaredOutputPaths": ["main.go"],
+    "prompt": "You are editing the file main.go in this repository.\n\nThe current contents of main.go are:\n\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"fmt\"\n\n// Greeting returns a deterministic greeting for name. The TIDE medium-sample\n// outcome prompt operates on this function.\nfunc Greeting(name string) string {\n\treturn \"Hello, \" + name + \"!\"\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n}\n\nMake exactly two changes to main.go and write the updated file back to disk:\n\n1. Add a new exported function Farewell immediately after the closing brace of Greeting (separated by a blank line), written in the same one-liner body style as Greeting:\n\nfunc Farewell(name string) string {\n\treturn \"Goodbye, \" + name + \"!\"\n}\n\n2. In func main(), add a second fmt.Println call on the line immediately after fmt.Println(Greeting(\"world\")), so that main() ends up as:\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n\tfmt.Println(Farewell(\"world\"))\n}\n\nThe resulting file should look like this in full:\n\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"fmt\"\n\n// Greeting returns a deterministic greeting for name. The TIDE medium-sample\n// outcome prompt operates on this function -- TIDE plans a modification,\n// commits the change to the local-only git remote, and pushes back.\nfunc Greeting(name string) string {\n\treturn \"Hello, \" + name + \"!\"\n}\n\nfunc Farewell(name string) string {\n\treturn \"Goodbye, \" + name + \"!\"\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n\tfmt.Println(Farewell(\"world\"))\n}\n\nConstraints:\n- Do NOT modify go.mod, go.sum, or any file other than main.go.\n- Do not add any imports; fmt is already imported.\n\nAcceptance criteria (verified from disk):\n- main.go contains the function signature 'func Farewell(name string) string' with body returning \"Goodbye, \" + name + \"!\".\n- func main() contains both fmt.Println(Greeting(\"world\")) and fmt.Println(Farewell(\"world\")), in that order.\n- No other files are created or modified."
+  }
+}

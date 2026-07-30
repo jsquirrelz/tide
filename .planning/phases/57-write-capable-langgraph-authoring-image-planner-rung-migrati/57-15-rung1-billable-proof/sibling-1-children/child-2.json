@@ -1,0 +1,17 @@
+{
+  "kind": "Task",
+  "name": "add-farewell-test",
+  "spec": {
+    "declaredOutputPaths": [
+      "main_test.go"
+    ],
+    "dependsOn": [
+      "add-farewell-function"
+    ],
+    "filesTouched": [
+      "main_test.go"
+    ],
+    "planRef": "shadow-pair-plan-rung-project",
+    "promptPath": "prompts/add-farewell-test.md"
+  }
+}
