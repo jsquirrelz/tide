@@ -468,10 +468,11 @@ const (
 // materializing (--require-children) reporter Job against the rung's target
 // parent and reports back whether that carrier has resolved yet.
 //
-// Only "plan" is implemented today — the only rung 57-15 exercises. Any
-// other Rung value fails closed rather than silently guessing a parent; the
-// phase/milestone/project rungs land against this same seam in a future
-// phase (57.1).
+// The rung's target parent is resolved by resolveRungWinnerParent (Plan
+// 57.1-01 MIG-04/SYS-02 generalization) — every rung ("plan", "phase",
+// "milestone", "project") walks the zero-new-schema Plan->Phase->
+// Milestone->Project hierarchy. Any other Rung value fails closed rather
+// than silently guessing a parent.
 //
 // A Rung=="" winner (D-A4: the executor/read-only path) is untouched —
 // returns carryViaBranch immediately, before touching project or the API,
@@ -491,24 +492,9 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 		return carryViaBranch, nil
 	}
 
-	var parentKind, parentName string
-	switch winnerSibling.Spec.Rung {
-	case "plan":
-		parentKind = "Plan"
-		parentName = winnerSibling.Spec.PlanRef
-	default:
-		return carryFailedEmpty, fmt.Errorf(
-			"ensureRungWinnerCarried: rung %q on winner %q has no materialization parent resolver yet (only \"plan\" is implemented — Plan 57-19)",
-			winnerSibling.Spec.Rung, winnerSibling.Name)
-	}
-	if parentName == "" {
-		return carryFailedEmpty, fmt.Errorf(
-			"ensureRungWinnerCarried: winner %q has rung %q but no target parent ref", winnerSibling.Name, winnerSibling.Spec.Rung)
-	}
-
-	var parentPlan tideprojectv1alpha3.Plan
-	if err := r.Get(ctx, client.ObjectKey{Namespace: winnerSibling.Namespace, Name: parentName}, &parentPlan); err != nil {
-		return carryPending, fmt.Errorf("ensureRungWinnerCarried: get target Plan %q: %w", parentName, err)
+	parentKind, _, parentObj, carry, err := r.resolveRungWinnerParent(ctx, winnerSibling, project)
+	if err != nil {
+		return carry, err
 	}
 
 	// reporterJobName is keyed on the WINNER SIBLING's own UID (Plan 57-22
@@ -541,7 +527,7 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 			return carryPending, nil
 		}
 		skipMessageSpans := pkgdispatch.SelfInstruments(resolveTaskImage(project, winnerSibling, r.Deps.HelmProviderDefaults))
-		job := BuildReporterJob(&parentPlan, project, r.sharedPVCName(), string(winnerSibling.UID), parentKind,
+		job := BuildReporterJob(parentObj, project, r.sharedPVCName(), string(winnerSibling.UID), parentKind,
 			ReporterOptions{
 				ReporterImage:         r.Deps.ReporterImage,
 				OTLPEndpoint:          r.Deps.OTLPEndpoint,
@@ -556,6 +542,98 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 		return carryPending, nil
 	default:
 		return carryPending, fmt.Errorf("ensureRungWinnerCarried: get winner-carrier reporter Job %s: %w", reporterJobName, getErr)
+	}
+}
+
+// resolveRungWinnerParent walks the Plan->Phase->Milestone->Project
+// hierarchy — zero new CRD schema (Plan 57.1-01 MIG-04/SYS-02): every Task
+// already carries Spec.PlanRef, every Plan carries Spec.PhaseRef, every
+// Phase carries Spec.MilestoneRef, every Milestone carries
+// Spec.ProjectRef, and project is already a function parameter — to
+// resolve a rung-planner winner's materialization parent. Returns the
+// literal Kind string, the resolved name, and the fetched parent object
+// itself (fed directly into BuildReporterJob's metav1.Object parameter).
+// Mirrors levelOverrideKey/resolveVendor's switch idiom
+// (dispatch_helpers.go): one case per rung, an explicit Kind literal —
+// never a capitalization/derivation helper applied to rung, since Kind and
+// rung name already diverge for "project" ("Project" vs
+// winnerSibling.Spec.Rung=="project").
+//
+// Fails closed on every broken hop, never guessing or defaulting a
+// parent: an empty intermediate ref (a structural break — no amount of
+// retrying recovers an un-set ref) returns carryFailedEmpty; a mid-walk
+// Get error (transient — the caller requeues and the walk re-runs)
+// returns carryPending, matching the pre-existing plan-rung convention;
+// an unknown Rung value returns carryFailedEmpty. The returned
+// winnerCarryResult is meaningful ONLY when err is non-nil — callers must
+// ignore it on the nil-error path.
+func (r *TaskReconciler) resolveRungWinnerParent(ctx context.Context, winnerSibling *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (parentKind, parentName string, parentObj metav1.Object, carry winnerCarryResult, err error) {
+	switch winnerSibling.Spec.Rung {
+	case "plan":
+		parentName = winnerSibling.Spec.PlanRef
+		if parentName == "" {
+			return "", "", nil, carryFailedEmpty, fmt.Errorf(
+				"ensureRungWinnerCarried: winner %q has rung %q but no target parent ref", winnerSibling.Name, winnerSibling.Spec.Rung)
+		}
+		var parent tideprojectv1alpha3.Plan
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: winnerSibling.Namespace, Name: parentName}, &parent); gErr != nil {
+			return "", "", nil, carryPending, fmt.Errorf("ensureRungWinnerCarried: get target Plan %q: %w", parentName, gErr)
+		}
+		return "Plan", parentName, &parent, carryPending, nil
+
+	case "phase":
+		if winnerSibling.Spec.PlanRef == "" {
+			return "", "", nil, carryFailedEmpty, fmt.Errorf(
+				"ensureRungWinnerCarried: winner %q has rung %q but no hosting Plan ref", winnerSibling.Name, winnerSibling.Spec.Rung)
+		}
+		var hostPlan tideprojectv1alpha3.Plan
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: winnerSibling.Namespace, Name: winnerSibling.Spec.PlanRef}, &hostPlan); gErr != nil {
+			return "", "", nil, carryPending, fmt.Errorf("ensureRungWinnerCarried: get hosting Plan %q: %w", winnerSibling.Spec.PlanRef, gErr)
+		}
+		if hostPlan.Spec.PhaseRef == "" {
+			return "", "", nil, carryFailedEmpty, fmt.Errorf(
+				"ensureRungWinnerCarried: hosting Plan %q has empty phaseRef — winner %q cannot resolve its Phase target", hostPlan.Name, winnerSibling.Name)
+		}
+		var parent tideprojectv1alpha3.Phase
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: winnerSibling.Namespace, Name: hostPlan.Spec.PhaseRef}, &parent); gErr != nil {
+			return "", "", nil, carryPending, fmt.Errorf("ensureRungWinnerCarried: get target Phase %q: %w", hostPlan.Spec.PhaseRef, gErr)
+		}
+		return "Phase", hostPlan.Spec.PhaseRef, &parent, carryPending, nil
+
+	case "milestone":
+		if winnerSibling.Spec.PlanRef == "" {
+			return "", "", nil, carryFailedEmpty, fmt.Errorf(
+				"ensureRungWinnerCarried: winner %q has rung %q but no hosting Plan ref", winnerSibling.Name, winnerSibling.Spec.Rung)
+		}
+		var hostPlan tideprojectv1alpha3.Plan
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: winnerSibling.Namespace, Name: winnerSibling.Spec.PlanRef}, &hostPlan); gErr != nil {
+			return "", "", nil, carryPending, fmt.Errorf("ensureRungWinnerCarried: get hosting Plan %q: %w", winnerSibling.Spec.PlanRef, gErr)
+		}
+		if hostPlan.Spec.PhaseRef == "" {
+			return "", "", nil, carryFailedEmpty, fmt.Errorf(
+				"ensureRungWinnerCarried: hosting Plan %q has empty phaseRef — winner %q cannot resolve its Milestone target", hostPlan.Name, winnerSibling.Name)
+		}
+		var hostPhase tideprojectv1alpha3.Phase
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: winnerSibling.Namespace, Name: hostPlan.Spec.PhaseRef}, &hostPhase); gErr != nil {
+			return "", "", nil, carryPending, fmt.Errorf("ensureRungWinnerCarried: get hosting Phase %q: %w", hostPlan.Spec.PhaseRef, gErr)
+		}
+		if hostPhase.Spec.MilestoneRef == "" {
+			return "", "", nil, carryFailedEmpty, fmt.Errorf(
+				"ensureRungWinnerCarried: hosting Phase %q has empty milestoneRef — winner %q cannot resolve its Milestone target", hostPhase.Name, winnerSibling.Name)
+		}
+		var parent tideprojectv1alpha3.Milestone
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: winnerSibling.Namespace, Name: hostPhase.Spec.MilestoneRef}, &parent); gErr != nil {
+			return "", "", nil, carryPending, fmt.Errorf("ensureRungWinnerCarried: get target Milestone %q: %w", hostPhase.Spec.MilestoneRef, gErr)
+		}
+		return "Milestone", hostPhase.Spec.MilestoneRef, &parent, carryPending, nil
+
+	case "project":
+		// project is already the function parameter — no client.Get at all.
+		return "Project", project.Name, project, carryPending, nil
+
+	default:
+		return "", "", nil, carryFailedEmpty, fmt.Errorf(
+			"ensureRungWinnerCarried: rung %q on winner %q has no materialization parent resolver", winnerSibling.Spec.Rung, winnerSibling.Name)
 	}
 }
 
