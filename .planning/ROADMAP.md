@@ -260,6 +260,7 @@ Plans:
 **Plans**: 8 plans in 8 waves (strictly serial: one build gap closes first, then three rungs each get a cheap mechanics lap + a billable proof, in D-06 bottom-up order phase -> milestone -> project)
 
 Plans:
+
 - [ ] 57.1-01-PLAN.md — Generalize `ensureRungWinnerCarried`'s parent resolver via the zero-new-schema hierarchy walk (phase/milestone/project cases, fail-closed) + unit/envtest/mixed-fleet Layer-A coverage
 - [ ] 57.1-02-PLAN.md — Extend kind Layer-B `shadow_winner_carry_test.go` to prove per-rung winner materialization under the correct target Kind on a live cluster (Pitfall 1 gate) + ci.yaml-only gates green
 - [ ] 57.1-03-PLAN.md — Phase-rung cheap-tier mechanics lap (re-point fixture, phase-answerable prompt, winner Plan child under target Phase, park, no promotion)
@@ -268,6 +269,14 @@ Plans:
 - [ ] 57.1-06-PLAN.md — Milestone-rung billable proof + SYS-01 approval + genuine Levels.phase flip/rollback
 - [ ] 57.1-07-PLAN.md — Project-rung cheap-tier mechanics lap (level-offset honored: target.level milestone; winner Milestone child under target Project, zero-hop, park, no promotion)
 - [ ] 57.1-08-PLAN.md — Project-rung billable proof + SYS-01 approval + genuine Levels.milestone flip/rollback; confirms all four rungs on LangGraph (D-05 closed)
+
+**Cross-cutting constraints:**
+
+- The experiment parks at AwaitingApproval with Status.Evaluation populated and no promotion applied
+- The applied SystemExperiment's spec.baseline.ref is the CLI sibling's own tide/wt-<uid> branch — never the placeholder, never the shared run branch (D-02)
+- The floor verdict parked at the SYS-01 approval gate and a human approved (or rejected with a named failing criterion) explicitly
+- No rung is recorded as 'stays CLI'; a rejection routes to a gap-closure plan (D-05)
+- Rollback restores the exact recorded PreviousValue, machine-verified by check_promotion.py with the nil-vs-empty distinction
 
 ### Phase 58: Adversarial Verification (Judge Panel) at Verify Seams
 
