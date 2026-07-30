@@ -1,11 +1,11 @@
 ---
 phase: 57
 slug: write-capable-langgraph-authoring-image-planner-rung-migrati
-status: planned
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: 2026-07-24
-updated: 2026-07-27
+updated: 2026-07-30
 ---
 
 # Phase 57 — Validation Strategy
@@ -14,6 +14,10 @@ updated: 2026-07-27
 > Derived from `57-RESEARCH.md` §Validation Architecture (grep-verified 2026-07-24).
 > Revision 2 (2026-07-27): extended for gap-closure plans 57-16/57-17/57-18, which did not
 > exist when revision 1 was signed off.
+> Revision 3 (2026-07-30): post-execution validation audit (`/gsd:validate-phase 57`). Every
+> row re-run or re-verified against recorded evidence; five stale automated commands corrected
+> in place (each noted inline); rows added for gap-closure plans 57-19..57-23, which post-date
+> revision 2. No test gaps found — zero new tests needed.
 
 ---
 
@@ -44,26 +48,36 @@ Task-level rows are populated by the planner — each task's `<acceptance_criter
 
 | Req / Decision | Behavior | Test Type | Automated Command | File Exists | Status |
 |----------------|----------|-----------|-------------------|-------------|--------|
-| MIG-01 / SC1 | Write-capable image commits deterministically post-loop with fixed agent identity | Python unit | `pytest verifier/tests/test_commit.py -x` | ❌ W0 (new; mirror `test_envelope.py` conventions) | ⬜ pending |
-| MIG-01 / SC1 | Unified role-gated image dispatches through the **unchanged** `pkg/dispatch.Subagent` seam | Go envtest | `go test ./internal/controller/... -run TestPlannerDispatch` | ✅ extend existing planner dispatch tests | ⬜ pending |
-| MIG-02 / SC1 | `ChildCRDEmission` structured output round-trips a valid `ChildCRDSpec` list matching `ChildKindAllowlist` | Python unit | `pytest verifier/tests/test_childcrd.py -x` | ❌ W0 (new) | ⬜ pending |
-| MIG-02 / SC1 | CLI-authored reporter path stays **byte-identical**; LangGraph-sourced children materialize identically | Go envtest | `go test ./internal/reporter/... -run TestMaterializeChildCRDs` | ✅ `internal/reporter/materialize_test.go` — extend, do not fork | ⬜ pending |
-| MIG-02 / D-13 | Structured-output miss routes through bounded re-emit; `Failed` on exhaustion | Go envtest + Python unit | `go test ./internal/controller/... -run TestPlannerReEmit` · `pytest verifier/tests/test_agent.py -k structured_response_unset` | ❌ W0 both sides | ⬜ pending |
-| D-11 | **A verify-role dispatch cannot instantiate a write tool** (fail-closed registry; D-11 requires this test to ship) | Python unit | `pytest verifier/tests/test_agent.py -k fail_closed_registry` | ❌ W0 | ⬜ pending |
-| D-01 / SC3 | `ExpandTidepool` applies the per-sibling image override (divergent N=2) | Go envtest | `go test ./internal/reporter/... -run TestExpandTidepool` | ✅ `internal/reporter/materialize_test.go:657` — extend | ⬜ pending |
-| MIG-04 / SC2 | Floor-verdict judge template yields `GateDecision` with **floor**, not comparative, semantics | Python unit + Go template test | `pytest verifier/tests/test_verdict.py -k floor_semantics` · Go render test mirroring `internal/systemloop/evaluator_prompt_test.go` | ❌ W0 both sides | ⬜ pending |
-| MIG-04 / SC2 | Per-rung promotion applies `PromotionTarget{Level, Field:"image"}` and rolls back to the exact `PreviousValue` | Go envtest | `go test ./internal/systemloop/... -run TestApplyPromotion` and `-run TestApplyRollback` | ✅ `internal/systemloop/promotion_test.go` (Phase 55) — confirms **zero schema change** needed | ⬜ pending |
-| D-10 | Egress deny-all + proxy allowlist blocks an unlisted host and permits a listed one | kind integration (Layer B) | `test/integration/kind/egress_policy_test.go` | ❌ W0 (genuinely new infra) | ⬜ pending |
-| SYS-02 / SC3 | Shadow-pair dispatches as a real N=2 consumer of the Phase-56 fan-out primitive (no bespoke mechanism) | Go envtest | `go test ./internal/controller/... -run TestTidepool` (extend) | ✅ extend existing tidepool expansion coverage | ⬜ pending |
-| MIG-02 / root fix | The planner termination stub carries the **tidepool-expanded** `childCount`, so an `envReadOK=false` fallback cannot mis-gate succession (P51 verdict-relay twin) | Python unit | `pytest verifier/tests/test_envelope.py -k child_count` · `pytest verifier/tests/test_planner_dispatch.py -q` | ✅ `test_envelope.py` (extend, plan 57-06 Task 3) · ❌ W0 `test_planner_dispatch.py` (plan 57-08 Task 3) | ⬜ pending |
-| MIG-01 / D-G1 | `EnvelopeIn.Rung` is on the wire in Go and Python and its JSON key parity is pinned by ONE shared Go-emitted golden, not two independently-typed literals | Go unit + Python unit | `go test ./pkg/dispatch/... -run 'Rung\|Envelope\|WriteCapable' -count=1` · `make test-langgraph-verifier` (reads `pkg/dispatch/testdata/envelope_in_golden.json` via a new `conftest.py` constant) | ❌ W0 `pkg/dispatch/testdata/envelope_in_golden.json` (new; mirror `gate_decision_golden.json`'s shared-golden pattern) — **plan 57-16 Task 1** | ⬜ pending |
-| MIG-01 / D-G1 | `EnsureWorktree` materializes a worktree for a rung sibling and still refuses an ordinary hierarchy planner (the D-A4 non-regression) | Go unit | `go test ./internal/harness/... -run EnsureWorktree -v` | ✅ `internal/harness/worktree_test.go` — extend the existing table, do not fork — **plan 57-16 Task 2** | ⬜ pending |
-| MIG-04 / D-G2 | Two distinct `tide/wt-<uid>` branches exist live, one per sibling, each with a commit; the baseline ref is derivable and non-vacuous | kind live lap (manual tier) | `python3 .../57-18-branch-isolation-proof/check_branches.py` | ❌ W0 (authored during the run) — **plan 57-18 Task 1** | ⬜ pending |
-| MIG-04 / D-02 | The applied `SystemExperiment.spec.baseline.ref` is sibling 0's own `tide/wt-<uid>` branch — never the placeholder, never the run branch | kind live lap (manual tier) | folded into plan 57-15 Task 1's `<automated>` (asserts `baseline-ref-applied.txt` line 3 == `"tide/wt-" + ` line 2 == line 4) | ❌ W0 (authored during the run) — **plan 57-15 Task 1** | ⬜ pending |
-| MIG-04 / SC2 | The promotion flip and the exact-`PreviousValue` rollback are machine-verified, not asserted in prose | kind live lap (manual tier) | `python3 .../57-15-rung1-billable-proof/check_promotion.py` | ❌ W0 (authored during the run) — **plan 57-15 Task 3** | ⬜ pending |
-| SYS-02 / SC3 | The shadow-pair rung is declared ONCE on `TidepoolSpec.Rung` and stamped uniformly onto every sibling — a cross-rung pair is unrepresentable, with no CEL uniformity rule | Go unit + envtest | `go test ./internal/reporter/... -run TestExpandTidepool` · `go test ./internal/controller/... -run TestDispatchLevelForTask` | ✅ `materialize_test.go` (extend) · ❌ W0 resolver table (plan 57-07 Task 3) | ⬜ pending |
+| MIG-01 / SC1 | Write-capable image commits deterministically post-loop with fixed agent identity | Python unit | `pytest verifier/tests/test_commit.py -x` | ✅ `test_commit.py` | ✅ green |
+| MIG-01 / SC1 | Unified role-gated image dispatches through the **unchanged** `pkg/dispatch.Subagent` seam | Go unit + envtest | `go test ./internal/controller/ -run 'TestDispatchLevelForTask\|TestBuildPlannerEnvelope' -count=1` *(rev-3 correction: `TestPlannerDispatch` was never a real func name — the old command silently no-opped)* | ✅ `dispatch_helpers_test.go` | ✅ green |
+| MIG-02 / SC1 | `ChildCRDEmission` structured output round-trips a valid `ChildCRDSpec` list matching `ChildKindAllowlist` | Python unit | `pytest verifier/tests/test_childcrd.py -x` | ✅ `test_childcrd.py` | ✅ green |
+| MIG-02 / SC1 | CLI-authored reporter path stays **byte-identical**; LangGraph-sourced children materialize identically | Go unit | `go test ./internal/reporter/... -run TestMaterializeChildCRDs` (matches 16 funcs) | ✅ `internal/reporter/materialize_test.go` | ✅ green |
+| MIG-02 / D-13 | Structured-output miss routes through bounded re-emit; `Failed` on exhaustion | Go unit + Python unit | `go test ./internal/controller/ -run 'TestPlanEmissionMiss\|TestPlanReEmitExhaustion' -count=1` *(rev-3 correction: old `-run TestPlannerReEmit` matched neither func)* · `pytest verifier/tests/test_agent.py -k structured_response_unset` | ✅ `plan_controller_test.go:727,856` · `test_agent.py` | ✅ green |
+| D-11 | **A verify-role dispatch cannot instantiate a write tool** (fail-closed registry; D-11 requires this test to ship) | Python unit | `pytest verifier/tests/test_agent.py -k fail_closed_registry` (collects 4 tests) | ✅ `test_agent.py:180-219` | ✅ green |
+| D-01 / SC3 | `ExpandTidepool` applies the per-sibling image override (divergent N=2) | Go unit | `go test ./internal/reporter/... -run TestExpandTidepool` | ✅ `materialize_test.go:918` | ✅ green |
+| MIG-04 / SC2 | Floor-verdict judge template yields `GateDecision` with **floor**, not comparative, semantics | Go template test | `go test ./internal/systemloop/ -run TestRenderShadowFloorPrompt -count=1` (4 subtests) *(rev-3 correction: the planned Python `-k floor_semantics` half never existed **by design** — 57-04 kept "shadow" a Go-side template-selection key; the image's generic verdict path is already pinned by `test_verdict.py`)* | ✅ `evaluator_prompt_test.go:110` | ✅ green |
+| MIG-04 / SC2 | Per-rung promotion applies `PromotionTarget{Level, Field:"image"}` and rolls back to the exact `PreviousValue` | Go unit + envtest | `go test ./internal/systemloop/ -run 'TestPromotion_\|TestRollback_\|TestPromotionRollback_\|TestReapplyPromotion_' -count=1` *(rev-3 correction: old `-run TestApplyPromotion`/`TestApplyRollback` matched nothing — actual funcs are `TestPromotion_*`/`TestRollback_*`)* | ✅ `promotion_test.go` | ✅ green |
+| D-10 | Egress deny-all + proxy allowlist blocks an unlisted host and permits a listed one | kind integration (Layer B) | `go test ./test/integration/kind/ -run TestEgressPolicyBoundary` (needs live kind cluster) | ✅ `egress_policy_test.go:97` | ✅ green (recorded — 57-12 live kind run; caught + root-fixed the egress-proxy selector bug) |
+| SYS-02 / SC3 | Shadow-pair dispatches as a real N=2 consumer of the Phase-56 fan-out primitive (no bespoke mechanism) | Go unit + envtest | `go test ./internal/controller/ -run Tidepool -count=1` *(rev-3 correction: old `-run TestTidepool` matched nothing — funcs are `TestComputeTidepoolReadiness_*`, `TestSucceedTidepoolQuorum_*`, etc.)* | ✅ `tidepool_test.go` | ✅ green |
+| MIG-02 / root fix | The planner termination stub carries the **tidepool-expanded** `childCount`, so an `envReadOK=false` fallback cannot mis-gate succession (P51 verdict-relay twin) | Python unit | `pytest verifier/tests/test_envelope.py -k child_count` (10 tests) · `pytest verifier/tests/test_planner_dispatch.py -q` (10 tests) | ✅ both | ✅ green |
+| MIG-01 / D-G1 | `EnvelopeIn.Rung` is on the wire in Go and Python and its JSON key parity is pinned by ONE shared Go-emitted golden, not two independently-typed literals | Go unit + Python unit | `go test ./pkg/dispatch/... -run 'Rung\|Envelope\|WriteCapable' -count=1` · `make test-langgraph-verifier` (reads `pkg/dispatch/testdata/envelope_in_golden.json` via `conftest.py`) | ✅ golden + `conftest.py` reference | ✅ green |
+| MIG-01 / D-G1 | `EnsureWorktree` materializes a worktree for a rung sibling and still refuses an ordinary hierarchy planner (the D-A4 non-regression) | Go unit | `go test ./internal/harness/... -run EnsureWorktree` (7 subtests incl. rung-sibling + D-A4 short-circuit) | ✅ `worktree_test.go:68-274` | ✅ green |
+| MIG-04 / D-G2 | Two distinct `tide/wt-<uid>` branches exist live, one per sibling, each with a commit; the baseline ref is derivable and non-vacuous | kind live lap (manual tier) | `python3 .../57-18-branch-isolation-proof/check_branches.py` | ✅ authored | ✅ green (recorded — 57-18 live lap) |
+| MIG-04 / D-02 | The applied `SystemExperiment.spec.baseline.ref` is sibling 0's own `tide/wt-<uid>` branch — never the placeholder, never the run branch | kind live lap (manual tier) | folded into plan 57-15 Task 1's `<automated>` (asserts `baseline-ref-applied.txt` line 3 == `"tide/wt-" + ` line 2 == line 4) | ✅ authored | ✅ green (recorded — 57-15 live lap) |
+| MIG-04 / SC2 | The promotion flip and the exact-`PreviousValue` rollback are machine-verified, not asserted in prose | kind live lap (manual tier) | `python3 .../57-15-rung1-billable-proof/check_promotion.py` | ✅ authored | ✅ green (recorded — PASS (approval path), exit 0; cited in 57-VERIFICATION.md) |
+| SYS-02 / SC3 | The shadow-pair rung is declared ONCE on `TidepoolSpec.Rung` and stamped uniformly onto every sibling — a cross-rung pair is unrepresentable, with no CEL uniformity rule | Go unit | `go test ./internal/reporter/... -run TestExpandTidepool` · `go test ./internal/controller/ -run TestDispatchLevelForTask -count=1` | ✅ `materialize_test.go` · `dispatch_helpers_test.go:910` (resolver table shipped, 57-07 Task 3) | ✅ green |
 
-*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+### Gap-closure plans 57-19..57-23 (added by revision 3 — post-dated revision 2)
+
+| Plan | Req | Behavior | Test Type | Automated Command | Status |
+|------|-----|----------|-----------|-------------------|--------|
+| 57-19 | MIG-04 / SYS-02 | A `Rung!=""` tidepool winner's empty branch never integrates (`succeededTaskBranches` exclusion); zero-child materialization is a hard failure (`--require-children`); `ensureRungWinnerCarried` gates reduce succession | Go envtest + unit | `make test` (Ginkgo: `git_writer_test.go:234` rung-exclusion spec, `tidepool_test.go:1045` winner-carry happy path) · `go test ./cmd/tide-reporter/ -run RequireChildren -count=1` | ✅ green |
+| 57-20 | MIG-01 / MIG-02 | Planner system-prompt emission contract (`render_planner_system_prompt`) + deterministic `EmissionExhaustedError` reclassification of planner-only `GraphRecursionError` | Python unit | `pytest verifier/tests/test_planner_prompt.py -q` (6 tests) | ✅ green |
+| 57-21 | MIG-04 | Task-dispatch attempt derivation is idempotent about the current dispatch's own in-flight Job (relap2 race); genuine exhaustion still reaches `ExceededAttempts` | Go unit | `go test ./internal/controller/ -run 'TestPrepareDispatch_\|TestDispatch_PostJobCreationConflict' -count=1` (4 tests, RED-first) | ✅ green |
+| 57-22 | MIG-04 / SYS-02 | Floor evidence reads a sibling's REAL `EnvelopeOut.ChildCRDs` (not a structurally-zero live-CRD scan); collision-free winner-carry reporter Job naming | Go unit + envtest + kind | `go test ./internal/controller/ -run TestEnsureRungWinnerCarried -count=1` · `make test` (systemloop shadow-evaluator specs) · kind: `shadow_winner_carry_test.go` (Ginkgo `Label("kind")`) | ✅ green (kind spec recorded — 57-22/57-23 live runs) |
+| 57-23 | MIG-04 / SYS-02 | `--winner-carry` skips the `ChildrenAlreadyMaterialized` pre-check on the winner-carry dispatch only; every ordinary planner dispatch keeps the guard (flag-off pin) | Go unit | `go test ./cmd/tide-reporter/ -run WinnerCarry -count=1` · `go test ./internal/controller/ -run TestBuildReporterJob_WinnerCarryArg -count=1` | ✅ green |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky · "(recorded)" = live-lap/kind evidence recorded in the owning plan's SUMMARY or 57-VERIFICATION.md, not re-run by the revision-3 audit (no cluster up)*
 
 ---
 
@@ -96,7 +110,7 @@ would fail every per-commit run for a reason unrelated to code correctness. Affe
 
 Independently re-verified 2026-07-24, per the standing v1.0.8/v1.0.9 lesson:
 
-- **`make lint`** (golangci-lint, `Makefile:291-292`) — **confirmed NOT invoked anywhere in `.github/workflows/`.** CI runs `make tide-lint` (`Makefile:572-574`), a different and narrower target, via the "verify import firewall" step. This is a genuine open gap, not merely unrun-by-GSD; a plan in this phase must close it.
+- **`make lint`** (golangci-lint, `Makefile:291-292`) — ~~confirmed NOT invoked anywhere in `.github/workflows/`~~ **CLOSED by plan 57-12 Task 2**: now wired at `.github/workflows/lint.yml:29` and `ci.yaml:109` (re-verified by grep, 2026-07-30). The phase verifier also re-ran it locally: GREEN (0 issues) at HEAD `3525d0ef`.
 - **`make verify-dashboard-freshness`** (`Makefile:335-336`) — present in `ci.yaml:120` and `release.yaml:115`, never implicitly run by `make test`/`make test-int`. No dashboard changes expected this phase; confirm as a no-op during verification.
 - **`test/integration/kind/examples_image_pin_test.go`** — plain go-test in the `kind_integration` package, only reached via `make test-int`. **D-09's image-key collapse makes this directly load-bearing** — re-run it explicitly after any example/sample Project YAML touches a subagent image ref.
 
@@ -136,3 +150,37 @@ Independently re-verified 2026-07-24, per the standing v1.0.8/v1.0.9 lesson:
 (post plan-check: 1 blocker, 5 warnings addressed). Adds five per-task rows, the
 `envelope_in_golden.json` Wave 0 item, 57-18 Task 1 and 57-16's plan-level gate to the
 latency exception list.
+**Revision 3:** validation audit sign-off 2026-07-30 (`/gsd:validate-phase 57`) — see audit below.
+
+---
+
+## Validation Audit 2026-07-30
+
+| Metric | Count |
+|--------|-------|
+| Gaps found | 10 |
+| Resolved | 10 |
+| Escalated | 0 |
+
+All 10 gaps were **documentation-level** — zero missing or red tests, so no
+`gsd-nyquist-auditor` spawn and no new test files:
+
+- **5 stale automated commands** in the Per-Task Map that would silently no-op
+  (`-run TestPlannerDispatch`, `-run TestPlannerReEmit`, `-run TestApplyPromotion`/
+  `TestApplyRollback`, `-run TestTidepool` — Go's `-run` filter no-ops on zero matches —
+  plus `pytest -k floor_semantics`, which collects nothing). Each corrected in place with
+  an inline *(rev-3 correction)* note; every replacement command was **executed green**
+  during this audit. The floor-semantics case is a design shift, not a missed test:
+  57-04 deliberately kept floor semantics Go-side (`system_shadow.tmpl` +
+  `TestRenderShadowFloorPrompt`).
+- **5 missing rows** for gap-closure plans 57-19..57-23, which post-date revision 2.
+  All five suites already exist and run green; rows added.
+
+**Evidence, all observed 2026-07-30:** `make test` (full Layer A envtest) exit 0, no FAIL
+lines · `make test-langgraph-verifier` 185 passed · targeted Go reruns of every corrected
+command: ok (11 + 6 named PASS in the 57-19..23 batch) · plain packages
+(`internal/reporter`, `internal/harness`, `pkg/dispatch`, `cmd/tide-reporter`) ok.
+**Not re-run:** Layer B kind (`make test-int`) and the live-lap checkers — no cluster up;
+these rows are marked "(recorded)" and rest on the 57-12/57-18/57-15 (and 57-19/57-21/
+57-22/57-23) recorded runs plus the APPROVED 57-VERIFICATION.md gate. This mirrors the
+verifier's own disclosed coverage note.
