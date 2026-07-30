@@ -479,6 +479,41 @@ func (a *Anthropic) Run(ctx context.Context, in pkgdispatch.EnvelopeIn) (pkgdisp
 			out.TerminalReason = pkgdispatch.TerminalReasonInvalidOutput
 			return out, nil
 		}
+
+		// Worktree-lift fallback (260729-lge, Phase 57 lap-4 winner-carrier
+		// defect): a write-capable rung sibling had cmd.Dir pointed at its
+		// worktree above and commits its children INTO
+		// worktrees/<uid>/children/, not the envelopes dir — lift them into
+		// ChildCRDs so out.json is uniform across images (the reporter, floor
+		// evaluator, and winner-carrier all read ChildCRDs, never the git
+		// worktree directly). Reuses the SAME readChildCRDs so the Kind
+		// allowlist + traversal defense apply identically to worktree-sourced
+		// children. Fires ONLY when the envelope channel came up empty
+		// (len(children)==0) so an ordinary CLI planner never double-lifts,
+		// and ONLY for a write-capable dispatch via in.IsRepoWriteCapable() —
+		// the single shared predicate (matching the cmd.Dir gate above),
+		// never a locally re-spelled Role=="executor"||Rung!="". Inside
+		// Role=="planner" this reduces to Rung != "" (the rung shadow-pair
+		// sibling); an ordinary hierarchy planner keeps the envelopes-dir
+		// channel (D-A4 intact) and an executor never reaches this block.
+		// Stamp ChildCount only on this branch — the ordinary path's
+		// ChildCount behavior stays byte-for-byte unchanged. A missing
+		// worktree children dir yields (nil,nil) → ChildCRDs stays empty,
+		// which the reporter's --require-children then fails loudly on
+		// (correct "carried nothing" surface) — same degrade-not-fail
+		// posture as the cmd.Dir gate.
+		if len(children) == 0 && in.IsRepoWriteCapable() {
+			wtRelPrefix := filepath.Join("worktrees", in.TaskUID, "children")
+			wtChildren, wtErr := readChildCRDs(filepath.Join(a.opts.WorkspaceRoot, "worktrees", in.TaskUID, "children"), wtRelPrefix)
+			if wtErr != nil {
+				out.ExitCode = 1
+				out.Reason = fmt.Sprintf("read worktree child CRDs: %s", truncate(wtErr.Error(), 256))
+				out.TerminalReason = pkgdispatch.TerminalReasonInvalidOutput
+				return out, nil
+			}
+			children = wtChildren
+			out.ChildCount = len(children) // preserve len(ChildCRDs)==ChildCount for the winner-carry + import consumers (IsEnvelopeComplete)
+		}
 		out.ChildCRDs = children
 	}
 
