@@ -25,7 +25,7 @@ When the next step is obvious and non-destructive AND inside an active GSD workf
 
 **Exceptions — always confirm or refuse:**
 
-- **Production code edits outside an active GSD plan.** The `GSD Workflow Enforcement` section below is binding. Even if the fix is obvious, route through `/gsd:quick` or `/gsd:debug` so artifacts stay in sync.
+- **Production code edits outside an active GSD plan.** The `GSD Workflow Enforcement` section below is binding. Even if the fix is obvious, route through `/gsd-quick` or `/gsd-debug` so artifacts stay in sync.
 - **Edits to `charts/tide/values.yaml`** — chart is FIXED contract per Phase 02.2's anti-pattern. Binary catches up to chart, never reverse.
 - **`git push --force`** to any branch, especially `main`.
 - **`git reset --hard`** outside a worktree's own HEAD-correction step.
@@ -106,12 +106,12 @@ Prefer extending the metaphor naturally over coining unrelated terms. If a name 
 
 ### Subagent model tuning (Claude Code CLI dispatch)
 
-The anthropic subagent shells out to the `claude` CLI (`internal/subagent/anthropic/subagent.go:285`) with `--model`, `--bare`, `--permission-mode acceptEdits`. Per the Opus 4.8 prompting guidance ([prompting-claude-opus-4-8](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-4-8)), the load-bearing levers on Opus 4.x are:
+The anthropic subagent shells out to the `claude` CLI (`internal/subagent/anthropic/subagent.go`) with `--model`, `--bare`, `--permission-mode acceptEdits`. This is now one of two dispatch runtimes — planner rungs migrate to the LangGraph authoring image (`cmd/tide-langgraph-verifier`) rung-by-rung under the Phase 57+ shadow-pair ladder (rung 1 proven live 2026-07-30; Phase 57.1 owes the rest) — so this section governs the levels still CLI-dispatched. Per the Opus 4.8 prompting guidance ([prompting-claude-opus-4-8](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-4-8)), the load-bearing levers on Opus 4.x are:
 
 - **`--effort` is an available, currently-unused lever.** TIDE passes no `--effort`, so every subagent runs the CLI default. The guidance: `xhigh` for agentic/coding work (the task executor), minimum `high` for intelligence-sensitive decomposition (the planners) — effort calibrates reasoning depth and is "more important for this model than any prior Opus." The `claude` CLI (v2.1.178) accepts `--effort {low,medium,high,xhigh,max}`, verified present. Wiring per-level `effort` (alongside the existing per-level `model` in `values.yaml`) is the highest-value tuning change — but it's a chart + provider-schema + subagent change, so route through GSD; `values.yaml` is the FIXED contract (binary catches up to chart, never reverse).
-- **The `Provider.Params` allowlist (`temperature`/`thinking_budget`/`top_p`/`top_k`, validated at `subagent.go:68`) is a dead end on this dispatch surface.** The `claude` CLI exposes `--effort` and `--model` but no temperature/thinking/top_p/top_k flags, and `--bare` strips `settings.json`. Those four validated params cannot reach the model today; only `--effort` and `--model` can. Treat `--effort` as the real knob; don't add params that can't be plumbed.
+- **The `Provider.Params` allowlist (`temperature`/`thinking_budget`/`top_p`/`top_k`, validated by `paramsAllowList` in `subagent.go`) is a dead end on this dispatch surface.** The `claude` CLI exposes `--effort` and `--model` but no temperature/thinking/top_p/top_k flags, and `--bare` strips `settings.json`. Those four validated params cannot reach the model today; only `--effort` and `--model` can. Treat `--effort` as the real knob; don't add params that can't be plumbed.
 - **Write compiled-in templates for literal instruction-following.** Opus 4.x interprets prompts literally and does not generalize a directive from one item to the rest. Where a template directive must apply broadly ("emit one child-CRD per phase," "for every declared output path"), state the scope explicitly. Favor positive concision examples over "don't" lists.
-- **A future review/verify subagent must prompt for coverage, not conservatism.** None exists today (only the five planner/executor templates). When one is added: Opus 4.8 honors "be conservative / only high-severity" literally and will drop real low-severity bugs — prompt the finding stage for coverage plus confidence/severity tags and filter downstream.
+- **Verify subagents prompt for coverage, not conservatism.** The verifier tier now exists — per-level `*_verifier.tmpl`, `task_verifier.tmpl`, `task_reduce.tmpl`, and the `system_shadow.tmpl` floor judge (13 compiled-in templates total, `internal/subagent/common/templates/`). Opus 4.x honors "be conservative / only high-severity" literally and drops real low-severity bugs — every finding stage carries a coverage-plus-severity directive (`system_shadow.tmpl` sets the precedent); keep it when authoring new verify templates and filter downstream.
 - **Dashboard UI generation needs an explicit palette.** Opus 4.8's house style (cream/off-white, serif display, terracotta accent) reads as editorial/hospitality and is wrong for a dev-tool dashboard. When generating or restyling the React dashboard, specify a concrete dev-tool palette/typeface or have the model propose directions first — generic "make it clean" shifts it to another fixed default, not the right one.
 
 ## Structural conventions for the docs
@@ -191,13 +191,34 @@ Pinned versions. See `research/STACK.md` for rationale, alternatives, and citati
 <!-- GSD:conventions-start source:CONVENTIONS.md -->
 ## Conventions
 
-Conventions not yet established. Will populate as patterns emerge during development.
+Established patterns, verified against the codebase 2026-07-30. Per-phase pattern detail lives in `.planning/phases/<N>-*/N-PATTERNS.md` and plan SUMMARYs' `tech-stack.patterns`.
+
+- **API group is `tideproject.k8s`** (deliberate made-up TLD); sole served CRD version is `v1alpha3`. Never `tide.io`.
+- **LLM-authored child specs are JSON** — `ChildCRDSpec.Spec` is `runtime.RawExtension`; the K8s API channel demands JSON bytes. Don't reopen XML/YAML/Markdown.
+- **Defect fixes land RED-first** — a regression test reproducing the incident precedes the fix (e.g. `task_dispatch_attempt_race_test.go`), and the fix goes in at the root, not as a workaround.
+- **Cross-language wire parity is pinned by ONE Go-emitted golden** read by both `go test` and pytest (`pkg/dispatch/testdata/gate_decision_golden.json`, `envelope_in_golden.json`) — never two independently-typed literals.
+- **Fail-closed defaults on every parse/verdict/registry path** — unknown role, unparseable verdict, or missing envelope resolves to the safe terminal, never a silent success (`ROLE_REGISTRY`, `classify_verdict`, `TerminalReason`).
+- **Extend existing test tables and files; don't fork them** (`materialize_test.go`, `worktree_test.go` precedent).
+- **Prompt-template byte ratchets are STRICT** — trim a template, update its ratchet in the same commit. Ratchets cover the five planner/executor templates only (recorded decision: verifier/reduce/shadow templates are pinned by render tests instead).
+- **Every new loop-closing path gets ONE live billable proof** on a fresh kind cluster; cheap-tier laps shake out mechanics first. Evidence informs, the human decides (SYS-01 park; `tide approve --system`).
+- **Go's `-run` filter silently no-ops on zero matches; `pytest` hard-errors on a missing file target.** Cite test names that exist (grep first), and prefer directory-scoped pytest commands where a file is authored later in the same plan.
 <!-- GSD:conventions-end -->
 
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->
 ## Architecture
 
-Architecture not yet mapped. Follow existing patterns found in the codebase.
+Package map (not exhaustive), verified 2026-07-30. The paradigm doc is `docs/concepts.md`; current implementation state is `git log` + `.planning/`.
+
+- `api/v1alpha3/` — CRD types (Project → Milestone → Phase → Plan → Task, plus SystemExperiment and the tidepool/dispatch shared types). Sole served version since the Phase 40 lifecycle crank.
+- `internal/controller/` — per-level reconcilers, dispatch helpers (`dispatchLevelForTask`, envelope build), tidepool fan-out/reduce + winner-carry, git-writer integration. Global Execution-DAG readiness is **re-derived each reconcile** (depgraph resolver) — never persisted.
+- `internal/reporter/` + `cmd/tide-reporter/` — child-CRD materialization from planner envelopes, run as an in-namespace reporter Job (`ExpandTidepool` lives here).
+- `internal/systemloop/` — the System loop: SystemExperiment controller, floor/comparative evaluator prompts, promotion + exact-`PreviousValue` rollback machinery.
+- `internal/subagent/anthropic/` — the CLI-backed `Subagent` impl behind the interface; `internal/subagent/common/` — the 13 compiled-in prompt templates.
+- `cmd/tide-langgraph-verifier/` — the Python LangGraph image (independent verifier + write-capable planner roles; pytest suite under `verifier/tests/`).
+- `pkg/dispatch/` — the EnvelopeIn/EnvelopeOut wire contract shared Go↔Python (goldens in `testdata/`).
+- `pkg/dag/` — layered Kahn (stdlib, iteration-by-iteration on purpose).
+- `internal/harness/` — dispatch-pod git harness (worktrees, redaction); `pkg/git/` — branch integration (`IntegrateTaskBranches`).
+- `cmd/manager/` — controller-runtime manager entry; `cmd/dashboard/` — chi-served React SPA (embedded `embed/dist`, rebuilt by `Dockerfile.dashboard` — never hand-edit); `cmd/credproxy/` + `internal/credproxy/` — provider-credential proxy.
 <!-- GSD:architecture-end -->
 
 <!-- GSD:workflow-start source:GSD defaults -->
@@ -206,9 +227,11 @@ Architecture not yet mapped. Follow existing patterns found in the codebase.
 Before using Edit, Write, or other file-changing tools, start work through a GSD command so planning artifacts and execution context stay in sync.
 
 Use these entry points:
-- `/gsd:quick` for small fixes, doc updates, and ad-hoc tasks
-- `/gsd:debug` for investigation and bug fixing
-- `/gsd:execute-phase` for planned phase work
+- `/gsd-quick` for small fixes, doc updates, and ad-hoc tasks
+- `/gsd-debug` for investigation and bug fixing
+- `/gsd-execute-phase` for planned phase work
+
+GSD commands are dash-form (`/gsd-<cmd>`). The pre-migration `/gsd:<cmd>` namespace is dead — when an older doc or a workflow routing footer prints one, translate it before suggesting or invoking it.
 
 Do not make direct repo edits outside a GSD workflow unless the user explicitly asks to bypass it.
 <!-- GSD:workflow-end -->
@@ -216,6 +239,6 @@ Do not make direct repo edits outside a GSD workflow unless the user explicitly 
 <!-- GSD:profile-start -->
 ## Developer Profile
 
-> Profile not yet configured. Run `/gsd:profile-user` to generate your developer profile.
+> Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
 > This section is managed by `generate-claude-profile` -- do not edit manually.
 <!-- GSD:profile-end -->
