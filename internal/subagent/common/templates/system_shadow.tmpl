@@ -18,17 +18,15 @@ Fixture prompt both siblings ran against:
 
 Candidate under review (the LangGraph sibling):
   Branch: {{.CandidateBranch}}
-  Child count: {{.CandidateChildCount}}
-{{if .CandidateChildSummary}}  Children: {{.CandidateChildSummary}}
-{{end}}{{if .CandidateImage}}  Image: {{.CandidateImage}}
+  __CANDIDATE_CHILD_EVIDENCE__
+{{if .CandidateImage}}  Image: {{.CandidateImage}}
 {{end}}
 Reference (the incumbent CLI sibling — supplied as context for spotting
 regressions ONLY; "the reference artifact is better" is NEVER a failure
 reason):
   Branch: {{.ReferenceBranch}}
-  Child count: {{.ReferenceChildCount}}
-{{if .ReferenceChildSummary}}  Children: {{.ReferenceChildSummary}}
-{{end}}{{if .ReferenceImage}}  Image: {{.ReferenceImage}}
+  __REFERENCE_CHILD_EVIDENCE__
+{{if .ReferenceImage}}  Image: {{.ReferenceImage}}
 {{end}}
 Judge the candidate against these four floor criteria. Each is concrete and
 checkable; judge every one of them, not a sample:

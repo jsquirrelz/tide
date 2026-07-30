@@ -25,7 +25,6 @@ limitations under the License.
 package systemloop
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -33,6 +32,7 @@ import (
 	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -52,27 +52,6 @@ import (
 )
 
 var testExperimentSigningKey = []byte("tide-systemloop-test-signing-key")
-
-// fakeSiblingOutReader is a test-local, fully-controlled SiblingOutReader —
-// mirrors stubVerifierOutReader's injected-reader shape
-// (experiment_completion_test.go), keyed by taskUID since a shadow-pair
-// floor evaluation reads TWO siblings' out.json in the same reconcile. A
-// missing key fails open to a "not found" error — exactly the real
-// FilesystemEnvelopeReader's behavior for a sibling that never wrote
-// out.json (crashed before completion, or genuinely emitted nothing) — so
-// tests that never populate byUID exercise the real fail-open path, not a
-// stubbed-away one.
-type fakeSiblingOutReader struct {
-	byUID map[string]pkgdispatch.EnvelopeOut
-}
-
-func (f fakeSiblingOutReader) ReadOut(_ context.Context, _, taskUID string) (pkgdispatch.EnvelopeOut, error) {
-	out, ok := f.byUID[taskUID]
-	if !ok {
-		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("fake sibling out: no out.json for task %s", taskUID)
-	}
-	return out, nil
-}
 
 // newTestExperimentProject builds a minimal, admission-valid Project with
 // the given eval-budget cap (0 = unset, matching Project.Spec.Budget's
@@ -101,11 +80,6 @@ func newTestExperimentDeps(verifierImage string, reserveEstimateCents int64) Exp
 		ResolveProvider: func(_ *tideprojectv1alpha3.Project, _ string) pkgdispatch.ProviderSpec {
 			return pkgdispatch.ProviderSpec{Vendor: "anthropic", Model: "claude-test"}
 		},
-		// Default: no seeded out.json for any task UID — every read fails
-		// open to (0, ""), matching a fresh cluster where no sibling has
-		// written an envelope yet. Shadow-pair specs that care about a real
-		// child count override this with a populated fakeSiblingOutReader.
-		SiblingOut: fakeSiblingOutReader{},
 	}
 }
 
@@ -762,43 +736,28 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 		Expect(idxReferenceImage).To(BeNumerically(">", idxReferenceHeader), "index-0 image must render in the REFERENCE section")
 	})
 
-	It("renders each sibling's REAL emitted child count read from its out.json — not a live-CRD ownership scan structurally pinned at 0 (DEFECT 1)", func() {
-		project := newTestExperimentProject("proj-shadow-realcount", 10000)
+	It("dispatches the shadow evaluator Job with TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID set to the two sibling UIDs (quick task 260729-lge2)", func() {
+		project := newTestExperimentProject("proj-shadow-uidenv", 10000)
 		Expect(k8sClient.Create(ctx, project)).To(Succeed())
 
 		const cliImage = "ghcr.io/example/tide-cli:v1"
 		const lgImage = "ghcr.io/example/tide-langgraph:v1"
-		candidate := newShadowPairTestCandidate("cand-shadow-realcount", project.Name, "plan", lgImage)
+		candidate := newShadowPairTestCandidate("cand-shadow-uidenv", project.Name, "plan", lgImage)
 		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
 
-		group := "shadow-realcount-group"
-		sib0 := newShadowSiblingTask("exp-shadow-realcount-s0", group, "plan-ref", "plan", cliImage, 0)
-		sib1 := newShadowSiblingTask("exp-shadow-realcount-s1", group, "plan-ref", "plan", lgImage, 1)
+		group := "shadow-uidenv-group"
+		// Index 0 = reference/CLI, index 1 = candidate/LangGraph.
+		sib0 := newShadowSiblingTask("exp-shadow-uidenv-s0", group, "plan-ref", "plan", cliImage, 0)
+		sib1 := newShadowSiblingTask("exp-shadow-uidenv-s1", group, "plan-ref", "plan", lgImage, 1)
 		Expect(k8sClient.Create(ctx, sib0)).To(Succeed())
 		Expect(k8sClient.Create(ctx, sib1)).To(Succeed())
 		setShadowSiblingTerminal(sib0, tideprojectv1alpha3.LevelPhaseSucceeded)
 		setShadowSiblingTerminal(sib1, tideprojectv1alpha3.LevelPhaseSucceeded)
 
-		// sib0 (reference) emits 1 real child; sib1 (candidate) emits 2 —
-		// both read symmetrically via the SAME channel (out.json
-		// EnvelopeOut.ChildCRDs), keyed by each sibling's own UID, never a
-		// live-CRD ownership scan (no child CRDs are created in this test at
-		// all — the real bug: no mechanism ever owns a child by the
-		// sibling's own UID, so the OLD code always read 0 regardless).
-		deps := newTestExperimentDeps("tide-verifier:test", 50)
-		deps.SiblingOut = fakeSiblingOutReader{byUID: map[string]pkgdispatch.EnvelopeOut{
-			string(sib0.UID): {ChildCRDs: []pkgdispatch.ChildCRDSpec{
-				{Kind: "Task", Name: "reference-only-child"},
-			}},
-			string(sib1.UID): {ChildCRDs: []pkgdispatch.ChildCRDSpec{
-				{Kind: "Task", Name: "add-farewell-function"},
-				{Kind: "Task", Name: "add-farewell-test"},
-			}},
-		}}
-
-		exp := newShadowPairTestExperiment("exp-shadow-realcount", project.Name, candidate.Name, group, "plan", "cli-ref")
+		exp := newShadowPairTestExperiment("exp-shadow-uidenv", project.Name, candidate.Name, group, "plan", "cli-ref")
 		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
 
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
 		r := &ExperimentReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Deps: deps}
 		_, err := reconcileTwice(r, client.ObjectKeyFromObject(exp))
 		Expect(err).NotTo(HaveOccurred())
@@ -812,39 +771,18 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, &job)).To(Succeed()) })
 
-		envIn := decodeShadowEnvelopeIn(&job)
-		idxCandidateHeader := strings.Index(envIn.Prompt, "Candidate under review")
-		idxReferenceHeader := strings.Index(envIn.Prompt, "Reference (the incumbent")
-		Expect(idxCandidateHeader).To(BeNumerically(">=", 0))
-		Expect(idxReferenceHeader).To(BeNumerically(">", idxCandidateHeader))
-
-		candidateSection := envIn.Prompt[idxCandidateHeader:idxReferenceHeader]
-		referenceSection := envIn.Prompt[idxReferenceHeader:]
-
-		Expect(candidateSection).To(ContainSubstring("Child count: 2"),
-			"the candidate emitted 2 REAL children via its own out.json — the floor evaluator must see that, not a structurally-zero CRD-ownership scan")
-		Expect(candidateSection).To(ContainSubstring("Children: add-farewell-function, add-farewell-test"))
-		Expect(referenceSection).To(ContainSubstring("Child count: 1"),
-			"the reference sibling's own real count must render symmetrically via the same channel")
-	})
-
-	It("a genuinely-empty candidate (no out.json written) still renders Child count: 0 — the real-regression case (Lap 1) stays correct", func() {
-		deps := newTestExperimentDeps("tide-verifier:test", 50) // default SiblingOut seeds nothing
-		_, _, jobName := reachShadowPairRunning(deps, "proj-shadow-emptycount", "shadow-emptycount-group", "plan",
-			"ghcr.io/example/tide-cli:v1", "ghcr.io/example/tide-langgraph:v1", "plan", "exp-shadow-emptycount")
-
-		var job batchv1.Job
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
-		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, &job)).To(Succeed()) })
-
-		envIn := decodeShadowEnvelopeIn(&job)
-		idxCandidateHeader := strings.Index(envIn.Prompt, "Candidate under review")
-		idxReferenceHeader := strings.Index(envIn.Prompt, "Reference (the incumbent")
-		candidateSection := envIn.Prompt[idxCandidateHeader:idxReferenceHeader]
-		referenceSection := envIn.Prompt[idxReferenceHeader:]
-
-		Expect(candidateSection).To(ContainSubstring("Child count: 0"))
-		Expect(referenceSection).To(ContainSubstring("Child count: 0"))
+		var subagent corev1.Container
+		for _, c := range job.Spec.Template.Spec.Containers {
+			if c.Name == podjob.ContainerNameSubagent {
+				subagent = c
+			}
+		}
+		env := map[string]string{}
+		for _, e := range subagent.Env {
+			env[e.Name] = e.Value
+		}
+		Expect(env["TIDE_SHADOW_CANDIDATE_UID"]).To(Equal(string(sib1.UID)))
+		Expect(env["TIDE_SHADOW_REFERENCE_UID"]).To(Equal(string(sib0.UID)))
 	})
 
 	It("fails the reconcile with a named error and dispatches no Job when the shadow-pair group resolves to the wrong sibling count", func() {

@@ -107,27 +107,25 @@ type ShadowFloorContext struct {
 	// (Phase 56 D-07 branch-per-sibling isolation).
 	CandidateBranch string
 
-	// CandidateChildCount is the LangGraph sibling's emitted child count.
-	// Always rendered (never guarded): a zero count is itself floor
-	// criterion 4 evidence (empty emission), not an absent field.
-	CandidateChildCount int
-
-	// CandidateChildSummary is a bounded prose summary of the LangGraph
-	// sibling's emitted children. Empty omits the "Children:" line
-	// (optional field).
-	CandidateChildSummary string
+	// CandidateUID is the LangGraph sibling Task's own UID — TRANSPORT ONLY.
+	// Carried onto the evaluator Job's env as
+	// BuildOptions.ShadowCandidateUID (TIDE_SHADOW_CANDIDATE_UID); NEVER
+	// rendered by the template (quick task 260729-lge2). The manager no
+	// longer reads sibling envelopes cross-namespace — the pod-side
+	// deterministic pre-step (shadow_evidence.py) reads this sibling's own
+	// out.json from the evaluator pod's OWN mounted project PVC and
+	// substitutes the __CANDIDATE_CHILD_EVIDENCE__ token before the agent
+	// runs.
+	CandidateUID string
 
 	// ReferenceBranch is the incumbent CLI sibling's committed branch —
 	// D-02's BaselineSnapshot.Ref, supplied here as shadow-pair context.
 	ReferenceBranch string
 
-	// ReferenceChildCount is the CLI sibling's emitted child count. Always
-	// rendered for the same reason as CandidateChildCount.
-	ReferenceChildCount int
-
-	// ReferenceChildSummary is a bounded prose summary of the CLI sibling's
-	// emitted children. Empty omits the "Children:" line (optional field).
-	ReferenceChildSummary string
+	// ReferenceUID is the CLI sibling Task's own UID — TRANSPORT ONLY, same
+	// contract as CandidateUID above (BuildOptions.ShadowReferenceUID /
+	// TIDE_SHADOW_REFERENCE_UID / __REFERENCE_CHILD_EVIDENCE__).
+	ReferenceUID string
 
 	// CandidateImage is the LangGraph sibling's dispatch image. Empty omits
 	// the "Image:" line (optional field).

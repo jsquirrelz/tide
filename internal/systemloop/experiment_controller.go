@@ -31,7 +31,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -122,13 +121,13 @@ const (
 	// RESEARCH.md Pitfall 2).
 	shadowPairSiblingRole = "sibling"
 
-	// maxShadowChildSummaryBytes / maxShadowFixturePromptBytes bound the two
-	// free-text fields synthesized into ShadowFloorContext before they are
-	// interpolated into the judge's prompt (T-57-13-03): these strings
-	// derive from LLM-authored artifacts (child names) or an
+	// maxShadowFixturePromptBytes bounds the one free-text field synthesized
+	// into ShadowFloorContext before it is interpolated into the judge's
+	// prompt (T-57-13-03): this string derives from an
 	// orchestrator-assembled CRD field (Baseline.Summary, already
-	// CRD-bounded at 4096 bytes) — bounded here too, defense in depth.
-	maxShadowChildSummaryBytes  = 2048
+	// CRD-bounded at 4096 bytes) — bounded here too, defense in depth. The
+	// candidate/reference child-evidence bound moved pod-side (quick task
+	// 260729-lge2's MAX_EVIDENCE_BLOCK_BYTES in shadow_evidence.py).
 	maxShadowFixturePromptBytes = 4096
 )
 
@@ -139,21 +138,6 @@ const (
 // main.go's 55-07 wiring — is stable across both plans.
 type VerifierOutReader interface {
 	ReadVerifierOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error)
-}
-
-// SiblingOutReader mirrors podjob.EnvelopeReader's ReadOut signature — a
-// package-local seam (systemloop must not import internal/controller or
-// internal/dispatch/podjob's concrete types, RESEARCH.md Pitfall 2) for
-// reading a shadow-pair tidepool sibling's REAL emitted EnvelopeOut off the
-// shared PVC. Any concrete type satisfying podjob.EnvelopeReader (e.g.
-// podjob.FilesystemEnvelopeReader) implicitly satisfies this too — Go
-// interfaces are structural. This is the DEFECT 1 fix
-// (.planning/debug/shadow-floor-siblingchildevidence-owner-uid-mismatch-57-15-lap3.md):
-// the floor evaluator's child-count evidence now comes from the same
-// artifact ensureRungWinnerCarried's materializing reporter reads, not a
-// live-CRD ownership scan no materialization path ever produces.
-type SiblingOutReader interface {
-	ReadOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error)
 }
 
 // ExperimentDeps carries ExperimentReconciler's injected dependencies —
@@ -189,17 +173,6 @@ type ExperimentDeps struct {
 	// VerifierOut reads a completed evaluator Job's EnvelopeOut. Consumed
 	// starting in 55-05 — unused by this plan's Pending-phase pipeline.
 	VerifierOut VerifierOutReader
-
-	// SiblingOut reads a shadow-pair sibling's REAL emitted EnvelopeOut
-	// (specifically ChildCRDs) off the shared PVC — the floor evaluator's
-	// child-count evidence source (Plan 57-22 DEFECT 1 fix). MUST be a
-	// fresh podjob.FilesystemEnvelopeReader{WorkspaceRoot: "/workspaces"} in
-	// production, NEVER the pod-status VerifierOut reader above (its
-	// termination-stub path carries no ChildCRDs and would silently
-	// reproduce the bug this fixes). Wired in cmd/manager/main.go and
-	// guarded by a required-field row in cmd/manager/wiring_test.go's
-	// TestReconcilerWiringComplete.
-	SiblingOut SiblingOutReader
 
 	// EgressProxyEndpoint is the resolved egress-proxy Service URL (Phase 57
 	// MIG-01, plan 57-10), threaded onto the evaluator Job's
@@ -479,7 +452,7 @@ func (r *ExperimentReconciler) dispatch(
 	// prompt renderer runs differs.
 	var floorCtx *ShadowFloorContext
 	if exp.Spec.ShadowPair != nil {
-		fc, notReady, dErr := r.deriveShadowFloorContext(ctx, exp, string(project.UID))
+		fc, notReady, dErr := r.deriveShadowFloorContext(ctx, exp)
 		if dErr != nil {
 			return ctrl.Result{}, dErr
 		}
@@ -574,7 +547,7 @@ func (r *ExperimentReconciler) dispatch(
 	// pool restarts at zero and never rederives (cmd/manager/main.go).
 	// RederiveReservations additionally skips level=system Jobs
 	// structurally; the omission here keeps the label truthful too.
-	job := podjob.BuildJobSpec(podjob.BuildOptions{
+	buildOpts := podjob.BuildOptions{
 		Kind:                podjob.JobKindVerifier,
 		ParentObj:           exp,
 		Level:               "system",
@@ -591,7 +564,17 @@ func (r *ExperimentReconciler) dispatch(
 		ProjectUID:          string(project.UID),
 		ReadOnly:            true,
 		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
-	})
+	}
+	// Quick task 260729-lge2: a shadow-pair dispatch threads the two sibling
+	// UIDs onto the evaluator Job's env so the pod-side deterministic
+	// pre-step (shadow_evidence.py) can read each sibling's real out.json
+	// from its OWN mounted project PVC — the manager itself reads no
+	// sibling envelope.
+	if floorCtx != nil {
+		buildOpts.ShadowCandidateUID = floorCtx.CandidateUID
+		buildOpts.ShadowReferenceUID = floorCtx.ReferenceUID
+	}
+	job := podjob.BuildJobSpec(buildOpts)
 	// BuildJobSpec's JobKindVerifier case stamps role/level/task-uid but not
 	// the project label (mirrors dispatchLevelVerifier's identical post-build
 	// stamp, level_verify.go) — systemExperimentInFlightCount doesn't need
@@ -678,7 +661,7 @@ func (e *shadowPairMalformedError) Error() string {
 // *shadowPairMalformedError, condition surfaced first) or any other read
 // failure — the caller propagates err from Reconcile so controller-runtime
 // requeues with its own backoff, dispatching no Job either way.
-func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment, projectUID string) (*ShadowFloorContext, ctrl.Result, error) {
+func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (*ShadowFloorContext, ctrl.Result, error) {
 	sp := exp.Spec.ShadowPair
 
 	siblings, lErr := listShadowPairSiblings(ctx, r.Client, exp.Namespace, sp.TidepoolGroup)
@@ -706,20 +689,15 @@ func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp
 		return nil, ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 
-	refCount, refSummary := siblingEnvelopeChildEvidence(ctx, r.Deps.SiblingOut, projectUID, referenceTask.UID)
-	candCount, candSummary := siblingEnvelopeChildEvidence(ctx, r.Deps.SiblingOut, projectUID, candidateTask.UID)
-
 	return &ShadowFloorContext{
-		Rung:                  sp.Rung,
-		FixturePrompt:         boundShadowText(exp.Spec.Baseline.Summary, maxShadowFixturePromptBytes),
-		CandidateBranch:       pkggit.TaskBranchName(string(candidateTask.UID)),
-		CandidateChildCount:   candCount,
-		CandidateChildSummary: candSummary,
-		ReferenceBranch:       pkggit.TaskBranchName(string(referenceTask.UID)),
-		ReferenceChildCount:   refCount,
-		ReferenceChildSummary: refSummary,
-		CandidateImage:        dispatchOverrideImage(candidateTask),
-		ReferenceImage:        dispatchOverrideImage(referenceTask),
+		Rung:            sp.Rung,
+		FixturePrompt:   boundShadowText(exp.Spec.Baseline.Summary, maxShadowFixturePromptBytes),
+		CandidateBranch: pkggit.TaskBranchName(string(candidateTask.UID)),
+		CandidateUID:    string(candidateTask.UID),
+		ReferenceBranch: pkggit.TaskBranchName(string(referenceTask.UID)),
+		ReferenceUID:    string(referenceTask.UID),
+		CandidateImage:  dispatchOverrideImage(candidateTask),
+		ReferenceImage:  dispatchOverrideImage(referenceTask),
 	}, ctrl.Result{}, nil
 }
 
@@ -750,52 +728,6 @@ func siblingTerminal(t *tideprojectv1alpha3.Task) bool {
 	default:
 		return false
 	}
-}
-
-// siblingEnvelopeChildEvidence reads siblingUID's REAL emitted
-// EnvelopeOut.ChildCRDs from the shared PVC via reader — the SAME artifact
-// (/workspaces/{projectUID}/workspace/envelopes/{siblingUID}/out.json)
-// internal/controller/tidepool.go's ensureRungWinnerCarried reads to
-// materialize a rung winner's children, and the same unified channel both
-// the CLI runtime (internal/subagent/anthropic/subagent.go:459-482 funnels
-// children/*.json into EnvelopeOut.ChildCRDs) and the LangGraph runtime
-// write through (Plan 57-22 DEFECT 1 fix — replaces a live-CRD
-// Controller=true ownership scan that no materialization path in the
-// system ever produces, so it always read 0).
-//
-// Fail-open: a nil reader, a missing/unreadable out.json, or an empty
-// ChildCRDs slice all yield count 0, summary "" — NEVER a hard error. This
-// is deliberate: a sibling that crashed before writing out.json must still
-// score empty (the real-regression case, Lap 1's legitimate "catastrophic
-// regression" candidate), indistinguishable in shape from a genuinely-empty
-// emission — both are floor criterion 4 evidence, not a plumbing failure to
-// propagate up as a reconcile error.
-func siblingEnvelopeChildEvidence(ctx context.Context, reader SiblingOutReader, projectUID string, siblingUID types.UID) (count int, summary string) {
-	if reader == nil {
-		return 0, ""
-	}
-	out, err := reader.ReadOut(ctx, projectUID, string(siblingUID))
-	if err != nil || len(out.ChildCRDs) == 0 {
-		return 0, ""
-	}
-	names := make([]string, 0, len(out.ChildCRDs))
-	for _, c := range out.ChildCRDs {
-		names = append(names, c.Name)
-	}
-	sort.Strings(names)
-	return len(names), boundShadowChildSummary(names)
-}
-
-// boundShadowChildSummary joins names into bounded prose for
-// ShadowFloorContext's optional Children line (T-57-13-03: an
-// artifact-derived, LLM-influenced string bounded before it is interpolated
-// into the judge's prompt). Empty names yields "" (the template omits the
-// line entirely).
-func boundShadowChildSummary(names []string) string {
-	if len(names) == 0 {
-		return ""
-	}
-	return boundShadowText(strings.Join(names, ", "), maxShadowChildSummaryBytes)
 }
 
 // boundShadowText truncates s to at most max bytes, appending a truncation
