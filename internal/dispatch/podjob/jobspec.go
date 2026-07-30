@@ -597,19 +597,9 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// Quick task 260729-lge2: stamp TIDE_SHADOW_CANDIDATE_UID/
 	// TIDE_SHADOW_REFERENCE_UID only when the systemloop shadow dispatch has
 	// set the sibling UIDs. Absent on every non-shadow dispatch (empty = off,
-	// mirrors GateCommand/TraceParent above).
-	if opts.ShadowCandidateUID != "" {
-		subagentEnv = append(subagentEnv, corev1.EnvVar{
-			Name:  "TIDE_SHADOW_CANDIDATE_UID",
-			Value: opts.ShadowCandidateUID,
-		})
-	}
-	if opts.ShadowReferenceUID != "" {
-		subagentEnv = append(subagentEnv, corev1.EnvVar{
-			Name:  "TIDE_SHADOW_REFERENCE_UID",
-			Value: opts.ShadowReferenceUID,
-		})
-	}
+	// mirrors GateCommand/TraceParent above). Extracted to its own function
+	// (mirrors buildOTLPEnv below) to keep BuildJobSpec under gocyclo's limit.
+	subagentEnv = append(subagentEnv, buildShadowEnv(opts)...)
 	// D-11 (Plan 54-04): stamp OTLP env only when the manager has an OTLP
 	// endpoint configured. Extracted to its own function (mirrors
 	// buildWorktreeCheckoutContainer's extraction below) to keep this
@@ -766,6 +756,28 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 // no-op), even if OTLPHeadersSecret is set. Extracted to its own function
 // (mirrors buildWorktreeCheckoutContainer below) to keep BuildJobSpec's own
 // cyclomatic complexity down (gocyclo).
+// buildShadowEnv returns the TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID
+// env vars for a systemloop shadow-evaluator dispatch (quick task 260729-lge2),
+// or nil for every non-shadow dispatch (empty = off, mirrors buildOTLPEnv's
+// tracing-dark no-op). Extracted from BuildJobSpec to keep its cyclomatic
+// complexity under gocyclo's limit (same discipline as buildOTLPEnv below).
+func buildShadowEnv(opts BuildOptions) []corev1.EnvVar {
+	var env []corev1.EnvVar
+	if opts.ShadowCandidateUID != "" {
+		env = append(env, corev1.EnvVar{
+			Name:  "TIDE_SHADOW_CANDIDATE_UID",
+			Value: opts.ShadowCandidateUID,
+		})
+	}
+	if opts.ShadowReferenceUID != "" {
+		env = append(env, corev1.EnvVar{
+			Name:  "TIDE_SHADOW_REFERENCE_UID",
+			Value: opts.ShadowReferenceUID,
+		})
+	}
+	return env
+}
+
 func buildOTLPEnv(opts BuildOptions) []corev1.EnvVar {
 	if opts.OTLPEndpoint == "" {
 		return nil
