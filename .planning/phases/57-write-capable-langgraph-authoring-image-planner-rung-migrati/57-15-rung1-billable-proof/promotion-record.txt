@@ -1,0 +1,8 @@
+{
+  "appliedAt": "2026-07-30T11:44:48Z",
+  "field": "image",
+  "level": "plan",
+  "mechanism": "levelsPatch",
+  "previousValue": "ghcr.io/jsquirrelz/tide-claude-subagent:260729-lift",
+  "value": "ghcr.io/jsquirrelz/tide-langgraph-verifier:test"
+}

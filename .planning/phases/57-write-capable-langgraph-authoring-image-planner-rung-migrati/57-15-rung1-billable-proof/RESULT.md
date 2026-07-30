@@ -42,8 +42,55 @@ main.go:798 comment's "shared PVC always available" assumption is false
 cross-namespace). Fix #2 above; evidence `lap5-evaluator-{in,out}.json` (the 0/0
 prompt + BLOCKED verdict) vs `evaluator-{in,out}.json` (tokens + APPROVED).
 
-**Next: Task 2 — the operator reviews this bundle and approves or rejects the plan
-rung. Nothing has been promoted; `tide approve --system` has NOT run.**
+**Task 3 — PROMOTION APPLIED, PROVEN LIVE, ROLLBACK PROVEN, RE-PROMOTED (2026-07-30).
+`check_promotion.py: PASS (approval path)` — the machine checker, not prose, asserts all of
+the following (criteria a–f):**
+
+- **Flip:** `tide approve --system` → controller applied `status.promotion`
+  (`level=plan, field=image, mechanism=levelsPatch`): live
+  `spec.subagent.levels.plan.image` = `ghcr.io/jsquirrelz/tide-langgraph-verifier:test`,
+  byte-equal to `promotion-values.json.new_value` AND `candidate-target-image.txt`
+  (two independent sources). `previousValue` recorded as the explicit string
+  `ghcr.io/jsquirrelz/tide-claude-subagent:260729-lift` (not nil). Captures:
+  `promotion-record.txt`, `levels-after-promotion.txt`, `image-after-promotion.txt`.
+- **Post-promotion dispatch (the shipped-path proof):** a real plan-level planner Job
+  (`post-promo-plan`) dispatched through the promoted config on the LangGraph image and
+  **Succeeded**, emitting 2 schema-constrained Task children
+  (`post-promotion-dispatch.log`, `post-promotion-children/`). **Its FIRST attempt
+  surfaced defect #7 of this plan's arc** — the ordinary hierarchy planner (rung=="")
+  died at `ensure_worktree: empty branch` because the image's worktree pre-step gated on
+  `role=="planner"` alone, missing D-G1's write-capability discriminant. Root-fixed in
+  `5c45630a` (gate `ensure_worktree` + the post-loop `commit_worktree` on `env.rung`;
+  regression test proves an ordinary planner runs with NO worktree at all; 185/185).
+  Exactly the defect class this Task-3 step exists to catch — a promotion "verified" by
+  reading a CRD field alone would have shipped it.
+- **Rollback:** `tideproject.k8s/rollback-system=true` → live image restored to the
+  EXACT recorded `previousValue` (`image-after-rollback.txt` byte-equal;
+  `rollback.txt` raw yaml carries no promoted ref on any image line; experiment
+  `RolledBack/RolledBackByUser`; a re-approve against the RolledBack terminal state is
+  correctly refused by the CLI).
+- **Re-promote:** fresh experiment through the same shipped path — the floor evaluator
+  independently returned **APPROVED a second time** (the pod-side evidence fix
+  reproduces) — then the operator's standing approval applied: final state
+  `levels-final.txt` shows the promoted LangGraph ref live.
+- **Cost:** 29¢ tracked total on this cluster (`COST.md`; floor per D-1).
+- **Blast radius (for 57.1's planner):** `levelOverrideKey` maps BOTH phase-level and
+  plan-level dispatch to `Levels.Plan` — this flip also switches phase-level dispatch to
+  the LangGraph image. **Phase 57.1 owns the phase, milestone, and project rungs**, each
+  with its own evidence and approval; this plan promoted the PLAN rung only.
+- **Teardown:** recorded below the summary section (cluster deleted at close).
+
+**Task 2 — OPERATOR DECISION (2026-07-30): "Approved"** (verbatim). The operator
+approved at the SYS-01 park after reviewing the presented bundle: the APPROVED
+floor verdict + judge rationale (all four floor criteria addressed), the candidate's
+2 schema-constrained children against the fixture's named deliverables (with the
+noted fold of "wire into main()" into `add-farewell-function`), the CLI reference's
+committed decomposition as the regression baseline, the non-vacuous D-02 baseline
+assertion, the `AwaitingApproval`/no-PromotionRecord gate state, and the 29¢ cost.
+The `levelOverrideKey` blast-radius note (this flip also switches phase-level
+dispatch to the LangGraph image; Phase 57.1 still owes the phase rung its own
+evidence) was presented before the decision. Task 3 (promotion + live-flip proof +
+exact-value rollback) proceeds.
 
 ---
 
@@ -64,7 +111,7 @@ The reduce **Failed** (`WinnerCarriedNothing`) BEFORE the floor verdict, because
 git-commit channel, so `--require-children` trips → reporter fails → `carryFailedEmpty` → reduce
 fails. `pickQuorumWinner` always selects index-0 (the CLI), so every plan-rung shadow-pair hits
 this now that 57-22/23 removed the false-`carryDone` short-circuit that masked it. Zero children
-materialized under the Plan (README step-9 assertion fails). NOT recorded as "stays CLI"; the
+materialized under the Plan (README step-9 assertion fails). NOT recorded as an incumbent-stays outcome (D-05); the
 floor was never relaxed. Recommended root fix: unify the child channel at the CLI sibling's
 envelope-writer (shape B) — see `lap4-DEFECT.md`. This is the 4th lap in the surface→root-fix→
 re-lap sequence laps 1–3 established.
@@ -235,7 +282,7 @@ image, used by both s1 and the floor evaluator, never populates
 
 ### Recommendation — NOT a promotion decision
 
-Per D-05, this is NOT recorded as "stays CLI". Two gap-closure plans are
+Per D-05, this is NOT recorded as an incumbent-stays outcome (D-05). Two gap-closure plans are
 needed before a fourth lap can produce trustworthy evidence:
 
 1. **Priority 1 (blocks any trustworthy floor verdict on ANY rung):** fix
@@ -404,7 +451,7 @@ PVC, even though the Task CR itself is stuck Failed.
 crashed before producing any output. Task 1's own automated verify FAILS
 (confirmed by running it — `AssertionError: no LangGraph children captured`).
 Per this plan's D-05 ("no escape hatch — a rung that resists gets iterated
-until it clears, never recorded as 'stays CLI'"), this result is written up
+until it clears, never recorded as an incumbent-stays outcome"), this result is written up
 as a specific, root-caused failure for a gap-closure plan, not presented to
 the operator as a normal promotion decision. **Task 2 (the approval
 checkpoint) was NOT reached; nothing is pending an operator decision on
@@ -467,7 +514,7 @@ coherence, catastrophic regression) — see `floor-verdict.json` and
    (`sibling-branches.txt`).
 
 **Confirmation 2 fails.** Per the plan's own instruction ("If the floor
-verdict is not clearable, do NOT record 'stays CLI' and do NOT relax the
+verdict is not clearable, do NOT record an incumbent-stays outcome and do NOT relax the
 floor. Write the specific failure into the evidence bundle and stop for a
 gap-closure plan"), this executor stopped here.
 
@@ -530,7 +577,7 @@ does not populate `EnvelopeOut.Usage`). Well under both
 
 ## Recommendation (not a promotion decision — a debugging decision)
 
-Per D-05, this is NOT recorded as "stays CLI". The plan rung has not yet had
+Per D-05, this is NOT recorded as an incumbent-stays outcome (D-05). The plan rung has not yet had
 a fair, complete lap against the production tier — this lap's candidate
 crashed before producing evidence the floor judge could meaningfully assess
 beyond "it produced nothing". Recommend:
@@ -585,3 +632,11 @@ SystemExperiment) is untouched.
   winner-materialization check (empty — no winner was ever selected)
 - `COST.md` — actual spend (27 cents tracked, floor)
 - `RESULT.md` — this file
+
+---
+
+## Cluster teardown (2026-07-30)
+
+`kind delete cluster --name tide-test` executed at plan close after `levels-final.txt`
+was captured; `kind get clusters` returns no clusters. The promoted end-state, the
+rollback proof, and every capture above were taken off the LIVE objects before deletion.

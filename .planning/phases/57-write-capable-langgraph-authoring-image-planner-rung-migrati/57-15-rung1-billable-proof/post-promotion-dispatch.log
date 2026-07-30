@@ -1,0 +1,7 @@
+### post-promotion plan-level dispatch (Plan post-promo-plan, uid 0b311e7a-1119-447e-a656-0966dc6b7594) — SUCCEEDED
+### Job image (must equal the promoted value):
+ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+### job conditions:
+SuccessCriteriaMet=True Complete=True 
+### note: first attempt (uid 4230c1eb) FAILED 'ensure_worktree: empty branch' — the ordinary-planner
+### worktree gate defect, root-fixed in 5c45630a (D-G1 env.rung gate) before this successful run.

@@ -1,0 +1,14 @@
+{
+  "kind": "Task",
+  "name": "add-farewell-function",
+  "spec": {
+    "declaredOutputPaths": [
+      "main.go"
+    ],
+    "filesTouched": [
+      "main.go"
+    ],
+    "planRef": "plan-57-15",
+    "promptPath": "prompts/add-farewell-function.md"
+  }
+}
