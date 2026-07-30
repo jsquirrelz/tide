@@ -371,8 +371,13 @@ def test_commit_dirty_worktree_creates_exactly_one_commit(
     assert _commit_count(fixture_worktree) == 1
     (fixture_worktree / "PLANNER_WROTE_THIS.txt").write_text("authored content\n")
 
+    # rung="plan": the post-loop commit is gated on D-G1's write-capability
+    # discriminant (env.rung), so this write-capable-path test must declare
+    # itself a rung sibling — an ordinary planner (rung=="") never commits.
     in_path = tmp_path / "in.json"
-    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict, taskUID="commit-test-uid")))
+    in_path.write_text(
+        json.dumps(_planner_envelope(envelope_in_dict, taskUID="commit-test-uid", rung="plan"))
+    )
     stub_path = tmp_path / "termination-log"
 
     exit_code = entrypoint.main(
@@ -459,3 +464,43 @@ def test_role_gating_verifier_role_never_takes_planner_branch(
     assert "childCount" not in out
     assert "verdict" in out
     assert not (tmp_path / "children").exists()
+
+
+# ---------------------------------------------------------------------------
+# D-G1 write-capability gating: an ORDINARY hierarchy planner (rung=="")
+# must succeed with NO worktree at all — no ensure_worktree, no post-loop
+# commit; its children hand off via the envelope alone. Regression for the
+# 57-15 post-promotion live failure ("worktree-setup-failed: ensure_worktree:
+# empty branch"), the first ordinary-planner dispatch this image ever ran.
+# ---------------------------------------------------------------------------
+
+
+def test_ordinary_planner_no_rung_needs_no_worktree(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    # Point the worktree dir at a path that DOES NOT EXIST — the live pod's
+    # state for an ordinary planner. Any worktree touch fails loudly.
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(tmp_path / "no-such-worktree"))
+
+    in_path = tmp_path / "in.json"
+    # No rung, no branch — the ordinary hierarchy-planner envelope shape.
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    emission = _emission_json([_plan_child(), _task_child()])
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(emission),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 0
+    assert len(out["childCRDs"]) == 2
+    # The envelope is the ONLY hand-off channel: children/*.json written,
+    # worktree never created.
+    assert (tmp_path / "children").exists()
+    assert not (tmp_path / "no-such-worktree").exists()

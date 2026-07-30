@@ -190,20 +190,26 @@ def _handle_planner_result(
 
     children = childcrd.serialize_children(emission)
 
-    # Between serialization and the envelope write: the ONE, unconditional,
-    # non-agentic post-loop commit (verifier/commit.py) — an empty diff is
-    # not a failure for a planner whose only output is the children
-    # directory, but a CommitError is.
-    try:
-        _, is_empty = commit.commit_worktree(tools._worktree_dir(), env.task_uid)
-    except commit.CommitError as exc:
-        return _fail(in_path, stub_path, f"commit-failed: {exc}")
-    if is_empty:
-        print(
-            "planner worktree diff is empty; continuing without a commit "
-            "(the only output was the children directory)",
-            file=sys.stderr,
-        )
+    # Between serialization and the envelope write: the ONE non-agentic
+    # post-loop commit (verifier/commit.py) — an empty diff is not a failure
+    # for a planner whose only output is the children directory, but a
+    # CommitError is. Gated on env.rung (D-G1's write-capability
+    # discriminant, matching the ensure_worktree gate in main()): an
+    # ORDINARY hierarchy planner (rung=="") never materialized a worktree,
+    # is read-only-of-repo (D-A4), and hands its children off via the
+    # envelope below — committing would fail on the missing worktree (found
+    # live: the 57-15 post-promotion dispatch).
+    if env.rung:
+        try:
+            _, is_empty = commit.commit_worktree(tools._worktree_dir(), env.task_uid)
+        except commit.CommitError as exc:
+            return _fail(in_path, stub_path, f"commit-failed: {exc}")
+        if is_empty:
+            print(
+                "planner worktree diff is empty; continuing without a commit "
+                "(the only output was the children directory)",
+                file=sys.stderr,
+            )
 
     envelope.write_children_dir(_children_dir_for(in_path), children=children)
     envelope.write_envelope_out(
@@ -367,7 +373,15 @@ def main(
     # runs — write_file/edit_file confine to it during the loop, and
     # commit_worktree assumes it exists afterward. See commit.ensure_worktree's
     # docstring for why this can't be a model-invoked tool call.
-    if role == "planner":
+    #
+    # Gated on env.rung (D-G1's write-capability discriminant, plan 57-16;
+    # the same predicate Go spells IsRepoWriteCapable): only a rung shadow
+    # sibling is write-capable at role="planner". An ORDINARY hierarchy
+    # planner (rung=="") is read-only-of-repo (D-A4), carries NO branch, and
+    # emits children via the envelope — calling ensure_worktree for it fails
+    # on "empty branch" (found live: the 57-15 post-promotion dispatch, the
+    # first ordinary-planner run this image ever had on a promoted config).
+    if role == "planner" and env.rung:
         try:
             commit.ensure_worktree(env.task_uid, env.raw.get("branch", ""), tools._worktree_dir())
         except commit.CommitError as exc:
