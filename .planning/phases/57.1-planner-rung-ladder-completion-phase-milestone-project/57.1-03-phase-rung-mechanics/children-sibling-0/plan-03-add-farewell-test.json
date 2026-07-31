@@ -1,0 +1,11 @@
+{
+  "kind": "Plan",
+  "name": "plan-03-add-farewell-test",
+  "spec": {
+    "phaseRef": "shadow-pair-plan-rung",
+    "objective": "Add a table-driven test for Farewell in main_test.go, mirroring the existing Greeting test's structure and naming conventions. Depends on plan-01-add-farewell-function so that Farewell exists before the test file is authored.",
+    "wave": 2,
+    "dependsOn": ["plan-01-add-farewell-function"],
+    "filesTouched": ["main_test.go"]
+  }
+}

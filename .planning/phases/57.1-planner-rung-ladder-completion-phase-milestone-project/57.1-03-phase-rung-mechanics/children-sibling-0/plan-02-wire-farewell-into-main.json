@@ -1,0 +1,11 @@
+{
+  "kind": "Plan",
+  "name": "plan-02-wire-farewell-into-main",
+  "spec": {
+    "phaseRef": "shadow-pair-plan-rung",
+    "objective": "Update func main() in main.go to call fmt.Println(Farewell(\"world\")) on a new line immediately after the existing Greeting print. Depends on plan-01-add-farewell-function because both plans touch main.go and must be strictly sequenced.",
+    "wave": 2,
+    "dependsOn": ["plan-01-add-farewell-function"],
+    "filesTouched": ["main.go"]
+  }
+}

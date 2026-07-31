@@ -42,3 +42,34 @@ pass deterministically in isolation. A subsequent full `make test` run
 apply — the failure is not caused by this plan's changes). Not fixed.
 Carried forward under the existing `layer-a-envtest-flakes-pr9`
 investigation.
+
+## Plan 57.1-03
+
+### `phase_planner.tmpl`'s JSON emission example names a non-existent `PlanSpec.filesTouched` field
+
+**Found during:** Task 2's live cheap-tier phase-rung lap — the floor
+evaluator's `REPAIRABLE` verdict (see `57.1-03-phase-rung-mechanics/DEFECTS.md`
+Defect #2 for full detail).
+
+**Symptom:** `internal/subagent/common/templates/phase_planner.tmpl`'s
+committed JSON emission-contract example shows `"filesTouched": []` (and the
+CLI sibling additionally authored `objective`/`wave` fields) as part of a
+Plan's `spec` — none of `objective`/`filesTouched`/`wave` exist on the real
+`PlanSpec` (`api/v1alpha3/plan_types.go`: only `phaseRef`, `dependsOn`,
+`sharedContext`, `verification`). `internal/reporter/materialize.go` silently
+drops the unrecognized fields at materialization (confirmed: the real
+materialized Plan CRDs' `.spec` carries only `phaseRef`+`dependsOn`
+[where authored]+`verification`), so this has cost nothing functionally to
+date — but it inflated a floor-evaluator finding into a misleading
+`REPAIRABLE`/`major` "schema completeness regression" against a LangGraph
+candidate whose emission (authored fresh against the real `PlanSpec` schema
+by this plan's `render_planner_system_prompt("phase")` fix) is actually
+MORE schema-faithful, not less.
+
+**Disposition:** out of scope for this plan (`phase_planner.tmpl` is not in
+plan 57.1-03's declared `files_modified`; the fix does not touch the fixture
+re-pointing or the LangGraph defect this plan targets, and no must_have
+depends on it). Not fixed. Recommended follow-up: trim
+`phase_planner.tmpl`'s JSON example to the real `PlanSpec` shape
+(`{phaseRef, dependsOn}` only) plus its byte ratchet, in a future
+gap-closure plan or the phase-rung billable lap (plan 04).
