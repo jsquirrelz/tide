@@ -40,11 +40,11 @@ spec:
     # after the pair completes (D-02: the baseline IS that branch).
     ref: "__CLI_SIBLING_BRANCH__"
     summary: >-
-      Trailing baseline: the CLI (Claude Code) subagent's milestone-level
-      decomposition of fixture-prompt.md into MILESTONE.md plus Phase
+      Trailing baseline: the CLI (Claude Code) subagent's project-level
+      decomposition of fixture-prompt.md into MILESTONE.md plus Milestone
       children, committed on its own sibling branch. Compared against the
       LangGraph candidate sibling's decomposition of the SAME prompt at the
       SAME rung.
   shadowPair:
     tidepoolGroup: shadow-pair-plan-rung-reduce
-    rung: milestone
+    rung: project
