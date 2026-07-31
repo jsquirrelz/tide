@@ -137,7 +137,9 @@ def build_agent(model: BaseChatModel, *, system_prompt: str | None = None) -> An
     return build_agent_for_role(model, "verifier", system_prompt=system_prompt)
 
 
-def run_agent(model: BaseChatModel, prompt: str, role: str = "verifier") -> str:
+def run_agent(
+    model: BaseChatModel, prompt: str, role: str = "verifier", level: str = "plan"
+) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
 
@@ -156,14 +158,15 @@ def run_agent(model: BaseChatModel, prompt: str, role: str = "verifier") -> str:
 
     The planner role ALONE splits the HOW from the WHAT (plan 57-20 ROOT
     fix): its system_prompt is the compiled-in
-    `render_planner_system_prompt()` emission contract (the four required
-    TaskSpec fields + the structured-ChildCRDEmission directive), while the
-    raw `prompt` (the fixture's WHAT-to-do text) still goes in as the
-    user-turn message content, unchanged. Every other role keeps
-    system_prompt=prompt exactly as before (D-A4) — no emission contract
-    leaks to verifier/reduce.
+    `render_planner_system_prompt(level)` emission contract (Phase 57.1
+    plan 03 generalized this to every rung — `level` selects the child Kind
+    + required parent-ref field, defaulting to "plan"/Task for callers that
+    omit it), while the raw `prompt` (the fixture's WHAT-to-do text) still
+    goes in as the user-turn message content, unchanged. Every other role
+    keeps system_prompt=prompt exactly as before (D-A4) — no emission
+    contract leaks to verifier/reduce.
     """
-    system_prompt = render_planner_system_prompt() if role == "planner" else prompt
+    system_prompt = render_planner_system_prompt(level) if role == "planner" else prompt
     compiled = build_agent_for_role(model, role, system_prompt=system_prompt)
     try:
         result = compiled.invoke(

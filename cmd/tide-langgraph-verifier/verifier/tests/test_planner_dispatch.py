@@ -35,9 +35,10 @@ def _emission_json(children: list[dict]) -> str:
 def _fake_run_agent(text: str):
     """Build a run_agent_fn double accepting both call conventions main()
     uses: `(model, prompt)` for non-planner roles and `(model, prompt,
-    role=...)` for the planner branch."""
+    role=..., level=...)` for the planner branch (Phase 57.1 plan 03
+    generalized the planner branch's call to also pass `level`)."""
 
-    def _fn(model, prompt, role: str = "verifier"):  # noqa: ARG001
+    def _fn(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
         return text
 
     return _fn
@@ -93,6 +94,36 @@ def test_happy_path_writes_children_and_stamps_expanded_stub(
     assert stub["exitCode"] == 0
     assert stub["terminalReason"] == "completed"
     assert stub["childCount"] == 2
+
+
+def test_main_threads_envelope_level_to_run_agent_fn(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """Phase 57.1 plan 03 (first live exercise of the phase rung): a
+    phase-level planner dispatch (env.level=="phase") must receive
+    level="phase" at the run_agent_fn call site — the ONLY signal that lets
+    the LangGraph planner emit Plan children instead of the plan rung's
+    Task children."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict, level="phase", rung="phase")))
+    stub_path = tmp_path / "termination-log"
+
+    captured: dict = {}
+
+    def _capture_level_run_agent(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+        captured["level"] = level
+        return _emission_json([_plan_child()])
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_capture_level_run_agent,
+    )
+
+    assert exit_code == 0
+    assert captured["level"] == "phase"
 
 
 # ---------------------------------------------------------------------------
@@ -321,7 +352,7 @@ def test_emission_exhausted_recursion_limit_fails_closed(
     in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
     stub_path = tmp_path / "termination-log"
 
-    def _raising_run_agent(model, prompt, role: str = "verifier"):  # noqa: ARG001
+    def _raising_run_agent(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
         raise agent.EmissionExhaustedError(
             "Recursion limit of 100 reached without hitting a stop condition."
         )

@@ -1,9 +1,12 @@
 """Tests for verifier.planner_prompt (Phase 57 gap-closure plan 57-20, ROOT
-fix a) — the LangGraph planner's emission-contract system prompt."""
+fix a; generalized to every rung by Phase 57.1 plan 03, ROOT fix) — the
+LangGraph planner's emission-contract system prompt."""
 
 from __future__ import annotations
 
-from verifier.models import TaskSpec
+import pytest
+
+from verifier.models import MilestoneSpec, PhaseSpec, PlanSpec, TaskSpec
 from verifier.planner_prompt import render_planner_system_prompt
 
 
@@ -62,3 +65,70 @@ def test_returns_non_empty_string() -> None:
 
     assert isinstance(prompt, str)
     assert prompt.strip()
+
+
+def test_default_level_is_plan_byte_identical_to_explicit_plan() -> None:
+    """Backward-compat guard: every pre-Phase-57.1 caller omitted `level`
+    entirely — the default must stay the Task/plan-rung contract exactly."""
+    assert render_planner_system_prompt() == render_planner_system_prompt("plan")
+
+
+@pytest.mark.parametrize(
+    ("level", "child_kind", "parent_ref_field", "spec_model"),
+    [
+        ("phase", "Plan", "phaseRef", PlanSpec),
+        ("milestone", "Phase", "milestoneRef", PhaseSpec),
+        ("project", "Milestone", "projectRef", MilestoneSpec),
+    ],
+)
+def test_hierarchy_levels_name_the_correct_kind_and_parent_ref(
+    level: str, child_kind: str, parent_ref_field: str, spec_model
+) -> None:
+    """Phase 57.1 plan 03 (first live exercise of the phase rung): a
+    phase-rung LangGraph sibling was told to emit kind="Task" (the plan
+    rung's contract) instead of kind="Plan" — schema-valid but semantically
+    wrong. Each hierarchy level must now name its OWN Kind + the exact
+    required parent-ref field its generated Spec model declares."""
+    prompt = render_planner_system_prompt(level)
+
+    assert f'"{child_kind}"' in prompt
+    assert '"Task"' not in prompt
+    assert parent_ref_field in prompt
+
+    required_fields = [
+        name for name, field in spec_model.model_fields.items() if field.is_required()
+    ]
+    assert required_fields == [parent_ref_field], (
+        f"{spec_model.__name__} required-field set drifted from the single "
+        f"{parent_ref_field!r} this prompt names — update render_planner_system_prompt"
+    )
+
+
+@pytest.mark.parametrize("level", ["phase", "milestone", "project"])
+def test_hierarchy_levels_never_mention_task_only_fields(level: str) -> None:
+    """The Task-only fields (filesTouched/declaredOutputPaths/promptPath)
+    do not exist on PlanSpec/PhaseSpec/MilestoneSpec — asking a hierarchy
+    level to author them would ask for a field the schema silently drops."""
+    prompt = render_planner_system_prompt(level)
+
+    assert "filesTouched" not in prompt
+    assert "declaredOutputPaths" not in prompt
+    assert "promptPath" not in prompt
+
+
+@pytest.mark.parametrize("level", ["phase", "milestone", "project"])
+def test_hierarchy_levels_still_direct_structured_emission(level: str) -> None:
+    prompt = render_planner_system_prompt(level)
+
+    assert "ChildCRDEmission" in prompt
+    assert "structured" in prompt
+    assert "Write tool" in prompt
+    assert "write_file" in prompt
+    assert "Do NOT" in prompt
+    assert "dependsOn" in prompt
+    assert "OPTIONAL" in prompt
+    assert "derived" in prompt
+
+
+def test_unrecognized_level_falls_back_to_plan() -> None:
+    assert render_planner_system_prompt("bogus-level") == render_planner_system_prompt("plan")
