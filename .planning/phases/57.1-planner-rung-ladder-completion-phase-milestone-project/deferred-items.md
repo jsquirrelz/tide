@@ -73,3 +73,57 @@ depends on it). Not fixed. Recommended follow-up: trim
 `phase_planner.tmpl`'s JSON example to the real `PlanSpec` shape
 (`{phaseRef, dependsOn}` only) plus its byte ratchet, in a future
 gap-closure plan or the phase-rung billable lap (plan 04).
+
+## Plan 57.1-04
+
+### Reporter's Task materialization always empties `promptPath` for an envelope-only (LangGraph) plan-level child
+
+**Found during:** Task 3's post-promotion dispatch proof (`post-promo-plan-2`,
+job `tide-plan-22abcd05-f019-4559-92af-8982897df872-1`) — the real
+plan-level LangGraph planner dispatch on the newly-promoted image succeeded
+(`exitCode 0`, real schema-constrained `Task` child with all 4 required
+fields non-empty, `promptPath: "prompts/57.1-04/hello-again-implement.md"`
+in both `envelopes/<uid>/children/*.json` and `out.json.childCRDs`), but the
+tide-reporter's materializing Job failed 3× (`Error`,
+`BackoffLimitExceeded`) with `spec.promptPath: Invalid value: "":
+spec.promptPath in body should be at least 1 chars long`.
+
+**Root cause (confirmed by reading the code, not just observed):**
+`internal/reporter/materialize.go:398` unconditionally stamps
+`tk.Spec.PromptPath = child.SourcePath` for every materialized `Task`
+child — a deliberate design for the CLI (worktree) channel, where
+`internal/subagent/anthropic/subagent.go` is the ONLY code path that ever
+sets `ChildCRDSpec.SourcePath` (confirmed: `grep -rln SourcePath --include
+"*.go"` returns exactly that one production call site plus
+`materialize.go`'s own read and `pkg/dispatch/childcrd.go`'s field
+declaration — no Python/LangGraph code sets it, ever). For an envelope-only
+(LangGraph) `Task`-kind child, `child.SourcePath` is therefore always `""`,
+so the reporter overwrites the model's carefully-emitted non-empty
+`promptPath` placeholder (which `render_planner_system_prompt("plan")`
+explicitly instructs and which the model correctly supplied) with an empty
+string, which then fails the CRD's `MinLength=1` admission rule.
+
+**Why not fixed here:** `internal/reporter/materialize.go` is not in this
+plan's declared `files_modified` (`.planning/phases/.../57.1-04-phase-rung-billable-proof/`
+only). It is a plan-level (Task-kind), ordinary-hierarchy materialization
+gap, orthogonal to the PHASE rung's promotion this plan proves — the plan's
+own post-promotion-dispatch acceptance criterion (mirroring 57-15's own
+precedent, whose `post-promotion-children/` is likewise raw envelope JSON,
+not live materialized Task CRDs) only requires the Job to succeed on the
+promoted image with schema-constrained children captured, which it does.
+Fixing this defect requires a real Go code change (reporter or a Python-side
+`SourcePath` stamp for the envelope channel) plus new tests and a full
+`make test-int` re-verification — genuine scope creep for a `.planning`-only
+evidence plan. It is also NOT new — `git log -- internal/reporter/materialize.go`
+shows the `PromptPath = child.SourcePath` line predates this plan (Phase 57
+plan 14), and 57-15's own post-promotion dispatch almost certainly hit the
+identical gap (its evidence is the same raw-JSON shape, with no reporter
+success/failure claim either way).
+
+**Disposition:** out of scope, not fixed. Affects EVERY ordinary
+(non-tidepool) plan-level LangGraph planner dispatch that emits a `Task`
+child today — worth a dedicated gap-closure plan (e.g. stamp `SourcePath`
+on the LangGraph side to the same `envelopes/<uid>/children/<name>.json`
+path the pod already writes, mirroring the CLI convention) before the
+executor rung (MIG-05/Phase 60) makes this path load-bearing rather than a
+proof-only dispatch.

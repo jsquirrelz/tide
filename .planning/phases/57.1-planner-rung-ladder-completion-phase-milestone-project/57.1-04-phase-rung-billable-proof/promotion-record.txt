@@ -1,0 +1,1 @@
+{"appliedAt":"2026-07-31T18:09:45Z","field":"image","level":"plan","mechanism":"levelsPatch","previousValue":"ghcr.io/jsquirrelz/tide-claude-subagent:test","value":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"}

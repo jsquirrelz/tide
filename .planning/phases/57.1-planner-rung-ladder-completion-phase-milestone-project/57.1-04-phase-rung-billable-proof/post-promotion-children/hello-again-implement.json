@@ -1,0 +1,1 @@
+{"kind": "Task", "name": "hello-again-implement", "spec": {"declaredOutputPaths": ["main.go"], "filesTouched": ["main.go"], "planRef": "57.1-04", "promptPath": "prompts/57.1-04/hello-again-implement.md"}}
