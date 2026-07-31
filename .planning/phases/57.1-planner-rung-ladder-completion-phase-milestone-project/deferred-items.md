@@ -127,3 +127,47 @@ on the LangGraph side to the same `envelopes/<uid>/children/<name>.json`
 path the pod already writes, mirroring the CLI convention) before the
 executor rung (MIG-05/Phase 60) makes this path load-bearing rather than a
 proof-only dispatch.
+
+## Plan 57.1-05
+
+### Rogue plan-level planner Job cleanup leaves the Project's own boundary-push condition Failed
+
+**Found during:** Task 2's live cheap-tier milestone-rung lap. After deleting
+the documented rogue plan-level planner Job (README step 5 — the hand-authored
+scaffold Plan's own ordinary hierarchy dispatch, caught and deleted before it
+could spend, same pattern as every prior rung's lap), the Project's own
+top-level boundary-push Job (`tide-push-<projectUID>`) went `Failed` after 5
+attempts with `tide-push: stage-envelopes: no *.md under
+/workspace/envelopes/<planUID> (a planner-completed level must have at least
+one)`.
+
+**Root cause (confirmed by reading the log + matching the UID):** the deleted
+rogue Job's `TaskUID` equals the scaffold Plan's own UID
+(`8bf65cd2-deba-423b-8b5a-1c17caa91569`). Deleting it mid-flight (per the
+documented Pitfall-3 pattern) leaves the Plan marked as having a dispatched
+planner but with an empty/nonexistent `envelopes/<planUID>/` directory, and
+the boundary-push staging step (`tide-push`) scans every "planner-completed"
+level's envelope dir for at least one `*.md` artifact, choking on this one
+empty entry. All FOUR downstream `tide-push-wave-*` Jobs (the real,
+successfully-materialized Phase/Plan continuations) succeeded independently —
+only the single top-level Project boundary push is affected.
+
+**Why not fixed here:** `cmd/tide-push/` and `internal/controller/`'s push
+staging logic are not in this plan's declared `files_modified` (the four
+fixture files + the evidence directory only). This is a side effect of the
+documented, cross-rung rogue-Job cleanup workaround (present since plan
+57-14's original README), not something specific to the milestone rung, and
+it does not block any of this plan's must_haves — `crd-state.txt`'s own
+capture scope (`task,phase,milestone,systemcandidate,systemexperiment`)
+deliberately excludes `Project`, and the actual mechanism under test (the
+shadow-pair dispatch, winner-carry materialization, and the floor evaluator)
+all completed and were captured cleanly, independent of this Project-level
+condition.
+
+**Disposition:** out of scope, not fixed. Worth a dedicated gap-closure plan:
+either the rogue-Job deletion should also clear the Plan's "planner
+dispatched" condition it left behind, or `tide-push`'s stage-envelopes scan
+should tolerate a level whose planner Job was deleted before completion
+(treat as `AwaitingDispatch` again, not "planner-completed with no
+artifact"). Affects any fixture in this family that stamps a hand-authored
+Plan `Validated` and then deletes the rogue Job it triggers.

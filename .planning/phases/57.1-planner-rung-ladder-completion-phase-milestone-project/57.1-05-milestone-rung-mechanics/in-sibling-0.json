@@ -1,0 +1,34 @@
+{
+    "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+    "kind": "TaskEnvelopeIn",
+    "taskUID": "3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1",
+    "role": "planner",
+    "level": "milestone",
+    "rung": "milestone",
+    "prompt": "",
+    "promptPath": "children/shadow-pair-plan-rung-task.json",
+    "branch": "tide/run-shadow-pair-plan-rung-project-1785524471",
+    "filesTouched": [
+        "PLAN.md"
+    ],
+    "declaredOutputPaths": [
+        "PLAN.md"
+    ],
+    "caps": {
+        "wallClockSeconds": 0,
+        "iterations": 0,
+        "inputTokens": 0,
+        "outputTokens": 0
+    },
+    "loopRunID": "3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1",
+    "attemptID": "3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1-1",
+    "proxyEndpoint": "https://127.0.0.1:8443",
+    "signedToken": "BRQzDWHlWz6704DHeu58LwAAAABqbPikn0uVDpiKXdRtYsVeyHWPTApzF7fUQInTZfzQni4kUyk",
+    "provider": {
+        "vendor": "anthropic",
+        "model": "claude-sonnet-4-6"
+    },
+    "dispatch": {
+        "parentName": "shadow-pair-plan-rung-reduce-s0"
+    }
+}
