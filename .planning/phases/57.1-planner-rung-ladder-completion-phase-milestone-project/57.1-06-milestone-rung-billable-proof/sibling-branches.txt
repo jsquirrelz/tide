@@ -1,0 +1,30 @@
+=== git branch -a ===
+* master
++ tide/run-shadow-pair-plan-rung-project-1785527104
++ tide/wt-04d17c45-f9d3-47e2-adba-8741543c2287
++ tide/wt-29241343-5788-4df7-834d-cfb0b18c03a7
++ tide/wt-5aee0efa-67fb-463c-952d-8a7d10bc02c7
++ tide/wt-63e6f259-7abf-410c-9bda-8a1ac977fb3d
++ tide/wt-cc3c9848-e7bc-4f84-bc45-3562224b4cec
++ tide/wt-cf87a4be-9c38-4be0-b679-e8c666bf9806
++ tide/wt-fef3f41f-878b-409b-b43b-4415a91c3eb3
+  remotes/origin/master
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785527104
+
+=== sibling-0 (CLI, s0, uid cf87a4be-...) log ===
+637631e tide: task cf87a4be-9c38-4be0-b679-e8c666bf9806 authored
+684ad1a tide: stage planning artifacts (project)
+7d85538 Initial fixture content (Phase 5 D-B3)
+
+=== sibling-0 diff --stat vs master ===
+ .../shadow-pair-plan-rung-project/MILESTONES.md    |  9 ++++++
+ MILESTONE.md                                       | 37 ++++++++++++++++++++++
+ 2 files changed, 46 insertions(+)
+
+=== sibling-1 (LangGraph, s1, uid 04d17c45-...) log ===
+684ad1a tide: stage planning artifacts (project)
+7d85538 Initial fixture content (Phase 5 D-B3)
+
+=== sibling-1 diff --stat vs master (expect empty) ===
+ .../planning/project/shadow-pair-plan-rung-project/MILESTONES.md | 9 +++++++++
+ 1 file changed, 9 insertions(+)

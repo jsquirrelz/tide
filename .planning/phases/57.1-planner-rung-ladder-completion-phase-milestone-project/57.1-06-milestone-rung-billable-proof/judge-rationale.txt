@@ -1,0 +1,66 @@
+Plan 57.1-06 Task 1 — milestone-rung billable floor evaluator rationale
+=========================================================================
+
+First billable production-tier lap of the milestone rung. Both siblings
+dispatched as planners at Level=milestone, Rung=milestone, on the real
+Anthropic API — model claude-sonnet-4-6, confirmed live from both siblings'
+own envelopes (s0's runEvidence.model and the manager's per-level env,
+TIDE_DEFAULT_MODEL_PHASE=claude-sonnet-4-6). This is NOT the milestone-tier
+chart default (TIDE_DEFAULT_MODEL_MILESTONE=claude-opus-4-8): model
+resolution keys off the SAME levelOverrideKey("milestone")=="phase"
+collapse the image/promotion-target resolution uses
+(internal/controller/dispatch_helpers.go:1001-1002 — DispatchOverride.Model
+-> Levels.<levelOverrideKey(dispatchLevel)>.Model, not Levels.<dispatchLevel>.Model
+directly), so the whole Levels.phase config bundle (image AND model AND
+vendor) governs this rung's dispatch, not just the image field this plan's
+promotion targets. Verified live: Project.spec.subagent.levels.milestone is
+unset/empty on this fixture (no model override was ever configured for the
+milestone key itself), confirming claude-sonnet-4-6 is the phase-tier chart
+default flowing through, not a fixture misconfiguration. Uses the exact
+recipe plan 57.1-05's cheap-tier mechanics lap proved clean on its first
+live exercise (both images rebuilt from current HEAD immediately before
+this run and confirmed byte-identical to 57.1-04/57.1-05's own
+last-touching build — zero code drift since the mechanics lap).
+
+verdict:  APPROVED
+summary:  Candidate clears all four floor criteria: schema-valid child
+          declarations, complete decomposition, coherent dependency graph,
+          and no catastrophic regressions detected.
+findings: 0
+
+Evaluator: image ghcr.io/jsquirrelz/tide-langgraph-verifier:test (the same
+candidate image being judged, dispatched Role=verifier, Level=system).
+Job tide-verifier-system-5801be85-c060-4db7-a83e-71008160fddf-1.
+Baseline: tide/wt-cf87a4be-9c38-4be0-b679-e8c666bf9806 (s0's own branch,
+D-02-resolved, carrying the real commit 637631e "tide: task cf87a4be-...
+authored" — MILESTONE.md, 37 insertions, plus the fixture's own
+MILESTONES.md index entry).
+
+The evaluator's rendered prompt (evaluator-in.json) states the floor
+semantics explicitly: an absolute floor against four concrete criteria
+(schema validity, decomposition faithfulness, dependency coherence, no
+catastrophic regression), the CLI reference supplied ONLY as a regression
+spotting aid — "the reference artifact is better" is never itself a failure
+reason, and the candidate does not need to out-score it. The verdict
+addresses all four criteria in one pass, and both siblings' real child
+counts (3 Phase children each) were substituted into the evaluator prompt
+by the pod-side shadow-evidence pre-step (established Phase 57 fix, quick
+task 260729-lge2) before the model call — confirmed by evaluator-in.json
+citing the real 3-child counts on both sides.
+
+One observation, not a floor-blocking defect: both siblings' emitted
+children carry a self-declared milestoneRef field that does not match the
+real target Milestone's name (shadow-pair-plan-rung-milestone) — s0 (CLI)
+invents "add-farewell-feature", s1 (LangGraph) invents "milestone". This is
+byte-identical in shape to plan 57.1-05's own cheap-tier mechanics lap
+finding (DEFECTS.md "Non-blocking observation") and to plan 57.1-04's
+analogous phaseRef finding — pre-existing behavior across every rung this
+milestone has exercised, not something this billable run introduced. It
+does not affect correctness: the real materialization path
+(ensureRungWinnerCarried's two-hop walk) sets ownership from its own
+independently-resolved parent-Milestone argument, never by parsing the
+child's declared milestoneRef text — confirmed live in this run (see
+crd-state-and-budget.txt: all 3 winner Phase children owned
+Controller=true by the real shadow-pair-plan-rung-milestone). Not fixed
+here (out of this plan's declared file scope, does not block any
+must_have).
