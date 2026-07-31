@@ -281,6 +281,30 @@ def test_run_agent_planner_role_gets_emission_contract_system_prompt(monkeypatch
     assert captured["messages"][0]["content"] == raw_prompt
 
 
+def test_run_agent_planner_role_threads_level_to_emission_contract(monkeypatch) -> None:
+    """Phase 57.1 plan 03: run_agent's `level` param must reach
+    render_planner_system_prompt unchanged, so a phase-rung dispatch gets
+    the Plan-kind contract, not the plan-rung's Task-kind default."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    agent.run_agent(_fake_model(["unused"]), "decompose this phase", role="planner", level="phase")
+
+    assert captured["system_prompt"] == agent.render_planner_system_prompt("phase")
+    assert captured["system_prompt"] != agent.render_planner_system_prompt("plan")
+    assert '"Plan"' in captured["system_prompt"]
+    assert '"Task"' not in captured["system_prompt"]
+
+
 def test_run_agent_non_planner_role_keeps_raw_prompt_as_system_prompt(monkeypatch) -> None:
     """D-A4 non-leak: the emission contract must never reach verifier/reduce
     — every non-planner role keeps system_prompt == the raw prompt exactly

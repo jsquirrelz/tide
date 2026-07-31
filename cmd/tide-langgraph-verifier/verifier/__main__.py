@@ -326,7 +326,7 @@ def main(
     in_path: str | None = None,
     termination_message_path: str | None = None,
     build_model: Callable[[EnvelopeIn], Any] | None = None,
-    run_agent_fn: Callable[[Any, str], str] = _default_run_agent,
+    run_agent_fn: Callable[..., str] = _default_run_agent,
 ) -> int:
     """Entry point. `in_path`/`termination_message_path`/`build_model` are
     injectable seams so tests can drive the full flow offline with a fake
@@ -441,7 +441,7 @@ def main(
         # takes precedence over any broader catch; any OTHER planner
         # agent-loop exception still falls through to agent-error, unchanged.
         try:
-            result_text = run_agent_fn(model, prompt, role=role)
+            result_text = run_agent_fn(model, prompt, role=role, level=env.level)
         except agent.EmissionExhaustedError as exc:
             return _fail_emission_miss(
                 resolved_in_path,
