@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: context exhaustion at 75% (2026-07-28)
-last_updated: "2026-07-30T17:16:33.796Z"
-last_activity: 2026-07-30 -- Phase 57.1 execution started
+stopped_at: Completed 57.1-04-PLAN.md
+last_updated: "2026-07-31T18:36:08.118Z"
+last_activity: "2026-07-31 -- Plan 57.1-04 (phase-rung billable proof) complete: real N=2 shadow-pair on the production tier cleared the floor APPROVED on the first lap, operator approved, promotion applied live + proven reversible via exact-value rollback. Plans 05-08 (milestone + project rungs) remain."
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 54
-  completed_plans: 46
+  completed_plans: 50
   percent: 36
 ---
 
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 ## Current Position
 
 Phase: 57.1 (Planner Rung Ladder Completion — phase → milestone → project) — EXECUTING
-Plan: 1 of 8
+Plan: 5 of 8 (plans 01-04 complete; phase rung fully promoted, billable proof APPROVED)
 Status: Executing Phase 57.1
-Last activity: 2026-07-30 -- Phase 57.1 execution started
+Last activity: 2026-07-31 -- Plan 57.1-04 (phase-rung billable proof) complete: real N=2 shadow-pair on the production tier cleared the floor APPROVED on the first lap, operator approved, promotion applied live + proven reversible via exact-value rollback. Plans 05-08 (milestone + project rungs) remain.
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:
@@ -97,7 +97,7 @@ gap-closure plan root-fixes this. Every Phase 57.1 rung reuses the same fixture,
 so the gap is paid down once. Full writeup:
 `.planning/phases/57-.../57-14-rung1-mechanics/DEFECTS.md` #2.
 
-Progress: [██████████] 95%
+Progress: [█████████░] 93%
 
 ## Performance Metrics
 
@@ -149,6 +149,8 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - [Phase ?]: 57-18: DEFECTS.md #2 proven closed LIVE for the CLI sibling (commit 50e0715 on tide/wt-a6a22d07-...); D-G1 and D-A4 confirmed on the live wire; 46c spend, cluster torn down
 - [Phase ?]: 57-18: did NOT weaken check_branches.py, did NOT self-approve Task 2 — the LangGraph sibling's branch is empty because it emits children through the envelope, not the worktree (Rule 4 Option A/B decision in RESULT.md)
 - [Phase 57]: 57-18 Task 2 RESOLVED 2026-07-28 — operator "root-fix false-green first". Discovered+live-verified defect: an envelope-only planner that WINS a promotion integrates to nothing (empty branch → silent git-merge no-op; Task-parent reporter is TraceOnly so no child-CRD carrier). Gap plan 57-19 closes it (winner-path child-CRD leg OR empty-winner-branch hard error) BEFORE assertion #2 is finalized and 57-15's billable lap is released. Options A (masks) and B (ships false-green) both rejected.
+- [Phase 57.1]: Phase-rung floor cleared APPROVED on the first billable lap (no gap-closure cascade needed, unlike the plan rung's 5-lap arc) — Real N=2 shadow-pair on the production tier reused 57.1-03's proven mechanics unmodified; 0 findings, all four floor criteria addressed
+- [Phase 57.1]: Phase rung's shared Levels.plan config slot promoted live, proven by a real post-promotion LangGraph dispatch and an exact-value rollback — tide approve --system applied the operator's SYS-01 decision; this evidence run captured a genuine CLI->LangGraph transition (fresh ephemeral cluster, not the persistent-production same-value-confirmation case) -- disclosed explicitly per the plan's own instruction
 
 ### Pending Todos
 
@@ -173,6 +175,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 | 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
 | 260729-lge2 | Pod-side shadow-floor evidence read (evaluator PVC pre-step; manager cross-ns read removed) | 2026-07-30 | 9b45abb1 | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
 | 260729-lge3 | D-G1 rung gate on LangGraph planner worktree steps (ordinary planner runs worktree-free) | 2026-07-30 | 5c45630a | (inline fix, same arc) |
+| Phase 57.1 P04 | 3h10m | 3 tasks | 33 files |
 
 ### Roadmap Evolution
 
@@ -202,8 +205,8 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-07-28T01:17:00.513Z
-Stopped at: context exhaustion at 75% (2026-07-28)
+Last session: 2026-07-31T18:36:08.069Z
+Stopped at: Completed 57.1-04-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

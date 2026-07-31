@@ -264,7 +264,7 @@ Plans:
 - [x] 57.1-01-PLAN.md — Generalize `ensureRungWinnerCarried`'s parent resolver via the zero-new-schema hierarchy walk (phase/milestone/project cases, fail-closed) + unit/envtest/mixed-fleet Layer-A coverage
 - [x] 57.1-02-PLAN.md — Extend kind Layer-B `shadow_winner_carry_test.go` to prove per-rung winner materialization under the correct target Kind on a live cluster (Pitfall 1 gate) + ci.yaml-only gates green
 - [x] 57.1-03-PLAN.md — Phase-rung cheap-tier mechanics lap (re-point fixture, phase-answerable prompt, winner Plan child under target Phase, park, no promotion)
-- [ ] 57.1-04-PLAN.md — Phase-rung billable proof + SYS-01 approval park + promotion/rollback (idempotent shared-slot confirmation, disclosed)
+- [x] 57.1-04-PLAN.md — Phase-rung billable proof + SYS-01 approval park + promotion/rollback (idempotent shared-slot confirmation, disclosed)
 - [ ] 57.1-05-PLAN.md — Milestone-rung cheap-tier mechanics lap (winner Phase child under target Milestone via the two-hop walk, park, no promotion)
 - [ ] 57.1-06-PLAN.md — Milestone-rung billable proof + SYS-01 approval + genuine Levels.phase flip/rollback
 - [ ] 57.1-07-PLAN.md — Project-rung cheap-tier mechanics lap (level-offset honored: target.level milestone; winner Milestone child under target Project, zero-hop, park, no promotion)
@@ -381,7 +381,7 @@ Plans:
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
-| 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 3/8 | In Progress|  |
+| 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 4/8 | In Progress|  |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
