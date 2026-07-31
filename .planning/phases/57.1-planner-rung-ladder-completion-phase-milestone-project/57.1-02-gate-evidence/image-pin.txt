@@ -1,0 +1,4 @@
+=== RUN   TestExamplesSubagentImagePinsMatchChartAppVersion
+--- PASS: TestExamplesSubagentImagePinsMatchChartAppVersion (0.17s)
+PASS
+ok  	github.com/jsquirrelz/tide/test/integration/kind	6.226s

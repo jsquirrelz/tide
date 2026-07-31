@@ -1,0 +1,17 @@
+go generate ./cmd/tide-demo-init/...
+Downloading github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
+go(12686) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+go(12688) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+go(12689) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+go(12690) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+go(12706) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+go(12707) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+Building custom golangci-lint with plugins...
+verifying pkg/dag has no forbidden imports (DAG-05)...
+OK: pkg/dag imports are clean
+verifying pkg/dispatch has no forbidden imports (SUB-01 / DAG-05-mirror)...
+OK: pkg/dispatch imports are clean
+go run ./cmd/tide-lint ./...
+"/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/bin/golangci-lint" run
+0 issues.
+LINT_EXIT=0
