@@ -140,3 +140,20 @@ concurrent user sessions) — not a defect this plan introduced.
 a dedicated/less-contended machine) to capture a clean `MAKE_EXIT=0` for the official record.
 The code and test changes are ready; the gate is blocked on host capacity, not on unresolved
 functional risk.
+
+## GATE CLOSED — attempt 5 GREEN (orchestrator, 2026-07-31)
+
+`make test-int` **`MAKE_EXIT=0`**, fail-grep (`^--- FAIL|^FAIL\s`) count **0** — full log:
+`test-int-green.log`. Layer A envtest `Ran 56 of 56 Specs — SUCCESS!` (62.1s) plus
+`internal/controller` green; Layer B kind `Ran 34 of 34 Specs — SUCCESS!` (1786.8s, all four
+winner-carry rung scenarios included); bundled helm-template go-tests all PASS. Run started
+2026-07-31T12:54:39Z at load `6.09` on a freshly auto-created `tide-test` cluster.
+
+Two intermediate attempts (between attempt 4 and this one) were killed by external
+SIGINT/SIGTERM ~60–70s into the docker-build context transfer — operator confirmed the kills
+were not theirs. Root cause of the exposure window: the `.dockerignore` allowlist re-includes
+(`!**/*.go` et al.) were sweeping ~60 residual Claude-harness worktrees (full repo checkouts,
+~20 GB on disk) plus the verifier's local 125 MB `.venv` into every image's build context
+(~190 MB, growing per wave). Fixed at the root in commit `0ebb031a` — context transfer now
+~27 KB — after which the suite ran start-to-finish unmolested at quiet load. The suite itself
+needed zero further code changes, consistent with the git-archaeology above.
