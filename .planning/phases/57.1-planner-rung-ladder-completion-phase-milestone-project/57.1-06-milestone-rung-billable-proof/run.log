@@ -234,3 +234,49 @@ contract: Task 2 (operator approval) has not yet run, and this executor is
 stopping at that checkpoint. If Task 2 approves, Task 3 (a continuation
 agent) applies the promotion, proves the live flip + rollback, and tears
 the cluster down.
+
+=== Task 3 (2026-07-31): promotion applied, verified live, rollback proven, re-promoted ===
+
+tide approve shadow-pair-plan-rung-project -n tide-shadow-pair-plan-rung --system \
+  shadow-pair-plan-rung-experiment
+=> Levels.phase.image live-flipped to ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+   (previous_value null — the tier was never allocated, confirmed via
+   image-before-promotion.txt reading the literal <unset> pre-promotion).
+
+Post-promotion dispatch proof: a fresh, real, bare Milestone (post-promo-milestone,
+NOT part of the committed fixture) dispatched an ordinary MILESTONE-level planner
+(the level that resolves through Levels.phase per levelOverrideKey) through the
+promoted config — Job tide-milestone-cfc9925f-...-1, image
+ghcr.io/jsquirrelz/tide-langgraph-verifier:test, exitCode 0, childCount 1 — real
+schema-constrained Phase child materialized live. Full detail:
+post-promotion-dispatch.log / post-promotion-children/.
+
+Rollback: kubectl annotate systemexperiment shadow-pair-plan-rung-experiment \
+  tideproject.k8s/rollback-system=true --overwrite
+=> Levels.phase.image restored to the exact recorded PreviousValue: the tier
+   collapsed back to entirely absent (nil-vs-empty strict; image-after-rollback.txt
+   reads the literal <unset>). Experiment condition RolledBack/RolledBackByUser.
+
+Re-promotion: deleted the terminal RolledBack SystemExperiment, re-applied
+system-experiment.yaml with the same D-02-resolved baseline ref
+(tide/wt-cf87a4be-...) — floor evaluator independently returned APPROVED a second
+time, tide approve --system re-applied the standing approval. Final state
+(levels-final.txt): Levels.phase.image = ghcr.io/jsquirrelz/tide-langgraph-verifier:test,
+live and promoted.
+
+Final Project.Status.Budget.CostSpentCents = 402 ($4.02), well under the fixture's
+absoluteCapCents:500 cap (80%). No BudgetExceeded/BillingHalt/FailureHalt/
+EvalBudgetHalt ever raised.
+
+check_promotion.py: PASS (approval path) — all six machine-checked criteria (a-f)
+hold.
+
+Cluster teardown: kind delete cluster --name tide-test
+=> "Deleted nodes: [\"tide-test-control-plane\"]"; kind get clusters returns
+   "No kind clusters found." All captures above were taken off the live,
+   re-promoted objects before deletion.
+
+Whole-bundle secret scan (final, before commit):
+  grep -rciE "sk-ant|api[_-]?key|BEGIN [A-Z ]*PRIVATE KEY" .
+  => 0 matches in every file except the two accepted bare env-var NAME
+     mentions in this narrative text (never a value), same as Task 1.
