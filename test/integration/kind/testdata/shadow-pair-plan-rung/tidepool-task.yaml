@@ -11,9 +11,12 @@
 # deep-copy of this Spec with Tidepool nil'd) and patches THIS Task in place
 # into the group's reduce CR. No sibling YAML to hand-author.
 #
-# spec.tidepool.rung = plan makes BOTH siblings dispatch as PLANNERS at the
-# plan rung (Role="planner", Level="plan") instead of ordinary task
+# spec.tidepool.rung = phase makes BOTH siblings dispatch as PLANNERS at the
+# phase rung (Role="planner", Level="phase") instead of ordinary task
 # executors — the shipped planner path this whole shadow-pair proves out.
+# Phase 57.1 plan 03: re-pointed in place from the plan rung (levelOverrideKey
+# maps "phase" to the SHARED Levels.plan config slot — see system-candidate.yaml
+# and system-experiment.yaml's own header comments).
 # siblingOverrides[0] (index 0, REFERENCE) carries the CLI image;
 # siblingOverrides[1] (index 1, CANDIDATE) carries the LangGraph image — the
 # ordering contract from plan 57-13. Do NOT put "rung" inside a
@@ -49,7 +52,7 @@ spec:
     # the unknown field spec.tidepool.false. Quoting forces the literal
     # key "n".
     "n": 2
-    rung: plan
+    rung: phase
     siblingOverrides:
       - image: __CLI_IMAGE__
       - image: __LANGGRAPH_IMAGE__

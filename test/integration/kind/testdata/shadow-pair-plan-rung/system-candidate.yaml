@@ -4,9 +4,17 @@
 # not narrow Kind to a single candidate class").
 #
 # kind: runtime — this candidate proposes a runtime change (the LangGraph
-# authoring image as the plan-level planner runtime), which requires
+# authoring image as the phase-level planner runtime), which requires
 # spec.target (the CEL rule on SystemCandidateSpec: kind in
 # ['config','runtime'] requires target).
+#
+# Phase 57.1 plan 03: re-pointed in place from the plan rung. target.level
+# stays "plan" — NOT "phase" — because levelOverrideKey("phase")=="plan"
+# (internal/controller/dispatch_helpers.go): the phase rung is planned by
+# the SAME Levels.plan config slot the plan rung already promotes through.
+# This is the SHARED slot the plan's <objective> calls out: promoting it
+# here (plan 04) will be an idempotent flip, since Phase 57 already promoted
+# Levels.plan.Image to LangGraph.
 #
 # changedPaths is the SYS-03 anti-gaming manifest — the declared file set
 # this candidate touches. Deliberately clear of every ProtectedPaths(kind)
@@ -28,13 +36,14 @@ metadata:
 spec:
   projectRef: shadow-pair-plan-rung-project
   kind: runtime
-  version: "rung1-plan-mechanics"
+  version: "rung2-phase-mechanics"
   description: >-
-    Rung 1 (plan) shadow-pair candidate: the LangGraph write-capable
-    authoring image as the plan-level planner runtime, compared against the
-    CLI subagent incumbent at the SAME rung (Phase 57 MIG-04). This
-    experiment is the cheap-tier mechanics lap (plan 57-14) — no promotion
-    is applied from it.
+    Rung 2 (phase) shadow-pair candidate: the LangGraph write-capable
+    authoring image as the phase-level planner runtime, compared against the
+    CLI subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Shares the
+    plan rung's Levels.plan config slot (levelOverrideKey("phase")=="plan").
+    This experiment is the cheap-tier mechanics lap (Phase 57.1 plan 03) —
+    no promotion is applied from it.
   identity:
     runtimeVersion: __LANGGRAPH_IMAGE__
   changedPaths:
