@@ -52,3 +52,22 @@
 # Without this, the deny-by-default `**` above silently excludes the
 # entire image's source (requirements files, pyproject.toml, verifier/).
 !cmd/tide-langgraph-verifier/**
+
+# Re-exclude harness working dirs LAST (last match wins): residual Claude Code
+# agent worktrees are full repo checkouts whose *.go/*.toml/*.tmpl files the
+# re-includes above would otherwise sweep into every image's build context
+# (observed inflating it past 190 MB across 60+ stale worktrees).
+.claude
+.claude/**
+.worktrees
+.worktrees/**
+
+# Re-exclude local Python dev artifacts swept in by !cmd/tide-langgraph-verifier/**.
+# The image's pip install runs inside the container; the 125 MB host .venv and
+# pytest caches must never ride along in the build context.
+cmd/tide-langgraph-verifier/.venv
+cmd/tide-langgraph-verifier/.venv/**
+cmd/tide-langgraph-verifier/.pytest_cache
+cmd/tide-langgraph-verifier/.pytest_cache/**
+**/__pycache__
+**/__pycache__/**
