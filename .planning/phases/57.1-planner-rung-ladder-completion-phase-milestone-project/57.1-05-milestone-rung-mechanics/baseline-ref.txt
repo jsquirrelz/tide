@@ -1,0 +1,25 @@
+D-02 baseline derivation — Plan 57.1-05 (milestone rung)
+
+Derivation: tide/wt-$(kubectl get task shadow-pair-plan-rung-reduce-s0 -n tide-shadow-pair-plan-rung -o jsonpath='{.metadata.uid}')
+Sibling-0 (CLI) Task UID: 3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1
+Derived branch:           tide/wt-3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1
+
+Applied into system-experiment.yaml spec.baseline.ref (live object, confirmed):
+tide/wt-3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1
+
+Confirmed a real commit exists at refs/heads/tide/wt-3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1 in the Project's own bare repo clone (repo.git on the PVC) BEFORE substitution/apply:
+98dff12 tide: task 3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1 authored
+8175efe tide: stage planning artifacts (project)
+24c3868 Initial fixture content (Phase 5 D-B3)
+
+Commit content (non-vacuous — a real MILESTONE.md authored by the CLI sibling):
+commit 98dff122c0e93123aa2ab9434800503c731d9092
+Author: TIDE Agent <tide-agent@tideproject.k8s>
+Date:   Fri Jul 31 19:05:00 2026 +0000
+
+    tide: task 3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1 authored
+
+ MILESTONE.md | 36 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 36 insertions(+)
+
+Neither the placeholder (__CLI_SIBLING_BRANCH__) nor a shared tide/run- branch was substituted — confirmed above.

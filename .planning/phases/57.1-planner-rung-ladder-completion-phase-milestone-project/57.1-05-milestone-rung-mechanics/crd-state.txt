@@ -1,0 +1,668 @@
+apiVersion: v1
+items:
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Task","metadata":{"annotations":{},"labels":{"tideproject.k8s/project":"shadow-pair-plan-rung-project","tideproject.k8s/wave-index":"0"},"name":"shadow-pair-plan-rung-reduce","namespace":"tide-shadow-pair-plan-rung"},"spec":{"declaredOutputPaths":["PLAN.md"],"filesTouched":["PLAN.md"],"planRef":"shadow-pair-plan-rung-plan","promptPath":"children/shadow-pair-plan-rung-task.json","tidepool":{"n":2,"reduce":{"minSuccess":2,"strategy":"quorum"},"rung":"milestone","siblingOverrides":[{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:test"},{"image":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"}]}}}
+    creationTimestamp: "2026-07-31T19:02:54Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 3
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/tidepool-group: shadow-pair-plan-rung-reduce
+      tideproject.k8s/tidepool-role: reduce
+      tideproject.k8s/wave-index: "1"
+    name: shadow-pair-plan-rung-reduce
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: shadow-pair-plan-rung-plan
+      uid: 8bf65cd2-deba-423b-8b5a-1c17caa91569
+    resourceVersion: "2845"
+    uid: 40177bfd-8e01-4e28-a8e6-217ac0860143
+  spec:
+    declaredOutputPaths:
+    - PLAN.md
+    dependsOn:
+    - shadow-pair-plan-rung-reduce-s0
+    - shadow-pair-plan-rung-reduce-s1
+    dev: {}
+    filesTouched:
+    - PLAN.md
+    gates: {}
+    planRef: shadow-pair-plan-rung-plan
+    promptPath: children/shadow-pair-plan-rung-task.json
+    tidepool:
+      "n": 2
+      reduce:
+        minSuccess: 2
+        strategy: quorum
+      rung: milestone
+      siblingOverrides:
+      - image: ghcr.io/jsquirrelz/tide-claude-subagent:test
+      - image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    verification:
+      maxIterations: 0
+  status:
+    completedAt: "2026-07-31T19:05:18Z"
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:02:55Z"
+      message: 'tidepool shadow-pair-plan-rung-reduce: waiting for the winner''s plan
+        decomposition to materialize under its target Plan'
+      reason: AwaitingDispatch
+      status: "True"
+      type: Reconciling
+    - lastTransitionTime: "2026-07-31T19:05:18Z"
+      message: tidepool quorum reduce reached reduce.minSuccess approvals; group converged
+        with no billable Job dispatched
+      reason: TidepoolQuorumApproved
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    creationTimestamp: "2026-07-31T19:02:55Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/tidepool-group: shadow-pair-plan-rung-reduce
+      tideproject.k8s/tidepool-index: "0"
+      tideproject.k8s/tidepool-role: sibling
+      tideproject.k8s/tidepool-winner: "true"
+      tideproject.k8s/wave-index: "0"
+    name: shadow-pair-plan-rung-reduce-s0
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: shadow-pair-plan-rung-plan
+      uid: 8bf65cd2-deba-423b-8b5a-1c17caa91569
+    resourceVersion: "2749"
+    uid: 3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1
+  spec:
+    declaredOutputPaths:
+    - PLAN.md
+    dev: {}
+    dispatchOverride:
+      image: ghcr.io/jsquirrelz/tide-claude-subagent:test
+    filesTouched:
+    - PLAN.md
+    gates: {}
+    planRef: shadow-pair-plan-rung-plan
+    promptPath: children/shadow-pair-plan-rung-task.json
+    rung: milestone
+    verification:
+      maxIterations: 0
+  status:
+    attempt: 1
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:02:56Z"
+      message: Job tide-task-3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1-1 dispatched (attempt
+        1)
+      reason: Dispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-31T19:05:06Z"
+      message: Task completed successfully
+      reason: JobComplete
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+    startedAt: "2026-07-31T19:02:56Z"
+    taskSpanEmittedUID: 9e71f2d4-b9e9-44f5-bd40-428938b1f33d
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    creationTimestamp: "2026-07-31T19:02:55Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/tidepool-group: shadow-pair-plan-rung-reduce
+      tideproject.k8s/tidepool-index: "1"
+      tideproject.k8s/tidepool-role: sibling
+      tideproject.k8s/wave-index: "0"
+    name: shadow-pair-plan-rung-reduce-s1
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: shadow-pair-plan-rung-plan
+      uid: 8bf65cd2-deba-423b-8b5a-1c17caa91569
+    resourceVersion: "2581"
+    uid: acc45bb8-6bfb-4fa0-a96d-806a7450d034
+  spec:
+    declaredOutputPaths:
+    - PLAN.md
+    dev: {}
+    dispatchOverride:
+      image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    filesTouched:
+    - PLAN.md
+    gates: {}
+    planRef: shadow-pair-plan-rung-plan
+    promptPath: children/shadow-pair-plan-rung-task.json
+    rung: milestone
+    verification:
+      maxIterations: 0
+  status:
+    attempt: 1
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:02:56Z"
+      message: Job tide-task-acc45bb8-6bfb-4fa0-a96d-806a7450d034-1 dispatched (attempt
+        1)
+      reason: Dispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-31T19:03:52Z"
+      message: Task completed successfully
+      reason: JobComplete
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+    startedAt: "2026-07-31T19:02:56Z"
+    taskSpanEmittedUID: 9d511d92-98be-4e38-838c-5318d6dcabea
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    creationTimestamp: "2026-07-31T19:12:28Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/wave-index: "0"
+    name: task-01-add-farewell-func
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: plan-01-implement-farewell-func
+      uid: f86deb1a-15dd-47b1-a781-be5b8eed280e
+    resourceVersion: "4624"
+    uid: 001f83e9-c936-4cb6-ad34-08a78045330b
+  spec:
+    declaredOutputPaths:
+    - main.go
+    dev: {}
+    filesTouched:
+    - main.go
+    gates: {}
+    planRef: plan-01-implement-farewell-func
+    promptPath: envelopes/f86deb1a-15dd-47b1-a781-be5b8eed280e/children/task-01-add-farewell-func.json
+    verification:
+      maxIterations: 0
+  status:
+    attempt: 1
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:12:28Z"
+      message: Job tide-task-001f83e9-c936-4cb6-ad34-08a78045330b-1 dispatched (attempt
+        1)
+      reason: Dispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-31T19:12:47Z"
+      message: Task completed successfully
+      reason: JobComplete
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+    startedAt: "2026-07-31T19:12:28Z"
+    taskSpanEmittedUID: c16bb427-cc92-4982-9e6d-786904bb10a5
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    creationTimestamp: "2026-07-31T19:11:40Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/wave-index: "1"
+    name: task-01-insert-farewell-call
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: plan-01-insert-farewell-call
+      uid: 23ef5810-21df-49dc-83fe-9f6f95842a42
+    resourceVersion: "4548"
+    uid: 353a65ae-925e-4058-8979-7536d4344bb7
+  spec:
+    declaredOutputPaths:
+    - main.go
+    dev: {}
+    filesTouched:
+    - main.go
+    gates: {}
+    planRef: plan-01-insert-farewell-call
+    promptPath: envelopes/23ef5810-21df-49dc-83fe-9f6f95842a42/children/task-01-insert-farewell-call.json
+    verification:
+      maxIterations: 0
+  status:
+    attempt: 1
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:11:41Z"
+      message: Job tide-task-353a65ae-925e-4058-8979-7536d4344bb7-1 dispatched (attempt
+        1)
+      reason: Dispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-31T19:11:51Z"
+      message: Task completed successfully
+      reason: JobComplete
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+    startedAt: "2026-07-31T19:11:41Z"
+    taskSpanEmittedUID: fa3ad70d-5770-4dcb-ac06-3e8dd6980c28
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    creationTimestamp: "2026-07-31T19:16:18Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/wave-index: "2"
+    name: task-01-run-go-test
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: plan-02-verify-farewell-test
+      uid: 94d9b3aa-cd0c-4347-8714-bdead795d7ac
+    resourceVersion: "5314"
+    uid: 9758ddf6-95e4-4039-9b5f-669f29930e00
+  spec:
+    declaredOutputPaths:
+    - .tide/planning/plan/plan-02-verify-farewell-test/test-report.md
+    dev: {}
+    filesTouched:
+    - .tide/planning/plan/plan-02-verify-farewell-test/test-report.md
+    gates: {}
+    planRef: plan-02-verify-farewell-test
+    promptPath: envelopes/94d9b3aa-cd0c-4347-8714-bdead795d7ac/children/task-01-run-go-test.json
+    verification:
+      maxIterations: 0
+  status:
+    attempt: 1
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:16:18Z"
+      message: Job tide-task-9758ddf6-95e4-4039-9b5f-669f29930e00-1 dispatched (attempt
+        1)
+      reason: Dispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-31T19:16:27Z"
+      message: Task completed successfully
+      reason: JobComplete
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+    startedAt: "2026-07-31T19:16:18Z"
+    taskSpanEmittedUID: fc330b5c-1861-4afc-a356-9d10e2b19509
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    creationTimestamp: "2026-07-31T19:14:14Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/wave-index: "1"
+    name: task-01-write-farewell-test
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: plan-01-author-farewell-test
+      uid: b91fb755-82c1-4fa4-a5d7-5d5e32560b83
+    resourceVersion: "4924"
+    uid: c2466460-a032-4e37-99a3-22dfa8f30411
+  spec:
+    declaredOutputPaths:
+    - main_test.go
+    dev: {}
+    filesTouched:
+    - main_test.go
+    gates: {}
+    planRef: plan-01-author-farewell-test
+    promptPath: envelopes/b91fb755-82c1-4fa4-a5d7-5d5e32560b83/children/task-01-write-farewell-test.json
+    verification:
+      maxIterations: 0
+  status:
+    attempt: 1
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:14:15Z"
+      message: Job tide-task-c2466460-a032-4e37-99a3-22dfa8f30411-1 dispatched (attempt
+        1)
+      reason: Dispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-31T19:14:27Z"
+      message: Task completed successfully
+      reason: JobComplete
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+    startedAt: "2026-07-31T19:14:15Z"
+    taskSpanEmittedUID: 45e3fa8a-86c3-42e9-ae7b-78a8f024175d
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Phase
+  metadata:
+    creationTimestamp: "2026-07-31T19:05:14Z"
+    finalizers:
+    - tideproject.k8s/phase-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: phase-01-add-farewell-function
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Milestone
+      name: shadow-pair-plan-rung-milestone
+      uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+    resourceVersion: "4672"
+    uid: 69cffcfb-3a11-4578-9d37-a73b7df3bcb5
+  spec:
+    milestoneRef: shadow-pair-plan-rung-milestone
+  status:
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:05:14Z"
+      message: Planner Job tide-phase-69cffcfb-3a11-4578-9d37-a73b7df3bcb5-1 dispatched
+      reason: PlannerDispatched
+      status: "True"
+      type: AuthoringPlanner
+    - lastTransitionTime: "2026-07-31T19:12:58Z"
+      message: Phase planner completed; Plan children materialized
+      reason: PlannerComplete
+      status: "True"
+      type: Succeeded
+    - lastTransitionTime: "2026-07-31T19:12:58Z"
+      message: Phase resumed from gate boundary
+      reason: ResumedByUser
+      status: "False"
+      type: WaveOrLevelPaused
+    loopStatus: {}
+    phase: Succeeded
+    phaseReporterSpawnedUID: 41ef7871-7ab0-4282-94a2-ee671c501bd7
+    phaseRolledUpUID: tide-phase-69cffcfb-3a11-4578-9d37-a73b7df3bcb5-1
+    phaseSpanEmittedUID: 41ef7871-7ab0-4282-94a2-ee671c501bd7
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Phase
+  metadata:
+    creationTimestamp: "2026-07-31T19:05:14Z"
+    finalizers:
+    - tideproject.k8s/phase-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: phase-02-wire-farewell-into-main
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Milestone
+      name: shadow-pair-plan-rung-milestone
+      uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+    resourceVersion: "4461"
+    uid: 6d331c8f-745e-4790-bc98-6defc0689b94
+  spec:
+    dependsOn:
+    - phase-01-add-farewell-function
+    milestoneRef: shadow-pair-plan-rung-milestone
+  status:
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:05:14Z"
+      message: Planner Job tide-phase-6d331c8f-745e-4790-bc98-6defc0689b94-1 dispatched
+      reason: PlannerDispatched
+      status: "True"
+      type: AuthoringPlanner
+    - lastTransitionTime: "2026-07-31T19:12:02Z"
+      message: Phase planner completed; Plan children materialized
+      reason: PlannerComplete
+      status: "True"
+      type: Succeeded
+    - lastTransitionTime: "2026-07-31T19:12:02Z"
+      message: Phase resumed from gate boundary
+      reason: ResumedByUser
+      status: "False"
+      type: WaveOrLevelPaused
+    loopStatus: {}
+    phase: Succeeded
+    phaseReporterSpawnedUID: 7abad3b9-0dfe-493c-98ac-dee83fc2d623
+    phaseRolledUpUID: tide-phase-6d331c8f-745e-4790-bc98-6defc0689b94-1
+    phaseSpanEmittedUID: 7abad3b9-0dfe-493c-98ac-dee83fc2d623
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Phase
+  metadata:
+    creationTimestamp: "2026-07-31T19:05:14Z"
+    finalizers:
+    - tideproject.k8s/phase-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: phase-03-add-farewell-test
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Milestone
+      name: shadow-pair-plan-rung-milestone
+      uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+    resourceVersion: "5352"
+    uid: 5303d63c-5afa-48c1-b612-ec98a2d05a41
+  spec:
+    dependsOn:
+    - phase-01-add-farewell-function
+    milestoneRef: shadow-pair-plan-rung-milestone
+  status:
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:05:14Z"
+      message: Planner Job tide-phase-5303d63c-5afa-48c1-b612-ec98a2d05a41-1 dispatched
+      reason: PlannerDispatched
+      status: "True"
+      type: AuthoringPlanner
+    - lastTransitionTime: "2026-07-31T19:16:38Z"
+      message: Phase planner completed; Plan children materialized
+      reason: PlannerComplete
+      status: "True"
+      type: Succeeded
+    - lastTransitionTime: "2026-07-31T19:16:38Z"
+      message: Phase resumed from gate boundary
+      reason: ResumedByUser
+      status: "False"
+      type: WaveOrLevelPaused
+    loopStatus: {}
+    phase: Succeeded
+    phaseReporterSpawnedUID: c4ae6237-bc25-46a6-a94d-7301d6694e50
+    phaseRolledUpUID: tide-phase-5303d63c-5afa-48c1-b612-ec98a2d05a41-1
+    phaseSpanEmittedUID: c4ae6237-bc25-46a6-a94d-7301d6694e50
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Phase
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Phase","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-phase","namespace":"tide-shadow-pair-plan-rung"},"spec":{"milestoneRef":"shadow-pair-plan-rung-milestone"}}
+    creationTimestamp: "2026-07-31T19:00:34Z"
+    finalizers:
+    - tideproject.k8s/phase-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: shadow-pair-plan-rung-phase
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Milestone
+      name: shadow-pair-plan-rung-milestone
+      uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+    resourceVersion: "1871"
+    uid: a47e1056-a886-4287-a238-042a1652eafe
+  spec:
+    milestoneRef: shadow-pair-plan-rung-milestone
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Milestone
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Milestone","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-milestone","namespace":"tide-shadow-pair-plan-rung"},"spec":{"projectRef":"shadow-pair-plan-rung-project"}}
+    creationTimestamp: "2026-07-31T19:00:34Z"
+    finalizers:
+    - tideproject.k8s/milestone-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: shadow-pair-plan-rung-milestone
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Project
+      name: shadow-pair-plan-rung-project
+      uid: 8c1d62ca-10d2-4a35-9a09-93f8dd56ad72
+    resourceVersion: "1870"
+    uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+  spec:
+    projectRef: shadow-pair-plan-rung-project
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: SystemCandidate
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemCandidate","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-candidate","namespace":"tide-shadow-pair-plan-rung"},"spec":{"changedPaths":["cmd/tide-langgraph-verifier/","charts/tide/values.yaml"],"description":"Rung 3 (milestone) shadow-pair candidate: the LangGraph write-capable authoring image as the milestone-level planner runtime, compared against the CLI subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Targets the DISTINCT Levels.phase config slot (levelOverrideKey(\"milestone\")== \"phase\") — a genuine CLI-\u003eLangGraph transition, unlike the phase rung's shared-slot case. This experiment is the cheap-tier mechanics lap (Phase 57.1 plan 05) — no promotion is applied from it.","identity":{"runtimeVersion":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},"kind":"runtime","projectRef":"shadow-pair-plan-rung-project","target":{"field":"image","level":"phase","value":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},"version":"rung3-milestone-mechanics"}}
+    creationTimestamp: "2026-07-31T19:02:54Z"
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: shadow-pair-plan-rung-candidate
+    namespace: tide-shadow-pair-plan-rung
+    resourceVersion: "2373"
+    uid: 8247e162-2e78-450a-ae90-0293c2e75c47
+  spec:
+    changedPaths:
+    - cmd/tide-langgraph-verifier/
+    - charts/tide/values.yaml
+    description: 'Rung 3 (milestone) shadow-pair candidate: the LangGraph write-capable
+      authoring image as the milestone-level planner runtime, compared against the
+      CLI subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Targets the DISTINCT
+      Levels.phase config slot (levelOverrideKey("milestone")== "phase") — a genuine
+      CLI->LangGraph transition, unlike the phase rung''s shared-slot case. This experiment
+      is the cheap-tier mechanics lap (Phase 57.1 plan 05) — no promotion is applied
+      from it.'
+    identity:
+      runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    kind: runtime
+    projectRef: shadow-pair-plan-rung-project
+    target:
+      field: image
+      level: phase
+      value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    version: rung3-milestone-mechanics
+  status:
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:02:55Z"
+      message: SystemCandidate resolved and labeled
+      reason: Validated
+      status: "True"
+      type: Ready
+    phase: Pending
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: SystemExperiment
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-experiment","namespace":"tide-shadow-pair-plan-rung"},"spec":{"baseline":{"ref":"tide/wt-3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1","summary":"Trailing baseline: the CLI (Claude Code) subagent's milestone-level decomposition of fixture-prompt.md into MILESTONE.md plus Phase children, committed on its own sibling branch. Compared against the LangGraph candidate sibling's decomposition of the SAME prompt at the SAME rung."},"candidateRef":"shadow-pair-plan-rung-candidate","projectRef":"shadow-pair-plan-rung-project","shadowPair":{"rung":"milestone","tidepoolGroup":"shadow-pair-plan-rung-reduce"}}}
+    creationTimestamp: "2026-07-31T19:10:46Z"
+    finalizers:
+    - tideproject.k8s/systemexperiment-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: shadow-pair-plan-rung-experiment
+    namespace: tide-shadow-pair-plan-rung
+    resourceVersion: "4298"
+    uid: 7162f98d-7863-4aa7-b115-9998d607b240
+  spec:
+    baseline:
+      ref: tide/wt-3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1
+      summary: 'Trailing baseline: the CLI (Claude Code) subagent''s milestone-level
+        decomposition of fixture-prompt.md into MILESTONE.md plus Phase children,
+        committed on its own sibling branch. Compared against the LangGraph candidate
+        sibling''s decomposition of the SAME prompt at the SAME rung.'
+    candidateRef: shadow-pair-plan-rung-candidate
+    projectRef: shadow-pair-plan-rung-project
+    shadowPair:
+      rung: milestone
+      tidepoolGroup: shadow-pair-plan-rung-reduce
+  status:
+    candidateIdentity:
+      runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    candidateKind: runtime
+    candidateTarget:
+      field: image
+      level: phase
+      value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    candidateVersion: rung3-milestone-mechanics
+    conditions:
+    - lastTransitionTime: "2026-07-31T19:10:46Z"
+      message: Dispatched evaluator job tide-verifier-system-7162f98d-7863-4aa7-b115-9998d607b240-1
+        for candidate shadow-pair-plan-rung-candidate@rung3-milestone-mechanics
+      reason: EvaluatorDispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-31T19:11:30Z"
+      message: 'Shadow-pair floor verdict REPAIRABLE recorded — evidence informs,
+        the human decides: run tide approve shadow-pair-plan-rung-project --system
+        shadow-pair-plan-rung-experiment to promote (annotation tideproject.k8s/approve-system=true)
+        or annotate tideproject.k8s/reject=<reason> to decline'
+      reason: AwaitingApproval
+      status: "True"
+      type: WaveOrLevelPaused
+    evaluation:
+      completedAt: "2026-07-31T19:11:30Z"
+      decision: REPAIRABLE
+    phase: AwaitingApproval
+kind: List
+metadata:
+  resourceVersion: ""

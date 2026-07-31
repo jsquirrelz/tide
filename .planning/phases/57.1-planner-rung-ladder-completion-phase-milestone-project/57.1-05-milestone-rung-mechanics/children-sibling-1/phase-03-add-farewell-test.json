@@ -1,0 +1,10 @@
+{
+  "kind": "Phase",
+  "name": "phase-03-add-farewell-test",
+  "spec": {
+    "dependsOn": [
+      "phase-01-add-farewell-function"
+    ],
+    "milestoneRef": "shadow-pair-plan-rung-project"
+  }
+}
