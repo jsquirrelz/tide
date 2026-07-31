@@ -1,0 +1,760 @@
+=== RUN   TestHelmDeploymentTemplateRendersAgentIdentityEnv
+--- PASS: TestHelmDeploymentTemplateRendersAgentIdentityEnv (0.00s)
+=== RUN   TestHelmTideCRDsRenderBaseRef
+--- PASS: TestHelmTideCRDsRenderBaseRef (0.82s)
+=== RUN   TestConfigMapPlannerConcurrencyDefaultIsFour
+--- PASS: TestConfigMapPlannerConcurrencyDefaultIsFour (0.20s)
+=== RUN   TestEgressPolicyBoundary
+    egress_policy_test.go:113: reusing existing kind cluster "tide-test"
+=== RUN   TestEgressPolicyBoundary/deny_unallowlisted_host_via_proxy
+    egress_policy_test.go:177: deny case: curl exited 56 (expected nonzero, non-DNS) — stderr=curl: (56) CONNECT tunnel failed, response 403
+        command terminated with exit code 56
+=== RUN   TestEgressPolicyBoundary/allow_allowlisted_host_via_proxy
+=== RUN   TestEgressPolicyBoundary/direct_egress_denied_without_proxy_env
+    egress_policy_test.go:217: direct-egress case: curl exited 28 (expected nonzero — NetworkPolicy blocked it) — stderr=curl: (28) Connection timed out after 10001 milliseconds
+        command terminated with exit code 28
+=== RUN   TestEgressPolicyBoundary/localhost_not_proxied
+--- PASS: TestEgressPolicyBoundary (90.65s)
+    --- PASS: TestEgressPolicyBoundary/deny_unallowlisted_host_via_proxy (1.84s)
+    --- PASS: TestEgressPolicyBoundary/allow_allowlisted_host_via_proxy (2.14s)
+    --- PASS: TestEgressPolicyBoundary/direct_egress_denied_without_proxy_env (10.91s)
+    --- PASS: TestEgressPolicyBoundary/localhost_not_proxied (0.91s)
+=== RUN   TestExamplesSubagentImagePinsMatchChartAppVersion
+--- PASS: TestExamplesSubagentImagePinsMatchChartAppVersion (0.03s)
+=== RUN   TestFanoutEnvDefaultsRender
+--- PASS: TestFanoutEnvDefaultsRender (0.53s)
+=== RUN   TestFanoutEnvLevelOverride
+--- PASS: TestFanoutEnvLevelOverride (0.33s)
+=== RUN   TestProjectsPVCYAMLBuildsNamespaceLocalRWOClaim
+--- PASS: TestProjectsPVCYAMLBuildsNamespaceLocalRWOClaim (0.00s)
+=== RUN   TestSigningKeySecretYAMLBuildsNamespaceLocalSecret
+--- PASS: TestSigningKeySecretYAMLBuildsNamespaceLocalSecret (0.00s)
+=== RUN   TestHelmControllerArgsUpgradeInstallReusesExistingRelease
+--- PASS: TestHelmControllerArgsUpgradeInstallReusesExistingRelease (0.00s)
+=== RUN   TestHelmControllerArgsForcesManagerRollout
+--- PASS: TestHelmControllerArgsForcesManagerRollout (0.00s)
+=== RUN   TestHelmControllerArgsStubOptIn
+--- PASS: TestHelmControllerArgsStubOptIn (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersManagerPodAnnotations
+--- PASS: TestHelmDeploymentTemplateRendersManagerPodAnnotations (0.00s)
+=== RUN   TestHelmDeploymentTemplateDropsSubagentImageFlag
+--- PASS: TestHelmDeploymentTemplateDropsSubagentImageFlag (0.00s)
+=== RUN   TestHelmDeploymentTemplateSubagentImageEnvFromDefaults
+--- PASS: TestHelmDeploymentTemplateSubagentImageEnvFromDefaults (0.00s)
+=== RUN   TestHelmDeploymentTemplateEmptyImageFailsRender
+--- PASS: TestHelmDeploymentTemplateEmptyImageFailsRender (0.40s)
+=== RUN   TestHelmDeploymentTemplateBudgetReserveDefaultArg
+--- PASS: TestHelmDeploymentTemplateBudgetReserveDefaultArg (0.37s)
+=== RUN   TestHelmDeploymentTemplatePricingOverridesArg
+--- PASS: TestHelmDeploymentTemplatePricingOverridesArg (0.37s)
+=== RUN   TestIntegrationKind
+Running Suite: Integration Kind Suite - /Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind
+==========================================================================================================================================
+Random Seed: [1m1785457282[0m
+
+Will run [1m4[0m of [1m34[0m specs
+[38;5;243m------------------------------[0m
+[0m[1m[BeforeSuite] [0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/suite_test.go:147[0m
+  [1mSTEP:[0m Ensuring TIDE CRD types are registered in the scheme [38;5;243m@ 07/30/26 20:22:56.647[0m
+  [1mSTEP:[0m Checking if kind is available [38;5;243m@ 07/30/26 20:22:56.654[0m
+  [1mSTEP:[0m Checking if docker is available [38;5;243m@ 07/30/26 20:22:56.654[0m
+  [1mSTEP:[0m Creating or reusing kind cluster tide-test [38;5;243m@ 07/30/26 20:22:56.655[0m
+  Reusing existing kind cluster: tide-test
+  [1mSTEP:[0m Obtaining kubeconfig for kind cluster [38;5;243m@ 07/30/26 20:22:57.139[0m
+  [1mSTEP:[0m Building k8s client from kind kubeconfig [38;5;243m@ 07/30/26 20:22:59.633[0m
+  [1mSTEP:[0m Applying TIDE CRDs to kind cluster [38;5;243m@ 07/30/26 20:22:59.641[0m
+  [1mSTEP:[0m Installing cert-manager (required by config/default webhook certs) [38;5;243m@ 07/30/26 20:23:05.519[0m
+  Installing cert-manager v1.20.2 from https://github.com/cert-manager/cert-manager/releases/download/v1.20.2/cert-manager.yaml
+  cert-manager ready
+  [1mSTEP:[0m Applying TIDE controller Deployment via helm [38;5;243m@ 07/30/26 20:23:16.119[0m
+  helm upgrade --install completed in 28.068426233s
+  Release "tide" has been upgraded. Happy Helming!
+  NAME: tide
+  LAST DEPLOYED: Thu Jul 30 20:23:23 2026
+  NAMESPACE: tide-system
+  STATUS: deployed
+  REVISION: 6
+  TEST SUITE: None
+  NOTES:
+  TIDE 1.0.9 installed in tide-system.
+
+  Dashboard:  kubectl -n tide-system port-forward svc/tide-dashboard 8080:80
+  Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
+
+  WARNING: run telemetry beyond the budget tally is unavailable —
+  prometheus.enabled is false.
+  Token spend over time, dispatch counts, and per-level durations will be dark.
+  Enable: see the "Enable telemetry" step in docs/INSTALL.md.
+
+  WARNING: tracing is dark — otel.exporter.endpoint is empty.
+  Run trace trees (five levels, plus redacted LLM message spans) are not
+  exported anywhere, and the dashboard's Phoenix deep links stay hidden.
+  Enable: see the "Enable tracing" step in docs/INSTALL.md.
+
+  [1mSTEP:[0m Waiting for controller-manager Deployment to become ready [38;5;243m@ 07/30/26 20:23:47.584[0m
+  tide-controller-manager is ready in namespace "tide-system"
+  [1mSTEP:[0m Mirroring tide-signing-key into kindNamespace (helm-failure-resilient) [38;5;243m@ 07/30/26 20:23:48.83[0m
+  Layer B kind suite ready; cluster: tide-test
+[38;5;10m[BeforeSuite] PASSED [53.289 seconds][0m
+[38;5;243m------------------------------[0m
+[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m
+[38;5;243m------------------------------[0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [0m[1mmaterializes the quorum winner's real child under the Plan even with a pre-existing colliding reporter Job[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:142[0m
+  pvcPrewarmPod: tide-projects PVC in namespace "shadow-winner-carry-test" already Bound; skipping prewarm
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  [1mSTEP:[0m Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) [38;5;243m@ 07/30/26 20:24:01.59[0m
+  [1mSTEP:[0m Applying the git-http-server Deployment + Service and waiting for Available [38;5;243m@ 07/30/26 20:24:03.502[0m
+  2026-07-30T20:24:05-04:00	INFO	file-touch mismatch on tasks wc-group-s0/wc-group-s1 sharing path "wc-group.go" without declared dependsOn
+  [1mSTEP:[0m Pre-seeding a REAL, Succeeded reporter Job at the OLD colliding name — reproduces an ordinary ancestor-planner's own trace-only reporter for this SAME Plan [38;5;243m@ 07/30/26 20:24:06.042[0m
+  [38;5;9m[FAILED][0m in [It] - /Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:191 [38;5;243m@ 07/30/26 20:24:06.102[0m
+
+  ===== namespace state dump: shadow-winner-carry-test =====
+  --- kubectl get project,milestone,phase,plan,task,wave -n shadow-winner-carry-test -o wide ---
+  NAME                                 PHASE     STATUS   AGE
+  project.tideproject.k8s/wc-project   Running   True     6m21s
+
+  NAME                                     PHASE   STATUS   AGE
+  milestone.tideproject.k8s/wc-milestone                    6m21s
+
+  NAME                             PHASE   STATUS   AGE
+  phase.tideproject.k8s/wc-phase                    6m21s
+
+  NAME                           PHASE       STATUS   AGE
+  plan.tideproject.k8s/wc-plan   Succeeded            6m21s
+
+  NAME                               PHASE       STATUS   AGE
+  task.tideproject.k8s/stub-task-1   Succeeded            5m55s
+  task.tideproject.k8s/wc-group      Succeeded            6m12s
+  task.tideproject.k8s/wc-group-s0   Succeeded            6m12s
+  task.tideproject.k8s/wc-group-s1   Succeeded            6m12s
+
+  NAME                                          PHASE       STATUS   AGE
+  wave.tideproject.k8s/tide-wave-wc-project-0   Succeeded            6m13s
+  wave.tideproject.k8s/tide-wave-wc-project-1   Succeeded            6m13s
+  --- kubectl get project -n shadow-winner-carry-test -o yaml ---
+  apiVersion: v1
+  items:
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Project
+    metadata:
+      creationTimestamp: "2026-07-31T00:17:51Z"
+      finalizers:
+      - tideproject.k8s/project-cleanup
+      generation: 1
+      name: wc-project
+      namespace: shadow-winner-carry-test
+      resourceVersion: "20048"
+      uid: 77a754d5-bc1e-4a25-b938-2c64e75a0559
+    spec:
+      budget:
+        absoluteCapCents: 100000
+      failureProfile: strict
+      gates:
+        milestone: auto
+        phase: auto
+        plan: auto
+        task: auto
+      planAdmission: {}
+      providerSecretRef: tide-provider-secret
+      schemaRevision: v1alpha3
+      secretRefs: {}
+      subagent:
+        levels: {}
+        model: stub
+      targetRepo: http://git-http-server.shadow-winner-carry-test.svc.cluster.local/demo-remote.git
+      verification: {}
+    status:
+      boundaryPush: {}
+      budget:
+        costSpentCents: 1
+        plannerRolledUpUID: tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1
+        tokensSpent: 300
+        windowStart: "2026-07-31T00:18:12Z"
+      conditions:
+      - lastTransitionTime: "2026-07-31T00:17:59Z"
+        message: Init Job tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559 completed successfully
+        reason: Initialized
+        status: "True"
+        type: Ready
+      - lastTransitionTime: "2026-07-31T00:17:59Z"
+        message: Planner Job tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1 dispatched
+        reason: PlannerDispatched
+        status: "True"
+        type: AuthoringPlanner
+      git:
+        branchName: tide/run-wc-project-1785457079
+      loopStatus: {}
+      phase: Running
+      plannerSpanEmittedUID: 773c0fb3-97a2-4a09-8b3d-92e03c2fa149
+      projectReporterSpawnedUID: 773c0fb3-97a2-4a09-8b3d-92e03c2fa149
+  kind: List
+  metadata:
+    resourceVersion: ""
+  --- kubectl get plan -n shadow-winner-carry-test -o yaml ---
+  apiVersion: v1
+  items:
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Plan
+    metadata:
+      creationTimestamp: "2026-07-31T00:17:51Z"
+      finalizers:
+      - tideproject.k8s/plan-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: wc-project
+      name: wc-plan
+      namespace: shadow-winner-carry-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Phase
+        name: wc-phase
+        uid: 44cde531-6ab8-4e40-8f6b-07f717eca4d3
+      resourceVersion: "20049"
+      uid: 132f7218-568d-45c0-9d7a-bac8d9448a09
+    spec:
+      phaseRef: wc-phase
+      verification:
+        maxIterations: 0
+    status:
+      conditions:
+      - lastTransitionTime: "2026-07-31T00:17:51Z"
+        message: Planner Job tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1 dispatched
+        reason: PlannerDispatched
+        status: "True"
+        type: AuthoringPlanner
+      - lastTransitionTime: "2026-07-31T00:19:02Z"
+        message: All owned Tasks reached Succeeded; Plan complete
+        reason: TasksCompleted
+        status: "True"
+        type: Succeeded
+      - lastTransitionTime: "2026-07-31T00:19:02Z"
+        message: Plan complete; all Tasks Succeeded
+        reason: ResumedByUser
+        status: "False"
+        type: WaveOrLevelPaused
+      loopStatus: {}
+      phase: Succeeded
+      validationState: Validated
+      waveIntegration: {}
+  kind: List
+  metadata:
+    resourceVersion: ""
+  --- kubectl get jobs -n shadow-winner-carry-test -o wide ---
+  NAME                                                  STATUS     COMPLETIONS   DURATION   AGE     CONTAINERS       IMAGES                                       SELECTOR
+  demo-remote-init                                      Complete   1/1           12s        6m47s   tide-demo-init   ghcr.io/jsquirrelz/tide-demo-init:1.0.0      batch.kubernetes.io/controller-uid=7f88e2dd-2cb6-4161-8898-baf094eb8316
+  tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1      Complete   1/1           15s        6m26s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=53a29f89-e29f-4b78-89d4-ae215731cdff
+  tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1   Complete   1/1           13s        6m18s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=773c0fb3-97a2-4a09-8b3d-92e03c2fa149
+  tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09    Complete   1/1           8s         6m26s   collide          busybox:1.36                                 batch.kubernetes.io/controller-uid=eabd66c1-f07e-486e-b9de-bde9e70d45eb
+  tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1      Complete   1/1           43s        5m59s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=370c2a95-847b-4662-bcdd-0cbfd7b6c328
+  tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1      Complete   1/1           13s        6m17s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=ea703a42-0a32-4b9e-a357-beb503cd662d
+  tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1      Complete   1/1           13s        6m17s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=eb4c877e-ddfd-435f-ada9-5815089be644
+  --- kubectl get pods -n shadow-winner-carry-test -o wide ---
+  NAME                                                        READY   STATUS      RESTARTS   AGE     IP             NODE                      NOMINATED NODE   READINESS GATES
+  demo-remote-init-d49dq                                      0/1     Completed   0          6m49s   10.244.0.98    tide-test-control-plane   <none>           <none>
+  git-http-server-7dd6d594dd-d2r78                            1/1     Running     0          6m33s   10.244.0.99    tide-test-control-plane   <none>           <none>
+  tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb      0/2     Completed   0          6m28s   10.244.0.101   tide-test-control-plane   <none>           <none>
+  tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc   0/2     Completed   0          6m20s   10.244.0.103   tide-test-control-plane   <none>           <none>
+  tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09-pqvr8    0/1     Completed   0          6m28s   10.244.0.102   tide-test-control-plane   <none>           <none>
+  tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth      0/2     Completed   0          6m1s    10.244.0.108   tide-test-control-plane   <none>           <none>
+  tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2      0/2     Completed   0          6m19s   10.244.0.105   tide-test-control-plane   <none>           <none>
+  tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t      0/2     Completed   0          6m19s   10.244.0.104   tide-test-control-plane   <none>           <none>
+  --- kubectl get events -n shadow-winner-carry-test --sort-by=.lastTimestamp ---
+  LAST SEEN   TYPE      REASON                  OBJECT                                                                MESSAGE
+  6m8s        Normal    Scheduled               pod/tide-reporter-77a754d5-bc1e-4a25-b938-2c64e75a0559-p6rkv          Successfully assigned shadow-winner-carry-test/tide-reporter-77a754d5-bc1e-4a25-b938-2c64e75a0559-p6rkv to tide-test-control-plane
+  6m28s       Normal    Scheduled               pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Successfully assigned shadow-winner-carry-test/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb to tide-test-control-plane
+  6m2s        Normal    Scheduled               pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Successfully assigned shadow-winner-carry-test/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth to tide-test-control-plane
+  6m44s       Normal    Scheduled               pod/demo-remote-init-d49dq                                            Successfully assigned shadow-winner-carry-test/demo-remote-init-d49dq to tide-test-control-plane
+  6m6s        Normal    Scheduled               pod/tide-reporter-winner-a9734a52-0a40-4352-91b0-24c33ebcd68e-jqtmv   Successfully assigned shadow-winner-carry-test/tide-reporter-winner-a9734a52-0a40-4352-91b0-24c33ebcd68e-jqtmv to tide-test-control-plane
+  6m55s       Normal    Scheduled               pod/tide-projects-prewarm                                             Successfully assigned shadow-winner-carry-test/tide-projects-prewarm to tide-test-control-plane
+  6m19s       Normal    Scheduled               pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Successfully assigned shadow-winner-carry-test/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t to tide-test-control-plane
+  6m21s       Normal    Scheduled               pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Successfully assigned shadow-winner-carry-test/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc to tide-test-control-plane
+  6m28s       Normal    Scheduled               pod/tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09-pqvr8          Successfully assigned shadow-winner-carry-test/tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09-pqvr8 to tide-test-control-plane
+  6m29s       Normal    Scheduled               pod/tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559-r6ncj              Successfully assigned shadow-winner-carry-test/tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559-r6ncj to tide-test-control-plane
+  6m33s       Normal    Scheduled               pod/git-http-server-7dd6d594dd-d2r78                                  Successfully assigned shadow-winner-carry-test/git-http-server-7dd6d594dd-d2r78 to tide-test-control-plane
+  6m19s       Normal    Scheduled               pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Successfully assigned shadow-winner-carry-test/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2 to tide-test-control-plane
+  7m3s        Normal    WaitForFirstConsumer    persistentvolumeclaim/tide-projects                                   waiting for first consumer to be created before binding
+  7m1s        Normal    ExternalProvisioning    persistentvolumeclaim/tide-projects                                   Waiting for a volume to be created either by the external provisioner 'rancher.io/local-path' or manually by the system administrator. If volume creation is delayed, please verify that the provisioner is running and correctly registered.
+  7m1s        Normal    Provisioning            persistentvolumeclaim/tide-projects                                   External provisioner is provisioning volume for claim "shadow-winner-carry-test/tide-projects"
+  6m55s       Normal    ProvisioningSucceeded   persistentvolumeclaim/tide-projects                                   Successfully provisioned volume pvc-48caa8f3-c970-4b41-bf8c-35914eebb83a
+  6m51s       Normal    WaitForFirstConsumer    persistentvolumeclaim/demo-remote-pvc                                 waiting for first consumer to be created before binding
+  6m50s       Normal    SuccessfulCreate        job/demo-remote-init                                                  Created pod: demo-remote-init-d49dq
+  6m50s       Normal    Provisioning            persistentvolumeclaim/demo-remote-pvc                                 External provisioner is provisioning volume for claim "shadow-winner-carry-test/demo-remote-pvc"
+  6m48s       Normal    ExternalProvisioning    persistentvolumeclaim/demo-remote-pvc                                 Waiting for a volume to be created either by the external provisioner 'rancher.io/local-path' or manually by the system administrator. If volume creation is delayed, please verify that the provisioner is running and correctly registered.
+  6m45s       Normal    ProvisioningSucceeded   persistentvolumeclaim/demo-remote-pvc                                 Successfully provisioned volume pvc-9ed82216-c261-4fe7-9a6f-fdb75572a56b
+  6m43s       Normal    Pulled                  pod/demo-remote-init-d49dq                                            Container image "ghcr.io/jsquirrelz/tide-demo-init:1.0.0" already present on machine
+  6m42s       Normal    Started                 pod/demo-remote-init-d49dq                                            Started container tide-demo-init
+  6m42s       Normal    Created                 pod/demo-remote-init-d49dq                                            Created container: tide-demo-init
+  6m38s       Normal    Completed               job/demo-remote-init                                                  Job completed
+  6m34s       Normal    ScalingReplicaSet       deployment/git-http-server                                            Scaled up replica set git-http-server-7dd6d594dd from 0 to 1
+  6m33s       Normal    SuccessfulCreate        replicaset/git-http-server-7dd6d594dd                                 Created pod: git-http-server-7dd6d594dd-d2r78
+  6m31s       Normal    Pulled                  pod/git-http-server-7dd6d594dd-d2r78                                  Container image "ghcr.io/jsquirrelz/tide-git-http-server:1.0.0" already present on machine
+  6m30s       Normal    Created                 pod/git-http-server-7dd6d594dd-d2r78                                  Created container: git-http-server
+  6m30s       Normal    Started                 pod/git-http-server-7dd6d594dd-d2r78                                  Started container git-http-server
+  6m29s       Normal    SuccessfulCreate        job/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1                  Created pod: tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb
+  6m29s       Normal    SuccessfulCreate        job/tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559                    Created pod: tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559-r6ncj
+  6m28s       Normal    SuccessfulCreate        job/tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09                Created pod: tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09-pqvr8
+  6m27s       Normal    Pulled                  pod/tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559-r6ncj              Container image "busybox:1.36" already present on machine
+  6m26s       Normal    Created                 pod/tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559-r6ncj              Created container: init
+  6m26s       Normal    Created                 pod/tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09-pqvr8          Created container: collide
+  6m26s       Normal    Pulled                  pod/tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09-pqvr8          Container image "busybox:1.36" already present on machine
+  6m26s       Normal    Pulled                  pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Container image "busybox:stable" already present on machine
+  6m26s       Normal    Created                 pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Created container: envelope-writer
+  6m25s       Normal    Started                 pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Started container envelope-writer
+  6m25s       Normal    Started                 pod/tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09-pqvr8          Started container collide
+  6m25s       Normal    Started                 pod/tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559-r6ncj              Started container init
+  6m24s       Normal    Pulled                  pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  6m24s       Normal    Created                 pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Created container: tide-credproxy
+  6m23s       Normal    Started                 pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Started container tide-credproxy
+  6m22s       Normal    Created                 pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Created container: subagent
+  6m22s       Normal    Pulled                  pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  6m21s       Normal    Completed               job/tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09                Job completed
+  6m21s       Normal    SuccessfulCreate        job/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1               Created pod: tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc
+  6m21s       Normal    Completed               job/tide-init-77a754d5-bc1e-4a25-b938-2c64e75a0559                    Job completed
+  6m21s       Normal    Started                 pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Started container subagent
+  6m20s       Warning   Unhealthy               pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Readiness probe failed: dial tcp 10.244.0.101:8443: connect: connection refused
+  6m20s       Normal    SuccessfulCreate        job/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1                  Created pod: tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t
+  6m20s       Normal    FileTouchMismatch       plan/wc-plan                                                          file-touch mismatches (warn mode): (wc-group,wc-group-s1)@"wc-group.go"; (wc-group-s0,wc-group-s1)@"wc-group.go"; (wc-group,wc-group-s0)@"wc-group.go"
+  6m20s       Normal    Killing                 pod/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1-bjmzb            Stopping container tide-credproxy
+  6m19s       Normal    SuccessfulCreate        job/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1                  Created pod: tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2
+  6m19s       Normal    Created                 pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Created container: envelope-writer
+  6m19s       Normal    Pulled                  pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Container image "busybox:stable" already present on machine
+  6m18s       Normal    Started                 pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Started container envelope-writer
+  6m18s       Normal    Pulled                  pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Container image "busybox:stable" already present on machine
+  6m17s       Normal    Created                 pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Created container: envelope-writer
+  6m17s       Normal    Pulled                  pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  6m17s       Normal    Created                 pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Created container: tide-credproxy
+  6m17s       Normal    Created                 pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Created container: envelope-writer
+  6m17s       Normal    Pulled                  pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Container image "busybox:stable" already present on machine
+  6m16s       Normal    Pulled                  pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  6m16s       Normal    Created                 pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Created container: tide-credproxy
+  6m16s       Normal    Created                 pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Created container: tide-credproxy
+  6m16s       Normal    Started                 pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Started container tide-credproxy
+  6m16s       Normal    Started                 pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Started container envelope-writer
+  6m16s       Normal    Started                 pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Started container envelope-writer
+  6m16s       Normal    Pulled                  pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  6m15s       Normal    Pulled                  pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  6m15s       Normal    Started                 pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Started container tide-credproxy
+  6m14s       Normal    Started                 pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Started container subagent
+  6m14s       Normal    Started                 pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Started container tide-credproxy
+  6m14s       Normal    Created                 pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Created container: subagent
+  6m14s       Normal    Pulled                  pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  6m14s       Normal    Pulled                  pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  6m14s       Normal    Completed               job/tide-plan-132f7218-568d-45c0-9d7a-bac8d9448a09-1                  Job completed
+  6m13s       Normal    Created                 pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Created container: subagent
+  6m13s       Normal    Created                 pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Created container: subagent
+  6m12s       Normal    Started                 pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Started container subagent
+  6m12s       Warning   Unhealthy               pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Readiness probe failed: dial tcp 10.244.0.103:8443: connect: connection refused
+  6m12s       Normal    Killing                 pod/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1-5nhfc         Stopping container tide-credproxy
+  6m12s       Normal    Started                 pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Started container subagent
+  6m11s       Normal    Killing                 pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Stopping container tide-credproxy
+  6m11s       Warning   Unhealthy               pod/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1-mlrk2            Readiness probe failed: dial tcp 10.244.0.105:8443: connect: connection refused
+  6m11s       Warning   Unhealthy               pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Readiness probe failed: dial tcp 10.244.0.104:8443: connect: connection refused
+  6m11s       Normal    Killing                 pod/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1-t6w6t            Stopping container tide-credproxy
+  6m8s        Normal    Completed               job/tide-project-77a754d5-bc1e-4a25-b938-2c64e75a0559-1               Job completed
+  6m8s        Normal    SuccessfulCreate        job/tide-reporter-77a754d5-bc1e-4a25-b938-2c64e75a0559                Created pod: tide-reporter-77a754d5-bc1e-4a25-b938-2c64e75a0559-p6rkv
+  6m7s        Normal    Completed               job/tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1                  Job completed
+  6m7s        Normal    Completed               job/tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1                  Job completed
+  6m6s        Normal    Created                 pod/tide-reporter-77a754d5-bc1e-4a25-b938-2c64e75a0559-p6rkv          Created container: reporter
+  6m6s        Normal    SuccessfulCreate        job/tide-reporter-winner-a9734a52-0a40-4352-91b0-24c33ebcd68e         Created pod: tide-reporter-winner-a9734a52-0a40-4352-91b0-24c33ebcd68e-jqtmv
+  6m6s        Normal    Pulled                  pod/tide-reporter-77a754d5-bc1e-4a25-b938-2c64e75a0559-p6rkv          Container image "ghcr.io/jsquirrelz/tide-reporter:test" already present on machine
+  6m5s        Normal    Started                 pod/tide-reporter-77a754d5-bc1e-4a25-b938-2c64e75a0559-p6rkv          Started container reporter
+  6m4s        Normal    Pulled                  pod/tide-reporter-winner-a9734a52-0a40-4352-91b0-24c33ebcd68e-jqtmv   Container image "ghcr.io/jsquirrelz/tide-reporter:test" already present on machine
+  6m4s        Normal    Created                 pod/tide-reporter-winner-a9734a52-0a40-4352-91b0-24c33ebcd68e-jqtmv   Created container: reporter
+  6m3s        Normal    Started                 pod/tide-reporter-winner-a9734a52-0a40-4352-91b0-24c33ebcd68e-jqtmv   Started container reporter
+  6m2s        Normal    SuccessfulCreate        job/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1                  Created pod: tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth
+  6m1s        Normal    Completed               job/tide-reporter-77a754d5-bc1e-4a25-b938-2c64e75a0559                Job completed
+  6m1s        Normal    Pulled                  pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Container image "busybox:stable" already present on machine
+  6m          Normal    Created                 pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Created container: envelope-writer
+  6m          Normal    Completed               job/tide-reporter-winner-a9734a52-0a40-4352-91b0-24c33ebcd68e         Job completed
+  6m          Normal    FileTouchMismatch       plan/wc-plan                                                          file-touch mismatches (warn mode): (wc-group-s0,wc-group-s1)@"wc-group.go"
+  5m59s       Normal    Created                 pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Created container: tide-credproxy
+  5m59s       Normal    Pulled                  pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  5m59s       Normal    Started                 pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Started container envelope-writer
+  5m58s       Normal    Started                 pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Started container tide-credproxy
+  5m57s       Normal    Pulled                  pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  5m57s       Normal    Created                 pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Created container: subagent
+  5m56s       Normal    Started                 pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Started container subagent
+  5m24s       Normal    Killing                 pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Stopping container tide-credproxy
+  5m24s       Warning   Unhealthy               pod/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1-k4sth            Readiness probe failed: dial tcp 10.244.0.108:8443: connect: connection refused
+  5m18s       Normal    Completed               job/tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1                  Job completed
+  2m          Normal    FileTouchMismatch       plan/wc-plan                                                          file-touch mismatches (warn mode): (wc-group-s0,wc-group-s1)@"wc-group.go"
+  54s         Normal    FileTouchMismatch       plan/wc-plan                                                          file-touch mismatches (warn mode): (wc-group-s0,wc-group-s1)@"wc-group.go"
+  15s         Normal    FileTouchMismatch       plan/wc-plan                                                          file-touch mismatches (warn mode): (wc-group-s0,wc-group-s1)@"wc-group.go"
+  15s         Normal    FileTouchMismatch       plan/wc-plan                                                          file-touch mismatches (warn mode): (wc-group-s0,wc-group-s1)@"wc-group.go"
+  ===== end namespace state dump: shadow-winner-carry-test =====
+
+  --- kubectl get task -o yaml (shadow-winner-carry-test) ---
+  apiVersion: v1
+  items:
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-31T00:18:17Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: wc-project
+        tideproject.k8s/wave-index: "0"
+      name: stub-task-1
+      namespace: shadow-winner-carry-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: wc-plan
+        uid: 132f7218-568d-45c0-9d7a-bac8d9448a09
+      resourceVersion: "20046"
+      uid: 1d91409d-8524-49fb-9fba-7dbdbcd4ca7e
+    spec:
+      declaredOutputPaths:
+      - /workspace/artifacts/stub
+      dev:
+        testMode: success
+      filesTouched:
+      - stub-output.txt
+      gates: {}
+      planRef: wc-plan
+      promptPath: children/stub-task-1.json
+      verification:
+        maxIterations: 0
+    status:
+      attempt: 1
+      conditions:
+      - lastTransitionTime: "2026-07-31T00:18:18Z"
+        message: Job tide-task-1d91409d-8524-49fb-9fba-7dbdbcd4ca7e-1 dispatched (attempt
+          1)
+        reason: Dispatched
+        status: "True"
+        type: Running
+      - lastTransitionTime: "2026-07-31T00:19:02Z"
+        message: Task completed successfully
+        reason: JobComplete
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+      startedAt: "2026-07-31T00:18:17Z"
+      taskSpanEmittedUID: 370c2a95-847b-4662-bcdd-0cbfd7b6c328
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-31T00:18:00Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 2
+      labels:
+        tideproject.k8s/project: wc-project
+        tideproject.k8s/tidepool-group: wc-group
+        tideproject.k8s/tidepool-role: reduce
+        tideproject.k8s/wave-index: "1"
+      name: wc-group
+      namespace: shadow-winner-carry-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: wc-plan
+        uid: 132f7218-568d-45c0-9d7a-bac8d9448a09
+      resourceVersion: "19957"
+      uid: 4ca23fde-f0d8-494d-9c8f-7e88dc2a4b09
+    spec:
+      declaredOutputPaths:
+      - wc-group.go
+      dependsOn:
+      - wc-group-s0
+      - wc-group-s1
+      dev:
+        testMode: success
+      filesTouched:
+      - wc-group.go
+      gates: {}
+      planRef: wc-plan
+      promptPath: children/task-01.json
+      tidepool:
+        "n": 2
+        reduce:
+          minSuccess: 2
+          strategy: quorum
+        rung: plan
+      verification:
+        maxIterations: 0
+    status:
+      completedAt: "2026-07-31T00:18:24Z"
+      conditions:
+      - lastTransitionTime: "2026-07-31T00:18:00Z"
+        message: 'tidepool wc-group: waiting for the winner''s plan decomposition to
+          materialize under its target Plan'
+        reason: AwaitingDispatch
+        status: "True"
+        type: Reconciling
+      - lastTransitionTime: "2026-07-31T00:18:24Z"
+        message: tidepool quorum reduce reached reduce.minSuccess approvals; group converged
+          with no billable Job dispatched
+        reason: TidepoolQuorumApproved
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-31T00:18:00Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: wc-project
+        tideproject.k8s/tidepool-group: wc-group
+        tideproject.k8s/tidepool-index: "0"
+        tideproject.k8s/tidepool-role: sibling
+        tideproject.k8s/tidepool-winner: "true"
+        tideproject.k8s/wave-index: "0"
+      name: wc-group-s0
+      namespace: shadow-winner-carry-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: wc-plan
+        uid: 132f7218-568d-45c0-9d7a-bac8d9448a09
+      resourceVersion: "19864"
+      uid: a9734a52-0a40-4352-91b0-24c33ebcd68e
+    spec:
+      declaredOutputPaths:
+      - wc-group.go
+      dev:
+        testMode: success
+      filesTouched:
+      - wc-group.go
+      gates: {}
+      planRef: wc-plan
+      promptPath: children/task-01.json
+      rung: plan
+      verification:
+        maxIterations: 0
+    status:
+      attempt: 1
+      conditions:
+      - lastTransitionTime: "2026-07-31T00:18:01Z"
+        message: Job tide-task-a9734a52-0a40-4352-91b0-24c33ebcd68e-1 dispatched (attempt
+          1)
+        reason: Dispatched
+        status: "True"
+        type: Running
+      - lastTransitionTime: "2026-07-31T00:18:13Z"
+        message: Task completed successfully
+        reason: JobComplete
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+      startedAt: "2026-07-31T00:18:00Z"
+      taskSpanEmittedUID: ea703a42-0a32-4b9e-a357-beb503cd662d
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-31T00:18:00Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: wc-project
+        tideproject.k8s/tidepool-group: wc-group
+        tideproject.k8s/tidepool-index: "1"
+        tideproject.k8s/tidepool-role: sibling
+        tideproject.k8s/wave-index: "0"
+      name: wc-group-s1
+      namespace: shadow-winner-carry-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: wc-plan
+        uid: 132f7218-568d-45c0-9d7a-bac8d9448a09
+      resourceVersion: "19858"
+      uid: f0224141-6b04-4cff-8d47-ceeeb773e07f
+    spec:
+      declaredOutputPaths:
+      - wc-group.go
+      dev:
+        testMode: success
+      filesTouched:
+      - wc-group.go
+      gates: {}
+      planRef: wc-plan
+      promptPath: children/task-01.json
+      rung: plan
+      verification:
+        maxIterations: 0
+    status:
+      attempt: 1
+      conditions:
+      - lastTransitionTime: "2026-07-31T00:18:01Z"
+        message: Job tide-task-f0224141-6b04-4cff-8d47-ceeeb773e07f-1 dispatched (attempt
+          1)
+        reason: Dispatched
+        status: "True"
+        type: Running
+      - lastTransitionTime: "2026-07-31T00:18:13Z"
+        message: Task completed successfully
+        reason: JobComplete
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+      startedAt: "2026-07-31T00:18:00Z"
+      taskSpanEmittedUID: eb4c877e-ddfd-435f-ada9-5815089be644
+  kind: List
+  metadata:
+    resourceVersion: ""
+  Warning: kind export logs failed: exit status 1
+  Exporting logs for cluster "tide-test" to:
+  /var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/kind-logs-tide-test/spec-1785457469592755000
+  ERROR: command "docker exec --privileged tide-test-control-plane crictl images" failed with error: exit status 1
+
+  Command Output: time="2026-07-31T00:24:48Z" level=fatal msg="validate service connection: validate CRI v1 image API for endpoint \"unix:///run/containerd/containerd.sock\": rpc error: code = DeadlineExceeded desc = stream terminated by RST_STREAM with error code: CANCEL"
+
+  namespace shadow-winner-carry-test fully deleted
+[38;5;9m• [FAILED] [126.191 seconds][0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [38;5;9m[1m[It] materializes the quorum winner's real child under the Plan even with a pre-existing colliding reporter Job[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:142[0m
+
+  [38;5;9m[FAILED] Expected success, but got an error:
+      <*errors.StatusError | 0xe94768fb360>: 
+      jobs.batch "tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09" already exists
+      {
+          ErrStatus: {
+              TypeMeta: {Kind: "", APIVersion: ""},
+              ListMeta: {
+                  SelfLink: "",
+                  ResourceVersion: "",
+                  Continue: "",
+                  RemainingItemCount: nil,
+                  ShardInfo: nil,
+              },
+              Status: "Failure",
+              Message: "jobs.batch \"tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09\" already exists",
+              Reason: "AlreadyExists",
+              Details: {
+                  Name: "tide-reporter-132f7218-568d-45c0-9d7a-bac8d9448a09",
+                  Group: "batch",
+                  Kind: "jobs",
+                  UID: "",
+                  Causes: nil,
+                  RetryAfterSeconds: 0,
+              },
+              Code: 409,
+          },
+      }[0m
+  [38;5;9mIn [1m[It][0m[38;5;9m at: [1m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:191[0m [38;5;243m@ 07/30/26 20:24:06.102[0m
+[38;5;243m------------------------------[0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [0m[1mmaterializes a phase-rung winner's real child ('stub-plan-1', a Plan) under the target Phase, not the hosting Plan[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:307[0m
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  [1mSTEP:[0m Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) [38;5;243m@ 07/30/26 20:26:15.369[0m
+  [1mSTEP:[0m Applying the git-http-server Deployment + Service and waiting for Available [38;5;243m@ 07/30/26 20:26:32.555[0m
+  2026-07-30T20:26:39-04:00	INFO	plan shadow-winner-carry-test/wc-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  [1mSTEP:[0m Waiting for both siblings to materialize [38;5;243m@ 07/30/26 20:26:39.189[0m
+  [1mSTEP:[0m Waiting for both siblings to dispatch as PLANNER Jobs at Level=phase and succeed [38;5;243m@ 07/30/26 20:26:40.255[0m
+  [1mSTEP:[0m Asserting exactly one quorum winner was stamped [38;5;243m@ 07/30/26 20:27:02.88[0m
+  [1mSTEP:[0m Asserting the quorum reduce converges Succeeded once the phase-rung winner-carry reporter completes [38;5;243m@ 07/30/26 20:27:02.918[0m
+  [1mSTEP:[0m Asserting the winner's real child ('stub-plan-1') materialized as a Plan CRD owned by the target Phase, NOT the hosting Plan [38;5;243m@ 07/30/26 20:27:13.055[0m
+  Phase 57.1-02: phase-rung winner-carry — winner's child materialized under the target Phase, reduce converged Succeeded
+  namespace shadow-winner-carry-test fully deleted
+[38;5;10m• [100.406 seconds][0m
+[38;5;243m------------------------------[0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [0m[1mmaterializes a milestone-rung winner's real child ('stub-phase-1', a Phase) under the target Milestone, not the hosting Plan[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:413[0m
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  [1mSTEP:[0m Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) [38;5;243m@ 07/30/26 20:27:53.996[0m
+  [1mSTEP:[0m Applying the git-http-server Deployment + Service and waiting for Available [38;5;243m@ 07/30/26 20:28:10.737[0m
+  2026-07-30T20:28:16-04:00	INFO	plan shadow-winner-carry-test/wc-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  [1mSTEP:[0m Waiting for both siblings to materialize [38;5;243m@ 07/30/26 20:28:16.361[0m
+  [1mSTEP:[0m Waiting for both siblings to dispatch as PLANNER Jobs at Level=milestone and succeed [38;5;243m@ 07/30/26 20:28:17.449[0m
+  [1mSTEP:[0m Asserting exactly one quorum winner was stamped [38;5;243m@ 07/30/26 20:28:33.769[0m
+  [1mSTEP:[0m Asserting the quorum reduce converges Succeeded once the milestone-rung winner-carry reporter completes [38;5;243m@ 07/30/26 20:28:33.811[0m
+  [1mSTEP:[0m Asserting the winner's real child ('stub-phase-1') materialized as a Phase CRD owned by the target Milestone, NOT the hosting Plan [38;5;243m@ 07/30/26 20:28:44.006[0m
+  Phase 57.1-02: milestone-rung winner-carry — winner's child materialized under the target Milestone, reduce converged Succeeded
+  namespace shadow-winner-carry-test fully deleted
+[38;5;10m• [93.854 seconds][0m
+[38;5;243m------------------------------[0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [0m[1mmaterializes a project-rung winner's real child ('stub-milestone-1', a Milestone) under the target Project, not the hosting Plan[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:519[0m
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  [1mSTEP:[0m Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) [38;5;243m@ 07/30/26 20:29:28.418[0m
+  [1mSTEP:[0m Applying the git-http-server Deployment + Service and waiting for Available [38;5;243m@ 07/30/26 20:29:46.024[0m
+  2026-07-30T20:29:50-04:00	INFO	plan shadow-winner-carry-test/wc-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  [1mSTEP:[0m Waiting for both siblings to materialize [38;5;243m@ 07/30/26 20:29:51.224[0m
+  [1mSTEP:[0m Waiting for both siblings to dispatch as PLANNER Jobs at Level=project and succeed [38;5;243m@ 07/30/26 20:29:52.465[0m
+  [1mSTEP:[0m Asserting exactly one quorum winner was stamped [38;5;243m@ 07/30/26 20:30:08.802[0m
+  [1mSTEP:[0m Asserting the quorum reduce converges Succeeded once the project-rung winner-carry reporter completes [38;5;243m@ 07/30/26 20:30:08.836[0m
+  [1mSTEP:[0m Asserting the winner's real child ('stub-milestone-1') materialized as a Milestone CRD owned by the target Project, NOT the hosting Plan [38;5;243m@ 07/30/26 20:30:21.06[0m
+  Phase 57.1-02: project-rung winner-carry — winner's child materialized under the target Project, reduce converged Succeeded
+  namespace shadow-winner-carry-test fully deleted
+[38;5;10m• [95.544 seconds][0m
+[38;5;243m------------------------------[0m
+[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m
+[38;5;243m------------------------------[0m
+[0m[1m[AfterSuite] [0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/suite_test.go:207[0m
+  [1mSTEP:[0m Deleting kind cluster tide-test [38;5;243m@ 07/30/26 20:30:45.972[0m
+  Warning: kind delete cluster failed: exit status 1
+  Deleting cluster "tide-test" ...
+  ERROR: failed to delete cluster "tide-test": failed to delete nodes: command "docker rm -f -v tide-test-control-plane" failed with error: exit status 1
+
+  Command Output: Error response from daemon: cannot remove container "tide-test-control-plane": could not kill container: tried to kill container, but did not receive an exit event
+
+  Residual kind containers detected after delete: [6b9433d7b48b]; force-removing
+[38;5;10m[AfterSuite] PASSED [87.425 seconds][0m
+[38;5;243m------------------------------[0m
+
+[38;5;9m[1mSummarizing 1 Failure:[0m
+  [38;5;9m[FAIL][0m [0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [38;5;9m[1m[It] materializes the quorum winner's real child under the Plan even with a pre-existing colliding reporter Job[0m [38;5;204m[kind][0m
+  [38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:191[0m
+
+[38;5;9m[1mRan 4 of 34 Specs in 556.740 seconds[0m
+[38;5;9m[1mFAIL![0m -- [38;5;10m[1m3 Passed[0m | [38;5;9m[1m1 Failed[0m | [38;5;11m[1m0 Pending[0m | [38;5;14m[1m30 Skipped[0m
+--- FAIL: TestIntegrationKind (556.75s)
+=== RUN   TestHelmDeploymentTemplateRendersVerifierEnv
+--- PASS: TestHelmDeploymentTemplateRendersVerifierEnv (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersVerifierModelEnv
+--- PASS: TestHelmDeploymentTemplateRendersVerifierModelEnv (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersVendorEnv
+--- PASS: TestHelmDeploymentTemplateRendersVendorEnv (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersVerifierVendorEnv
+--- PASS: TestHelmDeploymentTemplateRendersVerifierVendorEnv (0.00s)
+=== RUN   TestHelmDeploymentTemplateVendorDefaultRenderIsAnthropic
+--- PASS: TestHelmDeploymentTemplateVendorDefaultRenderIsAnthropic (0.43s)
+=== RUN   TestHelmDeploymentTemplateVerifyLevelVendorOverride
+--- PASS: TestHelmDeploymentTemplateVerifyLevelVendorOverride (0.20s)
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/plain_install_renders_verify-levels-json_and_the_posture_marker
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/is-upgrade_renders_neither_verify-levels-json_nor_the_marker
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/explicit_posture=enabled_overrides_is-upgrade
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/explicit_posture=disabled_overrides_install
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/posture_typo_render-fails_loudly_instead_of_failing_open_to_auto
+--- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade (1.78s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/plain_install_renders_verify-levels-json_and_the_posture_marker (0.21s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/is-upgrade_renders_neither_verify-levels-json_nor_the_marker (0.22s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/explicit_posture=enabled_overrides_is-upgrade (0.23s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/explicit_posture=disabled_overrides_install (0.28s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/posture_typo_render-fails_loudly_instead_of_failing_open_to_auto (0.83s)
+=== RUN   TestHelmDeploymentTemplateMarkerDerefIsNilSafe
+--- PASS: TestHelmDeploymentTemplateMarkerDerefIsNilSafe (0.00s)
+FAIL
+FAIL	github.com/jsquirrelz/tide/test/integration/kind	656.013s
+FAIL
+FOCUS_EXIT=1

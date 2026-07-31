@@ -230,15 +230,27 @@ var _ = Describe("Tidepool winner-carry survives a colliding reporter Job name (
 		}
 
 		By("Asserting exactly one quorum winner was stamped")
-		winners := 0
-		for _, name := range []string{s0, s1} {
-			t := &tideprojectv1alpha3.Task{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t)).To(Succeed())
-			if t.Labels[owner.LabelTidepoolWinner] == "true" {
-				winners++
+		// Eventually-wrapped: winner-stamping is a SEPARATE reconcile pass after
+		// both siblings reach Succeeded (the quorum/reduce controller logic runs
+		// on its own reconcile, not synchronously with a sibling's own phase
+		// transition) — a race invisible at normal reconcile latency but real
+		// under host contention severe enough to delay that follow-up reconcile
+		// past the moment this assertion first checks (observed live: a
+		// synchronous check flaked 0-of-2 stamped under sustained CPU
+		// starvation). Mirrors the reduce-Succeeded Eventually immediately below.
+		Eventually(func() int {
+			winners := 0
+			for _, name := range []string{s0, s1} {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t); err != nil {
+					return -1
+				}
+				if t.Labels[owner.LabelTidepoolWinner] == "true" {
+					winners++
+				}
 			}
-		}
-		Expect(winners).To(Equal(1), "exactly one sibling must be stamped the quorum winner")
+			return winners
+		}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the quorum winner")
 
 		By("Asserting the quorum reduce converges Succeeded — the winner-carry reporter must resolve on ITS OWN Job, never the stale colliding one")
 		Eventually(func() string {
@@ -275,5 +287,338 @@ var _ = Describe("Tidepool winner-carry survives a colliding reporter Job name (
 			"a SECOND, distinct reporter Job (the real winner-carrier, named off the winner sibling's own UID) must have been created — not just the stale colliding one reused")
 
 		GinkgoWriter.Println("Plan 57-22 DEFECT 2: winner-carry survived a colliding reporter Job name — winner's child materialized under the Plan, reduce converged Succeeded")
+	})
+
+	// The three It blocks below extend the 57-22 plan-rung proof to the
+	// remaining rungs the generalized resolveRungWinnerParent walk added
+	// (Plan 57.1-01, MIG-04/SYS-02). Each reuses the SAME hosting Plan
+	// (winnerCarryPlan, referencing winnerCarryPhase) the plan-rung scenario
+	// creates — per 57.1-PATTERNS.md's Architecture Patterns note, the
+	// phase/milestone/project rungs' materialization TARGET is an ancestor of
+	// the hosting Plan already present in this Describe's BeforeEach
+	// hierarchy (winnerCarryProject -> winnerCarryMS -> winnerCarryPhase), so
+	// no new fixture objects are needed — only the rung value, the expected
+	// child Kind/Name (per the stub subagent's per-level emission table), and
+	// the expected owner change. Each scenario also asserts the child is NOT
+	// owned by the hosting Plan, so a resolver regression that flattens every
+	// rung back to "Plan" fails here even if the plan-rung scenario above
+	// happens to still pass (T-571-02-01).
+
+	It("materializes a phase-rung winner's real child ('stub-plan-1', a Plan) under the target Phase, not the hosting Plan", func() {
+		plan := newStubPlan(winnerCarryNS, winnerCarryPlan, winnerCarryPhase, withPlanProjectLabel(winnerCarryProject))
+		Expect(createFixture(ctx, plan)).To(Succeed())
+
+		var planLive tideprojectv1alpha3.Plan
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryPlan, Namespace: winnerCarryNS}, &planLive)).To(Succeed())
+
+		Eventually(func() error {
+			var pl tideprojectv1alpha3.Plan
+			if err := k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryPlan, Namespace: winnerCarryNS}, &pl); err != nil {
+				return err
+			}
+			if pl.Status.ValidationState == "Validated" {
+				return nil
+			}
+			patch := client.MergeFrom(pl.DeepCopy())
+			pl.Status.ValidationState = "Validated"
+			return k8sClient.Status().Patch(ctx, &pl, patch)
+		}, 30*time.Second, time.Second).Should(Succeed(),
+			"stub wc-plan must accept the ValidationState=Validated stamp")
+
+		var phaseLive tideprojectv1alpha3.Phase
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryPhase, Namespace: winnerCarryNS}, &phaseLive)).To(Succeed())
+
+		group := winnerCarryGroup + "-phase"
+		Expect(createFixture(ctx, newStubTask(winnerCarryNS, group, winnerCarryPlan,
+			withTaskProjectLabel(winnerCarryProject),
+			withTidepool(2, "quorum", 2),
+			withTidepoolRung("phase"),
+		))).To(Succeed())
+
+		s0, s1 := group+"-s0", group+"-s1"
+
+		By("Waiting for both siblings to materialize")
+		for _, name := range []string{s0, s1} {
+			n := name
+			Eventually(func() error {
+				return k8sClient.Get(ctx, client.ObjectKey{Name: n, Namespace: winnerCarryNS}, &tideprojectv1alpha3.Task{})
+			}, 30*time.Second, time.Second).Should(Succeed(), "sibling %s must materialize", n)
+		}
+
+		By("Waiting for both siblings to dispatch as PLANNER Jobs at Level=phase and succeed")
+		for _, name := range []string{s0, s1} {
+			n := name
+			Eventually(func() string {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: n, Namespace: winnerCarryNS}, t); err != nil {
+					return ""
+				}
+				return t.Status.Phase
+			}, 90*time.Second, 2*time.Second).Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+				"sibling %s should dispatch as a phase-rung planner and succeed", n)
+		}
+
+		By("Asserting exactly one quorum winner was stamped")
+		// Eventually-wrapped: winner-stamping is a SEPARATE reconcile pass after
+		// both siblings reach Succeeded (the quorum/reduce controller logic runs
+		// on its own reconcile, not synchronously with a sibling's own phase
+		// transition) — a race invisible at normal reconcile latency but real
+		// under host contention severe enough to delay that follow-up reconcile
+		// past the moment this assertion first checks (observed live: a
+		// synchronous check flaked 0-of-2 stamped under sustained CPU
+		// starvation). Mirrors the reduce-Succeeded Eventually immediately below.
+		Eventually(func() int {
+			winners := 0
+			for _, name := range []string{s0, s1} {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t); err != nil {
+					return -1
+				}
+				if t.Labels[owner.LabelTidepoolWinner] == "true" {
+					winners++
+				}
+			}
+			return winners
+		}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the quorum winner")
+
+		By("Asserting the quorum reduce converges Succeeded once the phase-rung winner-carry reporter completes")
+		Eventually(func() string {
+			var reduce tideprojectv1alpha3.Task
+			if err := k8sClient.Get(ctx, client.ObjectKey{Name: group, Namespace: winnerCarryNS}, &reduce); err != nil {
+				return ""
+			}
+			return reduce.Status.Phase
+		}, 3*time.Minute, 2*time.Second).Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+			"the quorum reduce must converge Succeeded once the phase-rung winner's materializing reporter Job completes")
+
+		By("Asserting the winner's real child ('stub-plan-1') materialized as a Plan CRD owned by the target Phase, NOT the hosting Plan")
+		var child tideprojectv1alpha3.Plan
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "stub-plan-1", Namespace: winnerCarryNS}, &child)).To(Succeed(),
+			"the phase-rung winner's decomposed child Plan must exist")
+		ownedByPhase, ownedByHostingPlan := false, false
+		for _, ref := range child.OwnerReferences {
+			if ref.UID == phaseLive.UID && ref.Controller != nil && *ref.Controller {
+				ownedByPhase = true
+			}
+			if ref.UID == planLive.UID && ref.Controller != nil && *ref.Controller {
+				ownedByHostingPlan = true
+			}
+		}
+		Expect(ownedByPhase).To(BeTrue(), "stub-plan-1 must be owned (Controller=true) by the target Phase")
+		Expect(ownedByHostingPlan).To(BeFalse(), "stub-plan-1 must NOT be owned by the hosting Plan — a flattened resolver would fail this")
+
+		GinkgoWriter.Println("Phase 57.1-02: phase-rung winner-carry — winner's child materialized under the target Phase, reduce converged Succeeded")
+	})
+
+	It("materializes a milestone-rung winner's real child ('stub-phase-1', a Phase) under the target Milestone, not the hosting Plan", func() {
+		plan := newStubPlan(winnerCarryNS, winnerCarryPlan, winnerCarryPhase, withPlanProjectLabel(winnerCarryProject))
+		Expect(createFixture(ctx, plan)).To(Succeed())
+
+		var planLive tideprojectv1alpha3.Plan
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryPlan, Namespace: winnerCarryNS}, &planLive)).To(Succeed())
+
+		Eventually(func() error {
+			var pl tideprojectv1alpha3.Plan
+			if err := k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryPlan, Namespace: winnerCarryNS}, &pl); err != nil {
+				return err
+			}
+			if pl.Status.ValidationState == "Validated" {
+				return nil
+			}
+			patch := client.MergeFrom(pl.DeepCopy())
+			pl.Status.ValidationState = "Validated"
+			return k8sClient.Status().Patch(ctx, &pl, patch)
+		}, 30*time.Second, time.Second).Should(Succeed(),
+			"stub wc-plan must accept the ValidationState=Validated stamp")
+
+		var msLive tideprojectv1alpha3.Milestone
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryMS, Namespace: winnerCarryNS}, &msLive)).To(Succeed())
+
+		group := winnerCarryGroup + "-milestone"
+		Expect(createFixture(ctx, newStubTask(winnerCarryNS, group, winnerCarryPlan,
+			withTaskProjectLabel(winnerCarryProject),
+			withTidepool(2, "quorum", 2),
+			withTidepoolRung("milestone"),
+		))).To(Succeed())
+
+		s0, s1 := group+"-s0", group+"-s1"
+
+		By("Waiting for both siblings to materialize")
+		for _, name := range []string{s0, s1} {
+			n := name
+			Eventually(func() error {
+				return k8sClient.Get(ctx, client.ObjectKey{Name: n, Namespace: winnerCarryNS}, &tideprojectv1alpha3.Task{})
+			}, 30*time.Second, time.Second).Should(Succeed(), "sibling %s must materialize", n)
+		}
+
+		By("Waiting for both siblings to dispatch as PLANNER Jobs at Level=milestone and succeed")
+		for _, name := range []string{s0, s1} {
+			n := name
+			Eventually(func() string {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: n, Namespace: winnerCarryNS}, t); err != nil {
+					return ""
+				}
+				return t.Status.Phase
+			}, 90*time.Second, 2*time.Second).Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+				"sibling %s should dispatch as a milestone-rung planner and succeed", n)
+		}
+
+		By("Asserting exactly one quorum winner was stamped")
+		// Eventually-wrapped: winner-stamping is a SEPARATE reconcile pass after
+		// both siblings reach Succeeded (the quorum/reduce controller logic runs
+		// on its own reconcile, not synchronously with a sibling's own phase
+		// transition) — a race invisible at normal reconcile latency but real
+		// under host contention severe enough to delay that follow-up reconcile
+		// past the moment this assertion first checks (observed live: a
+		// synchronous check flaked 0-of-2 stamped under sustained CPU
+		// starvation). Mirrors the reduce-Succeeded Eventually immediately below.
+		Eventually(func() int {
+			winners := 0
+			for _, name := range []string{s0, s1} {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t); err != nil {
+					return -1
+				}
+				if t.Labels[owner.LabelTidepoolWinner] == "true" {
+					winners++
+				}
+			}
+			return winners
+		}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the quorum winner")
+
+		By("Asserting the quorum reduce converges Succeeded once the milestone-rung winner-carry reporter completes")
+		Eventually(func() string {
+			var reduce tideprojectv1alpha3.Task
+			if err := k8sClient.Get(ctx, client.ObjectKey{Name: group, Namespace: winnerCarryNS}, &reduce); err != nil {
+				return ""
+			}
+			return reduce.Status.Phase
+		}, 3*time.Minute, 2*time.Second).Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+			"the quorum reduce must converge Succeeded once the milestone-rung winner's materializing reporter Job completes")
+
+		By("Asserting the winner's real child ('stub-phase-1') materialized as a Phase CRD owned by the target Milestone, NOT the hosting Plan")
+		var child tideprojectv1alpha3.Phase
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "stub-phase-1", Namespace: winnerCarryNS}, &child)).To(Succeed(),
+			"the milestone-rung winner's decomposed child Phase must exist")
+		ownedByMS, ownedByHostingPlan := false, false
+		for _, ref := range child.OwnerReferences {
+			if ref.UID == msLive.UID && ref.Controller != nil && *ref.Controller {
+				ownedByMS = true
+			}
+			if ref.UID == planLive.UID && ref.Controller != nil && *ref.Controller {
+				ownedByHostingPlan = true
+			}
+		}
+		Expect(ownedByMS).To(BeTrue(), "stub-phase-1 must be owned (Controller=true) by the target Milestone")
+		Expect(ownedByHostingPlan).To(BeFalse(), "stub-phase-1 must NOT be owned by the hosting Plan — a flattened resolver would fail this")
+
+		GinkgoWriter.Println("Phase 57.1-02: milestone-rung winner-carry — winner's child materialized under the target Milestone, reduce converged Succeeded")
+	})
+
+	It("materializes a project-rung winner's real child ('stub-milestone-1', a Milestone) under the target Project, not the hosting Plan", func() {
+		plan := newStubPlan(winnerCarryNS, winnerCarryPlan, winnerCarryPhase, withPlanProjectLabel(winnerCarryProject))
+		Expect(createFixture(ctx, plan)).To(Succeed())
+
+		var planLive tideprojectv1alpha3.Plan
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryPlan, Namespace: winnerCarryNS}, &planLive)).To(Succeed())
+
+		Eventually(func() error {
+			var pl tideprojectv1alpha3.Plan
+			if err := k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryPlan, Namespace: winnerCarryNS}, &pl); err != nil {
+				return err
+			}
+			if pl.Status.ValidationState == "Validated" {
+				return nil
+			}
+			patch := client.MergeFrom(pl.DeepCopy())
+			pl.Status.ValidationState = "Validated"
+			return k8sClient.Status().Patch(ctx, &pl, patch)
+		}, 30*time.Second, time.Second).Should(Succeed(),
+			"stub wc-plan must accept the ValidationState=Validated stamp")
+
+		var projectLive tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: winnerCarryProject, Namespace: winnerCarryNS}, &projectLive)).To(Succeed())
+
+		group := winnerCarryGroup + "-project"
+		Expect(createFixture(ctx, newStubTask(winnerCarryNS, group, winnerCarryPlan,
+			withTaskProjectLabel(winnerCarryProject),
+			withTidepool(2, "quorum", 2),
+			withTidepoolRung("project"),
+		))).To(Succeed())
+
+		s0, s1 := group+"-s0", group+"-s1"
+
+		By("Waiting for both siblings to materialize")
+		for _, name := range []string{s0, s1} {
+			n := name
+			Eventually(func() error {
+				return k8sClient.Get(ctx, client.ObjectKey{Name: n, Namespace: winnerCarryNS}, &tideprojectv1alpha3.Task{})
+			}, 30*time.Second, time.Second).Should(Succeed(), "sibling %s must materialize", n)
+		}
+
+		By("Waiting for both siblings to dispatch as PLANNER Jobs at Level=project and succeed")
+		for _, name := range []string{s0, s1} {
+			n := name
+			Eventually(func() string {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: n, Namespace: winnerCarryNS}, t); err != nil {
+					return ""
+				}
+				return t.Status.Phase
+			}, 90*time.Second, 2*time.Second).Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+				"sibling %s should dispatch as a project-rung planner and succeed", n)
+		}
+
+		By("Asserting exactly one quorum winner was stamped")
+		// Eventually-wrapped: winner-stamping is a SEPARATE reconcile pass after
+		// both siblings reach Succeeded (the quorum/reduce controller logic runs
+		// on its own reconcile, not synchronously with a sibling's own phase
+		// transition) — a race invisible at normal reconcile latency but real
+		// under host contention severe enough to delay that follow-up reconcile
+		// past the moment this assertion first checks (observed live: a
+		// synchronous check flaked 0-of-2 stamped under sustained CPU
+		// starvation). Mirrors the reduce-Succeeded Eventually immediately below.
+		Eventually(func() int {
+			winners := 0
+			for _, name := range []string{s0, s1} {
+				t := &tideprojectv1alpha3.Task{}
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: winnerCarryNS}, t); err != nil {
+					return -1
+				}
+				if t.Labels[owner.LabelTidepoolWinner] == "true" {
+					winners++
+				}
+			}
+			return winners
+		}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the quorum winner")
+
+		By("Asserting the quorum reduce converges Succeeded once the project-rung winner-carry reporter completes")
+		Eventually(func() string {
+			var reduce tideprojectv1alpha3.Task
+			if err := k8sClient.Get(ctx, client.ObjectKey{Name: group, Namespace: winnerCarryNS}, &reduce); err != nil {
+				return ""
+			}
+			return reduce.Status.Phase
+		}, 3*time.Minute, 2*time.Second).Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+			"the quorum reduce must converge Succeeded once the project-rung winner's materializing reporter Job completes")
+
+		By("Asserting the winner's real child ('stub-milestone-1') materialized as a Milestone CRD owned by the target Project, NOT the hosting Plan")
+		var child tideprojectv1alpha3.Milestone
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "stub-milestone-1", Namespace: winnerCarryNS}, &child)).To(Succeed(),
+			"the project-rung winner's decomposed child Milestone must exist")
+		ownedByProject, ownedByHostingPlan := false, false
+		for _, ref := range child.OwnerReferences {
+			if ref.UID == projectLive.UID && ref.Controller != nil && *ref.Controller {
+				ownedByProject = true
+			}
+			if ref.UID == planLive.UID && ref.Controller != nil && *ref.Controller {
+				ownedByHostingPlan = true
+			}
+		}
+		Expect(ownedByProject).To(BeTrue(), "stub-milestone-1 must be owned (Controller=true) by the target Project")
+		Expect(ownedByHostingPlan).To(BeFalse(), "stub-milestone-1 must NOT be owned by the hosting Plan — a flattened resolver would fail this")
+
+		GinkgoWriter.Println("Phase 57.1-02: project-rung winner-carry — winner's child materialized under the target Project, reduce converged Succeeded")
 	})
 })

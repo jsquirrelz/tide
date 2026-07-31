@@ -1,0 +1,140 @@
+cd dashboard/web && npm ci && npm run build && npm run test
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 388 packages in 3m
+
+133 packages are looking for funding
+  run `npm fund` for details
+
+> tide-dashboard@0.0.0 build
+> tsc -b && vite build
+
+[36mvite v6.4.2 [32mbuilding for production...[36m[39m
+transforming...
+[32m✓[39m 3033 modules transformed.
+rendering chunks...
+computing gzip size...
+[2mdist/[22m[32mindex.html                 [39m[1m[2m    0.37 kB[22m[1m[22m[2m │ gzip:   0.25 kB[22m
+[2mdist/[22m[2massets/[22m[35mindex-BDvmv7iV.css  [39m[1m[2m   34.70 kB[22m[1m[22m[2m │ gzip:   7.13 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-BYJpjVIE.js   [39m[1m[33m1,045.41 kB[39m[22m[2m │ gzip: 320.35 kB[22m
+[33m
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 14.68s[39m
+
+> tide-dashboard@0.0.0 test
+> vitest run
+
+
+[7m[1m[36m RUN [39m[22m[27m [36mv1.6.1[39m [90m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/dashboard/web[39m
+
+ [32m✓[39m src/lib/sse.test.ts [2m ([22m[2m14 tests[22m[2m)[22m[33m 1760[2mms[22m[39m
+ [32m✓[39m src/lib/tasks.test.ts [2m ([22m[2m7 tests[22m[2m)[22m[33m 485[2mms[22m[39m
+ [32m✓[39m src/components/__tests__/RunningWavesView.test.tsx [2m ([22m[2m8 tests[22m[2m)[22m[33m 5438[2mms[22m[39m
+ [32m✓[39m src/components/TaskDetailDrawer.test.tsx [2m ([22m[2m9 tests[22m[2m)[22m[33m 6331[2mms[22m[39m
+ [32m✓[39m src/components/__tests__/nodes.test.tsx [2m ([22m[2m26 tests[22m[2m)[22m[33m 4902[2mms[22m[39m
+ [32m✓[39m src/components/__tests__/drawer.test.tsx [2m ([22m[2m16 tests[22m[2m)[22m[33m 8496[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m ([22m[2m4 tests[22m[2m)[22m[33m 5077[2mms[22m[39m
+ [32m✓[39m src/components/__tests__/view-switcher.test.tsx [2m ([22m[2m4 tests[22m[2m)[22m[33m 5577[2mms[22m[39m
+ [32m✓[39m src/components/__tests__/dag-views.test.tsx [2m ([22m[2m10 tests[22m[2m)[22m[33m 15799[2mms[22m[39m
+ [32m✓[39m src/components/PodLogStreamer.test.tsx [2m ([22m[2m21 tests[22m[2m)[22m[33m 22318[2mms[22m[39m
+ [32m✓[39m src/components/ProjectSettingsPanel.test.tsx [2m ([22m[2m11 tests[22m[2m)[22m[33m 6629[2mms[22m[39m
+ [32m✓[39m src/components/StatusBadge.test.tsx [2m ([22m[2m32 tests[22m[2m)[22m[33m 2028[2mms[22m[39m
+ [32m✓[39m src/components/ResizeHandle.test.tsx [2m ([22m[2m11 tests[22m[2m)[22m[33m 1858[2mms[22m[39m
+ [32m✓[39m src/components/ConditionBadge.test.tsx [2m ([22m[2m11 tests[22m[2m)[22m[33m 1247[2mms[22m[39m
+ [32m✓[39m src/components/__tests__/node-panel-integration.test.tsx [2m ([22m[2m6 tests[22m[2m)[22m[33m 4251[2mms[22m[39m
+[90mstderr[2m | src/components/ArtifactViewer.test.tsx[2m > [22m[2mArtifactViewer (Test 4) — bounded 10s polling[2m > [22m[2mre-fetches every 10s while materializing, stops on available[22m[39m
+Warning: An update to ArtifactViewer inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ArtifactViewer (/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/dashboard/web/src/components/ArtifactViewer.tsx:238:3)
+
+[90mstderr[2m | src/components/ArtifactViewer.test.tsx[2m > [22m[2mArtifactViewer (Test 4) — bounded 10s polling[2m > [22m[2mre-fetches every 10s while materializing, stops on available[22m[39m
+Warning: An update to ArtifactViewer inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ArtifactViewer (/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/dashboard/web/src/components/ArtifactViewer.tsx:238:3)
+
+[90mstderr[2m | src/components/ArtifactViewer.test.tsx[2m > [22m[2mArtifactViewer (Test 4) — bounded 10s polling[2m > [22m[2mre-fetches every 10s while materializing, stops on available[22m[39m
+Warning: An update to ArtifactViewer inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ArtifactViewer (/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/dashboard/web/src/components/ArtifactViewer.tsx:238:3)
+Warning: An update to ArtifactViewer inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ArtifactViewer (/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/dashboard/web/src/components/ArtifactViewer.tsx:238:3)
+
+[90mstderr[2m | src/components/ArtifactViewer.test.tsx[2m > [22m[2mArtifactViewer (Test 4) — bounded 10s polling[2m > [22m[2mstops polling on unmount[22m[39m
+Warning: An update to ArtifactViewer inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ArtifactViewer (/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/dashboard/web/src/components/ArtifactViewer.tsx:238:3)
+
+ [32m✓[39m src/components/ArtifactViewer.test.tsx [2m ([22m[2m9 tests[22m[2m)[22m[33m 3860[2mms[22m[39m
+ [32m✓[39m src/components/Toast.test.tsx [2m ([22m[2m11 tests[22m[2m)[22m[33m 1732[2mms[22m[39m
+ [32m✓[39m src/lib/api.test.ts [2m ([22m[2m9 tests[22m[2m)[22m[33m 372[2mms[22m[39m
+ [32m✓[39m src/components/NodeDetailPanel.test.tsx [2m ([22m[2m9 tests[22m[2m)[22m[33m 4338[2mms[22m[39m
+ [32m✓[39m src/lib/projects.test.ts [2m ([22m[2m4 tests[22m[2m)[22m[33m 805[2mms[22m[39m
+ [32m✓[39m src/components/ClipboardCopyAction.test.tsx [2m ([22m[2m5 tests[22m[2m)[22m[33m 2768[2mms[22m[39m
+ [32m✓[39m src/components/__tests__/TelemetryView.test.tsx [2m ([22m[2m32 tests[22m[2m)[22m[33m 38809[2mms[22m[39m
+ [32m✓[39m src/components/WaveBackground.test.tsx [2m ([22m[2m5 tests[22m[2m)[22m[33m 1342[2mms[22m[39m
+ [32m✓[39m src/components/TelemetryDisabledBanner.test.tsx [2m ([22m[2m4 tests[22m[2m)[22m[33m 1313[2mms[22m[39m
+ [32m✓[39m src/components/ProjectPicker.test.tsx [2m ([22m[2m4 tests[22m[2m)[22m[33m 3472[2mms[22m[39m
+ [32m✓[39m src/components/ApproveStrip.test.tsx [2m ([22m[2m3 tests[22m[2m)[22m[33m 3361[2mms[22m[39m
+ [32m✓[39m src/components/GlobalExecutionDAGView.test.tsx [2m ([22m[2m5 tests[22m[2m)[22m[90m 184[2mms[22m[39m
+ [32m✓[39m src/lib/ansi.test.ts [2m ([22m[2m7 tests[22m[2m)[22m[90m 14[2mms[22m[39m
+ [32m✓[39m src/lib/layout.test.ts [2m ([22m[2m3 tests[22m[2m)[22m[33m 689[2mms[22m[39m
+ [32m✓[39m src/components/ConnectionStatusIndicator.test.tsx [2m ([22m[2m6 tests[22m[2m)[22m[33m 3084[2mms[22m[39m
+ [32m✓[39m src/components/EmptyState.test.tsx [2m ([22m[2m3 tests[22m[2m)[22m[33m 3109[2mms[22m[39m
+ [32m✓[39m src/__tests__/no-dangerous-html.test.ts [2m ([22m[2m1 test[22m[2m)[22m[33m 828[2mms[22m[39m
+ [32m✓[39m src/components/ErrorState.test.tsx [2m ([22m[2m2 tests[22m[2m)[22m[33m 3592[2mms[22m[39m
+ [32m✓[39m src/lib/phoenixLink.test.ts [2m ([22m[2m6 tests[22m[2m)[22m[90m 20[2mms[22m[39m
+ [32m✓[39m src/__tests__/bundle-size.test.ts [2m ([22m[2m1 test[22m[2m)[22m[90m 215[2mms[22m[39m
+ [32m✓[39m src/components/LoadingState.test.tsx [2m ([22m[2m4 tests[22m[2m)[22m[90m 137[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m36 passed[39m[22m[90m (36)[39m
+[2m      Tests [22m [1m[32m323 passed[39m[22m[90m (323)[39m
+[2m   Start at [22m 18:54:02
+[2m   Duration [22m 82.63s[2m (transform 13.85s, setup 88.42s, collect 111.83s, tests 166.24s, environment 314.25s, prepare 75.01s)[22m
+
+PASS: cmd/dashboard/embed/dist/ matches a fresh SPA build (added/removed/changed files all checked)
+PASS: embedded bundle contains telemetry marker (panel-cache-efficiency)
+DASHBOARD_EXIT=0

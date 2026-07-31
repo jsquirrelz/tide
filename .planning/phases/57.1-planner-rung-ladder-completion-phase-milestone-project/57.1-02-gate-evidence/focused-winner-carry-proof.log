@@ -1,0 +1,166 @@
+=== RUN   TestHelmDeploymentTemplateRendersAgentIdentityEnv
+--- PASS: TestHelmDeploymentTemplateRendersAgentIdentityEnv (0.00s)
+=== RUN   TestHelmTideCRDsRenderBaseRef
+--- PASS: TestHelmTideCRDsRenderBaseRef (0.83s)
+=== RUN   TestConfigMapPlannerConcurrencyDefaultIsFour
+--- PASS: TestConfigMapPlannerConcurrencyDefaultIsFour (0.35s)
+=== RUN   TestEgressPolicyBoundary
+    egress_policy_test.go:113: reusing existing kind cluster "tide-test"
+=== RUN   TestEgressPolicyBoundary/deny_unallowlisted_host_via_proxy
+    egress_policy_test.go:177: deny case: curl exited 56 (expected nonzero, non-DNS) — stderr=curl: (56) CONNECT tunnel failed, response 403
+        command terminated with exit code 56
+=== RUN   TestEgressPolicyBoundary/allow_allowlisted_host_via_proxy
+=== RUN   TestEgressPolicyBoundary/direct_egress_denied_without_proxy_env
+    egress_policy_test.go:217: direct-egress case: curl exited 28 (expected nonzero — NetworkPolicy blocked it) — stderr=curl: (28) Connection timed out after 10003 milliseconds
+        command terminated with exit code 28
+=== RUN   TestEgressPolicyBoundary/localhost_not_proxied
+--- PASS: TestEgressPolicyBoundary (96.33s)
+    --- PASS: TestEgressPolicyBoundary/deny_unallowlisted_host_via_proxy (2.35s)
+    --- PASS: TestEgressPolicyBoundary/allow_allowlisted_host_via_proxy (1.36s)
+    --- PASS: TestEgressPolicyBoundary/direct_egress_denied_without_proxy_env (10.55s)
+    --- PASS: TestEgressPolicyBoundary/localhost_not_proxied (0.64s)
+=== RUN   TestExamplesSubagentImagePinsMatchChartAppVersion
+--- PASS: TestExamplesSubagentImagePinsMatchChartAppVersion (0.01s)
+=== RUN   TestFanoutEnvDefaultsRender
+--- PASS: TestFanoutEnvDefaultsRender (0.49s)
+=== RUN   TestFanoutEnvLevelOverride
+--- PASS: TestFanoutEnvLevelOverride (0.47s)
+=== RUN   TestProjectsPVCYAMLBuildsNamespaceLocalRWOClaim
+--- PASS: TestProjectsPVCYAMLBuildsNamespaceLocalRWOClaim (0.00s)
+=== RUN   TestSigningKeySecretYAMLBuildsNamespaceLocalSecret
+--- PASS: TestSigningKeySecretYAMLBuildsNamespaceLocalSecret (0.00s)
+=== RUN   TestHelmControllerArgsUpgradeInstallReusesExistingRelease
+--- PASS: TestHelmControllerArgsUpgradeInstallReusesExistingRelease (0.00s)
+=== RUN   TestHelmControllerArgsForcesManagerRollout
+--- PASS: TestHelmControllerArgsForcesManagerRollout (0.00s)
+=== RUN   TestHelmControllerArgsStubOptIn
+--- PASS: TestHelmControllerArgsStubOptIn (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersManagerPodAnnotations
+--- PASS: TestHelmDeploymentTemplateRendersManagerPodAnnotations (0.00s)
+=== RUN   TestHelmDeploymentTemplateDropsSubagentImageFlag
+--- PASS: TestHelmDeploymentTemplateDropsSubagentImageFlag (0.00s)
+=== RUN   TestHelmDeploymentTemplateSubagentImageEnvFromDefaults
+--- PASS: TestHelmDeploymentTemplateSubagentImageEnvFromDefaults (0.00s)
+=== RUN   TestHelmDeploymentTemplateEmptyImageFailsRender
+--- PASS: TestHelmDeploymentTemplateEmptyImageFailsRender (0.35s)
+=== RUN   TestHelmDeploymentTemplateBudgetReserveDefaultArg
+--- PASS: TestHelmDeploymentTemplateBudgetReserveDefaultArg (0.37s)
+=== RUN   TestHelmDeploymentTemplatePricingOverridesArg
+--- PASS: TestHelmDeploymentTemplatePricingOverridesArg (0.41s)
+=== RUN   TestIntegrationKind
+Running Suite: Integration Kind Suite - /Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind
+==========================================================================================================================================
+Random Seed: [1m1785449656[0m
+
+Will run [1m4[0m of [1m34[0m specs
+[38;5;243m------------------------------[0m
+[0m[1m[BeforeSuite] [0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/suite_test.go:147[0m
+  [1mSTEP:[0m Ensuring TIDE CRD types are registered in the scheme [38;5;243m@ 07/30/26 18:15:56.367[0m
+  [1mSTEP:[0m Checking if kind is available [38;5;243m@ 07/30/26 18:15:56.369[0m
+  [1mSTEP:[0m Checking if docker is available [38;5;243m@ 07/30/26 18:15:56.373[0m
+  [1mSTEP:[0m Creating or reusing kind cluster tide-test [38;5;243m@ 07/30/26 18:15:56.373[0m
+  Reusing existing kind cluster: tide-test
+  [1mSTEP:[0m Obtaining kubeconfig for kind cluster [38;5;243m@ 07/30/26 18:15:56.771[0m
+  [1mSTEP:[0m Building k8s client from kind kubeconfig [38;5;243m@ 07/30/26 18:15:58.841[0m
+  [1mSTEP:[0m Applying TIDE CRDs to kind cluster [38;5;243m@ 07/30/26 18:15:58.852[0m
+  [1mSTEP:[0m Installing cert-manager (required by config/default webhook certs) [38;5;243m@ 07/30/26 18:16:04.876[0m
+  Installing cert-manager v1.20.2 from https://github.com/cert-manager/cert-manager/releases/download/v1.20.2/cert-manager.yaml
+  cert-manager ready
+  [1mSTEP:[0m Applying TIDE controller Deployment via helm [38;5;243m@ 07/30/26 18:16:17.984[0m
+  helm upgrade --install completed in 26.926947344s
+  Release "tide" has been upgraded. Happy Helming!
+  NAME: tide
+  LAST DEPLOYED: Thu Jul 30 18:16:25 2026
+  NAMESPACE: tide-system
+  STATUS: deployed
+  REVISION: 6
+  TEST SUITE: None
+  NOTES:
+  TIDE 1.0.9 installed in tide-system.
+
+  Dashboard:  kubectl -n tide-system port-forward svc/tide-dashboard 8080:80
+  Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
+
+  WARNING: run telemetry beyond the budget tally is unavailable —
+  prometheus.enabled is false.
+  Token spend over time, dispatch counts, and per-level durations will be dark.
+  Enable: see the "Enable telemetry" step in docs/INSTALL.md.
+
+  WARNING: tracing is dark — otel.exporter.endpoint is empty.
+  Run trace trees (five levels, plus redacted LLM message spans) are not
+  exported anywhere, and the dashboard's Phoenix deep links stay hidden.
+  Enable: see the "Enable tracing" step in docs/INSTALL.md.
+
+  [1mSTEP:[0m Waiting for controller-manager Deployment to become ready [38;5;243m@ 07/30/26 18:16:51.47[0m
+  tide-controller-manager is ready in namespace "tide-system"
+  [1mSTEP:[0m Mirroring tide-signing-key into kindNamespace (helm-failure-resilient) [38;5;243m@ 07/30/26 18:16:52.674[0m
+  Layer B kind suite ready; cluster: tide-test
+[38;5;10m[BeforeSuite] PASSED [57.534 seconds][0m
+[38;5;243m------------------------------[0m
+[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m[38;5;14mS[0m
+[38;5;243m------------------------------[0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [0m[1mmaterializes the quorum winner's real child under the Plan even with a pre-existing colliding reporter Job[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:142[0m
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  [1mSTEP:[0m Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) [38;5;243m@ 07/30/26 18:17:16.67[0m
+  [1mSTEP:[0m Applying the git-http-server Deployment + Service and waiting for Available [38;5;243m@ 07/30/26 18:17:34.589[0m
+  2026-07-30T18:17:42-04:00	INFO	plan shadow-winner-carry-test/wc-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  [1mSTEP:[0m Pre-seeding a REAL, Succeeded reporter Job at the OLD colliding name — reproduces an ordinary ancestor-planner's own trace-only reporter for this SAME Plan [38;5;243m@ 07/30/26 18:17:43.018[0m
+  [1mSTEP:[0m Creating the config-declared quorum tidepool (n=2, minSuccess=2, Rung=plan) [38;5;243m@ 07/30/26 18:17:51.198[0m
+  [1mSTEP:[0m Waiting for both siblings to materialize [38;5;243m@ 07/30/26 18:17:51.289[0m
+  [1mSTEP:[0m Waiting for both siblings to dispatch as PLANNER Jobs and succeed [38;5;243m@ 07/30/26 18:17:52.621[0m
+  [1mSTEP:[0m Asserting exactly one quorum winner was stamped [38;5;243m@ 07/30/26 18:18:20.229[0m
+  [1mSTEP:[0m Asserting the quorum reduce converges Succeeded — the winner-carry reporter must resolve on ITS OWN Job, never the stale colliding one [38;5;243m@ 07/30/26 18:18:20.296[0m
+  [1mSTEP:[0m Asserting the winner's real child ('stub-task-1') materialized as a Task CRD owned by the Plan — DEFECT 2's false-green silently produces ZERO children here [38;5;243m@ 07/30/26 18:18:31.017[0m
+  [1mSTEP:[0m Asserting a DISTINCT winner-carry reporter Job was created — the stale colliding Job was never mistaken for it [38;5;243m@ 07/30/26 18:18:31.031[0m
+  Plan 57-22 DEFECT 2: winner-carry survived a colliding reporter Job name — winner's child materialized under the Plan, reduce converged Succeeded
+  namespace shadow-winner-carry-test fully deleted
+[38;5;10m• [119.723 seconds][0m
+[38;5;243m------------------------------[0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [0m[1mmaterializes a phase-rung winner's real child ('stub-plan-1', a Plan) under the target Phase, not the hosting Plan[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:295[0m
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  [1mSTEP:[0m Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) [38;5;243m@ 07/30/26 18:19:18.837[0m
+  [1mSTEP:[0m Applying the git-http-server Deployment + Service and waiting for Available [38;5;243m@ 07/30/26 18:19:36.602[0m
+  2026-07-30T18:19:41-04:00	INFO	plan shadow-winner-carry-test/wc-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  [1mSTEP:[0m Waiting for both siblings to materialize [38;5;243m@ 07/30/26 18:19:41.935[0m
+  [1mSTEP:[0m Waiting for both siblings to dispatch as PLANNER Jobs at Level=phase and succeed [38;5;243m@ 07/30/26 18:19:43.021[0m
+  [1mSTEP:[0m Asserting exactly one quorum winner was stamped [38;5;243m@ 07/30/26 18:19:55.174[0m
+  [1mSTEP:[0m Asserting the quorum reduce converges Succeeded once the phase-rung winner-carry reporter completes [38;5;243m@ 07/30/26 18:19:55.209[0m
+  [1mSTEP:[0m Asserting the winner's real child ('stub-plan-1') materialized as a Plan CRD owned by the target Phase, NOT the hosting Plan [38;5;243m@ 07/30/26 18:20:05.416[0m
+  Phase 57.1-02: phase-rung winner-carry — winner's child materialized under the target Phase, reduce converged Succeeded
+  namespace shadow-winner-carry-test fully deleted
+[38;5;10m• [96.209 seconds][0m
+[38;5;243m------------------------------[0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [0m[1mmaterializes a milestone-rung winner's real child ('stub-phase-1', a Phase) under the target Milestone, not the hosting Plan[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:389[0m
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  [1mSTEP:[0m Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) [38;5;243m@ 07/30/26 18:20:49.188[0m
+  [1mSTEP:[0m Applying the git-http-server Deployment + Service and waiting for Available [38;5;243m@ 07/30/26 18:21:10.467[0m
+  2026-07-30T18:21:15-04:00	INFO	plan shadow-winner-carry-test/wc-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  [1mSTEP:[0m Waiting for both siblings to materialize [38;5;243m@ 07/30/26 18:21:16.458[0m
+  [1mSTEP:[0m Waiting for both siblings to dispatch as PLANNER Jobs at Level=milestone and succeed [38;5;243m@ 07/30/26 18:21:20.08[0m
+  [1mSTEP:[0m Asserting exactly one quorum winner was stamped [38;5;243m@ 07/30/26 18:21:38.731[0m
+  [1mSTEP:[0m Asserting the quorum reduce converges Succeeded once the milestone-rung winner-carry reporter completes [38;5;243m@ 07/30/26 18:21:38.779[0m
+  [1mSTEP:[0m Asserting the winner's real child ('stub-phase-1') materialized as a Phase CRD owned by the target Milestone, NOT the hosting Plan [38;5;243m@ 07/30/26 18:21:48.954[0m
+  Phase 57.1-02: milestone-rung winner-carry — winner's child materialized under the target Milestone, reduce converged Succeeded
+  namespace shadow-winner-carry-test fully deleted
+[38;5;10m• [104.010 seconds][0m
+[38;5;243m------------------------------[0m
+[0mTidepool winner-carry survives a colliding reporter Job name (Plan 57-22 DEFECT 2) [0m[1mmaterializes a project-rung winner's real child ('stub-milestone-1', a Milestone) under the target Project, not the hosting Plan[0m [38;5;204m[kind][0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a4206b2588236fb2a/test/integration/kind/shadow_winner_carry_test.go:483[0m
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  [1mSTEP:[0m Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) [38;5;243m@ 07/30/26 18:22:35.696[0m
+  [1mSTEP:[0m Applying the git-http-server Deployment + Service and waiting for Available [38;5;243m@ 07/30/26 18:22:52.845[0m
+  2026-07-30T18:22:57-04:00	INFO	plan shadow-winner-carry-test/wc-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  [1mSTEP:[0m Waiting for both siblings to materialize [38;5;243m@ 07/30/26 18:22:57.269[0m
+  [1mSTEP:[0m Waiting for both siblings to dispatch as PLANNER Jobs at Level=project and succeed [38;5;243m@ 07/30/26 18:22:58.587[0m
+  [1mSTEP:[0m Asserting exactly one quorum winner was stamped [38;5;243m@ 07/30/26 18:23:17.29[0m
+  [1mSTEP:[0m Asserting the quorum reduce converges Succeeded once the project-rung winner-carry reporter completes [38;5;243m@ 07/30/26 18:23:17.698[0m
+  [1mSTEP:[0m Asserting the winner's real child ('stub-milestone-1') materialized as a Milestone CRD owned by the target Project, NOT the hosting Plan [38;5;243m@ 07/30/26 18:23:28.077[0m
+  Phase 57.1-02: project-rung winner-carry — winner's child materialized under the target Project, reduce converged Succeeded
