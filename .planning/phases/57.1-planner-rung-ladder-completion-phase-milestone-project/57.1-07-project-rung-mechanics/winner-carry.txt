@@ -1,0 +1,39 @@
+Winner-carry proof — Plan 57.1-07 (project rung)
+
+Winner: shadow-pair-plan-rung-reduce-s0 (CLI), quorum index-0 tiebreak
+Winner Task UID: 62797247-6765-4df0-a243-f05af64169df
+
+Winner-carry reporter Job: tide-reporter-winner-62797247-6765-4df0-a243-f05af64169df (ran Complete; since TTL-cleaned by the time this evidence was written — see run.log for the live-observed status)
+
+=== Materialized Milestone children, owned by the target Project (zero-hop resolver case) ===
+--- milestone-01-add-farewell-function ---
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Project
+    name: shadow-pair-plan-rung-project
+    uid: 3acc88e9-9627-4884-b3d9-5209a6a3346b
+spec: {"projectRef":"shadow-pair-plan-rung-project"}
+--- milestone-02-wire-farewell-into-main ---
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Project
+    name: shadow-pair-plan-rung-project
+    uid: 3acc88e9-9627-4884-b3d9-5209a6a3346b
+spec: {"dependsOn":["milestone-01-add-farewell-function"],"projectRef":"shadow-pair-plan-rung-project"}
+--- milestone-03-add-farewell-test ---
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Project
+    name: shadow-pair-plan-rung-project
+    uid: 3acc88e9-9627-4884-b3d9-5209a6a3346b
+spec: {"dependsOn":["milestone-01-add-farewell-function"],"projectRef":"shadow-pair-plan-rung-project"}
+
+Target Project UID: 3acc88e9-9627-4884-b3d9-5209a6a3346b
+
+resolveRungWinnerParent's "project" case (internal/controller/tidepool.go:630-632): project is already the function parameter — zero client.Get calls, zero hops. Confirmed live: all three Milestone children carry ownerReferences[0] = {kind: Project, name: shadow-pair-plan-rung-project, controller: true}, matching that resolver's contract exactly.
