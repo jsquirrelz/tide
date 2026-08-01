@@ -1,0 +1,113 @@
+# per-namespace-resources.yaml — Phase 8/9 per-namespace deps this fixture's
+# namespace needs mirrored locally (the chart provisions the equivalents in
+# tide-system only). Mirrors billable-judge-fixture/per-namespace-resources.yaml
+# exactly (minus the tide-reporter SA/Role/RoleBinding: this fixture
+# hand-authors the full Milestone/Phase/Plan/Task hierarchy in hierarchy.yaml,
+# so no planner Job ever dispatches and no in-namespace reader Job is needed).
+#
+# tide-projects PVC is ReadWriteOnce directly — this fixture targets kind
+# exclusively (constrained-VM recipe, CLAUDE.md), so there is no production
+# RWX case to accommodate here.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tide-projects
+  namespace: tide-verify-panel-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: verify-panel-k3
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+# WaitForFirstConsumer breaker (mirrors billable-judge-fixture's own copy of
+# examples/projects/small/project.yaml's tide-pvc-warmup): kind's
+# rancher.io/local-path provisioner won't bind tide-projects until a Pod is
+# scheduled against it, while the Project reconciler's PVC-Bound gate blocks
+# dispatch until it binds — a deadlock with no consumer absent this
+# throwaway pod. Delete after it reaches Succeeded (namespace.yaml apply
+# step 4).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tide-pvc-warmup
+  namespace: tide-verify-panel-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: verify-panel-k3
+spec:
+  restartPolicy: Never
+  containers:
+    - name: warmup
+      image: busybox:1.36
+      command: ["true"]
+      volumeMounts:
+        - name: workspace
+          mountPath: /workspace
+  volumes:
+    - name: workspace
+      persistentVolumeClaim:
+        claimName: tide-projects
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tide-subagent
+  namespace: tide-verify-panel-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: verify-panel-k3
+  # Identity for the executor pod AND all K verifier seat pods (D-G3 harness
+  # UID) — the controller's clone and push Jobs run as the separate
+  # tide-push SA below.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tide-push
+  namespace: tide-verify-panel-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: verify-panel-k3
+  # Identity for the controller's clone Job (cmd/tide-push --mode=clone) and
+  # the boundary push Job (cmd/tide-push push mode). Mirrors tide-system/tide-push.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tide-push
+  namespace: tide-verify-panel-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: verify-panel-k3
+rules:
+  # The push pod reads the tide-secrets Secret (GIT_PAT) referenced by the
+  # Project's git.credsSecretRef. Mirrors the tide-push Role in tide-system.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tide-push
+  namespace: tide-verify-panel-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: verify-panel-k3
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tide-push
+subjects:
+  - kind: ServiceAccount
+    name: tide-push
+    namespace: tide-verify-panel-fixture
