@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: verifying
-stopped_at: Completed 57.1-08-PLAN.md — Phase 57.1 (Planner Rung Ladder Completion) CLOSED, all four planner rungs on LangGraph, D-05 satisfied
-last_updated: "2026-08-01T12:36:07.747Z"
+status: ready_to_plan
+stopped_at: Phase 57.1 complete (8/8) — ready to discuss Phase 58
+last_updated: 2026-08-01T13:05:10.184Z
 last_activity: 2026-08-01
 progress:
   total_phases: 11
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-21)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** Phase 57.1 — Planner Rung Ladder Completion — phase → milestone → project
+**Current focus:** Phase 58 — adversarial verification (judge panel) at verify seams
 
 ## Current Position
 
-Phase: 57.1 (Planner Rung Ladder Completion — phase → milestone → project) — COMPLETE (8 of 8 plans)
-Plan: 8 of 8 — all four planner rungs (plan, phase, milestone, project) proven live on LangGraph, D-05 satisfied
-Status: Phase complete — ready for verification (/gsd:verify-phase 57.1 or the milestone's next phase)
+Phase: 58 of 8 (adversarial verification (judge panel) at verify seams)
+Plan: Not started
+Status: Ready to plan
 Last activity: 2026-08-01
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
