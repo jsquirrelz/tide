@@ -1348,6 +1348,124 @@ func TestBuildJobSpec_Verifier_RWEnvelopesMountAbsentWhenNotReadOnly(t *testing.
 	}
 }
 
+// ---- Phase 58 FAN-03: EnvelopeSeatSuffix (K-panel envelope-path collision fix) ----
+
+// TestBuildJobSpec_Verifier_EnvelopeSeatSuffix_DistinctPVCPath pins the fix
+// for a K-panel envelope-path collision: without a per-seat distinguisher,
+// every seat's envelope-writer init container would write in.json to the
+// SAME /workspace/envelopes/<taskUID> PVC path (since all K seats verify
+// the SAME Task), so whichever seat's pod writes last would silently
+// overwrite every other seat's envelope — every seat's subagent would then
+// read the SAME (wrong) Lens/vendor/model instead of its own, defeating
+// the panel's diversity guarantee. A non-empty EnvelopeSeatSuffix gives the
+// envelope-writer's write target, the subagent's read-side
+// TIDE_ENVELOPE_PATH override (already honored by claude-subagent and the
+// tide-langgraph-verifier Python entrypoint), and the second (RW
+// envelopes/) VolumeMount all a DISTINCT per-seat directory — while
+// TIDE_TASK_UID (credproxy's D-C3 token-subject binding) and the
+// task-uid Job/Pod LABEL stay the real parent UID unconditionally, so a
+// panel's seats share ONE credproxy identity, never K distinct ones.
+func TestBuildJobSpec_Verifier_EnvelopeSeatSuffix_DistinctPVCPath(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.EnvelopeSeatSuffix = "-seat0"
+	job := BuildJobSpec(opts)
+
+	wantEnvelopeDir := "/workspace/envelopes/" + string(opts.Task.UID) + "-seat0"
+
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) == 0 {
+		t.Fatal("no initContainers")
+	}
+	ew := initContainers[0]
+	var gotDir, ewTaskUID string
+	for _, e := range ew.Env {
+		switch e.Name {
+		case "TIDE_ENVELOPE_DIR":
+			gotDir = e.Value
+		case "TIDE_TASK_UID":
+			ewTaskUID = e.Value
+		}
+	}
+	if gotDir != wantEnvelopeDir {
+		t.Errorf("envelope-writer TIDE_ENVELOPE_DIR = %q, want %q", gotDir, wantEnvelopeDir)
+	}
+	if ewTaskUID != string(opts.Task.UID) {
+		t.Errorf("envelope-writer TIDE_TASK_UID = %q, want the real task UID %q (D-C3 credproxy binding must not shift)", ewTaskUID, opts.Task.UID)
+	}
+
+	subagent := job.Spec.Template.Spec.Containers[0]
+	var gotPath, subagentTaskUID string
+	for _, e := range subagent.Env {
+		switch e.Name {
+		case "TIDE_ENVELOPE_PATH":
+			gotPath = e.Value
+		case "TIDE_TASK_UID":
+			subagentTaskUID = e.Value
+		}
+	}
+	wantPath := wantEnvelopeDir + "/in.json"
+	if gotPath != wantPath {
+		t.Errorf("subagent TIDE_ENVELOPE_PATH = %q, want %q", gotPath, wantPath)
+	}
+	if subagentTaskUID != string(opts.Task.UID) {
+		t.Errorf("subagent TIDE_TASK_UID = %q, want the real task UID %q", subagentTaskUID, opts.Task.UID)
+	}
+
+	var mountFound bool
+	for _, vm := range subagent.VolumeMounts {
+		if vm.Name == VolumeProjectWorkspace && vm.MountPath == wantEnvelopeDir {
+			mountFound = true
+			wantSubPath := opts.ProjectUID + "/workspace/envelopes/" + string(opts.Task.UID) + "-seat0"
+			if vm.SubPath != wantSubPath {
+				t.Errorf("seat envelopes RW mount SubPath = %q, want %q", vm.SubPath, wantSubPath)
+			}
+		}
+	}
+	if !mountFound {
+		t.Fatalf("subagent missing seat-suffixed RW envelopes/ mount at %q", wantEnvelopeDir)
+	}
+
+	validatePodSpecVolumeMountRefs(t, job.Spec.Template.Spec)
+}
+
+// TestBuildJobSpec_EnvelopeSeatSuffix_EmptyIsByteIdentical pins the
+// backward-compat guarantee: every pre-Phase-58 caller leaves
+// EnvelopeSeatSuffix empty (the zero value), so BuildJobSpec's envelope
+// directory stays EXACTLY today's /workspace/envelopes/<parentUID> literal
+// and no TIDE_ENVELOPE_PATH override is stamped anywhere.
+func TestBuildJobSpec_EnvelopeSeatSuffix_EmptyIsByteIdentical(t *testing.T) {
+	cases := map[string]BuildOptions{
+		"executor": buildTestOptions(),
+		"verifier": buildVerifierTestOptions(),
+	}
+	for name, opts := range cases {
+		t.Run(name, func(t *testing.T) {
+			if opts.EnvelopeSeatSuffix != "" {
+				t.Fatalf("%s: test fixture invariant broken: expected empty EnvelopeSeatSuffix", name)
+			}
+			job := BuildJobSpec(opts)
+			for _, c := range job.Spec.Template.Spec.Containers {
+				for _, e := range c.Env {
+					if e.Name == "TIDE_ENVELOPE_PATH" {
+						t.Errorf("%s: container %q should NOT carry TIDE_ENVELOPE_PATH when EnvelopeSeatSuffix is empty", name, c.Name)
+					}
+				}
+			}
+			ew := job.Spec.Template.Spec.InitContainers[0]
+			var gotDir string
+			for _, e := range ew.Env {
+				if e.Name == "TIDE_ENVELOPE_DIR" {
+					gotDir = e.Value
+				}
+			}
+			wantDir := "/workspace/envelopes/" + string(opts.Task.UID)
+			if gotDir != wantDir {
+				t.Errorf("%s: envelope-writer TIDE_ENVELOPE_DIR = %q, want %q (byte-identical to the pre-Phase-58 hardcoded path)", name, gotDir, wantDir)
+			}
+		})
+	}
+}
+
 // TestBuildJobSpec_TraceparentEnvAbsentWhenEmpty verifies that an empty
 // BuildOptions.TraceParent does NOT stamp TRACEPARENT on any container — zero
 // behavior change for the sole genuinely-parentless case (Project's own dispatch).
