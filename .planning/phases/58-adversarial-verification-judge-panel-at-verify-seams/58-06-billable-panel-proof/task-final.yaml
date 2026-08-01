@@ -1,0 +1,60 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Task","metadata":{"annotations":{},"labels":{"tideproject.k8s/project":"verify-panel-fixture-project","tideproject.k8s/wave-index":"0"},"name":"verify-panel-fixture-task","namespace":"tide-verify-panel-fixture"},"spec":{"declaredOutputPaths":["main.go"],"filesTouched":["main.go"],"planRef":"verify-panel-fixture-plan","promptPath":"children/verify-panel-fixture-task.json","verification":{"gateCommand":"go build ./... \u0026\u0026 grep -q 'func Shout' main.go","phase":"Locked"}}}
+  creationTimestamp: "2026-08-01T20:22:27Z"
+  finalizers:
+  - tideproject.k8s/task-cleanup
+  generation: 2
+  labels:
+    tideproject.k8s/project: verify-panel-fixture-project
+    tideproject.k8s/wave-index: "0"
+  name: verify-panel-fixture-task
+  namespace: tide-verify-panel-fixture
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Plan
+    name: verify-panel-fixture-plan
+    uid: fe4f9923-88dd-4b56-84f5-d5652606f5e8
+  resourceVersion: "4210"
+  uid: 967bc4bb-5df7-4dda-8719-798d21641e9f
+spec:
+  declaredOutputPaths:
+  - main.go
+  dev: {}
+  filesTouched:
+  - main.go
+  gates: {}
+  planRef: verify-panel-fixture-plan
+  promptPath: children/verify-panel-fixture-task.json
+  verification:
+    gateCommand: go build ./... && grep -q 'func Shout' main.go
+    maxIterations: 0
+    phase: Locked
+status:
+  attempt: 2
+  conditions:
+  - lastTransitionTime: "2026-08-01T20:28:26Z"
+    message: Level reset by tide resume --retry-failed; reconciler will re-dispatch
+    reason: ResumedByUser
+    status: "False"
+    type: WaveOrLevelPaused
+  - lastTransitionTime: "2026-08-01T20:28:27Z"
+    message: Job tide-task-967bc4bb-5df7-4dda-8719-798d21641e9f-2 dispatched (attempt
+      2)
+    reason: Dispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-08-01T20:32:29Z"
+    message: 'Task failed: exitCode=1 result='
+    reason: NonZeroExitCode
+    status: "True"
+    type: Failed
+  loopStatus: {}
+  phase: Failed
+  startedAt: "2026-08-01T20:28:27Z"
+  taskSpanEmittedUID: f44d8136-6723-445e-8948-fdbb0a5734bb
