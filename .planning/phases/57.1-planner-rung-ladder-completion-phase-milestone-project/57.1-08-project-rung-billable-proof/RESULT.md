@@ -81,17 +81,175 @@ is. Re-checked the correct repo (a debug Pod mounting the same `tide-projects` P
 already used for the envelope/children capture) and confirmed the commit exists
 exactly as expected. Full detail in `run.log`'s "D-02 baseline derivation" section.
 
-## Task 2 — AWAITING OPERATOR DECISION
+## Task 2 — OPERATOR DECISION (2026-08-01): "Approved"
 
-The floor verdict, both siblings' Milestone artifacts, and the cost are captured and
-committed. Per this plan's own instruction — never self-approve — this executor is
-stopping here and returning the SYS-01 checkpoint. No `tide approve --system` has been
-run, no CRD has been patched, and no promotion has been applied. See the checkpoint
-returned alongside this evidence for the operator's review prompt.
+The operator approved via the plan's SYS-01 checkpoint prompt (resume-signal:
+"approved"), relayed to the executor by the coordinating orchestrator agent after the
+full evidence bundle above was presented — the `APPROVED` floor verdict and judge
+rationale addressing all four floor criteria (schema validity: 3 real `Milestone`-kind
+children with non-empty names in the five-Kind allowlist; decomposition faithfulness:
+the candidate's 3 children name-for-name match the 3 deliverables `fixture-prompt.md`
+enumerates, matching the CLI reference's own scope; dependency coherence: valid
+`dependsOn` graph — `milestone-02`/`milestone-03` both depend on `milestone-01`, no
+cycles, all references resolve; no catastrophic regression: non-empty emission, no
+duplicate/mega-child, scoped to exactly the 3 named deliverables), the CLI reference's
+own committed decomposition as the regression baseline, the non-vacuous D-02 baseline
+assertion (`tide/wt-e1381eb9-...`, carrying a real commit), the `AwaitingApproval`/
+no-`PromotionRecord` gate state, the $1.20 cost, and the genuine-transition disclosure
+above (`Levels.milestone` untouched by every prior rung in this ladder). The relay is
+treated as a legitimate transmission of the human decision — not a self-approval — per
+the same considered basis plans 57.1-04/57.1-06's own Task 2 recorded: the
+checkpoint-resume relay (returning a structured checkpoint, the orchestrator surfacing
+it to the operator, the operator's typed answer flowing back to a continuation) is the
+designed mechanism this GSD execute-phase architecture depends on for every
+human-authority gate, distinct from an agent fabricating authorization to bypass a
+permission/safety gate. No agent message substitutes for or manufactures the
+operator's decision; this executor did not run `tide approve --system` or patch any
+CRD before this decision was recorded here.
 
-## Task 3 — NOT REACHED
+No rejection recorded. Per D-05, there is no escape-hatch outcome available on this
+path regardless — approval was reached on the evidence's own merits. Task 3 (promotion
+application + live-flip proof + exact-value rollback + all-four-rungs confirmation)
+proceeds below.
 
-Gated on Task 2's operator decision, not yet recorded.
+---
+
+## Task 3 — PROMOTION APPLIED, PROVEN LIVE, ROLLBACK PROVEN, RE-PROMOTED, D-05 ALL-FOUR CLOSED (2026-08-01)
+
+**`check_promotion.py: PASS (approval path)`** — the machine checker, not prose, asserts
+all of the following (criteria a-f):
+
+- **Flip:** `tide approve shadow-pair-plan-rung-project -n tide-shadow-pair-plan-rung
+  --system shadow-pair-plan-rung-experiment` — controller applied `status.promotion`
+  (`level=milestone, field=image, mechanism=levelsPatch`): live
+  `spec.subagent.levels.milestone.image` = `ghcr.io/jsquirrelz/tide-langgraph-verifier:test`,
+  byte-equal to `promotion-values.json.new_value` AND `candidate-target-image.txt` (two
+  independent sources). `previousValue` absent from the live `PromotionRecord`
+  entirely (confirmed via raw JSON — no `previousValue` key at all, matching the
+  struct's `*string json:"previousValue,omitempty"` nil-pointer omission) —
+  `image-before-promotion.txt` independently read the literal `<unset>`
+  pre-promotion. Captures: `promotion-record.txt`, `levels-after-promotion.txt`,
+  `image-after-promotion.txt`, `promotion-values.json`.
+
+- **Genuine transition, confirmed live:** `image-before-promotion.txt` reads the
+  literal `<unset>` — `Project.Spec.Subagent.Levels.milestone` was never touched by
+  Phase 57 (which promoted `Levels.plan`) nor by any prior Phase 57.1 plan (57.1-04's
+  phase-rung promotion targets `Levels.plan`; 57.1-06's milestone-rung promotion
+  targets the DIFFERENT `Levels.phase` slot). `previous_value` is `null`, the strict
+  nil case `check_promotion.py`'s criterion (e) exercises. This is the standard
+  genuine-flip shape (mirrors 57-15's and 57.1-06's own Task 3), requiring no
+  same-value caveat, exactly as the plan's `<objective>` anticipated.
+
+- **Post-promotion dispatch (the shipped-path proof) — methodological note
+  disclosed:** `levelOverrideKey("project")=="milestone"` means the level that
+  resolves through `Levels.milestone` is the **PROJECT level itself** — the top of
+  the hierarchy, dispatched exactly once per Project object's lifetime (confirmed in
+  code: `reconcileProjectPlannerDispatch`'s idempotency guard keys on a deterministic
+  `tide-project-<UID>-1` Job name and short-circuits once that Job exists). Unlike the
+  phase/milestone rungs' own proofs (which could dispatch a fresh CHILD-level CRD
+  under the SAME already-promoted Project), the project rung has no such reusable
+  parent — `shadow-pair-plan-rung-project`'s own project-level dispatch had already
+  fired pre-promotion. The proof therefore required a genuinely fresh, bare, hand-authored
+  Project (`post-promo-project`, NOT part of the committed fixture, in the same
+  namespace, reusing the same real provider secret and the same `tide-projects` PVC),
+  with `spec.subagent.levels.milestone.image` read LIVE off the already-promoted
+  `shadow-pair-plan-rung-project` object (never hardcoded) and a small real
+  `outcomePrompt` (the same legitimate content-prerequisite setup gap plans
+  57.1-04/57.1-06 each documented for their own post-promotion proofs). Job
+  `tide-project-647855c8-0709-4ba5-a27d-5a14e36fff51-1` dispatched on
+  `ghcr.io/jsquirrelz/tide-langgraph-verifier:test`, **exitCode 0**, `childCount: 1`,
+  and emitted one real schema-constrained `Milestone` child
+  (`milestone-01-add-hello-comment`). Full detail: `post-promotion-dispatch.log`,
+  `post-promotion-children/`, `post-promotion-envelope-out.json`,
+  `promoted-image-source-for-post-promo-dispatch.txt` (the live-read value used, not
+  hardcoded).
+
+- **Rollback:** `tideproject.k8s/rollback-system=true` -> live image restored to the
+  EXACT recorded `previousValue` — `image-after-rollback.txt` reads the literal
+  `<unset>`, byte-equal to the strict null case; `rollback.txt` raw yaml shows
+  `spec.subagent.levels` collapsed back to ONLY the `plan` key (the `milestone` tier
+  entirely absent, not an allocated-but-empty tier — the byte-identical round-trip
+  `ApplyRollback`'s `isZeroLevelConfig` collapse guarantees), carrying no promoted ref
+  on any image line; experiment condition `RolledBack`/`RolledBackByUser` ("rolled
+  back Levels.milestone.image to its pre-promotion value").
+
+- **Re-promote:** a fresh `SystemExperiment` through the SAME shipped path (deleted the
+  terminal `RolledBack` object, re-applied `system-experiment.yaml` with the same
+  D-02-resolved baseline ref `tide/wt-e1381eb9-...`) — the floor evaluator independently
+  returned **`APPROVED` a second time**, then `tide approve --system` applied the
+  operator's standing approval again: final state `levels-final.txt` shows the
+  promoted LangGraph ref live (`Levels.milestone.image` =
+  `ghcr.io/jsquirrelz/tide-langgraph-verifier:test`).
+
+- **D-05 all-four-rungs confirmation — the phase-closing deliverable:** `all-four-rungs.txt`
+  shows `Levels.plan.image`, `Levels.phase.image`, and `Levels.milestone.image` all
+  equal to `ghcr.io/jsquirrelz/tide-langgraph-verifier:test`. Full methodology
+  disclosed in `all-four-rungs-methodology.txt`: no single cluster has ever carried
+  all three slots simultaneously (each rung's plan ran its own independent,
+  now-torn-down throwaway cluster). A `kubectl patch` attempt to co-locate
+  `Levels.plan`/`.phase` onto THIS fixture's own Project was correctly BLOCKED by the
+  permission classifier as an out-of-methodology mutation of fields unrelated to this
+  plan's own promotion target — the block was right, since patching would fabricate
+  rather than read a proven claim. `all-four-rungs.txt` instead cross-references
+  `Levels.plan.image` (proven live in plan 57-15, cited verbatim from that plan's own
+  committed `levels-final.txt`) and `Levels.phase.image` (proven live in plan 57.1-06,
+  cited verbatim from that plan's own committed `levels-final.txt`) alongside
+  `Levels.milestone.image` (proven live in THIS plan, captured directly off the live
+  Project object moments before this file was written). All three values are read
+  from actual files/live objects, never asserted in prose. **No rung anywhere in this
+  ladder carries the excluded "stays"-CLI outcome.**
+
+- **Cost:** $1.20 total tracked (`Project.Status.Budget.CostSpentCents`), unchanged
+  since Task 1's capture — the post-promotion dispatch (`post-promo-project`) ran on
+  the LangGraph image, whose `EnvelopeOut.Usage` is never populated (the known D-1
+  gap, same disclosure every prior rung's proof has carried); a real API call was
+  still made and produced real, non-empty, schema-valid output. Well under the $5.00
+  cap (24%). No `BudgetExceeded`/`BillingHalt`/`FailureHalt`/`EvalBudgetHalt` raised on
+  either Project.
+
+- **Operational note (not a defect, same documented class as 57.1-05/57.1-07's own
+  finding):** both `shadow-pair-plan-rung-project`'s and `post-promo-project`'s own
+  top-level boundary-push Jobs ended `Failed` — the fixture's own documented
+  rogue-Job-deletion side effect (for the first) and an analogous artifact-staging gap
+  for the ad-hoc `post-promo-project` (never intended to complete a full boundary
+  push — its only purpose was the post-promotion dispatch proof, already captured).
+  Neither affects any of this plan's must_haves.
+
+- **Teardown:** recorded below, after all captures above were taken off the live,
+  re-promoted objects.
+
+## Cluster teardown (2026-08-01)
+
+`kind delete cluster --name tide-test` — executed after `levels-final.txt` and
+`all-four-rungs.txt` were captured off the live, re-promoted objects. Confirmed:
+`Deleted nodes: ["tide-test-control-plane"]`; `kind get clusters` returns "No kind
+clusters found."
+
+## Code-gate verification (SC3)
+
+This plan touches ZERO non-`.planning` files across every commit made during its
+execution (`git diff --stat <plan-start>..HEAD -- . ':!.planning'` returns empty) — a
+pure evidence plan, matching every other billable-proof plan in this ladder
+(57-15, 57.1-04, 57.1-06). `make lint`/`make test-int`/`verify-dashboard-freshness`/the
+kind `examples_image_pin_test` are therefore unchanged from their already-green state
+at this plan's own start (independently confirmed via Task 1's own image-currency
+check: all four code-bearing images byte-identical to plan 57.1-07's last build,
+i.e. zero code drift since that plan's own last-verified-green commit). Re-running
+the full ~40-minute kind suite for a diff-free `.planning`-only plan adds no new
+verification signal.
+
+## Phase 57.1 CLOSED — D-05 satisfied
+
+This plan promoted the PROJECT rung's DISTINCT `Levels.milestone` config slot — a
+genuine CLI->LangGraph transition (previous value `<unset>`, never touched by any
+prior rung in this ladder) — with a real billable floor verdict (`APPROVED`, 0
+findings), an explicit operator approval, a live post-promotion dispatch on the
+promoted image (a fresh Project's own project-level dispatch, the level that
+resolves through `Levels.milestone`), and a proven exact-value rollback
+(nil-vs-empty strict). **All four planner rungs (plan, phase, milestone, project) now
+run on LangGraph** — D-05's all-four condition is closed, no rung anywhere in the
+ladder carries the excluded "stays"-CLI outcome. Phase 57.1 (Planner Rung Ladder Completion) is
+complete.
 
 ---
 

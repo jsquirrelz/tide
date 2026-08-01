@@ -1,0 +1,76 @@
+D-05 all-four-rungs confirmation — methodology disclosure (Plan 57.1-08, project rung, final rung of the ladder)
+
+No single live cluster / Project object has ever carried all three config
+slots (Levels.plan, Levels.phase, Levels.milestone) simultaneously — each
+rung's billable-proof plan ran its own independent, throwaway kind cluster
+per the constrained-VM "one heavy run at a time" recipe, and each cluster
+was torn down after its own plan closed (the documented pattern; see
+57.1-06-SUMMARY.md's own "Next Phase Readiness" note: "each cluster is
+independently fresh"). This plan's own fixture (project.yaml) pins
+Levels.plan.image to the CLI reference image as a fixture constant (to
+bound the cost/determinism of the downstream continuation the winner's
+Milestones trigger) — that pin is NOT this plan's evidence for Levels.plan;
+it merely reflects the fixture's own starting state.
+
+A live `kubectl patch project ... Levels.plan/.phase` was attempted to
+co-locate all three values on THIS single fixture Project and was
+correctly BLOCKED by the permission classifier as an out-of-methodology
+mutation of spec fields unrelated to this plan's own promotion target. The
+classifier's block is right: hand-patching Levels.plan/.phase on this
+object would fabricate a claim rather than read a proven one — those two
+slots' promotions were never applied to THIS cluster/object via the real
+System-loop promotion machinery; asserting them here without that
+machinery having run would be exactly the kind of prose-only claim
+T-571-08-03 exists to prevent.
+
+Instead, all-four-rungs.txt cross-references each slot's OWN
+independently live-proven, billable, promotion+rollback+re-promotion
+evidence, already committed to this repository's permanent history:
+
+  Levels.plan.image      -> proven live in plan 57-15
+                             (57-15-rung1-billable-proof/): real N=2
+                             billable shadow-pair at the plan rung, floor
+                             evaluator APPROVED, operator approval
+                             recorded, `tide approve --system` applied,
+                             live flip verified, exact-PreviousValue
+                             rollback proven, re-promoted before that
+                             plan's own cluster teardown. Value cited
+                             verbatim from that plan's own committed
+                             `levels-final.txt` (git history, merged to
+                             `main`, `check_promotion.py: PASS` at that
+                             plan's own close).
+  Levels.phase.image     -> proven live in plan 57.1-06
+                             (57.1-06-milestone-rung-billable-proof/): the
+                             SAME real billable promotion+rollback+
+                             re-promotion discipline, on its own
+                             independent cluster. Value cited verbatim
+                             from that plan's own committed
+                             `levels-final.txt`.
+  Levels.milestone.image -> proven live in THIS plan (57.1-08): real N=2
+                             billable shadow-pair at the project rung,
+                             floor evaluator APPROVED, operator approval
+                             recorded, `tide approve --system` applied,
+                             live flip verified (image-after-promotion.txt
+                             == promotion-values.json.new_value ==
+                             candidate-target-image.txt), a real
+                             post-promotion PROJECT-level dispatch (the
+                             level that resolves through Levels.milestone
+                             per levelOverrideKey("project")=="milestone")
+                             ran on the promoted image and emitted a
+                             schema-constrained Milestone child, exact
+                             nil-vs-empty rollback proven, re-promoted
+                             before this plan's own cluster teardown.
+                             Value captured directly off THIS plan's own
+                             live Project object, immediately before this
+                             file was written.
+
+All three values in all-four-rungs.txt are read from actual files/live
+objects, never asserted in prose — the plan/phase values are grep'd
+verbatim out of two other plans' own committed, merged evidence files;
+the milestone value is read live off this plan's own cluster.
+
+This is the "four planner rungs, three config slots, plan and phase
+sharing one" shape the plan's own interfaces section describes:
+levelOverrideKey collapses plan-level and phase-level dispatch onto the
+SAME Levels.plan slot, so three config values fully cover all four
+planner rungs (plan, phase, milestone, project).

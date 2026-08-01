@@ -1,0 +1,66 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-experiment","namespace":"tide-shadow-pair-plan-rung"},"spec":{"baseline":{"ref":"tide/wt-e1381eb9-cd24-4478-904d-2d616fef86ce","summary":"Trailing baseline: the CLI (Claude Code) subagent's project-level decomposition of fixture-prompt.md into MILESTONE.md plus Milestone children, committed on its own sibling branch. Compared against the LangGraph candidate sibling's decomposition of the SAME prompt at the SAME rung."},"candidateRef":"shadow-pair-plan-rung-candidate","projectRef":"shadow-pair-plan-rung-project","shadowPair":{"rung":"project","tidepoolGroup":"shadow-pair-plan-rung-reduce"}}}
+  creationTimestamp: "2026-08-01T04:54:18Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+  name: shadow-pair-plan-rung-experiment
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "58288"
+  uid: 8a274a03-cfac-47b2-811b-b719fbb704c8
+spec:
+  baseline:
+    ref: tide/wt-e1381eb9-cd24-4478-904d-2d616fef86ce
+    summary: 'Trailing baseline: the CLI (Claude Code) subagent''s project-level decomposition
+      of fixture-prompt.md into MILESTONE.md plus Milestone children, committed on
+      its own sibling branch. Compared against the LangGraph candidate sibling''s
+      decomposition of the SAME prompt at the SAME rung.'
+  candidateRef: shadow-pair-plan-rung-candidate
+  projectRef: shadow-pair-plan-rung-project
+  shadowPair:
+    rung: project
+    tidepoolGroup: shadow-pair-plan-rung-reduce
+status:
+  candidateIdentity:
+    runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateKind: runtime
+  candidateTarget:
+    field: image
+    level: milestone
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateVersion: rung4-project-mechanics
+  conditions:
+  - lastTransitionTime: "2026-08-01T04:54:18Z"
+    message: Dispatched evaluator job tide-verifier-system-8a274a03-cfac-47b2-811b-b719fbb704c8-1
+      for candidate shadow-pair-plan-rung-candidate@rung4-project-mechanics
+    reason: EvaluatorDispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-08-01T04:54:48Z"
+    message: 'SystemExperiment awaiting operator promotion approval — run: tide approve
+      shadow-pair-plan-rung-project --system shadow-pair-plan-rung-experiment (annotation
+      tideproject.k8s/approve-system=true)'
+    reason: AwaitingApproval
+    status: "True"
+    type: WaveOrLevelPaused
+  - lastTransitionTime: "2026-08-01T12:09:37Z"
+    message: SystemExperiment promotion approved and applied
+    reason: ApprovedByUser
+    status: "True"
+    type: Succeeded
+  evaluation:
+    completedAt: "2026-08-01T04:54:48Z"
+    decision: APPROVED
+  phase: Succeeded
+  promotion:
+    appliedAt: "2026-08-01T12:09:36Z"
+    field: image
+    level: milestone
+    mechanism: levelsPatch
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
