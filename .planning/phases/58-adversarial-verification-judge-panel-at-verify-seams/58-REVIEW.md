@@ -39,7 +39,8 @@ findings:
   warning: 3
   info: 2
   total: 7
-status: issues_found
+  fixed: 7
+status: fixed
 ---
 
 # Phase 58: Code Review Report
@@ -155,6 +156,23 @@ Alternatively (or additionally) validate seat vendors against the enabled-vendor
 **Fix:** Cheapest guard lives in `ReadVerifierPanelOut`: reject seat labels `>= expectedSeats` (see CR-01's fix), which simultaneously bounds the electorate to the current panel config.
 
 ---
+
+## Fix Log
+
+All 7 findings fixed 2026-08-01, on `main`, sequentially (single agent, no worktree). Contract-behavior fixes landed RED-first (a failing regression test commit precedes the fix commit); doc-only and validation-only fixes are noted accordingly.
+
+| Finding | Commit(s) | Resolution |
+|---|---|---|
+| CR-01 | `21dfa282` (RED), `68ecab74` (fix) | `ReadVerifierPanelOut` now selects the highest attempt PER SEAT instead of erroring on any cross-attempt seat-label duplication; `ErrPanelSeatLabelDuplicated` reserved for genuine same-seat/same-attempt spoofing. Also folds in IN-03's seat-range bound (see below). |
+| CR-02 | `9c670b49` (RED), `a5e26d8f` (fix), `c8421351` (lint follow-up) | `tide-push`'s `stageEnvelopeArtifacts` materializes the canonical `envelopes/<uid>/findings.json` for a panel-verified task by globbing and unioning its seat-suffixed siblings' `findings.json` (mirrors `reduceGateDecisions`/`unionFindings`) — tide-push always mounts the project's own namespace-scoped PVC, so this is deployment-topology-independent unlike a manager-side write. |
+| WR-01 | `71409cfe` (RED), `a9ff8506` (fix) | `checkVerifyingPanelState` now retries `dispatchVerifier` whenever `len(seatJobs) < k` (not only when zero), so a partial dispatch with every present seat terminal no longer stalls forever with no requeue. |
+| WR-02 | `b9589f2c` (RED), `c6031eb3` (fix) | `ReadVerifierPanelOut` returns `podjob.PanelSeatResult` (decision + per-seat Usage); the panel consume path sums every seat's Usage onto the synthesized envelope before `settleVerifierSpend`'s roll-up, and `synthesizePanelTerminalEnvelope` clears the representative seat Job's own failure classification on an APPROVED reduce (preserved on non-APPROVED). |
+| WR-03 | `f51512ad` (RED), `bc5cff86` (fix) | `dispatchVerifyPanel` now runs the D-06 enabled-vendor gate against `distinctSeatVendors(seats)` — every distinct vendor a seat could dispatch under — instead of only the panel's base resolved vendor; an unsupported per-seat override now parks the whole panel (`ConditionUnsupportedVendor`) before any seat Job is created. |
+| IN-01 | `0afc829f` (docs) | Reworded the stub verifier's doc comment: the seat-level default-to-APPROVED mapping is fail-OPEN, not "fail-closed default" — the panel reduce owns the actual fail-closed gate. |
+| IN-02 | `c7faac5a` (RED), `0eb6ca71` (fix) | `validateVerifyPanel` now rejects a K=1 panel carrying any configured seats (`resolveVerifyPanelSeats` ignores them on the degenerate k<=1 path) — reject, don't silently ignore, per this file's own doctrine. Chart default (`k:1, seats:[]`) unaffected. |
+| IN-03 | folded into `68ecab74` | `ReadVerifierPanelOut` now rejects/ignores seat labels outside `[0, expectedSeats)`, bounding the electorate to the current panel config — exactly the fix the finding itself named as sufficient (the write-side `checkVerifyingPanelState` over-count is gating/timing only, never folded into the reduce). |
+
+Verification: `go test ./internal/dispatch/podjob/... ./pkg/dispatch/...` green; `go test ./internal/controller/...` green except the pre-existing, untouched `project_boundary_push_test.go:685` timing flake (337/338 on a full run, 1/1 green re-run focused — zero commits in this fix pass touch that file or its production path); `golangci-lint run` clean on every touched package; `make build` green with zero generate/manifests diff.
 
 _Reviewed: 2026-08-01T22:14:02Z_
 _Reviewer: Claude (gsd-code-reviewer)_
