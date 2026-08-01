@@ -1456,6 +1456,76 @@ func TestStageEnvelopesTaskFindingsOnly(t *testing.T) {
 	}
 }
 
+// TestStageEnvelopesTaskPanelSeatsFindingsMerged (Phase 58 code review
+// CR-02): a K>1 judge panel writes each seat's own findings.json into a
+// seat-suffixed sibling dir (envelopes/<uid>-seatN/, podjob's
+// EnvelopeSeatSuffix — jobspec.go:280-304) rather than the canonical
+// envelopes/<uid>/findings.json this staging contract keys on. The
+// envelope dir itself DOES exist (the executor's own in.json/out.json
+// write created it) but carries no findings.json of its own — before this
+// fix that hard-fails the ENTIRE cumulative push with reason
+// artifact-stage-failed the moment a panel-verified Task is staged. The
+// fix must materialize the canonical findings.json by unioning every
+// seat's own findings.json (mirroring the controller-side
+// reduceGateDecisions/unionFindings fold) so a dissenting seat's finding
+// is never dropped from the pushed artifact (T-58-02).
+func TestStageEnvelopesTaskPanelSeatsFindingsMerged(t *testing.T) {
+	base := t.TempDir()
+	bareSrc, _ := seedBareRepo(t, base)
+	branch := perRunBranch(t, "stage-task-panel")
+	ws := setupWorkspace(t, bareSrc, branch)
+
+	// The executor's own envelope dir exists (in.json/out.json), but no
+	// findings.json — the K=2 panel wrote to seat-suffixed siblings instead.
+	writeEnvelopeFile(t, ws, "t-panel", "out.json", []byte(`{"reason":""}`))
+	writeEnvelopeFile(t, ws, "t-panel-seat0", "findings.json",
+		[]byte(`{"verdict":"APPROVED","summary":"seat 0 clean","findings":[]}`))
+	writeEnvelopeFile(t, ws, "t-panel-seat1", "findings.json",
+		[]byte(`{"verdict":"REPAIRABLE","summary":"seat 1 flagged","findings":[{"dimension":"correctness","severity":"blocker","evidence":"seat-1 evidence"}]}`))
+
+	cfg := pushConfig{
+		Mode:           "push",
+		Branch:         branch,
+		CommitMessage:  "tide: stage panel-verified task",
+		StageEnvelopes: "t-panel:task/t-panel",
+		Workspace:      ws,
+		ProjectUID:     "p-stage-task-panel",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+	if exit != 0 {
+		t.Fatalf("exit=%d, want 0 for a panel-verified task whose seats each carry their own findings.json; stderr=%s", exit, stderr)
+	}
+
+	got := treePathsUnder(t, bareSrc, branch, ".tide/")
+	want := []string{".tide/planning/task/t-panel/findings.json"}
+	if len(got) != len(want) {
+		t.Fatalf("under .tide/ got %v, want %v", got, want)
+	}
+	if got[0] != want[0] {
+		t.Errorf(".tide path = %q, want %q", got[0], want[0])
+	}
+
+	gotBytes := treeFileBytes(t, bareSrc, branch, ".tide/planning/task/t-panel/findings.json")
+	var merged struct {
+		Verdict  string `json:"verdict"`
+		Findings []struct {
+			Evidence string `json:"evidence"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(gotBytes, &merged); err != nil {
+		t.Fatalf("unmarshal merged findings.json: %v (bytes=%s)", err, gotBytes)
+	}
+	if merged.Verdict != "REPAIRABLE" {
+		t.Errorf("merged verdict = %q, want REPAIRABLE (seat 1's dissent must dominate the merge)", merged.Verdict)
+	}
+	if len(merged.Findings) != 1 || merged.Findings[0].Evidence != "seat-1 evidence" {
+		t.Errorf("merged findings = %+v, want seat 1's finding preserved (union, T-58-02)", merged.Findings)
+	}
+}
+
 // TestStageEnvelopesIdempotentRestage (Task 2 Test 4): pushing the same
 // cumulative map twice succeeds both times; the second push takes the clean-tree
 // path and adds no second commit (remote commit count unchanged).
