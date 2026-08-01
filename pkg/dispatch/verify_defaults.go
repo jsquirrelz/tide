@@ -160,7 +160,10 @@ func ParseVerifyLevelDefaults(s string) (map[string]LevelVerifyDefault, error) {
 }
 
 // validateVerifyPanel enforces the panel sub-block's fail-closed rules
-// (Phase 58 FAN-03, T-58-06): k must be in [1, maxVerifyPanelSeats]; a k>1
+// (Phase 58 FAN-03, T-58-06): k must be in [1, maxVerifyPanelSeats]; a
+// K=1 panel must declare no seats (IN-02, Phase 58 code review — a
+// configured seat a K=1 panel can never apply is very likely a typo,
+// mirroring verifyLevelKeys' own reject-don't-ignore doctrine); a k>1
 // panel must declare exactly k seats and they must not all be byte-identical
 // (SC1 "not K clones"); reduce.strategy must be dominance|quorum;
 // reduce.minSuccess must be in [1, k]. Every error names the level and the
@@ -170,6 +173,12 @@ func validateVerifyPanel(level string, p *VerifyPanel) error {
 		return fmt.Errorf(
 			"verify level defaults: level %q panel has invalid k %d (must be between 1 and %d)",
 			level, p.K, maxVerifyPanelSeats)
+	}
+	if p.K == 1 && len(p.Seats) > 0 {
+		return fmt.Errorf(
+			"verify level defaults: level %q panel k=1 has %d seat(s) configured but a K=1 panel never applies "+
+				"per-seat overrides (resolveVerifyPanelSeats ignores them) — raise k or remove the seats block",
+			level, len(p.Seats))
 	}
 	if p.K > 1 {
 		if len(p.Seats) != p.K {
