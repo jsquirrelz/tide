@@ -29,6 +29,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -48,6 +49,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/gates"
+	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
@@ -809,6 +811,253 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 
 		Expect(r.Deps.Reservations.TotalReserved()).To(Equal(int64(0)),
 			"the executor's own reservation must settle (not leak) when the verifier dispatch defers on the cap, per Pitfall 6")
+	})
+})
+
+// panelK3TestConfig is a K=3 panel with distinct lenses; two seats leave
+// vendor/model empty (must fall through to the chart-then-borrow
+// resolver) and one seat fully overrides vendor/model — proves BOTH
+// resolution tiers dispatch correctly, not just the override tier.
+func panelK3TestConfig() *pkgdispatch.VerifyPanel {
+	return &pkgdispatch.VerifyPanel{
+		K: 3,
+		Seats: []pkgdispatch.VerifyPanelSeat{
+			{Lens: "security-focused"},
+			{Vendor: "openai", Model: "gpt-5", Lens: "adversarial"},
+			{Lens: "spec-fidelity"},
+		},
+		Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+	}
+}
+
+// newVerifyPanelDispatchTaskReconciler mirrors newVerifyDispatchTaskReconciler
+// but configures the Task-level chart Panel (Phase 58 FAN-03 plan 58-03).
+func newVerifyPanelDispatchTaskReconciler(envReader podjob.EnvelopeReader, panel *pkgdispatch.VerifyPanel) *TaskReconciler {
+	r := newVerifyDispatchTaskReconciler(envReader)
+	r.Deps.VerifyDefaults.Levels["task"] = pkgdispatch.LevelVerifyDefault{
+		Enabled: true,
+		Panel:   panel,
+	}
+	return r
+}
+
+var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, VerifyPanelDispatch)", Label("envtest", "phase58", "verify-panel-dispatch"), func() {
+	ctx := context.Background()
+
+	// dispatchK3Panel creates a fresh project+task, drives the reconciler
+	// through executor-success -> Verifying -> panel dispatch, and returns
+	// the task, dispatch attempt, the three seat Jobs (index-aligned with
+	// panelK3TestConfig's own Seats order), the reconciler (so a caller can
+	// drive a second Reconcile against the SAME Reservations store), and a
+	// cleanup func.
+	dispatchK3Panel := func(projName, planRef, taskName string) (*tideprojectv1alpha3.Task, int, [3]batchv1.Job, *TaskReconciler, func()) {
+		makeProjectForTask(projName)
+		task := makeVerifyTask(taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase:       "Locked",
+			Version:     1,
+			GateCommand: "make test-verify",
+		})
+		cleanup := func() {
+			cleanupTask(taskName)
+			cleanupProject(projName)
+		}
+
+		envReader := newMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig())
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		ExpectWithOffset(1, reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		ExpectWithOffset(1, k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "success", CompletedAt: time.Now(),
+		})
+		attempt := completeExecutorJob(ctx, task)
+
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		ExpectWithOffset(1, err).NotTo(HaveOccurred())
+
+		ExpectWithOffset(1, k8sClient.Get(ctx, name, task)).To(Succeed())
+		ExpectWithOffset(1, task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
+			"a K>1 panel Task must transition to Verifying exactly like the k<=1 path")
+
+		baseName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		var seatJobs [3]batchv1.Job
+		for i := 0; i < 3; i++ {
+			seatName := fmt.Sprintf("%s-seat%d", baseName, i)
+			ExpectWithOffset(1, k8sClient.Get(ctx, types.NamespacedName{Name: seatName, Namespace: "default"}, &seatJobs[i])).To(Succeed(),
+				"seat %d Job %q must exist", i, seatName)
+		}
+		return task, attempt, seatJobs, r, cleanup
+	}
+
+	It("K3 creates three distinct seat Jobs: distinct verify-seat labels, distinct rendered prompts, distinct provider", func() {
+		task, attempt, seatJobs, _, cleanup := dispatchK3Panel("vpd-proj-k3", "vpd-plan-k3", "vpd-task-k3")
+		defer cleanup()
+
+		for i := 0; i < 3; i++ {
+			Expect(seatJobs[i].Labels[owner.LabelVerifySeat]).To(Equal(strconv.Itoa(i)))
+			Expect(seatJobs[i].Labels["tideproject.k8s/role"]).To(Equal("verifier"))
+			Expect(seatJobs[i].Labels[owner.LabelProject]).To(Equal("vpd-proj-k3"))
+		}
+
+		// A K>1 panel must never ALSO create the plain (non-seat) Job name.
+		baseName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		var plain batchv1.Job
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: baseName, Namespace: "default"}, &plain)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "a K>1 panel must never ALSO create the plain (non-seat) Job name")
+
+		wantLens := []string{"security-focused", "adversarial", "spec-fidelity"}
+		wantVendor := []string{"anthropic", "openai", "anthropic"}
+		var prompts [3]string
+		for i := 0; i < 3; i++ {
+			envIn := decodeEnvelopeIn(&seatJobs[i])
+			Expect(envIn.Verify).NotTo(BeNil())
+			Expect(envIn.Verify.Lens).To(Equal(wantLens[i]), "seat %d Lens", i)
+			Expect(envIn.Provider.Vendor).To(Equal(wantVendor[i]), "seat %d Vendor", i)
+			Expect(envIn.Prompt).To(ContainSubstring(wantLens[i]), "seat %d rendered prompt must carry its own Lens text", i)
+			prompts[i] = envIn.Prompt
+		}
+		Expect(prompts[1]).NotTo(Equal(prompts[0]), "distinct seats must render distinct prompts")
+		Expect(prompts[1]).NotTo(Equal(prompts[2]), "distinct seats must render distinct prompts")
+		Expect(decodeEnvelopeIn(&seatJobs[1]).Provider.Model).To(Equal("gpt-5"))
+	})
+
+	It("all seats are ReadOnly: root filesystem read-only and the primary workspace mount read-only, identical to seat 0", func() {
+		_, _, seatJobs, _, cleanup := dispatchK3Panel("vpd-proj-readonly", "vpd-plan-readonly", "vpd-task-readonly")
+		defer cleanup()
+
+		for i := 0; i < 3; i++ {
+			subagent := seatJobs[i].Spec.Template.Spec.Containers[0]
+			Expect(subagent.SecurityContext).NotTo(BeNil(), "seat %d", i)
+			Expect(subagent.SecurityContext.ReadOnlyRootFilesystem).NotTo(BeNil(), "seat %d", i)
+			Expect(*subagent.SecurityContext.ReadOnlyRootFilesystem).To(BeTrue(), "seat %d must have ReadOnlyRootFilesystem", i)
+
+			var primaryMount *corev1.VolumeMount
+			for j := range subagent.VolumeMounts {
+				if subagent.VolumeMounts[j].MountPath == "/workspace" {
+					primaryMount = &subagent.VolumeMounts[j]
+				}
+			}
+			Expect(primaryMount).NotTo(BeNil(), "seat %d missing primary /workspace mount", i)
+			Expect(primaryMount.ReadOnly).To(BeTrue(), "seat %d primary /workspace mount must be ReadOnly", i)
+		}
+	})
+
+	It("atomic admission: a second panel is held (no partial dispatch) while another panel's seats occupy the whole-panel cap", func() {
+		const projName = "vpd-proj-atomic"
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		// Saturate the whole-panel cap (max(defaultVerifierConcurrencyCap, 3) == 3)
+		// with 3 filler verifier Jobs unrelated to the panel's own name prefix.
+		fillerJobs := make([]*batchv1.Job, 0, 3)
+		for i := 0; i < 3; i++ {
+			filler := makeVerifierJob(fmt.Sprintf("vpd-verifier-filler-%d", i), "default", projName, false)
+			Expect(k8sClient.Create(ctx, filler)).To(Succeed())
+			fillerJobs = append(fillerJobs, filler)
+		}
+		defer func() {
+			for _, j := range fillerJobs {
+				_ = k8sClient.Delete(ctx, j)
+			}
+		}()
+		Eventually(func() int {
+			var jobs batchv1.JobList
+			if err := mgrClient.List(ctx, &jobs, client.InNamespace("default"),
+				client.MatchingLabels{"tideproject.k8s/role": "verifier", "tideproject.k8s/project": projName}); err != nil {
+				return -1
+			}
+			return len(jobs.Items)
+		}, 5*time.Second, 50*time.Millisecond).Should(Equal(3))
+
+		const planRef = "vpd-plan-atomic"
+		const taskName = "vpd-task-atomic"
+		task := makeVerifyTask(taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make test-verify",
+		})
+		defer cleanupTask(taskName)
+
+		envReader := newMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig())
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "success", CompletedAt: time.Now(),
+		})
+		attempt := completeExecutorJob(ctx, task)
+
+		Eventually(func(g Gomega) {
+			result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(result.RequeueAfter).To(Equal(10*time.Second),
+				"a cap-hit panel dispatch must defer via requeue, never error, never a partial dispatch")
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
+		baseName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		for i := 0; i < 3; i++ {
+			var seatJob batchv1.Job
+			err := k8sClient.Get(ctx, types.NamespacedName{Name: fmt.Sprintf("%s-seat%d", baseName, i), Namespace: "default"}, &seatJob)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "no seat Job (including seat %d) may exist while the whole-panel cap is saturated — no partial dispatch", i)
+		}
+	})
+
+	It("reservation is incremental: a second reconcile does not grow ReservedFor(task.UID) beyond k*estimate", func() {
+		task, _, _, r, cleanup := dispatchK3Panel("vpd-proj-reserve", "vpd-plan-reserve", "vpd-task-reserve")
+		defer cleanup()
+
+		wantTotal := int64(3) * r.Deps.ReserveEstimateCents
+		Expect(r.Deps.Reservations.ReservedFor(string(task.UID))).To(Equal(wantTotal),
+			"first dispatch must reserve exactly k*estimate")
+
+		name := types.NamespacedName{Name: task.Name, Namespace: "default"}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(r.Deps.Reservations.ReservedFor(string(task.UID))).To(Equal(wantTotal),
+			"a re-reconcile of an already-dispatched panel must not grow the reservation past k*estimate (D-13 incremental idempotent pattern)")
+	})
+
+	It("no panel: k<=1 dispatch is byte-identical — single Job name has no -seat suffix and no verify-seat label", func() {
+		const projName = "vpd-proj-nopanel"
+		const planRef = "vpd-plan-nopanel"
+		const taskName = "vpd-task-nopanel"
+
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		task := makeVerifyTask(taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make test-verify",
+		})
+		defer cleanupTask(taskName)
+
+		envReader := newMapEnvReader()
+		r := newVerifyDispatchTaskReconciler(envReader) // no panel config — the plain reconciler
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "success", CompletedAt: time.Now(),
+		})
+		attempt := completeExecutorJob(ctx, task)
+
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		verifierJobName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		var verifierJob batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)).To(Succeed())
+		Expect(verifierJob.Labels).NotTo(HaveKey(owner.LabelVerifySeat),
+			"a k<=1 dispatch must carry NO verify-seat label — byte-identical to pre-Phase-58 behavior")
+
+		var seat0 batchv1.Job
+		err = k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName + "-seat0", Namespace: "default"}, &seat0)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "k<=1 must never create a -seat0 suffixed Job")
 	})
 })
 
