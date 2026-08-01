@@ -892,6 +892,60 @@ var _ = Describe("Task loop: panel-aware verifying-state gate + consumption (Pha
 			"a not-all-terminal panel must never reach handleVerifierCompletion")
 	})
 
+	// Phase 58 code review WR-01: checkVerifyingPanelState's re-dispatch
+	// retry fired only on len(seatJobs)==0 — a partial panel (0<seats<K)
+	// with every PRESENT seat terminal fell into the "not all terminal yet"
+	// branch and returned ctrl.Result{} (watch-driven, no RequeueAfter),
+	// stalling forever since the missing seat's Job never exists to fire a
+	// watch event. dispatchVerifyPanel's per-seat AlreadyExists idempotency
+	// was built exactly for this re-dispatch to be safe.
+	It("panel partial seats all terminal re-dispatches the missing seat", func() {
+		envReader := newMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig())
+		task, _, baseName, cleanup := dispatchPanelToVerifying(ctx, r, "vpc-proj-stall", "vpc-plan-stall", "vpc-task-stall",
+			tideprojectv1alpha3.VerificationSpec{Phase: "Locked", Version: 1, GateCommand: "make test-verify", MaxIterations: 3, OnExhaustion: "requireApproval"})
+		defer cleanup()
+
+		// Simulate a manager crash mid-dispatch-loop (seats 0/1 landed, seat 2
+		// never did) by deleting seat2's Job directly.
+		var seat2 batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: baseName + "-seat2", Namespace: "default"}, &seat2)).To(Succeed())
+		origUID := seat2.UID
+		background := metav1.DeletePropagationBackground
+		Expect(k8sClient.Delete(ctx, &seat2, &client.DeleteOptions{PropagationPolicy: &background})).To(Succeed())
+		Eventually(func() bool {
+			var check batchv1.Job
+			err := k8sClient.Get(ctx, types.NamespacedName{Name: baseName + "-seat2", Namespace: "default"}, &check)
+			return apierrors.IsNotFound(err)
+		}, 5*time.Second, 50*time.Millisecond).Should(BeTrue(), "seat2 Job must be genuinely gone (direct client) before proceeding")
+		// Also wait for the RECONCILER's cache (mgrClient) to observe the
+		// deletion so the first Reconcile below sees a genuinely 2-seat panel,
+		// not a stale 3-seat snapshot.
+		Eventually(func() bool {
+			var check batchv1.Job
+			err := mgrClient.Get(ctx, types.NamespacedName{Name: baseName + "-seat2", Namespace: "default"}, &check)
+			return apierrors.IsNotFound(err)
+		}, 5*time.Second, 50*time.Millisecond).Should(BeTrue(), "mgrClient's cache must observe seat2's deletion before the first Reconcile")
+
+		completeSeatJob(ctx, baseName+"-seat0")
+		completeSeatJob(ctx, baseName+"-seat1")
+		// seat2 is permanently absent — both PRESENT seats are terminal.
+
+		name := types.NamespacedName{Name: task.Name, Namespace: "default"}
+		Eventually(func(g Gomega) {
+			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			var seat2Retry batchv1.Job
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: baseName + "-seat2", Namespace: "default"}, &seat2Retry)).To(Succeed(),
+				"checkVerifyingPanelState must re-dispatch the missing seat instead of stalling forever with 0<seats<K all-terminal")
+			g.Expect(seat2Retry.UID).NotTo(Equal(origUID), "the re-dispatched seat2 Job must be a genuinely NEW object, not the stale pre-deletion one")
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
+			"the re-dispatched seat has not completed yet — the Task must remain Verifying, not consume a partial reduce")
+	})
+
 	It("panel all K terminal consumes", func() {
 		envReader := newMapEnvReader()
 		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig())
