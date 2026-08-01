@@ -989,6 +989,16 @@ func (r *TaskReconciler) checkRunningState(ctx context.Context, task *tideprojec
 // Create is treated as success, SUB-03) rather than halting forever.
 func (r *TaskReconciler) checkVerifyingState(ctx context.Context, task *tideprojectv1alpha3.Task) (taskGateResult, error) {
 	jobName := podjob.VerifierJobName("task", string(task.UID), task.Status.Attempt)
+
+	// Phase 58 FAN-03 Plan 04: a K>1 panel takes a structurally separate
+	// all-K-terminal gate (checkVerifyingPanelState) so it never touches a
+	// single byte of the k<=1 code below — mirrors dispatchVerifier's own
+	// early K>1 branch point (task_controller.go:2565-2573).
+	if panel := r.Deps.VerifyDefaults.Levels["task"].Panel; panel != nil && panel.K > 1 {
+		return r.checkVerifyingPanelState(ctx, task, jobName, panel.K)
+	}
+
+	// ---- EVERYTHING BELOW THIS LINE IS THE ORIGINAL k<=1 single-verifier path, UNCHANGED ----
 	var job batchv1.Job
 	if err := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &job); err != nil {
 		if !apierrors.IsNotFound(err) {
@@ -1018,6 +1028,73 @@ func (r *TaskReconciler) checkVerifyingState(ctx context.Context, task *tideproj
 	// Still running: nothing to do this reconcile — the Job watch fires again
 	// on the verifier Job's terminal transition (Owns(&batchv1.Job{})).
 	return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+}
+
+// checkVerifyingPanelState is the K>1 counterpart to checkVerifyingState's
+// single-Job lookup (Phase 58 FAN-03 Plan 04): lists the panel's K seat Jobs
+// by the seat-name prefix (verifierJobName+"-seat", dispatchVerifyPanel's own
+// naming), and gates on ALL K being terminal before consuming — mirrors
+// computeTidepoolReadiness's "not all terminal yet -> ordinary requeue"
+// discipline (tidepool.go:135), never a partial reduce (RESEARCH Pitfall 2).
+// Zero seat Jobs found retries dispatchVerifier (idempotent, mirrors
+// checkVerifyingState's own NotFound-retry) rather than resolving to a false
+// "all terminal."
+func (r *TaskReconciler) checkVerifyingPanelState(ctx context.Context, task *tideprojectv1alpha3.Task, verifierJobName string, k int) (taskGateResult, error) {
+	labels := client.MatchingLabels{"tideproject.k8s/role": "verifier"}
+	if projName := task.Labels[owner.LabelProject]; projName != "" {
+		labels[owner.LabelProject] = projName
+	}
+	var jobs batchv1.JobList
+	if err := r.List(ctx, &jobs, client.InNamespace(task.Namespace), labels); err != nil {
+		return taskGateResult{}, err
+	}
+
+	seatPrefix := verifierJobName + "-seat"
+	var seatJobs []*batchv1.Job
+	terminalCount := 0
+	for i := range jobs.Items {
+		if !strings.HasPrefix(jobs.Items[i].Name, seatPrefix) {
+			continue
+		}
+		seatJobs = append(seatJobs, &jobs.Items[i])
+		if isJobTerminal(&jobs.Items[i]) {
+			terminalCount++
+		}
+	}
+
+	if len(seatJobs) == 0 {
+		project, pErr := r.resolveProject(ctx, task)
+		if errors.Is(pErr, ErrParentUnresolved) {
+			return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil
+		}
+		if pErr != nil {
+			return taskGateResult{}, pErr
+		}
+		result, _, dErr := r.dispatchVerifier(ctx, task, project)
+		return taskGateResult{shouldHalt: true, result: result}, dErr
+	}
+
+	if terminalCount < k {
+		// Not all K seats terminal yet — ordinary requeue, never a partial
+		// reduce (mirrors computeTidepoolReadiness's own discipline). The Job
+		// watch fires again on each seat's own terminal transition.
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+	}
+
+	project, pErr := r.resolveProject(ctx, task)
+	if errors.Is(pErr, ErrParentUnresolved) {
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil
+	}
+	if pErr != nil {
+		return taskGateResult{}, pErr
+	}
+	// A representative terminal seat Job is enough for span parenting /
+	// synthesizeNoEnvelopeOut's base envelope metadata — the real K-seat
+	// verdict data is read independently by handleVerifierCompletion's own
+	// panel branch (Task 2), never from this one Job's own termination
+	// message.
+	result, hErr := r.handleVerifierCompletion(ctx, task, project, seatJobs[0])
+	return taskGateResult{shouldHalt: true, result: result}, hErr
 }
 
 // acquireDispatchSlots performs the rate-limit gate (FAIL-03 token bucket) and
