@@ -295,6 +295,63 @@ func TestPodStatusEnvelopeReader_ReadOut_GraftsStubReduceWinner(t *testing.T) {
 	}
 }
 
+// A retried Task leaves TWO terminated executor pods coexisting under the
+// same task-uid label for up to the Job's ttlSecondsAfterFinished window
+// (10 minutes) — attempt 1's failed pod is not yet GC'd when attempt 2's
+// pod completes. ReadOut must return the HIGHEST attempt's envelope, not
+// whichever the cache lists first; before this fix a genuinely successful
+// retry could be clobbered by a stale prior-attempt failure envelope
+// (found live 2026-08-01, the 58-06 K=3 panel proof — the ReadVerifierOut
+// highest-attempt lesson's twin on the executor read path).
+func TestPodStatusEnvelopeReader_ReadOut_PicksHighestAttempt(t *testing.T) {
+	taskUID := "task-uid-executor-attempts"
+	attempt1Out, err := json.Marshal(pkgdispatch.EnvelopeOut{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeOut,
+		TaskUID:    taskUID,
+		ExitCode:   1,
+		Result:     "",
+	})
+	if err != nil {
+		t.Fatalf("marshal attempt-1 EnvelopeOut: %v", err)
+	}
+	attempt2Out, err := json.Marshal(pkgdispatch.EnvelopeOut{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeOut,
+		TaskUID:    taskUID,
+		ExitCode:   0,
+		Result:     "success",
+	})
+	if err != nil {
+		t.Fatalf("marshal attempt-2 EnvelopeOut: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				// Attempt 2 (the genuine success) listed first so an
+				// unscoped "first match wins" implementation would still
+				// pass by accident; attempt 1's stale failed pod listed
+				// second — not yet GC'd within its ttlSecondsAfterFinished
+				// window — is the one that must lose.
+				terminatedPod("task-pod-attempt-2", taskUID, string(attempt2Out),
+					map[string]string{"tideproject.k8s/role": "executor", owner.LabelAttempt: "2"}),
+				terminatedPod("task-pod-attempt-1", taskUID, string(attempt1Out),
+					map[string]string{"tideproject.k8s/role": "executor", owner.LabelAttempt: "1"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadOut(context.Background(), "project-uid", taskUID)
+	if err != nil {
+		t.Fatalf("ReadOut() error = %v", err)
+	}
+	if got.ExitCode != 0 || got.Result != "success" {
+		t.Fatalf("ReadOut() = %+v; want attempt-2's envelope (exitCode=0, result=success), not the stale attempt-1 envelope", got)
+	}
+}
+
 // The verifier image writes the tiny TerminationStub (D-05a) to its
 // termination message — gateDecision enum string, never a full EnvelopeOut.
 // ReadVerifierOut must select the verifier-role pod and graft that stub
