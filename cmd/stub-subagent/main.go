@@ -669,10 +669,11 @@ func dispatchReduceSuccess(env pkgdispatch.EnvelopeIn, outPath string, stderr io
 //
 //	token contains "blocked"     -> VerdictBlocked
 //	token contains "repairable"  -> VerdictRepairable
-//	anything else (incl. empty)  -> VerdictApproved (fail-closed default —
-//	                                 the panel-level dominance/quorum reduce,
-//	                                 not this stub, owns the actual
-//	                                 fail-closed gate over K seats' verdicts)
+//	anything else (incl. empty)  -> VerdictApproved (deliberately fail-OPEN
+//	                                 at the seat level — the panel-level
+//	                                 dominance/quorum reduce, not this stub,
+//	                                 owns the actual fail-closed gate over
+//	                                 K seats' verdicts; Phase 58 code review IN-01)
 //
 // ALWAYS attaches exactly one Finding tagged with the seat's Lens (or a
 // generic "verification" dimension when Lens is empty) so a live run can
