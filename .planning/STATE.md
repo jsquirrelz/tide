@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: Completed 57.1-06-PLAN.md
-last_updated: "2026-07-31T23:43:28.256Z"
+stopped_at: 57.1-08 Task 1 BLOCKED on Anthropic account credit balance (external, non-code); evidence + RESULT.md committed at fa98097b; awaiting human top-up then re-run
+last_updated: "2026-08-01T01:09:03.514Z"
 last_activity: 2026-07-31
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 54
-  completed_plans: 52
+  completed_plans: 53
   percent: 36
 ---
 
@@ -26,9 +26,14 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 ## Current Position
 
 Phase: 57.1 (Planner Rung Ladder Completion — phase → milestone → project) — EXECUTING
-Plan: 6 of 8 (plans 01-04 complete; phase rung fully promoted, billable proof APPROVED)
-Status: Ready to execute
-Last activity: 2026-07-31
+Plan: 8 of 8 (plans 01-07 complete: phase + milestone rungs fully promoted and
+  billable-proof APPROVED; project-rung mechanics lap clean at cheap tier)
+Status: BLOCKED — Plan 57.1-08 Task 1 (project-rung billable proof) failed at an
+  external Anthropic account credit-balance gate, not a floor rejection. See
+  Blockers/Concerns below and
+  .planning/phases/57.1-planner-rung-ladder-completion-phase-milestone-project/57.1-08-project-rung-billable-proof/RESULT.md.
+  Requires human action (top up billing) before Task 1 can be re-run.
+Last activity: 2026-08-01
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:
@@ -170,6 +175,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - **ROOT CAUSE CONFIRMED 2026-07-28 (traced repro, `/gsd:debug`; session `.planning/debug/langgraph-planner-recursion-limit-57-15.md`).** NOT a too-low limit. The LangGraph `planner` path reads the `promptPath` RAW and never renders any template (`__main__.py:382-391` verified — only the CLI sibling renders `plan_planner.tmpl` via `anthropic/subagent.go`). So the LangGraph planner gets a prompt with NO emission contract + NO `TaskSpec` schema, yet its only clean terminal under `ToolStrategy(ChildCRDEmission)` is a SCHEMA-VALID emission — it must reverse-engineer the required fields (`planRef`/`filesTouched`/`declaredOutputPaths`/`promptPath`) by trial-and-error against the validator (`handle_errors=True` retries). Every first emission failed validation in the repro; convergence within `RECURSION_LIMIT=100` is model-dependent → `sonnet-4-6` wandered/retried past 100 steps → `GraphRecursionError`. Differential run with a schema-aware, emission-directed prompt → clean 1-round emission (proves the fix). Compounding: `plan_planner.tmpl` uses `prompt`/"Use your Write tool" and omits `promptPath` — not a valid emission contract for this path. **FIX SHIPPED in 57-20** (operator chose a+c; b declined) — see the 57-20 entry above: (a) ROOT = in-pod `render_planner_system_prompt()` naming the required `TaskSpec` fields + directing structured `ChildCRDEmission` (drift-guarded against `TaskSpec.model_fields`); (c) fail-closed `EmissionExhaustedError` (`GraphRecursionError`→`invalid_output`, planner-scoped) feeding 57-10's D-13 re-emit loop; rogue plan-level Job + README renumber folded in. 180/180 pytest green.
 - **Rogue-Job note (operational, not a product defect):** a non-tidepool plan-level planner Job auto-dispatches on every fresh fixture apply (Levels.plan override resolves for ANY plan-level dispatch); caught+deleted within 15s here, same as 57-14. README step-numbering fix (0b before 1) flagged in the bundle's `run.log`.
 - **57-15 Lap 4 RAN LIVE 2026-07-29 — NON-CLEARING (evidence `c9e00414`/`e160e9f8`, 38¢).** Fresh cluster, HEAD images (57-20/22/23 all confirmed in-image pre-spend). BOTH siblings succeeded with real output on `claude-sonnet-4-6`: s0 (CLI) committed PLAN.md + 3 valid Task children (93 insertions, `tide/wt-<uid>` @ `a3d5eea`); s1 (LangGraph) emitted 2 valid envelope children (57-20 fix holds). Reduce **Failed `WinnerCarriedNothing`** before any floor verdict: the `--winner-carry --require-children` reporter reads the winner's children from envelope `out.json.ChildCRDs` ONLY (`cmd/tide-reporter/main.go:386`), but the CLI winner emits via git commit with an empty envelope — `pickQuorumWinner` always selects index-0 (CLI), so every plan-rung shadow-pair hit this once 57-22/23 removed the masking false-`carryDone`. **ROOT FIX LANDED 2026-07-29 (quick task 260729-lge, commits `87fbdafc` RED / `de11ef3e` GREEN):** `anthropic/subagent.go`'s planner child-handoff now lifts a write-capable rung sibling's worktree-committed `children/*.json` into `ChildCRDs` (same `readChildCRDs` allowlist/traversal defense; `ChildCount` stamped; gated `len(children)==0 && IsRepoWriteCapable()` so LangGraph/ordinary-planner/executor paths unchanged). Re-lap requires rebuilding the **`tide-claude-subagent`** image from the fix (the defect is in the CLI sibling image, not controller/reporter). RESOLVED 2026-07-30: laps 5 cleared (APPROVED on real evidence), operator approved, plan rung PROMOTED, rollback proven, cluster torn down — see 57-15-SUMMARY.md. Two further same-arc root fixes: pod-side shadow evidence (260729-lge2) + ordinary-planner rung gate (260729-lge3, defect #7).
+- Plan 57.1-08 Task 1 BLOCKED: real Anthropic account (key at ~/.tide/anthropic.key) returned a live 400 credit-balance-too-low error on the project-rung shadow-pair dispatch (0 real spend incurred, both siblings failed pre-billing, request_id req_011Cdb8AwkCAMoMzrbbmLGdw). Not a code/fixture defect -- all four code-bearing images confirmed byte-identical to plan 57.1-07's build; zero drift. Cluster torn down (constrained-VM discipline). Required human action: top up credits at https://console.anthropic.com/settings/billing, then re-run 57.1-08 Task 1 fresh (new cluster, no code/fixture change needed). Evidence: .planning/phases/57.1-planner-rung-ladder-completion-phase-milestone-project/57.1-08-project-rung-billable-proof/RESULT.md (commit fa98097b).
 
 ### Quick Tasks Completed
 
@@ -209,12 +215,24 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-07-31T23:43:28.203Z
-Stopped at: Completed 57.1-06-PLAN.md
+Last session: 2026-08-01T01:09:03.431Z
+Stopped at: 57.1-08 Task 1 BLOCKED on Anthropic account credit balance (external, non-code); evidence + RESULT.md committed at fa98097b; awaiting human top-up then re-run
 Resume file: None
 
 ## Operator Next Steps
 
+- **ACTION NEEDED NOW: Plan 57.1-08 Task 1 (project-rung billable proof) is BLOCKED on
+  an external Anthropic account credit-balance gate, not a code/floor issue.** The live
+  API returned `400 invalid_request_error: "Your credit balance is too low to access
+  the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."` for
+  both shadow-pair siblings ($0.00 real spend incurred; both failed before any tokens
+  were billed). All four code-bearing images were confirmed byte-identical to plan
+  57.1-07's last build (zero drift) before this attempt — this is not a regression.
+  **To resume: add credit at https://console.anthropic.com/settings/billing for the
+  account backing `~/.tide/anthropic.key`, then re-run 57.1-08 Task 1** (a fresh kind
+  cluster; no code or fixture change needed). Full detail:
+  `.planning/phases/57.1-planner-rung-ladder-completion-phase-milestone-project/57.1-08-project-rung-billable-proof/RESULT.md`
+  (commit `fa98097b`).
 - **Gap plan 57-20 EXECUTED + verified on `main` 2026-07-28** (commits `8513e5a4`/`77b762cb`/`d2fb84f3`/`1e3795bb`) — closes the confirmed 57-15 root cause. `render_planner_system_prompt()` (`verifier/planner_prompt.py`, drift-guarded against `TaskSpec.model_fields`) gives the LangGraph planner an emission contract naming the four required fields + directing structured `ChildCRDEmission`; `EmissionExhaustedError` (planner-scoped `GraphRecursionError`→`invalid_output`, `agent.py:173-178`) makes a non-converging run fail CLOSED instead of an opaque recursion crash — and its `terminalReason="invalid_output"` feeds plan 57-10's D-13 controller-side bounded re-emit loop. CLI path + verifier/reduce roles byte-unchanged (D-A4 non-leak tests). Verified: orchestrator independently ran `make test-langgraph-verifier` → **180 passed** (up from 177), `make lint` exit 0, README renumber check `OK-README [1..9]`. Python-only; no billable run (its live proof is the 57-15 re-lap).
 - **57-15 re-lap (Lap 2) RAN 2026-07-28 — 57-20 FIX CONFIRMED LIVE, but a NEW controller race blocked the floor verdict. 57-15 still INCOMPLETE. $0.19.** GOOD: the LangGraph candidate's real Job **succeeded — `exitCode 0`, `childCount 2`, schema-valid emission, NO recursion crash** (57-20's emission-contract fix works at production scale). BAD: a **separate, pre-existing controller race** corrupted the Task record before the verdict could be captured — `nextAttempt` (`task_controller.go:2286`) recomputes attempt from a fresh Job `List` every reconcile with no memory of the Job THIS dispatch just created; a routine post-Job-creation status-patch conflict (`"object has been modified"`) requeued → re-counted the just-created Job → `attempt(1) > maxAttemptsPerTask(1)` → stamped `Failed`/`ExceededAttempts` via an **UNLOCKED** `client.MergeFrom` patch (`:1112`, vs step-10's `MergeFromWithOptimisticLock` at `:1209`), discarding the live success. VERIFIED in code + live (`relap2-task-s1-final.yaml` Failed vs `relap2-job-s1-final.yaml` Complete). Affects EVERY Task on its final permitted attempt (intermittent, narrow timing window; fired harmlessly in Lap 1 too). Executor correctly did NOT run the floor evaluator against the corrupted record (no faked verdict), did NOT approve. Debug session: `.planning/debug/task-dispatch-attempt-race-57-15-relap.md`. Also fixed inline: `a0e1027f` — 57-20 forgot to add `planner_prompt.py` to the LangGraph Dockerfile COPY/import-guard, so the image never built from HEAD (local `make test-langgraph-verifier` can't catch an image-build break — the recurring "GSD verification skips ci-only gates" class). Cluster `tide-test` left up.
 - **NOT caused by 57-19/57-20** — neither touched `task_controller.go`'s attempt-counting. A latent shared-path concurrency bug the billable dogfood surfaced. **ROOT-FIXED in gap plan 57-21, EXECUTED + verified on `main` 2026-07-28** (commits `8263537b`/`113aec76`/`9b47178e`): new `resolveDispatchAttempt` (`task_controller.go:2313`) short-circuits to `Status.Attempt` (committed under the step-10 optimistic lock before Job-create) when a non-failed Job exists at that attempt — so a requeue never re-counts the dispatch's own just-created Job; the `:1112` `ExceededAttempts` patch is now optimistic-locked (defense-in-depth). RED-first regression (`task_dispatch_attempt_race_test.go`, 4 tests incl. the incident reproduction `TestDispatch_PostJobCreationConflictDoesNotExhaust`); genuinely-exhausted + fresh-Task paths still reach `ExceededAttempts`. Verified: orchestrator independently ran all 6 targeted tests → PASS (exit 0), diff scoped to `task_controller.go` + the new test only. `make lint`/`go build`/`go vet` clean. `make test-int` = 29/30 kind specs; the 1 failure (Import resume E2E Tier b `ImportComplete` timeout) is a pre-existing env flake in `ImportReconciler`/`ProjectController` — confirmed structurally impossible for 57-21's diff to have caused (touches zero import/project-controller files), logged to `deferred-items.md`.
