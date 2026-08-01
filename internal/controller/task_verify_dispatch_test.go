@@ -165,6 +165,138 @@ func TestVerifierInFlightCount(t *testing.T) {
 	}
 }
 
+// ---------- resolveVerifyPanelSeats + panelAdmissionInFlight (Phase 58 FAN-03 plan 58-03 Task 1) ----------
+
+// TestResolveVerifyPanelSeats_Degenerate_OneSeatNoOverride pins Assumption
+// A3: no chart panel configured (nil) or an explicit k=1 panel both resolve
+// to exactly one seat with NO overrides — the caller's len(seats)<=1 check
+// is then "today's single-verifier path," not a special case duplicated
+// inside the resolver.
+func TestResolveVerifyPanelSeats_Degenerate_OneSeatNoOverride(t *testing.T) {
+	cases := []struct {
+		name  string
+		panel *pkgdispatch.VerifyPanel
+	}{
+		{name: "nil panel (no chart config)", panel: nil},
+		{name: "explicit k=1 panel", panel: &pkgdispatch.VerifyPanel{
+			K:      1,
+			Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			chartDefaults := VerifyDefaults{
+				Vendor: "anthropic",
+				Model:  "claude-sonnet-5",
+				Levels: map[string]pkgdispatch.LevelVerifyDefault{
+					"task": {Enabled: true, Panel: tc.panel},
+				},
+			}
+			seats := resolveVerifyPanelSeats(nil, "task", chartDefaults, ProviderDefaults{})
+			if len(seats) != 1 {
+				t.Fatalf("resolveVerifyPanelSeats returned %d seats, want 1 (degenerate)", len(seats))
+			}
+			if seats[0] != (pkgdispatch.VerifyPanelSeat{}) {
+				t.Errorf("degenerate seat = %+v, want the zero value (no overrides — caller never reads it on the k<=1 path)", seats[0])
+			}
+		})
+	}
+}
+
+// TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens
+// pins the K>1 two-tier precedence: a seat's empty Vendor/Model falls
+// through to resolveVerifierVendor/resolveVerifierModel's existing
+// chart-then-borrow resolution, a fully-overridden seat wins outright, and
+// Lens always carries through verbatim regardless of vendor/model source.
+func TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens(t *testing.T) {
+	panel := &pkgdispatch.VerifyPanel{
+		K: 3,
+		Seats: []pkgdispatch.VerifyPanelSeat{
+			{Lens: "security-focused"},
+			{Vendor: "openai", Model: "gpt-5", Lens: "adversarial"},
+			{Lens: "spec-fidelity"},
+		},
+		Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+	}
+	chartDefaults := VerifyDefaults{
+		Vendor: "anthropic",
+		Model:  "claude-sonnet-5",
+		Levels: map[string]pkgdispatch.LevelVerifyDefault{
+			"task": {Enabled: true, Panel: panel},
+		},
+	}
+	seats := resolveVerifyPanelSeats(nil, "task", chartDefaults, ProviderDefaults{})
+	if len(seats) != 3 {
+		t.Fatalf("resolveVerifyPanelSeats returned %d seats, want 3", len(seats))
+	}
+	want := []pkgdispatch.VerifyPanelSeat{
+		{Vendor: "anthropic", Model: "claude-sonnet-5", Lens: "security-focused"},
+		{Vendor: "openai", Model: "gpt-5", Lens: "adversarial"},
+		{Vendor: "anthropic", Model: "claude-sonnet-5", Lens: "spec-fidelity"},
+	}
+	for i, w := range want {
+		if seats[i] != w {
+			t.Errorf("seat[%d] = %+v, want %+v", i, seats[i], w)
+		}
+	}
+}
+
+// TestPanelAdmission_LonePanelAlwaysAdmitted pins Pitfall 1's baseline: a
+// panel with no other verifier Jobs in flight is ALWAYS admitted, since
+// 0 + k <= max(cap, k) == k for any k.
+func TestPanelAdmission_LonePanelAlwaysAdmitted(t *testing.T) {
+	c := newFakeClientForController(t)
+	sharedPrefix := "tide-verifier-task-lone-uid-1"
+
+	inFlight, err := panelAdmissionInFlight(context.Background(), c, "default", "proj-a", sharedPrefix)
+	if err != nil {
+		t.Fatalf("panelAdmissionInFlight: %v", err)
+	}
+	if inFlight != 0 {
+		t.Fatalf("panelAdmissionInFlight = %d, want 0 (no other verifier jobs)", inFlight)
+	}
+
+	k := 3
+	admissionCap := effectiveVerifierConcurrencyCap(k)
+	if otherInFlight := inFlight; otherInFlight+k > admissionCap {
+		t.Errorf("lone k=%d panel not admitted: otherInFlight=%d cap=%d", k, otherInFlight, admissionCap)
+	}
+}
+
+// TestPanelAdmission_SecondPanelHeldUnderCap pins Pitfall 1's hold case: a
+// second task's panel is HELD (not partially dispatched) while another
+// panel's own seats already occupy the whole-panel cap — panelAdmissionInFlight
+// excludes the CALLING panel's own (sharedPrefix-matching) seats but counts
+// every other panel's seats as ordinary in-flight verifier Jobs.
+func TestPanelAdmission_SecondPanelHeldUnderCap(t *testing.T) {
+	objs := []client.Object{
+		// Panel A's own seats — must be excluded from panel A's own count.
+		makeVerifierJob("tide-verifier-task-panel-a-1-seat0", "default", "proj-a", false),
+		makeVerifierJob("tide-verifier-task-panel-a-1-seat1", "default", "proj-a", false),
+		makeVerifierJob("tide-verifier-task-panel-a-1-seat2", "default", "proj-a", false),
+		// Panel B's seats — a DIFFERENT panel's in-flight Jobs, must count
+		// against panel A's admission.
+		makeVerifierJob("tide-verifier-task-panel-b-1-seat0", "default", "proj-a", false),
+		makeVerifierJob("tide-verifier-task-panel-b-1-seat1", "default", "proj-a", false),
+	}
+	c := newFakeClientForController(t, objs...)
+	sharedPrefix := "tide-verifier-task-panel-a-1"
+
+	inFlight, err := panelAdmissionInFlight(context.Background(), c, "default", "proj-a", sharedPrefix)
+	if err != nil {
+		t.Fatalf("panelAdmissionInFlight: %v", err)
+	}
+	if inFlight != 2 {
+		t.Fatalf("panelAdmissionInFlight = %d, want 2 (panel B's 2 seats only; panel A's own 3 seats excluded)", inFlight)
+	}
+
+	k := 3
+	admissionCap := effectiveVerifierConcurrencyCap(k) // max(2, 3) = 3
+	if inFlight+k <= admissionCap {
+		t.Errorf("expected panel A to be HELD (otherInFlight=%d + k=%d > cap=%d), but admission math allowed dispatch", inFlight, k, admissionCap)
+	}
+}
+
 // ---------- verifier dispatch envtest (Plan 06 Task 2, FORWARD half) ----------
 
 // newVerifyDispatchTaskReconciler mirrors task_controller_test.go's
