@@ -179,7 +179,8 @@ func validateVerifyPanel(level string, p *VerifyPanel) error {
 		}
 		if allSeatsIdentical(p.Seats) {
 			return fmt.Errorf(
-				"verify level defaults: level %q panel k=%d has %d byte-identical seats (at least one of vendor/model/lens must differ across the set)",
+				"verify level defaults: level %q panel k=%d has %d byte-identical seats "+
+					"(at least one of vendor/model/lens must differ across the set)",
 				level, p.K, len(p.Seats))
 		}
 	}
