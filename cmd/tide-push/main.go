@@ -1383,7 +1383,13 @@ func mergePanelSeatFindings(srcDir string) ([]byte, int, error) {
 		Findings []finding `json:"findings,omitempty"`
 	}
 
-	merged := gateDecision{Verdict: "APPROVED"}
+	const (
+		verdictApproved   = "APPROVED"
+		verdictRepairable = "REPAIRABLE"
+		verdictBlocked    = "BLOCKED"
+	)
+
+	merged := gateDecision{Verdict: verdictApproved}
 	seatCount := 0
 	for _, dir := range matches {
 		seatFindingsPath := filepath.Join(dir, "findings.json")
@@ -1401,18 +1407,18 @@ func mergePanelSeatFindings(srcDir string) ([]byte, int, error) {
 		seatCount++
 		merged.Findings = append(merged.Findings, seat.Findings...)
 		switch seat.Verdict {
-		case "BLOCKED":
-			merged.Verdict = "BLOCKED"
-		case "REPAIRABLE":
-			if merged.Verdict != "BLOCKED" {
-				merged.Verdict = "REPAIRABLE"
+		case verdictBlocked:
+			merged.Verdict = verdictBlocked
+		case verdictRepairable:
+			if merged.Verdict != verdictBlocked {
+				merged.Verdict = verdictRepairable
 			}
 		}
 	}
 	if seatCount == 0 {
 		return nil, 0, nil
 	}
-	merged.Summary = fmt.Sprintf("tide-push: merged findings from %d verify-panel seat(s) (Phase 58 code review CR-02)", seatCount)
+	merged.Summary = fmt.Sprintf("tide-push: merged findings from %d verify-panel seat(s) (Phase 58 CR-02)", seatCount)
 
 	out, mErr := json.Marshal(merged)
 	if mErr != nil {
