@@ -96,3 +96,28 @@ would need to plumb `TerminationStub.FindingsCount`/`HighSeverityCount`
 through the stub-graft (e.g. onto `EvaluationSummary` directly, bypassing
 the `len(Findings)` computation) rather than relying on `Findings` surviving
 the termination-message round-trip.
+
+## 4. Verifier image lacks a Go toolchain (operator-tracked, 58-06 lap 2)
+
+Live 58-06 evidence (`58-06-billable-panel-proof/RESULT.md`, Lap 2): every
+real verifier seat running a Go-based `run_gate_command` hits a
+deterministic `exit 127` inside `tide-langgraph-verifier` — the image ships
+no Go toolchain. Pre-existing (not panel-specific; any single-verifier
+gate command written in Go has the same ceiling); the K=3 panel still
+converged because seats judge on `git_read` + findings, but gate-command
+fidelity inside the verifier image is capped until the image grows the
+toolchain (or gate commands run in a sidecar/executor-image context).
+Operator explicitly routed this for follow-up at the 58-06 sign-off
+(2026-08-01).
+
+## 5. 8¢ budget-rollup gap on exhausted-attempt Failed terminal (operator-tracked, 58-06 lap 2)
+
+Live 58-06 evidence (Lap 2): `Project.Status.Budget.costSpentCents`
+recorded 125¢ vs 133¢ ground truth — the missing 8¢ is the final
+exhausted-attempt's spend, dropped at the `Failed` terminal after repair
+iterations exhausted. DISTINCT from lap 1's root cause (stale-envelope
+`ReadOut`, root-fixed at `ad8f91af` and re-proven live in lap 2): this gap
+is on the terminal path where the last attempt's usage never reaches
+`RollUpUsage`. Needs its own trace through the exhaustion terminal in
+`internal/controller/task_controller.go`. Operator explicitly routed this
+for follow-up at the 58-06 sign-off (2026-08-01).
