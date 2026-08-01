@@ -1062,7 +1062,17 @@ func (r *TaskReconciler) checkVerifyingPanelState(ctx context.Context, task *tid
 		}
 	}
 
-	if len(seatJobs) == 0 {
+	// WR-01 (Phase 58 code review): retry the (idempotent, per-seat
+	// AlreadyExists-safe) dispatch whenever the panel is UNDER-populated,
+	// not only when it is empty. A partial dispatch (e.g. a manager crash
+	// mid-loop between seat Creates, or a reservation-headroom defer
+	// following a partial pass) leaves 0<len(seatJobs)<k; once every
+	// PRESENT seat reaches terminal, terminalCount==len(seatJobs) forever
+	// and nothing ever fires the Job watch again for the missing seat —
+	// the Task stalls in Verifying with no requeue. dispatchVerifyPanel's
+	// per-seat AlreadyExists idempotency was built exactly so re-running
+	// the whole-panel dispatch here is always safe, present seats included.
+	if len(seatJobs) < k {
 		project, pErr := r.resolveProject(ctx, task)
 		if errors.Is(pErr, ErrParentUnresolved) {
 			return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil
