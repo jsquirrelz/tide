@@ -492,12 +492,52 @@ func TestReadVerifierPanelOut_AllKSeatsPresent_ReturnsKDecisions(t *testing.T) {
 	}
 	seen := map[pkgdispatch.Verdict]int{}
 	for _, d := range got {
-		seen[d.Verdict]++
+		seen[d.Decision.Verdict]++
 	}
 	for _, want := range []pkgdispatch.Verdict{pkgdispatch.VerdictApproved, pkgdispatch.VerdictRepairable, pkgdispatch.VerdictBlocked} {
 		if seen[want] != 1 {
 			t.Errorf("ReadVerifierPanelOut() verdict counts = %#v, want exactly one %s", seen, want)
 		}
+	}
+}
+
+// Phase 58 code review WR-02: each seat's own Usage (token/cost tally)
+// must be carried through PanelSeatResult — the "Usage shares the same
+// JSON key across EnvelopeOut and TerminationStub" contract ReadVerifierOut
+// already relies on applies per-seat here too.
+func TestReadVerifierPanelOut_CarriesPerSeatUsage(t *testing.T) {
+	taskUID := "task-uid-panel-usage"
+	stub0, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED", Usage: pkgdispatch.Usage{InputTokens: 100, EstimatedCostCents: 3}})
+	if err != nil {
+		t.Fatalf("marshal seat-0 stub: %v", err)
+	}
+	stub1, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED", Usage: pkgdispatch.Usage{InputTokens: 200, EstimatedCostCents: 5}})
+	if err != nil {
+		t.Fatalf("marshal seat-1 stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("verifier-seat-0", taskUID, string(stub0),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				terminatedPod("verifier-seat-1", taskUID, string(stub1),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "1"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 2)
+	if err != nil {
+		t.Fatalf("ReadVerifierPanelOut() error = %v", err)
+	}
+	var totalCost int64
+	for _, d := range got {
+		totalCost += d.Usage.EstimatedCostCents
+	}
+	if totalCost != 8 {
+		t.Fatalf("total EstimatedCostCents across seats = %d, want 8 (3+5) — per-seat Usage must be carried through PanelSeatResult", totalCost)
 	}
 }
 
@@ -600,7 +640,7 @@ func TestReadVerifierPanelOut_SeatWithNoVerdict_CountsAsBlocked(t *testing.T) {
 	}
 	blockedCount := 0
 	for _, d := range got {
-		if d.Verdict == pkgdispatch.VerdictBlocked {
+		if d.Decision.Verdict == pkgdispatch.VerdictBlocked {
 			blockedCount++
 		}
 	}
@@ -677,8 +717,8 @@ func TestReadVerifierPanelOut_PicksHighestAttemptPerSeat(t *testing.T) {
 		t.Fatalf("ReadVerifierPanelOut() returned %d decisions, want 3", len(got))
 	}
 	for _, d := range got {
-		if d.Verdict != pkgdispatch.VerdictApproved {
-			t.Errorf("ReadVerifierPanelOut() verdict = %s, want attempt-2's APPROVED (attempt-1's stale BLOCKED pods must lose)", d.Verdict)
+		if d.Decision.Verdict != pkgdispatch.VerdictApproved {
+			t.Errorf("ReadVerifierPanelOut() verdict = %s, want attempt-2's APPROVED (attempt-1's stale BLOCKED pods must lose)", d.Decision.Verdict)
 		}
 	}
 }
@@ -725,8 +765,8 @@ func TestReadVerifierPanelOut_SeatLabelOutsideExpectedRange_Ignored(t *testing.T
 		t.Fatalf("ReadVerifierPanelOut() returned %d decisions, want 2 (stale out-of-range seat-2 must be ignored)", len(got))
 	}
 	for _, d := range got {
-		if d.Verdict != pkgdispatch.VerdictApproved {
-			t.Errorf("ReadVerifierPanelOut() verdict = %s, want APPROVED — stale out-of-range seat-2's BLOCKED must not vote", d.Verdict)
+		if d.Decision.Verdict != pkgdispatch.VerdictApproved {
+			t.Errorf("ReadVerifierPanelOut() verdict = %s, want APPROVED — stale out-of-range seat-2's BLOCKED must not vote", d.Decision.Verdict)
 		}
 	}
 }

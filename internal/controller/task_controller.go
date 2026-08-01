@@ -4241,9 +4241,12 @@ func readVerifierEnvelope(ctx context.Context, reader podjob.EnvelopeReader, pro
 // verifierPanelEnvelopeReader is the optional K-seat read seam a reader may
 // implement (podjob.PodStatusEnvelopeReader does, 58-02) — mirrors
 // verifierEnvelopeReader one level up, for a K>1 judge panel (Phase 58
-// FAN-03 Plan 04).
+// FAN-03 Plan 04). Returns one podjob.PanelSeatResult PER seat — the
+// GateDecision paired with that seat's own Usage (WR-02, Phase 58 code
+// review) — so a caller can both reduce the K decisions AND roll up the
+// K seats' real spend.
 type verifierPanelEnvelopeReader interface {
-	ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]pkgdispatch.GateDecision, error)
+	ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]podjob.PanelSeatResult, error)
 }
 
 // readVerifierPanelEnvelopes reads a K>1 panel's seat verdicts via the
@@ -4251,7 +4254,7 @@ type verifierPanelEnvelopeReader interface {
 // readVerifierEnvelope wrapped as a one-element slice — mirrors
 // readVerifierEnvelope's own interface-assertion-with-fallback idiom, one
 // level up.
-func readVerifierPanelEnvelopes(ctx context.Context, reader podjob.EnvelopeReader, projectUID, taskUID string, expectedSeats int) ([]pkgdispatch.GateDecision, error) {
+func readVerifierPanelEnvelopes(ctx context.Context, reader podjob.EnvelopeReader, projectUID, taskUID string, expectedSeats int) ([]podjob.PanelSeatResult, error) {
 	if pr, ok := reader.(verifierPanelEnvelopeReader); ok {
 		return pr.ReadVerifierPanelOut(ctx, projectUID, taskUID, expectedSeats)
 	}
@@ -4262,7 +4265,56 @@ func readVerifierPanelEnvelopes(ctx context.Context, reader podjob.EnvelopeReade
 	if out.Verdict == nil {
 		return nil, nil
 	}
-	return []pkgdispatch.GateDecision{*out.Verdict}, nil
+	return []podjob.PanelSeatResult{{Decision: *out.Verdict, Usage: out.Usage}}, nil
+}
+
+// sumPanelUsage folds K verify-panel seats' own Usage into one aggregate
+// (WR-02, Phase 58 code review): the k<=1 path captures the verifier's real
+// spend (backend.go's "ExitCode/Reason/Usage share JSON keys across both
+// types" comment) — a K>1 panel's K seats each spend real tokens too and
+// must not be budget-invisible to settleVerifierSpend's roll-up.
+// PricingFallbackModel takes the first non-empty seat value (a fallback
+// flag names a model, it is not a summable quantity).
+func sumPanelUsage(results []podjob.PanelSeatResult) pkgdispatch.Usage {
+	var usage pkgdispatch.Usage
+	for _, res := range results {
+		usage.InputTokens += res.Usage.InputTokens
+		usage.OutputTokens += res.Usage.OutputTokens
+		usage.EstimatedCostCents += res.Usage.EstimatedCostCents
+		usage.CacheSavingsCents += res.Usage.CacheSavingsCents
+		usage.CacheReadTokens += res.Usage.CacheReadTokens
+		usage.CacheCreationTokens += res.Usage.CacheCreationTokens
+		usage.Iterations += res.Usage.Iterations
+		if usage.PricingFallbackModel == "" && res.Usage.PricingFallbackModel != "" {
+			usage.PricingFallbackModel = res.Usage.PricingFallbackModel
+		}
+	}
+	return usage
+}
+
+// synthesizePanelTerminalEnvelope builds the panel consume path's
+// synthesized terminal EnvelopeOut (WR-02, Phase 58 code review): the base
+// envelope carries synthesizeNoEnvelopeOut's metadata (LoopRunID/AttemptID
+// identity) plus, when verifierJob's own Job conditions show a
+// JobFailed/DeadlineExceeded kill, that Job's TerminalReason/Reason
+// classification — but checkVerifyingPanelState hands this a
+// nondeterministically-List-ordered REPRESENTATIVE seat Job purely for
+// span-parenting metadata, not because that seat's own outcome is
+// authoritative. An APPROVED reduce must never inherit a dead SIBLING
+// seat's cap_exceeded/wall-clock classification just because List order
+// happened to pick it; a non-APPROVED reduce keeps the classification,
+// since it is legitimate signal there. usage is the pre-summed
+// sumPanelUsage result, carried onto the envelope so settleVerifierSpend's
+// roll-up (and the evaluator span) see the panel's real spend.
+func synthesizePanelTerminalEnvelope(task *tideprojectv1alpha3.Task, verifierJob *batchv1.Job, reduced pkgdispatch.GateDecision, usage pkgdispatch.Usage) pkgdispatch.EnvelopeOut {
+	out := synthesizeNoEnvelopeOut(task, verifierJob)
+	out.Verdict = &reduced
+	out.Usage = usage
+	if reduced.Verdict == pkgdispatch.VerdictApproved {
+		out.TerminalReason = ""
+		out.Reason = ""
+	}
+	return out
 }
 
 // handleVerifierCompletion consumes a terminal verifier Job's
@@ -4283,7 +4335,7 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 		// GateDecision BEFORE the classification switch below — the switch
 		// itself, and everything downstream of it, is byte-identical to the
 		// k<=1 path (SC2), seeing exactly one GateDecision as it always has.
-		decisions, pErr := readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID), panel.K)
+		results, pErr := readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID), panel.K)
 		if pErr != nil {
 			if errors.Is(pErr, podjob.ErrPanelSeatsIncomplete) {
 				// Ordinary requeue — never a partial reduce (mirrors
@@ -4298,9 +4350,16 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 			r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, synthOut, false)
 			return r.haltVerify(ctx, task, project, synthOut, pErr.Error(), "VerifierEnvelopeUnreadable", tideprojectv1alpha3.ExitEscalated)
 		}
+		decisions := make([]pkgdispatch.GateDecision, len(results))
+		for i, res := range results {
+			decisions[i] = res.Decision
+		}
 		reduced := reduceGateDecisions(decisions, panel.Reduce.Strategy, panel.Reduce.MinSuccess)
-		out = synthesizeNoEnvelopeOut(task, verifierJob)
-		out.Verdict = &reduced
+		// WR-02 (Phase 58 code review): roll up every seat's real Usage, and
+		// clear the representative Job's own failure classification when the
+		// reduce is APPROVED — see synthesizePanelTerminalEnvelope's doc
+		// comment.
+		out = synthesizePanelTerminalEnvelope(task, verifierJob, reduced, sumPanelUsage(results))
 	} else {
 		// ---- EVERYTHING BELOW THIS LINE IS THE ORIGINAL k<=1 single-verifier read, UNCHANGED ----
 		var err error

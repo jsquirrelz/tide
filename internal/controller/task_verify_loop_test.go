@@ -1087,6 +1087,41 @@ var _ = Describe("Task loop: panel-aware verifying-state gate + consumption (Pha
 			"a 2-of-3 APPROVED quorum (minSuccess=2) must succeed even with one dissenting REPAIRABLE seat")
 	})
 
+	// Phase 58 code review WR-02: the panel consume path builds its
+	// synthesized envelope with NO Usage roll-up — a K>1 panel's real
+	// per-seat spend was structurally invisible to
+	// settleVerifierSpend/Project.Status.budget. Proves the K seats' own
+	// Usage sums into the project's budget tally, not zero.
+	It("panel usage sums across seats into project budget rollup", func() {
+		envReader := newPanelMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig())
+		task, _, baseName, cleanup := dispatchPanelToVerifying(ctx, r, "vpc-proj-usage", "vpc-plan-usage", "vpc-task-usage",
+			tideprojectv1alpha3.VerificationSpec{Phase: "Locked", Version: 1, GateCommand: "make test-verify", MaxIterations: 3, OnExhaustion: "requireApproval"})
+		defer cleanup()
+
+		envReader.SetPanelResults(string(task.UID), []podjob.PanelSeatResult{
+			{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved}, Usage: pkgdispatch.Usage{InputTokens: 100, OutputTokens: 50, EstimatedCostCents: 3}},
+			{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved}, Usage: pkgdispatch.Usage{InputTokens: 200, OutputTokens: 75, EstimatedCostCents: 5}},
+			{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved}, Usage: pkgdispatch.Usage{InputTokens: 150, OutputTokens: 60, EstimatedCostCents: 4}},
+		})
+
+		completeSeatJob(ctx, baseName+"-seat0")
+		completeSeatJob(ctx, baseName+"-seat1")
+		completeSeatJob(ctx, baseName+"-seat2")
+
+		name := types.NamespacedName{Name: task.Name, Namespace: "default"}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+		var project tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "vpc-proj-usage", Namespace: "default"}, &project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(12)),
+			"the panel's K seats' own Usage.EstimatedCostCents (3+5+4) must roll up into Project.Status.Budget, not vanish as zero")
+	})
+
 	It("panel dominance blocked halts", func() {
 		envReader := newPanelMapEnvReader()
 		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig()) // dominance, minSuccess=1
@@ -1210,37 +1245,50 @@ var _ = Describe("Task loop: panel-aware verifying-state gate + consumption (Pha
 
 // panelMapEnvReader is a test double implementing verifierPanelEnvelopeReader
 // (Phase 58 FAN-03 Plan 04) alongside the plain podjob.EnvelopeReader — lets
-// a spec stage K distinct per-seat GateDecisions directly, without needing a
-// real Pod termination-message fixture (that's ReadVerifierPanelOut's own
-// production implementation, tested in internal/dispatch/podjob).
+// a spec stage K distinct per-seat GateDecisions (and, since WR-02, per-seat
+// Usage) directly, without needing a real Pod termination-message fixture
+// (that's ReadVerifierPanelOut's own production implementation, tested in
+// internal/dispatch/podjob).
 type panelMapEnvReader struct {
 	*mapEnvReader
-	panelDecisions map[string][]pkgdispatch.GateDecision
-	panelErr       map[string]error
+	panelResults map[string][]podjob.PanelSeatResult
+	panelErr     map[string]error
 }
 
 func newPanelMapEnvReader() *panelMapEnvReader {
 	return &panelMapEnvReader{
-		mapEnvReader:   newMapEnvReader(),
-		panelDecisions: make(map[string][]pkgdispatch.GateDecision),
-		panelErr:       make(map[string]error),
+		mapEnvReader: newMapEnvReader(),
+		panelResults: make(map[string][]podjob.PanelSeatResult),
+		panelErr:     make(map[string]error),
 	}
 }
 
+// SetPanelOut stages K decisions with zero Usage — the common case for
+// specs that only care about the reduce outcome, not the spend roll-up.
 func (p *panelMapEnvReader) SetPanelOut(taskUID string, decisions []pkgdispatch.GateDecision) {
-	p.panelDecisions[taskUID] = decisions
+	results := make([]podjob.PanelSeatResult, len(decisions))
+	for i, d := range decisions {
+		results[i] = podjob.PanelSeatResult{Decision: d}
+	}
+	p.panelResults[taskUID] = results
+}
+
+// SetPanelResults stages K full seat results (decision + usage) — WR-02
+// specs that assert on the aggregated Usage roll-up.
+func (p *panelMapEnvReader) SetPanelResults(taskUID string, results []podjob.PanelSeatResult) {
+	p.panelResults[taskUID] = results
 }
 
 func (p *panelMapEnvReader) SetPanelErr(taskUID string, err error) {
 	p.panelErr[taskUID] = err
 }
 
-func (p *panelMapEnvReader) ReadVerifierPanelOut(_ context.Context, _, taskUID string, _ int) ([]pkgdispatch.GateDecision, error) {
+func (p *panelMapEnvReader) ReadVerifierPanelOut(_ context.Context, _, taskUID string, _ int) ([]podjob.PanelSeatResult, error) {
 	if err, ok := p.panelErr[taskUID]; ok {
 		return nil, err
 	}
-	if decisions, ok := p.panelDecisions[taskUID]; ok {
-		return decisions, nil
+	if results, ok := p.panelResults[taskUID]; ok {
+		return results, nil
 	}
 	return nil, fmt.Errorf("no panel envelope out for task UID %q", taskUID)
 }

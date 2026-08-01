@@ -318,6 +318,17 @@ var ErrPanelSeatsIncomplete = errors.New("not all verify-panel seats are termina
 // that fails closed rather than silently deduping to one vote (T-58-05).
 var ErrPanelSeatLabelDuplicated = errors.New("duplicate verify-panel seat label among terminated verifier pods")
 
+// PanelSeatResult pairs one verify-panel seat's GateDecision with its own
+// Usage (Phase 58 code review WR-02). The k<=1 verifier path captures the
+// verifier's real Usage from its termination envelope ("ExitCode/Reason/
+// Usage share JSON keys across both types", ReadVerifierOut's doc comment
+// above) — a K>1 panel's K seats each spend real tokens too and must not
+// be budget-invisible to the caller's roll-up.
+type PanelSeatResult struct {
+	Decision pkgdispatch.GateDecision
+	Usage    pkgdispatch.Usage
+}
+
 // ReadVerifierPanelOut reads a judge panel's K parallel verifier verdicts for
 // a Task from the K seat pods' termination messages (Phase 58 FAN-03). It
 // mirrors ReadVerifierOut's List + per-pod TerminationStub-graft loop, but —
@@ -356,7 +367,7 @@ var ErrPanelSeatLabelDuplicated = errors.New("duplicate verify-panel seat label 
 //     bounds the electorate to the current panel config so a stale seat
 //     from a pre-shrink, larger-K chart config (or a malformed/non-numeric
 //     label) can never vote.
-func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]pkgdispatch.GateDecision, error) {
+func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]PanelSeatResult, error) {
 	_ = projectUID // selection is label-driven; kept for interface symmetry with ReadVerifierOut
 	if r.Client == nil {
 		return nil, fmt.Errorf("no client configured to read verify-panel termination envelopes for task %s", taskUID)
@@ -409,12 +420,16 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 		return nil, fmt.Errorf("%w: task %s has %d/%d seats terminal", ErrPanelSeatsIncomplete, taskUID, len(best), expectedSeats)
 	}
 
-	decisions := make([]pkgdispatch.GateDecision, 0, len(best))
+	results := make([]PanelSeatResult, 0, len(best))
 	for seat, entry := range best {
 		// The message may be a full EnvelopeOut (future-proof) or — the
 		// shipped verifier image's actual shape — a TerminationStub. Copied
 		// verbatim per seat from ReadVerifierOut: it is role/attempt-agnostic
-		// already.
+		// already. Usage shares the "usage" JSON key across both shapes
+		// (mirrors ReadVerifierOut's own "ExitCode/Reason/Usage share JSON
+		// keys" comment above), so out.Usage is already correctly populated
+		// by this one Unmarshal regardless of which shape the message was
+		// (WR-02, Phase 58 code review).
 		var out pkgdispatch.EnvelopeOut
 		if err := json.Unmarshal([]byte(entry.msg), &out); err != nil {
 			return nil, fmt.Errorf("unmarshal verify-panel termination envelope for seat %q, task %s: %w", seat, taskUID, err)
@@ -437,9 +452,9 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 				Summary: fmt.Sprintf("verify-panel seat %q carried no readable verdict (fail-closed BLOCKED)", seat),
 			}
 		}
-		decisions = append(decisions, *out.Verdict)
+		results = append(results, PanelSeatResult{Decision: *out.Verdict, Usage: out.Usage})
 	}
-	return decisions, nil
+	return results, nil
 }
 
 // PodJobBackend satisfies internal/dispatch.Dispatcher. It creates one K8s Job per
