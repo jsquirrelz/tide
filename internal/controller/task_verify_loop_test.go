@@ -994,4 +994,199 @@ var _ = Describe("Task loop: panel-aware verifying-state gate + consumption (Pha
 		err = k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName + "-seat0", Namespace: "default"}, &seat0)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "k<=1 must never create a -seat0 suffixed Job")
 	})
+
+	// ---- Task 2: handleVerifierCompletion read-K + reduce -> unchanged
+	// ClassifyVerdict switch. Uses panelMapEnvReader (below) to stage K
+	// distinct per-seat GateDecisions directly, exercising
+	// readVerifierPanelEnvelopes' panel-aware branch rather than its
+	// single-read fallback (ReadVerifierPanelOut's own production
+	// implementation is tested separately in internal/dispatch/podjob).
+
+	It("panel quorum approved succeeds", func() {
+		envReader := newPanelMapEnvReader()
+		quorumPanel := &pkgdispatch.VerifyPanel{
+			K:      3,
+			Reduce: pkgdispatch.VerifyPanelReduce{Strategy: pkgdispatch.ReducePanelStrategyQuorum, MinSuccess: 2},
+		}
+		r := newVerifyPanelDispatchTaskReconciler(envReader, quorumPanel)
+		task, _, baseName, cleanup := dispatchPanelToVerifying(ctx, r, "vpc-proj-quorum", "vpc-plan-quorum", "vpc-task-quorum",
+			tideprojectv1alpha3.VerificationSpec{Phase: "Locked", Version: 1, GateCommand: "make test-verify", MaxIterations: 3, OnExhaustion: "requireApproval"})
+		defer cleanup()
+
+		envReader.SetPanelOut(string(task.UID), []pkgdispatch.GateDecision{
+			{Verdict: pkgdispatch.VerdictApproved, Summary: "seat0 clean"},
+			{Verdict: pkgdispatch.VerdictApproved, Summary: "seat1 clean"},
+			{Verdict: pkgdispatch.VerdictRepairable, Summary: "seat2 flagged a style nit",
+				Findings: []pkgdispatch.Finding{{Dimension: "style", Severity: "advisory"}}},
+		})
+
+		completeSeatJob(ctx, baseName+"-seat0")
+		completeSeatJob(ctx, baseName+"-seat1")
+		completeSeatJob(ctx, baseName+"-seat2")
+
+		name := types.NamespacedName{Name: task.Name, Namespace: "default"}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+			"a 2-of-3 APPROVED quorum (minSuccess=2) must succeed even with one dissenting REPAIRABLE seat")
+	})
+
+	It("panel dominance blocked halts", func() {
+		envReader := newPanelMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig()) // dominance, minSuccess=1
+		task, _, baseName, cleanup := dispatchPanelToVerifying(ctx, r, "vpc-proj-blocked", "vpc-plan-blocked", "vpc-task-blocked",
+			tideprojectv1alpha3.VerificationSpec{Phase: "Locked", Version: 1, GateCommand: "make test-verify", MaxIterations: 3, OnExhaustion: "escalate"})
+		defer cleanup()
+
+		envReader.SetPanelOut(string(task.UID), []pkgdispatch.GateDecision{
+			{Verdict: pkgdispatch.VerdictApproved, Summary: "seat0 clean"},
+			{Verdict: pkgdispatch.VerdictBlocked, Summary: "seat1 found a real defect"},
+			{Verdict: pkgdispatch.VerdictApproved, Summary: "seat2 clean"},
+		})
+
+		completeSeatJob(ctx, baseName+"-seat0")
+		completeSeatJob(ctx, baseName+"-seat1")
+		completeSeatJob(ctx, baseName+"-seat2")
+
+		name := types.NamespacedName{Name: task.Name, Namespace: "default"}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifyHalted),
+			"a single BLOCKED dominance seat must dominate the panel's reduced verdict and halt")
+	})
+
+	It("panel majority-approved but one gate-command blocker routes repairOrHalt", func() {
+		envReader := newPanelMapEnvReader()
+		quorumPanel := &pkgdispatch.VerifyPanel{
+			K:      3,
+			Reduce: pkgdispatch.VerifyPanelReduce{Strategy: pkgdispatch.ReducePanelStrategyQuorum, MinSuccess: 2},
+		}
+		r := newVerifyPanelDispatchTaskReconciler(envReader, quorumPanel)
+		task, attempt, baseName, cleanup := dispatchPanelToVerifying(ctx, r, "vpc-proj-dominance", "vpc-plan-dominance", "vpc-task-dominance",
+			tideprojectv1alpha3.VerificationSpec{Phase: "Locked", Version: 1, GateCommand: "make test-verify", MaxIterations: 3, OnExhaustion: "requireApproval"})
+		defer cleanup()
+
+		envReader.SetPanelOut(string(task.UID), []pkgdispatch.GateDecision{
+			{Verdict: pkgdispatch.VerdictApproved, Summary: "seat0 clean"},
+			{Verdict: pkgdispatch.VerdictApproved, Summary: "seat1 clean"},
+			{
+				Verdict: pkgdispatch.VerdictApproved,
+				Summary: "seat2 said approved despite a failing gate command",
+				Findings: []pkgdispatch.Finding{
+					{Dimension: "gate-command", Severity: "blocker", Evidence: "make test-verify exited 1"},
+				},
+			},
+		})
+
+		completeSeatJob(ctx, baseName+"-seat0")
+		completeSeatJob(ctx, baseName+"-seat1")
+		completeSeatJob(ctx, baseName+"-seat2")
+
+		name := types.NamespacedName{Name: task.Name, Namespace: "default"}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning),
+			"a quorum-APPROVED reduce with a unioned gate-command blocker finding must still route through repairOrHalt (D-06 dominance), never straight to Succeeded")
+		Expect(task.Status.Attempt).To(Equal(attempt + 1))
+	})
+
+	It("panel seats incomplete requeues", func() {
+		envReader := newPanelMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig())
+		task, _, baseName, cleanup := dispatchPanelToVerifying(ctx, r, "vpc-proj-incomplete", "vpc-plan-incomplete", "vpc-task-incomplete",
+			tideprojectv1alpha3.VerificationSpec{Phase: "Locked", Version: 1, GateCommand: "make test-verify", MaxIterations: 3, OnExhaustion: "requireApproval"})
+		defer cleanup()
+
+		// Simulates the reader's own notion of "terminal" (Pod termination
+		// messages) lagging checkVerifyingState's Job-terminal gate — a
+		// genuine defense-in-depth scenario since checkVerifyingState's own
+		// all-K-terminal check already normally prevents this call from
+		// happening with a truly incomplete panel.
+		envReader.SetPanelErr(string(task.UID), podjob.ErrPanelSeatsIncomplete)
+
+		var seat0 batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: baseName + "-seat0", Namespace: "default"}, &seat0)).To(Succeed())
+
+		var project tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "vpc-proj-incomplete", Namespace: "default"}, &project)).To(Succeed())
+
+		result, err := r.handleVerifierCompletion(ctx, task, &project, &seat0)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(BeNumerically(">", 0),
+			"an incomplete panel read must requeue, never halt or error")
+
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: task.Name, Namespace: "default"}, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
+			"an incomplete panel read must never halt or mark a terminal phase")
+	})
+
+	It("no panel byte-identical single read", func() {
+		const projName, planRef, taskName = "vpc-proj-nopanel-read", "vpc-plan-nopanel-read", "vpc-task-nopanel-read"
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		envReader := newMapEnvReader()
+		_, task, attempt := driveToVerifying(ctx, envReader, taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make test-verify", MaxIterations: 3, OnExhaustion: "requireApproval",
+		})
+		defer cleanupTask(taskName)
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "verified", CompletedAt: time.Now(),
+			Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Summary: "clean pass"},
+		})
+		completeVerifierJob(ctx, task, attempt)
+
+		r := newVerifyDispatchTaskReconciler(envReader) // no panel config — the plain reconciler
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded),
+			"a k<=1 (no panel) handleVerifierCompletion must consume via the existing single-verifier path, byte-identical to Phase 51")
+	})
 })
+
+// panelMapEnvReader is a test double implementing verifierPanelEnvelopeReader
+// (Phase 58 FAN-03 Plan 04) alongside the plain podjob.EnvelopeReader — lets
+// a spec stage K distinct per-seat GateDecisions directly, without needing a
+// real Pod termination-message fixture (that's ReadVerifierPanelOut's own
+// production implementation, tested in internal/dispatch/podjob).
+type panelMapEnvReader struct {
+	*mapEnvReader
+	panelDecisions map[string][]pkgdispatch.GateDecision
+	panelErr       map[string]error
+}
+
+func newPanelMapEnvReader() *panelMapEnvReader {
+	return &panelMapEnvReader{
+		mapEnvReader:   newMapEnvReader(),
+		panelDecisions: make(map[string][]pkgdispatch.GateDecision),
+		panelErr:       make(map[string]error),
+	}
+}
+
+func (p *panelMapEnvReader) SetPanelOut(taskUID string, decisions []pkgdispatch.GateDecision) {
+	p.panelDecisions[taskUID] = decisions
+}
+
+func (p *panelMapEnvReader) SetPanelErr(taskUID string, err error) {
+	p.panelErr[taskUID] = err
+}
+
+func (p *panelMapEnvReader) ReadVerifierPanelOut(_ context.Context, _, taskUID string, _ int) ([]pkgdispatch.GateDecision, error) {
+	if err, ok := p.panelErr[taskUID]; ok {
+		return nil, err
+	}
+	if decisions, ok := p.panelDecisions[taskUID]; ok {
+		return decisions, nil
+	}
+	return nil, fmt.Errorf("no panel envelope out for task UID %q", taskUID)
+}
