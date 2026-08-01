@@ -4228,6 +4228,33 @@ func readVerifierEnvelope(ctx context.Context, reader podjob.EnvelopeReader, pro
 	return reader.ReadOut(ctx, projectUID, taskUID)
 }
 
+// verifierPanelEnvelopeReader is the optional K-seat read seam a reader may
+// implement (podjob.PodStatusEnvelopeReader does, 58-02) — mirrors
+// verifierEnvelopeReader one level up, for a K>1 judge panel (Phase 58
+// FAN-03 Plan 04).
+type verifierPanelEnvelopeReader interface {
+	ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]pkgdispatch.GateDecision, error)
+}
+
+// readVerifierPanelEnvelopes reads a K>1 panel's seat verdicts via the
+// panel-aware seam when the reader provides it, else falls back to a single
+// readVerifierEnvelope wrapped as a one-element slice — mirrors
+// readVerifierEnvelope's own interface-assertion-with-fallback idiom, one
+// level up.
+func readVerifierPanelEnvelopes(ctx context.Context, reader podjob.EnvelopeReader, projectUID, taskUID string, expectedSeats int) ([]pkgdispatch.GateDecision, error) {
+	if pr, ok := reader.(verifierPanelEnvelopeReader); ok {
+		return pr.ReadVerifierPanelOut(ctx, projectUID, taskUID, expectedSeats)
+	}
+	out, err := readVerifierEnvelope(ctx, reader, projectUID, taskUID)
+	if err != nil {
+		return nil, err
+	}
+	if out.Verdict == nil {
+		return nil, nil
+	}
+	return []pkgdispatch.GateDecision{*out.Verdict}, nil
+}
+
 // handleVerifierCompletion consumes a terminal verifier Job's
 // EnvelopeOut.Verdict (Plan 07, the BACKWARD half of the verifier
 // sub-state-machine Plan 06 opened). Fail-closed by construction: an
@@ -4238,17 +4265,49 @@ func readVerifierEnvelope(ctx context.Context, reader podjob.EnvelopeReader, pro
 // gate-command Finding dominates -> repairOrHalt; BLOCKED (and
 // ClassifyVerdict's own fail-closed default) -> haltVerify.
 func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, verifierJob *batchv1.Job) (ctrl.Result, error) {
-	out, err := readVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID))
-	if err != nil {
-		// Fail-closed (mirrors handleJobCompletion's EnvelopeReadFailed path,
-		// :1251): a Task whose verifier envelope cannot be read is never
-		// Succeeded. synthesizeNoEnvelopeOut preserves LoopRunID/AttemptID
-		// identity through the degraded envelope (same task.UID+Attempt tuple
-		// buildVerifierEnvelopeIn stamped at dispatch time).
-		synthOut := synthesizeNoEnvelopeOut(task, verifierJob)
-		r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, synthOut, false)
-		return r.haltVerify(ctx, task, project, synthOut, err.Error(), "VerifierEnvelopeUnreadable", tideprojectv1alpha3.ExitEscalated)
+	panel := r.Deps.VerifyDefaults.Levels["task"].Panel
+
+	var out pkgdispatch.EnvelopeOut
+	if panel != nil && panel.K > 1 {
+		// Phase 58 FAN-03 Plan 04: read all K seat verdicts and reduce to ONE
+		// GateDecision BEFORE the classification switch below — the switch
+		// itself, and everything downstream of it, is byte-identical to the
+		// k<=1 path (SC2), seeing exactly one GateDecision as it always has.
+		decisions, pErr := readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID), panel.K)
+		if pErr != nil {
+			if errors.Is(pErr, podjob.ErrPanelSeatsIncomplete) {
+				// Ordinary requeue — never a partial reduce (mirrors
+				// computeTidepoolReadiness's own "not all terminal yet"
+				// discipline). checkVerifyingState's own all-K-terminal gate
+				// normally prevents this from firing; this is defense-in-depth
+				// against the reader's own notion of "terminal" (Pod
+				// termination messages) lagging the Job-terminal check.
+				return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+			}
+			synthOut := synthesizeNoEnvelopeOut(task, verifierJob)
+			r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, synthOut, false)
+			return r.haltVerify(ctx, task, project, synthOut, pErr.Error(), "VerifierEnvelopeUnreadable", tideprojectv1alpha3.ExitEscalated)
+		}
+		reduced := reduceGateDecisions(decisions, panel.Reduce.Strategy, panel.Reduce.MinSuccess)
+		out = synthesizeNoEnvelopeOut(task, verifierJob)
+		out.Verdict = &reduced
+	} else {
+		// ---- EVERYTHING BELOW THIS LINE IS THE ORIGINAL k<=1 single-verifier read, UNCHANGED ----
+		var err error
+		out, err = readVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID))
+		if err != nil {
+			// Fail-closed (mirrors handleJobCompletion's EnvelopeReadFailed path,
+			// :1251): a Task whose verifier envelope cannot be read is never
+			// Succeeded. synthesizeNoEnvelopeOut preserves LoopRunID/AttemptID
+			// identity through the degraded envelope (same task.UID+Attempt tuple
+			// buildVerifierEnvelopeIn stamped at dispatch time).
+			synthOut := synthesizeNoEnvelopeOut(task, verifierJob)
+			r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, synthOut, false)
+			return r.haltVerify(ctx, task, project, synthOut, err.Error(), "VerifierEnvelopeUnreadable", tideprojectv1alpha3.ExitEscalated)
+		}
 	}
+
+	// ---- EVERYTHING BELOW THIS LINE IS THE ORIGINAL nil-guard + marshal + ClassifyVerdict switch, UNCHANGED ----
 	if out.Verdict == nil {
 		r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, out, true)
 		return r.haltVerify(ctx, task, project, out, "verifier envelope carried no verdict (fail-closed BLOCKED)", "VerifierVerdictMissing", tideprojectv1alpha3.ExitEscalated)
