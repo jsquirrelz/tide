@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: executing
-stopped_at: 57.1-08 Task 1 RE-RUN succeeded (floor APPROVED); parked at SYS-01 AwaitingApproval, cluster tide-test left up; awaiting operator decision (Task 2)
-last_updated: "2026-08-01T05:04:42.742Z"
+status: verifying
+stopped_at: Completed 57.1-08-PLAN.md — Phase 57.1 (Planner Rung Ladder Completion) CLOSED, all four planner rungs on LangGraph, D-05 satisfied
+last_updated: "2026-08-01T12:36:07.747Z"
 last_activity: 2026-08-01
 progress:
   total_phases: 11
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 54
-  completed_plans: 53
-  percent: 36
+  completed_plans: 54
+  percent: 45
 ---
 
 # Project State
@@ -25,9 +25,9 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 
 ## Current Position
 
-Phase: 57.1 (Planner Rung Ladder Completion — phase → milestone → project) — EXECUTING
-Plan: 8 of 8, Task 1 RE-RUN succeeded, parked at SYS-01 AwaitingApproval — Task 2 (operator decision) is the only remaining step
-Status: Task 1's credit-balance blocker is RESOLVED. The billable project-rung shadow-pair re-ran successfully: floor evaluator returned APPROVED (0 findings), $1.20 spend, convention guard held. The SystemExperiment is parked at AwaitingApproval on cluster tide-test (left up). Awaiting the operator's SYS-01 promotion decision (Task 2) — see .planning/phases/57.1-planner-rung-ladder-completion-phase-milestone-project/57.1-08-project-rung-billable-proof/RESULT.md.
+Phase: 57.1 (Planner Rung Ladder Completion — phase → milestone → project) — COMPLETE (8 of 8 plans)
+Plan: 8 of 8 — all four planner rungs (plan, phase, milestone, project) proven live on LangGraph, D-05 satisfied
+Status: Phase complete — ready for verification (/gsd:verify-phase 57.1 or the milestone's next phase)
 Last activity: 2026-08-01
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
@@ -97,7 +97,7 @@ gap-closure plan root-fixes this. Every Phase 57.1 rung reuses the same fixture,
 so the gap is paid down once. Full writeup:
 `.planning/phases/57-.../57-14-rung1-mechanics/DEFECTS.md` #2.
 
-Progress: [██████████] 96%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -181,6 +181,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 | 260729-lge3 | D-G1 rung gate on LangGraph planner worktree steps (ordinary planner runs worktree-free) | 2026-07-30 | 5c45630a | (inline fix, same arc) |
 | Phase 57.1 P04 | 3h10m | 3 tasks | 33 files |
 | Phase 57.1 P06 | 3h40m | 3 tasks | 34 files |
+| Phase 57.1 P08 | ~4h | 3 tasks | 0 files |
 
 ### Roadmap Evolution
 
@@ -210,28 +211,28 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-08-01T05:04:42.701Z
-Stopped at: 57.1-08 Task 1 RE-RUN succeeded (floor APPROVED); parked at SYS-01 AwaitingApproval, cluster tide-test left up; awaiting operator decision (Task 2)
+Last session: 2026-08-01T12:36:07.708Z
+Stopped at: Completed 57.1-08-PLAN.md — Phase 57.1 (Planner Rung Ladder Completion) CLOSED, all four planner rungs on LangGraph, D-05 satisfied
 Resume file: None
 
 ## Operator Next Steps
 
-- **ACTION NEEDED NOW: Plan 57.1-08 (the FINAL plan of Phase 57.1) is parked at the
-  SYS-01 operator-approval checkpoint (Task 2).** The credit-balance blocker that
-  stalled the first Task 1 attempt is RESOLVED (operator topped up the account;
-  verified live via a pre-flight `/v1/messages` 200). The billable project-rung
-  shadow-pair RE-RAN successfully: floor evaluator returned **`APPROVED`, 0 findings**
-  (all four floor criteria addressed), **$1.20** total spend (well under the $5 cap),
-  the convention guard held (`SystemCandidate.spec.target.level` / the applied
-  `SystemExperiment.status.candidateTarget.level` both read `"milestone"`, never
-  `"project"`). The `SystemExperiment` is parked at `AwaitingApproval` on cluster
-  `tide-test` (left up); no `tide approve --system` has been run, no CRD patched, no
-  promotion applied. **Approving flips `Levels.milestone` (a genuine CLI->LangGraph
-  transition) and closes D-05's all-four-rungs condition — every planner rung then
-  runs on LangGraph.** Review the evidence and record a decision:
+- **Phase 57.1 (Planner Rung Ladder Completion) is CLOSED — Plan 57.1-08 (the FINAL
+  plan) COMPLETE.** The project-rung billable shadow-pair (Task 1, re-run after the
+  operator resolved an external Anthropic credit-balance blocker) cleared the floor
+  `APPROVED, 0 findings`; the operator approved at the SYS-01 checkpoint (Task 2);
+  `tide approve --system` applied the promotion live — `Levels.milestone.image`
+  flipped to the LangGraph ref, a genuine CLI->LangGraph transition, proven by a real
+  post-promotion PROJECT-level dispatch and an exact nil-vs-empty rollback (Task 3).
+  **D-05's all-four-rungs condition is CLOSED: all four planner rungs (plan, phase,
+  milestone, project) now run on LangGraph** — `all-four-rungs.txt` cross-references
+  this plan's own live proof with plans 57-15/57.1-06's own already-committed
+  Levels.plan/Levels.phase evidence. $1.20 total spend. Cluster `tide-test` torn down.
+  Full evidence + SUMMARY:
   `.planning/phases/57.1-planner-rung-ladder-completion-phase-milestone-project/57.1-08-project-rung-billable-proof/RESULT.md`
-  (`floor-verdict.json`, `judge-rationale.txt`, `sibling-0-children/`,
-  `sibling-1-children/`) (commit `0b10a168`).
+  and `57.1-08-SUMMARY.md` (commits `0b10a168`/`c86ff74a`/`2a1ab4d2`). **Next: this
+  milestone's roadmap sequences the executor rung (MIG-05/Phase 60) after this ladder
+  — /gsd:plan-phase or the next scheduled phase.**
 
 - **Gap plan 57-20 EXECUTED + verified on `main` 2026-07-28** (commits `8513e5a4`/`77b762cb`/`d2fb84f3`/`1e3795bb`) — closes the confirmed 57-15 root cause. `render_planner_system_prompt()` (`verifier/planner_prompt.py`, drift-guarded against `TaskSpec.model_fields`) gives the LangGraph planner an emission contract naming the four required fields + directing structured `ChildCRDEmission`; `EmissionExhaustedError` (planner-scoped `GraphRecursionError`→`invalid_output`, `agent.py:173-178`) makes a non-converging run fail CLOSED instead of an opaque recursion crash — and its `terminalReason="invalid_output"` feeds plan 57-10's D-13 controller-side bounded re-emit loop. CLI path + verifier/reduce roles byte-unchanged (D-A4 non-leak tests). Verified: orchestrator independently ran `make test-langgraph-verifier` → **180 passed** (up from 177), `make lint` exit 0, README renumber check `OK-README [1..9]`. Python-only; no billable run (its live proof is the 57-15 re-lap).
 - **57-15 re-lap (Lap 2) RAN 2026-07-28 — 57-20 FIX CONFIRMED LIVE, but a NEW controller race blocked the floor verdict. 57-15 still INCOMPLETE. $0.19.** GOOD: the LangGraph candidate's real Job **succeeded — `exitCode 0`, `childCount 2`, schema-valid emission, NO recursion crash** (57-20's emission-contract fix works at production scale). BAD: a **separate, pre-existing controller race** corrupted the Task record before the verdict could be captured — `nextAttempt` (`task_controller.go:2286`) recomputes attempt from a fresh Job `List` every reconcile with no memory of the Job THIS dispatch just created; a routine post-Job-creation status-patch conflict (`"object has been modified"`) requeued → re-counted the just-created Job → `attempt(1) > maxAttemptsPerTask(1)` → stamped `Failed`/`ExceededAttempts` via an **UNLOCKED** `client.MergeFrom` patch (`:1112`, vs step-10's `MergeFromWithOptimisticLock` at `:1209`), discarding the live success. VERIFIED in code + live (`relap2-task-s1-final.yaml` Failed vs `relap2-job-s1-final.yaml` Complete). Affects EVERY Task on its final permitted attempt (intermittent, narrow timing window; fired harmlessly in Lap 1 too). Executor correctly did NOT run the floor evaluator against the corrupted record (no faked verdict), did NOT approve. Debug session: `.planning/debug/task-dispatch-attempt-race-57-15-relap.md`. Also fixed inline: `a0e1027f` — 57-20 forgot to add `planner_prompt.py` to the LangGraph Dockerfile COPY/import-guard, so the image never built from HEAD (local `make test-langgraph-verifier` can't catch an image-build break — the recurring "GSD verification skips ci-only gates" class). Cluster `tide-test` left up.
