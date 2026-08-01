@@ -453,6 +453,10 @@ func TestReadVerifierPanelOut_FewerThanKSeatsTerminal_ReturnsIncomplete(t *testi
 	if err != nil {
 		t.Fatalf("marshal seat-0 stub: %v", err)
 	}
+	stub1, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "REPAIRABLE"})
+	if err != nil {
+		t.Fatalf("marshal seat-1 stub: %v", err)
+	}
 
 	reader := &PodStatusEnvelopeReader{
 		Client: fake.NewClientBuilder().
@@ -460,10 +464,13 @@ func TestReadVerifierPanelOut_FewerThanKSeatsTerminal_ReturnsIncomplete(t *testi
 			WithObjects(
 				terminatedPod("verifier-seat-0", taskUID, string(stub0),
 					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				terminatedPod("verifier-seat-1", taskUID, string(stub1),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "1"}),
 			).
 			Build(),
 	}
 
+	// 2 seat pods present, expectedSeats=3: not all terminal yet.
 	_, err = reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 3)
 	if !errors.Is(err, ErrPanelSeatsIncomplete) {
 		t.Fatalf("ReadVerifierPanelOut() error = %v, want errors.Is(err, ErrPanelSeatsIncomplete)", err)
