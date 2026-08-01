@@ -52,3 +52,47 @@ pre-existing and already tracked, not introduced by this plan:
 Not fixed (out of scope, pre-existing, already tracked). The plan's own
 `--ginkgo.focus 'VerifierDispatch|VerifyPanelDispatch'` target (10/10 specs)
 and the full package run minus this one unrelated spec are both green.
+
+## 3. Verify-dispatch Findings never reach `Task.Status.LoopStatus.LastEvaluation` in a live cluster (pre-existing, Phase 51 architecture)
+
+Discovered while authoring plan 58-05's live K=3 kind spec
+(`verify_panel_ceiling_test.go`). `internal/dispatch/podjob.PodStatusEnvelopeReader.
+ReadVerifierOut`/`ReadVerifierPanelOut` read a verifier Job's verdict from the
+terminated Pod's `status.containerStatuses[].state.terminated.message` ONLY —
+the manager has no cross-namespace PVC mount to read a verifier's real
+`out.json` directly (the same size×locality architecture that keeps
+`ChildCRDs`/`Result` off the termination message too). The termination
+message carries only the tiny `pkg/dispatch.TerminationStub`
+(`GateDecision` string + `FindingsCount`/`HighSeverityCount` as bounded
+integers) — never the `Findings[]` array. Both readers' stub-graft
+(`out.Verdict = &GateDecision{Verdict: ..., Summary: "verdict relayed via
+termination stub (N findings, M high-severity; full GateDecision on the
+namespace-local PVC)"}`) reconstructs `Verdict` + a human-readable `Summary`
+but leaves `Findings` nil.
+
+Consequence, confirmed by direct code trace (not fixed, not re-derived from
+assumption): `internal/controller/task_controller.go`'s `applyLoopStatus`
+computes `EvaluationSummary.FindingsCount` as `len(out.Verdict.Findings)` —
+which is always 0 for a LIVE (real-Pod) verify dispatch, K=1 or K>1,
+regardless of what a real verifier or the 58-05 stub actually reported.
+`reduceGateDecisions`' Findings-union behavior (Pitfall 3) is real and
+already unit-tested at the Go level (58-01, in-hand `GateDecision` values),
+but is unobservable from `Task.Status` in a live cluster — the per-seat
+counts only survive as free text inside the reconstructed `Summary` string
+of a NON-panel path's condition message, and are dropped entirely once
+`reduceGateDecisions`/`unionFindings` run over K decisions that each already
+carry zero `Findings`.
+
+Not fixed here: the fix would touch `internal/dispatch/podjob/backend.go`
+and/or `internal/controller/task_controller.go`'s `applyLoopStatus`, neither
+of which is in plan 58-05's `files_modified` (that surface belongs to the
+already-landed 58-02/58-03/58-04). `verify_panel_ceiling_test.go` instead
+asserts per-seat `FindingsCount`/`HighSeverityCount`/`GateDecision` by
+reading each seat Pod's OWN termination message directly (bypassing the
+lossy graft), and asserts the Task-CRD-level reduced `Decision` separately
+— the two halves that ARE live-observable. A future plan wanting
+`Task.Status.LoopStatus.LastEvaluation.FindingsCount` to be non-zero live
+would need to plumb `TerminationStub.FindingsCount`/`HighSeverityCount`
+through the stub-graft (e.g. onto `EvaluationSummary` directly, bypassing
+the `len(Findings)` computation) rather than relying on `Findings` surviving
+the termination-message round-trip.
