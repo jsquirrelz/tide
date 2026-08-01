@@ -568,17 +568,17 @@ degenerate case" framing in REQUIREMENTS.md FAN-01).
 
 ## Open Questions
 
-1. **Does FAN-03 reuse the Phase 56 tidepool CR-fan-out primitive at all, or is it a fully separate mechanism?**
+1. **Does FAN-03 reuse the Phase 56 tidepool CR-fan-out primitive at all, or is it a fully separate mechanism?** **RESOLVED (plan-phase 58, see 58-03/58-04): fully separate Job-level mechanism (Option B) inside dispatchVerifier/handleVerifierCompletion — tidepool CR fan-out is NOT reused.**
    - What we know: `ExpandTidepool`/`TidepoolSpec` clone-and-diverge-product semantics (D-02/D-07/D-A4) do not map onto "K opinions, one product." The `DispatchOverride`/`SiblingOverrides` doc comments explicitly flag FAN-03 diversity as future work but do not commit to WHICH mechanism inherits it.
    - What's unclear: Whether the planner should spend schema budget teaching `TidepoolSpec`/`ExpandTidepool` a second "verify-panel" materialization mode (more consistency with the existing primitive, larger schema/blast-radius) versus building the K-Job fan-out directly inside `dispatchVerifier`/`handleVerifierCompletion` (smaller, more surgical, no CR materialization at all).
    - Recommendation: Build the lighter, Job-level mechanism (Option B in this document) — the codebase evidence (product-diverging vs opinion-converging semantics) argues strongly against forcing tidepool CR reuse, and the existing verifier dispatch/consume pair is already a clean, self-contained extension point. This should be surfaced explicitly at plan-check or discuss-phase as the phase's single biggest design fork, since no CONTEXT.md exists to lock it.
 
-2. **Which verify seam is "the" seam this phase targets?**
+2. **Which verify seam is "the" seam this phase targets?** **RESOLVED (plan-phase 58, see 58-01): Task level only; the level_verify.go generic Plan/Phase/Milestone/Project path is an explicitly-deferred follow-up.**
    - What we know: ROADMAP.md SC1 says "A verify seam" (singular); the Task level is the most mature/tested (Phase 51-53 lineage) and is what the phase's own additional_context cites (`task_verifier.tmpl`, `ReadVerifierOut`).
    - What's unclear: Whether Plan/Phase/Milestone/Project (the `level_verify.go` shared generic path) is explicitly out of scope for THIS phase, or just not the first target.
    - Recommendation: Scope Phase 58 to Task-level only (matches grow-per-consumer convention and the singular "a verify seam" wording); note extending to `level_verify.go`'s shared path as a natural but explicitly deferred follow-up (mirrors how Phase 52's D-07 already unified Phase/Milestone/Project into ONE shared file — a future phase could extend THAT shared file the same way this phase extends Task's bespoke path).
 
-3. **Does the concurrency-cap fix (Pitfall 1) belong in THIS phase or is it pre-existing tech debt this phase merely exposes?**
+3. **Does the concurrency-cap fix (Pitfall 1) belong in THIS phase or is it pre-existing tech debt this phase merely exposes?** **RESOLVED (plan-phase 58, see 58-03): in-scope — whole-panel atomic admission over max(defaultVerifierConcurrencyCap, K); a K-panel cannot dispatch K pods otherwise.**
    - What we know: `defaultVerifierConcurrencyCap = 2` predates any K-parallel-verifier concept and is hardcoded (not chart-configurable).
    - What's unclear: Whether raising/parametrizing it is in-scope work for Phase 58 or a blocking dependency that should be called out as a prerequisite gap-closure task within the phase's own plan.
    - Recommendation: In-scope — a K-judge panel that cannot actually dispatch K pods simultaneously (because seat 3+ perpetually defers) does not satisfy SC1 ("dispatches K sibling verifier Jobs"), so the cap fix is load-bearing for this phase's own success criteria, not a follow-up.
