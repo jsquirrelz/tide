@@ -194,6 +194,26 @@ func TestParseVerifyLevelDefaults(t *testing.T) {
 		}
 	})
 
+	// Phase 58 code review IN-02: a K=1 panel with configured seats
+	// validates cleanly today, but resolveVerifyPanelSeats ignores every
+	// seat on the degenerate k<=1 path (Assumption A3) — this file's own
+	// doctrine (verifyLevelKeys' comment) is that a hand-authored Helm
+	// value that cannot take effect is very likely a typo and must be
+	// rejected, not silently ignored.
+	t.Run("panel_k1_with_seats_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":1,"seats":[{"vendor":"anthropic"},{"vendor":"openai"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel k=1 with 2 configured seats: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "task") {
+			t.Errorf("error should name the offending level 'task', got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "1") {
+			t.Errorf("error should name k=1, got: %v", err)
+		}
+	})
+
 	t.Run("panel_k_out_of_range_rejected", func(t *testing.T) {
 		s := `{"task":{"enabled":true,"panel":{"k":8,"reduce":{"strategy":"dominance","minSuccess":1}}}}`
 		_, err := ParseVerifyLevelDefaults(s)
