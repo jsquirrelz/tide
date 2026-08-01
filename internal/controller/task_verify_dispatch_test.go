@@ -816,14 +816,27 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 
 // panelK3TestConfig is a K=3 panel with distinct lenses; two seats leave
 // vendor/model empty (must fall through to the chart-then-borrow
-// resolver) and one seat fully overrides vendor/model — proves BOTH
-// resolution tiers dispatch correctly, not just the override tier.
+// resolver) and one seat overrides Model — proves the override tier
+// dispatches correctly, not just the chart-fallback tier.
+//
+// Phase 58 code review WR-03: every panel seat vendor must pass the SAME
+// D-06 enabled-vendor gate as every other dispatch chokepoint
+// (pkg/dispatch.enabledVendors — "anthropic" only today); an unsupported
+// override now parks the WHOLE panel before any seat Job is created
+// (dispatchVerifyPanel), so this shared fixture — consumed by every live
+// K3 dispatch spec in this file and task_verify_loop_test.go — can no
+// longer carry an unsupported "openai" seat without every consuming spec
+// parking instead of dispatching. Cross-vendor two-tier resolution
+// correctness is independently pinned at the pure-function level by
+// TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens
+// (never reaches the dispatch-time gate); WR-03's own gate-park behavior
+// is proven by TestVerifyPanelDispatch_UnsupportedSeatVendor_ParksBeforeAnySeatDispatches.
 func panelK3TestConfig() *pkgdispatch.VerifyPanel {
 	return &pkgdispatch.VerifyPanel{
 		K: 3,
 		Seats: []pkgdispatch.VerifyPanelSeat{
 			{Lens: "security-focused"},
-			{Vendor: "openai", Model: "gpt-5", Lens: "adversarial"},
+			{Model: "claude-opus-5", Lens: "adversarial"},
 			{Lens: "spec-fidelity"},
 		},
 		Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
@@ -916,7 +929,12 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "a K>1 panel must never ALSO create the plain (non-seat) Job name")
 
 		wantLens := []string{"security-focused", "adversarial", "spec-fidelity"}
-		wantVendor := []string{"anthropic", "openai", "anthropic"}
+		// WR-03 (Phase 58 code review): every seat's resolved vendor must be
+		// D-06-enabled, so this fixture's every seat resolves to "anthropic"
+		// today (see panelK3TestConfig's doc comment) — the distinct-provider
+		// two-tier resolution proof lives at the pure-function level in
+		// TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens.
+		wantVendor := []string{"anthropic", "anthropic", "anthropic"}
 		var prompts [3]string
 		for i := range 3 {
 			envIn := decodeEnvelopeIn(&seatJobs[i])
@@ -928,7 +946,7 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		}
 		Expect(prompts[1]).NotTo(Equal(prompts[0]), "distinct seats must render distinct prompts")
 		Expect(prompts[1]).NotTo(Equal(prompts[2]), "distinct seats must render distinct prompts")
-		Expect(decodeEnvelopeIn(&seatJobs[1]).Provider.Model).To(Equal("gpt-5"))
+		Expect(decodeEnvelopeIn(&seatJobs[1]).Provider.Model).To(Equal("claude-opus-5"), "seat 1's Model override must dispatch even when Vendor is not overridden")
 	})
 
 	It("all seats are ReadOnly: root filesystem read-only and the primary workspace mount read-only, identical to seat 0", func() {
@@ -1071,6 +1089,62 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		var seat0 batchv1.Job
 		err := k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName + "-seat0", Namespace: "default"}, &seat0)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "k<=1 must never create a -seat0 suffixed Job")
+	})
+
+	// Phase 58 code review WR-03: dispatchVerifyPanel gated only the panel's
+	// BASE resolved vendor — a seat's own Vendor override (the diversity
+	// axis the chart schema, D-08, and this phase's own tests advertise)
+	// was never checked against the D-06 enabled-vendor set, so an
+	// unsupported seat vendor dispatched every time and crashed inside the
+	// Python verifier's own SUPPORTED_VENDORS gate — a permanent BLOCKED
+	// vote burning real, billable dispatch attempts instead of the benign,
+	// operator-visible UnsupportedVendor park every other chokepoint gets.
+	It("unsupported per-seat vendor override parks the whole panel before any seat dispatches", func() {
+		const projName, planRef, taskName = "vpd-proj-vendor-gate", "vpd-plan-vendor-gate", "vpd-task-vendor-gate"
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		task := makeVerifyTask(taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make test-verify",
+		})
+		defer cleanupTask(taskName)
+
+		// openai is recognized but NOT enabled (pkg/dispatch.enabledVendors)
+		// — the same D-06 gate every other dispatch chokepoint enforces.
+		unsupportedPanel := &pkgdispatch.VerifyPanel{
+			K: 2,
+			Seats: []pkgdispatch.VerifyPanelSeat{
+				{}, // falls through to the base (anthropic) vendor
+				{Vendor: "openai", Model: "gpt-5"},
+			},
+			Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+		}
+		envReader := newMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, unsupportedPanel)
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "success", CompletedAt: time.Now(),
+		})
+		completeExecutorJob(ctx, task)
+
+		Eventually(func(g Gomega) {
+			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+			cond := meta.FindStatusCondition(task.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+			g.Expect(cond).NotTo(BeNil(), "an unsupported seat vendor must set ConditionUnsupportedVendor")
+			g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
+		baseName := podjob.VerifierJobName("task", string(task.UID), task.Status.Attempt)
+		var seat0 batchv1.Job
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: baseName + "-seat0", Namespace: "default"}, &seat0)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(),
+			"an unsupported per-seat vendor must park BEFORE any seat Job is created — never a partial dispatch that burns real spend on the healthy seats")
 	})
 })
 
