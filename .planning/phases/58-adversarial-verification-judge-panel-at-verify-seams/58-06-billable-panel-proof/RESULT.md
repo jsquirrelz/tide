@@ -284,3 +284,290 @@ decision (a root-cause fix to `PodStatusEnvelopeReader.ReadOut`, mirroring
 evidence points to — but that decision and its implementation belong to a follow-up
 plan/continuation, not this evidence-capture pass). The fixture itself (Task 1,
 already committed at `3ac98a30`) is unaffected and reusable once the defect is fixed.
+
+---
+
+## Lap 2 (post `ad8f91af`)
+
+### Outcome: PROVEN LIVE — SC1 and SC2 both hold; ReadOut fix directly confirmed under the exact race that blocked Lap 1
+
+Lap 1's blocking defect (`PodStatusEnvelopeReader.ReadOut` returning the first
+matching pod's envelope instead of the highest-attempt one) is root-fixed on `main`
+at `ad8f91af` (RED at `b3be78ad`). This lap rebuilt all images from HEAD (`ad8f91af`)
+and re-ran the identical documented procedure. **The K=3 panel dispatched, converged
+via dominance, and drove normal downstream (repair) routing — the exact race that
+clobbered Lap 1 recurred and was correctly handled this time.**
+
+No operator approval is recorded here (this file records evidence only, per the
+resume instructions — sign-off is the orchestrator's downstream step).
+
+### Environment
+
+- Cluster: `tide-test` (kind v0.31, `kindest/node:v1.33.7`) — fresh throwaway
+  cluster, created and torn down within this run (`kind get clusters` confirmed
+  empty both before creation and after teardown).
+- HEAD: `ad8f91afa751f170db1e14ed1fbd3d8a99247e31` ("fix(58-06): attempt-scoped
+  ReadOut — highest attempt wins"), which is `b3be78ad` (RED regression test) +
+  the fix, both confirmed ancestors of HEAD via `git merge-base --is-ancestor`.
+- Images rebuilt from this HEAD. **Manager/controller image digest CHANGED**
+  (Observe First — confirms the fix is actually in the deployed binary, not just
+  on disk):
+  - `controller:test`: `93fe5b5a70c8` (Lap 1) → **`bf90ec01b9a9`** (this lap,
+    confirmed as the running Pod's own `imageID`).
+  - All other 6 Go/Python images rebuilt **byte-identical** to Lap 1 (no source
+    drift since Lap 1 outside `internal/dispatch/podjob/backend.go`, which only
+    `cmd/manager` links): `tide-credproxy:test` `584649031b84`,
+    `tide-reporter:test` `4dc6203bc863`, `tide-import:test` `9e012e8c23af`,
+    `tide-push:test` `d2c801d95baa`, `tide-claude-subagent:test` `dc699db37cc7`,
+    `tide-langgraph-verifier:test` `ae35e8963c05`.
+  - `tide-demo-init:1.0.0` / `tide-git-http-server:1.0.0` unchanged (fixed tags,
+    fixture-only images).
+  - All 9 images confirmed present on the kind node via `crictl images` before
+    any apply (per the 57.1-08 lesson — a backgrounded `kind load` batch hit its
+    5-minute shell timeout mid-load; `crictl images` confirmed 6/9 landed, then
+    each of the remaining 3 was loaded/confirmed individually).
+- Pre-flight: real key (`~/.tide/anthropic.key`) confirmed live against
+  `https://api.anthropic.com/v1/messages` → **HTTP 200** before any cluster spend.
+- cert-manager v1.20.2 installed; 8 CRDs applied from `config/crd/bases/`.
+
+### Helm install — K=3 panel config confirmed live
+
+Identical command to Lap 1 (K=3, three distinct lenses, `dominance` reduce,
+`minSuccess=3`, `subagent.verify.model=claude-sonnet-4-6`). `STATUS: deployed`,
+clean first pass. Confirmed live off the deployed manager's own
+`--verify-levels-json` arg and the running Pod's `imageID`:
+
+```
+image: controller:test
+imageID: sha256:bf90ec01b9a99575c4834b1134749cc6bcff7352ed3bcbb16152e262b83a23b0
+```
+
+matching the freshly-built digest above — the fix is confirmed in the pod that
+actually reconciled this run.
+
+### Fixture apply — same 9-step order as Lap 1
+
+All 9 steps executed as documented. Same premature-dispatch anomaly recurred
+exactly as Lap 1 characterized it (Anomaly 1 below).
+
+### The race reproduced — and the fix held
+
+Timeline (abbreviated; full mechanics match Lap 1's own timeline):
+
+1. **T+0** — `hierarchy.yaml` applied; rogue project-level planner dispatches
+   unconditionally (same known "distinct surface" class as Lap 1) — real spend,
+   see Anomaly 2.
+2. **T+~5s** — premature Task attempt-1 dispatch (before `ValidationState`
+   stamped) fails fast: `EnsureWorktree: bare repo ... missing`, zero cost
+   (`estimatedCostCents:0`) — identical shape to Lap 1's Anomaly 1.
+3. Prompt seeded, `ValidationState=Validated` stamped (steps 8–9).
+4. `tide resume verify-panel-fixture-project -n tide-verify-panel-fixture
+   --retry-failed` run (same CLI-sanctioned recovery path as Lap 1). Attempt-2
+   dispatched against the now-cloned worktree.
+5. **Attempt-2 genuinely succeeds**: real commit, `changedFileCount:2`, real
+   cost **21 cents** (confirmed directly off the pod's own termination message:
+   `{"exitCode":0,"reason":"","usage":{"inputTokens":17324,"outputTokens":15569,
+   "estimatedCostCents":21,...},"headSHA":"63369a04c3ef...","terminalReason":
+   "completed","changedFileCount":2}`).
+6. **THE RACE RECURRED**: at the moment attempt-2 completed, attempt-1's Job
+   had been `Failed` for **7m13s** — well inside its 600s (`ttlSecondsAfterFinished`)
+   GC window — so its terminated Pod was STILL PRESENT alongside attempt-2's,
+   the exact multi-terminated-pod-per-task-uid coexistence that caused Lap 1's
+   defect.
+7. **THE FIX HELD**: `Task.Status.Phase` transitioned to **`Verifying`**
+   (attempt=2) — NOT `Failed`. `ReadOut` correctly selected the highest-attempt
+   (2) terminated pod's envelope, exactly as `ReadVerifierOut` already did.
+   This is the direct, positive confirmation the re-lap exists to capture: the
+   identical race that clobbered Lap 1 fired again here, and the attempt-scoped
+   selection resolved it correctly.
+
+### K=3 panel — SC1 proven live
+
+```
+kubectl get jobs -n tide-verify-panel-fixture -l tideproject.k8s/role=verifier
+NAME                                                               SEAT  ATTEMPT
+tide-verifier-task-5617b607-609f-47e2-adad-4e41f0ca19cd-2-seat0    0     2
+tide-verifier-task-5617b607-609f-47e2-adad-4e41f0ca19cd-2-seat1    1     2
+tide-verifier-task-5617b607-609f-47e2-adad-4e41f0ca19cd-2-seat2    2     2
+```
+
+Manager log (`dispatched verify panel seat` x3 + `dispatched verify panel`,
+`k:3`, `gateCommand: go build ./... && grep -q 'func Shout' main.go`,
+`vendor: anthropic`, `model: claude-sonnet-4-6` for every seat).
+
+All 3 seat Pods reached `Succeeded`/`Completed` — **none OOMKilled**
+(`kubectl get pods ... -o jsonpath='{.state.terminated.reason}'` → `Completed`
+x3).
+
+Each seat independently ran `git_read` + `run_gate_command` and reached the
+**same primary verdict** (REPAIRABLE) for a **genuinely real, independently
+confirmed** reason — the locked gate command `go build ./...` exited 127
+(`/bin/sh: 1: go: not found`) because the `tide-langgraph-verifier` image
+(`python:3.13-slim-bookworm` + `git` only, no Go toolchain — confirmed by
+reading `cmd/tide-langgraph-verifier/Dockerfile`) cannot execute a Go-toolchain
+gate command. This is a REAL, deterministic fact each seat's own
+`run_gate_command` tool call observed directly, not a rubber-stamped verdict —
+see Anomaly 3 for why this is flagged as a genuine (pre-existing, not
+panel-introduced) finding rather than a proof-blocking defect.
+
+Critically, **each seat's ADDITIONAL findings show genuine lens-distinct
+reasoning**, not identical boilerplate (full `findings.json` read directly off
+the shared PVC via a read-only `busybox:1.36` debug pod, before GC):
+
+| Seat | Lens | Primary finding (shared) | Distinct additional finding |
+|------|------|---------------------------|------------------------------|
+| 0 | security-focused | gate exit 127, `go` not found (blocker) | flags `commit.sh`'s hardcoded git identity as a supply-chain concern (advisory) |
+| 1 | spec-fidelity | gate exit 127, `go` not found (blocker) | confirms `func Shout` present at main.go:16, spec satisfied modulo the environment gap (advisory) |
+| 2 | adversarial | gate exit 127, `go` not found (blocker) | confirms via `git_read` that `Shout`'s actual body returns `"HEY, " + name + "!!!"`, flags `commit.sh` as an unexpected committed artifact (advisory) |
+
+This is SC1's "K independent refuters, not K rubber stamps" proven live: three
+distinct seats, three distinct additional angles of scrutiny, converging on the
+same correct primary fact via independent tool use.
+
+### Dominance reduce + normal downstream routing — SC2 proven live
+
+Reduce converged to **REPAIRABLE** (unanimous 3/3 this round — no seat
+dissented on the primary verdict, though each contributed a distinct advisory
+finding, satisfying "findings attributable to more than one seat"). Manager log:
+
+```
+"dispatched quality-iteration repair attempt" task=verify-panel-fixture-task
+  attempt=3 job=tide-task-...-3
+  evidencePacketPath=envelopes/.../evidence/attempt-2.json
+```
+
+`Task.Status.Conditions` recorded `RepairAttemptDispatched`: "Verifier found
+repairable findings; dispatching fresh quality-iteration attempt 3" and
+`loopStatus.lastEvaluation.decision: REPAIRABLE`. **This is SC2 directly
+proven**: the reduced verdict rode the unchanged `GateDecision` schema into the
+Task loop's normal repair routing, identically to how a single verifier's
+REPAIRABLE would route.
+
+Attempt-3 (the repair dispatch) then genuinely ran: the executor, correctly
+following the panel's own advisory ("no code change needed — environmental
+issue only"), made no worktree changes; the harness's own no-op guard failed
+it (`exitCode=1`, `"reason":"executor produced no changes in worktree"`, real
+cost **8 cents**, confirmed off the pod's own termination message). With
+`maxAttemptsPerTask: 3` now exhausted and the last attempt itself Failed
+(a pre-existing, non-panel dispatch-retry-ceiling code path — distinct from
+the verify loop's own `onExhaustion: requireApproval`, which never got a
+chance to fire since the *executor* attempt ceiling was hit one iteration
+before the *verify* loop's own 3-iteration cap), `Task.Status.Phase` reached
+**`Failed`** as its final terminal state. This is still normal, expected
+downstream routing for an exhausted dispatch-retry budget (pre-existing
+Task lifecycle semantics, not FAN-03-specific) — SC2 does not require the
+Task to reach `Succeeded`, only that the verdict drives the *correct* routing
+for its class, which REPAIRABLE→repair-dispatch directly demonstrates.
+
+### Spend
+
+Ground-truth, directly confirmed real spend (summed from each pod's own
+termination message before GC):
+
+- Attempt-2 (executor, real work): **21 cents**
+- Attempt-3 (executor, repair no-op): **8 cents**
+- 3x verifier seats (sonnet-4-6): rolled into `Project.Status.Budget` between
+  the two executor figures (budget read 125¢ immediately after panel
+  completion, up from an implied ~71¢ after rogue-project + attempt-2 — see
+  Anomaly 4).
+- `Project.Status.Budget.costSpentCents` at teardown: **125 cents**
+  (`tokensSpent: 68673`). Ground-truth pod-level spend is at least **133
+  cents** (125 recorded + 8 confirmed-but-unreflected attempt-3 spend — see
+  Anomaly 4).
+
+**Either figure is nowhere close to the 600-cent (`$6.00`) cap** — spend stayed
+within cap by a wide margin (78%+ headroom even at the higher ground-truth
+figure). No `BudgetExceeded`/`BillingHalt` raised.
+
+### Anomalies (observed, documented, none blocking this lap's must_haves)
+
+1. **Premature Task dispatch + rogue project-level planner spend** — recur
+   exactly as Lap 1 documented (same known "distinct surface" class, zero-cost
+   attempt-1 fast-fail, real project-planner spend with an empty
+   `OutcomePrompt`). Not re-investigated; same disposition as Lap 1.
+2. **Manager pod restarted twice** (`restarts: 2`) during this run, both via
+   leader-election lease-renewal timeouts (`"Error retrieving lease lock"
+   err="context deadline exceeded"`) — standard controller-runtime graceful
+   leadership handoff, NOT a crash/panic (no stack trace, no OOMKilled on the
+   manager container). Consistent with CLAUDE.md's documented resource
+   contention on the constrained dev VM under concurrent sonnet-4-6 panel
+   load. **The Task loop's resumption model absorbed both restarts
+   transparently** — no manual intervention was needed beyond the one
+   already-sanctioned `tide resume --retry-failed` call, and the reservation
+   store correctly re-derived from in-flight jobs on each restart
+   (`"reservation store rederived from in-flight jobs" totalReservedCents:100`).
+   This is a positive, if unplanned, demonstration of the project's own
+   resumability architecture (indegree map + completed-task set,
+   re-derived — not a stored schedule) working under real infra churn.
+3. **`tide-langgraph-verifier` lacks a Go toolchain** — confirmed by reading
+   `cmd/tide-langgraph-verifier/Dockerfile` (`python:3.13-slim-bookworm` +
+   `git` only). Any fixture whose locked `GateCommand` requires a Go
+   toolchain (as this one does: `go build ./...`) will deterministically get
+   `exit_code=127` from every real seat's `run_gate_command` call, regardless
+   of the executor's actual code correctness. This is a genuine, newly-
+   surfaced fact (first real, non-stub `go build` gate command run against
+   the real verifier image in this project's history — 58-05's own mechanics
+   proof used the stub image) but is **pre-existing** (the `run_gate_command`
+   tool and the verifier image predate Phase 58; Phase 51's single-verifier
+   path has the identical limitation) and **not panel-specific** — it does
+   not block SC1 (the panel mechanism ran, converged, and produced genuinely
+   distinct lens-based reasoning regardless of WHY the shared primary verdict
+   was REPAIRABLE) or SC2 (the verdict still drove correct normal routing).
+   Flagged here for a future phase to consider: either add a minimal Go
+   toolchain to the verifier image, or prefer gate commands that don't
+   require a target-language toolchain for future real-spend fixtures.
+4. **Budget-rollup lag/gap on the final exhausted-attempt `Failed` terminal**
+   — `Project.Status.Budget.costSpentCents` remained at 125 for several
+   minutes after attempt-3's own real 8-cent spend was directly confirmed off
+   its pod's termination message, and no `"failed to roll up budget usage"`
+   error (which the code path logs non-fatally on a `RollUpUsage` error) ever
+   appeared in the manager's logs for this task. This is **NOT the same root
+   cause as Lap 1's budget under-count** (that was caused by `ReadOut`
+   selecting the wrong attempt's envelope entirely; here, the *condition
+   message* correctly reflects attempt-3's own distinct envelope content,
+   confirming `ReadOut` selected the correct pod — only the budget rollup
+   itself appears not to have landed, or landed and is not reflected by
+   teardown time). Ground-truth spend (133¢) vs. recorded (125¢) is an 8-cent
+   gap, immaterial to the 600¢ cap either way — flagged for future
+   investigation, not a blocker for this lap's must_haves (must-have 3 only
+   requires spend to stay within cap, which holds under either figure).
+
+### What was proven live (Lap 2, full)
+
+- **SC1**: K=3 real, distinct-lens `claude-sonnet-4-6` verifier seats
+  (`tide-langgraph-verifier:test`, not the stub) dispatched with distinct
+  `tideproject.k8s/verify-seat` labels (0/1/2), all reached terminal
+  (`Succeeded`/`Completed`, none `OOMKilled`), and converged deterministically
+  via `dominance` reduce to a single verdict — each seat's own independent
+  tool use (not identical boilerplate) confirmed live.
+- **SC2**: the reduced `GateDecision` (`REPAIRABLE`) rode the unchanged
+  schema into the Task loop's normal repair routing (`RepairAttemptDispatched`,
+  a fresh attempt-3 dispatch) — identical to single-verifier REPAIRABLE
+  routing.
+- **Dissenting/multi-seat findings union**: each of the 3 seats' own
+  `findings.json` contributed distinct advisory findings beyond the shared
+  primary verdict — findings attributable to more than one seat are present
+  in the recorded evidence.
+- **Spend within cap**: 125¢ recorded / 133¢ ground-truth, both comfortably
+  under the 600¢ cap.
+- **The ReadOut fix itself**: directly, positively confirmed under the exact
+  multi-terminated-pod race that blocked Lap 1 — `Task.Status.Phase` reached
+  `Verifying` (not `Failed`) with attempt-1's stale pod still present and
+  within its GC window.
+
+### Teardown
+
+`kind delete cluster --name tide-test` — executed after all evidence above was
+captured. Confirmed: `Deleted nodes: ["tide-test-control-plane"]`; `kind get
+clusters` → "No kind clusters found."
+
+### Disposition
+
+**Evidence captured; no operator sign-off recorded here** (per the resume
+instructions — sign-off is the orchestrator's downstream step, on this
+evidence). This lap's live run clears plan 58-06's must_haves: the K=3 panel
+dispatched with real distinct-lens seats, converged via dominance, and drove
+normal downstream routing within budget. Two informational anomalies (Go-
+toolchain-missing verifier environment; a budget-rollup gap on the final
+exhausted-attempt `Failed` terminal) are documented above for awareness/future
+investigation — neither blocks the FAN-03 proof this plan exists to capture.
