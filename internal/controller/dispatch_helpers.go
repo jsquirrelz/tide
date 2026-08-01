@@ -782,6 +782,29 @@ func resolveVerifyPanelSeats(project *tideprojectv1alpha3.Project, level string,
 	return seats
 }
 
+// distinctSeatVendors returns the unique, order-stable set of a panel's
+// resolved seat vendors — resolveVerifyPanelSeats has already filled every
+// seat's Vendor (the configured override, or the base fallback vendor when
+// unset), so this is the full electorate dispatchVerifyPanel is about to
+// dispatch under. WR-03 (Phase 58 code review): every distinct vendor a
+// seat could dispatch under must pass the same D-06 enabled-vendor gate
+// every other dispatch chokepoint runs, not just the panel's base resolved
+// vendor — an unsupported per-seat override must park (UnsupportedVendor)
+// before any Job is created, never burn a real, billable, permanently-BLOCKED
+// dispatch attempt.
+func distinctSeatVendors(seats []pkgdispatch.VerifyPanelSeat) []string {
+	seen := make(map[string]bool, len(seats))
+	vendors := make([]string, 0, len(seats))
+	for _, s := range seats {
+		if s.Vendor == "" || seen[s.Vendor] {
+			continue
+		}
+		seen[s.Vendor] = true
+		vendors = append(vendors, s.Vendor)
+	}
+	return vendors
+}
+
 // effectiveVerifierConcurrencyCap returns the whole-panel admission
 // ceiling — max(defaultVerifierConcurrencyCap, k) — so a K>2 panel is
 // never strangled by a cap its own K seats alone exceed (RESEARCH Pitfall

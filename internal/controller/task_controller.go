@@ -2832,16 +2832,21 @@ func (r *TaskReconciler) dispatchVerifyPanel(
 	logger := logf.FromContext(ctx)
 	k := len(seats)
 
-	// Phase 54 D-06: the SAME recognized-but-not-enabled vendor gate the
-	// single-verifier path runs, checked against the panel's BASE resolved
-	// vendor (the same value a degenerate seat would default to) — a
-	// per-seat vendor override is a dispatch-shape diversity choice, not a
-	// separate gate surface this plan adds.
-	vendor := resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
-	if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
-		return ctrl.Result{}, false, gErr
-	} else if parked {
-		return gateRes, false, nil
+	// Phase 54 D-06, generalized per-seat by WR-03 (Phase 58 code review):
+	// gate EVERY distinct seat vendor before reserving/dispatching, not
+	// only the panel's base resolved vendor — a per-seat vendor override
+	// (the diversity axis the chart schema, D-08, and this phase's own
+	// tests advertise) is a real dispatch surface the Python verifier's own
+	// SUPPORTED_VENDORS gate hard-rejects; an unsupported override must
+	// park (UnsupportedVendor) BEFORE any seat Job is created, exactly like
+	// every other D-06 chokepoint, never become a permanent crashed-judge
+	// BLOCKED vote burning real spend on the healthy seats.
+	for _, v := range distinctSeatVendors(seats) {
+		if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, v, "task"); gErr != nil {
+			return ctrl.Result{}, false, gErr
+		} else if parked {
+			return gateRes, false, nil
+		}
 	}
 
 	// Pitfall 1: admit the WHOLE panel atomically — never a partial
