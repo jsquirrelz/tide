@@ -322,23 +322,40 @@ var ErrPanelSeatLabelDuplicated = errors.New("duplicate verify-panel seat label 
 // a Task from the K seat pods' termination messages (Phase 58 FAN-03). It
 // mirrors ReadVerifierOut's List + per-pod TerminationStub-graft loop, but —
 // RESEARCH Pitfall 2, mandatory not optional — groups by the
-// owner.LabelVerifySeat pod label instead of picking the highest attempt, and
-// returns one GateDecision PER seat rather than collapsing to a single
-// EnvelopeOut. ReadVerifierOut itself is untouched; this is an additive
-// sibling method for the K>1 panel path (K==1 callers keep using
-// ReadVerifierOut, byte-identical to today).
+// owner.LabelVerifySeat pod label instead of collapsing to a single
+// EnvelopeOut, and returns one GateDecision PER seat. ReadVerifierOut itself
+// is untouched; this is an additive sibling method for the K>1 panel path
+// (K==1 callers keep using ReadVerifierOut, byte-identical to today).
+//
+// Selection is highest-attempt PER SEAT (Phase 58 code review CR-01): a
+// repair cycle dispatches a fresh panel at attempt N+1 while attempt N's K
+// seat pods linger for up to the Job's ttlSecondsAfterFinished GC window (10
+// minutes, not a rare race) — the exact "not a rare race" class
+// ReadOut/ReadVerifierOut already solve via their own "highest attempt
+// wins" selection (backend.go:166-172, 244-248). Grouping by seat label
+// alone (ignoring attempt) would hard-fail every re-verify after a repair
+// round on ErrPanelSeatLabelDuplicated; the correct rule generalizes
+// "highest attempt wins" ACROSS the K seats independently, never collapsing
+// them into one winner (that would silently discard K-1 verdicts — the
+// distinct failure mode ErrPanelSeatLabelDuplicated still guards below).
 //
 // Fail-closed dispositions (T-58-01 / T-58-05):
 //   - Fewer than expectedSeats distinct terminal seat labels present ->
 //     ErrPanelSeatsIncomplete, an ORDINARY requeue signal (mirrors
 //     computeTidepoolReadiness's "not all terminal yet" park) — never a hard
 //     failure and never a partial reduce.
-//   - A duplicate seat label among terminal pods -> ErrPanelSeatLabelDuplicated
-//     (a spoofed/ambiguous seat can never silently dedupe to one vote).
+//   - Two terminated pods sharing the SAME seat label AND the SAME attempt ->
+//     ErrPanelSeatLabelDuplicated (a spoofed/ambiguous seat can never
+//     silently dedupe to one vote, T-58-05) — reserved for genuine
+//     same-attempt ambiguity, never cross-attempt coexistence.
 //   - A terminal seat pod with no readable verdict/stub -> that seat's
 //     GateDecision is synthesized as VerdictBlocked (a crashed judge is a
 //     BLOCKED vote, never dropped from the tally — a dropped seat would
 //     silently shift quorum/dominance math).
+//   - A seat label outside [0, expectedSeats) is ignored entirely (IN-03):
+//     bounds the electorate to the current panel config so a stale seat
+//     from a pre-shrink, larger-K chart config (or a malformed/non-numeric
+//     label) can never vote.
 func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]pkgdispatch.GateDecision, error) {
 	_ = projectUID // selection is label-driven; kept for interface symmetry with ReadVerifierOut
 	if r.Client == nil {
@@ -352,10 +369,18 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 		return nil, fmt.Errorf("list verify-panel pods for task %s: %w", taskUID, err)
 	}
 
-	seatMsg := make(map[string]string, expectedSeats)
+	type seatMsgEntry struct {
+		attempt int
+		msg     string
+	}
+	best := make(map[string]seatMsgEntry, expectedSeats)
 	for _, pod := range pods.Items {
 		seat, ok := pod.Labels[owner.LabelVerifySeat]
 		if !ok {
+			continue
+		}
+		if seatIdx, convErr := strconv.Atoi(seat); convErr != nil || seatIdx < 0 || seatIdx >= expectedSeats {
+			// IN-03: out-of-range (or non-numeric) seat label — never votes.
 			continue
 		}
 		for _, status := range pod.Status.ContainerStatuses {
@@ -366,30 +391,37 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 			if msg == "" {
 				continue
 			}
-			if _, dup := seatMsg[seat]; dup {
-				return nil, fmt.Errorf("%w: seat %q for task %s", ErrPanelSeatLabelDuplicated, seat, taskUID)
+			attempt := 0
+			if a, err := strconv.Atoi(pod.Labels[owner.LabelAttempt]); err == nil {
+				attempt = a
 			}
-			seatMsg[seat] = msg
+			prev, seen := best[seat]
+			switch {
+			case seen && prev.attempt == attempt:
+				return nil, fmt.Errorf("%w: seat %q attempt %d for task %s", ErrPanelSeatLabelDuplicated, seat, attempt, taskUID)
+			case !seen || attempt > prev.attempt:
+				best[seat] = seatMsgEntry{attempt: attempt, msg: msg}
+			}
 		}
 	}
 
-	if len(seatMsg) < expectedSeats {
-		return nil, fmt.Errorf("%w: task %s has %d/%d seats terminal", ErrPanelSeatsIncomplete, taskUID, len(seatMsg), expectedSeats)
+	if len(best) < expectedSeats {
+		return nil, fmt.Errorf("%w: task %s has %d/%d seats terminal", ErrPanelSeatsIncomplete, taskUID, len(best), expectedSeats)
 	}
 
-	decisions := make([]pkgdispatch.GateDecision, 0, len(seatMsg))
-	for seat, msg := range seatMsg {
+	decisions := make([]pkgdispatch.GateDecision, 0, len(best))
+	for seat, entry := range best {
 		// The message may be a full EnvelopeOut (future-proof) or — the
 		// shipped verifier image's actual shape — a TerminationStub. Copied
 		// verbatim per seat from ReadVerifierOut: it is role/attempt-agnostic
 		// already.
 		var out pkgdispatch.EnvelopeOut
-		if err := json.Unmarshal([]byte(msg), &out); err != nil {
+		if err := json.Unmarshal([]byte(entry.msg), &out); err != nil {
 			return nil, fmt.Errorf("unmarshal verify-panel termination envelope for seat %q, task %s: %w", seat, taskUID, err)
 		}
 		if out.Verdict == nil {
 			var stub pkgdispatch.TerminationStub
-			if err := json.Unmarshal([]byte(msg), &stub); err == nil && stub.GateDecision != "" {
+			if err := json.Unmarshal([]byte(entry.msg), &stub); err == nil && stub.GateDecision != "" {
 				out.Verdict = &pkgdispatch.GateDecision{
 					Verdict: pkgdispatch.Verdict(stub.GateDecision),
 					Summary: fmt.Sprintf("verdict relayed via termination stub (%d findings, %d high-severity; full GateDecision on the namespace-local PVC)",
