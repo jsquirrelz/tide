@@ -1244,11 +1244,46 @@ func stageEnvelopeArtifacts(
 			// like the *.md-empty guard below, never silently skip (T-49-04-02).
 			findingsPath := filepath.Join(srcDir, "findings.json")
 			if _, statErr := os.Stat(findingsPath); statErr != nil {
-				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr,
-					"tide-push: stage-envelopes: no findings.json under %s (a verifier-completed task must have one)\n",
-					srcDir)
-				return exitGenericFail
+				if !os.IsNotExist(statErr) {
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr, "tide-push: stage-envelopes: stat findings.json %s: %v\n", findingsPath, statErr)
+					return exitGenericFail
+				}
+				// Phase 58 code review CR-02: a K>1 judge panel writes each
+				// seat's own findings.json into a seat-suffixed sibling dir
+				// (envelopes/<uid>-seatN/, podjob's EnvelopeSeatSuffix —
+				// jobspec.go:280-304), never the canonical
+				// envelopes/<uid>/findings.json this staging contract keys
+				// on. tide-push always mounts the project's OWN
+				// namespace-scoped PVC (push_helpers.go) — the ONE writer
+				// in this whole chain guaranteed PVC-visible regardless of
+				// deployment topology, unlike the manager
+				// (taskFindingsProvenMissing's own doc comment) — so
+				// materialize the canonical artifact HERE by unioning every
+				// seat's own findings.json, mirroring the controller-side
+				// reduceGateDecisions/unionFindings fold so a dissenting
+				// seat's finding is never dropped (T-58-02).
+				merged, seatCount, mergeErr := mergePanelSeatFindings(srcDir)
+				switch {
+				case mergeErr != nil:
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr, "tide-push: stage-envelopes: merge panel seat findings under %s: %v\n", srcDir, mergeErr)
+					return exitGenericFail
+				case seatCount == 0:
+					// No seat-suffixed siblings either — genuinely missing,
+					// the original fail-closed contract unchanged.
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr,
+						"tide-push: stage-envelopes: no findings.json under %s (a verifier-completed task must have one)\n",
+						srcDir)
+					return exitGenericFail
+				default:
+					if err := os.WriteFile(findingsPath, merged, 0o644); err != nil {
+						writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+						fmt.Fprintf(stderr, "tide-push: stage-envelopes: write merged panel findings %s: %v\n", findingsPath, err)
+						return exitGenericFail
+					}
+				}
 			}
 			rels = append(rels, struct{ src, rel string }{
 				findingsPath, filepath.Join(".tide", "planning", es.DestPrefix, "findings.json"),
@@ -1306,6 +1341,84 @@ func stageEnvelopeArtifacts(
 		}
 	}
 	return exitSuccess
+}
+
+// mergePanelSeatFindings globs srcDir's seat-suffixed siblings
+// (envelopes/<uid>-seat0, -seat1, ...; podjob's EnvelopeSeatSuffix naming,
+// jobspec.go:280-304) and unions every seat's own findings.json into ONE
+// GateDecision-shaped document — mirroring the controller-side
+// reduceGateDecisions/unionFindings fold (internal/controller/verify_panel.go)
+// so a dissenting seat's finding is never dropped from the pushed artifact
+// (T-58-02 coverage-not-conservatism). The verdict is a dominance fold (any
+// BLOCKED seat -> BLOCKED; else any REPAIRABLE -> REPAIRABLE; else
+// APPROVED) — tide-push has no visibility into the panel's configured
+// reduce strategy (quorum vs dominance), so a conservative summary is used
+// rather than risk overstating confidence in a pushed, human-readable
+// artifact.
+//
+// Returns (nil, 0, nil) when no seat-suffixed siblings carry a findings.json
+// either — the caller's existing "genuinely missing" fail-closed branch
+// fires unchanged. A seat dir that exists but whose own judge crashed
+// before writing findings.json (no seat findings.json present) is skipped,
+// not an error: that seat is already folded in as a fail-closed BLOCKED
+// vote by the controller-side ReadVerifierPanelOut; the git-pushed artifact
+// simply has one fewer seat's narrative opinion attached.
+func mergePanelSeatFindings(srcDir string) ([]byte, int, error) {
+	matches, err := filepath.Glob(srcDir + "-seat*")
+	if err != nil {
+		return nil, 0, fmt.Errorf("glob panel seat dirs %s-seat*: %w", srcDir, err)
+	}
+	sort.Strings(matches)
+
+	type finding struct {
+		Dimension    string `json:"dimension,omitempty"`
+		Severity     string `json:"severity,omitempty"`
+		Confidence   string `json:"confidence,omitempty"`
+		Evidence     string `json:"evidence,omitempty"`
+		SuggestedFix string `json:"suggestedFix,omitempty"`
+	}
+	type gateDecision struct {
+		Verdict  string    `json:"verdict"`
+		Summary  string    `json:"summary,omitempty"`
+		Findings []finding `json:"findings,omitempty"`
+	}
+
+	merged := gateDecision{Verdict: "APPROVED"}
+	seatCount := 0
+	for _, dir := range matches {
+		seatFindingsPath := filepath.Join(dir, "findings.json")
+		data, rErr := os.ReadFile(seatFindingsPath)
+		if rErr != nil {
+			if os.IsNotExist(rErr) {
+				continue
+			}
+			return nil, seatCount, fmt.Errorf("read seat findings %s: %w", seatFindingsPath, rErr)
+		}
+		var seat gateDecision
+		if uErr := json.Unmarshal(data, &seat); uErr != nil {
+			return nil, seatCount, fmt.Errorf("unmarshal seat findings %s: %w", seatFindingsPath, uErr)
+		}
+		seatCount++
+		merged.Findings = append(merged.Findings, seat.Findings...)
+		switch seat.Verdict {
+		case "BLOCKED":
+			merged.Verdict = "BLOCKED"
+		case "REPAIRABLE":
+			if merged.Verdict != "BLOCKED" {
+				merged.Verdict = "REPAIRABLE"
+			}
+		}
+	}
+	if seatCount == 0 {
+		return nil, 0, nil
+	}
+	merged.Summary = fmt.Sprintf("tide-push: merged findings from %d verify-panel seat(s) (Phase 58 code review CR-02)", seatCount)
+
+	out, mErr := json.Marshal(merged)
+	if mErr != nil {
+		return nil, seatCount, fmt.Errorf("marshal merged panel findings: %w", mErr)
+	}
+	return out, seatCount, nil
 }
 
 // copyIntoWorktree copies src to dst, creating parent dirs as needed.
