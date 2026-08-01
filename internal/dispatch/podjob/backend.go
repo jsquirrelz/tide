@@ -283,6 +283,23 @@ func (r *PodStatusEnvelopeReader) ReadVerifierOut(ctx context.Context, projectUI
 	return out, nil
 }
 
+// ErrPanelSeatsIncomplete signals that fewer than expectedSeats distinct
+// verify-seat labels are present among terminated verifier pods yet — the
+// caller treats this as an ordinary requeue (mirrors
+// computeTidepoolReadiness's "not all terminal yet" park), never a hard
+// failure and never a partial reduce (Phase 58 FAN-03, RESEARCH Pitfall 2).
+var ErrPanelSeatsIncomplete = errors.New("not all verify-panel seats are terminal yet")
+
+// ErrPanelSeatLabelDuplicated signals that two or more terminated verifier
+// pods carry the SAME verify-seat label value — a spoofed/ambiguous seat
+// that fails closed rather than silently deduping to one vote (T-58-05).
+var ErrPanelSeatLabelDuplicated = errors.New("duplicate verify-panel seat label among terminated verifier pods")
+
+// ReadVerifierPanelOut is not yet implemented (Phase 58-02 RED step).
+func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]pkgdispatch.GateDecision, error) {
+	return nil, errors.New("ReadVerifierPanelOut not implemented")
+}
+
 // PodJobBackend satisfies internal/dispatch.Dispatcher. It creates one K8s Job per
 // Task dispatch attempt, monitors the Job to terminal state, and reads the result
 // EnvelopeOut from the per-Project PVC via EnvReader.

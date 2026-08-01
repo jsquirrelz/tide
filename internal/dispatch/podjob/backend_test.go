@@ -394,6 +394,157 @@ func TestPodStatusEnvelopeReader_ReadVerifierOut_NoVerifierPodErrors(t *testing.
 	}
 }
 
+// A judge panel with all K seats terminal must return one GateDecision per
+// seat — never "highest attempt wins" (RESEARCH Pitfall 2: that selection
+// would silently discard K-1 verdicts under same-attempt seats).
+func TestReadVerifierPanelOut_AllKSeatsPresent_ReturnsKDecisions(t *testing.T) {
+	taskUID := "task-uid-panel-full"
+	stub0, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal seat-0 stub: %v", err)
+	}
+	stub1, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "REPAIRABLE"})
+	if err != nil {
+		t.Fatalf("marshal seat-1 stub: %v", err)
+	}
+	stub2, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "BLOCKED"})
+	if err != nil {
+		t.Fatalf("marshal seat-2 stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("verifier-seat-0", taskUID, string(stub0),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				terminatedPod("verifier-seat-1", taskUID, string(stub1),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "1"}),
+				terminatedPod("verifier-seat-2", taskUID, string(stub2),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "2"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 3)
+	if err != nil {
+		t.Fatalf("ReadVerifierPanelOut() error = %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("ReadVerifierPanelOut() returned %d decisions, want 3", len(got))
+	}
+	seen := map[pkgdispatch.Verdict]int{}
+	for _, d := range got {
+		seen[d.Verdict]++
+	}
+	for _, want := range []pkgdispatch.Verdict{pkgdispatch.VerdictApproved, pkgdispatch.VerdictRepairable, pkgdispatch.VerdictBlocked} {
+		if seen[want] != 1 {
+			t.Errorf("ReadVerifierPanelOut() verdict counts = %#v, want exactly one %s", seen, want)
+		}
+	}
+}
+
+// Fewer than expectedSeats distinct terminal seat labels is an ordinary
+// requeue signal (ErrPanelSeatsIncomplete), never a hard failure and never a
+// partial reduce.
+func TestReadVerifierPanelOut_FewerThanKSeatsTerminal_ReturnsIncomplete(t *testing.T) {
+	taskUID := "task-uid-panel-partial"
+	stub0, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal seat-0 stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("verifier-seat-0", taskUID, string(stub0),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+			).
+			Build(),
+	}
+
+	_, err = reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 3)
+	if !errors.Is(err, ErrPanelSeatsIncomplete) {
+		t.Fatalf("ReadVerifierPanelOut() error = %v, want errors.Is(err, ErrPanelSeatsIncomplete)", err)
+	}
+}
+
+// A duplicate verify-seat label among terminal pods is a spoofed/ambiguous
+// seat — it must fail closed with a distinct error, never silently dedupe to
+// a single vote (T-58-05).
+func TestReadVerifierPanelOut_DuplicateSeatLabel_FailsClosed(t *testing.T) {
+	taskUID := "task-uid-panel-dup"
+	stubA, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal dup-a stub: %v", err)
+	}
+	stubB, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "BLOCKED"})
+	if err != nil {
+		t.Fatalf("marshal dup-b stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("verifier-seat-0-a", taskUID, string(stubA),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				terminatedPod("verifier-seat-0-b", taskUID, string(stubB),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+			).
+			Build(),
+	}
+
+	_, err = reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 2)
+	if !errors.Is(err, ErrPanelSeatLabelDuplicated) {
+		t.Fatalf("ReadVerifierPanelOut() error = %v, want errors.Is(err, ErrPanelSeatLabelDuplicated)", err)
+	}
+}
+
+// A terminal seat pod carrying no readable verdict/stub (a crashed judge)
+// must yield a fail-closed GateDecision{Verdict: BLOCKED} for that seat —
+// never dropped from the tally, since a dropped seat would silently shift
+// quorum/dominance math (T-58-01).
+func TestReadVerifierPanelOut_SeatWithNoVerdict_CountsAsBlocked(t *testing.T) {
+	taskUID := "task-uid-panel-noverdict"
+	stub0, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal seat-0 stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("verifier-seat-0", taskUID, string(stub0),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				// seat-1's judge crashed before writing a verdict/stub — the
+				// terminated message is valid JSON but carries no gateDecision.
+				terminatedPod("verifier-seat-1", taskUID, "{}",
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "1"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 2)
+	if err != nil {
+		t.Fatalf("ReadVerifierPanelOut() error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ReadVerifierPanelOut() returned %d decisions, want 2", len(got))
+	}
+	blockedCount := 0
+	for _, d := range got {
+		if d.Verdict == pkgdispatch.VerdictBlocked {
+			blockedCount++
+		}
+	}
+	if blockedCount != 1 {
+		t.Fatalf("ReadVerifierPanelOut() BLOCKED count = %d, want exactly 1 (the crashed seat-1 judge)", blockedCount)
+	}
+}
+
 func TestPodJobBackend_Run_CreatesJob(t *testing.T) {
 	s := testScheme(t)
 	task := testTask("default", "task-alpha", "uid-alpha")
