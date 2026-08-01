@@ -160,6 +160,18 @@ func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskU
 		if err := r.Client.List(ctx, &pods, client.MatchingLabels{"tideproject.k8s/task-uid": taskUID}); err != nil {
 			return pkgdispatch.EnvelopeOut{}, fmt.Errorf("list pods for task %s: %w", taskUID, err)
 		}
+		// Phase 58-06: a retried Task leaves one terminated executor pod PER
+		// attempt coexisting under the same task-uid label for up to the
+		// Job's ttlSecondsAfterFinished GC window (10 minutes, not a rare
+		// race) — so "first match in pods.Items" is cache-order roulette
+		// between a stale prior-attempt envelope and the current attempt's.
+		// Select the HIGHEST tideproject.k8s/attempt label among terminated,
+		// non-verifier pods, exactly mirroring ReadVerifierOut's own
+		// already-solved "highest attempt wins" selection (found live
+		// 2026-08-01: a genuinely successful attempt 2 was clobbered by
+		// attempt 1's stale Failed envelope).
+		bestAttempt := -1
+		var bestMsg, bestPod string
 		for _, pod := range pods.Items {
 			// Phase 51: a contract-bearing Task's verifier pod shares the
 			// task-uid label with its executor pod. This method serves
@@ -178,27 +190,38 @@ func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskU
 				if msg == "" {
 					continue
 				}
-				var out pkgdispatch.EnvelopeOut
-				if err := json.Unmarshal([]byte(msg), &out); err != nil {
-					return pkgdispatch.EnvelopeOut{}, fmt.Errorf("unmarshal termination envelope for pod %s/%s: %w", pod.Namespace, pod.Name, err)
+				attempt := 0
+				if a, err := strconv.Atoi(pod.Labels[owner.LabelAttempt]); err == nil {
+					attempt = a
 				}
-				// Phase 56 FAN-01 D-06: the cross-namespace message is the tiny
-				// TerminationStub, whose winner rides on the "reduceWinner" key —
-				// NOT the "reduce" object EnvelopeOut.Reduce unmarshals from. So a
-				// real judge's winner is silently dropped here unless grafted back,
-				// exactly as ReadVerifierOut grafts stub.GateDecision -> Verdict
-				// (the P51 nil-verdict-relay lesson). Without this, every judge
-				// reduce fail-closes on an empty winner even though the subagent
-				// wrote reduce.json + out.json.reduce.winner correctly (surfaced
-				// live by the D-14.2 billable proof).
-				if out.Reduce == nil {
-					var stub pkgdispatch.TerminationStub
-					if err := json.Unmarshal([]byte(msg), &stub); err == nil && stub.ReduceWinner != "" {
-						out.Reduce = &pkgdispatch.ReduceOutcome{Winner: stub.ReduceWinner}
-					}
+				if attempt > bestAttempt {
+					bestAttempt = attempt
+					bestMsg = msg
+					bestPod = pod.Namespace + "/" + pod.Name
 				}
-				return out, nil
 			}
+		}
+		if bestAttempt >= 0 {
+			var out pkgdispatch.EnvelopeOut
+			if err := json.Unmarshal([]byte(bestMsg), &out); err != nil {
+				return pkgdispatch.EnvelopeOut{}, fmt.Errorf("unmarshal termination envelope for pod %s: %w", bestPod, err)
+			}
+			// Phase 56 FAN-01 D-06: the cross-namespace message is the tiny
+			// TerminationStub, whose winner rides on the "reduceWinner" key —
+			// NOT the "reduce" object EnvelopeOut.Reduce unmarshals from. So a
+			// real judge's winner is silently dropped here unless grafted back,
+			// exactly as ReadVerifierOut grafts stub.GateDecision -> Verdict
+			// (the P51 nil-verdict-relay lesson). Without this, every judge
+			// reduce fail-closes on an empty winner even though the subagent
+			// wrote reduce.json + out.json.reduce.winner correctly (surfaced
+			// live by the D-14.2 billable proof).
+			if out.Reduce == nil {
+				var stub pkgdispatch.TerminationStub
+				if err := json.Unmarshal([]byte(bestMsg), &stub); err == nil && stub.ReduceWinner != "" {
+					out.Reduce = &pkgdispatch.ReduceOutcome{Winner: stub.ReduceWinner}
+				}
+			}
+			return out, nil
 		}
 	}
 	if r.Fallback != nil {
