@@ -43,7 +43,7 @@ Rewritten 2026-07-22: the prior OVR-01..06 (adaptive gate policy + classifier co
 
 - [ ] **FAN-01**: A shared N-way fan-out + reduce primitive exists — one logical node dispatches N sibling Jobs with a reduce/aggregation step, generalizing the existing `ChildCount` succession-gating; waves stay derived, no runtime DAG mutation; the MIG-04 shadow-pair is its degenerate N=2 consumer
 - [ ] **FAN-02**: Cost/OOM rails land in the SAME phase as the first fan-out shape — per-shape `maxShape` bounds + a per-wave aggregate cap + reservation accounting for every fanned Job, proven under load on kind (run-2b OOM precedent) before any second shape ships
-- [ ] **FAN-03**: Adversarial verification runs at verify seams — N independent refuter-evaluators with a deterministic reduce policy (quorum/dominance rules recorded in config), diversity-aware (distinct prompts/lenses), riding the existing verdict schema
+- [x] **FAN-03**: Adversarial verification runs at verify seams — N independent refuter-evaluators with a deterministic reduce policy (quorum/dominance rules recorded in config), diversity-aware (distinct prompts/lenses), riding the existing verdict schema
 - [ ] **FAN-04**: Generate-and-filter runs at planner seams — N candidate artifacts generated in parallel, judged on the shared verdict schema, winner proceeds (with runner-up salvage recorded), bounded by FAN-02 rails
 - [ ] **FAN-05**: Tournament selection is available as an explicit cost-gated opt-in — bracket (O(n)) not round-robin, budget precomputed from the `N·(1+K)+1` shape and reserved up front, never a default posture
 
@@ -104,7 +104,7 @@ Deferred to later milestones:
 | OVR-05 | Phase 62 | Pending |
 | FAN-01 | Phase 56 | Pending |
 | FAN-02 | Phase 56 | Pending |
-| FAN-03 | Phase 58 | Pending |
+| FAN-03 | Phase 58 | Complete |
 | FAN-04 | Phase 59 | Pending |
 | FAN-05 | Phase 61 | Pending |
 | OBS-05 | Phase 54 | Complete |
