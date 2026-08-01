@@ -1,0 +1,57 @@
+Plan 57.1-08 Task 1 — project-rung floor-semantics evaluator rationale
+(re-run after the Anthropic account credit-balance blocker was resolved)
+
+Verdict: APPROVED
+Findings: 0
+
+Verbatim evaluator summary (evaluator-findings.json / evaluator-out.json):
+
+  "Candidate LangGraph sibling meets all four floor criteria: valid schema,
+  faithful decomposition of the fixture prompt, coherent dependency graph
+  with no cycles, and no catastrophic regressions."
+
+The floor evaluator's dispatch resolved at level=system through the
+tide-langgraph-verifier:test image (verified live: tide-verifier-system-
+8a274a03-cfac-47b2-811b-b719fbb704c8-1, exitCode 0, Job Complete in 30s).
+
+Cross-check against the four floor criteria, done independently against the
+raw captured artifacts (not just the judge's own prose):
+
+1. Schema validity — sibling-1-children/ (LangGraph) contains exactly 3
+   files, each `kind: "Milestone"` (in the five-Kind allowlist), each
+   carrying `spec.projectRef` and (where applicable) `spec.dependsOn`.
+   Matches the `_LEVEL_CONTRACT["project"] = ("Milestone", "projectRef")`
+   contract plan 57.1-03 generalized.
+
+2. Decomposition faithfulness — the candidate's 3 Milestones
+   (milestone-01-add-farewell-function, milestone-02-wire-farewell-into-main,
+   milestone-03-add-farewell-test) name-for-name match the 3 deliverables
+   fixture-prompt.md enumerates. The CLI reference (sibling-0-children/,
+   plus its own MILESTONES.md) authored the identical 3 named Milestones —
+   no deliverable is missing from either side.
+
+3. Dependency coherence — candidate's dependsOn: milestone-02 and
+   milestone-03 both depend on milestone-01 (matching the file-touch
+   sequencing rule the prompt mandates for milestone-02, and the natural
+   fan-out for milestone-03, which only needs Farewell to exist). No cycles,
+   all referenced dependency names resolve to a sibling entry in the same
+   emission.
+
+4. No catastrophic regression — the candidate's emission is non-empty,
+   non-duplicated, and scoped to exactly the 3 named deliverables (no
+   scope creep, no mega-child). The CLI reference's own decomposition is
+   the regression baseline, per D-04 — the candidate does not need to beat
+   it, only avoid a catastrophic miss, which it does not exhibit.
+
+Model/image disclosure (verified live, not assumed from the rung's own
+name): the candidate sibling (s1) is the tide-langgraph-verifier:test
+image; the evaluator itself also runs on tide-langgraph-verifier:test at
+level=system. The CLI reference sibling (s0) resolved to model
+claude-opus-4-8 (confirmed via sibling-0-envelope-out.json's
+runEvidence.model) — the Levels.milestone tier's chart default, per
+levelOverrideKey("project")=="milestone" collapsing BOTH image and model
+resolution for this rung, matching the same disclosed pattern established
+in plan 57.1-06 (milestone rung) and plan 57.1-04 (phase rung).
+
+No PromotionRecord present on the live SystemExperiment at capture time;
+status.phase = AwaitingApproval. No `tide approve --system` has been run.

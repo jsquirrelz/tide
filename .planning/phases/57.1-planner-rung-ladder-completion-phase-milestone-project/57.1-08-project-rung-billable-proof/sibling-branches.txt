@@ -1,0 +1,17 @@
+=== sibling-0 (CLI) branch: tide/wt-e1381eb9-cd24-4478-904d-2d616fef86ce ===
+6fb78fc tide: task e1381eb9-cd24-4478-904d-2d616fef86ce authored
+6e3eb2c tide: stage planning artifacts (project)
+05dd1df Initial fixture content (Phase 5 D-B3)
+
+=== sibling-1 (LangGraph) branch: tide/wt-1faeba22-0b01-4069-b8eb-08048843759b ===
+6e3eb2c tide: stage planning artifacts (project)
+05dd1df Initial fixture content (Phase 5 D-B3)
+
+=== full branch list (workspace-local repo.git) ===
+* master
++ tide/run-shadow-pair-plan-rung-project-1785559418
++ tide/wt-1faeba22-0b01-4069-b8eb-08048843759b
++ tide/wt-7a5a02a1-d3e2-4d96-a101-696b205cdb56
++ tide/wt-e1381eb9-cd24-4478-904d-2d616fef86ce
+  remotes/origin/master
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785559418

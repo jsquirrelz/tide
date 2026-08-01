@@ -1,0 +1,174 @@
+=== SystemExperiment (full) ===
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-experiment","namespace":"tide-shadow-pair-plan-rung"},"spec":{"baseline":{"ref":"tide/wt-e1381eb9-cd24-4478-904d-2d616fef86ce","summary":"Trailing baseline: the CLI (Claude Code) subagent's project-level decomposition of fixture-prompt.md into MILESTONE.md plus Milestone children, committed on its own sibling branch. Compared against the LangGraph candidate sibling's decomposition of the SAME prompt at the SAME rung."},"candidateRef":"shadow-pair-plan-rung-candidate","projectRef":"shadow-pair-plan-rung-project","shadowPair":{"rung":"project","tidepoolGroup":"shadow-pair-plan-rung-reduce"}}}
+  creationTimestamp: "2026-08-01T04:54:18Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+  name: shadow-pair-plan-rung-experiment
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "4164"
+  uid: 8a274a03-cfac-47b2-811b-b719fbb704c8
+spec:
+  baseline:
+    ref: tide/wt-e1381eb9-cd24-4478-904d-2d616fef86ce
+    summary: 'Trailing baseline: the CLI (Claude Code) subagent''s project-level decomposition
+      of fixture-prompt.md into MILESTONE.md plus Milestone children, committed on
+      its own sibling branch. Compared against the LangGraph candidate sibling''s
+      decomposition of the SAME prompt at the SAME rung.'
+  candidateRef: shadow-pair-plan-rung-candidate
+  projectRef: shadow-pair-plan-rung-project
+  shadowPair:
+    rung: project
+    tidepoolGroup: shadow-pair-plan-rung-reduce
+status:
+  candidateIdentity:
+    runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateKind: runtime
+  candidateTarget:
+    field: image
+    level: milestone
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateVersion: rung4-project-mechanics
+  conditions:
+  - lastTransitionTime: "2026-08-01T04:54:18Z"
+    message: Dispatched evaluator job tide-verifier-system-8a274a03-cfac-47b2-811b-b719fbb704c8-1
+      for candidate shadow-pair-plan-rung-candidate@rung4-project-mechanics
+    reason: EvaluatorDispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-08-01T04:54:48Z"
+    message: 'SystemExperiment awaiting operator promotion approval — run: tide approve
+      shadow-pair-plan-rung-project --system shadow-pair-plan-rung-experiment (annotation
+      tideproject.k8s/approve-system=true)'
+    reason: AwaitingApproval
+    status: "True"
+    type: WaveOrLevelPaused
+  evaluation:
+    completedAt: "2026-08-01T04:54:48Z"
+    decision: APPROVED
+  phase: AwaitingApproval
+
+=== SystemCandidate (full) ===
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemCandidate
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemCandidate","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-candidate","namespace":"tide-shadow-pair-plan-rung"},"spec":{"changedPaths":["cmd/tide-langgraph-verifier/","charts/tide/values.yaml"],"description":"Rung 4 (project) shadow-pair candidate: the LangGraph write-capable authoring image as the project-level planner runtime, compared against the CLI subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Targets the LEVEL-OFFSET Levels.milestone config slot (levelOverrideKey(\"project\")== \"milestone\") — the one rung where the config key does not match the rung name. This experiment is the cheap-tier mechanics lap (Phase 57.1 plan 07) — no promotion is applied from it.","identity":{"runtimeVersion":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},"kind":"runtime","projectRef":"shadow-pair-plan-rung-project","target":{"field":"image","level":"milestone","value":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},"version":"rung4-project-mechanics"}}
+  creationTimestamp: "2026-08-01T04:45:00Z"
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+  name: shadow-pair-plan-rung-candidate
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "1988"
+  uid: b439519e-cf12-4c8c-9c36-de7a239af30a
+spec:
+  changedPaths:
+  - cmd/tide-langgraph-verifier/
+  - charts/tide/values.yaml
+  description: 'Rung 4 (project) shadow-pair candidate: the LangGraph write-capable
+    authoring image as the project-level planner runtime, compared against the CLI
+    subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Targets the LEVEL-OFFSET
+    Levels.milestone config slot (levelOverrideKey("project")== "milestone") — the
+    one rung where the config key does not match the rung name. This experiment is
+    the cheap-tier mechanics lap (Phase 57.1 plan 07) — no promotion is applied from
+    it.'
+  identity:
+    runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  kind: runtime
+  projectRef: shadow-pair-plan-rung-project
+  target:
+    field: image
+    level: milestone
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  version: rung4-project-mechanics
+status:
+  conditions:
+  - lastTransitionTime: "2026-08-01T04:45:01Z"
+    message: SystemCandidate resolved and labeled
+    reason: Validated
+    status: "True"
+    type: Ready
+  phase: Pending
+
+=== Project budget + conditions ===
+{"costSpentCents":120,"plannerRolledUpUID":"tide-project-2447b3a5-4450-47a7-b2f6-a0b661e60695-1","tokensSpent":36655,"windowStart":"2026-08-01T04:43:34Z"}
+  budget:
+    absoluteCapCents: 500
+    evalCapCents: 200
+  failureProfile: strict
+--
+  budget:
+    costSpentCents: 120
+    plannerRolledUpUID: tide-project-2447b3a5-4450-47a7-b2f6-a0b661e60695-1
+    tokensSpent: 36655
+
+=== Task/Reduce phases ===
+NAME                              PHASE       STATUS   AGE
+shadow-pair-plan-rung-reduce      Succeeded            11m
+shadow-pair-plan-rung-reduce-s0   Succeeded            11m
+shadow-pair-plan-rung-reduce-s1   Succeeded            11m
+task-01-add-farewell              Succeeded            3m10s
+task-01-run-build-check           Succeeded            113s
+
+=== Final job list (post downstream-cascade settle) ===
+NAME                                                          STATUS     COMPLETIONS   DURATION   AGE
+tide-milestone-19c571d8-fa5e-47c0-b0ee-a901dd44aa2d-1         Complete   1/1           13s        9m50s
+tide-milestone-26a06a9f-023d-4429-99bc-aa70ffe1b196-1         Complete   1/1           13s        9m50s
+tide-milestone-b5e2955a-c14e-4eb3-821a-74bb9af4fb9f-1         Complete   1/1           13s        9m50s
+tide-phase-26ae4ebe-c314-458e-82d1-bd3dc461ab59-1             Complete   1/1           3m8s       9m34s
+tide-plan-abfb12bb-8288-48f2-87df-a1ee582382e4-1              Complete   1/1           2m31s      6m23s
+tide-plan-c1b8a70b-b927-4a0c-b6e5-9a662bdfcad1-1              Complete   1/1           3m52s      6m23s
+tide-push-2447b3a5-4450-47a7-b2f6-a0b661e60695                Failed     0/1           5m24s      5m24s
+tide-push-wave-abfb12bb-8288-48f2-87df-a1ee582382e4-1         Complete   1/1           6s         3m34s
+tide-push-wave-c1b8a70b-b927-4a0c-b6e5-9a662bdfcad1-1         Complete   1/1           6s         2m20s
+tide-reporter-abfb12bb-8288-48f2-87df-a1ee582382e4            Complete   1/1           10s        3m52s
+tide-reporter-c1b8a70b-b927-4a0c-b6e5-9a662bdfcad1            Complete   1/1           5s         2m31s
+tide-task-024be47a-558c-41cd-a6bc-64db68194de8-1              Complete   1/1           8s         2m29s
+tide-task-7a5a02a1-d3e2-4d96-a101-696b205cdb56-1              Complete   1/1           12s        3m46s
+tide-task-e1381eb9-cd24-4478-904d-2d616fef86ce-1              Complete   1/1           105s       11m
+tide-verifier-system-8a274a03-cfac-47b2-811b-b719fbb704c8-1   Complete   1/1           30s        2m22s
+
+=== Final Project budget ===
+{"costSpentCents":120,"plannerRolledUpUID":"tide-project-2447b3a5-4450-47a7-b2f6-a0b661e60695-1","tokensSpent":36655,"windowStart":"2026-08-01T04:43:34Z"}
+
+=== Project conditions (boundary push failure is the documented rogue-Job-cleanup side effect, out of scope per 57.1-07 deferred-items.md) ===
+[
+    {
+        "lastTransitionTime": "2026-08-01T04:43:38Z",
+        "message": "Init Job tide-init-2447b3a5-4450-47a7-b2f6-a0b661e60695 completed successfully",
+        "reason": "Initialized",
+        "status": "True",
+        "type": "Ready"
+    },
+    {
+        "lastTransitionTime": "2026-08-01T04:43:38Z",
+        "message": "Planner Job tide-project-2447b3a5-4450-47a7-b2f6-a0b661e60695-1 dispatched",
+        "reason": "PlannerDispatched",
+        "status": "True",
+        "type": "AuthoringPlanner"
+    },
+    {
+        "lastTransitionTime": "2026-08-01T04:43:45Z",
+        "message": "Clone Job succeeded; run branch provisioned.",
+        "observedGeneration": 2,
+        "reason": "CloneSucceeded",
+        "status": "False",
+        "type": "CloneFailed"
+    },
+    {
+        "lastTransitionTime": "2026-08-01T04:48:38Z",
+        "message": "Boundary push did not land after 5 attempts; last error: \"artifact-stage-failed\"",
+        "reason": "PushFailed",
+        "status": "False",
+        "type": "BoundaryPushed"
+    }
+]

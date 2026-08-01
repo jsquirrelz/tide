@@ -1,6 +1,107 @@
 # Plan 57.1-08 — project-rung billable proof — RESULT
 
-## Task 1 — BLOCKED (external account billing gate, not a floor rejection)
+## Credit-balance blocker: RESOLVED
+
+The first attempt at Task 1 (below, preserved for the record) failed at an external
+Anthropic account credit-balance gate before any output was produced ($0.00 spend). The
+operator added credit to the account and the coordinator independently verified live
+that a minimal `/v1/messages` call with the real key from `~/.tide/anthropic.key` now
+returns HTTP 200 (no credit error) BEFORE this re-run was authorized. This section
+records the RE-RUN, which is the plan's actual Task 1 result.
+
+## Task 1 (RE-RUN) — floor CLEARED (`APPROVED`, 0 findings)
+
+Real N=2 billable shadow-pair on the production tier. Both siblings dispatched as
+planners at `Level=project, Rung=project`:
+
+- **s0 (CLI reference, quorum winner):** authored a real `MILESTONES.md` and committed
+  it plus 3 real `Milestone` children (`milestone-01-add-farewell-function`,
+  `milestone-02-wire-farewell-into-main`, `milestone-03-add-farewell-test`, correctly
+  `dependsOn`-sequenced) to its own `tide/wt-e1381eb9-cd24-4478-904d-2d616fef86ce`
+  branch (commit `6fb78fc`, "tide: task e1381eb9-... authored"). Model
+  `claude-opus-4-8` (the `Levels.milestone` tier's chart default — model resolution
+  keys off the SAME `levelOverrideKey("project")=="milestone"` collapse the
+  promotion's image-field target uses, matching the pattern plans 57.1-04/57.1-06
+  already disclosed for their own rungs; verified live via the sibling's own
+  `runEvidence.model`, not assumed). `estimatedCostCents=27`.
+- **s1 (LangGraph candidate):** emitted 3 real `Milestone` children via its envelope
+  (`childCount:3`, matching plan 57.1-03's generalized
+  `_LEVEL_CONTRACT["project"] = ("Milestone", "projectRef")` contract). Its own branch
+  legitimately carries no local commit of its own — the same established
+  envelope-channel finding as every prior rung since Phase 57.
+
+Reduce converged `Succeeded` (`TidepoolQuorumApproved`); winner-carry materialized all
+3 children owned `Controller=true` directly by the target Project
+(`shadow-pair-plan-rung-project`) via the ZERO-HOP resolver (plan 57.1-01's `"project"`
+case — proven live once already at cheap tier in plan 57.1-07, now proven again at
+production scale). D-02 baseline resolved deterministically and confirmed live
+(`baseline-ref-applied.txt`: 4 lines, all assertions hold — never the placeholder,
+never a `tide/run-` ref).
+
+**Floor verdict: `APPROVED`, 0 findings.** Summary (`floor-verdict.json`): "Candidate
+LangGraph sibling meets all four floor criteria: valid schema, faithful decomposition
+of the fixture prompt, coherent dependency graph with no cycles, and no catastrophic
+regressions." Full reasoning cross-referenced against all four floor criteria in
+`judge-rationale.txt`.
+
+Cost: **$1.20 tracked** (`COST.md`), well under the $5 cap (24%) — this figure is the
+Project's full rolled-up spend including the downstream continuation the winner's 3
+materialized Milestones triggered (3 Milestone-level dispatches on the zero-cost stub
+image, 1 real Phase-level + 2 real Plan-level dispatches on the real CLI image via the
+shared `Levels.plan` slot Phase 57 already promoted, 2 Task-level executor dispatches
+on the zero-cost stub image) — all settled `Complete` with **no credproxy-readiness
+contention this time** (plan 57.1-07's cheap-tier lap did trip that contention
+downstream; this billable run's cascade did not reproduce it). No
+`PromotionRecord`. Experiment parked at `AwaitingApproval`. Full detail: `run.log`,
+`crd-state-and-budget.txt`.
+
+**Genuine transition, disclosed up front (before the operator decision below):** this
+promotion's target is `PromotionTarget{Level: milestone, Field: image}` because
+`levelOverrideKey("project") == "milestone"` — the project rung is planned by the
+`Levels.milestone` config slot, which no prior rung in this ladder has touched
+(Phase 57 promoted `Levels.plan`; plan 57.1-04 confirmed the shared-slot phase rung on
+`Levels.plan`; plan 57.1-06 promoted the DISTINCT `Levels.phase` slot for the milestone
+rung). Confirmed live: `Project.Spec.Subagent.Levels.milestone` is entirely unset on
+this fixture pre-approval — `kubectl get project ... -o jsonpath='{.spec.subagent.levels.milestone.image}'`
+returns empty. Approving here is a **genuine CLI->LangGraph transition** —
+`previous_value` will be `null` (unset), `new_value` the LangGraph ref, machine-checked
+in Task 3 with no same-value caveat needed. Convention guard held throughout: the live
+`SystemCandidate.spec.target.level` and the applied `SystemExperiment.status.candidateTarget.level`
+both read `"milestone"` — never `"project"` (no such enum value exists on
+`PromotionTarget.Level`, and none was introduced).
+
+**Correction made during evidence capture (documented for transparency, not a code
+defect):** this executor's first D-02 baseline check read the WRONG repository (the
+external `demo-remote.git` served by `tide-git-http-server`, which correctly carries
+only `master` + the shared run branch — no per-task worktree refs). The correct
+location for `tide/wt-<uid>` branches is the Project's OWN workspace-local bare mirror
+(`<workspaceRoot>/repo.git` on the `tide-projects` PVC) — `pkg/git.TaskBranchName`
+worktree branches are never pushed to the external remote; only the shared run branch
+is. Re-checked the correct repo (a debug Pod mounting the same `tide-projects` PVC
+already used for the envelope/children capture) and confirmed the commit exists
+exactly as expected. Full detail in `run.log`'s "D-02 baseline derivation" section.
+
+## Task 2 — AWAITING OPERATOR DECISION
+
+The floor verdict, both siblings' Milestone artifacts, and the cost are captured and
+committed. Per this plan's own instruction — never self-approve — this executor is
+stopping here and returning the SYS-01 checkpoint. No `tide approve --system` has been
+run, no CRD has been patched, and no promotion has been applied. See the checkpoint
+returned alongside this evidence for the operator's review prompt.
+
+## Task 3 — NOT REACHED
+
+Gated on Task 2's operator decision, not yet recorded.
+
+---
+
+## APPENDIX: First attempt (BLOCKED, preserved for the record)
+
+The following is preserved from the first attempt at this plan's Task 1, which ran
+before the operator resolved the credit-balance blocker. It did NOT produce a floor
+verdict and is superseded by the RE-RUN above.
+
+### Task 1 (first attempt) — BLOCKED (external account billing gate, not a floor rejection)
 
 **Task 1 did not complete.** The billable project-rung shadow-pair was dispatched on a
 fresh kind cluster, fully mirroring plan 57.1-06/57-15's proven mechanics (all four
@@ -20,78 +121,14 @@ anything:
   > to Plans & Billing to upgrade or purchase credits.'}, 'request_id':
   > 'req_011Cdb8AwkCAMoMzrbbmLGdw'}`
 
-This is a genuine, distinct-`request_id` 400 response from `api.anthropic.com`, not a
-malformed-key or local/config symptom — a bad or malformed key returns `401
-authentication_error`, not this. **The credential is valid; the account backing
-`~/.tide/anthropic.key` has insufficient credit balance to serve any request.** s0's
-own failure (dispatched at the identical instant against the identical provider
-secret, also zero tokens) is the same root cause — the `claude` CLI wrapper simply
-does not surface the underlying HTTP error text into its own `reason` field the way
-the LangGraph image's Python client does.
+This was a genuine, distinct-`request_id` 400 response from `api.anthropic.com`, not a
+malformed-key or local/config symptom. **$0.00 real spend was incurred.** All four
+code-bearing images were confirmed byte-identical to plan 57.1-07's last build (zero
+drift) before this attempt — not a regression. Full original detail preserved in
+`run.log`'s pre-separator section and `BLOCKER-*` files (evidence-scrubbed of the one
+credential-shaped value `kubectl describe pod` printed — an ephemeral credproxy proxy
+token, not the real key).
 
-**This is not a code defect, not a fixture defect, and not a floor-evaluator finding.**
-Per this project's own precedent (`Provider billing-400 halts the entire project` —
-PROJECT.md Key Decisions, validated v1.0.1 Phase 13) and CLAUDE.md's Observe First
-discipline, a 400 credit-balance response is an external account-state blocker,
-structurally the same class this repository already has a dedicated `BillingHalt`
-condition for — except here it fired before the Project's own budget rollup could even
-register a reservation (`Project.Status.Budget` carries no `costSpentCents` field at
-all; **$0.00 real spend incurred**).
-
-Per this project's Rule-3 auto-fix boundary (package-manager installs are explicitly
-excluded from auto-fix, and by direct analogy so is a third-party account's credit
-balance — no amount of retrying, image rebuilding, or fixture editing changes it), this
-executor did **not** attempt a workaround, did **not** substitute a different key or
-provider, and did **not** proceed to `system-experiment.yaml` — D-02's baseline
-resolution requires a real committed CLI-sibling branch, which does not exist here (s0
-never got far enough to write anything). No floor verdict was produced; no
-`SystemExperiment` was ever applied.
-
-Full transcript: `run.log` / `run.clean.log`. Raw evidence: `BLOCKER-task-{s0,s1,reduce}.yaml`,
-`BLOCKER-pod-{s0,s1}-describe.txt` (redacted — see below), `BLOCKER-pod-{s0,s1}-credproxy.log`,
-`BLOCKER-project-state.yaml`.
-
-### Evidence-bundle secret scrub
-
-`kubectl describe pod` initially printed the LITERAL ephemeral credproxy-minted
-per-task token under the `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` env lines (set via
-a direct `value:`, not a `secretKeyRef`, so `describe` renders it — this is a
-short-lived, pod-scoped proxy token the subagent uses to reach the LOCAL credproxy
-sidecar over `127.0.0.1:8443`; credproxy itself holds and injects the real upstream key
-when forwarding to `api.anthropic.com`, so this is not the real
-`~/.tide/anthropic.key` value, but it is still credential-shaped). Caught by this
-plan's own secret-scan discipline before commit and redacted in place to
-`<redacted-ephemeral-credproxy-token>` in both `BLOCKER-pod-{s0,s1}-describe.txt`.
-Whole-bundle scan after redaction: `grep -rciE "sk-ant|api[_-]?key|BEGIN [A-Z ]*PRIVATE KEY"`
-returns 0 matches for `sk-ant`/`BEGIN PRIVATE KEY`; the only remaining `api[_-]?key`
-matches are the bare literal env-var NAME `ANTHROPIC_API_KEY`, never a value — the same
-accepted precedent as every prior rung's bundle.
-
-### Cluster teardown
-
-`kind delete cluster --name tide-test` — recorded in `run.log`. No heavy-run resource
-was left idle on the constrained-VM host while this is an external, unbounded-duration
-blocker outside this executor's control. Re-running Task 1 after the blocker clears
-requires only a fresh cluster stand-up (the documented recipe) — no code or fixture
-change.
-
-## Required human action
-
-**Add credit to the Anthropic account backing `~/.tide/anthropic.key`:**
-https://console.anthropic.com/settings/billing
-
-Once resolved, re-run this plan's Task 1 (a fresh kind cluster; the committed fixture
-and rebuilt images need no changes — image digests were confirmed byte-identical to
-the last known-good zero-drift build before this attempt). Task 2 (the SYS-01 operator
-approval checkpoint) and Task 3 (promotion + rollback + all-four-rungs confirmation)
-have not run and cannot run until a floor verdict exists.
-
-## Task 2 / Task 3 — NOT REACHED
-
-No floor evidence exists to present for operator review. Per this plan's own explicit
-instruction — "Do NOT self-approve the promotion under any circumstances" — and the
-checkpoint protocol's authentication-gate handling, this is being returned as a
-`human-action` blocker, not a floor rejection and not a `stays CLI` outcome (that
-phrase does not apply: the floor was never evaluated). No CRD was patched, no
-promotion was applied, and no operator decision has been solicited yet because there
-is nothing substantive to decide on until real evidence exists.
+Cluster was torn down after this first attempt per constrained-VM discipline (no point
+holding a heavy resource idle against an unbounded external wait). A fresh cluster was
+stood up for the re-run above.
