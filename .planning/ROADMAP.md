@@ -298,7 +298,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1)*
 
-- [ ] 58-03-PLAN.md — resolveVerifyPanelSeats + K-seat dispatch + whole-panel atomic admission + incremental reservation (wave 2)
+- [x] 58-03-PLAN.md — resolveVerifyPanelSeats + K-seat dispatch + whole-panel atomic admission + incremental reservation (wave 2)
 
 **Wave 3** *(blocked on Wave 2)*
 
@@ -404,7 +404,7 @@ Plans:
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
-| 58. Adversarial Verification (Judge Panel) | v1.0.10 | 2/6 | In Progress|  |
+| 58. Adversarial Verification (Judge Panel) | v1.0.10 | 3/6 | In Progress|  |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
