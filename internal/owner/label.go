@@ -68,6 +68,13 @@ const LabelTidepoolIndex = "tideproject.k8s/tidepool-index"
 // FAN-01 D-15).
 const LabelTidepoolWinner = "tideproject.k8s/tidepool-winner"
 
+// LabelVerifySeat is stamped on each verifier Job/Pod in a judge panel
+// (Phase 58 FAN-03) at Job-create time — the value distinguishes K parallel
+// same-attempt verifier pods ("0".."K-1"), the selection key
+// ReadVerifierPanelOut groups terminated pod messages by. Absent on a
+// single-verifier (non-panel) dispatch.
+const LabelVerifySeat = "tideproject.k8s/verify-seat"
+
 // StampProjectLabel stamps the canonical tideproject.k8s/project label on obj.
 // Must be called at every child CR create site BEFORE c.Create().
 //

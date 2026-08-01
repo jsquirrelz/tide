@@ -644,6 +644,14 @@ type VerifyContext struct {
 	// prior agent's full context — TASK-02). Empty on a fresh, non-repair
 	// attempt.
 	EvidencePacketPath string `json:"evidencePacketPath,omitempty"`
+
+	// Lens carries a per-seat adversarial focus for a judge-panel dispatch
+	// (Phase 58 FAN-03): one seat might get "hunt for injection/secrets",
+	// another "hunt for race conditions", diversifying K parallel verifier
+	// reads of the SAME candidate without K separate template files — the
+	// template renders K times with a different Lens each render. Empty for
+	// a single verifier (today's behavior, byte-identical prompt output).
+	Lens string `json:"lens,omitempty"`
 }
 
 // TerminationStub is the tiny cross-namespace status carrier written to the

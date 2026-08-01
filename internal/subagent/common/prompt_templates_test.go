@@ -284,6 +284,60 @@ func TestLoadPromptTemplate_Verifier_CoverageNotConservatism(t *testing.T) {
 	}
 }
 
+// TestLoadPromptTemplate_Verifier_Lens asserts task_verifier.tmpl's optional
+// per-seat Lens block (Phase 58 FAN-03): a non-empty Verify.Lens renders the
+// lens focus text and the "does not relax the coverage directive" guard
+// phrase, while an empty Lens (today's single-verifier degenerate case)
+// renders neither — the block is genuinely optional, not always-present.
+func TestLoadPromptTemplate_Verifier_Lens(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("verifier", "task")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(verifier, task): %v", err)
+	}
+
+	render := func(lens string) string {
+		in := pkgdispatch.EnvelopeIn{
+			APIVersion: pkgdispatch.APIVersionV1Alpha1,
+			Kind:       pkgdispatch.KindTaskEnvelopeIn,
+			TaskUID:    "uid-verifier-lens-fixture",
+			Role:       "verifier",
+			Level:      "task",
+			Prompt:     "fixture prompt",
+			Provider: pkgdispatch.ProviderSpec{
+				Vendor: "anthropic",
+				Model:  "claude-sonnet-4-6",
+			},
+			Verify: &pkgdispatch.VerifyContext{
+				GateCommand: "make test",
+				Lens:        lens,
+			},
+		}
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, in); err != nil {
+			t.Fatalf("template.Execute (lens=%q): %v", lens, err)
+		}
+		return buf.String()
+	}
+
+	t.Run("non-empty lens renders focus block", func(t *testing.T) {
+		lens := "security-focused: hunt injection/secrets"
+		rendered := render(lens)
+		if !strings.Contains(rendered, lens) {
+			t.Errorf("task_verifier.tmpl did not render Verify.Lens %q; rendered:\n%s", lens, rendered)
+		}
+		if !strings.Contains(strings.ToLower(rendered), "does not relax") {
+			t.Errorf("task_verifier.tmpl lens block missing the 'does not relax the coverage directive' guard phrase; rendered:\n%s", rendered)
+		}
+	})
+
+	t.Run("empty lens omits the guard phrase", func(t *testing.T) {
+		rendered := render("")
+		if strings.Contains(strings.ToLower(rendered), "does not relax") {
+			t.Errorf("task_verifier.tmpl rendered the lens guard phrase with an empty Verify.Lens (should be byte-identical to the no-lens case); rendered:\n%s", rendered)
+		}
+	})
+}
+
 // TestPromptTemplateVersion_BumpedForVerifier asserts PromptTemplateVersion
 // was co-bumped with the task_verifier.tmpl addition (the file's own
 // MAINTENANCE RULE) — a stale version would silently corrupt cross-attempt

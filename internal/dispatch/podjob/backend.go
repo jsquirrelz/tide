@@ -283,6 +283,110 @@ func (r *PodStatusEnvelopeReader) ReadVerifierOut(ctx context.Context, projectUI
 	return out, nil
 }
 
+// ErrPanelSeatsIncomplete signals that fewer than expectedSeats distinct
+// verify-seat labels are present among terminated verifier pods yet — the
+// caller treats this as an ordinary requeue (mirrors
+// computeTidepoolReadiness's "not all terminal yet" park), never a hard
+// failure and never a partial reduce (Phase 58 FAN-03, RESEARCH Pitfall 2).
+var ErrPanelSeatsIncomplete = errors.New("not all verify-panel seats are terminal yet")
+
+// ErrPanelSeatLabelDuplicated signals that two or more terminated verifier
+// pods carry the SAME verify-seat label value — a spoofed/ambiguous seat
+// that fails closed rather than silently deduping to one vote (T-58-05).
+var ErrPanelSeatLabelDuplicated = errors.New("duplicate verify-panel seat label among terminated verifier pods")
+
+// ReadVerifierPanelOut reads a judge panel's K parallel verifier verdicts for
+// a Task from the K seat pods' termination messages (Phase 58 FAN-03). It
+// mirrors ReadVerifierOut's List + per-pod TerminationStub-graft loop, but —
+// RESEARCH Pitfall 2, mandatory not optional — groups by the
+// owner.LabelVerifySeat pod label instead of picking the highest attempt, and
+// returns one GateDecision PER seat rather than collapsing to a single
+// EnvelopeOut. ReadVerifierOut itself is untouched; this is an additive
+// sibling method for the K>1 panel path (K==1 callers keep using
+// ReadVerifierOut, byte-identical to today).
+//
+// Fail-closed dispositions (T-58-01 / T-58-05):
+//   - Fewer than expectedSeats distinct terminal seat labels present ->
+//     ErrPanelSeatsIncomplete, an ORDINARY requeue signal (mirrors
+//     computeTidepoolReadiness's "not all terminal yet" park) — never a hard
+//     failure and never a partial reduce.
+//   - A duplicate seat label among terminal pods -> ErrPanelSeatLabelDuplicated
+//     (a spoofed/ambiguous seat can never silently dedupe to one vote).
+//   - A terminal seat pod with no readable verdict/stub -> that seat's
+//     GateDecision is synthesized as VerdictBlocked (a crashed judge is a
+//     BLOCKED vote, never dropped from the tally — a dropped seat would
+//     silently shift quorum/dominance math).
+func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]pkgdispatch.GateDecision, error) {
+	_ = projectUID // selection is label-driven; kept for interface symmetry with ReadVerifierOut
+	if r.Client == nil {
+		return nil, fmt.Errorf("no client configured to read verify-panel termination envelopes for task %s", taskUID)
+	}
+	var pods corev1.PodList
+	if err := r.Client.List(ctx, &pods, client.MatchingLabels{
+		"tideproject.k8s/task-uid": taskUID,
+		"tideproject.k8s/role":     string(JobKindVerifier),
+	}); err != nil {
+		return nil, fmt.Errorf("list verify-panel pods for task %s: %w", taskUID, err)
+	}
+
+	seatMsg := make(map[string]string, expectedSeats)
+	for _, pod := range pods.Items {
+		seat, ok := pod.Labels[owner.LabelVerifySeat]
+		if !ok {
+			continue
+		}
+		for _, status := range pod.Status.ContainerStatuses {
+			if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
+				continue
+			}
+			msg := strings.TrimSpace(status.State.Terminated.Message)
+			if msg == "" {
+				continue
+			}
+			if _, dup := seatMsg[seat]; dup {
+				return nil, fmt.Errorf("%w: seat %q for task %s", ErrPanelSeatLabelDuplicated, seat, taskUID)
+			}
+			seatMsg[seat] = msg
+		}
+	}
+
+	if len(seatMsg) < expectedSeats {
+		return nil, fmt.Errorf("%w: task %s has %d/%d seats terminal", ErrPanelSeatsIncomplete, taskUID, len(seatMsg), expectedSeats)
+	}
+
+	decisions := make([]pkgdispatch.GateDecision, 0, len(seatMsg))
+	for seat, msg := range seatMsg {
+		// The message may be a full EnvelopeOut (future-proof) or — the
+		// shipped verifier image's actual shape — a TerminationStub. Copied
+		// verbatim per seat from ReadVerifierOut: it is role/attempt-agnostic
+		// already.
+		var out pkgdispatch.EnvelopeOut
+		if err := json.Unmarshal([]byte(msg), &out); err != nil {
+			return nil, fmt.Errorf("unmarshal verify-panel termination envelope for seat %q, task %s: %w", seat, taskUID, err)
+		}
+		if out.Verdict == nil {
+			var stub pkgdispatch.TerminationStub
+			if err := json.Unmarshal([]byte(msg), &stub); err == nil && stub.GateDecision != "" {
+				out.Verdict = &pkgdispatch.GateDecision{
+					Verdict: pkgdispatch.Verdict(stub.GateDecision),
+					Summary: fmt.Sprintf("verdict relayed via termination stub (%d findings, %d high-severity; full GateDecision on the namespace-local PVC)",
+						stub.FindingsCount, stub.HighSeverityCount),
+				}
+			}
+		}
+		if out.Verdict == nil {
+			// A terminal seat pod with no readable verdict/stub (a crashed
+			// judge) is a BLOCKED vote, never dropped from the tally.
+			out.Verdict = &pkgdispatch.GateDecision{
+				Verdict: pkgdispatch.VerdictBlocked,
+				Summary: fmt.Sprintf("verify-panel seat %q carried no readable verdict (fail-closed BLOCKED)", seat),
+			}
+		}
+		decisions = append(decisions, *out.Verdict)
+	}
+	return decisions, nil
+}
+
 // PodJobBackend satisfies internal/dispatch.Dispatcher. It creates one K8s Job per
 // Task dispatch attempt, monitors the Job to terminal state, and reads the result
 // EnvelopeOut from the per-Project PVC via EnvReader.
