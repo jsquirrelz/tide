@@ -874,16 +874,24 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		})
 		attempt := completeExecutorJob(ctx, task)
 
-		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-		ExpectWithOffset(1, err).NotTo(HaveOccurred())
-
-		ExpectWithOffset(1, k8sClient.Get(ctx, name, task)).To(Succeed())
-		ExpectWithOffset(1, task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
-			"a K>1 panel Task must transition to Verifying exactly like the k<=1 path")
+		// Same documented cache-race class as the k<=1 concurrency-cap spec
+		// above (Pitfall 6) and level_verify_dispatch_test.go:682 — the
+		// suite manager's own background TaskReconciler can interleave
+		// around the executor-Job completion edge, yielding a transient
+		// pass that hasn't yet observed completion. Re-reconcile until the
+		// panel dispatch is observed; a REAL dispatch failure still fails
+		// below on the seat-Job-existence assertion.
+		EventuallyWithOffset(1, func(g Gomega) {
+			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+			g.Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
+				"a K>1 panel Task must transition to Verifying exactly like the k<=1 path")
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 
 		baseName := podjob.VerifierJobName("task", string(task.UID), attempt)
 		var seatJobs [3]batchv1.Job
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			seatName := fmt.Sprintf("%s-seat%d", baseName, i)
 			ExpectWithOffset(1, k8sClient.Get(ctx, types.NamespacedName{Name: seatName, Namespace: "default"}, &seatJobs[i])).To(Succeed(),
 				"seat %d Job %q must exist", i, seatName)
@@ -895,7 +903,7 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		task, attempt, seatJobs, _, cleanup := dispatchK3Panel("vpd-proj-k3", "vpd-plan-k3", "vpd-task-k3")
 		defer cleanup()
 
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			Expect(seatJobs[i].Labels[owner.LabelVerifySeat]).To(Equal(strconv.Itoa(i)))
 			Expect(seatJobs[i].Labels["tideproject.k8s/role"]).To(Equal("verifier"))
 			Expect(seatJobs[i].Labels[owner.LabelProject]).To(Equal("vpd-proj-k3"))
@@ -910,7 +918,7 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		wantLens := []string{"security-focused", "adversarial", "spec-fidelity"}
 		wantVendor := []string{"anthropic", "openai", "anthropic"}
 		var prompts [3]string
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			envIn := decodeEnvelopeIn(&seatJobs[i])
 			Expect(envIn.Verify).NotTo(BeNil())
 			Expect(envIn.Verify.Lens).To(Equal(wantLens[i]), "seat %d Lens", i)
@@ -927,7 +935,7 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		_, _, seatJobs, _, cleanup := dispatchK3Panel("vpd-proj-readonly", "vpd-plan-readonly", "vpd-task-readonly")
 		defer cleanup()
 
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			subagent := seatJobs[i].Spec.Template.Spec.Containers[0]
 			Expect(subagent.SecurityContext).NotTo(BeNil(), "seat %d", i)
 			Expect(subagent.SecurityContext.ReadOnlyRootFilesystem).NotTo(BeNil(), "seat %d", i)
@@ -952,7 +960,7 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		// Saturate the whole-panel cap (max(defaultVerifierConcurrencyCap, 3) == 3)
 		// with 3 filler verifier Jobs unrelated to the panel's own name prefix.
 		fillerJobs := make([]*batchv1.Job, 0, 3)
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			filler := makeVerifierJob(fmt.Sprintf("vpd-verifier-filler-%d", i), "default", projName, false)
 			Expect(k8sClient.Create(ctx, filler)).To(Succeed())
 			fillerJobs = append(fillerJobs, filler)
@@ -998,7 +1006,7 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 
 		baseName := podjob.VerifierJobName("task", string(task.UID), attempt)
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			var seatJob batchv1.Job
 			err := k8sClient.Get(ctx, types.NamespacedName{Name: fmt.Sprintf("%s-seat%d", baseName, i), Namespace: "default"}, &seatJob)
 			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "no seat Job (including seat %d) may exist while the whole-panel cap is saturated — no partial dispatch", i)
@@ -1046,17 +1054,22 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		})
 		attempt := completeExecutorJob(ctx, task)
 
-		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-		Expect(err).NotTo(HaveOccurred())
-
 		verifierJobName := podjob.VerifierJobName("task", string(task.UID), attempt)
 		var verifierJob batchv1.Job
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)).To(Succeed())
+		// Same documented cache-race class as the K3 setup helper above
+		// (Pitfall 6 / level_verify_dispatch_test.go:682) — re-reconcile
+		// until the verifier Job is observed.
+		Eventually(func(g Gomega) {
+			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)).To(Succeed())
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
 		Expect(verifierJob.Labels).NotTo(HaveKey(owner.LabelVerifySeat),
 			"a k<=1 dispatch must carry NO verify-seat label — byte-identical to pre-Phase-58 behavior")
 
 		var seat0 batchv1.Job
-		err = k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName + "-seat0", Namespace: "default"}, &seat0)
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName + "-seat0", Namespace: "default"}, &seat0)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "k<=1 must never create a -seat0 suffixed Job")
 	})
 })

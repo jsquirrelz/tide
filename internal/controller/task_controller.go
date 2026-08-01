@@ -2562,6 +2562,18 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		return ctrl.Result{}, false, nil
 	}
 
+	// Phase 58 FAN-03: a K>1 panel takes a STRUCTURALLY SEPARATE
+	// admission/reserve/dispatch path (dispatchVerifyPanel) so it never
+	// touches a single byte of the k<=1 code below — the must_have
+	// byte-identical guarantee (Assumption A3) holds because this is the
+	// ONLY new branch point, positioned before every other check runs.
+	seats := resolveVerifyPanelSeats(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if len(seats) > 1 {
+		return r.dispatchVerifyPanel(ctx, task, project, attempt, verifierJobName, seats)
+	}
+
+	// ---- EVERYTHING BELOW THIS LINE IS THE ORIGINAL k<=1 single-verifier path, UNCHANGED ----
+
 	// ESC-04/D-10: cap-before-acquire (Pitfall 6). Self-excludes
 	// verifierJobName so a re-reconcile of an already-dispatched verifier
 	// (checkVerifyingState's NotFound-retry path never reaches here once the
@@ -2705,6 +2717,198 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 	return ctrl.Result{}, reserved, nil
 }
 
+// dispatchVerifyPanel is the K-seat FORWARD half of the adversarial
+// verification judge panel (Phase 58 FAN-03 plan 58-03): admits the WHOLE
+// panel atomically against max(defaultVerifierConcurrencyCap, K) (Pitfall
+// 1 — never a partial dispatch that starves seat 3+), reserves K x
+// estimate incrementally on the task's EXISTING reservation key (D-13
+// pattern, mirrors ensureTidepoolGroupReservation's own
+// ReservedFor-then-HasHeadroom-then-Reserve idempotent shape), then
+// creates K read-only verifier Jobs — one per seat, named
+// verifierJobName+"-seat"+i, each carrying its own seat-aware envelope
+// (Provider.Vendor/Model + Verify.Lens) and stamped
+// owner.LabelVerifySeat=i.
+//
+// Mirrors dispatchVerifier's own token-mint / BuildJobSpec / EnsureOwnerRef
+// / AlreadyExists-idempotent shape per seat (see that function's doc
+// comment for the shared reserved-return / releaseOnError conventions);
+// this function is called ONLY when len(seats) > 1 — the k<=1 path never
+// reaches here.
+func (r *TaskReconciler) dispatchVerifyPanel(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	project *tideprojectv1alpha3.Project,
+	attempt int,
+	verifierJobName string,
+	seats []pkgdispatch.VerifyPanelSeat,
+) (result ctrl.Result, reserved bool, err error) {
+	logger := logf.FromContext(ctx)
+	k := len(seats)
+
+	// Phase 54 D-06: the SAME recognized-but-not-enabled vendor gate the
+	// single-verifier path runs, checked against the panel's BASE resolved
+	// vendor (the same value a degenerate seat would default to) — a
+	// per-seat vendor override is a dispatch-shape diversity choice, not a
+	// separate gate surface this plan adds.
+	vendor := resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+		return ctrl.Result{}, false, gErr
+	} else if parked {
+		return gateRes, false, nil
+	}
+
+	// Pitfall 1: admit the WHOLE panel atomically — never a partial
+	// dispatch. sharedPrefix (verifierJobName) distinguishes this panel's
+	// own (potentially already-dispatched, idempotent re-reconcile) seats
+	// from every OTHER project verifier Job in flight.
+	admissionCap := effectiveVerifierConcurrencyCap(k)
+	otherInFlight, cErr := panelAdmissionInFlight(ctx, r.Client, task.Namespace, project.Name, verifierJobName)
+	if cErr != nil {
+		return ctrl.Result{}, false, fmt.Errorf("verify panel admission in-flight count: %w", cErr)
+	}
+	if otherInFlight+k > admissionCap {
+		logger.V(1).Info("verify panel dispatch deferred: whole-panel concurrency cap not clear",
+			"otherInFlight", otherInFlight, "k", k, "cap", admissionCap, "task", task.Name)
+		return ctrl.Result{RequeueAfter: 10 * time.Second}, false, nil
+	}
+
+	// D-13 incremental idempotent reservation (mirrors
+	// ensureTidepoolGroupReservation): the panel's total is K x estimate,
+	// reserved on the SAME task.UID key the single-verifier path uses —
+	// only the DELTA beyond what is already reserved is headroom-gated, so
+	// a re-reconcile of an already-dispatched panel never double-charges.
+	if r.Deps.ReserveEstimateCents > 0 {
+		desired := int64(k) * r.Deps.ReserveEstimateCents
+		already := r.Deps.Reservations.ReservedFor(string(task.UID))
+		incremental := max(desired-already, 0)
+		if incremental > 0 && !r.Deps.Reservations.HasHeadroom(project, incremental) {
+			logger.V(1).Info("verify panel dispatch deferred: no budget headroom for the incremental reservation",
+				"desired", desired, "already", already, "incremental", incremental, "task", task.Name)
+			return ctrl.Result{RequeueAfter: 30 * time.Second}, false, nil
+		}
+		r.Deps.Reservations.Reserve(string(task.UID), desired)
+		reserved = true
+	}
+	releaseOnError := func() {
+		if reserved {
+			r.Deps.Reservations.Release(string(task.UID))
+			reserved = false
+		}
+	}
+
+	verifierCaps := podjob.DefaultCaps(nil, podjob.JobKindVerifier)
+	wallClock := verifierCaps.WallClockSeconds
+	token, sErr := credproxy.Sign(r.Deps.SigningKey, string(task.UID),
+		time.Duration(wallClock+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if sErr != nil {
+		releaseOnError()
+		return ctrl.Result{}, false, fmt.Errorf("mint verify panel signed token: %w", sErr)
+	}
+
+	var secretUID string
+	if project.Spec.ProviderSecretRef != "" {
+		var secret corev1.Secret
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: project.Spec.ProviderSecretRef}, &secret); gErr == nil {
+			secretUID = string(secret.UID)
+		}
+	}
+	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	// Mirrors dispatchVerifier's own verifierParentPlanSpanHex resolution
+	// (PROP-01) — every seat's Job shares the SAME parent Plan span, so
+	// native spans and the coarse evaluator span land as siblings under
+	// Plan for each seat identically.
+	var verifierParentPlanSpanHex string
+	if task.Spec.PlanRef != "" {
+		var parentPlan tideprojectv1alpha3.Plan
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.PlanRef}, &parentPlan); gErr == nil {
+			verifierParentPlanSpanHex = parentPlan.Status.PlanTraceSpanID
+		}
+	}
+	traceParent := traceparentForLevel(project, verifierParentPlanSpanHex, true)
+
+	// desiredReservationCents is stamped IDENTICALLY on every seat's Job
+	// (not each seat's own 1/K share) so budget.RederiveReservations
+	// (which keys on the SAME task.UID for every seat and OVERWRITES on
+	// each Reserve call) reconstructs the panel's TRUE K x estimate total
+	// after a manager restart, regardless of iteration order — stamping
+	// each seat's own share would under-count by a factor of K on restart.
+	var desiredReservationCents int64
+	if r.Deps.ReserveEstimateCents > 0 {
+		desiredReservationCents = int64(k) * r.Deps.ReserveEstimateCents
+	}
+
+	for i, seat := range seats {
+		_, envInJSON, bErr := r.buildVerifierSeatEnvelopeIn(task, project, attempt, token, seat)
+		if bErr != nil {
+			releaseOnError()
+			return ctrl.Result{}, reserved, bErr
+		}
+
+		seatSuffix := "-seat" + strconv.Itoa(i)
+		job := podjob.BuildJobSpec(podjob.BuildOptions{
+			Kind:                podjob.JobKindVerifier,
+			Task:                task,
+			ParentObj:           task,
+			Level:               "task",
+			Project:             project,
+			Attempt:             attempt,
+			SignedToken:         token,
+			EnvelopeInJSON:      envInJSON,
+			SubagentImage:       r.Deps.VerifierImage,
+			AgentName:           agentName,
+			AgentEmail:          agentEmail,
+			CredproxyImage:      r.Deps.CredproxyImage,
+			SecretUID:           secretUID,
+			PVCName:             r.sharedPVCName(),
+			ProjectUID:          string(project.UID),
+			ReadOnly:            true,
+			GateCommand:         task.Spec.Verification.GateCommand,
+			OTLPEndpoint:        r.Deps.OTLPEndpoint,
+			OTLPHeadersSecret:   r.Deps.OTLPHeadersSecret,
+			TraceParent:         traceParent,
+			EstimatedCostCents:  desiredReservationCents,
+			EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
+			// Phase 58 FAN-03: distinct envelope PVC directory per seat —
+			// see EnvelopeSeatSuffix's doc comment (jobspec.go) for why
+			// this is required for correctness, not cosmetic.
+			EnvelopeSeatSuffix: seatSuffix,
+		})
+		job.Name = verifierJobName + seatSuffix
+		if job.Labels == nil {
+			job.Labels = map[string]string{}
+		}
+		job.Labels[owner.LabelProject] = project.Name
+		job.Labels[owner.LabelVerifySeat] = strconv.Itoa(i)
+		if job.Spec.Template.Labels == nil {
+			job.Spec.Template.Labels = map[string]string{}
+		}
+		job.Spec.Template.Labels[owner.LabelProject] = project.Name
+		job.Spec.Template.Labels[owner.LabelVerifySeat] = strconv.Itoa(i)
+
+		if oErr := owner.EnsureOwnerRef(job, task, r.Scheme); oErr != nil {
+			releaseOnError()
+			return ctrl.Result{}, reserved, fmt.Errorf("ensure owner ref on verify panel seat %d job: %w", i, oErr)
+		}
+		if createErr := r.Create(ctx, job); createErr != nil {
+			if !apierrors.IsAlreadyExists(createErr) {
+				releaseOnError()
+				return ctrl.Result{}, reserved, fmt.Errorf("create verify panel seat %d job: %w", i, createErr)
+			}
+			// AlreadyExists: idempotent success, mirrors dispatchVerifier's
+			// own SUB-03 treat-as-success branch — a re-reconcile after a
+			// partial K-loop (e.g. an error on seat 2) must not fail
+			// re-creating seat 0/1.
+			logger.Info("verify panel seat job already exists; treating as successful dispatch", "job", job.Name, "seat", i)
+		}
+		logger.Info("dispatched verify panel seat", "task", task.Name, "job", job.Name, "seat", i,
+			"vendor", seat.Vendor, "model", seat.Model)
+	}
+
+	logger.Info("dispatched verify panel", "task", task.Name, "k", k,
+		"gateCommand", task.Spec.Verification.GateCommand)
+	return ctrl.Result{}, reserved, nil
+}
+
 // buildVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
 // verifier dispatch (Phase 51 TASK-01/TASK-04/D-01). Unlike buildEnvelopeIn
 // (executor): Role="verifier", Provider.Vendor resolves via
@@ -2788,6 +2992,74 @@ func (r *TaskReconciler) buildVerifierEnvelopeIn(task *tideprojectv1alpha3.Task,
 	data, mErr := json.Marshal(envIn)
 	if mErr != nil {
 		return pkgdispatch.EnvelopeIn{}, nil, fmt.Errorf("marshal verifier envelope: %w", mErr)
+	}
+	return envIn, data, nil
+}
+
+// buildVerifierSeatEnvelopeIn mirrors buildVerifierEnvelopeIn exactly
+// (Phase 58 FAN-03 plan 58-03), except Provider.Vendor/Model come from the
+// already-resolved seat (resolveVerifyPanelSeats' own chart-then-borrow
+// fallback — never empty for a real K>1 panel) instead of a fresh
+// resolveVerifierVendor/resolveVerifierModel call, and Verify.Lens carries
+// the seat's adversarial focus into the {{if .Verify.Lens}} block
+// task_verifier.tmpl already renders (58-02). Does NOT change
+// buildVerifierEnvelopeIn's own signature or behavior — the k<=1 path
+// keeps calling that function exactly as before (byte-identical
+// guarantee, Assumption A3).
+//
+//nolint:unparam // project is kept for signature parity with buildVerifierEnvelopeIn (the function this mirrors) — seat already carries the fully-resolved Vendor/Model so the body never needs it, but a future per-seat resolution tier (e.g. an Evaluator registry) would need project back and dropping it now would just re-add it later.
+func (r *TaskReconciler) buildVerifierSeatEnvelopeIn(task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, attempt int, token string, seat pkgdispatch.VerifyPanelSeat) (pkgdispatch.EnvelopeIn, []byte, error) {
+	verification := task.Spec.Verification
+
+	// D-01: the resolved ordered union — GateCommand first (guaranteed
+	// executed) then every additional authored pass-criterion, mirrors
+	// buildVerifierEnvelopeIn's identical construction.
+	var commands []string
+	if verification.GateCommand != "" {
+		commands = append(commands, verification.GateCommand)
+	}
+	commands = append(commands, verification.Commands...)
+
+	envIn := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    string(task.UID),
+		Role:       "verifier",
+		Level:      "task",
+		LoopRunID:  string(task.UID),
+		AttemptID:  fmt.Sprintf("%s-%d", task.UID, attempt),
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: seat.Vendor,
+			Model:  seat.Model,
+		},
+		ProxyEndpoint: credproxyEndpoint,
+		SignedToken:   token,
+		Verify: &pkgdispatch.VerifyContext{
+			GateCommand:       verification.GateCommand,
+			Commands:          commands,
+			RequiredArtifacts: verification.RequiredArtifacts,
+			EvaluatorRef:      verification.Evaluator,
+			Lens:              seat.Lens,
+		},
+	}
+
+	tmpl, tErr := common.LoadPromptTemplate("verifier", "task")
+	if tErr != nil {
+		return pkgdispatch.EnvelopeIn{}, nil, fmt.Errorf("load verifier prompt template: %w", tErr)
+	}
+	// See buildVerifierEnvelopeIn's identical PromptPath comment (ME-02/
+	// EVAL-04) — the same "Original task instruction" rationale applies
+	// per seat unchanged.
+	envIn.PromptPath = task.Spec.PromptPath
+	var promptBuf bytes.Buffer
+	if xErr := tmpl.Execute(&promptBuf, envIn); xErr != nil {
+		return pkgdispatch.EnvelopeIn{}, nil, fmt.Errorf("render verifier prompt template: %w", xErr)
+	}
+	envIn.Prompt = promptBuf.String()
+
+	data, mErr := json.Marshal(envIn)
+	if mErr != nil {
+		return pkgdispatch.EnvelopeIn{}, nil, fmt.Errorf("marshal verify panel seat envelope: %w", mErr)
 	}
 	return envIn, data, nil
 }
