@@ -127,3 +127,8 @@ None - no external service configuration required.
 ## Next Phase Readiness
 - `pkg/dispatch.VerifyPanel`/`VerifyPanelSeat`/`VerifyPanelReduce` and `internal/controller.reduceGateDecisions` are both tested, validated, self-contained contracts ready for Waves 2-3 to wire into `dispatchVerifier`/`handleVerifierCompletion` (K-Job dispatch, seat-aware envelope reading, concurrency-cap coordination) without any schema or vote-logic risk remaining.
 - No blockers. Full `internal/controller` suite (321 specs, envtest) and `pkg/dispatch` suite both green; `make lint` and `make verify-chart-reproducible` both clean.
+
+## Self-Check: PASSED
+
+All 7 created/modified files confirmed present on disk; all 6 commits (5 task
+commits + this SUMMARY commit) confirmed present in `git log --oneline --all`.
