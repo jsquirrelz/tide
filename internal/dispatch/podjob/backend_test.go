@@ -609,6 +609,128 @@ func TestReadVerifierPanelOut_SeatWithNoVerdict_CountsAsBlocked(t *testing.T) {
 	}
 }
 
+// Phase 58 code review CR-01: a repair cycle dispatches a fresh K-seat
+// panel at attempt N+1 while attempt N's K seat pods linger inside their
+// ttlSecondsAfterFinished GC window (10 minutes, not a rare race) — the
+// same "not a rare race" class ReadOut/ReadVerifierOut already solve via
+// "highest attempt wins". Before this fix, the moment any seat label
+// exists at two attempts, ReadVerifierPanelOut hard-fails with
+// ErrPanelSeatLabelDuplicated (conflating cross-attempt coexistence with
+// the genuine same-attempt spoof/ambiguity case T-58-05 guards). The fix
+// must select the HIGHEST attempt PER SEAT.
+func TestReadVerifierPanelOut_PicksHighestAttemptPerSeat(t *testing.T) {
+	taskUID := "task-uid-panel-attempts"
+	// Attempt 1 (stale — still inside the TTL window): all three seats
+	// found real defects.
+	attempt1Stub0, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "BLOCKED"})
+	if err != nil {
+		t.Fatalf("marshal attempt-1 seat-0 stub: %v", err)
+	}
+	attempt1Stub1, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "BLOCKED"})
+	if err != nil {
+		t.Fatalf("marshal attempt-1 seat-1 stub: %v", err)
+	}
+	attempt1Stub2, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "BLOCKED"})
+	if err != nil {
+		t.Fatalf("marshal attempt-1 seat-2 stub: %v", err)
+	}
+	// Attempt 2 (the current re-verify after a repair round): all three
+	// seats approved.
+	attempt2Stub0, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal attempt-2 seat-0 stub: %v", err)
+	}
+	attempt2Stub1, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal attempt-2 seat-1 stub: %v", err)
+	}
+	attempt2Stub2, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal attempt-2 seat-2 stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("verifier-seat-0-attempt-1", taskUID, string(attempt1Stub0),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0", owner.LabelAttempt: "1"}),
+				terminatedPod("verifier-seat-1-attempt-1", taskUID, string(attempt1Stub1),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "1", owner.LabelAttempt: "1"}),
+				terminatedPod("verifier-seat-2-attempt-1", taskUID, string(attempt1Stub2),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "2", owner.LabelAttempt: "1"}),
+				terminatedPod("verifier-seat-0-attempt-2", taskUID, string(attempt2Stub0),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0", owner.LabelAttempt: "2"}),
+				terminatedPod("verifier-seat-1-attempt-2", taskUID, string(attempt2Stub1),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "1", owner.LabelAttempt: "2"}),
+				terminatedPod("verifier-seat-2-attempt-2", taskUID, string(attempt2Stub2),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "2", owner.LabelAttempt: "2"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 3)
+	if err != nil {
+		t.Fatalf("ReadVerifierPanelOut() error = %v, want the highest-attempt-per-seat selection (no ErrPanelSeatLabelDuplicated for cross-attempt coexistence)", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("ReadVerifierPanelOut() returned %d decisions, want 3", len(got))
+	}
+	for _, d := range got {
+		if d.Verdict != pkgdispatch.VerdictApproved {
+			t.Errorf("ReadVerifierPanelOut() verdict = %s, want attempt-2's APPROVED (attempt-1's stale BLOCKED pods must lose)", d.Verdict)
+		}
+	}
+}
+
+// Phase 58 code review IN-03: a seat label outside the current panel's
+// [0, expectedSeats) shape (e.g. a stale seat-2 pod left over from a
+// pre-shrink K=3 chart config, now K=2) must never vote — CR-01's fix
+// bounds the electorate to the current panel config.
+func TestReadVerifierPanelOut_SeatLabelOutsideExpectedRange_Ignored(t *testing.T) {
+	taskUID := "task-uid-panel-shrink"
+	stub0, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal seat-0 stub: %v", err)
+	}
+	stub1, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal seat-1 stub: %v", err)
+	}
+	staleSeat2, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "BLOCKED"})
+	if err != nil {
+		t.Fatalf("marshal stale seat-2 stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("verifier-seat-0", taskUID, string(stub0),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				terminatedPod("verifier-seat-1", taskUID, string(stub1),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "1"}),
+				// stale seat-2 from a pre-shrink K=3 chart config; current K=2.
+				terminatedPod("verifier-seat-2", taskUID, string(staleSeat2),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "2"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 2)
+	if err != nil {
+		t.Fatalf("ReadVerifierPanelOut() error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ReadVerifierPanelOut() returned %d decisions, want 2 (stale out-of-range seat-2 must be ignored)", len(got))
+	}
+	for _, d := range got {
+		if d.Verdict != pkgdispatch.VerdictApproved {
+			t.Errorf("ReadVerifierPanelOut() verdict = %s, want APPROVED — stale out-of-range seat-2's BLOCKED must not vote", d.Verdict)
+		}
+	}
+}
+
 func TestPodJobBackend_Run_CreatesJob(t *testing.T) {
 	s := testScheme(t)
 	task := testTask("default", "task-alpha", "uid-alpha")
