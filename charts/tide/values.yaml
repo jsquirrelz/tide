@@ -357,6 +357,31 @@ subagent:
         enabled: true
         maxIterations: 3
         onExhaustion: requireApproval
+        # Phase 58 FAN-03: Task-level adversarial-verification judge panel —
+        # K independent verifier seats whose GateDecisions fold into ONE via
+        # a deterministic (in-controller, non-billable) reduce. k=1 (or this
+        # whole panel block absent) is today's single-verifier behavior,
+        # byte-identical (Assumption A3) — purely additive on top of the
+        # enabled/maxIterations/onExhaustion keys above. k must be in
+        # [1, 7] (the maxVerifyPanelSeats DoS/OOM ceiling, mirroring
+        # fanout.defaults.maxShape's discipline); k>1 requires seats be
+        # index-aligned length k, with at least one of vendor/model/lens
+        # differing across the set (SC1 "not K clones"). reduce.strategy is
+        # exactly dominance|quorum — deliberately NOT fanout's own
+        # quorum|judge enum (Assumption A4: this reduce folds K in-hand
+        # opinions about ONE already-completed artifact into one verdict;
+        # fanout's reduce picks a winning sibling BRANCH among
+        # product-diverging siblings — a structurally different mechanism).
+        # reduce.minSuccess must be in [1, k]. Parsed + validated fail-closed
+        # by pkg/dispatch.ParseVerifyLevelDefaults via the EXISTING
+        # --verify-levels-json path (deployment.yaml:66, unmodified) — never
+        # a silently-ignored key (Pitfall 5).
+        panel:
+          k: 1
+          seats: []
+          reduce:
+            strategy: dominance
+            minSuccess: 1
       plan:
         enabled: false
         maxIterations: 1
