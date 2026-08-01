@@ -1,0 +1,8 @@
+{
+  "kind": "Milestone",
+  "name": "milestone-02-wire-farewell-into-main",
+  "spec": {
+    "projectRef": "shadow-pair-plan-rung-project",
+    "dependsOn": ["milestone-01-add-farewell-function"]
+  }
+}

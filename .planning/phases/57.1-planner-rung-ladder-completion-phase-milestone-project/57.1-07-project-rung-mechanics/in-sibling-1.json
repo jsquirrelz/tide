@@ -1,0 +1,34 @@
+{
+  "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+  "kind": "TaskEnvelopeIn",
+  "taskUID": "a691620e-f8ce-4f6f-a504-65392cff39f0",
+  "role": "planner",
+  "level": "project",
+  "rung": "project",
+  "prompt": "",
+  "promptPath": "children/shadow-pair-plan-rung-task.json",
+  "branch": "tide/run-shadow-pair-plan-rung-project-1785542798",
+  "filesTouched": [
+    "PLAN.md"
+  ],
+  "declaredOutputPaths": [
+    "PLAN.md"
+  ],
+  "caps": {
+    "wallClockSeconds": 0,
+    "iterations": 0,
+    "inputTokens": 0,
+    "outputTokens": 0
+  },
+  "loopRunID": "a691620e-f8ce-4f6f-a504-65392cff39f0",
+  "attemptID": "a691620e-f8ce-4f6f-a504-65392cff39f0-1",
+  "proxyEndpoint": "https://127.0.0.1:8443",
+  "signedToken": "0AjIx31eFMjOMlDxDthxEwAAAABqbUB83kxP96ss3ac3YVpWwgPK-Sh76P7ieODUKSOgo5EMtnw",
+  "provider": {
+    "vendor": "anthropic",
+    "model": "claude-opus-4-8"
+  },
+  "dispatch": {
+    "parentName": "shadow-pair-plan-rung-reduce-s1"
+  }
+}

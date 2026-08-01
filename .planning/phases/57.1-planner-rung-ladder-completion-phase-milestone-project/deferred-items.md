@@ -171,3 +171,40 @@ should tolerate a level whose planner Job was deleted before completion
 (treat as `AwaitingDispatch` again, not "planner-completed with no
 artifact"). Affects any fixture in this family that stamps a hand-authored
 Plan `Validated` and then deletes the rogue Job it triggers.
+
+## Plan 57.1-07
+
+### Downstream continuation's wider fan-out (3 Milestones) trips credproxy
+readiness under single-node kind resource contention
+
+**Found during:** Task 2's live cheap-tier project-rung lap. After the
+winner's 3 Milestone children materialized owned by the target Project, the
+ordinary hierarchy machinery cascaded them into 3 concurrent milestone-level
+-> phase-level -> plan-level planner dispatches. All 3 concurrent plan-level
+dispatch pods' `tide-credproxy` sidecar containers failed their readiness
+probe repeatedly (`dial tcp ...:8443: connect: connection refused`) and were
+killed after ~2 minutes, failing their subagent's Anthropic calls before any
+tokens were spent — all 3 `tide-plan-*` Jobs terminated
+`Failed`/`BackoffLimitExceeded`, and the Project's own top-level boundary-push
+Job subsequently `Failed` as a consequence.
+
+**Root cause:** not confirmed at the code level (out of scope to
+investigate — see below); observationally this is resource contention on a
+single-node kind cluster under the widest concurrent fan-out this whole
+rung ladder has produced (3 Milestones cascading in parallel, vs. the
+milestone rung's 3 Phases or the plan/phase rungs' single chains). Zero real
+API cost was attributable (confirmed: `Project.Status.Budget.CostSpentCents`
+stayed at 137 throughout, unaffected by the 3 failed attempts).
+
+**Why not fixed here:** this plan's file scope (fixture YAML + evidence
+directory) touches nothing in the dispatch/credproxy path. All four of this
+plan's declared must_haves were confirmed BEFORE this downstream cascade
+began; `crd-state.txt`'s capture scope deliberately excludes `Project`,
+matching every prior rung's plan.
+
+**Disposition:** out of scope, not fixed. Recommendation for plan 08 (the
+project-rung billable proof, which will use real Anthropic calls at every
+cascaded level by design): either raise the kind node's CPU/memory headroom
+before that lap, or stagger/throttle the winner-carried children's own
+downstream dispatch, to avoid the same credproxy-readiness contention at
+real (non-zero-cost) API-call scale.

@@ -1,0 +1,26 @@
+D-02 baseline derivation — Plan 57.1-07 (project rung)
+
+Derivation: tide/wt-$(kubectl get task shadow-pair-plan-rung-reduce-s0 -n tide-shadow-pair-plan-rung -o jsonpath='{.metadata.uid}')
+Sibling-0 (CLI) Task UID: 62797247-6765-4df0-a243-f05af64169df
+Derived branch:           tide/wt-62797247-6765-4df0-a243-f05af64169df
+
+Applied into system-experiment.yaml spec.baseline.ref (live object, confirmed):
+tide/wt-62797247-6765-4df0-a243-f05af64169df
+
+Confirmed a real commit exists at refs/heads/tide/wt-62797247-6765-4df0-a243-f05af64169df in the Project's own bare repo (repo.git on the PVC) BEFORE substitution/apply:
+49ff782 tide: task 62797247-6765-4df0-a243-f05af64169df authored
+d95cf72 tide: stage planning artifacts (project)
+5082fbc Initial fixture content (Phase 5 D-B3)
+
+Commit content (non-vacuous — a real MILESTONES.md + PLAN.md, both authored by the CLI sibling, byte-identical content under two filenames):
+commit 49ff7820e9cac16e8b3d2fcc07ff44ff31008437
+Author: TIDE Agent <tide-agent@tideproject.k8s>
+Date:   Sat Aug 1 00:12:01 2026 +0000
+
+    tide: task 62797247-6765-4df0-a243-f05af64169df authored
+
+ MILESTONES.md | 65 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ PLAN.md       | 65 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 130 insertions(+)
+
+Neither the placeholder (__CLI_SIBLING_BRANCH__) nor a shared tide/run- branch was substituted — confirmed above. All branches present in the bare repo at apply time: master, tide/run-shadow-pair-plan-rung-project-1785542798 (the shared run branch, empty of this work per DEFECTS.md #2's closure), tide/wt-62797247-... (s0, CLI, this baseline), tide/wt-a691620e-... (s1, LangGraph, exists but carries no commit — envelope-only emission, D-A4/57-19 expected shape).

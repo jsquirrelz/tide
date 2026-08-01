@@ -1,0 +1,37 @@
+{
+  "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+  "kind": "TaskEnvelopeOut",
+  "exitCode": 0,
+  "result": "{\"children\":[{\"kind\":\"Milestone\",\"name\":\"milestone-01-add-farewell-function\",\"spec\":{\"projectRef\":\"medium\"}},{\"kind\":\"Milestone\",\"name\":\"milestone-02-wire-farewell-into-main\",\"spec\":{\"dependsOn\":[\"milestone-01-add-farewell-function\"],\"projectRef\":\"medium\"}},{\"kind\":\"Milestone\",\"name\":\"milestone-03-add-farewell-test\",\"spec\":{\"dependsOn\":[\"milestone-01-add-farewell-function\"],\"projectRef\":\"medium\"}}]}",
+  "terminalReason": "completed",
+  "childCRDs": [
+    {
+      "kind": "Milestone",
+      "name": "milestone-01-add-farewell-function",
+      "spec": {
+        "projectRef": "medium"
+      }
+    },
+    {
+      "kind": "Milestone",
+      "name": "milestone-02-wire-farewell-into-main",
+      "spec": {
+        "dependsOn": [
+          "milestone-01-add-farewell-function"
+        ],
+        "projectRef": "medium"
+      }
+    },
+    {
+      "kind": "Milestone",
+      "name": "milestone-03-add-farewell-test",
+      "spec": {
+        "dependsOn": [
+          "milestone-01-add-farewell-function"
+        ],
+        "projectRef": "medium"
+      }
+    }
+  ],
+  "childCount": 3
+}

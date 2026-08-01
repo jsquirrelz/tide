@@ -1,0 +1,77 @@
+{
+  "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+  "kind": "TaskEnvelopeOut",
+  "taskUID": "62797247-6765-4df0-a243-f05af64169df",
+  "exitCode": 0,
+  "result": "Decomposition complete. Here's what I authored.\n\n## Machine contract \u2014 `children/*.json`\n\nThree Milestone CRDs, wired into a DAG:\n\n| File | name | dependsOn |\n|------|------|-----------|\n| `milestone-01-add-farewell-function.json` | `milestone-01-add-farewell-function` | `[]` (root) |\n| `milestone-02-wire-farewell-into-main.json` | `milestone-02-wire-farewell-into-main` | `[\"milestone-01-add-farewell-function\"]` |\n| `milestone-03-add-farewell-test.json` | `milestone-03-add-farewell-test` | `[\"milestone-01-add-farewell-function\"]` |\n\nEach carries `kind: \"Milestone\"` and `projectRef: \"shadow-pair-plan-rung-project\"` (matching the project's planning slug from the envelope).\n\n## DAG shape\n\n```\nmilestone-01-add-farewell-function   (root)\n        \u251c\u2500\u2500 milestone-02-wire-farewell-into-main   \u2192 main.go\n        \u2514\u2500\u2500 milestone-03-add-farewell-test          \u2192 main_test.go\n```\n\n**Reasoning on the edges:**\n- **01 is root** \u2014 `func Farewell` must exist before anything wires or tests it.\n- **02 \u2192 01** \u2014 satisfies both the dependency (can't call what doesn't exist) *and* the file-touch rule: 01 and 02 both mutate `main.go`, so they're sequenced, never parallel siblings.\n- **03 \u2192 01** \u2014 the test needs `Farewell` to compile against. No edge to 02, because 03 touches only `main_test.go` and 02 touches only `main.go` \u2014 they share no file, so an edge would be spurious over-sequencing.\n\nI did **not** decompose into Phases \u2014 that's the milestone planner's job downstream, one per Milestone as the tide rises.\n\n## Human-review surface\n\n- `PLAN.md` (the envelope's declared output path) and a mirrored `MILESTONES.md` in the worktree \u2014 declarative, matching the spec voice, documenting the outcome, the DAG, per-milestone scope/touches, and the carried-down constraints (only `main.go`/`main_test.go`; exactly three milestones; no scope creep).\n\nNote: I couldn't read `/workspace/repo.git/README.md` (outside the session's allowed working dirs, and `git show` required approval), but the prompt fully specifies the three named deliverables and the wave/file-touch rules I applied. The existing `main.go` confirms the one-line `Greeting` style the `Farewell` work mirrors.",
+  "reason": "",
+  "terminalReason": "completed",
+  "loopRunID": "62797247-6765-4df0-a243-f05af64169df",
+  "attemptID": "62797247-6765-4df0-a243-f05af64169df-1",
+  "usage": {
+    "inputTokens": 49,
+    "outputTokens": 9281,
+    "estimatedCostCents": 45,
+    "cacheSavingsCents": 99,
+    "iterations": 0,
+    "cacheReadTokens": 221083,
+    "cacheCreationTokens": 16220
+  },
+  "artifacts": null,
+  "completedAt": "2026-08-01T00:12:01.234264344Z",
+  "childCRDs": [
+    {
+      "kind": "Milestone",
+      "name": "milestone-01-add-farewell-function",
+      "spec": {
+        "projectRef": "shadow-pair-plan-rung-project",
+        "dependsOn": []
+      },
+      "sourcePath": "envelopes/62797247-6765-4df0-a243-f05af64169df/children/milestone-01-add-farewell-function.json"
+    },
+    {
+      "kind": "Milestone",
+      "name": "milestone-02-wire-farewell-into-main",
+      "spec": {
+        "projectRef": "shadow-pair-plan-rung-project",
+        "dependsOn": [
+          "milestone-01-add-farewell-function"
+        ]
+      },
+      "sourcePath": "envelopes/62797247-6765-4df0-a243-f05af64169df/children/milestone-02-wire-farewell-into-main.json"
+    },
+    {
+      "kind": "Milestone",
+      "name": "milestone-03-add-farewell-test",
+      "spec": {
+        "projectRef": "shadow-pair-plan-rung-project",
+        "dependsOn": [
+          "milestone-01-add-farewell-function"
+        ]
+      },
+      "sourcePath": "envelopes/62797247-6765-4df0-a243-f05af64169df/children/milestone-03-add-farewell-test.json"
+    }
+  ],
+  "git": {
+    "headSHA": "49ff7820e9cac16e8b3d2fcc07ff44ff31008437"
+  },
+  "runEvidence": {
+    "commands": [
+      "claude -p --model claude-opus-4-8 --output-format stream-json --verbose --include-partial-messages --permission-mode acceptEdits --add-dir /workspace/envelopes/62797247-6765-4df0-a243-f05af64169df --bare"
+    ],
+    "changedFiles": [
+      {
+        "path": "MILESTONES.md",
+        "status": "A"
+      },
+      {
+        "path": "PLAN.md",
+        "status": "A"
+      }
+    ],
+    "changedFileTotal": 2,
+    "model": "claude-opus-4-8",
+    "promptVersion": "v9",
+    "runtimeVersion": "2.1.142 (Claude Code)"
+  }
+}
