@@ -734,6 +734,103 @@ func resolveVerifierVendor(project *tideprojectv1alpha3.Project, level string, c
 	return ResolveProvider(project, level, helmDefaults).Vendor
 }
 
+// resolveVerifyPanelSeats resolves the K-seat adversarial-verification
+// judge panel (Phase 58 FAN-03) for level's chart-configured Panel
+// (chartDefaults.Levels[level].Panel), applying the SAME two-tier
+// chart-then-ResolveProvider precedence resolveVerifierVendor/
+// resolveVerifierModel already use, per seat.
+//
+// No panel configured (nil) or a configured K<=1 both resolve to exactly
+// one seat with NO overrides — the zero pkgdispatch.VerifyPanelSeat value
+// (Assumption A3). Callers gate on len(seats)<=1 to mean "run today's
+// single-verifier dispatch path unchanged" and never read this degenerate
+// seat's fields at all, so leaving them unresolved is intentional, not an
+// oversight.
+//
+// For a real K>1 panel (already validated by pkgdispatch.
+// ParseVerifyLevelDefaults/validateVerifyPanel at chart-parse time — every
+// K>1 panel carries exactly K configured seats), each seat's empty
+// Vendor/Model falls through to resolveVerifierVendor/resolveVerifierModel's
+// existing single-verifier resolution (chart tier -> ResolveProvider
+// borrow); Lens carries through verbatim regardless of vendor/model source
+// (empty Lens renders the byte-identical prompt per 58-02's
+// {{if .Verify.Lens}} block).
+func resolveVerifyPanelSeats(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) []pkgdispatch.VerifyPanelSeat {
+	panel := chartDefaults.Levels[level].Panel
+	if panel == nil || panel.K <= 1 {
+		return []pkgdispatch.VerifyPanelSeat{{}}
+	}
+
+	fallbackVendor := resolveVerifierVendor(project, level, chartDefaults, helmDefaults)
+	fallbackModel := resolveVerifierModel(project, level, chartDefaults, helmDefaults)
+
+	seats := make([]pkgdispatch.VerifyPanelSeat, panel.K)
+	for i := 0; i < panel.K; i++ {
+		var configured pkgdispatch.VerifyPanelSeat
+		if i < len(panel.Seats) {
+			configured = panel.Seats[i]
+		}
+		seat := configured
+		if seat.Vendor == "" {
+			seat.Vendor = fallbackVendor
+		}
+		if seat.Model == "" {
+			seat.Model = fallbackModel
+		}
+		seats[i] = seat
+	}
+	return seats
+}
+
+// effectiveVerifierConcurrencyCap returns the whole-panel admission
+// ceiling — max(defaultVerifierConcurrencyCap, k) — so a K>2 panel is
+// never strangled by a cap its own K seats alone exceed (RESEARCH Pitfall
+// 1, Open Q3: raise the ceiling to the panel's own size rather than a
+// per-seat defer that would starve seat 3+ indefinitely). A k<=1
+// (non-panel) caller gets exactly defaultVerifierConcurrencyCap back,
+// byte-identical to today.
+func effectiveVerifierConcurrencyCap(k int) int {
+	if k > defaultVerifierConcurrencyCap {
+		return k
+	}
+	return defaultVerifierConcurrencyCap
+}
+
+// panelAdmissionInFlight mirrors verifierInFlightCount's exact List +
+// terminal-exclusion logic (same role/project label match, same
+// DeletionTimestamp + isJobTerminal exclusions), but excludes every Job
+// whose name carries sharedPrefix instead of a single excludeJobName —
+// Pitfall 1's whole-panel atomic admission needs "every OTHER verifier
+// Job in flight," not "every Job but one," since a K-seat panel's own
+// seats all share sharedPrefix (VerifierJobName(...)) and must never
+// count against their OWN panel's admission (idempotent re-reconcile
+// after a partial dispatch must not self-block).
+func panelAdmissionInFlight(ctx context.Context, c client.Client, ns, projectName, sharedPrefix string) (int, error) {
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs,
+		client.InNamespace(ns),
+		client.MatchingLabels{
+			"tideproject.k8s/role": "verifier",
+			owner.LabelProject:     projectName,
+		},
+	); err != nil {
+		return 0, err
+	}
+	n := 0
+	for i := range jobs.Items {
+		if strings.HasPrefix(jobs.Items[i].Name, sharedPrefix) {
+			continue
+		}
+		if jobs.Items[i].DeletionTimestamp != nil {
+			continue
+		}
+		if !isJobTerminal(&jobs.Items[i]) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // ResolveLoopPolicy is the phase's centerpiece (SC3): the ONE resolver
 // function, keyed on level (not CRD kind), that every reconciler calls to
 // decide gate policy — none of the five reconcilers may switch on CRD kind
