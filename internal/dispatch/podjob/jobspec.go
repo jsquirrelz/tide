@@ -276,6 +276,32 @@ type BuildOptions struct {
 	// doc voice.
 	ShadowCandidateUID string
 	ShadowReferenceUID string
+
+	// EnvelopeSeatSuffix, when non-empty, is appended to the parentUID
+	// used for the /workspace/envelopes/<uid> PVC directory
+	// (in.json/out.json/findings.json) — WITHOUT altering the
+	// tideproject.k8s/task-uid Job/Pod LABEL or the TIDE_TASK_UID env var
+	// credproxy binds its token-subject check against (D-C3); both stay
+	// the real parentUID unconditionally regardless of this field.
+	//
+	// Phase 58 FAN-03: K adversarial-verification judge-panel seats
+	// dispatched for the SAME Task share one Task UID. Without this field
+	// every seat's envelope-writer init container would write in.json to
+	// the IDENTICAL PVC path — whichever seat's pod writes last would
+	// silently overwrite every other seat's envelope, and every seat's
+	// subagent would then read the SAME (wrong) seat's Lens/vendor/model
+	// instead of its own, defeating the whole panel's diversity guarantee.
+	// A non-empty suffix (dispatchVerifier's K>1 branch only) gives each
+	// seat its own envelope directory: TIDE_ENVELOPE_DIR is stamped onto
+	// the envelope-writer's write target, TIDE_ENVELOPE_PATH is stamped
+	// onto the subagent's read target (the SAME override already honored
+	// by claude-subagent and the tide-langgraph-verifier Python
+	// entrypoint — both fall back to the TIDE_TASK_UID-derived default
+	// when unset), and the ReadOnly variant's second (RW envelopes/)
+	// VolumeMount targets the suffixed directory. Empty (every
+	// pre-Phase-58 caller) preserves today's exact
+	// /workspace/envelopes/<parentUID> path, byte-identical.
+	EnvelopeSeatSuffix string
 }
 
 // otlpHeadersEnvVarName is the OTEL_EXPORTER_OTLP_HEADERS env var / secret
@@ -412,17 +438,31 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	//    The env var drives the in.json path inside the PVC slice.
 	envelopeUID := parentUID
 
+	// envelopePathUID is the directory-naming UID for the envelope-writer's
+	// PVC path (in.json/out.json/findings.json) and, when ReadOnly, the
+	// second VolumeMount's MountPath/SubPath. Distinct from envelopeUID
+	// (which stays the real parentUID for TIDE_TASK_UID / credproxy token
+	// binding, D-C3) only when opts.EnvelopeSeatSuffix is set — see that
+	// field's doc comment (Phase 58 FAN-03 K-panel seats). Empty suffix
+	// (every pre-Phase-58 caller) is byte-identical to envelopeUID.
+	envelopePathUID := envelopeUID + opts.EnvelopeSeatSuffix
+	envelopeDir := "/workspace/envelopes/" + envelopePathUID
+
 	// 5. Build envelope-writer init container (standard init — NOT a sidecar).
-	// Writes EnvelopeIn JSON to /workspace/envelopes/{uid}/in.json via base64-decode.
+	// Writes EnvelopeIn JSON to {envelopeDir}/in.json via base64-decode.
+	// TIDE_ENVELOPE_DIR carries the (possibly seat-suffixed) target
+	// directory; TIDE_TASK_UID stays the real parentUID unconditionally
+	// (D-C3 credproxy binding).
 	envelopeB64 := base64.StdEncoding.EncodeToString(opts.EnvelopeInJSON)
 	envelopeWriter := corev1.Container{
 		Name:  ContainerNameEnvelopeWriter,
 		Image: "busybox:stable",
 		Command: []string{"sh", "-c",
-			`mkdir -p /workspace/envelopes/${TIDE_TASK_UID} && echo "$ENVELOPE_IN_B64" | base64 -d > /workspace/envelopes/${TIDE_TASK_UID}/in.json`,
+			`mkdir -p "$TIDE_ENVELOPE_DIR" && echo "$ENVELOPE_IN_B64" | base64 -d > "$TIDE_ENVELOPE_DIR/in.json"`,
 		},
 		Env: []corev1.EnvVar{
 			{Name: "TIDE_TASK_UID", Value: envelopeUID},
+			{Name: "TIDE_ENVELOPE_DIR", Value: envelopeDir},
 			{Name: "ENVELOPE_IN_B64", Value: envelopeB64},
 		},
 		VolumeMounts: []corev1.VolumeMount{
@@ -550,11 +590,14 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		// the RO worktree contract: only the envelopes/<uid>/ subtree is
 		// writable, matching where the manager already reads
 		// out.json from (doc.go's /workspaces/{project-uid}/workspace/
-		// envelopes/{task-uid}/out.json).
+		// envelopes/{task-uid}/out.json). Uses envelopePathUID (not
+		// envelopeUID) so a Phase 58 FAN-03 K-panel seat's mount targets its
+		// OWN suffixed directory — byte-identical to envelopeUID when
+		// EnvelopeSeatSuffix is empty.
 		subagentMounts = append(subagentMounts, corev1.VolumeMount{
 			Name:      VolumeProjectWorkspace,
-			MountPath: "/workspace/envelopes/" + envelopeUID,
-			SubPath:   subPath + "/envelopes/" + envelopeUID,
+			MountPath: envelopeDir,
+			SubPath:   subPath + "/envelopes/" + envelopePathUID,
 		})
 		// WR-02 fix: /scratch is the SOLE writable path under
 		// ReadOnlyRootFilesystem — redirect TMPDIR/HOME there so
@@ -605,6 +648,11 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// buildWorktreeCheckoutContainer's extraction below) to keep this
 	// function's own cyclomatic complexity down (gocyclo).
 	subagentEnv = append(subagentEnv, buildOTLPEnv(opts)...)
+	// Phase 58 FAN-03: point the subagent's envelope READ at its own
+	// seat's PVC directory when EnvelopeSeatSuffix is set. Extracted to
+	// its own function (mirrors buildOTLPEnv/buildShadowEnv above) to keep
+	// this function's own cyclomatic complexity down (gocyclo).
+	subagentEnv = append(subagentEnv, buildEnvelopeSeatEnv(opts, envelopeDir)...)
 	// cascade-13: only wire the localhost-credproxy plumbing (base-url + cert trust + cert
 	// mount) when credproxy is actually injected. Without it, SSL_CERT_FILE would point at an
 	// empty emptyDir and the cert mount would reference a removed volume (hard API error).
@@ -776,6 +824,24 @@ func buildShadowEnv(opts BuildOptions) []corev1.EnvVar {
 		})
 	}
 	return env
+}
+
+// buildEnvelopeSeatEnv returns the TIDE_ENVELOPE_PATH override that points
+// the subagent's envelope READ at envelopeDir/in.json — the SAME override
+// already honored by claude-subagent (Go) and the tide-langgraph-verifier
+// Python entrypoint, both falling back to the TIDE_TASK_UID-derived
+// default when unset — or nil for every dispatch that leaves
+// EnvelopeSeatSuffix empty (every pre-Phase-58 caller, empty = off,
+// mirrors buildShadowEnv/buildOTLPEnv's identical no-op convention).
+// Extracted from BuildJobSpec to keep its cyclomatic complexity under
+// gocyclo's limit (same discipline as buildShadowEnv/buildOTLPEnv).
+func buildEnvelopeSeatEnv(opts BuildOptions, envelopeDir string) []corev1.EnvVar {
+	if opts.EnvelopeSeatSuffix == "" {
+		return nil
+	}
+	return []corev1.EnvVar{
+		{Name: "TIDE_ENVELOPE_PATH", Value: envelopeDir + "/in.json"},
+	}
 }
 
 func buildOTLPEnv(opts BuildOptions) []corev1.EnvVar {
