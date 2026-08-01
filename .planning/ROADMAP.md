@@ -43,7 +43,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 56: Shared Fan-Out + Reduce Primitive + Cost/OOM Rails** - N-way dispatch + reduce, with cost/concurrency ceilings proven live before any consumer ships (completed 2026-07-24 — D-14.2 billable judge proof PASSED: winner-only integration proven live, $1.06; surfaced+root-fixed 2 defects the zero-spend ceiling proof could not — D-13 group-reservation double-count + reduce winner-relay drop)
 - [x] **Phase 57: Write-Capable LangGraph Authoring Image + Shadow-Pair Mechanism + Rung 1** - The authoring image, structured child emission, the egress boundary, and the shadow-pair machinery — proven end-to-end by promoting the first rung (plan) live (completed 2026-07-30)
 - [x] **Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project** - The remaining three rungs promoted on live billable shadow-pair evidence plus human approval; closes D-05's all-four condition (completed 2026-08-01)
-- [ ] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule
+- [x] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule (completed 2026-08-01)
 - [ ] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children
 - [ ] **Phase 60: Executor Rung Migration** - The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions built for it
 - [ ] **Phase 61: Tournament Selection (Cost-Gated Opt-In)** - Bracket tournament available as an explicit, budget-precomputed opt-in — never a default posture
@@ -310,7 +310,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4)*
 
-- [ ] 58-06-PLAN.md — real billable K≥2 diversity-panel fixture + live billable proof + operator sign-off (wave 5, checkpoint)
+- [x] 58-06-PLAN.md — real billable K≥2 diversity-panel fixture + live billable proof + operator sign-off (wave 5, checkpoint)
 
 ### Phase 59: Generate-and-Filter at Planner Seams
 
@@ -404,7 +404,7 @@ Plans:
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
-| 58. Adversarial Verification (Judge Panel) | v1.0.10 | 5/6 | In Progress|  |
+| 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete   | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
