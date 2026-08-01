@@ -53,6 +53,7 @@ must_haves_evidence:
   - "SC2 (verdict rides existing schema unchanged): lap 2 — reduced GateDecision drove a normal repair dispatch (attempt 3) identical to single-verifier routing; ClassifyVerdict untouched (grep-verified single call site, 58-04)."
   - "Spend: 133¢ ground truth lap 2 (~204¢ cumulative both laps) vs 600¢ AbsoluteCapCents. Cluster torn down after each lap (kind get clusters → empty)."
   - "Operator sign-off: Approved + track anomalies — recorded 2026-08-01 via orchestrator checkpoint (this file + deferred-items #4/#5)."
+---
 
 ## Self-Check: PASSED
 
