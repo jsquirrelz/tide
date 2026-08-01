@@ -1,0 +1,138 @@
+Name:             tide-task-1dcf7b88-6d73-4800-b32a-db74f80fe903-1-b592g
+Namespace:        tide-shadow-pair-plan-rung
+Priority:         0
+Service Account:  tide-subagent
+Node:             tide-test-control-plane/172.22.0.2
+Start Time:       Fri, 31 Jul 2026 21:00:21 -0400
+Labels:           batch.kubernetes.io/controller-uid=3171e400-6a78-409c-b221-25343c9801e9
+                  batch.kubernetes.io/job-name=tide-task-1dcf7b88-6d73-4800-b32a-db74f80fe903-1
+                  controller-uid=3171e400-6a78-409c-b221-25343c9801e9
+                  job-name=tide-task-1dcf7b88-6d73-4800-b32a-db74f80fe903-1
+                  tideproject.k8s/attempt=1
+                  tideproject.k8s/estimated-cost=100
+                  tideproject.k8s/provider-secret-uid=26d0661e-2e83-4052-a38f-5358f5b6d1fe
+                  tideproject.k8s/role=executor
+                  tideproject.k8s/task-uid=1dcf7b88-6d73-4800-b32a-db74f80fe903
+Annotations:      <none>
+Status:           Failed
+IP:               10.244.0.25
+IPs:
+  IP:           10.244.0.25
+Controlled By:  Job/tide-task-1dcf7b88-6d73-4800-b32a-db74f80fe903-1
+Init Containers:
+  envelope-writer:
+    Container ID:  containerd://74840662b6d7ade710ac8a7fc232be8adbb277b8c4bf0f59258b0ba443862761
+    Image:         busybox:stable
+    Image ID:      docker.io/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+    Port:          <none>
+    Host Port:     <none>
+    Command:
+      sh
+      -c
+      mkdir -p /workspace/envelopes/${TIDE_TASK_UID} && echo "$ENVELOPE_IN_B64" | base64 -d > /workspace/envelopes/${TIDE_TASK_UID}/in.json
+    State:          Terminated
+      Reason:       Completed
+      Exit Code:    0
+      Started:      Fri, 31 Jul 2026 21:00:23 -0400
+      Finished:     Fri, 31 Jul 2026 21:00:23 -0400
+    Ready:          True
+    Restart Count:  0
+    Environment:
+      TIDE_TASK_UID:    1dcf7b88-6d73-4800-b32a-db74f80fe903
+      ENVELOPE_IN_B64:  eyJhcGlWZXJzaW9uIjoiZGlzcGF0Y2gudGlkZXByb2plY3QuazhzL3YxYWxwaGExIiwia2luZCI6IlRhc2tFbnZlbG9wZUluIiwidGFza1VJRCI6IjFkY2Y3Yjg4LTZkNzMtNDgwMC1iMzJhLWRiNzRmODBmZTkwMyIsInJvbGUiOiJwbGFubmVyIiwibGV2ZWwiOiJwcm9qZWN0IiwicnVuZyI6InByb2plY3QiLCJwcm9tcHQiOiIiLCJwcm9tcHRQYXRoIjoiY2hpbGRyZW4vc2hhZG93LXBhaXItcGxhbi1ydW5nLXRhc2suanNvbiIsImJyYW5jaCI6InRpZGUvcnVuLXNoYWRvdy1wYWlyLXBsYW4tcnVuZy1wcm9qZWN0LTE3ODU1NDU1NzEiLCJmaWxlc1RvdWNoZWQiOlsiUExBTi5tZCJdLCJkZWNsYXJlZE91dHB1dFBhdGhzIjpbIlBMQU4ubWQiXSwiY2FwcyI6eyJ3YWxsQ2xvY2tTZWNvbmRzIjowLCJpdGVyYXRpb25zIjowLCJpbnB1dFRva2VucyI6MCwib3V0cHV0VG9rZW5zIjowfSwibG9vcFJ1bklEIjoiMWRjZjdiODgtNmQ3My00ODAwLWIzMmEtZGI3NGY4MGZlOTAzIiwiYXR0ZW1wdElEIjoiMWRjZjdiODgtNmQ3My00ODAwLWIzMmEtZGI3NGY4MGZlOTAzLTEiLCJwcm94eUVuZHBvaW50IjoiaHR0cHM6Ly8xMjcuMC4wLjE6ODQ0MyIsInNpZ25lZFRva2VuIjoiUlhETDF2VjZ1T3lTTTBydjA0YWp6Z0FBQUFCcWJVeG9kNjZNR25GZ1UwTTh6ci1IWlgzMS1YUkZzVUtnbnlOajhLM2tkdWJEdnc4IiwicHJvdmlkZXIiOnsidmVuZG9yIjoiYW50aHJvcGljIiwibW9kZWwiOiJjbGF1ZGUtb3B1cy00LTgifSwiZGlzcGF0Y2giOnsicGFyZW50TmFtZSI6InNoYWRvdy1wYWlyLXBsYW4tcnVuZy1yZWR1Y2UtczEifX0=
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-fzd5h (ro)
+      /workspace from project-workspace (rw,path="d0a52e47-effe-43b2-9b13-17847c1ac2d1/workspace")
+  tide-credproxy:
+    Container ID:   containerd://44bc338d1bf213445a083bcda36607f7a0fd9206cc393d67c4050321b1a4dae6
+    Image:          ghcr.io/jsquirrelz/tide-credproxy:test
+    Image ID:       sha256:584649031b84f40fd59f50b9a4c951d169abffcb869fcf5e9f9c9a3be0d01f77
+    Port:           <none>
+    Host Port:      <none>
+    State:          Terminated
+      Reason:       Completed
+      Exit Code:    0
+      Started:      Fri, 31 Jul 2026 21:00:24 -0400
+      Finished:     Fri, 31 Jul 2026 21:00:48 -0400
+    Ready:          False
+    Restart Count:  0
+    Readiness:      tcp-socket :8443 delay=0s timeout=1s period=10s #success=1 #failure=3
+    Environment Variables from:
+      tide-signing-key      Secret  Optional: false
+      tide-provider-secret  Secret  Optional: false
+    Environment:
+      TIDE_TASK_UID:        1dcf7b88-6d73-4800-b32a-db74f80fe903
+      TIDE_PROXY_LISTEN:    0.0.0.0:8443
+      TIDE_ALLOWED_ROUTES:  []
+    Mounts:
+      /etc/tide/proxy from cert-shared (rw)
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-fzd5h (ro)
+Containers:
+  subagent:
+    Container ID:   containerd://24e4616ce8d39347556a397f469f936ecd3520dc5f943cba2283efd15400f79e
+    Image:          ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    Image ID:       sha256:ae35e8963c0549f9b62d791a8acd2d5643df66f4c85eda966bac534990592579
+    Port:           <none>
+    Host Port:      <none>
+    State:          Terminated
+      Reason:       Error
+      Message:      {"exitCode": 1, "reason": "agent-error: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'}, 'request_id': 'req_011Cdb8AwkCAMoMzrbbmLGdw'}", "gateDecision": "", "findingsCount": 0, "highSeverityCount": 0, "terminalReason": "", "changedFileCount": 0, "childCount": 0}
+      Exit Code:    1
+      Started:      Fri, 31 Jul 2026 21:00:25 -0400
+      Finished:     Fri, 31 Jul 2026 21:00:47 -0400
+    Ready:          False
+    Restart Count:  0
+    Environment:
+      TIDE_TASK_UID:         1dcf7b88-6d73-4800-b32a-db74f80fe903
+      ANTHROPIC_API_KEY: <redacted-ephemeral-credproxy-token>
+      ANTHROPIC_AUTH_TOKEN: <redacted-ephemeral-credproxy-token>
+      TIDE_AGENT_NAME:       TIDE Agent
+      TIDE_AGENT_EMAIL:      tide-agent@tideproject.k8s
+      ANTHROPIC_BASE_URL:    https://127.0.0.1:8443
+      SSL_CERT_FILE:         /etc/tide/proxy/ca.crt
+      NODE_EXTRA_CA_CERTS:   /etc/tide/proxy/ca.crt
+    Mounts:
+      /etc/tide/proxy from cert-shared (ro)
+      /var/run/secrets/kubernetes.io/serviceaccount from kube-api-access-fzd5h (ro)
+      /workspace from project-workspace (rw,path="d0a52e47-effe-43b2-9b13-17847c1ac2d1/workspace")
+Conditions:
+  Type                        Status
+  PodReadyToStartContainers   False 
+  Initialized                 True 
+  Ready                       False 
+  ContainersReady             False 
+  PodScheduled                True 
+Volumes:
+  project-workspace:
+    Type:       PersistentVolumeClaim (a reference to a PersistentVolumeClaim in the same namespace)
+    ClaimName:  tide-projects
+    ReadOnly:   false
+  cert-shared:
+    Type:       EmptyDir (a temporary directory that shares a pod's lifetime)
+    Medium:     
+    SizeLimit:  <unset>
+  kube-api-access-fzd5h:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+    ConfigMapName:           kube-root-ca.crt
+    Optional:                false
+    DownwardAPI:             true
+QoS Class:                   BestEffort
+Node-Selectors:              <none>
+Tolerations:                 node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                             node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+Events:
+  Type     Reason     Age                    From               Message
+  ----     ------     ----                   ----               -------
+  Normal   Scheduled  2m42s                  default-scheduler  Successfully assigned tide-shadow-pair-plan-rung/tide-task-1dcf7b88-6d73-4800-b32a-db74f80fe903-1-b592g to tide-test-control-plane
+  Normal   Pulled     2m41s                  kubelet            Container image "busybox:stable" already present on machine
+  Normal   Created    2m41s                  kubelet            Created container: envelope-writer
+  Normal   Started    2m40s                  kubelet            Started container envelope-writer
+  Normal   Pulled     2m40s                  kubelet            Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  Normal   Created    2m39s                  kubelet            Created container: tide-credproxy
+  Normal   Started    2m39s                  kubelet            Started container tide-credproxy
+  Normal   Pulled     2m39s                  kubelet            Container image "ghcr.io/jsquirrelz/tide-langgraph-verifier:test" already present on machine
+  Normal   Created    2m38s                  kubelet            Created container: subagent
+  Normal   Started    2m37s                  kubelet            Started container subagent
+  Warning  Unhealthy  2m15s (x6 over 2m39s)  kubelet            Readiness probe failed: dial tcp 10.244.0.25:8443: connect: connection refused
+  Normal   Killing    2m15s                  kubelet            Stopping container tide-credproxy

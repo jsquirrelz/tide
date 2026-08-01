@@ -1,0 +1,59 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Task","metadata":{"annotations":{},"labels":{"tideproject.k8s/project":"shadow-pair-plan-rung-project","tideproject.k8s/wave-index":"0"},"name":"shadow-pair-plan-rung-reduce","namespace":"tide-shadow-pair-plan-rung"},"spec":{"declaredOutputPaths":["PLAN.md"],"filesTouched":["PLAN.md"],"planRef":"shadow-pair-plan-rung-plan","promptPath":"children/shadow-pair-plan-rung-task.json","tidepool":{"n":2,"reduce":{"minSuccess":2,"strategy":"quorum"},"rung":"project","siblingOverrides":[{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:test"},{"image":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"}]}}}
+  creationTimestamp: "2026-08-01T01:00:19Z"
+  finalizers:
+  - tideproject.k8s/task-cleanup
+  generation: 3
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+    tideproject.k8s/tidepool-group: shadow-pair-plan-rung-reduce
+    tideproject.k8s/tidepool-role: reduce
+    tideproject.k8s/wave-index: "1"
+  name: shadow-pair-plan-rung-reduce
+  namespace: tide-shadow-pair-plan-rung
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Plan
+    name: shadow-pair-plan-rung-plan
+    uid: 43a35870-7961-487c-aff5-08167b0d14f2
+  resourceVersion: "2451"
+  uid: b966506b-4e6f-4f8a-9734-605009bfc68a
+spec:
+  declaredOutputPaths:
+  - PLAN.md
+  dependsOn:
+  - shadow-pair-plan-rung-reduce-s0
+  - shadow-pair-plan-rung-reduce-s1
+  dev: {}
+  filesTouched:
+  - PLAN.md
+  gates: {}
+  planRef: shadow-pair-plan-rung-plan
+  promptPath: children/shadow-pair-plan-rung-task.json
+  tidepool:
+    "n": 2
+    reduce:
+      minSuccess: 2
+      strategy: quorum
+    rung: project
+    siblingOverrides:
+    - image: ghcr.io/jsquirrelz/tide-claude-subagent:test
+    - image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  verification:
+    maxIterations: 0
+status:
+  conditions:
+  - lastTransitionTime: "2026-08-01T01:00:20Z"
+    message: 'tidepool shadow-pair-plan-rung-reduce: waiting for all 2 sibling(s)
+      to reach a terminal phase'
+    reason: AwaitingDispatch
+    status: "True"
+    type: Reconciling
+  loopStatus: {}
+  phase: Pending
