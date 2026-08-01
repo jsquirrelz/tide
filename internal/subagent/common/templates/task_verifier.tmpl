@@ -67,7 +67,12 @@ triage — record the full finding set and let severity/confidence speak for
 each entry. Config-driven gate policy, not you, decides which findings
 actually block; a finding you never reported is a finding that policy can
 never act on, so completeness here is the whole point.
-
+{{if .Verify.Lens}}
+Your panel seat's specific focus for THIS pass (in addition to the base
+verdict semantics above — this narrows your attention, it does not relax
+the coverage directive):
+{{.Verify.Lens}}
+{{end}}
 Gate command:
 {{.Verify.GateCommand}}
 {{if .Verify.RequiredArtifacts}}
