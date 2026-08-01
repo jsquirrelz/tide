@@ -267,7 +267,7 @@ Plans:
 - [x] 57.1-04-PLAN.md — Phase-rung billable proof + SYS-01 approval park + promotion/rollback (idempotent shared-slot confirmation, disclosed)
 - [x] 57.1-05-PLAN.md — Milestone-rung cheap-tier mechanics lap (winner Phase child under target Milestone via the two-hop walk, park, no promotion)
 - [x] 57.1-06-PLAN.md — Milestone-rung billable proof + SYS-01 approval + genuine Levels.phase flip/rollback
-- [ ] 57.1-07-PLAN.md — Project-rung cheap-tier mechanics lap (level-offset honored: target.level milestone; winner Milestone child under target Project, zero-hop, park, no promotion)
+- [x] 57.1-07-PLAN.md — Project-rung cheap-tier mechanics lap (level-offset honored: target.level milestone; winner Milestone child under target Project, zero-hop, park, no promotion)
 - [ ] 57.1-08-PLAN.md — Project-rung billable proof + SYS-01 approval + genuine Levels.milestone flip/rollback; confirms all four rungs on LangGraph (D-05 closed)
 
 **Cross-cutting constraints:**
@@ -381,7 +381,7 @@ Plans:
 | 55. System Loop — Eval-Gated Promotion Machinery | v1.0.10 | 8/8 | Complete    | 2026-07-23 |
 | 56. Shared Fan-Out + Reduce Primitive + Cost/OOM Rails | v1.0.10 | 8/10 | In Progress|  |
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
-| 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 6/8 | In Progress|  |
+| 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 7/8 | In Progress|  |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 0/TBD | Not started | - |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 0/TBD | Not started | - |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
