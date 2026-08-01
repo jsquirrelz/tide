@@ -37,6 +37,55 @@ type LevelVerifyDefault struct {
 	Enabled       bool   `json:"enabled"`
 	MaxIterations int32  `json:"maxIterations,omitempty"`
 	OnExhaustion  string `json:"onExhaustion,omitempty"`
+
+	// Panel is the Task-level adversarial-verification judge-panel config
+	// (Phase 58 FAN-03). Absent (nil) or K=1 is the degenerate
+	// single-verifier case, byte-identical to today's behavior
+	// (Assumption A3) — this field is purely additive on top of the
+	// existing Enabled/MaxIterations/OnExhaustion validation above.
+	Panel *VerifyPanel `json:"panel,omitempty"`
+}
+
+// maxVerifyPanelSeats is the compiled ceiling on a panel's K — the DoS/OOM
+// guard for an unbounded operator-set seat count, a maxShape-equivalent cap
+// (RESEARCH Security Domain, T-58-03) mirroring fanout.defaults.maxShape's
+// discipline for tidepool fan-out.
+const maxVerifyPanelSeats = 7
+
+// Reduce strategy enum values. Deliberately NOT reusing Phase 56's
+// ReduceSpec.Strategy values (quorum|judge) — that mechanism picks a
+// winning sibling BRANCH among product-diverging siblings; this reduce
+// folds K in-hand GateDecisions (opinions about ONE already-completed
+// artifact) into one. Reusing the same enum strings would visually alias
+// two structurally different mechanisms (Assumption A4).
+const (
+	ReducePanelStrategyDominance = "dominance"
+	ReducePanelStrategyQuorum    = "quorum"
+)
+
+// VerifyPanel is a Task-level judge panel: K independent verifier seats
+// whose GateDecisions are folded into one via Reduce (Phase 58 FAN-03).
+type VerifyPanel struct {
+	K      int               `json:"k"`
+	Seats  []VerifyPanelSeat `json:"seats,omitempty"`
+	Reduce VerifyPanelReduce `json:"reduce"`
+}
+
+// VerifyPanelSeat is one panel seat's diversity override — deliberately
+// shaped like the existing DispatchOverride (api/v1alpha3/task_types.go)
+// but landing as its own type per that field's own doc comment, which
+// explicitly scope-fences FAN-03 diversity out of TidepoolSpec.SiblingOverrides.
+type VerifyPanelSeat struct {
+	Vendor string `json:"vendor,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Lens   string `json:"lens,omitempty"`
+}
+
+// VerifyPanelReduce names the deterministic (in-controller, non-billable)
+// rule that folds K GateDecisions into one.
+type VerifyPanelReduce struct {
+	Strategy   string `json:"strategy"`
+	MinSuccess int    `json:"minSuccess"`
 }
 
 // verifyLevelKeys is the closed set of dispatch levels a verify-levels-json
@@ -100,7 +149,66 @@ func ParseVerifyLevelDefaults(s string) (map[string]LevelVerifyDefault, error) {
 				"verify level defaults: level %q has invalid onExhaustion %q (must be one of \"\"|escalate|requireApproval)",
 				level, d.OnExhaustion)
 		}
+		if d.Panel != nil {
+			if err := validateVerifyPanel(level, d.Panel); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	return raw, nil
+}
+
+// validateVerifyPanel enforces the panel sub-block's fail-closed rules
+// (Phase 58 FAN-03, T-58-06): k must be in [1, maxVerifyPanelSeats]; a k>1
+// panel must declare exactly k seats and they must not all be byte-identical
+// (SC1 "not K clones"); reduce.strategy must be dominance|quorum;
+// reduce.minSuccess must be in [1, k]. Every error names the level and the
+// offending value (the pricing.go doc-comment convention).
+func validateVerifyPanel(level string, p *VerifyPanel) error {
+	if p.K < 1 || p.K > maxVerifyPanelSeats {
+		return fmt.Errorf(
+			"verify level defaults: level %q panel has invalid k %d (must be between 1 and %d)",
+			level, p.K, maxVerifyPanelSeats)
+	}
+	if p.K > 1 {
+		if len(p.Seats) != p.K {
+			return fmt.Errorf(
+				"verify level defaults: level %q panel k=%d requires exactly %d seats, got %d",
+				level, p.K, p.K, len(p.Seats))
+		}
+		if allSeatsIdentical(p.Seats) {
+			return fmt.Errorf(
+				"verify level defaults: level %q panel k=%d has %d byte-identical seats "+
+					"(at least one of vendor/model/lens must differ across the set)",
+				level, p.K, len(p.Seats))
+		}
+	}
+	if p.Reduce.Strategy != ReducePanelStrategyDominance && p.Reduce.Strategy != ReducePanelStrategyQuorum {
+		return fmt.Errorf(
+			"verify level defaults: level %q panel has invalid reduce.strategy %q (must be one of dominance|quorum)",
+			level, p.Reduce.Strategy)
+	}
+	if p.Reduce.MinSuccess < 1 || p.Reduce.MinSuccess > p.K {
+		return fmt.Errorf(
+			"verify level defaults: level %q panel has invalid reduce.minSuccess %d (must be between 1 and k=%d)",
+			level, p.Reduce.MinSuccess, p.K)
+	}
+	return nil
+}
+
+// allSeatsIdentical reports whether every seat in seats is byte-identical
+// to the first (SC1 "not K clones" — VerifyPanelSeat is a comparable
+// all-string struct so == is exact field-by-field equality).
+func allSeatsIdentical(seats []VerifyPanelSeat) bool {
+	if len(seats) == 0 {
+		return true
+	}
+	first := seats[0]
+	for _, s := range seats[1:] {
+		if s != first {
+			return false
+		}
+	}
+	return true
 }
