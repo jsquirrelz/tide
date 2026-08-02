@@ -104,3 +104,7 @@ None - no external service configuration required.
 ---
 *Phase: 59-generate-and-filter-at-planner-seams*
 *Completed: 2026-08-02*
+
+## Self-Check: PASSED
+
+All created files verified present (`pkg/git/branch_delete.go`, `pkg/git/branch_delete_test.go`, `cmd/tide-push/main.go`, `cmd/tide-push/main_test.go`, this SUMMARY.md); all 4 task/plan commits (`fc2d8118`, `bae3572f`, `6ae25fab`, `f878af07`) verified present in `git log`.
