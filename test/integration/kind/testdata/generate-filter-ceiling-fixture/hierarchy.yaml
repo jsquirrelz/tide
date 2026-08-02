@@ -1,0 +1,233 @@
+# hierarchy.yaml — four DISJOINT Project trees for the FAN-04 zero-spend
+# generate-and-filter ceiling kind lap (59-11), one per planner seam
+# (plan/phase/milestone/project). Full hierarchy is hand-authored
+# (config-declared), exactly like
+# test/integration/kind/testdata/verify-panel-ceiling-fixture/hierarchy.yaml
+# and billable-judge-fixture/hierarchy.yaml — bypasses the planner entirely
+# for every level ABOVE the seam under test (no LLM decomposition dispatch).
+#
+# Each seam's OWN target CR carries spec.generateFilter.n: 2 — the D-04
+# config-declared request leg, authored directly on the CR (not merely
+# relying on the chart's own default N) so `grep generateFilter` over this
+# file finds the request at each of the three levels that carry the field.
+# The "project" seam carries NO such field (D-01: Project has no parent
+# planner to receive a request, so ProjectSpec has no GenerateFilterRequest
+# field at all — triggerGenerateFilterRound always passes request=nil for
+# level="project", project_controller.go) — its round is chart-default-N
+# only, proven by the OTHER three trees' explicit override.
+#
+# N=2 is deliberately AT the ceiling: every Project below sets
+# spec.fanout.maxShape: 2 (Phase 56 D-10's per-Project rail override,
+# ResolveTidepoolRails), matching the n:2 chart default
+# (subagent.generateFilter.levels.<level>.n) the Ginkgo spec's helm upgrade
+# sets for every level — so triggerGenerateFilterRound's own ceiling check
+# (n > rails.MaxShape) sees an EXACT match, never a park.
+#
+# targetRepo/git.repoURL point at the REAL in-cluster git-http-server this
+# fixture's Ginkgo spec provisions before applying this file (anonymous
+# smart-HTTP, zero API spend — git traffic is not LLM spend). Every Project
+# below pushes to the SAME bare repo on independent per-Project run
+# branches (keyed by Project UID) — no collision.
+#
+# providerSecretRef / git.credsSecretRef both point at tide-secrets
+# (namespace.yaml) — the dummy-provider-key + empty-GIT_PAT secret this
+# fixture's anonymous http:// push needs (medium_http_test.go precedent).
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: gf-plan-project
+  namespace: generate-filter-ceiling-test
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: generate-filter-ceiling
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.generate-filter-ceiling-test.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.generate-filter-ceiling-test.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+  budget:
+    absoluteCapCents: 100000
+  subagent:
+    model: stub
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+  fanout:
+    maxShape: 2
+  maxAttemptsPerTask: 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: gf-plan-milestone
+  namespace: generate-filter-ceiling-test
+spec:
+  projectRef: gf-plan-project
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: gf-plan-phase
+  namespace: generate-filter-ceiling-test
+spec:
+  milestoneRef: gf-plan-milestone
+---
+# The plan-seam target: a real Plan carrying its OWN generateFilter request.
+# ensureRungHostingChain's "plan" case needs no scratch anchor — this Plan
+# IS the round's target, so its own reconcilePlannerDispatch fires the
+# round directly (the Ginkgo spec stamps Status.ValidationState=Validated
+# after apply, mirroring tidepool_ceiling_test.go's identical precondition
+# for reconcileWaveMaterialization's own eventual convergence).
+apiVersion: tideproject.k8s/v1alpha3
+kind: Plan
+metadata:
+  name: gf-plan-plan
+  namespace: generate-filter-ceiling-test
+  labels:
+    tideproject.k8s/project: gf-plan-project
+spec:
+  phaseRef: gf-plan-phase
+  generateFilter:
+    n: 2
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: gf-phase-project
+  namespace: generate-filter-ceiling-test
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: generate-filter-ceiling
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.generate-filter-ceiling-test.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.generate-filter-ceiling-test.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+  budget:
+    absoluteCapCents: 100000
+  subagent:
+    model: stub
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+  fanout:
+    maxShape: 2
+  maxAttemptsPerTask: 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: gf-phase-milestone
+  namespace: generate-filter-ceiling-test
+spec:
+  projectRef: gf-phase-project
+---
+# The phase-seam target: a real Phase carrying its OWN generateFilter
+# request. ensureRungHostingChain's "phase" case synthesizes ONE scratch
+# Plan (PhaseRef = this Phase's name) as a materialization anchor only —
+# the winner's real child (a Plan, "stub-plan-1") lands owned by THIS
+# Phase, never the scratch anchor.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: gf-phase-phase
+  namespace: generate-filter-ceiling-test
+spec:
+  milestoneRef: gf-phase-milestone
+  generateFilter:
+    n: 2
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: gf-milestone-project
+  namespace: generate-filter-ceiling-test
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: generate-filter-ceiling
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.generate-filter-ceiling-test.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.generate-filter-ceiling-test.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+  budget:
+    absoluteCapCents: 100000
+  subagent:
+    model: stub
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+  fanout:
+    maxShape: 2
+  maxAttemptsPerTask: 3
+---
+# The milestone-seam target: a real Milestone carrying its OWN
+# generateFilter request. ensureRungHostingChain's "milestone" case
+# synthesizes a scratch Phase (MilestoneRef = this Milestone's name) PLUS a
+# scratch Plan under it (PhaseRef = the scratch Phase's name) — the
+# winner's real child (a Phase, "stub-phase-1") lands owned by THIS
+# Milestone, never either scratch anchor.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: gf-milestone-milestone
+  namespace: generate-filter-ceiling-test
+spec:
+  projectRef: gf-milestone-project
+  generateFilter:
+    n: 2
+---
+# The project-seam target: a bare Project with NO generateFilter field (D-01
+# — Project has no parent planner to receive a request; the round is
+# chart-default-N ONLY). ensureRungHostingChain's "project" case
+# synthesizes a scratch Plan (a schema-only PhaseRef placeholder,
+# resolveRungWinnerParent's "project" case never reads it) — the winner's
+# real child (a Milestone, "stub-milestone-1") lands owned by THIS Project,
+# never the scratch anchor.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: gf-project-project
+  namespace: generate-filter-ceiling-test
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: generate-filter-ceiling
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.generate-filter-ceiling-test.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.generate-filter-ceiling-test.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+  budget:
+    absoluteCapCents: 100000
+  subagent:
+    model: stub
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+  fanout:
+    maxShape: 2
+  maxAttemptsPerTask: 3
