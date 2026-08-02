@@ -832,7 +832,7 @@ func TestResolveTidepoolRails(t *testing.T) {
 		}
 	})
 
-	t.Run("MaxShape: non-task level ignores the Levels.Task override and falls to spec/helm/compiled", func(t *testing.T) {
+	t.Run("MaxShape: a level with no Levels entry (plan) ignores the Levels.Task override and falls to spec/helm/compiled", func(t *testing.T) {
 		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
 			Fanout: &tideprojectv1alpha3.FanoutConfig{
 				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
@@ -842,7 +842,94 @@ func TestResolveTidepoolRails(t *testing.T) {
 		}}
 		rails := ResolveTidepoolRails(project, "plan", FanoutDefaults{})
 		if rails.MaxShape != 5 {
-			t.Errorf("MaxShape = %d, want 5 (Levels.Task is task-only this phase, OQ-2)", rails.MaxShape)
+			t.Errorf("MaxShape = %d, want 5 (FanoutLevelOverrides has no Plan entry — Levels.Task is not consulted for level \"plan\")", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: Levels.Phase override wins over spec default and helm default", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{
+				MaxShape: new(int32(4)),
+				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
+					Phase: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(7))},
+				},
+			},
+		}}
+		helm := FanoutDefaults{MaxShapes: map[string]int{"phase": 2}}
+		rails := ResolveTidepoolRails(project, "phase", helm)
+		if rails.MaxShape != 7 {
+			t.Errorf("MaxShape = %d, want 7 (per-Project Levels.Phase override wins)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: Levels.Milestone override wins over spec default and helm default", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{
+				MaxShape: new(int32(4)),
+				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
+					Milestone: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(6))},
+				},
+			},
+		}}
+		helm := FanoutDefaults{MaxShapes: map[string]int{"milestone": 2}}
+		rails := ResolveTidepoolRails(project, "milestone", helm)
+		if rails.MaxShape != 6 {
+			t.Errorf("MaxShape = %d, want 6 (per-Project Levels.Milestone override wins)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: Levels.Project override wins over spec default and helm default", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{
+				MaxShape: new(int32(4)),
+				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
+					Project: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(3))},
+				},
+			},
+		}}
+		helm := FanoutDefaults{MaxShapes: map[string]int{"project": 2}}
+		rails := ResolveTidepoolRails(project, "project", helm)
+		if rails.MaxShape != 3 {
+			t.Errorf("MaxShape = %d, want 3 (per-Project Levels.Project override wins)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: phase level with an unset Levels.Phase falls back to the helm default", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{
+				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
+					Milestone: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(6))},
+				},
+			},
+		}}
+		helm := FanoutDefaults{MaxShapes: map[string]int{"phase": 4}}
+		rails := ResolveTidepoolRails(project, "phase", helm)
+		if rails.MaxShape != 4 {
+			t.Errorf("MaxShape = %d, want 4 (no Levels.Phase override — helm default fallback)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: milestone level resolves without error when Levels is entirely unset", func(t *testing.T) {
+		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
+			Fanout: &tideprojectv1alpha3.FanoutConfig{MaxShape: new(int32(9))},
+		}}
+		rails := ResolveTidepoolRails(project, "milestone", FanoutDefaults{})
+		if rails.MaxShape != 9 {
+			t.Errorf("MaxShape = %d, want 9 (spec default fallback, no panic)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: project level resolves without error and a nil Fanout falls to the compiled default", func(t *testing.T) {
+		rails := ResolveTidepoolRails(&tideprojectv1alpha3.Project{}, "project", FanoutDefaults{})
+		if rails.MaxShape != 5 {
+			t.Errorf("MaxShape = %d, want 5 (nil Fanout -> compiled default, never zero/unbounded)", rails.MaxShape)
+		}
+	})
+
+	t.Run("MaxShape: nil project at project level falls to the compiled default", func(t *testing.T) {
+		rails := ResolveTidepoolRails(nil, "project", FanoutDefaults{})
+		if rails.MaxShape != 5 {
+			t.Errorf("MaxShape = %d, want 5 (nil project -> compiled default, never zero/unbounded)", rails.MaxShape)
 		}
 	})
 
