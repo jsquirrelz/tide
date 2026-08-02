@@ -573,6 +573,16 @@ type generateFilterPromptFile struct {
 // sibling members it will never create — ExpandTidepool itself now just
 // delegates here, so the write logic lives once for both callers.
 //
+// maxSharedContextBytes is enforced HERE (not just at MaterializeChildCRDs'
+// planner-emitted-child pre-flight) so the SAME etcd-DoS ceiling (T-59-14-01)
+// bounds a manager-triggered round's operator-authored
+// GenerateFilterRequest.Prompt/SharedContext too — that content never passes
+// through MaterializeChildCRDs at all (triggerGenerateFilterRound/
+// triggerFilterRegeneration Create the seed Task directly), so without this
+// check here the write-round-prompt path would be bounded only by etcd's
+// ambient ~1.5 MiB object ceiling on the Task CRD itself, not the intended
+// 64 KiB screen.
+//
 // w may be nil (a caller with no PVC access, mirroring ExpandTidepool's
 // zero-opts no-op) — returns (false, nil). Returns wrote=true when the
 // write-site predicate matched and the write succeeded; wrote=false when
@@ -582,6 +592,10 @@ func WriteRoundPrompt(base *tideprojectv1alpha3.Task, w PromptWriter) (bool, err
 	if w == nil || base.Spec.Tidepool == nil || base.Spec.Tidepool.Rung == "" ||
 		!strings.HasPrefix(base.Spec.PromptPath, generateFilterPromptPathPrefix) {
 		return false, nil
+	}
+	if len(base.Spec.SharedContext) > maxSharedContextBytes {
+		return false, fmt.Errorf("WriteRoundPrompt: SharedContext size %d bytes exceeds maxSharedContextBytes (%d); refusing to write %q — T-59-14-01/T-20-03-01 etcd DoS guard",
+			len(base.Spec.SharedContext), maxSharedContextBytes, base.Spec.PromptPath)
 	}
 	content, mErr := json.Marshal(generateFilterPromptFile{Spec: generateFilterPromptSpec{Prompt: base.Spec.SharedContext}})
 	if mErr != nil {
