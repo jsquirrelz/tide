@@ -124,3 +124,7 @@ None - no external service configuration required.
 ## Next Phase Readiness
 - The typed `GenerateFilterRequest`/`ReduceSpec.Strategy=filter`/`FanoutLevelOverrides` surface is in place and CRD-regenerated; downstream Phase 59 plans (controller `reduceStrategyFilter` case, `pickFilterWinner`, chart config, template emission directives, pod-side filter-evidence read, branch-pruning) can now compile against real fields instead of exploring.
 - No blockers. The one open item is the pre-existing, unrelated `cmd/tide-demo-init` embed-fixture build gap noted above — it predates this plan and does not block any Phase 59 work (no later Phase 59 plan touches that package per RESEARCH.md/PATTERNS.md's file classification).
+
+## Self-Check: PASSED
+
+All created/modified files and all 4 commit hashes (`b4378b5d`, `a7b77fb6`, `6444be6f`, `925fe69d`) verified present in the working tree / git log.
