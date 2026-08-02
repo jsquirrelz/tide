@@ -248,7 +248,8 @@ func TestDispatchTidepoolReduce_Filter_CreatesThreeReadOnlyVerifierJobs(t *testi
 		newFilterCandidateFixture("reduce-filter-1-s1", 1),
 		newFilterCandidateFixture("reduce-filter-1-s2", 2),
 	}
-	objs := []client.Object{project, reduce}
+	objs := make([]client.Object, 0, 2+len(cands))
+	objs = append(objs, project, reduce)
 	for _, c := range cands {
 		objs = append(objs, c)
 	}
@@ -355,7 +356,8 @@ func TestFilterVerifierConcurrency_CapHit_Defers(t *testing.T) {
 		})
 	}
 
-	objs := []client.Object{project, reduce}
+	objs := make([]client.Object, 0, 2+len(cands)+len(fillerJobs))
+	objs = append(objs, project, reduce)
 	for _, c := range cands {
 		objs = append(objs, c)
 	}

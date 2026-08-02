@@ -658,6 +658,14 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 // an unknown Rung value returns carryFailedEmpty. The returned
 // winnerCarryResult is meaningful ONLY when err is non-nil — callers must
 // ignore it on the nil-error path.
+//
+// parentName duplicates parentObj.GetName() at today's 3 call sites (all
+// discard it via `_`), but it is part of this resolver's documented
+// contract above — kept for API clarity and any future consumer that
+// wants the resolved name without also needing the fetched object, not
+// dead code.
+//
+//nolint:unparam // see comment above
 func (r *TaskReconciler) resolveRungWinnerParent(ctx context.Context, winnerSibling *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (parentKind, parentName string, parentObj metav1.Object, carry winnerCarryResult, err error) {
 	switch winnerSibling.Spec.Rung {
 	case "plan":
