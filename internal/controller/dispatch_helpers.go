@@ -326,6 +326,22 @@ type PlannerReconcilerDeps struct {
 	// one Deps gets it, one dispatch tier silently loses chart enablement).
 	VerifyDefaults VerifyDefaults
 
+	// GenerateFilterDefaults carries the Helm-chart-supplied generate-and-
+	// filter defaults (Phase 59 D-02/D-14/D-15): per-level enablement/N
+	// (candidate count), keyed by plan|phase|milestone|project — Task is
+	// deliberately never a key (the generate-filter round fans out PLANNER
+	// dispatches, not task execution), so unlike VerifyDefaults above this
+	// is planner-tier-only and has no TaskReconcilerDeps twin. Assigned at
+	// Manager startup from --generate-filter-levels-json via
+	// pkgdispatch.ParseGenerateFilterLevelDefaults (fail-closed: the
+	// manager os.Exit(1)s on a malformed value before this field is ever
+	// populated). Consumed by the dispatch-admission chain landing in
+	// plans 59-06/59-07; deliberately unconsumed within this plan (an
+	// exported struct field, not a private resolver func, so it does not
+	// trip golangci-lint's unused check — mirrors VerifyDefaults.Vendor's
+	// own precedent).
+	GenerateFilterDefaults map[string]pkgdispatch.GenerateFilterLevelDefault
+
 	// Reservations is the in-process budget pre-charge store. MUST be the
 	// SAME *budget.ReservationStore instance TaskReconciler receives — D-10/
 	// ESC-04 requires one project-wide reservation pool, never a second

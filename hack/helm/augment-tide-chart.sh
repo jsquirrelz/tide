@@ -306,6 +306,32 @@ if ARGS53_MARKER not in content:
         count=1,
     )
 
+# ── 8i: Phase 59 (D-02/D-14/D-15) — generate-filter-levels-json arg ─────────
+# Adds the --generate-filter-levels-json manager arg carrying the chart's
+# subagent.generateFilter.levels map (mirrors --verify-levels-json's
+# structured-JSON transport shape). Deliberately UNCONDITIONAL — D-15
+# mandates no verify-style sticky install-ON tri-state (no posture key, no
+# marker ConfigMap): the arg renders whenever the chart carries the block,
+# always OFF by default at every level. The `if` guards only against a
+# hand-stripped values file that omits the block entirely. Anchored after
+# the phase53-verify-args-injected marker so ordering matches the committed
+# chart.
+ARGS59_MARKER = "# phase59-generate-filter-args-injected"
+ARGS59_BLOCK = """          {{- if .Values.subagent.generateFilter }}
+          {{- if .Values.subagent.generateFilter.levels }}
+          - --generate-filter-levels-json={{ .Values.subagent.generateFilter.levels | toJson }}
+          {{- end }}
+          {{- end }}
+          # phase59-generate-filter-args-injected
+"""
+if ARGS59_MARKER not in content:
+    content = re.sub(
+        r'(          # phase53-verify-args-injected\n)',
+        r'\1' + ARGS59_BLOCK,
+        content,
+        count=1,
+    )
+
 # ── 8c: tide-projects volumeMount on manager container ───────────────────────
 # Insert inside the existing volumeMounts block, after the last listed mount.
 VMOUNT_MARKER = "# phase2-vmount-injected"
