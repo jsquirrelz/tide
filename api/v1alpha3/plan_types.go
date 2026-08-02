@@ -55,6 +55,15 @@ type PlanSpec struct {
 	// plan-check stage is off.
 	// +optional
 	Verification VerificationSpec `json:"verification,omitempty"`
+
+	// GenerateFilter is a generate-and-filter round request (Phase 59
+	// FAN-04/D-04) this Plan's parent planner may attach when emitting this
+	// child. Presence alone does not fire a round — the chart-config gate
+	// (subagent.generateFilter.levels.plan.enabled) plus rails resolution at
+	// dispatch admission decide whether it fires, exactly as tidepool.n does
+	// not self-admit.
+	// +optional
+	GenerateFilter *GenerateFilterRequest `json:"generateFilter,omitempty"`
 }
 
 // WaveIntegrationStatus records the bounded auto-retry state of a single

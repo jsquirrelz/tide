@@ -133,6 +133,42 @@ spec:
                     description: Levels carries per-level fan-out rail overrides; any
                       subset is valid.
                     properties:
+                      milestone:
+                        description: |-
+                          Milestone optionally overrides the fan-out rails for Milestone-level
+                          generate-and-filter rounds (Phase 59 FAN-04).
+                        properties:
+                          maxShape:
+                            description: MaxShape overrides the per-shape ceiling for
+                              this level.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                        type: object
+                      phase:
+                        description: |-
+                          Phase optionally overrides the fan-out rails for Phase-level
+                          generate-and-filter rounds (Phase 59 FAN-04).
+                        properties:
+                          maxShape:
+                            description: MaxShape overrides the per-shape ceiling for
+                              this level.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                        type: object
+                      project:
+                        description: |-
+                          Project optionally overrides the fan-out rails for Project-level
+                          generate-and-filter rounds (Phase 59 FAN-04).
+                        properties:
+                          maxShape:
+                            description: MaxShape overrides the per-shape ceiling for
+                              this level.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                        type: object
                       task:
                         description: Task optionally overrides the fan-out rails for
                           Task-level tidepools.

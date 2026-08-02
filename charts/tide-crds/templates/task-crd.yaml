@@ -311,6 +311,7 @@ spec:
                         enum:
                         - quorum
                         - judge
+                        - filter
                         type: string
                     required:
                     - minSuccess

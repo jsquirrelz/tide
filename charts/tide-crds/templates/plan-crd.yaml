@@ -80,6 +80,30 @@ spec:
                 x-kubernetes-validations:
                 - message: dependsOn entries must not be empty strings
                   rule: '!self.exists(d, d == '''')'
+              generateFilter:
+                description: |-
+                  GenerateFilter is a generate-and-filter round request (Phase 59
+                  FAN-04/D-04) this Plan's parent planner may attach when emitting this
+                  child. Presence alone does not fire a round — the chart-config gate
+                  (subagent.generateFilter.levels.plan.enabled) plus rails resolution at
+                  dispatch admission decide whether it fires, exactly as tidepool.n does
+                  not self-admit.
+                properties:
+                  "n":
+                    description: |-
+                      N is the requested fan-out width for this generate-and-filter round.
+  
+                      T-59-01-01 (DoS mitigation): N's floor is CEL-enforced (Minimum=2) but
+                      its CEILING is deliberately NOT expressed in CEL — mirrors
+                      TidepoolSpec.N's T-56-01-01 discipline: the maxShape rail is
+                      config-resolved and enforced at dispatch admission (D-14), never a
+                      hard-coded CEL max. Do not "helpfully" add one later.
+                    format: int32
+                    minimum: 2
+                    type: integer
+                required:
+                - "n"
+                type: object
               phaseRef:
                 description: PhaseRef is the name of the owning Phase (same namespace).
                 minLength: 1
