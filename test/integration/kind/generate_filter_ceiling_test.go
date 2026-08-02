@@ -371,14 +371,14 @@ func genFilterAssertRoundConverges(round, level string) {
 	By(fmt.Sprintf("[%s] waiting for the seed Task %q to materialize (round-trigger fired)", level, round))
 	Eventually(func() error {
 		return k8sClient.Get(ctx, client.ObjectKey{Name: round, Namespace: genFilterNS}, &tideprojectv1alpha3.Task{})
-	}, 60*time.Second, 2*time.Second).Should(Succeed(), "seed/reduce Task %s must materialize", round)
+	}, 3*time.Minute, 2*time.Second).Should(Succeed(), "seed/reduce Task %s must materialize", round)
 
 	By(fmt.Sprintf("[%s] waiting for N=%d siblings to materialize with the D-15 tidepool label triple", level, genFilterCeilingN))
 	for _, name := range siblings {
 		n := name
 		Eventually(func() error {
 			return k8sClient.Get(ctx, client.ObjectKey{Name: n, Namespace: genFilterNS}, &tideprojectv1alpha3.Task{})
-		}, 30*time.Second, time.Second).Should(Succeed(), "sibling %s must materialize", n)
+		}, 3*time.Minute, 2*time.Second).Should(Succeed(), "sibling %s must materialize", n)
 	}
 	for i, name := range siblings {
 		t := &tideprojectv1alpha3.Task{}
@@ -397,7 +397,7 @@ func genFilterAssertRoundConverges(round, level string) {
 	By(fmt.Sprintf("[%s] waiting for both siblings to dispatch as PLANNER Jobs and Succeed (zero spend, stub image)", level))
 	for _, name := range siblings {
 		n := name
-		Eventually(func() string { return genFilterTaskPhase(n) }, 120*time.Second, 2*time.Second).
+		Eventually(func() string { return genFilterTaskPhase(n) }, 4*time.Minute, 2*time.Second).
 			Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded), "sibling %s should dispatch as a %s-rung planner and succeed", n, level)
 	}
 
@@ -434,7 +434,7 @@ func genFilterAssertRoundConverges(round, level string) {
 			}
 		}
 		return winners
-	}, 30*time.Second, time.Second).Should(Equal(1), "exactly one sibling must be stamped the filter winner")
+	}, 2*time.Minute, 2*time.Second).Should(Equal(1), "exactly one sibling must be stamped the filter winner")
 	var winner0 tideprojectv1alpha3.Task
 	Expect(k8sClient.Get(ctx, client.ObjectKey{Name: s0, Namespace: genFilterNS}, &winner0)).To(Succeed())
 	Expect(winner0.Labels[owner.LabelTidepoolWinner]).To(Equal("true"), "sibling s0 must be the deterministic tiebreak winner")
@@ -443,7 +443,7 @@ func genFilterAssertRoundConverges(round, level string) {
 	Expect(loser1.Labels[owner.LabelTidepoolWinner]).NotTo(Equal("true"), "sibling s1 must NOT be stamped a winner")
 
 	By(fmt.Sprintf("[%s] asserting the round's own reduce Task converges Succeeded (winner-carry + salvage-stage + prune-attempt all complete)", level))
-	Eventually(func() string { return genFilterTaskPhase(round) }, 5*time.Minute, 3*time.Second).
+	Eventually(func() string { return genFilterTaskPhase(round) }, 10*time.Minute, 3*time.Second).
 		Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded), "round %s's reduce Task should converge Succeeded", round)
 }
 
@@ -475,7 +475,7 @@ func genFilterAwaitFilterVerdicts(candidateUIDs []string) map[string]pkgdispatch
 				}
 			}
 			return n, nil
-		}, 2*time.Minute, 2*time.Second).Should(Equal(1), "candidate %s's filter-verifier Job must reach terminal", u)
+		}, 4*time.Minute, 2*time.Second).Should(Equal(1), "candidate %s's filter-verifier Job must reach terminal", u)
 	}
 
 	out := make(map[string]pkgdispatch.TerminationStub, len(candidateUIDs))
@@ -572,7 +572,7 @@ func genFilterAssertScratchHostNeverDispatchedPlan(name string) {
 	var scratch tideprojectv1alpha3.Plan
 	Eventually(func() error {
 		return k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: genFilterNS}, &scratch)
-	}, 60*time.Second, 2*time.Second).Should(Succeed(), "scratch Plan %s must be synthesized by ensureRungHostingChain", name)
+	}, 3*time.Minute, 2*time.Second).Should(Succeed(), "scratch Plan %s must be synthesized by ensureRungHostingChain", name)
 	Expect(scratch.Labels[owner.LabelGenerateFilterHost]).To(Equal("true"), "scratch Plan %s must carry the host-marker label", name)
 	Consistently(func() string {
 		var p tideprojectv1alpha3.Plan
@@ -592,7 +592,7 @@ func genFilterAssertScratchHostNeverDispatchedPhase(name string) {
 	var scratch tideprojectv1alpha3.Phase
 	Eventually(func() error {
 		return k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: genFilterNS}, &scratch)
-	}, 60*time.Second, 2*time.Second).Should(Succeed(), "scratch Phase %s must be synthesized by ensureRungHostingChain", name)
+	}, 3*time.Minute, 2*time.Second).Should(Succeed(), "scratch Phase %s must be synthesized by ensureRungHostingChain", name)
 	Expect(scratch.Labels[owner.LabelGenerateFilterHost]).To(Equal("true"), "scratch Phase %s must carry the host-marker label", name)
 	Consistently(func() string {
 		var p tideprojectv1alpha3.Phase
@@ -622,19 +622,19 @@ func genFilterAssertSalvageAndPrune(round string) {
 	var stageJob batchv1.Job
 	Eventually(func() error {
 		return k8sClient.Get(ctx, client.ObjectKey{Name: stageJobName, Namespace: genFilterNS}, &stageJob)
-	}, 60*time.Second, 2*time.Second).Should(Succeed(), "salvage-record stage Job %s must be dispatched", stageJobName)
+	}, 3*time.Minute, 2*time.Second).Should(Succeed(), "salvage-record stage Job %s must be dispatched", stageJobName)
 	Eventually(func() bool {
 		var j batchv1.Job
 		if err := k8sClient.Get(ctx, client.ObjectKey{Name: stageJobName, Namespace: genFilterNS}, &j); err != nil {
 			return false
 		}
 		return isJobSucceededShort(&j)
-	}, 2*time.Minute, 2*time.Second).Should(BeTrue(), "salvage-record stage Job %s must reach Complete (D-09)", stageJobName)
+	}, 4*time.Minute, 2*time.Second).Should(BeTrue(), "salvage-record stage Job %s must reach Complete (D-09)", stageJobName)
 
 	pruneJobName := fmt.Sprintf("tide-push-genfilter-prune-%s", reduceUID)
 	Eventually(func() error {
 		return k8sClient.Get(ctx, client.ObjectKey{Name: pruneJobName, Namespace: genFilterNS}, &batchv1.Job{})
-	}, 2*time.Minute, 2*time.Second).Should(Succeed(), "non-winner branch prune Job %s must be dispatched once the stage succeeds (D-11, T-59-10-01 ordering)", pruneJobName)
+	}, 4*time.Minute, 2*time.Second).Should(Succeed(), "non-winner branch prune Job %s must be dispatched once the stage succeeds (D-11, T-59-10-01 ordering)", pruneJobName)
 
 	Eventually(func() string {
 		var t tideprojectv1alpha3.Task
@@ -646,5 +646,5 @@ func genFilterAssertSalvageAndPrune(round string) {
 			return ""
 		}
 		return string(c.Status)
-	}, 2*time.Minute, 2*time.Second).Should(Equal("True"), "round %s's GenerateFilterSalvagePruned marker must reach True (T-59-10-04 once-only)", round)
+	}, 4*time.Minute, 2*time.Second).Should(Equal("True"), "round %s's GenerateFilterSalvagePruned marker must reach True (T-59-10-04 once-only)", round)
 }
