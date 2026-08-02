@@ -41,6 +41,15 @@ type PhaseSpec struct {
 	// dispatching this object's planner Job (D-07 uniform path).
 	// +optional
 	SharedContext string `json:"sharedContext,omitempty"`
+
+	// GenerateFilter is a generate-and-filter round request (Phase 59
+	// FAN-04/D-04) this Phase's parent planner may attach when emitting this
+	// child. Presence alone does not fire a round — the chart-config gate
+	// (subagent.generateFilter.levels.phase.enabled) plus rails resolution at
+	// dispatch admission decide whether it fires, exactly as tidepool.n does
+	// not self-admit.
+	// +optional
+	GenerateFilter *GenerateFilterRequest `json:"generateFilter,omitempty"`
 }
 
 // PhaseStatus defines the observed state of Phase.

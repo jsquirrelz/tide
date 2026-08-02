@@ -278,7 +278,7 @@ type DispatchOverride struct {
 // (grow-per-consumer).
 type ReduceSpec struct {
 	// Strategy names the reduce policy this group converges with.
-	// +kubebuilder:validation:Enum=quorum;judge
+	// +kubebuilder:validation:Enum=quorum;judge;filter
 	Strategy string `json:"strategy"`
 
 	// MinSuccess is the minimum number of terminal-Succeeded siblings
@@ -290,6 +290,24 @@ type ReduceSpec struct {
 	// non-Succeeded. No new failure-propagation code path.
 	// +kubebuilder:validation:Minimum=1
 	MinSuccess int32 `json:"minSuccess"`
+}
+
+// GenerateFilterRequest is the minimal generate-and-filter request a planner
+// may emit on a Plan/Phase/Milestone child (Phase 59 FAN-04/D-04). It is
+// deliberately NOT the full TidepoolSpec shape — a request only, letting the
+// controller synthesize the round (config gate + rails resolution) at
+// dispatch-admission time rather than trusting a planner-authored shape
+// wholesale.
+type GenerateFilterRequest struct {
+	// N is the requested fan-out width for this generate-and-filter round.
+	//
+	// T-59-01-01 (DoS mitigation): N's floor is CEL-enforced (Minimum=2) but
+	// its CEILING is deliberately NOT expressed in CEL — mirrors
+	// TidepoolSpec.N's T-56-01-01 discipline: the maxShape rail is
+	// config-resolved and enforced at dispatch admission (D-14), never a
+	// hard-coded CEL max. Do not "helpfully" add one later.
+	// +kubebuilder:validation:Minimum=2
+	N int32 `json:"n"`
 }
 
 // TaskSpec carries the executor envelope per D-F1 (retired), D-F2.

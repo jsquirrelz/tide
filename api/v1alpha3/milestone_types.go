@@ -45,6 +45,15 @@ type MilestoneSpec struct {
 	// kept uniform to avoid a level-conditional branch (D-07).
 	// +optional
 	SharedContext string `json:"sharedContext,omitempty"`
+
+	// GenerateFilter is a generate-and-filter round request (Phase 59
+	// FAN-04/D-04) this Milestone's parent planner may attach when emitting
+	// this child. Presence alone does not fire a round — the chart-config
+	// gate (subagent.generateFilter.levels.milestone.enabled) plus rails
+	// resolution at dispatch admission decide whether it fires, exactly as
+	// tidepool.n does not self-admit.
+	// +optional
+	GenerateFilter *GenerateFilterRequest `json:"generateFilter,omitempty"`
 }
 
 // MilestoneStatus defines the observed state of Milestone.
