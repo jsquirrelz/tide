@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: ready_to_plan
-stopped_at: Phase 58 complete (6/6) — ready to discuss Phase 59
-last_updated: 2026-08-01T23:16:00.957Z
-last_activity: 2026-08-01 -- Phase 58 execution started
+status: planning
+stopped_at: Phase 59 context gathered
+last_updated: "2026-08-02T00:20:35.528Z"
+last_activity: 2026-08-01
 progress:
   total_phases: 11
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 60
   completed_plans: 60
-  percent: 45
+  percent: 55
 ---
 
 # Project State
@@ -211,9 +211,9 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-08-01T12:36:07.708Z
-Stopped at: Completed 57.1-08-PLAN.md — Phase 57.1 (Planner Rung Ladder Completion) CLOSED, all four planner rungs on LangGraph, D-05 satisfied
-Resume file: None
+Last session: 2026-08-02T00:20:35.499Z
+Stopped at: Phase 59 context gathered
+Resume file: .planning/phases/59-generate-and-filter-at-planner-seams/59-CONTEXT.md
 
 ## Operator Next Steps
 
