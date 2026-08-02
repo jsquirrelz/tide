@@ -128,3 +128,7 @@ None - no external service configuration required.
 ---
 *Phase: 59-generate-and-filter-at-planner-seams*
 *Completed: 2026-08-02*
+
+## Self-Check: PASSED
+
+All 9 declared files (created + modified) confirmed present on disk; all 4 commit hashes (`9712fd5c`, `04be514b`, `a13c1cd6`, `136a9e3f`) confirmed present in `git log --oneline --all`.
