@@ -1,0 +1,366 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// hosting_chain.go — Phase 59 FAN-04 D-01/D-02/D-03/D-17: the genuinely-new
+// piece of the generate-and-filter round — a hosting-chain synthesizer that
+// creates the MINIMUM scratch Plan/Phase anchor a phase/milestone/project-
+// rung round needs to hand the EXISTING expandConfigDeclaredTidepool
+// (task_controller.go) a valid PlanRef, consumed UNMODIFIED (RESEARCH.md
+// Pitfall 4) — plus the shared round-trigger check the four seam
+// reconcilers (plan/phase/milestone/project _controller.go) call
+// immediately before their existing single-planner dispatch tail.
+package controller
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/record"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
+)
+
+// ensureRungHostingChain creates the MINIMUM scratch Plan/Phase anchor
+// chain a generate-and-filter round at rung needs, so the round's seed
+// Task (a config/controller-authored tidepool, exactly like Phase 56's
+// FAN-02 D-01 second leg) can materialize its siblings through
+// expandConfigDeclaredTidepool with a valid PlanRef. Mirrors
+// resolveRungWinnerParent's authoritative shape spec (tidepool.go:660-728)
+// in the CREATE direction:
+//
+//	"plan"      -> targetObj IS the Plan; no synthesis, returns its own name.
+//	"phase"     -> one scratch Plan (PhaseRef = targetObj's name), cascaded
+//	               under targetObj (the real target Phase).
+//	"milestone" -> a scratch Phase (MilestoneRef = targetObj's name) + a
+//	               scratch Plan (PhaseRef = that scratch Phase's name),
+//	               BOTH cascaded under targetObj (the real target
+//	               Milestone) — never a scratch-under-scratch cascade.
+//	"project"   -> a scratch Plan only, its PhaseRef a well-formed
+//	               placeholder (schema requires MinLength=1;
+//	               resolveRungWinnerParent's "project" case never Gets a
+//	               Plan at all, so the value is never read), cascaded
+//	               under targetObj (the real target Project).
+//
+// Every create is Create + apierrors.IsAlreadyExists-as-success, mirroring
+// expandConfigDeclaredTidepool's own idiom (task_controller.go:438-443);
+// scratch CR names are DETERMINISTIC off roundName, so a re-reconcile
+// creates nothing new. Every scratch CR carries
+// owner.LabelGenerateFilterHost="true" (checked by PlanReconciler's and
+// PhaseReconciler's own reconcilePlannerDispatch, which short-circuit
+// before ever building a planner envelope for it — T-59-07-02) and the
+// project label (StampProjectLabel) for dashboard visibility as an
+// ordinary tidepool hull node.
+//
+// Fails closed on an unknown rung — never a silent empty chain.
+func ensureRungHostingChain(ctx context.Context, c client.Client, scheme *runtime.Scheme, rung string, targetObj client.Object, projectName, roundName string) (planRef string, err error) {
+	switch rung {
+	case "plan":
+		// The round's real target IS the Plan — no synthesis needed
+		// (resolveRungWinnerParent's identical "plan" case).
+		return targetObj.GetName(), nil
+
+	case "phase":
+		scratchPlan := &tideprojectv1alpha3.Plan{
+			ObjectMeta: metav1.ObjectMeta{Name: roundName + "-host-plan", Namespace: targetObj.GetNamespace()},
+			Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: targetObj.GetName()},
+		}
+		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName); cErr != nil {
+			return "", cErr
+		}
+		return scratchPlan.Name, nil
+
+	case "milestone":
+		scratchPhase := &tideprojectv1alpha3.Phase{
+			ObjectMeta: metav1.ObjectMeta{Name: roundName + "-host-phase", Namespace: targetObj.GetNamespace()},
+			Spec:       tideprojectv1alpha3.PhaseSpec{MilestoneRef: targetObj.GetName()},
+		}
+		if cErr := createHostingScratchCR(ctx, c, scheme, "Phase", scratchPhase, targetObj, projectName); cErr != nil {
+			return "", cErr
+		}
+		scratchPlan := &tideprojectv1alpha3.Plan{
+			ObjectMeta: metav1.ObjectMeta{Name: roundName + "-host-plan", Namespace: targetObj.GetNamespace()},
+			Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: scratchPhase.Name},
+		}
+		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName); cErr != nil {
+			return "", cErr
+		}
+		return scratchPlan.Name, nil
+
+	case "project":
+		scratchPlan := &tideprojectv1alpha3.Plan{
+			ObjectMeta: metav1.ObjectMeta{Name: roundName + "-host-plan", Namespace: targetObj.GetNamespace()},
+			Spec: tideprojectv1alpha3.PlanSpec{
+				// PhaseRef is a schema-required (MinLength=1) placeholder never
+				// read by resolveRungWinnerParent's "project" case, which
+				// returns the Project directly with no Get at all.
+				PhaseRef: roundName + "-host-plan-placeholder-phase",
+			},
+		}
+		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName); cErr != nil {
+			return "", cErr
+		}
+		return scratchPlan.Name, nil
+
+	default:
+		return "", fmt.Errorf("ensureRungHostingChain: rung %q has no hosting-chain synthesizer", rung)
+	}
+}
+
+// createHostingScratchCR stamps the project label + the host-marker label,
+// cascades obj's owner ref under targetObj (the round's REAL target —
+// D-17, never under another scratch object), and Creates it —
+// AlreadyExists is idempotent success (mirrors
+// expandConfigDeclaredTidepool's Create+IsAlreadyExists idiom exactly).
+func createHostingScratchCR(ctx context.Context, c client.Client, scheme *runtime.Scheme, kind string, obj client.Object, targetObj client.Object, projectName string) error {
+	owner.StampProjectLabel(obj, projectName)
+	labels := obj.GetLabels()
+	if labels == nil {
+		labels = make(map[string]string, 1)
+	}
+	labels[owner.LabelGenerateFilterHost] = "true"
+	obj.SetLabels(labels)
+	if oErr := owner.EnsureOwnerRef(obj, targetObj, scheme); oErr != nil {
+		return fmt.Errorf("ensureRungHostingChain: ensure owner ref on scratch %s %q: %w", kind, obj.GetName(), oErr)
+	}
+	if cErr := c.Create(ctx, obj); cErr != nil {
+		if !apierrors.IsAlreadyExists(cErr) {
+			return fmt.Errorf("ensureRungHostingChain: create scratch %s %q: %w", kind, obj.GetName(), cErr)
+		}
+		// AlreadyExists: idempotent success.
+	}
+	return nil
+}
+
+// generateFilterRoundName is the deterministic seed-Task/hosting-chain name
+// for a level's round anchored on targetObj — stable across reconciles
+// (UID-keyed, never a counter), so re-Gets/re-Creates are idempotent by
+// construction.
+func generateFilterRoundName(level string, targetObj client.Object) string {
+	return fmt.Sprintf("tide-genfilter-%s-%s", level, targetObj.GetUID())
+}
+
+// generateFilterRoundParkedCondition / reasonGenerateFilterOverMaxShape are
+// package-local (mirrors tidepool_rails.go's own reasonTidepoolShapeCleared
+// precedent — this plan's file boundary does not touch
+// api/v1alpha3/shared_types.go) condition vocabulary for the round-trigger's
+// OWN shape-ceiling park (D-03) — distinct from ConditionTidepoolShapeParked,
+// which is Task-scoped only (OQ-2) and cannot be reused on a Plan/Phase/
+// Milestone/Project CR.
+const (
+	conditionGenerateFilterRoundParked = "GenerateFilterRoundParked"
+	reasonGenerateFilterOverMaxShape   = "GenerateFilterOverMaxShape"
+	reasonGenerateFilterRoundCleared   = "GenerateFilterRoundCleared"
+)
+
+func generateFilterParkedMessage(level string, n int32, maxShape int) string {
+	return fmt.Sprintf(
+		"generate-and-filter round at level %q requests n=%d, exceeding the resolved maxShape ceiling %d; edit the config N or raise Project.Spec.Fanout(.Levels.%s).MaxShape",
+		level, n, maxShape, level,
+	)
+}
+
+// setGenerateFilterRoundParkedCondition stamps
+// conditionGenerateFilterRoundParked=True. Idempotent — mirrors
+// setTidepoolShapeParkedCondition's exact shape (tidepool_rails.go).
+func setGenerateFilterRoundParkedCondition(conditions *[]metav1.Condition, level string, n int32, maxShape int) bool {
+	existing := meta.FindStatusCondition(*conditions, conditionGenerateFilterRoundParked)
+	if existing != nil && existing.Status == metav1.ConditionTrue {
+		return false // idempotent
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               conditionGenerateFilterRoundParked,
+		Status:             metav1.ConditionTrue,
+		Reason:             reasonGenerateFilterOverMaxShape,
+		Message:            generateFilterParkedMessage(level, n, maxShape),
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// clearGenerateFilterRoundParkedCondition flips
+// conditionGenerateFilterRoundParked to False ONLY when currently True —
+// mirrors clearTidepoolShapeParkedCondition's exact idempotent shape
+// (tidepool_rails.go).
+func clearGenerateFilterRoundParkedCondition(conditions *[]metav1.Condition) bool {
+	existing := meta.FindStatusCondition(*conditions, conditionGenerateFilterRoundParked)
+	if existing == nil || existing.Status != metav1.ConditionTrue {
+		return false
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               conditionGenerateFilterRoundParked,
+		Status:             metav1.ConditionFalse,
+		Reason:             reasonGenerateFilterRoundCleared,
+		Message:            "generate-and-filter round n is within the resolved maxShape ceiling; the round may proceed.",
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// triggerGenerateFilterRound is the shared Phase 59 FAN-04 round-trigger
+// check every seam's reconcilePlannerDispatch calls immediately BEFORE its
+// existing single-planner dispatch tail (D-01/D-02/D-03) — after every
+// terminal/approval/idempotency guard already returned control, so this
+// only ever runs when the seam has not yet dispatched anything (ordinary
+// OR round; must_have "dark = unchanged").
+//
+// Config gate CLOSED at level -> (false, ctrl.Result{}, nil): the caller's
+// existing single-planner path runs byte-identical.
+//
+// Config gate OPEN -> resolves N (the CR's own authored
+// GenerateFilterRequest.N when present, else the config default N — D-02's
+// "config gate is the authority, a request fires only where the gate is
+// open"), checks it against THIS level's own rails ceiling
+// (ResolveTidepoolRails) and PARKS (never clamps, never falls back to the
+// single-planner path) when over-ceiling, synthesizes the rung's hosting
+// chain (ensureRungHostingChain), creates the seed Task
+// (Tidepool{N, Reduce.Strategy=filter, Rung=level}, consumed by the
+// UNMODIFIED expandConfigDeclaredTidepool — Pitfall 4), and returns
+// triggered=true so the caller returns immediately.
+//
+// Idempotent via a deterministic seed-Task-name marker
+// (generateFilterRoundName) checked FIRST — a re-reconcile after the round
+// is materialized Gets the existing seed Task and returns triggered=true
+// without re-running the gate/rails/hosting-chain sequence.
+//
+// The round's per-sibling budget reservation and wave-cap admission are
+// NOT re-implemented here: once the seed Task expands into real sibling
+// Tasks (expandConfigDeclaredTidepool), each sibling's OWN dispatch already
+// runs through the EXISTING tidepoolWaveCapCheck/ensureTidepoolGroupReservation
+// chokepoint (task_controller.go gateChecks, extended for the filter
+// strategy by 59-06) — the SAME rails the config-declared Task-level
+// tidepool path uses, never a second/weaker admission chain (D-03).
+func triggerGenerateFilterRound(
+	ctx context.Context,
+	c client.Client,
+	scheme *runtime.Scheme,
+	recorder record.EventRecorder,
+	deps PlannerReconcilerDeps,
+	targetObj client.Object,
+	conditions *[]metav1.Condition,
+	project *tideprojectv1alpha3.Project,
+	level string,
+	request *tideprojectv1alpha3.GenerateFilterRequest,
+) (triggered bool, res ctrl.Result, err error) {
+	defaults, gateOpen := deps.GenerateFilterDefaults[level]
+	if !gateOpen || !defaults.Enabled {
+		return false, ctrl.Result{}, nil
+	}
+
+	roundName := generateFilterRoundName(level, targetObj)
+
+	// D-15/must_have "the trigger is idempotent": check the seed-Task marker
+	// FIRST — a re-reconcile after materialization never re-runs the
+	// gate/rails/hosting-chain sequence below.
+	var existingSeed tideprojectv1alpha3.Task
+	getErr := c.Get(ctx, client.ObjectKey{Namespace: targetObj.GetNamespace(), Name: roundName}, &existingSeed)
+	if getErr == nil {
+		return true, ctrl.Result{}, nil
+	}
+	if !apierrors.IsNotFound(getErr) {
+		return false, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: get seed task %q: %w", roundName, getErr)
+	}
+
+	n := defaults.N
+	if request != nil && request.N > 0 {
+		n = request.N
+	}
+
+	// D-03: reject/park/hold — NEVER clamp. The ceiling is THIS level's own
+	// rails (never the Task-level rails expandConfigDeclaredTidepool checks
+	// internally, which would let an over-ceiling phase/milestone/project
+	// round slip through under a larger task-level maxShape).
+	rails := ResolveTidepoolRails(project, level, deps.FanoutDefaults)
+	if int(n) > rails.MaxShape {
+		before, ok := targetObj.DeepCopyObject().(client.Object)
+		if !ok {
+			return true, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: %T does not implement client.Object", targetObj)
+		}
+		patch := client.MergeFrom(before)
+		if setGenerateFilterRoundParkedCondition(conditions, level, n, rails.MaxShape) {
+			if pErr := c.Status().Patch(ctx, targetObj, patch); pErr != nil {
+				return true, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: patch parked condition: %w", pErr)
+			}
+			if recorder != nil {
+				recorder.Event(targetObj, corev1.EventTypeWarning, reasonGenerateFilterOverMaxShape, generateFilterParkedMessage(level, n, rails.MaxShape))
+			}
+		}
+		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+
+	// Recover path: a previously-parked round whose ceiling was raised (or
+	// N lowered) clears the condition before proceeding — mirrors
+	// clearTidepoolShapeParkedCondition's exact idempotent shape.
+	if before, ok := targetObj.DeepCopyObject().(client.Object); ok {
+		patch := client.MergeFrom(before)
+		if clearGenerateFilterRoundParkedCondition(conditions) {
+			if pErr := c.Status().Patch(ctx, targetObj, patch); pErr != nil {
+				return false, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: clear parked condition: %w", pErr)
+			}
+		}
+	}
+
+	planRef, hErr := ensureRungHostingChain(ctx, c, scheme, level, targetObj, project.GetName(), roundName)
+	if hErr != nil {
+		return false, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: ensure hosting chain: %w", hErr)
+	}
+
+	// The seed Task doubles as the group's reduce CR once expanded
+	// (expandConfigDeclaredTidepool patches it in place — reporter.ExpandTidepool's
+	// own contract, materialize.go:488-507). FilesTouched/DeclaredOutputPaths/
+	// PromptPath are schema-required (MinLength/MinItems=1) placeholders —
+	// this plan wires the TRIGGER + hosting mechanism only; real prompt
+	// content and file-touch declarations for a rung sibling's dispatch are
+	// threaded by the live-proof plans (59-11/59-12), mirroring 59-05's own
+	// SeamSpec placeholder precedent (documented gap, not a silent stub).
+	seed := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: roundName, Namespace: targetObj.GetNamespace()},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             planRef,
+			FilesTouched:        []string{roundName},
+			DeclaredOutputPaths: []string{roundName},
+			PromptPath:          fmt.Sprintf("generate-filter/%s/prompt.md", roundName),
+			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+				N:    n,
+				Rung: level,
+				Reduce: &tideprojectv1alpha3.ReduceSpec{
+					Strategy:   reduceStrategyFilter,
+					MinSuccess: 1,
+				},
+			},
+		},
+	}
+	owner.StampProjectLabel(seed, project.GetName())
+	if oErr := owner.EnsureOwnerRef(seed, targetObj, scheme); oErr != nil {
+		return false, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: ensure owner ref on seed task %q: %w", roundName, oErr)
+	}
+	if cErr := c.Create(ctx, seed); cErr != nil {
+		if !apierrors.IsAlreadyExists(cErr) {
+			return false, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: create seed task %q: %w", roundName, cErr)
+		}
+		// AlreadyExists: idempotent success (a concurrent reconcile won the race).
+	}
+
+	return true, ctrl.Result{}, nil
+}

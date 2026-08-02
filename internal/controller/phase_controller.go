@@ -236,6 +236,16 @@ func (r *PhaseReconciler) resolveProjectNameForPhase(ctx context.Context, ph *ti
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tideprojectv1alpha3.Phase) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
+
+	// Phase 59 FAN-04 T-59-07-02: a scratch Phase synthesized by
+	// ensureRungHostingChain (hosting_chain.go) for a milestone-rung
+	// generate-and-filter round is a materialization anchor only — it must
+	// NEVER itself be dispatched as a planner. Checked FIRST, before any
+	// other state-transition logic.
+	if ph.Labels[owner.LabelGenerateFilterHost] == "true" {
+		return ctrl.Result{}, nil
+	}
+
 	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ph.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
 		return ctrl.Result{}, nil
 	}
@@ -400,6 +410,21 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		return ctrl.Result{}, gErr
 	} else if parked {
 		return res, nil
+	}
+
+	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared/planner-emitted
+	// generate-and-filter round trigger — inserted BEFORE the single-planner
+	// dispatch tail below. Config gate CLOSED at "phase" -> triggered=false,
+	// this function falls through byte-identical (D-15). project may be nil
+	// here (unlike plan/milestone/project, this reconciler has no earlier
+	// nil-project guard) — the trigger is skipped rather than risking a nil
+	// deref, matching the existing secretUID/projectUID nil-guards below.
+	if project != nil {
+		if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, ph, &ph.Status.Conditions, project, "phase", ph.Spec.GenerateFilter); tErr != nil {
+			return ctrl.Result{}, tErr
+		} else if triggered {
+			return res, nil
+		}
 	}
 
 	// Phase 04.1 P1.2 fix: planner Jobs now share the full Phase 2 dispatch

@@ -246,6 +246,15 @@ func (r *PlanReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 //
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tideprojectv1alpha3.Plan) (ctrl.Result, bool, error) {
+	// Phase 59 FAN-04 T-59-07-02: a scratch Plan synthesized by
+	// ensureRungHostingChain (hosting_chain.go) for a phase/milestone/
+	// project-rung generate-and-filter round is a materialization anchor
+	// only — it must NEVER itself be dispatched as a planner. Checked FIRST,
+	// before any other state-transition logic.
+	if plan.Labels[owner.LabelGenerateFilterHost] == "true" {
+		return ctrl.Result{}, true, nil
+	}
+
 	// Phase 12 CR-02 / CR-01 fix: AwaitingApproval early-return placed at the VERY
 	// TOP — BEFORE the tasks-exist List — because a parked Plan with
 	// reporter-materialized Tasks would otherwise take the tasks-exist exit to
@@ -421,6 +430,18 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, vendor, "plan"); gErr != nil {
 		return ctrl.Result{}, true, gErr
 	} else if parked {
+		return res, true, nil
+	}
+
+	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared/planner-emitted
+	// generate-and-filter round trigger — inserted BEFORE the single-planner
+	// dispatch tail below. Config gate CLOSED at "plan" -> triggered=false,
+	// this function falls through byte-identical (D-15). Config gate OPEN
+	// -> a rails-bounded filter round materializes (or PARKS over-ceiling)
+	// and this function returns immediately.
+	if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Deps.Recorder, r.Deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.GenerateFilter); tErr != nil {
+		return ctrl.Result{}, true, tErr
+	} else if triggered {
 		return res, true, nil
 	}
 
