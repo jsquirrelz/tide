@@ -236,6 +236,14 @@ func (r *TaskReconciler) dispatchTidepoolReduce(ctx context.Context, task *tidep
 		// machinery (task_controller.go's dispatchTidepoolJudge).
 		return r.dispatchTidepoolJudge(ctx, task, project, siblings)
 
+	case reduceStrategyFilter:
+		// Phase 59 FAN-04 D-05/D-06: N independent per-candidate K=1
+		// filter-verifier reads, folded by a deterministic severity-weighted
+		// pick — zero judge Job (D-06: zero judge spend), reusing the SAME
+		// stampTidepoolWinner/ensureRungWinnerCarried tail quorum/judge both
+		// use (task_controller.go's dispatchTidepoolFilter).
+		return r.dispatchTidepoolFilter(ctx, task, project, siblings)
+
 	default:
 		// CRD enum validation (ReduceSpec.Strategy) makes this unreachable in
 		// a real cluster; guarded defensively rather than panicking.
