@@ -250,6 +250,28 @@ type ReporterOptions struct {
 	// short-circuited winner-carry to a false carryDone). Empty (the
 	// default) keeps every non-winner-carry caller's naming byte-identical.
 	WinnerCarrySiblingUID string
+
+	// WriteRoundPrompt (Plan 59-14, FAN-04 RESULT.md "Root cause #1") selects
+	// the round-prompt-writer Job shape: a distinct, minimal Job that Gets
+	// the round's own seed Task by RoundTaskName and writes its inline
+	// candidate prompt to generate-filter/<round>/prompt.md via the SAME
+	// ExpandTidepool/WithPromptWriter write machinery Plan 59-13 already
+	// proved — closing the residual gap that plan's own SUMMARY documented:
+	// a MANAGER-triggered round (triggerGenerateFilterRound/
+	// triggerFilterRegeneration/expandConfigDeclaredTidepool, none of which
+	// have PVC access) never had anything write its prompt file. Named via
+	// RoundPromptWriterJobNameFor — a distinct namespace from every other
+	// reporter Job shape, so it can never collide with a materialization,
+	// trace-only, or winner-carry reporter Job for the same parent. Its Args
+	// carry NO --parent-name/--parent-kind (this mode materializes nothing;
+	// it only resolves+writes one Task's own prompt). Zero value (false) is
+	// the existing behavior, byte-identical pre-59-14.
+	WriteRoundPrompt bool
+
+	// RoundTaskName (Plan 59-14) is the round's own seed Task's
+	// metadata.name — the writer Job's --round-task-name Arg. Only
+	// consulted when WriteRoundPrompt is true.
+	RoundTaskName string
 }
 
 // WinnerCarryReporterJobNameFor returns the deterministic Job name for a
@@ -263,6 +285,19 @@ type ReporterOptions struct {
 // namespace for a distinct purpose.
 func WinnerCarryReporterJobNameFor(winnerSiblingUID types.UID) string {
 	return fmt.Sprintf("tide-reporter-winner-%s", winnerSiblingUID)
+}
+
+// RoundPromptWriterJobNameFor returns the deterministic Job name for a
+// generate-and-filter round's in-namespace prompt-writer Job (Plan 59-14),
+// keyed on the round's own SEED Task's UID — unique per round, stable across
+// requeues, so this name can never collide with ReporterJobNameFor's
+// "tide-reporter-<parentUID>" (an ordinary materialization/trace-only
+// reporter for the parent that will eventually host the round's siblings)
+// or WinnerCarryReporterJobNameFor's "tide-reporter-winner-<uid>" (a
+// DIFFERENT reporter Job, spawned later, after the round has already
+// produced a winner) — a distinct name namespace for a distinct purpose.
+func RoundPromptWriterJobNameFor(seedUID types.UID) string {
+	return fmt.Sprintf("tide-reporter-roundprompt-%s", seedUID)
 }
 
 // BuildReporterJob constructs the K8s batchv1.Job that runs the in-namespace
@@ -361,13 +396,27 @@ func BuildReporterJob(
 	// no K8s API calls, so the least-privilege tide-reporter SA is reused
 	// unwidened (T-44-06). The materialization shape is unchanged.
 	var args []string
-	if opts.TraceOnly {
+	switch {
+	case opts.WriteRoundPrompt:
+		// Plan 59-14: a distinct, minimal Args set — no --project-uid/
+		// --parent-name/--parent-kind (this mode materializes nothing). The
+		// SAME --parent-namespace flag every other shape already parses
+		// resolves the round seed Task's namespace (the reporter Job's own
+		// namespace, since a round seed always lives in the project
+		// namespace it will materialize its siblings into).
+		args = []string{
+			"--write-round-prompt",
+			"--workspace=/workspace",
+			"--round-task-name=" + opts.RoundTaskName,
+			"--parent-namespace=" + parent.GetNamespace(),
+		}
+	case opts.TraceOnly:
 		args = []string{
 			"--trace-only",
 			"--workspace=/workspace",
 			"--task-uid=" + taskUID,
 		}
-	} else {
+	default:
 		args = []string{
 			"--workspace=/workspace",
 			"--project-uid=" + string(project.UID),
@@ -509,16 +558,23 @@ func BuildReporterJob(
 	// the DEFECT-B suffix rule). The winner-carry shape (opts.WinnerCarrySiblingUID
 	// non-empty, Plan 57-22 DEFECT 2 fix) keys on the winner SIBLING's own
 	// UID instead — a namespace no ordinary ancestor-planner reporter for the
-	// same parent can ever collide with. The trace-only shape keys on
-	// TraceOnlyJobKey (the completed dispatch Job's UID) instead, in the
-	// "tide-reporter-trace-" namespace so it can never collide with a
-	// materialization reporter's name for the same parent. TraceOnly and
-	// WinnerCarrySiblingUID are never both set (mutually exclusive dispatch
-	// shapes); TraceOnly's check runs last so it wins if that invariant is
-	// ever violated.
+	// same parent can ever collide with. The write-round-prompt shape (Plan
+	// 59-14) keys on RoundPromptWriterJobNameFor(parent.GetUID()) — here
+	// parent IS the round's own seed Task (ensureRoundPromptWritten passes
+	// seed as parent), a namespace no other reporter Job shape can ever
+	// collide with. The trace-only shape keys on TraceOnlyJobKey (the
+	// completed dispatch Job's UID) instead, in the "tide-reporter-trace-"
+	// namespace so it can never collide with a materialization reporter's
+	// name for the same parent. TraceOnly, WinnerCarrySiblingUID, and
+	// WriteRoundPrompt are never more than one set at once (mutually
+	// exclusive dispatch shapes); TraceOnly's check runs last so it wins if
+	// that invariant is ever violated.
 	jobName := ReporterJobNameFor(parent.GetUID(), opts.Attempt)
 	if opts.WinnerCarrySiblingUID != "" {
 		jobName = WinnerCarryReporterJobNameFor(types.UID(opts.WinnerCarrySiblingUID))
+	}
+	if opts.WriteRoundPrompt {
+		jobName = RoundPromptWriterJobNameFor(parent.GetUID())
 	}
 	if opts.TraceOnly {
 		jobName = "tide-reporter-trace-" + opts.TraceOnlyJobKey
