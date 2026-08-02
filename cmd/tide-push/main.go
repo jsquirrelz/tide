@@ -147,6 +147,16 @@ type pushConfig struct {
 	// typed envelope reason "artifact-stage-failed" before any git operation —
 	// the same testable-through-run() convention the other push invariants use.
 	StageEnvelopes string
+	// DeleteBranches is the raw --delete-branches flag value: a CSV of branch
+	// names to delete via pkg/git.DeleteBranch (D-11 non-winner pruning; this
+	// plan ships only the primitive + this flag — 59-10 owns computing the
+	// set and the stage-before-prune sequencing). Parsed by
+	// parseDeleteBranches inside runPush (same up-front-before-any-git-op
+	// convention as StageEnvelopes) so a malformed CSV fails loudly with the
+	// typed envelope reason "delete-branches-parse-failed" before any git
+	// operation. The delete ACTION itself only runs after a successful
+	// stage/push (T-59-04-02) — never inline with staging.
+	DeleteBranches string
 	// Repo is the worktree-checkout mode's absolute path to the bare repo
 	// (e.g. /workspace/repo.git — the same convention internal/harness's
 	// EnsureWorktree derives from workspaceRoot). Phase 52 D-07.
@@ -222,6 +232,30 @@ func parseStageEnvelopes(s string) ([]EnvelopeStage, error) {
 			return nil, fmt.Errorf("stage-envelopes destPrefix %q escapes %s/", destPrefix, base)
 		}
 		out = append(out, EnvelopeStage{UID: uid, DestPrefix: destPrefix})
+	}
+	return out, nil
+}
+
+// parseDeleteBranches parses the --delete-branches CSV of branch names
+// (D-11 non-winner pruning) fail-closed, mirroring parseStageEnvelopes's
+// up-front-before-any-git-op validation convention. Empty (or whitespace-
+// only) input returns (nil, nil) — an empty flag is a no-op, no deletion
+// attempted. Every comma-separated token must be non-empty after trimming;
+// a blank token (leading/trailing/doubled comma) is rejected by name rather
+// than silently dropped, since a branch name has no substructure to key a
+// more specific error on.
+func parseDeleteBranches(s string) ([]string, error) {
+	if strings.TrimSpace(s) == "" {
+		return nil, nil
+	}
+	tokens := strings.Split(s, ",")
+	out := make([]string, 0, len(tokens))
+	for i, tok := range tokens {
+		branch := strings.TrimSpace(tok)
+		if branch == "" {
+			return nil, fmt.Errorf("delete-branches token %d is empty (input %q)", i, s)
+		}
+		out = append(out, branch)
 	}
 	return out, nil
 }
@@ -334,6 +368,11 @@ func main() {
 			"workspace root) into .tide/planning/<destPrefix>/ on the run branch "+
 			"(DASH-02, human-readable paths per D-02). out.json/in.json are never "+
 			"staged (D-04); failures are loud (D-03).")
+	deleteBranches := fs.String("delete-branches", "",
+		"push-mode: CSV of branch names to delete via pkg/git.DeleteBranch, "+
+			"using the same PAT the push already resolved. Runs ONLY after a "+
+			"successful stage/push (D-11 non-winner pruning; the branch set and "+
+			"sequencing are the caller's responsibility, not this flag's).")
 	repo := fs.String("repo", "",
 		"worktree-checkout mode: absolute path to the bare repo (e.g. /workspace/repo.git)")
 	uid := fs.String("uid", "",
@@ -359,6 +398,7 @@ func main() {
 		IntegrateTaskBranches: splitCSV(*integrateTaskBranches),
 		IntegrationOnly:       *integrationOnly,
 		StageEnvelopes:        *stageEnvelopes,
+		DeleteBranches:        *deleteBranches,
 		Repo:                  *repo,
 		UID:                   *uid,
 	}
@@ -612,6 +652,17 @@ func runPush(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		return exitInvariant
 	}
 
+	// T-59-04-02: --delete-branches is ALSO parsed up front (fail-closed,
+	// before any git operation) — but the parsed branch list is only ACTED
+	// on after a successful push, at finishPushSuccess's two call sites
+	// below, never inline with staging.
+	deleteBranchNames, err := parseDeleteBranches(cfg.DeleteBranches)
+	if err != nil {
+		writePushEnvelope(cfg, "", exitInvariant, "delete-branches-parse-failed", nil, 0, "")
+		fmt.Fprintf(stderr, "tide-push: %v\n", err)
+		return exitInvariant
+	}
+
 	if exit, done := runIntegrationPhase(cfg, bareRepoPath, stderr); done {
 		return exit
 	}
@@ -749,8 +800,7 @@ func runPush(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		// Fetch, which swallows the same sentinel.
 		if errors.Is(err, gogit.NoErrAlreadyUpToDate) {
 			fmt.Fprintf(stderr, "tide-push: remote already up-to-date for %s — nothing to push\n", cfg.Branch)
-			writePushEnvelope(cfg, newHash.String(), exitSuccess, "", nil, 0, "")
-			return exitSuccess
+			return finishPushSuccess(ctx, cfg, repo, deleteBranchNames, pat, newHash, stderr)
 		}
 		exit, reason := classifyPushError(err)
 		writePushEnvelope(cfg, newHash.String(), exit, reason, nil, 0, "")
@@ -758,8 +808,47 @@ func runPush(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		return exit
 	}
 
+	return finishPushSuccess(ctx, cfg, repo, deleteBranchNames, pat, newHash, stderr)
+}
+
+// finishPushSuccess is runPush's single success exit, reached both when a
+// push actually lands and when it is an idempotent already-up-to-date no-op.
+// T-59-04-02: --delete-branches deletion runs HERE — after the push has
+// already succeeded — never inline with staging, so a prune can never race
+// ahead of the boundary commit it depends on. Every named branch is
+// attempted even if an earlier one fails (deleteNamedBranches); a partial
+// prune failure is surfaced as a generic failure exit with a distinct
+// envelope reason, but the push itself (already landed) is not undone.
+func finishPushSuccess(
+	ctx context.Context, cfg pushConfig, repo *gogit.Repository,
+	deleteBranches []string, pat string, newHash plumbing.Hash, stderr io.Writer,
+) int {
+	if len(deleteBranches) > 0 {
+		if err := deleteNamedBranches(ctx, repo, deleteBranches, pat); err != nil {
+			writePushEnvelope(cfg, newHash.String(), exitGenericFail, "branch-delete-failed", nil, 0, "")
+			fmt.Fprintf(stderr, "tide-push: delete-branches: %v\n", redactPAT(err.Error(), pat))
+			return exitGenericFail
+		}
+	}
 	writePushEnvelope(cfg, newHash.String(), exitSuccess, "", nil, 0, "")
 	return exitSuccess
+}
+
+// deleteNamedBranches deletes each named branch via pkggit.DeleteBranch,
+// using the already-resolved push PAT (T-59-04-03: no new credential
+// surface — DeleteBranch reuses Push's own x-access-token BasicAuth). Every
+// branch is attempted even if an earlier one fails: the push this runs
+// after has already landed, so a mid-list delete failure must not orphan
+// the remaining branches unpruned. Returns a single combined error naming
+// every failure (nil if all deletions succeeded).
+func deleteNamedBranches(ctx context.Context, repo *gogit.Repository, branches []string, pat string) error {
+	var errs []error
+	for _, branch := range branches {
+		if err := pkggit.DeleteBranch(ctx, repo, branch, pat); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // validatePushInvariants checks the D-B6 never-targets-main guard, the

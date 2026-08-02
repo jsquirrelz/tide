@@ -2680,3 +2680,193 @@ func TestRunWorktreeCheckoutModeIdempotent(t *testing.T) {
 		t.Fatalf("second (retried) call exit=%d, stderr=%s", exit, stderr)
 	}
 }
+
+// ---------- Task 2 (59-04): --delete-branches flag ----------
+
+// TestParseDeleteBranches mirrors TestParseStageEnvelopes's table shape:
+// trims + splits happily, treats empty/whitespace-only input as a no-op,
+// and rejects a blank token (double/leading/trailing comma) fail-closed
+// rather than silently dropping it.
+func TestParseDeleteBranches(t *testing.T) {
+	t.Run("happy path splits and trims", func(t *testing.T) {
+		got, err := parseDeleteBranches("tide/wt-a, tide/wt-b ,tide/wt-c")
+		if err != nil {
+			t.Fatalf("parseDeleteBranches: unexpected error: %v", err)
+		}
+		want := []string{"tide/wt-a", "tide/wt-b", "tide/wt-c"}
+		if len(got) != len(want) {
+			t.Fatalf("len = %d, want %d (%+v)", len(got), len(want), got)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("branch[%d] = %q, want %q", i, got[i], want[i])
+			}
+		}
+	})
+
+	t.Run("empty input returns nil no error", func(t *testing.T) {
+		got, err := parseDeleteBranches("")
+		if err != nil {
+			t.Fatalf("empty input error: %v", err)
+		}
+		if got != nil {
+			t.Errorf("empty input = %+v, want nil", got)
+		}
+		got, err = parseDeleteBranches("   ")
+		if err != nil {
+			t.Fatalf("whitespace input error: %v", err)
+		}
+		if got != nil {
+			t.Errorf("whitespace input = %+v, want nil", got)
+		}
+	})
+
+	rejects := []struct {
+		name string
+		in   string
+	}{
+		{"doubled comma", "tide/wt-a,,tide/wt-b"},
+		{"trailing comma", "tide/wt-a,"},
+		{"leading comma", ",tide/wt-a"},
+		{"whitespace-only token", "tide/wt-a, ,tide/wt-b"},
+	}
+	for _, tc := range rejects {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			if _, err := parseDeleteBranches(tc.in); err == nil {
+				t.Errorf("parseDeleteBranches(%q) = nil error, want rejection", tc.in)
+			}
+		})
+	}
+}
+
+// TestDeleteBranchesFlag drives --delete-branches through the full run(cfg)
+// entry point (Task 2 Tests 1-3): an empty flag is a no-op; a valid CSV
+// deletes every named branch from the remote AFTER the push already
+// succeeded; a malformed CSV is rejected fail-closed before any git
+// operation touches the remote.
+func TestDeleteBranchesFlag(t *testing.T) {
+	t.Run("empty flag is a no-op", func(t *testing.T) {
+		base := t.TempDir()
+		bareSrc, _ := seedBareRepo(t, base)
+		branch := perRunBranch(t, "delbr-empty")
+		ws := setupWorkspace(t, bareSrc, branch)
+		writeArtifact(t, ws, "artifacts/note.md", "# note\n")
+
+		cfg := pushConfig{
+			Mode:           "push",
+			Branch:         branch,
+			CommitMessage:  "tide: delete-branches empty flag no-op",
+			ArtifactPaths:  []string{"artifacts/note.md"},
+			Workspace:      ws,
+			ProjectUID:     "p-delbr-empty",
+			DeleteBranches: "",
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+		if exit != exitSuccess {
+			t.Fatalf("exit=%d, stderr=%s", exit, stderr)
+		}
+		pr := readPushEnvelope(t, ws, "p-delbr-empty")
+		if pr.Reason != "" {
+			t.Errorf("envelope.reason = %q, want empty", pr.Reason)
+		}
+	})
+
+	t.Run("two-branch CSV deletes both after push succeeds", func(t *testing.T) {
+		base := t.TempDir()
+		bareSrc, _ := seedBareRepo(t, base)
+		branch := perRunBranch(t, "delbr-two")
+		ws := setupWorkspace(t, bareSrc, branch)
+		writeArtifact(t, ws, "artifacts/note.md", "# note\n")
+
+		taskBranchA := "tide/wt-uidA"
+		taskBranchB := "tide/wt-uidB"
+		createTaskBranchWithFile(t, bareSrc, taskBranchA, "taskA.txt", "task A content")
+		createTaskBranchWithFile(t, bareSrc, taskBranchB, "taskB.txt", "task B content")
+
+		bareRepo, err := gogit.PlainOpen(bareSrc)
+		if err != nil {
+			t.Fatalf("PlainOpen bareSrc: %v", err)
+		}
+		for _, b := range []string{taskBranchA, taskBranchB} {
+			if _, err := bareRepo.Reference(plumbing.NewBranchReferenceName(b), false); err != nil {
+				t.Fatalf("branch %s missing on bare remote before push: %v", b, err)
+			}
+		}
+
+		cfg := pushConfig{
+			Mode:           "push",
+			Branch:         branch,
+			CommitMessage:  "tide: delete-branches two-branch CSV",
+			ArtifactPaths:  []string{"artifacts/note.md"},
+			Workspace:      ws,
+			ProjectUID:     "p-delbr-two",
+			DeleteBranches: taskBranchA + "," + taskBranchB,
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+		if exit != exitSuccess {
+			t.Fatalf("exit=%d, stderr=%s", exit, stderr)
+		}
+		pr := readPushEnvelope(t, ws, "p-delbr-two")
+		if pr.Reason != "" {
+			t.Errorf("envelope.reason = %q, want empty", pr.Reason)
+		}
+		if pr.HeadSHA == "" {
+			t.Error("envelope.headSHA is empty — the push itself must still have landed")
+		}
+
+		for _, b := range []string{taskBranchA, taskBranchB} {
+			if _, err := bareRepo.Reference(plumbing.NewBranchReferenceName(b), false); err == nil {
+				t.Errorf("branch %s still present on bare remote after --delete-branches", b)
+			}
+		}
+		// The run branch itself (the push target) must still be there —
+		// deletion only ever touches the named branches.
+		if _, err := bareRepo.Reference(plumbing.NewBranchReferenceName(branch), false); err != nil {
+			t.Errorf("run branch %s missing after --delete-branches: %v", branch, err)
+		}
+	})
+
+	t.Run("malformed CSV rejected before any git operation", func(t *testing.T) {
+		base := t.TempDir()
+		bareSrc, _ := seedBareRepo(t, base)
+		branch := perRunBranch(t, "delbr-bad")
+		ws := setupWorkspace(t, bareSrc, branch)
+		writeArtifact(t, ws, "artifacts/note.md", "# note\n")
+
+		cfg := pushConfig{
+			Mode:           "push",
+			Branch:         branch,
+			CommitMessage:  "tide: delete-branches malformed CSV",
+			ArtifactPaths:  []string{"artifacts/note.md"},
+			Workspace:      ws,
+			ProjectUID:     "p-delbr-bad",
+			DeleteBranches: "tide/wt-uidA,,tide/wt-uidB",
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+		if exit == 0 {
+			t.Fatalf("exit=0, want nonzero for malformed --delete-branches; stderr=%s", stderr)
+		}
+		pr := readPushEnvelope(t, ws, "p-delbr-bad")
+		if pr.Reason != "delete-branches-parse-failed" {
+			t.Errorf("envelope.reason = %q, want %q", pr.Reason, "delete-branches-parse-failed")
+		}
+
+		// No git op happened: the per-run branch must not exist on the remote.
+		bareRepo, err := gogit.PlainOpen(bareSrc)
+		if err != nil {
+			t.Fatalf("PlainOpen bareSrc: %v", err)
+		}
+		if _, refErr := bareRepo.Reference(plumbing.NewBranchReferenceName(branch), false); refErr == nil {
+			t.Errorf("bare repo has branch %s despite malformed --delete-branches", branch)
+		}
+	})
+}
