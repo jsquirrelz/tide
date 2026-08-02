@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, childcrd, commit, envelope, shadow_evidence, tools, tracing, verdict
+from verifier import agent, childcrd, commit, envelope, filter_evidence, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -415,6 +415,15 @@ def main(
     # dispatch shape that doesn't carry either env var — plain SYS-01
     # included.
     prompt = shadow_evidence.substitute_shadow_evidence(prompt, _workspace_root())
+
+    # Phase 59 FAN-04 (D-05): the generate-and-filter sibling of the same
+    # deterministic pre-step above — substitutes __CANDIDATE_CHILD_EVIDENCE__
+    # with the ONE candidate this K=1 filter-verifier is judging, read from
+    # THIS pod's own mounted project-namespace PVC. Guarded by its own env
+    # var (TIDE_FILTER_CANDIDATE_UID) so this is a true no-op — byte-identical
+    # prompt — on every dispatch shape that doesn't carry it, including plain
+    # shadow-pair and SYS-01 dispatches.
+    prompt = filter_evidence.substitute_filter_evidence(prompt, _workspace_root())
 
     # D-06: TIDE_GATE_COMMAND is set from the canonical gateCommand BEFORE
     # the agent runs, so the LLM's run_gate_command tool still functions —
