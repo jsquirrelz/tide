@@ -319,7 +319,30 @@ func (r *TaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 	// 4. Ensure owner ref to parent Plan (CRD-02, Pitfall 23 prevention).
 	// If the Plan is not found (e.g., Task created before Plan, or Plan deleted),
 	// log and continue — owner ref is best-effort; dispatch must still proceed.
-	if task.Spec.PlanRef != "" {
+	//
+	// Phase 59 FAN-04 T-59-11-BUG1: SKIPPED for a Rung-tagged Task
+	// (task.Spec.Tidepool.Rung != "") — its real controller owner is
+	// EXPLICITLY managed elsewhere, not derived from Spec.PlanRef:
+	//   - the round's seed/reduce Task is owned by triggerGenerateFilterRound
+	//     (hosting_chain.go) directly under the REAL rung target (Phase/
+	//     Milestone/Project for the phase/milestone/project rungs — a
+	//     DIFFERENT object than Spec.PlanRef's scratch Plan hosting anchor,
+	//     by design, D-17).
+	//   - every sibling Task is owned by expandConfigDeclaredTidepool
+	//     (below in this file) directly under Spec.PlanRef's object.
+	// Before this guard, Step 4 unconditionally called EnsureOwnerRef(&task,
+	// PlanRef's Plan, ...) for EVERY Task — for a phase/milestone/project-rung
+	// seed Task this tried to re-own it under the scratch hosting Plan,
+	// which conflicts with the already-set REAL target owner.
+	// controllerutil.SetControllerReference refuses to silently replace an
+	// existing DIFFERENT controller ref, so this failed with "already owned
+	// by another <Kind> controller <name>" on EVERY reconcile — an
+	// unbounded error-retry loop that permanently prevented the seed Task
+	// from ever reaching expandConfigDeclaredTidepool, discovered live by
+	// this plan's own zero-spend kind mechanics lap (the "plan" rung never
+	// hit this: its seed Task's Spec.PlanRef IS the real target Plan, so
+	// the two owner candidates always agree).
+	if task.Spec.PlanRef != "" && (task.Spec.Tidepool == nil || task.Spec.Tidepool.Rung == "") {
 		var parent tideprojectv1alpha3.Plan
 		if err := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.PlanRef}, &parent); err != nil {
 			if client.IgnoreNotFound(err) != nil {

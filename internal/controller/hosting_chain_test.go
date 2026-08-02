@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -453,5 +454,96 @@ func TestReconcilePlannerDispatch_PhaseScratchHost_NeverDispatched(t *testing.T)
 	}
 	if res.RequeueAfter != 0 {
 		t.Errorf("scratch host guard set RequeueAfter=%v, want 0 (immediate short-circuit, not a park/retry)", res.RequeueAfter)
+	}
+}
+
+// TestTaskReconcile_RungSeedTask_OwnerRefStep4DoesNotConflictWithRealOwner
+// is the RED-first regression for T-59-11-BUG1, discovered live by this
+// plan's own zero-spend kind mechanics lap: a phase/milestone/project-rung
+// seed Task's REAL controller owner (stamped by triggerGenerateFilterRound
+// directly onto the rung's real target — here, the Phase) legitimately
+// differs from its Spec.PlanRef object (the scratch hosting Plan
+// ensureRungHostingChain synthesizes, a materialization anchor only).
+// Reconcile's Step 4 ("ensure owner ref to parent Plan") used to run
+// unconditionally for every Task carrying a non-empty PlanRef, including
+// this one — calling EnsureOwnerRef(&task, scratchPlan, ...) tried to
+// re-own an object ALREADY owned by a DIFFERENT controller (the Phase),
+// which controllerutil.SetControllerReference refuses to do, erroring
+// "already owned by another Phase controller" on EVERY reconcile — an
+// unbounded retry loop that permanently blocked the seed Task from ever
+// reaching Step 5's expandConfigDeclaredTidepool. Before the fix this test
+// fails with exactly that error; after the fix Reconcile proceeds past
+// Step 4 without error and the owner ref is left untouched (still the
+// Phase, never the scratch Plan).
+func TestTaskReconcile_RungSeedTask_OwnerRefStep4DoesNotConflictWithRealOwner(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	phase := hostingChainTestPhase("phase-owner-test", "ms-owner-test")
+	project := hostingChainTestProject("proj-owner-test")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(phase, project).WithStatusSubresource(phase).Build()
+
+	deps := PlannerReconcilerDeps{
+		GenerateFilterDefaults: map[string]pkgdispatch.GenerateFilterLevelDefault{
+			"phase": {Enabled: true, N: 2},
+		},
+	}
+	ctx := context.Background()
+	triggered, _, tErr := triggerGenerateFilterRound(ctx, c, s, nil, deps, phase, &phase.Status.Conditions, project, "phase", phase.Spec.GenerateFilter)
+	if tErr != nil {
+		t.Fatalf("triggerGenerateFilterRound: %v", tErr)
+	}
+	if !triggered {
+		t.Fatal("triggerGenerateFilterRound: triggered = false, want true")
+	}
+
+	roundName := generateFilterRoundName("phase", phase)
+	seedKey := client.ObjectKey{Namespace: "ns-a", Name: roundName}
+	var seedBefore tideprojectv1alpha3.Task
+	if gErr := c.Get(ctx, seedKey, &seedBefore); gErr != nil {
+		t.Fatalf("get seed task: %v", gErr)
+	}
+	if seedBefore.Spec.PlanRef == "" {
+		t.Fatal("seed task has no PlanRef — test precondition broken")
+	}
+	ownedByPhase := false
+	for _, ref := range seedBefore.OwnerReferences {
+		if ref.Kind == "Phase" && ref.Name == phase.Name && ref.Controller != nil && *ref.Controller {
+			ownedByPhase = true
+		}
+	}
+	if !ownedByPhase {
+		t.Fatal("seed task is not owned by the target Phase — test precondition broken")
+	}
+
+	r := &TaskReconciler{Client: c, Scheme: s}
+	// Reconcile's own Step 3 (ensure finalizer) short-circuits with an early
+	// return on a freshly-created object (no finalizer yet) — Step 4 (the
+	// owner-ref bootstrap under test) is only reached on a SECOND reconcile,
+	// exactly like the live manager's own resync/watch-triggered re-reconcile.
+	if _, rErr := r.Reconcile(ctx, ctrl.Request{NamespacedName: seedKey}); rErr != nil {
+		t.Fatalf("Reconcile (1st pass, adds finalizer): %v", rErr)
+	}
+	if _, rErr := r.Reconcile(ctx, ctrl.Request{NamespacedName: seedKey}); rErr != nil {
+		t.Fatalf("Reconcile (2nd pass, reaches Step 4) returned an error (T-59-11-BUG1 regression): %v", rErr)
+	}
+
+	var seedAfter tideprojectv1alpha3.Task
+	if gErr := c.Get(ctx, seedKey, &seedAfter); gErr != nil {
+		t.Fatalf("get seed task after reconcile: %v", gErr)
+	}
+	stillOwnedByPhase := false
+	ownedByScratchPlan := false
+	for _, ref := range seedAfter.OwnerReferences {
+		if ref.Kind == "Phase" && ref.Name == phase.Name && ref.Controller != nil && *ref.Controller {
+			stillOwnedByPhase = true
+		}
+		if ref.Kind == "Plan" && ref.Controller != nil && *ref.Controller {
+			ownedByScratchPlan = true
+		}
+	}
+	if !stillOwnedByPhase {
+		t.Error("seed task's controller owner ref changed away from the target Phase — Step 4 must leave a Rung-tagged Task's owner ref untouched")
+	}
+	if ownedByScratchPlan {
+		t.Error("seed task was re-owned by the scratch Plan — Step 4 must skip Rung-tagged Tasks entirely, never substitute a different owner")
 	}
 }
