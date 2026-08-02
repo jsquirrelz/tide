@@ -1,0 +1,202 @@
+# hierarchy.yaml — TWO DISJOINT Project trees for the FAN-04 billable
+# PLAN-SEAM generate-and-filter proof (plan 59-12), one per D-18 trigger leg.
+# Both share the SAME in-cluster git remote (git-http-server, this
+# directory's own Deployment) and namespace, but never share a Project, so
+# spend/evidence for each leg is independently attributable.
+#
+# LEG A (config-declared, "gf-lega-*"): full hierarchy hand-authored
+# (Project/Milestone/Phase/Plan all applied directly) — exactly like
+# generate-filter-ceiling-fixture/hierarchy.yaml's own "plan" tree, but with
+# NO subagent.model=stub override (this Project inherits the chart's REAL
+# per-level images/models, set at Task 2 apply time via helm --set, per
+# namespace.yaml's header). gf-lega-plan's own spec.generateFilter: {"n": 3}
+# is the D-04 config-declared request — authored directly on the CR so
+# `grep generateFilter` over this file finds it, mirroring the chart-gate
+# authority discipline (D-02: the request only fires because
+# subagent.generateFilter.levels.plan.enabled=true is ALSO set at apply
+# time — an authored request with the gate closed is a no-op).
+#
+# LEG B (planner-emitted, "gf-legb-*"): Project/Milestone/Phase hand-authored
+# — deliberately NO Plan. gf-legb-phase carries no generateFilter field
+# either. gf-legb-project's spec.outcomePrompt is the ONLY place this leg's
+# generate-filter request originates: it directly instructs the REAL
+# phase-planner (the ordinary, non-round dispatch reconcilePhaseDispatch
+# fires automatically once a Phase has no Plan children) to emit exactly one
+# Plan child whose OWN spec JSON carries "generateFilter": {"n": 3} — the
+# 59-09 emission directive (phase_planner.tmpl's {{if .GenerateFilterN}}
+# block, populated only because the SAME subagent.generateFilter.levels.plan
+# gate is open) firing live for the first time. That emitted Plan then
+# triggers its own round via the identical plan-level mechanism leg A
+# exercises directly — see namespace.yaml's apply-order steps B1-B7 for the
+# full live sequence (the emitted Plan's name/UID are not knowable ahead of
+# time, so its round-prompt seeding is necessarily a Task-2-time step, unlike
+# leg A's).
+#
+# Both Projects: fanout.maxShape=3 matches the n:3 chart default
+# (subagent.generateFilter.levels.plan.n) the Task 2 helm install sets — an
+# EXACT match at triggerGenerateFilterRound's own ceiling check (n >
+# rails.MaxShape), never a park. budget.absoluteCapCents sized to clear the
+# round's own whole-round 2N reservation (59-06: 3 candidate planners + 3
+# filter-verifier seats, 100c/dispatch default) with margin — T-59-12-01's
+# DoS/cost mitigation. Leg B's cap is larger to additionally cover its own
+# phase-planner's prior reservation.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: gf-lega-project
+  namespace: tide-generate-filter-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: generate-filter-plan-seam
+    tideproject.k8s/leg: config-declared
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.tide-generate-filter-fixture.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.tide-generate-filter-fixture.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+
+  # T-59-12-01 (DoS/cost) mitigation: covers the 3-planner + 3-filter-
+  # verifier whole-round reservation (600c at the manager's default
+  # 100c/dispatch estimate) with 2x margin. The winner's materialized Task
+  # children dispatch on the STUB image (namespace.yaml apply-order step 0),
+  # so downstream executor spend is ~0 — the cap is sized for the round
+  # itself, not for any real work beyond it.
+  budget:
+    absoluteCapCents: 1200
+
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+
+  fanout:
+    maxShape: 3
+
+  maxAttemptsPerTask: 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: gf-lega-milestone
+  namespace: tide-generate-filter-fixture
+spec:
+  projectRef: gf-lega-project
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: gf-lega-phase
+  namespace: tide-generate-filter-fixture
+spec:
+  milestoneRef: gf-lega-milestone
+---
+# The plan-seam target: a real Plan carrying its OWN generateFilter request
+# directly (D-04 config-declared leg). ensureRungHostingChain's "plan" case
+# needs no scratch anchor — this Plan IS the round's target, so its own
+# reconcilePlannerDispatch fires the round directly once
+# Status.ValidationState=Validated is stamped (namespace.yaml apply-order
+# step A2) and its round candidates' shared decomposition prompt is seeded
+# onto the PVC (step A3 — required; hosting_chain.go's own doc comment marks
+# this a documented gap this plan is responsible for threading with real
+# content, not a silent stub).
+apiVersion: tideproject.k8s/v1alpha3
+kind: Plan
+metadata:
+  name: gf-lega-plan
+  namespace: tide-generate-filter-fixture
+  labels:
+    tideproject.k8s/project: gf-lega-project
+spec:
+  phaseRef: gf-lega-phase
+  generateFilter:
+    "n": 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: gf-legb-project
+  namespace: tide-generate-filter-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: generate-filter-plan-seam
+    tideproject.k8s/leg: planner-emitted
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.tide-generate-filter-fixture.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.tide-generate-filter-fixture.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+
+  # The ONLY source of leg B's generate-filter request: read verbatim by the
+  # REAL phase-planner (outcomePromptOf(project), dispatch_helpers.go) and
+  # rendered into phase_planner.tmpl's "Original prompt:" section, alongside
+  # the {{if .GenerateFilterN}} ceiling-injection block the SAME
+  # subagent.generateFilter.levels.plan gate populates. Deliberately
+  # instructs EXACTLY ONE Plan child, so the resulting round is unambiguous
+  # to locate and evidence (multiple emitted Plans would each independently
+  # trigger their own round, multiplying spend beyond this fixture's cap).
+  outcomePrompt: >-
+    Decompose this phase into Plan child-CRD specs. This phase's eventual
+    work is to add one small, symmetrical function to this repository's
+    main.go, mirroring the existing Greeting function's style. Emit EXACTLY
+    ONE Plan child, named "plan-01-add-wave-function". In that Plan child's
+    spec JSON, in addition to the standard phaseRef/dependsOn/filesTouched
+    fields, you MUST also include a generate-and-filter request:
+    "generateFilter": {"n": 3} — this requests a generate-and-filter round of
+    3 independent candidate plan authors for that Plan; the strongest result
+    is selected automatically once the round completes, so you do not need
+    to (and must not) decompose the Plan into Task children yourself, and you
+    must not emit any Task CRDs. filesTouched on the Plan child may be left
+    as an empty array. Do not emit more than one Plan child, and do not add a
+    generateFilter field to anything other than that one Plan child.
+
+  # T-59-12-01 mitigation: covers this leg's phase-planner dispatch (~100c)
+  # PLUS the emitted Plan's own 3-planner + 3-filter-verifier round
+  # reservation (600c), with margin. Same stub-image/downstream-free posture
+  # as leg A.
+  budget:
+    absoluteCapCents: 1400
+
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+
+  fanout:
+    maxShape: 3
+
+  maxAttemptsPerTask: 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: gf-legb-milestone
+  namespace: tide-generate-filter-fixture
+spec:
+  projectRef: gf-legb-project
+---
+# Deliberately NO Plan child here — a real phase-planner dispatches
+# automatically against this Phase (it has zero Plan children) and is
+# expected to create exactly one, per gf-legb-project's own outcomePrompt
+# above. NO generateFilter field on this Phase itself: leg B proves the
+# PLAN seam, not the phase seam, so subagent.generateFilter.levels.phase
+# stays at its D-15 default (false) — only the "plan" level gate is opened
+# at Task 2 apply time (namespace.yaml step 0), which is what lets the
+# phase-planner's EMITTED Plan child's own generateFilter request actually
+# fire a round, while this Phase's own (absent) request stays inert.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: gf-legb-phase
+  namespace: tide-generate-filter-fixture
+spec:
+  milestoneRef: gf-legb-milestone
