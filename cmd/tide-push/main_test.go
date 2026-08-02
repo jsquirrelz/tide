@@ -1148,6 +1148,21 @@ func writeEnvelopeFile(t *testing.T, workspace, uid, rel string, content []byte)
 	}
 }
 
+// writeWorktreeFile mirrors writeEnvelopeFile but under workspace/worktrees/<uid>/
+// — a write-capable rung candidate's real per-Task worktree (internal/harness.
+// EnsureWorktree), where PLAN.md/children/*.json actually land for that dispatch
+// shape (plan_planner.tmpl's {{if .Rung}} block), never under envelopes/<uid>/.
+func writeWorktreeFile(t *testing.T, workspace, uid, rel string, content []byte) {
+	t.Helper()
+	full := filepath.Join(workspace, "worktrees", uid, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatalf("MkdirAll %s: %v", filepath.Dir(full), err)
+	}
+	if err := os.WriteFile(full, content, 0o644); err != nil {
+		t.Fatalf("WriteFile %s: %v", full, err)
+	}
+}
+
 // treePathsUnder returns the sorted set of tree paths on the bare branch whose
 // name starts with prefix.
 func treePathsUnder(t *testing.T, bareSrc, branch, prefix string) []string {
@@ -1409,6 +1424,76 @@ func TestStageEnvelopesEmptyDirFailsLoud(t *testing.T) {
 	}
 	if _, refErr := bareRepo.Reference(plumbing.NewBranchReferenceName(branch), false); refErr == nil {
 		t.Errorf("bare repo has branch %s despite incomplete envelope", branch)
+	}
+}
+
+// TestStageEnvelopesFallsBackToWorktreeForWriteCapableCandidate (Phase 59
+// FAN-04, T-59-12-01 live-billable-proof finding): a write-capable rung
+// candidate (plan_planner.tmpl's {{if .Rung}} block) writes PLAN.md and
+// children/*.json into its OWN per-Task worktree
+// (workspace/worktrees/<uid>/), never its envelope dir — only in.json/out.
+// json/events.jsonl land under envelopes/<uid>/ for that dispatch shape. The
+// generate-and-filter salvage stager (ensureRoundEntries, internal/
+// controller/artifact_push.go) stages every round candidate's envelope dir
+// unconditionally, so staging a real "plan" rung candidate hard-failed with
+// "no *.md under .../envelopes/<uid>" (found live on a real billable kind
+// run, 59-12) even though the candidate's real product existed one
+// directory over. Root fix: when the envelope dir carries no top-level
+// *.md, fall back to the sibling worktrees/<uid>/ dir before failing loud —
+// an ordinary (non-rung) planner has no worktree at all, so this fallback
+// is a pure no-op for every pre-existing dispatch shape (byte-identical
+// TestStageEnvelopesEmptyDirFailsLoud coverage for that case, still red
+// below).
+func TestStageEnvelopesFallsBackToWorktreeForWriteCapableCandidate(t *testing.T) {
+	base := t.TempDir()
+	bareSrc, _ := seedBareRepo(t, base)
+	branch := perRunBranch(t, "stage-worktree-fallback")
+	ws := setupWorkspace(t, bareSrc, branch)
+
+	// Envelope dir exists (the dispatch ran) but carries only the standard
+	// envelope trio — no *.md, no children/ — exactly what a real "plan"
+	// rung candidate's envelope dir looks like.
+	writeEnvelopeFile(t, ws, "rung1", "in.json", []byte(`{"role":"planner"}`))
+	writeEnvelopeFile(t, ws, "rung1", "out.json", []byte(`{"reason":""}`))
+	writeEnvelopeFile(t, ws, "rung1", "events.jsonl", []byte(`{}`+"\n"))
+
+	// The real product: PLAN.md + children/*.json under the SIBLING worktree dir.
+	writeWorktreeFile(t, ws, "rung1", "PLAN.md", []byte("# candidate plan\n"))
+	writeWorktreeFile(t, ws, "rung1", "children/task-01.json", []byte(`{"kind":"Task","name":"task-01"}`))
+	// A non-planning file in the worktree (the actual repo content the
+	// candidate touched) must NOT leak into the staged artifact set — only
+	// the *.md + children/*.json glob targets are ever staged (D-04).
+	writeWorktreeFile(t, ws, "rung1", "main.go", []byte("package main\n"))
+
+	cfg := pushConfig{
+		Mode:           "push",
+		Branch:         branch,
+		CommitMessage:  "tide: stage rung candidate from its worktree",
+		StageEnvelopes: "rung1:round/tide-genfilter-plan-x/candidate-0",
+		Workspace:      ws,
+		ProjectUID:     "p-stage-worktree-fallback",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+	if exit != 0 {
+		t.Fatalf("exit=%d, want 0 (worktree fallback must find the candidate's real PLAN.md); stderr=%s", exit, stderr)
+	}
+
+	got := treePathsUnder(t, bareSrc, branch, ".tide/")
+	want := []string{
+		".tide/planning/round/tide-genfilter-plan-x/candidate-0/PLAN.md",
+		".tide/planning/round/tide-genfilter-plan-x/candidate-0/children/task-01.json",
+	}
+	sort.Strings(want)
+	if len(got) != len(want) {
+		t.Fatalf("under .tide/ got %v, want %v (main.go must never stage)", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf(".tide path[%d] = %q, want %q (full got=%v)", i, got[i], want[i], got)
+		}
 	}
 }
 
