@@ -607,41 +607,59 @@ func exhaustLevelVerify(
 	return result, nil
 }
 
+// applyGateDecisionLoopStatus stamps LoopStatus.Iteration/ParentRunID/
+// ExitReason/LastEvaluation from a bare *pkgdispatch.GateDecision — the
+// shared body applyLevelLoopStatus's EnvelopeOut-shaped call site delegates
+// to (Phase 59 D-08). The generate-and-filter winner-verdict substitution
+// (tidepool.go's stampFilterWinnerLoopStatus) calls this directly with the
+// filter round's own winning candidate's GateDecision, since that verdict
+// never traveled through an EnvelopeOut at the SEAM's own dispatch — the
+// seam itself never dispatched a verifier Job this iteration; the round's N
+// candidate verdicts substitute for it (D-08). Nil-safe on ls (never nil in
+// production, see levelVerifyTarget's doc) and on decision (a nil decision
+// stamps Iteration/ParentRunID/ExitReason only, no LastEvaluation — mirrors
+// applyLevelLoopStatus's own out.Verdict==nil early return).
+func applyGateDecisionLoopStatus(ls *tideprojectv1alpha3.LoopStatus, decision *pkgdispatch.GateDecision, loopRunID string, completedAt time.Time, exitReason tideprojectv1alpha3.ExitReason) {
+	if ls == nil {
+		return
+	}
+	ls.Iteration = 1
+	if loopRunID != "" {
+		ls.ParentRunID = loopRunID
+	}
+	ls.ExitReason = exitReason
+	if decision == nil {
+		return
+	}
+	var highSeverity int32
+	for _, f := range decision.Findings {
+		if f.Severity == gateCommandFindingSeverity {
+			highSeverity++
+		}
+	}
+	summary := tideprojectv1alpha3.EvaluationSummary{
+		Decision:          string(decision.Verdict),
+		FindingsCount:     int32(len(decision.Findings)),
+		HighSeverityCount: highSeverity,
+	}
+	if !completedAt.IsZero() {
+		ct := metav1.NewTime(completedAt)
+		summary.CompletedAt = &ct
+	}
+	ls.LastEvaluation = &summary
+}
+
 // applyLevelLoopStatus stamps LoopStatus.Iteration/ParentRunID/ExitReason/
 // LastEvaluation from a terminal level-verify EnvelopeOut. Mirrors
 // applyLoopStatus (task_controller.go:2493-2518) with ONE difference:
 // Iteration is fixed at 1 (never task.Status.Attempt) — D-07 levels dispatch
 // exactly one verify attempt ever, never a repair-driven counter. Nil-safe:
 // a nil LoopStatus (defensive; never nil in production, see levelVerifyTarget
-// doc) is a no-op.
+// doc) is a no-op. Delegates its body to applyGateDecisionLoopStatus (Phase
+// 59 D-08 extraction) — behavior-unchanged for this EnvelopeOut-shaped call
+// site.
 func applyLevelLoopStatus(ls *tideprojectv1alpha3.LoopStatus, out pkgdispatch.EnvelopeOut, exitReason tideprojectv1alpha3.ExitReason) {
-	if ls == nil {
-		return
-	}
-	ls.Iteration = 1
-	if out.LoopRunID != "" {
-		ls.ParentRunID = out.LoopRunID
-	}
-	ls.ExitReason = exitReason
-	if out.Verdict == nil {
-		return
-	}
-	var highSeverity int32
-	for _, f := range out.Verdict.Findings {
-		if f.Severity == gateCommandFindingSeverity {
-			highSeverity++
-		}
-	}
-	summary := tideprojectv1alpha3.EvaluationSummary{
-		Decision:          string(out.Verdict.Verdict),
-		FindingsCount:     int32(len(out.Verdict.Findings)),
-		HighSeverityCount: highSeverity,
-	}
-	if !out.CompletedAt.IsZero() {
-		ct := metav1.NewTime(out.CompletedAt)
-		summary.CompletedAt = &ct
-	}
-	ls.LastEvaluation = &summary
+	applyGateDecisionLoopStatus(ls, out.Verdict, out.LoopRunID, out.CompletedAt, exitReason)
 }
 
 // settleLevelVerifierSpend rolls the level verifier's real token spend into

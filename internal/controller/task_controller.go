@@ -4077,15 +4077,13 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 			if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
 				logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 			}
-			// 59-08 handoff point (D-07): a zero-floor-clearers round should
-			// re-generate a fresh candidate lap when loop iterations remain,
-			// never silently succeed. That loop-routing does not exist yet —
-			// this placeholder terminal reuses the below-minSuccess failure
-			// shape so a zero-clear round is visibly Failed, never a false
-			// Succeeded.
-			if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
-				return taskGateResult{}, fErr
-			}
+			// Phase 59-08 D-07: zero floor-clearers routes through
+			// ResolveLoopPolicy for the candidates' own rung — a bounded
+			// re-generation lap when iterations remain (the plan seam
+			// only), else the existing onExhaustion terminal
+			// (requireApproval park / VerifyHalt escalate). Never a silent
+			// single-planner fallback, never a false Succeeded.
+			return r.routeFilterZeroClear(ctx, task, project, siblings, decisions)
 		}
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 	}
@@ -4096,6 +4094,16 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 		}
 		if wErr := stampTidepoolWinner(ctx, r.Client, winner); wErr != nil {
 			return taskGateResult{}, wErr
+		}
+		// Phase 59-08 D-08: the winner's own filter GateDecision substitutes
+		// for the seam's verification iteration — best-effort/non-fatal
+		// (worst case on failure: one extra level-verify dispatch next
+		// reconcile, never a correctness/security issue) so a stamping
+		// hiccup never blocks the winner-carry tail below.
+		if decision, ok := decisions[winner.Name]; ok {
+			if sErr := r.stampFilterWinnerLoopStatus(ctx, winner, decision, project); sErr != nil {
+				logger.Error(sErr, "stampFilterWinnerLoopStatus failed (non-fatal)", "task", task.Name, "winner", winner.Name)
+			}
 		}
 		if err := budget.RollUpUsage(ctx, r.Client, project, usage); err != nil {
 			logger.Error(err, "failed to roll up budget usage (tidepool filter reduce)", "task", task.Name)
