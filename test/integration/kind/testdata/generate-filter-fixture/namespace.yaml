@@ -20,6 +20,15 @@
 #     the first time. That EMITTED Plan then triggers its OWN round via the
 #     SAME plan-level mechanism LEG A exercises directly.
 #
+# PROMPT STAGING (Phase 59 Plan 14, FAN-04 RESULT.md "Root cause #1"): the
+# round self-stages its own generate-filter/<round>/prompt.md via an
+# in-namespace prompt-writer Job the controller dispatches at round-trigger
+# time (expandConfigDeclaredTidepool -> ensureRoundPromptWritten -> a
+# tide-reporter-roundprompt-<seedUID> Job) — NO manual/external prompt-
+# staging step is needed for EITHER leg. An earlier revision of this fixture
+# (Plan 59-13) once relied on a racy externally-applied staging Job for this;
+# do NOT re-add any such staging Job to this fixture. See A3/B5 below.
+#
 # Both legs' ROUND itself is the "plan" rung of the SAME shared mechanism
 # 59-11 already proved mechanically at zero spend (triggerGenerateFilterRound
 # / hosting_chain.go / expandConfigDeclaredTidepool / the filter reduce in
@@ -179,11 +188,15 @@
 #           -p '{"status":{"validationState":"Validated"}}'
 #
 #   A3. The round self-triggers on gf-lega-plan's next reconcile (its
-#       spec.generateFilter — including .prompt — is already set; no prompt-
-#       seeding step of any kind is needed, per Phase 59 Plan 13: the
-#       in-namespace reporter's ExpandTidepool writes generate-filter/
-#       <roundName>/prompt.md from that inline content AT MATERIALIZATION,
-#       before any candidate dispatches — see materialize.go). Drive to
+#       spec.generateFilter — including .prompt — is already set; no
+#       prompt-seeding step of any kind is needed, per Phase 59 Plan 14: this
+#       IS a manager-triggered (config-declared) round — expandConfigDeclaredTidepool
+#       gates its sibling creation on an in-namespace prompt-writer Job that
+#       writes generate-filter/<roundName>/prompt.md from the seed's own
+#       inline SharedContext BEFORE any sibling exists, closing the gap Plan
+#       13's own SUMMARY documented as "NOT self-fixed" (RESULT.md "Root
+#       cause #1" — see tidepool.go's ensureRoundPromptWritten and
+#       materialize.go's WriteRoundPrompt). Drive to
 #       completion and capture evidence per the plan's Task 2 <action>:
 #         ROUND_NAME="tide-genfilter-plan-$(kubectl get plan gf-lega-plan \
 #           -n tide-generate-filter-fixture -o jsonpath='{.metadata.uid}')"

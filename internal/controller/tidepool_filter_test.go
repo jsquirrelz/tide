@@ -232,6 +232,22 @@ func markJobComplete(t *testing.T, c client.Client, name string) {
 	}
 }
 
+// markJobFailed mirrors markJobComplete for the terminal-failure case.
+func markJobFailed(t *testing.T, c client.Client, name string) {
+	t.Helper()
+	var job batchv1.Job
+	if err := c.Get(context.Background(), types.NamespacedName{Name: name, Namespace: "default"}, &job); err != nil {
+		t.Fatalf("get job %s: %v", name, err)
+	}
+	job.Status.Conditions = append(job.Status.Conditions, batchv1.JobCondition{
+		Type:   batchv1.JobFailed,
+		Status: corev1.ConditionTrue,
+	})
+	if err := c.Status().Update(context.Background(), &job); err != nil {
+		t.Fatalf("mark job %s failed: %v", name, err)
+	}
+}
+
 // TestDispatchTidepoolReduce_Filter_CreatesThreeReadOnlyVerifierJobs proves
 // N=3 succeeded siblings each get their OWN K=1 ReadOnly filter-verifier Job
 // (FilterCandidateUID set to their own UID) and ZERO judge Jobs are ever
@@ -1205,4 +1221,370 @@ func TestGenerateFilterRegenHardFail_ReReconcile_Idempotent(t *testing.T) {
 	if got := reservations.ReservedFor(string(reduce.UID)); got != 0 {
 		t.Errorf("expected the reservation released exactly once (idempotent); ReservedFor = %d", got)
 	}
+}
+
+// ============================================================
+// Phase 59 Plan 14 (FAN-04, RESULT.md "Root cause #1"): a generate-and-filter
+// round's candidate siblings must not be created until an in-namespace
+// prompt-writer Job has staged its own generate-filter/<round>/prompt.md
+// onto the project PVC — expandConfigDeclaredTidepool (task_controller.go)
+// is the SINGLE funnel that materializes round siblings for ALL THREE
+// trigger paths (seam-triggered, config-declared, regeneration), so these
+// tests exercise it directly.
+//
+// roundPromptWriterJobName is a LITERAL mirror of RoundPromptWriterJobNameFor
+// — not a call into that (this-plan-added) exported helper — so these tests
+// compile against the pre-59-14 binary and can be run RED-first.
+// ============================================================
+
+func roundPromptWriterJobName(seedUID types.UID) string {
+	return "tide-reporter-roundprompt-" + string(seedUID)
+}
+
+// newGenerateFilterRoundSeedFixture builds a config-declared generate-filter
+// round's own seed Task — mirrors triggerGenerateFilterRound's/
+// triggerFilterRegeneration's own seed shape (hosting_chain.go/tidepool.go):
+// Spec.Tidepool{N, Rung, Reduce{Strategy:filter}}, a generate-filter/
+// PromptPath, an inline SharedContext candidate prompt, and a real target
+// PlanRef.
+func newGenerateFilterRoundSeedFixture(name string, n int32, planRef, projectName string) *tideprojectv1alpha3.Task {
+	return &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: "default",
+			UID:       types.UID(name + "-uid"),
+			Labels:    map[string]string{owner.LabelProject: projectName},
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:       planRef,
+			PromptPath:    fmt.Sprintf("generate-filter/%s/prompt.md", name),
+			SharedContext: "decompose X",
+			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+				N:      n,
+				Rung:   "plan",
+				Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: reduceStrategyFilter, MinSuccess: 1},
+			},
+		},
+	}
+}
+
+func newRoundGateTestReconciler(c client.Client, s *runtime.Scheme, reservations *budget.ReservationStore) *TaskReconciler {
+	return &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			ReporterImage: "ghcr.io/example/tide-reporter:test",
+			EnvReader:     newMapEnvReader(),
+			Reservations:  reservations,
+		},
+	}
+}
+
+// TestRoundPromptWriterGate_SeedDoesNotExpandUntilWriterSucceeds reproduces
+// the live incident (RESULT.md "Root cause #1", re-confirmed in 59-13's
+// lap-3 re-verification): pre-fix, expandConfigDeclaredTidepool creates all
+// N siblings immediately, with no writer Job ever dispatched, so a
+// candidate's in-pod prompt read races (and loses against) an external actor
+// that could never win. Post-fix, the FIRST call creates the writer Job
+// carrying --write-round-prompt/--round-task-name and ZERO siblings; only
+// after the writer Job Succeeds does a re-drive materialize the siblings.
+func TestRoundPromptWriterGate_SeedDoesNotExpandUntilWriterSucceeds(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("roundgate-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-rg", Namespace: "default", UID: types.UID("target-plan-rg-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+	}
+	seed := newGenerateFilterRoundSeedFixture("tide-genfilter-plan-target-plan-rg-uid", 3, "target-plan-rg", project.Name)
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, seed).
+		WithStatusSubresource(targetPlan, seed, project).
+		Build()
+
+	r := newRoundGateTestReconciler(c, s, budget.NewReservationStore())
+
+	if _, err := r.expandConfigDeclaredTidepool(context.Background(), seed); err != nil {
+		t.Fatalf("expandConfigDeclaredTidepool (1st pass): %v", err)
+	}
+
+	wantJobName := roundPromptWriterJobName(seed.UID)
+	var job batchv1.Job
+	if err := c.Get(context.Background(), types.NamespacedName{Name: wantJobName, Namespace: "default"}, &job); err != nil {
+		t.Fatalf("get prompt-writer Job %q: %v (want a writer Job created BEFORE any sibling exists)", wantJobName, err)
+	}
+	args := job.Spec.Template.Spec.Containers[0].Args
+	for _, want := range []string{"--write-round-prompt", "--round-task-name=" + seed.Name} {
+		var found bool
+		for _, a := range args {
+			if a == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("prompt-writer Job args = %v, want to include %q", args, want)
+		}
+	}
+
+	for i := range 3 {
+		siblingName := fmt.Sprintf("%s-s%d", seed.Name, i)
+		if err := c.Get(context.Background(), types.NamespacedName{Name: siblingName, Namespace: "default"}, &tideprojectv1alpha3.Task{}); err == nil {
+			t.Errorf("sibling %q exists BEFORE the writer Job Succeeded — the gate is not structural", siblingName)
+		}
+	}
+	var gotSeed tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: seed.Name, Namespace: "default"}, &gotSeed); err != nil {
+		t.Fatalf("get seed: %v", err)
+	}
+	if _, hasGroup := gotSeed.Labels[owner.LabelTidepoolGroup]; hasGroup {
+		t.Error("seed carries LabelTidepoolGroup before expansion — want un-expanded while the writer Job is pending")
+	}
+
+	// Clear the writer Job's own gate: mark it Succeeded, re-drive.
+	markJobComplete(t, c, wantJobName)
+
+	if _, err := r.expandConfigDeclaredTidepool(context.Background(), &gotSeed); err != nil {
+		t.Fatalf("expandConfigDeclaredTidepool (2nd pass): %v", err)
+	}
+	for i := range 3 {
+		siblingName := fmt.Sprintf("%s-s%d", seed.Name, i)
+		var sib tideprojectv1alpha3.Task
+		if err := c.Get(context.Background(), types.NamespacedName{Name: siblingName, Namespace: "default"}, &sib); err != nil {
+			t.Errorf("get sibling %q after writer Succeeded: %v (want the gate cleared, siblings materialized)", siblingName, err)
+		}
+	}
+}
+
+// TestRoundPromptWriterGate_WriterFailureEscalatesSeam proves a FAILED
+// prompt-writer Job routes the seam through 59-13's SAME onExhaustion path
+// (fail-closed) — never a silent park, never APPROVED/Succeeded. The writer
+// Job is pre-seeded terminal-Failed directly (isolating this test from the
+// first-pass Create behavior TestRoundPromptWriterGate_
+// SeedDoesNotExpandUntilWriterSucceeds already covers).
+func TestRoundPromptWriterGate_WriterFailureEscalatesSeam(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("roundgate-fail-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-rgf", Namespace: "default", UID: types.UID("target-plan-rgf-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+	}
+	seed := newGenerateFilterRoundSeedFixture("tide-genfilter-plan-target-plan-rgf-uid", 3, "target-plan-rgf", project.Name)
+	failedJob := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: roundPromptWriterJobName(seed.UID), Namespace: "default"},
+	}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, seed, failedJob).
+		WithStatusSubresource(targetPlan, seed, project).
+		Build()
+	markJobFailed(t, c, failedJob.Name)
+
+	reservations := budget.NewReservationStore()
+	reservations.Reserve(string(seed.UID), 300) // non-zero sentinel — proves Release runs
+
+	r := newRoundGateTestReconciler(c, s, reservations)
+
+	if _, err := r.expandConfigDeclaredTidepool(context.Background(), seed); err != nil {
+		t.Fatalf("expandConfigDeclaredTidepool: %v", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-plan-rgf", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get target plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		t.Errorf("target plan Phase = %q, want %q (plan-level default onExhaustion=escalate)", gotPlan.Status.Phase, tideprojectv1alpha3.LevelPhaseVerifyHalted)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("target plan LoopStatus.ExitReason = %q, want %q", gotPlan.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitEscalated)
+	}
+	if gotPlan.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Error("target plan Phase = Succeeded, want NEVER on a prompt-write-failure escalation")
+	}
+	if gotPlan.Status.LoopStatus.ExitReason == tideprojectv1alpha3.ExitApproved {
+		t.Error("target plan LoopStatus.ExitReason = approved, want NEVER on a prompt-write-failure escalation")
+	}
+
+	var gotSeed tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: seed.Name, Namespace: "default"}, &gotSeed); err != nil {
+		t.Fatalf("get seed: %v", err)
+	}
+	if gotSeed.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		t.Errorf("seed phase = %q, want Failed", gotSeed.Status.Phase)
+	}
+
+	for i := range 3 {
+		siblingName := fmt.Sprintf("%s-s%d", seed.Name, i)
+		if err := c.Get(context.Background(), types.NamespacedName{Name: siblingName, Namespace: "default"}, &tideprojectv1alpha3.Task{}); err == nil {
+			t.Errorf("sibling %q exists — want zero siblings on a writer-failure escalation", siblingName)
+		}
+	}
+
+	if got := reservations.ReservedFor(string(seed.UID)); got != 0 {
+		t.Errorf("expected the seed's reservation released; ReservedFor = %d", got)
+	}
+}
+
+// TestRoundPromptWriterGate_ReReconcileIdempotent proves a re-drive against
+// a STILL-PENDING writer Job creates no second Job and no siblings — a
+// bounded park, never a guess.
+func TestRoundPromptWriterGate_ReReconcileIdempotent(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("roundgate-idem-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-rgi", Namespace: "default", UID: types.UID("target-plan-rgi-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+	}
+	seed := newGenerateFilterRoundSeedFixture("tide-genfilter-plan-target-plan-rgi-uid", 2, "target-plan-rgi", project.Name)
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, seed).
+		WithStatusSubresource(targetPlan, seed, project).
+		Build()
+
+	r := newRoundGateTestReconciler(c, s, budget.NewReservationStore())
+
+	if _, err := r.expandConfigDeclaredTidepool(context.Background(), seed); err != nil {
+		t.Fatalf("expandConfigDeclaredTidepool (1st pass): %v", err)
+	}
+	var gotSeed tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: seed.Name, Namespace: "default"}, &gotSeed); err != nil {
+		t.Fatalf("get seed: %v", err)
+	}
+	if _, err := r.expandConfigDeclaredTidepool(context.Background(), &gotSeed); err != nil {
+		t.Fatalf("expandConfigDeclaredTidepool (2nd pass): %v", err)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	writerJobs := 0
+	for i := range jobs.Items {
+		if jobs.Items[i].Name == roundPromptWriterJobName(seed.UID) {
+			writerJobs++
+		}
+	}
+	if writerJobs != 1 {
+		t.Errorf("got %d prompt-writer Job(s) after two pending reconciles, want exactly 1 (re-drive must not create a second Job)", writerJobs)
+	}
+
+	for i := range 2 {
+		siblingName := fmt.Sprintf("%s-s%d", seed.Name, i)
+		if err := c.Get(context.Background(), types.NamespacedName{Name: siblingName, Namespace: "default"}, &tideprojectv1alpha3.Task{}); err == nil {
+			t.Errorf("sibling %q exists after two pending reconciles — want zero siblings until the writer Job Succeeds", siblingName)
+		}
+	}
+}
+
+// assertNonRoundExpandedImmediately asserts a config-declared tidepool
+// expanded its N siblings on the FIRST call — no prompt-writer Job, no gate.
+func assertNonRoundExpandedImmediately(t *testing.T, c client.Client, reduceName string, n int) {
+	t.Helper()
+	for i := range n {
+		siblingName := fmt.Sprintf("%s-s%d", reduceName, i)
+		var sib tideprojectv1alpha3.Task
+		if err := c.Get(context.Background(), types.NamespacedName{Name: siblingName, Namespace: "default"}, &sib); err != nil {
+			t.Errorf("get sibling %q: %v (want IMMEDIATE expansion, no writer-Job gate)", siblingName, err)
+		}
+	}
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	for i := range jobs.Items {
+		if strings.HasPrefix(jobs.Items[i].Name, "tide-reporter-roundprompt-") {
+			t.Errorf("unexpected prompt-writer Job %q for a non-round tidepool", jobs.Items[i].Name)
+		}
+	}
+}
+
+// TestExpandConfigDeclared_NonRoundTidepool_NoWriterGate is the scope guard:
+// a NON-round config-declared tidepool (Rung=="" — Phase 56 quorum/judge; OR
+// Strategy != filter carrying a Rung — Phase 57 shadow-pair; OR a
+// filter+Rung group whose PromptPath is outside the generate-filter/
+// convention) expands its siblings IMMEDIATELY with NO prompt-writer Job and
+// NO gate — byte-identical to pre-59-14. Must stay GREEN both before and
+// after this plan's fix (expandConfigDeclaredTidepool had no gate of any
+// kind pre-fix, and isGenerateFilterRoundTask correctly evaluates false for
+// all three scenarios post-fix).
+func TestExpandConfigDeclared_NonRoundTidepool_NoWriterGate(t *testing.T) {
+	newScopeSeed := func(name, planRef, projectName string, tp *tideprojectv1alpha3.TidepoolSpec) *tideprojectv1alpha3.Task {
+		return &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: "default",
+				UID:       types.UID(name + "-uid"),
+				Labels:    map[string]string{owner.LabelProject: projectName},
+			},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:    planRef,
+				PromptPath: "envelopes/test/children/" + name + ".json",
+				Tidepool:   tp,
+			},
+		}
+	}
+
+	t.Run("Rung empty (Phase 56 quorum/judge)", func(t *testing.T) {
+		s := fakeSchemeWithAll(t)
+		project := newFilterTestProject("scope-rungempty-proj")
+		targetPlan := &tideprojectv1alpha3.Plan{
+			ObjectMeta: metav1.ObjectMeta{Name: "scope-plan-1", Namespace: "default", UID: types.UID("scope-plan-1-uid")},
+			Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+		}
+		seed := newScopeSeed("reduce-scope-1", "scope-plan-1", project.Name, &tideprojectv1alpha3.TidepoolSpec{
+			N: 2, Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: reduceStrategyQuorum, MinSuccess: 1},
+		})
+		c := fake.NewClientBuilder().WithScheme(s).
+			WithObjects(project, targetPlan, seed).
+			WithStatusSubresource(targetPlan, seed, project).
+			Build()
+		r := newRoundGateTestReconciler(c, s, budget.NewReservationStore())
+		if _, err := r.expandConfigDeclaredTidepool(context.Background(), seed); err != nil {
+			t.Fatalf("expandConfigDeclaredTidepool: %v", err)
+		}
+		assertNonRoundExpandedImmediately(t, c, seed.Name, 2)
+	})
+
+	t.Run("non-filter strategy carrying a Rung (Phase 57 shadow-pair)", func(t *testing.T) {
+		s := fakeSchemeWithAll(t)
+		project := newFilterTestProject("scope-nonfilter-proj")
+		targetPlan := &tideprojectv1alpha3.Plan{
+			ObjectMeta: metav1.ObjectMeta{Name: "scope-plan-2", Namespace: "default", UID: types.UID("scope-plan-2-uid")},
+			Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+		}
+		seed := newScopeSeed("reduce-scope-2", "scope-plan-2", project.Name, &tideprojectv1alpha3.TidepoolSpec{
+			N: 2, Rung: "plan", Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: reduceStrategyQuorum, MinSuccess: 1},
+		})
+		c := fake.NewClientBuilder().WithScheme(s).
+			WithObjects(project, targetPlan, seed).
+			WithStatusSubresource(targetPlan, seed, project).
+			Build()
+		r := newRoundGateTestReconciler(c, s, budget.NewReservationStore())
+		if _, err := r.expandConfigDeclaredTidepool(context.Background(), seed); err != nil {
+			t.Fatalf("expandConfigDeclaredTidepool: %v", err)
+		}
+		assertNonRoundExpandedImmediately(t, c, seed.Name, 2)
+	})
+
+	t.Run("filter strategy + Rung but PromptPath outside generate-filter/ convention", func(t *testing.T) {
+		s := fakeSchemeWithAll(t)
+		project := newFilterTestProject("scope-wrongpath-proj")
+		targetPlan := &tideprojectv1alpha3.Plan{
+			ObjectMeta: metav1.ObjectMeta{Name: "scope-plan-3", Namespace: "default", UID: types.UID("scope-plan-3-uid")},
+			Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+		}
+		seed := newScopeSeed("reduce-scope-3", "scope-plan-3", project.Name, &tideprojectv1alpha3.TidepoolSpec{
+			N: 2, Rung: "plan", Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: reduceStrategyFilter, MinSuccess: 1},
+		})
+		c := fake.NewClientBuilder().WithScheme(s).
+			WithObjects(project, targetPlan, seed).
+			WithStatusSubresource(targetPlan, seed, project).
+			Build()
+		r := newRoundGateTestReconciler(c, s, budget.NewReservationStore())
+		if _, err := r.expandConfigDeclaredTidepool(context.Background(), seed); err != nil {
+			t.Fatalf("expandConfigDeclaredTidepool: %v", err)
+		}
+		assertNonRoundExpandedImmediately(t, c, seed.Name, 2)
+	})
 }

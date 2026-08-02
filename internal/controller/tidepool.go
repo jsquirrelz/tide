@@ -746,6 +746,117 @@ func (r *TaskReconciler) resolveRungWinnerParent(ctx context.Context, winnerSibl
 	}
 }
 
+// promptWriteResult is ensureRoundPromptWritten's own tri-state result
+// (Plan 59-14), mirroring winnerCarryResult's shape for the SAME reason: the
+// caller must be able to distinguish "still working" from a genuine
+// terminal outcome without ever guessing.
+type promptWriteResult int
+
+const (
+	// promptWritePending: the round's in-namespace prompt-writer Job has
+	// been spawned (or already exists) but has not yet reached a terminal
+	// phase — the caller must park/requeue with ZERO siblings created,
+	// never guess success or failure.
+	promptWritePending promptWriteResult = iota
+	// promptWriteDone: the prompt-writer Job Succeeded — the round's
+	// generate-filter/<round>/prompt.md now exists on the project PVC. The
+	// caller may proceed to create the round's siblings.
+	promptWriteDone
+	// promptWriteFailed: the prompt-writer Job Failed — no candidate could
+	// ever read a prompt that was never written. The caller must escalate
+	// the seam, never create siblings that would dispatch to a missing file.
+	promptWriteFailed
+)
+
+// ensureRoundPromptWritten is the Plan 59-14 structural sibling-creation
+// gate (FAN-04, RESULT.md "Root cause #1"): mirrors ensureRungWinnerCarried's
+// own spawn-and-park shape — Get the round's own in-namespace prompt-writer
+// Job by RoundPromptWriterJobNameFor(seed.UID); a terminal Job resolves
+// promptWriteDone/promptWriteFailed, anything else (missing, still running)
+// parks promptWritePending so the caller (expandConfigDeclaredTidepool)
+// creates ZERO siblings until the prompt genuinely exists on the project
+// PVC — a candidate cannot dispatch and read a not-yet-written prompt
+// because the candidate itself does not exist yet either (T-59-14-02: a
+// structural precondition on object existence, never a re-timed
+// sleep/settle window).
+func (r *TaskReconciler) ensureRoundPromptWritten(ctx context.Context, seed *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (ctrl.Result, promptWriteResult, error) {
+	jobName := RoundPromptWriterJobNameFor(seed.UID)
+	var existing batchv1.Job
+	getErr := r.Get(ctx, client.ObjectKey{Namespace: project.Namespace, Name: jobName}, &existing)
+	switch {
+	case getErr == nil:
+		if isJobSucceeded(&existing) {
+			return ctrl.Result{}, promptWriteDone, nil
+		}
+		if isJobFailed(&existing) {
+			return ctrl.Result{}, promptWriteFailed, nil
+		}
+		return ctrl.Result{RequeueAfter: 10 * time.Second}, promptWritePending, nil
+	case apierrors.IsNotFound(getErr):
+		if r.Deps.ReporterImage == "" {
+			// No reporter image configured (stub/test posture) — cannot
+			// write the prompt at all; park rather than silently declaring
+			// either outcome (mirrors ensureRungWinnerCarried's identical
+			// posture).
+			return ctrl.Result{RequeueAfter: 10 * time.Second}, promptWritePending, nil
+		}
+		job := BuildReporterJob(seed, project, r.sharedPVCName(), string(seed.UID), "", ReporterOptions{
+			ReporterImage:    r.Deps.ReporterImage,
+			WriteRoundPrompt: true,
+			RoundTaskName:    seed.Name,
+		}, r.Scheme)
+		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
+			return ctrl.Result{}, promptWritePending, fmt.Errorf("ensureRoundPromptWritten: create prompt-writer Job %s: %w", jobName, cErr)
+		}
+		return ctrl.Result{RequeueAfter: 10 * time.Second}, promptWritePending, nil
+	default:
+		return ctrl.Result{}, promptWritePending, fmt.Errorf("ensureRoundPromptWritten: get prompt-writer Job %s: %w", jobName, getErr)
+	}
+}
+
+// escalateRoundPromptWriteFailure routes a FAILED prompt-writer Job through
+// 59-13's SAME escalateFilterSeamExhausted onExhaustion body
+// (exhaustFilterHardFail's own precedent) — fail-closed: never ExitApproved,
+// never Succeeded. resolveRungWinnerParent reads its argument's TOP-LEVEL
+// Spec.Rung/Spec.PlanRef, which the round's own seed Task does not carry
+// (only its future siblings would — the round's Rung lives one level down,
+// on Spec.Tidepool.Rung); a synthetic Task carrying {Namespace, Spec.Rung:
+// seed's Tidepool.Rung, Spec.PlanRef: seed's own PlanRef} feeds the SAME
+// resolver without duplicating its Plan->Phase->Milestone->Project walk.
+func (r *TaskReconciler) escalateRoundPromptWriteFailure(ctx context.Context, seed *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (ctrl.Result, error) {
+	rung := seed.Spec.Tidepool.Rung
+	synthetic := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Namespace: seed.Namespace},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			Rung:    rung,
+			PlanRef: seed.Spec.PlanRef,
+		},
+	}
+	_, _, parentObj, _, rErr := r.resolveRungWinnerParent(ctx, synthetic, project)
+	if rErr != nil {
+		return ctrl.Result{}, fmt.Errorf("escalateRoundPromptWriteFailure: resolve seam: %w", rErr)
+	}
+	obj, ok := parentObj.(client.Object)
+	if !ok {
+		return ctrl.Result{}, fmt.Errorf("escalateRoundPromptWriteFailure: resolved seam for rung %q is not a client.Object", rung)
+	}
+	conditions, phasePtr, loopStatus, ok := rungSeamPointers(obj)
+	if !ok || loopStatus == nil {
+		return ctrl.Result{}, fmt.Errorf("escalateRoundPromptWriteFailure: rung %q has no seam LoopStatus shape", rung)
+	}
+
+	policy := ResolveLoopPolicy(project, nil, nil, rung, r.Deps.VerifyDefaults)
+	message := fmt.Sprintf(
+		"generate-and-filter round at rung %q could not stage its candidate prompt (in-namespace prompt-writer Job failed); no candidate can dispatch, routing straight to onExhaustion",
+		rung,
+	)
+	gate, gErr := r.escalateFilterSeamExhausted(ctx, seed, project, obj, conditions, phasePtr, loopStatus, nil, rung, policy, message)
+	if gErr != nil {
+		return ctrl.Result{}, gErr
+	}
+	return gate.result, nil
+}
+
 // failTidepoolGroup stamps the reduce CR Failed with ReasonTidepoolGroupFailed
 // (OQ-1 resolution — see this file's header comment: riding the EXISTING
 // gates.BoundaryDetected succession denial needs no new failure-propagation

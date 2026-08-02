@@ -475,15 +475,8 @@ func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task, opts ...
 	for _, opt := range opts {
 		opt(cfg)
 	}
-	if cfg.promptWriter != nil && base.Spec.Tidepool != nil && base.Spec.Tidepool.Rung != "" &&
-		strings.HasPrefix(base.Spec.PromptPath, generateFilterPromptPathPrefix) {
-		content, mErr := json.Marshal(generateFilterPromptFile{Spec: generateFilterPromptSpec{Prompt: base.Spec.SharedContext}})
-		if mErr != nil {
-			return nil, fmt.Errorf("ExpandTidepool: marshal inline prompt for %q: %w", base.Spec.PromptPath, mErr)
-		}
-		if wErr := cfg.promptWriter(base.Spec.PromptPath, string(content)); wErr != nil {
-			return nil, fmt.Errorf("ExpandTidepool: write inline prompt %q: %w", base.Spec.PromptPath, wErr)
-		}
+	if _, wErr := WriteRoundPrompt(base, cfg.promptWriter); wErr != nil {
+		return nil, wErr
 	}
 
 	n := int(base.Spec.Tidepool.N)
@@ -567,6 +560,51 @@ type generateFilterPromptSpec struct {
 
 type generateFilterPromptFile struct {
 	Spec generateFilterPromptSpec `json:"spec"`
+}
+
+// WriteRoundPrompt writes base's own inline candidate prompt
+// (Spec.SharedContext) to base.Spec.PromptPath via w, when base is a
+// generate-and-filter round (base.Spec.Tidepool != nil &&
+// base.Spec.Tidepool.Rung != "" && PromptPath carries the generate-filter/
+// convention) — the SAME write ExpandTidepool performs inline before
+// building sibling members (Phase 59 Plan 13). Extracted as its own exported
+// function (Plan 59-14) so cmd/tide-reporter's --write-round-prompt mode can
+// call it directly against a Task it Got by name, without needing to build
+// sibling members it will never create — ExpandTidepool itself now just
+// delegates here, so the write logic lives once for both callers.
+//
+// maxSharedContextBytes is enforced HERE (not just at MaterializeChildCRDs'
+// planner-emitted-child pre-flight) so the SAME etcd-DoS ceiling (T-59-14-01)
+// bounds a manager-triggered round's operator-authored
+// GenerateFilterRequest.Prompt/SharedContext too — that content never passes
+// through MaterializeChildCRDs at all (triggerGenerateFilterRound/
+// triggerFilterRegeneration Create the seed Task directly), so without this
+// check here the write-round-prompt path would be bounded only by etcd's
+// ambient ~1.5 MiB object ceiling on the Task CRD itself, not the intended
+// 64 KiB screen.
+//
+// w may be nil (a caller with no PVC access, mirroring ExpandTidepool's
+// zero-opts no-op) — returns (false, nil). Returns wrote=true when the
+// write-site predicate matched and the write succeeded; wrote=false when
+// base is not a generate-and-filter round (a true no-op, not an error) or w
+// is nil.
+func WriteRoundPrompt(base *tideprojectv1alpha3.Task, w PromptWriter) (bool, error) {
+	if w == nil || base.Spec.Tidepool == nil || base.Spec.Tidepool.Rung == "" ||
+		!strings.HasPrefix(base.Spec.PromptPath, generateFilterPromptPathPrefix) {
+		return false, nil
+	}
+	if len(base.Spec.SharedContext) > maxSharedContextBytes {
+		return false, fmt.Errorf("WriteRoundPrompt: SharedContext size %d bytes exceeds maxSharedContextBytes (%d); refusing to write %q — T-59-14-01/T-20-03-01 etcd DoS guard",
+			len(base.Spec.SharedContext), maxSharedContextBytes, base.Spec.PromptPath)
+	}
+	content, mErr := json.Marshal(generateFilterPromptFile{Spec: generateFilterPromptSpec{Prompt: base.Spec.SharedContext}})
+	if mErr != nil {
+		return false, fmt.Errorf("WriteRoundPrompt: marshal inline prompt for %q: %w", base.Spec.PromptPath, mErr)
+	}
+	if wErr := w(base.Spec.PromptPath, string(content)); wErr != nil {
+		return false, fmt.Errorf("WriteRoundPrompt: write inline prompt %q: %w", base.Spec.PromptPath, wErr)
+	}
+	return true, nil
 }
 
 // ExpandTidepoolOption configures ExpandTidepool's optional inline-prompt
