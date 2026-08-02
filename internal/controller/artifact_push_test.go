@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 )
 
 // artifactTestProject returns a git-configured, run-branch-provisioned Project
@@ -567,6 +569,95 @@ func TestArtifactPush_EnsureEntryUnion_NoEnsureArgsUnaffected(t *testing.T) {
 	}
 	if strings.Count(args, "--stage-envelopes=") != 1 {
 		t.Errorf("expected exactly one --stage-envelopes arg; got: %s", args)
+	}
+}
+
+// ---------- Phase 59 Plan 10 Task 1: ensureRoundEntries (generate-and-filter salvage) ----------
+
+// roundCandidate builds a Succeeded generate-and-filter candidate Task
+// carrying owner.LabelTidepoolIndex — the same tiebreak/ordering key
+// ensureRoundEntries reads via filterTidepoolIndex.
+func roundCandidate(name, uid string, index int) *tideprojectv1alpha3.Task {
+	t := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: "default",
+			UID:       types.UID(uid),
+			Labels:    map[string]string{owner.LabelTidepoolIndex: strconv.Itoa(index)},
+		},
+	}
+	t.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
+	return t
+}
+
+// TestEnsureRoundEntries_DestPrefixShape proves every produced entry uses
+// the round/<roundName>/candidate-<index> destPrefix (D-09), sorted by
+// candidate index for deterministic restages.
+func TestEnsureRoundEntries_DestPrefixShape(t *testing.T) {
+	withWorkspacesRoot(t) // no envelope dirs at all — unobservable, fail-open
+	siblings := []tideprojectv1alpha3.Task{
+		*roundCandidate("s1", "uid-s1", 1),
+		*roundCandidate("s0", "uid-s0", 0),
+		*roundCandidate("s2", "uid-s2", 2),
+	}
+
+	got := ensureRoundEntries("proj-uid", "my-round", siblings)
+	want := []string{
+		"uid-s0:round/my-round/candidate-0",
+		"uid-s1:round/my-round/candidate-1",
+		"uid-s2:round/my-round/candidate-2",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("entry count = %d, want %d (got=%v)", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("entry[%d] = %q, want %q (full=%v)", i, got[i], want[i], got)
+		}
+	}
+}
+
+// TestEnsureRoundEntries_UnrecoverableExcluded_UnobservableIncluded pins the
+// D-09 fail-closed doctrine: a candidate whose envelope dir OBSERVABLY lacks
+// any *.md is excluded (staging it would hard-fail the whole cumulative
+// push in tide-push); a candidate whose dir cannot be observed at all (no
+// PVC mount) is still included — the same fail-open-on-unobservability
+// posture taskFindingsProvenMissing established.
+func TestEnsureRoundEntries_UnrecoverableExcluded_UnobservableIncluded(t *testing.T) {
+	root := withWorkspacesRoot(t)
+	projectUID := "proj-uid"
+
+	// s0: dir exists with a real *.md — recoverable, staged.
+	mdDir := filepath.Join(root, projectUID, "workspace", "envelopes", "uid-s0")
+	if err := os.MkdirAll(mdDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(mdDir, "PLAN.md"), []byte("# plan"), 0o644); err != nil {
+		t.Fatalf("write PLAN.md: %v", err)
+	}
+
+	// s1: dir exists but empty (no *.md) — provably missing, excluded.
+	emptyDir := filepath.Join(root, projectUID, "workspace", "envelopes", "uid-s1")
+	if err := os.MkdirAll(emptyDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	// s2: dir does not exist at all — unobservable, fail-open, included.
+	siblings := []tideprojectv1alpha3.Task{
+		*roundCandidate("s0", "uid-s0", 0),
+		*roundCandidate("s1", "uid-s1", 1),
+		*roundCandidate("s2", "uid-s2", 2),
+	}
+
+	got := ensureRoundEntries(projectUID, "my-round", siblings)
+	if !containsEntry(got, "uid-s0:round/my-round/candidate-0") {
+		t.Errorf("entries=%v want to contain the recoverable candidate s0", got)
+	}
+	if containsEntry(got, "uid-s1:round/my-round/candidate-1") {
+		t.Errorf("entries=%v must NOT contain the provably-missing candidate s1 (fail-closed)", got)
+	}
+	if !containsEntry(got, "uid-s2:round/my-round/candidate-2") {
+		t.Errorf("entries=%v want to contain the unobservable candidate s2 (fail-open on unobservability)", got)
 	}
 }
 

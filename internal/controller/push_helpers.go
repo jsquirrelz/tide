@@ -95,6 +95,18 @@ type PushOptions struct {
 	// default backstops), so the Env injection is unconditional.
 	AgentName  string
 	AgentEmail string
+
+	// DeleteBranches is the CSV of branch names tide-push deletes via
+	// pkg/git.DeleteBranch (Phase 59 FAN-04 D-11), rendered as a single
+	// --delete-branches=<CSV> arg and appended only when non-empty (59-04).
+	// tide-push's own runPush sequencing runs the delete ACTION only after a
+	// successful stage/push (T-59-04-02/T-59-10-01) — never inline with
+	// staging. The caller (generate_filter_salvage.go's round-close
+	// orchestration) is responsible for the branch set and for never
+	// dispatching a delete-carrying Job until it has independently confirmed
+	// a prior stage Job succeeded (defense in depth on top of tide-push's own
+	// internal ordering).
+	DeleteBranches []string
 }
 
 // CloneOptions carries the clone-mode arguments. Clone is a one-time op
@@ -220,6 +232,11 @@ func buildPushJob(project *tideprojectv1alpha3.Project, pvcName string, opts Pus
 		// children/*.json into .tide/planning/<destPrefix>/. Byte-identical restages
 		// are no-ops via the clean-tree skip, so re-emitting the full map is safe.
 		args = append(args, "--stage-envelopes="+strings.Join(opts.StageEnvelopes, ","))
+	}
+	if len(opts.DeleteBranches) > 0 {
+		// Phase 59 FAN-04 D-11: non-winner branch prune, gated by tide-push's
+		// own post-push-success sequencing (59-04's finishPushSuccess).
+		args = append(args, "--delete-branches="+strings.Join(opts.DeleteBranches, ","))
 	}
 
 	volumes := []corev1.Volume{

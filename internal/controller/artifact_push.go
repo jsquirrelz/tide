@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -318,6 +319,70 @@ func ensureTaskEntries(envelopes []string, projectUID string, ensure []*tideproj
 		present[entry] = struct{}{}
 	}
 	return envelopes
+}
+
+// candidateArtifactProvenMissing mirrors taskFindingsProvenMissing's shape
+// (Phase 59 FAN-04 D-09/Task 1 fail-closed doctrine): true only when the
+// manager can PROVE a generate-and-filter candidate sibling's own envelope
+// dir exists on the shared PVC WITHOUT any planning *.md. Staging this
+// candidate's round-entry anyway would hard-fail tide-push's
+// stageEnvelopeArtifacts glob for the WHOLE cumulative push (cmd/tide-push/
+// main.go's kind != "task" branch requires at least one *.md match) — the
+// same class of poison-the-whole-push failure taskFindingsProvenMissing
+// guards task-kind entries against.
+//
+// Fail-open ONLY on unobservability: when the dir cannot be read at all (no
+// PVC visibility — always true under envtest, same posture as
+// taskFindingsProvenMissing) this returns false so a genuinely-unreachable
+// PVC never falsely excludes a candidate that IS recoverable.
+func candidateArtifactProvenMissing(projectUID string, sibling *tideprojectv1alpha3.Task) bool {
+	if projectUID == "" {
+		return false
+	}
+	dir := filepath.Join(workspacesRoot, projectUID, "workspace", "envelopes", string(sibling.UID))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false // unobservable — fail-open, mirrors taskFindingsProvenMissing
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+			return false // has a planning *.md on disk — not missing
+		}
+	}
+	return true // dir exists, no *.md anywhere — provably missing
+}
+
+// ensureRoundEntries builds the Phase 59 FAN-04 D-09/D-10 per-candidate
+// staging-map entries for a generate-and-filter round: every sibling's own
+// EXISTING envelope dir — its real committed *.md + children/*.json, zero
+// new PVC writes (D-10: "marginal cost near zero since the bytes already
+// exist") — is staged under round/<roundName>/candidate-<index>, mirroring
+// ensureTaskEntries' shape and applying the SAME fail-closed "never stage if
+// unrecoverable" rule via candidateArtifactProvenMissing. Entries are sorted
+// by candidate index for deterministic restages (mirrors
+// collectStageEnvelopes' own sort.Slice discipline).
+func ensureRoundEntries(projectUID, roundName string, siblings []tideprojectv1alpha3.Task) []string {
+	type indexed struct {
+		index int
+		entry string
+	}
+	pairs := make([]indexed, 0, len(siblings))
+	for i := range siblings {
+		s := &siblings[i]
+		if candidateArtifactProvenMissing(projectUID, s) {
+			continue
+		}
+		idx := filterTidepoolIndex(s)
+		name := fmt.Sprintf("%s/candidate-%d", roundName, idx)
+		pairs = append(pairs, indexed{index: idx, entry: stageEntry("round", name, string(s.UID))})
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].index < pairs[j].index })
+
+	entries := make([]string, len(pairs))
+	for i, p := range pairs {
+		entries[i] = p.entry
+	}
+	return entries
 }
 
 // buildArtifactStageMessage returns the commit message for an artifact-stage
