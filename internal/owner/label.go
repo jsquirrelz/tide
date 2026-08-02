@@ -75,6 +75,16 @@ const LabelTidepoolWinner = "tideproject.k8s/tidepool-winner"
 // single-verifier (non-panel) dispatch.
 const LabelVerifySeat = "tideproject.k8s/verify-seat"
 
+// LabelGenerateFilterHost is stamped "true" on a scratch Plan/Phase created
+// by ensureRungHostingChain (Phase 59 FAN-04 D-17) — a materialization
+// anchor synthesized to give a phase/milestone/project-rung generate-and-
+// filter round a valid PlanRef, never a real planning artifact. The four
+// seam reconcilers check this label FIRST in their own
+// reconcilePlannerDispatch and short-circuit without dispatching — a
+// scratch host CR must never itself be dispatched as a planner
+// (T-59-07-02).
+const LabelGenerateFilterHost = "tideproject.k8s/generate-filter-host"
+
 // StampProjectLabel stamps the canonical tideproject.k8s/project label on obj.
 // Must be called at every child CR create site BEFORE c.Create().
 //

@@ -1,0 +1,457 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// hosting_chain_test.go — Phase 59 Plan 07 (FAN-04 D-01/D-02/D-03/D-17)
+// coverage:
+//
+//	Task 1: ensureRungHostingChain — per-rung scratch chain synthesis
+//	(plain Go tests, fake client, mirrors tidepool_rails_test.go's Part A
+//	Set/Idempotent/NilSafe shape).
+//	Task 2: triggerGenerateFilterRound — the shared round-trigger check, and
+//	the two seam reconcilers' (Plan/Phase) scratch-host self-guard.
+package controller
+
+import (
+	"context"
+	"testing"
+
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+)
+
+// ============================================================
+// Task 1: ensureRungHostingChain
+// ============================================================
+
+func hostingChainTestProject(name string) *tideprojectv1alpha3.Project {
+	return &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ns-a", UID: types.UID(name + "-uid")},
+	}
+}
+
+func hostingChainTestMilestone(name, projectRef string) *tideprojectv1alpha3.Milestone {
+	return &tideprojectv1alpha3.Milestone{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ns-a", UID: types.UID(name + "-uid")},
+		Spec:       tideprojectv1alpha3.MilestoneSpec{ProjectRef: projectRef},
+	}
+}
+
+func hostingChainTestPhase(name, milestoneRef string) *tideprojectv1alpha3.Phase {
+	return &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ns-a", UID: types.UID(name + "-uid")},
+		Spec:       tideprojectv1alpha3.PhaseSpec{MilestoneRef: milestoneRef},
+	}
+}
+
+func hostingChainTestPlan(name, phaseRef string) *tideprojectv1alpha3.Plan {
+	return &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ns-a", UID: types.UID(name + "-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: phaseRef},
+	}
+}
+
+func TestEnsureRungHostingChain_Plan_NoSynthesis(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("target-plan", "some-phase")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan).Build()
+
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "plan", plan, "proj", "round-1")
+	if err != nil {
+		t.Fatalf("ensureRungHostingChain: %v", err)
+	}
+	if planRef != "target-plan" {
+		t.Errorf("planRef = %q, want %q", planRef, "target-plan")
+	}
+
+	var plans tideprojectv1alpha3.PlanList
+	if lErr := c.List(context.Background(), &plans); lErr != nil {
+		t.Fatalf("list plans: %v", lErr)
+	}
+	if len(plans.Items) != 1 {
+		t.Errorf("plan rung created scratch CRs: got %d Plans, want 1 (the target itself, zero synthesized)", len(plans.Items))
+	}
+}
+
+func TestEnsureRungHostingChain_Phase_OneScratchPlan(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	phase := hostingChainTestPhase("target-phase", "some-milestone")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(phase).Build()
+
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "phase", phase, "proj", "round-2")
+	if err != nil {
+		t.Fatalf("ensureRungHostingChain: %v", err)
+	}
+	wantName := "round-2-host-plan"
+	if planRef != wantName {
+		t.Errorf("planRef = %q, want %q", planRef, wantName)
+	}
+
+	var scratch tideprojectv1alpha3.Plan
+	if gErr := c.Get(context.Background(), client.ObjectKey{Namespace: "ns-a", Name: wantName}, &scratch); gErr != nil {
+		t.Fatalf("get scratch plan: %v", gErr)
+	}
+	if scratch.Spec.PhaseRef != "target-phase" {
+		t.Errorf("scratch plan PhaseRef = %q, want %q", scratch.Spec.PhaseRef, "target-phase")
+	}
+	if scratch.Labels[owner.LabelGenerateFilterHost] != "true" {
+		t.Errorf("scratch plan missing host-marker label: %v", scratch.Labels)
+	}
+	assertOwnedBy(t, scratch.OwnerReferences, "Phase", "target-phase", phase.UID)
+
+	var plans tideprojectv1alpha3.PlanList
+	if lErr := c.List(context.Background(), &plans); lErr != nil {
+		t.Fatalf("list plans: %v", lErr)
+	}
+	if len(plans.Items) != 1 {
+		t.Errorf("phase rung scratch CR count: got %d Plans, want 1", len(plans.Items))
+	}
+}
+
+func TestEnsureRungHostingChain_Milestone_ScratchPhaseAndPlan(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	ms := hostingChainTestMilestone("target-ms", "some-project")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(ms).Build()
+
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "round-3")
+	if err != nil {
+		t.Fatalf("ensureRungHostingChain: %v", err)
+	}
+	wantPlanName := "round-3-host-plan"
+	wantPhaseName := "round-3-host-phase"
+	if planRef != wantPlanName {
+		t.Errorf("planRef = %q, want %q", planRef, wantPlanName)
+	}
+
+	var scratchPhase tideprojectv1alpha3.Phase
+	if gErr := c.Get(context.Background(), client.ObjectKey{Namespace: "ns-a", Name: wantPhaseName}, &scratchPhase); gErr != nil {
+		t.Fatalf("get scratch phase: %v", gErr)
+	}
+	if scratchPhase.Spec.MilestoneRef != "target-ms" {
+		t.Errorf("scratch phase MilestoneRef = %q, want %q", scratchPhase.Spec.MilestoneRef, "target-ms")
+	}
+	if scratchPhase.Labels[owner.LabelGenerateFilterHost] != "true" {
+		t.Errorf("scratch phase missing host-marker label: %v", scratchPhase.Labels)
+	}
+	assertOwnedBy(t, scratchPhase.OwnerReferences, "Milestone", "target-ms", ms.UID)
+
+	var scratchPlan tideprojectv1alpha3.Plan
+	if gErr := c.Get(context.Background(), client.ObjectKey{Namespace: "ns-a", Name: wantPlanName}, &scratchPlan); gErr != nil {
+		t.Fatalf("get scratch plan: %v", gErr)
+	}
+	if scratchPlan.Spec.PhaseRef != wantPhaseName {
+		t.Errorf("scratch plan PhaseRef = %q, want %q (the scratch Phase, not the target Milestone)", scratchPlan.Spec.PhaseRef, wantPhaseName)
+	}
+	if scratchPlan.Labels[owner.LabelGenerateFilterHost] != "true" {
+		t.Errorf("scratch plan missing host-marker label: %v", scratchPlan.Labels)
+	}
+	// D-17: cascaded under the round's REAL target (the Milestone), never
+	// under the scratch Phase.
+	assertOwnedBy(t, scratchPlan.OwnerReferences, "Milestone", "target-ms", ms.UID)
+
+	var plans tideprojectv1alpha3.PlanList
+	if lErr := c.List(context.Background(), &plans); lErr != nil {
+		t.Fatalf("list plans: %v", lErr)
+	}
+	var phases tideprojectv1alpha3.PhaseList
+	if lErr := c.List(context.Background(), &phases); lErr != nil {
+		t.Fatalf("list phases: %v", lErr)
+	}
+	if len(plans.Items) != 1 || len(phases.Items) != 1 {
+		t.Errorf("milestone rung scratch CR count: got %d Plans + %d Phases, want 1 + 1 (=2 total)", len(plans.Items), len(phases.Items))
+	}
+}
+
+func TestEnsureRungHostingChain_Project_OneScratchPlan(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := hostingChainTestProject("target-proj")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(project).Build()
+
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "project", project, "proj", "round-4")
+	if err != nil {
+		t.Fatalf("ensureRungHostingChain: %v", err)
+	}
+	wantName := "round-4-host-plan"
+	if planRef != wantName {
+		t.Errorf("planRef = %q, want %q", planRef, wantName)
+	}
+
+	var scratch tideprojectv1alpha3.Plan
+	if gErr := c.Get(context.Background(), client.ObjectKey{Namespace: "ns-a", Name: wantName}, &scratch); gErr != nil {
+		t.Fatalf("get scratch plan: %v", gErr)
+	}
+	if scratch.Spec.PhaseRef == "" {
+		t.Error("scratch plan PhaseRef is empty; schema requires MinLength=1 even though resolveRungWinnerParent's \"project\" case never reads it")
+	}
+	if scratch.Labels[owner.LabelGenerateFilterHost] != "true" {
+		t.Errorf("scratch plan missing host-marker label: %v", scratch.Labels)
+	}
+	assertOwnedBy(t, scratch.OwnerReferences, "Project", "target-proj", project.UID)
+
+	var plans tideprojectv1alpha3.PlanList
+	if lErr := c.List(context.Background(), &plans); lErr != nil {
+		t.Fatalf("list plans: %v", lErr)
+	}
+	if len(plans.Items) != 1 {
+		t.Errorf("project rung scratch CR count: got %d Plans, want 1", len(plans.Items))
+	}
+}
+
+func TestEnsureRungHostingChain_Idempotent_ReRunCreatesNothingNew(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	ms := hostingChainTestMilestone("target-ms-2", "some-project")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(ms).Build()
+
+	if _, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "round-5"); err != nil {
+		t.Fatalf("first ensureRungHostingChain: %v", err)
+	}
+	// Re-run: AlreadyExists must be treated as success, and must create no
+	// additional CRs.
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "round-5")
+	if err != nil {
+		t.Fatalf("second ensureRungHostingChain: %v", err)
+	}
+	if planRef != "round-5-host-plan" {
+		t.Errorf("planRef = %q, want %q", planRef, "round-5-host-plan")
+	}
+
+	var plans tideprojectv1alpha3.PlanList
+	if lErr := c.List(context.Background(), &plans); lErr != nil {
+		t.Fatalf("list plans: %v", lErr)
+	}
+	var phases tideprojectv1alpha3.PhaseList
+	if lErr := c.List(context.Background(), &phases); lErr != nil {
+		t.Fatalf("list phases: %v", lErr)
+	}
+	if len(plans.Items) != 1 || len(phases.Items) != 1 {
+		t.Errorf("re-run created additional CRs: got %d Plans + %d Phases, want 1 + 1", len(plans.Items), len(phases.Items))
+	}
+}
+
+func TestEnsureRungHostingChain_UnknownRung_FailsClosed(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("target-plan-2", "some-phase")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan).Build()
+
+	if _, err := ensureRungHostingChain(context.Background(), c, s, "bogus-rung", plan, "proj", "round-6"); err == nil {
+		t.Error("ensureRungHostingChain with an unknown rung: got nil error, want a fail-closed error")
+	}
+}
+
+// assertOwnedBy fails t unless ownerRefs contains an entry with the given
+// kind/name/uid and Controller=true.
+func assertOwnedBy(t *testing.T, ownerRefs []metav1.OwnerReference, wantKind, wantName string, wantUID types.UID) {
+	t.Helper()
+	for _, ref := range ownerRefs {
+		if ref.Kind == wantKind && ref.Name == wantName && ref.UID == wantUID {
+			if ref.Controller == nil || !*ref.Controller {
+				t.Errorf("ownerRef %s/%s is not a controller ref", wantKind, wantName)
+			}
+			return
+		}
+	}
+	t.Errorf("no ownerRef matching kind=%s name=%s uid=%s found in %+v", wantKind, wantName, wantUID, ownerRefs)
+}
+
+// ============================================================
+// Task 2: triggerGenerateFilterRound
+// ============================================================
+
+func TestGenerateFilterTrigger_GateClosed_NoOp(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("plan-a", "phase-a")
+	project := hostingChainTestProject("proj-a")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan, project).WithStatusSubresource(plan).Build()
+
+	deps := PlannerReconcilerDeps{
+		GenerateFilterDefaults: map[string]pkgdispatch.GenerateFilterLevelDefault{
+			"plan": {Enabled: false, N: 3},
+		},
+	}
+
+	triggered, _, err := triggerGenerateFilterRound(context.Background(), c, s, nil, deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.GenerateFilter)
+	if err != nil {
+		t.Fatalf("triggerGenerateFilterRound: %v", err)
+	}
+	if triggered {
+		t.Error("triggered = true with the config gate CLOSED, want false (D-15 dark = unchanged)")
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if lErr := c.List(context.Background(), &tasks); lErr != nil {
+		t.Fatalf("list tasks: %v", lErr)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("gate-closed trigger created %d Tasks, want 0", len(tasks.Items))
+	}
+}
+
+func TestGenerateFilterTrigger_GateOpen_PhaseSeam_MaterializesRungPhase(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	phase := hostingChainTestPhase("phase-b", "ms-b")
+	project := hostingChainTestProject("proj-b")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(phase, project).WithStatusSubresource(phase).Build()
+
+	deps := PlannerReconcilerDeps{
+		GenerateFilterDefaults: map[string]pkgdispatch.GenerateFilterLevelDefault{
+			"phase": {Enabled: true, N: 3},
+		},
+	}
+
+	triggered, _, err := triggerGenerateFilterRound(context.Background(), c, s, nil, deps, phase, &phase.Status.Conditions, project, "phase", phase.Spec.GenerateFilter)
+	if err != nil {
+		t.Fatalf("triggerGenerateFilterRound: %v", err)
+	}
+	if !triggered {
+		t.Fatal("triggered = false with the config gate OPEN and n within ceiling, want true")
+	}
+
+	roundName := generateFilterRoundName("phase", phase)
+	var seed tideprojectv1alpha3.Task
+	if gErr := c.Get(context.Background(), client.ObjectKey{Namespace: "ns-a", Name: roundName}, &seed); gErr != nil {
+		t.Fatalf("get seed task %q: %v", roundName, gErr)
+	}
+	if seed.Spec.Tidepool == nil {
+		t.Fatal("seed task carries no Tidepool block")
+	}
+	if seed.Spec.Tidepool.Rung != "phase" {
+		t.Errorf("seed task Rung = %q, want %q", seed.Spec.Tidepool.Rung, "phase")
+	}
+	if seed.Spec.Tidepool.N != 3 {
+		t.Errorf("seed task N = %d, want 3", seed.Spec.Tidepool.N)
+	}
+	if seed.Spec.Tidepool.Reduce == nil || seed.Spec.Tidepool.Reduce.Strategy != reduceStrategyFilter {
+		t.Errorf("seed task Reduce = %+v, want Strategy=%q", seed.Spec.Tidepool.Reduce, reduceStrategyFilter)
+	}
+	wantPlanRef := "tide-genfilter-phase-" + string(phase.UID) + "-host-plan"
+	if seed.Spec.PlanRef != wantPlanRef {
+		t.Errorf("seed task PlanRef = %q, want %q (the synthesized scratch Plan)", seed.Spec.PlanRef, wantPlanRef)
+	}
+}
+
+func TestGenerateFilterTrigger_OverMaxShape_Parks(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("plan-c", "phase-c")
+	project := hostingChainTestProject("proj-c")
+	// A tight per-project Fanout ceiling below the requested N.
+	maxShape := int32(2)
+	project.Spec.Fanout = &tideprojectv1alpha3.FanoutConfig{MaxShape: &maxShape}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan, project).WithStatusSubresource(plan).Build()
+
+	deps := PlannerReconcilerDeps{
+		GenerateFilterDefaults: map[string]pkgdispatch.GenerateFilterLevelDefault{
+			"plan": {Enabled: true, N: 5}, // 5 > maxShape(2)
+		},
+	}
+
+	triggered, res, err := triggerGenerateFilterRound(context.Background(), c, s, nil, deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.GenerateFilter)
+	if err != nil {
+		t.Fatalf("triggerGenerateFilterRound: %v", err)
+	}
+	if !triggered {
+		t.Fatal("triggered = false for an over-maxShape N, want true (park suppresses the single-planner path too)")
+	}
+	if res.RequeueAfter == 0 {
+		t.Error("over-maxShape park did not set a RequeueAfter")
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if lErr := c.List(context.Background(), &tasks); lErr != nil {
+		t.Fatalf("list tasks: %v", lErr)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("over-maxShape park created %d Tasks, want 0 (never clamp, never silently fall back to single-planner)", len(tasks.Items))
+	}
+
+	cond := meta.FindStatusCondition(plan.Status.Conditions, conditionGenerateFilterRoundParked)
+	if cond == nil || cond.Status != metav1.ConditionTrue {
+		t.Error("expected GenerateFilterRoundParked=True condition on the seam CR")
+	}
+}
+
+func TestGenerateFilterTrigger_ReReconcile_DoesNotDoubleRound(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	ms := hostingChainTestMilestone("ms-d", "proj-d")
+	project := hostingChainTestProject("proj-d")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(ms, project).WithStatusSubresource(ms).Build()
+
+	deps := PlannerReconcilerDeps{
+		GenerateFilterDefaults: map[string]pkgdispatch.GenerateFilterLevelDefault{
+			"milestone": {Enabled: true, N: 3},
+		},
+	}
+
+	triggered1, _, err := triggerGenerateFilterRound(context.Background(), c, s, nil, deps, ms, &ms.Status.Conditions, project, "milestone", ms.Spec.GenerateFilter)
+	if err != nil || !triggered1 {
+		t.Fatalf("first trigger: triggered=%v err=%v", triggered1, err)
+	}
+
+	triggered2, _, err := triggerGenerateFilterRound(context.Background(), c, s, nil, deps, ms, &ms.Status.Conditions, project, "milestone", ms.Spec.GenerateFilter)
+	if err != nil || !triggered2 {
+		t.Fatalf("second trigger: triggered=%v err=%v", triggered2, err)
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if lErr := c.List(context.Background(), &tasks); lErr != nil {
+		t.Fatalf("list tasks: %v", lErr)
+	}
+	if len(tasks.Items) != 1 {
+		t.Errorf("re-reconcile created %d seed Tasks, want exactly 1 (idempotent marker)", len(tasks.Items))
+	}
+}
+
+// ---------- scratch-host self-guard (Plan/Phase reconcilePlannerDispatch) ----------
+
+func TestReconcilePlannerDispatch_PlanScratchHost_NeverDispatched(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("host-plan", "phase-e")
+	plan.Labels = map[string]string{owner.LabelGenerateFilterHost: "true"}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan).WithStatusSubresource(plan).Build()
+
+	r := &PlanReconciler{Client: c, Scheme: s}
+	res, dispatched, err := r.reconcilePlannerDispatch(context.Background(), plan)
+	if err != nil {
+		t.Fatalf("reconcilePlannerDispatch: %v", err)
+	}
+	if !dispatched {
+		t.Error("dispatched = false for a scratch host Plan, want true (short-circuit, never re-entered)")
+	}
+	if res.RequeueAfter != 0 {
+		t.Errorf("scratch host guard set RequeueAfter=%v, want 0 (immediate short-circuit, not a park/retry)", res.RequeueAfter)
+	}
+}
+
+func TestReconcilePlannerDispatch_PhaseScratchHost_NeverDispatched(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	phase := hostingChainTestPhase("host-phase", "ms-e")
+	phase.Labels = map[string]string{owner.LabelGenerateFilterHost: "true"}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(phase).WithStatusSubresource(phase).Build()
+
+	r := &PhaseReconciler{Client: c, Scheme: s}
+	res, err := r.reconcilePlannerDispatch(context.Background(), phase)
+	if err != nil {
+		t.Fatalf("reconcilePlannerDispatch: %v", err)
+	}
+	if res.RequeueAfter != 0 {
+		t.Errorf("scratch host guard set RequeueAfter=%v, want 0 (immediate short-circuit, not a park/retry)", res.RequeueAfter)
+	}
+}
