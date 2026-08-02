@@ -148,4 +148,16 @@ None — no external service configuration required. The real Anthropic API key 
 *Phase: 59-generate-and-filter-at-planner-seams*
 *Completed: 2026-08-02 (checkpoint paused a second time, awaiting operator sign-off on the D-07 escalation-gap finding)*
 
-## Self-Check: PENDING (performed after this checkpoint's own commit)
+## Self-Check: PASSED
+
+- FOUND: test/integration/kind/testdata/generate-filter-fixture/{namespace,per-namespace-resources,hierarchy,demo-remote-pvc,demo-remote-init-job,git-http-server-deployment,seed-prompt-job}.yaml
+- FOUND: cmd/tide-push/main.go
+- FOUND: cmd/tide-push/main_test.go
+- FOUND: .planning/phases/59-generate-and-filter-at-planner-seams/59-12-billable-generate-filter-proof/RESULT.md
+- FOUND: .planning/phases/59-generate-and-filter-at-planner-seams/deferred-items.md
+- FOUND commit: `e052b406` (Task 1: fixture)
+- FOUND commit: `84214884` (RED: T-59-12-BUG1 regression test)
+- FOUND commit: `da5172d9` (GREEN: T-59-12-BUG1 root fix)
+- FOUND commit: `8b579972` (docs: checkpoint 1 SUMMARY + RESULT + deferred-items)
+- FOUND commit: `38385e53` (docs: checkpoint 1 self-check)
+- FOUND commit: `968ae5e9` (docs: checkpoint 2 — leg B re-lap evidence + D-07 escalation-gap defect)
