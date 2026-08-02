@@ -1295,3 +1295,161 @@ func TestParseFlagsWinnerCarry(t *testing.T) {
 		}
 	})
 }
+
+// ─── Plan 59-14: --write-round-prompt mode ────
+
+// roundSeedTask builds a generate-and-filter round's own seed Task —
+// mirrors internal/controller's newGenerateFilterRoundSeedFixture shape.
+func roundSeedTask(name, promptPath, sharedContext string) *tidev1alpha3.Task {
+	return &tidev1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(name + "-uid")},
+		Spec: tidev1alpha3.TaskSpec{
+			PromptPath:    promptPath,
+			SharedContext: sharedContext,
+			Tidepool: &tidev1alpha3.TidepoolSpec{
+				N:    3,
+				Rung: "plan",
+				Reduce: &tidev1alpha3.ReduceSpec{
+					Strategy:   "filter",
+					MinSuccess: 1,
+				},
+			},
+		},
+	}
+}
+
+// TestRunWriteRoundPrompt covers the --write-round-prompt mode: it Gets the
+// round seed Task by --round-task-name and writes its own inline candidate
+// prompt to generate-filter/<round>/prompt.md via the existing
+// reporter.WriteRoundPrompt/FilesystemPromptWriter machinery; fail-closed
+// (nonzero exit) on a missing required flag or a Task that does not exist.
+func TestRunWriteRoundPrompt(t *testing.T) {
+	t.Run("writes the seed's inline prompt and exits 0", func(t *testing.T) {
+		workspace := t.TempDir()
+		seed := roundSeedTask("round-seed-1", "generate-filter/round-seed-1/prompt.md", "decompose X")
+		c := buildFakeClient(t, seed)
+		cfg := reporterConfig{
+			Workspace:        workspace,
+			WriteRoundPrompt: true,
+			RoundTaskName:    "round-seed-1",
+			ParentNamespace:  "default",
+		}
+
+		var stderr bytes.Buffer
+		code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+		if code != exitSuccess {
+			t.Fatalf("runWithClient exit=%d, stderr=%q, want 0", code, stderr.String())
+		}
+
+		data, err := os.ReadFile(filepath.Join(workspace, "generate-filter", "round-seed-1", "prompt.md"))
+		if err != nil {
+			t.Fatalf("read written prompt file: %v", err)
+		}
+		var got struct {
+			Spec struct {
+				Prompt string `json:"prompt"`
+			} `json:"spec"`
+		}
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatalf("unmarshal written prompt file %q: %v", data, err)
+		}
+		if got.Spec.Prompt != "decompose X" {
+			t.Errorf("written prompt = %q, want %q", got.Spec.Prompt, "decompose X")
+		}
+	})
+
+	t.Run("a seed with empty SharedContext still writes a present prompt file", func(t *testing.T) {
+		workspace := t.TempDir()
+		seed := roundSeedTask("round-seed-empty", "generate-filter/round-seed-empty/prompt.md", "")
+		c := buildFakeClient(t, seed)
+		cfg := reporterConfig{
+			Workspace: workspace, WriteRoundPrompt: true, RoundTaskName: "round-seed-empty", ParentNamespace: "default",
+		}
+		var stderr bytes.Buffer
+		code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+		if code != exitSuccess {
+			t.Fatalf("runWithClient exit=%d, stderr=%q, want 0", code, stderr.String())
+		}
+		if _, err := os.Stat(filepath.Join(workspace, "generate-filter", "round-seed-empty", "prompt.md")); err != nil {
+			t.Errorf("expected the prompt file to exist even with empty SharedContext: %v", err)
+		}
+	})
+
+	t.Run("missing --round-task-name exits nonzero", func(t *testing.T) {
+		workspace := t.TempDir()
+		c := buildFakeClient(t)
+		cfg := reporterConfig{Workspace: workspace, WriteRoundPrompt: true, ParentNamespace: "default"}
+		var stderr bytes.Buffer
+		if code := runWithClient(context.Background(), cfg, nil, &stderr, c); code == exitSuccess {
+			t.Errorf("expected non-zero exit for missing --round-task-name, got 0")
+		}
+	})
+
+	t.Run("missing --parent-namespace exits nonzero", func(t *testing.T) {
+		workspace := t.TempDir()
+		c := buildFakeClient(t)
+		cfg := reporterConfig{Workspace: workspace, WriteRoundPrompt: true, RoundTaskName: "round-seed-1"}
+		var stderr bytes.Buffer
+		if code := runWithClient(context.Background(), cfg, nil, &stderr, c); code == exitSuccess {
+			t.Errorf("expected non-zero exit for missing --parent-namespace, got 0")
+		}
+	})
+
+	t.Run("a --round-task-name resolving to no Task exits nonzero (fail-closed)", func(t *testing.T) {
+		workspace := t.TempDir()
+		c := buildFakeClient(t) // no seed Task at all
+		cfg := reporterConfig{
+			Workspace: workspace, WriteRoundPrompt: true, RoundTaskName: "no-such-task", ParentNamespace: "default",
+		}
+		var stderr bytes.Buffer
+		if code := runWithClient(context.Background(), cfg, nil, &stderr, c); code == exitSuccess {
+			t.Errorf("expected non-zero exit for a Task that does not exist, got 0")
+		}
+	})
+}
+
+// TestParseFlagsWriteRoundPrompt: the --write-round-prompt bareword flag +
+// --round-task-name parse onto cfg; round-trips the EXACT Args
+// BuildReporterJob{WriteRoundPrompt:true} emits (internal/controller/
+// reporter_jobspec.go) as a literal slice — the Pitfall-4 sync guard (a
+// stray/renamed Arg crash-loops every reporter Job in the cluster).
+func TestParseFlagsWriteRoundPrompt(t *testing.T) {
+	t.Run("round-trips BuildReporterJob's emitted Args", func(t *testing.T) {
+		args := []string{
+			"--write-round-prompt",
+			"--workspace=/workspace",
+			"--round-task-name=tide-genfilter-plan-abc123",
+			"--parent-namespace=proj-ns",
+		}
+		cfg, err := parseFlags(args)
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if !cfg.WriteRoundPrompt {
+			t.Error("cfg.WriteRoundPrompt = false, want true")
+		}
+		if cfg.RoundTaskName != "tide-genfilter-plan-abc123" {
+			t.Errorf("cfg.RoundTaskName = %q, want %q", cfg.RoundTaskName, "tide-genfilter-plan-abc123")
+		}
+		if cfg.ParentNamespace != "proj-ns" {
+			t.Errorf("cfg.ParentNamespace = %q, want %q", cfg.ParentNamespace, "proj-ns")
+		}
+		if cfg.Workspace != "/workspace" {
+			t.Errorf("cfg.Workspace = %q, want %q", cfg.Workspace, "/workspace")
+		}
+	})
+	t.Run("absent", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if cfg.WriteRoundPrompt {
+			t.Errorf("cfg.WriteRoundPrompt = true, want false when --write-round-prompt is absent")
+		}
+		if cfg.RoundTaskName != "" {
+			t.Errorf("cfg.RoundTaskName = %q, want empty when --round-task-name is absent", cfg.RoundTaskName)
+		}
+	})
+}
