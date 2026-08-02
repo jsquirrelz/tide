@@ -771,3 +771,68 @@ func (r *TaskReconciler) failTidepoolGroup(ctx context.Context, task *tideprojec
 	r.Deps.Reservations.Release(string(task.UID))
 	return nil
 }
+
+// rungSeamPointers returns obj's own Status.Conditions/Status.Phase/
+// Status.LoopStatus pointers for the four rung-hosting CRD kinds (Plan/
+// Phase/Milestone/Project) — the SAME triple levelVerifyTarget threads
+// through maybeRunLevelVerify (phase_controller.go/milestone_controller.go/
+// project_controller.go's own buildLevelVerifyTarget helpers), generalized
+// here off the CONCRETE type resolveRungWinnerParent already resolved
+// rather than re-deriving from the rung string a second time. ok=false for
+// any other client.Object kind — defensive; unreachable given
+// resolveRungWinnerParent's own exhaustive rung switch already fails closed
+// on an unknown rung before this is ever called.
+func rungSeamPointers(obj client.Object) (conditions *[]metav1.Condition, phasePtr *string, loopStatus *tideprojectv1alpha3.LoopStatus, ok bool) {
+	switch o := obj.(type) {
+	case *tideprojectv1alpha3.Plan:
+		return &o.Status.Conditions, &o.Status.Phase, &o.Status.LoopStatus, true
+	case *tideprojectv1alpha3.Phase:
+		return &o.Status.Conditions, &o.Status.Phase, &o.Status.LoopStatus, true
+	case *tideprojectv1alpha3.Milestone:
+		return &o.Status.Conditions, &o.Status.Phase, &o.Status.LoopStatus, true
+	case *tideprojectv1alpha3.Project:
+		return &o.Status.Conditions, &o.Status.Phase, &o.Status.LoopStatus, true
+	default:
+		return nil, nil, nil, false
+	}
+}
+
+// stampFilterWinnerLoopStatus is the Phase 59 D-08 winner-verdict LoopStatus
+// substitution: the generate-and-filter round's own winning candidate's
+// GateDecision records the SEAM's (Plan/Phase/Milestone/Project) own
+// verification iteration — the SAME object resolveRungWinnerParent already
+// resolves for the winner-carry tail — so the EXISTING maybeRunLevelVerify
+// call site (level_verify.go) self-skips via levelVerifyConverged on its
+// next reconcile: no second, duplicate verifier dispatch fires against the
+// SAME artifact the round just produced, whether or not that level's verify
+// tier is separately enabled. Idempotent: re-stamping the same winner's
+// decision writes deterministic values, never a counter that could drift on
+// a re-reconcile. A Rung=="" winner (the D-A4 ordinary executor path) has no
+// seam CRD to stamp and is a deliberate no-op.
+func (r *TaskReconciler) stampFilterWinnerLoopStatus(ctx context.Context, winnerSibling *tideprojectv1alpha3.Task, decision pkgdispatch.GateDecision, project *tideprojectv1alpha3.Project) error {
+	if winnerSibling.Spec.Rung == "" {
+		return nil
+	}
+	_, _, parentObj, _, err := r.resolveRungWinnerParent(ctx, winnerSibling, project)
+	if err != nil {
+		return fmt.Errorf("stampFilterWinnerLoopStatus: resolve seam parent: %w", err)
+	}
+	obj, ok := parentObj.(client.Object)
+	if !ok {
+		return fmt.Errorf("stampFilterWinnerLoopStatus: resolved parent for rung %q is not a client.Object", winnerSibling.Spec.Rung)
+	}
+	_, _, loopStatus, ok := rungSeamPointers(obj)
+	if !ok || loopStatus == nil {
+		return fmt.Errorf("stampFilterWinnerLoopStatus: rung %q has no seam LoopStatus shape", winnerSibling.Spec.Rung)
+	}
+	base, ok := obj.DeepCopyObject().(client.Object)
+	if !ok {
+		return fmt.Errorf("stampFilterWinnerLoopStatus: DeepCopyObject on resolved parent did not yield a client.Object")
+	}
+	applyGateDecisionLoopStatus(loopStatus, &decision, string(winnerSibling.UID), time.Now(), tideprojectv1alpha3.ExitApproved)
+	if pErr := r.Status().Patch(ctx, obj, client.MergeFrom(base)); pErr != nil {
+		return fmt.Errorf("stampFilterWinnerLoopStatus: patch seam LoopStatus: %w", pErr)
+	}
+	return nil
+}
+

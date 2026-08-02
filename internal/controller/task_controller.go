@@ -4097,6 +4097,16 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 		if wErr := stampTidepoolWinner(ctx, r.Client, winner); wErr != nil {
 			return taskGateResult{}, wErr
 		}
+		// Phase 59-08 D-08: the winner's own filter GateDecision substitutes
+		// for the seam's verification iteration — best-effort/non-fatal
+		// (worst case on failure: one extra level-verify dispatch next
+		// reconcile, never a correctness/security issue) so a stamping
+		// hiccup never blocks the winner-carry tail below.
+		if decision, ok := decisions[winner.Name]; ok {
+			if sErr := r.stampFilterWinnerLoopStatus(ctx, winner, decision, project); sErr != nil {
+				logger.Error(sErr, "stampFilterWinnerLoopStatus failed (non-fatal)", "task", task.Name, "winner", winner.Name)
+			}
+		}
 		if err := budget.RollUpUsage(ctx, r.Client, project, usage); err != nil {
 			logger.Error(err, "failed to roll up budget usage (tidepool filter reduce)", "task", task.Name)
 		}
