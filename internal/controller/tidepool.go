@@ -50,6 +50,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -836,3 +837,240 @@ func (r *TaskReconciler) stampFilterWinnerLoopStatus(ctx context.Context, winner
 	return nil
 }
 
+// routeFilterZeroClear is the Phase 59 D-07 zero-floor-clearers loop router:
+// a zero-clear generate-and-filter round is a failed verification iteration
+// of the candidates' own rung-level loop, routed through the EXISTING
+// ResolveLoopPolicy resolver — NEVER a silent single-planner fallback and
+// NEVER a false success (T-59-08-01). ResolveLoopPolicy itself stays
+// UNCHANGED (RESEARCH Open Question 1, accepted): the plan seam's default
+// maxIterations:1 makes exactly ONE bounded re-generation lap possible;
+// phase/milestone/project's hardcoded maxIterations:0 clamp means those
+// three ALWAYS route straight to onExhaustion on iteration 1.
+//
+// A Rung=="" sibling set (the D-A4 ordinary executor path — generate-and-
+// filter has no rung seam to route a loop through) falls back to the
+// pre-59-08 failTidepoolGroup shape, unchanged.
+func (r *TaskReconciler) routeFilterZeroClear(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) (taskGateResult, error) {
+	rung := ""
+	if len(siblings) > 0 {
+		rung = siblings[0].Spec.Rung
+	}
+	if rung == "" {
+		if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
+			return taskGateResult{}, fErr
+		}
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+	}
+
+	// Every sibling in the group targets the SAME seam (one Rung/PlanRef per
+	// round) — resolveRungWinnerParent's walk depends only on those two
+	// fields, never on "winner" status, so reusing it here with an
+	// arbitrary (possibly losing) sibling resolves the identical seam a real
+	// winner would have.
+	_, _, parentObj, _, rErr := r.resolveRungWinnerParent(ctx, &siblings[0], project)
+	if rErr != nil {
+		return taskGateResult{}, fmt.Errorf("routeFilterZeroClear: resolve seam: %w", rErr)
+	}
+	obj, ok := parentObj.(client.Object)
+	if !ok {
+		return taskGateResult{}, fmt.Errorf("routeFilterZeroClear: resolved seam for rung %q is not a client.Object", rung)
+	}
+	conditions, phasePtr, loopStatus, ok := rungSeamPointers(obj)
+	if !ok || loopStatus == nil {
+		return taskGateResult{}, fmt.Errorf("routeFilterZeroClear: rung %q has no seam LoopStatus shape", rung)
+	}
+
+	policy := ResolveLoopPolicy(project, nil, nil, rung, r.Deps.VerifyDefaults)
+	iteration := loopStatus.Iteration
+
+	if policy.MaxIterations >= 1 && iteration < policy.MaxIterations {
+		return r.triggerFilterRegeneration(ctx, task, project, obj, loopStatus, siblings, decisions, rung, iteration+1)
+	}
+	return r.exhaustFilterZeroClear(ctx, task, project, obj, conditions, phasePtr, loopStatus, siblings, rung, policy)
+}
+
+// triggerFilterRegeneration fires the Phase 59 D-07 bounded re-generation
+// lap: a FRESH N-candidate round for the SAME rung/seam, reusing 59-07's
+// hosting-chain synthesizer (ensureRungHostingChain, hosting_chain.go,
+// UNMODIFIED) under a NEW deterministic name so it can never collide with
+// the exhausted round's own seed Task (the reduce CR THIS reconcile is
+// completing — 59-07's seed Task doubles as its group's reduce CR).
+// Carries the prior round's losing candidates' findings as feedback
+// evidence via TaskSpec.SharedContext — the EXISTING wave-scoped
+// context-string channel (task_types.go's SharedContext doc) every
+// sibling's own dispatch already reads into EnvelopeIn.SharedContext,
+// rather than inventing a new CRD field.
+func (r *TaskReconciler) triggerFilterRegeneration(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	project *tideprojectv1alpha3.Project,
+	seamObj client.Object,
+	loopStatus *tideprojectv1alpha3.LoopStatus,
+	siblings []tideprojectv1alpha3.Task,
+	decisions map[string]pkgdispatch.GateDecision,
+	rung string,
+	nextIteration int32,
+) (taskGateResult, error) {
+	base, ok := seamObj.DeepCopyObject().(client.Object)
+	if !ok {
+		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: %T does not implement client.Object", seamObj)
+	}
+	// D-07: the loop continues — ExitReason stays empty (mirrors
+	// dispatchPlanRepair's applyPlanLoopStatus(plan, out, "") + Iteration++
+	// shape, plan_controller.go:2025-2026), never stamped as converged.
+	loopStatus.Iteration = nextIteration
+	loopStatus.ExitReason = ""
+	if pErr := r.Status().Patch(ctx, seamObj, client.MergeFrom(base)); pErr != nil {
+		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: patch seam iteration: %w", pErr)
+	}
+
+	roundName := fmt.Sprintf("%s-regen%d", generateFilterRoundName(rung, seamObj), nextIteration)
+	planRef, hErr := ensureRungHostingChain(ctx, r.Client, r.Scheme, rung, seamObj, project.GetName(), roundName)
+	if hErr != nil {
+		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: ensure hosting chain: %w", hErr)
+	}
+
+	n := int32(len(siblings))
+	if task.Spec.Tidepool != nil && task.Spec.Tidepool.N > 0 {
+		n = task.Spec.Tidepool.N
+	}
+	if n < 1 {
+		n = 1
+	}
+
+	seed := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: roundName, Namespace: seamObj.GetNamespace()},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             planRef,
+			FilesTouched:        []string{roundName},
+			DeclaredOutputPaths: []string{roundName},
+			PromptPath:          fmt.Sprintf("generate-filter/%s/prompt.md", roundName),
+			SharedContext:       filterRegenerationFeedback(siblings, decisions),
+			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+				N:    n,
+				Rung: rung,
+				Reduce: &tideprojectv1alpha3.ReduceSpec{
+					Strategy:   reduceStrategyFilter,
+					MinSuccess: 1,
+				},
+			},
+		},
+	}
+	owner.StampProjectLabel(seed, project.GetName())
+	if oErr := owner.EnsureOwnerRef(seed, seamObj, r.Scheme); oErr != nil {
+		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: ensure owner ref on seed task %q: %w", roundName, oErr)
+	}
+	if cErr := r.Create(ctx, seed); cErr != nil {
+		if !apierrors.IsAlreadyExists(cErr) {
+			return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: create seed task %q: %w", roundName, cErr)
+		}
+		// AlreadyExists: idempotent success (a concurrent reconcile won the race).
+	}
+
+	// The exhausted round's own reservation slot is done (its budget already
+	// rolled up by the caller) — release it now; the regenerated round takes
+	// its OWN fresh reservation when its siblings dispatch through the
+	// existing ensureTidepoolGroupReservation chokepoint.
+	r.Deps.Reservations.Release(string(task.UID))
+
+	return r.parkTidepoolFilterRegenerating(ctx, task, roundName)
+}
+
+// exhaustFilterZeroClear routes a zero-floor-clearing round whose rung has
+// no iterations remaining (phase/milestone/project's hardcoded
+// maxIterations:0 clamp, or the plan seam's own bounded lap already spent)
+// through the EXISTING onExhaustion terminal — level_verify.go's
+// exhaustVerifyLoop, the SAME requireApproval-park/escalate differentiation
+// every other verification loop's exhaustion uses (D-07). Never APPROVED,
+// never a silent single-planner fallback (T-59-08-01).
+func (r *TaskReconciler) exhaustFilterZeroClear(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	project *tideprojectv1alpha3.Project,
+	seamObj client.Object,
+	conditions *[]metav1.Condition,
+	phasePtr *string,
+	loopStatus *tideprojectv1alpha3.LoopStatus,
+	siblings []tideprojectv1alpha3.Task,
+	rung string,
+	policy tideprojectv1alpha3.LoopPolicy,
+) (taskGateResult, error) {
+	message := fmt.Sprintf(
+		"generate-and-filter round at rung %q produced zero floor-clearing candidates (0 of %d); loop policy exhausted (maxIterations=%d)",
+		rung, len(siblings), policy.MaxIterations,
+	)
+
+	result, err := exhaustVerifyLoop(ctx, r.Client, project, seamObj, conditions, phasePtr, rung, policy, time.Now(), message)
+	if err != nil {
+		return taskGateResult{}, fmt.Errorf("exhaustFilterZeroClear: %w", err)
+	}
+
+	// exhaustVerifyLoop already captured its OWN patch base via
+	// DeepCopyObject() before the call above — the LoopStatus stamp below
+	// MUST land in a separate patch or it is silently dropped (mirrors
+	// exhaustLevelVerify's own documented two-step shape, level_verify.go).
+	base, ok := seamObj.DeepCopyObject().(client.Object)
+	if !ok {
+		return taskGateResult{}, fmt.Errorf("exhaustFilterZeroClear: %T does not implement client.Object", seamObj)
+	}
+	loopStatus.ExitReason = tideprojectv1alpha3.ExitEscalated
+	if pErr := r.Status().Patch(ctx, seamObj, client.MergeFrom(base)); pErr != nil {
+		return taskGateResult{}, fmt.Errorf("exhaustFilterZeroClear: patch seam LoopStatus: %w", pErr)
+	}
+
+	// The reduce CR's own terminal: exhaustion is final here (no further lap
+	// possible), so the pre-59-08 below-minSuccess Failed shape is still the
+	// correct, existing vocabulary for "this round produced no usable
+	// candidate and will not retry."
+	if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
+		return taskGateResult{}, fErr
+	}
+	return taskGateResult{shouldHalt: true, result: result}, nil
+}
+
+// filterRegenerationFeedback builds a deterministic feedback payload from
+// every terminal sibling's landed filter-verifier decision (Phase 59 D-07
+// "carrying the losing candidates' findings as feedback evidence"), carried
+// on the regenerated round's seed Task via SharedContext rather than
+// inventing a new CRD field. Mirrors 59-05's SeamSpec / 59-07's placeholder
+// PromptPath precedent: deterministic content naming what happened, not an
+// LLM-authored summary — real feedback-prompt rendering for a rung
+// sibling's live dispatch is a later layer's concern (a documented gap, not
+// a silent stub — mirrors both prior plans' own documented placeholders).
+func filterRegenerationFeedback(siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) string {
+	var b strings.Builder
+	b.WriteString("generate-and-filter regeneration: the prior round's candidates did not clear the floor:\n")
+	for i := range siblings {
+		s := &siblings[i]
+		d, ok := decisions[s.Name]
+		if !ok {
+			continue
+		}
+		fmt.Fprintf(&b, "- candidate %s: verdict=%s findings=%d summary=%q\n", s.Name, d.Verdict, len(d.Findings), d.Summary)
+	}
+	return b.String()
+}
+
+// parkTidepoolFilterRegenerating parks the exhausted round's reduce CR
+// Pending — its own group failed to clear the floor, but a FRESH,
+// independently-tracked regeneration round (roundName) has already been
+// triggered, so this reduce CR must NOT stamp itself Failed (that would
+// raise a conservative-profile FailureHalt that would immediately block the
+// regeneration round's own dispatch) and must NOT stamp itself Succeeded (a
+// false success — this round itself produced nothing usable). Mirrors
+// parkTidepoolReduceCarryPending's exact shape.
+func (r *TaskReconciler) parkTidepoolFilterRegenerating(ctx context.Context, task *tideprojectv1alpha3.Task, roundName string) (taskGateResult, error) {
+	patch := client.MergeFrom(task.DeepCopy())
+	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionReconciling,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonAwaitingDispatch,
+		Message:            fmt.Sprintf("tidepool %s: zero floor-clearers; a bounded re-generation round %q triggered (Phase 59 D-07)", task.Name, roundName),
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, patch); err != nil {
+		return taskGateResult{}, fmt.Errorf("parkTidepoolFilterRegenerating: patch reduce pending: %w", err)
+	}
+	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
+}

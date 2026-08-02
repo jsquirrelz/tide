@@ -28,10 +28,12 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -590,5 +592,271 @@ func TestHandleTidepoolFilterCompletion_ReReconcile_DoesNotResettle(t *testing.T
 	}
 	if afterSecond.Status.Budget.CostSpentCents != 500 {
 		t.Errorf("CostSpentCents after 2nd (re-reconcile) call = %d, want 500 unchanged (once-only marker must hold)", afterSecond.Status.Budget.CostSpentCents)
+	}
+}
+
+// ============================================================
+// Phase 59 Plan 08: D-07 zero-clear routing through ResolveLoopPolicy
+// ============================================================
+
+// newRungCandidateFixture builds a Succeeded rung-carrying candidate Task —
+// mirrors newFilterCandidateFixture but stamps Spec.Rung/Spec.PlanRef so
+// resolveRungWinnerParent's walk resolves a real seam.
+func newRungCandidateFixture(name string, index int, rung, planRef string) *tideprojectv1alpha3.Task {
+	task := newFilterCandidateFixture(name, index)
+	task.Spec.Rung = rung
+	task.Spec.PlanRef = planRef
+	return task
+}
+
+// TestGenerateFilterZeroClear_PlanSeam_IterationsRemaining_FiresFreshRoundWithFeedback
+// proves the plan seam's D-07 bounded re-generation lap: a zero-clear round
+// at rung="plan" with iterations remaining (ResolveLoopPolicy's default
+// maxIterations=1, iteration 0 < 1) fires a FRESH seed Task carrying the
+// losing candidates' findings as SharedContext feedback — never a false
+// success, never Failed (which would raise a conservative-profile
+// FailureHalt and block the very round it just triggered).
+func TestGenerateFilterZeroClear_PlanSeam_IterationsRemaining_FiresFreshRoundWithFeedback(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("genfilter-plan-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan", Namespace: "default", UID: types.UID("target-plan-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+	}
+	reduce := newFilterReduceFixture("tide-genfilter-plan-target-plan-uid", 2)
+	sib0 := newRungCandidateFixture("tide-genfilter-plan-target-plan-uid-s0", 0, "plan", "target-plan")
+	sib1 := newRungCandidateFixture("tide-genfilter-plan-target-plan-uid-s1", 1, "plan", "target-plan")
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0, sib1).
+		WithStatusSubresource(targetPlan, reduce, sib0, sib1, project).
+		Build()
+
+	envReader := newMapEnvReader()
+	envReader.SetOut(string(sib0.UID), pkgdispatch.EnvelopeOut{
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked, Summary: "missing tests"},
+	})
+	envReader.SetOut(string(sib1.UID), pkgdispatch.EnvelopeOut{
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked, Summary: "wrong scope"},
+	})
+
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    envReader,
+			Reservations: budget.NewReservationStore(),
+		},
+	}
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+
+	gate, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings)
+	if err != nil {
+		t.Fatalf("handleTidepoolFilterCompletion: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("handleTidepoolFilterCompletion: shouldHalt = false, want true")
+	}
+
+	// The exhausted reduce CR must park — NEVER Failed (would raise a
+	// conservative-profile FailureHalt blocking the fresh round it just
+	// triggered) and NEVER Succeeded (a false success).
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed || gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Errorf("reduce phase = %q, want neither Failed nor Succeeded (a fresh round was triggered)", gotReduce.Status.Phase)
+	}
+
+	// A FRESH seed Task exists under a NEW name (never colliding with the
+	// exhausted round's own name), targeting the SAME real Plan, carrying
+	// the losing candidates' findings as SharedContext feedback.
+	wantRoundName := "tide-genfilter-plan-target-plan-uid-regen1"
+	var gotSeed tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: wantRoundName, Namespace: "default"}, &gotSeed); err != nil {
+		t.Fatalf("get regenerated seed task %q: %v", wantRoundName, err)
+	}
+	if gotSeed.Spec.PlanRef != "target-plan" {
+		t.Errorf("regenerated seed PlanRef = %q, want %q (the plan seam IS the target, no hosting-chain synthesis needed)", gotSeed.Spec.PlanRef, "target-plan")
+	}
+	if gotSeed.Spec.Tidepool == nil || gotSeed.Spec.Tidepool.Rung != "plan" {
+		t.Fatalf("regenerated seed task Tidepool = %+v, want Rung=plan", gotSeed.Spec.Tidepool)
+	}
+	if gotSeed.Spec.Tidepool.Reduce == nil || gotSeed.Spec.Tidepool.Reduce.Strategy != reduceStrategyFilter {
+		t.Fatalf("regenerated seed task Reduce = %+v, want Strategy=filter", gotSeed.Spec.Tidepool.Reduce)
+	}
+	if !strings.Contains(gotSeed.Spec.SharedContext, "missing tests") || !strings.Contains(gotSeed.Spec.SharedContext, "wrong scope") {
+		t.Errorf("regenerated seed SharedContext = %q, want it to carry both losing candidates' findings", gotSeed.Spec.SharedContext)
+	}
+
+	// The seam's (target Plan) own LoopStatus records ONE consumed
+	// iteration, loop still open (ExitReason empty — never converged or
+	// escalated yet, never APPROVED).
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-plan", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get target plan: %v", err)
+	}
+	if gotPlan.Status.LoopStatus.Iteration != 1 {
+		t.Errorf("target plan LoopStatus.Iteration = %d, want 1", gotPlan.Status.LoopStatus.Iteration)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != "" {
+		t.Errorf("target plan LoopStatus.ExitReason = %q, want empty (loop still open, never a false success)", gotPlan.Status.LoopStatus.ExitReason)
+	}
+}
+
+// TestGenerateFilterZeroClear_PlanSeam_Exhausted_RoutesToOnExhaustion proves
+// a SECOND plan-seam zero-clear (iteration already at policy.MaxIterations)
+// routes to the existing onExhaustion terminal — never a third lap, never a
+// false success. "plan" has no authored onExhaustion, so ResolveLoopPolicy's
+// own default (EscalationEscalate) applies: VerifyHalted + project-wide
+// ConditionVerifyHalt.
+func TestGenerateFilterZeroClear_PlanSeam_Exhausted_RoutesToOnExhaustion(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("genfilter-plan-exhaust-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-2", Namespace: "default", UID: types.UID("target-plan-2-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+		Status: tideprojectv1alpha3.PlanStatus{
+			LoopStatus: tideprojectv1alpha3.LoopStatus{Iteration: 1}, // the ONE bounded lap already spent
+		},
+	}
+	reduce := newFilterReduceFixture("tide-genfilter-plan-target-plan-2-uid-regen1", 1)
+	sib0 := newRungCandidateFixture("tide-genfilter-plan-target-plan-2-uid-regen1-s0", 0, "plan", "target-plan-2")
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0).
+		WithStatusSubresource(targetPlan, reduce, sib0, project).
+		Build()
+
+	envReader := newMapEnvReader()
+	envReader.SetOut(string(sib0.UID), pkgdispatch.EnvelopeOut{
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked, Summary: "still wrong"},
+	})
+
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    envReader,
+			Reservations: budget.NewReservationStore(),
+		},
+	}
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	if _, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("handleTidepoolFilterCompletion: %v", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-plan-2", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get target plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		t.Errorf("target plan Phase = %q, want %q (plan-level default onExhaustion=escalate)", gotPlan.Status.Phase, tideprojectv1alpha3.LevelPhaseVerifyHalted)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("target plan LoopStatus.ExitReason = %q, want %q", gotPlan.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitEscalated)
+	}
+	if gotPlan.Status.LoopStatus.LastEvaluation != nil && gotPlan.Status.LoopStatus.LastEvaluation.Decision == string(pkgdispatch.VerdictApproved) {
+		t.Error("target plan LastEvaluation.Decision = APPROVED, want never on a zero-clear exhaustion")
+	}
+
+	var gotProject tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	if !meta.IsStatusConditionTrue(gotProject.Status.Conditions, tideprojectv1alpha3.ConditionVerifyHalt) {
+		t.Errorf("project ConditionVerifyHalt not raised: %+v", gotProject.Status.Conditions)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		t.Errorf("reduce phase = %q, want Failed (final exhaustion terminal, no further lap possible)", gotReduce.Status.Phase)
+	}
+
+	// No fresh regeneration round was created past the bounded lap.
+	var seedList tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &seedList, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	for i := range seedList.Items {
+		if strings.Contains(seedList.Items[i].Name, "regen2") {
+			t.Errorf("unexpected second regeneration round task %q — the plan seam's ONE bounded lap is already spent", seedList.Items[i].Name)
+		}
+	}
+}
+
+// TestGenerateFilterZeroClear_PhaseSeam_Exhausted_OnIteration1 proves the
+// accepted D-07 clamp (RESEARCH Pitfall 2 / Open Question 1): a
+// phase-seam zero-clear ALWAYS routes to onExhaustion on iteration 1 —
+// ResolveLoopPolicy hardcodes MaxIterations=0 for phase/milestone/project,
+// so NO re-generation lap is ever possible there, regardless of CONTEXT.md's
+// literal "if iterations remain" wording. Phase defaults to
+// onExhaustion=requireApproval (AwaitingApproval park, not VerifyHalted).
+func TestGenerateFilterZeroClear_PhaseSeam_Exhausted_OnIteration1(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("genfilter-phase-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase", Namespace: "default", UID: types.UID("target-phase-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan", Namespace: "default", UID: types.UID("host-plan-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase"},
+	}
+	reduce := newFilterReduceFixture("tide-genfilter-phase-target-phase-uid", 1)
+	sib0 := newRungCandidateFixture("tide-genfilter-phase-target-phase-uid-s0", 0, "phase", "host-plan")
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0).
+		WithStatusSubresource(targetPhase, reduce, sib0, project).
+		Build()
+
+	envReader := newMapEnvReader()
+	envReader.SetOut(string(sib0.UID), pkgdispatch.EnvelopeOut{
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked},
+	})
+
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    envReader,
+			Reservations: budget.NewReservationStore(),
+		},
+	}
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	if _, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("handleTidepoolFilterCompletion: %v", err)
+	}
+
+	var gotPhase tideprojectv1alpha3.Phase
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-phase", Namespace: "default"}, &gotPhase); err != nil {
+		t.Fatalf("get target phase: %v", err)
+	}
+	if gotPhase.Status.Phase != tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+		t.Errorf("target phase Phase = %q, want %q (phase-level default onExhaustion=requireApproval)", gotPhase.Status.Phase, tideprojectv1alpha3.LevelPhaseAwaitingApproval)
+	}
+	if gotPhase.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("target phase LoopStatus.ExitReason = %q, want %q", gotPhase.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitEscalated)
+	}
+	if gotPhase.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Error("target phase Phase = Succeeded, want never on a zero-clear (no false success)")
+	}
+
+	// No regeneration round was ever created — the phase rung has no
+	// structural re-generation lap (the accepted MaxIterations=0 clamp).
+	var seedList tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &seedList, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	for i := range seedList.Items {
+		if strings.Contains(seedList.Items[i].Name, "-regen") {
+			t.Errorf("unexpected re-generation round task %q created for a phase-rung zero-clear", seedList.Items[i].Name)
+		}
 	}
 }
