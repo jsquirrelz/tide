@@ -94,7 +94,7 @@ metadata:
 spec:
   phaseRef: gf-plan-phase
   generateFilter:
-    n: 2
+    "n": 2
 ---
 apiVersion: tideproject.k8s/v1alpha3
 kind: Project
@@ -147,7 +147,7 @@ metadata:
 spec:
   milestoneRef: gf-phase-milestone
   generateFilter:
-    n: 2
+    "n": 2
 ---
 apiVersion: tideproject.k8s/v1alpha3
 kind: Project
@@ -193,7 +193,7 @@ metadata:
 spec:
   projectRef: gf-milestone-project
   generateFilter:
-    n: 2
+    "n": 2
 ---
 # The project-seam target: a bare Project with NO generateFilter field (D-01
 # — Project has no parent planner to receive a request; the round is
