@@ -807,6 +807,388 @@ func TestPlanPlannerTemplate_RungByteRatchet(t *testing.T) {
 	}
 }
 
+// ============================================================
+// Phase 59 Plan 09 (D-04/D-18 second trigger leg): GenerateFilterN emission
+// directives in the three EMITTER templates — phase_planner.tmpl (Plan
+// child), milestone_planner.tmpl (Phase child), project_planner.tmpl
+// (Milestone child). plan_planner.tmpl is deliberately untouched (it emits
+// Task children via the tidepool block, not generateFilter — see the
+// package's own TestPlanPlannerTemplate_FanoutCeilingAbsentUnchanged
+// precedent above, which this section mirrors one level up for each of the
+// three emitter levels).
+//
+// Each template gets the same three-test shape as the FanoutMaxShape/Rung
+// precedent above: (1) AbsentUnchanged proves a dark (zero/unset)
+// GenerateFilterN renders byte-identically and the block is absent; (2)
+// Block proves a lit (non-zero) GenerateFilterN renders the directive with
+// the explicit per-emission-scope phrasing; (3) ByteRatchet freezes the lit
+// render's byte count so a future edit must update it deliberately. The
+// internal/eval dark-fixture ratchets (testdata/ratchets/{phase,milestone,
+// project}_planner.txt) are LEFT UNCOMMITTED-TO-CHANGE by this plan — see
+// TestGoldenRender_PhasePlanner et al., which continue to pass unmodified
+// after these template edits (proven by internal/eval's own test run).
+// ============================================================
+
+// TestPhasePlannerTemplate_GenerateFilterAbsentUnchanged asserts that
+// rendering phase_planner.tmpl with GenerateFilterN==0 (the ordinary,
+// gate-closed shape) is byte-identical whether the field is left untouched
+// or set explicitly to zero, and that the D-04 directive block is absent —
+// mirroring TestPlanPlannerTemplate_FanoutCeilingAbsentUnchanged one level
+// up (D-15: dark = unchanged).
+func TestPhasePlannerTemplate_GenerateFilterAbsentUnchanged(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "phase")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, phase): %v", err)
+	}
+
+	base := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "uid-genfilter-phase-absent",
+		Role:       "planner",
+		Level:      "phase",
+		Prompt:     "fixture prompt",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var unset, zero bytes.Buffer
+	if err := tmpl.Execute(&unset, base); err != nil {
+		t.Fatalf("template.Execute (unset): %v", err)
+	}
+	zeroIn := base
+	zeroIn.GenerateFilterN = 0
+	if err := tmpl.Execute(&zero, zeroIn); err != nil {
+		t.Fatalf("template.Execute (explicit zero): %v", err)
+	}
+
+	if unset.String() != zero.String() {
+		t.Errorf("phase_planner.tmpl renders differently for unset vs. explicit-zero GenerateFilterN:\nunset:\n%s\nzero:\n%s", unset.String(), zero.String())
+	}
+	if strings.Contains(unset.String(), "generateFilter") {
+		t.Errorf("phase_planner.tmpl rendered the D-04 generateFilter block with no GenerateFilterN set:\n%s", unset.String())
+	}
+}
+
+// TestPhasePlannerTemplate_GenerateFilterBlock asserts that a non-zero
+// GenerateFilterN renders the D-04 directive naming the Plan child, the
+// generateFilter JSON shape, and the explicit per-emission-scope phrasing
+// ("not just the first") reused verbatim from plan_planner.tmpl's
+// FanoutMaxShape block.
+func TestPhasePlannerTemplate_GenerateFilterBlock(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "phase")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, phase): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion:      pkgdispatch.APIVersionV1Alpha1,
+		Kind:            pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:         "uid-genfilter-phase-block",
+		Role:            "planner",
+		Level:           "phase",
+		Prompt:          "fixture prompt",
+		GenerateFilterN: 5,
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+	rendered := buf.String()
+
+	if !strings.Contains(rendered, "Plan child") {
+		t.Errorf("phase_planner.tmpl GenerateFilterN block missing the Plan-child directive; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, `"generateFilter": {"n": <N>}`) {
+		t.Errorf("phase_planner.tmpl GenerateFilterN block missing the generateFilter JSON shape example; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "N <= 5") {
+		t.Errorf("phase_planner.tmpl GenerateFilterN block missing the per-emission ceiling interpolation; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "not just the first") {
+		t.Errorf("phase_planner.tmpl GenerateFilterN block missing the every-emission (not just the first) scope directive; rendered:\n%s", rendered)
+	}
+}
+
+// TestPhasePlannerTemplate_GenerateFilterByteRatchet is a STRICT
+// frozen-byte-count ratchet for the GenerateFilterN>0 render, scoped to this
+// file (mirrors TestPlanPlannerTemplate_RungByteRatchet — the
+// internal/eval dark-fixture ratchet, testdata/ratchets/phase_planner.txt,
+// is deliberately left untouched; see TestPhasePlannerTemplate_GenerateFilterAbsentUnchanged).
+func TestPhasePlannerTemplate_GenerateFilterByteRatchet(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "phase")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, phase): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion:      pkgdispatch.APIVersionV1Alpha1,
+		Kind:            pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:         "eval-fixture-uid-000",
+		Role:            "planner",
+		Level:           "phase",
+		GenerateFilterN: 5,
+		Prompt:          "EVAL FIXTURE: do not submit",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+
+	const wantBytes = 2349
+	if buf.Len() != wantBytes {
+		t.Errorf("phase_planner.tmpl (GenerateFilterN==5) byte count changed: rendered %d bytes, frozen ratchet %d — update this constant in the same deliberate commit if the template change is intentional", buf.Len(), wantBytes)
+	}
+}
+
+// TestMilestonePlannerTemplate_GenerateFilterAbsentUnchanged mirrors
+// TestPhasePlannerTemplate_GenerateFilterAbsentUnchanged one level up:
+// milestone_planner.tmpl's directive covers its Phase children.
+func TestMilestonePlannerTemplate_GenerateFilterAbsentUnchanged(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "milestone")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, milestone): %v", err)
+	}
+
+	base := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "uid-genfilter-ms-absent",
+		Role:       "planner",
+		Level:      "milestone",
+		Prompt:     "fixture prompt",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var unset, zero bytes.Buffer
+	if err := tmpl.Execute(&unset, base); err != nil {
+		t.Fatalf("template.Execute (unset): %v", err)
+	}
+	zeroIn := base
+	zeroIn.GenerateFilterN = 0
+	if err := tmpl.Execute(&zero, zeroIn); err != nil {
+		t.Fatalf("template.Execute (explicit zero): %v", err)
+	}
+
+	if unset.String() != zero.String() {
+		t.Errorf("milestone_planner.tmpl renders differently for unset vs. explicit-zero GenerateFilterN:\nunset:\n%s\nzero:\n%s", unset.String(), zero.String())
+	}
+	if strings.Contains(unset.String(), "generateFilter") {
+		t.Errorf("milestone_planner.tmpl rendered the D-04 generateFilter block with no GenerateFilterN set:\n%s", unset.String())
+	}
+}
+
+// TestMilestonePlannerTemplate_GenerateFilterBlock mirrors
+// TestPhasePlannerTemplate_GenerateFilterBlock one level up: the directive
+// names the Phase child.
+func TestMilestonePlannerTemplate_GenerateFilterBlock(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "milestone")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, milestone): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion:      pkgdispatch.APIVersionV1Alpha1,
+		Kind:            pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:         "uid-genfilter-ms-block",
+		Role:            "planner",
+		Level:           "milestone",
+		Prompt:          "fixture prompt",
+		GenerateFilterN: 6,
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+	rendered := buf.String()
+
+	if !strings.Contains(rendered, "Phase child") {
+		t.Errorf("milestone_planner.tmpl GenerateFilterN block missing the Phase-child directive; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, `"generateFilter": {"n": <N>}`) {
+		t.Errorf("milestone_planner.tmpl GenerateFilterN block missing the generateFilter JSON shape example; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "N <= 6") {
+		t.Errorf("milestone_planner.tmpl GenerateFilterN block missing the per-emission ceiling interpolation; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "not just the first") {
+		t.Errorf("milestone_planner.tmpl GenerateFilterN block missing the every-emission (not just the first) scope directive; rendered:\n%s", rendered)
+	}
+}
+
+// TestMilestonePlannerTemplate_GenerateFilterByteRatchet mirrors
+// TestPhasePlannerTemplate_GenerateFilterByteRatchet one level up (the
+// internal/eval dark-fixture ratchet, testdata/ratchets/milestone_planner.txt,
+// is deliberately left untouched).
+func TestMilestonePlannerTemplate_GenerateFilterByteRatchet(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "milestone")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, milestone): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion:      pkgdispatch.APIVersionV1Alpha1,
+		Kind:            pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:         "eval-fixture-uid-000",
+		Role:            "planner",
+		Level:           "milestone",
+		GenerateFilterN: 6,
+		Prompt:          "EVAL FIXTURE: do not submit",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+
+	const wantBytes = 2239
+	if buf.Len() != wantBytes {
+		t.Errorf("milestone_planner.tmpl (GenerateFilterN==6) byte count changed: rendered %d bytes, frozen ratchet %d — update this constant in the same deliberate commit if the template change is intentional", buf.Len(), wantBytes)
+	}
+}
+
+// TestProjectPlannerTemplate_GenerateFilterAbsentUnchanged mirrors
+// TestPhasePlannerTemplate_GenerateFilterAbsentUnchanged one level up:
+// project_planner.tmpl's directive covers its Milestone children.
+func TestProjectPlannerTemplate_GenerateFilterAbsentUnchanged(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "project")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, project): %v", err)
+	}
+
+	base := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    "uid-genfilter-proj-absent",
+		Role:       "planner",
+		Level:      "project",
+		Prompt:     "fixture prompt",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var unset, zero bytes.Buffer
+	if err := tmpl.Execute(&unset, base); err != nil {
+		t.Fatalf("template.Execute (unset): %v", err)
+	}
+	zeroIn := base
+	zeroIn.GenerateFilterN = 0
+	if err := tmpl.Execute(&zero, zeroIn); err != nil {
+		t.Fatalf("template.Execute (explicit zero): %v", err)
+	}
+
+	if unset.String() != zero.String() {
+		t.Errorf("project_planner.tmpl renders differently for unset vs. explicit-zero GenerateFilterN:\nunset:\n%s\nzero:\n%s", unset.String(), zero.String())
+	}
+	if strings.Contains(unset.String(), "generateFilter") {
+		t.Errorf("project_planner.tmpl rendered the D-04 generateFilter block with no GenerateFilterN set:\n%s", unset.String())
+	}
+}
+
+// TestProjectPlannerTemplate_GenerateFilterBlock mirrors
+// TestPhasePlannerTemplate_GenerateFilterBlock one level up: the directive
+// names the Milestone child.
+func TestProjectPlannerTemplate_GenerateFilterBlock(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "project")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, project): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion:      pkgdispatch.APIVersionV1Alpha1,
+		Kind:            pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:         "uid-genfilter-proj-block",
+		Role:            "planner",
+		Level:           "project",
+		Prompt:          "fixture prompt",
+		GenerateFilterN: 8,
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+	rendered := buf.String()
+
+	if !strings.Contains(rendered, "Milestone child") {
+		t.Errorf("project_planner.tmpl GenerateFilterN block missing the Milestone-child directive; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, `"generateFilter": {"n": <N>}`) {
+		t.Errorf("project_planner.tmpl GenerateFilterN block missing the generateFilter JSON shape example; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "N <= 8") {
+		t.Errorf("project_planner.tmpl GenerateFilterN block missing the per-emission ceiling interpolation; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "not just the first") {
+		t.Errorf("project_planner.tmpl GenerateFilterN block missing the every-emission (not just the first) scope directive; rendered:\n%s", rendered)
+	}
+}
+
+// TestProjectPlannerTemplate_GenerateFilterByteRatchet mirrors
+// TestPhasePlannerTemplate_GenerateFilterByteRatchet one level up (the
+// internal/eval dark-fixture ratchet, testdata/ratchets/project_planner.txt,
+// is deliberately left untouched).
+func TestProjectPlannerTemplate_GenerateFilterByteRatchet(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("planner", "project")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(planner, project): %v", err)
+	}
+
+	in := pkgdispatch.EnvelopeIn{
+		APIVersion:      pkgdispatch.APIVersionV1Alpha1,
+		Kind:            pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:         "eval-fixture-uid-000",
+		Role:            "planner",
+		Level:           "project",
+		GenerateFilterN: 8,
+		Prompt:          "EVAL FIXTURE: do not submit",
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: "anthropic",
+			Model:  "claude-sonnet-4-6",
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+
+	const wantBytes = 3053
+	if buf.Len() != wantBytes {
+		t.Errorf("project_planner.tmpl (GenerateFilterN==8) byte count changed: rendered %d bytes, frozen ratchet %d — update this constant in the same deliberate commit if the template change is intentional", buf.Len(), wantBytes)
+	}
+}
+
 // TestLoadPromptTemplate_Shadow asserts that LoadPromptTemplate("shadow",
 // "system") resolves templates/system_shadow.tmpl (Phase 57 D-03's
 // floor-semantics shadow-pair judge — the "shadow" role is a
