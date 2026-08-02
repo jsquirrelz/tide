@@ -150,6 +150,10 @@ func main() {
 	var budgetReservePerDispatchCents int64
 	// Phase 53 flag (CFG-01/D-01 — chart config surface for the verify tier).
 	var verifyLevelsJSON string
+	// Phase 59 flag (D-02/D-14/D-15 — chart config surface for the
+	// generate-and-filter tier). Mirrors verifyLevelsJSON's flag/parse/Deps
+	// wiring exactly.
+	var generateFilterLevelsJSON string
 
 	flag.StringVar(&configPath, "config", "/etc/tide/config.yaml", "Path to runtime config YAML")
 	flag.BoolVar(&leaderElect, "leader-elect", true, "Enable leader election (CTRL-03)")
@@ -188,6 +192,12 @@ func main() {
 	// discrete TIDE_VERIFY_* env vars.
 	flag.StringVar(&verifyLevelsJSON, "verify-levels-json", "",
 		"JSON map of level to verify posture defaults (Helm subagent.verify.levels, D-01/D-04); validated at startup")
+	// Phase 59 flag (D-02/D-14/D-15): the structured per-level generate-and-
+	// filter posture map, mirroring --verify-levels-json's flag shape exactly
+	// (one structured value, not four discrete TIDE_GENERATE_FILTER_* env vars).
+	flag.StringVar(&generateFilterLevelsJSON, "generate-filter-levels-json", "",
+		"JSON map of level to generate-and-filter posture defaults "+
+			"(Helm subagent.generateFilter.levels, D-02/D-14/D-15); validated at startup")
 
 	// Phase 3 plan 03-09 — Helm env-var wiring. Set by the controller Deployment
 	// env block from charts/tide/values.yaml. Helpers in cmd/manager/env.go.
@@ -296,6 +306,14 @@ func main() {
 	verifyLevelDefaults, err := pkgdispatch.ParseVerifyLevelDefaults(verifyLevelsJSON)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "invalid --verify-levels-json: %v\n", err)
+		os.Exit(1)
+	}
+	// Phase 59 startup validation (T-59-02-01 / ASVS V5): identical fail-fast
+	// shape to --verify-levels-json above — the PARSED map populates
+	// plannerDeps.GenerateFilterDefaults below.
+	generateFilterLevelDefaults, err := pkgdispatch.ParseGenerateFilterLevelDefaults(generateFilterLevelsJSON)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid --generate-filter-levels-json: %v\n", err)
 		os.Exit(1)
 	}
 	// Phase 54 MIG-03/OBS-05 startup validation (D-05 tier 2 / T-54-02):
@@ -564,6 +582,12 @@ func main() {
 		// Phase 53 CFG-01/D-04: chart-supplied verify-tier defaults, mirroring
 		// the VerifierImage dual-wiring onto TaskReconcilerDeps below.
 		VerifyDefaults: verifyDefaults,
+		// Phase 59 D-02/D-14/D-15: chart-supplied generate-and-filter
+		// per-level defaults, the config trigger surface the dispatch-
+		// admission chain (59-06/59-07) reads. Planner-tier-only — no
+		// TaskReconcilerDeps twin (generate-filter is not a Task-level
+		// concept).
+		GenerateFilterDefaults: generateFilterLevelDefaults,
 		// Phase 54 WR-01: powers vendorGateCheck's Warning event at the Plan
 		// planner-tier gate, the Plan plan-check verifier gate, and the
 		// shared Phase/Milestone/Project level-verify gate.

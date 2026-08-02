@@ -66,6 +66,12 @@ spec:
           - --verify-levels-json={{ .Values.subagent.verify.levels | toJson }}
           {{- end }}
           # phase53-verify-args-injected
+          {{- if .Values.subagent.generateFilter }}
+          {{- if .Values.subagent.generateFilter.levels }}
+          - --generate-filter-levels-json={{ .Values.subagent.generateFilter.levels | toJson }}
+          {{- end }}
+          {{- end }}
+          # phase59-generate-filter-args-injected
         command:
         - /manager
         env:

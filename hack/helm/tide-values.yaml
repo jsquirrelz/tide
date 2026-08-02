@@ -395,6 +395,45 @@ subagent:
         enabled: true
         onExhaustion: requireApproval
 
+  # Phase 59 D-02/D-14/D-15: generate-and-filter chart config surface — N
+  # candidate PLANNERS generated in parallel at a planner seam, judged by a
+  # deterministic K=1-verifier-per-candidate reduce (zero LLM-judge spend;
+  # see plan 59-05), only the winner's children materialize. Deliberately
+  # OFF at ALL FOUR levels on every fresh install (D-15) — unlike
+  # subagent.verify.levels above, this is a quality/cost MULTIPLIER (N
+  # planner dispatches instead of 1), not a safety default, so there is NO
+  # verify-style sticky install-ON tri-state (no posture key, no
+  # tide-verify-posture-equivalent marker ConfigMap) — an operator opts a
+  # level in explicitly. Only plan|phase|milestone|project are valid keys —
+  # task is NOT a generate-filter level (the plan seam fans out
+  # plan-level planners, not task execution). n:3 is the D-14 default
+  # candidate count; the CEL floor is 2 (ParseGenerateFilterLevelDefaults
+  # rejects n<2), the ceiling is the fanout.levels maxShape rail (resolved
+  # downstream, plan 59-06/59-07) — never trusted from this chart value
+  # alone. Parsed + validated fail-closed by
+  # pkg/dispatch.ParseGenerateFilterLevelDefaults via the
+  # --generate-filter-levels-json manager flag (deployment.yaml) — an
+  # unrecognized level or a below-floor n render-fails at manager startup
+  # (os.Exit(1)) rather than starting with a silently-broken posture.
+  #
+  # YAML keys are quoted "n" to avoid the YAML 1.1 bareword-boolean
+  # ("Norway problem") coercing an unquoted `n:` key to `false` before
+  # toJson serializes the map for the manager flag.
+  generateFilter:
+    levels:
+      plan:
+        enabled: false
+        "n": 3
+      phase:
+        enabled: false
+        "n": 3
+      milestone:
+        enabled: false
+        "n": 3
+      project:
+        enabled: false
+        "n": 3
+
   # Phase 57 D-10: declarative egress control for the write-capable
   # authoring image's bash/gate-command SUBPROCESS network path — NOT the
   # LLM call path. LLM API traffic already terminates at the localhost
