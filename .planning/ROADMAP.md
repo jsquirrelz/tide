@@ -368,7 +368,7 @@ Plans:
 
 **Wave 10** *(gap closure — blocked on Wave 9)*
 
-- [ ] 59-14-PLAN.md — GAP: in-namespace round prompt-writer Job (reuse BuildReporterJob) structurally gates round sibling creation on its completion; a failed writer escalates the seam fail-closed — closes RESULT.md "Root cause #1" for BOTH manager-trigger paths (RED-first)
+- [x] 59-14-PLAN.md — GAP: in-namespace round prompt-writer Job (reuse BuildReporterJob) structurally gates round sibling creation on its completion; a failed writer escalates the seam fail-closed — closes RESULT.md "Root cause #1" for BOTH manager-trigger paths (RED-first)
 
 ### Phase 60: Executor Rung Migration
 
@@ -450,7 +450,7 @@ Plans:
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
-| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 13/13 | Complete   | 2026-08-02 |
+| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete   | 2026-08-02 |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
