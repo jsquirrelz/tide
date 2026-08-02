@@ -462,6 +462,159 @@ func TestEnsureTidepoolGroupReservation_ReEntrant_AdmitsAllSiblingsUnderTightCap
 	}
 }
 
+// ---------- ensureTidepoolGroupReservation: filter strategy (Phase 59 FAN-04) ----------
+
+func TestEnsureTidepoolGroupReservation_Filter_ReservesTwoSlotsPerSibling(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	reduce := newReduceTaskForReservation("reduce-r6", "filter")
+	reduce.Spec.Tidepool.N = 3
+	sib0 := tidepoolSibling("reduce-r6-s0", "reduce-r6", "", "")
+	sib0.UID = types.UID("f-sib0-uid")
+	sib1 := tidepoolSibling("reduce-r6-s1", "reduce-r6", "", "")
+	sib1.UID = types.UID("f-sib1-uid")
+	sib2 := tidepoolSibling("reduce-r6-s2", "reduce-r6", "", "")
+	sib2.UID = types.UID("f-sib2-uid")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1, sib2).Build()
+
+	reservations := budget.NewReservationStore()
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100)
+	if err != nil {
+		t.Fatalf("ensureTidepoolGroupReservation: %v", err)
+	}
+	if blocked {
+		t.Fatal("expected blocked=false with unlimited headroom (nil project)")
+	}
+	// N=3 filter: each sibling's own planner Job PLUS its K=1 filter-verifier
+	// Job (dispatchOneFilterVerifier stamps the verifier Job with the
+	// candidate's own UID as task-uid) — 2 slots per sibling, folded into
+	// that sibling's single estimates-map entry, zero extra reduce slot
+	// (the filter reduce dispatches no judge Job of its own).
+	for _, uid := range []string{"f-sib0-uid", "f-sib1-uid", "f-sib2-uid"} {
+		if got := reservations.ReservedFor(uid); got != 200 {
+			t.Errorf("sibling %s reservation = %d, want 200 (2 * 100 estimate)", uid, got)
+		}
+	}
+	if got := reservations.ReservedFor("reduce-r6-uid"); got != 0 {
+		t.Errorf("filter reduce reservation = %d, want 0 (no judge Job)", got)
+	}
+	if got := reservations.TotalReserved(); got != 600 {
+		t.Errorf("TotalReserved = %d, want 600 (2N=6 estimate slots at 100 cents)", got)
+	}
+}
+
+func TestEnsureTidepoolGroupReservation_Filter_ReEntrant_AddsZeroIncremental(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	reduce := newReduceTaskForReservation("reduce-r7", "filter")
+	sib0 := tidepoolSibling("reduce-r7-s0", "reduce-r7", "", "")
+	sib0.UID = types.UID("fr-sib0-uid")
+	sib1 := tidepoolSibling("reduce-r7-s1", "reduce-r7", "", "")
+	sib1.UID = types.UID("fr-sib1-uid")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1).Build()
+
+	reservations := budget.NewReservationStore()
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100); err != nil {
+		t.Fatalf("first admission: %v", err)
+	}
+	firstTotal := reservations.TotalReserved()
+	if firstTotal != 400 {
+		t.Fatalf("TotalReserved after first admission = %d, want 400 (2N=4 slots at 100 cents)", firstTotal)
+	}
+
+	// A re-reconcile of an already-reserved filter round (incl. a different
+	// sibling of the same group observing it for the first time) must add
+	// ZERO incremental — the double-count guard the D-14.2 billable proof
+	// fixed must hold for the filter strategy's 2N total too.
+	for _, sib := range []*tideprojectv1alpha3.Task{sib0, sib1} {
+		blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib, 100)
+		if err != nil {
+			t.Fatalf("re-entrant %s: %v", sib.Name, err)
+		}
+		if blocked {
+			t.Fatalf("re-entrant %s: blocked=true unexpected with unlimited headroom", sib.Name)
+		}
+	}
+	if got := reservations.TotalReserved(); got != firstTotal {
+		t.Errorf("TotalReserved after re-entrant admissions = %d, want unchanged %d (zero incremental)", got, firstTotal)
+	}
+}
+
+func TestEnsureTidepoolGroupReservation_Filter_InsufficientHeadroom_BlocksBeforeAnySpend(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	reduce := newReduceTaskForReservation("reduce-r8", "filter")
+	sib0 := tidepoolSibling("reduce-r8-s0", "reduce-r8", "", "")
+	sib0.UID = types.UID("fhr-sib0-uid")
+	sib1 := tidepoolSibling("reduce-r8-s1", "reduce-r8", "", "")
+	sib1.UID = types.UID("fhr-sib1-uid")
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj-filter-headroom", Namespace: "default"},
+		Spec: tideprojectv1alpha3.ProjectSpec{
+			SchemaRevision: "v1alpha3",
+			// filter total = 2*2*100 = 400 > cap 300 -> insufficient headroom
+			// (quorum/judge would have fit at 200/300 respectively — the new
+			// term is what pushes this over).
+			Budget: tideprojectv1alpha3.BudgetConfig{AbsoluteCapCents: 300},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1, project).WithStatusSubresource(project).Build()
+
+	reservations := budget.NewReservationStore()
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib0, 100)
+	if err != nil {
+		t.Fatalf("ensureTidepoolGroupReservation: %v", err)
+	}
+	if !blocked {
+		t.Fatal("expected blocked=true when the filter round's 2N total would exceed the cap")
+	}
+	if reservations.TotalReserved() != 0 {
+		t.Errorf("expected zero reservations on refusal (refuse BEFORE any dispatch); got %d", reservations.TotalReserved())
+	}
+
+	var got tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "proj-filter-headroom", Namespace: "default"}, &got); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionBudgetBlocked)
+	if cond == nil || cond.Status != metav1.ConditionTrue {
+		t.Fatalf("expected the EXISTING ConditionBudgetBlocked=True; got %v", cond)
+	}
+}
+
+func TestEnsureTidepoolGroupReservation_QuorumJudge_UnaffectedByFilterTerm(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+
+	quorumReduce := newReduceTaskForReservation("reduce-r9-quorum", "quorum")
+	qSib := tidepoolSibling("reduce-r9-quorum-s0", "reduce-r9-quorum", "", "")
+	qSib.UID = types.UID("qterm-sib0-uid")
+
+	judgeReduce := newReduceTaskForReservation("reduce-r9-judge", "judge")
+	jSib := tidepoolSibling("reduce-r9-judge-s0", "reduce-r9-judge", "", "")
+	jSib.UID = types.UID("jterm-sib0-uid")
+
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(quorumReduce, qSib, judgeReduce, jSib).Build()
+
+	reservations := budget.NewReservationStore()
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, qSib, 100); err != nil {
+		t.Fatalf("quorum: %v", err)
+	}
+	// quorum group N=2: total stays N*estimate = 200, untouched by the new
+	// filter term (reduceIsFilter is false for a quorum reduce).
+	if got := reservations.ReservedFor("qterm-sib0-uid"); got != 100 {
+		t.Errorf("quorum sibling reservation = %d, want 100 (unaffected by the filter term)", got)
+	}
+
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, jSib, 100); err != nil {
+		t.Fatalf("judge: %v", err)
+	}
+	// judge group N=2: total stays N*estimate + 1*estimate = 300, untouched
+	// by the new filter term (reduceIsFilter is false for a judge reduce).
+	if got := reservations.ReservedFor("jterm-sib0-uid"); got != 100 {
+		t.Errorf("judge sibling reservation = %d, want 100 (unaffected by the filter term)", got)
+	}
+	if got := reservations.ReservedFor("reduce-r9-judge-uid"); got != 100 {
+		t.Errorf("judge reduce reservation = %d, want 100 (unaffected by the filter term)", got)
+	}
+}
+
 func TestEnsureTidepoolGroupReservation_NonMember_NoOp(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	task := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "plain-task", Namespace: "default"}}

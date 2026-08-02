@@ -547,8 +547,8 @@ type TidepoolRails struct {
 }
 
 // ResolveTidepoolRails walks the Project.Spec.Fanout precedence chain for the
-// given dispatch level (Phase 56 FAN-02), mirroring ResolveProvider's
-// three-tier chain shape:
+// given dispatch level (Phase 56 FAN-02; level-generic extension Phase 59
+// FAN-04), mirroring ResolveProvider's three-tier chain shape:
 //
 //	MaxShape:     project.Spec.Fanout.Levels.<level>.MaxShape ->
 //	              project.Spec.Fanout.MaxShape ->
@@ -558,13 +558,17 @@ type TidepoolRails struct {
 //	              helmDefaults.AggregateCap ->
 //	              compiled 10
 //
-// Only level "task" has a Levels entry this phase (grow-per-consumer, OQ-2 —
-// FanoutLevelOverrides mirrors TidepoolSpec's own Task-only scope, since
-// tidepool is a TaskSpec-only field per Plan 56-01); any other level
-// resolves through the project-wide/helm/compiled tiers directly, same as an
-// unset per-level override would. nil project and nil project.Spec.Fanout
-// both fall through cleanly (no panics — mirrors ResolveProvider's
-// nil-guards).
+// FanoutLevelOverrides carries Task/Phase/Milestone/Project entries (Phase 56
+// shipped Task-only; Phase 59 FAN-04 extended it to the three seams a
+// generate-and-filter round dispatches at — grow-per-consumer, OQ-2). Any
+// other level string (e.g. "plan", which shares the phase seam's ceiling
+// rather than carrying its own Levels entry) resolves through the
+// project-wide/helm/compiled tiers directly, same as an unset per-level
+// override would. nil project and nil project.Spec.Fanout both fall through
+// cleanly (no panics — mirrors ResolveProvider's nil-guards). This resolver
+// is the ONE level-generic entry point every dispatch-admission site
+// (task-sibling rails, the generate-filter round trigger) calls — no second
+// per-level resolution path.
 //
 // AggregateCap is deliberately project-wide, never per-level (D-12): it
 // bounds the total fanned sibling Jobs a single derived wave may contain
@@ -575,8 +579,17 @@ type TidepoolRails struct {
 // dispatch-site caller, not a silent rewrite here.
 func ResolveTidepoolRails(project *tideprojectv1alpha3.Project, level string, helmDefaults FanoutDefaults) TidepoolRails {
 	var levelCfg *tideprojectv1alpha3.FanoutLevelConfig
-	if level == "task" && project != nil && project.Spec.Fanout != nil && project.Spec.Fanout.Levels != nil {
-		levelCfg = project.Spec.Fanout.Levels.Task
+	if project != nil && project.Spec.Fanout != nil && project.Spec.Fanout.Levels != nil {
+		switch level {
+		case "task":
+			levelCfg = project.Spec.Fanout.Levels.Task
+		case "phase":
+			levelCfg = project.Spec.Fanout.Levels.Phase
+		case "milestone":
+			levelCfg = project.Spec.Fanout.Levels.Milestone
+		case "project":
+			levelCfg = project.Spec.Fanout.Levels.Project
+		}
 	}
 
 	var maxShape int
