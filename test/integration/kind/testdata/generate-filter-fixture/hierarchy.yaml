@@ -100,10 +100,10 @@ spec:
 # needs no scratch anchor — this Plan IS the round's target, so its own
 # reconcilePlannerDispatch fires the round directly once
 # Status.ValidationState=Validated is stamped (namespace.yaml apply-order
-# step A2) and its round candidates' shared decomposition prompt is seeded
-# onto the PVC (step A3 — required; hosting_chain.go's own doc comment marks
-# this a documented gap this plan is responsible for threading with real
-# content, not a silent stub).
+# step A2). Phase 59 Plan 13 closes the prior documented PromptPath-
+# placeholder gap: the round's candidate decomposition prompt rides INLINE
+# on generateFilter.prompt below — no separate PVC-staging step, no race
+# against triggerGenerateFilterRound firing on the very next reconcile.
 apiVersion: tideproject.k8s/v1alpha3
 kind: Plan
 metadata:
@@ -115,6 +115,17 @@ spec:
   phaseRef: gf-lega-phase
   generateFilter:
     "n": 3
+    "prompt": >-
+      You are decomposing this Plan. Its objective: add ONE new exported
+      function `func Wave(name string) string` to this repository's main.go,
+      returning the literal string "~ " + name + " ~", in the same one-line
+      style as the existing Greeting function; wire it into func main() via
+      fmt.Println(Wave("world")) on a new line immediately after the
+      existing Greeting print. Decompose this into EXACTLY ONE Task child
+      (kind=Task) whose "prompt" field fully and self-containedly describes
+      this exact change. The Task's filesTouched and declaredOutputPaths
+      must each be exactly ["main.go"]. Do not modify go.mod, go.sum, or any
+      other file, and do not add a test file.
 ---
 apiVersion: tideproject.k8s/v1alpha3
 kind: Project
@@ -142,6 +153,14 @@ spec:
   # instructs EXACTLY ONE Plan child, so the resulting round is unambiguous
   # to locate and evidence (multiple emitted Plans would each independently
   # trigger their own round, multiplying spend beyond this fixture's cap).
+  #
+  # Phase 59 Plan 13: this leg's round prompt rides inline too — via the
+  # emitted Plan child's OWN top-level sharedContext field (an EXISTING,
+  # general-purpose emission channel every real planner already supports,
+  # D-05/D-07's byte-identical SharedContext stamp — no template change
+  # needed), which rungSeamGenerateFilterPrompt falls back to when the
+  # emitted Plan carries no explicit generateFilter.prompt. No separate
+  # PVC-staging step for this leg either.
   outcomePrompt: >-
     Decompose this phase into Plan child-CRD specs. This phase's eventual
     work is to add one small, symmetrical function to this repository's
@@ -154,8 +173,24 @@ spec:
     is selected automatically once the round completes, so you do not need
     to (and must not) decompose the Plan into Task children yourself, and you
     must not emit any Task CRDs. filesTouched on the Plan child may be left
-    as an empty array. Do not emit more than one Plan child, and do not add a
-    generateFilter field to anything other than that one Plan child.
+    as an empty array. You MUST ALSO set that same Plan child's own top-level
+    "sharedContext" field (a plain string sibling of phaseRef/generateFilter,
+    NOT nested inside generateFilter) to EXACTLY this text, verbatim, with no
+    paraphrasing: "You are decomposing this Plan. Its objective: add ONE new
+    exported function `func Wave(name string) string` to this repository's
+    main.go, returning the literal string "~ " + name + " ~", in the same
+    one-line style as the existing Greeting function; wire it into func
+    main() via fmt.Println(Wave("world")) on a new line immediately after
+    the existing Greeting print. Decompose this into EXACTLY ONE Task child
+    (kind=Task) whose "prompt" field fully and self-containedly describes
+    this exact change. The Task's filesTouched and declaredOutputPaths must
+    each be exactly ["main.go"]. Do not modify go.mod, go.sum, or any other
+    file, and do not add a test file." This sharedContext string is what
+    every one of the round's 3 candidate plan authors will read as their own
+    decomposition instruction — it MUST be present or the round has nothing
+    to decompose. Do not emit more than one Plan child, and do not add a
+    generateFilter or sharedContext field to anything other than that one
+    Plan child.
 
   # T-59-12-01 mitigation: covers this leg's phase-planner dispatch (~100c)
   # PLUS the emitted Plan's own 3-planner + 3-filter-verifier round

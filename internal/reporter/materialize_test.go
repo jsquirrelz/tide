@@ -15,6 +15,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -927,7 +929,10 @@ func TestExpandTidepool(t *testing.T) {
 			},
 		})
 
-		members := ExpandTidepool("shadow", base)
+		members, err := ExpandTidepool("shadow", base)
+		if err != nil {
+			t.Fatalf("ExpandTidepool: %v", err)
+		}
 		if len(members) != 3 {
 			t.Fatalf("len(members) = %d, want 3 (2 siblings + 1 reduce)", len(members))
 		}
@@ -962,7 +967,10 @@ func TestExpandTidepool(t *testing.T) {
 			},
 		})
 
-		members := ExpandTidepool("alias", base)
+		members, err := ExpandTidepool("alias", base)
+		if err != nil {
+			t.Fatalf("ExpandTidepool: %v", err)
+		}
 		s0 := members[0].(*tideprojectv1alpha3.Task)
 		s1 := members[1].(*tideprojectv1alpha3.Task)
 
@@ -982,7 +990,10 @@ func TestExpandTidepool(t *testing.T) {
 			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 1},
 		})
 
-		members := ExpandTidepool("plain", base)
+		members, err := ExpandTidepool("plain", base)
+		if err != nil {
+			t.Fatalf("ExpandTidepool: %v", err)
+		}
 		if len(members) != 3 {
 			t.Fatalf("len(members) = %d, want 3", len(members))
 		}
@@ -1008,7 +1019,10 @@ func TestExpandTidepool(t *testing.T) {
 			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 1},
 		})
 
-		members := ExpandTidepool("rung-only", base)
+		members, err := ExpandTidepool("rung-only", base)
+		if err != nil {
+			t.Fatalf("ExpandTidepool: %v", err)
+		}
 		for i, m := range members[:2] {
 			tk := m.(*tideprojectv1alpha3.Task)
 			if tk.Spec.Rung != "plan" {
@@ -1030,7 +1044,10 @@ func TestExpandTidepool(t *testing.T) {
 			},
 		})
 
-		members := ExpandTidepool("short", base)
+		members, err := ExpandTidepool("short", base)
+		if err != nil {
+			t.Fatalf("ExpandTidepool: %v", err)
+		}
 		if len(members) != 4 {
 			t.Fatalf("len(members) = %d, want 4 (3 siblings + 1 reduce)", len(members))
 		}
@@ -1046,6 +1063,87 @@ func TestExpandTidepool(t *testing.T) {
 			if tk.Spec.Rung != "plan" {
 				t.Errorf("sibling %d Rung = %q, want %q (independent of the short override slice)", i+1, tk.Spec.Rung, "plan")
 			}
+		}
+	})
+
+	// ---------- Phase 59 Plan 13: inline-prompt write site ----------
+
+	t.Run("generate-filter round with a prompt writer writes the inline prompt to the workspace before returning", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      2,
+			Rung:   "plan",
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "filter", MinSuccess: 1},
+		})
+		base.Spec.PromptPath = "generate-filter/tide-genfilter-plan-abc123/prompt.md"
+		base.Spec.SharedContext = "add a Wave function to main.go"
+
+		root := t.TempDir()
+		members, err := ExpandTidepool("tide-genfilter-plan-abc123", base, WithPromptWriter(FilesystemPromptWriter(root)))
+		if err != nil {
+			t.Fatalf("ExpandTidepool: %v", err)
+		}
+		if len(members) != 3 {
+			t.Fatalf("len(members) = %d, want 3 (2 siblings + 1 reduce)", len(members))
+		}
+
+		written, rErr := os.ReadFile(filepath.Join(root, "generate-filter", "tide-genfilter-plan-abc123", "prompt.md"))
+		if rErr != nil {
+			t.Fatalf("read written prompt file: %v", rErr)
+		}
+		var got generateFilterPromptFile
+		if uErr := json.Unmarshal(written, &got); uErr != nil {
+			t.Fatalf("unmarshal written prompt file %q: %v", written, uErr)
+		}
+		if got.Spec.Prompt != "add a Wave function to main.go" {
+			t.Errorf("written .spec.prompt = %q, want the inline SharedContext content", got.Spec.Prompt)
+		}
+	})
+
+	t.Run("no prompt writer supplied — pure no-op, matches every pre-59-13 (Manager, no PVC) caller", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      1,
+			Rung:   "plan",
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "filter", MinSuccess: 1},
+		})
+		base.Spec.PromptPath = "generate-filter/tide-genfilter-plan-noop/prompt.md"
+		base.Spec.SharedContext = "should never be written anywhere"
+
+		members, err := ExpandTidepool("tide-genfilter-plan-noop", base)
+		if err != nil {
+			t.Fatalf("ExpandTidepool: %v", err)
+		}
+		if len(members) != 2 {
+			t.Fatalf("len(members) = %d, want 2 (1 sibling + 1 reduce)", len(members))
+		}
+	})
+
+	t.Run("scope guard: a non-generate-filter Rung-carrying group (Phase 57 shadow-pair) never triggers the write even with a writer supplied", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      2,
+			Rung:   "plan",
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "judge", MinSuccess: 1},
+		})
+		base.Spec.PromptPath = "envelopes/some-uid/children/task-01.json" // a REAL, already-materialized prompt path
+		base.Spec.SharedContext = "shadow-pair shared context, not a generate-filter prompt"
+
+		root := t.TempDir()
+		wrote := false
+		spyWriter := func(path, content string) error {
+			wrote = true
+			return nil
+		}
+		members, err := ExpandTidepool("shadow-pair-group", base, WithPromptWriter(spyWriter))
+		if err != nil {
+			t.Fatalf("ExpandTidepool: %v", err)
+		}
+		if len(members) != 3 {
+			t.Fatalf("len(members) = %d, want 3", len(members))
+		}
+		if wrote {
+			t.Error("prompt writer was invoked for a non-generate-filter PromptPath — scope guard failed")
+		}
+		if entries, _ := os.ReadDir(root); len(entries) != 0 {
+			t.Errorf("expected the scratch workspace to stay empty, found %d entries", len(entries))
 		}
 	})
 }

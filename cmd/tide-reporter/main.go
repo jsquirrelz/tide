@@ -429,8 +429,16 @@ func runWithClient(
 	// one caller that overrides the reporter package's compiled default
 	// (D-10: reporter.MaterializeChildCRDs's two other callers sit outside
 	// this plan's file boundary and keep inheriting the compiled default).
+	//
+	// Phase 59 Plan 13: this Job runs in-namespace with the project PVC
+	// mounted at cfg.Workspace (unlike the Manager, Defect #10b) — the ONE
+	// legitimate place ExpandTidepool's inline-prompt write can actually
+	// happen. WithPromptWriter is a no-op for every child that is not a
+	// generate-and-filter round (ExpandTidepool's own PromptPath-prefix
+	// gate), so every pre-59-13 materialization is byte-identical.
 	reporter.MaxShapeCeilingTask = resolveFanoutMaxShapeTask()
-	if err := reporter.MaterializeChildCRDs(ctx, c, scheme, parent, envOut.ChildCRDs); err != nil {
+	if err := reporter.MaterializeChildCRDs(ctx, c, scheme, parent, envOut.ChildCRDs,
+		reporter.WithPromptWriter(reporter.FilesystemPromptWriter(cfg.Workspace))); err != nil {
 		var shapeErr *reporter.TidepoolShapeRejectedError
 		if errors.As(err, &shapeErr) {
 			// D-10 leg 1: relay the rejection onto the parent CR BEFORE

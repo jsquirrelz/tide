@@ -328,12 +328,14 @@ func triggerGenerateFilterRound(
 
 	// The seed Task doubles as the group's reduce CR once expanded
 	// (expandConfigDeclaredTidepool patches it in place — reporter.ExpandTidepool's
-	// own contract, materialize.go:488-507). FilesTouched/DeclaredOutputPaths/
-	// PromptPath are schema-required (MinLength/MinItems=1) placeholders —
-	// this plan wires the TRIGGER + hosting mechanism only; real prompt
-	// content and file-touch declarations for a rung sibling's dispatch are
-	// threaded by the live-proof plans (59-11/59-12), mirroring 59-05's own
-	// SeamSpec placeholder precedent (documented gap, not a silent stub).
+	// own contract, materialize.go:488-507). FilesTouched/DeclaredOutputPaths are
+	// schema-required (MinItems=1) placeholders. PromptPath is no longer a bare
+	// placeholder (Phase 59 Plan 13 closes that documented gap): the request's
+	// own inline Prompt (carried the way an ordinary planner-authored Task
+	// carries its instruction inline in children/*.json's .spec.prompt field —
+	// never a separately-staged file) rides SharedContext, and ExpandTidepool
+	// (internal/reporter/materialize.go) is the write site that turns it into
+	// the generate-filter/<round>/prompt.md file every candidate reads in-pod.
 	seed := &tideprojectv1alpha3.Task{
 		ObjectMeta: metav1.ObjectMeta{Name: roundName, Namespace: targetObj.GetNamespace()},
 		Spec: tideprojectv1alpha3.TaskSpec{
@@ -341,6 +343,7 @@ func triggerGenerateFilterRound(
 			FilesTouched:        []string{roundName},
 			DeclaredOutputPaths: []string{roundName},
 			PromptPath:          fmt.Sprintf("generate-filter/%s/prompt.md", roundName),
+			SharedContext:       rungSeamGenerateFilterPrompt(targetObj),
 			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
 				N:    n,
 				Rung: level,

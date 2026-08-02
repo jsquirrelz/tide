@@ -65,6 +65,8 @@ created: 2026-08-01
 | 59-11-T2 | 59-11 | 7 | FAN-04 | T-59-11-02/03 | MAKE_EXIT+zero-FAIL + ci gates | integration + ci gates | `make lint && make test-int; echo "MAKE_EXIT=$?"` | ✅ Makefile | ⬜ pending |
 | 59-12-T1 | 59-12 | 8 | FAN-04 | T-59-12-01 | budget-capped both-legs fixture | fixture | `ls test/integration/kind/testdata/generate-filter-fixture/` | ❌ Wave 0 (new fixture) | ⬜ pending |
 | 59-12-T2 | 59-12 | 8 | FAN-04 | T-59-12-01..04 | live winner-only + salvage + prune within cap | manual + kind (billable) | `make lint && make test-int` (+ operator sign-off) | ✅ Makefile | ⬜ pending |
+| 59-13-T1 | 59-13 | 9 | FAN-04 | T-59-13-01/02/03 | hard-fail escalates seam via onExhaustion, never APPROVED | unit | `go test ./internal/controller/... -run TestGenerateFilterRegenHardFail` | ✅ extend tidepool_filter_test | ⬜ pending |
+| 59-13-T2 | 59-13 | 9 | FAN-04 | T-59-13-04 | inline prompt written at expand time, no staging race | unit | `go test ./internal/reporter/... -run TestExpandTidepool` | ✅ extend materialize_test | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -92,6 +94,8 @@ New test files/tables to create RED-first (extend existing tables where one exis
 - [ ] `test/integration/kind/generate_filter_ceiling_test.go` (new) — zero-spend mechanics prong (59-11)
 - [ ] `test/integration/kind/testdata/generate-filter-ceiling-fixture/` (new) — stub-image ceiling fixture (59-11)
 - [ ] `test/integration/kind/testdata/generate-filter-fixture/` (new) — real billable both-legs fixture (59-12)
+- [ ] `internal/controller/tidepool_filter_test.go` (extend) — hard-fail seam escalation RED-first regression + non-filter/Rung-empty scope guard + re-reconcile idempotency (59-13)
+- [ ] `internal/reporter/materialize_test.go` (extend) — ExpandTidepool inline-prompt write site + no-writer/scope-guard cases (59-13)
 
 *Existing infrastructure (envtest + kind harness + pytest suite) covers the frameworks; every new spec extends
 an existing analog suite from Phases 56/57/58.*

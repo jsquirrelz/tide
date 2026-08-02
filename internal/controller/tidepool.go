@@ -816,6 +816,44 @@ func rungSeamPointers(obj client.Object) (conditions *[]metav1.Condition, phaseP
 	}
 }
 
+// rungSeamGenerateFilterPrompt resolves obj's inline candidate prompt (Phase
+// 59 Plan 13): obj's own Spec.GenerateFilter.Prompt when the applicant
+// explicitly set one (LEG A — config-declared, "the applied Plan/Phase/
+// Milestone's generateFilter request"), falling back to obj's own
+// Spec.SharedContext (LEG B — planner-emitted: a real planner's emitted
+// child ALREADY carries SharedContext byte-identically onto the
+// materialized Plan/Phase/Milestone via reporter.MaterializeChildCRDs'
+// existing D-05/D-07 stamp, so a real phase-planner needs no template
+// change to use this channel). Mirrors rungSeamPointers' exact type-switch
+// idiom. Project carries NEITHER field (project_controller.go always passes
+// a nil request into triggerGenerateFilterRound, and ProjectSpec has no
+// SharedContext — a project-rung round is chart-default-only, never
+// per-request), so the "project" case (and any other/nil obj) returns "" —
+// nil-safe, never a panic. A regen round re-derives this SAME value from
+// the SAME seam object every time it fires, which is what "re-derives its
+// own prompt identically" means: the SAME source read again, not a cached
+// copy.
+func rungSeamGenerateFilterPrompt(obj client.Object) string {
+	switch o := obj.(type) {
+	case *tideprojectv1alpha3.Plan:
+		if o.Spec.GenerateFilter != nil && o.Spec.GenerateFilter.Prompt != "" {
+			return o.Spec.GenerateFilter.Prompt
+		}
+		return o.Spec.SharedContext
+	case *tideprojectv1alpha3.Phase:
+		if o.Spec.GenerateFilter != nil && o.Spec.GenerateFilter.Prompt != "" {
+			return o.Spec.GenerateFilter.Prompt
+		}
+		return o.Spec.SharedContext
+	case *tideprojectv1alpha3.Milestone:
+		if o.Spec.GenerateFilter != nil && o.Spec.GenerateFilter.Prompt != "" {
+			return o.Spec.GenerateFilter.Prompt
+		}
+		return o.Spec.SharedContext
+	}
+	return ""
+}
+
 // stampFilterWinnerLoopStatus is the Phase 59 D-08 winner-verdict LoopStatus
 // substitution: the generate-and-filter round's own winning candidate's
 // GateDecision records the SEAM's (Plan/Phase/Milestone/Project) own
@@ -963,7 +1001,15 @@ func (r *TaskReconciler) triggerFilterRegeneration(
 			FilesTouched:        []string{roundName},
 			DeclaredOutputPaths: []string{roundName},
 			PromptPath:          fmt.Sprintf("generate-filter/%s/prompt.md", roundName),
-			SharedContext:       filterRegenerationFeedback(siblings, decisions),
+			// Phase 59 Plan 13: a regen round re-derives its own prompt
+			// IDENTICALLY — the SAME rungSeamGenerateFilterPrompt read
+			// against the SAME seam object every time this fires, never a
+			// cached/staged copy — prefixed onto the SAME
+			// filterRegenerationFeedback the pre-existing zero-clear path
+			// already carries, so ExpandTidepool's write site (materialize.go)
+			// has real content for both the original instruction and what
+			// went wrong last round.
+			SharedContext: buildRegenerationSharedContext(seamObj, siblings, decisions),
 			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
 				N:    n,
 				Rung: rung,
@@ -1141,6 +1187,24 @@ func filterRegenerationFeedback(siblings []tideprojectv1alpha3.Task, decisions m
 		fmt.Fprintf(&b, "- candidate %s: verdict=%s findings=%d summary=%q\n", s.Name, d.Verdict, len(d.Findings), d.Summary)
 	}
 	return b.String()
+}
+
+// buildRegenerationSharedContext prefixes a regen round's own re-derived
+// inline prompt (rungSeamGenerateFilterPrompt, Phase 59 Plan 13) onto the
+// pre-existing filterRegenerationFeedback payload — so the regen seed's
+// SharedContext (ExpandTidepool's write-site content, materialize.go)
+// carries BOTH the original candidate instruction and what went wrong last
+// round. A rung with no GenerateFilterRequest.Prompt (e.g. a chart-default-
+// only round, or "project" — which carries no request at all) contributes
+// no prefix — the feedback-only shape every pre-59-13 test already asserts
+// via strings.Contains stays byte-identical in that case.
+func buildRegenerationSharedContext(seamObj client.Object, siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) string {
+	feedback := filterRegenerationFeedback(siblings, decisions)
+	prompt := rungSeamGenerateFilterPrompt(seamObj)
+	if prompt == "" {
+		return feedback
+	}
+	return prompt + "\n\n" + feedback
 }
 
 // parkTidepoolFilterRegenerating parks the exhausted round's reduce CR
