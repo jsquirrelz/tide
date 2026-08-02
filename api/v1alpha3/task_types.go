@@ -308,6 +308,23 @@ type GenerateFilterRequest struct {
 	// hard-coded CEL max. Do not "helpfully" add one later.
 	// +kubebuilder:validation:Minimum=2
 	N int32 `json:"n"`
+
+	// Prompt carries this round's candidate decomposition prompt INLINE
+	// with the request (Phase 59 Plan 13) — the way an ordinary
+	// planner-authored Task already carries its own instruction inline in
+	// its emitted children/*.json .spec.prompt field, never a
+	// separately-staged file. A generate-and-filter round has no authoring
+	// planner of its own to write that file at request time, so the prompt
+	// rides the request instead; ExpandTidepool
+	// (internal/reporter/materialize.go) is the write site that turns it
+	// into the PVC-resident generate-filter/<round>/prompt.md file every
+	// candidate reads in-pod (readPromptArtifact). Empty is valid at the
+	// schema level (a chart-default-only round with no per-request
+	// override); an empty prompt fails closed downstream at the candidate's
+	// own read, never a silent empty-prompt dispatch (mirrors
+	// readPromptArtifact's existing ".spec.prompt is empty" guard).
+	// +optional
+	Prompt string `json:"prompt,omitempty"`
 }
 
 // TaskSpec carries the executor envelope per D-F1 (retired), D-F2.

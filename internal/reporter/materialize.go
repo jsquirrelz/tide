@@ -33,7 +33,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -260,7 +263,11 @@ func stampParentRef(obj client.Object, parentName string) {
 // Phase 2 task_controller.go:397-403 SUB-03 / Pitfall F watch-lag race
 // handling). Any other error short-circuits the loop and returns —
 // callers should patch their parent's Status.Phase=Failed.
-func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.Scheme, parent metav1.Object, children []pkgdispatch.ChildCRDSpec) error {
+//
+// opts (Phase 59 Plan 13) is threaded straight down into ExpandTidepool for
+// a Task child carrying a tidepool block — see WithPromptWriter. Every
+// pre-59-13 caller passes zero opts and is byte-identical.
+func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.Scheme, parent metav1.Object, children []pkgdispatch.ChildCRDSpec, opts ...ExpandTidepoolOption) error {
 	// Pre-flight: enforce Kind allowlist + tidepool shape rails BEFORE any K8s
 	// API call. Any violation aborts the WHOLE batch (planner contract
 	// violation — the envelope is poisoned; refuse to materialize any of it).
@@ -303,7 +310,7 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 	}
 
 	for _, child := range children {
-		members, err := buildChildMembers(child)
+		members, err := buildChildMembers(child, opts...)
 		if err != nil {
 			return err
 		}
@@ -352,7 +359,7 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 // object via expandTidepool (D-02/D-03) instead of the single ordinary
 // object — extending the existing per-Kind decode, never forking a parallel
 // materialization path.
-func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) {
+func buildChildMembers(child pkgdispatch.ChildCRDSpec, opts ...ExpandTidepoolOption) ([]client.Object, error) {
 	switch child.Kind {
 	case "Milestone":
 		ms := &tideprojectv1alpha3.Milestone{}
@@ -401,7 +408,7 @@ func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) 
 		// lock is enforced at dispatch time by buildEnvelopeIn which omits it).
 		tk.Spec.SharedContext = child.SharedContext
 		if tk.Spec.Tidepool != nil {
-			return ExpandTidepool(child.Name, tk), nil
+			return ExpandTidepool(child.Name, tk, opts...)
 		}
 		tk.SetName(child.Name)
 		return []client.Object{tk}, nil
@@ -448,7 +455,37 @@ func buildChildMembers(child pkgdispatch.ChildCRDSpec) ([]client.Object, error) 
 // UID/ResourceVersion would leak onto every DeepCopy'd member and break
 // Create). The reporter's own caller (buildChildMembers) already satisfies
 // this: tk is decoded fresh from JSON with a blank ObjectMeta.
-func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task) []client.Object {
+//
+// Phase 59 Plan 13 (FAN-04, RESULT.md "Root cause #1"): a generate-and-filter
+// round's candidate prompt now rides the request/seed INLINE (base.Spec.
+// SharedContext) rather than depending on a separately-staged PVC file — a
+// staging race that six live sub-attempts on a real cluster proved
+// structurally unfixable by re-timing (the round fires on the SEAM's first
+// reconcile, before any external actor can win the race). When opts supplies
+// a WithPromptWriter AND base is a generate-and-filter round (Rung != "" and
+// PromptPath carries the generate-filter/ convention hosting_chain.go/
+// tidepool.go stamp), ExpandTidepool writes base's inline SharedContext to
+// that PromptPath BEFORE any sibling is built — so the prompt is present at
+// the SAME instant the siblings that will read it are materialized, never a
+// post-creation step. A caller with no PVC access (the Manager — Defect
+// #10b, task_controller.go's expandConfigDeclaredTidepool) supplies no
+// writer and this is a pure no-op, exactly like every pre-59-13 call.
+func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task, opts ...ExpandTidepoolOption) ([]client.Object, error) {
+	cfg := &expandTidepoolConfig{}
+	for _, opt := range opts {
+		opt(cfg)
+	}
+	if cfg.promptWriter != nil && base.Spec.Tidepool != nil && base.Spec.Tidepool.Rung != "" &&
+		strings.HasPrefix(base.Spec.PromptPath, generateFilterPromptPathPrefix) {
+		content, mErr := json.Marshal(generateFilterPromptFile{Spec: generateFilterPromptSpec{Prompt: base.Spec.SharedContext}})
+		if mErr != nil {
+			return nil, fmt.Errorf("ExpandTidepool: marshal inline prompt for %q: %w", base.Spec.PromptPath, mErr)
+		}
+		if wErr := cfg.promptWriter(base.Spec.PromptPath, string(content)); wErr != nil {
+			return nil, fmt.Errorf("ExpandTidepool: write inline prompt %q: %w", base.Spec.PromptPath, wErr)
+		}
+	}
+
 	n := int(base.Spec.Tidepool.N)
 	overrides := base.Spec.Tidepool.SiblingOverrides
 	rung := base.Spec.Tidepool.Rung
@@ -506,5 +543,87 @@ func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task) []client
 	reduce.SetLabels(labels)
 	members = append(members, reduce)
 
-	return members
+	return members, nil
+}
+
+// generateFilterPromptPathPrefix is the SAME PromptPath convention
+// hosting_chain.go's triggerGenerateFilterRound and tidepool.go's
+// triggerFilterRegeneration both stamp on a round's seed — the
+// discriminator ExpandTidepool uses to recognize "this Task IS a
+// generate-and-filter round" and never fires the inline-prompt write for an
+// unrelated Rung-carrying group (e.g. a Phase 57 shadow-pair, which has its
+// own real PromptPath and needs no synthesized prompt file).
+const generateFilterPromptPathPrefix = "generate-filter/"
+
+// generateFilterPromptSpec/generateFilterPromptFile mirror the promptArtifact
+// shape internal/subagent/anthropic/subagent.go's readPromptArtifact decodes
+// ({"spec":{"prompt":"..."}}) — the SAME shape an ordinary planner-authored
+// children/<name>.json carries, so a generate-and-filter candidate's in-pod
+// prompt read is byte-identical to any other Task's, regardless of who
+// produced the file.
+type generateFilterPromptSpec struct {
+	Prompt string `json:"prompt"`
+}
+
+type generateFilterPromptFile struct {
+	Spec generateFilterPromptSpec `json:"spec"`
+}
+
+// ExpandTidepoolOption configures ExpandTidepool's optional inline-prompt
+// write (Phase 59 Plan 13). Functional-options so every pre-59-13 call site
+// (internal/controller's manager-side expandConfigDeclaredTidepool included)
+// compiles and behaves byte-identically with zero opts.
+type ExpandTidepoolOption func(*expandTidepoolConfig)
+
+type expandTidepoolConfig struct {
+	promptWriter PromptWriter
+}
+
+// PromptWriter writes content to a workspace-relative path. Implementations
+// own their own path-safety and idempotency; ExpandTidepool calls it exactly
+// once per expansion, unconditionally overwriting any prior content (the
+// content is deterministic from base's own spec, so a re-expand — e.g. a
+// concurrent reconcile losing the create race — writes the SAME bytes, never
+// a partial or conflicting file).
+type PromptWriter func(path, content string) error
+
+// WithPromptWriter supplies the write capability a caller with real
+// filesystem/PVC access (the in-namespace reporter Job — Defect #10b, the
+// Manager MUST NOT write cross-namespace) threads into ExpandTidepool. A
+// caller with no such access (the Manager) supplies no option at all.
+func WithPromptWriter(w PromptWriter) ExpandTidepoolOption {
+	return func(c *expandTidepoolConfig) { c.promptWriter = w }
+}
+
+// FilesystemPromptWriter returns a PromptWriter rooted at workspaceRoot —
+// the reporter Job's own PVC mount point (cmd/tide-reporter's --workspace
+// flag). Mirrors readPromptArtifact's (internal/subagent/anthropic/
+// subagent.go) traversal defense exactly, so a write and its later in-pod
+// read agree on the same path-safety contract: empty/absolute paths and
+// ".."-escapes are rejected before any OS call; the resolved path must stay
+// under workspaceRoot.
+func FilesystemPromptWriter(workspaceRoot string) PromptWriter {
+	return func(path, content string) error {
+		if path == "" {
+			return fmt.Errorf("FilesystemPromptWriter: empty path")
+		}
+		if filepath.IsAbs(path) {
+			return fmt.Errorf("FilesystemPromptWriter: path %q must be workspace-relative, not absolute", path)
+		}
+		clean := filepath.Clean(path)
+		if clean == ".." || strings.HasPrefix(clean, ".."+string(os.PathSeparator)) {
+			return fmt.Errorf("FilesystemPromptWriter: path %q escapes the workspace (rejected: traversal defense)", path)
+		}
+		full := filepath.Join(workspaceRoot, clean)
+		if full != workspaceRoot && !strings.HasPrefix(full, workspaceRoot+string(os.PathSeparator)) {
+			return fmt.Errorf("FilesystemPromptWriter: path %q resolves outside the workspace (rejected)", path)
+		}
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			return fmt.Errorf("FilesystemPromptWriter: mkdir %q: %w", filepath.Dir(full), err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			return fmt.Errorf("FilesystemPromptWriter: write %q: %w", full, err)
+		}
+		return nil
+	}
 }

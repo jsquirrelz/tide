@@ -163,6 +163,16 @@ func (r *TaskReconciler) checkTidepoolReduceReadiness(ctx context.Context, task 
 
 	switch {
 	case groupFailed:
+		// Phase 59 D-07/RESULT.md "Root cause #2": a hard-failed
+		// generate-and-filter round (regen OR original — 0/N succeeded,
+		// never reaching a floor-clearer verdict at all) has a seam to
+		// escalate, unlike an ordinary quorum/judge group failure. Route it
+		// through the SAME onExhaustion terminal a zero-clear exhaustion
+		// already uses instead of the bare failTidepoolGroup, which patches
+		// only this reduce CR and leaves the seam permanently parked.
+		if task.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter && task.Spec.Tidepool.Rung != "" {
+			return r.exhaustFilterHardFail(ctx, task, project, siblings)
+		}
 		if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
 			return taskGateResult{}, fErr
 		}
@@ -806,6 +816,44 @@ func rungSeamPointers(obj client.Object) (conditions *[]metav1.Condition, phaseP
 	}
 }
 
+// rungSeamGenerateFilterPrompt resolves obj's inline candidate prompt (Phase
+// 59 Plan 13): obj's own Spec.GenerateFilter.Prompt when the applicant
+// explicitly set one (LEG A — config-declared, "the applied Plan/Phase/
+// Milestone's generateFilter request"), falling back to obj's own
+// Spec.SharedContext (LEG B — planner-emitted: a real planner's emitted
+// child ALREADY carries SharedContext byte-identically onto the
+// materialized Plan/Phase/Milestone via reporter.MaterializeChildCRDs'
+// existing D-05/D-07 stamp, so a real phase-planner needs no template
+// change to use this channel). Mirrors rungSeamPointers' exact type-switch
+// idiom. Project carries NEITHER field (project_controller.go always passes
+// a nil request into triggerGenerateFilterRound, and ProjectSpec has no
+// SharedContext — a project-rung round is chart-default-only, never
+// per-request), so the "project" case (and any other/nil obj) returns "" —
+// nil-safe, never a panic. A regen round re-derives this SAME value from
+// the SAME seam object every time it fires, which is what "re-derives its
+// own prompt identically" means: the SAME source read again, not a cached
+// copy.
+func rungSeamGenerateFilterPrompt(obj client.Object) string {
+	switch o := obj.(type) {
+	case *tideprojectv1alpha3.Plan:
+		if o.Spec.GenerateFilter != nil && o.Spec.GenerateFilter.Prompt != "" {
+			return o.Spec.GenerateFilter.Prompt
+		}
+		return o.Spec.SharedContext
+	case *tideprojectv1alpha3.Phase:
+		if o.Spec.GenerateFilter != nil && o.Spec.GenerateFilter.Prompt != "" {
+			return o.Spec.GenerateFilter.Prompt
+		}
+		return o.Spec.SharedContext
+	case *tideprojectv1alpha3.Milestone:
+		if o.Spec.GenerateFilter != nil && o.Spec.GenerateFilter.Prompt != "" {
+			return o.Spec.GenerateFilter.Prompt
+		}
+		return o.Spec.SharedContext
+	}
+	return ""
+}
+
 // stampFilterWinnerLoopStatus is the Phase 59 D-08 winner-verdict LoopStatus
 // substitution: the generate-and-filter round's own winning candidate's
 // GateDecision records the SEAM's (Plan/Phase/Milestone/Project) own
@@ -953,7 +1001,15 @@ func (r *TaskReconciler) triggerFilterRegeneration(
 			FilesTouched:        []string{roundName},
 			DeclaredOutputPaths: []string{roundName},
 			PromptPath:          fmt.Sprintf("generate-filter/%s/prompt.md", roundName),
-			SharedContext:       filterRegenerationFeedback(siblings, decisions),
+			// Phase 59 Plan 13: a regen round re-derives its own prompt
+			// IDENTICALLY — the SAME rungSeamGenerateFilterPrompt read
+			// against the SAME seam object every time this fires, never a
+			// cached/staged copy — prefixed onto the SAME
+			// filterRegenerationFeedback the pre-existing zero-clear path
+			// already carries, so ExpandTidepool's write site (materialize.go)
+			// has real content for both the original instruction and what
+			// went wrong last round.
+			SharedContext: buildRegenerationSharedContext(seamObj, siblings, decisions),
 			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
 				N:    n,
 				Rung: rung,
@@ -1007,10 +1063,84 @@ func (r *TaskReconciler) exhaustFilterZeroClear(
 		"generate-and-filter round at rung %q produced zero floor-clearing candidates (0 of %d); loop policy exhausted (maxIterations=%d)",
 		rung, len(siblings), policy.MaxIterations,
 	)
+	return r.escalateFilterSeamExhausted(ctx, task, project, seamObj, conditions, phasePtr, loopStatus, siblings, rung, policy, message)
+}
 
+// exhaustFilterHardFail routes a HARD-FAILED generate-and-filter round
+// (regen OR original — 0/N siblings succeeded, none ever reached a
+// floor-clearer verdict at all: an infra failure, a missing prompt, or a
+// budget kill before dispatch) through the SAME seam onExhaustion
+// escalation exhaustFilterZeroClear uses (Phase 59 Plan 13,
+// RESULT.md "Root cause #2"). Unlike a zero-clear round — which has real
+// landed verdicts to feed back as regeneration evidence and may have
+// iterations remaining — a hard-fail has NOTHING to regenerate from, so it
+// ALWAYS routes straight to onExhaustion, consuming no further bounded lap
+// regardless of how many iterations the policy would otherwise allow.
+//
+// Mirrors routeFilterZeroClear's own seam resolution exactly: a
+// Rung=="" sibling set (the D-A4 ordinary executor path, which has no seam
+// CRD at all) falls back to the pre-existing bare failTidepoolGroup,
+// unchanged — this belt-and-braces check is defensive, since the caller
+// (checkTidepoolReduceReadiness) already gates on task.Spec.Tidepool.Rung
+// != "" before ever invoking this function.
+func (r *TaskReconciler) exhaustFilterHardFail(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
+	rung := ""
+	if len(siblings) > 0 {
+		rung = siblings[0].Spec.Rung
+	}
+	if rung == "" {
+		if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
+			return taskGateResult{}, fErr
+		}
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+	}
+
+	_, _, parentObj, _, rErr := r.resolveRungWinnerParent(ctx, &siblings[0], project)
+	if rErr != nil {
+		return taskGateResult{}, fmt.Errorf("exhaustFilterHardFail: resolve seam: %w", rErr)
+	}
+	obj, ok := parentObj.(client.Object)
+	if !ok {
+		return taskGateResult{}, fmt.Errorf("exhaustFilterHardFail: resolved seam for rung %q is not a client.Object", rung)
+	}
+	conditions, phasePtr, loopStatus, ok := rungSeamPointers(obj)
+	if !ok || loopStatus == nil {
+		return taskGateResult{}, fmt.Errorf("exhaustFilterHardFail: rung %q has no seam LoopStatus shape", rung)
+	}
+
+	policy := ResolveLoopPolicy(project, nil, nil, rung, r.Deps.VerifyDefaults)
+	message := fmt.Sprintf(
+		"generate-and-filter round at rung %q hard-failed (0 of %d succeeded — an infra failure, a missing prompt, or a budget kill before any verdict landed); no findings to regenerate from, routing straight to onExhaustion",
+		rung, len(siblings),
+	)
+	return r.escalateFilterSeamExhausted(ctx, task, project, obj, conditions, phasePtr, loopStatus, siblings, rung, policy, message)
+}
+
+// escalateFilterSeamExhausted is the shared D-07 escalation body both
+// exhaustFilterZeroClear (zero floor-clearers, iterations exhausted) and
+// exhaustFilterHardFail (a hard-failed round, nothing to regenerate from)
+// route through: the seam's own onExhaustion terminal — level_verify.go's
+// exhaustVerifyLoop, the SAME requireApproval-park/escalate differentiation
+// every other verification loop's exhaustion uses (D-07) — followed by the
+// reduce CR's own pre-59-08 Failed terminal (final either way: no further
+// lap is possible once this function is reached). Never APPROVED, never a
+// silent single-planner fallback (T-59-08-01 / T-59-13-01).
+func (r *TaskReconciler) escalateFilterSeamExhausted(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	project *tideprojectv1alpha3.Project,
+	seamObj client.Object,
+	conditions *[]metav1.Condition,
+	phasePtr *string,
+	loopStatus *tideprojectv1alpha3.LoopStatus,
+	siblings []tideprojectv1alpha3.Task,
+	rung string,
+	policy tideprojectv1alpha3.LoopPolicy,
+	message string,
+) (taskGateResult, error) {
 	result, err := exhaustVerifyLoop(ctx, r.Client, project, seamObj, conditions, phasePtr, rung, policy, time.Now(), message)
 	if err != nil {
-		return taskGateResult{}, fmt.Errorf("exhaustFilterZeroClear: %w", err)
+		return taskGateResult{}, fmt.Errorf("escalateFilterSeamExhausted: %w", err)
 	}
 
 	// exhaustVerifyLoop already captured its OWN patch base via
@@ -1019,11 +1149,11 @@ func (r *TaskReconciler) exhaustFilterZeroClear(
 	// exhaustLevelVerify's own documented two-step shape, level_verify.go).
 	base, ok := seamObj.DeepCopyObject().(client.Object)
 	if !ok {
-		return taskGateResult{}, fmt.Errorf("exhaustFilterZeroClear: %T does not implement client.Object", seamObj)
+		return taskGateResult{}, fmt.Errorf("escalateFilterSeamExhausted: %T does not implement client.Object", seamObj)
 	}
 	loopStatus.ExitReason = tideprojectv1alpha3.ExitEscalated
 	if pErr := r.Status().Patch(ctx, seamObj, client.MergeFrom(base)); pErr != nil {
-		return taskGateResult{}, fmt.Errorf("exhaustFilterZeroClear: patch seam LoopStatus: %w", pErr)
+		return taskGateResult{}, fmt.Errorf("escalateFilterSeamExhausted: patch seam LoopStatus: %w", pErr)
 	}
 
 	// The reduce CR's own terminal: exhaustion is final here (no further lap
@@ -1057,6 +1187,24 @@ func filterRegenerationFeedback(siblings []tideprojectv1alpha3.Task, decisions m
 		fmt.Fprintf(&b, "- candidate %s: verdict=%s findings=%d summary=%q\n", s.Name, d.Verdict, len(d.Findings), d.Summary)
 	}
 	return b.String()
+}
+
+// buildRegenerationSharedContext prefixes a regen round's own re-derived
+// inline prompt (rungSeamGenerateFilterPrompt, Phase 59 Plan 13) onto the
+// pre-existing filterRegenerationFeedback payload — so the regen seed's
+// SharedContext (ExpandTidepool's write-site content, materialize.go)
+// carries BOTH the original candidate instruction and what went wrong last
+// round. A rung with no GenerateFilterRequest.Prompt (e.g. a chart-default-
+// only round, or "project" — which carries no request at all) contributes
+// no prefix — the feedback-only shape every pre-59-13 test already asserts
+// via strings.Contains stays byte-identical in that case.
+func buildRegenerationSharedContext(seamObj client.Object, siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) string {
+	feedback := filterRegenerationFeedback(siblings, decisions)
+	prompt := rungSeamGenerateFilterPrompt(seamObj)
+	if prompt == "" {
+		return feedback
+	}
+	return prompt + "\n\n" + feedback
 }
 
 // parkTidepoolFilterRegenerating parks the exhausted round's reduce CR

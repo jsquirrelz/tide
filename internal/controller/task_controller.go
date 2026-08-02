@@ -443,7 +443,15 @@ func (r *TaskReconciler) expandConfigDeclaredTidepool(ctx context.Context, task 
 		ObjectMeta: metav1.ObjectMeta{Namespace: task.Namespace},
 		Spec:       *task.Spec.DeepCopy(),
 	}
-	members := reporter.ExpandTidepool(task.Name, base)
+	// No WithPromptWriter option: the Manager has no PVC mount for any
+	// project namespace (Defect #10b) — a config-declared/regen round
+	// materialized here carries its inline prompt on SharedContext but
+	// cannot itself write generate-filter/<round>/prompt.md; ExpandTidepool
+	// no-ops the write with zero opts, exactly like every pre-59-13 call.
+	members, err := reporter.ExpandTidepool(task.Name, base)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: expand tidepool: %w", err)
+	}
 
 	var reduceMember *tideprojectv1alpha3.Task
 	for _, obj := range members {

@@ -158,15 +158,17 @@
 #      the mode tide-demo-init always configures.)
 #
 # ---------------------------------------------------------------------------
-# LEG A — config-declared (steps A1-A5)
+# LEG A — config-declared (steps A1-A4)
 # ---------------------------------------------------------------------------
 #
 #   A1. kubectl apply -f hierarchy.yaml
 #       (applies BOTH legs' full hierarchy — Project/Milestone/Phase/Plan for
-#       leg A [Plan already carries generateFilter], Project/Milestone/Phase
-#       ONLY for leg B [see hierarchy.yaml's own header for why the Plan is
-#       deliberately absent there]. Confirm BOTH Projects' clone Jobs
-#       complete and Status.Phase reaches Running/Initialized.)
+#       leg A [Plan already carries generateFilter, INCLUDING its inline
+#       .prompt field — Phase 59 Plan 13 closes the prior separately-staged-
+#       prompt gap], Project/Milestone/Phase ONLY for leg B [see
+#       hierarchy.yaml's own header for why the Plan is deliberately absent
+#       there]. Confirm BOTH Projects' clone Jobs complete and Status.Phase
+#       reaches Running/Initialized.)
 #
 #   A2. Stamp ValidationState=Validated on gf-lega-plan (REQUIRED — a
 #       directly-applied Plan runs no planner Job, so it never gets the
@@ -176,27 +178,15 @@
 #           --subresource=status --type=merge \
 #           -p '{"status":{"validationState":"Validated"}}'
 #
-#   A3. Resolve the round's deterministic name and seed its candidates'
-#       shared decomposition prompt onto the PVC (hosting_chain.go's
-#       triggerGenerateFilterRound stamps PromptPath="generate-filter/
-#       tide-genfilter-plan-<Plan UID>/prompt.md" — a documented placeholder
-#       this plan is responsible for threading with real content, per that
-#       function's own doc comment):
-#         PROJECT_UID=$(kubectl get project gf-lega-project \
-#           -n tide-generate-filter-fixture -o jsonpath='{.metadata.uid}')
-#         PLAN_UID=$(kubectl get plan gf-lega-plan \
-#           -n tide-generate-filter-fixture -o jsonpath='{.metadata.uid}')
-#         ROUND_NAME="tide-genfilter-plan-${PLAN_UID}"
-#         sed -e "s/__PROJECT_UID__/${PROJECT_UID}/" \
-#             -e "s/__ROUND_NAME__/${ROUND_NAME}/" \
-#             -e "s/__LEG__/lega/" \
-#           seed-prompt-job.yaml | kubectl apply -f -
-#         kubectl wait --for=condition=Complete job/gf-lega-seed-prompt \
-#           -n tide-generate-filter-fixture --timeout=60s
-#
-#   A4. The round self-triggers on gf-lega-plan's next reconcile (its
-#       spec.generateFilter is already set — no further apply needed). Drive
-#       to completion and capture evidence per the plan's Task 2 <action>:
+#   A3. The round self-triggers on gf-lega-plan's next reconcile (its
+#       spec.generateFilter — including .prompt — is already set; no prompt-
+#       seeding step of any kind is needed, per Phase 59 Plan 13: the
+#       in-namespace reporter's ExpandTidepool writes generate-filter/
+#       <roundName>/prompt.md from that inline content AT MATERIALIZATION,
+#       before any candidate dispatches — see materialize.go). Drive to
+#       completion and capture evidence per the plan's Task 2 <action>:
+#         ROUND_NAME="tide-genfilter-plan-$(kubectl get plan gf-lega-plan \
+#           -n tide-generate-filter-fixture -o jsonpath='{.metadata.uid}')"
 #         kubectl get task -l tideproject.k8s/tidepool-rung=plan -n tide-generate-filter-fixture
 #         kubectl get task ${ROUND_NAME} -n tide-generate-filter-fixture -o yaml
 #         kubectl get plan gf-lega-plan -n tide-generate-filter-fixture -o yaml
@@ -204,11 +194,11 @@
 #         children never created; salvage record + prune confirmation per
 #         generate_filter_salvage.go's own condition vocabulary)
 #
-#   A5. Record LEG A's evidence (candidate branches, verdicts, pick,
+#   A4. Record LEG A's evidence (candidate branches, verdicts, pick,
 #       materialized children, salvage/prune, spend) into RESULT.md.
 #
 # ---------------------------------------------------------------------------
-# LEG B — planner-emitted (steps B1-B7)
+# LEG B — planner-emitted (steps B1-B5)
 # ---------------------------------------------------------------------------
 #
 #   B1. (hierarchy.yaml already applied in A1 — leg B's Project/Milestone/
@@ -227,10 +217,14 @@
 #
 #   B3. Confirm the emitted Plan's spec carries generateFilter (the 59-09
 #       directive fired live — this is D-18's second leg's PRIMARY
-#       assertion):
+#       assertion) AND its own sharedContext (Phase 59 Plan 13's inline-
+#       prompt fallback — rungSeamGenerateFilterPrompt reads this when
+#       generateFilter.prompt itself is empty):
 #         kubectl get plan <emitted-plan-name> -n tide-generate-filter-fixture \
 #           -o jsonpath='{.spec.generateFilter}'
-#       If this is empty, the phase-planner did NOT include the requested
+#         kubectl get plan <emitted-plan-name> -n tide-generate-filter-fixture \
+#           -o jsonpath='{.spec.sharedContext}'
+#       If either is empty, the phase-planner did NOT include the requested
 #       field — a genuine finding for RESULT.md (route per D-05: root-fix +
 #       re-lap, never silently substitute a hand-authored Plan).
 #
@@ -241,29 +235,16 @@
 #           --subresource=status --type=merge \
 #           -p '{"status":{"validationState":"Validated"}}'
 #
-#   B5. Resolve THIS round's name from the emitted Plan's own UID (NOT known
-#       ahead of time — the phase-planner chooses the Plan's name) and seed
-#       its candidates' prompt, exactly mirroring A3:
-#         PROJECT_UID=$(kubectl get project gf-legb-project \
-#           -n tide-generate-filter-fixture -o jsonpath='{.metadata.uid}')
-#         PLAN_UID=$(kubectl get plan <emitted-plan-name> \
-#           -n tide-generate-filter-fixture -o jsonpath='{.metadata.uid}')
-#         ROUND_NAME="tide-genfilter-plan-${PLAN_UID}"
-#         sed -e "s/__PROJECT_UID__/${PROJECT_UID}/" \
-#             -e "s/__ROUND_NAME__/${ROUND_NAME}/" \
-#             -e "s/__LEG__/legb/" \
-#           seed-prompt-job.yaml | kubectl apply -f -
-#         kubectl wait --for=condition=Complete job/gf-legb-seed-prompt \
-#           -n tide-generate-filter-fixture --timeout=60s
-#
-#   B6. The round self-triggers on the emitted Plan's next reconcile. Drive
-#       to completion and capture evidence exactly per A4, scoped to
+#   B5. The round self-triggers on the emitted Plan's next reconcile — no
+#       prompt-seeding step here either, exactly mirroring A3 (the emitted
+#       Plan's own sharedContext IS the inline prompt content). Drive to
+#       completion and capture evidence exactly per A3, scoped to
 #       gf-legb-project's namespace-shared resources (same commands, the
-#       emitted Plan's name/UID in place of gf-lega-plan's).
-#
-#   B7. Record LEG B's evidence into RESULT.md, explicitly confirming B3's
+#       emitted Plan's name/UID in place of gf-lega-plan's; ROUND_NAME
+#       derives from the EMITTED Plan's own UID, not knowable ahead of time).
+#       Record LEG B's evidence into RESULT.md, explicitly confirming B3's
 #       "fired FROM a real planner's emitted request" assertion alongside
-#       the same winner-only/salvage/prune/cap evidence A5 captures for leg A.
+#       the same winner-only/salvage/prune/cap evidence A4 captures for leg A.
 #
 # Then, for BOTH legs: confirm make test-int MAKE_EXIT=0 + zero
 # `^--- FAIL|^FAIL\s`, make lint, make verify-dashboard-freshness, and the
