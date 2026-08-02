@@ -347,8 +347,8 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4)*
 
-- [ ] 59-08-PLAN.md — Loop integration: D-08 winner-verdict substitution + D-07 zero-clear routing (MaxIterations=0 clamp accepted for phase/milestone/project)
-- [ ] 59-09-PLAN.md — Planner-emitted leg: EnvelopeIn.GenerateFilterN guarded population + emission directives in {phase,milestone,project}_planner.tmpl + ratchet co-bumps
+- [x] 59-08-PLAN.md — Loop integration: D-08 winner-verdict substitution + D-07 zero-clear routing (MaxIterations=0 clamp accepted for phase/milestone/project)
+- [x] 59-09-PLAN.md — Planner-emitted leg: EnvelopeIn.GenerateFilterN guarded population + emission directives in {phase,milestone,project}_planner.tmpl + ratchet co-bumps
 
 **Wave 6** *(blocked on Wave 5)*
 
@@ -442,7 +442,7 @@ Plans:
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
-| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 7/12 | In Progress|  |
+| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 9/12 | In Progress|  |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
