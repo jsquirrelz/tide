@@ -316,14 +316,30 @@ type FanoutConfig struct {
 	Levels *FanoutLevelOverrides `json:"levels,omitempty"`
 }
 
-// FanoutLevelOverrides carries per-level fan-out rail overrides (Phase 56).
-// Task-only this phase (grow-per-consumer, per OQ-2's resolution matching
-// TidepoolSpec's own scope note) — Plan/Phase/Milestone entries are not
-// added until a future phase actually fans out at those levels.
+// FanoutLevelOverrides carries per-level fan-out rail overrides (Phase 56;
+// extended Phase 59 FAN-04 — Phase 59 is the phase that fans out at the
+// phase/milestone/project seams, per grow-per-consumer). A nil per-level
+// entry falls back to the helm-default maxShape resolved by
+// ResolveTidepoolRails.
 type FanoutLevelOverrides struct {
 	// Task optionally overrides the fan-out rails for Task-level tidepools.
 	// +optional
 	Task *FanoutLevelConfig `json:"task,omitempty"`
+
+	// Phase optionally overrides the fan-out rails for Phase-level
+	// generate-and-filter rounds (Phase 59 FAN-04).
+	// +optional
+	Phase *FanoutLevelConfig `json:"phase,omitempty"`
+
+	// Milestone optionally overrides the fan-out rails for Milestone-level
+	// generate-and-filter rounds (Phase 59 FAN-04).
+	// +optional
+	Milestone *FanoutLevelConfig `json:"milestone,omitempty"`
+
+	// Project optionally overrides the fan-out rails for Project-level
+	// generate-and-filter rounds (Phase 59 FAN-04).
+	// +optional
+	Project *FanoutLevelConfig `json:"project,omitempty"`
 }
 
 // FanoutLevelConfig declares the per-level fan-out rail override (Phase 56).
