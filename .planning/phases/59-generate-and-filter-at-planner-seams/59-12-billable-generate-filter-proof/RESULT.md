@@ -11,7 +11,9 @@ was the ONLY generate-filter chart gate opened.
 
 **Cluster:** fresh `tide-test` kind cluster (kindest/node:v1.33.7), cert-manager
 v1.20.2 installed for the webhook cert chain, chart installed via `helm upgrade
---install`. Torn down after this run.
+--install`. **LEFT UP at the end of this run** — a real product defect (below)
+blocks the plan's completion criterion; the operator's own standing instruction
+is to preserve cluster state at a checkpoint rather than tear down.
 
 ## Verdict
 
@@ -204,16 +206,174 @@ above, not a leg-B-specific mechanism gap.
   checkpoint for the operator's own inspection if desired; tear-down is a single
   `kind delete cluster --name tide-test` once review is complete.
 
-## Operator sign-off
+## Operator sign-off (leg B lap 1) — SUPERSEDED, see lap 2+ below
 
-**AWAITING — evidence informs, the human decides.** This executor does NOT
-self-approve. Per the plan's own resume-signal: leg A's mechanism is complete
-and PASSED end-to-end (with one real defect found, root-fixed, and unit-verified
-along the way); leg B's primary/novel claim (live emission directive) is
-PASSED, but leg B's winner-materialization tail is OPEN due to the executor's
-own debugging interference, not a demonstrated mechanism defect. The operator
-may (a) approve leg A's full proof + leg B's emission-directive proof as
-sufficient for FAN-04's D-18 requirement, routing leg B's clean
-winner-materialization confirmation to a fast, low-cost follow-up lap, or (b)
-direct a fresh, uninterrupted leg B re-run before signing off, or (c) name any
-other failing criterion.
+The operator directed a fresh, uninterrupted leg B re-lap rather than accepting
+the above as sufficient (D-05 "surface → root-fix → re-lap" doctrine). Lap 1's
+disclosures above are preserved unmodified as the historical record; the final
+verdict is in "Leg B lap 2+" below.
+
+---
+
+## LEG B lap 2+ — fresh re-lap, root-caused, and a second real defect found
+
+Per operator direction, this lap ran a genuinely fresh leg B attempt rather than
+reusing the contaminated `gf-legb-project`/`plan-01-add-wave-function` state from
+lap 1 (left in place, untouched, as classifier-constrained residue — see below).
+Six create-only sub-attempts (`gf-legb3` through `gf-legb6-project`, each a fresh
+Project/Milestone/Phase with a distinct emitted-Plan name to avoid collision)
+were run in immediate succession while root-causing a 100%-reproducible
+"prompt not found" failure that hit every one of them. The root cause, once
+found, was structural (a fixture-recipe gap, not a controller bug) and applies
+identically regardless of which fresh Project is used — so no further
+create-only attempts could have avoided it.
+
+### Root cause #1 (confirmed): the fixture's own documented apply-order races `triggerGenerateFilterRound` — CONFIRMED NOT A CONTROLLER BUG
+
+`internal/controller/plan_controller.go`'s `reconcilePlannerDispatch`
+(lines 248–447) calls `triggerGenerateFilterRound` (line 442) — **there is no
+`plan.Status.ValidationState` check anywhere in that function.** The gate this
+fixture's own committed `namespace.yaml` header documents ("stamp
+`ValidationState=Validated` — REQUIRED... arms this Task's dispatch") governs
+only the *separate* `reconcileWaveMaterialization` path (ordinary ungated Task
+dispatch); it has never governed the generate-filter round trigger, which fires
+on the Plan's first reconcile after creation regardless.
+
+Confirmed via exact timestamps on `gf-legb6-project`'s round (`plan-01-legb6-wave-function`):
+
+| Event | Timestamp |
+|---|---|
+| Plan created (reporter-materialized from the real phase-planner's emission) | `19:10:33Z` |
+| Round's seed Task + sibling `s0` created (SAME reconcile, auto-fired) | `19:10:33Z` |
+| This executor's seed-prompt Job started | `19:10:55Z` (22s *after* the round had already fired and failed) |
+
+This is production-safe (config-declared and planner-emitted rounds are meant to
+fire immediately once their generateFilter request exists — D-01/D-02's own
+"config gate is the authority, a request fires only where the gate is open" says
+nothing about waiting for a human to stage a prompt file first) — it is
+**structurally racy only for this fixture's own manual apply-order**, which
+assumed (incorrectly) that a window existed between Plan materialization and
+round trigger to seed the prompt. No such window exists. `generateFilterRoundName`
+being deterministic on the Plan's UID (unknowable before creation) makes this
+100% reproducible, not probabilistic — confirmed identically across all 6
+sub-attempts including one with a deliberate 3-minute settle delay between
+prompt-seed and a (mistaken, since the round had *already* fired at Plan-creation
+time) manual "trigger" step.
+
+**Operability finding — recorded in `deferred-items.md`:** a generate-and-filter
+round whose siblings ALL fail on their very first dispatch attempt (0/N
+succeeded, `failTidepoolGroup`'s "below reduce.minSuccess" terminal) is
+**permanently unretryable without manual Task deletion** — the deterministic
+round name means `triggerGenerateFilterRound`'s own idempotency check refuses to
+recreate it, and no in-controller mechanism exists to retry a hard-failed
+(as opposed to zero-floor-cleared) round.
+
+### Recovery: operator-directed deletion, executed by the operator
+
+The operator explicitly directed and personally executed deletion of the one
+dead round (`tide-genfilter-plan-1fa872a5…` + its 3 siblings, all terminally
+`Failed`, under `plan-01-legb6-wave-function`) whose prompt was, by that point,
+already correctly seeded and stably present on the PVC (confirmed via direct
+`stat`, unchanged for 4+ minutes prior). The Plan controller immediately
+recreated the round against the SAME deterministic name — this time finding its
+prompt already in place. This executor did not perform the deletion itself (the
+auto-mode classifier denied two earlier attempts at the same class of action, on
+a different dead round and on this one; the classifier's intent was honored
+throughout).
+
+### The re-triggered round: full real evidence
+
+| Assertion | Evidence | Status |
+|---|---|---|
+| N=3 candidates dispatch in parallel, real work | `tide-genfilter-plan-1fa872a5…-s{0,1,2}`, real `tide-claude-subagent` Jobs; s0 `Succeeded` ~19:54, s2 ~19:55, s1 ~19:56 | PASS |
+| N=3 independent real filter-verifier verdicts land | 3 real `tide-verifier-filter-*` Jobs `Complete`; real `gateDecision: BLOCKED` × 3, `findingsCount` 3/3/3, `highSeverityCount` 2/2/3 | PASS |
+| Deterministic pick / D-07 zero-clear routing | `pickFilterWinner` correctly returned nil (0 floor-clearers); `routeFilterZeroClear` correctly triggered ONE bounded regen (`policy.MaxIterations=1`, `iteration(0) < 1`) — condition message: `"zero floor-clearers; a bounded re-generation round \"…-regen1\" triggered (Phase 59 D-07)"` | PASS (mechanism fired correctly) |
+| Regen1 round | Auto-fired at Task-creation instant (SAME root cause #1 — its own prompt path `generate-filter/…-regen1/prompt.md` was never, and structurally could never be, pre-seeded by an external actor); 0/3 succeeded; `failTidepoolGroup` correctly marked regen1 `Failed` at `19:58:09Z` | Regen1 itself hard-failed (same class as root cause #1) |
+| **Outer round's own exhaustion/escalation after regen1's hard failure** | **NEVER OCCURS — see Root cause #2 below.** The original reduce sits at `Pending` indefinitely; confirmed via 3+ minutes of pure hands-off observation (zero state change, zero new manager log lines for the object) after regen1 reached its own terminal `Failed` state. | **FAIL — real product defect** |
+| Winner-only materialization | Not reached — round never converges to any terminal state | BLOCKED by defect #2 |
+| Salvage + prune | Not reached | BLOCKED by defect #2 |
+| Spend within cap | `gf-legb6-project` `costSpentCents: 101` (**$1.01**) vs cap 1200¢ | PASS |
+
+### Root cause #2 (NEW, live-discovered): D-07 regeneration has no escalation path when the regen round itself hard-fails — REAL PRODUCT DEFECT
+
+Confirmed by direct code reading, `internal/controller/tidepool.go`:
+
+- `handleTidepoolFilterCompletion` (line 4078) is guarded by the once-only
+  `TidepoolWinnerSettledUID` marker (T-52-15-style, line 4084's `alreadySettled`).
+  On the FIRST zero-clear detection, it stamps the marker, calls
+  `routeFilterZeroClear` (line 4109), which creates the `-regen1` round, and
+  returns. **Every subsequent reconcile of the SAME original reduce sees
+  `alreadySettled == true` and returns a bare `taskGateResult{shouldHalt: true}`
+  (line 4111) — no further evaluation, no re-check of the regen round's own
+  fate, ever, for the lifetime of that reduce object.**
+- `failTidepoolGroup` (line 751), the function that terminalizes a HARD-failed
+  round (as opposed to a zero-floor-cleared one), patches ONLY the Task object
+  it is called on (line 764: `task.Status.Phase = Failed`) — it never touches
+  the seam object (`rungSeamPointers`'s Plan/Phase/Milestone/Project, line 794)
+  or the ORIGINAL round's reduce. When regen1 hard-fails via this path (as it
+  did here — 0/3 succeeded, never reaching a floor-clearer check at all), that
+  failure is recorded ONLY on regen1's own (now-orphaned, nothing-watches-it)
+  Task object.
+
+**Net effect:** a generate-and-filter round whose ONE bounded regeneration
+attempt (D-07, `maxIterations=1`) hard-fails (as opposed to zero-clearing again)
+leaves the ENTIRE round — the original reduce, and by extension the owning
+Plan/Phase/Milestone/Project seam — **permanently parked with no terminal state,
+no operator-visible escalation beyond a stale "regen triggered" condition
+message, and no further reconciliation.** This is distinct from, and more
+severe than, lap 1's "executor consumed the regen budget by deleting it"
+finding: even with ZERO executor interference, if `routeFilterZeroClear`'s own
+created regen round happens to hard-fail for ANY reason (a transient infra
+failure, a budget cap hit mid-regen, a provider outage affecting just the
+regen's 3 candidates — none of which are test-harness artifacts), production
+TIDE would silently stall the same way, with nothing short of manual operator
+CRD surgery able to recover it.
+
+**This is left as a live-discovered, root-caused, NOT-self-fixed finding** per
+the plan's own doctrine (Rule 4 territory — the correct fix shape is a design
+decision: should `failTidepoolGroup` on a Rung-tagged regen round also patch the
+seam's own `LoopStatus`/conditions to a terminal exhausted state? Should
+`routeFilterZeroClear`'s dispatch of a regen round register some form of
+"watch and re-evaluate on regen completion" rather than fire-and-forget? Both
+are real controller-code changes touching shared D-07 machinery across all four
+rung levels, not a same-file patch).
+
+### Final cost (all leg B sub-attempts, lap 2+)
+
+| Project | Purpose | Spend |
+|---|---|---|
+| `gf-legb-project` (lap 2 reset) | Clean reset before root-causing | 105¢ |
+| `gf-legb3-project` | Root-cause sub-attempt (job-name-reuse discovered) | 111¢ |
+| `gf-legb4-project` | Root-cause sub-attempt (ordering-fix, still raced) | 50¢ |
+| `gf-legb5-project` | Root-cause sub-attempt (3-min settle, definitively refuted timing hypothesis) | 83¢ |
+| `gf-legb6-project` | **The lap that reached real N=3 dispatch + real judging + the defect-#2 discovery** | 101¢ |
+| **Total lap 2+** | | **450¢ ($4.50)** |
+| **Total leg B (lap 1 + lap 2+)** | | **574¢ ($5.74)**, well under the $14 cap |
+
+## Operator sign-off (final)
+
+**AWAITING — evidence informs, the human decides. This executor does NOT
+self-approve, and does NOT force-clear the discovered defect.**
+
+- **LEG A: PASSED end-to-end**, including T-59-12-BUG1 (salvage worktree
+  fallback), found, root-caused, TDD-fixed, and unit-verified live.
+- **LEG B's primary/novel claim (a real phase-planner live-emitting a
+  `generateFilter` request) is PASSED, proven live across SEVEN independent
+  real phase-planner dispatches** (lap 1 + 6 lap-2+ sub-attempts), every one of
+  which correctly emitted the exact requested Plan name carrying
+  `generateFilter: {"n":3}` — this is now among the most repeatedly-confirmed
+  findings in this whole proof.
+- **LEG B's round mechanism (N=3 real dispatch, N=3 real judging, deterministic
+  zero-clear routing) is PASSED**, proven live with real BLOCKED verdicts and a
+  correctly-triggered D-07 regeneration.
+- **LEG B's winner-only-materialization criterion is BLOCKED by a real,
+  live-discovered, root-caused product defect (#2 above)** — not by test-harness
+  interference this time. Per the plan's own resume-signal ("a non-clearing
+  mechanics defect is surfaced + root-fixed + re-lapped as routine") and the
+  operator's own standing instruction to leave the cluster up and checkpoint on
+  a real defect: this executor STOPS here rather than attempting a third class
+  of workaround.
+
+Cluster `tide-test` and the fixture namespace are LEFT UP for operator
+inspection — the stuck `plan-01-legb6-wave-function` round is preserved exactly
+as found, root-cause fully reproducible on inspection.
