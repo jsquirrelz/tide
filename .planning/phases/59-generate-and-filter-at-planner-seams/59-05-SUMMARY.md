@@ -105,3 +105,13 @@ None - no external service configuration required.
 ---
 *Phase: 59-generate-and-filter-at-planner-seams*
 *Completed: 2026-08-02*
+
+## Self-Check: PASSED
+
+- FOUND: internal/controller/tidepool.go
+- FOUND: internal/controller/task_controller.go
+- FOUND: internal/controller/tidepool_filter_test.go
+- FOUND: .planning/phases/59-generate-and-filter-at-planner-seams/59-05-SUMMARY.md
+- FOUND commit: `5162216e` (Task 1)
+- FOUND commit: `f6a7afc6` (Task 2+3)
+- FOUND commit: `d2c10020` (SUMMARY)
