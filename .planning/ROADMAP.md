@@ -335,7 +335,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1)*
 
-- [ ] 59-05-PLAN.md — 'filter' reduce strategy: N K=1 verifier dispatch + deterministic severity-weighted pick (index tiebreak) + completion, zero judge spend
+- [x] 59-05-PLAN.md — 'filter' reduce strategy: N K=1 verifier dispatch + deterministic severity-weighted pick (index tiebreak) + completion, zero judge spend
 
 **Wave 3** *(blocked on Wave 2)*
 
@@ -442,7 +442,7 @@ Plans:
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
-| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 4/12 | In Progress|  |
+| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 5/12 | In Progress|  |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
