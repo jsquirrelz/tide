@@ -183,6 +183,9 @@ type reporterConfig struct {
 	WinnerCarry      bool   // Plan 57-23 DEFECT-3 fix: skip step-7 ChildrenAlreadyMaterialized (its *Plan case
 	// false-positives on the tidepool group's own sibling Tasks); MaterializeChildCRDs's
 	// per-child AlreadyExists idempotency still protects retries.
+	WriteRoundPrompt bool // Plan 59-14: write-round-prompt mode — Get the round seed Task by RoundTaskName
+	// and write its own inline candidate prompt to the project PVC; no child-CR materialization.
+	RoundTaskName string // Plan 59-14: the round seed Task's metadata.name (--round-task-name).
 }
 
 const (
@@ -232,6 +235,11 @@ func parseFlags(args []string) (reporterConfig, error) {
 			"*Plan case false-positives on the tidepool group's own pre-existing sibling Tasks "+
 			"(Plan 57-23 DEFECT-3 fix); MaterializeChildCRDs's per-child AlreadyExists idempotency "+
 			"still protects retries")
+	writeRoundPrompt := fs.Bool("write-round-prompt", false,
+		"write-round-prompt mode: Get the round seed Task (--round-task-name) and write its own "+
+			"inline candidate prompt to the project PVC; no child-CR materialization (Plan 59-14)")
+	roundTaskName := fs.String("round-task-name", "",
+		"the round seed Task's metadata.name — required when --write-round-prompt is set (Plan 59-14)")
 
 	if err := fs.Parse(args); err != nil {
 		return reporterConfig{}, err
@@ -254,6 +262,8 @@ func parseFlags(args []string) (reporterConfig, error) {
 		LoopRunID:        *loopRunID,
 		RequireChildren:  *requireChildren,
 		WinnerCarry:      *winnerCarry,
+		WriteRoundPrompt: *writeRoundPrompt,
+		RoundTaskName:    *roundTaskName,
 	}, nil
 }
 
@@ -316,6 +326,47 @@ func runWithClient(
 		return exitSuccess
 	}
 
+	// 1b. Write-round-prompt mode (Plan 59-14, FAN-04 RESULT.md "Root cause
+	// #1"): resolves ONE Task (the round's own seed) by name and writes its
+	// own inline candidate prompt to the project PVC — no parent-CR
+	// materialization (no --parent-name/--parent-kind), no synthesizeSpans
+	// (there is no events.jsonl for a controller-created round seed; no
+	// subagent ever ran for it). Unlike trace-only, this DOES build a K8s
+	// client, since it must Get the seed Task. Self-contained and validated
+	// like the trace-only branch above; fail-closed on every error (a
+	// missing flag, a missing Task, or a write failure all exit nonzero, so
+	// a genuinely failed write surfaces as a Failed Job — never a silent
+	// zero-write success).
+	if cfg.WriteRoundPrompt {
+		if cfg.RoundTaskName == "" {
+			fmt.Fprintf(stderr, "tide-reporter: --round-task-name is required\n")
+			return exitInvariant
+		}
+		if cfg.ParentNamespace == "" {
+			fmt.Fprintf(stderr, "tide-reporter: --parent-namespace is required\n")
+			return exitInvariant
+		}
+		c, _, exitCode := buildReporterClient(clientOverride, stderr)
+		if exitCode != exitSuccess {
+			return exitCode
+		}
+		var seed tidev1alpha3.Task
+		if err := c.Get(ctx, client.ObjectKey{Namespace: cfg.ParentNamespace, Name: cfg.RoundTaskName}, &seed); err != nil {
+			fmt.Fprintf(stderr, "tide-reporter: get round seed Task %q: %v\n", cfg.RoundTaskName, err)
+			return exitInvariant
+		}
+		wrote, wErr := reporter.WriteRoundPrompt(&seed, reporter.FilesystemPromptWriter(cfg.Workspace))
+		if wErr != nil {
+			fmt.Fprintf(stderr, "tide-reporter: write round prompt: %v\n", wErr)
+			return exitInvariant
+		}
+		if !wrote {
+			fmt.Fprintf(stderr, "tide-reporter: round seed Task %q is not a generate-and-filter round "+
+				"(Rung empty or PromptPath outside generate-filter/) — no-op\n", cfg.RoundTaskName)
+		}
+		return exitSuccess
+	}
+
 	// 2. Validate required flags (combined/materialization mode).
 	if cfg.TaskUID == "" {
 		fmt.Fprintf(stderr, "tide-reporter: --task-uid is required\n")
@@ -342,25 +393,9 @@ func runWithClient(
 	synthesizeSpans(ctx, cfg, stderr)
 
 	// 4. Build the K8s client (or use the injected test override).
-	scheme := runtime.NewScheme()
-	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-	utilruntime.Must(tidev1alpha3.AddToScheme(scheme))
-
-	var c client.Client
-	if clientOverride != nil {
-		c = clientOverride
-	} else {
-		restCfg, err := config.GetConfig()
-		if err != nil {
-			fmt.Fprintf(stderr, "tide-reporter: get in-cluster config: %v\n", err)
-			return exitGenericFail
-		}
-		var buildErr error
-		c, buildErr = client.New(restCfg, client.Options{Scheme: scheme})
-		if buildErr != nil {
-			fmt.Fprintf(stderr, "tide-reporter: build client: %v\n", buildErr)
-			return exitGenericFail
-		}
+	c, scheme, exitCode := buildReporterClient(clientOverride, stderr)
+	if exitCode != exitSuccess {
+		return exitCode
 	}
 
 	// 5. Read out.json from the local (same-namespace) PVC.
@@ -455,6 +490,33 @@ func runWithClient(
 	fmt.Fprintf(stderr, "tide-reporter: materialized %d child CRDs for %s/%s\n",
 		len(envOut.ChildCRDs), cfg.ParentKind, cfg.ParentName)
 	return exitSuccess
+}
+
+// buildReporterClient constructs (or reuses clientOverride) the K8s client +
+// scheme both the combined-materialization path and the write-round-prompt
+// mode need. Extracted (Plan 59-14) so the write-round-prompt mode's
+// self-contained Get-and-write flow does not duplicate the scheme/in-cluster
+// config bootstrap. Behavior is unchanged from the pre-59-14 inline block —
+// mechanical extraction only.
+func buildReporterClient(clientOverride client.Client, stderr io.Writer) (client.Client, *runtime.Scheme, int) {
+	scheme := runtime.NewScheme()
+	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+	utilruntime.Must(tidev1alpha3.AddToScheme(scheme))
+
+	if clientOverride != nil {
+		return clientOverride, scheme, exitSuccess
+	}
+	restCfg, err := config.GetConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "tide-reporter: get in-cluster config: %v\n", err)
+		return nil, scheme, exitGenericFail
+	}
+	c, buildErr := client.New(restCfg, client.Options{Scheme: scheme})
+	if buildErr != nil {
+		fmt.Fprintf(stderr, "tide-reporter: build client: %v\n", buildErr)
+		return nil, scheme, exitGenericFail
+	}
+	return c, scheme, exitSuccess
 }
 
 // splitTags splits the --tags CSV (46 D-05/OBS-03 transport) into its

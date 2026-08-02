@@ -67,6 +67,8 @@ created: 2026-08-01
 | 59-12-T2 | 59-12 | 8 | FAN-04 | T-59-12-01..04 | live winner-only + salvage + prune within cap | manual + kind (billable) | `make lint && make test-int` (+ operator sign-off) | ✅ Makefile | ⬜ pending |
 | 59-13-T1 | 59-13 | 9 | FAN-04 | T-59-13-01/02/03 | hard-fail escalates seam via onExhaustion, never APPROVED | unit | `go test ./internal/controller/... -run TestGenerateFilterRegenHardFail` | ✅ extend tidepool_filter_test | ⬜ pending |
 | 59-13-T2 | 59-13 | 9 | FAN-04 | T-59-13-04 | inline prompt written at expand time, no staging race | unit | `go test ./internal/reporter/... -run TestExpandTidepool` | ✅ extend materialize_test | ⬜ pending |
+| 59-14-T1 | 59-14 | 10 | FAN-04 | T-59-14-02/03 | round siblings gate on in-namespace prompt-writer Job; writer failure escalates seam fail-closed | unit | `go test ./internal/controller/... -run TestRoundPromptWriterGate` | ✅ extend tidepool_filter_test | ✅ green |
+| 59-14-T2 | 59-14 | 10 | FAN-04 | T-59-14-01 | reporter --write-round-prompt mode writes the seed's prompt, fail-closed on missing flag/Task | unit | `go test ./cmd/tide-reporter/... -run TestRunWriteRoundPrompt` | ✅ extend main_test | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -96,6 +98,8 @@ New test files/tables to create RED-first (extend existing tables where one exis
 - [ ] `test/integration/kind/testdata/generate-filter-fixture/` (new) — real billable both-legs fixture (59-12)
 - [ ] `internal/controller/tidepool_filter_test.go` (extend) — hard-fail seam escalation RED-first regression + non-filter/Rung-empty scope guard + re-reconcile idempotency (59-13)
 - [ ] `internal/reporter/materialize_test.go` (extend) — ExpandTidepool inline-prompt write site + no-writer/scope-guard cases (59-13)
+- [x] `internal/controller/tidepool_filter_test.go` (extend) — round prompt-writer Job structural gate RED-first incident + writer-failure escalation + re-reconcile idempotency + non-round scope guard (59-14)
+- [x] `cmd/tide-reporter/main_test.go` (extend) — --write-round-prompt mode + parseFlags Args round-trip (59-14)
 
 *Existing infrastructure (envtest + kind harness + pytest suite) covers the frameworks; every new spec extends
 an existing analog suite from Phases 56/57/58.*

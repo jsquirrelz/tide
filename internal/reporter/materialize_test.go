@@ -1146,6 +1146,24 @@ func TestExpandTidepool(t *testing.T) {
 			t.Errorf("expected the scratch workspace to stay empty, found %d entries", len(entries))
 		}
 	})
+
+	t.Run("generate-filter round with an oversized SharedContext is rejected before any write (T-59-14-01 etcd DoS guard)", func(t *testing.T) {
+		base := expandTidepoolBaseTask(&tideprojectv1alpha3.TidepoolSpec{
+			N:      1,
+			Rung:   "plan",
+			Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "filter", MinSuccess: 1},
+		})
+		base.Spec.PromptPath = "generate-filter/tide-genfilter-plan-oversized/prompt.md"
+		base.Spec.SharedContext = string(make([]byte, maxSharedContextBytes+1))
+
+		root := t.TempDir()
+		if _, err := ExpandTidepool("tide-genfilter-plan-oversized", base, WithPromptWriter(FilesystemPromptWriter(root))); err == nil {
+			t.Fatal("ExpandTidepool: expected an error for an oversized SharedContext, got nil")
+		}
+		if entries, _ := os.ReadDir(root); len(entries) != 0 {
+			t.Errorf("expected the scratch workspace to stay empty on rejection, found %d entries", len(entries))
+		}
+	})
 }
 
 // TestMaterializeChildCRDsMixedFleetParity is 57-11 Task 3's mixed-fleet

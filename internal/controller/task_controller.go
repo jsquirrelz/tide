@@ -101,6 +101,32 @@ const (
 	reduceStrategyFilter = "filter"
 )
 
+// generateFilterPromptPathPrefix mirrors internal/reporter's own unexported
+// generateFilterPromptPathPrefix (package-local here — this package cannot
+// import that unexported const) — the SAME PromptPath convention
+// hosting_chain.go's triggerGenerateFilterRound and tidepool.go's
+// triggerFilterRegeneration both stamp on a round's seed. Plan 59-14 uses it
+// as a belt-and-suspenders discriminator alongside Rung != ""/
+// Strategy==filter (isGenerateFilterRoundTask), so a hypothetical future
+// Rung-carrying filter-strategy group that is NOT a generate-and-filter
+// round would still fail closed rather than silently gating sibling
+// creation on a prompt file it does not use.
+const generateFilterPromptPathPrefix = "generate-filter/"
+
+// isGenerateFilterRoundTask is Plan 59-14's round-detection discriminator —
+// mirrors checkTidepoolReduceReadiness's own groupFailed-branch predicate
+// (tidepool.go) plus the PromptPath prefix belt, so
+// expandConfigDeclaredTidepool gates sibling creation on the SAME criteria
+// the seam-exhaustion path already uses to recognize "this Task IS a
+// generate-and-filter round". Callers must have already established
+// task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil (Reconcile's
+// own step-5 guard) before calling this.
+func isGenerateFilterRoundTask(task *tideprojectv1alpha3.Task) bool {
+	return task.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter &&
+		task.Spec.Tidepool.Rung != "" &&
+		strings.HasPrefix(task.Spec.PromptPath, generateFilterPromptPathPrefix)
+}
+
 // filterVerifierJobLevel is the podjob.BuildOptions.Level value used purely
 // for filter-verifier JOB NAMING/labeling (VerifierJobName's "level"
 // component) — distinct from the dispatched ENVELOPE's own Level field
@@ -433,6 +459,30 @@ func (r *TaskReconciler) expandConfigDeclaredTidepool(ctx context.Context, task 
 			return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 		}
 		return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: get parent plan %q: %w", task.Spec.PlanRef, gErr)
+	}
+
+	// Phase 59 Plan 14 (FAN-04, RESULT.md "Root cause #1"): a
+	// generate-and-filter round's siblings must not be created until an
+	// in-namespace prompt-writer Job has staged its own PromptPath onto the
+	// project PVC — expandConfigDeclaredTidepool is the SINGLE funnel that
+	// materializes round siblings for ALL three trigger paths (seam-
+	// triggered, config-declared, regeneration), so gating here closes all
+	// three with one mechanism. Every non-round config-declared tidepool
+	// (Phase 56 quorum/judge, Phase 57 shadow-pair) fails isGenerateFilterRoundTask
+	// and takes this block's zero-cost false branch, byte-identical to
+	// pre-59-14.
+	if isGenerateFilterRoundTask(task) {
+		res, prResult, prErr := r.ensureRoundPromptWritten(ctx, task, project)
+		if prErr != nil {
+			return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: ensure round prompt written: %w", prErr)
+		}
+		switch prResult {
+		case promptWritePending:
+			return res, nil
+		case promptWriteFailed:
+			return r.escalateRoundPromptWriteFailure(ctx, task, project)
+		}
+		// promptWriteDone falls through to the existing expansion below.
 	}
 
 	// base carries ONLY what every member must inherit (Namespace + Spec) —
