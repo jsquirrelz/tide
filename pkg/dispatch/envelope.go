@@ -782,6 +782,35 @@ func expandedChildCount(children []ChildCRDSpec) int {
 	return count
 }
 
+// generateFilterProbe generically decodes a ChildCRDSpec.Spec.Raw's
+// "generateFilter.n" field without importing api/v1alpha3 — pkg/dispatch
+// must stay import-clean of the API package (childcrd.go's own doc:
+// RawExtension exists precisely so this package never inverts the
+// dependency arrow). Mirrors tidepoolNProbe's minimal-probe shape (Phase 59
+// plan 02, D-02/D-14): hasGenerateFilterRequest only needs N, never Reduce/
+// Strategy.
+type generateFilterProbe struct {
+	GenerateFilter *struct {
+		N int32 `json:"n"`
+	} `json:"generateFilter,omitempty"`
+}
+
+// hasGenerateFilterRequest reports whether child's Spec.Raw JSON carries a
+// well-formed generate-and-filter request: the "generateFilter" key present
+// AND N >= 2 (the CEL floor). A below-floor N is treated as absent — this
+// probe never elevates a malformed request into a real one; the real
+// ceiling is rails-resolved downstream (59-06/59-07), never trusted from
+// here (T-59-02-03). Malformed or absent Spec.Raw JSON also returns
+// (false, 0), mirroring childExpansionCount's fail-closed fallback.
+func hasGenerateFilterRequest(child ChildCRDSpec) (bool, int32) {
+	var probe generateFilterProbe
+	if err := json.Unmarshal(child.Spec.Raw, &probe); err != nil ||
+		probe.GenerateFilter == nil || probe.GenerateFilter.N < 2 {
+		return false, 0
+	}
+	return true, probe.GenerateFilter.N
+}
+
 // NewTerminationStub builds a TerminationStub from a full EnvelopeOut by
 // copying the tiny-status subset: ExitCode, Reason, Usage, Git.HeadSHA,
 // ChildCount (tidepool-expanded — see [expandedChildCount] and the

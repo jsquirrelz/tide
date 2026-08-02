@@ -1115,6 +1115,80 @@ func TestNewTerminationStub_ChildCount_MalformedTidepoolFallsBackToOne(t *testin
 	}
 }
 
+// --- Phase 59 plan 02: generateFilterProbe / hasGenerateFilterRequest ---
+
+// TestHasGenerateFilterRequest covers the fail-closed {n} probe over a
+// ChildCRDSpec's Spec.Raw JSON (D-02/D-15), mirroring the tidepoolNProbe
+// test shape above.
+func TestHasGenerateFilterRequest(t *testing.T) {
+	t.Run("present_n3", func(t *testing.T) {
+		child := ChildCRDSpec{
+			Kind: "Plan", Name: "p1",
+			Spec: runtime.RawExtension{Raw: []byte(`{"planRef":"p1","generateFilter":{"n":3}}`)},
+		}
+		has, n := hasGenerateFilterRequest(child)
+		if !has {
+			t.Fatal("present n=3: has = false, want true")
+		}
+		if n != 3 {
+			t.Errorf("present n=3: n = %d, want 3", n)
+		}
+	})
+
+	t.Run("absent_key", func(t *testing.T) {
+		child := ChildCRDSpec{
+			Kind: "Plan", Name: "p1",
+			Spec: runtime.RawExtension{Raw: []byte(`{"planRef":"p1"}`)},
+		}
+		has, n := hasGenerateFilterRequest(child)
+		if has {
+			t.Error("absent key: has = true, want false")
+		}
+		if n != 0 {
+			t.Errorf("absent key: n = %d, want 0", n)
+		}
+	})
+
+	t.Run("present_n1_treated_absent", func(t *testing.T) {
+		child := ChildCRDSpec{
+			Kind: "Plan", Name: "p1",
+			Spec: runtime.RawExtension{Raw: []byte(`{"planRef":"p1","generateFilter":{"n":1}}`)},
+		}
+		has, n := hasGenerateFilterRequest(child)
+		if has {
+			t.Error("present n=1 (below CEL floor): has = true, want false")
+		}
+		if n != 0 {
+			t.Errorf("present n=1 (below CEL floor): n = %d, want 0", n)
+		}
+	})
+
+	t.Run("malformed_raw", func(t *testing.T) {
+		child := ChildCRDSpec{
+			Kind: "Plan", Name: "p1",
+			Spec: runtime.RawExtension{Raw: []byte(`not-json`)},
+		}
+		has, n := hasGenerateFilterRequest(child)
+		if has {
+			t.Error("malformed raw: has = true, want false")
+		}
+		if n != 0 {
+			t.Errorf("malformed raw: n = %d, want 0", n)
+		}
+	})
+
+	t.Run("absent_raw", func(t *testing.T) {
+		child := ChildCRDSpec{Kind: "Plan", Name: "p1"}
+		has, n := hasGenerateFilterRequest(child)
+		if has {
+			t.Error("absent raw: has = true, want false")
+		}
+		if n != 0 {
+			t.Errorf("absent raw: n = %d, want 0", n)
+		}
+	})
+}
+
 // --- Phase 20 plan 01: SharedContext field tests ---
 
 // TestEnvelopeIn_SharedContext_OmittedWhenEmpty asserts that an EnvelopeIn with
