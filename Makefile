@@ -18,8 +18,19 @@ CONTAINER_TOOL ?= docker
 
 # Integration test budget knobs. The outer timeout protects the shell command;
 # KIND_GO_TEST_TIMEOUT must exceed the kind suite's helm --wait window.
-INTEGRATION_TIMEOUT ?= 3300s
-KIND_GO_TEST_TIMEOUT ?= 50m
+#
+# Phase 59 plan 59-11: bumped 50m/55m -> 90m/95m. The prior budget was
+# ALREADY marginal before this plan's own addition — a `make test-int` run
+# hit the 50m go-test timeout with roughly HALF the Layer B spec files
+# still unreached (observed live: killed mid-`integration_miss_test.go`,
+# well past the suite's alphabetical midpoint). This is the recurring
+# "Layer B's grown wall" class this file's own history already documents
+# (Phases 36/37 bumped it for the agent-identity chart spec + the
+# artifact-staging DASH-02 cascade) — more kind specs have landed every
+# phase since without a matching bump. generate_filter_ceiling_test.go
+# (this plan) adds ~5m of its own to that pre-existing shortfall.
+INTEGRATION_TIMEOUT ?= 5700s
+KIND_GO_TEST_TIMEOUT ?= 90m
 
 # Setting SHELL to bash allows bash commands to be executed by recipes.
 # Options are set to exit when a recipe line exits non-zero or a piped command fails.
