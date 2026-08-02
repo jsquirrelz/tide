@@ -1747,6 +1747,18 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		return res, nil
 	}
 
+	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared round trigger — the
+	// "project" seam is config-declared ONLY (D-01: Project has no parent
+	// planner to emit a generateFilter request, so request is always nil).
+	// Inserted BEFORE the single-planner dispatch tail below. Config gate
+	// CLOSED at "project" -> triggered=false, this function falls through
+	// byte-identical (D-15).
+	if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, project, &project.Status.Conditions, project, "project", nil); tErr != nil {
+		return ctrl.Result{}, tErr
+	} else if triggered {
+		return res, nil
+	}
+
 	// Step 4: Build caps.
 	plannerCaps := podjob.DefaultCaps(nil, podjob.JobKindPlanner)
 	if plannerCaps.Iterations <= 0 {

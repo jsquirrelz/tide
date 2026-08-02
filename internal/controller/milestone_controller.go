@@ -433,6 +433,18 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 		return res, nil
 	}
 
+	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared/planner-emitted
+	// generate-and-filter round trigger — inserted BEFORE the single-planner
+	// dispatch tail below. Config gate CLOSED at "milestone" -> triggered=
+	// false, this function falls through byte-identical (D-15). project is
+	// guaranteed non-nil here (the CR-01 guard above already returned on
+	// nil).
+	if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, ms, &ms.Status.Conditions, project, "milestone", ms.Spec.GenerateFilter); tErr != nil {
+		return ctrl.Result{}, tErr
+	} else if triggered {
+		return res, nil
+	}
+
 	// Step 5: Build planner envelope.
 	// Phase 04.1 P1.2 fix: planner Jobs now share the full Phase 2 dispatch
 	// contract via podjob.BuildJobSpec(Kind=JobKindPlanner). The marshaled
