@@ -362,19 +362,22 @@ labels[owner.LabelTidepoolIndex] = strconv.Itoa(i)  // the D-06 tiebreak key
 
 **If this table is empty:** N/A — see above.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does D-07's zero-floor-clearers re-generation lap require changing `ResolveLoopPolicy`'s phase/milestone/project `MaxIterations=0` clamp, or does the phase accept that only the plan seam can re-generate?**
+   - RESOLVED (59-08 objective + Task 2): accept the clamp as-is (Option a) — `ResolveLoopPolicy` is NOT changed; only the plan seam re-generates, phase/milestone/project always park/escalate on a zero-clear.
    - What we know: the resolver hardcodes 0 for three of the four seams (grep-confirmed, `dispatch_helpers.go:926-930`), with an explicit "no repair branch at these levels" doctrine from Phase 52.
    - What's unclear: whether CONTEXT.md's D-07 wording ("if iterations remain") anticipated this clamp, or whether it implicitly expects the resolver to change.
    - Recommendation: flag as a discuss-phase-worthy decision fork if not already resolved; the SAFEST default (smallest blast radius) is to accept the clamp as-is and let phase/milestone/project rounds always park/escalate on a zero-clear, matching existing Phase 52 doctrine.
 
 2. **Exact refspec syntax for go-git branch deletion via `pkg/git`.**
+   - RESOLVED (59-04 Task 1): the go-git delete-refspec spike runs first — the empty-source `:refs/heads/<branch>` form is confirmed against a scratch remote before `DeleteBranch`'s shape is committed.
    - What we know: the wire protocol supports it (Context7-confirmed `Delete` action).
    - What's unclear: the precise `config.RefSpec` string TIDE's existing go-git v5.19.0 pin needs (empty-source `:refs/heads/<branch>` is the standard git idiom, but not directly demonstrated against this exact library version in the fetched docs).
    - Recommendation: a 30-minute go-git spike (or a `Remote.Push` call against a scratch local repo) at the start of the D-11 implementation task, before committing to the shape in a `PLAN.md`.
 
 3. **Should the scratch hosting-chain CRs (Pattern 1) be visually/semantically distinguished from real planning-DAG nodes anywhere outside the dashboard render (e.g. in `dependsOn` validation, to REJECT a plan/task that accidentally targets one)?**
+   - RESOLVED (59-07 Task 1): documented as an unenforced convention this phase — the ownerRef cascade plus the fact that no emission path names a scratch host as a `dependsOn` target makes an admission guard unnecessary now; revisit only if a real violation appears.
    - What we know: D-17 says they render as ordinary visible nodes; nothing in CONTEXT.md addresses whether other nodes could validly `dependsOn` a scratch node.
    - What's unclear: whether this needs a CEL/admission guard or is acceptable as an unenforced convention.
    - Recommendation: Claude's Discretion per CONTEXT.md's own framing — the planner should make an explicit, documented choice rather than leaving it silently undefined.
