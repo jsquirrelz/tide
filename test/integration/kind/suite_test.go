@@ -114,7 +114,23 @@ const (
 	//     raised in lockstep (kind-sensitive 35m→60m step / 42m→65m job; nightly
 	//     kind step 25m→60m / job 45m→110m) so this Ginkgo ctx (45m) < go-test
 	//     50m < outer-shell 55m < CI step 60m — the innermost fires loudly first.
-	kindTestTimeout = 45 * time.Minute
+	//   - Phase 59 (plan 59-11) bump → 85m: 45m was ALREADY too tight before
+	//     this plan's own addition — a full make test-int run tripped this
+	//     exact ctx (cascading "suite context expired" failures across the
+	//     tail of Layer B, including wave_test.go) with roughly the LAST
+	//     THIRD of the suite unreached, independent of the plan's own
+	//     generate_filter_ceiling_test.go (~5m at N=2/4 seams). Bumped in
+	//     lockstep with Makefile's KIND_GO_TEST_TIMEOUT (50m→90m) /
+	//     INTEGRATION_TIMEOUT (55m→95m), preserving the same "innermost
+	//     fires loudly first" 5m-margin ordering this constant's own history
+	//     establishes (45m < go-test's-then-50m). The CI step/job budgets
+	//     were ALSO raised in lockstep this time (kind-sensitive.yml step
+	//     60→100 / job 70→110; nightly-integration.yml Layer B step 60→100 /
+	//     job 110→150) — leaving them at their old ceilings would have put
+	//     this 85m ctx ABOVE the CI step timeout, reintroducing the exact
+	//     ungraceful-kill failure mode this layered-timeout design exists to
+	//     prevent.
+	kindTestTimeout = 85 * time.Minute
 
 	// kindControllerNamespace is the namespace the tide-controller-manager
 	// Deployment installs into (config/default Kustomize manifest target).

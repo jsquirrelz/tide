@@ -32,7 +32,10 @@ jobs:
     # SC-1 image smoke (~10m) + Layer B make test-int (60m step) + kind_e2e
     # (25m step) sequentially; 45m could not cover all three once Phases 36/37
     # pushed Layer B past ~30m (artifact-staging DASH-02 live cascade).
-    timeout-minutes: 110
+    # Phase 59 (plan 59-11): raised 110 → 150 in lockstep with the Layer B
+    # step bump below (60 → 100) — SC-1 (~10m) + Layer B (100m) + kind_e2e
+    # (25m) + checkout/setup overhead needs the larger ceiling.
+    timeout-minutes: 150
     permissions:
       contents: read
     env:
@@ -147,8 +150,14 @@ jobs:
       # test-int-kind = Layer B only (no Layer A envtest) so a Layer A flake can't
       # abort the kind setup before Layer B runs; Layer A is covered by the ci +
       # Tests workflows on every push.
+      #
+      # 60 → 100 (Phase 59 plan 59-11): the 45m Ginkgo ctx (suite_test.go
+      # kindTestTimeout) was already too tight before this plan's own
+      # addition. Bumped to 85m in lockstep with KIND_GO_TEST_TIMEOUT
+      # (Makefile, 50m→90m); this step's ceiling covers prep + the new 85m
+      # ctx with the same margin discipline as the v1.0.7 bump above.
       - name: Layer B kind integration suite (make test-int-kind)
-        timeout-minutes: 60
+        timeout-minutes: 100
         run: |
           set -e
           time make test-int-kind
