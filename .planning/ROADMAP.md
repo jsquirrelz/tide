@@ -323,7 +323,7 @@ Plans:
   2. A runner-up candidate is recorded (salvage), not silently discarded.
   3. Generate-and-filter fan-out stays bounded by the Phase-56 `maxShape`/aggregate-cap rails.
 
-**Plans**: 13 plans in 9 waves (13 = 12 + 1 gap-closure)
+**Plans**: 14 plans in 10 waves (14 = 12 + 2 gap-closure)
 
 Plans:
 **Wave 1**
@@ -365,6 +365,10 @@ Plans:
 **Wave 9** *(gap closure — blocked on Wave 8)*
 
 - [x] 59-13-PLAN.md — GAP: D-07 regen/original hard-fail escalates the seam onExhaustion (RED-first, settlement-guard preserved) + kill the fixture prompt-seeding race (inline prompt delivery)
+
+**Wave 10** *(gap closure — blocked on Wave 9)*
+
+- [ ] 59-14-PLAN.md — GAP: in-namespace round prompt-writer Job (reuse BuildReporterJob) structurally gates round sibling creation on its completion; a failed writer escalates the seam fail-closed — closes RESULT.md "Root cause #1" for BOTH manager-trigger paths (RED-first)
 
 ### Phase 60: Executor Rung Migration
 
