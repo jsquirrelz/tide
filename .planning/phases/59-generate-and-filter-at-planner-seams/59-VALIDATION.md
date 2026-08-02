@@ -51,20 +51,20 @@ created: 2026-08-01
 | 59-05-T1 | 59-05 | 2 | FAN-04 | T-59-05-02 | index tiebreak, floor-clear | unit (pure Go) | `go test ./internal/controller/... -run TestPickFilterWinner` | ❌ Wave 0 (new tidepool_filter_test) | ⬜ pending |
 | 59-05-T2 | 59-05 | 2 | FAN-04 | T-59-05-03/05 | ReadOnly, concurrency-capped, zero judge | unit | `go test ./internal/controller/... -run 'TestDispatchTidepoolReduce_Filter|TestFilterVerifierConcurrency'` | ❌ Wave 0 | ⬜ pending |
 | 59-05-T3 | 59-05 | 2 | FAN-04 | T-59-05-02/04 | fail-closed classify, once-only settle | unit | `go test ./internal/controller/... -run TestHandleTidepoolFilterCompletion` | ❌ Wave 0 | ⬜ pending |
-| 59-06-T1 | 59-06 | 2 | FAN-04 | T-59-06-01/02 | extend formula, no double-count | unit | `go test ./internal/controller/... -run TestEnsureTidepoolGroupReservation` | ✅ extend tidepool_rails_test | ⬜ pending |
-| 59-06-T2 | 59-06 | 2 | FAN-04 | T-59-06-03 | ceiling per level, no clamp | unit | `go test ./internal/controller/... -run 'TestResolveTidepoolRails|TestResolveGenerateFilter'` | ✅ extend dispatch_helpers_test | ⬜ pending |
-| 59-07-T1 | 59-07 | 3 | FAN-04 | T-59-07-01/02 | idempotent, cascaded, not self-dispatched | unit (envtest) | `go test ./internal/controller/... -run TestEnsureRungHostingChain` | ❌ Wave 0 (new hosting_chain_test) | ⬜ pending |
-| 59-07-T2 | 59-07 | 3 | FAN-04 | T-59-07-01/04 | dark=unchanged, over-shape PARK | unit (envtest) | `go test ./internal/controller/... -run 'TestGenerateFilterTrigger|TestReconcilePlannerDispatch'` | ❌ Wave 0 | ⬜ pending |
-| 59-08-T1 | 59-08 | 3 | FAN-04 | T-59-08-02 | winner verdict self-skips 2nd dispatch | unit | `go test ./internal/controller/... -run 'TestApplyLevelLoopStatus|TestFilterWinnerLoopSubstitution'` | ✅ extend level_verify_unit_test | ⬜ pending |
-| 59-08-T2 | 59-08 | 3 | FAN-04 | T-59-08-01/03 | zero-clear escalates, never APPROVED | unit | `go test ./internal/controller/... -run TestGenerateFilterZeroClear` | ❌ Wave 0 (tidepool_filter_test) | ⬜ pending |
-| 59-09-T1 | 59-09 | 4 | FAN-04 | T-59-09-01/02 | dark envelope, gate-gated ceiling | unit | `go build ./... && go test ./internal/controller/... -run TestGenerateFilterEmitterEnvelope` | ❌ Wave 0 | ⬜ pending |
-| 59-09-T2 | 59-09 | 4 | FAN-04 | T-59-09-03 | correct emitter templates + ratchets | unit (ratchet) | `go test ./internal/subagent/common/... -run 'PlannerTemplate|ByteRatchet'` | ✅ prompt_templates_test | ⬜ pending |
-| 59-10-T1 | 59-10 | 4 | FAN-04 | T-59-10-03 | all-N record, bounded, redacted | unit | `go test ./internal/controller/... -run 'TestGenerateFilterSalvage|TestEnsureRoundEntries'` | ❌ Wave 0 (new salvage_test) | ⬜ pending |
-| 59-10-T2 | 59-10 | 4 | FAN-04 | T-59-10-01/02/04 | stage-before-prune, siblings-minus-winner, once | unit | `go test ./internal/controller/... -run TestSalvageStageThenPrune` | ❌ Wave 0 | ⬜ pending |
-| 59-11-T1 | 59-11 | 5 | FAN-04 | T-59-11-01 | rails-bounded, no OOM, winner-only | integration (kind, zero-spend) | `go vet ./test/integration/kind/...` (live run in T2) | ❌ Wave 0 (new kind spec) | ⬜ pending |
-| 59-11-T2 | 59-11 | 5 | FAN-04 | T-59-11-02/03 | MAKE_EXIT+zero-FAIL + ci gates | integration + ci gates | `make lint && make test-int; echo "MAKE_EXIT=$?"` | ✅ Makefile | ⬜ pending |
-| 59-12-T1 | 59-12 | 6 | FAN-04 | T-59-12-01 | budget-capped both-legs fixture | fixture | `ls test/integration/kind/testdata/generate-filter-fixture/` | ❌ Wave 0 (new fixture) | ⬜ pending |
-| 59-12-T2 | 59-12 | 6 | FAN-04 | T-59-12-01..04 | live winner-only + salvage + prune within cap | manual + kind (billable) | `make lint && make test-int` (+ operator sign-off) | ✅ Makefile | ⬜ pending |
+| 59-06-T1 | 59-06 | 3 | FAN-04 | T-59-06-01/02 | extend formula, no double-count | unit | `go test ./internal/controller/... -run TestEnsureTidepoolGroupReservation` | ✅ extend tidepool_rails_test | ⬜ pending |
+| 59-06-T2 | 59-06 | 3 | FAN-04 | T-59-06-03 | ceiling per level, no clamp | unit | `go test ./internal/controller/... -run 'TestResolveTidepoolRails|TestResolveGenerateFilter'` | ✅ extend dispatch_helpers_test | ⬜ pending |
+| 59-07-T1 | 59-07 | 4 | FAN-04 | T-59-07-01/02 | idempotent, cascaded, not self-dispatched | unit (envtest) | `go test ./internal/controller/... -run TestEnsureRungHostingChain` | ❌ Wave 0 (new hosting_chain_test) | ⬜ pending |
+| 59-07-T2 | 59-07 | 4 | FAN-04 | T-59-07-01/04 | dark=unchanged, over-shape PARK | unit (envtest) | `go test ./internal/controller/... -run 'TestGenerateFilterTrigger|TestReconcilePlannerDispatch'` | ❌ Wave 0 | ⬜ pending |
+| 59-08-T1 | 59-08 | 5 | FAN-04 | T-59-08-02 | winner verdict self-skips 2nd dispatch | unit | `go test ./internal/controller/... -run 'TestApplyLevelLoopStatus|TestFilterWinnerLoopSubstitution'` | ✅ extend level_verify_unit_test | ⬜ pending |
+| 59-08-T2 | 59-08 | 5 | FAN-04 | T-59-08-01/03 | zero-clear escalates, never APPROVED | unit | `go test ./internal/controller/... -run TestGenerateFilterZeroClear` | ❌ Wave 0 (tidepool_filter_test) | ⬜ pending |
+| 59-09-T1 | 59-09 | 5 | FAN-04 | T-59-09-01/02 | dark envelope, gate-gated ceiling | unit | `go build ./... && go test ./internal/controller/... -run TestGenerateFilterEmitterEnvelope` | ❌ Wave 0 | ⬜ pending |
+| 59-09-T2 | 59-09 | 5 | FAN-04 | T-59-09-03 | correct emitter templates + ratchets | unit (ratchet) | `go test ./internal/subagent/common/... -run 'PlannerTemplate|ByteRatchet'` | ✅ prompt_templates_test | ⬜ pending |
+| 59-10-T1 | 59-10 | 6 | FAN-04 | T-59-10-03 | all-N record, bounded, redacted | unit | `go test ./internal/controller/... -run 'TestGenerateFilterSalvage|TestEnsureRoundEntries'` | ❌ Wave 0 (new salvage_test) | ⬜ pending |
+| 59-10-T2 | 59-10 | 6 | FAN-04 | T-59-10-01/02/04 | stage-before-prune, siblings-minus-winner, once | unit | `go test ./internal/controller/... -run TestSalvageStageThenPrune` | ❌ Wave 0 | ⬜ pending |
+| 59-11-T1 | 59-11 | 7 | FAN-04 | T-59-11-01 | rails-bounded, no OOM, winner-only | integration (kind, zero-spend) | `go vet ./test/integration/kind/...` (live run in T2) | ❌ Wave 0 (new kind spec) | ⬜ pending |
+| 59-11-T2 | 59-11 | 7 | FAN-04 | T-59-11-02/03 | MAKE_EXIT+zero-FAIL + ci gates | integration + ci gates | `make lint && make test-int; echo "MAKE_EXIT=$?"` | ✅ Makefile | ⬜ pending |
+| 59-12-T1 | 59-12 | 8 | FAN-04 | T-59-12-01 | budget-capped both-legs fixture | fixture | `ls test/integration/kind/testdata/generate-filter-fixture/` | ❌ Wave 0 (new fixture) | ⬜ pending |
+| 59-12-T2 | 59-12 | 8 | FAN-04 | T-59-12-01..04 | live winner-only + salvage + prune within cap | manual + kind (billable) | `make lint && make test-int` (+ operator sign-off) | ✅ Makefile | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 

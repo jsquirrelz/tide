@@ -323,7 +323,7 @@ Plans:
   2. A runner-up candidate is recorded (salvage), not silently discarded.
   3. Generate-and-filter fan-out stays bounded by the Phase-56 `maxShape`/aggregate-cap rails.
 
-**Plans**: 12 plans in 6 waves
+**Plans**: 12 plans in 8 waves
 
 Plans:
 **Wave 1**
@@ -336,23 +336,29 @@ Plans:
 **Wave 2** *(blocked on Wave 1)*
 
 - [ ] 59-05-PLAN.md — 'filter' reduce strategy: N K=1 verifier dispatch + deterministic severity-weighted pick (index tiebreak) + completion, zero judge spend
-- [ ] 59-06-PLAN.md — Rails: whole-round 2N reservation (extend, no double-count) + maxShape resolution for phase/milestone/project
 
 **Wave 3** *(blocked on Wave 2)*
 
-- [ ] 59-07-PLAN.md — Hosting-chain synthesis (per-Rung scratch anchor) + four-seam round trigger (config-declared leg), rails-bounded
-- [ ] 59-08-PLAN.md — Loop integration: D-08 winner-verdict substitution + D-07 zero-clear routing (MaxIterations=0 clamp accepted for phase/milestone/project)
+- [ ] 59-06-PLAN.md — Rails: whole-round 2N reservation (extend, no double-count) + maxShape resolution for phase/milestone/project
 
 **Wave 4** *(blocked on Wave 3)*
 
-- [ ] 59-09-PLAN.md — Planner-emitted leg: EnvelopeIn.GenerateFilterN guarded population + emission directives in {phase,milestone,project}_planner.tmpl + ratchet co-bumps
-- [ ] 59-10-PLAN.md — Salvage record (all N candidates, RAG-ready) staged + non-winner branch prune (strictly after stage)
+- [ ] 59-07-PLAN.md — Hosting-chain synthesis (per-Rung scratch anchor) + four-seam round trigger (config-declared leg), rails-bounded
 
 **Wave 5** *(blocked on Wave 4)*
 
-- [ ] 59-11-PLAN.md — Zero-spend kind ceiling mechanics prong (stub images) + ci.yaml-only gates as phase acceptance
+- [ ] 59-08-PLAN.md — Loop integration: D-08 winner-verdict substitution + D-07 zero-clear routing (MaxIterations=0 clamp accepted for phase/milestone/project)
+- [ ] 59-09-PLAN.md — Planner-emitted leg: EnvelopeIn.GenerateFilterN guarded population + emission directives in {phase,milestone,project}_planner.tmpl + ratchet co-bumps
 
 **Wave 6** *(blocked on Wave 5)*
+
+- [ ] 59-10-PLAN.md — Salvage record (all N candidates, RAG-ready) staged + non-winner branch prune (strictly after stage)
+
+**Wave 7** *(blocked on Wave 6)*
+
+- [ ] 59-11-PLAN.md — Zero-spend kind ceiling mechanics prong at ALL FOUR seams (stub images) + ci.yaml-only gates as phase acceptance
+
+**Wave 8** *(blocked on Wave 7)*
 
 - [ ] 59-12-PLAN.md — Two live billable plan-seam proofs (config-declared + planner-emitted) + operator sign-off (checkpoint)
 
