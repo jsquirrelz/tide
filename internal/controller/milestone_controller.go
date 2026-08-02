@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -470,6 +471,22 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, ms.Spec.SharedContext)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("build planner envelope: %w", err)
+	}
+
+	// Phase 59 D-04/D-18 second trigger leg: tell the milestone planner the
+	// PHASE-level generate-filter ceiling ONLY when that child level's own
+	// config gate is open — a closed gate leaves GenerateFilterN unset (dark
+	// = byte-identical prompt, mirrors FanoutMaxShape's guarded injection).
+	// Resolved through the SAME ResolveTidepoolRails chokepoint
+	// triggerGenerateFilterRound checks a config-declared request against
+	// (hosting_chain.go) — one resolution point, prompt-promise and
+	// round-trigger admission can never drift.
+	if gfDefaults, gateOpen := r.Deps.GenerateFilterDefaults["phase"]; gateOpen && gfDefaults.Enabled {
+		envIn.GenerateFilterN = ResolveTidepoolRails(project, "phase", r.Deps.FanoutDefaults).MaxShape
+		envInJSON, err = json.Marshal(envIn)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("marshal planner envelope with generate-filter ceiling: %w", err)
+		}
 	}
 
 	// Mint a signed token for the credproxy sidecar (mirrors task_controller.go Step 8).
