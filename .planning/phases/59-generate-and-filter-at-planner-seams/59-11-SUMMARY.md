@@ -183,3 +183,27 @@ None - no external service configuration required.
 ---
 *Phase: 59-generate-and-filter-at-planner-seams*
 *Completed: 2026-08-02*
+
+## Self-Check: PASSED
+
+- FOUND: test/integration/kind/generate_filter_ceiling_test.go
+- FOUND: test/integration/kind/testdata/generate-filter-ceiling-fixture/namespace.yaml
+- FOUND: test/integration/kind/testdata/generate-filter-ceiling-fixture/hierarchy.yaml
+- FOUND: internal/controller/task_controller.go
+- FOUND: internal/controller/hosting_chain_test.go
+- FOUND: internal/controller/tidepool.go
+- FOUND: internal/controller/tidepool_filter_test.go
+- FOUND: Makefile
+- FOUND: test/integration/kind/suite_test.go
+- FOUND: .github/workflows/kind-sensitive.yml
+- FOUND: .github/workflows/nightly-integration.yml
+- FOUND commit: `a6168c24` (Task 1: fixture + kind prong)
+- FOUND commit: `74518d67` (Rule 3: pre-existing lint findings)
+- FOUND commit: `a13ffaf4` (RED: T-59-11-BUG1 regression test)
+- FOUND commit: `a7cf10d3` (GREEN: T-59-11-BUG1 root fix)
+- FOUND commit: `90cbc38c` (Rule 3: Makefile timeout bump)
+- FOUND commit: `c55ec48e` (docs: stale comment fix)
+- FOUND commit: `0cdbcd6d` (Rule 1: YAML Norway-problem fix)
+- FOUND commit: `5c651b8c` (Rule 3: widen Eventually windows)
+- FOUND commit: `3975b374` (Rule 3: kindTestTimeout + CI budget bump)
+- FOUND commit: `a9663598` (docs: SUMMARY)
