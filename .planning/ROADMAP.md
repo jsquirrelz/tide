@@ -352,7 +352,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5)*
 
-- [ ] 59-10-PLAN.md — Salvage record (all N candidates, RAG-ready) staged + non-winner branch prune (strictly after stage)
+- [x] 59-10-PLAN.md — Salvage record (all N candidates, RAG-ready) staged + non-winner branch prune (strictly after stage)
 
 **Wave 7** *(blocked on Wave 6)*
 
@@ -442,7 +442,7 @@ Plans:
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
-| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 9/12 | In Progress|  |
+| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 10/12 | In Progress|  |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
