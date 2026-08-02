@@ -48,6 +48,8 @@ package controller
 import (
 	"context"
 	"fmt"
+	"math"
+	"strconv"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -286,6 +288,86 @@ func pickQuorumWinner(siblings []tideprojectv1alpha3.Task) *tideprojectv1alpha3.
 		}
 		if winner == nil || s.Name < winner.Name {
 			winner = s
+		}
+	}
+	return winner
+}
+
+// filterScoreBlockerWeight/filterScoreOtherWeight give a "blocker"-severity
+// Finding (gateCommandFindingSeverity, task_controller.go:3167) an
+// overwhelming weight versus every other Finding on the same candidate
+// (D-06: "blocker weight >> other-findings count") — this EXTENDS
+// severityScore's family (plan_controller.go:1785) rather than inventing an
+// incompatible second formula (RESEARCH Assumption A2: only "blocker" is an
+// enforced severity token today; every other Severity string is unweighted
+// free text, counted equally as "other").
+const (
+	filterScoreBlockerWeight = 1000
+	filterScoreOtherWeight   = 1
+)
+
+// filterCandidateScore scores one candidate's landed GateDecision: every
+// "blocker"-severity Finding counts at filterScoreBlockerWeight, every
+// remaining Finding counts at filterScoreOtherWeight. Lower is better —
+// pickFilterWinner picks the MINIMUM among floor-clearing candidates.
+func filterCandidateScore(d pkgdispatch.GateDecision) int {
+	var blockers, other int
+	for _, f := range d.Findings {
+		if f.Severity == gateCommandFindingSeverity {
+			blockers++
+		} else {
+			other++
+		}
+	}
+	return blockers*filterScoreBlockerWeight + other*filterScoreOtherWeight
+}
+
+// filterTidepoolIndex parses owner.LabelTidepoolIndex off sibling's own
+// labels — the D-06 tiebreak key, stamped "0".."N-1" by ExpandTidepool
+// (internal/reporter/materialize.go:482), previously unused for tiebreaking.
+// A missing or unparsable label sorts LAST (math.MaxInt): fail-closed, a
+// garbled index label can never win a tie against a well-formed one.
+func filterTidepoolIndex(sibling *tideprojectv1alpha3.Task) int {
+	raw, ok := sibling.GetLabels()[owner.LabelTidepoolIndex]
+	if !ok {
+		return math.MaxInt
+	}
+	idx, err := strconv.Atoi(raw)
+	if err != nil {
+		return math.MaxInt
+	}
+	return idx
+}
+
+// pickFilterWinner selects the D-06 deterministic severity-weighted winner
+// among decisions' floor-clearing candidates (Phase 59 FAN-04). Only a
+// Succeeded sibling carrying a landed decision is eligible (an unlanded or
+// non-Succeeded sibling is simply not a candidate); a BLOCKED verdict is
+// NEVER floor-clearing (mirrors dominanceVerdict's BLOCKED-dominates rule,
+// verify_panel.go). Among floor-clearers the LOWEST filterCandidateScore
+// wins; ties break to the LOWEST LabelTidepoolIndex — NEVER sibling.Name
+// (Pitfall 3: pickQuorumWinner's lexicographic tiebreak, above, is the WRONG
+// precedent for this reduce strategy). Zero floor-clearers returns nil — the
+// caller (task_controller.go's handleTidepoolFilterCompletion) routes that
+// through the D-07 zero-clear path, never a guessed default winner.
+func pickFilterWinner(siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) *tideprojectv1alpha3.Task {
+	var winner *tideprojectv1alpha3.Task
+	var winnerScore, winnerIndex int
+	for i := range siblings {
+		s := &siblings[i]
+		if s.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
+			continue
+		}
+		d, ok := decisions[s.Name]
+		if !ok || d.Verdict == pkgdispatch.VerdictBlocked {
+			continue // no landed decision, or not floor-clearing
+		}
+		score := filterCandidateScore(d)
+		index := filterTidepoolIndex(s)
+		if winner == nil || score < winnerScore || (score == winnerScore && index < winnerIndex) {
+			winner = s
+			winnerScore = score
+			winnerIndex = index
 		}
 	}
 	return winner
