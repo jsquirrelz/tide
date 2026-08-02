@@ -1378,25 +1378,47 @@ func stageEnvelopeArtifacts(
 				findingsPath, filepath.Join(".tide", "planning", es.DestPrefix, "findings.json"),
 			})
 		} else {
-			mdMatches, gerr := filepath.Glob(filepath.Join(srcDir, "*.md"))
+			mdSrcDir := srcDir
+			mdMatches, gerr := filepath.Glob(filepath.Join(mdSrcDir, "*.md"))
 			if gerr != nil {
 				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob *.md in %s: %v\n", srcDir, gerr)
+				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob *.md in %s: %v\n", mdSrcDir, gerr)
 				return exitGenericFail
 			}
 			if len(mdMatches) == 0 {
-				// A planner-completed level always emits at least one planning *.md;
-				// an empty set means the envelope is incomplete — fail loudly (D-03).
-				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr,
-					"tide-push: stage-envelopes: no *.md under %s (a planner-completed level must have at least one)\n",
-					srcDir)
-				return exitGenericFail
+				// Phase 59 FAN-04 T-59-12-01 (found live on a real billable kind
+				// run): a write-capable rung candidate (plan_planner.tmpl's
+				// {{if .Rung}} block) writes PLAN.md/children/*.json into its OWN
+				// per-Task worktree (workspace/worktrees/<uid>/), never its
+				// envelope dir — only in.json/out.json/events.jsonl land under
+				// envelopes/<uid>/ for that dispatch shape. Fall back to the
+				// sibling worktree dir before failing loud; an ordinary
+				// (non-rung) planner never has a worktree, so this is a pure
+				// no-op for every pre-Phase-57 dispatch shape.
+				wtSrcDir := filepath.Join(cfg.Workspace, "worktrees", es.UID)
+				wtMatches, wgerr := filepath.Glob(filepath.Join(wtSrcDir, "*.md"))
+				if wgerr != nil {
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob *.md in %s: %v\n", wtSrcDir, wgerr)
+					return exitGenericFail
+				}
+				if len(wtMatches) == 0 {
+					// A planner-completed level always emits at least one planning
+					// *.md somewhere (envelope dir OR its worktree); finding neither
+					// means the envelope is genuinely incomplete — fail loudly (D-03).
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr,
+						"tide-push: stage-envelopes: no *.md under %s or %s (a planner-completed level must have at least one)\n",
+						mdSrcDir, wtSrcDir)
+					return exitGenericFail
+				}
+				mdSrcDir = wtSrcDir
+				mdMatches = wtMatches
 			}
-			childMatches, gerr := filepath.Glob(filepath.Join(srcDir, "children", "*.json"))
+			childMatches, gerr := filepath.Glob(filepath.Join(mdSrcDir, "children", "*.json"))
 			if gerr != nil {
 				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob children/*.json in %s: %v\n", srcDir, gerr)
+				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob children/*.json in %s: %v\n", mdSrcDir, gerr)
 				return exitGenericFail
 			}
 
