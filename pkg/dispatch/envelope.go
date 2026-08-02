@@ -245,6 +245,26 @@ type EnvelopeIn struct {
 	// blobs) and injects it as this field, matching the RepairFindings/
 	// FanoutMaxShape precedent above.
 	Reduce *ReduceDispatchContext `json:"reduce,omitempty"`
+
+	// GenerateFilterN is the resolved per-child-level generate-and-filter
+	// ceiling (Phase 59 D-04/D-18's SECOND trigger leg) an EMITTER planner
+	// dispatch is told it MAY request a child carry — mirrors FanoutMaxShape's
+	// guarded-injection shape exactly: zero/omitted means the emitter
+	// template's {{if .GenerateFilterN}} block renders nothing (dark = the
+	// prompt stays byte-identical). Populated ONLY when the CHILD level's own
+	// config gate is open (Deps.GenerateFilterDefaults[childLevel].Enabled,
+	// D-02's "the config gate is the authority" rule) — a closed gate leaves
+	// this unset regardless of what the emitter might otherwise author. The
+	// three emitter sites: phase_controller.go (child level "plan"),
+	// milestone_controller.go (child level "phase"), project_controller.go
+	// (child level "milestone") — plan_controller.go emits Task children,
+	// which use the tidepool block, not generateFilter, so it never sets
+	// this field. The resolved value is the SAME ResolveTidepoolRails(...).
+	// MaxShape ceiling triggerGenerateFilterRound checks a config-declared
+	// request against (hosting_chain.go) — one resolution point, so the
+	// prompt's promise and the round-trigger's admission check can never
+	// drift.
+	GenerateFilterN int `json:"generateFilterN,omitempty"`
 }
 
 // IsRepoWriteCapable reports whether this dispatch is entitled to a
