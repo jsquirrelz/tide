@@ -44,7 +44,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 57: Write-Capable LangGraph Authoring Image + Shadow-Pair Mechanism + Rung 1** - The authoring image, structured child emission, the egress boundary, and the shadow-pair machinery — proven end-to-end by promoting the first rung (plan) live (completed 2026-07-30)
 - [x] **Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project** - The remaining three rungs promoted on live billable shadow-pair evidence plus human approval; closes D-05's all-four condition (completed 2026-08-01)
 - [x] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule (completed 2026-08-01)
-- [ ] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children
+- [x] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children (completed 2026-08-02)
 - [ ] **Phase 60: Executor Rung Migration** - The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions built for it
 - [ ] **Phase 61: Tournament Selection (Cost-Gated Opt-In)** - Bracket tournament available as an explicit, budget-precomputed opt-in — never a default posture
 - [ ] **Phase 62: Oversight Command Surface + Full-Loop Observability Provenance** - Cull/rescope/budget verbs as declarative spec edits (evidence informs, the human decides); every shipped loop/fan-out shape Phoenix-queryable
@@ -360,11 +360,11 @@ Plans:
 
 **Wave 8** *(blocked on Wave 7)*
 
-- [ ] 59-12-PLAN.md — Two live billable plan-seam proofs (config-declared + planner-emitted) + operator sign-off (checkpoint)
+- [x] 59-12-PLAN.md — Two live billable plan-seam proofs (config-declared + planner-emitted) + operator sign-off (checkpoint)
 
 **Wave 9** *(gap closure — blocked on Wave 8)*
 
-- [ ] 59-13-PLAN.md — GAP: D-07 regen/original hard-fail escalates the seam onExhaustion (RED-first, settlement-guard preserved) + kill the fixture prompt-seeding race (inline prompt delivery)
+- [x] 59-13-PLAN.md — GAP: D-07 regen/original hard-fail escalates the seam onExhaustion (RED-first, settlement-guard preserved) + kill the fixture prompt-seeding race (inline prompt delivery)
 
 ### Phase 60: Executor Rung Migration
 
@@ -446,7 +446,7 @@ Plans:
 | 57. Write-Capable LangGraph Authoring Image — Planner Rungs | v1.0.10 | 23/23 | Complete   | 2026-07-30 |
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
-| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 11/12 | In Progress|  |
+| 59. Generate-and-Filter at Planner Seams | v1.0.10 | 13/13 | Complete   | 2026-08-02 |
 | 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
