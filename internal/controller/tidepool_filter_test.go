@@ -862,3 +862,347 @@ func TestGenerateFilterZeroClear_PhaseSeam_Exhausted_OnIteration1(t *testing.T) 
 		}
 	}
 }
+
+// ============================================================
+// Phase 59 Plan 13 (FAN-04, RESULT.md "Root cause #2"): a HARD-FAILED
+// generate-and-filter round (0/N succeeded — infra failure, missing prompt,
+// or budget kill before ANY verdict lands) must escalate its seam through
+// the SAME onExhaustion path a zero-clear exhaustion already uses, never
+// leave it permanently parked. This is checkTidepoolReduceReadiness's
+// groupFailed branch (the bare failTidepoolGroup call), not
+// handleTidepoolFilterCompletion's zero-clear branch above — so these
+// tests exercise checkTidepoolReduceReadiness directly (client-backed
+// listTidepoolSiblings, unlike the zero-clear tests' direct-slice calls).
+// ============================================================
+
+// newRungFilterReduceFixture mirrors newFilterReduceFixture but additionally
+// stamps Tidepool.Rung — the group-level discriminator
+// checkTidepoolReduceReadiness's groupFailed branch reads to route a
+// hard-failed round through exhaustFilterHardFail instead of the bare
+// failTidepoolGroup terminal (mirrors triggerFilterRegeneration's own seed
+// Task shape, tidepool.go:957-964, which stamps Tidepool.Rung on the reduce
+// CR itself, not only on its siblings).
+func newRungFilterReduceFixture(name, rung string, n int32) *tideprojectv1alpha3.Task {
+	reduce := newFilterReduceFixture(name, n)
+	reduce.Spec.Tidepool.Rung = rung
+	return reduce
+}
+
+// newHardFailedRungSibling builds a TERMINAL Failed rung-carrying sibling
+// (0/N succeeded, no verdict — a hard-fail, as opposed to a Succeeded
+// candidate a filter-verifier then BLOCKs), carrying the
+// LabelTidepoolGroup/LabelTidepoolRole labels checkTidepoolReduceReadiness's
+// own listTidepoolSiblings client query needs to find it.
+func newHardFailedRungSibling(name string, index int, rung, planRef, groupName string) *tideprojectv1alpha3.Task {
+	s := newRungCandidateFixture(name, index, rung, planRef)
+	s.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
+	s.Labels[owner.LabelTidepoolGroup] = groupName
+	s.Labels[owner.LabelTidepoolRole] = tidepoolRoleSibling
+	return s
+}
+
+// TestGenerateFilterRegenHardFail_PlanSeam_EscalatesSeam reproduces
+// RESULT.md's live incident (59-12 leg B lap 2+, "Root cause #2") RED-first:
+// a bounded regen round (tide-genfilter-plan-<uid>-regen1) whose siblings
+// are ALL hard-failed (0/N succeeded, no verdicts — the live shape: the
+// regen round's own prompt path could never be pre-seeded by an external
+// actor, so every candidate died before dispatch) used to leave the seam
+// Plan parked FOREVER at Iteration=1/ExitReason="" —
+// checkTidepoolReduceReadiness's groupFailed branch called the bare
+// failTidepoolGroup, which patches ONLY the reduce CR, never the seam.
+// Pre-fix this FAILS (the seam never reaches VerifyHalted, ExitReason stays
+// empty). Post-fix the seam reaches the SAME onExhaustion terminal a
+// zero-clear exhaustion already uses.
+func TestGenerateFilterRegenHardFail_PlanSeam_EscalatesSeam(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("genfilter-hardfail-regen-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-hf-regen", Namespace: "default", UID: types.UID("target-plan-hf-regen-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+		Status: tideprojectv1alpha3.PlanStatus{
+			// The live incident: the ORIGINAL round already consumed the plan
+			// seam's one bounded lap (routeFilterZeroClear's own
+			// triggerFilterRegeneration stamped Iteration=1 before this regen
+			// round was even created) — no further lap is possible.
+			LoopStatus: tideprojectv1alpha3.LoopStatus{Iteration: 1},
+		},
+	}
+	reduceName := "tide-genfilter-plan-target-plan-hf-regen-uid-regen1"
+	reduce := newRungFilterReduceFixture(reduceName, "plan", 1)
+	sib0 := newHardFailedRungSibling(reduceName+"-s0", 0, "plan", "target-plan-hf-regen", reduceName)
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0).
+		WithStatusSubresource(targetPlan, reduce, sib0, project).
+		Build()
+
+	reservations := budget.NewReservationStore()
+	reservations.Reserve(string(reduce.UID), 300) // non-zero sentinel — proves Release runs
+
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    newMapEnvReader(),
+			Reservations: reservations,
+		},
+	}
+
+	gate, err := r.checkTidepoolReduceReadiness(context.Background(), reduce, project)
+	if err != nil {
+		t.Fatalf("checkTidepoolReduceReadiness: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("checkTidepoolReduceReadiness: shouldHalt = false, want true")
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-plan-hf-regen", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get target plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		t.Errorf("target plan Phase = %q, want %q (plan-level default onExhaustion=escalate) — the live incident: this used to stay parked forever with no terminal state", gotPlan.Status.Phase, tideprojectv1alpha3.LevelPhaseVerifyHalted)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("target plan LoopStatus.ExitReason = %q, want %q", gotPlan.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitEscalated)
+	}
+	if gotPlan.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Error("target plan Phase = Succeeded, want NEVER on a hard-fail escalation")
+	}
+	if gotPlan.Status.LoopStatus.ExitReason == tideprojectv1alpha3.ExitApproved {
+		t.Error("target plan LoopStatus.ExitReason = approved, want NEVER on a hard-fail escalation")
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduceName, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		t.Errorf("reduce phase = %q, want Failed", gotReduce.Status.Phase)
+	}
+
+	if got := reservations.ReservedFor(string(reduce.UID)); got != 0 {
+		t.Errorf("expected the reduce's reservation released; ReservedFor = %d", got)
+	}
+}
+
+// TestGenerateFilterOriginalHardFail_PlanSeam_EscalatesSeam proves the SAME
+// class applies to an ORIGINAL round's hard-fail (never a regen round at
+// all) — a hard-failed round has nothing to regenerate from, so it routes
+// straight to onExhaustion exactly like an already-exhausted round, never
+// firing a regen lap of its own.
+func TestGenerateFilterOriginalHardFail_PlanSeam_EscalatesSeam(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("genfilter-hardfail-orig-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-hf-orig", Namespace: "default", UID: types.UID("target-plan-hf-orig-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+		// Iteration=0 (zero value): the ORIGINAL round, no lap consumed yet.
+	}
+	reduceName := "tide-genfilter-plan-target-plan-hf-orig-uid"
+	reduce := newRungFilterReduceFixture(reduceName, "plan", 1)
+	sib0 := newHardFailedRungSibling(reduceName+"-s0", 0, "plan", "target-plan-hf-orig", reduceName)
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0).
+		WithStatusSubresource(targetPlan, reduce, sib0, project).
+		Build()
+
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    newMapEnvReader(),
+			Reservations: budget.NewReservationStore(),
+		},
+	}
+
+	if _, err := r.checkTidepoolReduceReadiness(context.Background(), reduce, project); err != nil {
+		t.Fatalf("checkTidepoolReduceReadiness: %v", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-plan-hf-orig", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get target plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		t.Errorf("target plan Phase = %q, want %q — an original round hard-fail has nothing to regenerate from, so it escalates like an exhausted round, never fires a regen lap of its own", gotPlan.Status.Phase, tideprojectv1alpha3.LevelPhaseVerifyHalted)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("target plan LoopStatus.ExitReason = %q, want %q", gotPlan.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitEscalated)
+	}
+
+	// No regen lap fired — a hard-fail has zero findings to feed back.
+	var seedList tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &seedList, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	for i := range seedList.Items {
+		if strings.Contains(seedList.Items[i].Name, "-regen") {
+			t.Errorf("unexpected regeneration round task %q — a hard-failed ORIGINAL round has nothing to regenerate from and must route straight to onExhaustion", seedList.Items[i].Name)
+		}
+	}
+}
+
+// TestGenerateFilterHardFail_ScopeGuard_NonFilterOrRungEmpty_KeepsBareFailTidepoolGroup
+// proves the escalation routing is scoped precisely: a NON-filter strategy
+// group failure (even one that carries a Rung) and a Rung=="" filter group
+// failure (the D-A4 ordinary executor path, which has no seam CRD to
+// escalate) both keep the pre-existing bare failTidepoolGroup terminal —
+// never over-escalate a group failure this fix was never meant to touch.
+func TestGenerateFilterHardFail_ScopeGuard_NonFilterOrRungEmpty_KeepsBareFailTidepoolGroup(t *testing.T) {
+	t.Run("non-filter strategy (quorum) group failure keeps bare terminal", func(t *testing.T) {
+		s := fakeSchemeWithAll(t)
+		project := newFilterTestProject("genfilter-scope-quorum-proj")
+		reduceName := "reduce-quorum-hardfail"
+		reduce := newTidepoolReduceFixture(reduceName, "quorum", 2)
+		reduce.Spec.Tidepool.Rung = "plan" // carrying a rung must not matter for a non-filter strategy
+		sib0 := newHardFailedRungSibling(reduceName+"-s0", 0, "plan", "some-plan", reduceName)
+		sib1 := newHardFailedRungSibling(reduceName+"-s1", 1, "plan", "some-plan", reduceName)
+
+		c := fake.NewClientBuilder().WithScheme(s).
+			WithObjects(project, reduce, sib0, sib1).
+			WithStatusSubresource(reduce, sib0, sib1).
+			Build()
+
+		r := &TaskReconciler{
+			Client: c,
+			Scheme: s,
+			Deps: TaskReconcilerDeps{
+				EnvReader:    newMapEnvReader(),
+				Reservations: budget.NewReservationStore(),
+			},
+		}
+
+		gate, err := r.checkTidepoolReduceReadiness(context.Background(), reduce, project)
+		if err != nil {
+			t.Fatalf("checkTidepoolReduceReadiness: %v", err)
+		}
+		if !gate.shouldHalt {
+			t.Error("shouldHalt = false, want true")
+		}
+
+		var gotReduce tideprojectv1alpha3.Task
+		if err := c.Get(context.Background(), types.NamespacedName{Name: reduceName, Namespace: "default"}, &gotReduce); err != nil {
+			t.Fatalf("get reduce: %v", err)
+		}
+		if gotReduce.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+			t.Errorf("reduce phase = %q, want Failed (bare failTidepoolGroup terminal, no seam escalation)", gotReduce.Status.Phase)
+		}
+		cond := meta.FindStatusCondition(gotReduce.Status.Conditions, tideprojectv1alpha3.ConditionFailed)
+		if cond == nil || cond.Reason != tideprojectv1alpha3.ReasonTidepoolGroupFailed {
+			t.Fatalf("expected the pre-existing ReasonTidepoolGroupFailed condition; got %+v", cond)
+		}
+	})
+
+	t.Run("Rung-empty filter group failure keeps bare terminal", func(t *testing.T) {
+		s := fakeSchemeWithAll(t)
+		project := newFilterTestProject("genfilter-scope-rungempty-proj")
+		reduceName := "reduce-filter-rungempty-hardfail"
+		reduce := newFilterReduceFixture(reduceName, 1) // Reduce.Strategy=filter, Tidepool.Rung="" (D-A4 ordinary executor path)
+		sib0 := newFilterCandidateFixture(reduceName+"-s0", 0)
+		sib0.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
+		sib0.Labels[owner.LabelTidepoolGroup] = reduceName
+		sib0.Labels[owner.LabelTidepoolRole] = tidepoolRoleSibling
+
+		c := fake.NewClientBuilder().WithScheme(s).
+			WithObjects(project, reduce, sib0).
+			WithStatusSubresource(reduce, sib0).
+			Build()
+
+		r := &TaskReconciler{
+			Client: c,
+			Scheme: s,
+			Deps: TaskReconcilerDeps{
+				EnvReader:    newMapEnvReader(),
+				Reservations: budget.NewReservationStore(),
+			},
+		}
+
+		if _, err := r.checkTidepoolReduceReadiness(context.Background(), reduce, project); err != nil {
+			t.Fatalf("checkTidepoolReduceReadiness: %v", err)
+		}
+
+		var gotReduce tideprojectv1alpha3.Task
+		if err := c.Get(context.Background(), types.NamespacedName{Name: reduceName, Namespace: "default"}, &gotReduce); err != nil {
+			t.Fatalf("get reduce: %v", err)
+		}
+		if gotReduce.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+			t.Errorf("reduce phase = %q, want Failed (bare failTidepoolGroup terminal — Rung==\"\" has no seam to escalate)", gotReduce.Status.Phase)
+		}
+	})
+}
+
+// TestGenerateFilterRegenHardFail_ReReconcile_Idempotent proves T-59-13-02:
+// two racing reconciles that both observe the SAME pre-escalation
+// groupFailed snapshot (the realistic race window before either's patch is
+// locally observed by the other) never corrupt the seam or double-release
+// the reservation — the resulting state after both calls is the SAME
+// single escalation a lone call would have produced.
+func TestGenerateFilterRegenHardFail_ReReconcile_Idempotent(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("genfilter-hardfail-idempotent-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-hf-idem", Namespace: "default", UID: types.UID("target-plan-hf-idem-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+		Status:     tideprojectv1alpha3.PlanStatus{LoopStatus: tideprojectv1alpha3.LoopStatus{Iteration: 1}},
+	}
+	reduceName := "tide-genfilter-plan-target-plan-hf-idem-uid-regen1"
+	reduce := newRungFilterReduceFixture(reduceName, "plan", 1)
+	sib0 := newHardFailedRungSibling(reduceName+"-s0", 0, "plan", "target-plan-hf-idem", reduceName)
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0).
+		WithStatusSubresource(targetPlan, reduce, sib0, project).
+		Build()
+
+	reservations := budget.NewReservationStore()
+	reservations.Reserve(string(reduce.UID), 300)
+
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    newMapEnvReader(),
+			Reservations: reservations,
+		},
+	}
+
+	// Two racing reconciles observing the SAME pre-escalation task snapshot.
+	first := reduce.DeepCopy()
+	second := reduce.DeepCopy()
+
+	if _, err := r.checkTidepoolReduceReadiness(context.Background(), first, project); err != nil {
+		t.Fatalf("checkTidepoolReduceReadiness (1st): %v", err)
+	}
+	if _, err := r.checkTidepoolReduceReadiness(context.Background(), second, project); err != nil {
+		t.Fatalf("checkTidepoolReduceReadiness (2nd): %v", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-plan-hf-idem", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get target plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		t.Errorf("target plan Phase = %q, want %q after both racing reconciles", gotPlan.Status.Phase, tideprojectv1alpha3.LevelPhaseVerifyHalted)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("target plan LoopStatus.ExitReason = %q, want %q", gotPlan.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitEscalated)
+	}
+
+	// Exactly one ConditionFailed entry — a double-escalation would surface
+	// as a duplicate/corrupted condition set rather than silently.
+	failedConds := 0
+	for i := range gotPlan.Status.Conditions {
+		if gotPlan.Status.Conditions[i].Type == tideprojectv1alpha3.ConditionFailed {
+			failedConds++
+		}
+	}
+	if failedConds != 1 {
+		t.Errorf("target plan has %d ConditionFailed entries, want exactly 1 (no double-escalation)", failedConds)
+	}
+
+	if got := reservations.ReservedFor(string(reduce.UID)); got != 0 {
+		t.Errorf("expected the reservation released exactly once (idempotent); ReservedFor = %d", got)
+	}
+}
