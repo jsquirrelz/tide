@@ -277,6 +277,19 @@ type BuildOptions struct {
 	ShadowCandidateUID string
 	ShadowReferenceUID string
 
+	// FilterCandidateUID is the generate-and-filter dispatch's ONE candidate
+	// Task UID (Phase 59 FAN-04) — empty = off, the one candidate this
+	// filter-verifier judges blind — no reference leg, unlike shadow-pair.
+	// Set ONLY by the generate-filter dispatch when it builds a per-candidate
+	// K=1 verifier Job; empty on every other Job. Non-empty ->
+	// TIDE_FILTER_CANDIDATE_UID is stamped on the subagent container so the
+	// pod-side deterministic pre-step
+	// (cmd/tide-langgraph-verifier/verifier/filter_evidence.py) can read that
+	// ONE candidate's out.json from its own mounted project PVC. Independent
+	// of ShadowCandidateUID/ShadowReferenceUID — setting one does not affect
+	// the other.
+	FilterCandidateUID string
+
 	// EnvelopeSeatSuffix, when non-empty, is appended to the parentUID
 	// used for the /workspace/envelopes/<uid> PVC directory
 	// (in.json/out.json/findings.json) — WITHOUT altering the
@@ -643,6 +656,10 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// mirrors GateCommand/TraceParent above). Extracted to its own function
 	// (mirrors buildOTLPEnv below) to keep BuildJobSpec under gocyclo's limit.
 	subagentEnv = append(subagentEnv, buildShadowEnv(opts)...)
+	// Phase 59 FAN-04: stamp TIDE_FILTER_CANDIDATE_UID only when a
+	// generate-and-filter dispatch has set the one candidate UID. Absent on
+	// every non-filter dispatch (empty = off, mirrors buildShadowEnv above).
+	subagentEnv = append(subagentEnv, buildFilterEnv(opts)...)
 	// D-11 (Plan 54-04): stamp OTLP env only when the manager has an OTLP
 	// endpoint configured. Extracted to its own function (mirrors
 	// buildWorktreeCheckoutContainer's extraction below) to keep this
@@ -824,6 +841,23 @@ func buildShadowEnv(opts BuildOptions) []corev1.EnvVar {
 		})
 	}
 	return env
+}
+
+// buildFilterEnv returns the TIDE_FILTER_CANDIDATE_UID env var for a
+// generate-and-filter dispatch (Phase 59 FAN-04), or nil for every
+// non-filter dispatch (empty = off, mirrors buildShadowEnv's identical
+// no-op convention). Unlike buildShadowEnv, FilterCandidateUID carries no
+// reference leg — generate-filter judges the one candidate blind against
+// the seam spec, never against a baseline sibling. Extracted from
+// BuildJobSpec to keep its cyclomatic complexity under gocyclo's limit
+// (same discipline as buildShadowEnv/buildOTLPEnv).
+func buildFilterEnv(opts BuildOptions) []corev1.EnvVar {
+	if opts.FilterCandidateUID == "" {
+		return nil
+	}
+	return []corev1.EnvVar{
+		{Name: "TIDE_FILTER_CANDIDATE_UID", Value: opts.FilterCandidateUID},
+	}
 }
 
 // buildEnvelopeSeatEnv returns the TIDE_ENVELOPE_PATH override that points
