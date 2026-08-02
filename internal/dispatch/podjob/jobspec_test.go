@@ -1839,3 +1839,92 @@ func TestBuildJobSpec_ShadowUIDEnvAbsentWhenEmpty(t *testing.T) {
 		}
 	}
 }
+
+// ---- Phase 59 FAN-04: generate-and-filter candidate-UID transport ----
+
+// TestBuildFilterEnv_EmptyProducesNoEnvVar verifies that an empty
+// BuildOptions.FilterCandidateUID (every non-filter dispatch) appends no
+// TIDE_FILTER_CANDIDATE_UID env var — empty = off, mirrors the shadow-UID
+// convention.
+func TestBuildFilterEnv_EmptyProducesNoEnvVar(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	if opts.FilterCandidateUID != "" {
+		t.Fatal("test fixture invariant broken: expected empty FilterCandidateUID")
+	}
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+	if _, found := findEnvVar(env, "TIDE_FILTER_CANDIDATE_UID"); found {
+		t.Error("subagent carries TIDE_FILTER_CANDIDATE_UID env var when FilterCandidateUID is empty")
+	}
+}
+
+// TestBuildFilterEnv_SetProducesExactlyOneEnvVar verifies that a non-empty
+// BuildOptions.FilterCandidateUID stamps exactly one TIDE_FILTER_CANDIDATE_UID
+// env var on the subagent container with the exact value.
+func TestBuildFilterEnv_SetProducesExactlyOneEnvVar(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.FilterCandidateUID = "filter-candidate-uid-test"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+
+	val, found := findEnvVar(env, "TIDE_FILTER_CANDIDATE_UID")
+	if !found {
+		t.Fatal("subagent missing TIDE_FILTER_CANDIDATE_UID env var when FilterCandidateUID is set")
+	}
+	if val != opts.FilterCandidateUID {
+		t.Errorf("TIDE_FILTER_CANDIDATE_UID = %q; want %q", val, opts.FilterCandidateUID)
+	}
+
+	count := 0
+	for _, e := range env {
+		if e.Name == "TIDE_FILTER_CANDIDATE_UID" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("TIDE_FILTER_CANDIDATE_UID appears %d times; want exactly 1", count)
+	}
+}
+
+// TestBuildFilterEnv_IndependentOfShadowEnv verifies that setting
+// FilterCandidateUID does not affect the shadow env vars and vice versa —
+// the two knobs are independent (Phase 59 FAN-04, D-05).
+func TestBuildFilterEnv_IndependentOfShadowEnv(t *testing.T) {
+	// FilterCandidateUID set, Shadow* left empty: no shadow env vars appear.
+	opts := buildVerifierTestOptions()
+	opts.FilterCandidateUID = "filter-candidate-uid-test"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+	for _, name := range []string{"TIDE_SHADOW_CANDIDATE_UID", "TIDE_SHADOW_REFERENCE_UID"} {
+		if _, found := findEnvVar(env, name); found {
+			t.Errorf("subagent carries %s env var when only FilterCandidateUID is set", name)
+		}
+	}
+
+	// Shadow* set, FilterCandidateUID left empty: no filter env var appears.
+	opts2 := buildVerifierTestOptions()
+	opts2.ShadowCandidateUID = "candidate-uid-test"
+	opts2.ShadowReferenceUID = "reference-uid-test"
+	job2 := BuildJobSpec(opts2)
+	env2 := job2.Spec.Template.Spec.Containers[0].Env
+	if _, found := findEnvVar(env2, "TIDE_FILTER_CANDIDATE_UID"); found {
+		t.Error("subagent carries TIDE_FILTER_CANDIDATE_UID env var when only Shadow* is set")
+	}
+
+	// Both set together: all three env vars present with their own values.
+	opts3 := buildVerifierTestOptions()
+	opts3.FilterCandidateUID = "filter-candidate-uid-test"
+	opts3.ShadowCandidateUID = "candidate-uid-test"
+	opts3.ShadowReferenceUID = "reference-uid-test"
+	job3 := BuildJobSpec(opts3)
+	env3 := job3.Spec.Template.Spec.Containers[0].Env
+	if val, found := findEnvVar(env3, "TIDE_FILTER_CANDIDATE_UID"); !found || val != opts3.FilterCandidateUID {
+		t.Errorf("TIDE_FILTER_CANDIDATE_UID = %q, found=%v; want %q, found=true", val, found, opts3.FilterCandidateUID)
+	}
+	if val, found := findEnvVar(env3, "TIDE_SHADOW_CANDIDATE_UID"); !found || val != opts3.ShadowCandidateUID {
+		t.Errorf("TIDE_SHADOW_CANDIDATE_UID = %q, found=%v; want %q, found=true", val, found, opts3.ShadowCandidateUID)
+	}
+	if val, found := findEnvVar(env3, "TIDE_SHADOW_REFERENCE_UID"); !found || val != opts3.ShadowReferenceUID {
+		t.Errorf("TIDE_SHADOW_REFERENCE_UID = %q, found=%v; want %q, found=true", val, found, opts3.ShadowReferenceUID)
+	}
+}

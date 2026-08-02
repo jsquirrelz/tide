@@ -822,6 +822,89 @@ func TestLoadPromptTemplate_Shadow(t *testing.T) {
 	}
 }
 
+// systemFilterFixture is a test-only render-data fixture for
+// system_filter.tmpl (Phase 59 FAN-04, D-05) — embeds EnvelopeIn (for
+// .Rung) plus the single-candidate .SeamSpec/.CandidateBranch/
+// .CandidateImage fields, mirroring the shape system_shadow.tmpl's own
+// production dispatch site (internal/systemloop) populates, minus the
+// reference leg this template deliberately has none of.
+type systemFilterFixture struct {
+	pkgdispatch.EnvelopeIn
+	SeamSpec        string
+	CandidateBranch string
+	CandidateImage  string
+}
+
+// TestSystemFilterTemplate asserts system_filter.tmpl (Phase 59 FAN-04,
+// D-05) loads, renders without error, carries EXACTLY one
+// __CANDIDATE_CHILD_EVIDENCE__ token and ZERO __REFERENCE_CHILD_EVIDENCE__
+// tokens (generate-filter judges one candidate blind against the seam spec
+// — no reference/comparison leg, unlike system_shadow.tmpl's two-token
+// shape), and instructs a GateDecision-shaped verdict with the
+// coverage-not-conservatism directive (mirrors system_shadow.tmpl's own
+// precedent, CLAUDE.md's Opus-4.8 tuning note).
+func TestSystemFilterTemplate(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("filter", "system")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(filter, system): %v", err)
+	}
+	if tmpl == nil {
+		t.Fatal("LoadPromptTemplate returned nil template")
+	}
+
+	in := systemFilterFixture{
+		EnvelopeIn: pkgdispatch.EnvelopeIn{
+			APIVersion: pkgdispatch.APIVersionV1Alpha1,
+			Kind:       pkgdispatch.KindTaskEnvelopeIn,
+			TaskUID:    "uid-filter-fixture",
+			Role:       "verifier",
+			Rung:       "plan",
+			Provider: pkgdispatch.ProviderSpec{
+				Vendor: "anthropic",
+				Model:  "claude-sonnet-4-6",
+			},
+		},
+		SeamSpec:        "Decompose the fixture goal into Task children covering every named deliverable.",
+		CandidateBranch: "tide/wt-candidate-uid",
+		CandidateImage:  "ghcr.io/jsquirrelz/tide-langgraph-verifier:test",
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+	rendered := buf.String()
+	if rendered == "" {
+		t.Fatal("rendered template is empty")
+	}
+
+	candidateCount := strings.Count(rendered, "__CANDIDATE_CHILD_EVIDENCE__")
+	if candidateCount != 1 {
+		t.Errorf("system_filter.tmpl rendered %d __CANDIDATE_CHILD_EVIDENCE__ token(s); want exactly 1; rendered:\n%s", candidateCount, rendered)
+	}
+	if strings.Contains(rendered, "__REFERENCE_CHILD_EVIDENCE__") {
+		t.Errorf("system_filter.tmpl rendered a __REFERENCE_CHILD_EVIDENCE__ token — generate-filter judges one candidate blind, no reference leg; rendered:\n%s", rendered)
+	}
+
+	lower := strings.ToLower(rendered)
+	if !strings.Contains(lower, "gatedecision") {
+		t.Errorf("system_filter.tmpl missing the GateDecision-shaped verdict instruction; rendered:\n%s", rendered)
+	}
+	for _, phrase := range []string{"severity", "confidence"} {
+		if !strings.Contains(lower, phrase) {
+			t.Errorf("system_filter.tmpl missing severity-tagged findings phrase %q; rendered:\n%s", phrase, rendered)
+		}
+	}
+	if !strings.Contains(lower, "every criterion that fails") && !strings.Contains(lower, "every deviation") {
+		t.Errorf("system_filter.tmpl missing the coverage-not-conservatism directive; rendered:\n%s", rendered)
+	}
+	for _, forbidden := range []string{"conservative", "only high-severity", "only high severity"} {
+		if strings.Contains(lower, forbidden) {
+			t.Errorf("system_filter.tmpl contains forbidden conservatism directive %q (Opus-4.8 tuning note: drops real low-severity findings)", forbidden)
+		}
+	}
+}
+
 // TestLoadPromptTemplate_Unknown asserts LoadPromptTemplate returns an error
 // for unknown (role, level) combinations. The file template.ParseFS attempts
 // to load does not exist in the embed.FS, so this should surface fs.ErrNotExist
@@ -834,6 +917,7 @@ func TestLoadPromptTemplate_Unknown(t *testing.T) {
 		{"shadow", "plan"},    // valid new role, wrong level — the loader's
 		// fail-closed behavior must not have widened beyond the single
 		// registered (shadow, system) combo
+		{"filter", "plan"}, // same guard for the (filter, system) combo
 	}
 	for _, c := range cases {
 		t.Run(c[0]+"_"+c[1], func(t *testing.T) {

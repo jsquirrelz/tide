@@ -74,7 +74,13 @@ var templateFS embed.FS
 // runs unconditionally, mirroring the LangGraph sibling's own
 // commit_worktree (never agent-invoked either). Still renders as zero bytes
 // when Rung=="".
-const PromptTemplateVersion = "v9"
+//
+// v10 (Phase 59 FAN-04, plan 59-03): added templates/system_filter.tmpl
+// (LoadPromptTemplate("filter", "system") — the generate-and-filter K=1
+// per-candidate judge, D-05: blind against the seam's own spec, no
+// reference/comparison leg — coexists with role="shadow"/role="verifier",
+// level="system" the same way those two coexist today).
+const PromptTemplateVersion = "v10"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple. Phase 52 D-09 ships ten templates — one per
@@ -99,6 +105,12 @@ const PromptTemplateVersion = "v9"
 //     role="verifier", level="system" (templates/system_verifier.tmpl, the
 //     comparative System-loop evaluator); "shadow" is a TEMPLATE-SELECTION
 //     key only, the dispatched envelope's Role stays "verifier")
+//   - role="filter",   level="system"     → templates/system_filter.tmpl
+//     (Phase 59 FAN-04's generate-and-filter K=1 per-candidate judge, D-05:
+//     one candidate judged BLIND against the seam's own spec, no
+//     reference/comparison leg — "filter" is a TEMPLATE-SELECTION key only,
+//     mirroring "shadow"'s identical convention; the dispatched envelope's
+//     Role stays "verifier")
 //
 // The project-level planner authors the Milestone from Project.Spec.outcome —
 // mirroring the stub-subagent's case "project" project→Milestone authoring
