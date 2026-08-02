@@ -4132,6 +4132,19 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 		}
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 	default: // carryViaBranch (D-A4 executor path) or carryDone (a rung winner already materialized)
+		// Phase 59-10 D-09..D-11: round close — stage the round's salvage
+		// record (all N candidates, winner included) FIRST, then (only on a
+		// confirmed successful stage) prune the non-winner branches. Gated
+		// by its own durable once-only marker; parks/requeues until its own
+		// orchestration reaches a terminal state, deferring this reduce
+		// CR's own Succeeded stamp until round close is truly complete.
+		proceed, salvageResult, sErr := r.stageAndPruneGenerateFilterRound(ctx, task, winner, siblings, decisions, project)
+		if sErr != nil {
+			return taskGateResult{}, sErr
+		}
+		if !proceed {
+			return salvageResult, nil
+		}
 		if fErr := r.finalizeTidepoolQuorumSucceeded(ctx, task); fErr != nil {
 			return taskGateResult{}, fErr
 		}

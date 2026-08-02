@@ -14,14 +14,22 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// generate_filter_salvage.go — Phase 59 FAN-04 SC2/D-09/D-10: the
-// generate-and-filter round's salvage record — a single, documented,
-// versioned, RAG-ingestable record of ALL N candidates (winner included),
-// size-bounded and redacted. The stage-then-prune round-close orchestration
-// (D-11) lands in this same file in a follow-up task.
+// generate_filter_salvage.go — Phase 59 FAN-04 SC2/D-09..D-12: the
+// generate-and-filter round's salvage record + the stage-then-prune
+// round-close orchestration.
+//
+//  1. SalvageRecord/SalvageCandidate + buildSalvageRecord — a single,
+//     documented, versioned, RAG-ingestable record of ALL N candidates
+//     (winner included, D-10), size-bounded and redacted (D-09).
+//  2. stageAndPruneGenerateFilterRound — fires exactly once at round close
+//     (a durable once-only marker), stages the record + every candidate's
+//     own already-committed content FIRST, and ONLY on a confirmed
+//     successful stage computes the non-winner branch set and prunes it
+//     (D-11) — never before a confirmed stage (T-59-10-01).
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,8 +39,18 @@ import (
 	"strings"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/harness/redact"
+	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
 )
@@ -283,4 +301,299 @@ func roundRung(siblings []tideprojectv1alpha3.Task) string {
 		return ""
 	}
 	return siblings[0].Spec.Rung
+}
+
+// ============================================================
+// Task 2: stage-then-prune round-close orchestration
+// ============================================================
+
+// Phase 59 FAN-04 D-09..D-11 once-only durable marker. Package-local
+// Condition Type/Reason — this plan's file scope does not touch
+// api/v1alpha3/shared_types.go, mirroring 59-07's own
+// GenerateFilterRoundParked precedent (hosting_chain.go). Stamped True on
+// the filter reduce CR once the round's salvage record has staged AND the
+// non-winner branch prune has been attempted (success or failure — see
+// stageAndPruneGenerateFilterRound's own doc comment), so a re-reconcile
+// after round close never re-stages or re-prunes (T-59-10-04).
+const (
+	conditionGenerateFilterSalvagePruned = "GenerateFilterSalvagePruned"
+	reasonGenerateFilterSalvageComplete  = "GenerateFilterSalvageComplete"
+)
+
+// generateFilterStageJobName/generateFilterPruneJobName are deterministic,
+// keyed on the reduce CR's own UID — unique per round dispatch, mirroring
+// WinnerCarryReporterJobNameFor's own uniqueness argument (reporter_jobspec.go):
+// never collides with the project-singleton tide-push-<project.UID> Job
+// (artifact_push.go/boundary_push.go) or any other round's own Jobs.
+func generateFilterStageJobName(reduceUID string) string {
+	return fmt.Sprintf("tide-push-genfilter-stage-%s", reduceUID)
+}
+
+func generateFilterPruneJobName(reduceUID string) string {
+	return fmt.Sprintf("tide-push-genfilter-prune-%s", reduceUID)
+}
+
+// nonWinnerBranches returns the D-11 deletion set: every sibling's own
+// tide/wt-<uid> branch EXCEPT the winner's — never a broader scan. siblings
+// is already scoped to this round's own LabelTidepoolGroup by the caller's
+// upstream listTidepoolSiblings call (T-59-10-02: the deletion set can never
+// include a branch outside the round because this function only ever sees
+// the round's own group).
+func nonWinnerBranches(siblings []tideprojectv1alpha3.Task, winner *tideprojectv1alpha3.Task) []string {
+	branches := make([]string, 0, len(siblings))
+	for i := range siblings {
+		s := &siblings[i]
+		if winner != nil && s.UID == winner.UID {
+			continue
+		}
+		branches = append(branches, pkggit.TaskBranchName(string(s.UID)))
+	}
+	return branches
+}
+
+// buildGenerateFilterPushJob constructs a round-scoped tide-push Job by
+// reusing buildPushJob (push_helpers.go) and overriding Name + OwnerRef —
+// mirrors triggerWaveIntegrationJob's own established override shape
+// (boundary_push.go), never a hand-rolled duplicate Job spec. Owned by the
+// reduce Task (not the Project) so Task-deletion cascade cleanup applies
+// exactly like every other Job this reduce CR's own round dispatches
+// (filter-verifier Jobs, the winner-carry reporter). job.OwnerReferences is
+// cleared before re-stamping: controllerutil.SetControllerReference errors
+// on a second, different controller owner, and buildPushJob already stamped
+// Project — clearing first avoids silently discarding that error (the
+// class of bug triggerWaveIntegrationJob's own `_ = owner.EnsureOwnerRef`
+// return-ignore would otherwise reproduce here).
+func (r *TaskReconciler) buildGenerateFilterPushJob(
+	project *tideprojectv1alpha3.Project,
+	reduce *tideprojectv1alpha3.Task,
+	jobName, commitMessage string,
+	stageEnvelopes, deleteBranches []string,
+) *batchv1.Job {
+	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	pushOpts := PushOptions{
+		TidePushImage:  r.Deps.TidePushImage,
+		Branch:         project.Status.Git.BranchName,
+		LastPushedSHA:  project.Status.Git.LastPushedSHA,
+		CommitMessage:  commitMessage,
+		LeaksConfigMap: project.Spec.Git.LeaksConfigRef,
+		StageEnvelopes: stageEnvelopes,
+		DeleteBranches: deleteBranches,
+		AgentName:      agentName,
+		AgentEmail:     agentEmail,
+	}
+	job := buildPushJob(project, r.sharedPVCName(), pushOpts, r.Scheme)
+	job.Name = jobName
+	job.OwnerReferences = nil
+	_ = owner.EnsureOwnerRef(job, reduce, r.Scheme)
+	return job
+}
+
+// collectCandidateChildCRDs reads each sibling's OWN EnvelopeOut.ChildCRDs
+// (never the filter-verifier's own envelope, which carries a Verdict but
+// never a candidate's real product) — the SAME "read the real product from
+// its channel" precedent 57-22's siblingChildEvidence established for
+// shadow-floor evidence. Best-effort: an unreadable envelope yields an
+// empty slice for that candidate — the salvage record still records its
+// verdict/branch/score; one unreadable envelope never blocks the whole
+// record.
+func (r *TaskReconciler) collectCandidateChildCRDs(ctx context.Context, projectUID string, siblings []tideprojectv1alpha3.Task) map[string][]pkgdispatch.ChildCRDSpec {
+	out := make(map[string][]pkgdispatch.ChildCRDSpec, len(siblings))
+	if r.Deps.EnvReader == nil {
+		return out
+	}
+	for i := range siblings {
+		s := &siblings[i]
+		envOut, err := r.Deps.EnvReader.ReadOut(ctx, projectUID, string(s.UID))
+		if err != nil {
+			continue
+		}
+		out[s.Name] = envOut.ChildCRDs
+	}
+	return out
+}
+
+// markGenerateFilterSalvageComplete stamps the once-only marker True —
+// terminal for THIS orchestration regardless of whether staging/pruning
+// actually succeeded (see stageAndPruneGenerateFilterRound's arms): the
+// marker's job is to prevent re-firing, not to record success.
+func (r *TaskReconciler) markGenerateFilterSalvageComplete(ctx context.Context, task *tideprojectv1alpha3.Task, message string) error {
+	base := task.DeepCopy()
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               conditionGenerateFilterSalvagePruned,
+		Status:             metav1.ConditionTrue,
+		Reason:             reasonGenerateFilterSalvageComplete,
+		Message:            message,
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, client.MergeFrom(base)); err != nil {
+		return fmt.Errorf("markGenerateFilterSalvageComplete: patch reduce condition: %w", err)
+	}
+	return nil
+}
+
+// parkGenerateFilterSalvagePending parks the reduce CR Pending with a
+// bounded 10s requeue while the stage or prune Job has not yet reached a
+// terminal phase — mirrors parkTidepoolReduceCarryPending's exact shape
+// (tidepool.go).
+func (r *TaskReconciler) parkGenerateFilterSalvagePending(ctx context.Context, task *tideprojectv1alpha3.Task, message string) (taskGateResult, error) {
+	base := task.DeepCopy()
+	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionReconciling,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonAwaitingDispatch,
+		Message:            message,
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, client.MergeFrom(base)); err != nil {
+		return taskGateResult{}, fmt.Errorf("parkGenerateFilterSalvagePending: patch reduce pending: %w", err)
+	}
+	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
+}
+
+// stageAndPruneGenerateFilterRound is the Phase 59 FAN-04 D-09..D-11
+// round-close orchestration: fires exactly once (gated by the
+// conditionGenerateFilterSalvagePruned once-only marker, T-59-10-04),
+// stages the round's salvage record + every candidate's own already-
+// committed content FIRST (D-09/D-10), and ONLY on a confirmed successful
+// stage computes the non-winner branch deletion set and invokes
+// tide-push --delete-branches for exactly that set (D-11). A stage failure
+// aborts before any prune (T-59-10-01 — no data loss, branches remain); a
+// prune failure is surfaced (an Event) but the record is already durable.
+//
+// Two DEDICATED, sequentially-dispatched Jobs (never the project-singleton
+// tide-push-<project.UID> Job) give the controller its own independently
+// observable stage-then-prune gate — defense in depth on top of tide-push's
+// own internal post-push-success sequencing (59-04's finishPushSuccess):
+// this function's own state machine NEVER creates the prune Job until it
+// has independently observed the stage Job's terminal Succeeded state.
+//
+// Returns proceed=true once the orchestration has reached its OWN terminal
+// state (whether or not staging/pruning actually succeeded) so the caller
+// (handleTidepoolFilterCompletion, task_controller.go) can finalize the
+// reduce CR; proceed=false means the caller must return gateResult
+// (a park/requeue) without finalizing.
+func (r *TaskReconciler) stageAndPruneGenerateFilterRound(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	winner *tideprojectv1alpha3.Task,
+	siblings []tideprojectv1alpha3.Task,
+	decisions map[string]pkgdispatch.GateDecision,
+	project *tideprojectv1alpha3.Project,
+) (proceed bool, gateResult taskGateResult, err error) {
+	logger := logf.FromContext(ctx)
+
+	if meta.IsStatusConditionTrue(task.Status.Conditions, conditionGenerateFilterSalvagePruned) {
+		return true, taskGateResult{}, nil // T-59-10-04: already done — never re-stage/re-prune
+	}
+	if project == nil || project.Spec.Git == nil || project.Spec.Git.RepoURL == "" || r.Deps.TidePushImage == "" {
+		// Never pushable — mirrors triggerArtifactPush's own silent-skip
+		// contract. Mark complete rather than parking forever on a config
+		// state a requeue can never change (mirrors
+		// maybeTriggerTaskFindingsPush's findingsPushIneligible posture).
+		if mErr := r.markGenerateFilterSalvageComplete(ctx, task, "salvage skipped: project not push-configured"); mErr != nil {
+			return false, taskGateResult{}, mErr
+		}
+		return true, taskGateResult{}, nil
+	}
+
+	stageJobName := generateFilterStageJobName(string(task.UID))
+	var stageJob batchv1.Job
+	getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: stageJobName}, &stageJob)
+	switch {
+	case getErr == nil:
+		if !isJobTerminal(&stageJob) {
+			gr, pErr := r.parkGenerateFilterSalvagePending(ctx, task, "waiting for the round's salvage-record stage to complete")
+			return false, gr, pErr
+		}
+		if isJobFailed(&stageJob) {
+			// T-59-10-01: a stage failure aborts before any prune — never
+			// dispatch the delete-branches Job. Surfaced (Event), not
+			// retried forever: the winner's own product has already been
+			// carried; only the salvage/prune step is degraded.
+			if r.Deps.Recorder != nil {
+				r.Deps.Recorder.Event(task, corev1.EventTypeWarning, "GenerateFilterSalvageStageFailed",
+					"salvage-record stage failed: non-winner branches were NOT pruned (no data loss — branches remain on the remote)")
+			}
+			if mErr := r.markGenerateFilterSalvageComplete(ctx, task, "salvage stage failed; prune skipped (no data loss)"); mErr != nil {
+				return false, taskGateResult{}, mErr
+			}
+			return true, taskGateResult{}, nil
+		}
+		// stage Job Succeeded — fall through to the prune leg below.
+	case apierrors.IsNotFound(getErr):
+		entries := ensureRoundEntries(string(project.UID), task.Name, siblings)
+		recoverable := candidateRecoverabilityMap(string(project.UID), siblings)
+		childCRDs := r.collectCandidateChildCRDs(ctx, string(project.UID), siblings)
+		rec := buildSalvageRecord(task.Name, roundRung(siblings), siblings, decisions, childCRDs, recoverable, winner)
+		summaryPath, wErr := stageSalvageRecordMarkdown(string(project.UID), string(task.UID), rec)
+		stageEnvelopes := entries
+		if wErr != nil {
+			// Fail-closed like ensureRoundEntries' own unrecoverable-candidate
+			// guard: a write that got as far as MkdirAll but failed WriteFile
+			// (e.g. disk full) would otherwise leave envelopes/<reduceUID>/
+			// EXISTING but EMPTY — staging that entry anyway would hard-fail
+			// tide-push's stageEnvelopeArtifacts glob for the WHOLE
+			// cumulative push (the round-summary dir isn't the "task" kind
+			// exemption). Never emit an entry the write didn't actually land
+			// (non-fatal — the candidate entries + the loser-branch prune
+			// still proceed; only the round-summary doc is missing this lap).
+			logger.V(1).Info("stage salvage record markdown failed (non-fatal; workspace PVC likely not mounted, e.g. envtest); omitting the round-summary entry from this stage",
+				"task", task.Name, "path", summaryPath, "error", wErr.Error())
+		} else {
+			summaryEntry := stageEntry("round", task.Name, string(task.UID))
+			stageEnvelopes = append([]string{summaryEntry}, entries...)
+		}
+
+		job := r.buildGenerateFilterPushJob(project, task, stageJobName,
+			fmt.Sprintf("tide: stage generate-and-filter salvage record (%s)", task.Name),
+			stageEnvelopes, nil)
+		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
+			return false, taskGateResult{}, fmt.Errorf("stageAndPruneGenerateFilterRound: create stage job: %w", cErr)
+		}
+		gr, pErr := r.parkGenerateFilterSalvagePending(ctx, task, "dispatched the round's salvage-record stage")
+		return false, gr, pErr
+	default:
+		return false, taskGateResult{}, fmt.Errorf("stageAndPruneGenerateFilterRound: get stage job: %w", getErr)
+	}
+
+	deleteBranches := nonWinnerBranches(siblings, winner)
+	if len(deleteBranches) == 0 {
+		if mErr := r.markGenerateFilterSalvageComplete(ctx, task, "salvage staged; no non-winner branches to prune"); mErr != nil {
+			return false, taskGateResult{}, mErr
+		}
+		return true, taskGateResult{}, nil
+	}
+
+	pruneJobName := generateFilterPruneJobName(string(task.UID))
+	var pruneJob batchv1.Job
+	getErr = r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: pruneJobName}, &pruneJob)
+	switch {
+	case getErr == nil:
+		if !isJobTerminal(&pruneJob) {
+			gr, pErr := r.parkGenerateFilterSalvagePending(ctx, task, "waiting for the non-winner branch prune to complete")
+			return false, gr, pErr
+		}
+		if isJobFailed(&pruneJob) && r.Deps.Recorder != nil {
+			r.Deps.Recorder.Event(task, corev1.EventTypeWarning, "GenerateFilterPruneFailed",
+				"non-winner branch prune failed; the salvage record is already durable")
+		}
+		if mErr := r.markGenerateFilterSalvageComplete(ctx, task, "salvage staged; prune attempted"); mErr != nil {
+			return false, taskGateResult{}, mErr
+		}
+		return true, taskGateResult{}, nil
+	case apierrors.IsNotFound(getErr):
+		// T-59-10-01: only reached after the stage Job was independently
+		// observed Succeeded above — never before a confirmed stage.
+		job := r.buildGenerateFilterPushJob(project, task, pruneJobName,
+			fmt.Sprintf("tide: prune non-winner branches (%s)", task.Name),
+			nil, deleteBranches)
+		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
+			return false, taskGateResult{}, fmt.Errorf("stageAndPruneGenerateFilterRound: create prune job: %w", cErr)
+		}
+		gr, pErr := r.parkGenerateFilterSalvagePending(ctx, task, "dispatched the non-winner branch prune")
+		return false, gr, pErr
+	default:
+		return false, taskGateResult{}, fmt.Errorf("stageAndPruneGenerateFilterRound: get prune job: %w", getErr)
+	}
 }
