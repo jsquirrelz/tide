@@ -352,15 +352,33 @@ func ensureTidepoolGroupReservation(
 	}
 
 	reduceIsJudge := reduce.Spec.Tidepool != nil && reduce.Spec.Tidepool.Reduce != nil && reduce.Spec.Tidepool.Reduce.Strategy == reduceStrategyJudge
+	// reduceIsFilter (Phase 59 FAN-04 D-16): a filter round dispatches ONE
+	// K=1 filter-verifier Job per candidate sibling (dispatchOneFilterVerifier,
+	// tidepool.go) IN ADDITION to that sibling's own planner Job — so the
+	// round's whole-shape total needs N extra estimate slots, one per
+	// candidate. The filter-verifier Job is stamped with the CANDIDATE's own
+	// UID as its task-uid label (ParentObj: sibling), not a new UID, so the
+	// extra slot is folded into that sibling's own estimates-map entry below
+	// (never a new map key) — this is what keeps groupAlreadyReserved's
+	// per-UID summation exactly matching total, so a re-reconcile of an
+	// already-reserved filter round still charges zero incremental.
+	reduceIsFilter := reduce.Spec.Tidepool != nil && reduce.Spec.Tidepool.Reduce != nil && reduce.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter
 
 	total := int64(len(siblings.Items)) * reserveEstimateCents
 	if reduceIsJudge {
 		total += reserveEstimateCents
 	}
+	if reduceIsFilter {
+		total += int64(len(siblings.Items)) * reserveEstimateCents
+	}
 
 	estimates := make(map[string]int64, len(siblings.Items)+1)
 	for i := range siblings.Items {
-		estimates[string(siblings.Items[i].UID)] = reserveEstimateCents
+		siblingCents := reserveEstimateCents
+		if reduceIsFilter {
+			siblingCents += reserveEstimateCents
+		}
+		estimates[string(siblings.Items[i].UID)] = siblingCents
 	}
 	if reduceIsJudge {
 		estimates[string(reduce.UID)] = reserveEstimateCents
