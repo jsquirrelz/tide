@@ -323,7 +323,7 @@ Plans:
   2. A runner-up candidate is recorded (salvage), not silently discarded.
   3. Generate-and-filter fan-out stays bounded by the Phase-56 `maxShape`/aggregate-cap rails.
 
-**Plans**: 12 plans in 8 waves
+**Plans**: 13 plans in 9 waves (13 = 12 + 1 gap-closure)
 
 Plans:
 **Wave 1**
@@ -361,6 +361,10 @@ Plans:
 **Wave 8** *(blocked on Wave 7)*
 
 - [ ] 59-12-PLAN.md — Two live billable plan-seam proofs (config-declared + planner-emitted) + operator sign-off (checkpoint)
+
+**Wave 9** *(gap closure — blocked on Wave 8)*
+
+- [ ] 59-13-PLAN.md — GAP: D-07 regen/original hard-fail escalates the seam onExhaustion (RED-first, settlement-guard preserved) + kill the fixture prompt-seeding race (inline prompt delivery)
 
 ### Phase 60: Executor Rung Migration
 
