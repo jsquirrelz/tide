@@ -94,7 +94,29 @@ const (
 	tidepoolRoleSibling  = "sibling"
 	reduceStrategyJudge  = "judge"
 	reduceStrategyQuorum = "quorum"
+	// reduceStrategyFilter is the Phase 59 FAN-04 generate-and-filter
+	// strategy: N independent per-candidate K=1 filter-verifier reads folded
+	// by a deterministic severity-weighted pick (D-05/D-06) — zero judge Job
+	// ever dispatched.
+	reduceStrategyFilter = "filter"
 )
+
+// filterVerifierJobLevel is the podjob.BuildOptions.Level value used purely
+// for filter-verifier JOB NAMING/labeling (VerifierJobName's "level"
+// component) — distinct from the dispatched ENVELOPE's own Level field
+// (which stays "system", see buildFilterVerifierEnvelopeIn), so a
+// filter-verifier Job's name/labels can never collide with an ordinary
+// level-verify or task-verify Job dispatched for the same candidate UID.
+const filterVerifierJobLevel = "filter"
+
+// filterVerifierEnvelopeSuffix (podjob.BuildOptions.EnvelopeSeatSuffix) keeps
+// the filter-verifier's OWN in.json/out.json out of the candidate sibling's
+// own /workspace/envelopes/<sibling-uid>/ directory — that directory is the
+// candidate's REAL product (BuildOptions.FilterCandidateUID's own
+// pod-side evidence-read target, filter_evidence.py). Without this suffix
+// the verifier's envelope-writer init container would silently clobber the
+// candidate's own out.json with the verifier's verdict output.
+const filterVerifierEnvelopeSuffix = "-filter"
 
 // taskPlanRefIndexKey is the field indexer key for Task.Spec.PlanRef.
 // Registered in SetupWithManager; used by listSiblingTasks.
@@ -3679,6 +3701,434 @@ func (r *TaskReconciler) stampTidepoolWinnerSettledUID(ctx context.Context, task
 		latest.Status.TidepoolWinnerSettledUID = settleKey
 		return r.Status().Patch(ctx, latest, patch)
 	})
+}
+
+// dispatchTidepoolFilter is the D-05 generate-and-filter reduce strategy's
+// dispatch leg (Phase 59 FAN-04): for every terminal-Succeeded sibling this
+// ensures exactly one independent, read-only K=1 filter-verifier Job exists
+// (Pattern 2 — mirrors dispatchLevelVerifier's cap-before-reserve,
+// VerifierJobName, AlreadyExists-as-success, ReadOnly:true SHAPE, but keyed
+// per SIBLING rather than per level: each verifier judges that ONE candidate
+// blind against the seam's own spec, no reference/comparison leg). A Failed
+// sibling is never verified — it can never be a floor-clearer. Zero judge
+// Job is EVER dispatched here (D-06: zero judge spend) — the pick itself is
+// a pure in-controller fold, handleTidepoolFilterCompletion's job once every
+// candidate's verdict has landed.
+//
+// Every reconcile re-derives readiness from scratch (no cached "N of M
+// dispatched" counter, matching the codebase's "waves are derived, not
+// declared" doctrine): a missing Job is (re-)dispatched subject to the SAME
+// verifierInFlightCount/defaultVerifierConcurrencyCap chokepoint every other
+// verifier dispatch uses (D-16) — a dispatch that would exceed the cap holds
+// this reconcile and is retried on the next one, never silently skipped
+// forever and never over-dispatched. Once every candidate's filter-verifier
+// Job has reached a terminal phase, this hands off to
+// handleTidepoolFilterCompletion; until then it parks Pending with a bounded
+// 10s requeue, mirroring checkTidepoolReduceReadiness's own not-ready shape.
+func (r *TaskReconciler) dispatchTidepoolFilter(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
+	logger := logf.FromContext(ctx)
+
+	if r.Deps.VerifierImage == "" {
+		// LO-01 (mirrors dispatchVerifier/dispatchLevelVerifier): no verifier
+		// image configured — leave the reduce benignly parked rather than
+		// build a Job with an empty image ref.
+		logger.Info("verifier image not configured (TIDE_VERIFIER_IMAGE empty); leaving tidepool filter reduce parked without dispatching filter-verifier Jobs",
+			"task", task.Name)
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
+	}
+
+	allLanded := true
+	for i := range siblings {
+		sibling := &siblings[i]
+		if sibling.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
+			// A Failed sibling is never verified — it can never be a
+			// floor-clearer (pickFilterWinner only considers a landed
+			// decision, and collectFilterDecisions never collects one for a
+			// non-Succeeded sibling).
+			continue
+		}
+
+		jobName := podjob.VerifierJobName(filterVerifierJobLevel, string(sibling.UID), 1)
+		var existing batchv1.Job
+		getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &existing)
+		switch {
+		case getErr == nil:
+			if !isJobTerminal(&existing) {
+				allLanded = false
+			}
+			continue
+		case apierrors.IsNotFound(getErr):
+			// falls through to the dispatch-or-defer branch below
+		default:
+			return taskGateResult{}, fmt.Errorf("dispatchTidepoolFilter: get filter-verifier job %s: %w", jobName, getErr)
+		}
+
+		allLanded = false // about to dispatch (or defer) — not terminal yet either way
+
+		inFlight, cErr := verifierInFlightCount(ctx, r.Client, task.Namespace, project.Name, jobName)
+		if cErr != nil {
+			return taskGateResult{}, fmt.Errorf("dispatchTidepoolFilter: verifier in-flight count: %w", cErr)
+		}
+		if inFlight >= defaultVerifierConcurrencyCap {
+			logger.V(1).Info("filter-verifier dispatch deferred: concurrency cap reached",
+				"inFlight", inFlight, "cap", defaultVerifierConcurrencyCap, "candidate", sibling.Name)
+			continue // D-16: hold — never over-dispatch
+		}
+
+		if dErr := r.dispatchOneFilterVerifier(ctx, task, project, sibling, jobName); dErr != nil {
+			return taskGateResult{}, dErr
+		}
+	}
+
+	if !allLanded {
+		return r.parkTidepoolFilterPending(ctx, task)
+	}
+	return r.handleTidepoolFilterCompletion(ctx, task, project, siblings)
+}
+
+// parkTidepoolFilterPending parks the filter reduce CR Pending with a
+// bounded 10s requeue while one or more candidates' filter-verifier Jobs
+// have not yet reached a terminal phase — mirrors
+// checkTidepoolReduceReadiness's own not-ready branch shape exactly, so the
+// reduce re-derives dispatch/readiness on every subsequent reconcile.
+func (r *TaskReconciler) parkTidepoolFilterPending(ctx context.Context, task *tideprojectv1alpha3.Task) (taskGateResult, error) {
+	patch := client.MergeFrom(task.DeepCopy())
+	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionReconciling,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonAwaitingDispatch,
+		Message:            fmt.Sprintf("tidepool %s: waiting for every candidate's filter-verifier Job to reach a terminal phase", task.Name),
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, patch); err != nil {
+		return taskGateResult{}, fmt.Errorf("parkTidepoolFilterPending: patch reduce pending: %w", err)
+	}
+	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
+}
+
+// dispatchOneFilterVerifier creates the K=1 filter-verifier Job judging
+// sibling blind against the seam's own spec (Pattern 2). Mirrors
+// dispatchLevelVerifier's Job-build shape but WITHOUT any worktree checkout
+// or gate command — system_filter.tmpl's own text is explicit that this
+// dispatch has "NO repository worktree and NO gate command" (D-05: a pure
+// declared-summary judgment, not a live gate-command re-run).
+//
+// No fresh budget reservation is taken here — mirrors dispatchTidepoolJudge's
+// own identical posture: the round's whole-shape up-front reservation
+// (ensureTidepoolGroupReservation, tidepool_rails.go) is the intended single
+// reservation call site (RESEARCH.md Pattern 2's own "add the filter-verifier
+// estimate to ensureTidepoolGroupReservation's total computation... rather
+// than writing a second reservation call site"); extending that total is
+// tidepool_rails.go's own concern, out of this plan's declared file scope.
+func (r *TaskReconciler) dispatchOneFilterVerifier(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, sibling *tideprojectv1alpha3.Task, jobName string) error {
+	vendor := resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if parked, _, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+		return gErr
+	} else if parked {
+		// The gate already patched task's own UnsupportedVendor condition;
+		// dispatchTidepoolFilter's own allLanded=false (set before this call)
+		// already covers the requeue cadence for this reconcile.
+		return nil
+	}
+
+	verifierCaps := podjob.DefaultCaps(nil, podjob.JobKindVerifier)
+	wallClock := verifierCaps.WallClockSeconds
+	token, sErr := credproxy.Sign(r.Deps.SigningKey, string(sibling.UID),
+		time.Duration(wallClock+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if sErr != nil {
+		return fmt.Errorf("dispatchOneFilterVerifier: mint filter-verifier signed token: %w", sErr)
+	}
+
+	_, envInJSON, bErr := r.buildFilterVerifierEnvelopeIn(task, sibling, project, token)
+	if bErr != nil {
+		return bErr
+	}
+
+	var secretUID string
+	if project.Spec.ProviderSecretRef != "" {
+		var secret corev1.Secret
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: project.Spec.ProviderSecretRef}, &secret); gErr == nil {
+			secretUID = string(secret.UID)
+		}
+	}
+	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+
+	var parentPlanSpanHex string
+	if task.Spec.PlanRef != "" {
+		var parentPlan tideprojectv1alpha3.Plan
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.PlanRef}, &parentPlan); gErr == nil {
+			parentPlanSpanHex = parentPlan.Status.PlanTraceSpanID
+		}
+	}
+
+	job := podjob.BuildJobSpec(podjob.BuildOptions{
+		Kind:           podjob.JobKindVerifier,
+		ParentObj:      sibling,
+		Level:          filterVerifierJobLevel,
+		Project:        project,
+		Attempt:        1,
+		SignedToken:    token,
+		EnvelopeInJSON: envInJSON,
+		SubagentImage:  r.Deps.VerifierImage,
+		AgentName:      agentName,
+		AgentEmail:     agentEmail,
+		CredproxyImage: r.Deps.CredproxyImage,
+		SecretUID:      secretUID,
+		PVCName:        r.sharedPVCName(),
+		ProjectUID:     string(project.UID),
+		ReadOnly:       true,
+		// FilterCandidateUID (Phase 59 FAN-04/D-05): the ONE sibling this K=1
+		// verifier judges — the pod-side filter_evidence.py substitution
+		// reads THIS sibling's own out.json, never another's.
+		FilterCandidateUID: string(sibling.UID),
+		// EnvelopeSeatSuffix keeps this verifier's own in.json/out.json out
+		// of the candidate's own /workspace/envelopes/<sibling-uid>/
+		// directory (see filterVerifierEnvelopeSuffix's own doc comment).
+		EnvelopeSeatSuffix: filterVerifierEnvelopeSuffix,
+		EstimatedCostCents: r.Deps.ReserveEstimateCents,
+		TraceParent:        traceparentForLevel(project, parentPlanSpanHex, true),
+	})
+	job.Labels[owner.LabelProject] = project.Name
+	if job.Spec.Template.Labels == nil {
+		job.Spec.Template.Labels = map[string]string{}
+	}
+	job.Spec.Template.Labels[owner.LabelProject] = project.Name
+
+	// Owned by the REDUCE task (not the sibling): TaskReconciler's
+	// Owns(&batchv1.Job{}) watch re-enqueues the reduce CR — not the
+	// already-terminal sibling — on this Job's completion, which is what
+	// drives dispatchTidepoolFilter's own re-derivation of "all landed yet".
+	if oErr := owner.EnsureOwnerRef(job, task, r.Scheme); oErr != nil {
+		return fmt.Errorf("dispatchOneFilterVerifier: ensure owner ref on filter-verifier job: %w", oErr)
+	}
+	if cErr := r.Create(ctx, job); cErr != nil {
+		if !apierrors.IsAlreadyExists(cErr) {
+			return fmt.Errorf("dispatchOneFilterVerifier: create filter-verifier job %s: %w", jobName, cErr)
+		}
+		// AlreadyExists: idempotent success — watch-lag race, or a retry
+		// after a prior cap-hit deferred dispatch (Pitfall F / SUB-03).
+		logf.FromContext(ctx).Info("filter-verifier job already exists; treating as successful dispatch", "job", jobName)
+	}
+	logf.FromContext(ctx).Info("dispatched filter-verifier", "candidate", sibling.Name, "job", jobName)
+	return nil
+}
+
+// filterVerifierRenderData is the render-data contract for
+// system_filter.tmpl (Phase 59 FAN-04 D-05): embeds EnvelopeIn for the
+// template's {{.Rung}} reference, plus the per-candidate SeamSpec/
+// CandidateBranch/CandidateImage fields — mirrors 59-03's test-only
+// systemFilterFixture (internal/subagent/common/prompt_templates_test.go),
+// the real dispatch-time type that plan promised this plan would build.
+type filterVerifierRenderData struct {
+	pkgdispatch.EnvelopeIn
+	SeamSpec        string
+	CandidateBranch string
+	CandidateImage  string
+}
+
+// filterSeamSpecPlaceholder derives the "seam's own spec" text a candidate
+// is judged against. The round's REAL spec text is a 59-07 (round trigger +
+// hosting) concern this plan does not build — that plan owns threading the
+// seam's actual authored prompt/goal through to this dispatch. Until then
+// this is a deterministic, honest placeholder naming the round and rung
+// being judged, never a fabricated goal description.
+func filterSeamSpecPlaceholder(task *tideprojectv1alpha3.Task, sibling *tideprojectv1alpha3.Task) string {
+	return fmt.Sprintf("generate-and-filter round %q for the %q rung seam (candidate %s)", task.Name, sibling.Spec.Rung, sibling.Name)
+}
+
+// buildFilterVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
+// K=1 filter-verifier dispatch judging ONE candidate sibling blind against
+// the seam's own spec (D-05). Role stays "verifier" and Level stays
+// "system" — mirrors RenderShadowFloorPrompt's own documented contract
+// (internal/systemloop/evaluator_prompt.go): the tide-langgraph-verifier
+// image's __main__.py writes a verdict for a pure-judgment dispatch (no
+// out-of-band gate command) ONLY on its env.level=="system" branch, so
+// Verify stays nil here — a different Level or a populated Verify field
+// would silently produce no verdict at all.
+func (r *TaskReconciler) buildFilterVerifierEnvelopeIn(task *tideprojectv1alpha3.Task, sibling *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, token string) (pkgdispatch.EnvelopeIn, []byte, error) {
+	uid := string(sibling.UID)
+	envIn := pkgdispatch.EnvelopeIn{
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    uid,
+		Role:       "verifier",
+		Level:      "system",
+		Rung:       sibling.Spec.Rung,
+		// D-01: derived from the sibling's own UID + fixed attempt tuple,
+		// never minted — same shape as the level-verify dispatch's stamp.
+		LoopRunID: uid,
+		AttemptID: fmt.Sprintf("%s-1", uid),
+		Provider: pkgdispatch.ProviderSpec{
+			Vendor: resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
+			Model:  resolveVerifierModel(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
+		},
+		ProxyEndpoint: credproxyEndpoint,
+		SignedToken:   token,
+		// Verify: intentionally nil — no gate command/worktree for this
+		// dispatch (D-05, see this function's own doc comment).
+	}
+
+	tmpl, tErr := common.LoadPromptTemplate("filter", "system")
+	if tErr != nil {
+		return pkgdispatch.EnvelopeIn{}, nil, fmt.Errorf("load filter-verifier prompt template: %w", tErr)
+	}
+	renderData := filterVerifierRenderData{
+		EnvelopeIn:      envIn,
+		SeamSpec:        filterSeamSpecPlaceholder(task, sibling),
+		CandidateBranch: pkggit.TaskBranchName(uid),
+		CandidateImage:  resolveTaskImage(project, sibling, r.Deps.HelmProviderDefaults),
+	}
+	var promptBuf bytes.Buffer
+	if xErr := tmpl.Execute(&promptBuf, renderData); xErr != nil {
+		return pkgdispatch.EnvelopeIn{}, nil, fmt.Errorf("render filter-verifier prompt template: %w", xErr)
+	}
+	envIn.Prompt = promptBuf.String()
+
+	data, mErr := json.Marshal(envIn)
+	if mErr != nil {
+		return pkgdispatch.EnvelopeIn{}, nil, fmt.Errorf("marshal filter-verifier envelope: %w", mErr)
+	}
+	return envIn, data, nil
+}
+
+// collectFilterDecisions reads every terminal-Succeeded sibling's own K=1
+// filter-verifier verdict via the SAME role-aware read seam every other
+// verifier consumes (readVerifierEnvelope) — keyed by the SIBLING's own UID
+// (dispatchOneFilterVerifier's task-uid label), never the reduce CR's UID. A
+// Failed sibling is skipped entirely (never verified, never a candidate). An
+// unreadable envelope or a nil Verdict classifies BLOCKED (fail-closed,
+// D-04/D-08) — a crashed or unreachable filter-verifier is a BLOCKED vote,
+// never silently dropped from the tally. A landed verdict is re-derived
+// through the canonical fail-closed ClassifyVerdict (mirrors
+// handleVerifierCompletion's own identical re-derivation) rather than
+// trusted as decoded — an unparseable/unrecognized verdict string collapses
+// to BLOCKED here too. Also sums every landed candidate's real Usage (via
+// sumPanelUsage's existing accumulator) for the caller's once-only budget
+// roll-up — these are real billable K=1 Jobs, not the zero-spend quorum
+// class.
+func (r *TaskReconciler) collectFilterDecisions(ctx context.Context, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (map[string]pkgdispatch.GateDecision, pkgdispatch.Usage) {
+	decisions := make(map[string]pkgdispatch.GateDecision, len(siblings))
+	var seatResults []podjob.PanelSeatResult
+	for i := range siblings {
+		s := &siblings[i]
+		if s.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
+			continue
+		}
+		out, err := readVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(s.UID))
+		if err != nil || out.Verdict == nil {
+			decisions[s.Name] = pkgdispatch.GateDecision{
+				Verdict: pkgdispatch.VerdictBlocked,
+				Summary: "filter-verifier envelope unreadable or carried no verdict (fail-closed BLOCKED)",
+			}
+			continue
+		}
+		raw, mErr := json.Marshal(out.Verdict)
+		if mErr != nil {
+			decisions[s.Name] = pkgdispatch.GateDecision{
+				Verdict: pkgdispatch.VerdictBlocked,
+				Summary: "filter-verifier verdict marshal failed (fail-closed BLOCKED)",
+			}
+			continue
+		}
+		gd := *out.Verdict
+		gd.Verdict = pkgdispatch.ClassifyVerdict(raw)
+		decisions[s.Name] = gd
+		seatResults = append(seatResults, podjob.PanelSeatResult{Decision: gd, Usage: out.Usage})
+	}
+	return decisions, sumPanelUsage(seatResults)
+}
+
+// handleTidepoolFilterCompletion folds every candidate's landed
+// filter-verifier verdict into ONE deterministic pick (D-05/D-06), settling
+// exactly once per attempt (Phase 59 FAN-04) — mirrors
+// handleTidepoolJudgeCompletion's once-only-settlement shape via the SAME
+// TidepoolWinnerSettledUID marker, so a requeue after settlement never
+// double-counts budget/metrics.
+//
+// A non-nil pickFilterWinner selection is stamped LabelTidepoolWinner and
+// carried through the SAME ensureRungWinnerCarried tail quorum/judge both
+// use. A nil selection (zero floor-clearers) is the D-07 zero-clear case —
+// 59-08 (loop routing) has not landed yet, so this plan's placeholder
+// terminal reuses the below-minSuccess failure shape (failTidepoolGroup),
+// clearly commented as the 59-08 handoff point — never a false Succeeded.
+func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
+	logger := logf.FromContext(ctx)
+	decisions, usage := r.collectFilterDecisions(ctx, project, siblings)
+	winner := pickFilterWinner(siblings, decisions)
+
+	settleKey := fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt)
+	alreadySettled := task.Status.TidepoolWinnerSettledUID == settleKey
+
+	if winner == nil {
+		if !alreadySettled {
+			if mErr := r.stampTidepoolWinnerSettledUID(ctx, task, settleKey); mErr != nil {
+				return taskGateResult{}, fmt.Errorf("handleTidepoolFilterCompletion: stamp settled marker (zero-clear): %w", mErr)
+			}
+			if err := budget.RollUpUsage(ctx, r.Client, project, usage); err != nil {
+				logger.Error(err, "failed to roll up budget usage (tidepool filter reduce, zero-clear)", "task", task.Name)
+			}
+			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
+				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
+			}
+			if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), metricReasonInternal, true); emitErr != nil {
+				logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+			}
+			if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+				logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
+			}
+			// 59-08 handoff point (D-07): a zero-floor-clearers round should
+			// re-generate a fresh candidate lap when loop iterations remain,
+			// never silently succeed. That loop-routing does not exist yet —
+			// this placeholder terminal reuses the below-minSuccess failure
+			// shape so a zero-clear round is visibly Failed, never a false
+			// Succeeded.
+			if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
+				return taskGateResult{}, fErr
+			}
+		}
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+	}
+
+	if !alreadySettled {
+		if mErr := r.stampTidepoolWinnerSettledUID(ctx, task, settleKey); mErr != nil {
+			return taskGateResult{}, fmt.Errorf("handleTidepoolFilterCompletion: stamp settled marker: %w", mErr)
+		}
+		if wErr := stampTidepoolWinner(ctx, r.Client, winner); wErr != nil {
+			return taskGateResult{}, wErr
+		}
+		if err := budget.RollUpUsage(ctx, r.Client, project, usage); err != nil {
+			logger.Error(err, "failed to roll up budget usage (tidepool filter reduce)", "task", task.Name)
+		}
+		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
+			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
+		}
+		if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), "", true); emitErr != nil {
+			logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+		}
+		if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+			logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
+		}
+	}
+
+	carry, cErr := r.ensureRungWinnerCarried(ctx, winner, task, project)
+	if cErr != nil {
+		return taskGateResult{}, cErr
+	}
+	switch carry {
+	case carryPending:
+		return r.parkTidepoolReduceCarryPending(ctx, task)
+	case carryFailedEmpty:
+		if fErr := r.failTidepoolWinnerCarriedNothing(ctx, task, winner); fErr != nil {
+			return taskGateResult{}, fErr
+		}
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+	default: // carryViaBranch (D-A4 executor path) or carryDone (a rung winner already materialized)
+		if fErr := r.finalizeTidepoolQuorumSucceeded(ctx, task); fErr != nil {
+			return taskGateResult{}, fErr
+		}
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+	}
 }
 
 // emitEvaluatorSpanForVerifier resolves the SAME parentSpanID Task's own
