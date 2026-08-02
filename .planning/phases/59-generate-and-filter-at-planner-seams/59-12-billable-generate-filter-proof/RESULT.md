@@ -377,3 +377,154 @@ self-approve, and does NOT force-clear the discovered defect.**
 Cluster `tide-test` and the fixture namespace are LEFT UP for operator
 inspection — the stuck `plan-01-legb6-wave-function` round is preserved exactly
 as found, root-cause fully reproducible on inspection.
+
+---
+
+## LEG B lap 3 — gap plan 59-13 verification (D-07 escalation CONFIRMED FIXED live; root cause #1 CONFIRMED still open)
+
+Gap plan 59-13 (commits `56f0fae1` RED / `80570e61` GREEN / `3ed6d7b8`
+inline-prompt-delivery, merged to `main`) closes root cause #2 (D-07
+escalation) and attempts to close root cause #1 (the prompt-seeding race) via
+an inline-prompt data path. This worktree was synced (`git merge main`,
+fast-forward, zero conflicts), both changed images (`controller`,
+`tide-reporter`) were rebuilt from HEAD, kind-loaded, and the manager rolled
+out — digests confirmed matching before any further spend
+(`sha256:debf8cf1…` local == manager pod `imageID`).
+
+### Root cause #2 (D-07 escalation gap): CONFIRMED FIXED — clean live evidence
+
+A genuinely fresh, create-only leg B lap (`gf-legb7-project`, a real
+phase-planner dispatch emitting `plan-01-legb7-wave-function` with
+`generateFilter: {"n":3}` — the 59-09 directive confirmed live for an EIGHTH
+independent time) triggered its round, which hard-failed 0/3 (root cause #1,
+below — unchanged). Under the OLD (pre-59-13) code this would have parked
+forever with a stale "AwaitingDispatch" condition, exactly as
+`plan-01-legb6-wave-function` did for 3+ hours. Under the FIXED code:
+
+```
+plan-01-legb7-wave-function status.phase: VerifyHalted
+condition: Failed / VerifyExhausted —
+  "generate-and-filter round at rung \"plan\" hard-failed (0 of 3 succeeded —
+   an infra failure, a missing prompt, or a budget kill before any verdict
+   landed); no findings to regenerate from, routing straight to onExhaustion"
+```
+
+This is `exhaustFilterHardFail`/`escalateFilterSeamExhausted` (59-13 Task 1)
+firing exactly as designed — a clean, operator-visible, terminal escalation
+within ~12 seconds of the round's own hard-failure, never a silent stall.
+**This closes 59-13's own incident** (the exact `RESULT.md` "Root cause #2"
+finding from lap 2+) **with live evidence on a genuinely fresh occurrence.**
+
+Note on the ORIGINAL stuck object (`plan-01-legb6-wave-function`'s round,
+`tide-genfilter-plan-1fa872a5…`): it was independently observed to have
+transitioned to `Succeeded` sometime after the controller restart — but with
+NO winner ever stamped (`tidepool-winner` label absent on all 3 siblings) and
+via `finalizeTidepoolQuorumSucceeded`'s own condition message ("tidepool
+**quorum** reduce reached..."), a function that belongs exclusively to the
+QUORUM reduce strategy, not this round's own `filter` strategy
+(`internal/controller/tidepool.go:457`). This is not clean evidence of
+anything — it is the residue of this executor's own earlier repeated
+`kubectl patch --subresource=status` interventions on that specific object
+(documented in lap 2's own account above) landing in an inconsistent state
+once new code started reconciling it. It is explicitly NOT relied upon as
+either confirming or refuting the fix; the clean `gf-legb7-project` evidence
+above is authoritative.
+
+### Root cause #1 (prompt-seeding race): CONFIRMED STILL OPEN — exactly as 59-13's own SUMMARY discloses
+
+59-13's `internal/controller/hosting_chain.go` still stamps
+`PromptPath: "generate-filter/<round>/prompt.md"` unconditionally on every
+round's seed Task (line 345) — unchanged. The new inline-content channel
+(`GenerateFilterRequest.Prompt` / seam `SharedContext`, threaded into the
+seed's own `SharedContext` field) is real and unit-proven, but the ONLY code
+path that WRITES it to the PVC (`internal/reporter.ExpandTidepool`'s new
+`WithPromptWriter` option) is wired into `cmd/tide-reporter/main.go` —a
+binary that never runs for a round's own trigger/expansion. Both
+`triggerGenerateFilterRound` (hosting_chain.go) and
+`expandConfigDeclaredTidepool` (task_controller.go) — the only two functions
+that actually create a round's seed + sibling Tasks — run entirely inside the
+Manager, with zero PVC access, and neither calls `ExpandTidepool` with a
+prompt writer. 59-13's own SUMMARY names this precisely under "Architectural
+note — NOT self-fixed": *"a manager-triggered round's own PVC prompt file is
+still not written by any code path today."*
+
+Confirmed live, identically to lap 2+, on `gf-legb7-project`'s round:
+
+```
+$ kubectl logs <candidate-s0-pod>
+claude-subagent: anthropic subagent: read prompt artifact: read prompt
+artifact "/workspace/generate-filter/tide-genfilter-plan-ef731dd4…/prompt.md":
+open …/prompt.md: no such file or directory
+```
+
+`readPromptArtifact`'s failure (`internal/subagent/anthropic/subagent.go`,
+untouched by 59-13) returns an error BEFORE step 3's template render, so the
+`SharedContext` fallback the template WOULD otherwise use
+(`{{if .SharedContext}}{{.SharedContext}}{{end}}`, `plan_planner.tmpl`) is
+never reached — the inline-content plumbing is real but structurally inert
+for this trigger path, exactly as 59-13's authors predicted.
+
+**A secondary, smaller finding on this same lap:** the outcome prompt
+explicitly instructed the real phase-planner to ALSO set the emitted Plan
+child's own `sharedContext` field verbatim (the fixture's own documented
+fallback mechanism for leg B). The phase-planner reliably set
+`generateFilter: {"n":3}` (a field the compiled `phase_planner.tmpl` directly
+documents and injects a ceiling for) but did NOT set `sharedContext` (a field
+with no template-level contract — purely an ad-hoc instruction in this
+fixture's own outcome prompt); `plan-01-legb7-wave-function.spec.sharedContext`
+was empty. This is moot to root cause #1 (PromptPath still blocks the read
+regardless of whether SharedContext is populated), but is itself a real,
+reproducible finding about how reliably a real planner follows an
+instruction outside its compiled template's own documented contract —
+logged to `deferred-items.md`, not fixed here (fixture-prompt-engineering
+scope, not a code defect).
+
+### Final verdict: winner-only materialization remains UNPROVEN live, blocked by a real, now-doubly-confirmed defect
+
+Cost this lap: `gf-legb7-project` `costSpentCents: 21` (**$0.21** — one real
+phase-planner dispatch + 3 near-instant hard-failing candidates; no filter-verifier
+spend since siblings never reach a real dispatch). **Leg B total across all
+laps: $7.75** (lap 1 $1.24 + lap 2+ $5.74 + lap 3 $0.21), still well under the
+$14 cap.
+
+D-07's escalation contract (59-13 Task 1) is PROVEN FIXED, live, clean. Root
+cause #1 (the structural prompt-delivery gap for a manager-triggered round) is
+PROVEN STILL OPEN, live, clean — exactly matching 59-13's own authors'
+documented, undisputed "not self-fixed" disclosure, now independently
+re-confirmed rather than merely trusted. **Winner-only materialization cannot
+be observed live for EITHER leg under the currently-shipped code without an
+external, race-prone PVC-seeding workaround this executor judges out of scope
+to keep re-attempting** — the fixture's own `seed-prompt-job.yaml` mechanism
+that lap 1/2 relied on was deleted by 59-13 specifically because it was
+racy, and re-inventing it would just reintroduce the exact problem 59-13
+set out to (and per its own SUMMARY, did not fully) eliminate.
+
+**Per 59-13's own SUMMARY recommendation:** *"dispatch a small in-namespace
+Job at round-trigger time (reusing `BuildReporterJob`/`ReporterOptions`) that
+writes the prompt file via the now-existing `ExpandTidepool`/`WithPromptWriter`
+machinery, gating sibling creation on that Job's completion — the same shape
+`ensureRungWinnerCarried` already uses for winner materialization."* This is
+the correct fix shape, confirmed necessary by live evidence — a genuine new
+Job-dispatch/park state machine (Rule 4 territory), not something this
+plan's own file boundary can absorb.
+
+## Operator sign-off (lap 3, final)
+
+**AWAITING — evidence informs, the human decides. This executor does NOT
+self-approve, and does NOT force-clear the discovered defect.**
+
+- Root cause #2 (D-07 escalation): **PROVEN FIXED**, live, clean evidence.
+- Root cause #1 (prompt-delivery race for a manager-triggered round): **PROVEN
+  STILL OPEN**, live, clean evidence — blocks FAN-04's winner-only-materialization
+  criterion from being observed on either leg under the currently-shipped code.
+- The 59-09 emission directive: **PROVEN live across EIGHT independent real
+  phase-planner dispatches**, every single one correctly emitting the
+  requested `generateFilter` field.
+- Total spend: **$9.55** (leg A $1.80 + leg B $7.75), well under the combined
+  caps.
+
+Cluster `tide-test` and the fixture namespace remain LEFT UP for operator
+inspection. A follow-up gap plan implementing 59-13's own recommended fix
+shape (an in-namespace prompt-staging Job at round-trigger time, gating
+sibling creation on its completion) is the recommended next step before any
+further billable lap is attempted.
