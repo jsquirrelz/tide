@@ -386,9 +386,9 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 60-01-PLAN.md — Rung enum widen + Go seam-hazard fixes (buildEnvelopeIn rung-stamp, ensureRungWinnerCarried task-rung), RED-first
-- [ ] 60-02-PLAN.md — LangGraph leaf foundation: bounded command tool (new trust boundary) + envelope git/artifacts + is_repo_write_capable
-- [ ] 60-03-PLAN.md — Executor floor template (4 D-05 dimensions) + render-test pinning
+- [x] 60-01-PLAN.md — Rung enum widen + Go seam-hazard fixes (buildEnvelopeIn rung-stamp, ensureRungWinnerCarried task-rung), RED-first
+- [x] 60-02-PLAN.md — LangGraph leaf foundation: bounded command tool (new trust boundary) + envelope git/artifacts + is_repo_write_capable
+- [x] 60-03-PLAN.md — Executor floor template (4 D-05 dimensions) + render-test pinning
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -475,7 +475,7 @@ Plans:
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
-| 60. Executor Rung Migration | v1.0.10 | 0/TBD | Not started | - |
+| 60. Executor Rung Migration | v1.0.10 | 3/7 | In Progress|  |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
