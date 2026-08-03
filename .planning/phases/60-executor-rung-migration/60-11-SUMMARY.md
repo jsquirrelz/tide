@@ -115,3 +115,14 @@ None - no external service configuration required.
 ---
 *Phase: 60-executor-rung-migration*
 *Completed: 2026-08-03*
+
+## Self-Check: PASSED
+
+- `hack/scripts/test-verifier-readonly.sh` — FOUND
+- `cmd/tide-langgraph-verifier/Dockerfile` — FOUND
+- `.planning/phases/60-executor-rung-migration/deferred-items.md` — FOUND
+- `.planning/phases/60-executor-rung-migration/60-11-SUMMARY.md` — FOUND
+- Commit `85d69d4b` (Task 1 RED) — FOUND
+- Commit `0ecafe25` (Task 2 GREEN) — FOUND
+- Commit `d2f1a1f9` (deferred-items close-out) — FOUND
+- Commit `a7989311` (SUMMARY) — FOUND
