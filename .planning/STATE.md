@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: Phase 60 context gathered
-last_updated: "2026-08-03T07:39:21.322Z"
+stopped_at: Phase 60 parked at 60-07 SYS-01 checkpoint — floor verdict REPAIRABLE (evaluator-image Go toolchain gap); cluster tide-test left up
+last_updated: "2026-08-03T11:29:31.698Z"
 last_activity: 2026-08-03 -- Phase 60 execution started
 progress:
   total_phases: 11
   completed_phases: 7
   total_plans: 81
-  completed_plans: 74
+  completed_plans: 80
   percent: 64
 ---
 
@@ -211,9 +211,9 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-08-03T06:24:48.320Z
-Stopped at: Phase 60 context gathered
-Resume file: .planning/phases/60-executor-rung-migration/60-CONTEXT.md
+Last session: 2026-08-03T11:29:31.617Z
+Stopped at: Phase 60 parked at 60-07 SYS-01 checkpoint — floor verdict REPAIRABLE (evaluator-image Go toolchain gap); cluster tide-test left up
+Resume file: .planning/phases/60-executor-rung-migration/60-07-billable-proof/RESULT.md
 
 ## Operator Next Steps
 
