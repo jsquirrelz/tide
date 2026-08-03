@@ -22,8 +22,9 @@ from langchain.agents.structured_output import ToolStrategy
 from langgraph.errors import GraphRecursionError
 
 from verifier.childcrd import ChildCRDEmission
+from verifier.executor_prompt import render_executor_system_prompt
 from verifier.planner_prompt import render_planner_system_prompt
-from verifier.tools import edit_file, git_read, read_file, run_gate_command, write_file
+from verifier.tools import edit_file, git_read, read_file, run_command, run_gate_command, write_file
 from verifier.verdict import GateDecision
 
 if TYPE_CHECKING:
@@ -82,13 +83,6 @@ class EmissionExhaustedError(Exception):
 # ROLE_REGISTRY resolves an envelope `Role` to the (tools, response_format)
 # pair a dispatch of that role receives — D-11's fail-closed authority: a
 # role not present here gets NO tools, never a default/union superset.
-#
-# No task-executor rung entry is added this phase (that role's string
-# value, deliberately not spelled out literally here so a blunt grep for it
-# stays a true negative). It is MIG-05/Phase 60; adding an entry here would
-# pre-build that rung's surface before it is designed. A shadow-pair
-# sibling dispatches with Role="planner" (plan 57-07 builds the
-# rung-shaped envelope), not as that rung.
 ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
     # The original read-only behavior, byte-preserved.
     "verifier": ([git_read, run_gate_command], ToolStrategy(GateDecision)),
@@ -104,6 +98,19 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
     # Full git_read/worktree access would reopen the boundary Phase 56
     # deliberately drew around the reducer.
     "reduce": ([], ToolStrategy(GateDecision)),
+    # Phase 60 MIG-05/D-13: the task-executor rung — the planner's authoring
+    # tool set PLUS the new bounded command-execution tool (run_command),
+    # which the executor needs to run its own build/test/lint commands.
+    # response_format is None (prose-only): the model's text plays a
+    # smaller correctness role here since the deterministic commit
+    # (__main__.py's executor branch) is the real product of record, not a
+    # structured emission the model must validate against — verified against
+    # the pinned langchain==1.3.14: create_agent accepts response_format=None
+    # and simply skips synthesizing a structured-output tool.
+    "executor": (
+        [git_read, read_file, write_file, edit_file, run_gate_command, run_command],
+        None,
+    ),
 }
 
 
@@ -151,22 +158,32 @@ def run_agent(
     unset (verified at the pinned langchain==1.3.14: no retry, no raise); the
     prose fallback is what a fail-closed caller (verdict.classify_verdict
     today; plan 57-08 for the planner path) then classifies as unsuccessful
-    — never a silent success.
+    — never a silent success. The executor role's response_format is None
+    (D-13, prose-only — see ROLE_REGISTRY), so it always takes the prose
+    fallback path; __main__.py's executor branch never reads
+    structured_response.
 
     Passes `config={"recursion_limit": RECURSION_LIMIT}` EXPLICITLY at
     invoke time — never rely on create_agent's framework default.
 
-    The planner role ALONE splits the HOW from the WHAT (plan 57-20 ROOT
-    fix): its system_prompt is the compiled-in
-    `render_planner_system_prompt(level)` emission contract (Phase 57.1
-    plan 03 generalized this to every rung — `level` selects the child Kind
-    + required parent-ref field, defaulting to "plan"/Task for callers that
-    omit it), while the raw `prompt` (the fixture's WHAT-to-do text) still
-    goes in as the user-turn message content, unchanged. Every other role
-    keeps system_prompt=prompt exactly as before (D-A4) — no emission
-    contract leaks to verifier/reduce.
+    The planner role splits the HOW from the WHAT (plan 57-20 ROOT fix):
+    its system_prompt is the compiled-in `render_planner_system_prompt(level)`
+    emission contract (Phase 57.1 plan 03 generalized this to every rung —
+    `level` selects the child Kind + required parent-ref field, defaulting
+    to "plan"/Task for callers that omit it), while the raw `prompt` (the
+    fixture's WHAT-to-do text) still goes in as the user-turn message
+    content, unchanged. The executor role (Phase 60 MIG-05) splits the same
+    way using the compiled-in `render_executor_system_prompt()` (no `level`
+    branching — one contract). Every OTHER role keeps system_prompt=prompt
+    exactly as before (D-A4) — no emission contract leaks to
+    verifier/reduce.
     """
-    system_prompt = render_planner_system_prompt(level) if role == "planner" else prompt
+    if role == "planner":
+        system_prompt = render_planner_system_prompt(level)
+    elif role == "executor":
+        system_prompt = render_executor_system_prompt()
+    else:
+        system_prompt = prompt
     compiled = build_agent_for_role(model, role, system_prompt=system_prompt)
     try:
         result = compiled.invoke(
@@ -177,13 +194,17 @@ def run_agent(
         if role == "planner":
             # HARDENING (c): a schema-blind/non-converging planner loop
             # must fail CLOSED as a structured emission miss, never crash
-            # as an opaque agent-error — see EmissionExhaustedError.
+            # as an opaque agent-error — see EmissionExhaustedError. An
+            # executor's recursion exhaustion is a DIFFERENT failure shape
+            # (no child-emission contract to miss) and falls through to the
+            # bare `raise` below, unchanged.
             raise EmissionExhaustedError(str(exc)) from exc
         raise
     _, response_format = ROLE_REGISTRY[role]
-    expected_type = response_format.schema
-    structured = result.get("structured_response")
-    if isinstance(structured, expected_type):
-        return structured.model_dump_json(by_alias=True)
+    if response_format is not None:
+        expected_type = response_format.schema
+        structured = result.get("structured_response")
+        if isinstance(structured, expected_type):
+            return structured.model_dump_json(by_alias=True)
     content = result["messages"][-1].content
     return content if isinstance(content, str) else str(content)

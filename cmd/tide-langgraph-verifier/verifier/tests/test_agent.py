@@ -235,6 +235,23 @@ def test_reduce_role_has_no_tools(monkeypatch) -> None:
     assert calls[0]["tools"] == []
 
 
+def test_executor_role_has_authoring_tools_and_the_bounded_command_tool(monkeypatch) -> None:
+    """Phase 60 MIG-05: the executor registry entry is fail-closed and grants
+    the planner's authoring tools PLUS the new bounded command tool
+    (run_command) — not run_gate_command's del-command discard tool alone."""
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "executor")
+
+    tool_names = {t.name for t in calls[0]["tools"]}
+    assert "write_file" in tool_names
+    assert "edit_file" in tool_names
+    assert "read_file" in tool_names
+    assert "git_read" in tool_names
+    assert "run_gate_command" in tool_names
+    assert "run_command" in tool_names
+
+
 def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
     captured: dict[str, Any] = {}
 
@@ -325,6 +342,52 @@ def test_run_agent_non_planner_role_keeps_raw_prompt_as_system_prompt(monkeypatc
     agent.run_agent(_fake_model(["unused"]), raw_prompt, role="verifier")
 
     assert captured["system_prompt"] == raw_prompt
+
+
+def test_run_agent_executor_role_gets_executor_system_prompt(monkeypatch) -> None:
+    """Phase 60 MIG-05: role="executor" splits the HOW (system_prompt = the
+    compiled-in executor contract) from the WHAT (the user-turn message
+    content = the raw fixture prompt, unchanged) — mirrors the planner
+    split, using render_executor_system_prompt() instead."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            captured["messages"] = inputs["messages"]
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["role"] = role
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    raw_prompt = "execute this task"
+    result = agent.run_agent(_fake_model(["unused"]), raw_prompt, role="executor")
+
+    assert result == "final answer"
+    assert captured["system_prompt"] == agent.render_executor_system_prompt()
+    assert captured["system_prompt"] != raw_prompt
+    assert captured["messages"][0]["content"] == raw_prompt
+
+
+def test_run_agent_executor_recursion_error_reraises_unchanged(monkeypatch) -> None:
+    """An executor's recursion exhaustion is a DIFFERENT failure shape from
+    the planner's (no child-emission contract to miss) — it must propagate
+    as the raw GraphRecursionError, never reclassify to
+    EmissionExhaustedError."""
+
+    class _RecursionLimitCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            raise GraphRecursionError("Recursion limit of 100 reached without hitting a stop condition.")
+
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _RecursionLimitCompiledGraph()
+    )
+
+    with pytest.raises(GraphRecursionError):
+        agent.run_agent(_fake_model(["unused"]), "go", role="executor")
 
 
 def test_run_agent_planner_recursion_error_converts_to_emission_exhausted(monkeypatch) -> None:
