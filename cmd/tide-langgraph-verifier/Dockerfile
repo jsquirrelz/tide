@@ -56,6 +56,7 @@ COPY cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/commit.py \
      cmd/tide-langgraph-verifier/verifier/shadow_evidence.py \
      cmd/tide-langgraph-verifier/verifier/filter_evidence.py \
+     cmd/tide-langgraph-verifier/verifier/executor_evidence.py \
      /app/verifier/
 
 # verifier/models/ is a directory COPY — the one deliberate exception to
@@ -93,7 +94,11 @@ USER 1000
 # forgotten-COPY class this guard exists to catch (57-20's own incident).
 # Extended again (Phase 60 MIG-05) for verifier.executor_prompt — the new
 # executor role's compiled-in system prompt, same forgotten-COPY class.
-RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence"
+# Extended again (Phase 60 MIG-05 plan 05) for verifier.executor_evidence —
+# the executor floor's pod-side worktree-diff evidence pre-step, same
+# forgotten-COPY class (added in THIS commit alongside the COPY line above,
+# per PATTERNS.md's Dockerfile COPY + import-guard co-commit discipline).
+RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this
