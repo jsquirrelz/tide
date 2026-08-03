@@ -1,0 +1,5 @@
+/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a213e00312eab88d3/examples/tide-demo-fixture/go.mod
+/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a213e00312eab88d3/examples/tide-demo-fixture/go.sum
+/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a213e00312eab88d3/examples/tide-demo-fixture/README.md
+/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a213e00312eab88d3/examples/tide-demo-fixture/main.go
+/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a213e00312eab88d3/examples/tide-demo-fixture/main_test.go
