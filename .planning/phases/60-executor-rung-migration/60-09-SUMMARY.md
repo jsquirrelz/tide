@@ -106,3 +106,12 @@ None - no external service configuration required.
 ---
 *Phase: 60-executor-rung-migration*
 *Completed: 2026-08-03*
+
+## Self-Check: PASSED
+
+- FOUND: `.dockerignore` (contains `!examples/tide-demo-fixture/**`)
+- FOUND: `images/tide-demo-init/Dockerfile` (contains `fixture/go.mod` fail-fast reference)
+- FOUND: `.github/workflows/nightly-integration.yml` (contains `SC-1d`)
+- FOUND: commit `37cb247c` (fix(60-09): restore tide-demo-init fixture build-context fidelity)
+- FOUND: commit `442ebf9e` (docs(60-09): add SUMMARY)
+- Live docker buildx proofs re-confirmed above (positive path: build + seeded-tree + go build/test all green; negative path: fail-fast fired, fixture restored, working tree clean)
