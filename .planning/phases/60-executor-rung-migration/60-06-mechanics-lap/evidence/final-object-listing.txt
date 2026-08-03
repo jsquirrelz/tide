@@ -1,0 +1,19 @@
+NAME                                                   PHASE       STATUS   AGE
+task.tideproject.k8s/shadow-pair-task-rung-reduce      Succeeded            3m59s
+task.tideproject.k8s/shadow-pair-task-rung-reduce-s0   Succeeded            3m59s
+task.tideproject.k8s/shadow-pair-task-rung-reduce-s1   Succeeded            3m59s
+task.tideproject.k8s/stub-task-1                       Succeeded            5m56s
+
+NAME                                                                CANDIDATE                         PHASE              AGE
+systemexperiment.tideproject.k8s/shadow-pair-task-rung-experiment   shadow-pair-task-rung-candidate   AwaitingApproval   103s
+
+NAME                                                              KIND      PHASE     AGE
+systemcandidate.tideproject.k8s/shadow-pair-task-rung-candidate   runtime   Pending   3m59s
+NAME                                                          STATUS     COMPLETIONS   DURATION   AGE
+tide-plan-cb3ec3de-1261-46f3-b744-038f605d7c01-1              Complete   1/1           25s        6m23s
+tide-project-e0cce93a-8bd4-406b-941f-ae603c827fa0-1           Complete   1/1           10s        5m50s
+tide-push-e0cce93a-8bd4-406b-941f-ae603c827fa0                Complete   1/1           5s         33s
+tide-task-16fe269c-b479-48a4-aaf5-089d85687737-1              Complete   1/1           9s         3m58s
+tide-task-71debf0f-5a70-49f9-8934-21ba722a40f4-1              Complete   1/1           8s         5m55s
+tide-task-e1bc08e3-00f5-4a59-92d1-253b9b9c0a01-1              Complete   1/1           9s         3m58s
+tide-verifier-system-3f4b274a-36bb-4c6f-9753-5fcccf154f03-1   Complete   1/1           10s        103s

@@ -37,7 +37,33 @@ already-shipped, permanent in-cluster git remote (namespace
    already applied in this cluster (in that directory's own documented
    order) — this fixture's `targetRepo` depends on that Service existing.
 
-2. Apply `per-namespace-resources.yaml` (ServiceAccounts + Roles/
+2. Substitute the sibling images and apply the hierarchy FIRST (this file
+   also creates the `tide-shadow-pair-task-rung` Namespace — step 3's
+   ServiceAccounts/Roles need it to already exist, unlike the plan-rung
+   fixture's own README, whose step ordering this section deliberately
+   corrects: a `per-namespace-resources.yaml`-before-`project.yaml` order
+   fails live with `NotFound: namespaces "tide-shadow-pair-task-rung" not
+   found` for every object in that file — found live, plan 60-06 Task 2):
+
+   ```sh
+   CLI_IMAGE=ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+   LANGGRAPH_IMAGE=ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+   sed "s|__CLI_IMAGE__|${CLI_IMAGE}|" project.yaml | kubectl apply -f -
+   ```
+
+   Note: the CLI subagent image itself needs NO Phase-60 code changes (the
+   Pattern 1/2 fixes live in the manager binary, `internal/controller/`);
+   only `controller`/`tide-reporter` (manager+reporter) and
+   `tide-langgraph-verifier` need a fresh `:test` build from HEAD for this
+   lap — see the "mechanics lap" note below. For a $0 lap (no real API key
+   available), substitute the SAME kind-loaded stub image for both
+   `CLI_IMAGE` and `LANGGRAPH_IMAGE` (`ghcr.io/jsquirrelz/tide-stub-subagent:test`)
+   and also repoint the chart's `images.tideLanggraphVerifier.repository` at
+   the stub image at helm-install time — mirrors
+   `test/integration/kind/generate_filter_ceiling_test.go`'s own zero-spend
+   precedent. See the "mechanics lap" note below for what this trades off.
+
+3. Apply `per-namespace-resources.yaml` (ServiceAccounts + Roles/
    RoleBindings for `tide-subagent`/`tide-push`/`tide-reporter` in THIS
    fixture's own namespace — the chart only provisions these in
    `tide-system`). Also mirror the signing-key Secret:
@@ -61,20 +87,6 @@ already-shipped, permanent in-cluster git remote (namespace
    Without this step every dispatch Job in this namespace FailedCreates
    with `serviceaccount "tide-subagent"/"tide-reporter" not found` (the
    plan-rung fixture's own DEFECTS.md #3).
-
-3. Substitute the sibling images and apply the hierarchy:
-
-   ```sh
-   CLI_IMAGE=ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
-   LANGGRAPH_IMAGE=ghcr.io/jsquirrelz/tide-langgraph-verifier:test
-   sed "s|__CLI_IMAGE__|${CLI_IMAGE}|" project.yaml | kubectl apply -f -
-   ```
-
-   Note: the CLI subagent image itself needs NO Phase-60 code changes (the
-   Pattern 1/2 fixes live in the manager binary, `internal/controller/`);
-   only `controller`/`tide-reporter` (manager+reporter) and
-   `tide-langgraph-verifier` need a fresh `:test` build from HEAD for this
-   lap — see the "mechanics lap" note below.
 
    3b. kind-only PVC prewarm (mirrors the plan-rung fixture's own
    DEFECTS.md #4): kind's `rancher.io/local-path` StorageClass is
