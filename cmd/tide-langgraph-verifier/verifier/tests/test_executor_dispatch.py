@@ -345,7 +345,10 @@ def test_commands_trace_is_isolated_between_two_dispatches(
         run_agent_fn=_fake_run_agent("did work, ran no commands"),
     )
 
-    second_out = json.loads((tmp_path / "second-out.json").read_text())
+    # Both in.json files share tmp_path as their parent, so _out_path_for
+    # resolves both to the SAME tmp_path/out.json — the second dispatch's
+    # write is what's on disk after both entrypoint.main() calls above.
+    second_out = json.loads((tmp_path / "out.json").read_text())
     assert "commands" not in second_out["runEvidence"]
 
 
