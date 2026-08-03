@@ -336,3 +336,65 @@ own build outputs — is built by this plan. **Recommended follow-up:** surface 
 operator checkpoint (mirrors the SYS-01 checkpoint precedent) once a second real-world
 target repo without a `.gitignore` is actually exercised, rather than speculatively
 building either shape against a single fixture's evidence.
+
+## Plan 60-07 Task 1 re-lap 4 (2026-08-03, post-60-10): the executor floor evaluator's
+## own gate-command re-execution fails closed — `GOCACHE=/tmp/go-build` cannot be
+## created under the evaluator Job's `readOnlyRootFilesystem: true` (NEW defect class,
+## first exposed now that both siblings + reduce clear for the first time)
+
+**Finding:** Re-lap 4 is the first lap in this ladder where both task-rung siblings
+committed successfully AND the quorum reduce converged (`Succeeded`,
+`TidepoolQuorumApproved`) — closing relap-2's missing-go.mod defect (60-09) and relap-3's
+stray-build-artifact write-scope violation (60-10) for good. This let the
+`SystemExperiment` dispatch a REAL floor evaluator against real evidence for the first
+time ever on this rung. The evaluator recorded `GateDecision: BLOCKED` with a
+"Diff Correctness" blocker finding citing `Fixture gate-command result: FAIL
+(exit_code=1)` for the candidate.
+
+**Root-caused via direct reproduction (not inference), twice, with escalating fidelity**
+(full detail: `.planning/phases/60-executor-rung-migration/60-07-billable-proof/relap-4/RESULT.md`):
+the evaluator pod's own re-execution of the fixture's gate command
+(`go build ./... && go test ./...`, run pod-side by `executor_evidence.py` against each
+sibling's committed worktree, per Phase 60 plan 05's D-07) fails BEFORE it ever
+evaluates either sibling's actual diff, because `GOCACHE=/tmp/go-build` — baked into
+`cmd/tide-langgraph-verifier/Dockerfile` as a hardcoded image-level `ENV` by plan 60-08
+— cannot be created: the evaluator Job's own pod spec sets
+`readOnlyRootFilesystem: true` with no writable mount at `/tmp` (only a separate
+`/scratch` `emptyDir` is writable, and `HOME`/`TMPDIR` are both explicitly redirected to
+`/scratch` at the Job-spec level, but `GOCACHE` is a hardcoded Dockerfile `ENV`, not
+derived from `HOME`, so the `/scratch` redirection never reaches it). Confirmed
+symmetric — reproduced the identical failure against BOTH siblings' worktrees, so this
+is an evaluator-environment defect, not evidence about either candidate's code quality
+(both siblings' actual diffs are correct and functionally equivalent — see
+`relap-4/sibling-branches.txt`).
+
+**Why this predates re-lap 4 but was never seen before:** 60-08's own toolchain-layer
+plan verified uid-1000 writability of `/tmp/go-build` via
+`testdata/go-toolchain-smoke/`, but that smoke test never exercised
+`readOnlyRootFilesystem: true` — the actual constraint the SystemExperiment evaluator
+Job's real pod spec applies. relap-1 never reached this code path (no toolchain at all,
+exit 127 further upstream). relap-2/relap-3 both blocked at the reduce stage, before any
+floor evaluator ever dispatched. Only relap-4, the first lap to clear reduce, could ever
+exercise the evaluator's own gate-command re-execution against a real, reachable
+worktree.
+
+**Not fixed in-plan** (Rule 4 territory — this continuation's own explicit instruction:
+root-cause, do NOT fix inline, do NOT re-lap again — report): two candidate fix shapes,
+neither a same-file patch, both outside plan 60-07 Task 1's declared `<files>` scope
+(`check_promotion.py` only):
+
+- **(a) Mount a writable `emptyDir` at `/tmp`** on the evaluator Job's pod spec (mirrors
+  the existing `/scratch` mount pattern) — closes the gap for ANY future gate command
+  needing a writable `/tmp`, not just Go's GOCACHE, but touches the Job-building code in
+  `internal/systemloop` and the Dockerfile's own `readOnlyRootFilesystem` contract.
+- **(b) Repoint `GOCACHE`/`GOPATH` at `/scratch`** in
+  `cmd/tide-langgraph-verifier/Dockerfile` (`GOCACHE=/scratch/go-build`,
+  `GOPATH=/scratch/go`) — narrower blast radius (only this image's own Go env), matches
+  the existing `HOME`/`TMPDIR` redirection, but doesn't generalize to a future
+  non-Go gate command with its own hardcoded `/tmp`-rooted cache path.
+
+**Recommended follow-up:** a gap-closure plan (mirroring 60-09/60-10's shape) implementing
+(a), (b), or both per operator direction, then a fresh billable re-lap (relap-5) of plan
+60-07 Task 1. $0.21 spent this lap (both siblings' real dispatches + the evaluator's own
+LLM call). Cluster `tide-test` left up at the `AwaitingApproval`/BLOCKED state for
+operator inspection.

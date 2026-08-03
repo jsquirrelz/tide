@@ -1,0 +1,5 @@
+{"level":"info","ts":1785795965.9279432,"logger":"credproxy","caller":"credproxy/main.go:113","msg":"loaded ExtraAllowedRoutes","count":0,"routes":[]}
+{"level":"info","ts":1785795965.9298272,"logger":"credproxy","caller":"credproxy/main.go:116","msg":"minting self-signed cert","certDir":"/etc/tide/proxy","validity":"24h0m0s"}
+{"level":"info","ts":1785795965.942622,"logger":"credproxy","caller":"credproxy/main.go:143","msg":"starting credential proxy","listenAddr":"127.0.0.1:8443","certDir":"/etc/tide/proxy","upstreamURL":"https://api.anthropic.com","taskUID":"37e8fb0a-569b-4f9a-9e8a-ff57c6403e0b"}
+credproxy listening on 127.0.0.1:8443
+{"level":"info","ts":1785795994.819068,"logger":"credproxy","caller":"credproxy/main.go:160","msg":"credential proxy shut down cleanly"}
