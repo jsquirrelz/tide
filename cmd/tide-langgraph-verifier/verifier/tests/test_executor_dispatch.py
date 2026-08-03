@@ -1,0 +1,286 @@
+"""End-to-end offline coverage for the executor dispatch branch (Phase 60
+MIG-05, plan 60-04), driving `main()` fully offline via the existing
+injection seams — no network, no real model."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+from verifier import __main__ as entrypoint
+from verifier import commit
+
+
+def _fake_run_agent(text: str):
+    """Build a run_agent_fn double accepting both call conventions main()
+    uses: `(model, prompt)` for non-planner/non-executor roles and
+    `(model, prompt, role=..., level=...)` for the planner/executor
+    branches."""
+
+    def _fn(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+        return text
+
+    return _fn
+
+
+def _executor_envelope(envelope_in_dict, **overrides):
+    defaults = dict(
+        role="executor",
+        level="task",
+        provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+        declaredOutputPaths=["EXECUTOR_WROTE_THIS.txt"],
+    )
+    defaults.update(overrides)
+    return envelope_in_dict(**defaults)
+
+
+def _commit_count(worktree: Path) -> int:
+    log = subprocess.run(
+        ["git", "-C", str(worktree), "log", "--oneline"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return len(log.stdout.strip().splitlines())
+
+
+# ---------------------------------------------------------------------------
+# Write-capable worktree gate: an ORDINARY executor (rung=="") is
+# unconditionally write-capable — the widened env.is_repo_write_capable()
+# gate must fire for it, unlike the narrower `role == "planner" and
+# env.rung` gate it replaces.
+# ---------------------------------------------------------------------------
+
+
+def test_write_capable_worktree_gate_fires_for_ordinary_executor(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    # Point the worktree dir at a path that DOES NOT EXIST — if the gate
+    # fired, ensure_worktree would attempt real worktree materialization
+    # against the (also-missing) bare repo and fail with a specific,
+    # recognizable reason rather than silently skipping.
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(tmp_path / "no-such-worktree"))
+    monkeypatch.setenv("TIDE_WORKSPACE_ROOT", str(tmp_path / "no-such-workspace"))
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(_executor_envelope(envelope_in_dict, taskUID="exec-uid", branch="tide/run-x"))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("did the work"),
+    )
+
+    assert exit_code != 0
+    stub = json.loads(stub_path.read_text())
+    assert "worktree-setup-failed" in stub["reason"]
+
+
+# ---------------------------------------------------------------------------
+# Empty diff -> blocked, wire-parity with cmd/claude-subagent/main.go.
+# ---------------------------------------------------------------------------
+
+
+def test_empty_diff_fails_closed_as_blocked(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    assert _commit_count(fixture_worktree) == 1
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("nothing to do here"),
+    )
+
+    assert exit_code == 1
+    assert _commit_count(fixture_worktree) == 1  # no commit created
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 1
+    assert out["result"] == "empty-diff"
+    assert out["terminalReason"] == "blocked"
+    assert "git" not in out
+    assert "artifacts" not in out
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["exitCode"] == 1
+    assert stub["terminalReason"] == "blocked"
+
+
+# ---------------------------------------------------------------------------
+# DeclaredOutputPaths violation -> rejected fail-closed BEFORE any commit
+# lands, even though the worktree diff is real and non-empty.
+# ---------------------------------------------------------------------------
+
+
+def test_declared_output_paths_violation_fails_closed_before_commit(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    assert _commit_count(fixture_worktree) == 1
+    (fixture_worktree / "OUT_OF_SCOPE.txt").write_text("a write outside DeclaredOutputPaths\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            _executor_envelope(
+                envelope_in_dict,
+                declaredOutputPaths=["EXECUTOR_WROTE_THIS.txt"],
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("wrote something out of scope"),
+    )
+
+    assert exit_code == 1
+    # The chokepoint must fire BEFORE commit_worktree lands — no new commit,
+    # and the offending file stays an uncommitted working-tree change.
+    assert _commit_count(fixture_worktree) == 1
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 1
+    assert "declared-output-paths-violation" in out["reason"]
+    assert "OUT_OF_SCOPE.txt" in out["reason"]
+    assert "git" not in out
+    assert "artifacts" not in out
+
+
+def test_declared_output_paths_allows_a_descendant_of_a_declared_directory(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """A declared directory scopes its descendants, not just an exact
+    filename match — the same containment semantics the harness's
+    filesystem-level Validate uses."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    (fixture_worktree / "src").mkdir()
+    (fixture_worktree / "src" / "main.go").write_text("package main\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(_executor_envelope(envelope_in_dict, declaredOutputPaths=["src"]))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("wrote src/main.go"),
+    )
+
+    assert exit_code == 0
+    assert _commit_count(fixture_worktree) == 2
+
+
+# ---------------------------------------------------------------------------
+# Valid commit: deterministic post-loop commit (never model-invoked),
+# git.headSHA/artifacts/runEvidence stamped, never childCRDs.
+# ---------------------------------------------------------------------------
+
+
+def test_valid_commit_stamps_git_artifacts_and_run_evidence(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    assert _commit_count(fixture_worktree) == 1
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("authored content\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(_executor_envelope(envelope_in_dict, taskUID="commit-test-uid"))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("wrote the declared file"),
+    )
+
+    assert exit_code == 0
+    assert _commit_count(fixture_worktree) == 2
+
+    author = subprocess.run(
+        ["git", "-C", str(fixture_worktree), "log", "-1", "--format=%an <%ae>"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    name, email = commit.agent_identity()
+    assert name in author
+    assert email in author
+
+    head_sha = subprocess.run(
+        ["git", "-C", str(fixture_worktree), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 0
+    assert out["terminalReason"] == "completed"
+    assert out["result"] == "wrote the declared file"
+    assert out["git"] == {"headSHA": head_sha}
+    assert out["artifacts"] == ["EXECUTOR_WROTE_THIS.txt"]
+    assert out["runEvidence"]["changedFileTotal"] == 1
+    assert out["runEvidence"]["changedFiles"] == [
+        {"path": "EXECUTOR_WROTE_THIS.txt", "status": "A"}
+    ]
+    assert "childCRDs" not in out
+    assert "childCount" not in out
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["exitCode"] == 0
+    assert stub["terminalReason"] == "completed"
+    assert stub["changedFileCount"] == 1
+
+
+def test_executor_never_takes_the_planner_branch(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """An executor's structured-emission-shaped text (if the model happened
+    to produce one) must never be parsed as a child-CRD emission — role
+    alone gates the branch, mirroring the existing planner/verifier
+    regression pin."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("authored content\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    emission_shaped_text = json.dumps(
+        {"children": [{"kind": "Task", "name": "child", "spec": {"planRef": "plan-1"}}]}
+    )
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(emission_shaped_text),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert "childCRDs" not in out
+    assert "git" in out
+    assert not (tmp_path / "children").exists()

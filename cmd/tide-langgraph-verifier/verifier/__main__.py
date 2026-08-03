@@ -19,6 +19,7 @@ deterministic failure always dominates a probabilistic judge's approval.
 from __future__ import annotations
 
 import os
+import posixpath
 import subprocess
 import sys
 from pathlib import Path
@@ -228,6 +229,128 @@ def _handle_planner_result(
     return 0
 
 
+def _path_in_declared_scope(path: str, declared_output_paths: list[str]) -> bool:
+    """True when `path` (a worktree-relative diff path from
+    commit.worktree_diff_paths) is exactly one declared path or a
+    descendant of one, for at least one entry in declared_output_paths —
+    the D-11 commit-chokepoint containment check.
+
+    Plain posixpath prefix comparison: repo-relative git paths are always
+    POSIX-style regardless of host OS, and both operands here come from
+    git's own diff output / the manager-authored envelope, never a raw
+    filesystem walk or a model-supplied string — the realpath/symlink
+    double-check `tools._resolve_in_worktree` needs for a live filesystem
+    path does not apply to this comparison.
+    """
+    normalized = posixpath.normpath(path)
+    for declared in declared_output_paths:
+        declared_norm = posixpath.normpath(declared)
+        if normalized == declared_norm or normalized.startswith(declared_norm + "/"):
+            return True
+    return False
+
+
+def _empty_diff_blocked(in_path: str, stub_path: str) -> int:
+    """Fail-closed helper for an executor dispatch whose worktree carries no
+    changes to commit — mirrors cmd/claude-subagent/main.go:177-181's exact
+    wire shape (ExitCode=1, Result="empty-diff", TerminalReason=blocked) so
+    both dispatch runtimes report an unproductive executor attempt
+    identically. An empty diff is a FAILURE here, never a soft-continue —
+    unlike an ordinary planner's optional commit, an executor's only
+    product IS its worktree diff."""
+    reason = "executor produced no changes in worktree"
+    envelope.write_termination_stub(
+        stub_path, exit_code=1, reason=reason, terminal_reason="blocked"
+    )
+    try:
+        envelope.write_envelope_out(
+            _out_path_for(in_path),
+            exit_code=1,
+            result="empty-diff",
+            reason=reason,
+            terminal_reason="blocked",
+        )
+    except OSError:
+        pass  # mirrors _fail: in.json's own directory may not exist at all
+    return 1
+
+
+def _handle_executor_result(
+    in_path: str, stub_path: str, env: EnvelopeIn, result_text: str
+) -> int:
+    """The executor branch (Phase 60 MIG-05, D-11/D-12/D-13's pod-side
+    half): enforce the DeclaredOutputPaths commit chokepoint fail-closed
+    BEFORE any commit lands, commit the worktree deterministically (never
+    model-invoked, D-12), fail an empty diff as blocked (wire-parity with
+    the CLI executor), and on a valid non-empty commit stamp
+    git.headSHA/artifacts/runEvidence — never child_crds (an executor's
+    product is a git diff, not child CRDs).
+
+    Unlike [_handle_planner_result]'s commit (gated on env.rung, optional
+    for an ordinary hierarchy planner), an executor's commit is ALWAYS
+    attempted: an executor dispatch is unconditionally write-capable
+    (env.is_repo_write_capable()), and its diff IS the product of record.
+    """
+    worktree_dir = tools._worktree_dir()
+
+    # D-11: read what WOULD be committed before anything commits, so the
+    # DeclaredOutputPaths check below can reject fail-closed with the
+    # worktree still dirty — bash writes routed around the tool-layer
+    # confinement (write_file/edit_file) cannot escape this chokepoint,
+    # since it reads the worktree's actual diff, not a log of tool calls.
+    diff_paths = commit.worktree_diff_paths(worktree_dir)
+    if not diff_paths:
+        return _empty_diff_blocked(in_path, stub_path)
+
+    declared_output_paths = env.raw.get("declaredOutputPaths") or []
+    violations = [p for p in diff_paths if not _path_in_declared_scope(p, declared_output_paths)]
+    if violations:
+        return _fail(
+            in_path,
+            stub_path,
+            "declared-output-paths-violation: "
+            f"{'; '.join(violations)} not in DeclaredOutputPaths {declared_output_paths!r}",
+            terminal_reason="blocked",
+        )
+
+    try:
+        head_sha, is_empty = commit.commit_worktree(worktree_dir, env.task_uid)
+    except commit.CommitError as exc:
+        return _fail(in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure")
+
+    if is_empty:
+        # The diff check above found changes, but none remained by commit
+        # time — only plausible under concurrent worktree mutation mid-
+        # dispatch (there is no legitimate way for a deterministic,
+        # single-writer post-loop step to see this). Treat identically to
+        # the true empty-diff case rather than silently succeeding.
+        return _empty_diff_blocked(in_path, stub_path)
+
+    changed_files, changed_file_total = commit.changed_file_manifest(worktree_dir)
+    artifacts = [path for _status, path in changed_files]
+    run_evidence = {
+        "changedFiles": [{"path": path, "status": status} for status, path in changed_files],
+        "changedFileTotal": changed_file_total,
+    }
+
+    envelope.write_envelope_out(
+        _out_path_for(in_path),
+        exit_code=0,
+        result=_one_line(result_text),
+        terminal_reason="completed",
+        git={"headSHA": head_sha},
+        artifacts=artifacts,
+        run_evidence=run_evidence,
+    )
+    envelope.write_termination_stub(
+        stub_path,
+        exit_code=0,
+        terminal_reason="completed",
+        changed_file_count=changed_file_total,
+    )
+    return 0
+
+
 def _build_default_model(env: EnvelopeIn) -> Any:
     """Plain ChatAnthropic construction (D-07 REVISED). No defensive
     factory, no pre-flight probe, no subclass — the pinned
@@ -374,14 +497,18 @@ def main(
     # commit_worktree assumes it exists afterward. See commit.ensure_worktree's
     # docstring for why this can't be a model-invoked tool call.
     #
-    # Gated on env.rung (D-G1's write-capability discriminant, plan 57-16;
-    # the same predicate Go spells IsRepoWriteCapable): only a rung shadow
-    # sibling is write-capable at role="planner". An ORDINARY hierarchy
-    # planner (rung=="") is read-only-of-repo (D-A4), carries NO branch, and
-    # emits children via the envelope — calling ensure_worktree for it fails
-    # on "empty branch" (found live: the 57-15 post-promotion dispatch, the
-    # first ordinary-planner run this image ever had on a promoted config).
-    if role == "planner" and env.rung:
+    # Gated on env.is_repo_write_capable() (Phase 60 D-G1, widened from the
+    # narrower `role == "planner" and env.rung` check plan 57-16 shipped):
+    # an ORDINARY executor dispatch (role=="executor", rung=="") is
+    # UNCONDITIONALLY write-capable, unlike a planner, which needs the rung
+    # discriminant — the narrower check would silently skip worktree
+    # materialization for every ordinary executor. An ORDINARY hierarchy
+    # planner (rung=="") stays read-only-of-repo (D-A4), carries NO branch,
+    # and emits children via the envelope — calling ensure_worktree for it
+    # fails on "empty branch" (found live: the 57-15 post-promotion
+    # dispatch, the first ordinary-planner run this image ever had on a
+    # promoted config).
+    if env.is_repo_write_capable():
         try:
             commit.ensure_worktree(env.task_uid, env.raw.get("branch", ""), tools._worktree_dir())
         except commit.CommitError as exc:
@@ -461,6 +588,18 @@ def main(
             return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
         return _handle_planner_result(resolved_in_path, stub_path, env, result_text)
 
+    if role == "executor":
+        # An executor's recursion exhaustion is a different failure shape
+        # from the planner's (no child-emission contract to miss — see
+        # agent.run_agent's own role=="planner"-gated except clause), so it
+        # falls straight through to the generic agent-error path below,
+        # unchanged.
+        try:
+            result_text = run_agent_fn(model, prompt, role=role, level=env.level)
+        except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
+            return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
+        return _handle_executor_result(resolved_in_path, stub_path, env, result_text)
+
     try:
         result_text = run_agent_fn(model, prompt)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
@@ -526,14 +665,28 @@ def main(
     return 0
 
 
-def _fail(in_path: str, stub_path: str, reason: str) -> int:
+def _fail(in_path: str, stub_path: str, reason: str, *, terminal_reason: str = "") -> int:
     """Write a structured failure TerminationStub and (best-effort)
     EnvelopeOut, then return exit code 1 — fail-closed, never a silent
-    success."""
-    envelope.write_termination_stub(stub_path, exit_code=1, reason=reason)
+    success.
+
+    terminal_reason defaults to "" (unset), preserving every pre-Phase-60
+    call site's byte-identical behavior. Phase 60 MIG-05 callers pass an
+    explicit pkg/dispatch.TerminalReason value (e.g. "blocked" for a
+    DeclaredOutputPaths violation, "tool_failure" for a commit failure) so
+    a failure this specific gets classified precisely rather than left in
+    the generic unset bucket.
+    """
+    envelope.write_termination_stub(
+        stub_path, exit_code=1, reason=reason, terminal_reason=terminal_reason
+    )
     try:
         envelope.write_envelope_out(
-            _out_path_for(in_path), exit_code=1, result="", reason=reason
+            _out_path_for(in_path),
+            exit_code=1,
+            result="",
+            reason=reason,
+            terminal_reason=terminal_reason,
         )
     except OSError:
         pass  # in.json's own directory may not exist at all (envelope-missing)
