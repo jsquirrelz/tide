@@ -15,6 +15,10 @@ from verifier import tools
 @pytest.fixture(autouse=True)
 def _pin_worktree(monkeypatch, fixture_worktree: Path) -> None:
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    # Phase 60 D-15 (plan 60-08): the command trace is a module-level
+    # accumulator, so a prior test in this process could otherwise leak an
+    # entry into the next test's assertions — reset before every test.
+    tools.reset_command_trace()
 
 
 def test_git_read_log_oneline(fixture_worktree: Path) -> None:
@@ -509,3 +513,101 @@ def test_run_command_pins_cwd_and_dedicated_timeout(monkeypatch, fixture_worktre
     assert captured["kwargs"]["timeout"] == tools.RUN_COMMAND_TIMEOUT_SECONDS
     assert tools.RUN_COMMAND_TIMEOUT_SECONDS != tools.GATE_COMMAND_TIMEOUT_SECONDS
     assert captured["kwargs"]["shell"] is True
+
+
+# Phase 60 D-15 (plan 60-08): run_command additionally records each
+# invocation into the in-process command trace (redact-before-record,
+# bounded) that _handle_executor_result drains into
+# RunEvidence.Commands — the major tool_loop_observability floor finding.
+
+
+def test_run_command_records_redacted_command_exit_code_and_duration(
+    fixture_worktree: Path,
+) -> None:
+    tools.run_command.invoke({"command": "echo hi-with-a-secret sk-ant-api03-" + "a" * 25})
+
+    trace = tools.drain_command_trace()
+
+    assert len(trace) == 1
+    entry = trace[0]
+    assert "[REDACTED]" in entry
+    assert "sk-ant-api03-" not in entry
+    assert "exit=0" in entry
+    # A compact duration suffix (seconds) is present; don't over-assert its
+    # exact formatting, only that a numeric duration was recorded.
+    assert "s" in entry.rsplit("|", 1)[-1]
+
+
+def test_run_command_records_a_secret_redacted_before_it_is_recorded(
+    fixture_worktree: Path,
+) -> None:
+    """redact-before-record (D-09 ordering): a secret embedded in a
+    model-chosen command must never land unredacted in the trace, even
+    though run_command's own RETURN VALUE (stdout/stderr) is unredacted —
+    only the recorded trace entry is scrubbed."""
+    secret = "sk-ant-api03-" + "b" * 25
+    output = tools.run_command.invoke({"command": f"echo {secret}"})
+
+    # The tool's own return value is unchanged by this instrumentation.
+    assert secret in output
+
+    trace = tools.drain_command_trace()
+    assert secret not in trace[0]
+    assert "[REDACTED]" in trace[0]
+
+
+def test_run_command_records_a_non_zero_exit_code(fixture_worktree: Path) -> None:
+    tools.run_command.invoke({"command": "exit 3"})
+
+    trace = tools.drain_command_trace()
+
+    assert "exit=3" in trace[0]
+
+
+def test_run_command_records_on_timeout_and_oserror_too(
+    monkeypatch, fixture_worktree: Path
+) -> None:
+    """Recording happens on EVERY resolved outcome — success, timeout
+    (124), and OSError (1) alike — not only the happy path."""
+
+    def _raise_timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd="sleep 999", timeout=tools.RUN_COMMAND_TIMEOUT_SECONDS)
+
+    monkeypatch.setattr(tools.subprocess, "run", _raise_timeout)
+    tools.run_command.invoke({"command": "sleep 999"})
+    assert "exit=124" in tools.drain_command_trace()[-1]
+
+    def _raise_oserror(*args, **kwargs):
+        raise OSError("simulated exec failure")
+
+    monkeypatch.setattr(tools.subprocess, "run", _raise_oserror)
+    tools.run_command.invoke({"command": "echo hi"})
+    assert "exit=1" in tools.drain_command_trace()[-1]
+
+
+def test_drain_command_trace_bounds_to_ten_entries(fixture_worktree: Path) -> None:
+    for i in range(tools.MAX_RUN_EVIDENCE_COMMANDS + 5):
+        tools.run_command.invoke({"command": f"echo entry-{i}"})
+
+    trace = tools.drain_command_trace()
+
+    assert len(trace) == tools.MAX_RUN_EVIDENCE_COMMANDS
+
+
+def test_drain_command_trace_bounds_each_entry_to_256_bytes(fixture_worktree: Path) -> None:
+    tools.run_command.invoke({"command": "echo " + "x" * 500})
+
+    trace = tools.drain_command_trace()
+
+    assert len(trace[0]) <= tools.MAX_RUN_EVIDENCE_COMMAND_BYTES
+
+
+def test_reset_command_trace_isolates_one_dispatch_from_the_next(
+    fixture_worktree: Path,
+) -> None:
+    tools.run_command.invoke({"command": "echo first-dispatch"})
+    assert len(tools.drain_command_trace()) == 1
+
+    tools.reset_command_trace()
+
+    assert tools.drain_command_trace() == []
