@@ -125,6 +125,48 @@ def test_envelope_in_rung_golden_fixture_parity() -> None:
     assert env.level == "plan"
 
 
+def _make_envelope_in(*, role: str, rung: str = "") -> envelope.EnvelopeIn:
+    return envelope.EnvelopeIn(
+        api_version=envelope.API_VERSION,
+        kind=envelope.KIND_IN,
+        task_uid="00000000-0000-0000-0000-000000000001",
+        role=role,
+        level="task",
+        prompt="",
+        provider_vendor="anthropic",
+        provider_model="claude-sonnet-4-6",
+        rung=rung,
+    )
+
+
+@pytest.mark.parametrize(
+    ("role", "rung", "expected"),
+    [
+        # Phase 60 D-G1/MIG-05: an ordinary executor Task dispatch is
+        # unconditionally write-capable, rung or not.
+        ("executor", "", True),
+        # Phase 57 D-G1: a rung-marked planner sibling (any of the four
+        # planner rungs) is write-capable.
+        ("planner", "plan", True),
+        # An ordinary hierarchy planner (D-A4 zero-repo-write invariant).
+        ("planner", "", False),
+        # A verifier dispatch is never write-capable.
+        ("verifier", "", False),
+    ],
+)
+def test_envelope_in_is_repo_write_capable_matches_go_predicate(
+    role: str, rung: str, expected: bool
+) -> None:
+    """Byte-for-byte mirror of pkg/dispatch.EnvelopeIn.IsRepoWriteCapable()
+    (role == "executor" or bool(rung)) — the SINGLE shared definition of
+    write-capability the two __main__.py call sites (worktree pre-step gate
+    + commit call) should both read instead of hand-spelling env.rung
+    truthiness independently."""
+    env = _make_envelope_in(role=role, rung=rung)
+
+    assert env.is_repo_write_capable() is expected
+
+
 def test_read_envelope_in_tolerates_unknown_fields(tmp_path: Path, envelope_in_dict) -> None:
     payload = envelope_in_dict(futureField="something-phase-49-adds")
     in_path = tmp_path / "in.json"
@@ -155,6 +197,50 @@ def test_write_envelope_out_trivial_shape(tmp_path: Path) -> None:
     assert "attemptID" not in data
     assert "runEvidence" not in data
     assert stat.S_IMODE(out_path.stat().st_mode) == 0o644
+
+
+def test_write_envelope_out_git_and_artifacts_omitted_when_none(tmp_path: Path) -> None:
+    """Phase 60 D-G2: git/artifacts default to None and both keys are
+    absent entirely — matches every other optional field's `is not None`
+    gating in this function (verdict, run_evidence, child_crds)."""
+    out_path = tmp_path / "out.json"
+
+    envelope.write_envelope_out(out_path, exit_code=0, result="ran the gate command")
+
+    data = json.loads(out_path.read_text())
+    assert "git" not in data
+    assert "artifacts" not in data
+
+
+def test_write_envelope_out_git_joins_head_sha(tmp_path: Path) -> None:
+    """Mirrors EnvelopeOut.Git *GitOutput{HeadSHA string}, pointer+omitempty
+    (pkg/dispatch/envelope.go:419-424)."""
+    out_path = tmp_path / "out.json"
+
+    envelope.write_envelope_out(
+        out_path,
+        exit_code=0,
+        result="committed worktree changes",
+        git={"headSHA": "abc123def456"},
+    )
+
+    data = json.loads(out_path.read_text())
+    assert data["git"] == {"headSHA": "abc123def456"}
+
+
+def test_write_envelope_out_artifacts_joins_list(tmp_path: Path) -> None:
+    """Mirrors EnvelopeOut.Artifacts []string (pkg/dispatch/envelope.go:403)."""
+    out_path = tmp_path / "out.json"
+
+    envelope.write_envelope_out(
+        out_path,
+        exit_code=0,
+        result="committed worktree changes",
+        artifacts=["main.go", "main_test.go"],
+    )
+
+    data = json.loads(out_path.read_text())
+    assert data["artifacts"] == ["main.go", "main_test.go"]
 
 
 def test_write_envelope_out_includes_reason_when_nonzero(tmp_path: Path) -> None:
