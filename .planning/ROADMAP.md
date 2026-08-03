@@ -384,13 +384,28 @@ Plans:
 **Plans**: 7 plans
 
 Plans:
+**Wave 1**
+
 - [ ] 60-01-PLAN.md — Rung enum widen + Go seam-hazard fixes (buildEnvelopeIn rung-stamp, ensureRungWinnerCarried task-rung), RED-first
 - [ ] 60-02-PLAN.md — LangGraph leaf foundation: bounded command tool (new trust boundary) + envelope git/artifacts + is_repo_write_capable
 - [ ] 60-03-PLAN.md — Executor floor template (4 D-05 dimensions) + render-test pinning
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 60-04-PLAN.md — Executor role wiring: ROLE_REGISTRY entry, executor prompt, dispatch branch (commit chokepoint + deterministic commit + RunEvidence)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 60-05-PLAN.md — Executor floor evidence: controller template-selection + pod-side worktree-diff pre-step
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 60-06-PLAN.md — Task-rung fixture + cheap-tier mechanics lap on kind (no billable spend)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 60-07-PLAN.md — Billable floor lap + SYS-01 approval + live promotion + exact rollback (checkpoint)
+
 **Research**: true
 
 ### Phase 61: Tournament Selection (Cost-Gated Opt-In)
