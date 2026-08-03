@@ -139,6 +139,20 @@ jobs:
           docker run --rm --entrypoint git ghcr.io/jsquirrelz/tide-demo-init:1.0.0 --version
           echo "PASS: git present in tide-demo-init"
 
+          # SC-1d: the seeded bare repo's working tree must be a complete,
+          # buildable copy of the fixture SOT (guards the 60-09 build-context
+          # fidelity regression: a re-truncated .dockerignore/.dockerfile would
+          # again seed a repo missing go.mod/go.sum/main_test.go).
+          echo "Checking tide-demo-init seeded fixture tree is complete..."
+          docker run --rm --entrypoint sh ghcr.io/jsquirrelz/tide-demo-init:1.0.0 -c '
+            set -e
+            tide-demo-init --bootstrap-dir /tmp/demo.git
+            git -C /tmp/demo.git ls-tree -r --name-only HEAD | sort > /tmp/tree.txt
+            for f in go.mod go.sum main.go main_test.go; do
+              grep -qx "$f" /tmp/tree.txt || { echo "MISSING $f in seeded fixture tree"; cat /tmp/tree.txt; exit 1; }
+            done'
+          echo "PASS: seeded fixture tree complete"
+
       # Layer B kind integration tier (the kind half of TEST-02). The
       # `timeout $(INTEGRATION_TIMEOUT)` inside make test-int-kind (55m) bounds only
       # the `go test` invocation; image builds + kind cluster create are
