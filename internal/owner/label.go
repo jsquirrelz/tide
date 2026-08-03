@@ -75,6 +75,17 @@ const LabelTidepoolWinner = "tideproject.k8s/tidepool-winner"
 // single-verifier (non-panel) dispatch.
 const LabelVerifySeat = "tideproject.k8s/verify-seat"
 
+// LabelFilterVerifier is stamped "true" on a generate-and-filter round's
+// K=1 per-candidate filter-verifier Job/Pod (Phase 59 FAN-04, code review
+// WR-02). The filter-verifier is built with the CANDIDATE's own UID as its
+// task-uid label plus role=verifier/attempt=1 — the exact triple the
+// candidate's OWN task-level verifier pod would carry — so this label is
+// the load-bearing disambiguator: ReadVerifierOut (the candidate's own
+// verify loop) skips pods carrying it, and ReadFilterVerifierOut (the
+// round's verdict fold) selects ONLY pods carrying it. Absent on every
+// other dispatch class.
+const LabelFilterVerifier = "tideproject.k8s/filter-verifier"
+
 // LabelGenerateFilterHost is stamped "true" on a scratch Plan/Phase created
 // by ensureRungHostingChain (Phase 59 FAN-04 D-17) — a materialization
 // anchor synthesized to give a phase/milestone/project-rung generate-and-

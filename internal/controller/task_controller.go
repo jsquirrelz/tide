@@ -3975,6 +3975,13 @@ func (r *TaskReconciler) dispatchOneFilterVerifier(ctx context.Context, task *ti
 		job.Spec.Template.Labels = map[string]string{}
 	}
 	job.Spec.Template.Labels[owner.LabelProject] = project.Name
+	// WR-02 (Phase 59 code review): this Job carries the CANDIDATE's own UID
+	// as task-uid plus role=verifier/attempt=1 — indistinguishable from the
+	// candidate's own task-verify pod without this stamp. The label is the
+	// partition key readVerifierTermination (podjob/backend.go) splits on:
+	// ReadVerifierOut skips it, ReadFilterVerifierOut requires it.
+	job.Labels[owner.LabelFilterVerifier] = "true"
+	job.Spec.Template.Labels[owner.LabelFilterVerifier] = "true"
 
 	// Owned by the REDUCE task (not the sibling): TaskReconciler's
 	// Owns(&batchv1.Job{}) watch re-enqueues the reduce CR — not the
@@ -4073,9 +4080,31 @@ func (r *TaskReconciler) buildFilterVerifierEnvelopeIn(task *tideprojectv1alpha3
 	return envIn, data, nil
 }
 
+// filterVerifierEnvelopeReader is the optional filter-aware read seam a
+// reader may implement (podjob.PodStatusEnvelopeReader does — WR-02, Phase
+// 59 code review): selects ONLY pods stamped owner.LabelFilterVerifier, so
+// a candidate that ALSO ran its own task-level verifier (same task-uid/
+// role/attempt pod-label triple) can never have its task-verify verdict
+// mistaken for the round's blind seam judgment. Mirrors
+// verifierEnvelopeReader's interface-assertion-with-fallback idiom.
+type filterVerifierEnvelopeReader interface {
+	ReadFilterVerifierOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error)
+}
+
+// readFilterVerifierEnvelope reads a filter-verifier verdict via the
+// filter-aware seam when the reader provides it, else falls back to the
+// plain role-aware read (test fakes; readers with no pod-label ambiguity).
+func readFilterVerifierEnvelope(ctx context.Context, reader podjob.EnvelopeReader, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error) {
+	if fr, ok := reader.(filterVerifierEnvelopeReader); ok {
+		return fr.ReadFilterVerifierOut(ctx, projectUID, taskUID)
+	}
+	return readVerifierEnvelope(ctx, reader, projectUID, taskUID)
+}
+
 // collectFilterDecisions reads every terminal-Succeeded sibling's own K=1
-// filter-verifier verdict via the SAME role-aware read seam every other
-// verifier consumes (readVerifierEnvelope) — keyed by the SIBLING's own UID
+// filter-verifier verdict via the filter-aware read seam
+// (readFilterVerifierEnvelope — WR-02: never the candidate's own
+// task-verify verdict) — keyed by the SIBLING's own UID
 // (dispatchOneFilterVerifier's task-uid label), never the reduce CR's UID. A
 // Failed sibling is skipped entirely (never verified, never a candidate). An
 // unreadable envelope or a nil Verdict classifies BLOCKED (fail-closed,
@@ -4096,7 +4125,7 @@ func (r *TaskReconciler) collectFilterDecisions(ctx context.Context, project *ti
 		if s.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
 			continue
 		}
-		out, err := readVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(s.UID))
+		out, err := readFilterVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(s.UID))
 		if err != nil || out.Verdict == nil {
 			decisions[s.Name] = pkgdispatch.GateDecision{
 				Verdict: pkgdispatch.VerdictBlocked,

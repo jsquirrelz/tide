@@ -243,25 +243,59 @@ func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskU
 //
 // Selection: pods labeled with the task-uid AND role=verifier; among them the
 // HIGHEST attempt label wins (repair loops leave one terminated verifier pod
-// per attempt). No filesystem fallback — a missing verifier message is a read
-// error, which the caller fail-closes (VerifierEnvelopeUnreadable), never an
-// empty envelope.
+// per attempt). A pod carrying owner.LabelFilterVerifier is EXCLUDED (Phase
+// 59 code review WR-02): a generate-and-filter round's K=1 filter-verifier
+// is built with the candidate's own UID + role=verifier + attempt=1 — the
+// exact triple the candidate's own task-verify pod carries — and this
+// method serves the candidate's OWN verify loop, never the round's blind
+// seam judgment (that is ReadFilterVerifierOut's job below). No filesystem
+// fallback — a missing verifier message is a read error, which the caller
+// fail-closes (VerifierEnvelopeUnreadable), never an empty envelope.
 func (r *PodStatusEnvelopeReader) ReadVerifierOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error) {
 	_ = projectUID // selection is label-driven; kept for interface symmetry with ReadOut
+	return r.readVerifierTermination(ctx, taskUID, false)
+}
+
+// ReadFilterVerifierOut reads the generate-and-filter round's K=1
+// filter-verifier verdict for candidate taskUID (Phase 59 code review
+// WR-02) — the exact mirror of ReadVerifierOut restricted to pods stamped
+// owner.LabelFilterVerifier="true", so a candidate's own task-verify pod
+// (same task-uid/role/attempt triple) can never be mistaken for its
+// filter-verify pod. Same fail-closed contract: no filter-verifier message
+// is a read error, which collectFilterDecisions collapses to a BLOCKED
+// vote, never a silent drop.
+func (r *PodStatusEnvelopeReader) ReadFilterVerifierOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error) {
+	_ = projectUID // selection is label-driven; kept for interface symmetry with ReadVerifierOut
+	return r.readVerifierTermination(ctx, taskUID, true)
+}
+
+// readVerifierTermination is the shared ReadVerifierOut/ReadFilterVerifierOut
+// body: list {task-uid, role=verifier} pods, partition on the
+// owner.LabelFilterVerifier stamp (filterVerifier selects WHICH partition
+// this read serves), pick the highest attempt among terminated messages, and
+// graft a TerminationStub verdict into EnvelopeOut.Verdict.
+func (r *PodStatusEnvelopeReader) readVerifierTermination(ctx context.Context, taskUID string, filterVerifier bool) (pkgdispatch.EnvelopeOut, error) {
+	kind := "verifier"
+	if filterVerifier {
+		kind = "filter-verifier"
+	}
 	if r.Client == nil {
-		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("no client configured to read verifier termination envelope for task %s", taskUID)
+		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("no client configured to read %s termination envelope for task %s", kind, taskUID)
 	}
 	var pods corev1.PodList
 	if err := r.Client.List(ctx, &pods, client.MatchingLabels{
 		"tideproject.k8s/task-uid": taskUID,
 		"tideproject.k8s/role":     string(JobKindVerifier),
 	}); err != nil {
-		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("list verifier pods for task %s: %w", taskUID, err)
+		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("list %s pods for task %s: %w", kind, taskUID, err)
 	}
 
 	bestAttempt := -1
 	var bestMsg, bestPod string
 	for _, pod := range pods.Items {
+		if (pod.Labels[owner.LabelFilterVerifier] == "true") != filterVerifier {
+			continue // WR-02: the other partition's pod — never this read's verdict
+		}
 		for _, status := range pod.Status.ContainerStatuses {
 			if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
 				continue
@@ -282,7 +316,7 @@ func (r *PodStatusEnvelopeReader) ReadVerifierOut(ctx context.Context, projectUI
 		}
 	}
 	if bestAttempt < 0 {
-		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("no verifier termination envelope found for task %s", taskUID)
+		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("no %s termination envelope found for task %s", kind, taskUID)
 	}
 
 	// The message may be a full EnvelopeOut (future-proof) or — the shipped

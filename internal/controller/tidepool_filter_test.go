@@ -344,6 +344,14 @@ func TestDispatchTidepoolReduce_Filter_CreatesThreeReadOnlyVerifierJobs(t *testi
 		if job.Labels["tideproject.k8s/role"] != "verifier" {
 			t.Errorf("job %s role label = %q, want verifier (zero judge jobs)", job.Name, job.Labels["tideproject.k8s/role"])
 		}
+		// WR-02: the disambiguating stamp — without it this Job's pod is
+		// label-identical to the candidate's own task-verify pod.
+		if job.Labels[owner.LabelFilterVerifier] != "true" {
+			t.Errorf("job %s missing %s=true Job label (WR-02)", job.Name, owner.LabelFilterVerifier)
+		}
+		if job.Spec.Template.Labels[owner.LabelFilterVerifier] != "true" {
+			t.Errorf("job %s missing %s=true POD template label — the read path selects on pod labels (WR-02)", job.Name, owner.LabelFilterVerifier)
+		}
 		var subagent *corev1.Container
 		for j := range job.Spec.Template.Spec.Containers {
 			if job.Spec.Template.Spec.Containers[j].Name == "subagent" {
@@ -661,6 +669,64 @@ func TestHandleTidepoolFilterCompletion_ReReconcile_DoesNotResettle(t *testing.T
 	}
 	if afterSecond.Status.Budget.CostSpentCents != 500 {
 		t.Errorf("CostSpentCents after 2nd (re-reconcile) call = %d, want 500 unchanged (once-only marker must hold)", afterSecond.Status.Budget.CostSpentCents)
+	}
+}
+
+// dualSeamEnvReader implements BOTH the plain role-aware seam
+// (ReadVerifierOut, returning the candidate's own task-verify verdict) and
+// the filter-aware seam (ReadFilterVerifierOut, returning the round's blind
+// seam judgment) with DIFFERENT verdicts — proving which seam
+// collectFilterDecisions consults (WR-02).
+type dualSeamEnvReader struct {
+	taskVerify   pkgdispatch.EnvelopeOut
+	filterVerify pkgdispatch.EnvelopeOut
+}
+
+func (d *dualSeamEnvReader) ReadOut(_ context.Context, _, _ string) (pkgdispatch.EnvelopeOut, error) {
+	return d.taskVerify, nil
+}
+
+func (d *dualSeamEnvReader) ReadVerifierOut(_ context.Context, _, _ string) (pkgdispatch.EnvelopeOut, error) {
+	return d.taskVerify, nil
+}
+
+func (d *dualSeamEnvReader) ReadFilterVerifierOut(_ context.Context, _, _ string) (pkgdispatch.EnvelopeOut, error) {
+	return d.filterVerify, nil
+}
+
+// TestCollectFilterDecisions_PrefersFilterAwareSeam pins the WR-02 wiring:
+// when the reader provides the filter-aware seam, collectFilterDecisions
+// must consume the FILTER verdict, never the candidate's own task-verify
+// verdict that shares the pod-label triple.
+func TestCollectFilterDecisions_PrefersFilterAwareSeam(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("filter-seam-pref-proj")
+	sib0 := newFilterCandidateFixture("seam-pref-s0", 0)
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(project, sib0).Build()
+
+	reader := &dualSeamEnvReader{
+		taskVerify: pkgdispatch.EnvelopeOut{
+			Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Summary: "the candidate's OWN task-verify verdict"},
+		},
+		filterVerify: pkgdispatch.EnvelopeOut{
+			Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked, Summary: "the round's blind seam judgment"},
+		},
+	}
+	r := &TaskReconciler{
+		Client: c,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    reader,
+			Reservations: budget.NewReservationStore(),
+		},
+	}
+
+	decisions, _ := r.collectFilterDecisions(context.Background(), project, []tideprojectv1alpha3.Task{*sib0})
+	got, ok := decisions[sib0.Name]
+	if !ok {
+		t.Fatalf("no decision collected for %s", sib0.Name)
+	}
+	if got.Verdict != pkgdispatch.VerdictBlocked {
+		t.Errorf("collectFilterDecisions verdict = %q, want BLOCKED from the filter-aware seam — never the task-verify APPROVED (WR-02)", got.Verdict)
 	}
 }
 

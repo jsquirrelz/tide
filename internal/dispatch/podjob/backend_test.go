@@ -451,6 +451,106 @@ func TestPodStatusEnvelopeReader_ReadVerifierOut_NoVerifierPodErrors(t *testing.
 	}
 }
 
+// A generate-and-filter candidate that ALSO ran its own task-level verifier
+// leaves TWO terminated pods sharing {task-uid, role=verifier, attempt=1}:
+// its own task-verify pod and the round's K=1 filter-verifier pod (Phase 59
+// code review WR-02). ReadVerifierOut serves the candidate's OWN verify loop
+// and must never return the filter-verifier's blind seam judgment — pre-fix
+// the tie resolved to whichever pod the cache listed first (the filter pod
+// here sorts first by name, making the collision deterministic in-test).
+func TestPodStatusEnvelopeReader_ReadVerifierOut_IgnoresFilterVerifierPod(t *testing.T) {
+	taskUID := "task-uid-filter-collide"
+	filterStub, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal filter stub: %v", err)
+	}
+	taskStub, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "REPAIRABLE"})
+	if err != nil {
+		t.Fatalf("marshal task-verify stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("a-filter-verifier", taskUID, string(filterStub),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelAttempt: "1", "tideproject.k8s/filter-verifier": "true"}),
+				terminatedPod("z-task-verifier", taskUID, string(taskStub),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelAttempt: "1"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadVerifierOut(context.Background(), "project-uid", taskUID)
+	if err != nil {
+		t.Fatalf("ReadVerifierOut() error = %v", err)
+	}
+	if got.Verdict == nil || got.Verdict.Verdict != pkgdispatch.VerdictRepairable {
+		t.Fatalf("ReadVerifierOut() = %#v, want the candidate's OWN task-verify REPAIRABLE — never the filter-verifier's seam judgment (WR-02)", got.Verdict)
+	}
+}
+
+// The mirror direction of the WR-02 collision: ReadFilterVerifierOut serves
+// the round's verdict fold and must select ONLY the pod stamped
+// owner.LabelFilterVerifier — the candidate's own task-verify pod (named to
+// sort first here) must never supply the seam judgment.
+func TestPodStatusEnvelopeReader_ReadFilterVerifierOut_SelectsFilterPodOnly(t *testing.T) {
+	taskUID := "task-uid-filter-select"
+	filterStub, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal filter stub: %v", err)
+	}
+	taskStub, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "REPAIRABLE"})
+	if err != nil {
+		t.Fatalf("marshal task-verify stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("a-task-verifier", taskUID, string(taskStub),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelAttempt: "1"}),
+				terminatedPod("z-filter-verifier", taskUID, string(filterStub),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelAttempt: "1", owner.LabelFilterVerifier: "true"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadFilterVerifierOut(context.Background(), "project-uid", taskUID)
+	if err != nil {
+		t.Fatalf("ReadFilterVerifierOut() error = %v", err)
+	}
+	if got.Verdict == nil || got.Verdict.Verdict != pkgdispatch.VerdictApproved {
+		t.Fatalf("ReadFilterVerifierOut() = %#v, want the filter-verifier's APPROVED — never the candidate's own task-verify verdict (WR-02)", got.Verdict)
+	}
+}
+
+// No filter-verifier pod at all (only the candidate's own task-verify pod)
+// is a read error — collectFilterDecisions' fail-closed BLOCKED path, never
+// a silent fallback onto the task-verify verdict.
+func TestPodStatusEnvelopeReader_ReadFilterVerifierOut_NoFilterPodErrors(t *testing.T) {
+	taskUID := "task-uid-filter-absent"
+	taskStub, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+	if err != nil {
+		t.Fatalf("marshal task-verify stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("task-verifier", taskUID, string(taskStub),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelAttempt: "1"}),
+			).
+			Build(),
+	}
+
+	if _, err := reader.ReadFilterVerifierOut(context.Background(), "project-uid", taskUID); err == nil {
+		t.Fatalf("ReadFilterVerifierOut() with no filter-verifier pod must error (fail-closed) — a task-verify pod is never a substitute")
+	}
+}
+
 // A judge panel with all K seats terminal must return one GateDecision per
 // seat — never "highest attempt wins" (RESEARCH Pitfall 2: that selection
 // would silently discard K-1 verdicts under same-attempt seats).
