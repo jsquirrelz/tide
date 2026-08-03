@@ -64,3 +64,72 @@ unrelated to plan 60-03's diff (the plain, non-Ginkgo
 `go test ./internal/systemloop/... -run TestRenderExecutorShadowFloorPrompt`). Not
 fixed — installing envtest binaries is an environment-provisioning concern outside this
 plan's file scope.
+
+## Plan 60-07 Task 1: evaluator image has no Go toolchain (root cause of the REPAIRABLE floor verdict)
+
+**Finding:** `cmd/tide-langgraph-verifier/Dockerfile` is deliberately built `FROM
+python:3.13-slim-bookworm` with only `git` installed — its own header comment states
+"Single-stage: no Go build stage needed ... this image is pure Python." The executor
+floor evaluator's `executor_evidence.py` runs the fixture's gate command
+(`go build ./... && go test ./...`) via `subprocess.run(..., shell=True, cwd=<sibling
+worktree>)` inside THIS image. With no `go` binary on `PATH`, the shell reports "command
+not found" (exit code 127), which the mechanical PASS/FAIL check correctly (per its own
+fail-closed design, D-06/D-09) reads as FAIL — a hard `blocker`-severity finding on the
+`fixture_gate_command_result` dimension, which alone is enough to keep the floor verdict
+at `REPAIRABLE` regardless of the candidate's actual code quality. The evaluator's own
+separate `diff_functional_correctness` finding (advisory, high confidence) independently
+confirms the LangGraph candidate's real diff is correct and complete — this is an
+infrastructure gap in the evaluator's own execution environment, not a candidate defect.
+
+**Verified live:** plan 60-07 Task 1's real billable N=2 shadow-pair lap on the
+production tier (`ghcr.io/jsquirrelz/tide-langgraph-verifier:test`, evaluator Job
+`tide-verifier-system-4ff37d36-...-1`) — full evidence at
+`.planning/phases/60-executor-rung-migration/60-07-billable-proof/RESULT.md` and
+`floor-verdict.json`.
+
+**Not fixed in-plan** (Rule 4 territory / precedent from the 57-15 cascade — root-cause,
+then route to a SEPARATE gap-closure plan + a fresh re-lap session, never
+fix-and-immediately-relap inline within the same billable session): adding a Go
+toolchain to `cmd/tide-langgraph-verifier/Dockerfile` reverses a documented,
+deliberate "pure Python, no Go build stage" design choice and touches a shipped
+component image's supply chain — a decision the operator should confirm before more
+billable spend, surfaced at plan 60-07's Task 2 SYS-01 checkpoint rather than silently
+reversed mid-lap. **Recommended follow-up:** a gap-closure plan (mirroring 57-20's
+shape) that either (a) adds a Go toolchain layer to the evaluator image (matches this
+repo's own primary/likely-sole target language for the foreseeable future), or (b)
+some narrower alternative the operator prefers (e.g. a documented constraint that
+task-rung gate commands must be self-contained / pre-resolve their own toolchain via a
+wrapper script) — then a fresh billable re-lap of plan 60-07 Task 1 against the SAME
+already-committed sibling branches (no need to re-spend on the coding task itself,
+only re-run the evaluator).
+
+## Plan 60-07 Task 1: rogue Task spent on the real CLI image (mitigated live, ~40s)
+
+**Finding:** Within ~15s of applying this fixture's `project.yaml`, the Project's own
+admission-time reconciliation raced ahead of this executor: a rogue project-level
+planner Job (stub image, $0) apparently emitted a rogue plan-level planner dispatch
+against this fixture's own hand-authored Plan (also stub, $0), whose own stub output
+emitted a rogue child Task (`stub-task-1`). Unlike every prior mechanics/billable lap
+in this ladder, `stub-task-1` is an ORDINARY `Level=task` dispatch, and THIS fixture
+pins `Levels.task.image` to the REAL CLI image (`ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9`)
+— so the rogue Task's Job dispatched on the real image and began spending real money on
+unrelated stub-generated work before this executor could intervene (the fixture's own
+README step 5 only anticipates deleting the rogue PLAN-level planner Job, not a rogue
+TASK it might transitively emit).
+
+**Mitigated live:** `kubectl delete job tide-task-b82a11d8-... --ignore-not-found`
+within ~40s of the Job's dispatch. The Task transitioned to `Failed` (`exitCode=1
+result=`, consistent with a SIGTERM before any envelope was written) and was not
+retried (`maxAttemptsPerTask: 1`). `Project.Status.Budget.CostSpentCents` recorded no
+attributable delta from this Task. Evidence:
+`.planning/phases/60-executor-rung-migration/60-07-billable-proof/rogue-stub-task-1.yaml`.
+
+**Not fixed in-plan** (Rule 4 territory — would require teaching the
+hierarchy-planner/materialization path to never emit an ordinary Task under a Plan
+whose owning Project pins a real image at a level cheaper levels stay stub for; a
+genuine design question, not a one-line fix). Did not affect the real fixture's own
+tidepool group (a structurally separate Task tree with distinct UIDs and wave).
+**Recommended follow-up:** a future fixture-hardening pass that either seeds
+`maxAttemptsPerTask: 0` / a pre-emptive Plan-level dispatch gate for shadow-pair
+fixtures, or documents "delete ALL rogue planner AND task Jobs within N seconds of
+apply" as a mandatory, scripted (not manual) step in every rung fixture's README.

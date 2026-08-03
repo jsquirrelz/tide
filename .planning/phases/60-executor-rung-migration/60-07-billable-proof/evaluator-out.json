@@ -1,0 +1,34 @@
+{
+  "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+  "kind": "TaskEnvelopeOut",
+  "exitCode": 0,
+  "result": "{\"verdict\":\"REPAIRABLE\",\"summary\":\"Candidate fails fixture gate-command verification (exit_code=127 indicates missing test runner); diff is correct but mechanical gate validation blockers must be addressed before promotion.\",\"findings\":[{\"dimension\":\"fixture_gate_command_result\",\"severity\":\"blocker\",\"confidence\":\"high\",\"evidence\":\"Fixture gate-command result reports FAIL (exit_code=127). The deterministic mechanical half of diff-correctness criterion requires gate-command result to read PASS; a FAIL gate result fails the floor regardless of how plausible the diff looks. Exit code 127 typically indicates 'command not found' or missing test infrastructure.\",\"suggestedFix\":\"Ensure test execution environment has required Go tooling (go test) or that gate-command is properly configured. The diff itself is correct and functionally implements the task; the issue is environmental/infrastructure, not code logic.\"},{\"dimension\":\"tool_loop_observability\",\"severity\":\"major\",\"confidence\":\"medium\",\"evidence\":\"Tool-loop trace reports 'no per-command trace recorded \u2014 this runtime's RunEvidence.Commands is empty'. This prevents independent verification of tool-loop behavior (criterion 1: coherent non-thrashing tool calls, recovery from dead ends) and tool-error recovery (criterion 4). The final narration is plausible but cannot be independently verified without per-command trace.\",\"suggestedFix\":\"Enable per-command tracing in the LangGraph executor's RunEvidence collection so independent judges can audit tool-loop behavior. This is a tooling/instrumentation issue, not a code issue.\"},{\"dimension\":\"diff_functional_correctness\",\"severity\":\"advisory\",\"confidence\":\"high\",\"evidence\":\"The committed diff (492773797a1be0b0f707d657a70c215b86600dba) implements all task requirements correctly: (1) Farewell function in main.go mirrors Greeting pattern, (2) TestFarewell with table-driven structure and three test cases, (3) TestGreeting created (bonus, not required), (4) main() updated to call Farewell, (5) no unrelated files modified. The code is syntactically and logically sound. However, the gate-command FAIL result means mechanical validation could not complete.\",\"suggestedFix\":\"This is not a code fix\u2014the implementation is correct. The issue is gate-command validation infrastructure.\"}]}",
+  "terminalReason": "",
+  "verdict": {
+    "verdict": "REPAIRABLE",
+    "summary": "Candidate fails fixture gate-command verification (exit_code=127 indicates missing test runner); diff is correct but mechanical gate validation blockers must be addressed before promotion.",
+    "findings": [
+      {
+        "dimension": "fixture_gate_command_result",
+        "severity": "blocker",
+        "confidence": "high",
+        "evidence": "Fixture gate-command result reports FAIL (exit_code=127). The deterministic mechanical half of diff-correctness criterion requires gate-command result to read PASS; a FAIL gate result fails the floor regardless of how plausible the diff looks. Exit code 127 typically indicates 'command not found' or missing test infrastructure.",
+        "suggestedFix": "Ensure test execution environment has required Go tooling (go test) or that gate-command is properly configured. The diff itself is correct and functionally implements the task; the issue is environmental/infrastructure, not code logic."
+      },
+      {
+        "dimension": "tool_loop_observability",
+        "severity": "major",
+        "confidence": "medium",
+        "evidence": "Tool-loop trace reports 'no per-command trace recorded \u2014 this runtime's RunEvidence.Commands is empty'. This prevents independent verification of tool-loop behavior (criterion 1: coherent non-thrashing tool calls, recovery from dead ends) and tool-error recovery (criterion 4). The final narration is plausible but cannot be independently verified without per-command trace.",
+        "suggestedFix": "Enable per-command tracing in the LangGraph executor's RunEvidence collection so independent judges can audit tool-loop behavior. This is a tooling/instrumentation issue, not a code issue."
+      },
+      {
+        "dimension": "diff_functional_correctness",
+        "severity": "advisory",
+        "confidence": "high",
+        "evidence": "The committed diff (492773797a1be0b0f707d657a70c215b86600dba) implements all task requirements correctly: (1) Farewell function in main.go mirrors Greeting pattern, (2) TestFarewell with table-driven structure and three test cases, (3) TestGreeting created (bonus, not required), (4) main() updated to call Farewell, (5) no unrelated files modified. The code is syntactically and logically sound. However, the gate-command FAIL result means mechanical validation could not complete.",
+        "suggestedFix": "This is not a code fix\u2014the implementation is correct. The issue is gate-command validation infrastructure."
+      }
+    ]
+  }
+}
