@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: ready_to_plan
-stopped_at: Phase 59 complete (14/14) — ready to discuss Phase 60
-last_updated: 2026-08-03T03:54:42.869Z
-last_activity: 2026-08-02 -- Phase 59 execution started
+status: planning
+stopped_at: Phase 60 context gathered
+last_updated: "2026-08-03T06:24:48.370Z"
+last_activity: 2026-08-03
 progress:
   total_phases: 11
-  completed_phases: 6
-  total_plans: 72
+  completed_phases: 7
+  total_plans: 74
   completed_plans: 74
-  percent: 55
+  percent: 64
 ---
 
 # Project State
@@ -211,9 +211,9 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-08-02T00:20:35.499Z
-Stopped at: Phase 59 context gathered
-Resume file: .planning/phases/59-generate-and-filter-at-planner-seams/59-CONTEXT.md
+Last session: 2026-08-03T06:24:48.320Z
+Stopped at: Phase 60 context gathered
+Resume file: .planning/phases/60-executor-rung-migration/60-CONTEXT.md
 
 ## Operator Next Steps
 
