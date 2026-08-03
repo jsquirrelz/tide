@@ -10,6 +10,14 @@
 !go.mod
 !go.sum
 
+# Re-include the tide-demo-init fixture SOT in full, including its own nested
+# go.mod/go.sum/main_test.go (Phase 60-09: the global `**/*_test.go` re-exclude
+# above and the root-anchored `!go.mod`/`!go.sum` never reached this nested
+# path, so images/tide-demo-init's COPY silently carried only main.go — the
+# seeded demo repo was not a valid, buildable Go module). Scoped to this one
+# path; every other image's context still excludes *_test.go as before.
+!examples/tide-demo-fixture/**
+
 # Re-include embedded data files needed by go:embed directives
 # (e.g. internal/gitleaks/default_rules.toml referenced by scanner.go)
 !**/*.toml

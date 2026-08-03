@@ -33,6 +33,18 @@ COPY cmd/tide-demo-init/ cmd/tide-demo-init/
 # the rename at unpack time so the bare repo's working tree carries the
 # canonical filenames.
 COPY examples/tide-demo-fixture/ cmd/tide-demo-init/fixture/
+
+# Fail-fast build-context integrity guard (Phase 60-09). If .dockerignore ever
+# stops re-including the fixture SOT again, the COPY above silently succeeds
+# with a truncated tree and the shim renames below silently no-op — this RUN
+# turns that into an immediate build failure instead of a fail-closed FAIL
+# discovered later at `go build ./...` time inside a seeded demo repo.
+RUN for f in go.mod go.sum main.go main_test.go; do \
+      test -f "cmd/tide-demo-init/fixture/$f" || { \
+        echo "FATAL: cmd/tide-demo-init/fixture/$f missing from build context — check .dockerignore re-include for examples/tide-demo-fixture/**" >&2; \
+        exit 1; \
+      }; \
+    done
 RUN if [ -f cmd/tide-demo-init/fixture/go.mod ]; then mv cmd/tide-demo-init/fixture/go.mod cmd/tide-demo-init/fixture/go.mod.txt; fi
 RUN if [ -f cmd/tide-demo-init/fixture/go.sum ]; then mv cmd/tide-demo-init/fixture/go.sum cmd/tide-demo-init/fixture/go.sum.txt; fi
 
