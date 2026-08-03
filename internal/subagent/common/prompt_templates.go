@@ -80,7 +80,21 @@ var templateFS embed.FS
 // per-candidate judge, D-05: blind against the seam's own spec, no
 // reference/comparison leg — coexists with role="shadow"/role="verifier",
 // level="system" the same way those two coexist today).
-const PromptTemplateVersion = "v10"
+//
+// v11 (Phase 60 MIG-05, plan 60-03): added templates/system_shadow_executor.tmpl
+// (LoadPromptTemplate("shadow_executor", "system") — the task-executor rung's
+// absolute-floor shadow-pair judge, mirroring system_shadow.tmpl's floor
+// framing with the four locked D-05 agent-loop dimensions (tool-loop
+// behavior, commit-protocol fidelity, diff correctness, tool-error
+// recovery) in place of the planner floor's schema/decomposition/dependency/
+// regression criteria, and a real injected evidence packet (D-07) in place
+// of the planner floor's zero-evidence "declared summaries only" posture.
+// Like system_shadow.tmpl and system_filter.tmpl before it, "shadow_executor"
+// is a TEMPLATE-SELECTION key only — the dispatched envelope's Role stays
+// "verifier". This template carries NO byte ratchet (only the five
+// planner/executor templates in internal/eval/testdata/ratchets/ are
+// ratcheted); it is pinned by TestRenderExecutorShadowFloorPrompt instead.
+const PromptTemplateVersion = "v11"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple. Phase 52 D-09 ships ten templates — one per
@@ -111,6 +125,12 @@ const PromptTemplateVersion = "v10"
 //     reference/comparison leg — "filter" is a TEMPLATE-SELECTION key only,
 //     mirroring "shadow"'s identical convention; the dispatched envelope's
 //     Role stays "verifier")
+//   - role="shadow_executor", level="system" → templates/system_shadow_executor.tmpl
+//     (Phase 60 MIG-05's task-executor rung absolute-floor shadow-pair
+//     judge — the four locked D-05 agent-loop dimensions judged from a real
+//     injected evidence packet, D-07; "shadow_executor" is a
+//     TEMPLATE-SELECTION key only, mirroring "shadow"'s identical
+//     convention; the dispatched envelope's Role stays "verifier")
 //
 // The project-level planner authors the Milestone from Project.Spec.outcome —
 // mirroring the stub-subagent's case "project" project→Milestone authoring
