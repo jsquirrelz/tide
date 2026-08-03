@@ -1,0 +1,2 @@
+ok  	github.com/jsquirrelz/tide-demo-fixture	0.015s
+EXIT_CODE=0

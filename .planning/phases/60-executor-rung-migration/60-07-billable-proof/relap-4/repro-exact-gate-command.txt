@@ -1,0 +1,6 @@
+/usr/local/go/bin/go
+go version go1.26.5 linux/amd64
+failed to initialize build cache at /tmp/go-build: mkdir /tmp/go-build: read-only file system
+EXIT_CODE=1
+failed to initialize build cache at /tmp/go-build: mkdir /tmp/go-build: read-only file system
+EXIT_CODE=1

@@ -1,0 +1,26 @@
+    # (hermetic, single-purpose) — mark all repos safe at the system level,
+    # mirroring images/claude-subagent/Dockerfile. Covers the git_read tool's
+    # subprocess shell-outs against the already-materialized Task worktree.
+    && git config --system --add safe.directory '*'
+
+# Phase 60 MIG-05 (plan 60-08): the pinned Go toolchain itself, copied whole
+# from the digest-pinned gotoolchain stage above (matches go.mod's
+# `go 1.26.0`). GOPATH/GOCACHE point at uid-1000-writable /tmp paths — the
+# pod runs as USER 1000 below with no home directory, so without this,
+# fixing the missing-toolchain exit-127 would just trade it for a NEW
+# cache-write-permission-denied failure class (proven by
+# testdata/go-toolchain-smoke/, run against the built image as uid 1000,
+# never baked into this build itself). GOTOOLCHAIN=local keeps a target
+# module's own newer `go` directive from triggering an egress toolchain
+# download (no such egress is allowlisted for a stdlib-only gate command).
+# CGO_ENABLED=0 keeps the Go-only scope honest (no build-essential / C
+# compiler) — the smoke fixture and the Phase-51 Farewell task's own gate
+# command are both stdlib-only.
+COPY --from=gotoolchain /usr/local/go /usr/local/go
+ENV PATH="/usr/local/go/bin:${PATH}" \
+    GOPATH=/tmp/go \
+    GOCACHE=/tmp/go-build \
+    GOTOOLCHAIN=local \
+    CGO_ENABLED=0
+
+WORKDIR /app

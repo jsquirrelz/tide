@@ -1,0 +1,168 @@
+total 32
+drwxrwxrwx    8 root     root          4096 Aug  3 22:12 .
+drwxr-xr-x    1 root     root          4096 Aug  3 22:25 ..
+drwxrwsr-x    2 1000     1000          4096 Aug  3 22:12 artifacts
+drwxr-xr-x    2 1000     1000          4096 Aug  3 22:16 children
+drwxrwsr-x    9 1000     1000          4096 Aug  3 22:17 envelopes
+drwxrwsr-x    2 1000     1000          4096 Aug  3 22:12 repo
+drwxrwsr-x    6 65532    1000          4096 Aug  3 22:19 repo.git
+drwxrwsr-x    5 65532    1000          4096 Aug  3 22:17 worktrees
+=== repo.git refs ===
+* master
++ tide/run-shadow-pair-task-rung-project-1785795167
++ tide/wt-269097e8-ec3f-4cda-87b4-9e877ef20acb
++ tide/wt-b840a2b3-0bc3-4030-910b-3581c5c07b4d
+  remotes/origin/master
+  remotes/origin/tide/run-shadow-pair-task-rung-project-1785795167
+=== S0 branch log ===
+b3b6ca4 tide: task b840a2b3-0bc3-4030-910b-3581c5c07b4d authored
+4ed3379 tide: stage planning artifacts (project)
+3cd6bdd Initial fixture content (Phase 5 D-B3)
+=== S0 diffstat ===
+commit b3b6ca4ee6babf1747187c169754f7d1cbd259f5
+Author: TIDE Agent <tide-agent@tideproject.k8s>
+Date:   Mon Aug 3 22:20:47 2026 +0000
+
+    tide: task b840a2b3-0bc3-4030-910b-3581c5c07b4d authored
+
+ main.go      |  6 ++++++
+ main_test.go | 21 +++++++++++++++++++++
+ 2 files changed, 27 insertions(+)
+=== S0 full diff ===
+diff --git a/.tide/planning/project/shadow-pair-task-rung-project/MILESTONES.md b/.tide/planning/project/shadow-pair-task-rung-project/MILESTONES.md
+new file mode 100644
+index 0000000..4747340
+--- /dev/null
++++ b/.tide/planning/project/shadow-pair-task-rung-project/MILESTONES.md
+@@ -0,0 +1,9 @@
++# project planning artifact (stub-subagent)
++
++level: project
++parent: shadow-pair-task-rung-project
++
++Deterministic planning document emitted by the stub-subagent so the
++artifact-staging pipeline (37-02 --stage-envelopes / 37-06 trigger) has a
++full-fidelity *.md to commit onto the run branch under
++.tide/planning/<kind>/<name>/ (DASH-02).
+diff --git a/main.go b/main.go
+index bec2d5a..9b24708 100644
+--- a/main.go
++++ b/main.go
+@@ -12,6 +12,12 @@ func Greeting(name string) string {
+ 	return "Hello, " + name + "!"
+ }
+ 
++// Farewell returns a deterministic farewell for name.
++func Farewell(name string) string {
++	return "Goodbye, " + name + "!"
++}
++
+ func main() {
+ 	fmt.Println(Greeting("world"))
++	fmt.Println(Farewell("world"))
+ }
+diff --git a/main_test.go b/main_test.go
+index 1b72ebd..5a6464d 100644
+--- a/main_test.go
++++ b/main_test.go
+@@ -25,3 +25,24 @@ func TestGreeting(t *testing.T) {
+ 		})
+ 	}
+ }
++
++func TestFarewell(t *testing.T) {
++	cases := []struct {
++		name string
++		in   string
++		want string
++	}{
++		{name: "alice", in: "Alice", want: "Goodbye, Alice!"},
++		{name: "world", in: "world", want: "Goodbye, world!"},
++		{name: "empty", in: "", want: "Goodbye, !"},
++	}
++	for _, tc := range cases {
++		tc := tc
++		t.Run(tc.name, func(t *testing.T) {
++			got := Farewell(tc.in)
++			if got != tc.want {
++				t.Errorf("Farewell(%q) = %q, want %q", tc.in, got, tc.want)
++			}
++		})
++	}
++}
+=== S1 branch log ===
+5349f07 tide: task 269097e8-ec3f-4cda-87b4-9e877ef20acb authored
+4ed3379 tide: stage planning artifacts (project)
+3cd6bdd Initial fixture content (Phase 5 D-B3)
+=== S1 diffstat ===
+commit 5349f07bc81cbbe4940ce257aba8a9e58a4f9608
+Author: TIDE Agent <tide-agent@tideproject.k8s>
+Date:   Mon Aug 3 22:19:01 2026 +0000
+
+    tide: task 269097e8-ec3f-4cda-87b4-9e877ef20acb authored
+
+ main.go      |  6 ++++++
+ main_test.go | 21 +++++++++++++++++++++
+ 2 files changed, 27 insertions(+)
+=== S1 full diff ===
+diff --git a/.tide/planning/project/shadow-pair-task-rung-project/MILESTONES.md b/.tide/planning/project/shadow-pair-task-rung-project/MILESTONES.md
+new file mode 100644
+index 0000000..4747340
+--- /dev/null
++++ b/.tide/planning/project/shadow-pair-task-rung-project/MILESTONES.md
+@@ -0,0 +1,9 @@
++# project planning artifact (stub-subagent)
++
++level: project
++parent: shadow-pair-task-rung-project
++
++Deterministic planning document emitted by the stub-subagent so the
++artifact-staging pipeline (37-02 --stage-envelopes / 37-06 trigger) has a
++full-fidelity *.md to commit onto the run branch under
++.tide/planning/<kind>/<name>/ (DASH-02).
+diff --git a/main.go b/main.go
+index bec2d5a..9b24708 100644
+--- a/main.go
++++ b/main.go
+@@ -12,6 +12,12 @@ func Greeting(name string) string {
+ 	return "Hello, " + name + "!"
+ }
+ 
++// Farewell returns a deterministic farewell for name.
++func Farewell(name string) string {
++	return "Goodbye, " + name + "!"
++}
++
+ func main() {
+ 	fmt.Println(Greeting("world"))
++	fmt.Println(Farewell("world"))
+ }
+diff --git a/main_test.go b/main_test.go
+index 1b72ebd..5a6464d 100644
+--- a/main_test.go
++++ b/main_test.go
+@@ -25,3 +25,24 @@ func TestGreeting(t *testing.T) {
+ 		})
+ 	}
+ }
++
++func TestFarewell(t *testing.T) {
++	cases := []struct {
++		name string
++		in   string
++		want string
++	}{
++		{name: "alice", in: "Alice", want: "Goodbye, Alice!"},
++		{name: "world", in: "world", want: "Goodbye, world!"},
++		{name: "empty", in: "", want: "Goodbye, !"},
++	}
++	for _, tc := range cases {
++		tc := tc
++		t.Run(tc.name, func(t *testing.T) {
++			got := Farewell(tc.in)
++			if got != tc.want {
++				t.Errorf("Farewell(%q) = %q, want %q", tc.in, got, tc.want)
++			}
++		})
++	}
++}
