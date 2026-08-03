@@ -44,21 +44,35 @@ RUN apt-get update \
 
 # Phase 60 MIG-05 (plan 60-08): the pinned Go toolchain itself, copied whole
 # from the digest-pinned gotoolchain stage above (matches go.mod's
-# `go 1.26.0`). GOPATH/GOCACHE point at uid-1000-writable /tmp paths — the
-# pod runs as USER 1000 below with no home directory, so without this,
-# fixing the missing-toolchain exit-127 would just trade it for a NEW
-# cache-write-permission-denied failure class (proven by
-# testdata/go-toolchain-smoke/, run against the built image as uid 1000,
-# never baked into this build itself). GOTOOLCHAIN=local keeps a target
-# module's own newer `go` directive from triggering an egress toolchain
-# download (no such egress is allowlisted for a stdlib-only gate command).
-# CGO_ENABLED=0 keeps the Go-only scope honest (no build-essential / C
-# compiler) — the smoke fixture and the Phase-51 Farewell task's own gate
-# command are both stdlib-only.
+# `go 1.26.0`).
+#
+# Phase 60 MIG-05 gap closure (plan 60-11, relap-4 defect): GOPATH/GOCACHE
+# are deliberately left UNSET here (not pinned to /tmp/go and /tmp/go-build
+# as plan 60-08 originally shipped) — with both unset, `go` derives them
+# from HOME at runtime (GOCACHE=$HOME/.cache/go-build, GOPATH=$HOME/go).
+# This image runs under TWO distinct pod-class contracts built by the SAME
+# podjob.BuildJobSpec (internal/dispatch/podjob/jobspec.go), discriminated
+# by opts.ReadOnly, and no single hardcoded path is uid-1000-writable in
+# both: the read-only evaluator pod (opts.ReadOnly==true) sets
+# readOnlyRootFilesystem:true with only a /scratch emptyDir writable, and
+# its jobspec-level WR-02 env block redirects HOME/TMPDIR=/scratch — a
+# hardcoded /tmp/go-build there hit `mkdir /tmp/go-build: read-only file
+# system` (relap-4: plan 60-07 Task 1's first real floor evaluation,
+# reproduced permanently by hack/scripts/test-verifier-readonly.sh probe
+# d). The write-capable executor/planner pod (opts.ReadOnly==false) sets no
+# HOME override, so HOME=/tmp below (the image-level default) provides a
+# uid-1000-writable location on that pod's writable rootfs (probe e). USER
+# 1000 below has no /etc/passwd home entry, so without an explicit HOME,
+# `go` would fall back to deriving one from os/user and likely fail the
+# same way GOCACHE did. GOTOOLCHAIN=local keeps a target module's own newer
+# `go` directive from triggering an egress toolchain download (no such
+# egress is allowlisted for a stdlib-only gate command). CGO_ENABLED=0
+# keeps the Go-only scope honest (no build-essential / C compiler) — the
+# smoke fixture and the Phase-51 Farewell task's own gate command are both
+# stdlib-only.
 COPY --from=gotoolchain /usr/local/go /usr/local/go
 ENV PATH="/usr/local/go/bin:${PATH}" \
-    GOPATH=/tmp/go \
-    GOCACHE=/tmp/go-build \
+    HOME=/tmp \
     GOTOOLCHAIN=local \
     CGO_ENABLED=0
 

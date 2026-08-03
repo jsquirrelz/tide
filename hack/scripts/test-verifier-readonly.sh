@@ -140,9 +140,18 @@ echo
 # fixture mounted READ-ONLY, HOME/TMPDIR redirected to /scratch. Against the
 # unfixed image this reproduces the exact relap-4 signature: `mkdir
 # /tmp/go-build: read-only file system`.
+#
+# `--tmpfs /scratch` alone mounts noexec by default in Docker — that would
+# fail `go test`'s own compiled-binary exec with a DIFFERENT error
+# ("permission denied") than the real pod contract, which backs
+# VolumeVerifierScratch with a plain disk emptyDir (jobspec.go,
+# `EmptyDirVolumeSource{}`, no Memory medium) and is exec-capable. The
+# explicit `exec` option keeps this probe's writable scratch mount
+# execute-capable, faithfully matching the real emptyDir rather than
+# Docker's tmpfs default.
 echo "--- Probe (d): go build/test gate command inside the read-only EVALUATOR pod contract ---"
 OUT_D="$(docker run --rm --read-only \
-  --tmpfs /scratch \
+  --tmpfs /scratch:rw,exec,nosuid,nodev \
   -v "${FIXTURE_DIR}:/workspace/smoke:ro" \
   -e HOME=/scratch \
   -e TMPDIR=/scratch \
