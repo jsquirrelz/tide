@@ -413,3 +413,99 @@ def test_edit_file_returns_error_string_when_no_worktree_exists(
     output = tools.edit_file.invoke({"path": "x.txt", "old": "a", "new": "b"})
 
     assert "no worktree is available" in output
+
+
+# Phase 60 D-10: run_command is the ONE place in the entire image where the
+# model's tool-call argument IS what executes — unlike run_gate_command,
+# which always discards its argument and only ever runs the
+# orchestrator-set TIDE_GATE_COMMAND. These tests assert the new tool's
+# structural bounds (worktree-cwd confinement, dedicated timeout, no-
+# worktree refusal, never-raises discipline) using the exact same fixture
+# conventions as run_gate_command's own test table above.
+
+
+def test_run_command_runs_the_model_supplied_command(fixture_worktree: Path) -> None:
+    """The model's own command argument actually executes — this is the
+    genuinely new trust boundary (D-10), the opposite of run_gate_command's
+    `del command` discard."""
+    output = tools.run_command.invoke({"command": "echo hello-from-run-command"})
+
+    assert "exit_code=0" in output
+    assert "hello-from-run-command" in output
+
+
+def test_run_command_reports_real_non_zero_exit_code(fixture_worktree: Path) -> None:
+    output = tools.run_command.invoke({"command": "exit 3"})
+
+    assert "exit_code=3" in output
+
+
+def test_run_command_refuses_without_running_when_no_worktree_exists(
+    monkeypatch, tmp_path: Path
+) -> None:
+    missing = tmp_path / "does-not-exist"
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(missing))
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("subprocess must never be spawned when the worktree dir is absent")
+
+    monkeypatch.setattr(tools.subprocess, "run", _boom)
+
+    output = tools.run_command.invoke({"command": "echo should-not-run"})
+
+    assert "exit_code=1" in output
+    assert "no worktree is available" in output
+
+
+def test_run_command_returns_exit_124_on_subprocess_timeout(
+    monkeypatch, fixture_worktree: Path
+) -> None:
+    """TimeoutExpired is a SubprocessError, not an OSError — uncaught it
+    would crash the whole agent loop (git_read/run_gate_command's identical
+    handler above); it must stay a recoverable tool-result string."""
+
+    def _raise(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd="sleep 999", timeout=tools.RUN_COMMAND_TIMEOUT_SECONDS)
+
+    monkeypatch.setattr(tools.subprocess, "run", _raise)
+
+    output = tools.run_command.invoke({"command": "sleep 999"})
+
+    assert "exit_code=124" in output
+    assert "timed out" in output
+
+
+def test_run_command_returns_error_string_on_subprocess_oserror(
+    monkeypatch, fixture_worktree: Path
+) -> None:
+    def _raise(*args, **kwargs):
+        raise OSError("simulated exec failure")
+
+    monkeypatch.setattr(tools.subprocess, "run", _raise)
+
+    output = tools.run_command.invoke({"command": "echo hi"})
+
+    assert "exit_code=1" in output
+    assert "could not run" in output
+
+
+def test_run_command_pins_cwd_and_dedicated_timeout(monkeypatch, fixture_worktree: Path) -> None:
+    """Confinement assertion (T-60-02-01/T-60-02-02): subprocess.run is
+    always called with cwd=<worktree_dir> and a timeout distinct from
+    GATE_COMMAND_TIMEOUT_SECONDS, so the two are independently tunable."""
+    captured: dict = {}
+
+    def _fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(tools.subprocess, "run", _fake_run)
+
+    tools.run_command.invoke({"command": "echo hi"})
+
+    assert captured["command"] == "echo hi"
+    assert captured["kwargs"]["cwd"] == str(fixture_worktree)
+    assert captured["kwargs"]["timeout"] == tools.RUN_COMMAND_TIMEOUT_SECONDS
+    assert tools.RUN_COMMAND_TIMEOUT_SECONDS != tools.GATE_COMMAND_TIMEOUT_SECONDS
+    assert captured["kwargs"]["shell"] is True
