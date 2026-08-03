@@ -39,7 +39,7 @@ COPY examples/tide-demo-fixture/ cmd/tide-demo-init/fixture/
 # with a truncated tree and the shim renames below silently no-op — this RUN
 # turns that into an immediate build failure instead of a fail-closed FAIL
 # discovered later at `go build ./...` time inside a seeded demo repo.
-RUN for f in go.mod go.sum main.go main_test.go; do \
+RUN for f in go.mod go.sum main.go main_test.go .gitignore; do \
       test -f "cmd/tide-demo-init/fixture/$f" || { \
         echo "FATAL: cmd/tide-demo-init/fixture/$f missing from build context — check .dockerignore re-include for examples/tide-demo-fixture/**" >&2; \
         exit 1; \
