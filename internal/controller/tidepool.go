@@ -803,7 +803,21 @@ func (r *TaskReconciler) ensureRoundPromptWritten(ctx context.Context, seed *tid
 			// No reporter image configured (stub/test posture) — cannot
 			// write the prompt at all; park rather than silently declaring
 			// either outcome (mirrors ensureRungWinnerCarried's identical
-			// posture).
+			// posture). The park is fail-safe (zero siblings, zero cost) but
+			// must be operationally VISIBLE (Phase 59 code review WR-04):
+			// with the seam's ordinary single-planner path already suppressed
+			// by the round trigger, an empty reporter image would otherwise
+			// wedge the seam with no Event, no condition, and no log above
+			// V(0) — surface it every gated lap (the recorder aggregates
+			// repeats into one Event with a bumped count).
+			msg := fmt.Sprintf(
+				"generate-and-filter round %q is gated: no reporter image configured (manager --reporter-image/TIDE_REPORTER_IMAGE is empty), so the round's prompt-writer Job cannot be created and no candidate will ever dispatch",
+				seed.Name,
+			)
+			logf.FromContext(ctx).Info("round prompt-writer gated on missing reporter image", "task", seed.Name)
+			if r.Deps.Recorder != nil {
+				r.Deps.Recorder.Event(seed, corev1.EventTypeWarning, "GenerateFilterReporterImageMissing", msg)
+			}
 			return ctrl.Result{RequeueAfter: 10 * time.Second}, promptWritePending, nil
 		}
 		job := BuildReporterJob(seed, project, r.sharedPVCName(), string(seed.UID), "", ReporterOptions{

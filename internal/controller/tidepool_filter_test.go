@@ -37,6 +37,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -1569,6 +1570,57 @@ func TestRoundPromptWriterGate_WriterFailureEscalatesSeam(t *testing.T) {
 
 	if got := reservations.ReservedFor(string(seed.UID)); got != 0 {
 		t.Errorf("expected the seed's reservation released; ReservedFor = %d", got)
+	}
+}
+
+// TestRoundPromptWriterGate_MissingReporterImage_EmitsWarningEvent pins the
+// Phase 59 code review WR-04 fix: enabling generate-filter in a deployment
+// whose manager has NO reporter image configured parks the round forever
+// (fail-safe: zero siblings, zero cost) — but that stall must be
+// operationally VISIBLE, not silent. The pending park itself stays (the
+// stub/test posture depends on it); what's asserted here is the Warning
+// Event naming the missing image, so `kubectl describe`/dashboards surface
+// why the seam never progresses.
+func TestRoundPromptWriterGate_MissingReporterImage_EmitsWarningEvent(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("roundgate-noimg-proj")
+	seed := newGenerateFilterRoundSeedFixture("tide-genfilter-plan-noimg-uid", 2, "target-plan-noimg", project.Name)
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, seed).
+		WithStatusSubresource(seed, project).
+		Build()
+
+	recorder := record.NewFakeRecorder(10)
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			// ReporterImage deliberately empty — the WR-04 stall posture.
+			EnvReader:    newMapEnvReader(),
+			Reservations: budget.NewReservationStore(),
+			Recorder:     recorder,
+		},
+	}
+
+	res, outcome, err := r.ensureRoundPromptWritten(context.Background(), seed, project)
+	if err != nil {
+		t.Fatalf("ensureRoundPromptWritten: %v", err)
+	}
+	if outcome != promptWritePending {
+		t.Errorf("outcome = %v, want promptWritePending (the fail-safe park itself is unchanged)", outcome)
+	}
+	if res.RequeueAfter <= 0 {
+		t.Errorf("RequeueAfter = %v, want a bounded requeue", res.RequeueAfter)
+	}
+
+	select {
+	case ev := <-recorder.Events:
+		if !strings.Contains(ev, corev1.EventTypeWarning) || !strings.Contains(ev, "reporter image") {
+			t.Errorf("event = %q, want a Warning naming the missing reporter image", ev)
+		}
+	default:
+		t.Error("no Event emitted — a round stalled on a missing reporter image must be operationally visible, never a silent park (WR-04)")
 	}
 }
 
