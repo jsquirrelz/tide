@@ -48,6 +48,7 @@ COPY cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/tools.py \
      cmd/tide-langgraph-verifier/verifier/agent.py \
      cmd/tide-langgraph-verifier/verifier/planner_prompt.py \
+     cmd/tide-langgraph-verifier/verifier/executor_prompt.py \
      cmd/tide-langgraph-verifier/verifier/verdict.py \
      cmd/tide-langgraph-verifier/verifier/redact.py \
      cmd/tide-langgraph-verifier/verifier/tracing.py \
@@ -90,7 +91,9 @@ USER 1000
 # Extended again (Phase 59 FAN-04) for verifier.filter_evidence — the
 # generate-and-filter sibling of verifier.shadow_evidence above, same
 # forgotten-COPY class this guard exists to catch (57-20's own incident).
-RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.shadow_evidence, verifier.filter_evidence"
+# Extended again (Phase 60 MIG-05) for verifier.executor_prompt — the new
+# executor role's compiled-in system prompt, same forgotten-COPY class.
+RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this
