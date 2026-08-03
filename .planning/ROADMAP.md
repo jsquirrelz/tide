@@ -381,7 +381,16 @@ Plans:
   2. The LangGraph executor writes a real git commit inside the pod via the existing two-tier git model (agent identity in pod, `tide-push` keeps remote creds), unchanged from the CLI executor's contract.
   3. The executor rung promotes only after clearing the new eval dimensions against the CLI baseline via the Phase-55 promotion machinery — evidence plus human approval of the rung per SYS-01 — with a tested rollback to the CLI executor.
 
-**Plans**: TBD
+**Plans**: 7 plans
+
+Plans:
+- [ ] 60-01-PLAN.md — Rung enum widen + Go seam-hazard fixes (buildEnvelopeIn rung-stamp, ensureRungWinnerCarried task-rung), RED-first
+- [ ] 60-02-PLAN.md — LangGraph leaf foundation: bounded command tool (new trust boundary) + envelope git/artifacts + is_repo_write_capable
+- [ ] 60-03-PLAN.md — Executor floor template (4 D-05 dimensions) + render-test pinning
+- [ ] 60-04-PLAN.md — Executor role wiring: ROLE_REGISTRY entry, executor prompt, dispatch branch (commit chokepoint + deterministic commit + RunEvidence)
+- [ ] 60-05-PLAN.md — Executor floor evidence: controller template-selection + pod-side worktree-diff pre-step
+- [ ] 60-06-PLAN.md — Task-rung fixture + cheap-tier mechanics lap on kind (no billable spend)
+- [ ] 60-07-PLAN.md — Billable floor lap + SYS-01 approval + live promotion + exact rollback (checkpoint)
 **Research**: true
 
 ### Phase 61: Tournament Selection (Cost-Gated Opt-In)
