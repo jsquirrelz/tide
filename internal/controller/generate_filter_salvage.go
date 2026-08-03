@@ -360,15 +360,16 @@ func nonWinnerBranches(siblings []tideprojectv1alpha3.Task, winner *tideprojectv
 // (filter-verifier Jobs, the winner-carry reporter). job.OwnerReferences is
 // cleared before re-stamping: controllerutil.SetControllerReference errors
 // on a second, different controller owner, and buildPushJob already stamped
-// Project — clearing first avoids silently discarding that error (the
-// class of bug triggerWaveIntegrationJob's own `_ = owner.EnsureOwnerRef`
-// return-ignore would otherwise reproduce here).
+// Project. The re-stamp's error is PROPAGATED (Phase 59 code review WR-07,
+// closing the class of bug triggerWaveIntegrationJob's own
+// `_ = owner.EnsureOwnerRef` return-ignore exemplifies): a Job created with
+// no controller owner would never be garbage-collected on reduce deletion.
 func (r *TaskReconciler) buildGenerateFilterPushJob(
 	project *tideprojectv1alpha3.Project,
 	reduce *tideprojectv1alpha3.Task,
 	jobName, commitMessage string,
 	stageEnvelopes, deleteBranches []string,
-) *batchv1.Job {
+) (*batchv1.Job, error) {
 	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	pushOpts := PushOptions{
 		TidePushImage:  r.Deps.TidePushImage,
@@ -384,8 +385,10 @@ func (r *TaskReconciler) buildGenerateFilterPushJob(
 	job := buildPushJob(project, r.sharedPVCName(), pushOpts, r.Scheme)
 	job.Name = jobName
 	job.OwnerReferences = nil
-	_ = owner.EnsureOwnerRef(job, reduce, r.Scheme)
-	return job
+	if oErr := owner.EnsureOwnerRef(job, reduce, r.Scheme); oErr != nil {
+		return nil, fmt.Errorf("buildGenerateFilterPushJob: own push Job %q under reduce %q: %w", jobName, reduce.Name, oErr)
+	}
+	return job, nil
 }
 
 // collectCandidateChildCRDs reads each sibling's OWN EnvelopeOut.ChildCRDs
@@ -545,9 +548,12 @@ func (r *TaskReconciler) stageAndPruneGenerateFilterRound(
 			stageEnvelopes = append([]string{summaryEntry}, entries...)
 		}
 
-		job := r.buildGenerateFilterPushJob(project, task, stageJobName,
+		job, bErr := r.buildGenerateFilterPushJob(project, task, stageJobName,
 			fmt.Sprintf("tide: stage generate-and-filter salvage record (%s)", task.Name),
 			stageEnvelopes, nil)
+		if bErr != nil {
+			return false, taskGateResult{}, bErr
+		}
 		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
 			return false, taskGateResult{}, fmt.Errorf("stageAndPruneGenerateFilterRound: create stage job: %w", cErr)
 		}
@@ -585,9 +591,12 @@ func (r *TaskReconciler) stageAndPruneGenerateFilterRound(
 	case apierrors.IsNotFound(getErr):
 		// T-59-10-01: only reached after the stage Job was independently
 		// observed Succeeded above — never before a confirmed stage.
-		job := r.buildGenerateFilterPushJob(project, task, pruneJobName,
+		job, bErr := r.buildGenerateFilterPushJob(project, task, pruneJobName,
 			fmt.Sprintf("tide: prune non-winner branches (%s)", task.Name),
 			nil, deleteBranches)
+		if bErr != nil {
+			return false, taskGateResult{}, bErr
+		}
 		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
 			return false, taskGateResult{}, fmt.Errorf("stageAndPruneGenerateFilterRound: create prune job: %w", cErr)
 		}

@@ -345,6 +345,45 @@ func TestSalvageStageThenPrune_DispatchesStageJobFirst(t *testing.T) {
 	}
 }
 
+// TestBuildGenerateFilterPushJob_OwnerRefErrorPropagates pins the Phase 59
+// code review WR-07 fix: the reduce-owner re-stamp's error must be
+// RETURNED, never discarded — a push Job created with no controller owner
+// would silently escape garbage collection on reduce deletion. A
+// cross-namespace reduce triggers owner.EnsureOwnerRef's forbidden-ref
+// error deterministically; the happy path additionally asserts the
+// returned Job really is controller-owned by the reduce.
+func TestBuildGenerateFilterPushJob_OwnerRefErrorPropagates(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := salvageTestProject("ownerref-proj")
+	r := newSalvageTestReconciler(fake.NewClientBuilder().WithScheme(s).Build(), s, newMapEnvReader())
+
+	t.Run("cross-namespace re-stamp error is returned", func(t *testing.T) {
+		reduce := newFilterReduceFixture("reduce-ownerref-x", 1)
+		reduce.Namespace = "other-namespace" // job lands in the project's namespace — forbidden owner ref
+		job, err := r.buildGenerateFilterPushJob(project, reduce, "job-x", "msg", nil, nil)
+		if err == nil {
+			t.Fatalf("buildGenerateFilterPushJob = nil error, want the EnsureOwnerRef failure propagated (WR-07); job=%v", job)
+		}
+	})
+
+	t.Run("happy path stamps the reduce as controller owner", func(t *testing.T) {
+		reduce := newFilterReduceFixture("reduce-ownerref-ok", 1)
+		job, err := r.buildGenerateFilterPushJob(project, reduce, "job-ok", "msg", nil, nil)
+		if err != nil {
+			t.Fatalf("buildGenerateFilterPushJob: %v", err)
+		}
+		owned := false
+		for _, ref := range job.OwnerReferences {
+			if ref.UID == reduce.UID && ref.Controller != nil && *ref.Controller {
+				owned = true
+			}
+		}
+		if !owned {
+			t.Errorf("job owner refs = %+v, want a controller ref to the reduce (cascade GC contract)", job.OwnerReferences)
+		}
+	})
+}
+
 // TestSalvageStageThenPrune_SummaryWriteFailure_OmitsSummaryEntry_KeepsCandidates
 // proves the round-summary entry is fail-closed exactly like an unrecoverable
 // candidate (mirrors ensureRoundEntries' own doctrine): when
