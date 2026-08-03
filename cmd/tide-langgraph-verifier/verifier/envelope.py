@@ -61,7 +61,7 @@ class EnvelopeIn:
     rather than growing a typed VerifyContext dataclass.
 
     `rung` mirrors the Go EnvelopeIn.Rung field (Phase 57 D-G1) — the
-    shadow-pair DISPATCH level ("project"|"milestone"|"phase"|"plan"),
+    shadow-pair DISPATCH level ("project"|"milestone"|"phase"|"plan"|"task"),
     empty on every non-rung dispatch. It is the same kind of dispatch-shape
     field as `role`/`level` (conceptually adjacent to them), but is declared
     with the other defaulted fields below to satisfy Python dataclass field
@@ -79,6 +79,22 @@ class EnvelopeIn:
     rung: str = ""
     verify: dict[str, Any] | None = None
     raw: dict[str, Any] = field(default_factory=dict)
+
+    def is_repo_write_capable(self) -> bool:
+        """Byte-for-byte mirror of pkg/dispatch.EnvelopeIn.IsRepoWriteCapable
+        (envelope.go:270-284, Phase 60 D-G1): true for an executor Task
+        (role=="executor") and true for a Phase-57 rung-marked shadow-pair
+        sibling (rung != ""). False for an ordinary hierarchy planner
+        (role=="planner", rung=="") and for a verifier dispatch — both keep
+        the D-A4 zero-repo-write invariant.
+
+        This is the SINGLE definition of write-capability on the Python
+        side, mirroring the Go doc comment's own reasoning: every call site
+        (the __main__.py worktree pre-step gate and its commit call) should
+        read this one predicate instead of hand-spelling `self.rung`
+        truthiness independently, so the two never drift apart.
+        """
+        return self.role == "executor" or bool(self.rung)
 
 
 def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
@@ -158,6 +174,8 @@ def write_envelope_out(
     run_evidence: dict[str, Any] | None = None,
     verdict: dict[str, Any] | None = None,
     child_crds: list[dict[str, Any]] | None = None,
+    git: dict[str, str] | None = None,
+    artifacts: list[str] | None = None,
 ) -> None:
     """Write an EnvelopeOut document to path (D-01 scope, extended by
     Phase 50 D-02/D-03, Phase 51 D-06, Phase 57 D-14/MIG-02).
@@ -208,6 +226,19 @@ def write_envelope_out(
     because the controller compares it against materialized CRs. Getting
     these backwards is the easy mistake; see [expanded_child_count]'s
     docstring for the full contrast.
+
+    git mirrors EnvelopeOut.Git *GitOutput{HeadSHA string} (Phase 60
+    MIG-05, pkg/dispatch/envelope.go:419-424) — joined as `git` only when
+    not None, mirroring Go's pointer+`omitempty` tag. Populated by an
+    executor dispatch after a non-empty worktree commit (the caller passes
+    `{"headSHA": <sha>}`); a dispatch whose product is child-CRD
+    materialization (an ordinary planner) never sets this.
+
+    artifacts mirrors EnvelopeOut.Artifacts []string (Phase 60 MIG-05,
+    pkg/dispatch/envelope.go:400-403) — joined as `artifacts` only when not
+    None, mirroring the same optional-field discipline every other
+    parameter here follows. The CALLER owns populating the list (e.g. the
+    executor's changed-file paths); this function does no derivation.
     """
     out: dict[str, Any] = {
         "apiVersion": API_VERSION,
@@ -229,6 +260,10 @@ def write_envelope_out(
     if child_crds is not None:
         out["childCRDs"] = child_crds
         out["childCount"] = len(child_crds)
+    if git is not None:
+        out["git"] = git
+    if artifacts is not None:
+        out["artifacts"] = artifacts
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)

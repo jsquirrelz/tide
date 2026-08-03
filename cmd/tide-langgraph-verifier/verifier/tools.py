@@ -1,8 +1,10 @@
 """Tool functions this image ships: the original read-only pair (git_read,
-run_gate_command, D-02) plus the Phase-57 D-08 authoring tools (read_file,
-write_file, edit_file). Which subset a given dispatch actually receives is
-decided by the role registry in `agent.py` (plan 57-06), never by this
-module — importing a tool from here does not mean a dispatch can call it.
+run_gate_command, D-02), the Phase-57 D-08 authoring tools (read_file,
+write_file, edit_file), and the Phase-60 D-10 bounded command-execution tool
+(run_command) the executor role gets. Which subset a given dispatch actually
+receives is decided by the role registry in `agent.py` (plan 57-06), never
+by this module — importing a tool from here does not mean a dispatch can
+call it.
 
 No commit/push tool, no deepagents, no checkpointer. Every tool runs pinned
 to the already-materialized Task worktree
@@ -12,6 +14,13 @@ timeout (subprocess-based tools) or a worktree-confinement check
 can stall or corrupt state outside the pinned directory (T-48-08 — the K8s
 Job's activeDeadlineSeconds remains the ultimate backstop; commit itself is
 a separate, non-agentic post-loop step — see verifier/commit.py).
+
+run_command (D-10) is the ONE exception to "no commit/push tool"'s spirit of
+tight tool-layer confinement: it is the SOLE surface in this image where the
+model's own tool-call argument is what executes, bounded structurally
+(worktree cwd, a dedicated timeout, the existing deny-all-except egress
+NetworkPolicy, no ambient provider credentials) rather than by an allowlist
+— see its own docstring for the full security invariant.
 """
 
 from __future__ import annotations
@@ -56,6 +65,12 @@ FORBIDDEN_GIT_OPTIONS = (
 
 GIT_READ_TIMEOUT_SECONDS = 30
 GATE_COMMAND_TIMEOUT_SECONDS = 60
+
+# Phase 60 D-10: deliberately its OWN constant, never reused from
+# GATE_COMMAND_TIMEOUT_SECONDS, so the two are independently tunable — a
+# model-chosen executor command (build/test/lint) is a different workload
+# shape from a fixed orchestrator-declared gate command.
+RUN_COMMAND_TIMEOUT_SECONDS = 120
 
 # CR-01: the ONLY source `run_gate_command` ever reads its command from.
 # Never a model-supplied tool-call argument, never repo content.
@@ -360,4 +375,65 @@ def run_gate_command(command: str | None = None) -> str:
         )
     except OSError as exc:
         return f"exit_code=1\nstdout:\nstderr:\ncould not run gate command in {worktree_dir!r}: {exc}"
+    return f"exit_code={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+
+
+@tool
+def run_command(command: str) -> str:
+    """Run a MODEL-CHOSEN command in the Task worktree and return its exit
+    code plus combined stdout/stderr.
+
+    SECURITY INVARIANT (D-10 / ASVS V5): unlike run_gate_command above
+    (which always discards its model-supplied argument and only ever runs
+    the orchestrator-set TIDE_GATE_COMMAND), this tool's `command` parameter
+    IS what gets executed — it is the ONE place in the entire image where
+    the model chooses WHAT runs, not just WHEN. This is deliberate (the
+    executor role needs to run its own build/test/lint commands) and the
+    bounds are STRUCTURAL, never an allowlist:
+      - confinement to the already-materialized Task worktree via
+        subprocess `cwd=` (identical to every other tool in this module);
+      - a dedicated RUN_COMMAND_TIMEOUT_SECONDS, independently tunable from
+        GATE_COMMAND_TIMEOUT_SECONDS;
+      - the existing deny-all-except egress NetworkPolicy, which already
+        selects role=executor (zero chart change — see
+        charts/tide/templates/dispatch-egress-networkpolicy.yaml);
+      - no ambient provider credentials (credproxy-only, same as every
+        other dispatch).
+    This tool-layer confinement (worktree cwd, timeout) is defense-in-depth
+    ON TOP OF those structural layers, never the sole one — the same
+    discipline git_read/run_gate_command already establish above.
+
+    Fails closed, never raises out of the agent loop: a dispatch with no
+    provisioned worktree refuses and returns a structured message without
+    running anything; a command exceeding RUN_COMMAND_TIMEOUT_SECONDS
+    returns exit_code=124 (subprocess.TimeoutExpired is a SubprocessError,
+    not an OSError, and would crash the whole agent loop if uncaught); an
+    unrunnable command (OSError) returns exit_code=1.
+    """
+    # See git_read's identical guard above: not every dispatch provisions a
+    # worktree, and an OSError from a missing cwd must stay a recoverable
+    # tool result, never an uncaught crash of the whole agent loop.
+    worktree_dir = _worktree_dir()
+    if not os.path.isdir(worktree_dir):
+        return f"exit_code=1\nstdout:\nstderr:\n{_worktree_unavailable_message()}"
+
+    try:
+        result = subprocess.run(  # noqa: S602 — D-10: the model's own command IS what executes here, by design
+            command,
+            shell=True,
+            cwd=worktree_dir,
+            capture_output=True,
+            text=True,
+            timeout=RUN_COMMAND_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        # See run_gate_command's identical handler above: TimeoutExpired is
+        # not an OSError and must never escape the tool layer.
+        return (
+            "exit_code=124\nstdout:\nstderr:\n"
+            f"command timed out after {RUN_COMMAND_TIMEOUT_SECONDS}s"
+        )
+    except OSError as exc:
+        return f"exit_code=1\nstdout:\nstderr:\ncould not run command in {worktree_dir!r}: {exc}"
     return f"exit_code={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
