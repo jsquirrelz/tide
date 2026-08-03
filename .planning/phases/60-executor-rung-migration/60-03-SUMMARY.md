@@ -101,6 +101,17 @@ The executor floor template and its Go render surface exist and are unit-tested 
 
 No blockers. This plan's scope was deliberately narrow (Go/template only, no controller wiring, no Python) per its own objective statement.
 
+## Self-Check: PASSED
+
+- FOUND: `internal/subagent/common/templates/system_shadow_executor.tmpl`
+- FOUND: `internal/systemloop/evaluator_prompt.go`
+- FOUND: `.planning/phases/60-executor-rung-migration/60-03-SUMMARY.md`
+- FOUND commits: `f7c51972`, `44035d37`, `0a75014a`, `6566c6b4`
+- `ExecutorShadowFloorContext` present in `evaluator_prompt.go` (3 occurrences)
+- `RenderExecutorShadowFloorPrompt` present in `evaluator_prompt.go` (2 occurrences)
+- `"shadow_executor"` registered in `prompt_templates.go` (4 occurrences)
+- `PromptTemplateVersion = "v11"` confirmed in `prompt_templates.go`
+
 ---
 *Phase: 60-executor-rung-migration*
 *Completed: 2026-08-03*
