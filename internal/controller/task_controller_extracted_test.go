@@ -761,6 +761,37 @@ func TestBuildEnvelopeIn_RungSibling(t *testing.T) {
 		}
 	})
 
+	t.Run("task-rung Task carries rung on the wire while staying executor-shaped", func(t *testing.T) {
+		task := &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{Name: "task-rung-executor-sibling", Namespace: "default", UID: types.UID("uid-rung-executor-sibling")},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:             "plan-01",
+				FilesTouched:        []string{"main.go"},
+				DeclaredOutputPaths: []string{"main.go"},
+				Rung:                "task",
+			},
+		}
+		envIn, envBytes, err := r.buildEnvelopeIn(context.Background(), task, project, 1, "tok", "")
+		if err != nil {
+			t.Fatalf("buildEnvelopeIn: %v", err)
+		}
+		if envIn.Rung != "task" {
+			t.Errorf("EnvelopeIn.Rung = %q, want %q", envIn.Rung, "task")
+		}
+		if envIn.Role != "executor" {
+			t.Errorf("EnvelopeIn.Role = %q, want %q (task rung dispatches as an executor, not a planner)", envIn.Role, "executor")
+		}
+		if envIn.Level != "task" {
+			t.Errorf("EnvelopeIn.Level = %q, want %q", envIn.Level, "task")
+		}
+		if !strings.Contains(string(envBytes), `"rung":"task"`) {
+			t.Errorf(`rendered envelope JSON missing "rung":"task"; got: %s`, string(envBytes))
+		}
+		if !envIn.IsRepoWriteCapable() {
+			t.Error("IsRepoWriteCapable() = false, want true for a rung-marked sibling")
+		}
+	})
+
 	t.Run("ordinary (non-rung) Task never carries rung on the wire", func(t *testing.T) {
 		task := &tideprojectv1alpha3.Task{
 			ObjectMeta: metav1.ObjectMeta{Name: "task-ordinary", Namespace: "default", UID: types.UID("uid-ordinary")},

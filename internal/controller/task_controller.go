@@ -2636,37 +2636,52 @@ func (r *TaskReconciler) buildEnvelopeIn(_ context.Context, task *tideprojectv1a
 		Dev:           dev,
 	}
 
-	// Phase 57 D-01: a rung-marked shadow-pair sibling dispatches as a
-	// genuine planner at its rung instead of an executor look-alike — the
+	// Phase 57 D-01 + Phase 60 D-02: a rung-marked shadow-pair sibling
+	// dispatches at its rung instead of an executor look-alike — the
 	// "wired but never ran the shipped path" defect class this milestone
-	// exists to stop repeating. Every other field above stays exactly as
-	// built for the executor path (PromptPath retained, Prompt never set,
-	// Branch/Caps/ProxyEndpoint/SignedToken/Dev unchanged); only Role,
-	// Level, Dispatch, and Rung are overwritten. Deliberately not routed
-	// through dispatch_helpers.go's shared planner-envelope builder — that
-	// helper takes a parent CRD and stamps planner-specific SharedContext
-	// semantics this Task-parented dispatch does not have (D-07 lock:
-	// executor-shaped dispatches never populate SharedContext).
+	// exists to stop repeating. The four planner rungs (project/milestone/
+	// phase/plan) dispatch as a genuine planner (Role/Level/Dispatch
+	// overwritten); the "task" rung dispatches as a genuine executor, so
+	// Role/Level stay at their pre-set executor/task defaults above — only
+	// Rung itself is stamped. Every other field stays exactly as built for
+	// the executor path (PromptPath retained, Prompt never set,
+	// Branch/Caps/ProxyEndpoint/SignedToken/Dev unchanged). Deliberately not
+	// routed through dispatch_helpers.go's shared planner-envelope builder —
+	// that helper takes a parent CRD and stamps planner-specific
+	// SharedContext semantics this Task-parented dispatch does not have
+	// (D-07 lock: executor-shaped dispatches never populate SharedContext).
 	//
 	// Guarded explicitly against the group's reduce CR (belt-and-braces,
 	// not an assumption): plan 57-03 already nils DispatchOverride and
-	// empties Rung on the reduce CR, so dispatchLevelForTask already
-	// returns "task" for it — but a reduce CR still carries the group's
-	// Spec.Tidepool.Rung, and this explicit condition is what stops that
-	// field from ever being mistaken for a dispatch instruction, since the
-	// dispatch level is read only from Spec.Rung.
+	// empties Rung on the reduce CR, so task.Spec.Rung is already "" for
+	// it — but a reduce CR still carries the group's Spec.Tidepool.Rung,
+	// and this explicit condition is what stops that field from ever being
+	// mistaken for a dispatch instruction, since the dispatch level is read
+	// only from Spec.Rung.
 	//
 	// Stamping Rung here (Phase 57 D-G1) is the wire-level discriminator
 	// that tells this write-capable rung sibling apart from an ordinary
-	// hierarchy planner, which is byte-identical on Role/Level alone — it is
-	// what internal/harness.EnsureWorktree's IsRepoWriteCapable gate reads to
-	// materialize this sibling's own worktree/branch.
+	// hierarchy planner or an ordinary executor, which are byte-identical
+	// on Role/Level alone — it is what internal/harness.EnsureWorktree's
+	// IsRepoWriteCapable gate reads to materialize this sibling's own
+	// worktree/branch.
+	//
+	// This gate is rung-VALUE-aware, not presence-blind: it stamps Rung
+	// for ANY non-empty Task.Spec.Rung (including "task"), then applies
+	// the Role/Level/Dispatch planner override ONLY when the rung is one
+	// of the four planner rungs. The prior presence-blind form read
+	// dispatchLevelForTask(task) != "task" — which defaults to "task" for
+	// BOTH a genuinely task-rung Task AND an ordinary non-rung Task, so it
+	// could never distinguish the two and silently no-opped for the former
+	// (Phase 60 Pattern 1).
 	isReduceCR := task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil
-	if rungLevel := dispatchLevelForTask(task); rungLevel != "task" && !isReduceCR {
-		envIn.Role = rolePlanner
-		envIn.Level = rungLevel
-		envIn.Dispatch = &pkgdispatch.DispatchMeta{ParentName: task.Name}
-		envIn.Rung = rungLevel
+	if rung := task.Spec.Rung; rung != "" && !isReduceCR {
+		envIn.Rung = rung
+		if rung != "task" {
+			envIn.Role = rolePlanner
+			envIn.Level = rung
+			envIn.Dispatch = &pkgdispatch.DispatchMeta{ParentName: task.Name}
+		}
 	}
 
 	if evidencePacketPath != "" {
