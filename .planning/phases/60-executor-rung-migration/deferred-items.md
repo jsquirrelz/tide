@@ -398,3 +398,28 @@ neither a same-file patch, both outside plan 60-07 Task 1's declared `<files>` s
 60-07 Task 1. $0.21 spent this lap (both siblings' real dispatches + the evaluator's own
 LLM call). Cluster `tide-test` left up at the `AwaitingApproval`/BLOCKED state for
 operator inspection.
+
+## CLOSED by plan 60-11 (2026-08-03): relap-4's GOCACHE-under-read-only-rootfs defect fixed
+
+Plan 60-11 implemented option (b) above — `GOPATH`/`GOCACHE` derived from `HOME` at
+runtime instead of hardcoded `/tmp/go`/`/tmp/go-build` — closing the relap-4 defect this
+entry describes. Two permanent, non-billable docker-run contract probes now guard
+against recurrence in BOTH pod classes (`hack/scripts/test-verifier-readonly.sh` probes
+d/e, wired into `make test-verifier-readonly`, already in `ci.yaml`): probe (d)
+reproduces the read-only evaluator pod contract and was RED against the unfixed image
+with the exact relap-4 signature (`mkdir /tmp/go-build: read-only file system`), GREEN
+after; probe (e) reproduces the write-capable executor-sibling pod contract as a
+regression guard, GREEN before and after. `readOnlyRootFilesystem` stays `true`, no new
+writable mount was added (reuses the existing `/scratch` emptyDir), and the PodSpec is
+byte-identical — no `internal/dispatch/podjob/jobspec.go` change. Option (a) (mounting a
+writable `emptyDir` at `/tmp`) was NOT taken — narrower blast radius won.
+
+A probe-fidelity bug was found and fixed live while verifying the GREEN state: Docker's
+`--tmpfs /scratch` mounts `noexec` by default, unlike the real pod's plain
+disk-backed `emptyDir{}` (no `Memory` medium), which is exec-capable — the fixed image's
+compiled test binary failed to exec from `/scratch` with "permission denied" until the
+probe's tmpfs mount was given an explicit `exec` option. This was a bug in the NEW probe
+this same plan added, not evidence of a product defect.
+
+**The re-lap (relap-5 of plan 60-07 Task 1) is explicitly NOT part of this plan** — see
+`60-11-SUMMARY.md`.
