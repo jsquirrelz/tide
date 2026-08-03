@@ -129,6 +129,33 @@ const (
 	// candidate/reference child-evidence bound moved pod-side (quick task
 	// 260729-lge2's MAX_EVIDENCE_BLOCK_BYTES in shadow_evidence.py).
 	maxShadowFixturePromptBytes = 4096
+
+	// executorCandidateDiffToken .. executorReferenceToolLoopTraceToken are
+	// the pod-side-substitution placeholder tokens the executor floor
+	// template's (system_shadow_executor.tmpl) evidence fields render
+	// literally (Phase 60 D-07) — mirrors the planner floor's
+	// __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__ token
+	// convention (quick task 260729-lge2). newExecutorShadowFloorContext
+	// below sets these as the literal string VALUE of
+	// ExecutorShadowFloorContext's evidence fields, so Go's template engine
+	// renders them into the prompt as-is; the pod-side deterministic
+	// pre-step (cmd/tide-langgraph-verifier/verifier/executor_evidence.py,
+	// Phase 60 plan 05 Task 2) then does a literal string substitution over
+	// the FULL rendered prompt, replacing each token with that sibling's
+	// REAL diff/gate-result/run-evidence/tool-loop-trace content read from
+	// its own worktree. These Go constants and that Python module's token
+	// constants MUST stay byte-identical — no shared package between them
+	// (mirrors the systemloop/verifier duplication discipline RESEARCH.md
+	// Pitfall 2 already established for
+	// TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID).
+	executorCandidateDiffToken          = "__CANDIDATE_DIFF__"
+	executorCandidateGateResultToken    = "__CANDIDATE_GATE_RESULT__"
+	executorCandidateRunEvidenceToken   = "__CANDIDATE_RUN_EVIDENCE__"
+	executorCandidateToolLoopTraceToken = "__CANDIDATE_TOOL_LOOP_TRACE__"
+	executorReferenceDiffToken          = "__REFERENCE_DIFF__"
+	executorReferenceGateResultToken    = "__REFERENCE_GATE_RESULT__"
+	executorReferenceRunEvidenceToken   = "__REFERENCE_RUN_EVIDENCE__"
+	executorReferenceToolLoopTraceToken = "__REFERENCE_TOOL_LOOP_TRACE__"
 )
 
 // VerifierOutReader mirrors task_controller.go:3190's local-interface
@@ -451,8 +478,9 @@ func (r *ExperimentReconciler) dispatch(
 	// in-flight gate already checked by the caller) is UNCHANGED; only which
 	// prompt renderer runs differs.
 	var floorCtx *ShadowFloorContext
+	var shadowGateCommand string
 	if exp.Spec.ShadowPair != nil {
-		fc, notReady, dErr := r.deriveShadowFloorContext(ctx, exp)
+		fc, gateCommand, notReady, dErr := r.deriveShadowFloorContext(ctx, exp)
 		if dErr != nil {
 			return ctrl.Result{}, dErr
 		}
@@ -463,6 +491,7 @@ func (r *ExperimentReconciler) dispatch(
 			return notReady, nil
 		}
 		floorCtx = fc
+		shadowGateCommand = gateCommand
 	}
 
 	reserved := false
@@ -483,7 +512,19 @@ func (r *ExperimentReconciler) dispatch(
 		// The absolute-floor shadow-pair judgment (D-03/D-04) — never
 		// replaces the comparative renderer below; both coexist permanently
 		// (see RenderShadowFloorPrompt's own doc comment).
-		prompt, pErr = RenderShadowFloorPrompt(*floorCtx)
+		//
+		// Phase 60 D-01/D-06: a THIRD arm one level deeper — the task rung
+		// renders the executor floor template (a real evidence packet
+		// judging the four D-05 agent-loop dimensions), never the planner
+		// floor. deriveShadowFloorContext resolves the SAME two siblings
+		// for every rung; only which renderer runs, and the richer context
+		// type newExecutorShadowFloorContext converts floorCtx into,
+		// diverges for the task rung.
+		if floorCtx.Rung == "task" {
+			prompt, pErr = RenderExecutorShadowFloorPrompt(newExecutorShadowFloorContext(*floorCtx))
+		} else {
+			prompt, pErr = RenderShadowFloorPrompt(*floorCtx)
+		}
 	} else {
 		prompt, pErr = RenderSystemEvaluatorPrompt(SystemEvalContext{
 			CandidateKind:        candidate.Spec.Kind,
@@ -573,6 +614,19 @@ func (r *ExperimentReconciler) dispatch(
 	if floorCtx != nil {
 		buildOpts.ShadowCandidateUID = floorCtx.CandidateUID
 		buildOpts.ShadowReferenceUID = floorCtx.ReferenceUID
+		if floorCtx.Rung == "task" {
+			// Phase 60 D-06: thread the fixture's gate command to the
+			// evaluator pod via the SAME TIDE_GATE_COMMAND env var Plan 06
+			// wired for ordinary verifier dispatches — the pod-side
+			// deterministic pre-step (executor_evidence.py, Task 2) reads
+			// it to run the fixture's tests against each sibling's
+			// committed worktree for the D-06 diff-correctness mechanical
+			// half. Never template-rendered: ExecutorShadowFloorContext
+			// carries no raw-command field, only the
+			// CandidateGateResult/ReferenceGateResult placeholder tokens
+			// substituted pod-side.
+			buildOpts.GateCommand = shadowGateCommand
+		}
 	}
 	job := podjob.BuildJobSpec(buildOpts)
 	// BuildJobSpec's JobKindVerifier case stamps role/level/task-uid but not
@@ -652,28 +706,35 @@ func (e *shadowPairMalformedError) Error() string {
 // into the two sibling Tasks (index 0 = reference/CLI, index 1 =
 // candidate/LangGraph — LabelTidepoolIndex, numerically sorted, decides
 // order, never name order) and builds a ShadowFloorContext from their live
-// state.
+// state, alongside the fixture's gate command resolved from the siblings'
+// own VerificationSpec (Phase 60 D-06 — both siblings run the SAME fixture,
+// D-18, so either carries the same value; the candidate is authoritative,
+// falling back to the reference for a candidate-only omission). The gate
+// command is resolved unconditionally, for every rung, but is only
+// CONSUMED by the caller for the task rung (dispatch threads it onto
+// BuildOptions.GateCommand only when floorCtx.Rung == "task") — harmless
+// for the four planner rungs, which simply ignore the return value.
 //
-// Returns (nil, ctrl.Result{RequeueAfter: ...}, nil) when the pair resolves
-// but a sibling has not reached a terminal phase yet — judging a
+// Returns (nil, "", ctrl.Result{RequeueAfter: ...}, nil) when the pair
+// resolves but a sibling has not reached a terminal phase yet — judging a
 // still-running sibling would produce a verdict on incomplete artifacts.
-// Returns (nil, ctrl.Result{}, err) for a malformed pair (a named
+// Returns (nil, "", ctrl.Result{}, err) for a malformed pair (a named
 // *shadowPairMalformedError, condition surfaced first) or any other read
 // failure — the caller propagates err from Reconcile so controller-runtime
 // requeues with its own backoff, dispatching no Job either way.
-func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (*ShadowFloorContext, ctrl.Result, error) {
+func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (*ShadowFloorContext, string, ctrl.Result, error) {
 	sp := exp.Spec.ShadowPair
 
 	siblings, lErr := listShadowPairSiblings(ctx, r.Client, exp.Namespace, sp.TidepoolGroup)
 	if lErr != nil {
-		return nil, ctrl.Result{}, lErr
+		return nil, "", ctrl.Result{}, lErr
 	}
 	if len(siblings) != 2 {
 		mErr := &shadowPairMalformedError{group: sp.TidepoolGroup, got: len(siblings)}
 		if pErr := r.patchShadowPairMalformed(ctx, exp, mErr.Error()); pErr != nil {
-			return nil, ctrl.Result{}, pErr
+			return nil, "", ctrl.Result{}, pErr
 		}
-		return nil, ctrl.Result{}, mErr
+		return nil, "", ctrl.Result{}, mErr
 	}
 
 	// Numeric index order, never name order (T-57-13-02): a lexical sort of
@@ -686,7 +747,12 @@ func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp
 	referenceTask, candidateTask := &siblings[0], &siblings[1]
 
 	if !siblingTerminal(referenceTask) || !siblingTerminal(candidateTask) {
-		return nil, ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+		return nil, "", ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+	}
+
+	gateCommand := candidateTask.Spec.Verification.GateCommand
+	if gateCommand == "" {
+		gateCommand = referenceTask.Spec.Verification.GateCommand
 	}
 
 	return &ShadowFloorContext{
@@ -698,7 +764,42 @@ func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp
 		ReferenceUID:    string(referenceTask.UID),
 		CandidateImage:  dispatchOverrideImage(candidateTask),
 		ReferenceImage:  dispatchOverrideImage(referenceTask),
-	}, ctrl.Result{}, nil
+	}, gateCommand, ctrl.Result{}, nil
+}
+
+// newExecutorShadowFloorContext converts a resolved ShadowFloorContext —
+// deriveShadowFloorContext resolves the SAME two siblings regardless of
+// rung — into the executor floor's richer ExecutorShadowFloorContext
+// (Phase 60 D-01), filling the D-07 evidence fields with the pod-side-
+// substitution placeholder tokens declared above. executor_evidence.py
+// (Phase 60 plan 05 Task 2) replaces each token with that sibling's REAL
+// diff/gate-result/run-evidence/tool-loop-trace content, read from the
+// evaluator pod's own mounted project PVC — the same discipline the
+// planner floor's __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__
+// tokens use (quick task 260729-lge2). The tokens are rendered as literal
+// template output; the sibling UIDs themselves are never converted onto
+// this context's transport-only CandidateUID/ReferenceUID fields via the
+// template — those are read straight off fc, matching
+// ExecutorShadowFloorContext's own "TRANSPORT ONLY" doc comment.
+func newExecutorShadowFloorContext(fc ShadowFloorContext) ExecutorShadowFloorContext {
+	return ExecutorShadowFloorContext{
+		Rung:                   fc.Rung,
+		FixturePrompt:          fc.FixturePrompt,
+		CandidateBranch:        fc.CandidateBranch,
+		CandidateUID:           fc.CandidateUID,
+		CandidateImage:         fc.CandidateImage,
+		CandidateDiff:          executorCandidateDiffToken,
+		CandidateGateResult:    executorCandidateGateResultToken,
+		CandidateRunEvidence:   executorCandidateRunEvidenceToken,
+		CandidateToolLoopTrace: executorCandidateToolLoopTraceToken,
+		ReferenceBranch:        fc.ReferenceBranch,
+		ReferenceUID:           fc.ReferenceUID,
+		ReferenceImage:         fc.ReferenceImage,
+		ReferenceDiff:          executorReferenceDiffToken,
+		ReferenceGateResult:    executorReferenceGateResultToken,
+		ReferenceRunEvidence:   executorReferenceRunEvidenceToken,
+		ReferenceToolLoopTrace: executorReferenceToolLoopTraceToken,
+	}
 }
 
 // listShadowPairSiblings lists every sibling-role Task labeled with the

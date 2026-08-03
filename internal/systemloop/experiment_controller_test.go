@@ -1024,3 +1024,123 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 		Expect(gotProject.Spec.Subagent.Levels.Milestone.Image).To(Equal(lgImage))
 	})
 })
+
+// Phase 60 MIG-05 plan 05 Task 1: the task rung's dispatch-time
+// template-selection arm — a Rung: "task" shadow pair renders the executor
+// floor (never the planner floor), and the four planner rungs are
+// unaffected (regression coverage for the new floorCtx.Rung == "task"
+// branch inside dispatch's existing floorCtx != nil arm).
+var _ = Describe("ExperimentReconciler shadow-pair task rung (Phase 60 MIG-05)", func() {
+	It("renders the executor floor template (not the planner floor) for a Rung: task shadow pair, threading the fixture gate command and sibling UIDs via env vars only", func() {
+		project := newTestExperimentProject("proj-shadow-task-rung", 10000)
+		Expect(k8sClient.Create(ctx, project)).To(Succeed())
+
+		const cliImage = "ghcr.io/example/tide-cli:v1"
+		const lgImage = "ghcr.io/example/tide-langgraph:v1"
+		const fixtureGateCommand = "go test ./..."
+		candidate := newShadowPairTestCandidate("cand-shadow-task-rung", project.Name, "task", lgImage)
+		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
+
+		group := "shadow-task-rung-group"
+		// Both siblings run the SAME fixture (D-18) — the gate command is
+		// set on both, mirroring what ExpandTidepool actually materializes.
+		sib0 := newShadowSiblingTask("exp-shadow-task-rung-s0", group, "plan-ref", "task", cliImage, 0)
+		sib0.Spec.Verification.GateCommand = fixtureGateCommand
+		sib1 := newShadowSiblingTask("exp-shadow-task-rung-s1", group, "plan-ref", "task", lgImage, 1)
+		sib1.Spec.Verification.GateCommand = fixtureGateCommand
+		Expect(k8sClient.Create(ctx, sib0)).To(Succeed())
+		Expect(k8sClient.Create(ctx, sib1)).To(Succeed())
+		setShadowSiblingTerminal(sib0, tideprojectv1alpha3.LevelPhaseSucceeded)
+		setShadowSiblingTerminal(sib1, tideprojectv1alpha3.LevelPhaseSucceeded)
+
+		exp := newShadowPairTestExperiment("exp-shadow-task-rung", project.Name, candidate.Name, group, "task", "cli-ref")
+		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
+
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		r := &ExperimentReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Deps: deps}
+		_, err := reconcileTwice(r, client.ObjectKeyFromObject(exp))
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+
+		jobName := podjob.VerifierJobName("system", string(got.UID), 1)
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, &job)).To(Succeed()) })
+
+		envIn := decodeShadowEnvelopeIn(&job)
+		Expect(envIn.Role).To(Equal("verifier"))
+		Expect(envIn.Level).To(Equal("system"))
+		// The executor floor's own marker text (system_shadow_executor.tmpl) —
+		// note {{.Rung}} renders "task" here, giving the literal phrase below.
+		Expect(envIn.Prompt).To(ContainSubstring("FLOOR judge for the task executor rung"))
+		Expect(envIn.Prompt).To(ContainSubstring("Tool-loop behavior"))
+		// The planner floor's own marker text must be absent — proves the
+		// dispatch did NOT fall through to RenderShadowFloorPrompt.
+		Expect(envIn.Prompt).NotTo(ContainSubstring("Schema validity"))
+		Expect(envIn.Prompt).NotTo(ContainSubstring("Decomposition faithfulness"))
+
+		// The evidence placeholder tokens must appear literally — proof the
+		// controller reached ExecutorShadowFloorContext's construction and
+		// left the real content substitution to the pod-side
+		// executor_evidence.py (Task 2), never resolving it here.
+		Expect(envIn.Prompt).To(ContainSubstring("__CANDIDATE_DIFF__"))
+		Expect(envIn.Prompt).To(ContainSubstring("__CANDIDATE_GATE_RESULT__"))
+		Expect(envIn.Prompt).To(ContainSubstring("__CANDIDATE_RUN_EVIDENCE__"))
+		Expect(envIn.Prompt).To(ContainSubstring("__CANDIDATE_TOOL_LOOP_TRACE__"))
+		Expect(envIn.Prompt).To(ContainSubstring("__REFERENCE_DIFF__"))
+		Expect(envIn.Prompt).To(ContainSubstring("__REFERENCE_GATE_RESULT__"))
+		Expect(envIn.Prompt).To(ContainSubstring("__REFERENCE_RUN_EVIDENCE__"))
+		Expect(envIn.Prompt).To(ContainSubstring("__REFERENCE_TOOL_LOOP_TRACE__"))
+
+		// The raw fixture gate command is never template-rendered —
+		// ExecutorShadowFloorContext carries no raw-command field.
+		Expect(envIn.Prompt).NotTo(ContainSubstring(fixtureGateCommand))
+
+		var subagent corev1.Container
+		for _, c := range job.Spec.Template.Spec.Containers {
+			if c.Name == podjob.ContainerNameSubagent {
+				subagent = c
+			}
+		}
+		env := map[string]string{}
+		for _, e := range subagent.Env {
+			env[e.Name] = e.Value
+		}
+		Expect(env["TIDE_SHADOW_CANDIDATE_UID"]).To(Equal(string(sib1.UID)))
+		Expect(env["TIDE_SHADOW_REFERENCE_UID"]).To(Equal(string(sib0.UID)))
+		Expect(env["TIDE_GATE_COMMAND"]).To(Equal(fixtureGateCommand))
+	})
+
+	It("still renders the planner floor (never the executor floor) for the four planner rungs — no regression from the task-rung template-selection arm", func() {
+		deps := newTestExperimentDeps("tide-verifier:test", 50)
+		_, exp, jobName := reachShadowPairRunning(deps, "proj-shadow-planner-noregress", "shadow-planner-noregress-group", "plan",
+			"ghcr.io/example/tide-cli:v1", "ghcr.io/example/tide-langgraph:v1", "plan", "exp-shadow-planner-noregress")
+
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, &job)).To(Succeed()) })
+
+		envIn := decodeShadowEnvelopeIn(&job)
+		Expect(envIn.Prompt).NotTo(ContainSubstring("executor rung"))
+		Expect(envIn.Prompt).NotTo(ContainSubstring("Tool-loop behavior"))
+		Expect(envIn.Prompt).To(ContainSubstring("Schema validity"))
+
+		Expect(exp.Status.Evaluation).To(BeNil())
+
+		// A planner-rung dispatch (Rung != "task") must never carry
+		// TIDE_GATE_COMMAND — that env var is gated on floorCtx.Rung ==
+		// "task" only.
+		var subagent corev1.Container
+		for _, c := range job.Spec.Template.Spec.Containers {
+			if c.Name == podjob.ContainerNameSubagent {
+				subagent = c
+			}
+		}
+		for _, e := range subagent.Env {
+			Expect(e.Name).NotTo(Equal("TIDE_GATE_COMMAND"), "planner-rung dispatch must never carry TIDE_GATE_COMMAND")
+		}
+	})
+})

@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, childcrd, commit, envelope, filter_evidence, shadow_evidence, tools, tracing, verdict
+from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -551,6 +551,18 @@ def main(
     # prompt — on every dispatch shape that doesn't carry it, including plain
     # shadow-pair and SYS-01 dispatches.
     prompt = filter_evidence.substitute_filter_evidence(prompt, _workspace_root())
+
+    # Phase 60 MIG-05 plan 05 (D-07): the executor-rung sibling of the two
+    # deterministic pre-steps above — substitutes the 8 executor-floor
+    # evidence tokens (diff/gate-result/run-evidence/tool-loop-trace per
+    # sibling) with REAL content read from each sibling's own worktree/
+    # envelope, pod-side. Shares TIDE_SHADOW_CANDIDATE_UID/
+    # TIDE_SHADOW_REFERENCE_UID with shadow_evidence.py above (a task-rung
+    # dispatch is still a shadow-pair dispatch); executor_evidence.py's own
+    # token-presence check is what keeps this a true no-op — no subprocess
+    # runs at all — for a planner-rung shadow-pair prompt, which carries
+    # neither of the 8 tokens.
+    prompt = executor_evidence.substitute_executor_evidence(prompt, _workspace_root())
 
     # D-06: TIDE_GATE_COMMAND is set from the canonical gateCommand BEFORE
     # the agent runs, so the LLM's run_gate_command tool still functions —
