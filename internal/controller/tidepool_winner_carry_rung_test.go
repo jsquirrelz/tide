@@ -287,6 +287,93 @@ func TestEnsureRungWinnerCarried_MilestoneRung_EmptyMilestoneRef(t *testing.T) {
 	}
 }
 
+// TestEnsureRungWinnerCarried_TaskRung is the Phase 60 Pattern-2 RED-first
+// proof: a Rung=="task" winner must return carryViaBranch (nil error)
+// WITHOUT ever calling resolveRungWinnerParent — no reporter Job gets
+// created, and deliberately zero Plan/Phase/Milestone objects are seeded
+// beyond the winner/reduce/project trio, so any accidental fall-through
+// into resolveRungWinnerParent's walk would surface as a Get error instead
+// of silently passing. carryViaBranch is semantically correct for an
+// executor winner (SC2): it commits real work, so its product IS its
+// branch — D-03's separate "throwaway, never integrates" exclusion lives
+// in succeededTaskBranches, not here.
+func TestEnsureRungWinnerCarried_TaskRung(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj-wc-task", Namespace: "default"},
+		Spec: tideprojectv1alpha3.ProjectSpec{
+			SchemaRevision: "v1alpha3",
+			TargetRepo:     "https://example.com/repo.git",
+		},
+	}
+	winnerSibling := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "task-wc-task-winner", Namespace: "default", UID: types.UID("task-winner-uid")},
+		Spec:       tideprojectv1alpha3.TaskSpec{PlanRef: "plan-wc-task-host", Rung: "task"},
+	}
+	reduce := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "task-wc-task-reduce", Namespace: "default"}}
+
+	// Deliberately no Plan/Phase/Milestone object in the fake client — a
+	// task-rung winner must resolve via the early-return, never attempting
+	// resolveRungWinnerParent's hierarchy walk.
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, winnerSibling, reduce).
+		Build()
+	r := &TaskReconciler{Client: c, Scheme: s, Deps: TaskReconcilerDeps{ReporterImage: "ghcr.io/example/tide-reporter:test"}}
+
+	carry, err := r.ensureRungWinnerCarried(context.Background(), winnerSibling, reduce, project)
+	if err != nil {
+		t.Fatalf("ensureRungWinnerCarried: %v", err)
+	}
+	if carry != carryViaBranch {
+		t.Fatalf("carry = %v, want carryViaBranch (a task-rung winner's product is its branch, SC2)", carry)
+	}
+
+	// No winner-carry reporter Job should ever have been created for the
+	// task rung — carryViaBranch means the branch itself is the product,
+	// not a materialization Job.
+	var job batchv1.Job
+	jobName := WinnerCarryReporterJobNameFor(winnerSibling.UID)
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: jobName, Namespace: "default"}, &job); getErr == nil {
+		t.Fatalf("expected no winner-carry reporter Job for the task rung, but found %q", jobName)
+	}
+}
+
+// TestEnsureRungWinnerCarried_UnknownRung_FailsClosed proves the Pattern-2
+// fix does not weaken resolveRungWinnerParent's fail-closed default: an
+// unrecognized rung value still falls through to the default case and
+// returns carryFailedEmpty with a non-nil error — the fix adds ONLY the
+// "task" early-return, no permissive fallback.
+func TestEnsureRungWinnerCarried_UnknownRung_FailsClosed(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj-wc-bogus", Namespace: "default"},
+		Spec: tideprojectv1alpha3.ProjectSpec{
+			SchemaRevision: "v1alpha3",
+			TargetRepo:     "https://example.com/repo.git",
+		},
+	}
+	winnerSibling := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "task-wc-bogus-winner", Namespace: "default", UID: types.UID("bogus-winner-uid")},
+		Spec:       tideprojectv1alpha3.TaskSpec{PlanRef: "plan-wc-bogus-host", Rung: "bogus"},
+	}
+	reduce := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "task-wc-bogus-reduce", Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, winnerSibling, reduce).
+		Build()
+	r := &TaskReconciler{Client: c, Scheme: s, Deps: TaskReconcilerDeps{ReporterImage: "ghcr.io/example/tide-reporter:test"}}
+
+	carry, err := r.ensureRungWinnerCarried(context.Background(), winnerSibling, reduce, project)
+	if err == nil {
+		t.Fatal("ensureRungWinnerCarried: want a non-nil error for an unrecognized rung value, got nil")
+	}
+	if carry != carryFailedEmpty {
+		t.Fatalf("carry = %v, want carryFailedEmpty — an unrecognized rung must fail closed, never a permissive default", carry)
+	}
+}
+
 // assertContainsArg fails the test if want is not present in args.
 func assertContainsArg(t *testing.T, args []string, want string) {
 	t.Helper()
