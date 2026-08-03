@@ -1239,9 +1239,23 @@ func (r *TaskReconciler) exhaustFilterHardFail(ctx context.Context, task *tidepr
 // route through: the seam's own onExhaustion terminal — level_verify.go's
 // exhaustVerifyLoop, the SAME requireApproval-park/escalate differentiation
 // every other verification loop's exhaustion uses (D-07) — followed by the
-// reduce CR's own pre-59-08 Failed terminal (final either way: no further
-// lap is possible once this function is reached). Never APPROVED, never a
-// silent single-planner fallback (T-59-08-01 / T-59-13-01).
+// reduce CR's own terminal. Never APPROVED, never a silent single-planner
+// fallback (T-59-08-01 / T-59-13-01).
+//
+// The reduce terminal differentiates on the SAME policy leg (Phase 59 code
+// review WR-05): the escalate/default leg keeps the pre-59-08
+// below-minSuccess Failed shape ("this round produced no usable candidate
+// and will not retry"), but the requireApproval leg PARKS the reduce
+// (parkTidepoolFilterAwaitingSeamApproval) — a Failed reduce carries
+// LabelTidepoolRole="reduce", exempt from failure_halt.go's sibling
+// tolerance, so it would raise a project-wide conservative-profile
+// FailureHalt that freezes the very approval-driven recovery the seam's
+// AwaitingApproval park exists to enable. The park's own
+// ConditionWaveOrLevelPaused marker doubles as the re-entry guard: a later
+// reconcile of the dormant parked reduce (checkTidepoolReduceReadiness's
+// groupFailed branch re-fires on every reconcile of a non-terminal reduce)
+// short-circuits here rather than re-parking a seam the operator has
+// already resumed.
 func (r *TaskReconciler) escalateFilterSeamExhausted(
 	ctx context.Context,
 	task *tideprojectv1alpha3.Task,
@@ -1255,6 +1269,14 @@ func (r *TaskReconciler) escalateFilterSeamExhausted(
 	policy tideprojectv1alpha3.LoopPolicy,
 	message string,
 ) (taskGateResult, error) {
+	if policy.EscalationPolicy == tideprojectv1alpha3.EscalationRequireApproval &&
+		meta.IsStatusConditionTrue(task.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused) {
+		// Re-entry after the park below already fired: the seam was parked
+		// AwaitingApproval once and the operator may since have resumed it —
+		// never re-escalate (WR-05 re-entry guard).
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+	}
+
 	result, err := exhaustVerifyLoop(ctx, r.Client, project, seamObj, conditions, phasePtr, rung, policy, time.Now(), message)
 	if err != nil {
 		return taskGateResult{}, fmt.Errorf("escalateFilterSeamExhausted: %w", err)
@@ -1273,6 +1295,10 @@ func (r *TaskReconciler) escalateFilterSeamExhausted(
 		return taskGateResult{}, fmt.Errorf("escalateFilterSeamExhausted: patch seam LoopStatus: %w", pErr)
 	}
 
+	if policy.EscalationPolicy == tideprojectv1alpha3.EscalationRequireApproval {
+		return r.parkTidepoolFilterAwaitingSeamApproval(ctx, task, rung)
+	}
+
 	// The reduce CR's own terminal: exhaustion is final here (no further lap
 	// possible), so the pre-59-08 below-minSuccess Failed shape is still the
 	// correct, existing vocabulary for "this round produced no usable
@@ -1281,6 +1307,34 @@ func (r *TaskReconciler) escalateFilterSeamExhausted(
 		return taskGateResult{}, fErr
 	}
 	return taskGateResult{shouldHalt: true, result: result}, nil
+}
+
+// parkTidepoolFilterAwaitingSeamApproval parks the exhausted round's reduce
+// CR Pending on the requireApproval onExhaustion leg (Phase 59 code review
+// WR-05) — the seam itself is what exhaustVerifyLoop parked at
+// AwaitingApproval; the human resumes the SEAM via the existing `tide
+// approve` machinery, and this reduce CR stays a dormant, non-halting record
+// of the exhausted round (mirrors parkTidepoolFilterRegenerating's exact
+// park shape — that leg's reduce is likewise superseded rather than failed).
+// The ConditionWaveOrLevelPaused/ReasonVerifyExhausted marker is
+// load-bearing: escalateFilterSeamExhausted's re-entry guard reads it to
+// avoid re-parking a resumed seam. Releases the round's reservation slot
+// exactly like failTidepoolGroup would — the round is over either way.
+func (r *TaskReconciler) parkTidepoolFilterAwaitingSeamApproval(ctx context.Context, task *tideprojectv1alpha3.Task, rung string) (taskGateResult, error) {
+	patch := client.MergeFrom(task.DeepCopy())
+	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionWaveOrLevelPaused,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonVerifyExhausted,
+		Message:            fmt.Sprintf("tidepool %s: round exhausted; the %q seam is parked AwaitingApproval (onExhaustion=requireApproval) — reduce parks rather than failing, so no project-wide FailureHalt blocks the approval-driven recovery", task.Name, rung),
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, patch); err != nil {
+		return taskGateResult{}, fmt.Errorf("parkTidepoolFilterAwaitingSeamApproval: patch reduce pending: %w", err)
+	}
+	r.Deps.Reservations.Release(string(task.UID))
+	return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 }
 
 // filterRegenerationFeedback builds a deterministic feedback payload from

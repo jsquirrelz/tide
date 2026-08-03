@@ -901,6 +901,24 @@ func TestGenerateFilterZeroClear_PhaseSeam_Exhausted_OnIteration1(t *testing.T) 
 		t.Error("target phase Phase = Succeeded, want never on a zero-clear (no false success)")
 	}
 
+	// Phase 59 code review WR-05: on the requireApproval leg the reduce CR
+	// must PARK, never stamp Failed — a Failed reduce (LabelTidepoolRole=
+	// "reduce", exempt from failure_halt.go's sibling tolerance) raises a
+	// project-wide FailureHalt under the conservative profile, freezing the
+	// very approval-driven recovery the seam's AwaitingApproval park exists
+	// to enable.
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+		t.Errorf("reduce phase = Failed, want a park (requireApproval must not double-stamp a FailureHalt-raising terminal)")
+	}
+	pauseCond := meta.FindStatusCondition(gotReduce.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused)
+	if pauseCond == nil || pauseCond.Status != metav1.ConditionTrue || pauseCond.Reason != tideprojectv1alpha3.ReasonVerifyExhausted {
+		t.Errorf("reduce WaveOrLevelPaused condition = %+v, want True/%s (the awaiting-seam-approval park marker)", pauseCond, tideprojectv1alpha3.ReasonVerifyExhausted)
+	}
+
 	// No regeneration round was ever created — the phase rung has no
 	// structural re-generation lap (the accepted MaxIterations=0 clamp).
 	var seedList tideprojectv1alpha3.TaskList
@@ -1255,6 +1273,100 @@ func TestGenerateFilterRegenHardFail_ReReconcile_Idempotent(t *testing.T) {
 
 	if got := reservations.ReservedFor(string(reduce.UID)); got != 0 {
 		t.Errorf("expected the reservation released exactly once (idempotent); ReservedFor = %d", got)
+	}
+}
+
+// TestGenerateFilterHardFail_PhaseSeam_RequireApproval_ParksReduceAndNeverReparksApprovedSeam
+// pins the Phase 59 code review WR-05 fix on the hard-fail entry
+// (checkTidepoolReduceReadiness's groupFailed branch): a phase-rung round
+// (phase defaults to onExhaustion=requireApproval) whose siblings all
+// hard-failed must (a) park the seam AwaitingApproval AND park the reduce —
+// never stamp the reduce Failed, which raises a conservative-profile
+// FailureHalt that freezes the approval-driven recovery — and (b) once the
+// operator resumes the seam, a later reconcile of the still-parked reduce
+// must NOT re-park the freshly-approved seam back to AwaitingApproval
+// (the re-entry guard on the requireApproval leg).
+func TestGenerateFilterHardFail_PhaseSeam_RequireApproval_ParksReduceAndNeverReparksApprovedSeam(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newFilterTestProject("genfilter-hardfail-reqappr-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-ra", Namespace: "default", UID: types.UID("target-phase-ra-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-ra", Namespace: "default", UID: types.UID("host-plan-ra-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-ra"},
+	}
+	reduceName := "tide-genfilter-phase-target-phase-ra-uid"
+	reduce := newRungFilterReduceFixture(reduceName, "phase", 1)
+	sib0 := newHardFailedRungSibling(reduceName+"-s0", 0, "phase", "host-plan-ra", reduceName)
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0).
+		WithStatusSubresource(targetPhase, reduce, sib0, project).
+		Build()
+
+	reservations := budget.NewReservationStore()
+	reservations.Reserve(string(reduce.UID), 300) // sentinel — the park must still release the round's slot
+
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    newMapEnvReader(),
+			Reservations: reservations,
+		},
+	}
+
+	gate, err := r.checkTidepoolReduceReadiness(context.Background(), reduce, project)
+	if err != nil {
+		t.Fatalf("checkTidepoolReduceReadiness (1st): %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("checkTidepoolReduceReadiness (1st): shouldHalt = false, want true")
+	}
+
+	var gotPhase tideprojectv1alpha3.Phase
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-phase-ra", Namespace: "default"}, &gotPhase); err != nil {
+		t.Fatalf("get target phase: %v", err)
+	}
+	if gotPhase.Status.Phase != tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+		t.Errorf("target phase Phase = %q, want %q (phase default onExhaustion=requireApproval)", gotPhase.Status.Phase, tideprojectv1alpha3.LevelPhaseAwaitingApproval)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduceName, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+		t.Errorf("reduce phase = Failed, want a park — WR-05: a Failed reduce raises a conservative-profile FailureHalt that blocks the seam's approval-driven recovery")
+	}
+	pauseCond := meta.FindStatusCondition(gotReduce.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused)
+	if pauseCond == nil || pauseCond.Status != metav1.ConditionTrue || pauseCond.Reason != tideprojectv1alpha3.ReasonVerifyExhausted {
+		t.Errorf("reduce WaveOrLevelPaused condition = %+v, want True/%s", pauseCond, tideprojectv1alpha3.ReasonVerifyExhausted)
+	}
+	if got := reservations.ReservedFor(string(reduce.UID)); got != 0 {
+		t.Errorf("expected the round's reservation released on the park; ReservedFor = %d", got)
+	}
+
+	// Operator resumes the seam (`tide approve` -> consumeApproveAndResume
+	// moves the phase off AwaitingApproval). A later reconcile of the parked
+	// reduce must NOT undo that approval by re-escalating the seam.
+	approvedBase := gotPhase.DeepCopy()
+	gotPhase.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+	if err := c.Status().Patch(context.Background(), &gotPhase, client.MergeFrom(approvedBase)); err != nil {
+		t.Fatalf("patch phase to simulate operator approval: %v", err)
+	}
+
+	if _, err := r.checkTidepoolReduceReadiness(context.Background(), &gotReduce, project); err != nil {
+		t.Fatalf("checkTidepoolReduceReadiness (2nd, post-approval): %v", err)
+	}
+
+	var phaseAfter tideprojectv1alpha3.Phase
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-phase-ra", Namespace: "default"}, &phaseAfter); err != nil {
+		t.Fatalf("get target phase after 2nd reconcile: %v", err)
+	}
+	if phaseAfter.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+		t.Errorf("target phase re-parked to AwaitingApproval by the dormant reduce's reconcile — the re-entry guard must hold after operator approval")
 	}
 }
 
