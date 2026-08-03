@@ -63,16 +63,22 @@ const (
 // unapproved wave-paused Task above. An ordinary (non-tidepool) Task carries
 // no tidepool-role label and passes through unchanged.
 //
-// Plan 57-19 winner-integration guardrail: a winner-labeled sibling that is
-// ALSO a write-capable rung planner (Spec.Rung != "") is excluded here too —
-// its real product is carried by the child-CRD materialization leg
-// (ensureRungWinnerCarried, tidepool.go), never by its deliberately-empty
-// tide/wt-<uid> worktree branch (57-06/57-08's airtight envelope channel
-// means a rung planner writes nothing a git merge can see). Feeding that
-// empty branch into --integrate-task-branches would merge as a silent
-// "Already up to date" no-op — the exact false-green 57-18 found. An
-// executor winner (Rung=="") is unaffected: its non-empty branch is still
-// the carrier, exactly as before this plan.
+// Plan 57-19 + Phase 60 D-03 winner-integration guardrail: a winner-labeled
+// sibling that is ALSO rung-marked (Spec.Rung != "") is excluded here too —
+// its branch is throwaway by design, never something the run branch
+// integrates. The two rung classes reach this exclusion for different
+// reasons: a planner-rung winner's real product is carried by the
+// child-CRD materialization leg (ensureRungWinnerCarried, tidepool.go),
+// never by its deliberately-empty tide/wt-<uid> worktree branch
+// (57-06/57-08's airtight envelope channel means a rung planner writes
+// nothing a git merge can see) — feeding that empty branch into
+// --integrate-task-branches would merge as a silent "Already up to date"
+// no-op, the exact false-green 57-18 found. A task-rung winner's branch is
+// non-empty (it commits real work, SC2) but is still excluded: D-03's
+// shadow-pair contract treats it as evidence for the System loop's floor
+// judgment, not as work destined for the run branch. An ordinary
+// (non-rung) executor winner (Rung=="") is unaffected: its non-empty
+// branch is still the carrier, exactly as before Phase 57.
 func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName string) ([]string, error) {
 	var tasks tideprojectv1alpha3.TaskList
 	if err := c.List(ctx, &tasks,
@@ -112,10 +118,19 @@ func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName
 			if role == tidepoolRoleSibling && t.Labels[owner.LabelTidepoolWinner] != "true" {
 				continue
 			}
-			// Plan 57-19: a winner-labeled sibling that is also a write-capable
-			// rung planner carries its product via the child-CRD materialization
-			// leg, never via this (deliberately empty) branch — exclude it so it
-			// can never reach --integrate-task-branches as a silent no-op merge.
+			// Plan 57-19 + Phase 60 D-03: a winner-labeled sibling that also
+			// carries a rung (planner OR task) never integrates into the run
+			// branch — its branch is throwaway by design, exclude it so it
+			// can never reach --integrate-task-branches as a silent no-op
+			// merge. The two rung classes reach this exclusion for different
+			// reasons: a planner-rung winner carries its product via the
+			// child-CRD materialization leg (ensureRungWinnerCarried's
+			// resolveRungWinnerParent path); a task-rung winner emits no
+			// children at all (D-13) — its committed diff is real work, but
+			// D-03's shadow-pair contract still treats it as evidence, not
+			// something that lands on the run branch. Either way, this
+			// condition never needs a redundant Rung != "task" special
+			// case — the existing Rung != "" check already covers both.
 			if role == tidepoolRoleSibling && t.Labels[owner.LabelTidepoolWinner] == "true" && t.Spec.Rung != "" {
 				continue
 			}

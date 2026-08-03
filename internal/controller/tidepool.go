@@ -595,7 +595,16 @@ const (
 //
 //nolint:unparam // reduce is kept for call-site signature stability (both
 func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibling *tideprojectv1alpha3.Task, reduce *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (winnerCarryResult, error) {
-	if winnerSibling.Spec.Rung == "" {
+	// Phase 60 D-02/Pattern 2: an ordinary (non-rung) winner AND a
+	// task-rung winner both carry their product via their own branch —
+	// carryViaBranch is semantically correct for a task-rung winner (SC2):
+	// it is a genuine executor dispatch that commits real work, so its
+	// product IS its branch, exactly like an ordinary winner's. This is
+	// deliberately NOT routed through resolveRungWinnerParent below —
+	// that resolver's switch has no (and must never gain a) "task" case;
+	// its fail-closed default stays reserved for genuinely unrecognized
+	// rung values.
+	if winnerSibling.Spec.Rung == "" || winnerSibling.Spec.Rung == "task" {
 		return carryViaBranch, nil
 	}
 
