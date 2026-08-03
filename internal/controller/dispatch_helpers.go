@@ -561,14 +561,18 @@ type TidepoolRails struct {
 // FanoutLevelOverrides carries Task/Phase/Milestone/Project entries (Phase 56
 // shipped Task-only; Phase 59 FAN-04 extended it to the three seams a
 // generate-and-filter round dispatches at — grow-per-consumer, OQ-2). Any
-// other level string (e.g. "plan", which shares the phase seam's ceiling
-// rather than carrying its own Levels entry) resolves through the
-// project-wide/helm/compiled tiers directly, same as an unset per-level
-// override would. nil project and nil project.Spec.Fanout both fall through
-// cleanly (no panics — mirrors ResolveProvider's nil-guards). This resolver
-// is the ONE level-generic entry point every dispatch-admission site
-// (task-sibling rails, the generate-filter round trigger) calls — no second
-// per-level resolution path.
+// other level string — notably "plan", which carries NO Levels entry of its
+// own (IN-01, Phase 59 code review: it does NOT share the phase entry's
+// ceiling) — resolves through the project-wide/helm/compiled tiers
+// directly, same as an unset per-level override would; a plan-level
+// generate-filter round therefore cannot be capped independently of the
+// project-wide MaxShape today (add a Plan *FanoutLevelConfig +
+// case "plan" here if that asymmetry ever bites). nil project and nil
+// project.Spec.Fanout both fall through cleanly (no panics — mirrors
+// ResolveProvider's nil-guards). This resolver is the ONE level-generic
+// entry point every dispatch-admission site (task-sibling rails, the
+// generate-filter round trigger) calls — no second per-level resolution
+// path.
 //
 // AggregateCap is deliberately project-wide, never per-level (D-12): it
 // bounds the total fanned sibling Jobs a single derived wave may contain
