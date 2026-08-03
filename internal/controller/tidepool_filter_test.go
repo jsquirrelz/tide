@@ -93,12 +93,47 @@ func TestPickFilterWinner_TwoClearers_FewerBlockersWins(t *testing.T) {
 	s0 := filterSibling("s0", 0, tideprojectv1alpha3.LevelPhaseSucceeded)
 	s1 := filterSibling("s1", 1, tideprojectv1alpha3.LevelPhaseSucceeded)
 	decisions := map[string]pkgdispatch.GateDecision{
-		"s0": {Verdict: pkgdispatch.VerdictRepairable, Findings: blockerFindings(2)},
-		"s1": {Verdict: pkgdispatch.VerdictRepairable, Findings: otherFindings(1)},
+		"s0": {Verdict: pkgdispatch.VerdictApproved, Findings: blockerFindings(2)},
+		"s1": {Verdict: pkgdispatch.VerdictApproved, Findings: otherFindings(1)},
 	}
 	got := pickFilterWinner([]tideprojectv1alpha3.Task{s0, s1}, decisions)
 	if got == nil || got.Name != "s1" {
 		t.Fatalf("pickFilterWinner: got %+v, want s1 (1 other-finding beats 2 blockers)", got)
+	}
+}
+
+// TestPickFilterWinner_RepairableOnly_ReturnsNil pins the Phase 59 code
+// review WR-01 fix: system_filter.tmpl defines the floor as ALL FOUR criteria
+// passing (verdict APPROVED) and REPAIRABLE as "falls short of the floor" —
+// so an all-REPAIRABLE round has ZERO floor-clearers and must return nil,
+// routing through the D-07 zero-clear regeneration/exhaustion path rather
+// than materializing a below-floor "winner".
+func TestPickFilterWinner_RepairableOnly_ReturnsNil(t *testing.T) {
+	s0 := filterSibling("s0", 0, tideprojectv1alpha3.LevelPhaseSucceeded)
+	s1 := filterSibling("s1", 1, tideprojectv1alpha3.LevelPhaseSucceeded)
+	decisions := map[string]pkgdispatch.GateDecision{
+		"s0": {Verdict: pkgdispatch.VerdictRepairable},
+		"s1": {Verdict: pkgdispatch.VerdictRepairable, Findings: otherFindings(1)},
+	}
+	if got := pickFilterWinner([]tideprojectv1alpha3.Task{s0, s1}, decisions); got != nil {
+		t.Errorf("pickFilterWinner: got %+v, want nil (REPAIRABLE falls short of the floor — template's own definition)", got)
+	}
+}
+
+// TestPickFilterWinner_RepairableNeverBeatsApproved: a REPAIRABLE candidate
+// with a BETTER findings score than an APPROVED sibling still never wins —
+// the severity-weighted score ranks only floor-clearing (APPROVED)
+// candidates (WR-01).
+func TestPickFilterWinner_RepairableNeverBeatsApproved(t *testing.T) {
+	s0 := filterSibling("s0", 0, tideprojectv1alpha3.LevelPhaseSucceeded)
+	s1 := filterSibling("s1", 1, tideprojectv1alpha3.LevelPhaseSucceeded)
+	decisions := map[string]pkgdispatch.GateDecision{
+		"s0": {Verdict: pkgdispatch.VerdictRepairable}, // zero findings — lowest possible score
+		"s1": {Verdict: pkgdispatch.VerdictApproved, Findings: otherFindings(3)},
+	}
+	got := pickFilterWinner([]tideprojectv1alpha3.Task{s0, s1}, decisions)
+	if got == nil || got.Name != "s1" {
+		t.Fatalf("pickFilterWinner: got %+v, want s1 (only APPROVED clears the floor, whatever the scores)", got)
 	}
 }
 
@@ -140,7 +175,7 @@ func TestPickFilterWinner_BlockedCandidate_ExcludedEvenWithFewerFindings(t *test
 	s1 := filterSibling("s1", 1, tideprojectv1alpha3.LevelPhaseSucceeded)
 	decisions := map[string]pkgdispatch.GateDecision{
 		"s0": {Verdict: pkgdispatch.VerdictBlocked}, // zero findings, but BLOCKED never floor-clears
-		"s1": {Verdict: pkgdispatch.VerdictRepairable, Findings: otherFindings(5)},
+		"s1": {Verdict: pkgdispatch.VerdictApproved, Findings: otherFindings(5)},
 	}
 	got := pickFilterWinner([]tideprojectv1alpha3.Task{s0, s1}, decisions)
 	if got == nil || got.Name != "s1" {
@@ -430,10 +465,10 @@ func TestHandleTidepoolFilterCompletion_TwoClearers_LowerScoreWins_CarriesOnlyWi
 
 	envReader := newMapEnvReader()
 	envReader.SetOut(string(sib0.UID), pkgdispatch.EnvelopeOut{
-		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictRepairable, Findings: blockerFindings(2)},
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Findings: blockerFindings(2)},
 	})
 	envReader.SetOut(string(sib1.UID), pkgdispatch.EnvelopeOut{
-		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictRepairable, Findings: otherFindings(1)},
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Findings: otherFindings(1)},
 	})
 
 	r := newFilterCompletionReconciler(c, envReader)

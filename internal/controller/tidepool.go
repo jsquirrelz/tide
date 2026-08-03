@@ -361,14 +361,20 @@ func filterTidepoolIndex(sibling *tideprojectv1alpha3.Task) int {
 // pickFilterWinner selects the D-06 deterministic severity-weighted winner
 // among decisions' floor-clearing candidates (Phase 59 FAN-04). Only a
 // Succeeded sibling carrying a landed decision is eligible (an unlanded or
-// non-Succeeded sibling is simply not a candidate); a BLOCKED verdict is
-// NEVER floor-clearing (mirrors dominanceVerdict's BLOCKED-dominates rule,
-// verify_panel.go). Among floor-clearers the LOWEST filterCandidateScore
-// wins; ties break to the LOWEST LabelTidepoolIndex — NEVER sibling.Name
-// (Pitfall 3: pickQuorumWinner's lexicographic tiebreak, above, is the WRONG
-// precedent for this reduce strategy). Zero floor-clearers returns nil — the
-// caller (task_controller.go's handleTidepoolFilterCompletion) routes that
-// through the D-07 zero-clear path, never a guessed default winner.
+// non-Succeeded sibling is simply not a candidate). Floor-clearing means an
+// APPROVED verdict and nothing else (Phase 59 code review WR-01):
+// system_filter.tmpl defines the floor as ALL FOUR criteria passing
+// (APPROVED) and REPAIRABLE as "the candidate falls short of the floor" —
+// so REPAIRABLE is excluded exactly like BLOCKED (which additionally
+// mirrors dominanceVerdict's BLOCKED-dominates rule, verify_panel.go), and
+// an all-REPAIRABLE round routes through the D-07 zero-clear
+// regeneration/exhaustion path rather than materializing a below-floor
+// winner. Among floor-clearers the LOWEST filterCandidateScore wins; ties
+// break to the LOWEST LabelTidepoolIndex — NEVER sibling.Name (Pitfall 3:
+// pickQuorumWinner's lexicographic tiebreak, above, is the WRONG precedent
+// for this reduce strategy). Zero floor-clearers returns nil — the caller
+// (task_controller.go's handleTidepoolFilterCompletion) routes that through
+// the D-07 zero-clear path, never a guessed default winner.
 func pickFilterWinner(siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) *tideprojectv1alpha3.Task {
 	var winner *tideprojectv1alpha3.Task
 	var winnerScore, winnerIndex int
@@ -378,8 +384,8 @@ func pickFilterWinner(siblings []tideprojectv1alpha3.Task, decisions map[string]
 			continue
 		}
 		d, ok := decisions[s.Name]
-		if !ok || d.Verdict == pkgdispatch.VerdictBlocked {
-			continue // no landed decision, or not floor-clearing
+		if !ok || d.Verdict != pkgdispatch.VerdictApproved {
+			continue // no landed decision, or not floor-clearing (only APPROVED clears)
 		}
 		score := filterCandidateScore(d)
 		index := filterTidepoolIndex(s)
