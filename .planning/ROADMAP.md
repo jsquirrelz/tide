@@ -400,7 +400,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 60-06-PLAN.md — Task-rung fixture + cheap-tier mechanics lap on kind (no billable spend)
+- [x] 60-06-PLAN.md — Task-rung fixture + cheap-tier mechanics lap on kind (no billable spend)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -475,7 +475,7 @@ Plans:
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
-| 60. Executor Rung Migration | v1.0.10 | 5/7 | In Progress|  |
+| 60. Executor Rung Migration | v1.0.10 | 6/7 | In Progress|  |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
