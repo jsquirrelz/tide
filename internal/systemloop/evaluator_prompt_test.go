@@ -234,3 +234,134 @@ func TestRenderShadowFloorPrompt(t *testing.T) {
 		}
 	})
 }
+
+// RATCHET DECISION (Plan 60-03 Task 1): system_shadow_executor.tmpl gets NO
+// byte ratchet, for the identical reason system_shadow.tmpl above has none —
+// internal/eval/testdata/ratchets/ covers exactly the five planner+executor
+// templates (milestone_planner, phase_planner, plan_planner, project_planner,
+// task_executor); no verifier-, reduce-, or shadow-family template has one.
+// TestRenderExecutorShadowFloorPrompt below is the pin instead.
+func TestRenderExecutorShadowFloorPrompt(t *testing.T) {
+	t.Run("fully populated renders every field", func(t *testing.T) {
+		floorCtx := ExecutorShadowFloorContext{
+			Rung:                   "task",
+			FixturePrompt:          "Add a Fibonacci helper with a passing unit test.",
+			CandidateBranch:        "tide/wt-shadow-executor-candidate-1",
+			CandidateUID:           "candidate-task-uid",
+			CandidateImage:         "ghcr.io/jsquirrelz/tide-langgraph-verifier:test",
+			CandidateDiff:          "+func Fib(n int) int { ... }",
+			CandidateGateResult:    "PASS",
+			CandidateRunEvidence:   "terminalReason=completed, 4 tool calls",
+			CandidateToolLoopTrace: "write_file(main.go) -> run_command(go test) -> PASS",
+			ReferenceBranch:        "tide/wt-shadow-executor-reference-1",
+			ReferenceUID:           "reference-task-uid",
+			ReferenceImage:         "ghcr.io/jsquirrelz/tide-claude-subagent:test",
+			ReferenceDiff:          "+func Fibonacci(n int) int { ... }",
+			ReferenceGateResult:    "PASS",
+			ReferenceRunEvidence:   "terminalReason=completed, 3 tool calls",
+			ReferenceToolLoopTrace: "Write(main.go) -> Bash(go test) -> PASS",
+		}
+
+		out, err := RenderExecutorShadowFloorPrompt(floorCtx)
+		if err != nil {
+			t.Fatalf("RenderExecutorShadowFloorPrompt: %v", err)
+		}
+
+		// Assert on each field individually (Opus-authored templates drop
+		// fields silently; a single spot-check would not catch it).
+		if !strings.Contains(out, floorCtx.Rung) {
+			t.Errorf("rendered prompt missing Rung %q\n---\n%s", floorCtx.Rung, out)
+		}
+		if !strings.Contains(out, floorCtx.FixturePrompt) {
+			t.Errorf("rendered prompt missing FixturePrompt %q\n---\n%s", floorCtx.FixturePrompt, out)
+		}
+		if !strings.Contains(out, floorCtx.CandidateBranch) {
+			t.Errorf("rendered prompt missing CandidateBranch %q\n---\n%s", floorCtx.CandidateBranch, out)
+		}
+		if !strings.Contains(out, floorCtx.CandidateImage) {
+			t.Errorf("rendered prompt missing CandidateImage %q\n---\n%s", floorCtx.CandidateImage, out)
+		}
+		if !strings.Contains(out, floorCtx.CandidateDiff) {
+			t.Errorf("rendered prompt missing CandidateDiff %q\n---\n%s", floorCtx.CandidateDiff, out)
+		}
+		if !strings.Contains(out, floorCtx.CandidateGateResult) {
+			t.Errorf("rendered prompt missing CandidateGateResult %q\n---\n%s", floorCtx.CandidateGateResult, out)
+		}
+		if !strings.Contains(out, floorCtx.CandidateRunEvidence) {
+			t.Errorf("rendered prompt missing CandidateRunEvidence %q\n---\n%s", floorCtx.CandidateRunEvidence, out)
+		}
+		if !strings.Contains(out, floorCtx.CandidateToolLoopTrace) {
+			t.Errorf("rendered prompt missing CandidateToolLoopTrace %q\n---\n%s", floorCtx.CandidateToolLoopTrace, out)
+		}
+		if !strings.Contains(out, floorCtx.ReferenceBranch) {
+			t.Errorf("rendered prompt missing ReferenceBranch %q\n---\n%s", floorCtx.ReferenceBranch, out)
+		}
+		if !strings.Contains(out, floorCtx.ReferenceImage) {
+			t.Errorf("rendered prompt missing ReferenceImage %q\n---\n%s", floorCtx.ReferenceImage, out)
+		}
+		if !strings.Contains(out, floorCtx.ReferenceDiff) {
+			t.Errorf("rendered prompt missing ReferenceDiff %q\n---\n%s", floorCtx.ReferenceDiff, out)
+		}
+		if !strings.Contains(out, floorCtx.ReferenceGateResult) {
+			t.Errorf("rendered prompt missing ReferenceGateResult %q\n---\n%s", floorCtx.ReferenceGateResult, out)
+		}
+		if !strings.Contains(out, floorCtx.ReferenceRunEvidence) {
+			t.Errorf("rendered prompt missing ReferenceRunEvidence %q\n---\n%s", floorCtx.ReferenceRunEvidence, out)
+		}
+		if !strings.Contains(out, floorCtx.ReferenceToolLoopTrace) {
+			t.Errorf("rendered prompt missing ReferenceToolLoopTrace %q\n---\n%s", floorCtx.ReferenceToolLoopTrace, out)
+		}
+		// Transport-only fields (substituted server-side prior to render in
+		// production; never template-rendered — mirrors ShadowFloorContext's
+		// CandidateUID/ReferenceUID contract, quick task 260729-lge2).
+		if strings.Contains(out, floorCtx.CandidateUID) {
+			t.Errorf("rendered prompt must NOT render CandidateUID %q — transport-only field\n---\n%s", floorCtx.CandidateUID, out)
+		}
+		if strings.Contains(out, floorCtx.ReferenceUID) {
+			t.Errorf("rendered prompt must NOT render ReferenceUID %q — transport-only field\n---\n%s", floorCtx.ReferenceUID, out)
+		}
+	})
+
+	t.Run("floor semantics not comparative, names the four executor dimensions", func(t *testing.T) {
+		floorCtx := ExecutorShadowFloorContext{
+			Rung:            "task",
+			FixturePrompt:   "fixture prompt",
+			CandidateBranch: "candidate-branch",
+			CandidateUID:    "candidate-uid",
+			ReferenceBranch: "reference-branch",
+			ReferenceUID:    "reference-uid",
+		}
+		out, err := RenderExecutorShadowFloorPrompt(floorCtx)
+		if err != nil {
+			t.Fatalf("RenderExecutorShadowFloorPrompt: %v", err)
+		}
+		lower := strings.ToLower(out)
+		if strings.Contains(lower, "meets or improves on baseline") {
+			t.Errorf("rendered executor shadow floor prompt contains the comparative phrase; rendered:\n%s", out)
+		}
+		for _, want := range []string{"tool-loop behavior", "commit-protocol fidelity", "diff correctness", "tool-error recovery"} {
+			if !strings.Contains(lower, want) {
+				t.Errorf("rendered executor shadow floor prompt missing floor criterion keyword %q; rendered:\n%s", want, out)
+			}
+		}
+	})
+
+	t.Run("unset optional fields omit their label lines", func(t *testing.T) {
+		floorCtx := ExecutorShadowFloorContext{
+			Rung:            "task",
+			FixturePrompt:   "fixture prompt",
+			CandidateBranch: "candidate-branch",
+			CandidateUID:    "candidate-uid",
+			ReferenceBranch: "reference-branch",
+			ReferenceUID:    "reference-uid",
+			// CandidateImage, ReferenceImage deliberately left unset.
+		}
+		out, err := RenderExecutorShadowFloorPrompt(floorCtx)
+		if err != nil {
+			t.Fatalf("RenderExecutorShadowFloorPrompt: %v", err)
+		}
+		if strings.Contains(out, "Image:") {
+			t.Errorf("rendered prompt should omit unset-field label %q\n---\n%s", "Image:", out)
+		}
+	})
+}
