@@ -180,6 +180,25 @@ touches the round-trigger path shared by all four rung levels), not
 absorbable into 59-12's own file boundary. Routed to the operator via a
 `## CHECKPOINT REACHED` return from 59-12.
 
+**STATUS: FIXED — gap plan 59-14 (commits `c6a78a7d` RED / `58639b44` GREEN /
+`4365eb79` RED / `2cfb4c30` feat / `cc3b4c4f` fix), CONFIRMED LIVE.** Sibling
+creation at the single materialization funnel (`expandConfigDeclaredTidepool`)
+now gates on an in-namespace `tide-reporter --write-round-prompt` Job
+(`RoundPromptWriterJobNameFor`, keyed on the round seed Task's own UID)
+completing first, covering all three round-trigger shapes. Live re-confirmation
+in 59-12's own RESULT.md "LEG A/B lap 4" section: two genuinely fresh rounds
+(`gf-legb8-project`, `gf-lega3-project`) both show the sibling Tasks created
+~7 seconds after the seed Task (a timestamp-gap consistent with the writer Job
+running to completion in between — the Job object itself is since
+garbage-collected and not directly re-queryable, noted transparently). On
+`gf-lega3-project` this closed with a full, clean, first-attempt, zero-
+intervention winner-only materialization + salvage + prune — the definitive
+proof of the complete fix stack (T-59-12-BUG1 + 59-13 + 59-14) working
+end-to-end. On `gf-legb8-project` the same gate correctly failed the round
+closed (0/3) because the written prompt was empty (see the recurring finding
+below) — proving the writer-gate mechanism itself is correct even when its
+upstream input is bad. Closed.
+
 ## Minor finding: a real phase-planner does not reliably follow an instruction outside its compiled template's own documented contract
 
 **Found during:** 59-12 lap 3, `gf-legb7-project`.
@@ -190,9 +209,13 @@ phase-planner to (a) set `generateFilter: {"n":3}` on its emitted Plan child
 documents and injects a ceiling for — and (b) ALSO set that same Plan child's
 top-level `sharedContext` field verbatim to a specific string — a field with
 NO template-level contract, purely an ad-hoc instruction in this fixture's own
-outcome prompt. The phase-planner reliably did (a) (confirmed on EIGHT
-independent live dispatches across this whole plan) but did NOT do (b)
-(`plan-01-legb7-wave-function.spec.sharedContext` was empty).
+outcome prompt. The phase-planner reliably did (a) (confirmed on NINE
+independent live dispatches across this whole plan, through lap 4's
+`gf-legb8-project`) but did NOT do (b) (`plan-01-legb7-wave-function.spec.sharedContext`
+was empty in lap 3; `plan-01-legb8-wave-function.spec.sharedContext` was
+AGAIN empty in lap 4 — the same gap reproduced a third time, now against the
+59-14 writer-gate, which correctly fails the round closed on the resulting
+empty prompt rather than silently proceeding).
 
 **Why not fixed/investigated further here:** moot to the round's own
 functional outcome in this instance (root cause #1 above blocks the read
