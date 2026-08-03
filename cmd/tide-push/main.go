@@ -197,6 +197,12 @@ var destPrefixPattern = regexp.MustCompile(`^[a-z0-9]([a-zA-Z0-9._/-]*[a-zA-Z0-9
 // filepath.Clean — must still resolve strictly under .tide/planning/ (traversal
 // containment, T-37-02-01). Any violation returns an error; the caller maps it
 // to reason "artifact-stage-failed" + nonzero exit before touching git.
+//
+// An EMPTY token (leading/trailing/doubled comma) is silently skipped here —
+// deliberately DIFFERENT from parseDeleteBranches below, which hard-errors
+// on one; see that function's doc for why an additive stage entry may be
+// skipped while a destructive delete target may not (IN-03, Phase 59 code
+// review).
 func parseStageEnvelopes(s string) ([]EnvelopeStage, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, nil
