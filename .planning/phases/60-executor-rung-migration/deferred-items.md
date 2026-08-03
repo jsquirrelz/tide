@@ -161,3 +161,65 @@ recurs on a future session, skip straight to the `DOCKER_CONFIG=<empty-auths-dir
 workaround rather than waiting on a hung `docker pull`/`docker build`; a longer-term
 fix would restart/reset Docker Desktop's credential helper or switch
 `~/.docker/config.json`'s `credsStore` off entirely on this host.
+
+## Plan 60-07 Task 1 re-lap 3: `go build ./...` (fixture-prompt.md step 5's own literal
+## instruction) writes a stray build artifact the write-scope guard correctly blocks
+## (NEW defect, distinct from relap-2's missing-go.mod cause — that one is CLOSED)
+
+**Finding:** After gap plan 60-09 fixed the demo-remote fixture's build-context seeding
+(confirmed live this lap: the base commit now carries all 5 SOT files —
+`README.md`/`go.mod`/`go.sum`/`main.go`/`main_test.go` — where relap-2's base commit had
+only `main.go`), a fresh re-lap (relap-3) still did not clear the floor: the LangGraph
+sibling (`s1`) was blocked by the SAME class of fail-closed guard (`terminalReason:
+blocked`, `declared-output-paths-violation`) but for a **different, newly-exposed** reason:
+`"tide-demo-fixture not in DeclaredOutputPaths ['main.go', 'main_test.go']"` — a single
+violated path, not the two (`go.mod` + `tide-demo-fixture`) relap-2 hit.
+
+`examples/tide-demo-fixture/go.mod`'s module is `github.com/jsquirrelz/tide-demo-fixture`,
+a single root `package main` with no subpackages. `fixture-prompt.md`'s own step 5
+literally instructs both siblings to "Run `go build ./...` and `go test ./...` again" as a
+verification step. Per `go build`'s documented behavior, `go build ./...` matching exactly
+ONE main package (as here) writes a resulting executable to the working directory named
+after the module/checkout directory's last path segment (`tide-demo-fixture`) — unlike the
+"compiles but discards the artifact" behavior that only applies when `./...` resolves to
+MULTIPLE packages. That stray binary is exactly the violated path name in s1's own
+envelope/termination message.
+
+**Why only the LangGraph sibling hits this:** the CLI sibling (`claude -p --bare
+--permission-mode acceptEdits`, per this repo's own CLAUDE.md note) has Write/Edit
+auto-approved but NOT Bash — it never actually executes `go build`/`go test` itself, only
+writes `main.go`/`main_test.go` via Write/Edit, so it structurally cannot produce a stray
+build artifact regardless of what the prompt's step 5 says. The LangGraph candidate's full
+agentic tool loop DOES execute Bash literally, including this fixture's own deliberate
+D-18 "tool-error recovery" verification step — so only it is exposed.
+
+**Verified live:** plan 60-07 Task 1's re-lap 3 (a fresh billable N=2 shadow-pair on the
+production tier, all images including `tide-demo-init:1.0.0` rebuilt from HEAD `8f237f32`
+with 60-09 merged) — full evidence at
+`.planning/phases/60-executor-rung-migration/60-07-billable-proof/relap-3/RESULT.md`.
+$0.31 spent. Reduce failed 1/2 < minSuccess=2 before any floor evaluator dispatched (same
+earlier-stage block shape as relap-2, different root cause).
+
+**Not fixed in-plan** (Rule 4 territory — mirrors relap-2's own already-deferred pair of
+candidate fix shapes (a)/(b), and this continuation's explicit instruction: root-cause,
+do NOT fix inline, do NOT re-lap again, report). Two candidate fix shapes, genuinely
+architectural (a design choice between hardening the shared fixture SOT vs. narrowing this
+rung's own prompt), not a same-file patch:
+
+- **(a) Add a `.gitignore` (or equivalent) to `examples/tide-demo-fixture/`** excluding a
+  build artifact named after the module's last path segment (`/tide-demo-fixture`), so the
+  write-scope guard's untracked-file check never sees it. Narrowest generalizing fix (any
+  future single-root-package fixture reusing this prompt shape is covered), but touches
+  the SOT shared with `examples/projects/medium` and every other fixture that clones it —
+  needs the same blast-radius disclosure discipline 60-09 applied to its own
+  `.dockerignore` change.
+- **(b) Narrow `fixture-prompt.md`'s own literal step 5 instruction** — e.g. `go build -o
+  /dev/null ./...` (explicitly discards the binary) or `go vet ./...` in place of the bare
+  `go build ./...` re-verification step (keep `go test ./...`, which compiles to a temp
+  binary outside the module root and is not itself a hazard). Narrower blast radius (only
+  this rung's own fixture-prompt.md), but changes what the LangGraph candidate's own
+  tool-error-recovery dimension (D-18) actually exercises.
+
+**Recommended follow-up:** a gap-closure plan (mirroring 60-09's own shape) implementing
+EITHER (a) or (b) per operator direction, then a fresh billable re-lap (relap-4) of plan
+60-07 Task 1.

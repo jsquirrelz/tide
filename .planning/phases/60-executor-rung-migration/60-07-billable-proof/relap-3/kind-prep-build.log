@@ -1,0 +1,693 @@
+# Phase 29 plan 29-04 (D-10): build the tide CLI binary so the kind E2E can
+# exec it via TIDE_BINARY or PATH. The binary is a stateless host binary;
+# no image loading is needed.
+go build -o bin/tide ./cmd/tide
+docker build -t ghcr.io/jsquirrelz/tide-stub-subagent:test -f images/stub-subagent/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 2.36kB 0.0s done
+#1 DONE 0.1s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB done
+#6 DONE 0.0s
+
+#7 [stage-1 1/3] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#7 DONE 0.0s
+
+#8 [builder 1/9] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 294.91kB 0.1s done
+#9 DONE 0.2s
+
+#10 [builder 4/9] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#10 CACHED
+
+#11 [builder 3/9] COPY go.mod go.sum ./
+#11 CACHED
+
+#12 [builder 7/9] COPY internal/harness/ internal/harness/
+#12 CACHED
+
+#13 [builder 8/9] COPY cmd/stub-subagent/ cmd/stub-subagent/
+#13 CACHED
+
+#14 [builder 9/9] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/stub-subagent       ./cmd/stub-subagent
+#14 CACHED
+
+#15 [builder 5/9] COPY pkg/dispatch/ pkg/dispatch/
+#15 CACHED
+
+#16 [builder 6/9] COPY pkg/git/ pkg/git/
+#16 CACHED
+
+#17 [builder 2/9] WORKDIR /workspace
+#17 CACHED
+
+#18 [stage-1 2/3] RUN apk add --no-cache git     && git config --system --add safe.directory '*'     && adduser -D -H -u 1000 stub
+#18 CACHED
+
+#19 [stage-1 3/3] COPY --from=builder /out/stub-subagent /usr/local/bin/stub-subagent
+#19 CACHED
+
+#20 exporting to image
+#20 exporting layers done
+#20 writing image sha256:fab777dc6c345b509a9f16783259ea18e07e53a02f5c426238517d439a3980ad done
+#20 naming to ghcr.io/jsquirrelz/tide-stub-subagent:test done
+#20 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/f04qk2hdv5z8bb927d7rftjm9
+docker build -t ghcr.io/jsquirrelz/tide-credproxy:test -f images/credproxy/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.52kB 0.0s done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#4 DONE 0.0s
+
+#5 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#5 DONE 0.3s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB 0.0s done
+#6 DONE 0.0s
+
+#7 [builder 1/7] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#7 DONE 0.0s
+
+#8 [stage-1 1/2] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 31.14kB 0.0s done
+#9 DONE 0.0s
+
+#10 [builder 2/7] WORKDIR /workspace
+#10 CACHED
+
+#11 [builder 5/7] COPY cmd/credproxy/ cmd/credproxy/
+#11 CACHED
+
+#12 [builder 7/7] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/credproxy       ./cmd/credproxy
+#12 CACHED
+
+#13 [builder 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#13 CACHED
+
+#14 [builder 6/7] COPY internal/credproxy/ internal/credproxy/
+#14 CACHED
+
+#15 [builder 3/7] COPY go.mod go.sum ./
+#15 CACHED
+
+#16 [stage-1 2/2] COPY --from=builder /out/credproxy /usr/local/bin/credproxy
+#16 CACHED
+
+#17 exporting to image
+#17 exporting layers done
+#17 writing image sha256:584649031b84f40fd59f50b9a4c951d169abffcb869fcf5e9f9c9a3be0d01f77 done
+#17 naming to ghcr.io/jsquirrelz/tide-credproxy:test 0.0s done
+#17 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/p61utc7cms95u4cuocvwesrym
+docker build -t ghcr.io/jsquirrelz/tide-push:test -f images/tide-push/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.97kB 0.0s done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB 0.0s done
+#6 DONE 0.0s
+
+#7 [stage-1 1/3] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#7 DONE 0.0s
+
+#8 [builder 1/8] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 240.03kB 0.1s done
+#9 DONE 0.1s
+
+#10 [builder 7/8] COPY cmd/tide-push/ cmd/tide-push/
+#10 CACHED
+
+#11 [builder 8/8] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/tide-push       ./cmd/tide-push
+#11 CACHED
+
+#12 [builder 3/8] COPY go.mod go.sum ./
+#12 CACHED
+
+#13 [builder 6/8] COPY internal/gitleaks/ internal/gitleaks/
+#13 CACHED
+
+#14 [builder 2/8] WORKDIR /workspace
+#14 CACHED
+
+#15 [builder 5/8] COPY pkg/git/ pkg/git/
+#15 CACHED
+
+#16 [stage-1 2/3] RUN apk add --no-cache git     && git config --system --add safe.directory '*'     && adduser -D -H -u 65532 nonroot
+#16 CACHED
+
+#17 [builder 4/8] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#17 CACHED
+
+#18 [stage-1 3/3] COPY --from=builder /out/tide-push /usr/local/bin/tide-push
+#18 CACHED
+
+#19 exporting to image
+#19 exporting layers done
+#19 writing image sha256:59b9ed6a92ef7ddcc948df25894fb806c4b08831a1eba2e6783f83553de7cb67 0.0s done
+#19 naming to ghcr.io/jsquirrelz/tide-push:test done
+#19 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/ug5nc6nuztjlgvbyk0nfb4azg
+# Phase 9 plan 09-05: build tide-reporter (Option-C in-namespace reader Job image).
+docker build -t ghcr.io/jsquirrelz/tide-reporter:test -f images/tide-reporter/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.11kB 0.0s done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#4 DONE 0.0s
+
+#5 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB 0.0s done
+#6 DONE 0.1s
+
+#7 [stage-1 1/2] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#7 DONE 0.0s
+
+#8 [builder  1/14] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 539.04kB 0.5s done
+#9 DONE 0.5s
+
+#10 [builder  5/14] COPY api/ api/
+#10 CACHED
+
+#11 [builder  4/14] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#11 CACHED
+
+#12 [builder 11/14] COPY pkg/dispatch/ pkg/dispatch/
+#12 CACHED
+
+#13 [builder  2/14] WORKDIR /workspace
+#13 CACHED
+
+#14 [builder  6/14] COPY internal/reporter/ internal/reporter/
+#14 CACHED
+
+#15 [builder 12/14] COPY pkg/otelai/ pkg/otelai/
+#15 CACHED
+
+#16 [builder  7/14] COPY internal/owner/ internal/owner/
+#16 CACHED
+
+#17 [builder  9/14] COPY internal/harness/redact/ internal/harness/redact/
+#17 CACHED
+
+#18 [builder  3/14] COPY go.mod go.sum ./
+#18 CACHED
+
+#19 [builder 13/14] COPY cmd/tide-reporter/ cmd/tide-reporter/
+#19 CACHED
+
+#20 [builder 10/14] COPY internal/subagent/common/ internal/subagent/common/
+#20 CACHED
+
+#21 [builder 14/14] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/tide-reporter       ./cmd/tide-reporter
+#21 CACHED
+
+#22 [builder  8/14] COPY internal/otelinit/ internal/otelinit/
+#22 CACHED
+
+#23 [stage-1 2/2] COPY --from=builder /out/tide-reporter /usr/local/bin/tide-reporter
+#23 CACHED
+
+#24 exporting to image
+#24 exporting layers done
+#24 writing image sha256:4fcf8a304ed351db91912464f092f8efbf193085e156690b4faed2825beb405b 0.0s done
+#24 naming to ghcr.io/jsquirrelz/tide-reporter:test 0.0s done
+#24 DONE 0.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/jkj9oy7whbl1duiylfr5kuxt6
+# Phase 28 (IMPORT-01) / Phase 29 (29-05 Tier a): build tide-import — the in-namespace
+# UID-rewrite import Job image the ImportController dispatches. Without this the import
+# Job pod ImagePullBackoffs and the imported run never stages envelopes at new-UID paths.
+docker build -t ghcr.io/jsquirrelz/tide-import:test -f images/tide-import/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.80kB 0.0s done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#4 DONE 0.0s
+
+#5 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#5 DONE 0.1s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB 0.0s done
+#6 DONE 0.1s
+
+#7 [stage-1 1/2] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#7 DONE 0.0s
+
+#8 [builder 1/8] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 17.84kB 0.0s done
+#9 DONE 0.0s
+
+#10 [builder 7/8] COPY cmd/tide-import/ cmd/tide-import/
+#10 CACHED
+
+#11 [builder 3/8] COPY go.mod go.sum ./
+#11 CACHED
+
+#12 [builder 4/8] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#12 CACHED
+
+#13 [builder 2/8] WORKDIR /workspace
+#13 CACHED
+
+#14 [builder 5/8] COPY api/ api/
+#14 CACHED
+
+#15 [builder 6/8] COPY pkg/dispatch/ pkg/dispatch/
+#15 CACHED
+
+#16 [builder 8/8] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/tide-import       ./cmd/tide-import
+#16 CACHED
+
+#17 [stage-1 2/2] COPY --from=builder /out/tide-import /usr/local/bin/tide-import
+#17 CACHED
+
+#18 exporting to image
+#18 exporting layers done
+#18 writing image sha256:99a6cdc28a793a4919a3763436334e417012387f54cc98dba5177b297f4a579c 0.0s done
+#18 naming to ghcr.io/jsquirrelz/tide-import:test done
+#18 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/ew08t6edk3vqga4qhja0jndlp
+docker build -t controller:test -f Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.60kB 0.0s done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786
+#5 DONE 120.3s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB 0.0s done
+#6 DONE 0.0s
+
+#7 [builder 1/7] FROM docker.io/library/golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786
+#7 DONE 0.0s
+
+#8 [stage-1 1/3] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 5.22MB 0.9s done
+#9 DONE 0.9s
+
+#10 [builder 4/7] COPY go.sum go.sum
+#10 CACHED
+
+#11 [builder 2/7] WORKDIR /workspace
+#11 CACHED
+
+#12 [builder 3/7] COPY go.mod go.mod
+#12 CACHED
+
+#13 [builder 5/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#13 CACHED
+
+#14 [builder 6/7] COPY . .
+#14 DONE 0.7s
+
+#15 [builder 7/7] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o manager ./cmd/manager
+#15 DONE 51.9s
+
+#16 [stage-1 2/3] COPY --from=builder /workspace/manager .
+#16 CACHED
+
+#17 exporting to image
+#17 exporting layers done
+#17 writing image sha256:938b478c7c3697cda5a85e1d122a838203f377f7c5bd2e7505dd03eec80536b9 0.0s done
+#17 naming to docker.io/library/controller:test 0.0s done
+#17 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/swuyead0izl7atag0mxui5a8l
+# Phase 51 (ESC-04/TASK-04): build the read-only tide-langgraph-verifier image
+# the TaskReconciler's dispatchVerifier creates the gate-command evaluator Job
+# with. Without it, verifier Jobs ImagePullBackoff and contract-bearing Tasks
+# strand in Verifying (the harness sets TIDE_VERIFIER_IMAGE=...:test post-install).
+docker build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 8.77kB 0.0s done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/python:3.13-slim-bookworm@sha256:9d7f287598e1a5a978c015ee176d8216435aaf335ed69ac3c38dd1bbb10e8d64
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/golang:1.26-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB 0.0s done
+#6 DONE 0.0s
+
+#7 [gotoolchain 1/1] FROM docker.io/library/golang:1.26-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651
+#7 DONE 0.0s
+
+#8 [stage-1 1/9] FROM docker.io/library/python:3.13-slim-bookworm@sha256:9d7f287598e1a5a978c015ee176d8216435aaf335ed69ac3c38dd1bbb10e8d64
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 1.77kB 0.1s done
+#9 DONE 0.1s
+
+#10 [stage-1 5/9] COPY cmd/tide-langgraph-verifier/requirements.txt .
+#10 CACHED
+
+#11 [stage-1 6/9] RUN pip install --no-cache-dir --require-hashes -r requirements.txt
+#11 CACHED
+
+#12 [stage-1 3/9] COPY --from=gotoolchain /usr/local/go /usr/local/go
+#12 CACHED
+
+#13 [stage-1 4/9] WORKDIR /app
+#13 CACHED
+
+#14 [stage-1 7/9] COPY cmd/tide-langgraph-verifier/verifier/__init__.py      cmd/tide-langgraph-verifier/verifier/__main__.py      cmd/tide-langgraph-verifier/verifier/envelope.py      cmd/tide-langgraph-verifier/verifier/tools.py      cmd/tide-langgraph-verifier/verifier/agent.py      cmd/tide-langgraph-verifier/verifier/planner_prompt.py      cmd/tide-langgraph-verifier/verifier/executor_prompt.py      cmd/tide-langgraph-verifier/verifier/verdict.py      cmd/tide-langgraph-verifier/verifier/redact.py      cmd/tide-langgraph-verifier/verifier/tracing.py      cmd/tide-langgraph-verifier/verifier/childcrd.py      cmd/tide-langgraph-verifier/verifier/commit.py      cmd/tide-langgraph-verifier/verifier/shadow_evidence.py      cmd/tide-langgraph-verifier/verifier/filter_evidence.py      cmd/tide-langgraph-verifier/verifier/executor_evidence.py      /app/verifier/
+#14 CACHED
+
+#15 [stage-1 8/9] COPY cmd/tide-langgraph-verifier/verifier/models/ /app/verifier/models/
+#15 CACHED
+
+#16 [stage-1 2/9] RUN apt-get update     && apt-get install -y --no-install-recommends git     && rm -rf /var/lib/apt/lists/*     && git config --system --add safe.directory '*'
+#16 CACHED
+
+#17 [stage-1 9/9] RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence"
+#17 CACHED
+
+#18 exporting to image
+#18 exporting layers done
+#18 writing image sha256:3333871acdec5fc5d734deff0cfc241a10b5a6eca4e43b08da985ff57b872ff7 0.0s done
+#18 naming to ghcr.io/jsquirrelz/tide-langgraph-verifier:test done
+#18 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/cs2zjn4r1zov9i7shg1834094
+# Phase 57 plan 57-05 (D-10): build the default egress.backend=proxy
+# enforcement image. Plan 57-12's egress_policy_test.go needs the real
+# proxy running in-cluster, so this is required, not optional.
+docker build -t ghcr.io/jsquirrelz/tide-egress-proxy:test -f images/tide-egress-proxy/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.79kB 0.0s done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#4 DONE 0.0s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 3.58kB 0.0s done
+#5 DONE 0.0s
+
+#6 [1/4] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 5.27kB 0.0s done
+#7 DONE 0.0s
+
+#8 [2/4] RUN apk add --no-cache squid=6.12-r0
+#8 CACHED
+
+#9 [3/4] COPY images/tide-egress-proxy/squid.conf.tmpl /etc/squid/squid.conf.tmpl
+#9 CACHED
+
+#10 [4/4] COPY --chmod=755 images/tide-egress-proxy/entrypoint.sh /usr/local/bin/entrypoint.sh
+#10 CACHED
+
+#11 exporting to image
+#11 exporting layers done
+#11 writing image sha256:0b3473e6edfea0948a902f35f60dc3e345e734d802951af7c2488b984d411102 done
+#11 naming to ghcr.io/jsquirrelz/tide-egress-proxy:test done
+#11 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/8fi8545oigbkv0lfad3nyrzw1
+# SC-5 (medium_http_test.go): build the two Layer-B fixture images the spec
+# references by their :1.0.0 tag — tide-demo-init bootstraps the bare repo on
+# demo-remote-pvc, tide-git-http-server serves it over in-cluster http://.
+# Both are PRIVATE (unpublished) fixtures with imagePullPolicy=IfNotPresent, so
+# their pods 403 on pull unless pre-loaded — they MUST be built+loaded here.
+# Previously only the nightly workflow's SC-1 step built them, so `make test-int`
+# was not self-contained: the spec ImagePullBackoff'd and timed out (read as a
+# "flaky" 2-minute timeout) anywhere else. Tag matches the test's :1.0.0 consts.
+docker build -t ghcr.io/jsquirrelz/tide-demo-init:1.0.0 -f images/tide-demo-init/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 4.24kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 3.58kB 0.0s done
+#4 DONE 0.1s
+
+#5 [stage-1 1/3] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#5 DONE 0.0s
+
+#6 [builder  1/11] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 138.44kB 0.0s done
+#7 DONE 0.1s
+
+#8 [builder  8/11] RUN for f in go.mod go.sum main.go main_test.go; do       test -f "cmd/tide-demo-init/fixture/$f" || {         echo "FATAL: cmd/tide-demo-init/fixture/$f missing from build context — check .dockerignore re-include for examples/tide-demo-fixture/**" >&2;         exit 1;       };     done
+#8 CACHED
+
+#9 [builder  6/11] COPY cmd/tide-demo-init/ cmd/tide-demo-init/
+#9 CACHED
+
+#10 [builder  2/11] WORKDIR /workspace
+#10 CACHED
+
+#11 [builder  3/11] COPY go.mod go.sum ./
+#11 CACHED
+
+#12 [builder 10/11] RUN if [ -f cmd/tide-demo-init/fixture/go.sum ]; then mv cmd/tide-demo-init/fixture/go.sum cmd/tide-demo-init/fixture/go.sum.txt; fi
+#12 CACHED
+
+#13 [builder 11/11] RUN CGO_ENABLED=0 GOOS=linux go build       -ldflags="-s -w"       -o /out/tide-demo-init       ./cmd/tide-demo-init
+#13 CACHED
+
+#14 [builder  5/11] COPY pkg/git/ pkg/git/
+#14 CACHED
+
+#15 [builder  7/11] COPY examples/tide-demo-fixture/ cmd/tide-demo-init/fixture/
+#15 CACHED
+
+#16 [builder  9/11] RUN if [ -f cmd/tide-demo-init/fixture/go.mod ]; then mv cmd/tide-demo-init/fixture/go.mod cmd/tide-demo-init/fixture/go.mod.txt; fi
+#16 CACHED
+
+#17 [stage-1 2/3] RUN apk add --no-cache git     && adduser -D -u 1000 nonroot
+#17 CACHED
+
+#18 [builder  4/11] RUN go mod download
+#18 CACHED
+
+#19 [stage-1 3/3] COPY --from=builder /out/tide-demo-init /usr/local/bin/tide-demo-init
+#19 CACHED
+
+#20 exporting to image
+#20 exporting layers done
+#20 writing image sha256:c8aa7c0cfd14c2b5dc44e39bf1bab2b325f157a0607b631b34a02a42dd6a4cdc done
+#20 naming to ghcr.io/jsquirrelz/tide-demo-init:1.0.0 0.0s done
+#20 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/7qlt85d9pyjc32nbowj1t2okb
+docker build -t ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 -f images/tide-git-http-server/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.75kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 3.58kB 0.0s done
+#3 DONE 0.0s
+
+#4 [1/4] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 8.48kB 0.0s done
+#5 DONE 0.1s
+
+#6 [2/4] RUN apk add --no-cache git git-daemon nginx fcgiwrap spawn-fcgi     && adduser -D -u 1000 nonroot     && mkdir -p /run/nginx /var/log/nginx /var/lib/nginx/tmp     && chown -R nonroot:nonroot /run/nginx /var/log/nginx /var/lib/nginx     && mkdir -p /srv/git     && chown -R nonroot:nonroot /srv/git
+#6 CACHED
+
+#7 [3/4] COPY images/tide-git-http-server/nginx.conf /etc/nginx/nginx.conf
+#7 CACHED
+
+#8 [4/4] COPY --chmod=755 images/tide-git-http-server/entrypoint.sh /usr/local/bin/entrypoint.sh
+#8 CACHED
+
+#9 exporting to image
+#9 exporting layers done
+#9 writing image sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625 0.0s done
+#9 naming to ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 0.0s done
+#9 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/m8qum8faoz79x89gwlvkd73sh
+Creating cluster "tide-test" ...
+ • Ensuring node image (kindest/node:v1.33.7) 🖼  ...
+ ✓ Ensuring node image (kindest/node:v1.33.7) 🖼
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing CNI 🔌  ...
+ ✓ Installing CNI 🔌
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+Set kubectl context to "kind-tide-test"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-tide-test
+
+Not sure what to do next? 😅  Check out https://kind.sigs.k8s.io/docs/user/quick-start/
+kind load docker-image ghcr.io/jsquirrelz/tide-stub-subagent:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-stub-subagent:test" with ID "sha256:fab777dc6c345b509a9f16783259ea18e07e53a02f5c426238517d439a3980ad" not yet present on node "tide-test-control-plane", loading...
+kind load docker-image ghcr.io/jsquirrelz/tide-credproxy:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-credproxy:test" with ID "sha256:584649031b84f40fd59f50b9a4c951d169abffcb869fcf5e9f9c9a3be0d01f77" not yet present on node "tide-test-control-plane", loading...
+# Phase 3 plan 03-10: preload tide-push (push_lease_test.go's mocked push Jobs
+# still reference the image; preload avoids ImagePullBackoff stalls).
+# Equivalent literal command at make-time: kind load docker-image ghcr.io/jsquirrelz/tide-push:test --name tide-test
+kind load docker-image ghcr.io/jsquirrelz/tide-push:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-push:test" with ID "sha256:59b9ed6a92ef7ddcc948df25894fb806c4b08831a1eba2e6783f83553de7cb67" not yet present on node "tide-test-control-plane", loading...
+# Phase 9 plan 09-05: preload tide-reporter so reporter Job specs resolve without ImagePullBackoff.
+kind load docker-image ghcr.io/jsquirrelz/tide-reporter:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-reporter:test" with ID "sha256:4fcf8a304ed351db91912464f092f8efbf193085e156690b4faed2825beb405b" not yet present on node "tide-test-control-plane", loading...
+# Phase 28/29: preload tide-import so the ImportController's import Job pod runs
+# (helm sets TIDE_IMPORT_IMAGE=...tide-import:test via images.tideImport.tag override).
+kind load docker-image ghcr.io/jsquirrelz/tide-import:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-import:test" with ID "sha256:99a6cdc28a793a4919a3763436334e417012387f54cc98dba5177b297f4a579c" not yet present on node "tide-test-control-plane", loading...
+kind load docker-image controller:test --name tide-test
+Image: "controller:test" with ID "sha256:938b478c7c3697cda5a85e1d122a838203f377f7c5bd2e7505dd03eec80536b9" not yet present on node "tide-test-control-plane", loading...
+# Phase 51: preload the verifier image so dispatchVerifier's Jobs run (paired
+# with the harness post-install TIDE_VERIFIER_IMAGE=...:test env patch).
+kind load docker-image ghcr.io/jsquirrelz/tide-langgraph-verifier:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-langgraph-verifier:test" with ID "sha256:3333871acdec5fc5d734deff0cfc241a10b5a6eca4e43b08da985ff57b872ff7" not yet present on node "tide-test-control-plane", loading...
+# Phase 57 plan 57-05: preload tide-egress-proxy so egress_policy_test.go's
+# Jobs run without ImagePullBackoff.
+kind load docker-image ghcr.io/jsquirrelz/tide-egress-proxy:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-egress-proxy:test" with ID "sha256:0b3473e6edfea0948a902f35f60dc3e345e734d802951af7c2488b984d411102" not yet present on node "tide-test-control-plane", loading...
+# SC-5: load the medium_http fixture images so loadRequiredImage finds them.
+kind load docker-image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-demo-init:1.0.0" with ID "sha256:c8aa7c0cfd14c2b5dc44e39bf1bab2b325f157a0607b631b34a02a42dd6a4cdc" not yet present on node "tide-test-control-plane", loading...
+kind load docker-image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-git-http-server:1.0.0" with ID "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625" not yet present on node "tide-test-control-plane", loading...
