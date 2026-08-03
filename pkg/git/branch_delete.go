@@ -69,7 +69,8 @@ func DeleteBranch(ctx context.Context, repo *gogit.Repository, branch, pat strin
 	// structurally excludes main/master, run branches, and fully-qualified
 	// refs/heads/... spellings — no denylist to keep in sync.
 	if !strings.HasPrefix(branch, TaskBranchPrefix) || len(branch) == len(TaskBranchPrefix) {
-		return fmt.Errorf("git delete-branch: refusing %q — only %s<uid> task branches may be pruned", branch, TaskBranchPrefix)
+		return fmt.Errorf("git delete-branch: refusing %q — only %s<uid> task branches may be pruned",
+			branch, TaskBranchPrefix)
 	}
 
 	refSpec := config.RefSpec(fmt.Sprintf(":refs/heads/%s", branch))

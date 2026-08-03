@@ -275,9 +275,9 @@ func (r *PodStatusEnvelopeReader) ReadFilterVerifierOut(ctx context.Context, pro
 // this read serves), pick the highest attempt among terminated messages, and
 // graft a TerminationStub verdict into EnvelopeOut.Verdict.
 func (r *PodStatusEnvelopeReader) readVerifierTermination(ctx context.Context, taskUID string, filterVerifier bool) (pkgdispatch.EnvelopeOut, error) {
-	kind := "verifier"
+	kind := string(JobKindVerifier)
 	if filterVerifier {
-		kind = "filter-verifier"
+		kind = "filter-" + string(JobKindVerifier)
 	}
 	if r.Client == nil {
 		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("no client configured to read %s termination envelope for task %s", kind, taskUID)

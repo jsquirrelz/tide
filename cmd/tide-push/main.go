@@ -272,7 +272,8 @@ func parseDeleteBranches(s string) ([]string, error) {
 			return nil, fmt.Errorf("delete-branches token %d is empty (input %q)", i, s)
 		}
 		if !strings.HasPrefix(branch, pkggit.TaskBranchPrefix) || len(branch) == len(pkggit.TaskBranchPrefix) {
-			return nil, fmt.Errorf("delete-branches token %d (%q) is not a %s<uid> task branch — refusing the whole delete set", i, branch, pkggit.TaskBranchPrefix)
+			return nil, fmt.Errorf("delete-branches token %d (%q) is not a %s<uid> task branch — refusing the whole delete set",
+				i, branch, pkggit.TaskBranchPrefix)
 		}
 		out = append(out, branch)
 	}
