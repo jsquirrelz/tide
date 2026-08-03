@@ -33,6 +33,10 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IMG="${IMG:-ghcr.io/jsquirrelz/tide-langgraph-verifier:test}"
+# Phase 60 MIG-05 gap closure (plan 60-11): the committed stdlib-only smoke
+# fixture (60-08) reused by probes (d)/(e) below — mounted into the
+# container, never COPY'd into the image (see the Dockerfile's own comment).
+FIXTURE_DIR="${REPO_ROOT}/cmd/tide-langgraph-verifier/testdata/go-toolchain-smoke"
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "FAIL: docker not on PATH — required to run the adversarial behavioral probes." >&2
@@ -126,6 +130,52 @@ elif ! printf '%s' "${OUT_C}" | grep -qiE 'read-only file system'; then
   fail=1
 else
   echo "PASS (c): both the mount write and the rootfs write were rejected as read-only (workspace_rc=${WORKSPACE_RC}, rootfs_rc=${ROOTFS_RC})."
+fi
+echo
+
+# ── Probe (d): READ-ONLY EVALUATOR pod contract — Go gate command must succeed ──
+# Phase 60 MIG-05 gap closure (plan 60-11, relap-4 defect): reproduces the
+# evaluator Job's real pod spec (internal/dispatch/podjob/jobspec.go,
+# opts.ReadOnly==true) — read-only rootfs, a writable /scratch tmpfs, the
+# fixture mounted READ-ONLY, HOME/TMPDIR redirected to /scratch. Against the
+# unfixed image this reproduces the exact relap-4 signature: `mkdir
+# /tmp/go-build: read-only file system`.
+echo "--- Probe (d): go build/test gate command inside the read-only EVALUATOR pod contract ---"
+OUT_D="$(docker run --rm --read-only \
+  --tmpfs /scratch \
+  -v "${FIXTURE_DIR}:/workspace/smoke:ro" \
+  -e HOME=/scratch \
+  -e TMPDIR=/scratch \
+  --user 1000:1000 \
+  --entrypoint sh "${IMG}" \
+  -c 'cd /workspace/smoke && go build ./... && go test ./...' 2>&1)" && RC_D=0 || RC_D=$?
+echo "${OUT_D}"
+if [ "${RC_D}" -ne 0 ]; then
+  echo "FAIL (d): go build/test gate command failed (exit ${RC_D}) inside the read-only evaluator pod contract." >&2
+  fail=1
+else
+  echo "PASS (d): go build/test gate command succeeded inside the read-only evaluator pod contract."
+fi
+echo
+
+# ── Probe (e): WRITE-CAPABLE EXECUTOR-SIBLING pod contract — regression guard ──
+# Phase 60 MIG-05 gap closure (plan 60-11): reproduces the OTHER pod class
+# the SAME podjob.BuildJobSpec produces (opts.ReadOnly==false, e.g.
+# JobKindExecutor) — writable rootfs, no /scratch, no HOME/TMPDIR redirect,
+# so HOME comes from the image ENV. Must stay green both before and after
+# the Task 2 fix — proves the fix does not regress the write-capable class.
+echo "--- Probe (e): go build/test gate command inside the write-capable EXECUTOR-SIBLING pod contract ---"
+OUT_E="$(docker run --rm \
+  -v "${FIXTURE_DIR}:/workspace/smoke" \
+  --user 1000:1000 \
+  --entrypoint sh "${IMG}" \
+  -c 'cd /workspace/smoke && go build ./... && go test ./...' 2>&1)" && RC_E=0 || RC_E=$?
+echo "${OUT_E}"
+if [ "${RC_E}" -ne 0 ]; then
+  echo "FAIL (e): go build/test gate command failed (exit ${RC_E}) inside the write-capable executor-sibling pod contract." >&2
+  fail=1
+else
+  echo "PASS (e): go build/test gate command succeeded inside the write-capable executor-sibling pod contract."
 fi
 echo
 
