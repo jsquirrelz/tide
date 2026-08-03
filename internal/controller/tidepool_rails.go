@@ -356,34 +356,49 @@ func ensureTidepoolGroupReservation(
 	// K=1 filter-verifier Job per candidate sibling (dispatchOneFilterVerifier,
 	// tidepool.go) IN ADDITION to that sibling's own planner Job — so the
 	// round's whole-shape total needs N extra estimate slots, one per
-	// candidate. The filter-verifier Job is stamped with the CANDIDATE's own
-	// UID as its task-uid label (ParentObj: sibling), not a new UID, so the
-	// extra slot is folded into that sibling's own estimates-map entry below
-	// (never a new map key) — this is what keeps groupAlreadyReserved's
-	// per-UID summation exactly matching total, so a re-reconcile of an
-	// already-reserved filter round still charges zero incremental.
+	// candidate. The verifier slot lives on its OWN store key
+	// (filterVerifierReservationKey, Phase 59 code review WR-06) — a
+	// candidate's filter-verifier dispatches only AFTER the candidate reaches
+	// Succeeded, and the candidate's own completion path settles its UID
+	// entry, so folding the verifier estimate into the candidate's entry
+	// would free the verifier's headroom before the verifier ever ran. The
+	// distinct key holds until the round's verdict fold releases it
+	// (releaseFilterVerifierReservations) or the group fails.
 	reduceIsFilter := reduce.Spec.Tidepool != nil && reduce.Spec.Tidepool.Reduce != nil && reduce.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter
 
-	total := int64(len(siblings.Items)) * reserveEstimateCents
-	if reduceIsJudge {
-		total += reserveEstimateCents
-	}
-	if reduceIsFilter {
-		total += int64(len(siblings.Items)) * reserveEstimateCents
-	}
-
-	estimates := make(map[string]int64, len(siblings.Items)+1)
+	// Per-slot lifecycle guards (WR-06's second half): a slot is included in
+	// the estimates map ONLY while its dispatch is still owed. A terminal
+	// sibling's planner slot was already settled/released by that sibling's
+	// own completion path — re-reserving it here (the pre-fix `incremental =
+	// total - groupAlreadyReserved` re-inflation) would leak headroom
+	// permanently, since nothing ever settles a terminal sibling's slot a
+	// second time. A Failed sibling's verifier slot is dropped too: a Failed
+	// candidate is never verified. All sibling admissions happen while at
+	// least one sibling is non-terminal and filter-verifier Jobs dispatch
+	// only after ALL siblings are terminal (checkTidepoolReduceReadiness's
+	// ready gate), so a still-owed verifier slot can never be dropped by a
+	// racing admission.
+	estimates := make(map[string]int64, 2*len(siblings.Items)+1)
 	for i := range siblings.Items {
-		siblingCents := reserveEstimateCents
-		if reduceIsFilter {
-			siblingCents += reserveEstimateCents
+		s := &siblings.Items[i]
+		phase := s.Status.Phase
+		terminal := phase == tideprojectv1alpha3.LevelPhaseSucceeded || phase == tideprojectv1alpha3.LevelPhaseFailed
+		if !terminal {
+			estimates[string(s.UID)] = reserveEstimateCents
 		}
-		estimates[string(siblings.Items[i].UID)] = siblingCents
+		if reduceIsFilter && phase != tideprojectv1alpha3.LevelPhaseFailed {
+			estimates[filterVerifierReservationKey(string(s.UID))] = reserveEstimateCents
+		}
 	}
 	if reduceIsJudge {
 		estimates[string(reduce.UID)] = reserveEstimateCents
 	} else {
 		estimates[string(reduce.UID)] = 0
+	}
+
+	var total int64
+	for _, cents := range estimates {
+		total += cents
 	}
 
 	// D-13 idempotent admission (regression: the D-14.2 billable-proof deadlock).
@@ -413,4 +428,28 @@ func ensureTidepoolGroupReservation(
 
 	reservations.ReserveGroup(estimates)
 	return false, nil
+}
+
+// filterVerifierReservationKey derives the DISTINCT ReservationStore key a
+// candidate's K=1 filter-verifier slot is held under (Phase 59 code review
+// WR-06) — the sibling's UID plus the same "-filter" suffix
+// filterVerifierEnvelopeSuffix already uses to keep the verifier's envelope
+// out of the candidate's own PVC directory. A distinct key means the
+// candidate's own completion settle (keyed on the bare UID) can never free
+// the verifier's headroom before the verifier dispatches.
+func filterVerifierReservationKey(siblingUID string) string {
+	return siblingUID + filterVerifierEnvelopeSuffix
+}
+
+// releaseFilterVerifierReservations releases every sibling's
+// filter-verifier reservation slot at a filter round's close (WR-06): the
+// once-only settlement in handleTidepoolFilterCompletion (the verifiers'
+// real spend rolls up there) and the group's Failed terminal
+// (failTidepoolGroup — verifiers that never dispatched must not leak held
+// headroom). Releasing an absent key is a no-op, so the two sites may
+// overlap safely.
+func releaseFilterVerifierReservations(reservations *budget.ReservationStore, siblings []tideprojectv1alpha3.Task) {
+	for i := range siblings {
+		reservations.Release(filterVerifierReservationKey(string(siblings[i].UID)))
+	}
 }

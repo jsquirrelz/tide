@@ -4149,6 +4149,9 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 			if err := budget.RollUpUsage(ctx, r.Client, project, usage); err != nil {
 				logger.Error(err, "failed to roll up budget usage (tidepool filter reduce, zero-clear)", "task", task.Name)
 			}
+			// WR-06: the verifiers' spend just rolled up — release their
+			// distinct reservation slots exactly once (settlement-marker gated).
+			releaseFilterVerifierReservations(r.Deps.Reservations, siblings)
 			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
 				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 			}
@@ -4189,6 +4192,9 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 		if err := budget.RollUpUsage(ctx, r.Client, project, usage); err != nil {
 			logger.Error(err, "failed to roll up budget usage (tidepool filter reduce)", "task", task.Name)
 		}
+		// WR-06: the verifiers' spend just rolled up — release their distinct
+		// reservation slots exactly once (settlement-marker gated).
+		releaseFilterVerifierReservations(r.Deps.Reservations, siblings)
 		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
 			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 		}

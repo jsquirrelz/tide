@@ -477,12 +477,25 @@ func TestHandleTidepoolFilterCompletion_TwoClearers_LowerScoreWins_CarriesOnlyWi
 	r := newFilterCompletionReconciler(c, envReader)
 	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1, *sib2}
 
+	// WR-06: the round's per-candidate filter-verifier reservation slots
+	// (distinct "-filter" keys, held since admission) must be released at the
+	// round's once-only settlement — the verifiers' real spend rolls up here.
+	for i := range siblings {
+		r.Deps.Reservations.Reserve(string(siblings[i].UID)+"-filter", 100)
+	}
+
 	gate, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings)
 	if err != nil {
 		t.Fatalf("handleTidepoolFilterCompletion: %v", err)
 	}
 	if !gate.shouldHalt {
 		t.Error("handleTidepoolFilterCompletion: shouldHalt = false, want true")
+	}
+
+	for i := range siblings {
+		if got := r.Deps.Reservations.ReservedFor(string(siblings[i].UID) + "-filter"); got != 0 {
+			t.Errorf("sibling %s filter-verifier reservation = %d after round settlement, want 0 (released, WR-06)", siblings[i].Name, got)
+		}
 	}
 
 	var gotWinner tideprojectv1alpha3.Task
@@ -1031,6 +1044,10 @@ func TestGenerateFilterRegenHardFail_PlanSeam_EscalatesSeam(t *testing.T) {
 
 	reservations := budget.NewReservationStore()
 	reservations.Reserve(string(reduce.UID), 300) // non-zero sentinel — proves Release runs
+	// WR-06: the hard-failed round's filter-verifier slots (reserved at
+	// admission, never dispatched — every candidate died first) must be
+	// released at the group's Failed terminal, never leaked.
+	reservations.Reserve(string(sib0.UID)+"-filter", 100)
 
 	r := &TaskReconciler{
 		Client: c,
@@ -1076,6 +1093,9 @@ func TestGenerateFilterRegenHardFail_PlanSeam_EscalatesSeam(t *testing.T) {
 
 	if got := reservations.ReservedFor(string(reduce.UID)); got != 0 {
 		t.Errorf("expected the reduce's reservation released; ReservedFor = %d", got)
+	}
+	if got := reservations.ReservedFor(string(sib0.UID) + "-filter"); got != 0 {
+		t.Errorf("expected the never-dispatched filter-verifier slot released at the group terminal; ReservedFor = %d (WR-06)", got)
 	}
 }
 

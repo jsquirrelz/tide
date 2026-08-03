@@ -919,6 +919,12 @@ func (r *TaskReconciler) failTidepoolGroup(ctx context.Context, task *tideprojec
 		r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTidepoolGroupFailed, msg)
 	}
 	r.Deps.Reservations.Release(string(task.UID))
+	// WR-06: a filter round's per-candidate verifier slots (distinct
+	// "-filter" keys) are released at the group terminal too — a hard-failed
+	// round's verifiers never dispatched, and nothing else ever settles them.
+	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil && task.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter {
+		releaseFilterVerifierReservations(r.Deps.Reservations, siblings)
+	}
 	return nil
 }
 

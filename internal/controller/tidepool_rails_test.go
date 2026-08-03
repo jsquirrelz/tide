@@ -486,12 +486,17 @@ func TestEnsureTidepoolGroupReservation_Filter_ReservesTwoSlotsPerSibling(t *tes
 	}
 	// N=3 filter: each sibling's own planner Job PLUS its K=1 filter-verifier
 	// Job (dispatchOneFilterVerifier stamps the verifier Job with the
-	// candidate's own UID as task-uid) — 2 slots per sibling, folded into
-	// that sibling's single estimates-map entry, zero extra reduce slot
-	// (the filter reduce dispatches no judge Job of its own).
+	// candidate's own UID as task-uid) — 2 slots per sibling on DISTINCT
+	// store keys (Phase 59 code review WR-06: the verifier slot must survive
+	// the candidate's own completion settle, so it can never share the
+	// candidate's UID entry), zero extra reduce slot (the filter reduce
+	// dispatches no judge Job of its own).
 	for _, uid := range []string{"f-sib0-uid", "f-sib1-uid", "f-sib2-uid"} {
-		if got := reservations.ReservedFor(uid); got != 200 {
-			t.Errorf("sibling %s reservation = %d, want 200 (2 * 100 estimate)", uid, got)
+		if got := reservations.ReservedFor(uid); got != 100 {
+			t.Errorf("sibling %s planner reservation = %d, want 100", uid, got)
+		}
+		if got := reservations.ReservedFor(uid + "-filter"); got != 100 {
+			t.Errorf("sibling %s filter-verifier reservation = %d, want 100 (a distinct key, WR-06)", uid, got)
 		}
 	}
 	if got := reservations.ReservedFor("reduce-r6-uid"); got != 0 {
@@ -576,6 +581,87 @@ func TestEnsureTidepoolGroupReservation_Filter_InsufficientHeadroom_BlocksBefore
 	cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionBudgetBlocked)
 	if cond == nil || cond.Status != metav1.ConditionTrue {
 		t.Fatalf("expected the EXISTING ConditionBudgetBlocked=True; got %v", cond)
+	}
+}
+
+// TestEnsureTidepoolGroupReservation_Filter_VerifierSlotSurvivesCandidateSettle
+// pins the Phase 59 code review WR-06 core: a candidate's filter-verifier
+// dispatches only AFTER the candidate reaches Succeeded, and the candidate's
+// own completion path settles its UID entry — so the verifier's reserved
+// headroom must live on a DISTINCT store key that the candidate's settle
+// cannot free early ("whole-round 2N reservation holds until the verifiers
+// run").
+func TestEnsureTidepoolGroupReservation_Filter_VerifierSlotSurvivesCandidateSettle(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	reduce := newReduceTaskForReservation("reduce-r10", "filter")
+	sib0 := tidepoolSibling("reduce-r10-s0", "reduce-r10", "", "")
+	sib0.UID = types.UID("fs-sib0-uid")
+	sib1 := tidepoolSibling("reduce-r10-s1", "reduce-r10", "", "")
+	sib1.UID = types.UID("fs-sib1-uid")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1).Build()
+
+	reservations := budget.NewReservationStore()
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100); err != nil {
+		t.Fatalf("admission: %v", err)
+	}
+
+	// Candidate s0 completes: its own task-completion path settles ITS key.
+	reservations.Settle("fs-sib0-uid")
+
+	if got := reservations.ReservedFor("fs-sib0-uid-filter"); got != 100 {
+		t.Errorf("s0 filter-verifier reservation after the candidate's settle = %d, want 100 (must survive — the verifier has not dispatched yet, WR-06)", got)
+	}
+}
+
+// TestEnsureTidepoolGroupReservation_Filter_NoReinflationAfterCandidateSettle
+// pins WR-06's second half: once a sibling has completed and settled, a
+// LATER idempotent-admission re-run (another sibling still passing the
+// dispatch gate) must NOT re-reserve the completed sibling's settled planner
+// slot — pre-fix, `incremental = total - groupAlreadyReserved` re-inflated
+// it via ReserveGroup, permanently leaking headroom (nothing ever settles a
+// terminal sibling's slot a second time).
+func TestEnsureTidepoolGroupReservation_Filter_NoReinflationAfterCandidateSettle(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	reduce := newReduceTaskForReservation("reduce-r11", "filter")
+	sib0 := tidepoolSibling("reduce-r11-s0", "reduce-r11", "", "")
+	sib0.UID = types.UID("fn-sib0-uid")
+	sib1 := tidepoolSibling("reduce-r11-s1", "reduce-r11", "", "")
+	sib1.UID = types.UID("fn-sib1-uid")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1).
+		WithStatusSubresource(sib0, sib1).Build()
+
+	reservations := budget.NewReservationStore()
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100); err != nil {
+		t.Fatalf("first admission: %v", err)
+	}
+	if got := reservations.TotalReserved(); got != 400 {
+		t.Fatalf("TotalReserved after first admission = %d, want 400 (2N=4 slots)", got)
+	}
+
+	// s0 reaches Succeeded and its completion path settles its planner slot.
+	var s0Latest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "reduce-r11-s0", Namespace: "default"}, &s0Latest); err != nil {
+		t.Fatalf("get s0: %v", err)
+	}
+	base := s0Latest.DeepCopy()
+	s0Latest.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
+	if err := c.Status().Patch(context.Background(), &s0Latest, client.MergeFrom(base)); err != nil {
+		t.Fatalf("patch s0 Succeeded: %v", err)
+	}
+	reservations.Settle("fn-sib0-uid")
+
+	// A still-Pending sibling re-runs the idempotent admission.
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib1, 100); err != nil {
+		t.Fatalf("re-entrant admission: %v", err)
+	}
+
+	if got := reservations.ReservedFor("fn-sib0-uid"); got != 0 {
+		t.Errorf("terminal s0's settled planner slot re-inflated to %d, want 0 (WR-06: nothing ever settles it again — a permanent leak)", got)
+	}
+	// s0's verifier slot legitimately stays held (its verifier has not run);
+	// s1's two slots stay held; the reduce holds 0.
+	if got := reservations.TotalReserved(); got != 300 {
+		t.Errorf("TotalReserved after re-entrant admission = %d, want 300 (s0 verifier 100 + s1 planner 100 + s1 verifier 100)", got)
 	}
 }
 
