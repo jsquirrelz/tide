@@ -2814,6 +2814,14 @@ func TestParseDeleteBranches(t *testing.T) {
 		{"trailing comma", "tide/wt-a,"},
 		{"leading comma", ",tide/wt-a"},
 		{"whitespace-only token", "tide/wt-a, ,tide/wt-b"},
+		// WR-03 (Phase 59 code review): the CSV parser is the first of two
+		// allowlist gates (pkggit.DeleteBranch is the second) — any token
+		// outside tide/wt-<uid> fails the WHOLE flag before any git op.
+		{"protected default branch", "main"},
+		{"protected branch among valid tokens", "tide/wt-a,main,tide/wt-b"},
+		{"run-branch-shaped token", "tide/run-20260801"},
+		{"bare prefix with no UID", "tide/wt-"},
+		{"near-miss prefix", "wt-some-uid"},
 	}
 	for _, tc := range rejects {
 		t.Run("rejects "+tc.name, func(t *testing.T) {

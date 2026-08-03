@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
@@ -28,10 +29,15 @@ import (
 
 // DeleteBranch deletes refs/heads/<branch> on the origin remote using the
 // SAME x-access-token BasicAuth/PAT credential surface as Push (T-59-04-03
-// — a destructive git op must never open a new credential path). branch is
-// the CALLER's responsibility to have validated (59-10 restricts the set to
-// this round's own tide/wt-<sibling-uid> branches minus the winner,
-// T-59-04-01) — DeleteBranch only guards against an outright empty name.
+// — a destructive git op must never open a new credential path). The caller
+// (59-10) restricts the set to this round's own tide/wt-<sibling-uid>
+// branches minus the winner (T-59-04-01), and DeleteBranch enforces the
+// same [TaskBranchPrefix] allowlist itself as belt-and-braces (Phase 59
+// code review WR-03): any ref outside tide/wt-<uid> — main, the run branch
+// this credential just pushed to, a fully-qualified refs/heads/... string —
+// is refused BEFORE any git operation, so a mis-computed winner UID, a
+// stale branch list, or a future second caller can never delete an
+// arbitrary remote branch with production credentials.
 //
 // Assumption A1 (RESEARCH Open Question 2) resolved by
 // branch_delete_test.go's spike (TestDeleteBranchSpikeConfirmsEmptySourceRefspec):
@@ -57,6 +63,13 @@ func DeleteBranch(ctx context.Context, repo *gogit.Repository, branch, pat strin
 	}
 	if branch == "" {
 		return fmt.Errorf("git delete-branch: empty branch")
+	}
+	// WR-03 fail-closed allowlist: only a real tide/wt-<uid> task branch may
+	// ever be deleted. The prefix match (with a non-empty UID suffix)
+	// structurally excludes main/master, run branches, and fully-qualified
+	// refs/heads/... spellings — no denylist to keep in sync.
+	if !strings.HasPrefix(branch, TaskBranchPrefix) || len(branch) == len(TaskBranchPrefix) {
+		return fmt.Errorf("git delete-branch: refusing %q — only %s<uid> task branches may be pruned", branch, TaskBranchPrefix)
 	}
 
 	refSpec := config.RefSpec(fmt.Sprintf(":refs/heads/%s", branch))

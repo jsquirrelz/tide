@@ -243,7 +243,17 @@ func parseStageEnvelopes(s string) ([]EnvelopeStage, error) {
 // attempted. Every comma-separated token must be non-empty after trimming;
 // a blank token (leading/trailing/doubled comma) is rejected by name rather
 // than silently dropped, since a branch name has no substructure to key a
-// more specific error on.
+// more specific error on. (This deliberately DIVERGES from
+// parseStageEnvelopes's skip-empties posture two functions up: a stage
+// entry is additive and safely skippable; a delete target feeds a
+// DESTRUCTIVE op, where a malformed CSV is a signal the whole set may be
+// wrong — reject loudly, delete nothing.)
+//
+// WR-03 (Phase 59 code review): every token must also be a real
+// tide/wt-<uid> task branch (pkggit.TaskBranchPrefix, non-empty UID) — the
+// first of two allowlist gates (pkggit.DeleteBranch enforces the same one
+// at the primitive), so main, the run branch, or any operator ref in the
+// CSV fails the WHOLE flag before any git operation.
 func parseDeleteBranches(s string) ([]string, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, nil
@@ -254,6 +264,9 @@ func parseDeleteBranches(s string) ([]string, error) {
 		branch := strings.TrimSpace(tok)
 		if branch == "" {
 			return nil, fmt.Errorf("delete-branches token %d is empty (input %q)", i, s)
+		}
+		if !strings.HasPrefix(branch, pkggit.TaskBranchPrefix) || len(branch) == len(pkggit.TaskBranchPrefix) {
+			return nil, fmt.Errorf("delete-branches token %d (%q) is not a %s<uid> task branch — refusing the whole delete set", i, branch, pkggit.TaskBranchPrefix)
 		}
 		out = append(out, branch)
 	}

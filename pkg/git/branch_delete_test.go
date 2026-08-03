@@ -112,7 +112,7 @@ func TestDeleteBranch(t *testing.T) {
 		t.Fatalf("PlainOpen bareSrc: %v", err)
 	}
 
-	branch := "delete-me"
+	branch := "tide/wt-delete-me"
 	if err := wt.Checkout(&gogit.CheckoutOptions{
 		Branch: plumbing.NewBranchReferenceName(branch),
 		Create: true,
@@ -159,9 +159,57 @@ func TestDeleteBranchAlreadyAbsent(t *testing.T) {
 	// had surfaces NoErrAlreadyUpToDate (the same sentinel Push's own
 	// idempotent-restage callers check for) — asserted here so 59-10 can
 	// treat a double-delete as a safe no-op rather than a hard failure.
-	err := DeleteBranch(ctx, repo, "never-existed-on-remote", "pat")
+	err := DeleteBranch(ctx, repo, "tide/wt-never-existed-on-remote", "pat")
 	if err != nil {
 		t.Fatalf("DeleteBranch(already-absent branch) = %v, want nil (idempotent no-op, NoErrAlreadyUpToDate)", err)
+	}
+}
+
+// TestDeleteBranchRefusesNonTaskBranches pins the Phase 59 code review
+// WR-03 belt-and-braces: the destructive primitive itself enforces the
+// tide/wt-* allowlist — a mis-computed winner UID, a stale branch list, or
+// a future second caller must never be able to delete the default branch,
+// a run branch, or any other ref with production credentials. Every refusal
+// happens BEFORE any git operation; the live-remote case additionally
+// proves the protected ref survives.
+func TestDeleteBranchRefusesNonTaskBranches(t *testing.T) {
+	base := t.TempDir()
+	bareSrc, _ := seedBareRepo(t, base)
+	cloneDir := filepath.Join(t.TempDir(), "clone-refuse")
+	repo, _ := cloneWithOrigin(t, bareSrc, cloneDir)
+
+	bareRepo, err := gogit.PlainOpen(bareSrc)
+	if err != nil {
+		t.Fatalf("PlainOpen bareSrc: %v", err)
+	}
+	defaultBranch := defaultBranchOf(t, bareRepo)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	refusals := []struct {
+		name   string
+		branch string
+	}{
+		{"the default branch", defaultBranch},
+		{"main explicitly", "main"},
+		{"a run-branch-shaped ref", "tide/run-20260801"},
+		{"the bare prefix with no UID", "tide/wt-"},
+		{"a near-miss prefix", "wt-some-uid"},
+		{"a fully-qualified ref that embeds the prefix", "refs/heads/tide/wt-some-uid"},
+	}
+	for _, tc := range refusals {
+		t.Run("refuses "+tc.name, func(t *testing.T) {
+			if err := DeleteBranch(ctx, repo, tc.branch, "pat"); err == nil {
+				t.Errorf("DeleteBranch(%q) = nil error, want a refusal (only tide/wt-<uid> refs may be pruned, WR-03)", tc.branch)
+			}
+		})
+	}
+
+	// The load-bearing survival proof: the default branch is still on the
+	// remote after the refused delete attempts above.
+	if _, err := bareRepo.Reference(plumbing.NewBranchReferenceName(defaultBranch), false); err != nil {
+		t.Fatalf("default branch %s missing after refused DeleteBranch calls — the guard must fire BEFORE any git op: %v", defaultBranch, err)
 	}
 }
 

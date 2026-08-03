@@ -22,13 +22,21 @@ import (
 	"path/filepath"
 )
 
+// TaskBranchPrefix is the namespace every per-Task branch lives under
+// ([TaskBranchName]). Exported because it doubles as the destructive-op
+// allowlist (Phase 59 code review WR-03): [DeleteBranch] and tide-push's
+// --delete-branches parser both refuse any ref outside this prefix — the
+// prune surface can only ever touch TIDE's own task branches, never main,
+// a run branch, or any operator ref.
+const TaskBranchPrefix = "tide/wt-"
+
 // TaskBranchName returns the per-Task branch name for taskUID. Each executor
 // Task authors on its OWN branch off the run branch; a distinct branch per
 // task is required because a single branch cannot be checked out in two linked
 // worktrees at once (D-B4 wave parallelism). The per-task branches are merged
 // into the run branch at the integration/push boundary (Phase 10 Option B).
 func TaskBranchName(taskUID string) string {
-	return "tide/wt-" + taskUID
+	return TaskBranchPrefix + taskUID
 }
 
 // AddWorktree creates a per-Task linked working tree rooted at the shared bare
