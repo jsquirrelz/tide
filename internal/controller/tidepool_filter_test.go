@@ -31,6 +31,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -43,6 +44,7 @@ import (
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	tidemetrics "github.com/jsquirrelz/tide/internal/metrics"
 	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
@@ -704,12 +706,24 @@ func TestGenerateFilterZeroClear_PlanSeam_IterationsRemaining_FiresFreshRoundWit
 	}
 	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
 
+	// IN-02 (Phase 59 code review): a zero-clear that fires a regeneration
+	// lap parks the reduce — it does NOT complete — so no completion/failure
+	// counter may be emitted for the abandoned lap (spend/duration metrics
+	// still record). The reduce has no PlanRef -> phase/plan label "unknown";
+	// the zero-clear emit uses metricReasonInternal.
+	failedBefore := testutil.ToFloat64(tidemetrics.TasksFailedTotal.WithLabelValues(project.Name, "unknown", "unknown", metricReasonInternal))
+
 	gate, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings)
 	if err != nil {
 		t.Fatalf("handleTidepoolFilterCompletion: %v", err)
 	}
 	if !gate.shouldHalt {
 		t.Error("handleTidepoolFilterCompletion: shouldHalt = false, want true")
+	}
+
+	failedAfter := testutil.ToFloat64(tidemetrics.TasksFailedTotal.WithLabelValues(project.Name, "unknown", "unknown", metricReasonInternal))
+	if delta := failedAfter - failedBefore; delta != 0 {
+		t.Errorf("TasksFailedTotal delta = %v, want 0 — a regenerated (parked, non-terminal) lap must not count a completion (IN-02)", delta)
 	}
 
 	// The exhausted reduce CR must park — NEVER Failed (would raise a
@@ -798,8 +812,17 @@ func TestGenerateFilterZeroClear_PlanSeam_Exhausted_RoutesToOnExhaustion(t *test
 	}
 	siblings := []tideprojectv1alpha3.Task{*sib0}
 
+	// IN-02 counterpart: an EXHAUSTED zero-clear (no regeneration possible)
+	// IS this round's genuine terminal — exactly one failure counter fires.
+	failedBefore := testutil.ToFloat64(tidemetrics.TasksFailedTotal.WithLabelValues(project.Name, "unknown", "unknown", metricReasonInternal))
+
 	if _, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings); err != nil {
 		t.Fatalf("handleTidepoolFilterCompletion: %v", err)
+	}
+
+	failedAfter := testutil.ToFloat64(tidemetrics.TasksFailedTotal.WithLabelValues(project.Name, "unknown", "unknown", metricReasonInternal))
+	if delta := failedAfter - failedBefore; delta != 1 {
+		t.Errorf("TasksFailedTotal delta = %v, want exactly 1 at the genuine exhaustion terminal (IN-02)", delta)
 	}
 
 	var gotPlan tideprojectv1alpha3.Plan

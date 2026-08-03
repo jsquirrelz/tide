@@ -4152,9 +4152,6 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
 				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 			}
-			if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), metricReasonInternal, true); emitErr != nil {
-				logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
-			}
 			if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
 				logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 			}
@@ -4163,8 +4160,11 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 			// re-generation lap when iterations remain (the plan seam
 			// only), else the existing onExhaustion terminal
 			// (requireApproval park / VerifyHalt escalate). Never a silent
-			// single-planner fallback, never a false Succeeded.
-			return r.routeFilterZeroClear(ctx, task, project, siblings, decisions)
+			// single-planner fallback, never a false Succeeded. The
+			// completion metric moved INTO the router (IN-02, Phase 59 code
+			// review): only a genuine terminal counts a completion — a
+			// regeneration lap parks, so it records spend without a count.
+			return r.routeFilterZeroClear(ctx, task, project, siblings, decisions, usage)
 		}
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 	}

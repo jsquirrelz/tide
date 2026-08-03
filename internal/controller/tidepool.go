@@ -1037,12 +1037,27 @@ func (r *TaskReconciler) stampFilterWinnerLoopStatus(ctx context.Context, winner
 // A Rung=="" sibling set (the D-A4 ordinary executor path — generate-and-
 // filter has no rung seam to route a loop through) falls back to the
 // pre-59-08 failTidepoolGroup shape, unchanged.
-func (r *TaskReconciler) routeFilterZeroClear(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) (taskGateResult, error) {
+//
+// usage is the round's summed filter-verifier spend (collectFilterDecisions'
+// second return): the router owns the once-per-round task-metric emission
+// (IN-02, Phase 59 code review) because only IT knows whether this lap
+// reaches a genuine terminal — a regeneration lap parks the reduce Pending
+// (never a completion), so its emit records spend/duration WITHOUT the
+// completion counter, while the bare-fail and exhaustion branches count the
+// failure exactly once at the real terminal.
+func (r *TaskReconciler) routeFilterZeroClear(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision, usage pkgdispatch.Usage) (taskGateResult, error) {
+	emitMetrics := func(countCompletion bool) {
+		if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), metricReasonInternal, countCompletion); emitErr != nil {
+			logf.FromContext(ctx).Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+		}
+	}
+
 	rung := ""
 	if len(siblings) > 0 {
 		rung = siblings[0].Spec.Rung
 	}
 	if rung == "" {
+		emitMetrics(true)
 		if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
 			return taskGateResult{}, fErr
 		}
@@ -1071,8 +1086,13 @@ func (r *TaskReconciler) routeFilterZeroClear(ctx context.Context, task *tidepro
 	iteration := loopStatus.Iteration
 
 	if policy.MaxIterations >= 1 && iteration < policy.MaxIterations {
+		// The lap is abandoned for a fresh regeneration round — spend is
+		// recorded, but no completion is counted for a reduce that parks
+		// rather than terminates (IN-02).
+		emitMetrics(false)
 		return r.triggerFilterRegeneration(ctx, task, project, obj, loopStatus, siblings, decisions, rung, iteration+1)
 	}
+	emitMetrics(true)
 	return r.exhaustFilterZeroClear(ctx, task, project, obj, conditions, phasePtr, loopStatus, siblings, rung, policy)
 }
 
