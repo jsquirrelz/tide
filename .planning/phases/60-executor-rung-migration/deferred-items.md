@@ -288,3 +288,51 @@ rung's own prompt), not a same-file patch:
 **Recommended follow-up:** a gap-closure plan (mirroring 60-09's own shape) implementing
 EITHER (a) or (b) per operator direction, then a fresh billable re-lap (relap-4) of plan
 60-07 Task 1.
+
+## Plan 60-10
+
+**1. Cross-runtime write-scope divergence: the Go CLI harness's `Validate` is NOT
+gitignore-aware (LangGraph chokepoint is)**
+
+**Finding:** Plan 60-10 Task 1 pinned (characterization tests, no runtime code change —
+the enumeration was already correct) that the LangGraph executor's commit chokepoint
+(`cmd/tide-langgraph-verifier/verifier/commit.py`'s `worktree_diff_paths`) enumerates
+writes via `git status --porcelain`, which excludes gitignored files by construction. The
+Go CLI harness's equivalent scope check, `internal/harness/outputs.go`'s `Validate`, does
+NOT share this property — it performs a raw `filepath.WalkDir(workspaceRoot, ...)` with a
+runStart mtime time-fence, never consulting `.gitignore` at all. So the SAME fixture
+`.gitignore` (added in Task 2) cleans the LangGraph runtime's write-scope view but leaves
+the CLI harness's `Validate` walk unaffected — an ignored build artifact is invisible to
+one runtime's scope check and (if `Validate` is ever exercised against a path outside
+`declaredOutputPaths`) still visible to the other's. In practice the CLI sibling never
+triggers this today (per relap-3's own root cause: `claude -p --bare` has Bash disabled,
+so it never runs `go build` itself), but the divergence is real and unpinned by any test.
+
+**Not fixed in-plan:** teaching `Validate` to consult `git check-ignore`/`git status`
+instead of a bare filesystem walk is a non-trivial behavioral change to a shared,
+load-bearing Go harness path (`internal/harness/outputs.go`), not a one-line consistency
+fix, and is well outside plan 60-10's declared `<files>` scope. **Candidate future
+shape:** teach `Validate` to shell out to `git check-ignore --stdin` (or equivalent) for
+git-backed workspaces so both runtimes converge on git-status-native write-scope
+semantics; would need its own plan with a characterization test pinning the current
+raw-walk behavior first (TDD RED before the change).
+
+**2. Product-level question: write-scope behavior on a real target repo with NO
+`.gitignore` at all**
+
+**Finding:** Plan 60-10's fixture `.gitignore` (Task 2) answers the write-scope question
+for THIS repo's demo fixture, but not the general product question: a real target repo
+that has a `go build`-able main package and no `.gitignore` whatsoever would still trip
+BOTH runtimes' fail-closed guards on the exact same stray-binary class of violation
+relap-3 hit — there is no default build-artifact-pattern awareness in either chokepoint,
+and no documented operator guidance steering task gate commands to pre-clean or
+explicitly declare their build outputs.
+
+**Not fixed in-plan** (a genuine product/design question, not a bug in this plan's
+scope): neither candidate shape — (i) teaching the chokepoints a default
+build-artifact-pattern allowlist (e.g. common compiled-binary name heuristics), or (ii)
+documenting an operator-facing constraint that gate commands must pre-clean/declare their
+own build outputs — is built by this plan. **Recommended follow-up:** surface at a future
+operator checkpoint (mirrors the SYS-01 checkpoint precedent) once a second real-world
+target repo without a `.gitignore` is actually exercised, rather than speculatively
+building either shape against a single fixture's evidence.

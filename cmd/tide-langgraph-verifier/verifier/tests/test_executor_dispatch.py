@@ -60,6 +60,32 @@ def _commit_count(worktree: Path) -> int:
     return len(log.stdout.strip().splitlines())
 
 
+def _commit_gitignore(worktree: Path, *patterns: str) -> None:
+    """Commit a tracked .gitignore in `worktree` — mirrors the seeded
+    demo-fixture repo's real-world shape (plan 60-10 Task 2): the ignore
+    rules MUST already be committed before the chokepoint runs, otherwise
+    an uncommitted .gitignore would itself show up as `??` in `git status
+    --porcelain` and become its own declared-output-paths violation."""
+    (worktree / ".gitignore").write_text("\n".join(patterns) + "\n")
+    subprocess.run(["git", "-C", str(worktree), "add", ".gitignore"], check=True)
+    subprocess.run(
+        ["git", "-C", str(worktree), "commit", "-m", "add .gitignore"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
+def _committed_tree(worktree: Path) -> list[str]:
+    tree = subprocess.run(
+        ["git", "-C", str(worktree), "ls-tree", "-r", "--name-only", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return tree.stdout.splitlines()
+
+
 # ---------------------------------------------------------------------------
 # Write-capable worktree gate: an ORDINARY executor (rung=="") is
 # unconditionally write-capable — the widened env.is_repo_write_capable()
@@ -202,6 +228,94 @@ def test_declared_output_paths_allows_a_descendant_of_a_declared_directory(
 
     assert exit_code == 0
     assert _commit_count(fixture_worktree) == 2
+
+
+# ---------------------------------------------------------------------------
+# Gitignore semantics pin (Phase 60 plan 60-10, MIG-05): worktree_diff_paths
+# reads `git status --porcelain`, which already excludes gitignored files —
+# pin BOTH halves of that behavior so a future change to the enumeration
+# (e.g. switching to `--ignored` or a raw filesystem walk) turns one of
+# these tests red. Closes the relap-3 defect
+# (60-07-billable-proof/relap-3/RESULT.md): a bare `go build ./...` writes a
+# stray binary that a real, gitignored fixture repo would never expose to
+# this chokepoint in the first place.
+# ---------------------------------------------------------------------------
+
+
+def test_ignored_build_artifact_is_a_non_write_and_commits_cleanly(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """A committed .gitignore anchoring /tide-demo-fixture makes an
+    identically-named stray build artifact invisible to the
+    DeclaredOutputPaths chokepoint: the commit lands clean, and the
+    ignored artifact is neither in the committed tree nor in `artifacts`."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    _commit_gitignore(fixture_worktree, "/tide-demo-fixture")
+    assert _commit_count(fixture_worktree) == 2
+
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("authored content\n")
+    (fixture_worktree / "tide-demo-fixture").write_text("stray go build binary\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(_executor_envelope(envelope_in_dict, taskUID="gitignore-positive-uid"))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("wrote the declared file; go build left a stray artifact"),
+    )
+
+    assert exit_code == 0
+    assert _commit_count(fixture_worktree) == 3
+
+    tree = _committed_tree(fixture_worktree)
+    assert "EXECUTOR_WROTE_THIS.txt" in tree
+    assert "tide-demo-fixture" not in tree
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 0
+    assert out["artifacts"] == ["EXECUTOR_WROTE_THIS.txt"]
+
+
+def test_unignored_undeclared_artifact_still_fails_closed_with_gitignore_present(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """A committed .gitignore must not weaken the DeclaredOutputPaths guard
+    for a path its rules don't cover — the guard-preservation half of the
+    gitignore-semantics pin."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    _commit_gitignore(fixture_worktree, "/tide-demo-fixture")
+    assert _commit_count(fixture_worktree) == 2
+
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("authored content\n")
+    (fixture_worktree / "rogue-artifact").write_text("an unignored, undeclared write\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(_executor_envelope(envelope_in_dict, taskUID="gitignore-negative-uid"))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("wrote the declared file plus a rogue undeclared artifact"),
+    )
+
+    assert exit_code == 1
+    assert _commit_count(fixture_worktree) == 2  # no new commit created
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 1
+    assert "declared-output-paths-violation" in out["reason"]
+    assert "rogue-artifact" in out["reason"]
+    assert "git" not in out
+    assert "artifacts" not in out
 
 
 # ---------------------------------------------------------------------------

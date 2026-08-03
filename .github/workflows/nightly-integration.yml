@@ -148,7 +148,7 @@ jobs:
             set -e
             tide-demo-init --bootstrap-dir /tmp/demo.git
             git -C /tmp/demo.git ls-tree -r --name-only HEAD | sort > /tmp/tree.txt
-            for f in go.mod go.sum main.go main_test.go; do
+            for f in go.mod go.sum main.go main_test.go .gitignore; do
               grep -qx "$f" /tmp/tree.txt || { echo "MISSING $f in seeded fixture tree"; cat /tmp/tree.txt; exit 1; }
             done'
           echo "PASS: seeded fixture tree complete"
