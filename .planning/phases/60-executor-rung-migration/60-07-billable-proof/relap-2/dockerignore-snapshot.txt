@@ -1,0 +1,73 @@
+# More info: https://docs.docker.com/engine/reference/builder/#dockerignore-file
+# Ignore everything by default and re-include only needed files
+**
+
+# Re-include Go source files (but not *_test.go)
+!**/*.go
+**/*_test.go
+
+# Re-include Go module files
+!go.mod
+!go.sum
+
+# Re-include embedded data files needed by go:embed directives
+# (e.g. internal/gitleaks/default_rules.toml referenced by scanner.go)
+!**/*.toml
+
+# Re-include prompt templates for the claude-subagent image
+# (internal/subagent/common/prompt_templates.go: //go:embed templates/*.tmpl).
+# Without this, `**` excludes the .tmpl files and the claude-subagent build
+# fails with "pattern templates/*.tmpl: no matching files found".
+!**/*.tmpl
+
+# Re-include the dashboard SPA bundle for the dashboard image build
+# (cmd/dashboard/embed/embed.go: //go:embed all:dist requires dist/ contents).
+# This was added in Phase 04.1 Plan 14 UAT closeout when the dashboard image
+# was split out of the shared controller Dockerfile (Dockerfile.dashboard).
+!cmd/dashboard/embed/dist/**
+
+# Re-include tide-git-http-server config/entrypoint (Phase 8 in-cluster git-http server).
+# These are shell/nginx config files not matched by the Go/toml/tmpl patterns above.
+!images/tide-git-http-server/nginx.conf
+!images/tide-git-http-server/entrypoint.sh
+
+# Re-include tide-egress-proxy entrypoint (Phase 57 D-10). squid.conf.tmpl is
+# already covered by the !**/*.tmpl re-include above; entrypoint.sh is not.
+!images/tide-egress-proxy/entrypoint.sh
+
+# Re-include dashboard/web source for the spa-builder node stage in Dockerfile.dashboard
+# (Phase 22 FIX-01: multi-stage build regenerates dist/ from source, never trusts committed dist/).
+# node_modules/ is intentionally excluded — npm ci runs inside the container and populates it there.
+!dashboard/web/src/**
+!dashboard/web/index.html
+!dashboard/web/package.json
+!dashboard/web/package-lock.json
+!dashboard/web/vite.config.ts
+!dashboard/web/tsconfig.json
+!dashboard/web/tsconfig.app.json
+!dashboard/web/tsconfig.node.json
+!dashboard/web/.nvmrc
+
+# Re-include the tide-langgraph-verifier Python source tree (Phase 48).
+# Without this, the deny-by-default `**` above silently excludes the
+# entire image's source (requirements files, pyproject.toml, verifier/).
+!cmd/tide-langgraph-verifier/**
+
+# Re-exclude harness working dirs LAST (last match wins): residual Claude Code
+# agent worktrees are full repo checkouts whose *.go/*.toml/*.tmpl files the
+# re-includes above would otherwise sweep into every image's build context
+# (observed inflating it past 190 MB across 60+ stale worktrees).
+.claude
+.claude/**
+.worktrees
+.worktrees/**
+
+# Re-exclude local Python dev artifacts swept in by !cmd/tide-langgraph-verifier/**.
+# The image's pip install runs inside the container; the 125 MB host .venv and
+# pytest caches must never ride along in the build context.
+cmd/tide-langgraph-verifier/.venv
+cmd/tide-langgraph-verifier/.venv/**
+cmd/tide-langgraph-verifier/.pytest_cache
+cmd/tide-langgraph-verifier/.pytest_cache/**
+**/__pycache__
+**/__pycache__/**

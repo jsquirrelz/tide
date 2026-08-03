@@ -1,0 +1,28 @@
+Pod: tide-task-ad13f8e4-a0b9-41c2-a154-931e8506464b-1-7mrlv
+Container: subagent
+Namespace: tide-shadow-pair-task-rung
+
+status.containerStatuses[0].state.terminated (captured live before the Job's
+ttlSecondsAfterFinished:600 reaped the pod):
+
+{
+  "terminated": {
+    "containerID": "containerd://8b732107ee249d3f27fe540fc5406c8335e037840845d3b7610fdc1a9a8207bb",
+    "exitCode": 1,
+    "finishedAt": "2026-08-03T19:32:15Z",
+    "message": "{\"exitCode\": 1, \"reason\": \"declared-output-paths-violation: go.mod; tide-demo-fixture not in DeclaredOutputPaths ['main.go', 'main_test.go']\", \"gateDecision\": \"\", \"findingsCount\": 0, \"highSeverityCount\": 0, \"terminalReason\": \"blocked\", \"changedFileCount\": 0, \"childCount\": 0}",
+    "reason": "Error",
+    "startedAt": "2026-08-03T19:29:31Z"
+  }
+}
+
+kubectl logs (all containers, subagent container stdout was empty; only the
+credproxy sidecar logged its normal startup/shutdown lines, confirming the
+agent loop itself never printed anything to stdout before the fail-closed
+write-scope guard terminated it):
+
+[pod/tide-task-ad13f8e4-a0b9-41c2-a154-931e8506464b-1-7mrlv/tide-credproxy] {"level":"info","ts":1785785370.1580567,"logger":"credproxy","caller":"credproxy/main.go:113","msg":"loaded ExtraAllowedRoutes","count":0,"routes":[]}
+[pod/tide-task-ad13f8e4-a0b9-41c2-a154-931e8506464b-1-7mrlv/tide-credproxy] {"level":"info","ts":1785785370.1612802,"logger":"credproxy","caller":"credproxy/main.go:116","msg":"minting self-signed cert","certDir":"/etc/tide/proxy","validity":"24h0m0s"}
+[pod/tide-task-ad13f8e4-a0b9-41c2-a154-931e8506464b-1-7mrlv/tide-credproxy] {"level":"info","ts":1785785370.1764646,"logger":"credproxy","caller":"credproxy/main.go:143","msg":"starting credential proxy","listenAddr":"127.0.0.1:8443","certDir":"/etc/tide/proxy","upstreamURL":"https://api.anthropic.com","taskUID":"ad13f8e4-a0b9-41c2-a154-931e8506464b"}
+[pod/tide-task-ad13f8e4-a0b9-41c2-a154-931e8506464b-1-7mrlv/tide-credproxy] credproxy listening on 127.0.0.1:8443
+[pod/tide-task-ad13f8e4-a0b9-41c2-a154-931e8506464b-1-7mrlv/tide-credproxy] {"level":"info","ts":1785785536.3693974,"logger":"credproxy","caller":"credproxy/main.go:160","msg":"credential proxy shut down cleanly"}

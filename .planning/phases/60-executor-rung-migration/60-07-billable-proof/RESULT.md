@@ -253,3 +253,25 @@ possible Task 3 continuation once the evaluator's infrastructure gap is addresse
 - `test -f .planning/phases/60-executor-rung-migration/60-07-billable-proof/RESULT.md` → FOUND (this file)
 - `test -f .planning/phases/60-executor-rung-migration/60-07-billable-proof/check_promotion.py` → FOUND
 - `grep -qiE 'APPROVED|REPAIRABLE|BLOCKED' RESULT.md` → matches "REPAIRABLE" (multiple occurrences)
+
+## Re-lap 2 (2026-08-03, after gap plan 60-08's Go-toolchain + RunEvidence.Commands fix)
+
+Fresh billable re-lap, full evidence at `relap-2/RESULT.md`. **Outcome changed shape
+entirely: the reduce failed to converge (1/2 < minSuccess=2) before any floor
+evaluator ever dispatched — no GateDecision was produced this lap.** s0 (CLI)
+succeeded identically to lap 1 ($0.36 total spend). s1 (LangGraph) hit a NEW,
+Phase-60-unrelated root cause newly EXPOSED (not created) by 60-08's toolchain fix:
+the fixture's target demo-remote repo was seeded missing `go.mod`/`go.sum`/
+`main_test.go` (a pre-existing `.dockerignore` build-context scoping bug in
+`images/tide-demo-init/Dockerfile`'s fixture-COPY step), so once the LangGraph
+candidate could actually run the fixture prompt's literal `go build`/`go test`
+instructions, it discovered an unbuildable repo and attempted a self-directed
+`go mod init` fix — correctly blocked by the fail-closed declared-output-paths
+guard (`terminalReason: blocked`). Root-caused with three independent lines of
+evidence (seeded-repo tree, the shipped binary's own embedded file list, and the
+`.dockerignore` text itself); NOT fixed inline, NOT re-lapped again this session
+per explicit instruction. Two candidate fix shapes identified (fix the
+`.dockerignore` scoping vs. narrow the fixture-prompt's own build-command
+instructions) — both out of this session's scope, logged to `deferred-items.md` for
+operator direction. No self-approval; no `SystemExperiment` was ever applied (there
+was nothing to approve). Cluster `tide-test` left up.

@@ -1,0 +1,28 @@
+NAME                                                         READY   STATUS      RESTARTS   AGE
+pod/relap2-git-read                                          0/1     Completed   0          3m58s
+pod/tide-push-c667faf0-d335-43c2-bb61-4d45e9555482-z4s42     0/1     Error       0          9s
+pod/tide-task-939f6a45-afb8-45a9-bcee-6628596e5d9c-1-fxfgj   0/2     Completed   0          13m
+
+NAME                                                         STATUS     COMPLETIONS   DURATION   AGE
+job.batch/tide-push-c667faf0-d335-43c2-bb61-4d45e9555482     Running    0/1           9s         9s
+job.batch/tide-task-939f6a45-afb8-45a9-bcee-6628596e5d9c-1   Complete   1/1           5m46s      13m
+
+NAME                                                    PHASE     STATUS   AGE
+project.tideproject.k8s/shadow-pair-task-rung-project   Running   True     17m
+
+NAME                                                        PHASE   STATUS   AGE
+milestone.tideproject.k8s/shadow-pair-task-rung-milestone                    17m
+
+NAME                                                PHASE     STATUS   AGE
+phase.tideproject.k8s/shadow-pair-task-rung-phase   Running            17m
+
+NAME                                              PHASE     STATUS   AGE
+plan.tideproject.k8s/shadow-pair-task-rung-plan   Running            17m
+
+NAME                                                   PHASE       STATUS   AGE
+task.tideproject.k8s/shadow-pair-task-rung-reduce      Failed               13m
+task.tideproject.k8s/shadow-pair-task-rung-reduce-s0   Succeeded            13m
+task.tideproject.k8s/shadow-pair-task-rung-reduce-s1   Failed               13m
+
+NAME                                                              KIND      PHASE     AGE
+systemcandidate.tideproject.k8s/shadow-pair-task-rung-candidate   runtime   Pending   13m

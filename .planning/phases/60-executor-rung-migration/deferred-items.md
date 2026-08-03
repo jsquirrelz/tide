@@ -161,3 +161,68 @@ recurs on a future session, skip straight to the `DOCKER_CONFIG=<empty-auths-dir
 workaround rather than waiting on a hung `docker pull`/`docker build`; a longer-term
 fix would restart/reset Docker Desktop's credential helper or switch
 `~/.docker/config.json`'s `credsStore` off entirely on this host.
+
+**Correction found live in the 60-07 re-lap (2026-08-03):** redirecting
+`DOCKER_CONFIG` to a stripped `{"auths": {}}` directory (as this workaround
+originally recommended) breaks `docker`'s buildx/cli-plugins discovery (plugins are
+found via `~/.docker/cli-plugins/`, not re-derivable from an alternate
+`DOCKER_CONFIG` dir) — `docker build` silently falls back to the legacy builder,
+which cannot resolve `--platform=$BUILDPLATFORM` build args (`failed to parse
+platform ""`) and hard-fails every multi-arch-aware Dockerfile in this repo. The
+correct workaround is: kill the stuck `docker-credential-desktop get` processes
+(`pkill -f "docker-credential-desktop get"`) and build with the NORMAL
+`~/.docker/config.json` in place (do NOT redirect `DOCKER_CONFIG`). Confirmed live:
+killing ~65 stuck helper processes and rebuilding with the default Docker config
+completed all 10 `make test-int-kind-prep` image builds normally.
+
+## Plan 60-07 re-lap 2 (2026-08-03, post-60-08): demo-remote fixture seeded missing go.mod/go.sum/main_test.go — `.dockerignore` build-context scoping bug (NOT a Phase 60 defect, newly EXPOSED by 60-08)
+
+**Finding:** The fresh billable re-lap of plan 60-07 Task 1 (after gap plan 60-08
+added a real Go toolchain to `tide-langgraph-verifier:test`) surfaced a reduce
+failure BEFORE any floor evaluator could dispatch: s1 (the LangGraph candidate)
+`Failed` with `terminalReason: blocked`, `reason: "declared-output-paths-violation:
+go.mod; tide-demo-fixture not in DeclaredOutputPaths ['main.go', 'main_test.go']"`.
+Root cause (three independent lines of evidence, full detail + evidence files in
+`.planning/phases/60-executor-rung-migration/60-07-billable-proof/relap-2/RESULT.md`):
+the `examples/projects/medium` demo-remote git repo this fixture's siblings work
+against was seeded by `tide-demo-init:1.0.0` with **only `main.go`** — missing
+`go.mod`, `go.sum`, and `main_test.go` — because the repo-root `.dockerignore`'s
+deny-by-default rules (`**/*_test.go` re-exclusion, plus root-anchored-only
+`!go.mod`/`!go.sum`) silently strip those three files from EVERY image's Docker
+build context, including `images/tide-demo-init/Dockerfile`'s
+`COPY examples/tide-demo-fixture/ cmd/tide-demo-init/fixture/` step — even though
+that Dockerfile's own shim-rename logic (`go.mod`→`go.mod.txt`, reversed by
+`main.go`'s `restoreShimmedName` at unpack time) is correctly designed to carry
+them through IF they ever reached the build context. The SOT at
+`examples/tide-demo-fixture/` itself is intact (has all 5 files); only the Docker
+build context view of it is truncated.
+
+**Why this predates Phase 60 but was never seen before:** the CLI sibling
+(`claude -p --bare`, Write/Edit auto-approved, Bash not, per this repo's own
+CLAUDE.md) never invokes `go build`/`go test` itself — it just writes
+`main.go`/`main_test.go` directly, so it never discovers the missing `go.mod`. No
+other fixture reusing this demo-remote (`examples/projects/medium`,
+`shadow-pair-plan-rung`) dispatches a real build/test command against `main.go`
+itself. `shadow-pair-task-rung/fixture-prompt.md` is the first prompt in the whole
+ladder to literally instruct "Run `go test ./...`" / "Run `go build ./...`" as
+steps — and until 60-08 the LangGraph image had no `go` binary to run them with
+(the SAME symptom surfaced one layer up, at the EVALUATOR's own gate-command
+execution, as lap 1's `fixture_gate_command_result` finding). Now that a real
+toolchain exists, the candidate's own agent loop follows the prompt literally,
+discovers the repo doesn't build, and attempts `go mod init` to fix it — which the
+SAME prompt's own constraints explicitly forbid ("Do not modify `go.mod`...").
+The fixture-prompt's literal build instructions are now self-contradictory against
+the repo's actual (buggy) seeded state.
+
+**Not fixed in-plan** (Rule 4 — two candidate fix shapes exist, neither a
+same-file patch, both outside this session's declared file scope): **(a)** fix the
+`.dockerignore` scoping (e.g. `!examples/tide-demo-fixture/**`) so
+`tide-demo-init` faithfully reproduces its SOT — closes the true root, unrelated to
+Phase 60, arguably a standing correctness bug regardless; or **(b)** narrow
+`fixture-prompt.md`'s own literal build-command instructions so the LangGraph
+candidate isn't directed to self-verify against a repo state the fixture doesn't
+actually guarantee, relying on the EVALUATOR's own external `gateCommand` instead.
+**Recommended follow-up:** a gap-closure plan (operator picks (a), (b), or both)
+followed by a fresh billable re-lap of plan 60-07 Task 1. $0.36 spent this lap (s0's
+real successful dispatch only; s1 blocked before any commit). Cluster `tide-test`
+left up at the reduce-Failed state for operator inspection.
