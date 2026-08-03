@@ -328,10 +328,17 @@ def _handle_executor_result(
 
     changed_files, changed_file_total = commit.changed_file_manifest(worktree_dir)
     artifacts = [path for _status, path in changed_files]
-    run_evidence = {
+    run_evidence: dict[str, Any] = {
         "changedFiles": [{"path": path, "status": status} for status, path in changed_files],
         "changedFileTotal": changed_file_total,
     }
+    # Phase 60 D-15 (plan 60-08): populate the previously-empty
+    # RunEvidence.Commands from the run_command trace this dispatch just
+    # accumulated. omitempty parity with the Go struct — a dispatch that
+    # ran zero commands emits no "commands" key at all, never `commands: []`.
+    commands = tools.drain_command_trace()
+    if commands:
+        run_evidence["commands"] = commands
 
     envelope.write_envelope_out(
         _out_path_for(in_path),
@@ -606,6 +613,12 @@ def main(
         # agent.run_agent's own role=="planner"-gated except clause), so it
         # falls straight through to the generic agent-error path below,
         # unchanged.
+        #
+        # Phase 60 D-15 (plan 60-08): reset the in-process run_command
+        # trace BEFORE the agent loop runs, so this dispatch's evidence is
+        # isolated from any prior dispatch in the same process (relevant to
+        # pytest and any future warm-pod reuse alike).
+        tools.reset_command_trace()
         try:
             result_text = run_agent_fn(model, prompt, role=role, level=env.level)
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit

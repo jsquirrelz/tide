@@ -4,14 +4,31 @@
 #   docker build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test \
 #                -f cmd/tide-langgraph-verifier/Dockerfile .
 #
-# Single-stage: no Go build stage needed (unlike images/claude-subagent/Dockerfile)
-# — this image is pure Python, decoding envelopes and running the LangGraph
-# agent directly; it never imports pkg/dispatch (import-firewalled to Go, D-03).
+# Carries a pinned Go toolchain (Phase 60 MIG-05, plan 60-08 — operator-
+# approved 2026-08-03), SUPERSEDING the prior "pure Python, no Go build
+# stage needed" posture: the executor role's floor evaluator runs in-pod Go
+# gate commands (`go build ./... && go test ./...`) against sibling
+# worktrees, and TIDE-on-TIDE's own gate commands are Go, so a toolchain-
+# less image can no longer serve this dispatch. Go-only scope per the
+# operator decision — no Node, no build-essential. This is a RUNTIME
+# dependency for gate commands, NOT a Go build of this image's own source —
+# the import firewall still holds: this image never imports pkg/dispatch
+# (import-firewalled to Go, D-03), it only decodes envelopes and runs the
+# LangGraph agent directly.
 #
 # Base digest re-resolved live (docker pull python:3.13-slim-bookworm) same day
 # as RESEARCH.md's citation — zero drift in this window. Re-verify at actual
 # build time per D-10's "1.x moves ~weekly" discipline; this is the BASE image,
 # not the pinned Python packages, but it is rebuilt periodically upstream too.
+#
+# The Go toolchain stage below (golang:1.26-bookworm) is digest-pinned the
+# same way, re-resolved live (docker pull golang:1.26-bookworm) the same
+# day. It is deliberately the glibc/Debian "-bookworm" variant, matched to
+# this image's own python:3.13-slim-bookworm base ABI — the musl
+# "golang:1.26-alpine" variant images/claude-subagent/Dockerfile uses would
+# not run against a glibc base.
+FROM golang:1.26-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651 AS gotoolchain
+
 FROM python:3.13-slim-bookworm@sha256:9d7f287598e1a5a978c015ee176d8216435aaf335ed69ac3c38dd1bbb10e8d64
 
 RUN apt-get update \
@@ -24,6 +41,26 @@ RUN apt-get update \
     # mirroring images/claude-subagent/Dockerfile. Covers the git_read tool's
     # subprocess shell-outs against the already-materialized Task worktree.
     && git config --system --add safe.directory '*'
+
+# Phase 60 MIG-05 (plan 60-08): the pinned Go toolchain itself, copied whole
+# from the digest-pinned gotoolchain stage above (matches go.mod's
+# `go 1.26.0`). GOPATH/GOCACHE point at uid-1000-writable /tmp paths — the
+# pod runs as USER 1000 below with no home directory, so without this,
+# fixing the missing-toolchain exit-127 would just trade it for a NEW
+# cache-write-permission-denied failure class (proven by
+# testdata/go-toolchain-smoke/, run against the built image as uid 1000,
+# never baked into this build itself). GOTOOLCHAIN=local keeps a target
+# module's own newer `go` directive from triggering an egress toolchain
+# download (no such egress is allowlisted for a stdlib-only gate command).
+# CGO_ENABLED=0 keeps the Go-only scope honest (no build-essential / C
+# compiler) — the smoke fixture and the Phase-51 Farewell task's own gate
+# command are both stdlib-only.
+COPY --from=gotoolchain /usr/local/go /usr/local/go
+ENV PATH="/usr/local/go/bin:${PATH}" \
+    GOPATH=/tmp/go \
+    GOCACHE=/tmp/go-build \
+    GOTOOLCHAIN=local \
+    CGO_ENABLED=0
 
 WORKDIR /app
 

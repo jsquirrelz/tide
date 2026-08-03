@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 from verifier import __main__ as entrypoint
-from verifier import commit
+from verifier import commit, tools
 
 
 def _fake_run_agent(text: str):
@@ -19,6 +19,21 @@ def _fake_run_agent(text: str):
     branches."""
 
     def _fn(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+        return text
+
+    return _fn
+
+
+def _fake_run_agent_that_runs_commands(text: str, commands: list[str]):
+    """Build a run_agent_fn double that, in addition to returning `text`,
+    actually invokes tools.run_command for each of `commands` — simulating
+    a real executor agent loop's tool calls (Phase 60 D-15, plan 60-08) so
+    the resulting envelope's RunEvidence.Commands can be asserted against a
+    real, redacted, bounded trace rather than a hand-built dict."""
+
+    def _fn(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+        for command in commands:
+            tools.run_command.invoke({"command": command})
         return text
 
     return _fn
@@ -245,6 +260,10 @@ def test_valid_commit_stamps_git_artifacts_and_run_evidence(
     assert out["runEvidence"]["changedFiles"] == [
         {"path": "EXECUTOR_WROTE_THIS.txt", "status": "A"}
     ]
+    # Phase 60 D-15 (plan 60-08): this dispatch's run_agent_fn double never
+    # calls tools.run_command, so RunEvidence carries no "commands" key at
+    # all (omitempty parity with the Go struct) — never `"commands": []`.
+    assert "commands" not in out["runEvidence"]
     assert "childCRDs" not in out
     assert "childCount" not in out
 
@@ -252,6 +271,85 @@ def test_valid_commit_stamps_git_artifacts_and_run_evidence(
     assert stub["exitCode"] == 0
     assert stub["terminalReason"] == "completed"
     assert stub["changedFileCount"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Phase 60 D-15 (plan 60-08): RunEvidence.Commands is populated from the
+# executor's real run_command invocations — closes the major
+# tool_loop_observability floor finding.
+# ---------------------------------------------------------------------------
+
+
+def test_valid_commit_includes_bounded_commands_from_the_agent_loop(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    tools.reset_command_trace()
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("authored content\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(_executor_envelope(envelope_in_dict, taskUID="commands-test-uid"))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    secret = "sk-ant-api03-" + "c" * 25
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_that_runs_commands(
+            "wrote the declared file",
+            [f"echo {secret}", "go build ./..."],
+        ),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    commands = out["runEvidence"]["commands"]
+    assert len(commands) == 2
+    assert any("go build ./..." in c for c in commands)
+    # redact-before-record: the secret never reaches the envelope.
+    assert not any(secret in c for c in commands)
+    assert any("[REDACTED]" in c for c in commands)
+
+
+def test_commands_trace_is_isolated_between_two_dispatches(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """The command trace resets at the start of EACH executor dispatch — a
+    second dispatch that runs no commands must not inherit the first
+    dispatch's trace (module-level accumulator, same process)."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    tools.reset_command_trace()
+
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("first dispatch\n")
+    first_in = tmp_path / "first-in.json"
+    first_in.write_text(json.dumps(_executor_envelope(envelope_in_dict, taskUID="first-uid")))
+    first_stub = tmp_path / "first-stub"
+    entrypoint.main(
+        in_path=str(first_in),
+        termination_message_path=str(first_stub),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_that_runs_commands("did work", ["echo dispatch-one"]),
+    )
+
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("second dispatch\n")
+    second_in = tmp_path / "second-in.json"
+    second_in.write_text(json.dumps(_executor_envelope(envelope_in_dict, taskUID="second-uid")))
+    second_stub = tmp_path / "second-stub"
+    entrypoint.main(
+        in_path=str(second_in),
+        termination_message_path=str(second_stub),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("did work, ran no commands"),
+    )
+
+    # Both in.json files share tmp_path as their parent, so _out_path_for
+    # resolves both to the SAME tmp_path/out.json — the second dispatch's
+    # write is what's on disk after both entrypoint.main() calls above.
+    second_out = json.loads((tmp_path / "out.json").read_text())
+    assert "commands" not in second_out["runEvidence"]
 
 
 def test_executor_never_takes_the_planner_branch(

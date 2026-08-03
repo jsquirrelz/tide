@@ -133,3 +133,31 @@ tidepool group (a structurally separate Task tree with distinct UIDs and wave).
 `maxAttemptsPerTask: 0` / a pre-emptive Plan-level dispatch gate for shadow-pair
 fixtures, or documents "delete ALL rogue planner AND task Jobs within N seconds of
 apply" as a mandatory, scripted (not manual) step in every rung fixture's README.
+
+## Plan 60-08 Task 1: local Docker Desktop `credsStore` hang blocks `docker pull` of a PUBLIC image (environmental, workaround applied)
+
+**Finding:** `docker pull golang:1.26-bookworm` (needed to resolve the live digest per
+this Dockerfile's own FROM-digest discipline) hung indefinitely (30+ min, zero
+progress output) on this local dev machine. Root cause: `~/.docker/config.json` sets
+`"credsStore": "desktop"`, so every `docker pull`/`docker build` invokes
+`docker-credential-desktop get` for a credential lookup — even for a fully public,
+unauthenticated image. `ps aux` showed dozens of long-stuck `docker-credential-desktop
+get` processes accumulated over several PRIOR days (`Sun05AM`, `Sun07AM`, etc.,
+never exiting), confirming this credential helper is generally wedged on this host,
+not a one-off. Network reachability to `registry-1.docker.io` was independently
+confirmed fine (`curl -sI` returned `401` instantly) — the hang is entirely in the
+credential-helper subprocess, not the registry.
+
+**Worked around live:** killed the stuck `docker pull`/`docker-credential-desktop`
+processes, then re-ran both the digest-resolution pull AND the Task 1 `docker build`
+with `DOCKER_CONFIG=/tmp/docker-config-nocreds` pointed at a minimal
+`{"auths": {}}` config (no `credsStore` key) — both completed normally in under a
+minute. Digest resolved live:
+`golang:1.26-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651`.
+
+**Not fixed in-plan** (environmental/host config, outside this plan's file scope —
+`~/.docker/config.json` is not a repo artifact). **Recommended follow-up:** if this
+recurs on a future session, skip straight to the `DOCKER_CONFIG=<empty-auths-dir>`
+workaround rather than waiting on a hung `docker pull`/`docker build`; a longer-term
+fix would restart/reset Docker Desktop's credential helper or switch
+`~/.docker/config.json`'s `credsStore` off entirely on this host.

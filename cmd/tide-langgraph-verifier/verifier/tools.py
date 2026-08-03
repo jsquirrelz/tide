@@ -28,8 +28,11 @@ from __future__ import annotations
 import os
 import shlex
 import subprocess
+import time
 
 from langchain_core.tools import tool
+
+from verifier import redact
 
 # Read-only git subcommand allowlist. Anything not in this set — including
 # "commit", "push", "worktree" (never "worktree add"; RESEARCH Pitfall D),
@@ -71,6 +74,13 @@ GATE_COMMAND_TIMEOUT_SECONDS = 60
 # model-chosen executor command (build/test/lint) is a different workload
 # shape from a fixed orchestrator-declared gate command.
 RUN_COMMAND_TIMEOUT_SECONDS = 120
+
+# Phase 60 D-15 (plan 60-08): mirror pkg/dispatch.MaxRunEvidenceCommands /
+# MaxRunEvidenceCommandBytes exactly — the bound [drain_command_trace]
+# applies so a runaway tool loop or an over-long command can't inflate
+# EnvelopeOut.RunEvidence.Commands past the wire contract's own shape.
+MAX_RUN_EVIDENCE_COMMANDS = 10
+MAX_RUN_EVIDENCE_COMMAND_BYTES = 256
 
 # CR-01: the ONLY source `run_gate_command` ever reads its command from.
 # Never a model-supplied tool-call argument, never repo content.
@@ -378,6 +388,50 @@ def run_gate_command(command: str | None = None) -> str:
     return f"exit_code={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
 
 
+# Phase 60 D-15 (plan 60-08, closes the tool_loop_observability floor
+# finding): an in-process, module-level accumulator of run_command
+# invocations. Non-agentic bookkeeping — same discipline as commit.py's
+# deterministic post-loop helpers — never a LangChain tool itself, so the
+# model can never read or clear it directly. [reset_command_trace] is
+# called once at the START of an executor dispatch (before run_agent_fn);
+# [drain_command_trace] is read by the result builder afterward.
+_command_trace: list[str] = []
+
+
+def reset_command_trace() -> None:
+    """Clear the in-process command trace.
+
+    MUST be called once at the start of every executor dispatch, before the
+    agent loop runs — without this, a long-lived process (e.g. pytest
+    exercising run_command across multiple tests, or a future warm-pod
+    reuse) would bleed one dispatch's commands into the next dispatch's
+    RunEvidence.
+    """
+    _command_trace.clear()
+
+
+def drain_command_trace() -> list[str]:
+    """Return the accumulated command trace, bounded to
+    pkg/dispatch.RunEvidence.Bounded parity: at most
+    MAX_RUN_EVIDENCE_COMMANDS entries, each truncated to
+    MAX_RUN_EVIDENCE_COMMAND_BYTES. Mirrors commit.py's
+    changed_file_manifest bounding shape. Non-destructive — does not clear
+    the trace; [reset_command_trace] owns that, called once per dispatch.
+    """
+    bounded = _command_trace[:MAX_RUN_EVIDENCE_COMMANDS]
+    return [entry[:MAX_RUN_EVIDENCE_COMMAND_BYTES] for entry in bounded]
+
+
+def _record_command_trace(redacted_command: str, exit_code: int, duration_seconds: float) -> None:
+    """Append one compact record — the caller has ALREADY redacted
+    `redacted_command` via redact.string (redact-before-record, D-09's
+    ordering discipline: a secret echoed in a model-chosen command must
+    never reach this accumulator unredacted). Stored as a plain string so
+    it drops straight into the existing `commands: list[str]` wire shape
+    with no further transformation."""
+    _command_trace.append(f"{redacted_command} | exit={exit_code} | {duration_seconds:.3f}s")
+
+
 @tool
 def run_command(command: str) -> str:
     """Run a MODEL-CHOSEN command in the Task worktree and return its exit
@@ -409,6 +463,13 @@ def run_command(command: str) -> str:
     returns exit_code=124 (subprocess.TimeoutExpired is a SubprocessError,
     not an OSError, and would crash the whole agent loop if uncaught); an
     unrunnable command (OSError) returns exit_code=1.
+
+    Phase 60 D-15 (plan 60-08): every invocation — success, timeout, or
+    OSError alike — is additionally recorded into the in-process command
+    trace (redact.string applied to `command` BEFORE recording, D-09's
+    redact-before-record ordering) for [drain_command_trace] to read into
+    RunEvidence.Commands. This recording is purely additive: it never
+    changes what this tool returns, executes, or how it fails.
     """
     # See git_read's identical guard above: not every dispatch provisions a
     # worktree, and an OSError from a missing cwd must stay a recoverable
@@ -417,6 +478,8 @@ def run_command(command: str) -> str:
     if not os.path.isdir(worktree_dir):
         return f"exit_code=1\nstdout:\nstderr:\n{_worktree_unavailable_message()}"
 
+    redacted_command = redact.string(command)
+    started_at = time.monotonic()
     try:
         result = subprocess.run(  # noqa: S602 — D-10: the model's own command IS what executes here, by design
             command,
@@ -430,10 +493,13 @@ def run_command(command: str) -> str:
     except subprocess.TimeoutExpired:
         # See run_gate_command's identical handler above: TimeoutExpired is
         # not an OSError and must never escape the tool layer.
+        _record_command_trace(redacted_command, 124, time.monotonic() - started_at)
         return (
             "exit_code=124\nstdout:\nstderr:\n"
             f"command timed out after {RUN_COMMAND_TIMEOUT_SECONDS}s"
         )
     except OSError as exc:
+        _record_command_trace(redacted_command, 1, time.monotonic() - started_at)
         return f"exit_code=1\nstdout:\nstderr:\ncould not run command in {worktree_dir!r}: {exc}"
+    _record_command_trace(redacted_command, result.returncode, time.monotonic() - started_at)
     return f"exit_code={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
