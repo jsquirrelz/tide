@@ -416,7 +416,8 @@ func (r *TaskReconciler) dispatchTournamentPanel(ctx context.Context, task *tide
 	// concurrency cap cannot admit every pending seat this reconcile,
 	// dispatch NOTHING (no partial panel), requeue. Budget headroom is
 	// ALREADY secured at group admission (ensureTidepoolGroupReservation,
-	// tidepool_rails.go) — no HasHeadroom/ReserveGroup call here.
+	// tidepool_rails.go) — this function makes no reservation-store call of
+	// its own (concurrency-cap admission only, a distinct gate from budget).
 	admissionCap := effectiveVerifierConcurrencyCap(len(pending))
 	otherInFlight, cErr := tournamentPanelAdmissionInFlight(ctx, r.Client, task.Namespace, project.Name, task.UID)
 	if cErr != nil {

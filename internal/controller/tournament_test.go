@@ -21,9 +21,8 @@ limitations under the License.
 //	Task 2: rankTournamentCandidates (pure, no client) + collectTournamentDecisions
 //	(fake client + panelMapEnvReader, fail-closed) + the zero-clear routing
 //	handoff to the EXISTING routeFilterZeroClear (tidepool.go, UNMODIFIED).
-//	Task 3 (this file, appended below by its own commit): dispatchTournamentPanel
-//	— N*K whole-shape atomic admission, zero head-to-head Jobs, idempotent
-//	re-reconcile.
+//	Task 3: dispatchTournamentPanel — N*K whole-shape atomic admission, zero
+//	head-to-head Jobs, idempotent re-reconcile.
 package controller
 
 import (
@@ -34,6 +33,7 @@ import (
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -322,5 +322,162 @@ func TestTournamentZeroClearRouting(t *testing.T) {
 		if strings.Contains(cond.Message, "graft-merge stage") {
 			t.Errorf("reduce carries a graft-merge-stage condition — the merge stub must NEVER be invoked on a zero-clear round: %+v", cond)
 		}
+	}
+}
+
+// ============================================================
+// Task 3: dispatchTournamentPanel — whole-N*K atomic admission
+// ============================================================
+
+func TestDispatchTournamentPanel_CreatesNTimesKReadOnlyVerifierJobs(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-panel-proj")
+	reduce := newTournamentReduceFixture("reduce-tourn-1", 2)
+	cands := []*tideprojectv1alpha3.Task{
+		newTournamentCandidateFixture("reduce-tourn-1-s0", 0),
+		newTournamentCandidateFixture("reduce-tourn-1-s1", 1),
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, reduce, cands[0], cands[1]).
+		WithStatusSubresource(reduce).
+		Build()
+
+	r := newTournamentTestReconciler(c, s, nil)
+	seats := []pkgdispatch.VerifyPanelSeat{{Vendor: "anthropic", Model: "m1"}, {Vendor: "anthropic", Model: "m2"}}
+	siblings := []tideprojectv1alpha3.Task{*cands[0], *cands[1]}
+
+	allLanded, err := r.dispatchTournamentPanel(context.Background(), reduce, project, siblings, seats)
+	if err != nil {
+		t.Fatalf("dispatchTournamentPanel: %v", err)
+	}
+	if allLanded {
+		t.Error("allLanded = true immediately after first dispatch, want false (just-created Jobs are non-terminal)")
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	wantN := len(cands) * len(seats)
+	if len(jobs.Items) != wantN {
+		t.Fatalf("got %d jobs, want %d (N*K, O(n) — no head-to-head)", len(jobs.Items), wantN)
+	}
+
+	seenPairs := make(map[string]bool, wantN)
+	for i := range jobs.Items {
+		job := &jobs.Items[i]
+		if job.Labels[owner.LabelFilterVerifier] != "true" {
+			t.Errorf("job %s missing %s=true", job.Name, owner.LabelFilterVerifier)
+		}
+		seat, ok := job.Labels[owner.LabelVerifySeat]
+		if !ok {
+			t.Errorf("job %s missing %s label", job.Name, owner.LabelVerifySeat)
+		}
+		var subagent *corev1.Container
+		for j := range job.Spec.Template.Spec.Containers {
+			if job.Spec.Template.Spec.Containers[j].Name == "subagent" {
+				subagent = &job.Spec.Template.Spec.Containers[j]
+			}
+		}
+		if subagent == nil {
+			t.Fatalf("job %s has no subagent container", job.Name)
+		}
+		// Enforce single-candidate-per-Job (never a head-to-head comparison
+		// Job): exactly one TIDE_FILTER_CANDIDATE_UID env entry.
+		var candidateUID string
+		count := 0
+		for _, ev := range subagent.Env {
+			if ev.Name == "TIDE_FILTER_CANDIDATE_UID" {
+				candidateUID = ev.Value
+				count++
+			}
+		}
+		if count != 1 || candidateUID == "" {
+			t.Errorf("job %s carries %d TIDE_FILTER_CANDIDATE_UID env entries (value %q), want exactly 1 non-empty — no Job may reference two candidates",
+				job.Name, count, candidateUID)
+		}
+		pairKey := candidateUID + "-seat" + seat
+		if seenPairs[pairKey] {
+			t.Errorf("duplicate candidate+seat pair %s", pairKey)
+		}
+		seenPairs[pairKey] = true
+	}
+	if len(seenPairs) != wantN {
+		t.Errorf("got %d distinct candidate+seat pairs, want %d", len(seenPairs), wantN)
+	}
+
+	// Re-reconcile: idempotent, no duplicates (a partial K-loop retry must
+	// not fail re-creating earlier seats, and a terminal-not-yet retry must
+	// never double-dispatch).
+	allLanded2, err := r.dispatchTournamentPanel(context.Background(), reduce, project, siblings, seats)
+	if err != nil {
+		t.Fatalf("dispatchTournamentPanel (2nd pass): %v", err)
+	}
+	if allLanded2 {
+		t.Error("allLanded = true on 2nd pass before any Job terminated, want false")
+	}
+	var jobs2 batchv1.JobList
+	if err := c.List(context.Background(), &jobs2, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs after 2nd pass: %v", err)
+	}
+	if len(jobs2.Items) != wantN {
+		t.Fatalf("got %d jobs after re-reconcile, want %d (idempotent, no duplicates)", len(jobs2.Items), wantN)
+	}
+}
+
+// TestDispatchTournamentPanel_TightCap_WholeShapeAtomicAdmission proves
+// Pitfall 1: when the concurrency cap cannot admit the FULL remaining N*K
+// shape, dispatch NOTHING — not even candidate 0's seat 0 — mirroring
+// TestFilterVerifierConcurrency_CapHit_Defers' filler-job technique.
+func TestDispatchTournamentPanel_TightCap_WholeShapeAtomicAdmission(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-panel-cap-proj")
+	reduce := newTournamentReduceFixture("reduce-tourn-cap", 2)
+	cands := []*tideprojectv1alpha3.Task{
+		newTournamentCandidateFixture("reduce-tourn-cap-s0", 0),
+		newTournamentCandidateFixture("reduce-tourn-cap-s1", 1),
+	}
+
+	// N=2, K=2 -> 4 pending seats; effectiveVerifierConcurrencyCap grows the
+	// ceiling to accommodate the round's OWN size (max(default, pending)), so
+	// only OTHER in-flight project verifier Jobs can push it over — a handful
+	// of filler Jobs (not owned by this reduce) do exactly that.
+	fillerJobs := make([]client.Object, 0, defaultVerifierConcurrencyCap+3)
+	for i := 0; i < defaultVerifierConcurrencyCap+3; i++ {
+		fillerJobs = append(fillerJobs, &batchv1.Job{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      fmt.Sprintf("filler-verifier-tourn-%d", i),
+				Namespace: "default",
+				Labels: map[string]string{
+					"tideproject.k8s/role": "verifier",
+					owner.LabelProject:     project.Name,
+				},
+			},
+		})
+	}
+
+	objs := []client.Object{project, reduce, cands[0], cands[1]}
+	objs = append(objs, fillerJobs...)
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).WithStatusSubresource(reduce).Build()
+
+	r := newTournamentTestReconciler(c, s, nil)
+	seats := []pkgdispatch.VerifyPanelSeat{{Vendor: "anthropic"}, {Vendor: "anthropic"}}
+	siblings := []tideprojectv1alpha3.Task{*cands[0], *cands[1]}
+
+	allLanded, err := r.dispatchTournamentPanel(context.Background(), reduce, project, siblings, seats)
+	if err != nil {
+		t.Fatalf("dispatchTournamentPanel: %v", err)
+	}
+	if allLanded {
+		t.Error("allLanded = true under a tight cap, want false (deferred)")
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	if len(jobs.Items) != len(fillerJobs) {
+		t.Fatalf("got %d jobs, want exactly %d (the fillers only — zero partial panel dispatch, not even candidate 0 seat 0)",
+			len(jobs.Items), len(fillerJobs))
 	}
 }
