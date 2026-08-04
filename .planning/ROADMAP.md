@@ -435,8 +435,8 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2)*
 
-- [ ] 61-04-PLAN.md — Merge stage (graft): synthetic (N+1)th member on the rung-planner path + winner re-stamp + unmodified winner-carry + D-06 re-entry + system_merge.tmpl (wave 3)
-- [ ] 61-05-PLAN.md — Trigger surface: triggerTournamentRound at all four seams, both trigger legs, TournamentN envelope injection + D-12 mutual-exclusion park (wave 3)
+- [x] 61-04-PLAN.md — Merge stage (graft): synthetic (N+1)th member on the rung-planner path + winner re-stamp + unmodified winner-carry + D-06 re-entry + system_merge.tmpl (wave 3)
+- [x] 61-05-PLAN.md — Trigger surface: triggerTournamentRound at all four seams, both trigger legs, TournamentN envelope injection + D-12 mutual-exclusion park (wave 3)
 
 **Wave 4** *(blocked on Wave 3)*
 
@@ -504,6 +504,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 3/8 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 5/8 | In Progress|  |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
