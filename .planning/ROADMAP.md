@@ -420,8 +420,36 @@ Plans:
   3. Tournament is off by default and only activates via explicit opt-in config.
   4. A live single-node kind run proves the tournament's highest-multiplier shape stays within its reserved budget and concurrency ceiling.
 
-**Plans**: TBD
+**Plans**: 8 plans in 6 waves
 **Research**: true
+
+Plans:
+**Wave 1**
+
+- [ ] 61-01-PLAN.md — CRD foundation: ReduceSpec.Strategy enum += tournament + TournamentRequest{N,Prompt} on Plan/Phase/Milestone specs + schema-test flip (wave 1)
+- [ ] 61-02-PLAN.md — Chart config surface: tournament_defaults.go fail-closed parse (reuses VerifyPanel) + tournament.levels.* OFF-by-default block + manager flag + Deps.TournamentDefaults (wave 1)
+
+**Wave 2** *(blocked on Wave 1)*
+
+- [ ] 61-03-PLAN.md — Reduce core: switch arm + whole-shape N·(1+K)+1 reservation + deterministic rank/tie-break + fail-closed per-candidate collection + N·K panel dispatch (parks at merge seam) (wave 2)
+
+**Wave 3** *(blocked on Wave 2)*
+
+- [ ] 61-04-PLAN.md — Merge stage (graft): synthetic (N+1)th member on the rung-planner path + winner re-stamp + unmodified winner-carry + D-06 re-entry + system_merge.tmpl (wave 3)
+- [ ] 61-05-PLAN.md — Trigger surface: triggerTournamentRound at all four seams, both trigger legs, TournamentN envelope injection + D-12 mutual-exclusion park (wave 3)
+
+**Wave 4** *(blocked on Wave 3)*
+
+- [ ] 61-06-PLAN.md — Round-record provenance (salvage bracket scores/tie-break/merge provenance, redacted, prune-after-stage) + planner emission directive on {phase,milestone,project}_planner.tmpl + ratchet co-bump (wave 4)
+
+**Wave 5** *(blocked on Wave 4)*
+
+- [ ] 61-07-PLAN.md — Cheap-tier kind mechanics lap (both legs + over-maxShape rail + D-12 park, stub images, zero spend) + fixture + ci.yaml-only gates (wave 5)
+
+**Wave 6** *(blocked on Wave 5, checkpoint)*
+
+- [ ] 61-08-PLAN.md — SC4 live billable plan-seam proof (both trigger legs, full D-15 assertions) + operator sign-off (wave 6, checkpoint)
+
 
 ### Phase 62: Oversight Command Surface + Full-Loop Observability Provenance
 
@@ -476,6 +504,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/8 | Planned | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
