@@ -1,0 +1,76 @@
+# mutual-exclusion.yaml — a disjoint Project tree proving the D-12
+# mutual-exclusion admission park: the target Plan authors BOTH
+# spec.generateFilter AND spec.tournament — checkTournamentGenerateFilterConflict
+# (hosting_chain.go) parks on `bothRequestsAuthored` alone, independent of
+# either level's own chart gate state (the shared release in this fixture
+# only opens the TOURNAMENT gate, never generateFilter — proving the park
+# fires from CR-level dual-authorship, not merely from two gates
+# coincidentally both being open).
+#
+# Ordering (plan_controller.go): the D-12 check runs BEFORE either round
+# trigger and returns immediately on conflict — so NEITHER a
+# tide-genfilter-plan-<uid> NOR a tide-tournament-plan-<uid> seed Task is
+# ever created; the ConditionDynamicWorkflowConflict /
+# ReasonTournamentGenerateFilterBothEnabled condition lands on this Plan's
+# own Status.Conditions, never a Task's.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: tourn-mx-project
+  namespace: tournament-fixture-test
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.tournament-fixture-test.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.tournament-fixture-test.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+  budget:
+    absoluteCapCents: 100000
+  subagent:
+    model: stub
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+  fanout:
+    maxShape: 3
+  maxAttemptsPerTask: 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: tourn-mx-milestone
+  namespace: tournament-fixture-test
+spec:
+  projectRef: tourn-mx-project
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: tourn-mx-phase
+  namespace: tournament-fixture-test
+spec:
+  milestoneRef: tourn-mx-milestone
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Plan
+metadata:
+  name: tourn-mx-plan
+  namespace: tournament-fixture-test
+  labels:
+    tideproject.k8s/project: tourn-mx-project
+spec:
+  phaseRef: tourn-mx-phase
+  generateFilter:
+    "n": 3
+    prompt: "Draft three competing candidate decompositions of this plan."
+  tournament:
+    "n": 3
+    prompt: "Draft three competing candidate decompositions of this plan; the panel judges each independently."
