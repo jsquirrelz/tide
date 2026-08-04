@@ -1565,6 +1565,21 @@ func TestIsRepoWriteCapable(t *testing.T) {
 			in:   EnvelopeIn{Role: "verifier", Rung: ""},
 			want: false,
 		},
+		{
+			// Phase 61 61-08 live-lap regression: a filter/tournament-panel
+			// verifier's own envelope copies the candidate sibling's Rung
+			// onto Rung (buildFilterVerifierEnvelopeIn/
+			// buildTournamentVerifierEnvelopeIn, task_controller.go/
+			// tournament.go) for tracking, NOT to grant write capability —
+			// before this fix, a nonzero Rung alone made ANY role
+			// write-capable, so a real panel-seat verifier dispatch against
+			// a rung-carrying candidate tripped the Python-side
+			// ensure_worktree() pre-step with an empty Branch and failed
+			// closed on every seat.
+			name: "verifier, Rung=plan -> NOT write-capable (D-G1 verifier exclusion)",
+			in:   EnvelopeIn{Role: "verifier", Rung: "plan"},
+			want: false,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
