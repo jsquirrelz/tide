@@ -291,9 +291,27 @@ type EnvelopeIn struct {
 // IsRepoWriteCapable reports whether this dispatch is entitled to a
 // materialized git worktree (D-G1): true for an executor Task
 // (Role=="executor", D-B4) and true for a Phase-57 rung-marked shadow-pair
-// sibling (Rung != "", D-G1). False for an ordinary hierarchy planner
-// (Role=="planner", Rung=="") and for a verifier dispatch — both keep the
-// D-A4 zero-repo-write invariant.
+// PLANNER sibling (Role=="planner" && Rung != "", D-G1). False for an
+// ordinary hierarchy planner (Role=="planner", Rung=="") and for a
+// verifier dispatch — both keep the D-A4 zero-repo-write invariant.
+//
+// Phase 61 61-08 live-lap regression (fixed here): the prior predicate was
+// `Role=="executor" || Rung!=""`, which made ANY role write-capable once
+// Rung was non-empty — including "verifier". A filter/tournament-panel
+// verifier's own envelope copies its candidate sibling's Rung for tracking
+// (buildFilterVerifierEnvelopeIn/buildTournamentVerifierEnvelopeIn), never
+// to grant write capability, so a real verifier dispatch against a
+// rung-carrying candidate incorrectly evaluated true here — the Go-side
+// call sites (internal/harness.EnsureWorktree,
+// internal/subagent/anthropic) never actually hit this with Role=="verifier"
+// (only the CLI subagent binary calls them, and it never dispatches as
+// "verifier"), but the byte-for-byte Python mirror
+// (verifier/envelope.py's is_repo_write_capable) DOES run for every real
+// verifier dispatch, and its own worktree pre-step
+// (verifier/__main__.py's ensure_worktree call) failed closed with
+// "empty branch" on every seat. Requiring Role=="planner" alongside a
+// non-empty Rung (rather than any role) restores the documented intent
+// without touching the executor or ordinary-planner branches.
 //
 // This is the SINGLE definition of write-capability: internal/harness's
 // EnsureWorktree and internal/subagent/anthropic both gate on this one
@@ -301,7 +319,7 @@ type EnvelopeIn struct {
 // THIS method, nowhere else — that is what stops the two gates from
 // drifting apart.
 func (in EnvelopeIn) IsRepoWriteCapable() bool {
-	return in.Role == "executor" || in.Rung != ""
+	return in.Role == "executor" || (in.Role == "planner" && in.Rung != "")
 }
 
 // ReduceSiblingSummary is one row of the sibling table a judge reduce

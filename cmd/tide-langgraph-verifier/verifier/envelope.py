@@ -82,11 +82,25 @@ class EnvelopeIn:
 
     def is_repo_write_capable(self) -> bool:
         """Byte-for-byte mirror of pkg/dispatch.EnvelopeIn.IsRepoWriteCapable
-        (envelope.go:270-284, Phase 60 D-G1): true for an executor Task
-        (role=="executor") and true for a Phase-57 rung-marked shadow-pair
-        sibling (rung != ""). False for an ordinary hierarchy planner
-        (role=="planner", rung=="") and for a verifier dispatch — both keep
-        the D-A4 zero-repo-write invariant.
+        (envelope.go, Phase 60 D-G1, corrected Phase 61 61-08): true for an
+        executor Task (role=="executor") and true for a Phase-57 rung-marked
+        shadow-pair PLANNER sibling (role=="planner" and rung != ""). False
+        for an ordinary hierarchy planner (role=="planner", rung=="") and
+        for a verifier dispatch of any rung — all three keep the D-A4
+        zero-repo-write invariant.
+
+        Phase 61 61-08 live-lap regression (fixed here): the prior
+        `self.role == "executor" or bool(self.rung)` made ANY role
+        write-capable once rung was non-empty — including "verifier". A
+        filter/tournament-panel verifier's own envelope copies its
+        candidate sibling's rung for tracking
+        (buildFilterVerifierEnvelopeIn/buildTournamentVerifierEnvelopeIn,
+        Go side), never to grant write capability, so a real verifier
+        dispatch against a rung-carrying candidate incorrectly evaluated
+        true here and this module's own worktree pre-step
+        (commit.ensure_worktree) failed closed with "empty branch" on
+        every seat. Requiring role=="planner" alongside a non-empty rung
+        restores the documented intent.
 
         This is the SINGLE definition of write-capability on the Python
         side, mirroring the Go doc comment's own reasoning: every call site
@@ -94,7 +108,7 @@ class EnvelopeIn:
         read this one predicate instead of hand-spelling `self.rung`
         truthiness independently, so the two never drift apart.
         """
-        return self.role == "executor" or bool(self.rung)
+        return self.role == "executor" or (self.role == "planner" and bool(self.rung))
 
 
 def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
