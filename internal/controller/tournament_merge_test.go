@@ -1,0 +1,485 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// tournament_merge_test.go — Phase 61 FAN-05 D-05/D-06 merge-stage coverage,
+// mirroring tournament_test.go's fixture shape (extend the sibling
+// precedent, don't fork a new style) plus tidepool_winner_carry_rung_test.go's
+// direct-call fake-client harness for ensureRungWinnerCarried reuse
+// assertions:
+//
+//	(1) merge-member synthesis idempotency
+//	(2) prompt-staging gate — zero dispatch while the prompt-writer Job is
+//	    pending (T-61-11)
+//	(3) winner re-stamp + ensureRungWinnerCarried keyed on the merge
+//	    member's OWN UID (Pitfall 5)
+//	(4) D-06 re-entry — stampFilterWinnerLoopStatus is NEVER invoked for a
+//	    tournament reduce (the seam's own verify loop re-validates)
+//	(5) bounded merge retry — a Failed merge Job retries ONLY the merge
+//	    member (never a fresh N-candidate round), bounded by the seam's
+//	    LoopPolicy, and parks requireApproval on exhaustion
+package controller
+
+import (
+	"context"
+	"testing"
+
+	batchv1 "k8s.io/api/batch/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/owner"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+)
+
+// newTournamentMergeTestReconciler mirrors newTournamentTestReconciler, plus
+// a non-empty ReporterImage — ensureRoundPromptWritten/ensureRungWinnerCarried
+// both no-op (park forever) without one, which would make every merge-stage
+// test below unable to observe a real Job spawn.
+func newTournamentMergeTestReconciler(c client.Client, s *runtime.Scheme) *TaskReconciler {
+	return &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			ReporterImage: "ghcr.io/example/tide-reporter:test",
+			EnvReader:     newMapEnvReader(),
+			Reservations:  budget.NewReservationStore(),
+		},
+	}
+}
+
+// newMergeTestPlanRungFixtures builds a "plan" rung fixture set — the target
+// IS PlanRef's Plan directly (resolveRungWinnerParent's simplest case, no
+// scratch hosting chain): project, hostPlan (also the winner-carry target),
+// reduce, winner (Succeeded), and one graft-material candidate (Succeeded).
+func newMergeTestPlanRungFixtures(suffix string) (project *tideprojectv1alpha3.Project, hostPlan *tideprojectv1alpha3.Plan, reduce, winner, runnerUp *tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) {
+	project = newTournamentTestProject("tourn-merge-proj-" + suffix)
+	hostPlan = &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-merge-" + suffix, Namespace: "default", UID: types.UID("host-plan-merge-" + suffix + "-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase-" + suffix},
+	}
+	reduce = newTournamentReduceFixture("reduce-merge-"+suffix, 2)
+	reduce.Spec.Tidepool.Rung = "plan"
+
+	winner = newTournamentCandidateFixture("reduce-merge-"+suffix+"-s0", 0)
+	winner.Spec.Rung = "plan"
+	winner.Spec.PlanRef = hostPlan.Name
+
+	runnerUp = newTournamentCandidateFixture("reduce-merge-"+suffix+"-s1", 1)
+	runnerUp.Spec.Rung = "plan"
+	runnerUp.Spec.PlanRef = hostPlan.Name
+
+	decisions = map[string]pkgdispatch.GateDecision{
+		winner.Name:   {Verdict: pkgdispatch.VerdictApproved, Summary: "clean decomposition"},
+		runnerUp.Name: {Verdict: pkgdispatch.VerdictApproved, Summary: "covers an edge case the winner missed", Findings: []pkgdispatch.Finding{{Severity: "advisory"}}},
+	}
+	return
+}
+
+// ============================================================
+// (1) merge-member synthesis idempotency
+// ============================================================
+
+func TestEnsureTournamentMerge_SynthesizesMergeMemberIdempotently(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, decisions := newMergeTestPlanRungFixtures("synth")
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp).
+		WithStatusSubresource(reduce, winner, runnerUp, project).
+		Build()
+	r := newTournamentMergeTestReconciler(c, s)
+
+	graftMaterial := []*tideprojectv1alpha3.Task{runnerUp}
+
+	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, graftMaterial, decisions); err != nil {
+		t.Fatalf("ensureTournamentMerge (1st): %v", err)
+	}
+
+	mergeName := tournamentMergeMemberName(reduce)
+	var mergeMember tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: mergeName, Namespace: "default"}, &mergeMember); err != nil {
+		t.Fatalf("get merge member %q: %v", mergeName, err)
+	}
+	if mergeMember.Spec.Rung != "plan" {
+		t.Errorf("merge member Spec.Rung = %q, want %q", mergeMember.Spec.Rung, "plan")
+	}
+	if mergeMember.Spec.Tidepool != nil {
+		t.Errorf("merge member Spec.Tidepool = %+v, want nil — a lone Rung-carrying Task outside the tidepool group labels", mergeMember.Spec.Tidepool)
+	}
+	if mergeMember.Spec.PlanRef != hostPlan.Name {
+		t.Errorf("merge member Spec.PlanRef = %q, want %q (copied from the winner)", mergeMember.Spec.PlanRef, hostPlan.Name)
+	}
+	var foundOwner bool
+	for _, ref := range mergeMember.OwnerReferences {
+		if ref.Name == hostPlan.Name && ref.Kind == "Plan" {
+			foundOwner = true
+		}
+	}
+	if !foundOwner {
+		t.Errorf("merge member owner refs = %+v, want an owner ref to Plan %q", mergeMember.OwnerReferences, hostPlan.Name)
+	}
+
+	// Re-reconcile: idempotent-via-name, no duplicate Task created.
+	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, graftMaterial, decisions); err != nil {
+		t.Fatalf("ensureTournamentMerge (2nd): %v", err)
+	}
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	mergeCount := 0
+	for i := range tasks.Items {
+		if tasks.Items[i].Name == mergeName {
+			mergeCount++
+		}
+	}
+	if mergeCount != 1 {
+		t.Errorf("found %d Task(s) named %q after 2 reconciles, want exactly 1 (idempotent)", mergeCount, mergeName)
+	}
+}
+
+// ============================================================
+// (2) prompt-staging gate — zero dispatch while the prompt-writer Job is
+// pending (T-61-11)
+// ============================================================
+
+func TestEnsureTournamentMerge_PromptStagingGate_ZeroDispatchWhilePending(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, decisions := newMergeTestPlanRungFixtures("staging")
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp).
+		WithStatusSubresource(reduce, winner, runnerUp, project).
+		Build()
+	r := newTournamentMergeTestReconciler(c, s)
+
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("ensureTournamentMerge: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("ensureTournamentMerge: shouldHalt = false, want true (prompt not yet staged)")
+	}
+
+	mergeName := tournamentMergeMemberName(reduce)
+	var mergeMember tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: mergeName, Namespace: "default"}, &mergeMember); err != nil {
+		t.Fatalf("get merge member: %v", err)
+	}
+
+	// The merge member's OWN gateChecks pass — via isTournamentMergeMemberTask
+	// — must ALSO park (never dispatch its planner Job) while the SAME
+	// prompt-writer Job is pending.
+	if !isTournamentMergeMemberTask(&mergeMember) {
+		t.Fatalf("isTournamentMergeMemberTask(mergeMember) = false, want true")
+	}
+	var jobsBefore batchv1.JobList
+	if err := c.List(context.Background(), &jobsBefore, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs (before): %v", err)
+	}
+
+	gateResult, err := r.gateChecks(context.Background(), &mergeMember)
+	if err != nil {
+		t.Fatalf("gateChecks(mergeMember): %v", err)
+	}
+	if !gateResult.shouldHalt {
+		t.Error("gateChecks(mergeMember): shouldHalt = false, want true — must not dispatch while the prompt is unstaged")
+	}
+
+	var jobsAfter batchv1.JobList
+	if err := c.List(context.Background(), &jobsAfter, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs (after): %v", err)
+	}
+	if len(jobsAfter.Items) != len(jobsBefore.Items) {
+		t.Errorf("job count changed from %d to %d across gateChecks(mergeMember) — no NEW dispatch/prompt-writer Job should be created (the reconciled prompt-writer Job already exists, idempotent Get)", len(jobsBefore.Items), len(jobsAfter.Items))
+	}
+	// Confirm zero merge-member EXECUTOR/PLANNER dispatch Job exists —
+	// only the prompt-writer reporter Job (RoundPromptWriterJobNameFor) may
+	// exist at this point.
+	writerJobName := RoundPromptWriterJobNameFor(mergeMember.UID)
+	for i := range jobsAfter.Items {
+		if jobsAfter.Items[i].Name != writerJobName {
+			t.Errorf("unexpected Job %q present while the merge prompt is unstaged (only %q should exist)", jobsAfter.Items[i].Name, writerJobName)
+		}
+	}
+}
+
+// ============================================================
+// (3) winner re-stamp + ensureRungWinnerCarried keyed on the merge member's
+// OWN UID (Pitfall 5) — and (4) D-06: stampFilterWinnerLoopStatus is NEVER
+// invoked (the reduce's own LoopStatus stays untouched).
+// ============================================================
+
+func TestEnsureTournamentMerge_WinnerCarry_KeyedOnMergeMemberUID_AndD06NoVerdictSubstitution(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, decisions := newMergeTestPlanRungFixtures("carry")
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             hostPlan.Name,
+			Rung:                "plan",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+	}
+	// The merge member's own prompt-writer Job already Succeeded — staging
+	// is confirmed, ensureTournamentMerge proceeds straight to the
+	// terminal-phase branch below.
+	writerJob := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(mergeUID), Namespace: "default"},
+	}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember, writerJob).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, project, writerJob).
+		Build()
+	markJobComplete(t, c, writerJob.Name)
+
+	r := newTournamentMergeTestReconciler(c, s)
+
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("ensureTournamentMerge: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("ensureTournamentMerge: shouldHalt = false, want true (winner-carry reporter Job just spawned, carryPending)")
+	}
+
+	var gotMerge tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: mergeName, Namespace: "default"}, &gotMerge); err != nil {
+		t.Fatalf("get merge member: %v", err)
+	}
+	if gotMerge.Labels[owner.LabelTidepoolWinner] != "true" {
+		t.Errorf("merge member LabelTidepoolWinner = %q, want %q — re-stamp must supersede the bracket winner's own stamp", gotMerge.Labels[owner.LabelTidepoolWinner], "true")
+	}
+
+	// Pitfall 5: the winner-carry reporter Job name keys on the MERGE
+	// MEMBER's own UID, never reduce.UID or a parent-Plan-derived name.
+	carryJobName := WinnerCarryReporterJobNameFor(mergeUID)
+	var carryJob batchv1.Job
+	if err := c.Get(context.Background(), types.NamespacedName{Name: carryJobName, Namespace: "default"}, &carryJob); err != nil {
+		t.Fatalf("get winner-carry reporter Job %q: %v (want it keyed on the merge member's own UID)", carryJobName, err)
+	}
+	// Collision guard: must NOT be keyed on the ORIGINAL bracket winner's UID
+	// or the reduce's UID.
+	collisionName := WinnerCarryReporterJobNameFor(winner.UID)
+	if collisionName == carryJobName {
+		t.Fatalf("test fixture invalid: winner UID and merge member UID produced the same reporter Job name")
+	}
+	var stray batchv1.Job
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: collisionName, Namespace: "default"}, &stray); getErr == nil {
+		t.Errorf("a winner-carry reporter Job %q keyed on the ORIGINAL bracket winner's UID exists — must be keyed on the merge member's own UID only", collisionName)
+	}
+
+	// D-06: stampFilterWinnerLoopStatus (the D-08 verdict-substitution write)
+	// must NEVER be invoked for a tournament reduce — the reduce's own
+	// LoopStatus stays untouched, so the seam's ordinary verify loop
+	// re-validates the merged artifact on its own next reconcile.
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.LoopStatus.Iteration != 0 || gotReduce.Status.LoopStatus.ExitReason != "" {
+		t.Errorf("reduce Status.LoopStatus = %+v, want the zero value — stampFilterWinnerLoopStatus must never fire for a tournament reduce", gotReduce.Status.LoopStatus)
+	}
+}
+
+// ============================================================
+// (5) bounded merge retry — a Failed merge Job retries ONLY the merge
+// member (never a fresh N-candidate round), bounded by the seam's
+// LoopPolicy, and parks requireApproval on exhaustion.
+// ============================================================
+
+// TestEnsureTournamentMerge_FailedMerge_BoundedRetry_DeletesAndReparks proves
+// a Failed merge member at the "plan" rung (LoopPolicy.MaxIterations>=1, the
+// house default) retries ONLY the merge stage: the failed merge member is
+// deleted (so its deterministic name can be re-Created fresh), the seam's
+// OWN LoopStatus.Iteration increments, and the reduce parks Pending — never
+// Failed, never a fresh N-candidate round (no new tidepool-group-labeled
+// sibling Task is ever created by this call).
+func TestEnsureTournamentMerge_FailedMerge_BoundedRetry_DeletesAndReparks(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, decisions := newMergeTestPlanRungFixtures("retry")
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             hostPlan.Name,
+			Rung:                "plan",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseFailed},
+	}
+	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(mergeUID), Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember, writerJob).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, hostPlan, project, writerJob).
+		Build()
+	markJobComplete(t, c, writerJob.Name)
+
+	r := newTournamentMergeTestReconciler(c, s)
+
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("ensureTournamentMerge: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("ensureTournamentMerge: shouldHalt = false, want true (retry parks)")
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: hostPlan.Name, Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get host plan: %v", err)
+	}
+	if gotPlan.Status.LoopStatus.Iteration != 1 {
+		t.Errorf("host plan Status.LoopStatus.Iteration = %d, want 1 (one bounded merge-only retry consumed)", gotPlan.Status.LoopStatus.Iteration)
+	}
+
+	var stale tideprojectv1alpha3.Task
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: mergeName, Namespace: "default"}, &stale); getErr == nil {
+		t.Errorf("failed merge member %q still exists after retry — want it deleted so the SAME deterministic name can be re-Created fresh", mergeName)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+		t.Error("reduce phase = Failed, want Pending (parked for the bounded merge-only retry)")
+	}
+	if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Error("reduce phase = Succeeded, want never on a merge failure")
+	}
+
+	// Never a fresh N-candidate round: no NEW tidepool-group-labeled sibling
+	// Task exists beyond the original winner/runnerUp fixtures.
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	wantNames := map[string]bool{reduce.Name: true, winner.Name: true, runnerUp.Name: true}
+	for i := range tasks.Items {
+		if !wantNames[tasks.Items[i].Name] {
+			t.Errorf("unexpected Task %q present after a bounded merge retry — no fresh N-candidate round may be created", tasks.Items[i].Name)
+		}
+	}
+}
+
+// TestEnsureTournamentMerge_FailedMerge_Exhausted_ParksSeamAwaitingApproval
+// mirrors TestTournamentZeroClearRouting's own phase-seam exhaustion
+// assertions: a "phase" rung has NO iterations remaining
+// (ResolveLoopPolicy's hardcoded maxIterations:0 clamp), so a Failed merge
+// member routes straight to the seam's onExhaustion=requireApproval park —
+// never a retry, never a false Succeeded.
+func TestEnsureTournamentMerge_FailedMerge_Exhausted_ParksSeamAwaitingApproval(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-merge-exhaust-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-merge-exhaust", Namespace: "default", UID: types.UID("target-phase-merge-exhaust-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-merge-exhaust", Namespace: "default", UID: types.UID("host-plan-merge-exhaust-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-merge-exhaust"},
+	}
+	reduce := newTournamentReduceFixture("reduce-merge-exhaust", 2)
+	reduce.Spec.Tidepool.Rung = "phase"
+
+	winner := newTournamentCandidateFixture("reduce-merge-exhaust-s0", 0)
+	winner.Spec.Rung = "phase"
+	winner.Spec.PlanRef = "host-plan-merge-exhaust"
+
+	runnerUp := newTournamentCandidateFixture("reduce-merge-exhaust-s1", 1)
+	runnerUp.Spec.Rung = "phase"
+	runnerUp.Spec.PlanRef = "host-plan-merge-exhaust"
+
+	decisions := map[string]pkgdispatch.GateDecision{
+		winner.Name:   {Verdict: pkgdispatch.VerdictApproved, Summary: "clean decomposition"},
+		runnerUp.Name: {Verdict: pkgdispatch.VerdictApproved, Summary: "minor extra coverage"},
+	}
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             "host-plan-merge-exhaust",
+			Rung:                "phase",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseFailed},
+	}
+	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(mergeUID), Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, winner, runnerUp, mergeMember, writerJob).
+		WithStatusSubresource(targetPhase, reduce, winner, runnerUp, mergeMember, project, writerJob).
+		Build()
+	markJobComplete(t, c, writerJob.Name)
+
+	r := newTournamentMergeTestReconciler(c, s)
+
+	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions); err != nil {
+		t.Fatalf("ensureTournamentMerge: %v", err)
+	}
+
+	var gotPhase tideprojectv1alpha3.Phase
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-phase-merge-exhaust", Namespace: "default"}, &gotPhase); err != nil {
+		t.Fatalf("get target phase: %v", err)
+	}
+	if gotPhase.Status.Phase != tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+		t.Errorf("target phase Phase = %q, want %q (phase-level default onExhaustion=requireApproval)", gotPhase.Status.Phase, tideprojectv1alpha3.LevelPhaseAwaitingApproval)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Error("reduce phase = Succeeded, want never on an exhausted merge failure")
+	}
+
+	// Never a fresh N-candidate round on exhaustion either.
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	wantNames := map[string]bool{reduce.Name: true, winner.Name: true, runnerUp.Name: true, mergeName: true}
+	for i := range tasks.Items {
+		if !wantNames[tasks.Items[i].Name] {
+			t.Errorf("unexpected Task %q present after exhaustion — no fresh N-candidate round may be created", tasks.Items[i].Name)
+		}
+	}
+}
