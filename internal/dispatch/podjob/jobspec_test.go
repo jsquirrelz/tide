@@ -18,6 +18,8 @@ package podjob
 
 import (
 	"encoding/base64"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -1926,5 +1928,65 @@ func TestBuildFilterEnv_IndependentOfShadowEnv(t *testing.T) {
 	}
 	if val, found := findEnvVar(env3, "TIDE_SHADOW_REFERENCE_UID"); !found || val != opts3.ShadowReferenceUID {
 		t.Errorf("TIDE_SHADOW_REFERENCE_UID = %q, found=%v; want %q, found=true", val, found, opts3.ShadowReferenceUID)
+	}
+}
+
+// TestBuildJobSpec_DispatchRoleLabels_SelectedByEgressNetworkPolicy pins
+// run_command's load-bearing docstring claim (60-REVIEW.md WR-03): the
+// deny-all-except-{proxy,DNS} egress NetworkPolicy
+// (charts/tide/templates/dispatch-egress-networkpolicy.yaml) selects
+// dispatch pods by tideproject.k8s/role In {planner, executor, verifier} —
+// and every dispatch pod class BuildJobSpec produces (including the
+// task-rung shadow-pair sibling, which is an ordinary JobKindExecutor
+// dispatch) carries a pod-template role label the selector matches. The
+// live egress test (test/integration/kind/egress_policy_test.go) probes
+// role=planner only and predates the executor role; this unit pin covers
+// every role so a chart-selector or label-stamping drift turns red at unit
+// speed. run_command grants the model an unrestricted shell whose SOLE
+// network containment is this NetworkPolicy — a silent selector mismatch
+// would leave that shell unconfined at the network layer.
+func TestBuildJobSpec_DispatchRoleLabels_SelectedByEgressNetworkPolicy(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "charts", "tide", "templates", "dispatch-egress-networkpolicy.yaml"))
+	if err != nil {
+		t.Fatalf("read dispatch-egress-networkpolicy.yaml: %v", err)
+	}
+	policy := string(raw)
+
+	// Isolate the podSelector's role matchExpressions values block — the
+	// selector text is static (never templated), so a plain text scan pins
+	// it without a helm render.
+	keyIdx := strings.Index(policy, "key: tideproject.k8s/role")
+	if keyIdx < 0 {
+		t.Fatal("dispatch-egress-networkpolicy.yaml no longer selects on tideproject.k8s/role — re-verify the run_command egress containment claim")
+	}
+	valuesBlock := policy[keyIdx:]
+	if end := strings.Index(valuesBlock, "policyTypes:"); end >= 0 {
+		valuesBlock = valuesBlock[:end]
+	}
+
+	cases := []struct {
+		name string
+		opts BuildOptions
+	}{
+		// The executor case is the WR-03 subject: a task-rung shadow-pair
+		// sibling dispatches as an ordinary JobKindExecutor Job.
+		{"executor", buildTestOptions()},
+		{"planner", buildPlannerTestOptions()},
+		{"verifier", buildVerifierTestOptions()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			job := BuildJobSpec(tc.opts)
+			role := job.Spec.Template.Labels["tideproject.k8s/role"]
+			if role == "" {
+				t.Fatal("pod template carries no tideproject.k8s/role label — the egress NetworkPolicy would not select this dispatch pod at all")
+			}
+			if role != tc.name {
+				t.Errorf("pod template role label = %q; want %q", role, tc.name)
+			}
+			if !strings.Contains(valuesBlock, "- "+role) {
+				t.Errorf("NetworkPolicy role matchExpressions does not include %q — the %s dispatch pod's shell egress would be UNCONFINED at the network layer:\n%s", role, tc.name, valuesBlock)
+			}
+		})
 	}
 }

@@ -468,9 +468,14 @@ def run_command(command: str) -> str:
         subprocess `cwd=` (identical to every other tool in this module);
       - a dedicated RUN_COMMAND_TIMEOUT_SECONDS, independently tunable from
         GATE_COMMAND_TIMEOUT_SECONDS;
-      - the existing deny-all-except egress NetworkPolicy, which already
-        selects role=executor (zero chart change — see
-        charts/tide/templates/dispatch-egress-networkpolicy.yaml);
+      - the existing deny-all-except egress NetworkPolicy, which selects
+        role=executor (charts/tide/templates/dispatch-egress-
+        networkpolicy.yaml) — a claim PINNED by
+        TestBuildJobSpec_DispatchRoleLabels_SelectedByEgressNetworkPolicy
+        (internal/dispatch/podjob/jobspec_test.go, 60-REVIEW.md WR-03),
+        not asserted in prose: every dispatch pod class, the task-rung
+        shadow-pair sibling included, carries a pod-template role label
+        that selector matches;
       - no ambient provider credentials (credproxy-only, same as every
         other dispatch).
     This tool-layer confinement (worktree cwd, timeout) is defense-in-depth
