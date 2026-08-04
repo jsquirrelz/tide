@@ -1,0 +1,3 @@
+relap5 rogue-job watcher started 2026-08-03T23:55:38Z
+2026-08-03T23:55:38Z deleting rogue planner Job tide-project-3f8fc452-eda8-4c9a-81e0-c4f63e11eef3-1
+job.batch "tide-project-3f8fc452-eda8-4c9a-81e0-c4f63e11eef3-1" deleted from tide-shadow-pair-task-rung namespace

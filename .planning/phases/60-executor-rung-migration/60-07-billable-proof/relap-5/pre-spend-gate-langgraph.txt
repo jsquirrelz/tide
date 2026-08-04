@@ -1,0 +1,15 @@
+=== go version in tide-langgraph-verifier:test ===
+go version go1.26.5 linux/amd64
+
+=== env (no hardcoded GOCACHE/GOPATH; HOME=/tmp) ===
+CGO_ENABLED=0
+GOTOOLCHAIN=local
+GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305
+HOME=/tmp
+HOSTNAME=253c8fd01720
+PATH=/usr/local/go/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+PWD=/app
+PYTHONPATH=/app
+PYTHON_SHA256=639e43243c620a308f968213df9e00f2f8f62332f7adbaa7a7eeb9783057c690
+PYTHON_VERSION=3.13.14
+SSL_CERT_FILE=/etc/tide/proxy/ca.crt

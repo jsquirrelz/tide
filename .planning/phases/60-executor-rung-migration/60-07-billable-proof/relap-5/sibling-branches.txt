@@ -1,0 +1,102 @@
+=== S0 CLI log ===
+e44ec9e tide: task bb4770b4-18ac-422d-87fe-d2c793277eef authored
+b96db5d tide: stage planning artifacts (project)
+9297bb5 Initial fixture content (Phase 5 D-B3)
+=== S0 diff ===
+diff --git a/main.go b/main.go
+index bec2d5a..9b24708 100644
+--- a/main.go
++++ b/main.go
+@@ -12,6 +12,12 @@ func Greeting(name string) string {
+ 	return "Hello, " + name + "!"
+ }
+ 
++// Farewell returns a deterministic farewell for name.
++func Farewell(name string) string {
++	return "Goodbye, " + name + "!"
++}
++
+ func main() {
+ 	fmt.Println(Greeting("world"))
++	fmt.Println(Farewell("world"))
+ }
+diff --git a/main_test.go b/main_test.go
+index 1b72ebd..5a6464d 100644
+--- a/main_test.go
++++ b/main_test.go
+@@ -25,3 +25,24 @@ func TestGreeting(t *testing.T) {
+ 		})
+ 	}
+ }
++
++func TestFarewell(t *testing.T) {
++	cases := []struct {
++		name string
++		in   string
++		want string
++	}{
++		{name: "alice", in: "Alice", want: "Goodbye, Alice!"},
++		{name: "world", in: "world", want: "Goodbye, world!"},
++		{name: "empty", in: "", want: "Goodbye, !"},
++	}
++	for _, tc := range cases {
++		tc := tc
++		t.Run(tc.name, func(t *testing.T) {
++			got := Farewell(tc.in)
++			if got != tc.want {
++				t.Errorf("Farewell(%q) = %q, want %q", tc.in, got, tc.want)
++			}
++		})
++	}
++}
+=== S1 LangGraph log ===
+71828ff tide: task 01ea1d1f-5758-4489-9eea-6794700b03bf authored
+b96db5d tide: stage planning artifacts (project)
+9297bb5 Initial fixture content (Phase 5 D-B3)
+=== S1 diff ===
+diff --git a/main.go b/main.go
+index bec2d5a..9b24708 100644
+--- a/main.go
++++ b/main.go
+@@ -12,6 +12,12 @@ func Greeting(name string) string {
+ 	return "Hello, " + name + "!"
+ }
+ 
++// Farewell returns a deterministic farewell for name.
++func Farewell(name string) string {
++	return "Goodbye, " + name + "!"
++}
++
+ func main() {
+ 	fmt.Println(Greeting("world"))
++	fmt.Println(Farewell("world"))
+ }
+diff --git a/main_test.go b/main_test.go
+index 1b72ebd..5a6464d 100644
+--- a/main_test.go
++++ b/main_test.go
+@@ -25,3 +25,24 @@ func TestGreeting(t *testing.T) {
+ 		})
+ 	}
+ }
++
++func TestFarewell(t *testing.T) {
++	cases := []struct {
++		name string
++		in   string
++		want string
++	}{
++		{name: "alice", in: "Alice", want: "Goodbye, Alice!"},
++		{name: "world", in: "world", want: "Goodbye, world!"},
++		{name: "empty", in: "", want: "Goodbye, !"},
++	}
++	for _, tc := range cases {
++		tc := tc
++		t.Run(tc.name, func(t *testing.T) {
++			got := Farewell(tc.in)
++			if got != tc.want {
++				t.Errorf("Farewell(%q) = %q, want %q", tc.in, got, tc.want)
++			}
++		})
++	}
++}

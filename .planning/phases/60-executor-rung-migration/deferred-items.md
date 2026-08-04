@@ -423,3 +423,40 @@ this same plan added, not evidence of a product defect.
 
 **The re-lap (relap-5 of plan 60-07 Task 1) is explicitly NOT part of this plan** — see
 `60-11-SUMMARY.md`.
+
+**Confirmed CLOSED live by re-lap 5 (2026-08-04):** a fresh billable N=2 shadow-pair on
+the production tier, all images rebuilt from HEAD (`0ab4e2e1`, 60-11 merged), the full
+read-only probe suite re-run against the freshly built `tide-langgraph-verifier:test`
+(all 5 probes PASSED incl. d/e), then a real floor-evaluator dispatch against both
+siblings' real committed diffs returned **APPROVED, 0 findings** — the exact class of
+verdict relap-4's GOCACHE defect structurally prevented. Full evidence:
+`.planning/phases/60-executor-rung-migration/60-07-billable-proof/relap-5/RESULT.md`.
+
+## Plan 60-07 Task 1 re-lap 5 (2026-08-04): two environmental/operational notes, neither a Phase 60 code defect
+
+**1. `docker pull` (not just `docker build`) also hits the Docker Desktop
+`docker-credential-desktop` hang, and the SAFE workaround differs by command.** Pulling
+`ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9` (not part of `make test-int-kind-prep`'s
+build list, so it must be pulled fresh when not already cached locally) hung on
+`docker-credential-desktop get` — confirmed directly via `timeout 15
+docker-credential-desktop get` (exit 124), with network reachability to `ghcr.io`
+independently confirmed fine (instant `401` on an unauthenticated manifest HEAD).
+`DOCKER_CONFIG=<empty-auths-dir> docker pull ...` is a SAFE workaround for a plain pull
+(unlike `docker build`, which needs the normal `~/.docker/cli-plugins/` for buildx
+platform-arg resolution per the 60-08 deferred-item's own correction) — pulled cleanly
+in under a minute. Not fixed in-plan (host Docker Desktop config, outside any repo file's
+scope); recommended follow-up: if this recurs, go straight to
+`DOCKER_CONFIG=<empty-auths-dir> docker pull` for pulls and the normal config for builds,
+rather than waiting on a hung credential-helper call each time.
+
+**2. A hand-rolled pre-flight credit-balance probe with nested shell quoting can produce
+a FALSE `HTTP_401`, masking a valid key.** The first pre-flight check's `-H` header
+construction used nested single/double quotes to interpolate `$ANTHROPIC_API_KEY` inside
+a `jq`-templated pod command, which caused the LITERAL string `$ANTHROPIC_API_KEY` to be
+sent unexpanded — Anthropic correctly rejected it as `invalid x-api-key` (401). A
+simplified single-double-quoted `-H "x-api-key: $ANTHROPIC_API_KEY"` re-run against the
+SAME key immediately returned `200` with a real completion. Not a product defect;
+recommended follow-up for any future ad-hoc pre-flight probe: prefer the simplest
+quoting shape (a single double-quoted `-c` string with a real env var reference) over
+nested quote-escaping, and re-verify a `401` against a THIS-SESSION-CONFIRMED-VALID key
+with a second, differently-constructed request before concluding the key itself is bad.

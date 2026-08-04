@@ -1,0 +1,33 @@
+NAME                                                                  READY   STATUS      RESTARTS   AGE     IP            NODE                      NOMINATED NODE   READINESS GATES
+pod/tide-push-3f8fc452-eda8-4c9a-81e0-c4f63e11eef3-ghwm4              0/1     Completed   0          4m36s   10.244.0.38   tide-test-control-plane   <none>           <none>
+pod/tide-task-bb4770b4-18ac-422d-87fe-d2c793277eef-1-h8djn            0/2     Completed   0          13m     10.244.0.30   tide-test-control-plane   <none>           <none>
+pod/tide-verifier-system-7ca5b2e4-bfe5-44ff-b8e9-62c7708f4be0-l77mt   0/2     Completed   0          6m59s   10.244.0.37   tide-test-control-plane   <none>           <none>
+
+NAME                                                                    STATUS     COMPLETIONS   DURATION   AGE     CONTAINERS   IMAGES                                            SELECTOR
+job.batch/tide-push-3f8fc452-eda8-4c9a-81e0-c4f63e11eef3                Complete   1/1           5s         4m36s   push         ghcr.io/jsquirrelz/tide-push:test                 batch.kubernetes.io/controller-uid=189b88dc-c7d3-4e92-9469-e1e31d2827a0
+job.batch/tide-task-bb4770b4-18ac-422d-87fe-d2c793277eef-1              Complete   1/1           3m22s      13m     subagent     ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9     batch.kubernetes.io/controller-uid=14f9798d-e8e0-4658-8d01-1e7170628c4f
+job.batch/tide-verifier-system-7ca5b2e4-bfe5-44ff-b8e9-62c7708f4be0-1   Complete   1/1           84s        6m59s   subagent     ghcr.io/jsquirrelz/tide-langgraph-verifier:test   batch.kubernetes.io/controller-uid=1f9b0bb2-e2ff-4b5f-b748-dae41d8563b7
+
+NAME                                                   PHASE       STATUS   AGE
+task.tideproject.k8s/shadow-pair-task-rung-reduce      Succeeded            13m
+task.tideproject.k8s/shadow-pair-task-rung-reduce-s0   Succeeded            13m
+task.tideproject.k8s/shadow-pair-task-rung-reduce-s1   Succeeded            13m
+task.tideproject.k8s/stub-task-1                       Failed               19m
+
+NAME                                                    PHASE     STATUS   AGE
+project.tideproject.k8s/shadow-pair-task-rung-project   Running   True     30m
+
+NAME                                              PHASE     STATUS   AGE
+plan.tideproject.k8s/shadow-pair-task-rung-plan   Running            30m
+
+NAME                                                PHASE   STATUS   AGE
+phase.tideproject.k8s/shadow-pair-task-rung-phase                    30m
+
+NAME                                                        PHASE   STATUS   AGE
+milestone.tideproject.k8s/shadow-pair-task-rung-milestone                    30m
+
+NAME                                                              KIND      PHASE     AGE
+systemcandidate.tideproject.k8s/shadow-pair-task-rung-candidate   runtime   Pending   13m
+
+NAME                                                                CANDIDATE                         PHASE              AGE
+systemexperiment.tideproject.k8s/shadow-pair-task-rung-experiment   shadow-pair-task-rung-candidate   AwaitingApproval   7m
