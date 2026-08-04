@@ -434,6 +434,64 @@ subagent:
         enabled: false
         "n": 3
 
+  # Phase 61 D-03/D-11: tournament-selection chart config surface — N
+  # candidate PLANNERS bracket at a planner seam, each judged by an
+  # independent K-panel (VerifyPanel, Phase 58, reused verbatim below), the
+  # bracket's score-seeded winner advances and grafts the runners-up, only
+  # the merged artifact materializes children. This is a COST MULTIPLIER,
+  # not a safety default — a round reserves its full N·(1+K)+1 Job budget
+  # up front (N candidates + N·K panel seats + 1 merge), which at D-11's
+  # documented defaults (n:3, k:2) is 3·(1+2)+1 = 10 Jobs per round.
+  # Deliberately OFF at ALL FOUR levels on every fresh install, with NO
+  # verify-style sticky install-ON tri-state (no posture key, no marker
+  # ConfigMap) — mirrors generateFilter.levels' own posture above, not
+  # subagent.verify.levels'. Only plan|phase|milestone|project are valid
+  # keys — task is NOT a tournament level (task-seam/executor tournament is
+  # out of scope this phase).
+  #
+  # panel is deliberately OMITTED (nil) below, not shipped as a k:2/seats:[]
+  # placeholder: pkg/dispatch.ParseTournamentLevelDefaults' reused
+  # validateVerifyPanel enforces "a k>1 panel declares exactly k non-identical
+  # seats" for ANY present panel regardless of enabled (mirrors how a
+  # disabled level's n is still validated — Pitfall 2/typo-catching
+  # doctrine), so a k:2/seats:[] stub would fail-closed at MANAGER STARTUP
+  # even while enabled: false — the opposite of "ships safe." Mirrors
+  # subagent.verify.levels.{plan,phase,milestone,project} above, which
+  # likewise omit panel entirely and only the ENABLED task level declares
+  # one. To enable a level, an operator sets enabled: true AND adds a panel
+  # block ({k, seats: [k non-identical entries], reduce}) — omitting the
+  # panel on an enabled level is rejected by the same D-03 "enabled tournament
+  # MUST declare its K-panel" check with a mechanical, level-named error.
+  #
+  # Parsed + validated fail-closed by pkg/dispatch.ParseTournamentLevelDefaults
+  # via the --tournament-levels-json manager flag (deployment.yaml) — an
+  # unrecognized level, a below-floor n, an enabled level with no panel, or a
+  # malformed panel render-fails at manager startup (os.Exit(1)) rather than
+  # starting with a silently-broken tournament posture (T-61-06).
+  #
+  # YAML keys are quoted "n" to avoid the YAML 1.1 bareword-boolean
+  # ("Norway problem") coercing an unquoted `n:` key to `false` before
+  # toJson serializes the map for the manager flag (same discipline as
+  # generateFilter.levels above).
+  tournament:
+    levels:
+      plan:
+        enabled: false
+        "n": 3
+        panel: null
+      phase:
+        enabled: false
+        "n": 3
+        panel: null
+      milestone:
+        enabled: false
+        "n": 3
+        panel: null
+      project:
+        enabled: false
+        "n": 3
+        panel: null
+
   # Phase 57 D-10: declarative egress control for the write-capable
   # authoring image's bash/gate-command SUBPROCESS network path — NOT the
   # LLM call path. LLM API traffic already terminates at the localhost

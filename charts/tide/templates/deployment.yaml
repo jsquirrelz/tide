@@ -72,6 +72,12 @@ spec:
           {{- end }}
           {{- end }}
           # phase59-generate-filter-args-injected
+          {{- if .Values.subagent.tournament }}
+          {{- if .Values.subagent.tournament.levels }}
+          - --tournament-levels-json={{ .Values.subagent.tournament.levels | toJson }}
+          {{- end }}
+          {{- end }}
+          # phase61-tournament-args-injected
         command:
         - /manager
         env:
