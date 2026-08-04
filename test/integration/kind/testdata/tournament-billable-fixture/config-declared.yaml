@@ -18,6 +18,16 @@
 # resolveVerifierModel would otherwise borrow (the chart/global default) —
 # only Lens differs, satisfying validateVerifyPanel's "K seats, at least one
 # of vendor/model/lens differing" non-identical check.
+#
+# NOTE: deployment.yaml's `--tournament-levels-json={{ ... | toJson }}` line
+# renders as an UNQUOTED YAML plain scalar (Pod spec args are not string-
+# quoted by the template) — a colon-plus-space (": ") anywhere inside a lens
+# string breaks the surrounding YAML parse ("mapping values are not allowed
+# in this context"), discovered live at this fixture's first helm install.
+# Lens text below deliberately avoids ": " (uses " - " / plain prose
+# instead) to stay a safe plain-scalar payload; this is a fixture-content
+# constraint, not a chart defect, so it is worked around here rather than
+# touching the FIXED chart contract.
 subagent:
   tournament:
     levels:
@@ -28,9 +38,9 @@ subagent:
           k: 2
           seats:
             - vendor: anthropic
-              lens: "correctness: judge the candidate strictly against the task's declared output paths and the requested function signature/behavior; flag any deviation from the exact requested change"
+              lens: "correctness - judge the candidate strictly against the task's declared output paths and the requested function signature and behavior; flag any deviation from the exact requested change"
             - vendor: anthropic
-              lens: "scope-discipline: judge for any unrequested scope creep — extra files touched, extra functions added, modified go.mod/go.sum, or added test files not requested"
+              lens: "scope-discipline - judge for any unrequested scope creep, extra files touched, extra functions added, modified go.mod or go.sum, or added test files not requested"
           reduce:
             strategy: dominance
             minSuccess: 1
