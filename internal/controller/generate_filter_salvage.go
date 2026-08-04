@@ -16,7 +16,10 @@ limitations under the License.
 
 // generate_filter_salvage.go — Phase 59 FAN-04 SC2/D-09..D-12: the
 // generate-and-filter round's salvage record + the stage-then-prune
-// round-close orchestration.
+// round-close orchestration. Phase 61 FAN-05 D-07/D-08 grows this SAME
+// record + orchestration for the tournament-selection shape (bracket
+// scores/tie-break keys, merge provenance, prune-ALL-bracket-branches) —
+// see the "Phase 61" sections below.
 //
 //  1. SalvageRecord/SalvageCandidate + buildSalvageRecord — a single,
 //     documented, versioned, RAG-ingestable record of ALL N candidates
@@ -26,6 +29,11 @@ limitations under the License.
 //     own already-committed content FIRST, and ONLY on a confirmed
 //     successful stage computes the non-winner branch set and prunes it
 //     (D-11) — never before a confirmed stage (T-59-10-01).
+//  3. stageAndPruneTournamentRound (Phase 61) — the tournament-shape
+//     sibling of (2): same stage-then-prune ordering/once-only-marker
+//     discipline, generalized so the record carries D-07 merge provenance
+//     and the prune set is EVERY bracket candidate's branch (the surviving
+//     artifact lives on the separate merge member's own branch, D-05).
 package controller
 
 import (
@@ -93,6 +101,38 @@ type SalvageRecord struct {
 	Rung        string             `json:"rung"`
 	GeneratedAt time.Time          `json:"generatedAt"`
 	Candidates  []SalvageCandidate `json:"candidates"`
+
+	// MergeProvenance (Phase 61 FAN-05 D-07) is set ONLY for a tournament
+	// round: the bracket winner + merge member references, and what the
+	// merge stage grafted from which floor-clearing runner-up. nil for a
+	// generate-and-filter round — no merge stage exists there.
+	MergeProvenance *MergeProvenance `json:"mergeProvenance,omitempty"`
+}
+
+// MergeProvenance is the Phase 61 FAN-05 D-07 record of a tournament
+// round's merge stage: which bracket candidate the merge grafted onto (the
+// bracket winner, recorded by name — its own SalvageCandidate entry above
+// also carries Winner=true), the resulting merge member's own Task name,
+// and every floor-clearing runner-up's own offered graft material.
+type MergeProvenance struct {
+	WinnerSibling string             `json:"winnerSibling"`
+	MergeMember   string             `json:"mergeMember,omitempty"`
+	GraftedFrom   []MergeGraftSource `json:"graftedFrom,omitempty"`
+}
+
+// MergeGraftSource is one runner-up's own offered graft material — mirrors
+// tournament_merge.go's mergeRunnerUpRenderData (the SAME reference data the
+// merge prompt itself was built from), so the salvage record's provenance
+// and the merge Job's own prompt can never independently drift. Summary is
+// redact-then-bound (salvageBoundText) — a SEPARATE chokepoint from the
+// merge prompt's own redact.String call (tournament_merge.go); neither
+// write path is assumed to inherit the other's coverage (T-61-03).
+type MergeGraftSource struct {
+	Sibling  string `json:"sibling"`
+	Branch   string `json:"branch"`
+	Score    int    `json:"score"`
+	Findings int    `json:"findings"`
+	Summary  string `json:"summary,omitempty"`
 }
 
 // SalvageCandidate is one round member's comparable record (D-10: winner
@@ -111,6 +151,19 @@ type SalvageCandidate struct {
 	ChildCRDs   []salvageChildCRD     `json:"childCRDs,omitempty"`
 	Score       int                   `json:"score"`
 	Recoverable bool                  `json:"recoverable"`
+
+	// BlockerCount (Phase 61 FAN-05 D-08) is the D-03 tie-break key 2
+	// (rankTournamentCandidates, tournament.go: blockerCount) applied to
+	// this candidate at tournament bracket-ranking time — the one D-03 key
+	// NOT already derivable from this struct's own fields: Score (key 1)
+	// and Index (key 4) are already present above, and the raw (pre-
+	// truncation) findings count (key 3) the ranker used can differ from
+	// len(Findings) once the salvageMaxFindingsPerCandidate cap truncates
+	// it, so BlockerCount is recorded directly rather than re-derived.
+	// Populated only for a tournament round (mergeProvenance != nil to
+	// buildSalvageRecord); zero for a generate-and-filter round, where no
+	// bracket ranking ever applies.
+	BlockerCount int `json:"blockerCount,omitempty"`
 }
 
 // salvageChildCRD is a bounded, redacted projection of a
@@ -188,6 +241,16 @@ func boundSalvageChildCRDs(children []pkgdispatch.ChildCRDSpec) []salvageChildCR
 // winner-only summary) with the fail-closed VerdictBlocked default,
 // mirroring collectFilterDecisions' own unreadable-envelope fallback.
 // Candidates are sorted by index for a deterministic, byte-stable record.
+//
+// mergeProvenance (Phase 61 FAN-05 D-07/D-08) is the tournament branch:
+// non-nil ONLY for a tournament round (buildTournamentMergeProvenance,
+// below) — it is copied onto the record's own MergeProvenance field, and
+// its non-nil-ness ALSO gates whether each candidate's D-03 BlockerCount tie-
+// break key is populated (a generate-and-filter round has no bracket
+// ranking, so BlockerCount stays zero there). nil for every existing
+// generate-and-filter caller (D-08 is purely additive — the generate-and-
+// filter shape is byte-for-byte unaffected apart from the new omitempty
+// fields serializing as absent).
 func buildSalvageRecord(
 	round, rung string,
 	siblings []tideprojectv1alpha3.Task,
@@ -195,14 +258,16 @@ func buildSalvageRecord(
 	childCRDsBySibling map[string][]pkgdispatch.ChildCRDSpec,
 	recoverable map[string]bool,
 	winner *tideprojectv1alpha3.Task,
+	mergeProvenance *MergeProvenance,
 ) SalvageRecord {
 	rec := SalvageRecord{
-		APIVersion:  salvageRecordAPIVersion,
-		Kind:        salvageRecordKind,
-		Round:       round,
-		Rung:        rung,
-		GeneratedAt: time.Now().UTC(),
-		Candidates:  make([]SalvageCandidate, 0, len(siblings)),
+		APIVersion:      salvageRecordAPIVersion,
+		Kind:            salvageRecordKind,
+		Round:           round,
+		Rung:            rung,
+		GeneratedAt:     time.Now().UTC(),
+		Candidates:      make([]SalvageCandidate, 0, len(siblings)),
+		MergeProvenance: mergeProvenance,
 	}
 	for i := range siblings {
 		s := &siblings[i]
@@ -213,7 +278,7 @@ func buildSalvageRecord(
 				Summary: "candidate never landed a filter-verifier decision",
 			}
 		}
-		rec.Candidates = append(rec.Candidates, SalvageCandidate{
+		candidate := SalvageCandidate{
 			Index:       filterTidepoolIndex(s),
 			Sibling:     s.Name,
 			Branch:      pkggit.TaskBranchName(string(s.UID)),
@@ -224,10 +289,51 @@ func buildSalvageRecord(
 			ChildCRDs:   boundSalvageChildCRDs(childCRDsBySibling[s.Name]),
 			Score:       filterCandidateScore(d),
 			Recoverable: recoverable[s.Name],
-		})
+		}
+		if mergeProvenance != nil {
+			// Tournament branch (D-08): the D-03 tie-break key the record's
+			// own Score/Index fields don't already carry — see
+			// SalvageCandidate.BlockerCount's own doc comment.
+			candidate.BlockerCount = blockerCount(d)
+		}
+		rec.Candidates = append(rec.Candidates, candidate)
 	}
 	sort.Slice(rec.Candidates, func(i, j int) bool { return rec.Candidates[i].Index < rec.Candidates[j].Index })
 	return rec
+}
+
+// buildTournamentMergeProvenance assembles the D-07 MergeProvenance record:
+// the bracket winner + merge member references, and every floor-clearing
+// runner-up's own offered graft material (name/branch/score/findings/
+// summary — the SAME reference data renderTournamentMergePrompt,
+// tournament_merge.go, built the merge prompt from, so the salvage record's
+// provenance and the merge Job's own prompt can never independently drift).
+// Every free-text field routes through salvageBoundText (redact-then-bound,
+// T-61-03) — a chokepoint SEPARATE from the merge prompt's own
+// redact.String call; neither write path inherits the other's coverage for
+// free. nil bracketWinner (defensive — dispatchTournamentReduce never calls
+// the merge seam without a ranked winner) yields a nil record, matching
+// buildSalvageRecord's own mergeProvenance==nil "not a tournament round"
+// convention.
+func buildTournamentMergeProvenance(bracketWinner, mergeMember *tideprojectv1alpha3.Task, graftMaterial []*tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) *MergeProvenance {
+	if bracketWinner == nil {
+		return nil
+	}
+	prov := &MergeProvenance{WinnerSibling: bracketWinner.Name}
+	if mergeMember != nil {
+		prov.MergeMember = mergeMember.Name
+	}
+	for _, g := range graftMaterial {
+		d := decisions[g.Name]
+		prov.GraftedFrom = append(prov.GraftedFrom, MergeGraftSource{
+			Sibling:  g.Name,
+			Branch:   pkggit.TaskBranchName(string(g.UID)),
+			Score:    filterCandidateScore(d),
+			Findings: len(d.Findings),
+			Summary:  salvageBoundText(d.Summary),
+		})
+	}
+	return prov
 }
 
 // renderMarkdown formats rec as a Markdown document — a human-readable
@@ -528,7 +634,7 @@ func (r *TaskReconciler) stageAndPruneGenerateFilterRound(
 		entries := ensureRoundEntries(string(project.UID), task.Name, siblings)
 		recoverable := candidateRecoverabilityMap(string(project.UID), siblings)
 		childCRDs := r.collectCandidateChildCRDs(ctx, string(project.UID), siblings)
-		rec := buildSalvageRecord(task.Name, roundRung(siblings), siblings, decisions, childCRDs, recoverable, winner)
+		rec := buildSalvageRecord(task.Name, roundRung(siblings), siblings, decisions, childCRDs, recoverable, winner, nil)
 		summaryPath, wErr := stageSalvageRecordMarkdown(string(project.UID), string(task.UID), rec)
 		stageEnvelopes := entries
 		if wErr != nil {

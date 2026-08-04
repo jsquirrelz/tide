@@ -15,12 +15,16 @@ limitations under the License.
 */
 
 // generate_filter_salvage_test.go — Phase 59 Plan 10 (FAN-04 D-09..D-11)
-// coverage:
+// coverage, plus Phase 61 Plan 06 (FAN-05 D-07/D-08) tournament coverage:
 //
 //	Task 1: buildSalvageRecord — pure, deterministic, size-bounded record
 //	assembly (no client, no I/O).
 //	Task 2: stageAndPruneGenerateFilterRound — the stage-then-prune
 //	round-close state machine (fake client + mapEnvReader).
+//	Phase 61 Task 1: buildSalvageRecord's tournament branch (BlockerCount +
+//	MergeProvenance) + buildTournamentMergeProvenance (pure).
+//	Phase 61 Task 2: stageAndPruneTournamentRound — the tournament shape's
+//	OWN stage-then-prune state machine (prune ALL bracket branches).
 package controller
 
 import (
@@ -83,7 +87,7 @@ func TestGenerateFilterSalvage_BuildRecord_AllNCandidates_WinnerFlagged(t *testi
 	}
 	recoverable := map[string]bool{"s0": true, "s1": true, "s2": true}
 
-	rec := buildSalvageRecord("my-round", "plan", siblings, decisions, childCRDs, recoverable, &s1)
+	rec := buildSalvageRecord("my-round", "plan", siblings, decisions, childCRDs, recoverable, &s1, nil)
 
 	if rec.APIVersion == "" || rec.Kind == "" {
 		t.Fatalf("record missing apiVersion/kind: %+v", rec)
@@ -144,7 +148,7 @@ func TestGenerateFilterSalvage_BuildRecord_MissingDecision_FailClosedBlocked(t *
 	siblings := []tideprojectv1alpha3.Task{s0}
 
 	rec := buildSalvageRecord("my-round", "plan", siblings, map[string]pkgdispatch.GateDecision{},
-		map[string][]pkgdispatch.ChildCRDSpec{}, map[string]bool{"s0": true}, nil)
+		map[string][]pkgdispatch.ChildCRDSpec{}, map[string]bool{"s0": true}, nil, nil)
 
 	if len(rec.Candidates) != 1 {
 		t.Fatalf("candidate count = %d, want 1", len(rec.Candidates))
@@ -173,7 +177,7 @@ func TestGenerateFilterSalvage_BuildRecord_SizeBounded(t *testing.T) {
 	}
 	childCRDs := map[string][]pkgdispatch.ChildCRDSpec{"s0": manyChildren}
 
-	rec := buildSalvageRecord("my-round", "plan", siblings, decisions, childCRDs, map[string]bool{"s0": true}, nil)
+	rec := buildSalvageRecord("my-round", "plan", siblings, decisions, childCRDs, map[string]bool{"s0": true}, nil, nil)
 
 	c := rec.Candidates[0]
 	if len(c.Summary) > salvageMaxTextLen+len("...[truncated]") {
@@ -635,4 +639,137 @@ func TestSalvageStageThenPrune_OnceOnlyMarker_NoReStageNoRePrune(t *testing.T) {
 	if len(jobs.Items) != 0 {
 		t.Fatalf("jobs created = %d, want 0 (once-only marker must prevent ANY dispatch): %+v", len(jobs.Items), jobs.Items)
 	}
+}
+
+// ============================================================
+// Phase 61 FAN-05 Task 1: buildTournamentMergeProvenance +
+// buildSalvageRecord's tournament branch (pure functions, no client)
+// ============================================================
+
+// TestTournamentSalvage_BuildMergeProvenance_WinnerAndGraftedFrom proves the
+// D-07 record shape: the bracket winner + merge member are named, and every
+// runner-up's own offered graft material (branch/score/findings/summary) is
+// recorded — the SAME reference data the merge prompt itself was built from.
+func TestTournamentSalvage_BuildMergeProvenance_WinnerAndGraftedFrom(t *testing.T) {
+	winner := salvageSibling("s1", "uid-s1", 1)
+	mergeMember := salvageSibling("reduce-merge", "uid-merge", 0)
+	runnerUp0 := salvageSibling("s0", "uid-s0", 0)
+	runnerUp2 := salvageSibling("s2", "uid-s2", 2)
+	decisions := map[string]pkgdispatch.GateDecision{
+		"s0": {Verdict: pkgdispatch.VerdictApproved, Summary: "covers an edge case", Findings: otherFindings(2)},
+		"s2": {Verdict: pkgdispatch.VerdictApproved, Summary: "clean but sparse"},
+	}
+
+	prov := buildTournamentMergeProvenance(&winner, &mergeMember, []*tideprojectv1alpha3.Task{&runnerUp0, &runnerUp2}, decisions)
+
+	if prov == nil {
+		t.Fatal("buildTournamentMergeProvenance = nil, want a populated record")
+	}
+	if prov.WinnerSibling != "s1" {
+		t.Errorf("WinnerSibling = %q, want %q", prov.WinnerSibling, "s1")
+	}
+	if prov.MergeMember != "reduce-merge" {
+		t.Errorf("MergeMember = %q, want %q", prov.MergeMember, "reduce-merge")
+	}
+	if len(prov.GraftedFrom) != 2 {
+		t.Fatalf("GraftedFrom count = %d, want 2 (every runner-up)", len(prov.GraftedFrom))
+	}
+	bySibling := make(map[string]MergeGraftSource, 2)
+	for _, g := range prov.GraftedFrom {
+		bySibling[g.Sibling] = g
+	}
+	g0, ok := bySibling["s0"]
+	if !ok {
+		t.Fatalf("GraftedFrom missing runner-up s0: %+v", prov.GraftedFrom)
+	}
+	if g0.Branch != pkggit.TaskBranchName("uid-s0") {
+		t.Errorf("s0 branch = %q, want %q", g0.Branch, pkggit.TaskBranchName("uid-s0"))
+	}
+	if g0.Findings != 2 {
+		t.Errorf("s0 findings = %d, want 2", g0.Findings)
+	}
+	if g0.Summary != "covers an edge case" {
+		t.Errorf("s0 summary = %q, want %q", g0.Summary, "covers an edge case")
+	}
+}
+
+// TestTournamentSalvage_BuildMergeProvenance_NilWinner_NilRecord proves the
+// defensive nil-bracketWinner branch — buildSalvageRecord's own
+// mergeProvenance==nil "not a tournament round" convention must not be
+// accidentally satisfied by a populated-but-empty struct.
+func TestTournamentSalvage_BuildMergeProvenance_NilWinner_NilRecord(t *testing.T) {
+	if got := buildTournamentMergeProvenance(nil, nil, nil, nil); got != nil {
+		t.Errorf("buildTournamentMergeProvenance(nil, ...) = %+v, want nil", got)
+	}
+}
+
+// TestTournamentSalvage_BuildMergeProvenance_RedactsSummary proves T-61-03:
+// a runner-up's free-text Summary is redacted (via salvageBoundText) before
+// it ever enters the record — a chokepoint separate from the merge prompt's
+// own redact.String call.
+func TestTournamentSalvage_BuildMergeProvenance_RedactsSummary(t *testing.T) {
+	winner := salvageSibling("s1", "uid-s1", 1)
+	runnerUp := salvageSibling("s0", "uid-s0", 0)
+	secret := "sk-ant-api03-" + strings.Repeat("a", 30)
+	decisions := map[string]pkgdispatch.GateDecision{
+		"s0": {Verdict: pkgdispatch.VerdictApproved, Summary: "leaked key: " + secret},
+	}
+
+	prov := buildTournamentMergeProvenance(&winner, nil, []*tideprojectv1alpha3.Task{&runnerUp}, decisions)
+
+	if len(prov.GraftedFrom) != 1 {
+		t.Fatalf("GraftedFrom count = %d, want 1", len(prov.GraftedFrom))
+	}
+	if strings.Contains(prov.GraftedFrom[0].Summary, secret) {
+		t.Fatalf("GraftedFrom[0].Summary = %q, must NOT contain the raw secret", prov.GraftedFrom[0].Summary)
+	}
+	if !strings.Contains(prov.GraftedFrom[0].Summary, "[REDACTED]") {
+		t.Errorf("GraftedFrom[0].Summary = %q, want a [REDACTED] marker in place of the secret", prov.GraftedFrom[0].Summary)
+	}
+}
+
+// TestTournamentSalvage_BuildRecord_TournamentBranch proves buildSalvageRecord's
+// tournament branch: a non-nil mergeProvenance (1) copies onto the record's
+// own MergeProvenance field, and (2) populates every candidate's BlockerCount
+// (D-03 tie-break key 2) — while a nil mergeProvenance (the generate-and-filter
+// case) leaves both untouched, proving D-08 is purely additive.
+func TestTournamentSalvage_BuildRecord_TournamentBranch(t *testing.T) {
+	s0 := salvageSibling("s0", "uid-s0", 0)
+	s1 := salvageSibling("s1", "uid-s1", 1)
+	siblings := []tideprojectv1alpha3.Task{s0, s1}
+	decisions := map[string]pkgdispatch.GateDecision{
+		"s0": {Verdict: pkgdispatch.VerdictApproved, Findings: []pkgdispatch.Finding{{Severity: gateCommandFindingSeverity}, {Severity: gateCommandFindingSeverity}, {Severity: "advisory"}}},
+		"s1": {Verdict: pkgdispatch.VerdictApproved},
+	}
+	mergeProvenance := &MergeProvenance{WinnerSibling: "s1", MergeMember: "reduce-merge"}
+
+	t.Run("tournament round populates MergeProvenance and BlockerCount", func(t *testing.T) {
+		rec := buildSalvageRecord("bracket-round", "plan", siblings, decisions, nil, map[string]bool{"s0": true, "s1": true}, &s1, mergeProvenance)
+
+		if rec.MergeProvenance == nil || rec.MergeProvenance.WinnerSibling != "s1" {
+			t.Fatalf("rec.MergeProvenance = %+v, want a copy of the passed mergeProvenance", rec.MergeProvenance)
+		}
+		var s0Candidate SalvageCandidate
+		for _, c := range rec.Candidates {
+			if c.Sibling == "s0" {
+				s0Candidate = c
+			}
+		}
+		if s0Candidate.BlockerCount != 2 {
+			t.Errorf("s0 BlockerCount = %d, want 2 (two blocker-severity findings)", s0Candidate.BlockerCount)
+		}
+	})
+
+	t.Run("generate-and-filter round (nil mergeProvenance) leaves both zero/nil", func(t *testing.T) {
+		rec := buildSalvageRecord("filter-round", "plan", siblings, decisions, nil, map[string]bool{"s0": true, "s1": true}, &s1, nil)
+
+		if rec.MergeProvenance != nil {
+			t.Errorf("rec.MergeProvenance = %+v, want nil for a generate-and-filter round", rec.MergeProvenance)
+		}
+		for _, c := range rec.Candidates {
+			if c.BlockerCount != 0 {
+				t.Errorf("candidate %q BlockerCount = %d, want 0 (no bracket ranking for a generate-and-filter round)", c.Sibling, c.BlockerCount)
+			}
+		}
+	})
 }
