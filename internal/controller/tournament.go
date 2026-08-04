@@ -319,6 +319,21 @@ type tournamentPanelSeatDispatch struct {
 	jobName   string
 }
 
+// tournamentPanelSeatJobName is a DEDICATED (not VerifierJobName-derived)
+// job name for a tournament panel seat. K8s auto-derives a "job-name" pod
+// label from a Job's own .metadata.name (job-controller admission), and
+// label VALUES are capped at 63 characters — VerifierJobName(filterVerifier
+// JobLevel, candidateUID, 1) + "-seat<N>" (Phase 59's own filter-verifier
+// naming, reused here) is "tide-verifier-filter-" (21) + a 36-char UUID +
+// "-1-seatN" (8) = 65 chars, one keystroke over the cap for ANY seat index —
+// this is exactly the shape Phase 59's OWN filter verifier (K=1, no "-seatN"
+// suffix, 59 chars) never needed to account for. A shorter, still
+// deterministic and collision-free prefix keeps every candidate+seat name
+// well under the cap regardless of UID/seat-index length.
+func tournamentPanelSeatJobName(candidateUID string, seatIdx int) string {
+	return fmt.Sprintf("tide-tourn-panel-%s-s%d", candidateUID, seatIdx)
+}
+
 // dispatchTournamentPanel dispatches EVERY Succeeded candidate's K-seat panel
 // as ONE whole-N*K atomic admission (Pitfall 1: never a partial panel — some
 // seats up, some deferred). Composes dispatchOneFilterVerifier's
@@ -368,7 +383,7 @@ func (r *TaskReconciler) dispatchTournamentPanel(ctx context.Context, task *tide
 			continue
 		}
 		for seatIdx := range seats {
-			jobName := podjob.VerifierJobName(filterVerifierJobLevel, string(c.UID), 1) + "-seat" + strconv.Itoa(seatIdx)
+			jobName := tournamentPanelSeatJobName(string(c.UID), seatIdx)
 			var existing batchv1.Job
 			getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &existing)
 			switch {

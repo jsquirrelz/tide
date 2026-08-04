@@ -37,6 +37,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -281,7 +282,7 @@ func TestTournamentZeroClearRouting(t *testing.T) {
 	// observes allLanded=true on this reconcile without dispatching anything
 	// new (K=1 is resolveTournamentPanelSeats' own degenerate default — no
 	// tournament chart config is wired into this fixture's Deps).
-	seatJobName := podjob.VerifierJobName(filterVerifierJobLevel, string(sib0.UID), 1) + "-seat0"
+	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
 	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
 
 	c := fake.NewClientBuilder().WithScheme(s).
@@ -479,5 +480,32 @@ func TestDispatchTournamentPanel_TightCap_WholeShapeAtomicAdmission(t *testing.T
 	if len(jobs.Items) != len(fillerJobs) {
 		t.Fatalf("got %d jobs, want exactly %d (the fillers only — zero partial panel dispatch, not even candidate 0 seat 0)",
 			len(jobs.Items), len(fillerJobs))
+	}
+}
+
+// TestTournamentPanelSeatJobName_FitsK8sLabelValueLimit is a RED-first
+// regression for a live kind-lap defect (61-07): K8s auto-derives a
+// "job-name" pod-template label from a Job's own .metadata.name (job
+// admission), and label VALUES are capped at 63 characters
+// (validation.IsValidLabelValue). VerifierJobName(filterVerifierJobLevel,
+// candidateUID, 1) + "-seat<N>" — Phase 59's own filter-verifier naming,
+// reused verbatim for the tournament panel's first cut — is "tide-verifier-
+// filter-" (21) + a 36-char UUID + "-1-seatN" (8) = 65 chars, one over the
+// cap for EVERY seat index; a live kind run hit this immediately
+// (dispatchOneTournamentPanelSeat: create tournament panel seat job ...:
+// spec.template.labels: Invalid value ...: must be no more than 63
+// characters). tournamentPanelSeatJobName is the fix — proven here against
+// both a real (36-char) UUID and a double-digit seat index, so a future K
+// bump past 9 can't silently regress this.
+func TestTournamentPanelSeatJobName_FitsK8sLabelValueLimit(t *testing.T) {
+	realUUID := "9082de81-abf3-466b-9fa5-3a7c0b213257" // a real UID observed in the failing kind run
+	for _, seatIdx := range []int{0, 1, 2, 9, 10, 99} {
+		name := tournamentPanelSeatJobName(realUUID, seatIdx)
+		if errs := validation.IsValidLabelValue(name); len(errs) != 0 {
+			t.Errorf("tournamentPanelSeatJobName(%q, %d) = %q is not a valid K8s label value: %v", realUUID, seatIdx, name, errs)
+		}
+		if len(name) > 63 {
+			t.Errorf("tournamentPanelSeatJobName(%q, %d) = %q is %d chars, want <= 63", realUUID, seatIdx, name, len(name))
+		}
 	}
 }
