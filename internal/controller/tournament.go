@@ -109,7 +109,7 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 
 	winner := ranked[0]
 	graftMaterial := ranked[1:]
-	return r.ensureTournamentMerge(ctx, task, project, winner, graftMaterial)
+	return r.ensureTournamentMerge(ctx, task, project, winner, graftMaterial, decisions)
 }
 
 // tournamentPanelReduceConfig resolves the K-seat fold strategy/minSuccess
@@ -191,36 +191,13 @@ func (r *TaskReconciler) parkTournamentReducePending(ctx context.Context, task *
 	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
 }
 
-// ensureTournamentMerge is the Phase 61 D-05 merge-seam HANDOFF POINT. Plan
-// 61-04 fills this in with the real graft-merge dispatch (a synthetic tidepool
-// member carrying Spec.Rung=<level>, dispatched through the ordinary
-// rung-planner path so ensureRungWinnerCarried's winner-carry tail applies to
-// its output with zero new materialization code — 61-RESEARCH.md Pattern 3).
-//
-// THIS plan's stub keeps the reduce PARKED (never Succeeded) so the
-// orchestration is independently green without the merge stage existing yet
-// — a tournament reduce must NEVER falsely report Succeeded before a real
-// merge artifact exists. Plan 61-04 DELETES this stub method definition when
-// it lands the real one in tournament_merge.go (same package — a duplicate
-// definition would not compile).
-func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, winner *tideprojectv1alpha3.Task, graftMaterial []*tideprojectv1alpha3.Task) (taskGateResult, error) {
-	_ = project
-	_ = winner
-	_ = graftMaterial
-	patch := client.MergeFrom(task.DeepCopy())
-	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
-	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
-		Type:               tideprojectv1alpha3.ConditionReconciling,
-		Status:             metav1.ConditionTrue,
-		Reason:             tideprojectv1alpha3.ReasonAwaitingDispatch,
-		Message:            fmt.Sprintf("tidepool %s: bracket ranked, awaiting the graft-merge stage (61-04 fills the merge stage)", task.Name),
-		LastTransitionTime: metav1.Now(),
-	})
-	if err := r.Status().Patch(ctx, task, patch); err != nil {
-		return taskGateResult{}, fmt.Errorf("ensureTournamentMerge: patch reduce pending: %w", err)
-	}
-	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
-}
+// ensureTournamentMerge (the Phase 61 D-05 merge-seam HANDOFF POINT) is
+// implemented in tournament_merge.go — a synthetic tidepool member carrying
+// Spec.Rung=<level>, dispatched through the ordinary rung-planner path so
+// ensureRungWinnerCarried's winner-carry tail applies to its output with
+// zero new materialization code (61-RESEARCH.md Pattern 3). The 61-03 stub
+// that parked the reduce here is DELETED (plan 61-04) — defining it in both
+// files would be a duplicate-declaration compile error.
 
 // ============================================================
 // Task 2: deterministic rank/tie-break + per-candidate verdict collection

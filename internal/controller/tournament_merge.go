@@ -1,0 +1,414 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// tournament_merge.go — Phase 61 FAN-05 D-05/D-06 merge stage: the one
+// genuinely-new load-bearing piece of the tournament reduce, the "+1" in
+// N*(1+K)+1. After 61-03's dispatchTournamentReduce ranks the bracket and
+// resolves a winner + floor-clearing graft material, this file synthesizes a
+// SYNTHETIC (N+1)th tidepool member — a lone Task carrying Spec.Rung=<level>
+// with NO Spec.Tidepool block at all (RESEARCH.md Pattern 3's "plain
+// Rung-carrying Task outside the tidepool group labels" design, VERIFIED
+// against resolveRungWinnerParent's/ensureRungWinnerCarried's own caller
+// assumptions below — RESEARCH Assumption A1). Its prompt is STAGED to the
+// project PVC via the reused Phase 59-14 prompt-writer Job
+// (ensureRoundPromptWritten) before it may ever dispatch (T-61-11), it
+// dispatches on the UNMODIFIED rung-planner path (Role="planner" via D-G1's
+// Rung != "" predicate — task_controller.go's buildEnvelopeIn already stamps
+// this for ANY Rung-carrying, non-reduce Task, zero new dispatch code), and
+// once it Succeeds it is re-stamped LabelTidepoolWinner and carried via the
+// UNMODIFIED ensureRungWinnerCarried (tidepool.go) — the exact same
+// materialization tail every other rung winner already uses. The merged
+// artifact then re-enters the seam's ordinary verify loop with zero new code
+// (D-06), because stampFilterWinnerLoopStatus is never called for a
+// tournament reduce.
+//
+// Assumption A1 VERIFIED (read ensureRungWinnerCarried/resolveRungWinnerParent
+// in full before writing this file): both operate PURELY on
+// winnerSibling.Spec.Rung + winnerSibling.Spec.PlanRef (walking the
+// Plan->Phase->Milestone->Project chain from there) and on
+// winnerSibling.UID (for the reporter Job name, Pitfall 5) — neither
+// function reads any tidepool-group label (LabelTidepoolGroup/
+// LabelTidepoolRole/LabelTidepoolIndex). A synthetic merge member that
+// carries the SAME Spec.PlanRef the round's own siblings carry (copied from
+// the winner, itself inherited from the round's seed via
+// reporter.ExpandTidepool's base.DeepCopy()) resolves to the IDENTICAL
+// materialization parent a real tidepool-labeled winner would have. No
+// adaptation to ensureRungWinnerCarried was needed.
+package controller
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/harness/redact"
+	"github.com/jsquirrelz/tide/internal/owner"
+	"github.com/jsquirrelz/tide/internal/subagent/common"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
+)
+
+// tournamentMergeMemberName is the merge member's deterministic name,
+// derived from the reduce Task's own name (itself UID-derived — mirrors
+// generateFilterRoundName's own "stable across reconciles, idempotent by
+// construction" discipline) — never a counter, so a re-Create after a
+// partial reconcile is always idempotent-via-name.
+func tournamentMergeMemberName(reduce *tideprojectv1alpha3.Task) string {
+	return reduce.Name + "-merge"
+}
+
+// isTournamentMergeMemberTask reports whether task IS the Phase 61 D-05
+// merge member — a lone Rung-carrying Task with NO Tidepool block whose
+// PromptPath carries the tournament/ round prefix. WriteRoundPrompt's own
+// doc comment (internal/reporter/materialize.go) documents this EXACT shape
+// as the merge member's own hasRung-satisfying condition
+// ("base.Spec.Rung != \"\" ... a lone Rung-carrying Task with no Tidepool
+// block at all"). Distinguishes the merge member from an ordinary round SEED
+// (which carries Spec.Tidepool.Rung, never Spec.Rung directly) and from a
+// plain executor/hierarchy-planner Task (Rung == "" or no tournament/
+// PromptPath). Called from gateChecks (task_controller.go) to gate dispatch
+// on T-61-11 (never dispatch to an unwritten prompt).
+func isTournamentMergeMemberTask(task *tideprojectv1alpha3.Task) bool {
+	return task.Spec.Rung != "" &&
+		task.Spec.Tidepool == nil &&
+		strings.HasPrefix(task.Spec.PromptPath, tournamentPromptPathPrefix)
+}
+
+// ensureTournamentMerge is the Phase 61 D-05 merge-seam implementation
+// (replaces the 61-03 stub). Steps: (1) synthesize + idempotently Create the
+// merge member if it does not yet exist; (2) STAGE its prompt via the reused
+// ensureRoundPromptWritten BEFORE ever treating it as dispatched — a
+// promptWritePending/promptWriteFailed result never lets the caller believe
+// the merge Job may dispatch; (3) once staged, branch on the merge member's
+// OWN terminal phase: Succeeded re-stamps LabelTidepoolWinner and carries via
+// the UNMODIFIED ensureRungWinnerCarried; Failed routes through the bounded
+// merge-only retry (retryOrExhaustTournamentMerge); anything else parks
+// Pending with a bounded requeue.
+func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, winner *tideprojectv1alpha3.Task, graftMaterial []*tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) (taskGateResult, error) {
+	mergeName := tournamentMergeMemberName(task)
+
+	var mergeMember tideprojectv1alpha3.Task
+	getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: mergeName}, &mergeMember)
+	switch {
+	case apierrors.IsNotFound(getErr):
+		created, cErr := r.createTournamentMergeMember(ctx, task, project, winner, graftMaterial, decisions, mergeName)
+		if cErr != nil {
+			return taskGateResult{}, cErr
+		}
+		mergeMember = *created
+	case getErr != nil:
+		return taskGateResult{}, fmt.Errorf("ensureTournamentMerge: get merge member %q: %w", mergeName, getErr)
+	}
+
+	// T-61-11: the merge member's PromptPath must be confirmed staged to the
+	// project PVC BEFORE it is ever treated as dispatched — reused UNMODIFIED,
+	// the SAME structural precondition round siblings get via
+	// expandConfigDeclaredTidepool's own isRoundSeedTask gate. The merge
+	// member itself ALSO re-checks this on its own reconcile
+	// (isTournamentMergeMemberTask, gateChecks) — this call here keeps the
+	// REDUCE's own perception of readiness in sync with that gate.
+	res, prResult, prErr := r.ensureRoundPromptWritten(ctx, &mergeMember, project)
+	if prErr != nil {
+		return taskGateResult{}, fmt.Errorf("ensureTournamentMerge: ensure merge prompt written: %w", prErr)
+	}
+	switch prResult {
+	case promptWritePending:
+		return r.parkTournamentMergeStaging(ctx, task, res)
+	case promptWriteFailed:
+		return r.retryOrExhaustTournamentMerge(ctx, task, project, winner, graftMaterial, mergeName)
+	}
+
+	switch mergeMember.Status.Phase {
+	case tideprojectv1alpha3.LevelPhaseSucceeded:
+		// Re-stamp LabelTidepoolWinner onto the merge member — supersedes the
+		// bracket winner's own stamp (succeededTaskBranches, git_writer.go,
+		// consults ONLY the winner-labeled sibling's branch; the bracket
+		// winner's branch is graft material now, never the final product).
+		if wErr := stampTidepoolWinner(ctx, r.Client, &mergeMember); wErr != nil {
+			return taskGateResult{}, fmt.Errorf("ensureTournamentMerge: stamp merge winner: %w", wErr)
+		}
+		// ensureRungWinnerCarried, UNMODIFIED (RESEARCH Assumption A1
+		// verified above) — its reporter Job name keys on the merge member's
+		// OWN UID (Pitfall 5), so it cannot collide with any ancestor
+		// planner's own reporter Job.
+		carry, cErr := r.ensureRungWinnerCarried(ctx, &mergeMember, task, project)
+		if cErr != nil {
+			return taskGateResult{}, fmt.Errorf("ensureTournamentMerge: ensure winner carried: %w", cErr)
+		}
+		switch carry {
+		case carryPending:
+			return r.parkTidepoolReduceCarryPending(ctx, task)
+		case carryFailedEmpty:
+			if fErr := r.failTidepoolWinnerCarriedNothing(ctx, task, &mergeMember); fErr != nil {
+				return taskGateResult{}, fErr
+			}
+			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+		default: // carryDone — a merge member always carries Rung != "" (never carryViaBranch).
+			if fErr := r.finalizeTidepoolQuorumSucceeded(ctx, task); fErr != nil {
+				return taskGateResult{}, fErr
+			}
+			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+		}
+	case tideprojectv1alpha3.LevelPhaseFailed:
+		// A merge Job outright failure (Job Failed/crash) — bounded retry of
+		// ONLY the merge stage, never a fresh N-candidate round (T-61-04).
+		return r.retryOrExhaustTournamentMerge(ctx, task, project, winner, graftMaterial, mergeName)
+	default:
+		// Pending/Running/Verifying/etc: the merge member's own dispatch is
+		// still in flight (or its OWN gateChecks staging gate is still
+		// parking it) — keep the reduce parked, never guess a terminal.
+		return r.parkTournamentMergeStaging(ctx, task, ctrl.Result{RequeueAfter: 10 * time.Second})
+	}
+}
+
+// parkTournamentMergeStaging parks the tournament reduce CR Pending with a
+// bounded requeue while the merge member's prompt is staging or its own
+// dispatch is still in flight — mirrors parkTournamentReducePending's
+// (tournament.go) identical not-ready shape, worded for the merge stage
+// specifically.
+func (r *TaskReconciler) parkTournamentMergeStaging(ctx context.Context, task *tideprojectv1alpha3.Task, res ctrl.Result) (taskGateResult, error) {
+	patch := client.MergeFrom(task.DeepCopy())
+	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionReconciling,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonAwaitingDispatch,
+		Message:            fmt.Sprintf("tidepool %s: bracket ranked, awaiting the graft-merge stage to stage its prompt and complete", task.Name),
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, patch); err != nil {
+		return taskGateResult{}, fmt.Errorf("parkTournamentMergeStaging: patch reduce pending: %w", err)
+	}
+	if res.RequeueAfter == 0 {
+		res = ctrl.Result{RequeueAfter: 10 * time.Second}
+	}
+	return taskGateResult{shouldHalt: true, result: res}, nil
+}
+
+// createTournamentMergeMember synthesizes the merge member's Spec (Rung,
+// PlanRef, PromptPath under the tournament/.../merge/ prefix, redacted
+// graft-material SharedContext) and idempotently Creates it — mirrors
+// triggerGenerateFilterRound's seed-Task Create idiom (hosting_chain.go):
+// owner ref set BEFORE Create, apierrors.IsAlreadyExists treated as
+// idempotent success (re-Get the existing object on that race).
+//
+// PlanRef/Rung are copied from winner, never re-derived via
+// ensureRungHostingChain: the round's hosting chain already exists (it was
+// synthesized once, when the round was originally triggered), and every
+// round sibling — including the winner — already carries the identical
+// Spec.PlanRef (reporter.ExpandTidepool's base.DeepCopy() shape). Copying
+// avoids re-deriving already-known state and avoids needing this function's
+// own targetObj (the round's original trigger-time seam object, not
+// otherwise available here).
+//
+// The owner ref is set to PlanRef's own Plan object (fetched here) — the
+// SAME object task_controller.go's Reconcile step 4 would otherwise ALSO try
+// to set as owner for any Rung-carrying, non-Tidepool Task with a non-empty
+// PlanRef (its own Tidepool==nil exemption only covers a Tidepool-shaped
+// seed). Setting the SAME ref here up front makes step 4's own attempt a
+// harmless idempotent no-op instead of a "already owned by another
+// controller" conflict — mirrors expandConfigDeclaredTidepool's own sibling
+// owner-ref convention (owner.EnsureOwnerRef(obj, &plan, r.Scheme)) exactly.
+func (r *TaskReconciler) createTournamentMergeMember(ctx context.Context, reduce *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, winner *tideprojectv1alpha3.Task, graftMaterial []*tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision, mergeName string) (*tideprojectv1alpha3.Task, error) {
+	prompt, pErr := renderTournamentMergePrompt(winner, graftMaterial, decisions)
+	if pErr != nil {
+		return nil, fmt.Errorf("createTournamentMergeMember: render merge prompt: %w", pErr)
+	}
+
+	var hostPlan tideprojectv1alpha3.Plan
+	if gErr := r.Get(ctx, client.ObjectKey{Namespace: reduce.Namespace, Name: winner.Spec.PlanRef}, &hostPlan); gErr != nil {
+		return nil, fmt.Errorf("createTournamentMergeMember: get hosting plan %q: %w", winner.Spec.PlanRef, gErr)
+	}
+
+	member := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: reduce.Namespace},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             winner.Spec.PlanRef,
+			Rung:                winner.Spec.Rung,
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          fmt.Sprintf("%s%s/merge/prompt.md", tournamentPromptPathPrefix, reduce.Name),
+			SharedContext:       prompt,
+		},
+	}
+	owner.StampProjectLabel(member, project.GetName())
+	if oErr := owner.EnsureOwnerRef(member, &hostPlan, r.Scheme); oErr != nil {
+		return nil, fmt.Errorf("createTournamentMergeMember: ensure owner ref: %w", oErr)
+	}
+	if cErr := r.Create(ctx, member); cErr != nil {
+		if !apierrors.IsAlreadyExists(cErr) {
+			return nil, fmt.Errorf("createTournamentMergeMember: create merge member %q: %w", mergeName, cErr)
+		}
+		// AlreadyExists: idempotent success — re-Get the existing object (a
+		// concurrent reconcile won the race, or this is a re-drive).
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: reduce.Namespace, Name: mergeName}, member); gErr != nil {
+			return nil, fmt.Errorf("createTournamentMergeMember: get already-existing merge member %q: %w", mergeName, gErr)
+		}
+	}
+	return member, nil
+}
+
+// mergePromptRenderData is system_merge.tmpl's production render-data shape
+// — embeds EnvelopeIn (for .Level, naming which rung's child-CRD emission
+// shape applies) plus the winner + every runner-up's own reference fields.
+// A test-only mirror (mergePromptFixture) lives in
+// internal/subagent/common/prompt_templates_test.go — that package cannot
+// import this one (the import firewall), so the two types are independently
+// declared, matching systemFilterFixture's own precedent.
+type mergePromptRenderData struct {
+	pkgdispatch.EnvelopeIn
+	WinnerName   string
+	WinnerBranch string
+	RunnerUps    []mergeRunnerUpRenderData
+}
+
+type mergeRunnerUpRenderData struct {
+	Name     string
+	Branch   string
+	Score    int
+	Findings int
+	Summary  string
+}
+
+// renderTournamentMergePrompt renders system_merge.tmpl against winner +
+// every floor-clearing graft-material candidate, reading each candidate's
+// real bracket verdict (score/findings/summary) from decisions — the SAME
+// map dispatchTournamentReduce already built via collectTournamentDecisions,
+// never a second read of the panel envelopes. The candidate's own
+// tide/wt-<uid> branch names its real artifact (the same reference
+// system_filter.tmpl's CandidateBranch field already uses for the identical
+// purpose).
+//
+// T-61-03 (Security Domain): the ENTIRE assembled prompt — a NEW
+// content-assembly path distinct from the salvage-record write path, which
+// has its own separate redact.String coverage — is redacted at this ONE
+// chokepoint, after every runner-up's free-text Summary has been
+// interpolated in, before the result ever reaches Spec.SharedContext.
+func renderTournamentMergePrompt(winner *tideprojectv1alpha3.Task, graftMaterial []*tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) (string, error) {
+	tmpl, tErr := common.LoadPromptTemplate("merge", "system")
+	if tErr != nil {
+		return "", fmt.Errorf("load tournament merge prompt template: %w", tErr)
+	}
+
+	runnerUps := make([]mergeRunnerUpRenderData, len(graftMaterial))
+	for i, g := range graftMaterial {
+		d := decisions[g.Name]
+		runnerUps[i] = mergeRunnerUpRenderData{
+			Name:     g.Name,
+			Branch:   pkggit.TaskBranchName(string(g.UID)),
+			Score:    filterCandidateScore(d),
+			Findings: len(d.Findings),
+			Summary:  d.Summary,
+		}
+	}
+	data := mergePromptRenderData{
+		EnvelopeIn:   pkgdispatch.EnvelopeIn{Level: winner.Spec.Rung},
+		WinnerName:   winner.Name,
+		WinnerBranch: pkggit.TaskBranchName(string(winner.UID)),
+		RunnerUps:    runnerUps,
+	}
+
+	var buf bytes.Buffer
+	if xErr := tmpl.Execute(&buf, data); xErr != nil {
+		return "", fmt.Errorf("render tournament merge prompt template: %w", xErr)
+	}
+	return redact.String(buf.String()), nil
+}
+
+// retryOrExhaustTournamentMerge routes a merge-stage crash (a Failed merge
+// Job, or its prompt-writer Job failing outright) through the SAME
+// ResolveLoopPolicy-driven bounded retry every other rung-seam loop uses
+// (RESEARCH Open Question 1/A4, resolved): a merge crash retries ONLY the
+// merge stage against the SAME already-selected winner+graft material —
+// never a fresh N-candidate round — bounded by the seam's OWN
+// LoopStatus.Iteration counter, the SAME counter routeFilterZeroClear
+// consumes for a zero-clear regeneration lap (tidepool.go). D-14's "fresh
+// rounds are new reservations" language is scoped to a zero-floor-clearing
+// D-04 round, never a post-bracket merge crash — so both retry classes share
+// ONE seam-level loop budget, never a second/bespoke counter (T-61-04). On
+// exhaustion, routes through the EXISTING escalateFilterSeamExhausted
+// (tidepool.go, reused UNMODIFIED — it is rung/strategy-generic, parameterized
+// entirely by rung/policy/message) — requireApproval park / escalate, exactly
+// like the zero-clear path.
+func (r *TaskReconciler) retryOrExhaustTournamentMerge(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, winner *tideprojectv1alpha3.Task, graftMaterial []*tideprojectv1alpha3.Task, failedMergeName string) (taskGateResult, error) {
+	rung := winner.Spec.Rung
+	_, _, parentObj, _, rErr := r.resolveRungWinnerParent(ctx, winner, project)
+	if rErr != nil {
+		return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: resolve seam: %w", rErr)
+	}
+	obj, ok := parentObj.(client.Object)
+	if !ok {
+		return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: resolved seam for rung %q is not a client.Object", rung)
+	}
+	conditions, phasePtr, loopStatus, ok := rungSeamPointers(obj)
+	if !ok || loopStatus == nil {
+		return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: rung %q has no seam LoopStatus shape", rung)
+	}
+
+	policy := ResolveLoopPolicy(project, nil, nil, rung, r.Deps.VerifyDefaults)
+	iteration := loopStatus.Iteration
+
+	if policy.MaxIterations >= 1 && iteration < policy.MaxIterations {
+		base, ok := obj.DeepCopyObject().(client.Object)
+		if !ok {
+			return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: %T does not implement client.Object", obj)
+		}
+		loopStatus.Iteration = iteration + 1
+		loopStatus.ExitReason = ""
+		if pErr := r.Status().Patch(ctx, obj, client.MergeFrom(base)); pErr != nil {
+			return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: patch seam iteration: %w", pErr)
+		}
+
+		// Delete the failed merge member so tournamentMergeMemberName's SAME
+		// deterministic name can be re-Created fresh on the reduce's next
+		// reconcile — createTournamentMergeMember's idempotent-via-name Get
+		// would otherwise find the stale Failed object forever.
+		var stale tideprojectv1alpha3.Task
+		if gErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: failedMergeName}, &stale); gErr == nil {
+			if dErr := r.Delete(ctx, &stale); dErr != nil && !apierrors.IsNotFound(dErr) {
+				return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: delete failed merge member %q: %w", failedMergeName, dErr)
+			}
+		}
+		return r.parkTournamentMergeStaging(ctx, task, ctrl.Result{RequeueAfter: 10 * time.Second})
+	}
+
+	message := fmt.Sprintf(
+		"tournament merge stage at rung %q failed; loop policy exhausted (maxIterations=%d) — the bracket winner+graft material is not retried further",
+		rung, policy.MaxIterations,
+	)
+	siblingsForMessage := append([]tideprojectv1alpha3.Task{*winner}, dereferenceTournamentTasks(graftMaterial)...)
+	return r.escalateFilterSeamExhausted(ctx, task, project, obj, conditions, phasePtr, loopStatus, siblingsForMessage, rung, policy, message)
+}
+
+// dereferenceTournamentTasks converts []*Task to []Task for
+// escalateFilterSeamExhausted's/failTidepoolGroup's shared []Task parameter
+// shape.
+func dereferenceTournamentTasks(tasks []*tideprojectv1alpha3.Task) []tideprojectv1alpha3.Task {
+	out := make([]tideprojectv1alpha3.Task, len(tasks))
+	for i, t := range tasks {
+		out[i] = *t
+	}
+	return out
+}
