@@ -265,6 +265,27 @@ type EnvelopeIn struct {
 	// prompt's promise and the round-trigger's admission check can never
 	// drift.
 	GenerateFilterN int `json:"generateFilterN,omitempty"`
+
+	// TournamentN is the resolved per-child-level tournament-selection
+	// ceiling (Phase 61 FAN-05 D-10's SECOND trigger leg) an EMITTER planner
+	// dispatch is told it MAY request a child carry — mirrors
+	// GenerateFilterN's guarded-injection shape exactly: zero/omitted means
+	// the emitter template's {{if .TournamentN}} block renders nothing
+	// (dark = the prompt stays byte-identical). Populated ONLY when the
+	// CHILD level's own config gate is open
+	// (Deps.TournamentDefaults[childLevel].Enabled, mirroring D-02's "the
+	// config gate is the authority" rule) — a closed gate leaves this unset
+	// regardless of what the emitter might otherwise author. The three
+	// emitter sites mirror GenerateFilterN's own: phase_controller.go
+	// (child level "plan"), milestone_controller.go (child level "phase"),
+	// project_controller.go (child level "milestone") — plan_controller.go
+	// emits Task children, which use the tidepool block, not tournament, so
+	// it never sets this field. The resolved value is the SAME
+	// ResolveTidepoolRails(...).MaxShape ceiling triggerTournamentRound
+	// checks a config-declared request against (hosting_chain.go) — one
+	// resolution point, so the prompt's promise and the round-trigger's
+	// admission check can never drift.
+	TournamentN int `json:"tournamentN,omitempty"`
 }
 
 // IsRepoWriteCapable reports whether this dispatch is entitled to a

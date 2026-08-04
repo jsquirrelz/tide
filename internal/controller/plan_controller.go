@@ -433,6 +433,15 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return res, true, nil
 	}
 
+	// Phase 61 FAN-05 D-12: mutual-exclusion check — BEFORE either round
+	// trigger below. Both level-wide gates open, or this Plan authoring
+	// both request fields, parks loudly rather than silently picking one.
+	if conflicted, res, cErr := checkTournamentGenerateFilterConflict(ctx, r.Client, r.Deps.Recorder, r.Deps, plan, &plan.Status.Conditions, "plan", plan.Spec.GenerateFilter != nil, plan.Spec.Tournament != nil); cErr != nil {
+		return ctrl.Result{}, true, cErr
+	} else if conflicted {
+		return res, true, nil
+	}
+
 	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared/planner-emitted
 	// generate-and-filter round trigger — inserted BEFORE the single-planner
 	// dispatch tail below. Config gate CLOSED at "plan" -> triggered=false,
@@ -440,6 +449,16 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	// -> a rails-bounded filter round materializes (or PARKS over-ceiling)
 	// and this function returns immediately.
 	if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Deps.Recorder, r.Deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.GenerateFilter); tErr != nil {
+		return ctrl.Result{}, true, tErr
+	} else if triggered {
+		return res, true, nil
+	}
+
+	// Phase 61 FAN-05 D-09/D-10: config-declared/planner-emitted tournament
+	// round trigger — mirrors the generate-and-filter trigger immediately
+	// above. Config gate CLOSED at "plan" -> triggered=false, this function
+	// falls through byte-identical.
+	if triggered, res, tErr := triggerTournamentRound(ctx, r.Client, r.Scheme, r.Deps.Recorder, r.Deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.Tournament); tErr != nil {
 		return ctrl.Result{}, true, tErr
 	} else if triggered {
 		return res, true, nil

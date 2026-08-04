@@ -1007,6 +1007,41 @@ func rungSeamGenerateFilterPrompt(obj client.Object) string {
 	return ""
 }
 
+// rungSeamTournamentPrompt resolves obj's inline candidate decomposition
+// prompt for a tournament round (Phase 61 FAN-05), mirroring
+// rungSeamGenerateFilterPrompt's exact LEG A/LEG B precedence: obj's own
+// Spec.Tournament.Prompt when the applicant explicitly set one (LEG A —
+// config-declared, "the applied Plan/Phase/Milestone's tournament
+// request"), falling back to obj's own Spec.SharedContext (LEG B —
+// planner-emitted: a real planner's emitted child already carries
+// SharedContext byte-identically onto the materialized Plan/Phase/Milestone
+// via reporter.MaterializeChildCRDs' existing D-05/D-07 stamp). Project
+// carries neither field (project_controller.go always passes a nil request
+// into triggerTournamentRound, and ProjectSpec has no SharedContext — a
+// project-rung round is chart-default-only, never per-request), so the
+// "project" case (and any other/nil obj) returns "" — nil-safe, never a
+// panic.
+func rungSeamTournamentPrompt(obj client.Object) string {
+	switch o := obj.(type) {
+	case *tideprojectv1alpha3.Plan:
+		if o.Spec.Tournament != nil && o.Spec.Tournament.Prompt != "" {
+			return o.Spec.Tournament.Prompt
+		}
+		return o.Spec.SharedContext
+	case *tideprojectv1alpha3.Phase:
+		if o.Spec.Tournament != nil && o.Spec.Tournament.Prompt != "" {
+			return o.Spec.Tournament.Prompt
+		}
+		return o.Spec.SharedContext
+	case *tideprojectv1alpha3.Milestone:
+		if o.Spec.Tournament != nil && o.Spec.Tournament.Prompt != "" {
+			return o.Spec.Tournament.Prompt
+		}
+		return o.Spec.SharedContext
+	}
+	return ""
+}
+
 // stampFilterWinnerLoopStatus is the Phase 59 D-08 winner-verdict LoopStatus
 // substitution: the generate-and-filter round's own winning candidate's
 // GateDecision records the SEAM's (Plan/Phase/Milestone/Project) own

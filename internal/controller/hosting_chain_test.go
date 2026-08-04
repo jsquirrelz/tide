@@ -26,6 +26,7 @@ package controller
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -417,6 +418,264 @@ func TestGenerateFilterTrigger_ReReconcile_DoesNotDoubleRound(t *testing.T) {
 	}
 	if len(tasks.Items) != 1 {
 		t.Errorf("re-reconcile created %d seed Tasks, want exactly 1 (idempotent marker)", len(tasks.Items))
+	}
+}
+
+// ============================================================
+// Phase 61 Plan 05 Task 3: triggerTournamentRound + D-12 mutual exclusion
+// ============================================================
+
+func TestTriggerTournamentRound_GateClosed_NoOp(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("plan-t-a", "phase-t-a")
+	project := hostingChainTestProject("proj-t-a")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan, project).WithStatusSubresource(plan).Build()
+
+	deps := PlannerReconcilerDeps{
+		TournamentDefaults: map[string]pkgdispatch.TournamentLevelDefault{
+			"plan": {Enabled: false, N: 3},
+		},
+	}
+
+	triggered, _, err := triggerTournamentRound(context.Background(), c, s, nil, deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.Tournament)
+	if err != nil {
+		t.Fatalf("triggerTournamentRound: %v", err)
+	}
+	if triggered {
+		t.Error("triggered = true with the config gate CLOSED, want false (dark = unchanged)")
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if lErr := c.List(context.Background(), &tasks); lErr != nil {
+		t.Fatalf("list tasks: %v", lErr)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("gate-closed trigger created %d Tasks, want 0", len(tasks.Items))
+	}
+}
+
+func TestTriggerTournamentRound_GateOpen_ConfigDeclared_MaterializesSeedWithStagedPrompt(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	phase := hostingChainTestPhase("phase-t-b", "ms-t-b")
+	phase.Spec.SharedContext = "phase-t-b candidate decomposition context"
+	project := hostingChainTestProject("proj-t-b")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(phase, project).WithStatusSubresource(phase).Build()
+
+	deps := PlannerReconcilerDeps{
+		TournamentDefaults: map[string]pkgdispatch.TournamentLevelDefault{
+			"phase": {Enabled: true, N: 3},
+		},
+	}
+
+	triggered, _, err := triggerTournamentRound(context.Background(), c, s, nil, deps, phase, &phase.Status.Conditions, project, "phase", phase.Spec.Tournament)
+	if err != nil {
+		t.Fatalf("triggerTournamentRound: %v", err)
+	}
+	if !triggered {
+		t.Fatal("triggered = false with the config gate OPEN and n within ceiling, want true")
+	}
+
+	roundName := tournamentRoundName("phase", phase)
+	var seed tideprojectv1alpha3.Task
+	if gErr := c.Get(context.Background(), client.ObjectKey{Namespace: "ns-a", Name: roundName}, &seed); gErr != nil {
+		t.Fatalf("get seed task %q: %v", roundName, gErr)
+	}
+	if seed.Spec.Tidepool == nil {
+		t.Fatal("seed task carries no Tidepool block")
+	}
+	if seed.Spec.Tidepool.Rung != "phase" {
+		t.Errorf("seed task Rung = %q, want %q", seed.Spec.Tidepool.Rung, "phase")
+	}
+	if seed.Spec.Tidepool.N != 3 {
+		t.Errorf("seed task N = %d, want 3", seed.Spec.Tidepool.N)
+	}
+	if seed.Spec.Tidepool.Reduce == nil || seed.Spec.Tidepool.Reduce.Strategy != reduceStrategyTournament {
+		t.Errorf("seed task Reduce = %+v, want Strategy=%q", seed.Spec.Tidepool.Reduce, reduceStrategyTournament)
+	}
+	if !strings.HasPrefix(seed.Spec.PromptPath, tournamentPromptPathPrefix) {
+		t.Errorf("seed task PromptPath = %q, want the %q prefix (the round-staging precondition 61-03's gate keys on)", seed.Spec.PromptPath, tournamentPromptPathPrefix)
+	}
+	if seed.Spec.SharedContext == "" {
+		t.Error("seed task SharedContext is empty, want the seam's inline decomposition prompt (staging precondition)")
+	}
+	wantPlanRef := roundName + "-host-plan"
+	if seed.Spec.PlanRef != wantPlanRef {
+		t.Errorf("seed task PlanRef = %q, want %q (the synthesized scratch Plan)", seed.Spec.PlanRef, wantPlanRef)
+	}
+
+	// D-15/must_have "the trigger is idempotent": a re-reconcile must not
+	// double the round's seed Task.
+	triggered2, _, err := triggerTournamentRound(context.Background(), c, s, nil, deps, phase, &phase.Status.Conditions, project, "phase", phase.Spec.Tournament)
+	if err != nil || !triggered2 {
+		t.Fatalf("re-reconcile: triggered=%v err=%v", triggered2, err)
+	}
+	var tasks tideprojectv1alpha3.TaskList
+	if lErr := c.List(context.Background(), &tasks); lErr != nil {
+		t.Fatalf("list tasks: %v", lErr)
+	}
+	if len(tasks.Items) != 1 {
+		t.Errorf("re-reconcile created %d seed Tasks, want exactly 1 (idempotent marker)", len(tasks.Items))
+	}
+}
+
+func TestTriggerTournamentRound_GateOpen_PlannerEmittedRequest_BoundedByRails(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("plan-t-c", "phase-t-c")
+	plan.Spec.Tournament = &tideprojectv1alpha3.TournamentRequest{N: 4, Prompt: "request-leg decomposition prompt"}
+	project := hostingChainTestProject("proj-t-c")
+	// A per-project Fanout ceiling wide enough for the request's N=4.
+	maxShape := int32(6)
+	project.Spec.Fanout = &tideprojectv1alpha3.FanoutConfig{MaxShape: &maxShape}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan, project).WithStatusSubresource(plan).Build()
+
+	deps := PlannerReconcilerDeps{
+		TournamentDefaults: map[string]pkgdispatch.TournamentLevelDefault{
+			// The config default N=2 is deliberately DIFFERENT from the
+			// request's own N=4 — proves the request leg's N wins once the
+			// gate is open (D-02), not just that the gate-open path works.
+			"plan": {Enabled: true, N: 2},
+		},
+	}
+
+	triggered, res, err := triggerTournamentRound(context.Background(), c, s, nil, deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.Tournament)
+	if err != nil {
+		t.Fatalf("triggerTournamentRound: %v", err)
+	}
+	if !triggered {
+		t.Fatal("triggered = false for a within-rails planner-emitted request, want true")
+	}
+	if res.RequeueAfter != 0 {
+		t.Error("a within-rails request should not park (no RequeueAfter)")
+	}
+
+	roundName := tournamentRoundName("plan", plan)
+	var seed tideprojectv1alpha3.Task
+	if gErr := c.Get(context.Background(), client.ObjectKey{Namespace: "ns-a", Name: roundName}, &seed); gErr != nil {
+		t.Fatalf("get seed task %q: %v", roundName, gErr)
+	}
+	if seed.Spec.Tidepool == nil || seed.Spec.Tidepool.N != 4 {
+		t.Errorf("seed task N = %v, want 4 (the request's own N wins over the config default once the gate is open)", seed.Spec.Tidepool)
+	}
+	if seed.Spec.SharedContext != "request-leg decomposition prompt" {
+		t.Errorf("seed task SharedContext = %q, want the request's own inline Prompt", seed.Spec.SharedContext)
+	}
+}
+
+func TestTriggerTournamentRound_OverMaxShape_Parks(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("plan-t-d", "phase-t-d")
+	project := hostingChainTestProject("proj-t-d")
+	// A tight per-project Fanout ceiling below the requested N.
+	maxShape := int32(2)
+	project.Spec.Fanout = &tideprojectv1alpha3.FanoutConfig{MaxShape: &maxShape}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan, project).WithStatusSubresource(plan).Build()
+
+	deps := PlannerReconcilerDeps{
+		TournamentDefaults: map[string]pkgdispatch.TournamentLevelDefault{
+			"plan": {Enabled: true, N: 5}, // 5 > maxShape(2)
+		},
+	}
+
+	triggered, res, err := triggerTournamentRound(context.Background(), c, s, nil, deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.Tournament)
+	if err != nil {
+		t.Fatalf("triggerTournamentRound: %v", err)
+	}
+	if !triggered {
+		t.Fatal("triggered = false for an over-maxShape N, want true (park suppresses the single-planner path too)")
+	}
+	if res.RequeueAfter == 0 {
+		t.Error("over-maxShape park did not set a RequeueAfter")
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if lErr := c.List(context.Background(), &tasks); lErr != nil {
+		t.Fatalf("list tasks: %v", lErr)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("over-maxShape park created %d Tasks, want 0 (never clamp, never silently fall back to single-planner, and no sibling ever dispatched)", len(tasks.Items))
+	}
+
+	cond := meta.FindStatusCondition(plan.Status.Conditions, conditionTournamentRoundParked)
+	if cond == nil || cond.Status != metav1.ConditionTrue {
+		t.Error("expected TournamentRoundParked=True condition on the seam CR")
+	}
+}
+
+func TestTournamentGenerateFilterMutualExclusion_BothGatesOpen_ParksNeitherFires(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("plan-conflict-a", "phase-conflict-a")
+	project := hostingChainTestProject("proj-conflict-a")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan, project).WithStatusSubresource(plan).Build()
+
+	deps := PlannerReconcilerDeps{
+		GenerateFilterDefaults: map[string]pkgdispatch.GenerateFilterLevelDefault{
+			"plan": {Enabled: true, N: 3},
+		},
+		TournamentDefaults: map[string]pkgdispatch.TournamentLevelDefault{
+			"plan": {Enabled: true, N: 3},
+		},
+	}
+
+	conflicted, res, err := checkTournamentGenerateFilterConflict(context.Background(), c, nil, deps, plan, &plan.Status.Conditions, "plan", plan.Spec.GenerateFilter != nil, plan.Spec.Tournament != nil)
+	if err != nil {
+		t.Fatalf("checkTournamentGenerateFilterConflict: %v", err)
+	}
+	if !conflicted {
+		t.Fatal("conflicted = false with BOTH level config gates open, want true")
+	}
+	if res.RequeueAfter == 0 {
+		t.Error("conflict park did not set a RequeueAfter")
+	}
+
+	cond := meta.FindStatusCondition(plan.Status.Conditions, tideprojectv1alpha3.ConditionDynamicWorkflowConflict)
+	if cond == nil || cond.Status != metav1.ConditionTrue || cond.Reason != tideprojectv1alpha3.ReasonTournamentGenerateFilterBothEnabled {
+		t.Errorf("expected ConditionDynamicWorkflowConflict=True/%s, got %+v", tideprojectv1alpha3.ReasonTournamentGenerateFilterBothEnabled, cond)
+	}
+
+	// mirrors the real call-site contract (every seam reconciler returns
+	// immediately on conflicted=true, BEFORE calling either trigger) — so
+	// zero Tasks exist.
+	var tasks tideprojectv1alpha3.TaskList
+	if lErr := c.List(context.Background(), &tasks); lErr != nil {
+		t.Fatalf("list tasks: %v", lErr)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("conflict park created %d Tasks, want 0 (neither round fires)", len(tasks.Items))
+	}
+}
+
+func TestTournamentGenerateFilterMutualExclusion_BothRequestFields_ParksNeitherFires(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	plan := hostingChainTestPlan("plan-conflict-b", "phase-conflict-b")
+	plan.Spec.GenerateFilter = &tideprojectv1alpha3.GenerateFilterRequest{N: 2}
+	plan.Spec.Tournament = &tideprojectv1alpha3.TournamentRequest{N: 2}
+	project := hostingChainTestProject("proj-conflict-b")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan, project).WithStatusSubresource(plan).Build()
+
+	// BOTH config gates CLOSED (deps is the zero value) — the conflict must
+	// still be caught from the request-field leg alone (D-12's "OR the same
+	// child authors both request fields").
+	deps := PlannerReconcilerDeps{}
+
+	conflicted, _, err := checkTournamentGenerateFilterConflict(context.Background(), c, nil, deps, plan, &plan.Status.Conditions, "plan", plan.Spec.GenerateFilter != nil, plan.Spec.Tournament != nil)
+	if err != nil {
+		t.Fatalf("checkTournamentGenerateFilterConflict: %v", err)
+	}
+	if !conflicted {
+		t.Fatal("conflicted = false with a single child authoring BOTH request fields, want true")
+	}
+
+	cond := meta.FindStatusCondition(plan.Status.Conditions, tideprojectv1alpha3.ConditionDynamicWorkflowConflict)
+	if cond == nil || cond.Status != metav1.ConditionTrue || cond.Reason != tideprojectv1alpha3.ReasonTournamentGenerateFilterBothEnabled {
+		t.Errorf("expected ConditionDynamicWorkflowConflict=True/%s, got %+v", tideprojectv1alpha3.ReasonTournamentGenerateFilterBothEnabled, cond)
+	}
+
+	var tasks tideprojectv1alpha3.TaskList
+	if lErr := c.List(context.Background(), &tasks); lErr != nil {
+		t.Fatalf("list tasks: %v", lErr)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("conflict park created %d Tasks, want 0 (neither round fires)", len(tasks.Items))
 	}
 }
 
