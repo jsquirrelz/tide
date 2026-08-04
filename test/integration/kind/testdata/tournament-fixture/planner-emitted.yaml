@@ -20,11 +20,32 @@
 # wins, not the chart's n=3) — this scenario is scoped to proving the
 # request-override mechanics, not ceiling behavior (rails-overmaxshape.yaml
 # owns that).
+#
+# Namespace: this tree lives in its OWN Namespace
+# (tournament-fixture-test-pe, namespace-pe.yaml), NOT the shared
+# tournament-fixture-test namespace every other scenario in this directory
+# uses. Reason: cmd/stub-subagent's dispatchPlannerSuccess names the plan
+# rung's real child Task LITERALLY "stub-task-1" (not scoped by round or
+# Plan name) — TWO tournament rounds landing a real winner-carried child at
+# the SAME rung in the SAME namespace would both try to materialize a Task
+# named "stub-task-1", and the SECOND round's materializing reporter would
+# find that name AlreadyExists (owned by the FIRST round's target Plan) and
+# treat it as already-carried without ever creating its OWN child under its
+# OWN target — a genuine name collision this fixture's own design must
+# avoid, not a production defect (generate-filter-ceiling-fixture's four
+# DISJOINT trees never collide this way because each targets a DIFFERENT
+# rung, so each gets a DIFFERENT stub child name — "stub-task-1"/"stub-
+# plan-1"/"stub-phase-1"/"stub-milestone-1" — this fixture deliberately
+# targets the SAME rung, plan, from both trigger legs). git.repoURL/
+# targetRepo below still point at the ORIGINAL namespace's already-
+# provisioned git-http-server Service — cross-namespace in-cluster DNS
+# resolves it fine, so no second git-http-server/demo-remote needs
+# provisioning just for this one extra namespace.
 apiVersion: tideproject.k8s/v1alpha3
 kind: Project
 metadata:
   name: tourn-pe-project
-  namespace: tournament-fixture-test
+  namespace: tournament-fixture-test-pe
   labels:
     app.kubernetes.io/name: tide
     app.kubernetes.io/managed-by: tide-fixture
@@ -54,7 +75,7 @@ apiVersion: tideproject.k8s/v1alpha3
 kind: Milestone
 metadata:
   name: tourn-pe-milestone
-  namespace: tournament-fixture-test
+  namespace: tournament-fixture-test-pe
 spec:
   projectRef: tourn-pe-project
 ---
@@ -62,7 +83,7 @@ apiVersion: tideproject.k8s/v1alpha3
 kind: Phase
 metadata:
   name: tourn-pe-phase
-  namespace: tournament-fixture-test
+  namespace: tournament-fixture-test-pe
 spec:
   milestoneRef: tourn-pe-milestone
 ---
@@ -74,7 +95,7 @@ apiVersion: tideproject.k8s/v1alpha3
 kind: Plan
 metadata:
   name: tourn-pe-plan
-  namespace: tournament-fixture-test
+  namespace: tournament-fixture-test-pe
   labels:
     tideproject.k8s/project: tourn-pe-project
 spec:
