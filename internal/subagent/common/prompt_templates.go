@@ -94,7 +94,20 @@ var templateFS embed.FS
 // "verifier". This template carries NO byte ratchet (only the five
 // planner/executor templates in internal/eval/testdata/ratchets/ are
 // ratcheted); it is pinned by TestRenderExecutorShadowFloorPrompt instead.
-const PromptTemplateVersion = "v11"
+// v12 (Phase 61 FAN-05, plan 61-04): added templates/system_merge.tmpl
+// (LoadPromptTemplate("merge", "system") — the tournament-selection graft
+// merge stage, the "+1" in N*(1+K)+1: a planner-class dispatch grafting the
+// bracket winner's artifact with every floor-clearing runner-up's best
+// material, never a from-scratch rewrite. Dispatched via the UNMODIFIED
+// rung-planner path (Role="planner", Rung != "") — this template's rendered
+// output is staged to Spec.SharedContext and written to the project PVC by
+// the reused Phase 59-14 prompt-writer Job, NOT delivered via EnvelopeIn.Prompt
+// like a verifier dispatch. Like system_shadow.tmpl/system_filter.tmpl
+// before it, "merge" is a TEMPLATE-SELECTION key only; this template carries
+// NO byte ratchet (only the five planner/executor templates in
+// internal/eval/testdata/ratchets/ are ratcheted) — it is pinned by
+// TestRenderTournamentMergePrompt instead.
+const PromptTemplateVersion = "v12"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple. Phase 52 D-09 ships ten templates — one per
@@ -131,6 +144,13 @@ const PromptTemplateVersion = "v11"
 //     injected evidence packet, D-07; "shadow_executor" is a
 //     TEMPLATE-SELECTION key only, mirroring "shadow"'s identical
 //     convention; the dispatched envelope's Role stays "verifier")
+//   - role="merge",   level="system"     → templates/system_merge.tmpl
+//     (Phase 61 FAN-05's tournament-selection graft merge stage — grafts
+//     the bracket winner's artifact with every floor-clearing runner-up's
+//     best material; "merge" is a TEMPLATE-SELECTION key only for loading
+//     the template — the DISPATCHED envelope's Role is "planner"/Level is
+//     the rung, since the merge member dispatches through the ordinary
+//     rung-planner path, not a verifier dispatch)
 //
 // The project-level planner authors the Milestone from Project.Spec.outcome —
 // mirroring the stub-subagent's case "project" project→Milestone authoring

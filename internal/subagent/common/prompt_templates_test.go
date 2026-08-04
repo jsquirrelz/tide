@@ -1287,6 +1287,100 @@ func TestSystemFilterTemplate(t *testing.T) {
 	}
 }
 
+// mergeRunnerUpFixture is a test-only render-data fixture for
+// system_merge.tmpl's {{range .RunnerUps}} block (Phase 61 FAN-05).
+type mergeRunnerUpFixture struct {
+	Name     string
+	Branch   string
+	Score    int
+	Findings int
+	Summary  string
+}
+
+// mergePromptFixture is a test-only render-data fixture for
+// system_merge.tmpl — embeds EnvelopeIn (for .Level, naming which rung's
+// child-CRD emission shape applies) plus the winner + every runner-up's own
+// reference fields, mirroring the shape tournament_merge.go's own
+// production render site (internal/controller) populates.
+type mergePromptFixture struct {
+	pkgdispatch.EnvelopeIn
+	WinnerName   string
+	WinnerBranch string
+	RunnerUps    []mergeRunnerUpFixture
+}
+
+// TestRenderTournamentMergePrompt asserts system_merge.tmpl (Phase 61
+// FAN-05, D-05) loads, renders a winner + two-runner-up fixture without
+// error, and carries its two load-bearing directives: the explicit
+// per-runner-up scope phrase ("not just the first") and the "never a
+// from-scratch rewrite" prohibition. Also asserts BOTH runner-up names
+// render (proving the {{range}} loop covers every entry, not just the
+// first) and the coverage-not-conservatism directive is present, mirroring
+// system_filter.tmpl's own TestSystemFilterTemplate precedent.
+func TestRenderTournamentMergePrompt(t *testing.T) {
+	tmpl, err := LoadPromptTemplate("merge", "system")
+	if err != nil {
+		t.Fatalf("LoadPromptTemplate(merge, system): %v", err)
+	}
+	if tmpl == nil {
+		t.Fatal("LoadPromptTemplate returned nil template")
+	}
+
+	in := mergePromptFixture{
+		EnvelopeIn: pkgdispatch.EnvelopeIn{
+			APIVersion: pkgdispatch.APIVersionV1Alpha1,
+			Kind:       pkgdispatch.KindTaskEnvelopeIn,
+			TaskUID:    "uid-merge-fixture",
+			Role:       "planner",
+			Level:      "plan",
+			Rung:       "plan",
+			Provider: pkgdispatch.ProviderSpec{
+				Vendor: "anthropic",
+				Model:  "claude-sonnet-4-6",
+			},
+		},
+		WinnerName:   "reduce-tourn-1-s0",
+		WinnerBranch: "tide/wt-winner-uid",
+		RunnerUps: []mergeRunnerUpFixture{
+			{Name: "reduce-tourn-1-s1", Branch: "tide/wt-runnerup1-uid", Score: 3, Findings: 1, Summary: "minor style deviation"},
+			{Name: "reduce-tourn-1-s2", Branch: "tide/wt-runnerup2-uid", Score: 5, Findings: 2, Summary: "covers an edge case the winner missed"},
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, in); err != nil {
+		t.Fatalf("template.Execute: %v", err)
+	}
+	rendered := buf.String()
+	if rendered == "" {
+		t.Fatal("rendered template is empty")
+	}
+
+	lower := strings.ToLower(rendered)
+	if !strings.Contains(lower, "not just the first") {
+		t.Errorf("system_merge.tmpl missing the per-runner-up scope phrase (\"not just the first\"); rendered:\n%s", rendered)
+	}
+	if !strings.Contains(lower, "never regenerating it from scratch") && !strings.Contains(lower, "from-scratch rewrite") {
+		t.Errorf("system_merge.tmpl missing the never-a-from-scratch-rewrite prohibition; rendered:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, in.WinnerName) {
+		t.Errorf("system_merge.tmpl missing the winner name %q; rendered:\n%s", in.WinnerName, rendered)
+	}
+	for _, runnerUp := range in.RunnerUps {
+		if !strings.Contains(rendered, runnerUp.Name) {
+			t.Errorf("system_merge.tmpl missing runner-up %q — every runner-up must render, not just the first; rendered:\n%s", runnerUp.Name, rendered)
+		}
+	}
+	if !strings.Contains(lower, "coverage, not conservatism") {
+		t.Errorf("system_merge.tmpl missing the coverage-not-conservatism directive; rendered:\n%s", rendered)
+	}
+	for _, forbidden := range []string{"conservative", "only high-severity", "only high severity"} {
+		if strings.Contains(lower, forbidden) {
+			t.Errorf("system_merge.tmpl contains forbidden conservatism directive %q (Opus-4.8 tuning note: drops real low-value grafts)", forbidden)
+		}
+	}
+}
+
 // TestLoadPromptTemplate_Unknown asserts LoadPromptTemplate returns an error
 // for unknown (role, level) combinations. The file template.ParseFS attempts
 // to load does not exist in the embed.FS, so this should surface fs.ErrNotExist
