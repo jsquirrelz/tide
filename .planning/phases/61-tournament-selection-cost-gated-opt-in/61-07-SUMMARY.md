@@ -186,3 +186,11 @@ None - no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-04*
+
+## Self-Check: PASSED
+
+All 15 declared key-files (7 fixture files, tournament_test.go, tournament.go,
+tournament_test.go, dispatch_helpers.go, span_emission.go, task_controller.go,
+deferred-items.md, this SUMMARY.md) confirmed present on disk; all 7 commit
+hashes (`5a4dcaa3`, `50a8e60c`, `1872a25a`, `8b4753c5`, `ffe1f317`, `0d678aca`,
+`a5446b4d`) confirmed present in `git log --oneline --all`.
