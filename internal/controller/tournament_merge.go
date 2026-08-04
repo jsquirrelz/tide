@@ -102,11 +102,19 @@ func isTournamentMergeMemberTask(task *tideprojectv1alpha3.Task) bool {
 // ensureRoundPromptWritten BEFORE ever treating it as dispatched — a
 // promptWritePending/promptWriteFailed result never lets the caller believe
 // the merge Job may dispatch; (3) once staged, branch on the merge member's
-// OWN terminal phase: Succeeded re-stamps LabelTidepoolWinner and carries via
-// the UNMODIFIED ensureRungWinnerCarried; Failed routes through the bounded
+// OWN terminal phase: Succeeded re-stamps LabelTidepoolWinner, carries via
+// the UNMODIFIED ensureRungWinnerCarried, and (Phase 61 Plan 06 D-07/D-11)
+// stages the round's salvage record + prunes every bracket candidate's own
+// branch via stageAndPruneTournamentRound BEFORE finalizing — mirroring
+// handleTidepoolFilterCompletion's own proceed/gateResult call shape
+// (task_controller.go) exactly; Failed routes through the bounded
 // merge-only retry (retryOrExhaustTournamentMerge); anything else parks
 // Pending with a bounded requeue.
-func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, winner *tideprojectv1alpha3.Task, graftMaterial []*tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) (taskGateResult, error) {
+//
+// siblings is the full N-candidate bracket (D-10: the salvage record needs
+// ALL N, not just winner+graftMaterial) — passed through unmodified from
+// dispatchTournamentReduce's own siblings parameter.
+func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, winner *tideprojectv1alpha3.Task, graftMaterial []*tideprojectv1alpha3.Task, siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) (taskGateResult, error) {
 	mergeName := tournamentMergeMemberName(task)
 
 	var mergeMember tideprojectv1alpha3.Task
@@ -166,6 +174,24 @@ func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tidepr
 			}
 			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 		default: // carryDone — a merge member always carries Rung != "" (never carryViaBranch).
+			// Phase 61 Plan 06 D-07/D-11: round close — stage the round's
+			// salvage record (all N bracket candidates + bracket scores +
+			// merge provenance) FIRST, then (only on a confirmed
+			// successful stage) prune EVERY bracket candidate's own
+			// branch — the surviving artifact lives on the merge member's
+			// own branch, outside siblings entirely. Gated by its own
+			// durable once-only marker; parks/requeues until its own
+			// orchestration reaches a terminal state, deferring this
+			// reduce CR's own Succeeded stamp until round close is truly
+			// complete (mirrors handleTidepoolFilterCompletion's identical
+			// call shape, task_controller.go).
+			proceed, salvageResult, sErr := r.stageAndPruneTournamentRound(ctx, task, winner, &mergeMember, graftMaterial, siblings, decisions, project)
+			if sErr != nil {
+				return taskGateResult{}, sErr
+			}
+			if !proceed {
+				return salvageResult, nil
+			}
 			if fErr := r.finalizeTidepoolQuorumSucceeded(ctx, task); fErr != nil {
 				return taskGateResult{}, fErr
 			}

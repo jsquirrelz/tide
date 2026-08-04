@@ -712,3 +712,218 @@ func (r *TaskReconciler) stageAndPruneGenerateFilterRound(
 		return false, taskGateResult{}, fmt.Errorf("stageAndPruneGenerateFilterRound: get prune job: %w", getErr)
 	}
 }
+
+// ============================================================
+// Phase 61 FAN-05: the tournament-shape sibling of Task 2 above
+// ============================================================
+
+// conditionTournamentSalvagePruned/reasonTournamentSalvageComplete mirror
+// conditionGenerateFilterSalvagePruned/reasonGenerateFilterSalvageComplete
+// with the tournament round's OWN once-only marker — a distinct Condition
+// Type so the two round kinds' close orchestrations never share state, even
+// though a tournament reduce and a generate-and-filter reduce are always
+// separate Task CRs in practice.
+const (
+	conditionTournamentSalvagePruned = "TournamentSalvagePruned"
+	reasonTournamentSalvageComplete  = "TournamentSalvageComplete"
+)
+
+// tournamentStageJobName/tournamentPruneJobName mirror
+// generateFilterStageJobName/generateFilterPruneJobName's own
+// keyed-on-the-reduce-CR's-own-UID uniqueness argument — never collides with
+// the project-singleton tide-push Job, a generate-and-filter round's own
+// stage/prune Jobs, or any other tournament round's own Jobs.
+func tournamentStageJobName(reduceUID string) string {
+	return fmt.Sprintf("tide-push-tournament-stage-%s", reduceUID)
+}
+
+func tournamentPruneJobName(reduceUID string) string {
+	return fmt.Sprintf("tide-push-tournament-prune-%s", reduceUID)
+}
+
+// markTournamentSalvageComplete/parkTournamentSalvagePending mirror
+// markGenerateFilterSalvageComplete/parkGenerateFilterSalvagePending exactly
+// (same once-only-marker-regardless-of-outcome and bounded-requeue-park
+// doctrine), worded for the tournament round and stamping the tournament's
+// own Condition Type.
+func (r *TaskReconciler) markTournamentSalvageComplete(ctx context.Context, task *tideprojectv1alpha3.Task, message string) error {
+	base := task.DeepCopy()
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               conditionTournamentSalvagePruned,
+		Status:             metav1.ConditionTrue,
+		Reason:             reasonTournamentSalvageComplete,
+		Message:            message,
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, client.MergeFrom(base)); err != nil {
+		return fmt.Errorf("markTournamentSalvageComplete: patch reduce condition: %w", err)
+	}
+	return nil
+}
+
+func (r *TaskReconciler) parkTournamentSalvagePending(ctx context.Context, task *tideprojectv1alpha3.Task, message string) (taskGateResult, error) {
+	base := task.DeepCopy()
+	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionReconciling,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonAwaitingDispatch,
+		Message:            message,
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, client.MergeFrom(base)); err != nil {
+		return taskGateResult{}, fmt.Errorf("parkTournamentSalvagePending: patch reduce pending: %w", err)
+	}
+	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
+}
+
+// stageAndPruneTournamentRound is the tournament-shape sibling of
+// stageAndPruneGenerateFilterRound: the SAME stage-then-prune ordering and
+// once-only-marker discipline (T-59-10-01/T-59-10-04 apply identically
+// here — "never prune before a confirmed stage", "a re-reconcile after
+// close never re-fires"), generalized for the tournament shape's two
+// structural differences:
+//
+//  1. The record's MergeProvenance carries what the merge grafted from
+//     which runner-up (D-07), built via buildTournamentMergeProvenance.
+//  2. The prune deletion set is EVERY bracket candidate's own branch —
+//     including the bracket winner's, per the phase's "non-winner branches
+//     (including the non-merge candidates) are pruned" truth — never
+//     siblings-minus-one. The surviving artifact lives on the merge
+//     member's OWN branch, a Task entirely outside the siblings slice, so
+//     nonWinnerBranches(siblings, nil) (no sibling UID ever matches a nil
+//     winner) is reused UNMODIFIED to compute "all N" rather than "N-1".
+//
+// Called from ensureTournamentMerge (tournament_merge.go) once the merge
+// member has been observed Succeeded and carried — mirrors
+// handleTidepoolFilterCompletion's own proceed/gateResult call shape
+// (task_controller.go) exactly, so the caller's park-vs-finalize decision is
+// identical in shape to the generate-and-filter completion path.
+func (r *TaskReconciler) stageAndPruneTournamentRound(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	bracketWinner *tideprojectv1alpha3.Task,
+	mergeMember *tideprojectv1alpha3.Task,
+	graftMaterial []*tideprojectv1alpha3.Task,
+	siblings []tideprojectv1alpha3.Task,
+	decisions map[string]pkgdispatch.GateDecision,
+	project *tideprojectv1alpha3.Project,
+) (proceed bool, gateResult taskGateResult, err error) {
+	logger := logf.FromContext(ctx)
+
+	if meta.IsStatusConditionTrue(task.Status.Conditions, conditionTournamentSalvagePruned) {
+		return true, taskGateResult{}, nil // T-59-10-04 precedent: already done — never re-stage/re-prune
+	}
+	if project == nil || project.Spec.Git == nil || project.Spec.Git.RepoURL == "" || r.Deps.TidePushImage == "" {
+		if mErr := r.markTournamentSalvageComplete(ctx, task, "salvage skipped: project not push-configured"); mErr != nil {
+			return false, taskGateResult{}, mErr
+		}
+		return true, taskGateResult{}, nil
+	}
+
+	stageJobName := tournamentStageJobName(string(task.UID))
+	var stageJob batchv1.Job
+	getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: stageJobName}, &stageJob)
+	switch {
+	case getErr == nil:
+		if !isJobTerminal(&stageJob) {
+			gr, pErr := r.parkTournamentSalvagePending(ctx, task, "waiting for the tournament round's salvage-record stage to complete")
+			return false, gr, pErr
+		}
+		if isJobFailed(&stageJob) {
+			// T-59-10-01: a stage failure aborts before any prune — the
+			// merge member's own product has already been carried; only the
+			// salvage/prune step is degraded (no data loss — the bracket
+			// candidates' branches remain on the remote).
+			if r.Deps.Recorder != nil {
+				r.Deps.Recorder.Event(task, corev1.EventTypeWarning, "TournamentSalvageStageFailed",
+					"salvage-record stage failed: bracket candidate branches were NOT pruned (no data loss — branches remain on the remote)")
+			}
+			if mErr := r.markTournamentSalvageComplete(ctx, task, "salvage stage failed; prune skipped (no data loss)"); mErr != nil {
+				return false, taskGateResult{}, mErr
+			}
+			return true, taskGateResult{}, nil
+		}
+		// stage Job Succeeded — fall through to the prune leg below.
+	case apierrors.IsNotFound(getErr):
+		entries := ensureRoundEntries(string(project.UID), task.Name, siblings)
+		recoverable := candidateRecoverabilityMap(string(project.UID), siblings)
+		childCRDs := r.collectCandidateChildCRDs(ctx, string(project.UID), siblings)
+		mergeProvenance := buildTournamentMergeProvenance(bracketWinner, mergeMember, graftMaterial, decisions)
+		rec := buildSalvageRecord(task.Name, roundRung(siblings), siblings, decisions, childCRDs, recoverable, bracketWinner, mergeProvenance)
+		summaryPath, wErr := stageSalvageRecordMarkdown(string(project.UID), string(task.UID), rec)
+		stageEnvelopes := entries
+		if wErr != nil {
+			// Fail-closed like stageAndPruneGenerateFilterRound's own
+			// unrecoverable-write guard — never emit a round-summary entry
+			// the write didn't actually land (non-fatal; the per-candidate
+			// entries + the bracket-branch prune still proceed).
+			logger.V(1).Info("stage tournament salvage record markdown failed (non-fatal; workspace PVC likely not mounted, e.g. envtest); omitting the round-summary entry from this stage",
+				"task", task.Name, "path", summaryPath, "error", wErr.Error())
+		} else {
+			summaryEntry := stageEntry("round", task.Name, string(task.UID))
+			stageEnvelopes = append([]string{summaryEntry}, entries...)
+		}
+
+		job, bErr := r.buildGenerateFilterPushJob(project, task, stageJobName,
+			fmt.Sprintf("tide: stage tournament salvage record (%s)", task.Name),
+			stageEnvelopes, nil)
+		if bErr != nil {
+			return false, taskGateResult{}, bErr
+		}
+		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
+			return false, taskGateResult{}, fmt.Errorf("stageAndPruneTournamentRound: create stage job: %w", cErr)
+		}
+		gr, pErr := r.parkTournamentSalvagePending(ctx, task, "dispatched the tournament round's salvage-record stage")
+		return false, gr, pErr
+	default:
+		return false, taskGateResult{}, fmt.Errorf("stageAndPruneTournamentRound: get stage job: %w", getErr)
+	}
+
+	// D-11 (tournament shape): prune EVERY bracket candidate's own branch —
+	// the merge member's own branch (outside siblings entirely) is the
+	// surviving winner, so nonWinnerBranches(siblings, nil) correctly
+	// returns all N (no sibling UID ever matches a nil winner).
+	deleteBranches := nonWinnerBranches(siblings, nil)
+	if len(deleteBranches) == 0 {
+		if mErr := r.markTournamentSalvageComplete(ctx, task, "salvage staged; no bracket candidate branches to prune"); mErr != nil {
+			return false, taskGateResult{}, mErr
+		}
+		return true, taskGateResult{}, nil
+	}
+
+	pruneJobName := tournamentPruneJobName(string(task.UID))
+	var pruneJob batchv1.Job
+	getErr = r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: pruneJobName}, &pruneJob)
+	switch {
+	case getErr == nil:
+		if !isJobTerminal(&pruneJob) {
+			gr, pErr := r.parkTournamentSalvagePending(ctx, task, "waiting for the bracket candidate branch prune to complete")
+			return false, gr, pErr
+		}
+		if isJobFailed(&pruneJob) && r.Deps.Recorder != nil {
+			r.Deps.Recorder.Event(task, corev1.EventTypeWarning, "TournamentPruneFailed",
+				"bracket candidate branch prune failed; the salvage record is already durable")
+		}
+		if mErr := r.markTournamentSalvageComplete(ctx, task, "salvage staged; prune attempted"); mErr != nil {
+			return false, taskGateResult{}, mErr
+		}
+		return true, taskGateResult{}, nil
+	case apierrors.IsNotFound(getErr):
+		// T-59-10-01: only reached after the stage Job was independently
+		// observed Succeeded above — never before a confirmed stage.
+		job, bErr := r.buildGenerateFilterPushJob(project, task, pruneJobName,
+			fmt.Sprintf("tide: prune bracket candidate branches (%s)", task.Name),
+			nil, deleteBranches)
+		if bErr != nil {
+			return false, taskGateResult{}, bErr
+		}
+		if cErr := r.Create(ctx, job); cErr != nil && !apierrors.IsAlreadyExists(cErr) {
+			return false, taskGateResult{}, fmt.Errorf("stageAndPruneTournamentRound: create prune job: %w", cErr)
+		}
+		gr, pErr := r.parkTournamentSalvagePending(ctx, task, "dispatched the bracket candidate branch prune")
+		return false, gr, pErr
+	default:
+		return false, taskGateResult{}, fmt.Errorf("stageAndPruneTournamentRound: get prune job: %w", getErr)
+	}
+}
