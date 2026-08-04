@@ -898,28 +898,42 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil
 	}
 
-	// Phase 61 FAN-05 T-61-11: the tournament merge member (a lone
-	// Rung-carrying Task with no Tidepool block, tournament_merge.go) must
-	// never dispatch its planner Job until its own prompt-writer Job
-	// confirms the merge prompt is staged on the project PVC — mirrors
-	// isRoundSeedTask's identical structural-precondition gate for ordinary
-	// round siblings (expandConfigDeclaredTidepool), generalized to a Task
-	// outside the tidepool group labels. A promptWriteFailed result stays
-	// parked here too — ensureTournamentMerge (the REDUCE's own reconcile)
-	// is what detects the failure and drives the seam's bounded retry/
-	// escalation; this Task never escalates itself.
-	if isTournamentMergeMemberTask(task) {
-		res, prResult, prErr := r.ensureRoundPromptWritten(ctx, task, project)
-		if prErr != nil {
-			return taskGateResult{}, fmt.Errorf("gateChecks: ensure tournament merge prompt written: %w", prErr)
-		}
-		if prResult != promptWriteDone {
-			return taskGateResult{shouldHalt: true, result: res}, nil
-		}
+	// Phase 61 FAN-05 T-61-11: tournament merge-member prompt-staging gate —
+	// see tournamentMergePromptGate (extracted from here for the same D-10
+	// gocyclo reason as handleVerifyHaltedTerminal above — no behavior change).
+	if gr, gated, gerr := r.tournamentMergePromptGate(ctx, task, project); gated {
+		return gr, gerr
 	}
 
 	// Step 5: Indegree + wave-pause + gate-policy — delegate to checkReadinessGates.
 	return r.checkReadinessGates(ctx, task, project)
+}
+
+// tournamentMergePromptGate holds the tournament merge member (a lone
+// Rung-carrying Task with no Tidepool block, tournament_merge.go) so it
+// never dispatches its planner Job until its own prompt-writer Job confirms
+// the merge prompt is staged on the project PVC — mirrors isRoundSeedTask's
+// identical structural-precondition gate for ordinary round siblings
+// (expandConfigDeclaredTidepool), generalized to a Task outside the tidepool
+// group labels. A promptWriteFailed result stays parked here too —
+// ensureTournamentMerge (the REDUCE's own reconcile) is what detects the
+// failure and drives the seam's bounded retry/escalation; this Task never
+// escalates itself. Extracted from gateChecks to keep it under the D-10
+// gocyclo threshold — a pure refactor, no behavior change. gated=true means
+// the caller must return (gr, gerr) immediately; gated=false means the gate
+// passed (or the Task is not a merge member) and dispatch proceeds.
+func (r *TaskReconciler) tournamentMergePromptGate(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (gr taskGateResult, gated bool, gerr error) {
+	if !isTournamentMergeMemberTask(task) {
+		return taskGateResult{}, false, nil
+	}
+	res, prResult, prErr := r.ensureRoundPromptWritten(ctx, task, project)
+	if prErr != nil {
+		return taskGateResult{}, true, fmt.Errorf("gateChecks: ensure tournament merge prompt written: %w", prErr)
+	}
+	if prResult != promptWriteDone {
+		return taskGateResult{shouldHalt: true, result: res}, true, nil
+	}
+	return taskGateResult{}, false, nil
 }
 
 // handleVerifyHaltedTerminal handles gateChecks' Step 1a VerifyHalted
