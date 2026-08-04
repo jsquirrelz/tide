@@ -457,6 +457,175 @@ def test_system_level_dispatch_stays_fail_closed_on_unparseable_llm_output(
     assert out["verdict"]["verdict"] == "BLOCKED"
 
 
+# ---------------------------------------------------------------------------
+# Phase 60 plan 12 (T-60-12-01/02/03): structural executor-floor gate
+# dominance. relap-5's exact live shape — a level=='system' floor dispatch
+# whose captured candidate gate result could only have read FAIL/unavailable,
+# but whose LLM narrated "passing gate result" and the verdict was written
+# APPROVED anyway, because __main__.py trusted the LLM's GateDecision
+# directly with no code-level cross-check. These tests inject the captured
+# gate result by monkeypatching executor_evidence.substitute_executor_evidence
+# (isolating the __main__ dominance logic from the worktree/subprocess
+# machinery, which test_executor_evidence.py covers directly).
+# ---------------------------------------------------------------------------
+
+
+def test_executor_floor_gate_dominance_forces_non_approved_on_red_candidate_gate(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """RED (the relap-5 shape): a captured candidate gate result that is NOT
+    exactly PASS must structurally downgrade an LLM APPROVED to REPAIRABLE
+    with an explicit gate-command blocker finding — code-enforced, not
+    prompt-encouraged. Fails against HEAD (pre-plan-60-12), which trusts the
+    LLM's GateDecision directly and writes APPROVED."""
+    monkeypatch.setattr(
+        entrypoint.executor_evidence,
+        "substitute_executor_evidence",
+        lambda prompt, workspace_root: (
+            prompt,
+            entrypoint.executor_evidence.ExecutorFloorGateEvidence(
+                candidate_gate_result="FAIL (exit_code=1)", reference_gate_result="PASS"
+            ),
+        ),
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt: _approved_llm_result(
+            "diff correctly implements the task with passing gate result"
+        ),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "REPAIRABLE"
+    gate_findings = [f for f in out["verdict"]["findings"] if f["dimension"] == "gate-command"]
+    assert len(gate_findings) == 1
+    assert gate_findings[0]["severity"] == "blocker"
+    assert "FAIL (exit_code=1)" in gate_findings[0]["evidence"]
+    # T-60-12-02 auditability: the captured gate result is persisted into
+    # the verdict's own summary, not just the finding.
+    assert "candidate=FAIL (exit_code=1)" in out["verdict"]["summary"]
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["gateDecision"] == "REPAIRABLE"
+    assert stub["highSeverityCount"] == 1
+
+
+def test_executor_floor_gate_dominance_never_pulls_blocked_back_up(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """RED variant: when the LLM itself already returned BLOCKED, a red
+    candidate gate result must not soften it to REPAIRABLE — dominance only
+    ever pulls a verdict DOWN, never up past what the LLM itself already
+    said. BLOCKED stays BLOCKED, still carrying the gate-command blocker
+    finding."""
+    monkeypatch.setattr(
+        entrypoint.executor_evidence,
+        "substitute_executor_evidence",
+        lambda prompt, workspace_root: (
+            prompt,
+            entrypoint.executor_evidence.ExecutorFloorGateEvidence(
+                candidate_gate_result="unavailable — no fixture gate command was resolved for this rung",
+                reference_gate_result="PASS",
+            ),
+        ),
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+    blocked_llm_result = json.dumps(
+        {"verdict": "BLOCKED", "summary": "candidate diverges materially", "findings": []}
+    )
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt: blocked_llm_result,
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "BLOCKED"
+    gate_findings = [f for f in out["verdict"]["findings"] if f["dimension"] == "gate-command"]
+    assert len(gate_findings) == 1
+    assert gate_findings[0]["severity"] == "blocker"
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["gateDecision"] == "BLOCKED"
+
+
+def test_executor_floor_gate_dominance_preserves_genuine_pass_approved(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """NEGATIVE (must never over-downgrade, T-60-12-03): a candidate gate
+    result of exactly PASS leaves the LLM's APPROVED untouched — dominance
+    only ever pulls a verdict down, never converts a legitimate approval."""
+    monkeypatch.setattr(
+        entrypoint.executor_evidence,
+        "substitute_executor_evidence",
+        lambda prompt, workspace_root: (
+            prompt,
+            entrypoint.executor_evidence.ExecutorFloorGateEvidence(
+                candidate_gate_result="PASS", reference_gate_result="PASS"
+            ),
+        ),
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt: _approved_llm_result("candidate meets baseline"),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "APPROVED"
+    gate_findings = [f for f in out["verdict"]["findings"] if f["dimension"] == "gate-command"]
+    assert gate_findings == []
+    # Auditable even on the PASS path — the summary carries the annotation,
+    # never just a silent pass-through.
+    assert "candidate=PASS" in out["verdict"]["summary"]
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["gateDecision"] == "APPROVED"
+    assert stub["highSeverityCount"] == 0
+
+
 def test_run_commands_out_of_band_records_timeout_as_nonzero(
     monkeypatch, fixture_worktree: Path
 ) -> None:

@@ -492,6 +492,76 @@ def _assemble_verdict(
     return verdict.GateDecision(verdict=final_verdict, summary=summary, findings=gate_findings)
 
 
+def _executor_floor_gate_audit_line(gate_evidence: executor_evidence.ExecutorFloorGateEvidence | None) -> str:
+    """Bounded, human-and-grep-legible audit string for the captured
+    candidate/reference gate result (Phase 60 plan 12, T-60-12-02) — reused
+    for BOTH the floor verdict's `summary` annotation and the evaluator
+    pod's stdout audit line, so the SAME captured value is independently
+    recoverable from either artifact (relap-5's own `evaluator-pod-log.txt`
+    was 0 bytes — no captured pod-side gate value existed anywhere to
+    rehabilitate the axis). Bounded to the PASS/FAIL/unavailable SUMMARY
+    token only — never raw gate stdout, which
+    executor_evidence.substitute_executor_evidence never returns in the
+    first place."""
+    candidate = (gate_evidence.candidate_gate_result if gate_evidence else None) or "n/a"
+    reference = (gate_evidence.reference_gate_result if gate_evidence else None) or "n/a"
+    return f"[gate-command: candidate={candidate} reference={reference}]"
+
+
+def _apply_executor_floor_gate_dominance(
+    decision: verdict.GateDecision,
+    gate_evidence: executor_evidence.ExecutorFloorGateEvidence | None,
+) -> verdict.GateDecision:
+    """Structural counterpart to `_assemble_verdict`'s Task-loop command-
+    dominance (T-51-02), applied to the executor-FLOOR verdict path (Phase
+    60 plan 12, T-60-12-01/02/03). Before this, the `env.level=='system'`
+    branch trusted the LLM's own GateDecision directly with no code-level
+    cross-check against the deterministic gate result computed pod-side by
+    executor_evidence.py — the exact gap that let relap-5 narrate "passing
+    gate result" over a deterministic gate that could only have read
+    FAIL/unavailable (60-VERIFICATION.md human item 2).
+
+    `gate_evidence is None` means this system-level dispatch is NOT an
+    executor-floor evaluation — plain SYS-01 or a planner-rung shadow-pair
+    (both share the SAME TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID
+    transport env vars but never render any of the 8 executor-floor
+    tokens) — so `decision` is returned UNCHANGED, preserving the
+    T-57-08-04 mixed-fleet byte-for-byte guarantee for every non-
+    executor-floor path.
+
+    Otherwise, dominance only ever pulls the verdict DOWN, never up
+    (T-60-12-03's negative-preservation guarantee): a candidate gate result
+    of exactly "PASS" leaves `decision.verdict`/`decision.findings`
+    untouched — only the audit annotation is appended to `summary`, so a
+    genuine PASS stays independently auditable without ever being
+    over-downgraded. Any OTHER candidate gate result — FAIL, a timeout,
+    "unavailable — ...", or a defensive None/missing capture — downgrades
+    APPROVED/REPAIRABLE to REPAIRABLE (BLOCKED stays BLOCKED, mirroring
+    `_assemble_verdict`'s own never-past-BLOCKED floor) and appends an
+    explicit `dimension="gate-command"`, `severity="blocker"` Finding
+    naming the contradiction.
+    """
+    if gate_evidence is None:
+        return decision
+
+    audit = _executor_floor_gate_audit_line(gate_evidence)
+    annotated_summary = f"{decision.summary} {audit}".strip()
+
+    if gate_evidence.candidate_gate_result == "PASS":
+        return verdict.GateDecision(verdict=decision.verdict, summary=annotated_summary, findings=decision.findings)
+
+    final = verdict.Verdict.BLOCKED if decision.verdict == verdict.Verdict.BLOCKED else verdict.Verdict.REPAIRABLE
+    dominance_finding = verdict.Finding(
+        dimension="gate-command",
+        severity="blocker",
+        evidence=(
+            f"deterministic candidate gate result was {gate_evidence.candidate_gate_result!r}, not PASS — "
+            "this structurally overrides the LLM judge's own verdict narration"
+        ),
+    )
+    return verdict.GateDecision(verdict=final, summary=annotated_summary, findings=[*decision.findings, dominance_finding])
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -611,7 +681,7 @@ def main(
     # token-presence check is what keeps this a true no-op — no subprocess
     # runs at all — for a planner-rung shadow-pair prompt, which carries
     # neither of the 8 tokens.
-    prompt = executor_evidence.substitute_executor_evidence(prompt, _workspace_root())
+    prompt, executor_floor_gate_evidence = executor_evidence.substitute_executor_evidence(prompt, _workspace_root())
 
     # D-06: TIDE_GATE_COMMAND is set from the canonical gateCommand BEFORE
     # the agent runs, so the LLM's run_gate_command tool still functions —
@@ -694,10 +764,37 @@ def main(
         # judge decided — found live on kind during the Phase 55 SC1 proof
         # (every dispatch fail-closed to BLOCKED with an empty gateDecision,
         # not because the judgment was bad, but because it was never read).
-        # Trust the LLM's own structured GateDecision directly — still
-        # fail-closed exactly like every other verdict path, since
-        # verdict.parse_gate_decision's enum is backed by classify_verdict.
-        verdict_out = verdict.parse_gate_decision(result_text).model_dump(by_alias=True)
+        # Trust the LLM's own structured GateDecision directly as the
+        # BASELINE — still fail-closed exactly like every other verdict
+        # path, since verdict.parse_gate_decision's enum is backed by
+        # classify_verdict.
+        #
+        # Phase 60 plan 12 (T-60-12-01/02): on an executor-FLOOR dispatch
+        # (executor_floor_gate_evidence is not None), the pod-side
+        # deterministic gate result captured by
+        # executor_evidence.substitute_executor_evidence structurally
+        # DOMINATES this baseline — mirroring _assemble_verdict's own
+        # Task-loop command-dominance, which this level=="system" branch
+        # previously never applied (the exact gap relap-5 hit live: an
+        # APPROVED narrated over a gate that could only have read
+        # FAIL/unavailable). A non-executor-floor level=="system" dispatch
+        # (plain SYS-01, or a planner-rung shadow-pair —
+        # executor_floor_gate_evidence is None for both) is unaffected:
+        # _apply_executor_floor_gate_dominance returns the baseline
+        # decision UNCHANGED.
+        baseline_decision = verdict.parse_gate_decision(result_text)
+        final_decision = _apply_executor_floor_gate_dominance(baseline_decision, executor_floor_gate_evidence)
+        # T-60-12-02: print a bounded audit line (PASS/FAIL/unavailable
+        # SUMMARY tokens only, never raw gate stdout) so the evaluator
+        # pod's own log is non-empty and the captured gate result is
+        # independently auditable outside out.json — relap-5's own
+        # evaluator-pod-log.txt was 0 bytes, so no captured pod-side gate
+        # value existed anywhere to rehabilitate the axis.
+        print(
+            f"[gate-command] executor-floor dominance check {_executor_floor_gate_audit_line(executor_floor_gate_evidence)}",
+            flush=True,
+        )
+        verdict_out = final_decision.model_dump(by_alias=True)
 
     # T-53-28: findings.json is written iff a parseable verdict was
     # assembled — the EXACT condition applyLoopStatus's LastEvaluation
