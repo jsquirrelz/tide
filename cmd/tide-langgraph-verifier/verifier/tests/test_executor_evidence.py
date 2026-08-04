@@ -224,6 +224,65 @@ def test_missing_gate_command_is_a_visible_placeholder_never_pass(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
+# WR-01 (60-REVIEW.md): the evaluator pod mounts every sibling worktree
+# READ-ONLY (jobspec.go opts.ReadOnly), but the real fixture's gate command
+# (`go build ./...` against a single-main-package module) writes its output
+# binary into cwd. The gate command must therefore run against a WRITABLE
+# staged copy — never with cwd inside the read-only worktree — or a
+# functionally correct candidate reads FAIL on an environmental artifact.
+# ---------------------------------------------------------------------------
+
+
+def test_gate_command_that_writes_into_cwd_passes_against_a_read_only_worktree(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A cwd-writing gate command (the `go build ./...` binary-write shape)
+    against a read-only sibling worktree must be judged on its REAL exit
+    code — PASS — with the read-only worktree itself left untouched."""
+    _set_shadow_env(monkeypatch, reference_uid=None)
+    monkeypatch.setenv(tools.GATE_COMMAND_ENV, "touch gate-output.bin")
+
+    worktree = _write_sibling_worktree(tmp_path, "candidate-uid")
+    worktree.chmod(0o555)  # the evaluator's ReadOnly mount, modeled locally
+    try:
+        out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    finally:
+        worktree.chmod(0o755)
+
+    idx_candidate = out.index("Candidate under review")
+    idx_reference = out.index("Reference (the incumbent")
+    candidate_section = out[idx_candidate:idx_reference]
+
+    assert "PASS" in candidate_section
+    assert "FAIL" not in candidate_section
+    # The staged-copy discipline: the gate command's write never lands in
+    # the sibling's own (read-only in production) worktree.
+    assert not (worktree / "gate-output.bin").exists()
+
+
+def test_gate_command_staging_failure_degrades_to_visible_unavailable_never_pass(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _set_shadow_env(monkeypatch, reference_uid=None)
+    monkeypatch.setenv(tools.GATE_COMMAND_ENV, "true")
+    _write_sibling_worktree(tmp_path, "candidate-uid")
+
+    def _boom(*args, **kwargs):
+        raise OSError("simulated copy failure")
+
+    monkeypatch.setattr(executor_evidence.shutil, "copytree", _boom)
+
+    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+
+    idx_candidate = out.index("Candidate under review")
+    idx_reference = out.index("Reference (the incumbent")
+    candidate_section = out[idx_candidate:idx_reference]
+
+    assert "unavailable" in candidate_section
+    assert "PASS" not in candidate_section
+
+
+# ---------------------------------------------------------------------------
 # Missing/unreachable worktree degrades to a visible placeholder.
 # ---------------------------------------------------------------------------
 

@@ -134,12 +134,21 @@ fi
 echo
 
 # ── Probe (d): READ-ONLY EVALUATOR pod contract — Go gate command must succeed ──
-# Phase 60 MIG-05 gap closure (plan 60-11, relap-4 defect): reproduces the
-# evaluator Job's real pod spec (internal/dispatch/podjob/jobspec.go,
-# opts.ReadOnly==true) — read-only rootfs, a writable /scratch tmpfs, the
-# fixture mounted READ-ONLY, HOME/TMPDIR redirected to /scratch. Against the
-# unfixed image this reproduces the exact relap-4 signature: `mkdir
-# /tmp/go-build: read-only file system`.
+# Phase 60 MIG-05 gap closure (plan 60-11, relap-4 defect) + 60-REVIEW.md
+# WR-01: reproduces the evaluator Job's real pod spec
+# (internal/dispatch/podjob/jobspec.go, opts.ReadOnly==true) — read-only
+# rootfs, a writable /scratch tmpfs, the fixture mounted READ-ONLY,
+# HOME/TMPDIR redirected to /scratch — AND the real gate-command execution
+# shape: executor_evidence._run_gate_command_against_sibling stages a
+# WRITABLE COPY of the sibling worktree under TMPDIR and runs the command
+# there, never with cwd inside the read-only mount. The fixture is `package
+# main` (WR-01): for a single main package `go build ./...` WRITES the
+# output binary into cwd — running it directly in the :ro mount would FAIL
+# EROFS (the exact defect), and the pre-WR-01 non-main fixture never
+# exercised that write at all. Against the un-60-11 image this still
+# reproduces the relap-4 GOCACHE signature too (`mkdir /tmp/go-build:
+# read-only file system`), since HOME-derived caches are exercised
+# unchanged.
 #
 # `--tmpfs /scratch` alone mounts noexec by default in Docker — that would
 # fail `go test`'s own compiled-binary exec with a DIFFERENT error
@@ -149,7 +158,7 @@ echo
 # explicit `exec` option keeps this probe's writable scratch mount
 # execute-capable, faithfully matching the real emptyDir rather than
 # Docker's tmpfs default.
-echo "--- Probe (d): go build/test gate command inside the read-only EVALUATOR pod contract ---"
+echo "--- Probe (d): go build/test gate command (staged-copy shape) inside the read-only EVALUATOR pod contract ---"
 OUT_D="$(docker run --rm --read-only \
   --tmpfs /scratch:rw,exec,nosuid,nodev \
   -v "${FIXTURE_DIR}:/workspace/smoke:ro" \
@@ -157,13 +166,13 @@ OUT_D="$(docker run --rm --read-only \
   -e TMPDIR=/scratch \
   --user 1000:1000 \
   --entrypoint sh "${IMG}" \
-  -c 'cd /workspace/smoke && go build ./... && go test ./...' 2>&1)" && RC_D=0 || RC_D=$?
+  -c 'cp -R /workspace/smoke "${TMPDIR}/staged-smoke" && cd "${TMPDIR}/staged-smoke" && go build ./... && go test ./...' 2>&1)" && RC_D=0 || RC_D=$?
 echo "${OUT_D}"
 if [ "${RC_D}" -ne 0 ]; then
   echo "FAIL (d): go build/test gate command failed (exit ${RC_D}) inside the read-only evaluator pod contract." >&2
   fail=1
 else
-  echo "PASS (d): go build/test gate command succeeded inside the read-only evaluator pod contract."
+  echo "PASS (d): go build/test gate command succeeded inside the read-only evaluator pod contract (staged copy under TMPDIR)."
 fi
 echo
 
@@ -173,9 +182,18 @@ echo
 # JobKindExecutor) — writable rootfs, no /scratch, no HOME/TMPDIR redirect,
 # so HOME comes from the image ENV. Must stay green both before and after
 # the Task 2 fix — proves the fix does not regress the write-capable class.
+# The fixture is copied to a host tempdir first (60-REVIEW.md WR-01): with
+# the now-`package main` fixture, `go build ./...` in this WRITABLE mount
+# writes the output binary into cwd — exactly the real executor-sibling
+# behavior (the binary is a gitignored non-write in the real fixture repo),
+# but it must land in a throwaway copy, never in this repo's testdata tree.
+FIXTURE_E="$(mktemp -d)"
+cleanup_e() { rm -rf "${FIXTURE_E}"; }
+trap 'cleanup; cleanup_e' EXIT
+cp -R "${FIXTURE_DIR}/." "${FIXTURE_E}/"
 echo "--- Probe (e): go build/test gate command inside the write-capable EXECUTOR-SIBLING pod contract ---"
 OUT_E="$(docker run --rm \
-  -v "${FIXTURE_DIR}:/workspace/smoke" \
+  -v "${FIXTURE_E}:/workspace/smoke" \
   --user 1000:1000 \
   --entrypoint sh "${IMG}" \
   -c 'cd /workspace/smoke && go build ./... && go test ./...' 2>&1)" && RC_E=0 || RC_E=$?
