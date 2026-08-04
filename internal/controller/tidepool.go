@@ -255,6 +255,13 @@ func (r *TaskReconciler) dispatchTidepoolReduce(ctx context.Context, task *tidep
 		// use (task_controller.go's dispatchTidepoolFilter).
 		return r.dispatchTidepoolFilter(ctx, task, project, siblings)
 
+	case reduceStrategyTournament:
+		// Phase 61 FAN-05: N candidates each judged by an independent K-seat
+		// panel (N*K verifier Jobs, zero head-to-head), folded to a
+		// deterministic rank, then grafted by a merge stage — the pure
+		// delegate shape every other strategy case above uses (tournament.go).
+		return r.dispatchTournamentReduce(ctx, task, project, siblings)
+
 	default:
 		// CRD enum validation (ReduceSpec.Strategy) makes this unreachable in
 		// a real cluster; guarded defensively rather than panicking.

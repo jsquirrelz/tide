@@ -1166,6 +1166,131 @@ func TestExpandTidepool(t *testing.T) {
 	})
 }
 
+// TestWriteRoundPrompt exercises reporter.WriteRoundPrompt directly (Phase
+// 61 FAN-05 generalization of the Phase 59-14 mechanism): a tournament round
+// seed and a lone Spec.Rung-only merge-member-shaped Task (61-04's synthetic
+// tidepool member, dispatched OUTSIDE the tidepool group labels — no
+// Spec.Tidepool block at all) both stage their prompt (wrote=true); a
+// non-round tidepool group stays a no-op (wrote=false); the pre-existing
+// generate-filter cases (TestExpandTidepool's own "Phase 59 Plan 13" table
+// above) stay green, unmodified.
+func TestWriteRoundPrompt(t *testing.T) {
+	t.Run("tournament round seed writes its inline prompt", func(t *testing.T) {
+		seed := &tideprojectv1alpha3.Task{
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PromptPath:    "tournament/tide-tourn-plan-abc123/prompt.md",
+				SharedContext: "decompose X into N tournament candidates",
+				Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+					N:      3,
+					Rung:   "plan",
+					Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "tournament", MinSuccess: 1},
+				},
+			},
+		}
+		root := t.TempDir()
+		wrote, err := WriteRoundPrompt(seed, FilesystemPromptWriter(root))
+		if err != nil {
+			t.Fatalf("WriteRoundPrompt: %v", err)
+		}
+		if !wrote {
+			t.Fatal("wrote = false, want true (a tournament round seed)")
+		}
+		written, rErr := os.ReadFile(filepath.Join(root, "tournament", "tide-tourn-plan-abc123", "prompt.md"))
+		if rErr != nil {
+			t.Fatalf("read written prompt file: %v", rErr)
+		}
+		var got generateFilterPromptFile
+		if uErr := json.Unmarshal(written, &got); uErr != nil {
+			t.Fatalf("unmarshal written prompt file %q: %v", written, uErr)
+		}
+		if got.Spec.Prompt != "decompose X into N tournament candidates" {
+			t.Errorf("written .spec.prompt = %q, want the inline SharedContext content", got.Spec.Prompt)
+		}
+	})
+
+	t.Run("a lone Spec.Rung-only merge-member Task (no Tidepool block) also writes", func(t *testing.T) {
+		mergeMember := &tideprojectv1alpha3.Task{
+			Spec: tideprojectv1alpha3.TaskSpec{
+				Rung:          "plan",
+				PromptPath:    "tournament/tide-tourn-plan-abc123/merge/prompt.md",
+				SharedContext: "graft the winner + runner-up material",
+				// Tidepool: deliberately nil — 61-04's merge member dispatches
+				// as a synthetic tidepool member OUTSIDE the tidepool group
+				// labels, carrying only the top-level Spec.Rung.
+			},
+		}
+		root := t.TempDir()
+		wrote, err := WriteRoundPrompt(mergeMember, FilesystemPromptWriter(root))
+		if err != nil {
+			t.Fatalf("WriteRoundPrompt: %v", err)
+		}
+		if !wrote {
+			t.Fatal("wrote = false, want true (a lone Spec.Rung merge member)")
+		}
+		written, rErr := os.ReadFile(filepath.Join(root, "tournament", "tide-tourn-plan-abc123", "merge", "prompt.md"))
+		if rErr != nil {
+			t.Fatalf("read written prompt file: %v", rErr)
+		}
+		var got generateFilterPromptFile
+		if uErr := json.Unmarshal(written, &got); uErr != nil {
+			t.Fatalf("unmarshal written prompt file %q: %v", written, uErr)
+		}
+		if got.Spec.Prompt != "graft the winner + runner-up material" {
+			t.Errorf("written .spec.prompt = %q, want the inline SharedContext content", got.Spec.Prompt)
+		}
+	})
+
+	t.Run("a non-round tidepool group is a no-op", func(t *testing.T) {
+		nonRound := &tideprojectv1alpha3.Task{
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PromptPath:    "envelopes/some-uid/children/task-01.json",
+				SharedContext: "shadow-pair shared context, not a round prompt",
+				Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+					N:      2,
+					Rung:   "plan",
+					Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "judge", MinSuccess: 1},
+				},
+			},
+		}
+		root := t.TempDir()
+		wroteFlag := false
+		spyWriter := func(path, content string) error {
+			wroteFlag = true
+			return nil
+		}
+		wrote, err := WriteRoundPrompt(nonRound, spyWriter)
+		if err != nil {
+			t.Fatalf("WriteRoundPrompt: %v", err)
+		}
+		if wrote || wroteFlag {
+			t.Errorf("wrote = %v, writer invoked = %v; want false/false (no round prefix)", wrote, wroteFlag)
+		}
+		if entries, _ := os.ReadDir(root); len(entries) != 0 {
+			t.Errorf("expected the scratch workspace to stay empty, found %d entries", len(entries))
+		}
+	})
+
+	t.Run("nil writer is a pure no-op regardless of round shape", func(t *testing.T) {
+		seed := &tideprojectv1alpha3.Task{
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PromptPath: "tournament/tide-tourn-plan-nilwriter/prompt.md",
+				Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+					N:      2,
+					Rung:   "plan",
+					Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: "tournament", MinSuccess: 1},
+				},
+			},
+		}
+		wrote, err := WriteRoundPrompt(seed, nil)
+		if err != nil {
+			t.Fatalf("WriteRoundPrompt: %v", err)
+		}
+		if wrote {
+			t.Error("wrote = true with a nil writer, want false")
+		}
+	})
+}
+
 // TestMaterializeChildCRDsMixedFleetParity is 57-11 Task 3's mixed-fleet
 // proof: MIG-02's SC1 claim ("LangGraph-sourced children materialize into
 // byte-identical CRs to CLI-sourced children") made executable. Both source
