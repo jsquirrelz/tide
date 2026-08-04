@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: executing
-stopped_at: Phase 60 verification human_needed — SC3 clearance-integrity + dominance-gap ruling await operator
-last_updated: "2026-08-04T02:00:23.618Z"
+status: ready_to_plan
+stopped_at: Phase 60 complete (12/12) — ready to discuss Phase 61
+last_updated: 2026-08-04T13:25:11.035Z
 last_activity: 2026-08-03 -- Phase 60 execution started
 progress:
   total_phases: 11
   completed_phases: 8
   total_plans: 85
-  completed_plans: 85
+  completed_plans: 86
   percent: 73
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-21)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** Phase 60 — Executor Rung Migration
+**Current focus:** Phase 61 — tournament selection (cost gated opt in)
 
 ## Current Position
 
-Phase: 60 (Executor Rung Migration) — EXECUTING
-Plan: 1 of 7
-Status: Executing Phase 60
-Last activity: 2026-08-03 -- Phase 60 execution started
+Phase: 61
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-08-04
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:

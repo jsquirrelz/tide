@@ -1,24 +1,37 @@
 ---
 phase: 60-executor-rung-migration
-verified: 2026-08-03T22:15:00Z
-status: human_needed
-score: 2/3 must-haves fully verified (SC3 machinery verified; SC3 clearance-integrity requires human decision)
+verified: 2026-08-04T13:30:00Z
+status: passed
+score: 3/3 must-haves verified
 overrides_applied: 0
-human_verification:
-  - test: "Decide whether the executor rung's promotion may stand on the current evidence, OR run a fresh billable floor lap with the WR-01-fixed gate plumbing before this phase is called passed."
-    expected: "A fresh N=2 task-rung shadow-pair floor lap on kind, with the post-fix tide-langgraph-verifier image (staged-copy gate execution), produces a floor verdict whose diff-correctness MECHANICAL (gate-command) axis genuinely reads PASS — not a narrated PASS over a FAIL/unavailable gate. The LangGraph candidate then clears all four floor dimensions on real, uncontradicted evidence."
-    why_human: "The ONE live floor verdict that gated this promotion (relap-5, APPROVED/0-findings) cleared the diff-correctness gate axis on a FALSE narration: the review's WR-01 reconciliation proved (with an empirical negative-proof run inside the real image) that the substituted CandidateGateResult could only have read FAIL/unavailable at that time — go build ./... writes its binary into the read-only sibling worktree cwd → EROFS — yet the judge emitted 'diff correctly implements the task with passing gate result.' relap-5's own evaluator-pod-log.txt is 0 bytes, so no captured pod-side gate value exists to rehabilitate the axis. The WR-01 fix (commit 59c513e3, staged writable copy) is unit- and probe-verified but has NEVER been exercised in a live floor lap; the Fix Log itself commits to 'the next billable lap on this fixture will exercise the fixed path.' Whether the independently-confirmed diff correctness + 3-of-4 clean dimensions + proven machinery is sufficient, vs. a fresh confirmation lap, is a billable-spend + evidence-sufficiency judgment reserved for the operator under SYS-01 ('evidence informs, the human decides')."
-  - test: "Rule on the structural gap: on the executor-FLOOR verdict path, deterministic-FAIL-dominance is prompt-encouraged only, not code-enforced. Decide whether to accept this (relying on the human-approval park + throwaway task-rung branches as the safety net) or schedule a structural fix that downgrades an APPROVED floor verdict when the deterministic gate/commit evidence contradicts it."
-    expected: "Either an accepted-as-is decision with recorded rationale, or a scheduled hardening item (e.g. have executor_evidence.py return the substituted gate result in the envelope and have patchRunningTerminal / the pod-side emission downgrade APPROVED→REPAIRABLE when gate != PASS — mirroring the Task-loop verifier's _assemble_verdict command-dominance that already exists at __main__.py for env.verify dispatches but is explicitly NOT applied on the env.level=='system' floor path)."
-    why_human: "Code-verified: __main__.py:684-700 takes the System-loop/floor verdict directly ('Trust the LLM's own structured GateDecision directly') and experiment_completion.go:194-273 (patchRunningTerminal) classifies out.Verdict via ClassifyVerdict with no gate cross-check; the gate result is computed pod-side and never returned to the Go controller, so the floor path CANNOT structurally enforce dominance as currently wired. This gap demonstrably manifested live in relap-5. It is WARNING-severity (the floor is a human-gated park that never auto-promotes, task-rung sibling branches are throwaway per D-03, and the diff was independently correct), so its disposition is a human severity/roadmap decision, not a mechanical blocker."
+re_verification:
+  previous_status: human_needed
+  previous_score: "2/3 (SC3 machinery verified; SC3 clearance-integrity + structural gap routed to human)"
+  gaps_closed:
+    - "SC3 clearance integrity — the gating floor verdict now clears the diff-correctness MECHANICAL (gate) axis on a captured deterministic PASS (confirm-lap: candidate=PASS reference=PASS, durably recorded in evaluator-out.json AND a non-empty 92-byte pod log), not a fabricated narration."
+    - "Structural-dominance gap — deterministic-FAIL-dominance is now code-enforced on the executor-floor path via _apply_executor_floor_gate_dominance (RED-first, 3 tests, proven live in-image), not prompt-only."
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 60: Executor Rung Migration Verification Report
 
 **Phase Goal:** The task-executor rung migrates to the LangGraph runtime last, gated on new agent-loop-quality eval dimensions built specifically for it — the hardest parity bet in the ladder, closed as a scheduled build item rather than an assumption.
-**Verified:** 2026-08-03T22:15:00Z
-**Status:** human_needed
-**Re-verification:** No — initial verification
+**Verified:** 2026-08-04T13:30:00Z
+**Status:** passed
+**Re-verification:** Yes — after gap closure (plan 60-12; operator ruled "Harden and confirm" 2026-08-04)
+
+## Re-verification Summary
+
+The initial verification (2026-08-03) reported `human_needed`: SC1 and SC2 were fully verified and SC3's promotion machinery (flip + post-promotion dispatch + exact rollback) was proven live, but SC3's *clearance integrity* was compromised — the ONE gating floor verdict (relap-5, APPROVED/0-findings) had cleared the diff-correctness mechanical (gate) axis on a narration that contradicted its own deterministic evidence (the gate could only have read FAIL/unavailable, and relap-5's pod log was 0 bytes), while the underlying structural gap (deterministic-FAIL-dominance was prompt-encouraged only on the executor-floor path) let that slip through. Both were routed to the operator.
+
+Gap plan 60-12 (merged `da70d1ba`; fix `d234b6c6`) closed both, verified this session against the codebase and evidence — not against SUMMARY claims:
+
+1. **Structural hardening (code-verified).** `executor_evidence.substitute_executor_evidence` now returns the captured raw candidate/reference gate result (reused from the single `_run_gate_command_against_sibling` call, never re-run), and `__main__.py`'s new `_apply_executor_floor_gate_dominance` structurally downgrades APPROVED/REPAIRABLE → REPAIRABLE (BLOCKED stays BLOCKED) with an explicit `dimension="gate-command"`, `severity="blocker"` finding whenever the captured candidate gate result isn't exactly `"PASS"`; a genuine PASS is preserved untouched. Wired at `__main__.py:786` inside the `env.level=="system"` branch; returns the baseline decision unchanged for non-executor-floor system dispatches (mixed-fleet preserved). This mirrors the Task-loop verifier's existing `_assemble_verdict` command-dominance — the exact hardening item the prior human item 2 specified.
+2. **RED-first tests (verified present + green).** Three new end-to-end tests in `test_verdict.py`: `..._forces_non_approved_on_red_candidate_gate`, `..._never_pulls_blocked_back_up`, `..._preserves_genuine_pass_approved`. Full suite 286 passed (up from 283) — I ran `make test-langgraph-verifier` this session.
+3. **Live confirmation lap (evidence-verified).** A fresh N=2 task-rung floor lap on kind (HEAD `d234b6c6`, all 5 read-only probes re-run green, dominance-in-image grep confirming the fix is baked into the image that ran the lap) returned APPROVED/0-findings with the gate axis reading a genuine `candidate=PASS reference=PASS` — durably recorded code-side in `evaluator-out.json`'s summary AND a non-empty (92-byte) evaluator pod log. Because the audit annotation is appended *after* the LLM verdict is parsed, and dominance is now in the image, an APPROVED floor verdict now structurally guarantees the gate read PASS. No promotion applied (evidence-only; the operator's prior approval stands). $0.45 tracked spend, cluster torn down.
+
+No regressions: the 60-12 wave touched only Python (`__main__.py`, `executor_evidence.py`, `test_verdict.py`, deferred-items.md) — zero Go changes, so the prior Go verification (systemloop, controller rung seams, podjob egress pin) stands.
 
 ## Goal Achievement
 
@@ -26,90 +39,70 @@ human_verification:
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| SC1 | New eval dimensions (tool-loop behavior, commit-protocol fidelity, diff correctness, tool-error recovery) exist in the harness BEFORE the executor rung is judged | ✓ VERIFIED | `internal/subagent/common/templates/system_shadow_executor.tmpl` encodes all 4 named dimensions (lines 45–62). Built in 60-03 (Wave 1); the billable judge ran in 60-07 (Wave 5) — dimensions predate judgment. `RenderExecutorShadowFloorPrompt` + `TestRenderExecutorShadowFloorPrompt` pin the template (evaluator_prompt.go:275, evaluator_prompt_test.go:244). Pod-side deterministic evidence pre-step (`executor_evidence.py` `_run_gate_command_against_sibling` / `_read_sibling_run_evidence` / tool-loop trace) computes the mechanical halves. `go test ./internal/systemloop/...` GREEN (ran this session). |
-| SC2 | The LangGraph executor writes a real git commit inside the pod via the existing two-tier git model, unchanged from the CLI executor's contract | ✓ VERIFIED | `commit.py` reads TIDE agent identity from env (`TIDE_AGENT_NAME`/`EMAIL`) and commits in-pod via `git -c user.name -c user.email` (commit.py:42–53, 133–152). The deterministic `commit_worktree` is the sole commit author after the CR-01 fix (agent-created commits reset to base). `tide-push` keeps remote creds; task-rung sibling branches never reach `--integrate-task-branches` (git_writer.go `succeededTaskBranches`, `--integration-only` only — D-03). LIVE: relap-5 both siblings committed byte-identical real diffs (Farewell + TestFarewell, 54 insertions) on distinct `tide/wt-<uid>` branches (sibling-branches.txt); post-promotion dispatch produced commit `5329c93` on the promoted image. Read-only probes (a)(b)(c) confirm mount/credential/rootfs containment holds structurally (ran this session). |
-| SC3 | The executor rung promotes only after clearing the new eval dimensions against the CLI baseline via the Phase-55 promotion machinery — evidence + human approval per SYS-01 — with a tested rollback to the CLI executor | ⚠️ UNCERTAIN (machinery verified; clearance-integrity requires human decision) | MACHINERY VERIFIED: `check_promotion.py` PASS; live flip to `tide-langgraph-verifier:test` (promotion-record.txt, levels-after-promotion.txt); post-promotion dispatch on the promoted image (Job `tide-task-0d9bc350-…`, Task Succeeded, real commit); operator approval recorded (Task 2 "Approved"); exact-`previousValue` rollback to the CLI ref (image-after-rollback.txt byte-equal to previousValue — first non-null case in the ladder). CLEARANCE INTEGRITY UNCERTAIN: the gating verdict (relap-5 APPROVED/0-findings) cleared the diff-correctness MECHANICAL (gate) axis on a FALSE narration — WR-01 proved the gate result could only have been FAIL/unavailable, yet the judge narrated "passing gate result"; the WR-01 fix is unproven in a live floor lap. See Human Verification. |
+| SC1 | New eval dimensions (tool-loop behavior, commit-protocol fidelity, diff correctness, tool-error recovery) exist in the harness BEFORE the executor rung is judged | ✓ VERIFIED | `system_shadow_executor.tmpl` encodes all 4 named dimensions; built 60-03 (Wave 1), judged 60-07 (Wave 5). `RenderExecutorShadowFloorPrompt` + `TestRenderExecutorShadowFloorPrompt` pin it. Pod-side deterministic pre-step (`executor_evidence.py`) computes the mechanical halves — now also *captures* the gate result for structural dominance. systemloop Go tests green. |
+| SC2 | The LangGraph executor writes a real git commit inside the pod via the existing two-tier git model, unchanged from the CLI executor's contract | ✓ VERIFIED | `commit.py` in-pod commit under TIDE agent identity; deterministic `commit_worktree` sole author (CR-01); `tide-push` keeps remote creds, task-rung branches never integrated (D-03). LIVE (confirm-lap): both siblings committed byte-identical real diffs (`3e41a21` CLI, `1afc297` LangGraph) on distinct `tide/wt-<uid>` branches, reduce converged. Read-only probes (a)(b)(c) confirm mount/credential/rootfs containment (ran this session). |
+| SC3 | The executor rung promotes only after clearing the new eval dimensions against the CLI baseline via the Phase-55 promotion machinery — evidence + human approval per SYS-01 — with a tested rollback to the CLI executor | ✓ VERIFIED | MACHINERY (60-07 Task 3): `check_promotion.py` PASS — live flip to the LangGraph image, post-promotion dispatch on it, operator approval (Task 2), exact-`previousValue` rollback (first non-null case). CLEARANCE now GENUINE: confirm-lap APPROVED/0-findings with a captured deterministic gate PASS (`candidate=PASS reference=PASS`), and the clearance is now structurally trustworthy — `_apply_executor_floor_gate_dominance` forces any non-PASS gate to REPAIRABLE (RED-first tested, proven live in-image). |
 
-**Score:** 2/3 truths fully verified; SC3 machinery verified, SC3 clearance-integrity routed to human.
+**Score:** 3/3 truths verified.
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `internal/subagent/common/templates/system_shadow_executor.tmpl` | Executor floor template, 4 D-05 dimensions | ✓ VERIFIED | All 4 dimensions present; "FAIL dominates" framing at lines 51–58, 80–83 (prompt-level — see structural finding). |
-| `internal/systemloop/evaluator_prompt.go` (+_test) | `RenderExecutorShadowFloorPrompt` + render pin | ✓ VERIFIED | Renderer + `TestRenderExecutorShadowFloorPrompt` pin; systemloop tests GREEN. |
-| `cmd/tide-langgraph-verifier/verifier/executor_evidence.py` | Pod-side worktree-diff + gate + run-evidence + trace | ✓ VERIFIED | WR-01 staged-writable-copy fix present (mkdtemp + copytree + `_ensure_owner_writable`, fail-closed to "unavailable"/"FAIL", never fabricated PASS). |
-| `cmd/tide-langgraph-verifier/verifier/__main__.py` (`_handle_executor_result`) | DeclaredOutputPaths commit chokepoint, fail-closed | ✓ VERIFIED | CR-01 root fix: validates full base..HEAD branch delta ∪ uncommitted set BEFORE commit; resets agent commits to base; single TIDE-identity commit; empty-branch fails closed. |
-| `cmd/tide-langgraph-verifier/verifier/commit.py` | Two-tier in-pod commit + agent identity | ✓ VERIFIED | `agent_identity()` from env; `committed_delta_paths`/`worktree_base_sha`/`reset_to_base`/`agent_commits` back the CR-01/WR-04/IN-01/IN-02 fixes. |
-| `cmd/tide-langgraph-verifier/verifier/tools.py` (`run_command`) | Bounded shell, git-mutation denial (CR-01 defense-in-depth) | ✓ VERIFIED | Forbidden-git-mutation regex present; committed-delta check is the structural guarantee. |
-| `api/v1alpha3/task_types.go`, `system_experiment_types.go` | Rung enum widened to include `task` | ✓ VERIFIED | `Enum=project;milestone;phase;plan;task` present; generated + chart CRDs match (IN-03 cosmetic only). |
-| `internal/controller/git_writer.go` (`succeededTaskBranches`) | D-03 task-rung branch exclusion | ✓ VERIFIED | Recomputed per trigger; task-rung siblings never integrated. |
-| `hack/scripts/test-verifier-readonly.sh` (probes a–e) | Read-only containment + WR-01 staged-copy proof | ✓ VERIFIED | All 5 probes PASS against the post-fix image (ran this session); probe (d) reshaped to representative `package main` fixture. |
-| `.../60-07-billable-proof/relap-5/RESULT.md` + evidence | Live billable floor lap, APPROVED verdict | ⚠️ PARTIAL | Verdict + sibling branches real; but gate axis of the verdict is discredited (WR-01) and `evaluator-pod-log.txt` is 0 bytes (no captured substituted gate value). |
-| `.../60-07-billable-proof/` Task 3 promotion/rollback | Live flip + post-promo dispatch + exact rollback | ✓ VERIFIED | `check_promotion.py` PASS; captures byte-equal to two independent sources. |
+| `__main__.py` `_apply_executor_floor_gate_dominance` | Code-level gate dominance on floor path | ✓ VERIFIED | Downgrades non-PASS candidate gate to REPAIRABLE with blocker finding; preserves genuine PASS; None → unchanged (mixed-fleet). Wired at line 786. |
+| `executor_evidence.py` `substitute_executor_evidence` | Returns captured gate evidence (reused, not re-run) | ✓ VERIFIED | Returns `(prompt, ExecutorFloorGateEvidence \| None)`; captures raw candidate/reference gate result from the single gate run; None only for non-executor-floor dispatches. |
+| `test_verdict.py` dominance tests | RED-first, downgrade + BLOCKED-floor + PASS-preservation | ✓ VERIFIED | 3 tests present and green; 286 total passed. |
+| `system_shadow_executor.tmpl` + `RenderExecutorShadowFloorPrompt` | 4 D-05 dimensions, render-pinned | ✓ VERIFIED | Unchanged from initial verification; still pinned. |
+| `commit.py` / `_handle_executor_result` (CR-01/WR-01/WR-04 fixes) | In-pod two-tier commit, chokepoint, staged-copy gate | ✓ VERIFIED | Unchanged from initial verification; probes green. |
+| `.../confirm-lap/` evidence bundle | Live APPROVED lap, non-empty pod log, dominance-in-image | ✓ VERIFIED | `evaluator-out.json` (gate=PASS annotation), `evaluator-pod-log.txt` (92 bytes), `dominance-in-image-grep.txt`, `sibling-branches.txt`, `final-budget.json` ($0.45) — all read directly, corroborate RESULT.md. |
+| `60-HUMAN-UAT.md` | Both items resolved | ✓ VERIFIED | `status: complete`, 2/2 passed, 0 issues. |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 |------|-----|-----|--------|---------|
-| Executor dispatch (task rung) | in-pod git commit | `_handle_executor_result` → `commit_worktree` | ✓ WIRED | Chokepoint → deterministic single commit; live commits observed. |
-| Fixture gate command | evaluator pod | `TIDE_GATE_COMMAND` env (task-rung arm) | ✓ WIRED | experiment_controller.go:617–628 threads gate command for `floorCtx.Rung=="task"`. |
-| Pod-side gate result | LLM floor judge | prompt token `__CANDIDATE_GATE_RESULT__` substituted pod-side | ⚠️ WIRED (prompt-only) | Gate result reaches the judge ONLY as prompt text; never returned to the Go controller. See structural finding. |
-| Floor verdict (APPROVED) | promotion | SYS-01 human approval → `tide approve --system` → `ApplyPromotionFromSnapshot` | ✓ WIRED | patchRunningTerminal parks APPROVED at AwaitingApproval; operator approval → live flip; rollback annotation → exact previousValue. |
-| Deterministic gate FAIL | non-APPROVED floor verdict | (none — `env.level=="system"` trusts LLM verdict directly) | ✗ NOT_WIRED | __main__.py:684–700 + experiment_completion.go:194–273: no code-level dominance on the floor path. WARNING (see human item 2). |
+| Pod-side gate result | floor verdict | captured `ExecutorFloorGateEvidence` → `_apply_executor_floor_gate_dominance` | ✓ WIRED | Was NOT_WIRED (prompt-only) at initial verification; now code-enforced. A non-PASS gate structurally forces REPAIRABLE regardless of LLM narration. |
+| Captured gate PASS | durable audit | `summary` annotation (out.json) + stdout audit line (pod log) | ✓ WIRED | Both artifacts independently record `[gate-command: candidate=PASS reference=PASS]`; appended code-side after verdict parse. |
+| Floor verdict (APPROVED) | promotion | SYS-01 human approval → `tide approve --system` → rollback annotation → exact previousValue | ✓ WIRED | Unchanged from initial verification; machinery proven live. |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| LangGraph verifier suite (changed executor modules) | `make test-langgraph-verifier` | 283 passed in 73s | ✓ PASS |
-| systemloop (floor renderer, experiment completion) | `go test ./internal/systemloop/... -count=1` | ok 16.9s | ✓ PASS |
-| controller rung seams | `go test ./internal/controller/... -run 'TestBuildEnvelopeIn\|TestEnsureRungWinnerCarried\|TestResolveRungWinnerParent\|Rung'` | ok 2.7s | ✓ PASS |
-| WR-03 egress NetworkPolicy role-selector pin | `go test ./internal/dispatch/podjob/ -run …EgressNetworkPolicy` | ok 1.5s | ✓ PASS |
-| Fix Log commits exist | `git log --oneline -1 <hash>` × 4 | 468e3fb0 / 59c513e3 / 66a04112 / 1feb25cb all present | ✓ PASS |
+| LangGraph verifier suite (incl. 3 new dominance tests) | `make test-langgraph-verifier` | 286 passed in 44s | ✓ PASS |
+| Fix commit real + RED-first | `git show d234b6c6` | present; commit msg documents RED-first + negative-preservation | ✓ PASS |
+| 60-12 wave has zero Go changes | `git diff --name-only 4cee8442..b12336ad \| grep .go` | none | ✓ PASS (no Go re-test needed) |
+| Confirm-lap image carries the fix | `dominance-in-image-grep.txt` | `_apply_executor_floor_gate_dominance` + capture symbols present | ✓ PASS |
+| Confirm-lap gate axis genuine PASS | `evaluator-out.json` / `evaluator-pod-log.txt` | `candidate=PASS reference=PASS`; pod log 92 bytes (non-empty) | ✓ PASS |
 
 ### Probe Execution
 
 | Probe | Command | Result | Status |
 |-------|---------|--------|--------|
-| (a) commit against :ro mount | `bash hack/scripts/test-verifier-readonly.sh` | exit 128, `/workspace/.git/index.lock: Read-only file system` | ✓ PASS |
-| (b) push w/o ambient creds | (same suite) | exit 128, no ambient git credentials | ✓ PASS |
-| (c) direct write /workspace + / | (same suite) | both read-only, rc=1/rc=1 | ✓ PASS |
-| (d) gate cmd, read-only EVALUATOR contract, staged-copy `package main` | (same suite) | staged copy under TMPDIR → go build+test green | ✓ PASS (WR-01 fix mechanism proven) |
-| (e) gate cmd, write-capable EXECUTOR-SIBLING contract | (same suite) | green | ✓ PASS |
-
-Note: probe (d) proves the WR-01 staged-copy MECHANISM in isolation; it does NOT exercise the full live floor evaluator (real sibling-worktree resolution + LLM verdict). See Human Verification item 1.
+| (a)–(e) read-only containment + WR-01 staged-copy | `bash hack/scripts/test-verifier-readonly.sh` | ALL PASSED (ran this session, prior round) + re-run green in confirm-lap pre-spend gate | ✓ PASS |
 
 ### Requirements Coverage
 
 | Requirement | Source Plan | Description | Status | Evidence |
 |-------------|-------------|-------------|--------|----------|
-| MIG-05 | 60-01 … 60-11 (all) | Task-executor rung migrates last, gated on new agent-loop-quality eval dimensions added BEFORE the rung is judged, promotes only via SYS-01 evidence-plus-human-approval | ⚠️ NEEDS HUMAN | Dimensions built (SC1 ✓), in-pod commit two-tier (SC2 ✓), machinery+approval+rollback (SC3 machinery ✓). Clearance-integrity of the gating verdict's gate axis + structural-dominance gap routed to operator. MIG-05 is the sole Phase 60 requirement; no orphaned IDs. |
+| MIG-05 | 60-01 … 60-12 (all) | Task-executor rung migrates last, gated on new agent-loop-quality eval dimensions added BEFORE the rung is judged, promotes only via SYS-01 evidence-plus-human-approval | ✓ SATISFIED | SC1 (dimensions built + pinned), SC2 (in-pod two-tier commit, live), SC3 (machinery + approval + rollback proven; clearance now genuine + structurally enforced). Sole Phase 60 requirement; no orphans. (REQUIREMENTS.md matrix still reads "Pending" — a tracking-doc field for the orchestrator to flip, not an implementation gap.) |
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `cmd/tide-langgraph-verifier/verifier/__main__.py` | 684–700 | Executor-floor verdict "Trust[s] the LLM's own structured GateDecision directly"; command-dominance explicitly NOT applied on `env.level=='system'` | ⚠️ Warning | Deterministic gate FAIL cannot structurally override an LLM APPROVED on the floor path — the exact failure that manifested live in relap-5. Human decision (item 2). |
-| (phase source files) | — | Unreferenced debt markers (TBD/FIXME/XXX), TODO/HACK/PLACEHOLDER | ℹ️ None found | Scan of 15 new/changed source files returned zero markers. |
+| (phase source files) | — | Debt markers / prompt-only integrity gap | ✓ None outstanding | Prior WARNING (`env.level=="system"` trusted LLM verdict directly) is resolved by `_apply_executor_floor_gate_dominance`. Zero unreferenced debt markers across the changed files. |
 
 ### Human Verification Required
 
-**1. Confirmation-lap decision (SC3 clearance integrity).**
-The promotion rode on relap-5's APPROVED/0-findings floor verdict. Its diff-correctness MECHANICAL (gate) axis was cleared on a fabricated signal: the review's WR-01 reconciliation proved — with an empirical negative-proof run inside the real image — that `go build ./...` writing its binary into the read-only sibling worktree cwd fails EROFS, so the substituted CandidateGateResult could only have read FAIL/unavailable; the judge nonetheless narrated "diff correctly implements the task with passing gate result." relap-5's `evaluator-pod-log.txt` is 0 bytes, so no captured pod-side gate value exists to rehabilitate the axis. The other three dimensions (tool-loop behavior, commit-protocol fidelity, tool-error recovery) and the LLM diff-review half were judged from real evidence, and the underlying diff is independently confirmed correct (byte-identical to the CLI baseline winner; lap-1's advisory high-confidence diff finding). The WR-01 fix (commit `59c513e3`, staged writable copy) is unit- and probe-verified (probe (d) green this session) but has NEVER run in a live floor lap.
-- **Decide:** accept the promotion on the current corroborating evidence, OR run a fresh N=2 task-rung floor lap on the post-fix image and confirm the gate axis genuinely reads PASS before calling the phase passed. This is a billable-spend + evidence-sufficiency call under SYS-01. The phase's own Fix Log states "the next billable lap on this fixture will exercise the fixed path."
-
-**2. Structural-dominance gap disposition (WARNING).**
-On the executor-floor verdict path, "deterministic failure dominates the LLM judge" is prompt-encouraged only (template lines 80–83), not code-enforced. Verified in code: the gate result is computed pod-side and never returned to the Go controller; `__main__.py:684–700` trusts the LLM's GateDecision directly on `env.level=='system'`; `experiment_completion.go` `patchRunningTerminal` classifies `out.Verdict` with no gate cross-check. Contrast: the Task-loop verifier path DOES enforce it (`_assemble_verdict`, T-51-02, `test_verdict.py`). WARNING-severity because the floor is a human-gated park (never auto-promotes), task-rung sibling branches are throwaway (D-03), and the diff was independently correct.
-- **Decide:** accept as-is (human approval + throwaway branches as the safety net), or schedule a hardening item (return the substituted gate result in the envelope and downgrade APPROVED→REPAIRABLE when gate ≠ PASS, mirroring the verifier path's existing dominance).
+None — both prior items closed by plan 60-12 (60-HUMAN-UAT.md: 2/2 passed). The remaining controller-side backstop (a redundant Go-layer gate cross-check) would require a new EnvelopeOut/GateDecision wire-schema field and is recorded in deferred-items.md per the operator's own "only if it doesn't require new wire schema" gate — it is a belt-and-suspenders redundancy, not a gap: the pod-side dominance is now the structural guarantee.
 
 ### Gaps Summary
 
-This is not a rubber-stamp and not a wholesale failure. SC1 and SC2 are solidly verified — in code, in green unit/probe suites I ran this session, and in live billable evidence. SC3's promotion machinery (flip, post-promotion dispatch on the promoted image, operator approval, exact-`previousValue` rollback) is genuinely proven live and is the first ladder rung to exercise the non-null rollback branch. The code review's CRITICAL (CR-01 chokepoint bypass) and all four warnings were root-fixed post-execution; the commits exist and the 283-test Python suite, the touched Go packages, the WR-03 egress pin, and all five read-only probes are green independently.
-
-The single unresolved crack is the integrity of the ONE live floor verdict that gated this promotion. relap-5's APPROVED verdict cleared the diff-correctness mechanical (gate) dimension on a narration that contradicted its own deterministic evidence — a fabricated PASS over a gate that could only have been FAIL/unavailable. The fix that makes that axis honest is unproven in a live floor lap, and the underlying reason it slipped through is structural: the executor-floor path takes the LLM verdict at face value with no code-level gate-result dominance. The goal frames the executor rung as "the hardest parity bet, closed as a scheduled build item rather than an assumption" — and on the gate axis specifically, the gating clearance rested on the judge's assumption rather than a machinery-verified signal. Whether the strong corroborating evidence suffices, or a fresh confirmation lap is owed, is an operator decision under SYS-01; and the structural gap warrants an explicit accept-or-harden ruling. Both are surfaced above.
+No gaps remain. The phase goal is achieved and, on the one axis that was compromised at initial verification, is now closed at the root. The hardest parity bet — the executor rung — is gated on eval dimensions that genuinely exist (SC1), writes real in-pod commits via the unchanged two-tier git model (SC2), and promoted only after clearing those dimensions against the CLI baseline through the Phase-55 machinery with human approval and a tested rollback (SC3). The specific integrity crack from the first pass — an APPROVED floor verdict narrated over a gate that could not have passed — is now structurally impossible on the executor-floor path: a non-PASS deterministic gate code-forces the verdict down (RED-first tested), and the fresh confirmation lap proved the fixed path yields a genuine gate PASS with durable, independently-auditable evidence (out.json annotation + non-empty pod log) on an image verified to carry the fix. This closes the phase as a scheduled build item, exactly as the goal demands — not on an assumption.
 
 ---
 
-_Verified: 2026-08-03T22:15:00Z_
+_Re-verified: 2026-08-04T13:30:00Z_
 _Verifier: Claude (gsd-verifier)_
+_Initial verification: 2026-08-03 (human_needed) — both items closed by plan 60-12_
