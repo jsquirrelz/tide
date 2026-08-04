@@ -1,0 +1,6 @@
+fixture/.gitignore
+fixture/go.mod.txt
+fixture/go.sum.txt
+fixture/main_test.go
+fixture/main.go
+fixture/README.md
