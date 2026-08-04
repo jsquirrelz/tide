@@ -321,6 +321,117 @@ config to eliminate the whitespace-only diff noise.
 
 ---
 
+## Fix Log
+
+**Fixed:** 2026-08-03 (post-review fix pass, on `main`)
+**Verification:** `make test-langgraph-verifier` GREEN (283 passed);
+`go test ./internal/dispatch/podjob/` GREEN; `golangci-lint run
+internal/dispatch/podjob/...` 0 issues; real image rebuilt
+(`make docker-build-langgraph-verifier`) and the FULL
+`test-verifier-readonly.sh` probe suite re-run against it — all 5 probes
+PASSED, including the reshaped probe (d).
+
+| Finding | Status | Commit |
+|---------|--------|--------|
+| CR-01   | FIXED (root) | `468e3fb0` |
+| WR-01   | FIXED (root) — confirmed a real defect, see reconciliation below | `59c513e3` |
+| WR-02   | FIXED (root) | `66a04112` |
+| WR-03   | VERIFIED TRUE + PINNED | `1feb25cb` |
+| WR-04   | FIXED (same root as CR-01) | `468e3fb0` |
+| IN-01   | FIXED (structurally, by CR-01's reset-to-base) | `468e3fb0` |
+| IN-02   | FIXED (`--porcelain=v1` pin) | `468e3fb0` |
+| IN-03   | NO CHANGE (cosmetic, per the finding's own "none required") | — |
+
+### CR-01 — chokepoint validates the full base..HEAD branch delta (FIXED)
+
+RED-first: an agent double self-committing `OUT_OF_SCOPE.txt` via a
+smuggled `git commit` reproduced the reviewer's bypass exactly (exit 0,
+rogue file on the branch) before the fix. Root fix in
+`_handle_executor_result`: the scope check now unions
+`committed_delta_paths` (a `git diff --name-only <base> HEAD` tree diff,
+base = `git merge-base <envelope branch> HEAD` — robust to concurrent base
+advancement) with the uncommitted `git status --porcelain=v1` set, fails
+closed BEFORE any commit lands, and names the agent-created commit(s) that
+carried a violation. An empty envelope branch fails closed
+(`scope-base-unresolved`), never degrading to the bypassable
+uncommitted-only check. 60-10 gitignore semantics preserved and re-pinned:
+ignored uncommitted files stay non-writes; a force-committed ignored file
+joins the branch delta and is scope-checked. `run_command` additionally
+refuses git state mutation (commit/push/worktree/update-ref/reset/rebase/
+merge/am/cherry-pick) pre-spawn as defense-in-depth with fast model
+feedback — the committed-delta check remains the structural guarantee
+against `sh -c`-smuggled mutation. The false docstring claim the review
+quoted is rewritten to the guarantee that actually holds.
+
+### WR-01 — reconciliation of the reviewer's mechanism vs relap-5's "passing gate result" (REAL DEFECT, FIXED)
+
+Investigated before fixing, per the review's own confidence note:
+
+- relap-5's sibling Tasks BOTH carried
+  `spec.verification.gateCommand: go build ./... && go test ./...`
+  (`relap-5/sibling-s0.yaml`/`sibling-s1.yaml`), and
+  `experiment_controller.go` threads that command onto the evaluator pod as
+  `TIDE_GATE_COMMAND` for the task rung — so the evaluator DID run it.
+- The evaluator pod mounts `/workspace` (and every sibling worktree under
+  it) read-only (`jobspec.go` `opts.ReadOnly`, probes a/c).
+- Decisive negative proof, run inside the REAL freshly built image: the
+  old cwd-direct shape against a `package main` fixture on a `:ro` mount →
+  `copying .../exe/a.out: open ...: read-only file system`, exit 1.
+
+Therefore the substituted `CandidateGateResult` in relap-5 can only have
+read `FAIL (exit_code=1)` (or `unavailable`) — never PASS. The APPROVED
+verdict's "passing gate result" phrase was the LLM judge's own narration
+contradicting its deterministic evidence (the floor template's
+"FAIL dominates" instruction was not honored on that axis). The mechanism
+is a real defect and is fixed at the root: the gate command now runs
+against a writable staged copy under TMPDIR (`/scratch` in the evaluator
+pod) — command-agnostic, sibling worktree never written, staging failure
+degrades to a visible `unavailable`, never PASS. Probe (d) now mirrors the
+staged-copy shape with a representative `package main` smoke fixture (the
+old `package smoke` fixture discarded the object and passed vacuously);
+probe (e) mounts a throwaway host copy so the fixture's binary never lands
+in the repo tree. Operator note: relap-5's APPROVED floor verdict cited a
+gate signal that could not have been PASS at that time — the phase's
+other floor criteria (commit fidelity, diff, trace) were judged from real
+evidence, but the gate axis of that verdict should be discounted; the
+next billable lap on this fixture will exercise the fixed path.
+
+### WR-02 — redact-then-truncate restored at the inner snippet cut (FIXED)
+
+RED-first: a `sk-ant-` key straddling the 200-char `_tool_result_snippet`
+boundary leaked its head fragment past the outer chokepoint. `redact.string`
+now runs on the full normalized text BEFORE the inner truncation — D-09's
+locked ordering holds at every truncation site.
+
+### WR-03 — NetworkPolicy selector claim verified TRUE and pinned (TEST ADDED)
+
+Evidence: the chart's static selector matches `tideproject.k8s/role In
+{planner, executor, verifier}` on POD labels, and `BuildJobSpec` stamps the
+role label onto the pod template for every dispatch class (a task-rung
+sibling is an ordinary `JobKindExecutor` dispatch). New unit test
+`TestBuildJobSpec_DispatchRoleLabels_SelectedByEgressNetworkPolicy` pins
+all three roles against the chart template text; the docstring now cites
+the pin instead of asserting in prose. Not a live-egress proof for the
+executor role (the Layer-B egress test still probes `role=planner` only) —
+noted as an acceptable residual since the selector/label pair is now
+drift-guarded at unit speed.
+
+### WR-04 / IN-01 / IN-02 (FIXED with CR-01)
+
+WR-04: before the deterministic commit, any agent-created commits are
+mixed-reset back to the checkout base, so the branch carries exactly ONE
+TIDE-identity commit — a model-self-attributed commit never survives
+(pinned by a test committing as "Rogue Model" mid-loop). Refused git
+mutations are recorded into `RunEvidence.Commands` (exit 126) so the floor
+judge sees the attempt. IN-01: with the reset, `git show HEAD` provably
+covers the full dispatch delta (test asserts both the mid-loop-committed
+and post-commit files appear in `artifacts`/`changedFileTotal`). IN-02:
+`git status --porcelain=v1` pinned at both call sites, decoupling the
+parse from `status.short`/porcelain-v2 config drift.
+
+---
+
 _Reviewed: 2026-08-04T01:03:47Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+_Fix pass: 2026-08-03, Claude (gsd-code-fixer) — 7 of 8 findings fixed/pinned, 1 cosmetic no-op_
