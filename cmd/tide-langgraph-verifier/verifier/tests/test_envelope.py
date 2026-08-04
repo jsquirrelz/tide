@@ -152,6 +152,16 @@ def _make_envelope_in(*, role: str, rung: str = "") -> envelope.EnvelopeIn:
         ("planner", "", False),
         # A verifier dispatch is never write-capable.
         ("verifier", "", False),
+        # Phase 61 61-08 live-lap regression: a filter/tournament-panel
+        # verifier's own envelope copies its candidate sibling's Rung for
+        # tracking (buildFilterVerifierEnvelopeIn/
+        # buildTournamentVerifierEnvelopeIn), never to grant write
+        # capability. Before this fix `role == "executor" or bool(rung)`
+        # made ANY role write-capable once rung was non-empty, so a real
+        # panel-seat verifier dispatch against a rung-carrying candidate
+        # tripped ensure_worktree() with an empty branch and failed every
+        # seat closed.
+        ("verifier", "plan", False),
     ],
 )
 def test_envelope_in_is_repo_write_capable_matches_go_predicate(
