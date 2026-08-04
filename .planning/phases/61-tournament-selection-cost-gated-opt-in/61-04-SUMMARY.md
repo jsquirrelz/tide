@@ -138,3 +138,12 @@ None - no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-04*
+
+## Self-Check: PASSED
+
+All declared key-files (`internal/controller/tournament_merge.go`,
+`internal/controller/tournament_merge_test.go`,
+`internal/subagent/common/templates/system_merge.tmpl`, plus the four
+modified files) confirmed present on disk; all 4 commit hashes
+(`436b5af8`, `89c57775`, `41d2bae3`, `7c9ce889`) confirmed present in
+`git log --oneline --all`.
