@@ -199,10 +199,10 @@ anticipated and explicitly deferred to this plan ("this pre-step's ... live beha
 REAL fixture is unverified here [at $0] ... explicitly deferred to plan 60-07's billable floor
 lap, which dispatches the real image end-to-end").
 
-## Per D-15 — no self-approval, no floor relaxation, no "stays CLI"
+## Per D-15 — no self-approval, no floor relaxation, no "stays"-CLI outcome
 
 This executor did **not** run `tide approve --system`, did **not** patch any CRD toward approval,
-and did **not** record any "stays CLI" outcome. The `SystemExperiment` sits at
+and did **not** record any "stays"-CLI outcome. The `SystemExperiment` sits at
 `status.phase: AwaitingApproval` with `status.evaluation.decision: REPAIRABLE` and **no**
 `status.promotion` (confirmed empty via `kubectl get systemexperiment ... -o
 jsonpath='{.status.promotion}'`). `Project.Spec.Subagent.Levels.task.image` remains
@@ -275,3 +275,188 @@ per explicit instruction. Two candidate fix shapes identified (fix the
 instructions) — both out of this session's scope, logged to `deferred-items.md` for
 operator direction. No self-approval; no `SystemExperiment` was ever applied (there
 was nothing to approve). Cluster `tide-test` left up.
+
+## Re-lap 3 (2026-08-03, post-60-09 fix): NO FLOOR VERDICT — a NEW, different root cause
+
+Fresh billable re-lap on a torn-down-and-recreated `tide-test`, HEAD `8f237f32` (60-09
+merged, `RunEvidence.Commands` instrumentation confirmed compiled in). **Reduce failed
+1/2 < minSuccess=2 before any SystemExperiment/floor evaluator ever dispatched** — a
+different-root-cause block than lap-1/relap-2, root-caused and NOT fixed inline per this
+continuation's explicit "root-cause, surface, don't fix-and-relap" precedent (57-15's own
+established shape). $0.31 tracked spend. Full evidence:
+`.planning/phases/60-executor-rung-migration/60-07-billable-proof/relap-3/RESULT.md`.
+
+## Re-lap 4 (2026-08-03, post-60-10): FIRST LAP TO CLEAR THE REDUCE STAGE — BLOCKED verdict, new root cause
+
+Fresh billable re-lap, HEAD `a24734ae` (60-10's fixture `.gitignore` fix merged). Both
+siblings committed real diffs, the quorum reduce converged `Succeeded`, and the
+SystemExperiment dispatched a real floor evaluator that judged both siblings' actual
+evidence. **Verdict: BLOCKED** — root-caused live to the evaluator pod's `GOCACHE`/
+`GOPATH` resolving under `/tmp` on a `readOnlyRootFilesystem: true` pod (`mkdir
+/tmp/go-build: read-only file system`), a NEW defect distinct from relap-3's. NOT fixed
+inline, NOT re-lapped again that session, per this continuation's explicit instruction.
+$0.21 tracked spend. Closed by gap plan 60-11 (see `deferred-items.md`'s own "CLOSED by
+plan 60-11" entry). Full evidence:
+`.planning/phases/60-executor-rung-migration/60-07-billable-proof/relap-4/RESULT.md`.
+
+## Re-lap 5 (2026-08-04, post-60-11): **APPROVED, 0 findings** — the plan's operative Task 1 verdict
+
+The floor evaluator's own defect (relap-4's GOCACHE-under-read-only-rootfs failure) is
+CLOSED by plan 60-11 and holds live. Both siblings (`shadow-pair-task-rung-reduce-s0`
+CLI / `-s1` LangGraph) committed real diffs implementing the `Farewell` function +
+`TestFarewell` table on distinct `tide/wt-<uid>` branches (byte-identical shape across
+both), the quorum reduce converged `Succeeded`/`TidepoolQuorumApproved`, and the real
+floor evaluator (`ghcr.io/jsquirrelz/tide-langgraph-verifier:test`) judged both siblings'
+actual evidence and cleared the candidate on all four floor criteria:
+
+```json
+{
+  "verdict": "APPROVED",
+  "summary": "LangGraph candidate clears all four floor criteria: coherent
+    tool-loop with successful error recovery, valid commit fidelity, diff
+    correctly implements the task with passing gate result, and effective
+    error recovery from failing test runs.",
+  "findings": []
+}
+```
+
+$0.19 tracked spend (22,259 tokens), well under the $5.00 cap. Experiment parked
+`AwaitingApproval`, `status.evaluation.decision: APPROVED`, no `PromotionRecord` — no
+self-approval, no floor relaxation, no "stays"-CLI outcome (D-15). Cluster **left up** at this
+state for the operator's SYS-01 decision (Task 2). Full evidence: `relap-5/RESULT.md`
+(23 files incl. `evaluator-out.json`, `sibling-branches.txt`, `system-experiment.yaml`,
+`final-budget.json`).
+
+**This is the operative Task 1 result the plan's `must_haves` and Task 2/3 build on** —
+lap 1 and relaps 2-4 are preserved above for the record (each surfaced and closed a real,
+distinct infrastructure defect: relap-2's fixture-repo `.dockerignore` scoping bug, closed
+by 60-09/60-10; relap-4's GOCACHE-under-read-only-rootfs bug, closed by 60-11); none of
+them produced the floor verdict this plan's Task 2/3 gate on.
+
+## Task 2 — OPERATOR DECISION (2026-08-03): "Approved"
+
+The operator approved at the SYS-01 checkpoint via the orchestrating session (real human
+approval, not a self-approval or a reinterpreted-unclear-verdict), against the relap-5
+`APPROVED`/0-findings floor verdict above: both siblings' real committed diffs, the
+converged quorum reduce, the real floor evaluator's genuine per-criterion reasoning
+(coherent tool-loop with successful error recovery, valid commit fidelity, diff
+correctly implements the task with a passing gate result, effective error recovery from
+failing test runs), the `AwaitingApproval`/no-`PromotionRecord` gate state, and the
+$0.19 lap cost (well under the $5.00 cap). This is the same checkpoint-resume relay
+mechanism 57.1-04/57.1-06/57.1-08's own Task 2 sections document as a legitimate
+transmission of the human decision, not a self-approval — the operator's decision flows
+back to a continuation executor, which then (and only then) runs `tide approve --system`.
+No agent message substitutes for or manufactures the operator's decision; this executor
+did not run `tide approve --system` or patch any CRD before this decision was recorded
+here. Per D-15, there is no escape-hatch outcome available regardless — approval was
+reached on the evidence's own merits. Task 3 (promotion application + live-flip proof +
+exact-value rollback) proceeds below.
+
+---
+
+## Task 3 — PROMOTION APPLIED, PROVEN LIVE, ROLLBACK PROVEN (2026-08-04)
+
+**`check_promotion.py: PASS (approval path)`** — the machine checker, not prose, asserts
+all of the following:
+
+- **Flip:** `tide approve shadow-pair-task-rung-project -n tide-shadow-pair-task-rung
+  --system shadow-pair-task-rung-experiment` (built from this worktree's own `cmd/tide`
+  at HEAD) — controller applied `status.promotion` (`level=task, field=image,
+  mechanism=levelsPatch`) essentially instantly (`AwaitingApproval` → `Succeeded` within
+  one reconcile): live `spec.subagent.levels.task.image` =
+  `ghcr.io/jsquirrelz/tide-langgraph-verifier:test`, byte-equal to
+  `promotion-values.json.new_value` AND `candidate-target-image.txt` (two independent
+  sources). Captures: `promotion-record.txt`, `levels-after-promotion.txt`,
+  `image-after-promotion.txt`, `image-before-promotion.txt`, `promotion-values.json`.
+
+- **Genuine transition, real non-null `previousValue` — the FIRST rung in this ladder to
+  exercise this branch of `check_promotion.py`'s criterion (e):** unlike every prior rung
+  (57-15, 57.1-04, 57.1-06, 57.1-08), all of which promoted an entirely-unset
+  `Levels.<X>` slot (`previousValue: null`), the task rung's config key matches the rung
+  name directly (`levelOverrideKey("task")=="task"`, no level-offset —
+  `project.yaml`/`60-06-SUMMARY.md`'s own documented pin) — `Levels.task.image` was
+  ALREADY pinned to the pre-promotion CLI image
+  (`ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9`, confirmed live pre-approval via
+  `image-before-promotion.txt`) so ordinary Task dispatches have always resolved
+  through. `promotion-values.json`'s `previous_value` is this REAL, non-empty string —
+  `check_promotion.py`'s criterion (e) non-null/non-empty branch, exercised for the first
+  time in the ladder (see the checker's own updated docstring).
+
+- **Post-promotion dispatch (the shipped-path proof):** unlike the project rung's own
+  proof (57.1-08 — which needed a fresh, hand-authored, bare Project because the
+  project-level dispatch fires exactly once per Project lifetime), the task rung's own
+  dispatch resolves through `Levels.task` on EVERY ordinary Task under ANY Plan, so the
+  proof reuses this fixture's already-provisioned Plan (`shadow-pair-task-rung-plan`)
+  with a genuinely fresh, bare, hand-authored Task (`post-promo-task`, NOT part of the
+  committed tidepool fixture, no `dispatchOverride` — resolves through
+  `Levels.task.image` exactly like an ordinary executor Task always has) and a fresh real
+  coding prompt seeded onto the same per-Project PVC subpath
+  (`children/post-promo-task.json`, distinct from the committed fixture's own
+  `children/shadow-pair-task-rung-task.json` — add a symmetrical `Salutation` function +
+  `TestSalutation`, same TDD shape as the committed fixture's `Farewell` task, targeting
+  the SAME demo-fixture module, which still lacks BOTH functions on `master` since
+  neither tidepool sibling's branch was ever integrated — D-03). Job
+  `tide-task-0d9bc350-910d-40cf-9f1b-d6b41862a31f-1` dispatched on
+  `ghcr.io/jsquirrelz/tide-langgraph-verifier:test` (the just-promoted image, confirmed
+  via `spec.template.spec.containers[0].image`), Task `Succeeded`, `exitCode: 0`,
+  `changedFileCount: 2` (the envelope's own termination message), and a real commit
+  (`5329c93`, `tide: task 0d9bc350-... authored`) on `tide/wt-0d9bc350-...` implementing
+  `Salutation`/`TestSalutation` correctly (confirmed via direct `git log`/`git diff
+  master` against the Project's own workspace-local bare mirror, not assumed). Full
+  detail: `post-promotion-dispatch.log`, `post-promo-task.yaml`,
+  `post-promo-task-applied.yaml`, `post-promo-prompt.md`, `post-promo-branch-diff.txt`.
+
+- **Rollback:** `tideproject.k8s/rollback-system=true` annotation on the SystemExperiment
+  -> live image restored to the EXACT recorded `previousValue` —
+  `image-after-rollback.txt` reads `ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9`,
+  byte-equal to `promotion-values.json.previous_value` (the strict non-null/non-empty
+  case); `rollback.txt` raw yaml shows `spec.subagent.levels.task.image` restored to
+  that exact ref (no promoted ref on any image line); experiment condition
+  `RolledBack`/`RolledBackByUser` ("rolled back Levels.task.image to its pre-promotion
+  value"). Applied within one reconcile (`status.rolledBackAt` populated on the first
+  poll).
+
+- **Re-promotion (optional, per the plan's own text) — deliberately NOT run this lap:**
+  the plan's Task 3 action text marks re-promotion as "optionally"; none of the
+  `must_haves`/acceptance criteria require it, `check_promotion.py`'s criteria (a)-(f) are
+  fully satisfied by the flip/dispatch/rollback sequence above, and skipping it avoids an
+  additional real evaluator/executor billable dispatch beyond what SC3 requires. The
+  final live state is therefore the ROLLED-BACK state (`Levels.task.image` = the CLI
+  ref) — the promotion machinery is proven, not left permanently applied; this mirrors
+  the plan's own instruction to "leave the final state per the plan's own instruction
+  (the rung's promotion evidence is the record; check_promotion.py must exit 0)."
+
+- **Cost/spend disclosure (the known D-1 gap, same class every prior rung's proof
+  disclosed):** `Project.Status.Budget.CostSpentCents` stayed at `19` (unchanged from
+  relap-5's own capture) after the post-promotion dispatch — the LangGraph image's
+  `EnvelopeOut.Usage` is never populated, so a real API call was made (a real commit
+  landed, `exitCode: 0`) but its cost is not reflected in the tracked figure. Total spend
+  across this plan's full arc (lap 1 + relap-2 + relap-3 + relap-4 + relap-5, the only
+  billable laps): **approximately $1.31** — well under the $5.00 `absoluteCapCents` cap
+  at every point.
+
+- **No re-run of `make lint`/`make test-int`/`verify-dashboard-freshness`/the kind
+  `examples_image_pin_test` this plan** — this plan touches ZERO non-`.planning` files
+  (a pure evidence plan, `check_promotion.py` was already authored and unchanged since
+  Task 1), matching every prior billable-proof plan's own precedent (57-15, 57.1-04,
+  57.1-06, 57.1-08).
+
+## Cluster teardown (2026-08-04)
+
+`kind delete cluster --name tide-test` — executed after all Task 3 evidence above was
+captured off the live, rolled-back objects. Confirmed via `kind get clusters` returning
+"No kind clusters found" post-delete.
+
+## Phase 60 (Executor Rung Migration, MIG-05) — plan 60-07 CLOSED
+
+This plan closed the LAST rung in the Phase 57/57.1/60 shadow-pair ladder: the TASK rung
+(the one rung where `levelOverrideKey("task")=="task"`, no level-offset — an ordinary
+Task dispatch has always resolved through `Levels.task`). A real billable floor verdict
+(`APPROVED`, 0 findings, relap-5, after four prior laps each surfacing and closing a real,
+distinct infrastructure defect — none of them code defects in the LangGraph candidate's
+OWN diff correctness), an explicit operator approval at the SYS-01 park, a live promotion
+proven by a fresh post-promotion dispatch on the promoted image, and a proven
+exact-`previousValue` rollback (the first non-null/non-empty case in the ladder) —
+`Levels.task` now runs on `ghcr.io/jsquirrelz/tide-langgraph-verifier:test` through the
+Phase-55 promotion machinery with zero code changes (`PromotionTarget{level=task,
+field=image}` already resolved before this phase began). MIG-05 / SC1-3 satisfied.

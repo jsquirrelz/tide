@@ -1,0 +1,18 @@
+=== post-promotion-dispatch: post-promo-task (fresh, bare, hand-authored Task, NOT the committed tidepool fixture) ===
+Task: post-promo-task (uid 0d9bc350-910d-40cf-9f1b-d6b41862a31f), no dispatchOverride — resolves through Levels.task.image
+Job: tide-task-0d9bc350-910d-40cf-9f1b-d6b41862a31f-1
+Resolved image (spec.template.spec.containers[0].image):
+ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+
+Job status:
+NAME                                               STATUS     COMPLETIONS   DURATION   AGE    CONTAINERS   IMAGES                                            SELECTOR
+tide-task-0d9bc350-910d-40cf-9f1b-d6b41862a31f-1   Complete   1/1           112s       4m2s   subagent     ghcr.io/jsquirrelz/tide-langgraph-verifier:test   batch.kubernetes.io/controller-uid=8045455d-bc44-4bb1-bd73-4c1bda240e3d
+
+Task.status.phase: Succeeded
+SUCCEEDED
+
+Pod containerStatus (subagent):
+{"terminated":{"containerID":"containerd://bf76422b13f23627da5b775245e017982227d59ced376b22f02406dd1e8c7b91","exitCode":0,"finishedAt":"2026-08-04T00:29:10Z","message":"{\"exitCode\": 0, \"reason\": \"\", \"gateDecision\": \"\", \"findingsCount\": 0, \"highSeverityCount\": 0, \"terminalReason\": \"completed\", \"changedFileCount\": 2, \"childCount\": 0}","reason":"Completed","startedAt":"2026-08-04T00:27:25Z"}}
+
+Real diff produced (git diff master tide/wt-0d9bc350-910d-40cf-9f1b-d6b41862a31f -- main.go main_test.go), read directly off the Project's own workspace bare mirror:
+commit 5329c93 "tide: task 0d9bc350-910d-40cf-9f1b-d6b41862a31f authored" — adds func Salutation(name string) string + TestSalutation, mirroring the Farewell task's TDD shape. changedFileCount=2 (envelope), exitCode=0.
