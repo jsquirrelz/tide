@@ -124,3 +124,7 @@ None - no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-04*
+
+## Self-Check: PASSED
+
+All 9 modified source files + this SUMMARY.md confirmed present on disk; all 4 commit hashes (`1c7f0171`, `52c28872`, `880b86db`, `571bbdfa`) confirmed present in `git log --oneline --all`.
