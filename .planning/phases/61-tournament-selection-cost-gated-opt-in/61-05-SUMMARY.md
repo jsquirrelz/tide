@@ -113,3 +113,7 @@ None - no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-04*
+
+## Self-Check: PASSED
+
+All 9 modified/created files confirmed present on disk; all 3 task commits (`896c47a3`, `e332311f`, `f38d2014`) plus the SUMMARY commit (`196d0dc5`) confirmed in `git log --all`.
