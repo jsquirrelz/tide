@@ -1809,13 +1809,14 @@ func assertNonRoundExpandedImmediately(t *testing.T, c client.Client, reduceName
 
 // TestExpandConfigDeclared_NonRoundTidepool_NoWriterGate is the scope guard:
 // a NON-round config-declared tidepool (Rung=="" — Phase 56 quorum/judge; OR
-// Strategy != filter carrying a Rung — Phase 57 shadow-pair; OR a
+// Strategy != filter/tournament carrying a Rung — Phase 57 shadow-pair; OR a
 // filter+Rung group whose PromptPath is outside the generate-filter/
 // convention) expands its siblings IMMEDIATELY with NO prompt-writer Job and
 // NO gate — byte-identical to pre-59-14. Must stay GREEN both before and
 // after this plan's fix (expandConfigDeclaredTidepool had no gate of any
-// kind pre-fix, and isGenerateFilterRoundTask correctly evaluates false for
-// all three scenarios post-fix).
+// kind pre-fix, and isRoundSeedTask — Phase 61 FAN-05's generalization of
+// isGenerateFilterRoundTask — correctly evaluates false for all three
+// scenarios post-fix).
 func TestExpandConfigDeclared_NonRoundTidepool_NoWriterGate(t *testing.T) {
 	newScopeSeed := func(name, planRef, projectName string, tp *tideprojectv1alpha3.TidepoolSpec) *tideprojectv1alpha3.Task {
 		return &tideprojectv1alpha3.Task{

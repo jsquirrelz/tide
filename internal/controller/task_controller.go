@@ -114,24 +114,47 @@ const (
 // hosting_chain.go's triggerGenerateFilterRound and tidepool.go's
 // triggerFilterRegeneration both stamp on a round's seed. Plan 59-14 uses it
 // as a belt-and-suspenders discriminator alongside Rung != ""/
-// Strategy==filter (isGenerateFilterRoundTask), so a hypothetical future
-// Rung-carrying filter-strategy group that is NOT a generate-and-filter
-// round would still fail closed rather than silently gating sibling
-// creation on a prompt file it does not use.
+// Strategy==filter (isRoundSeedTask), so a hypothetical future Rung-carrying
+// filter-strategy group that is NOT a generate-and-filter round would still
+// fail closed rather than silently gating sibling creation on a prompt file
+// it does not use.
 const generateFilterPromptPathPrefix = "generate-filter/"
 
-// isGenerateFilterRoundTask is Plan 59-14's round-detection discriminator —
-// mirrors checkTidepoolReduceReadiness's own groupFailed-branch predicate
+// tournamentPromptPathPrefix mirrors generateFilterPromptPathPrefix's own
+// rationale, one PromptPath convention over (Phase 61 FAN-05): the
+// tournament round's seed PromptPath (stamped by 61-05's
+// triggerTournamentRound) and the 61-04 merge member's PromptPath both carry
+// this prefix — the reporter-side WriteRoundPrompt gate
+// (internal/reporter/materialize.go) and the CLI --write-round-prompt mode
+// (cmd/tide-reporter/main.go) key on it identically to generate-filter/'s
+// own convention.
+const tournamentPromptPathPrefix = "tournament/"
+
+// isRoundSeedTask is Plan 59-14's round-detection discriminator
+// (isGenerateFilterRoundTask), generalized by Phase 61 FAN-05 to also
+// recognize a tournament round's seed — mirrors
+// checkTidepoolReduceReadiness's own groupFailed-branch predicate
 // (tidepool.go) plus the PromptPath prefix belt, so
-// expandConfigDeclaredTidepool gates sibling creation on the SAME criteria
-// the seam-exhaustion path already uses to recognize "this Task IS a
-// generate-and-filter round". Callers must have already established
-// task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil (Reconcile's
-// own step-5 guard) before calling this.
-func isGenerateFilterRoundTask(task *tideprojectv1alpha3.Task) bool {
-	return task.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter &&
-		task.Spec.Tidepool.Rung != "" &&
-		strings.HasPrefix(task.Spec.PromptPath, generateFilterPromptPathPrefix)
+// expandConfigDeclaredTidepool gates sibling creation on the SAME criteria a
+// filter round already used, now covering BOTH round-that-needs-a-staged-
+// prompt strategies. A Rung-carrying group that is NEITHER a filter nor a
+// tournament round still returns false (fail-closed belt preserved
+// verbatim) — e.g. Phase 56 quorum/judge or Phase 57 shadow-pair. Callers
+// must have already established task.Spec.Tidepool != nil &&
+// task.Spec.Tidepool.Reduce != nil (Reconcile's own step-5 guard) before
+// calling this.
+func isRoundSeedTask(task *tideprojectv1alpha3.Task) bool {
+	if task.Spec.Tidepool.Rung == "" {
+		return false
+	}
+	switch task.Spec.Tidepool.Reduce.Strategy {
+	case reduceStrategyFilter:
+		return strings.HasPrefix(task.Spec.PromptPath, generateFilterPromptPathPrefix)
+	case reduceStrategyTournament:
+		return strings.HasPrefix(task.Spec.PromptPath, tournamentPromptPathPrefix)
+	default:
+		return false
+	}
 }
 
 // filterVerifierJobLevel is the podjob.BuildOptions.Level value used purely
@@ -485,17 +508,18 @@ func (r *TaskReconciler) expandConfigDeclaredTidepool(ctx context.Context, task 
 		return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: get parent plan %q: %w", task.Spec.PlanRef, gErr)
 	}
 
-	// Phase 59 Plan 14 (FAN-04, RESULT.md "Root cause #1"): a
-	// generate-and-filter round's siblings must not be created until an
-	// in-namespace prompt-writer Job has staged its own PromptPath onto the
-	// project PVC — expandConfigDeclaredTidepool is the SINGLE funnel that
-	// materializes round siblings for ALL three trigger paths (seam-
-	// triggered, config-declared, regeneration), so gating here closes all
-	// three with one mechanism. Every non-round config-declared tidepool
-	// (Phase 56 quorum/judge, Phase 57 shadow-pair) fails isGenerateFilterRoundTask
-	// and takes this block's zero-cost false branch, byte-identical to
-	// pre-59-14.
-	if isGenerateFilterRoundTask(task) {
+	// Phase 59 Plan 14 (FAN-04, RESULT.md "Root cause #1"), generalized by
+	// Phase 61 FAN-05 (isRoundSeedTask): a generate-and-filter OR tournament
+	// round's siblings must not be created until an in-namespace
+	// prompt-writer Job has staged its own PromptPath onto the project PVC —
+	// expandConfigDeclaredTidepool is the SINGLE funnel that materializes
+	// round siblings for ALL three trigger paths (seam-triggered,
+	// config-declared, regeneration), so gating here closes all three with
+	// one mechanism, for both round strategies. Every non-round
+	// config-declared tidepool (Phase 56 quorum/judge, Phase 57 shadow-pair)
+	// fails isRoundSeedTask and takes this block's zero-cost false branch,
+	// byte-identical to pre-59-14/pre-61-03.
+	if isRoundSeedTask(task) {
 		res, prResult, prErr := r.ensureRoundPromptWritten(ctx, task, project)
 		if prErr != nil {
 			return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: ensure round prompt written: %w", prErr)

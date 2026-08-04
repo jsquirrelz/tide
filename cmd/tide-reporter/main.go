@@ -361,8 +361,8 @@ func runWithClient(
 			return exitInvariant
 		}
 		if !wrote {
-			fmt.Fprintf(stderr, "tide-reporter: round seed Task %q is not a generate-and-filter round "+
-				"(Rung empty or PromptPath outside generate-filter/) — no-op\n", cfg.RoundTaskName)
+			fmt.Fprintf(stderr, "tide-reporter: round seed Task %q is not a round that needs a staged prompt "+
+				"(Rung empty or PromptPath outside generate-filter/ or tournament/) — no-op\n", cfg.RoundTaskName)
 		}
 		return exitSuccess
 	}

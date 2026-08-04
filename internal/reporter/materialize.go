@@ -548,6 +548,21 @@ func ExpandTidepool(logicalName string, base *tideprojectv1alpha3.Task, opts ...
 // own real PromptPath and needs no synthesized prompt file).
 const generateFilterPromptPathPrefix = "generate-filter/"
 
+// tournamentPromptPathPrefix mirrors internal/controller's own unexported
+// tournamentPromptPathPrefix (package-local here — this package cannot
+// import that unexported const, the SAME rationale generateFilterPromptPathPrefix's
+// own doc comment already records) — the SAME PromptPath convention 61-05's
+// triggerTournamentRound stamps on a tournament round's seed, and 61-04's
+// merge member stamps on itself.
+const tournamentPromptPathPrefix = "tournament/"
+
+// isRoundPromptPath reports whether path carries either round-that-needs-a-
+// staged-prompt convention (Phase 61 FAN-05 generalizes Phase 59-14's single
+// generate-filter/ prefix to also recognize tournament/).
+func isRoundPromptPath(path string) bool {
+	return strings.HasPrefix(path, generateFilterPromptPathPrefix) || strings.HasPrefix(path, tournamentPromptPathPrefix)
+}
+
 // generateFilterPromptSpec/generateFilterPromptFile mirror the promptArtifact
 // shape internal/subagent/anthropic/subagent.go's readPromptArtifact decodes
 // ({"spec":{"prompt":"..."}}) — the SAME shape an ordinary planner-authored
@@ -563,15 +578,20 @@ type generateFilterPromptFile struct {
 }
 
 // WriteRoundPrompt writes base's own inline candidate prompt
-// (Spec.SharedContext) to base.Spec.PromptPath via w, when base is a
-// generate-and-filter round (base.Spec.Tidepool != nil &&
-// base.Spec.Tidepool.Rung != "" && PromptPath carries the generate-filter/
-// convention) — the SAME write ExpandTidepool performs inline before
-// building sibling members (Phase 59 Plan 13). Extracted as its own exported
-// function (Plan 59-14) so cmd/tide-reporter's --write-round-prompt mode can
-// call it directly against a Task it Got by name, without needing to build
-// sibling members it will never create — ExpandTidepool itself now just
-// delegates here, so the write logic lives once for both callers.
+// (Spec.SharedContext) to base.Spec.PromptPath via w, when base is a round
+// that needs a staged prompt — PromptPath carries a round prefix
+// (isRoundPromptPath: generate-filter/ OR, Phase 61 FAN-05, tournament/) AND
+// base carries a rung, via EITHER base.Spec.Tidepool.Rung != "" (a round
+// seed — the original Phase 59-14 shape) OR base.Spec.Rung != "" (Phase 61
+// D-05's merge member: a lone Rung-carrying Task with no Tidepool block at
+// all, since 61-04 dispatches it as a synthetic tidepool member OUTSIDE the
+// tidepool group labels — see tournament_merge.go) — the SAME write
+// ExpandTidepool performs inline before building sibling members (Phase 59
+// Plan 13). Extracted as its own exported function (Plan 59-14) so
+// cmd/tide-reporter's --write-round-prompt mode can call it directly against
+// a Task it Got by name, without needing to build sibling members it will
+// never create — ExpandTidepool itself now just delegates here, so the
+// write logic lives once for both callers.
 //
 // maxSharedContextBytes is enforced HERE (not just at MaterializeChildCRDs'
 // planner-emitted-child pre-flight) so the SAME etcd-DoS ceiling (T-59-14-01)
@@ -586,11 +606,11 @@ type generateFilterPromptFile struct {
 // w may be nil (a caller with no PVC access, mirroring ExpandTidepool's
 // zero-opts no-op) — returns (false, nil). Returns wrote=true when the
 // write-site predicate matched and the write succeeded; wrote=false when
-// base is not a generate-and-filter round (a true no-op, not an error) or w
-// is nil.
+// base is not a round that needs a staged prompt (a true no-op, not an
+// error) or w is nil.
 func WriteRoundPrompt(base *tideprojectv1alpha3.Task, w PromptWriter) (bool, error) {
-	if w == nil || base.Spec.Tidepool == nil || base.Spec.Tidepool.Rung == "" ||
-		!strings.HasPrefix(base.Spec.PromptPath, generateFilterPromptPathPrefix) {
+	hasRung := (base.Spec.Tidepool != nil && base.Spec.Tidepool.Rung != "") || base.Spec.Rung != ""
+	if w == nil || !hasRung || !isRoundPromptPath(base.Spec.PromptPath) {
 		return false, nil
 	}
 	if len(base.Spec.SharedContext) > maxSharedContextBytes {
