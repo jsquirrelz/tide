@@ -278,12 +278,14 @@ type DispatchOverride struct {
 // (Phase 56 D-04/D-05). Strategy selects one of two execution classes:
 // deterministic strategies (e.g. quorum) complete in-controller with no
 // billable Job; LLM strategies (e.g. judge) dispatch a normal subagent Job
-// through the existing envelope seam. Phase 56 ships one of each class —
-// FAN-03/04/05's specific policies (e.g. "tournament") are NOT pre-built
-// (grow-per-consumer).
+// through the existing envelope seam. Phase 56 ships one of each class,
+// Phase 59 adds "filter" (generate-and-filter's per-candidate verdict
+// pick), and Phase 61 adds "tournament" (FAN-05's score-seeded bracket +
+// graft merge) — the last of the grow-per-consumer slots this doc comment
+// originally reserved.
 type ReduceSpec struct {
 	// Strategy names the reduce policy this group converges with.
-	// +kubebuilder:validation:Enum=quorum;judge;filter
+	// +kubebuilder:validation:Enum=quorum;judge;filter;tournament
 	Strategy string `json:"strategy"`
 
 	// MinSuccess is the minimum number of terminal-Succeeded siblings
@@ -328,6 +330,44 @@ type GenerateFilterRequest struct {
 	// override); an empty prompt fails closed downstream at the candidate's
 	// own read, never a silent empty-prompt dispatch (mirrors
 	// readPromptArtifact's existing ".spec.prompt is empty" guard).
+	// +optional
+	Prompt string `json:"prompt,omitempty"`
+}
+
+// TournamentRequest is the minimal tournament-round request a planner may
+// emit on a Plan/Phase/Milestone child (Phase 61 FAN-05/D-10), mirroring
+// GenerateFilterRequest's shape. It is deliberately NOT the full
+// TidepoolSpec shape — a request only, letting the controller synthesize
+// the round (config gate + rails resolution) at dispatch-admission time
+// rather than trusting a planner-authored shape wholesale.
+//
+// Deliberately carries NO K field (61-CONTEXT.md D-02): K is the seat
+// count of the operator-configured diversity panel
+// (tournament.levels.<level>.panel, Phase 61 Plan 61-02) applied per
+// candidate — it is never model-emitted. A request-supplied K could exceed
+// the configured seat count and has no coherent composition with chart
+// seats, so K resolves exclusively from config, never from this request.
+type TournamentRequest struct {
+	// N is the requested number of candidate generators for this
+	// tournament round.
+	//
+	// T-61-01 (DoS mitigation): N's floor is CEL-enforced (Minimum=2) but
+	// its CEILING is deliberately NOT expressed in CEL — mirrors
+	// GenerateFilterRequest.N's T-59-01-01 discipline (itself mirroring
+	// TidepoolSpec.N's T-56-01-01 discipline): the maxShape rail is
+	// config-resolved and enforced at dispatch admission (plan 61-05),
+	// never a hard-coded CEL max. Do not "helpfully" add one later.
+	// +kubebuilder:validation:Minimum=2
+	N int32 `json:"n"`
+
+	// Prompt carries this round's candidate decomposition prompt INLINE
+	// with the request (mirrors GenerateFilterRequest.Prompt) — a
+	// tournament round has no authoring planner of its own to write a
+	// separately-staged prompt file at request time, so the prompt rides
+	// the request instead. Empty is valid at the schema level (a
+	// chart-default-only round with no per-request override); an empty
+	// prompt fails closed downstream at the candidate's own read, never a
+	// silent empty-prompt dispatch.
 	// +optional
 	Prompt string `json:"prompt,omitempty"`
 }
