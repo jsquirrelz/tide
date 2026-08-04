@@ -431,7 +431,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1)*
 
-- [ ] 61-03-PLAN.md — Reduce core: switch arm + whole-shape N·(1+K)+1 reservation + deterministic rank/tie-break + fail-closed per-candidate collection + N·K panel dispatch (parks at merge seam) (wave 2)
+- [x] 61-03-PLAN.md — Reduce core: switch arm + whole-shape N·(1+K)+1 reservation + deterministic rank/tie-break + fail-closed per-candidate collection + N·K panel dispatch (parks at merge seam) (wave 2)
 
 **Wave 3** *(blocked on Wave 2)*
 
@@ -504,6 +504,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 2/8 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 3/8 | In Progress|  |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
