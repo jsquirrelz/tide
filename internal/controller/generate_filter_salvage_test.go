@@ -15,16 +15,22 @@ limitations under the License.
 */
 
 // generate_filter_salvage_test.go — Phase 59 Plan 10 (FAN-04 D-09..D-11)
-// coverage:
+// coverage, plus Phase 61 Plan 06 (FAN-05 D-07/D-08) tournament coverage:
 //
 //	Task 1: buildSalvageRecord — pure, deterministic, size-bounded record
 //	assembly (no client, no I/O).
 //	Task 2: stageAndPruneGenerateFilterRound — the stage-then-prune
 //	round-close state machine (fake client + mapEnvReader).
+//	Phase 61 Task 1: buildSalvageRecord's tournament branch (BlockerCount +
+//	MergeProvenance) + buildTournamentMergeProvenance (pure).
+//	Phase 61 Task 2: stageAndPruneTournamentRound — the tournament shape's
+//	OWN stage-then-prune state machine (prune ALL bracket branches).
 package controller
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -83,7 +89,7 @@ func TestGenerateFilterSalvage_BuildRecord_AllNCandidates_WinnerFlagged(t *testi
 	}
 	recoverable := map[string]bool{"s0": true, "s1": true, "s2": true}
 
-	rec := buildSalvageRecord("my-round", "plan", siblings, decisions, childCRDs, recoverable, &s1)
+	rec := buildSalvageRecord("my-round", "plan", siblings, decisions, childCRDs, recoverable, &s1, nil)
 
 	if rec.APIVersion == "" || rec.Kind == "" {
 		t.Fatalf("record missing apiVersion/kind: %+v", rec)
@@ -144,7 +150,7 @@ func TestGenerateFilterSalvage_BuildRecord_MissingDecision_FailClosedBlocked(t *
 	siblings := []tideprojectv1alpha3.Task{s0}
 
 	rec := buildSalvageRecord("my-round", "plan", siblings, map[string]pkgdispatch.GateDecision{},
-		map[string][]pkgdispatch.ChildCRDSpec{}, map[string]bool{"s0": true}, nil)
+		map[string][]pkgdispatch.ChildCRDSpec{}, map[string]bool{"s0": true}, nil, nil)
 
 	if len(rec.Candidates) != 1 {
 		t.Fatalf("candidate count = %d, want 1", len(rec.Candidates))
@@ -173,7 +179,7 @@ func TestGenerateFilterSalvage_BuildRecord_SizeBounded(t *testing.T) {
 	}
 	childCRDs := map[string][]pkgdispatch.ChildCRDSpec{"s0": manyChildren}
 
-	rec := buildSalvageRecord("my-round", "plan", siblings, decisions, childCRDs, map[string]bool{"s0": true}, nil)
+	rec := buildSalvageRecord("my-round", "plan", siblings, decisions, childCRDs, map[string]bool{"s0": true}, nil, nil)
 
 	c := rec.Candidates[0]
 	if len(c.Summary) > salvageMaxTextLen+len("...[truncated]") {
@@ -623,6 +629,366 @@ func TestSalvageStageThenPrune_OnceOnlyMarker_NoReStageNoRePrune(t *testing.T) {
 	proceed, gate, err := r.stageAndPruneGenerateFilterRound(context.Background(), reduce, sib0, siblings, map[string]pkgdispatch.GateDecision{}, project)
 	if err != nil {
 		t.Fatalf("stageAndPruneGenerateFilterRound: %v", err)
+	}
+	if !proceed {
+		t.Fatalf("proceed = false, want true (once-only marker already set); gate=%+v", gate)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	if len(jobs.Items) != 0 {
+		t.Fatalf("jobs created = %d, want 0 (once-only marker must prevent ANY dispatch): %+v", len(jobs.Items), jobs.Items)
+	}
+}
+
+// ============================================================
+// Phase 61 FAN-05 Task 1: buildTournamentMergeProvenance +
+// buildSalvageRecord's tournament branch (pure functions, no client)
+// ============================================================
+
+// TestTournamentSalvage_BuildMergeProvenance_WinnerAndGraftedFrom proves the
+// D-07 record shape: the bracket winner + merge member are named, and every
+// runner-up's own offered graft material (branch/score/findings/summary) is
+// recorded — the SAME reference data the merge prompt itself was built from.
+func TestTournamentSalvage_BuildMergeProvenance_WinnerAndGraftedFrom(t *testing.T) {
+	winner := salvageSibling("s1", "uid-s1", 1)
+	mergeMember := salvageSibling("reduce-merge", "uid-merge", 0)
+	runnerUp0 := salvageSibling("s0", "uid-s0", 0)
+	runnerUp2 := salvageSibling("s2", "uid-s2", 2)
+	decisions := map[string]pkgdispatch.GateDecision{
+		"s0": {Verdict: pkgdispatch.VerdictApproved, Summary: "covers an edge case", Findings: otherFindings(2)},
+		"s2": {Verdict: pkgdispatch.VerdictApproved, Summary: "clean but sparse"},
+	}
+
+	prov := buildTournamentMergeProvenance(&winner, &mergeMember, []*tideprojectv1alpha3.Task{&runnerUp0, &runnerUp2}, decisions)
+
+	if prov == nil {
+		t.Fatal("buildTournamentMergeProvenance = nil, want a populated record")
+	}
+	if prov.WinnerSibling != "s1" {
+		t.Errorf("WinnerSibling = %q, want %q", prov.WinnerSibling, "s1")
+	}
+	if prov.MergeMember != "reduce-merge" {
+		t.Errorf("MergeMember = %q, want %q", prov.MergeMember, "reduce-merge")
+	}
+	if len(prov.GraftedFrom) != 2 {
+		t.Fatalf("GraftedFrom count = %d, want 2 (every runner-up)", len(prov.GraftedFrom))
+	}
+	bySibling := make(map[string]MergeGraftSource, 2)
+	for _, g := range prov.GraftedFrom {
+		bySibling[g.Sibling] = g
+	}
+	g0, ok := bySibling["s0"]
+	if !ok {
+		t.Fatalf("GraftedFrom missing runner-up s0: %+v", prov.GraftedFrom)
+	}
+	if g0.Branch != pkggit.TaskBranchName("uid-s0") {
+		t.Errorf("s0 branch = %q, want %q", g0.Branch, pkggit.TaskBranchName("uid-s0"))
+	}
+	if g0.Findings != 2 {
+		t.Errorf("s0 findings = %d, want 2", g0.Findings)
+	}
+	if g0.Summary != "covers an edge case" {
+		t.Errorf("s0 summary = %q, want %q", g0.Summary, "covers an edge case")
+	}
+}
+
+// TestTournamentSalvage_BuildMergeProvenance_NilWinner_NilRecord proves the
+// defensive nil-bracketWinner branch — buildSalvageRecord's own
+// mergeProvenance==nil "not a tournament round" convention must not be
+// accidentally satisfied by a populated-but-empty struct.
+func TestTournamentSalvage_BuildMergeProvenance_NilWinner_NilRecord(t *testing.T) {
+	if got := buildTournamentMergeProvenance(nil, nil, nil, nil); got != nil {
+		t.Errorf("buildTournamentMergeProvenance(nil, ...) = %+v, want nil", got)
+	}
+}
+
+// TestTournamentSalvage_BuildMergeProvenance_RedactsSummary proves T-61-03:
+// a runner-up's free-text Summary is redacted (via salvageBoundText) before
+// it ever enters the record — a chokepoint separate from the merge prompt's
+// own redact.String call.
+func TestTournamentSalvage_BuildMergeProvenance_RedactsSummary(t *testing.T) {
+	winner := salvageSibling("s1", "uid-s1", 1)
+	runnerUp := salvageSibling("s0", "uid-s0", 0)
+	secret := "sk-ant-api03-" + strings.Repeat("a", 30)
+	decisions := map[string]pkgdispatch.GateDecision{
+		"s0": {Verdict: pkgdispatch.VerdictApproved, Summary: "leaked key: " + secret},
+	}
+
+	prov := buildTournamentMergeProvenance(&winner, nil, []*tideprojectv1alpha3.Task{&runnerUp}, decisions)
+
+	if len(prov.GraftedFrom) != 1 {
+		t.Fatalf("GraftedFrom count = %d, want 1", len(prov.GraftedFrom))
+	}
+	if strings.Contains(prov.GraftedFrom[0].Summary, secret) {
+		t.Fatalf("GraftedFrom[0].Summary = %q, must NOT contain the raw secret", prov.GraftedFrom[0].Summary)
+	}
+	if !strings.Contains(prov.GraftedFrom[0].Summary, "[REDACTED]") {
+		t.Errorf("GraftedFrom[0].Summary = %q, want a [REDACTED] marker in place of the secret", prov.GraftedFrom[0].Summary)
+	}
+}
+
+// TestTournamentSalvage_BuildRecord_TournamentBranch proves buildSalvageRecord's
+// tournament branch: a non-nil mergeProvenance (1) copies onto the record's
+// own MergeProvenance field, and (2) populates every candidate's BlockerCount
+// (D-03 tie-break key 2) — while a nil mergeProvenance (the generate-and-filter
+// case) leaves both untouched, proving D-08 is purely additive.
+func TestTournamentSalvage_BuildRecord_TournamentBranch(t *testing.T) {
+	s0 := salvageSibling("s0", "uid-s0", 0)
+	s1 := salvageSibling("s1", "uid-s1", 1)
+	siblings := []tideprojectv1alpha3.Task{s0, s1}
+	decisions := map[string]pkgdispatch.GateDecision{
+		"s0": {Verdict: pkgdispatch.VerdictApproved, Findings: []pkgdispatch.Finding{{Severity: gateCommandFindingSeverity}, {Severity: gateCommandFindingSeverity}, {Severity: "advisory"}}},
+		"s1": {Verdict: pkgdispatch.VerdictApproved},
+	}
+	mergeProvenance := &MergeProvenance{WinnerSibling: "s1", MergeMember: "reduce-merge"}
+
+	t.Run("tournament round populates MergeProvenance and BlockerCount", func(t *testing.T) {
+		rec := buildSalvageRecord("bracket-round", "plan", siblings, decisions, nil, map[string]bool{"s0": true, "s1": true}, &s1, mergeProvenance)
+
+		if rec.MergeProvenance == nil || rec.MergeProvenance.WinnerSibling != "s1" {
+			t.Fatalf("rec.MergeProvenance = %+v, want a copy of the passed mergeProvenance", rec.MergeProvenance)
+		}
+		var s0Candidate SalvageCandidate
+		for _, c := range rec.Candidates {
+			if c.Sibling == "s0" {
+				s0Candidate = c
+			}
+		}
+		if s0Candidate.BlockerCount != 2 {
+			t.Errorf("s0 BlockerCount = %d, want 2 (two blocker-severity findings)", s0Candidate.BlockerCount)
+		}
+	})
+
+	t.Run("generate-and-filter round (nil mergeProvenance) leaves both zero/nil", func(t *testing.T) {
+		rec := buildSalvageRecord("filter-round", "plan", siblings, decisions, nil, map[string]bool{"s0": true, "s1": true}, &s1, nil)
+
+		if rec.MergeProvenance != nil {
+			t.Errorf("rec.MergeProvenance = %+v, want nil for a generate-and-filter round", rec.MergeProvenance)
+		}
+		for _, c := range rec.Candidates {
+			if c.BlockerCount != 0 {
+				t.Errorf("candidate %q BlockerCount = %d, want 0 (no bracket ranking for a generate-and-filter round)", c.Sibling, c.BlockerCount)
+			}
+		}
+	})
+}
+
+// ============================================================
+// Phase 61 FAN-05 Task 2: stageAndPruneTournamentRound (fake client)
+// ============================================================
+
+// newTournamentSalvageMergeMember returns a lone Rung-carrying merge-member
+// Task fixture — mirrors tournament_merge.go's own synthesized member shape
+// closely enough for buildTournamentMergeProvenance/record-assembly tests
+// (no dispatch fields needed here).
+func newTournamentSalvageMergeMember(reduceName string) *tideprojectv1alpha3.Task {
+	return &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: reduceName + "-merge", Namespace: "default", UID: types.UID(reduceName + "-merge-uid")},
+	}
+}
+
+// TestStageAndPruneTournamentRound_RecordIncludesAllNCandidatesAndProvenance
+// proves the D-07/D-08 staged record: all N bracket candidates (winner
+// included, D-10 precedent), each candidate's bracket score, and the
+// MergeProvenance block (winner/merge-member/graftedFrom) all land in the
+// staged SALVAGE.md's fenced JSON block.
+func TestStageAndPruneTournamentRound_RecordIncludesAllNCandidatesAndProvenance(t *testing.T) {
+	root := withWorkspacesRoot(t)
+	s := fakeSchemeWithAll(t)
+	project := salvageTestProject("tourn-record-proj")
+	reduce := newFilterReduceFixture("tourn-record-reduce", 2)
+	sib0 := newFilterCandidateFixture("tourn-record-reduce-s0", 0) // bracket winner
+	sib1 := newFilterCandidateFixture("tourn-record-reduce-s1", 1) // graft material
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, reduce, sib0, sib1).
+		WithStatusSubresource(reduce).
+		Build()
+
+	r := newSalvageTestReconciler(c, s, newMapEnvReader())
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+	decisions := map[string]pkgdispatch.GateDecision{
+		"tourn-record-reduce-s0": {Verdict: pkgdispatch.VerdictApproved, Summary: "winner"},
+		"tourn-record-reduce-s1": {Verdict: pkgdispatch.VerdictApproved, Summary: "runner-up", Findings: otherFindings(1)},
+	}
+	mergeMember := newTournamentSalvageMergeMember(reduce.Name)
+
+	proceed, _, err := r.stageAndPruneTournamentRound(context.Background(), reduce, sib0, mergeMember, []*tideprojectv1alpha3.Task{sib1}, siblings, decisions, project)
+	if err != nil {
+		t.Fatalf("stageAndPruneTournamentRound: %v", err)
+	}
+	if proceed {
+		t.Fatal("proceed = true, want false (must park while the stage Job dispatches)")
+	}
+
+	var stageJob batchv1.Job
+	if err := c.Get(context.Background(), types.NamespacedName{Name: tournamentStageJobName(string(reduce.UID)), Namespace: "default"}, &stageJob); err != nil {
+		t.Fatalf("expected tournament stage job created: %v", err)
+	}
+
+	recPath := filepath.Join(root, string(project.UID), "workspace", "envelopes", string(reduce.UID), "SALVAGE.md")
+	data, rErr := os.ReadFile(recPath)
+	if rErr != nil {
+		t.Fatalf("read staged salvage record: %v", rErr)
+	}
+	body := string(data)
+	for _, want := range []string{
+		`"sibling": "tourn-record-reduce-s0"`,
+		`"sibling": "tourn-record-reduce-s1"`,
+		`"mergeProvenance"`,
+		`"winnerSibling": "tourn-record-reduce-s0"`,
+		`"mergeMember": "` + mergeMember.Name + `"`,
+		`"graftedFrom"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("staged salvage record missing %q; record:\n%s", want, body)
+		}
+	}
+}
+
+// TestStageAndPruneTournamentRound_PruneIncludesAllBracketBranches_IncludingWinner
+// proves the tournament shape's own D-11: once the stage Job is observed
+// Succeeded, the prune deletion set is EVERY bracket candidate's branch —
+// including the bracket winner's — never siblings-minus-one. The surviving
+// artifact lives on the SEPARATE merge member's own branch, outside
+// siblings entirely.
+func TestStageAndPruneTournamentRound_PruneIncludesAllBracketBranches_IncludingWinner(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := salvageTestProject("tourn-prune-proj")
+	reduce := newFilterReduceFixture("tourn-prune-reduce", 2)
+	sib0 := newFilterCandidateFixture("tourn-prune-reduce-s0", 0) // bracket winner
+	sib1 := newFilterCandidateFixture("tourn-prune-reduce-s1", 1) // loser
+
+	succeededStageJob := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: tournamentStageJobName(string(reduce.UID)), Namespace: "default"},
+		Status: batchv1.JobStatus{
+			Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}},
+		},
+	}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, reduce, sib0, sib1, succeededStageJob).
+		WithStatusSubresource(reduce).
+		Build()
+
+	r := newSalvageTestReconciler(c, s, newMapEnvReader())
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+	mergeMember := newTournamentSalvageMergeMember(reduce.Name)
+
+	proceed, gate, err := r.stageAndPruneTournamentRound(context.Background(), reduce, sib0, mergeMember, []*tideprojectv1alpha3.Task{sib1}, siblings, map[string]pkgdispatch.GateDecision{}, project)
+	if err != nil {
+		t.Fatalf("stageAndPruneTournamentRound: %v", err)
+	}
+	if proceed {
+		t.Fatal("proceed = true, want false (must park while the prune Job dispatches)")
+	}
+	if !gate.shouldHalt {
+		t.Errorf("gate result = %+v, want shouldHalt (park)", gate)
+	}
+
+	var pruneJob batchv1.Job
+	if err := c.Get(context.Background(), types.NamespacedName{Name: tournamentPruneJobName(string(reduce.UID)), Namespace: "default"}, &pruneJob); err != nil {
+		t.Fatalf("expected tournament prune job created: %v", err)
+	}
+	args := jobArgs(t, &pruneJob)
+	winnerBranch := pkggit.TaskBranchName(string(sib0.UID))
+	loserBranch := pkggit.TaskBranchName(string(sib1.UID))
+	if !strings.Contains(args, winnerBranch) {
+		t.Errorf("prune job args missing the BRACKET WINNER's own branch %q (tournament shape prunes ALL bracket branches); got: %s", winnerBranch, args)
+	}
+	if !strings.Contains(args, loserBranch) {
+		t.Errorf("prune job args missing the loser's branch; got: %s", args)
+	}
+}
+
+// TestStageAndPruneTournamentRound_StageFailure_AbortsBeforePrune proves
+// T-59-10-01 for the tournament shape: a Failed stage Job aborts the
+// orchestration before any --delete-branches invocation — no prune Job is
+// ever created — mirroring the generate-and-filter precedent
+// (TestSalvageStageThenPrune_StageFailure_AbortsBeforePrune).
+func TestStageAndPruneTournamentRound_StageFailure_AbortsBeforePrune(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := salvageTestProject("tourn-stagefail-proj")
+	reduce := newFilterReduceFixture("tourn-stagefail-reduce", 2)
+	sib0 := newFilterCandidateFixture("tourn-stagefail-reduce-s0", 0)
+	sib1 := newFilterCandidateFixture("tourn-stagefail-reduce-s1", 1)
+
+	failedStageJob := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: tournamentStageJobName(string(reduce.UID)), Namespace: "default"},
+		Status: batchv1.JobStatus{
+			Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}},
+		},
+	}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, reduce, sib0, sib1, failedStageJob).
+		WithStatusSubresource(reduce).
+		Build()
+
+	r := newSalvageTestReconciler(c, s, newMapEnvReader())
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+	mergeMember := newTournamentSalvageMergeMember(reduce.Name)
+
+	proceed, _, err := r.stageAndPruneTournamentRound(context.Background(), reduce, sib0, mergeMember, []*tideprojectv1alpha3.Task{sib1}, siblings, map[string]pkgdispatch.GateDecision{}, project)
+	if err != nil {
+		t.Fatalf("stageAndPruneTournamentRound: %v", err)
+	}
+	if !proceed {
+		t.Fatal("proceed = false, want true (a stage failure is terminal for this orchestration)")
+	}
+
+	var pruneJob batchv1.Job
+	if err := c.Get(context.Background(), types.NamespacedName{Name: tournamentPruneJobName(string(reduce.UID)), Namespace: "default"}, &pruneJob); err == nil {
+		t.Fatal("a stage failure must NEVER dispatch the tournament prune job (T-59-10-01 — no data loss)")
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	found := false
+	for _, cond := range gotReduce.Status.Conditions {
+		if cond.Type == conditionTournamentSalvagePruned && cond.Status == metav1.ConditionTrue {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("reduce conditions = %+v, want %s=True (once-only marker set even on stage failure)", gotReduce.Status.Conditions, conditionTournamentSalvagePruned)
+	}
+}
+
+// TestStageAndPruneTournamentRound_OnceOnlyMarker_NoReStageNoRePrune proves
+// T-59-10-04 for the tournament shape: a re-reconcile after the once-only
+// marker is already set never re-stages or re-prunes.
+func TestStageAndPruneTournamentRound_OnceOnlyMarker_NoReStageNoRePrune(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := salvageTestProject("tourn-once-proj")
+	reduce := newFilterReduceFixture("tourn-once-reduce", 1)
+	sib0 := newFilterCandidateFixture("tourn-once-reduce-s0", 0)
+
+	reduce.Status.Conditions = []metav1.Condition{{
+		Type:               conditionTournamentSalvagePruned,
+		Status:             metav1.ConditionTrue,
+		Reason:             reasonTournamentSalvageComplete,
+		Message:            "already done",
+		LastTransitionTime: metav1.Now(),
+	}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, reduce, sib0).
+		WithStatusSubresource(reduce).
+		Build()
+
+	r := newSalvageTestReconciler(c, s, newMapEnvReader())
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+	mergeMember := newTournamentSalvageMergeMember(reduce.Name)
+
+	proceed, gate, err := r.stageAndPruneTournamentRound(context.Background(), reduce, sib0, mergeMember, nil, siblings, map[string]pkgdispatch.GateDecision{}, project)
+	if err != nil {
+		t.Fatalf("stageAndPruneTournamentRound: %v", err)
 	}
 	if !proceed {
 		t.Fatalf("proceed = false, want true (once-only marker already set); gate=%+v", gate)

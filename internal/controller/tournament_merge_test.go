@@ -109,7 +109,7 @@ func TestEnsureTournamentMerge_SynthesizesMergeMemberIdempotently(t *testing.T) 
 
 	graftMaterial := []*tideprojectv1alpha3.Task{runnerUp}
 
-	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, graftMaterial, decisions); err != nil {
+	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, graftMaterial, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions); err != nil {
 		t.Fatalf("ensureTournamentMerge (1st): %v", err)
 	}
 
@@ -138,7 +138,7 @@ func TestEnsureTournamentMerge_SynthesizesMergeMemberIdempotently(t *testing.T) 
 	}
 
 	// Re-reconcile: idempotent-via-name, no duplicate Task created.
-	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, graftMaterial, decisions); err != nil {
+	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, graftMaterial, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions); err != nil {
 		t.Fatalf("ensureTournamentMerge (2nd): %v", err)
 	}
 	var tasks tideprojectv1alpha3.TaskList
@@ -171,7 +171,7 @@ func TestEnsureTournamentMerge_PromptStagingGate_ZeroDispatchWhilePending(t *tes
 		Build()
 	r := newTournamentMergeTestReconciler(c, s)
 
-	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions)
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions)
 	if err != nil {
 		t.Fatalf("ensureTournamentMerge: %v", err)
 	}
@@ -261,7 +261,7 @@ func TestEnsureTournamentMerge_WinnerCarry_KeyedOnMergeMemberUID_AndD06NoVerdict
 
 	r := newTournamentMergeTestReconciler(c, s)
 
-	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions)
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions)
 	if err != nil {
 		t.Fatalf("ensureTournamentMerge: %v", err)
 	}
@@ -349,7 +349,7 @@ func TestEnsureTournamentMerge_FailedMerge_BoundedRetry_DeletesAndReparks(t *tes
 
 	r := newTournamentMergeTestReconciler(c, s)
 
-	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions)
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions)
 	if err != nil {
 		t.Fatalf("ensureTournamentMerge: %v", err)
 	}
@@ -451,7 +451,7 @@ func TestEnsureTournamentMerge_FailedMerge_Exhausted_ParksSeamAwaitingApproval(t
 
 	r := newTournamentMergeTestReconciler(c, s)
 
-	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions); err != nil {
+	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions); err != nil {
 		t.Fatalf("ensureTournamentMerge: %v", err)
 	}
 

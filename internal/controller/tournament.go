@@ -109,7 +109,7 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 
 	winner := ranked[0]
 	graftMaterial := ranked[1:]
-	return r.ensureTournamentMerge(ctx, task, project, winner, graftMaterial, decisions)
+	return r.ensureTournamentMerge(ctx, task, project, winner, graftMaterial, siblings, decisions)
 }
 
 // tournamentPanelReduceConfig resolves the K-seat fold strategy/minSuccess
