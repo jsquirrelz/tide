@@ -23,6 +23,18 @@
 # dispatches * 100c = 1000c reserved, cap 2500c; leg B = 2*(1+2)+1=7
 # dispatches * 100c = 700c reserved, cap 2500c (kept equal for simplicity,
 # still low-single-digit-dollars scale).
+#
+# Both prompts request EXACTLY TWO Task children, not one (live-lap
+# discovery): the shared "filter"/"system" verifier template's own built-in
+# floor rubric ("No catastrophic regression") explicitly treats a
+# single-child plan-seam emission as a structural anti-pattern ("single
+# mega-child"), independent of this fixture's own panel `lens` text — every
+# real K=2 panel seat deterministically flagged a single-Task decomposition
+# as major/blocker, zero-clearing every candidate regardless of content
+# quality. Splitting the (still tiny, still cheap) change across two
+# dependsOn-linked Tasks avoids tripping that structural floor check while
+# keeping the real judging genuinely meaningful (each candidate must still
+# get the split + the actual code change right).
 apiVersion: tideproject.k8s/v1alpha3
 kind: Project
 metadata:
@@ -89,11 +101,14 @@ spec:
     returning the literal string "~ " + name + " ~", in the same one-line
     style as the existing Greeting function; wire it into func main() via
     fmt.Println(Wave("world")) on a new line immediately after the existing
-    Greeting print. Decompose this into EXACTLY ONE Task child (kind=Task)
-    whose "prompt" field fully and self-containedly describes this exact
-    change. The Task's filesTouched and declaredOutputPaths must each be
-    exactly ["main.go"]. Do not modify go.mod, go.sum, or any other file,
-    and do not add a test file.
+    Greeting print. Decompose this into EXACTLY TWO Task children (kind=Task):
+    Task 1 adds the new `func Wave(name string) string` function definition
+    to main.go; Task 2 (dependsOn Task 1) adds the single
+    `fmt.Println(Wave("world"))` wiring line inside func main() immediately
+    after the existing Greeting print. Both Tasks' filesTouched and
+    declaredOutputPaths must each be exactly ["main.go"]. Do not modify
+    go.mod, go.sum, or any other file, and do not add a test file. Do not
+    emit only one Task child — the change must be split across exactly two.
 ---
 apiVersion: tideproject.k8s/v1alpha3
 kind: Project
@@ -162,9 +177,13 @@ spec:
       main.go, returning the literal string "o7 " + name, in the same
       one-line style as the existing Greeting function; wire it into func
       main() via fmt.Println(Salute("world")) on a new line immediately
-      after the existing Greeting print. Decompose this into EXACTLY ONE
-      Task child (kind=Task) whose "prompt" field fully and
-      self-containedly describes this exact change. The Task's
+      after the existing Greeting print. Decompose this into EXACTLY TWO
+      Task children (kind=Task): Task 1 adds the new
+      `func Salute(name string) string` function definition to main.go;
+      Task 2 (dependsOn Task 1) adds the single
+      `fmt.Println(Salute("world"))` wiring line inside func main()
+      immediately after the existing Greeting print. Both Tasks'
       filesTouched and declaredOutputPaths must each be exactly
       ["main.go"]. Do not modify go.mod, go.sum, or any other file, and do
-      not add a test file.
+      not add a test file. Do not emit only one Task child — the change
+      must be split across exactly two.
