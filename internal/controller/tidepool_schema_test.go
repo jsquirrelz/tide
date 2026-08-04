@@ -72,6 +72,19 @@ func newFanoutProject(name string, fanout *tideprojectv1alpha3.FanoutConfig) *ti
 	}
 }
 
+// newTournamentPlan builds a minimal, otherwise-admission-valid Plan
+// carrying the given TournamentRequest — Plan is the smallest spec that
+// carries the field (PlanSpec.PhaseRef is its only other required field).
+func newTournamentPlan(name string, tournament *tideprojectv1alpha3.TournamentRequest) *tideprojectv1alpha3.Plan {
+	return &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+		Spec: tideprojectv1alpha3.PlanSpec{
+			PhaseRef:   "tournament-schema-phase",
+			Tournament: tournament,
+		},
+	}
+}
+
 var _ = Describe("Task.Spec.Tidepool — CEL/enum admission (Phase 56 FAN-01)", Label("envtest", "phase56", "tidepool-schema"), func() {
 	ctx := context.Background()
 
@@ -107,11 +120,23 @@ var _ = Describe("Task.Spec.Tidepool — CEL/enum admission (Phase 56 FAN-01)", 
 			"expected CEL XValidation rejection of reduce.minSuccess > n, got: %v", err)
 	})
 
+	It("accepts a tournament reduce.strategy value (Phase 61 FAN-05)", func() {
+		task := newTidepoolTask("tidepool-accept-tournament", &tideprojectv1alpha3.TidepoolSpec{
+			N: 3,
+			Reduce: &tideprojectv1alpha3.ReduceSpec{
+				Strategy:   "tournament",
+				MinSuccess: 2,
+			},
+		})
+		Expect(k8sClient.Create(ctx, task)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, task)).To(Succeed())
+	})
+
 	It("rejects a non-enum reduce.strategy value", func() {
 		task := newTidepoolTask("tidepool-reject-badstrategy", &tideprojectv1alpha3.TidepoolSpec{
 			N: 3,
 			Reduce: &tideprojectv1alpha3.ReduceSpec{
-				Strategy:   "tournament",
+				Strategy:   "bogus",
 				MinSuccess: 2,
 			},
 		})
@@ -208,5 +233,32 @@ var _ = Describe("Project.Spec.Fanout — Minimum admission (Phase 56 FAN-02)", 
 		Expect(err).To(HaveOccurred())
 		Expect(apierrors.IsInvalid(err)).To(BeTrue(),
 			"expected Minimum=2 rejection of fanout.maxShape=1, got: %v", err)
+	})
+})
+
+var _ = Describe("Plan.Spec.Tournament — CEL floor admission (Phase 61 FAN-05)", Label("envtest", "phase61", "tournament-schema"), func() {
+	ctx := context.Background()
+
+	It("rejects Tournament.N below the Minimum=2 floor", func() {
+		plan := newTournamentPlan("tournament-reject-n1", &tideprojectv1alpha3.TournamentRequest{N: 1})
+		err := k8sClient.Create(ctx, plan)
+		Expect(err).To(HaveOccurred())
+		Expect(apierrors.IsInvalid(err)).To(BeTrue(),
+			"expected Minimum=2 rejection of tournament.n=1, got: %v", err)
+	})
+
+	It("accepts Tournament.N at the floor", func() {
+		plan := newTournamentPlan("tournament-accept-n3", &tideprojectv1alpha3.TournamentRequest{N: 3})
+		Expect(k8sClient.Create(ctx, plan)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, plan)).To(Succeed())
+	})
+
+	// T-61-01 (DoS mitigation): no CEL ceiling exists on N — the
+	// maxShape rail (plan 61-05) is the real ceiling, enforced at
+	// dispatch admission, never CEL. This proves the deliberate absence.
+	It("accepts a large Tournament.N with no CEL ceiling", func() {
+		plan := newTournamentPlan("tournament-accept-n999", &tideprojectv1alpha3.TournamentRequest{N: 999})
+		Expect(k8sClient.Create(ctx, plan)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, plan)).To(Succeed())
 	})
 })

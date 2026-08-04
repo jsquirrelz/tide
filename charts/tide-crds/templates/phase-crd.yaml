@@ -71,7 +71,9 @@ spec:
                   child. Presence alone does not fire a round — the chart-config gate
                   (subagent.generateFilter.levels.phase.enabled) plus rails resolution at
                   dispatch admission decide whether it fires, exactly as tidepool.n does
-                  not self-admit.
+                  not self-admit. Mutually exclusive with Tournament (61-CONTEXT.md
+                  D-12) — authoring both on the same child is a config error parked at
+                  admission, never a silent precedence pick.
                 properties:
                   "n":
                     description: |-
@@ -117,6 +119,45 @@ spec:
                   across all objects in the same wave. Read by BuildPlannerEnvelope when
                   dispatching this object's planner Job (D-07 uniform path).
                 type: string
+              tournament:
+                description: |-
+                  Tournament is a tournament-round request (Phase 61 FAN-05/D-10) this
+                  Phase's parent planner may attach when emitting this child. Presence
+                  alone does not fire a round — the chart-config gate
+                  (subagent.tournament.levels.phase.enabled) plus rails resolution at
+                  dispatch admission decide whether it fires, exactly as tidepool.n
+                  does not self-admit. Mutually exclusive with GenerateFilter
+                  (61-CONTEXT.md D-12) — authoring both on the same child is a config
+                  error parked at admission, never a silent precedence pick.
+                properties:
+                  "n":
+                    description: |-
+                      N is the requested number of candidate generators for this
+                      tournament round.
+  
+                      T-61-01 (DoS mitigation): N's floor is CEL-enforced (Minimum=2) but
+                      its CEILING is deliberately NOT expressed in CEL — mirrors
+                      GenerateFilterRequest.N's T-59-01-01 discipline (itself mirroring
+                      TidepoolSpec.N's T-56-01-01 discipline): the maxShape rail is
+                      config-resolved and enforced at dispatch admission (plan 61-05),
+                      never a hard-coded CEL max. Do not "helpfully" add one later.
+                    format: int32
+                    minimum: 2
+                    type: integer
+                  prompt:
+                    description: |-
+                      Prompt carries this round's candidate decomposition prompt INLINE
+                      with the request (mirrors GenerateFilterRequest.Prompt) — a
+                      tournament round has no authoring planner of its own to write a
+                      separately-staged prompt file at request time, so the prompt rides
+                      the request instead. Empty is valid at the schema level (a
+                      chart-default-only round with no per-request override); an empty
+                      prompt fails closed downstream at the candidate's own read, never a
+                      silent empty-prompt dispatch.
+                    type: string
+                required:
+                - "n"
+                type: object
             required:
             - milestoneRef
             type: object

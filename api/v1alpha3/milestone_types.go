@@ -51,9 +51,22 @@ type MilestoneSpec struct {
 	// this child. Presence alone does not fire a round — the chart-config
 	// gate (subagent.generateFilter.levels.milestone.enabled) plus rails
 	// resolution at dispatch admission decide whether it fires, exactly as
-	// tidepool.n does not self-admit.
+	// tidepool.n does not self-admit. Mutually exclusive with Tournament
+	// (61-CONTEXT.md D-12) — authoring both on the same child is a config
+	// error parked at admission, never a silent precedence pick.
 	// +optional
 	GenerateFilter *GenerateFilterRequest `json:"generateFilter,omitempty"`
+
+	// Tournament is a tournament-round request (Phase 61 FAN-05/D-10) this
+	// Milestone's parent planner may attach when emitting this child.
+	// Presence alone does not fire a round — the chart-config gate
+	// (subagent.tournament.levels.milestone.enabled) plus rails resolution
+	// at dispatch admission decide whether it fires, exactly as tidepool.n
+	// does not self-admit. Mutually exclusive with GenerateFilter
+	// (61-CONTEXT.md D-12) — authoring both on the same child is a config
+	// error parked at admission, never a silent precedence pick.
+	// +optional
+	Tournament *TournamentRequest `json:"tournament,omitempty"`
 }
 
 // MilestoneStatus defines the observed state of Milestone.

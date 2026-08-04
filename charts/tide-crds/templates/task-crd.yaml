@@ -313,6 +313,7 @@ spec:
                         - quorum
                         - judge
                         - filter
+                        - tournament
                         type: string
                     required:
                     - minSuccess
