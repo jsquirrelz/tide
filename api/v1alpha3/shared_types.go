@@ -511,6 +511,28 @@ const (
 	ReasonWinnerCarriedNothing = "WinnerCarriedNothing"
 )
 
+// Phase 61 condition + reason vocabulary — dynamic-workflow mutual exclusion
+// (FAN-05 D-12): a tournament round and a generate-and-filter round must
+// never both be enabled at the same level, and a single child must never
+// author both request fields — either shape is a silent-precedence-pick
+// hazard (T-61-09). ConditionDynamicWorkflowConflict parks loudly at
+// admission (never a silent pick of one over the other) before either round
+// fires.
+const (
+	// ConditionDynamicWorkflowConflict — both the tournament and
+	// generate-and-filter config gates are enabled at the same level, OR a
+	// single child authored both request fields; the seam's round dispatch
+	// is parked (benign — no error, no Failed transition, no Job) until the
+	// operator resolves the conflict. Never a silent precedence pick.
+	ConditionDynamicWorkflowConflict = "DynamicWorkflowConflict"
+
+	// ReasonTournamentGenerateFilterBothEnabled — both dynamic-workflow
+	// gates (tournament + generateFilter) resolved open for the same round
+	// trigger; set by the D-12 mutual-exclusion check at each seam's call
+	// site.
+	ReasonTournamentGenerateFilterBothEnabled = "TournamentGenerateFilterBothEnabled"
+)
+
 // FailureProfileType is the failure-propagation policy for this Project.
 // +kubebuilder:validation:Enum=strict;conservative
 type FailureProfileType string

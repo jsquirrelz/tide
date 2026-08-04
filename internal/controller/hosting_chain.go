@@ -367,3 +367,206 @@ func triggerGenerateFilterRound(
 
 	return true, ctrl.Result{}, nil
 }
+
+// tournamentRoundName is the deterministic seed-Task/hosting-chain name for
+// a level's tournament round anchored on targetObj — mirrors
+// generateFilterRoundName's exact UID-keyed idempotency, with a DISTINCT
+// prefix so a tournament round's seed Task can never collide with a
+// generate-filter round's own seed at the same targetObj.
+func tournamentRoundName(level string, targetObj client.Object) string {
+	return fmt.Sprintf("tide-tournament-%s-%s", level, targetObj.GetUID())
+}
+
+// conditionTournamentRoundParked / reasonTournamentOverMaxShape /
+// reasonTournamentRoundCleared are package-local (mirrors
+// generateFilterRoundParkedCondition's own package-local precedent above)
+// condition vocabulary for the tournament round-trigger's OWN
+// shape-ceiling park (D-03) — distinct from ConditionTidepoolShapeParked
+// (Task-scoped only, OQ-2) and from conditionGenerateFilterRoundParked (the
+// sibling round class), so the two round classes' own parks never collide
+// or clobber each other's condition.
+const (
+	conditionTournamentRoundParked = "TournamentRoundParked"
+	reasonTournamentOverMaxShape   = "TournamentOverMaxShape"
+	reasonTournamentRoundCleared   = "TournamentRoundCleared"
+)
+
+func tournamentParkedMessage(level string, n int32, maxShape int) string {
+	return fmt.Sprintf(
+		"tournament round at level %q requests n=%d, exceeding the resolved maxShape ceiling %d; edit the config N or raise Project.Spec.Fanout(.Levels.%s).MaxShape",
+		level, n, maxShape, level,
+	)
+}
+
+// setTournamentRoundParkedCondition stamps conditionTournamentRoundParked=
+// True. Idempotent — mirrors setGenerateFilterRoundParkedCondition's exact
+// shape.
+func setTournamentRoundParkedCondition(conditions *[]metav1.Condition, level string, n int32, maxShape int) bool {
+	existing := meta.FindStatusCondition(*conditions, conditionTournamentRoundParked)
+	if existing != nil && existing.Status == metav1.ConditionTrue {
+		return false // idempotent
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               conditionTournamentRoundParked,
+		Status:             metav1.ConditionTrue,
+		Reason:             reasonTournamentOverMaxShape,
+		Message:            tournamentParkedMessage(level, n, maxShape),
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// clearTournamentRoundParkedCondition flips conditionTournamentRoundParked
+// to False ONLY when currently True — mirrors
+// clearGenerateFilterRoundParkedCondition's exact idempotent shape.
+func clearTournamentRoundParkedCondition(conditions *[]metav1.Condition) bool {
+	existing := meta.FindStatusCondition(*conditions, conditionTournamentRoundParked)
+	if existing == nil || existing.Status != metav1.ConditionTrue {
+		return false
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               conditionTournamentRoundParked,
+		Status:             metav1.ConditionFalse,
+		Reason:             reasonTournamentRoundCleared,
+		Message:            "tournament round n is within the resolved maxShape ceiling; the round may proceed.",
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// triggerTournamentRound is triggerGenerateFilterRound's Phase 61 FAN-05
+// sibling: structurally identical control flow (config gate -> idempotency
+// -> rails-ceiling park -> hosting chain -> seed a Task) — see
+// triggerGenerateFilterRound's doc comment above for the full
+// control-flow rationale (idempotent seed-marker check, D-03
+// reject/park/never-clamp rails, hosting-chain synthesis,
+// AlreadyExists-idempotent Create); every point there applies here
+// unchanged, substituting "tournament" for "generate-and-filter"
+// throughout.
+//
+// The produced seed carries Reduce{Strategy: reduceStrategyTournament}
+// (instead of reduceStrategyFilter), its own tournament/-prefixed
+// PromptPath — the staging precondition 61-03's generalized round-staging
+// gate and isRoundSeedTask (task_controller.go) both key on via
+// tournamentPromptPathPrefix — and its own seed-name prefix
+// (tournamentRoundName), so a tournament round's seed Task can never
+// collide with a generate-filter round's own seed anchored on the same
+// targetObj. K (the per-candidate panel seat count) is NOT stored on the
+// seed — the reduce path re-derives it from Deps.TournamentDefaults[level]
+// at reduce time (61-CONTEXT D-02), mirroring how this trigger never stores
+// N's own defaulted-vs-requested provenance either.
+func triggerTournamentRound(
+	ctx context.Context,
+	c client.Client,
+	scheme *runtime.Scheme,
+	recorder record.EventRecorder,
+	deps PlannerReconcilerDeps,
+	targetObj client.Object,
+	conditions *[]metav1.Condition,
+	project *tideprojectv1alpha3.Project,
+	level string,
+	request *tideprojectv1alpha3.TournamentRequest,
+) (triggered bool, res ctrl.Result, err error) {
+	defaults, gateOpen := deps.TournamentDefaults[level]
+	if !gateOpen || !defaults.Enabled {
+		return false, ctrl.Result{}, nil
+	}
+
+	roundName := tournamentRoundName(level, targetObj)
+
+	// D-15/must_have "the trigger is idempotent": check the seed-Task marker
+	// FIRST — a re-reconcile after materialization never re-runs the
+	// gate/rails/hosting-chain sequence below.
+	var existingSeed tideprojectv1alpha3.Task
+	getErr := c.Get(ctx, client.ObjectKey{Namespace: targetObj.GetNamespace(), Name: roundName}, &existingSeed)
+	if getErr == nil {
+		return true, ctrl.Result{}, nil
+	}
+	if !apierrors.IsNotFound(getErr) {
+		return false, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: get seed task %q: %w", roundName, getErr)
+	}
+
+	n := defaults.N
+	if request != nil && request.N > 0 {
+		n = request.N
+	}
+
+	// D-03: reject/park/hold — NEVER clamp. The ceiling is THIS level's own
+	// rails (never the Task-level rails expandConfigDeclaredTidepool checks
+	// internally, which would let an over-ceiling phase/milestone/project
+	// round slip through under a larger task-level maxShape).
+	rails := ResolveTidepoolRails(project, level, deps.FanoutDefaults)
+	if int(n) > rails.MaxShape {
+		before, ok := targetObj.DeepCopyObject().(client.Object)
+		if !ok {
+			return true, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: %T does not implement client.Object", targetObj)
+		}
+		patch := client.MergeFrom(before)
+		if setTournamentRoundParkedCondition(conditions, level, n, rails.MaxShape) {
+			if pErr := c.Status().Patch(ctx, targetObj, patch); pErr != nil {
+				return true, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: patch parked condition: %w", pErr)
+			}
+			if recorder != nil {
+				recorder.Event(targetObj, corev1.EventTypeWarning, reasonTournamentOverMaxShape, tournamentParkedMessage(level, n, rails.MaxShape))
+			}
+		}
+		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+
+	// Recover path: a previously-parked round whose ceiling was raised (or
+	// N lowered) clears the condition before proceeding — mirrors
+	// clearTournamentRoundParkedCondition's exact idempotent shape.
+	if before, ok := targetObj.DeepCopyObject().(client.Object); ok {
+		patch := client.MergeFrom(before)
+		if clearTournamentRoundParkedCondition(conditions) {
+			if pErr := c.Status().Patch(ctx, targetObj, patch); pErr != nil {
+				return false, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: clear parked condition: %w", pErr)
+			}
+		}
+	}
+
+	planRef, hErr := ensureRungHostingChain(ctx, c, scheme, level, targetObj, project.GetName(), roundName)
+	if hErr != nil {
+		return false, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: ensure hosting chain: %w", hErr)
+	}
+
+	// The seed Task doubles as the group's reduce CR once expanded
+	// (expandConfigDeclaredTidepool patches it in place, exactly like the
+	// generate-filter seed above). FilesTouched/DeclaredOutputPaths are
+	// schema-required (MinItems=1) placeholders. PromptPath carries the
+	// tournament/ prefix REQUIRED by 61-03's generalized round-staging gate
+	// (WriteRoundPrompt) — without it the round's candidates would dispatch
+	// to an unwritten file. SharedContext carries the round's own inline
+	// decomposition prompt (rungSeamTournamentPrompt: the request's own
+	// Prompt when present, else the seam object's own SharedContext).
+	seed := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: roundName, Namespace: targetObj.GetNamespace()},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             planRef,
+			FilesTouched:        []string{roundName},
+			DeclaredOutputPaths: []string{roundName},
+			PromptPath:          fmt.Sprintf("tournament/%s/prompt.md", roundName),
+			SharedContext:       rungSeamTournamentPrompt(targetObj),
+			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+				N:    n,
+				Rung: level,
+				Reduce: &tideprojectv1alpha3.ReduceSpec{
+					Strategy:   reduceStrategyTournament,
+					MinSuccess: 1,
+				},
+			},
+		},
+	}
+	owner.StampProjectLabel(seed, project.GetName())
+	if oErr := owner.EnsureOwnerRef(seed, targetObj, scheme); oErr != nil {
+		return false, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: ensure owner ref on seed task %q: %w", roundName, oErr)
+	}
+	if cErr := c.Create(ctx, seed); cErr != nil {
+		if !apierrors.IsAlreadyExists(cErr) {
+			return false, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: create seed task %q: %w", roundName, cErr)
+		}
+		// AlreadyExists: idempotent success (a concurrent reconcile won the race).
+	}
+
+	return true, ctrl.Result{}, nil
+}
