@@ -1,0 +1,16 @@
+=== dominance-in-image check: ghcr.io/jsquirrelz/tide-langgraph-verifier:test ===
+--- executor_evidence.py: ExecutorFloorGateEvidence / candidate_gate_result ---
+123:class ExecutorFloorGateEvidence:
+144:    candidate_gate_result: str | None = None
+195:    candidate_gate_result: str | None = None
+201:        candidate_gate_result = _run_gate_command_against_sibling(workspace_root, candidate_uid, gate_command)
+202:        out = out.replace(CANDIDATE_GATE_RESULT_TOKEN, redact.redact_truncate(candidate_gate_result))
+222:        candidate_gate_result=candidate_gate_result, reference_gate_result=reference_gate_result
+--- __main__.py: _apply_executor_floor_gate_dominance ---
+511:def _apply_executor_floor_gate_dominance(
+684:    prompt, executor_floor_gate_evidence = executor_evidence.substitute_executor_evidence(prompt, _workspace_root())
+773:        # (executor_floor_gate_evidence is not None), the pod-side
+782:        # executor_floor_gate_evidence is None for both) is unaffected:
+783:        # _apply_executor_floor_gate_dominance returns the baseline
+786:        final_decision = _apply_executor_floor_gate_dominance(baseline_decision, executor_floor_gate_evidence)
+794:            f"[gate-command] executor-floor dominance check {_executor_floor_gate_audit_line(executor_floor_gate_evidence)}",

@@ -118,9 +118,10 @@ def test_both_env_vars_absent_returns_prompt_unchanged(tmp_path: Path, monkeypat
     monkeypatch.delenv(executor_evidence.ENV_REFERENCE_UID, raising=False)
 
     prompt = _executor_prompt()
-    out = executor_evidence.substitute_executor_evidence(prompt, str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(prompt, str(tmp_path))
 
     assert out == prompt
+    assert gate_evidence is None
 
 
 def test_env_vars_present_but_no_executor_tokens_is_a_no_op(tmp_path: Path, monkeypatch) -> None:
@@ -139,9 +140,10 @@ def test_env_vars_present_but_no_executor_tokens_is_a_no_op(tmp_path: Path, monk
         "  Branch: tide/wt-candidate-uid\n"
         "  __CANDIDATE_CHILD_EVIDENCE__\n"
     )
-    out = executor_evidence.substitute_executor_evidence(planner_floor_prompt, str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(planner_floor_prompt, str(tmp_path))
 
     assert out == planner_floor_prompt
+    assert gate_evidence is None
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +158,7 @@ def test_valid_worktrees_and_passing_gate_command_substitute_real_evidence(tmp_p
     _write_sibling_worktree(tmp_path, "candidate-uid", extra_files={"main.go": "package main\n"})
     _write_sibling_worktree(tmp_path, "reference-uid")
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     for token in executor_evidence._ALL_TOKENS:
         assert token not in out, f"{token} was not substituted"
@@ -171,6 +173,11 @@ def test_valid_worktrees_and_passing_gate_command_substitute_real_evidence(tmp_p
     assert "add main.go" in candidate_section  # the candidate's real commit message
     assert "add main.go" not in reference_section  # reference never touched main.go
 
+    # T-60-12-01 capture: the SAME gate result substituted into the prompt is
+    # returned raw, once per sibling, for the caller's dominance check.
+    assert gate_evidence.candidate_gate_result == "PASS"
+    assert gate_evidence.reference_gate_result == "PASS"
+
 
 def test_failing_gate_command_renders_fail_never_pass(tmp_path: Path, monkeypatch) -> None:
     _set_shadow_env(monkeypatch, reference_uid=None)
@@ -178,7 +185,7 @@ def test_failing_gate_command_renders_fail_never_pass(tmp_path: Path, monkeypatc
 
     _write_sibling_worktree(tmp_path, "candidate-uid")
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -186,6 +193,12 @@ def test_failing_gate_command_renders_fail_never_pass(tmp_path: Path, monkeypatc
 
     assert "FAIL (exit_code=1)" in candidate_section
     assert "PASS" not in candidate_section, "a failing gate must NEVER render as PASS"
+
+    # T-60-12-01 capture: a failing gate's raw result is captured for the
+    # dominance check exactly as substituted; the absent reference leg
+    # captures None (never a fabricated PASS/FAIL).
+    assert gate_evidence.candidate_gate_result == "FAIL (exit_code=1)"
+    assert gate_evidence.reference_gate_result is None
 
 
 def test_gate_command_timeout_renders_fail_124(tmp_path: Path, monkeypatch) -> None:
@@ -195,7 +208,7 @@ def test_gate_command_timeout_renders_fail_124(tmp_path: Path, monkeypatch) -> N
 
     _write_sibling_worktree(tmp_path, "candidate-uid")
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -212,7 +225,7 @@ def test_missing_gate_command_is_a_visible_placeholder_never_pass(tmp_path: Path
 
     _write_sibling_worktree(tmp_path, "candidate-uid")
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -245,7 +258,7 @@ def test_gate_command_that_writes_into_cwd_passes_against_a_read_only_worktree(
     worktree = _write_sibling_worktree(tmp_path, "candidate-uid")
     worktree.chmod(0o555)  # the evaluator's ReadOnly mount, modeled locally
     try:
-        out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+        out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
     finally:
         worktree.chmod(0o755)
 
@@ -272,7 +285,7 @@ def test_gate_command_staging_failure_degrades_to_visible_unavailable_never_pass
 
     monkeypatch.setattr(executor_evidence.shutil, "copytree", _boom)
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -295,7 +308,7 @@ def test_missing_sibling_worktree_degrades_diff_and_gate_result_to_visible_place
     # Deliberately no _write_sibling_worktree call — candidate-uid's worktree
     # directory never exists.
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -320,7 +333,7 @@ def test_realpath_confinement_refuses_traversal_sibling_uid(tmp_path: Path, monk
     monkeypatch.delenv(executor_evidence.ENV_REFERENCE_UID, raising=False)
     monkeypatch.setenv(tools.GATE_COMMAND_ENV, "true")
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -343,7 +356,7 @@ def test_oversized_diff_truncation_boundary(tmp_path: Path, monkeypatch) -> None
     huge_content = "x" * (redact.MAX_MESSAGE_CONTENT_BYTES * 2)
     _write_sibling_worktree(tmp_path, "candidate-uid", extra_files={"big.txt": huge_content})
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -363,7 +376,7 @@ def test_diff_secret_is_redacted_before_truncation(tmp_path: Path, monkeypatch) 
     leaked_key = "sk-ant-api03-" + "a" * 40
     _write_sibling_worktree(tmp_path, "candidate-uid", extra_files={"leak.txt": f"token={leaked_key}\n"})
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     assert leaked_key not in out
     idx_candidate = out.index("Candidate under review")
@@ -388,7 +401,7 @@ def test_run_evidence_reads_terminal_reason_head_sha_and_changed_file_total(tmp_
         runEvidence={"changedFileTotal": 3},
     )
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -404,7 +417,7 @@ def test_run_evidence_missing_out_json_degrades_to_visible_placeholder(tmp_path:
     monkeypatch.delenv(tools.GATE_COMMAND_ENV, raising=False)
     # Deliberately no _write_out_json call.
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -429,7 +442,7 @@ def test_candidate_tool_loop_trace_uses_run_evidence_commands_when_present(tmp_p
         runEvidence={"commands": ["go build ./...", "go test ./..."]},
     )
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -447,7 +460,7 @@ def test_candidate_tool_loop_trace_falls_back_to_result_narration_when_commands_
 
     _write_out_json(tmp_path, "candidate-uid", result="wrote the declared file")
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_candidate = out.index("Candidate under review")
     idx_reference = out.index("Reference (the incumbent")
@@ -476,7 +489,7 @@ def test_reference_tool_loop_trace_reconstructs_from_events_jsonl(tmp_path: Path
         ],
     )
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_reference = out.index("Reference (the incumbent")
     reference_section = out[idx_reference:]
@@ -512,7 +525,7 @@ def test_tool_result_snippet_secret_straddling_truncation_boundary_is_redacted(
         ],
     )
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     assert secret not in out
     # No fragment of the secret may survive the cut either — the redaction
@@ -529,7 +542,7 @@ def test_reference_tool_loop_trace_missing_events_jsonl_degrades_to_visible_plac
     monkeypatch.delenv(tools.GATE_COMMAND_ENV, raising=False)
     # Deliberately no _write_events_jsonl call.
 
-    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
     idx_reference = out.index("Reference (the incumbent")
     reference_section = out[idx_reference:]

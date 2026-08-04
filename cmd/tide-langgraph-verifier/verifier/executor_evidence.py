@@ -56,6 +56,7 @@ gate NEVER renders as PASS.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import shutil
@@ -118,12 +119,38 @@ EVIDENCE_GIT_TIMEOUT_SECONDS = 30
 _TOOL_RESULT_SNIPPET_MAX_CHARS = 200
 
 
-def substitute_executor_evidence(prompt: str, workspace_root: str) -> str:
+@dataclasses.dataclass(frozen=True)
+class ExecutorFloorGateEvidence:
+    """The RAW (pre-redaction) PASS/FAIL/unavailable gate-command result(s)
+    `substitute_executor_evidence` captured while building the prompt —
+    Phase 60 plan 12's structural-dominance capture (T-60-12-01/02).
+
+    A field is `None` when that leg's sibling UID was absent from this
+    dispatch (a candidate-only or reference-only executor-floor prompt).
+    `substitute_executor_evidence` returns `None` for the WHOLE evidence
+    value (never an instance with both fields None) on its two no-op
+    early-returns, so a caller can trivially distinguish "not an
+    executor-floor dispatch at all" from "an executor-floor dispatch that
+    ran with one leg missing" — __main__.py's
+    `_apply_executor_floor_gate_dominance` depends on exactly this
+    distinction to leave every non-executor-floor `level=='system'`
+    dispatch (plain SYS-01, planner-rung shadow-pair) byte-unchanged.
+
+    Deliberately its OWN small frozen dataclass instead of a bare tuple:
+    the two fields are semantically distinct (candidate vs reference), and
+    a future reader must never have to remember positional order.
+    """
+
+    candidate_gate_result: str | None = None
+    reference_gate_result: str | None = None
+
+
+def substitute_executor_evidence(prompt: str, workspace_root: str) -> tuple[str, ExecutorFloorGateEvidence | None]:
     """Substitute the 8 executor-floor evidence tokens in `prompt` with each
     sibling's REAL branch diff, fixture gate-command result, run evidence,
-    and tool-loop trace.
+    and tool-loop trace. Returns a `(prompt, gate_evidence)` tuple.
 
-    Returns `prompt` UNCHANGED, byte-for-byte, in two cases:
+    Returns `(prompt, None)`, `prompt` UNCHANGED byte-for-byte, in two cases:
       1. Neither TIDE_SHADOW_CANDIDATE_UID nor TIDE_SHADOW_REFERENCE_UID is
          set — every non-shadow-pair dispatch (plain SYS-01, ordinary
          task/plan verify, etc.).
@@ -134,29 +161,45 @@ def substitute_executor_evidence(prompt: str, workspace_root: str) -> str:
          BEFORE any subprocess runs (git diff/log, the fixture gate command)
          so a planner-rung floor evaluation never pays this module's cost.
 
+    Otherwise `gate_evidence` is an `ExecutorFloorGateEvidence` carrying the
+    RAW (pre-redaction) candidate/reference gate-command result string(s) —
+    Phase 60 plan 12's structural-dominance capture (T-60-12-01/02):
+    __main__.py's `_apply_executor_floor_gate_dominance` uses this captured
+    value to force the floor verdict down whenever it isn't exactly "PASS",
+    so a deterministic gate result can never be silently narrated over by
+    the LLM judge (the exact gap relap-5 hit live). The gate command runs
+    EXACTLY ONCE per sibling — the same `_run_gate_command_against_sibling`
+    call whose (redacted) return value is substituted into the prompt is
+    reused for the capture, never re-run.
+
     Each sibling's UID is confined to /workspace/worktrees/<uid>/ via a
     realpath double-check (T-60-05-02) before any subprocess touches it.
     Every evidence value is bounded via redact.redact_truncate (D-09: redact
     BEFORE truncate) immediately before substitution — the single chokepoint
     for this module, mirroring the codebase's "redact-then-truncate at ONE
-    chokepoint" convention (PROJECT.md Key Decisions).
+    chokepoint" convention (PROJECT.md Key Decisions). The captured
+    evidence returned for dominance is the raw, pre-redaction PASS/FAIL/
+    unavailable summary string — never raw gate stdout, which this function
+    never receives from `_run_gate_command_against_sibling` in the first
+    place.
     """
     candidate_uid = os.environ.get(ENV_CANDIDATE_UID, "")
     reference_uid = os.environ.get(ENV_REFERENCE_UID, "")
     if not candidate_uid and not reference_uid:
-        return prompt
+        return prompt, None
     if not any(token in prompt for token in _ALL_TOKENS):
-        return prompt
+        return prompt, None
 
     gate_command = os.environ.get(tools.GATE_COMMAND_ENV, "")
+
+    candidate_gate_result: str | None = None
+    reference_gate_result: str | None = None
 
     out = prompt
     if candidate_uid:
         out = out.replace(CANDIDATE_DIFF_TOKEN, redact.redact_truncate(_read_sibling_diff(workspace_root, candidate_uid)))
-        out = out.replace(
-            CANDIDATE_GATE_RESULT_TOKEN,
-            redact.redact_truncate(_run_gate_command_against_sibling(workspace_root, candidate_uid, gate_command)),
-        )
+        candidate_gate_result = _run_gate_command_against_sibling(workspace_root, candidate_uid, gate_command)
+        out = out.replace(CANDIDATE_GATE_RESULT_TOKEN, redact.redact_truncate(candidate_gate_result))
         out = out.replace(
             CANDIDATE_RUN_EVIDENCE_TOKEN, redact.redact_truncate(_read_sibling_run_evidence(workspace_root, candidate_uid))
         )
@@ -166,10 +209,8 @@ def substitute_executor_evidence(prompt: str, workspace_root: str) -> str:
         )
     if reference_uid:
         out = out.replace(REFERENCE_DIFF_TOKEN, redact.redact_truncate(_read_sibling_diff(workspace_root, reference_uid)))
-        out = out.replace(
-            REFERENCE_GATE_RESULT_TOKEN,
-            redact.redact_truncate(_run_gate_command_against_sibling(workspace_root, reference_uid, gate_command)),
-        )
+        reference_gate_result = _run_gate_command_against_sibling(workspace_root, reference_uid, gate_command)
+        out = out.replace(REFERENCE_GATE_RESULT_TOKEN, redact.redact_truncate(reference_gate_result))
         out = out.replace(
             REFERENCE_RUN_EVIDENCE_TOKEN, redact.redact_truncate(_read_sibling_run_evidence(workspace_root, reference_uid))
         )
@@ -177,7 +218,9 @@ def substitute_executor_evidence(prompt: str, workspace_root: str) -> str:
             REFERENCE_TOOL_LOOP_TRACE_TOKEN,
             redact.redact_truncate(_read_reference_tool_loop_trace(workspace_root, reference_uid)),
         )
-    return out
+    return out, ExecutorFloorGateEvidence(
+        candidate_gate_result=candidate_gate_result, reference_gate_result=reference_gate_result
+    )
 
 
 def _confined_sibling_worktree_dir(workspace_root: str, sibling_uid: str) -> str | None:

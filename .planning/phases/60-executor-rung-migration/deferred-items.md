@@ -460,3 +460,40 @@ recommended follow-up for any future ad-hoc pre-flight probe: prefer the simples
 quoting shape (a single double-quoted `-c` string with a real env var reference) over
 nested quote-escaping, and re-verify a `401` against a THIS-SESSION-CONFIRMED-VALID key
 with a second, differently-constructed request before concluding the key itself is bad.
+
+## Plan 60-12 Task 1: controller-side gate-result backstop DEFERRED (new wire schema needed)
+
+**Finding:** Task 1 makes the executor-FLOOR gate-command dominance structural on the
+POD side (`_apply_executor_floor_gate_dominance` in
+`cmd/tide-langgraph-verifier/verifier/__main__.py`, applied at the `env.level=='system'`
+verdict-emission point). The 60-VERIFICATION.md human item 2 disposition also raised a
+Go-side (controller) cross-check as a candidate hardening shape: have
+`internal/systemloop/experiment_completion.go`'s `patchRunningTerminal` independently
+verify the substituted gate result before trusting `out.Verdict`, mirroring the pod-side
+dominance one layer up.
+
+**Not built — assessed and deferred per the operator's own pre-recorded decision**
+("include it only if it doesn't require new wire schema; if it does, document as
+deferred," 60-VERIFICATION.md human item 2's `why_human`): a controller-side cross-check
+would require the pod to RETURN the substituted candidate/reference gate result to the
+Go controller, and today that value is computed pod-side and never crosses the
+EnvelopeOut/GateDecision wire seam — `pkg/dispatch.GateDecision`
+(`verdict: Verdict; summary: string; findings: []Finding`) has no field for it. Adding
+one is a wire-schema change (new field on `EnvelopeOut`/`GateDecision`, both the Go
+struct and its Python pydantic mirror, plus the shared golden fixture
+`pkg/dispatch/testdata/gate_decision_golden.json` both languages' tests read) — squarely
+outside this plan's `files_modified` scope and the "no new wire schema" condition the
+operator's decision gated on.
+
+**Candidate future shape (if ever built):** add a structured
+`ExecutorFloorGateResult {candidateGateResult, referenceGateResult string}` (or similar)
+field to `pkg/dispatch.GateDecision` (mirrored in `verifier/verdict.py`'s `GateDecision`
+pydantic model), populated by `_apply_executor_floor_gate_dominance`'s captured
+`ExecutorFloorGateEvidence` before `model_dump`, then read by
+`patchRunningTerminal`/`ClassifyVerdict` as an independent cross-check against
+`out.Verdict` — closing the loop so even a malicious or buggy pod-side
+`_apply_executor_floor_gate_dominance` cannot forge an APPROVED past the controller.
+The pod-side downgrade this plan ships is sufficient for now: the controller already
+classifies the now-honest (downgraded) verdict via the unchanged `ClassifyVerdict`, and
+the floor is a human-gated park (never auto-promotes) with throwaway task-rung sibling
+branches (D-03) as the existing safety net.

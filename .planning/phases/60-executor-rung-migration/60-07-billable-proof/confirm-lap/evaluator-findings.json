@@ -1,0 +1,1 @@
+{"verdict": "APPROVED", "summary": "LangGraph candidate clears all four floor criteria: coherent tool-loop with successful recovery from test failures, valid commit on proper branch with matching headSHA, correct diff implementation with PASS gate result, and appropriate error recovery [gate-command: candidate=PASS reference=PASS]", "findings": []}
