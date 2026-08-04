@@ -231,9 +231,9 @@ def _handle_planner_result(
 
 def _path_in_declared_scope(path: str, declared_output_paths: list[str]) -> bool:
     """True when `path` (a worktree-relative diff path from
-    commit.worktree_diff_paths) is exactly one declared path or a
-    descendant of one, for at least one entry in declared_output_paths —
-    the D-11 commit-chokepoint containment check.
+    commit.worktree_diff_paths or commit.committed_delta_paths) is exactly
+    one declared path or a descendant of one, for at least one entry in
+    declared_output_paths — the D-11 commit-chokepoint containment check.
 
     Plain posixpath prefix comparison: repo-relative git paths are always
     POSIX-style regardless of host OS, and both operands here come from
@@ -293,25 +293,67 @@ def _handle_executor_result(
     """
     worktree_dir = tools._worktree_dir()
 
-    # D-11: read what WOULD be committed before anything commits, so the
-    # DeclaredOutputPaths check below can reject fail-closed with the
-    # worktree still dirty — bash writes routed around the tool-layer
-    # confinement (write_file/edit_file) cannot escape this chokepoint,
-    # since it reads the worktree's actual diff, not a log of tool calls.
-    diff_paths = commit.worktree_diff_paths(worktree_dir)
+    # D-11 (CR-01 root fix, 60-REVIEW.md): validate the COMPLETE branch
+    # state — the paths of any commits the agent created during the loop
+    # (base..HEAD, where base is the merge-base with the envelope's branch)
+    # UNIONED with the uncommitted working-tree diff — so the check below
+    # can reject fail-closed BEFORE the deterministic commit lands. `git
+    # status --porcelain` alone sees only uncommitted changes: a
+    # model-driven `git commit` routed through run_command (or any smuggled
+    # shell) would hide its paths from that check entirely — the exact
+    # bypass CR-01 reproduced. Bash writes routed around the tool-layer
+    # confinement (write_file/edit_file) cannot escape this chokepoint
+    # whether the agent leaves them uncommitted OR commits them itself.
+    # Gitignored files remain non-writes (plan 60-10): neither `git status`
+    # nor a base..HEAD tree diff reports an ignored, uncommitted file — but
+    # force-committing one makes it part of the branch delta, and it is
+    # then scope-checked like any other write.
+    try:
+        base_sha = commit.worktree_base_sha(worktree_dir, env.raw.get("branch", ""))
+        head_sha_before = commit.worktree_head_sha(worktree_dir)
+        committed_paths = commit.committed_delta_paths(worktree_dir, base_sha)
+        uncommitted_paths = commit.worktree_diff_paths(worktree_dir)
+    except commit.CommitError as exc:
+        return _fail(
+            in_path, stub_path, f"scope-base-unresolved: {exc}", terminal_reason="tool_failure"
+        )
+
+    diff_paths = list(dict.fromkeys(committed_paths + uncommitted_paths))
     if not diff_paths:
         return _empty_diff_blocked(in_path, stub_path)
 
     declared_output_paths = env.raw.get("declaredOutputPaths") or []
     violations = [p for p in diff_paths if not _path_in_declared_scope(p, declared_output_paths)]
     if violations:
-        return _fail(
-            in_path,
-            stub_path,
+        detail = (
             "declared-output-paths-violation: "
-            f"{'; '.join(violations)} not in DeclaredOutputPaths {declared_output_paths!r}",
-            terminal_reason="blocked",
+            f"{'; '.join(violations)} not in DeclaredOutputPaths {declared_output_paths!r}"
         )
+        if head_sha_before != base_sha:
+            # Surface WHICH agent-created commit(s) carried the violation
+            # onto the branch — best-effort: the fail-closed verdict above
+            # never depends on this annotation succeeding.
+            try:
+                smuggled = commit.agent_commits(worktree_dir, base_sha)
+            except commit.CommitError:
+                smuggled = []
+            if smuggled:
+                detail += f"; agent-created commit(s): {', '.join(smuggled)}"
+        return _fail(in_path, stub_path, detail, terminal_reason="blocked")
+
+    # WR-04 (60-REVIEW.md): collapse any agent-created commits back to the
+    # checkout base BEFORE the deterministic commit, so the branch carries
+    # exactly ONE TIDE-identity commit whose tree is the full dispatch
+    # delta — a model-self-attributed commit never survives, and
+    # changed_file_manifest (`git show HEAD`) below therefore reports the
+    # COMPLETE delta rather than the final fragment only (IN-01).
+    if head_sha_before != base_sha:
+        try:
+            commit.reset_to_base(worktree_dir, base_sha)
+        except commit.CommitError as exc:
+            return _fail(
+                in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure"
+            )
 
     try:
         head_sha, is_empty = commit.commit_worktree(worktree_dir, env.task_uid)

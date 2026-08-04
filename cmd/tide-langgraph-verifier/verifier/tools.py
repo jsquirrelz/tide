@@ -26,6 +26,7 @@ NetworkPolicy, no ambient provider credentials) rather than by an allowlist
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -85,6 +86,24 @@ MAX_RUN_EVIDENCE_COMMAND_BYTES = 256
 # CR-01: the ONLY source `run_gate_command` ever reads its command from.
 # Never a model-supplied tool-call argument, never repo content.
 GATE_COMMAND_ENV = "TIDE_GATE_COMMAND"
+
+# CR-01/WR-04 (60-REVIEW.md): run_command refuses git STATE MUTATION before
+# any subprocess spawns — mirroring git_read's allowlist posture on the one
+# tool where the model chooses what runs. The model may never trigger a
+# commit (verifier/commit.py's module invariant); the executor prompt
+# already says so, and this makes the refusal structural at the tool layer.
+# Deliberately a DENY of history/ref mutation only (commit/push/worktree/
+# update-ref/reset/rebase/merge/am/cherry-pick), not a full git allowlist:
+# read-only git via run_command stays possible, and file-level containment
+# is owned by the DeclaredOutputPaths chokepoint. This layer is
+# defense-in-depth with fast model feedback — a smuggled mutation (sh -c,
+# aliases) is caught by the chokepoint's committed-delta check in
+# __main__.py, which validates the FULL base..HEAD branch delta and is the
+# structural guarantee. An over-broad match (e.g. `git log --format=%am`)
+# fails closed with an explanatory refusal, never silently.
+_FORBIDDEN_RUN_COMMAND_RE = re.compile(
+    r"\bgit\b.*\b(commit|push|worktree|update-ref|reset|rebase|merge|am|cherry-pick)\b"
+)
 
 # T-57-01-04: caps a single read_file response so one adversarial large
 # file (or a legitimate but huge generated artifact) cannot blow the
@@ -443,7 +462,8 @@ def run_command(command: str) -> str:
     IS what gets executed — it is the ONE place in the entire image where
     the model chooses WHAT runs, not just WHEN. This is deliberate (the
     executor role needs to run its own build/test/lint commands) and the
-    bounds are STRUCTURAL, never an allowlist:
+    bounds are STRUCTURAL — plus the one narrow git-state-mutation denial
+    below (CR-01/WR-04, 60-REVIEW.md) — never a command allowlist:
       - confinement to the already-materialized Task worktree via
         subprocess `cwd=` (identical to every other tool in this module);
       - a dedicated RUN_COMMAND_TIMEOUT_SECONDS, independently tunable from
@@ -464,12 +484,24 @@ def run_command(command: str) -> str:
     not an OSError, and would crash the whole agent loop if uncaught); an
     unrunnable command (OSError) returns exit_code=1.
 
-    Phase 60 D-15 (plan 60-08): every invocation — success, timeout, or
-    OSError alike — is additionally recorded into the in-process command
-    trace (redact.string applied to `command` BEFORE recording, D-09's
-    redact-before-record ordering) for [drain_command_trace] to read into
-    RunEvidence.Commands. This recording is purely additive: it never
-    changes what this tool returns, executes, or how it fails.
+    Phase 60 D-15 (plan 60-08): every invocation — success, timeout,
+    OSError, or a git-state-mutation refusal alike — is additionally
+    recorded into the in-process command trace (redact.string applied to
+    `command` BEFORE recording, D-09's redact-before-record ordering) for
+    [drain_command_trace] to read into RunEvidence.Commands. This recording
+    is purely additive: it never changes what this tool returns, executes,
+    or how it fails.
+
+    CR-01/WR-04 (60-REVIEW.md): git STATE MUTATION (commit/push/worktree/
+    update-ref/reset/rebase/merge/am/cherry-pick) is refused before any
+    subprocess spawns — the orchestrator commits the worktree
+    deterministically (verifier/commit.py), and the model may never trigger
+    or attribute a commit. The refusal is recorded into the command trace
+    (exit 126) so the floor judge sees the attempt — commit-protocol-
+    fidelity evidence, not a silent drop. This tool-layer denial is
+    defense-in-depth: the DeclaredOutputPaths chokepoint's committed-delta
+    check (__main__.py) remains the structural guarantee against a
+    smuggled mutation.
     """
     # See git_read's identical guard above: not every dispatch provisions a
     # worktree, and an OSError from a missing cwd must stay a recoverable
@@ -479,6 +511,17 @@ def run_command(command: str) -> str:
         return f"exit_code=1\nstdout:\nstderr:\n{_worktree_unavailable_message()}"
 
     redacted_command = redact.string(command)
+    if _FORBIDDEN_RUN_COMMAND_RE.search(command):
+        # 126 = "command invoked cannot execute" — recorded so the floor
+        # judge sees the model ATTEMPTED a git mutation (WR-04's integrity
+        # signal), never a silent drop from the evidence trace.
+        _record_command_trace(redacted_command, 126, 0.0)
+        return (
+            "exit_code=1\nstdout:\nstderr:\nrun_command refuses git state "
+            "mutation; the orchestrator commits your worktree "
+            "deterministically after the loop — write files and leave them "
+            "uncommitted"
+        )
     started_at = time.monotonic()
     try:
         result = subprocess.run(  # noqa: S602 — D-10: the model's own command IS what executes here, by design

@@ -126,15 +126,16 @@ def commit_worktree(worktree_dir: str, task_uid: str) -> tuple[str, bool]:
     identity. Returns (head_sha, is_empty).
 
     Mirrors CommitWorktree's four-step sequence exactly:
-      1. `git -C <dir> status --porcelain` — empty stdout means no diff;
-         returns ("", True) immediately with NO commit created.
+      1. `git -C <dir> status --porcelain=v1` — empty stdout means no diff;
+         returns ("", True) immediately with NO commit created (the `=v1`
+         pin mirrors [worktree_diff_paths], IN-02).
       2. `git -C <dir> add -A`.
       3. `git -c user.name=<name> -c user.email=<email> -C <dir> commit
          -m "tide: task <task_uid> authored"` — the -c flags MUST precede
          -C and the subcommand, exactly as the Go original documents.
       4. `git -C <dir> rev-parse HEAD` → returns (sha, False).
     """
-    status = _run(["git", "-C", worktree_dir, "status", "--porcelain"])
+    status = _run(["git", "-C", worktree_dir, "status", "--porcelain=v1"])
     if status.stdout.strip() == "":
         return "", True
 
@@ -161,19 +162,23 @@ def commit_worktree(worktree_dir: str, task_uid: str) -> tuple[str, bool]:
 def worktree_diff_paths(worktree_dir: str) -> list[str]:
     """Return the repo-relative paths with uncommitted changes in
     worktree_dir — staged, unstaged, and untracked — read via `git status
-    --porcelain` BEFORE any commit is made.
+    --porcelain=v1` BEFORE any commit is made.
 
     Phase 60 MIG-05/D-11: `__main__.py`'s executor branch calls this BEFORE
     [commit_worktree] so its DeclaredOutputPaths commit chokepoint can
     reject fail-closed on a scope violation before anything lands, and so
     an empty result here can be classified as an empty-diff failure without
-    creating (and then having to notice) an empty commit. `git status
-    --porcelain`'s short format is a fixed 2-character status code, a
-    single space, then the path — a rename line ("R  old -> new") reports
-    the new path only, matching [changed_file_manifest]'s post-commit
-    convention.
+    creating (and then having to notice) an empty commit. This is the
+    UNCOMMITTED half of the chokepoint only — commits the agent smuggled
+    onto the branch mid-loop are invisible to `git status` and are covered
+    by [committed_delta_paths] (CR-01, 60-REVIEW.md). The `=v1` pin
+    (IN-02) decouples the parse below from any status.short/porcelain-v2
+    git config the image might ever grow: v1's short format is a fixed
+    2-character status code, a single space, then the path — a rename line
+    ("R  old -> new") reports the new path only, matching
+    [changed_file_manifest]'s post-commit convention.
     """
-    status = _run(["git", "-C", worktree_dir, "status", "--porcelain"])
+    status = _run(["git", "-C", worktree_dir, "status", "--porcelain=v1"])
     paths: list[str] = []
     for line in status.stdout.splitlines():
         if not line:
@@ -183,6 +188,69 @@ def worktree_diff_paths(worktree_dir: str) -> list[str]:
             rest = rest.split(" -> ", 1)[1]
         paths.append(rest.strip('"'))
     return paths
+
+
+def worktree_head_sha(worktree_dir: str) -> str:
+    """Return worktree_dir's current HEAD SHA — read BEFORE [commit_worktree]
+    so the executor chokepoint can tell whether the agent created commits
+    during the loop (HEAD != base) without re-running rev-parse inline."""
+    return _run(["git", "-C", worktree_dir, "rev-parse", "HEAD"]).stdout.strip()
+
+
+def worktree_base_sha(worktree_dir: str, branch: str) -> str:
+    """Resolve the commit this worktree was checked out FROM — the anchor of
+    the CR-01 committed-delta scope check (60-REVIEW.md).
+
+    `branch` is the envelope's manager-authored base branch ([ensure_worktree]
+    created the task branch from it), never a model-supplied value. The base
+    is `git merge-base <branch> HEAD`, not `git rev-parse <branch>`: if the
+    base branch advanced concurrently mid-dispatch, merge-base still yields
+    the fork point this worktree actually started from, while a plain
+    rev-parse would mis-anchor the delta at the branch's NEW tip.
+
+    Fail-closed: an empty branch (or an unresolvable ref) raises CommitError
+    — the chokepoint must never silently degrade to the uncommitted-only
+    check CR-01 proved bypassable.
+    """
+    if not branch:
+        raise CommitError(
+            "worktree_base_sha: empty branch — cannot anchor the DeclaredOutputPaths scope check"
+        )
+    return _run(["git", "-C", worktree_dir, "merge-base", branch, "HEAD"]).stdout.strip()
+
+
+def committed_delta_paths(worktree_dir: str, base_sha: str) -> list[str]:
+    """Return the repo-relative paths changed by commits the worktree branch
+    carries beyond base_sha — the COMMITTED half of the CR-01 chokepoint
+    (60-REVIEW.md): a model-driven `git commit` routed through run_command
+    (or any smuggled shell) hides its paths from `git status --porcelain`,
+    but not from a base..HEAD tree diff. Rename detection is deliberately
+    left off, so a rename reports BOTH the old and the new path — stricter,
+    fail-closed scoping."""
+    result = _run(["git", "-C", worktree_dir, "diff", "--name-only", base_sha, "HEAD"])
+    return [line.strip().strip('"') for line in result.stdout.splitlines() if line.strip()]
+
+
+def agent_commits(worktree_dir: str, base_sha: str) -> list[str]:
+    """Return one "sha subject" line per commit on base_sha..HEAD — the
+    commits the AGENT created during the loop (the deterministic
+    [commit_worktree] has not run yet at every call site). Used to surface
+    WHICH commit introduced a DeclaredOutputPaths violation in the
+    fail-closed error (CR-01, 60-REVIEW.md)."""
+    result = _run(["git", "-C", worktree_dir, "log", "--format=%h %s", base_sha + "..HEAD"])
+    return [line for line in result.stdout.splitlines() if line.strip()]
+
+
+def reset_to_base(worktree_dir: str, base_sha: str) -> None:
+    """Mixed-reset the worktree branch back to base_sha, keeping every file
+    change (including changes from agent-created commits) in the working
+    tree so [commit_worktree]'s `add -A` stages ALL of it as the ONE
+    TIDE-identity commit — WR-04's guarantee (60-REVIEW.md) that no
+    model-self-attributed commit ever survives onto the branch, and IN-01's
+    guarantee that the post-commit manifest (`git show HEAD`) reflects the
+    FULL dispatch delta. Same non-agentic discipline as the rest of this
+    module: called deterministically by the entrypoint, never a tool."""
+    _run(["git", "-C", worktree_dir, "reset", "--mixed", "-q", base_sha])
 
 
 # Mirrors pkg/dispatch.MaxRunEvidencePathBytes — the per-path truncation

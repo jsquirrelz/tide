@@ -68,11 +68,25 @@ def _run_git(args: list[str], cwd: Path) -> None:
     )
 
 
+# The branch names fixture_worktree models production's two-ref topology
+# with: ensure_worktree checks the task branch (tide/wt-<uid>) out FROM the
+# envelope's base branch, so the two are DISTINCT refs — a commit made on
+# the task branch never moves the base branch. CR-01 (60-REVIEW.md)'s
+# committed-delta scope check depends on exactly this separation; a
+# single-branch fixture would make base..HEAD vacuously empty.
+FIXTURE_BASE_BRANCH = "tide/run-base"
+FIXTURE_TASK_BRANCH = "tide/wt-fixture"
+
+
 @pytest.fixture
 def fixture_worktree(tmp_path: Path) -> Path:
     """Build a real git repository representing an ALREADY-MATERIALIZED Task
     worktree (RESEARCH.md Pitfall D): git init, local (not global)
-    user.name/user.email, one committed tracked file.
+    user.name/user.email, one committed tracked file, and production's
+    two-ref topology — the base branch (FIXTURE_BASE_BRANCH, what an
+    envelope's `branch` field names) marking the checkout base, with the
+    task branch (FIXTURE_TASK_BRANCH, ensure_worktree's tide/wt-<uid>
+    shape) checked out from it.
 
     Downstream tests must treat this directory the way the verifier's
     git_read tool treats `/workspace/worktrees/{task-uid}/` in production —
@@ -92,6 +106,9 @@ def fixture_worktree(tmp_path: Path) -> Path:
 
     _run_git(["add", "README.md"], worktree_dir)
     _run_git(["commit", "-m", "initial commit"], worktree_dir)
+
+    _run_git(["branch", FIXTURE_BASE_BRANCH], worktree_dir)
+    _run_git(["checkout", "-q", "-b", FIXTURE_TASK_BRANCH], worktree_dir)
 
     return worktree_dir
 

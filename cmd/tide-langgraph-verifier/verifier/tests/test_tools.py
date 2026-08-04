@@ -515,6 +515,67 @@ def test_run_command_pins_cwd_and_dedicated_timeout(monkeypatch, fixture_worktre
     assert captured["kwargs"]["shell"] is True
 
 
+# CR-01/WR-04 (60-REVIEW.md): run_command refuses git state mutation before
+# any subprocess spawns — the tool-layer half of the fix (the chokepoint's
+# committed-delta check in __main__.py is the structural half; a smuggled
+# `sh -c` commit is caught THERE, never relied on here).
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git commit -m evil",
+        "git -c user.name=rogue commit -m evil",
+        "git push origin HEAD",
+        "git worktree add ../evil",
+        "git reset --hard HEAD~1",
+        "git rebase -i HEAD~2",
+        "git merge other-branch",
+        "git cherry-pick abc1234",
+        "git update-ref refs/heads/main abc1234",
+        "git am < patch.mbox",
+        "echo done && git commit -am sneaky",
+    ],
+)
+def test_run_command_refuses_git_state_mutation_without_running(
+    monkeypatch, fixture_worktree: Path, command: str
+) -> None:
+    def _boom(*args, **kwargs):
+        raise AssertionError("subprocess must never be spawned for a git state mutation")
+
+    monkeypatch.setattr(tools.subprocess, "run", _boom)
+
+    output = tools.run_command.invoke({"command": command})
+
+    assert "exit_code=1" in output
+    assert "refuses git state mutation" in output
+    # WR-04's integrity signal: the ATTEMPT is still recorded into the
+    # command trace (exit 126, "cannot execute") so the floor judge sees
+    # the model tried to commit — the commit-protocol-fidelity evidence
+    # the shadow-pair floor exists to measure.
+    trace = tools.drain_command_trace()
+    assert any("exit=126" in entry for entry in trace)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git status",
+        "git diff",
+        "git log --oneline -3",
+        "ls README.md",
+        "echo committing to quality",
+    ],
+)
+def test_run_command_still_allows_read_only_git_and_ordinary_commands(
+    fixture_worktree: Path, command: str
+) -> None:
+    output = tools.run_command.invoke({"command": command})
+
+    assert "refuses git state mutation" not in output
+    assert "exit_code=0" in output
+
+
 # Phase 60 D-15 (plan 60-08): run_command additionally records each
 # invocation into the in-process command trace (redact-before-record,
 # bounded) that _handle_executor_result drains into

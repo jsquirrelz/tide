@@ -10,6 +10,7 @@ from pathlib import Path
 
 from verifier import __main__ as entrypoint
 from verifier import commit, tools
+from verifier.tests.conftest import FIXTURE_BASE_BRANCH
 
 
 def _fake_run_agent(text: str):
@@ -45,6 +46,11 @@ def _executor_envelope(envelope_in_dict, **overrides):
         level="task",
         provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
         declaredOutputPaths=["EXECUTOR_WROTE_THIS.txt"],
+        # CR-01 (60-REVIEW.md): the chokepoint anchors its committed-delta
+        # scope check on the envelope's base branch — production executor
+        # envelopes always carry one (buildEnvelopeIn), and fixture_worktree
+        # models the same two-ref topology.
+        branch=FIXTURE_BASE_BRANCH,
     )
     defaults.update(overrides)
     return envelope_in_dict(**defaults)
@@ -65,11 +71,22 @@ def _commit_gitignore(worktree: Path, *patterns: str) -> None:
     demo-fixture repo's real-world shape (plan 60-10 Task 2): the ignore
     rules MUST already be committed before the chokepoint runs, otherwise
     an uncommitted .gitignore would itself show up as `??` in `git status
-    --porcelain` and become its own declared-output-paths violation."""
+    --porcelain` and become its own declared-output-paths violation. The
+    base branch ref is advanced to include this commit — in production the
+    .gitignore ships in the SEEDED base repo, i.e. at-or-before the
+    worktree's checkout base, never as part of the dispatch's own
+    base..HEAD delta (CR-01's committed-delta check would otherwise flag
+    it, correctly, as an undeclared committed write)."""
     (worktree / ".gitignore").write_text("\n".join(patterns) + "\n")
     subprocess.run(["git", "-C", str(worktree), "add", ".gitignore"], check=True)
     subprocess.run(
         ["git", "-C", str(worktree), "commit", "-m", "add .gitignore"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(worktree), "branch", "-f", FIXTURE_BASE_BRANCH],
         capture_output=True,
         text=True,
         check=True,
@@ -228,6 +245,186 @@ def test_declared_output_paths_allows_a_descendant_of_a_declared_directory(
 
     assert exit_code == 0
     assert _commit_count(fixture_worktree) == 2
+
+
+# ---------------------------------------------------------------------------
+# CR-01 (60-REVIEW.md): the chokepoint validates the COMPLETE branch state —
+# commits the agent smuggled onto the task branch during the loop PLUS the
+# uncommitted working-tree diff. A model-driven `git commit` (via run_command
+# or any smuggled shell) must never hide an out-of-scope path from the
+# DeclaredOutputPaths check, and (WR-04) any agent-created commit must be
+# collapsed so the branch carries exactly ONE TIDE-identity commit.
+# ---------------------------------------------------------------------------
+
+
+def _smuggle_commit(worktree: Path, path: str, content: str, message: str) -> None:
+    """Write `path` and commit it directly — simulating a model routing a
+    `git commit` around the tool layer (the CR-01 bypass shape). Deliberately
+    NOT tools.run_command: the chokepoint must catch a smuggled commit even
+    when the tool-layer git-mutation denial is defeated (sh -c, aliases)."""
+    (worktree / path).write_text(content)
+    subprocess.run(["git", "-C", str(worktree), "add", path], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(worktree), "commit", "-m", message],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_self_committed_out_of_scope_file_is_caught_by_the_chokepoint(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """The reviewer's reproduced bypass: the agent self-commits an
+    out-of-scope file mid-loop (invisible to `git status --porcelain`), then
+    leaves the declared file uncommitted. The chokepoint must reject
+    fail-closed and name the smuggled commit — never emit a green envelope
+    with the rogue file riding the branch."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    assert _commit_count(fixture_worktree) == 1
+
+    def _agent(model, prompt, role: str = "executor", level: str = "task"):  # noqa: ARG001
+        _smuggle_commit(
+            fixture_worktree, "OUT_OF_SCOPE.txt", "rogue content\n", "smuggled mid-loop commit"
+        )
+        (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("declared content\n")
+        return "did the work"
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_agent,
+    )
+
+    assert exit_code == 1
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 1
+    assert "declared-output-paths-violation" in out["reason"]
+    assert "OUT_OF_SCOPE.txt" in out["reason"]
+    # The fail-closed error surfaces WHICH commit introduced the violation.
+    assert "agent-created commit" in out["reason"]
+    assert "smuggled mid-loop commit" in out["reason"]
+    assert "git" not in out
+    assert "artifacts" not in out
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["exitCode"] == 1
+    assert stub["terminalReason"] == "blocked"
+
+
+def test_in_scope_agent_commits_are_collapsed_into_one_tide_identity_commit(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """WR-04 (60-REVIEW.md): an agent-created IN-scope commit (arbitrary
+    self-attributed identity) must not survive — the deterministic path
+    resets to the checkout base so the branch carries exactly one
+    TIDE-identity commit whose tree is the FULL dispatch delta (which also
+    closes IN-01: the manifest reflects the whole delta, not the last
+    commit only)."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    assert _commit_count(fixture_worktree) == 1
+
+    def _agent(model, prompt, role: str = "executor", level: str = "task"):  # noqa: ARG001
+        (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").mkdir()
+        (fixture_worktree / "EXECUTOR_WROTE_THIS.txt" / "committed.txt").write_text("mid-loop\n")
+        subprocess.run(
+            ["git", "-C", str(fixture_worktree), "add", "-A"], check=True, capture_output=True
+        )
+        subprocess.run(
+            [
+                "git",
+                "-c", "user.name=Rogue Model",
+                "-c", "user.email=rogue@model.invalid",
+                "-C", str(fixture_worktree),
+                "commit", "-m", "model self-attributed commit",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        (fixture_worktree / "EXECUTOR_WROTE_THIS.txt" / "uncommitted.txt").write_text("post-commit\n")
+        return "did the work in two pieces"
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            _executor_envelope(
+                envelope_in_dict,
+                taskUID="collapse-uid",
+                declaredOutputPaths=["EXECUTOR_WROTE_THIS.txt"],
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_agent,
+    )
+
+    assert exit_code == 0
+    # Exactly ONE commit beyond the base — the agent's own commit was
+    # collapsed, never stacked under the deterministic commit.
+    assert _commit_count(fixture_worktree) == 2
+
+    author = subprocess.run(
+        ["git", "-C", str(fixture_worktree), "log", "-1", "--format=%an <%ae>"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    name, email = commit.agent_identity()
+    assert name in author
+    assert email in author
+    assert "Rogue Model" not in author
+
+    tree = _committed_tree(fixture_worktree)
+    assert "EXECUTOR_WROTE_THIS.txt/committed.txt" in tree
+    assert "EXECUTOR_WROTE_THIS.txt/uncommitted.txt" in tree
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 0
+    # IN-01: the manifest covers the FULL dispatch delta.
+    assert sorted(out["artifacts"]) == [
+        "EXECUTOR_WROTE_THIS.txt/committed.txt",
+        "EXECUTOR_WROTE_THIS.txt/uncommitted.txt",
+    ]
+    assert out["runEvidence"]["changedFileTotal"] == 2
+
+
+def test_missing_envelope_branch_fails_closed_before_any_commit(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """Without the envelope's base branch the committed-delta half of the
+    chokepoint cannot be anchored — fail closed rather than silently
+    degrading to the uncommitted-only check CR-01 proved bypassable."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("authored content\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict, branch="")))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("did the work"),
+    )
+
+    assert exit_code == 1
+    assert _commit_count(fixture_worktree) == 1  # no commit created
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 1
+    assert "scope-base-unresolved" in out["reason"]
 
 
 # ---------------------------------------------------------------------------
