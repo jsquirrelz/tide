@@ -1,0 +1,73 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"shadow-pair-task-rung-experiment","namespace":"tide-shadow-pair-task-rung"},"spec":{"baseline":{"ref":"tide/wt-bb4770b4-18ac-422d-87fe-d2c793277eef","summary":"Trailing baseline: the CLI (Claude Code) subagent's task-level execution of fixture-prompt.md's real coding task (add Farewell to main.go + a table-driven TestFarewell), committed on its own sibling branch. Compared against the LangGraph candidate sibling's own execution of the SAME prompt at the SAME rung."},"candidateRef":"shadow-pair-task-rung-candidate","projectRef":"shadow-pair-task-rung-project","shadowPair":{"rung":"task","tidepoolGroup":"shadow-pair-task-rung-reduce"}}}
+  creationTimestamp: "2026-08-04T00:06:02Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-task-rung-project
+  name: shadow-pair-task-rung-experiment
+  namespace: tide-shadow-pair-task-rung
+  resourceVersion: "8922"
+  uid: 7ca5b2e4-bfe5-44ff-b8e9-62c7708f4be0
+spec:
+  baseline:
+    ref: tide/wt-bb4770b4-18ac-422d-87fe-d2c793277eef
+    summary: 'Trailing baseline: the CLI (Claude Code) subagent''s task-level execution
+      of fixture-prompt.md''s real coding task (add Farewell to main.go + a table-driven
+      TestFarewell), committed on its own sibling branch. Compared against the LangGraph
+      candidate sibling''s own execution of the SAME prompt at the SAME rung.'
+  candidateRef: shadow-pair-task-rung-candidate
+  projectRef: shadow-pair-task-rung-project
+  shadowPair:
+    rung: task
+    tidepoolGroup: shadow-pair-task-rung-reduce
+status:
+  candidateIdentity:
+    runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateKind: runtime
+  candidateTarget:
+    field: image
+    level: task
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateVersion: rung5-task-mechanics
+  conditions:
+  - lastTransitionTime: "2026-08-04T00:06:03Z"
+    message: Dispatched evaluator job tide-verifier-system-7ca5b2e4-bfe5-44ff-b8e9-62c7708f4be0-1
+      for candidate shadow-pair-task-rung-candidate@rung5-task-mechanics
+    reason: EvaluatorDispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-08-04T00:07:27Z"
+    message: 'SystemExperiment awaiting operator promotion approval — run: tide approve
+      shadow-pair-task-rung-project --system shadow-pair-task-rung-experiment (annotation
+      tideproject.k8s/approve-system=true)'
+    reason: AwaitingApproval
+    status: "True"
+    type: WaveOrLevelPaused
+  - lastTransitionTime: "2026-08-04T00:26:38Z"
+    message: SystemExperiment promotion approved and applied
+    reason: ApprovedByUser
+    status: "True"
+    type: Succeeded
+  - lastTransitionTime: "2026-08-04T00:32:32Z"
+    message: rolled back Levels.task.image to its pre-promotion value
+    reason: RolledBackByUser
+    status: "True"
+    type: RolledBack
+  evaluation:
+    completedAt: "2026-08-04T00:07:27Z"
+    decision: APPROVED
+  phase: RolledBack
+  promotion:
+    appliedAt: "2026-08-04T00:26:37Z"
+    field: image
+    level: task
+    mechanism: levelsPatch
+    previousValue: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  rolledBackAt: "2026-08-04T00:32:32Z"
