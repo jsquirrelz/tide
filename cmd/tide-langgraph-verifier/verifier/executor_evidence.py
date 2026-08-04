@@ -424,7 +424,16 @@ def _tool_result_snippet(content: object) -> str:
     stringifyToolResultContent, re-implemented here rather than imported —
     this Python image cannot import the Go package). Never raises — an
     unrecognized shape stringifies via str() rather than crashing
-    reconstruction."""
+    reconstruction.
+
+    WR-02 (60-REVIEW.md): redact.string runs on the FULL text BEFORE the
+    inner snippet truncation — D-09's locked redact-then-truncate ordering
+    holds at EVERY truncation site, not just the outer redact_truncate
+    chokepoint. Truncating first can split a secret across the 200-char
+    cut so the kept head fragment no longer matches the secret regex,
+    leaking partial key material from the CLI sibling's own tool output (an
+    untrusted-content source) into the evaluator prompt. The outer
+    chokepoint re-redacting the already-redacted text is a harmless no-op."""
     if isinstance(content, str):
         text = content
     elif isinstance(content, list):
@@ -434,7 +443,7 @@ def _tool_result_snippet(content: object) -> str:
         text = ""
     else:
         text = str(content)
-    text = " ".join(text.split())
+    text = redact.string(" ".join(text.split()))
     if len(text) > _TOOL_RESULT_SNIPPET_MAX_CHARS:
         return text[:_TOOL_RESULT_SNIPPET_MAX_CHARS] + "…(truncated)"
     return text

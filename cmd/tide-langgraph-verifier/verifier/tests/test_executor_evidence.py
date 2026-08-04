@@ -485,6 +485,43 @@ def test_reference_tool_loop_trace_reconstructs_from_events_jsonl(tmp_path: Path
     assert "tool_result: write_file: wrote 42 bytes to main.go" in reference_section
 
 
+def test_tool_result_snippet_secret_straddling_truncation_boundary_is_redacted(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """WR-02 (60-REVIEW.md): _tool_result_snippet must redact BEFORE its
+    inner 200-char truncation (D-09's locked ordering). A secret straddling
+    the snippet boundary would otherwise be split: the kept head fragment no
+    longer matches the secret regex, so the outer redact_truncate chokepoint
+    misses it and partial key material leaks into the evaluator prompt.
+    events.jsonl is the CLI sibling's own tool output — untrusted content."""
+    _set_shadow_env(monkeypatch, candidate_uid=None)
+    monkeypatch.delenv(tools.GATE_COMMAND_ENV, raising=False)
+
+    secret = "sk-ant-api03-" + "b" * 30
+    # 185 filler chars put the secret's start before the 200-char cut and
+    # its tail after it — the exact straddle shape the review describes.
+    straddling_content = "y" * 185 + " " + secret
+    _write_events_jsonl(
+        tmp_path,
+        "reference-uid",
+        [
+            {
+                "type": "user",
+                "message": {"content": [{"type": "tool_result", "content": straddling_content}]},
+            },
+        ],
+    )
+
+    out = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
+
+    assert secret not in out
+    # No fragment of the secret may survive the cut either — the redaction
+    # must run on the FULL text before any truncation.
+    assert "sk-ant-api03-" not in out
+    idx_reference = out.index("Reference (the incumbent")
+    assert "[REDACTED]" in out[idx_reference:]
+
+
 def test_reference_tool_loop_trace_missing_events_jsonl_degrades_to_visible_placeholder(
     tmp_path: Path, monkeypatch
 ) -> None:
