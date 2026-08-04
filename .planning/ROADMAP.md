@@ -444,7 +444,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4)*
 
-- [ ] 61-07-PLAN.md — Cheap-tier kind mechanics lap (both legs + over-maxShape rail + D-12 park, stub images, zero spend) + fixture + ci.yaml-only gates (wave 5)
+- [x] 61-07-PLAN.md — Cheap-tier kind mechanics lap (both legs + over-maxShape rail + D-12 park, stub images, zero spend) + fixture + ci.yaml-only gates (wave 5)
 
 **Wave 6** *(blocked on Wave 5, checkpoint)*
 
@@ -504,6 +504,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 6/8 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 7/8 | In Progress|  |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
