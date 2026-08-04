@@ -127,3 +127,9 @@ None - no external service configuration required. The tournament tier remains O
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-04*
+
+## Self-Check: PASSED
+
+All 9 declared files confirmed present on disk; all 4 commit hashes
+(`8daf5e34`, `539649ab`, `9c4497f8`, `f8bb8106`) confirmed present in
+`git log --oneline --all`.
