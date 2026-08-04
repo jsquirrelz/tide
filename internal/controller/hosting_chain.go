@@ -570,3 +570,107 @@ func triggerTournamentRound(
 
 	return true, ctrl.Result{}, nil
 }
+
+// setTournamentGenerateFilterConflictCondition stamps
+// ConditionDynamicWorkflowConflict=True (D-12) — mirrors
+// setTidepoolShapeParkedCondition's exact idempotent shape (drafted
+// verbatim in 61-RESEARCH.md).
+func setTournamentGenerateFilterConflictCondition(conditions *[]metav1.Condition, level string) bool {
+	existing := meta.FindStatusCondition(*conditions, tideprojectv1alpha3.ConditionDynamicWorkflowConflict)
+	if existing != nil && existing.Status == metav1.ConditionTrue {
+		return false // idempotent
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionDynamicWorkflowConflict,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonTournamentGenerateFilterBothEnabled,
+		Message:            tournamentGenerateFilterConflictMessage(level),
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// clearTournamentGenerateFilterConflictCondition flips
+// ConditionDynamicWorkflowConflict to False ONLY when currently True — the
+// recover path once the operator disables one of the two conflicting config
+// gates, or a re-materialized child no longer authors both request fields.
+func clearTournamentGenerateFilterConflictCondition(conditions *[]metav1.Condition) bool {
+	existing := meta.FindStatusCondition(*conditions, tideprojectv1alpha3.ConditionDynamicWorkflowConflict)
+	if existing == nil || existing.Status != metav1.ConditionTrue {
+		return false
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionDynamicWorkflowConflict,
+		Status:             metav1.ConditionFalse,
+		Reason:             "DynamicWorkflowConflictCleared",
+		Message:            "at most one dynamic-workflow gate/request is active; round dispatch resumed.",
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+func tournamentGenerateFilterConflictMessage(level string) string {
+	return fmt.Sprintf(
+		"both tournament and generateFilter config gates are enabled at level %q, or a single child authored both request fields; exactly one dynamic-workflow shape must be active at a time — this is a config error, not a request-level choice",
+		level,
+	)
+}
+
+// checkTournamentGenerateFilterConflict is the D-12 mutual-exclusion check
+// every seam's reconcilePlannerDispatch calls ONCE per reconcile,
+// immediately BEFORE either triggerGenerateFilterRound or
+// triggerTournamentRound fires for level — at the call site, never inside
+// either trigger function, so both stay independently reusable and neither
+// grows a dependency on the other's config gate.
+//
+// conflicted=true means the caller MUST return immediately without firing
+// either round: both level-wide config gates resolved open at once, OR the
+// seam object itself authored both request fields
+// (hasGenerateFilterRequest && hasTournamentRequest) — either shape is a
+// silent-precedence-pick hazard (T-61-09), so this always parks loudly via
+// ConditionDynamicWorkflowConflict + a Warning event rather than picking a
+// winner. conflicted=false means at most one gate/request is active; any
+// stale True condition was already cleared as the recover path.
+func checkTournamentGenerateFilterConflict(
+	ctx context.Context,
+	c client.Client,
+	recorder record.EventRecorder,
+	deps PlannerReconcilerDeps,
+	targetObj client.Object,
+	conditions *[]metav1.Condition,
+	level string,
+	hasGenerateFilterRequest bool,
+	hasTournamentRequest bool,
+) (conflicted bool, res ctrl.Result, err error) {
+	gfDefaults, gfGateOpen := deps.GenerateFilterDefaults[level]
+	tDefaults, tGateOpen := deps.TournamentDefaults[level]
+	bothGatesOpen := gfGateOpen && gfDefaults.Enabled && tGateOpen && tDefaults.Enabled
+	bothRequestsAuthored := hasGenerateFilterRequest && hasTournamentRequest
+
+	if !bothGatesOpen && !bothRequestsAuthored {
+		if before, ok := targetObj.DeepCopyObject().(client.Object); ok {
+			patch := client.MergeFrom(before)
+			if clearTournamentGenerateFilterConflictCondition(conditions) {
+				if pErr := c.Status().Patch(ctx, targetObj, patch); pErr != nil {
+					return false, ctrl.Result{}, fmt.Errorf("checkTournamentGenerateFilterConflict: clear conflict condition: %w", pErr)
+				}
+			}
+		}
+		return false, ctrl.Result{}, nil
+	}
+
+	before, ok := targetObj.DeepCopyObject().(client.Object)
+	if !ok {
+		return true, ctrl.Result{}, fmt.Errorf("checkTournamentGenerateFilterConflict: %T does not implement client.Object", targetObj)
+	}
+	patch := client.MergeFrom(before)
+	if setTournamentGenerateFilterConflictCondition(conditions, level) {
+		if pErr := c.Status().Patch(ctx, targetObj, patch); pErr != nil {
+			return true, ctrl.Result{}, fmt.Errorf("checkTournamentGenerateFilterConflict: patch conflict condition: %w", pErr)
+		}
+		if recorder != nil {
+			recorder.Event(targetObj, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTournamentGenerateFilterBothEnabled, tournamentGenerateFilterConflictMessage(level))
+		}
+	}
+	return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}

@@ -1754,7 +1754,26 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 	// Inserted BEFORE the single-planner dispatch tail below. Config gate
 	// CLOSED at "project" -> triggered=false, this function falls through
 	// byte-identical (D-15).
+	// Phase 61 FAN-05 D-12: mutual-exclusion check — BEFORE either round
+	// trigger below. Project authors neither request field (D-01: no parent
+	// planner), so this only ever catches both level-wide config gates open.
+	if conflicted, res, cErr := checkTournamentGenerateFilterConflict(ctx, r.Client, r.Recorder, r.Deps, project, &project.Status.Conditions, "project", false, false); cErr != nil {
+		return ctrl.Result{}, cErr
+	} else if conflicted {
+		return res, nil
+	}
+
 	if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, project, &project.Status.Conditions, project, "project", nil); tErr != nil {
+		return ctrl.Result{}, tErr
+	} else if triggered {
+		return res, nil
+	}
+
+	// Phase 61 FAN-05 D-09/D-10: config-declared round trigger — the
+	// "project" seam is config-declared ONLY (mirrors the generate-and-filter
+	// trigger immediately above: Project has no parent planner to emit a
+	// tournament request, so request is always nil).
+	if triggered, res, tErr := triggerTournamentRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, project, &project.Status.Conditions, project, "project", nil); tErr != nil {
 		return ctrl.Result{}, tErr
 	} else if triggered {
 		return res, nil
@@ -1790,6 +1809,18 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		envInJSON, err = json.Marshal(envIn)
 		if err != nil {
 			return ctrl.Result{}, fmt.Errorf("marshal project planner envelope with generate-filter ceiling: %w", err)
+		}
+	}
+
+	// Phase 61 FAN-05 D-09/D-10 second trigger leg: tell the project planner
+	// the MILESTONE-level tournament ceiling ONLY when that child level's
+	// own config gate is open — mirrors the GenerateFilterN injection
+	// immediately above.
+	if tDefaults, gateOpen := r.Deps.TournamentDefaults["milestone"]; gateOpen && tDefaults.Enabled {
+		envIn.TournamentN = ResolveTidepoolRails(project, "milestone", r.Deps.FanoutDefaults).MaxShape
+		envInJSON, err = json.Marshal(envIn)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("marshal project planner envelope with tournament ceiling: %w", err)
 		}
 	}
 
