@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: executing
-stopped_at: Phase 60 parked at 60-07 SYS-01 gate — floor verdict APPROVED 0 findings (relap-5); awaiting operator approval
-last_updated: "2026-08-04T00:17:35.572Z"
+stopped_at: Phase 60 verification human_needed — SC3 clearance-integrity + dominance-gap ruling await operator
+last_updated: "2026-08-04T02:00:23.618Z"
 last_activity: 2026-08-03 -- Phase 60 execution started
 progress:
   total_phases: 11
-  completed_phases: 7
+  completed_phases: 8
   total_plans: 85
-  completed_plans: 84
-  percent: 64
+  completed_plans: 85
+  percent: 73
 ---
 
 # Project State
@@ -211,9 +211,9 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-08-04T00:17:35.522Z
-Stopped at: Phase 60 parked at 60-07 SYS-01 gate — floor verdict APPROVED 0 findings (relap-5); awaiting operator approval
-Resume file: .planning/phases/60-executor-rung-migration/60-07-billable-proof/relap-5/RESULT.md
+Last session: 2026-08-04T02:00:23.566Z
+Stopped at: Phase 60 verification human_needed — SC3 clearance-integrity + dominance-gap ruling await operator
+Resume file: .planning/phases/60-executor-rung-migration/60-VERIFICATION.md
 
 ## Operator Next Steps
 
