@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
 status: planning
-stopped_at: "Phase 60 COMPLETE (12/12, verification passed 3/3) — next: Phase 61"
-last_updated: "2026-08-04T13:27:04.013Z"
+stopped_at: Phase 61 context gathered
+last_updated: "2026-08-04T16:36:17.401Z"
 last_activity: 2026-08-04
 progress:
   total_phases: 11
@@ -211,9 +211,9 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-08-04T13:27:03.978Z
-Stopped at: Phase 60 COMPLETE (12/12, verification passed 3/3) — next: Phase 61
-Resume file: .planning/phases/60-executor-rung-migration/60-VERIFICATION.md
+Last session: 2026-08-04T16:36:17.369Z
+Stopped at: Phase 61 context gathered
+Resume file: .planning/phases/61-tournament-selection-cost-gated-opt-in/61-CONTEXT.md
 
 ## Operator Next Steps
 
