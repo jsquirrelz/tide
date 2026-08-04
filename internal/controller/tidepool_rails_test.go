@@ -301,7 +301,7 @@ func TestEnsureTidepoolGroupReservation_Quorum_ReservesSiblingsOnly(t *testing.T
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1).Build()
 
 	reservations := budget.NewReservationStore()
-	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100)
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil)
 	if err != nil {
 		t.Fatalf("ensureTidepoolGroupReservation: %v", err)
 	}
@@ -327,7 +327,7 @@ func TestEnsureTidepoolGroupReservation_Judge_ReservesReduceToo(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0).Build()
 
 	reservations := budget.NewReservationStore()
-	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100)
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil)
 	if err != nil {
 		t.Fatalf("ensureTidepoolGroupReservation: %v", err)
 	}
@@ -357,7 +357,7 @@ func TestEnsureTidepoolGroupReservation_InsufficientHeadroom_BlocksBeforeAnySpen
 
 	reservations := budget.NewReservationStore()
 	// total = 2 * 100 = 200 > cap 150 -> insufficient headroom.
-	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib0, 100)
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib0, 100, nil)
 	if err != nil {
 		t.Fatalf("ensureTidepoolGroupReservation: %v", err)
 	}
@@ -390,7 +390,7 @@ func TestEnsureTidepoolGroupReservation_Idempotent(t *testing.T) {
 
 	reservations := budget.NewReservationStore()
 	for range 2 {
-		if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100); err != nil {
+		if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil); err != nil {
 			t.Fatalf("ensureTidepoolGroupReservation: %v", err)
 		}
 	}
@@ -433,7 +433,7 @@ func TestEnsureTidepoolGroupReservation_ReEntrant_AdmitsAllSiblingsUnderTightCap
 	reservations := budget.NewReservationStore()
 
 	// First sibling admits the whole group: 3*100 + judge 100 = 400 < 500.
-	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib0, 100)
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib0, 100, nil)
 	if err != nil {
 		t.Fatalf("first sibling: %v", err)
 	}
@@ -448,7 +448,7 @@ func TestEnsureTidepoolGroupReservation_ReEntrant_AdmitsAllSiblingsUnderTightCap
 	// is already admitted, so the gate charges only the zero incremental,
 	// never the full total again.
 	for _, sib := range []*tideprojectv1alpha3.Task{sib1, sib2, sib0} {
-		blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib, 100)
+		blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib, 100, nil)
 		if err != nil {
 			t.Fatalf("re-entrant sibling %s: %v", sib.Name, err)
 		}
@@ -477,7 +477,7 @@ func TestEnsureTidepoolGroupReservation_Filter_ReservesTwoSlotsPerSibling(t *tes
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1, sib2).Build()
 
 	reservations := budget.NewReservationStore()
-	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100)
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil)
 	if err != nil {
 		t.Fatalf("ensureTidepoolGroupReservation: %v", err)
 	}
@@ -517,7 +517,7 @@ func TestEnsureTidepoolGroupReservation_Filter_ReEntrant_AddsZeroIncremental(t *
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1).Build()
 
 	reservations := budget.NewReservationStore()
-	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100); err != nil {
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil); err != nil {
 		t.Fatalf("first admission: %v", err)
 	}
 	firstTotal := reservations.TotalReserved()
@@ -530,7 +530,7 @@ func TestEnsureTidepoolGroupReservation_Filter_ReEntrant_AddsZeroIncremental(t *
 	// ZERO incremental — the double-count guard the D-14.2 billable proof
 	// fixed must hold for the filter strategy's 2N total too.
 	for _, sib := range []*tideprojectv1alpha3.Task{sib0, sib1} {
-		blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib, 100)
+		blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib, 100, nil)
 		if err != nil {
 			t.Fatalf("re-entrant %s: %v", sib.Name, err)
 		}
@@ -563,7 +563,7 @@ func TestEnsureTidepoolGroupReservation_Filter_InsufficientHeadroom_BlocksBefore
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1, project).WithStatusSubresource(project).Build()
 
 	reservations := budget.NewReservationStore()
-	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib0, 100)
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, project, sib0, 100, nil)
 	if err != nil {
 		t.Fatalf("ensureTidepoolGroupReservation: %v", err)
 	}
@@ -601,7 +601,7 @@ func TestEnsureTidepoolGroupReservation_Filter_VerifierSlotSurvivesCandidateSett
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1).Build()
 
 	reservations := budget.NewReservationStore()
-	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100); err != nil {
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil); err != nil {
 		t.Fatalf("admission: %v", err)
 	}
 
@@ -631,7 +631,7 @@ func TestEnsureTidepoolGroupReservation_Filter_NoReinflationAfterCandidateSettle
 		WithStatusSubresource(sib0, sib1).Build()
 
 	reservations := budget.NewReservationStore()
-	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100); err != nil {
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil); err != nil {
 		t.Fatalf("first admission: %v", err)
 	}
 	if got := reservations.TotalReserved(); got != 400 {
@@ -651,7 +651,7 @@ func TestEnsureTidepoolGroupReservation_Filter_NoReinflationAfterCandidateSettle
 	reservations.Settle("fn-sib0-uid")
 
 	// A still-Pending sibling re-runs the idempotent admission.
-	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib1, 100); err != nil {
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib1, 100, nil); err != nil {
 		t.Fatalf("re-entrant admission: %v", err)
 	}
 
@@ -679,7 +679,7 @@ func TestEnsureTidepoolGroupReservation_QuorumJudge_UnaffectedByFilterTerm(t *te
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(quorumReduce, qSib, judgeReduce, jSib).Build()
 
 	reservations := budget.NewReservationStore()
-	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, qSib, 100); err != nil {
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, qSib, 100, nil); err != nil {
 		t.Fatalf("quorum: %v", err)
 	}
 	// quorum group N=2: total stays N*estimate = 200, untouched by the new
@@ -688,7 +688,7 @@ func TestEnsureTidepoolGroupReservation_QuorumJudge_UnaffectedByFilterTerm(t *te
 		t.Errorf("quorum sibling reservation = %d, want 100 (unaffected by the filter term)", got)
 	}
 
-	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, jSib, 100); err != nil {
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, jSib, 100, nil); err != nil {
 		t.Fatalf("judge: %v", err)
 	}
 	// judge group N=2: total stays N*estimate + 1*estimate = 300, untouched
@@ -707,7 +707,7 @@ func TestEnsureTidepoolGroupReservation_NonMember_NoOp(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(task).Build()
 
 	reservations := budget.NewReservationStore()
-	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, task, 100)
+	blocked, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, task, 100, nil)
 	if err != nil {
 		t.Fatalf("expected no error for a non-member Task; got %v", err)
 	}

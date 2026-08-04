@@ -99,6 +99,13 @@ const (
 	// by a deterministic severity-weighted pick (D-05/D-06) — zero judge Job
 	// ever dispatched.
 	reduceStrategyFilter = "filter"
+	// reduceStrategyTournament is the Phase 61 FAN-05 tournament-selection
+	// strategy: N candidates each judged by an independent K-seat panel
+	// (N*K verifier Jobs, zero head-to-head comparison), folded to a
+	// deterministic rank, then grafted by a merge stage (the "+1" in
+	// N*(1+K)+1) before the seam's ordinary verify loop re-validates the
+	// result (tournament.go).
+	reduceStrategyTournament = "tournament"
 )
 
 // generateFilterPromptPathPrefix mirrors internal/reporter's own unexported
@@ -256,6 +263,23 @@ type TaskReconcilerDeps struct {
 	// main.go so ResolveTidepoolRails resolves byte-identically regardless
 	// of which reconciler calls it.
 	FanoutDefaults FanoutDefaults
+
+	// TournamentDefaults carries the Helm-chart-supplied tournament-selection
+	// per-level defaults (Phase 61 D-03/D-11), keyed by plan|phase|milestone|
+	// project. Unlike GenerateFilterDefaults (which has NO TaskReconcilerDeps
+	// twin, since a K=1 filter round needs no config lookup at dispatch
+	// time), a tournament round's K is DELIBERATELY never carried on the
+	// CRD (61-CONTEXT D-02: TournamentRequest has no K field) — it resolves
+	// exclusively from this map at the TaskReconciler's own dispatch time
+	// (ensureTidepoolGroupReservation's reservation formula and
+	// dispatchTournamentReduce/dispatchTournamentPanel's panel-seat
+	// resolution both need it here, not just at the seam's trigger-time
+	// config gate on PlannerReconcilerDeps). Assigned from the SAME
+	// --tournament-levels-json-parsed map PlannerReconcilerDeps.
+	// TournamentDefaults receives in main.go — one config chokepoint, two
+	// dispatch tiers, mirroring VerifyDefaults'/FanoutDefaults' own
+	// dual-wiring precedent.
+	TournamentDefaults map[string]pkgdispatch.TournamentLevelDefault
 
 	// EgressProxyEndpoint is the resolved egress-proxy Service URL (Phase 57
 	// MIG-01, plan 57-10), threaded onto every BuildJobSpec call site's
@@ -812,7 +836,7 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 		} else if held {
 			return taskGateResult{shouldHalt: true, result: res}, nil
 		}
-		if blocked, rErr := ensureTidepoolGroupReservation(ctx, r.Client, r.Deps.Reservations, project, task, r.Deps.ReserveEstimateCents); rErr != nil {
+		if blocked, rErr := ensureTidepoolGroupReservation(ctx, r.Client, r.Deps.Reservations, project, task, r.Deps.ReserveEstimateCents, r.Deps.TournamentDefaults); rErr != nil {
 			return taskGateResult{}, rErr
 		} else if blocked {
 			return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil

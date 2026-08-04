@@ -758,6 +758,15 @@ func main() {
 			// receives above — one config chokepoint, mirrors the VerifierImage
 			// dual-wiring precedent.
 			EgressProxyEndpoint: egressProxyEndpoint,
+			// Phase 61 D-13: the SAME tournamentLevelDefaults map plannerDeps
+			// receives above — unlike GenerateFilterDefaults (no
+			// TaskReconcilerDeps twin), a tournament round's K is never
+			// carried on the CRD (61-CONTEXT D-02), so the TaskReconciler
+			// itself (ensureTidepoolGroupReservation's reservation formula,
+			// dispatchTournamentReduce/dispatchTournamentPanel's panel-seat
+			// resolution) must resolve K from this map too — one config
+			// chokepoint, two dispatch tiers.
+			TournamentDefaults: tournamentLevelDefaults,
 		},
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Task")

@@ -39,6 +39,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -52,6 +53,7 @@ import (
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/owner"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // reasonTidepoolShapeCleared / reasonTidepoolWaveCapCleared are the Reason
@@ -327,6 +329,14 @@ func setTidepoolGroupBudgetBlocked(ctx context.Context, c client.Client, project
 // no-op (false, nil), so this function is safe to call unconditionally
 // from any dispatch-admission site that already knows to gate the call on
 // LabelTidepoolRole=sibling.
+//
+// tournamentDefaults resolves K for a tournament reduce (Phase 61 D-13):
+// mirrors ResolveTidepoolRails' own (project, level, helmDefaults) house
+// convention — a small, cheaply-passable chart-config map, rather than a
+// broad Deps handle, so this stays a free function with no controller
+// receiver. Every non-tournament caller (quorum/judge/filter, and every
+// existing tidepool_rails_test.go call site) passes nil — a nil map read
+// is the zero value, so K only matters under reduceIsTournament below.
 func ensureTidepoolGroupReservation(
 	ctx context.Context,
 	c client.Client,
@@ -334,6 +344,7 @@ func ensureTidepoolGroupReservation(
 	project *tideprojectv1alpha3.Project,
 	task *tideprojectv1alpha3.Task,
 	reserveEstimateCents int64,
+	tournamentDefaults map[string]pkgdispatch.TournamentLevelDefault,
 ) (blocked bool, err error) {
 	groupID := task.Labels[owner.LabelTidepoolGroup]
 	if groupID == "" {
@@ -366,6 +377,24 @@ func ensureTidepoolGroupReservation(
 	// (releaseFilterVerifierReservations) or the group fails.
 	reduceIsFilter := reduce.Spec.Tidepool != nil && reduce.Spec.Tidepool.Reduce != nil && reduce.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter
 
+	// reduceIsTournament (Phase 61 FAN-05 D-13): a tournament round dispatches
+	// K independent verifier Jobs PER candidate sibling (dispatchTournamentPanel,
+	// tournament.go) — the round's whole-shape total needs N*K extra estimate
+	// slots (one per candidate per seat), plus ONE more slot on the reduce's
+	// own UID for the merge stage (the "+1" in N*(1+K)+1 — mirrors reduceIsJudge's
+	// existing single-slot-on-reduce-UID pattern below). resolvedK reads the
+	// reduce's own Rung against tournamentDefaults — never stored on
+	// TidepoolSpec (61-CONTEXT D-02) — falling back to 1 when unconfigured
+	// (defensive; a real tournament round is only ever triggered under an
+	// open config gate that already validated a non-nil Panel).
+	reduceIsTournament := reduce.Spec.Tidepool != nil && reduce.Spec.Tidepool.Reduce != nil && reduce.Spec.Tidepool.Reduce.Strategy == reduceStrategyTournament
+	resolvedK := 1
+	if reduceIsTournament {
+		if d, ok := tournamentDefaults[reduce.Spec.Tidepool.Rung]; ok && d.Panel != nil && d.Panel.K > 0 {
+			resolvedK = d.Panel.K
+		}
+	}
+
 	// Per-slot lifecycle guards (WR-06's second half): a slot is included in
 	// the estimates map ONLY while its dispatch is still owed. A terminal
 	// sibling's planner slot was already settled/released by that sibling's
@@ -389,10 +418,26 @@ func ensureTidepoolGroupReservation(
 		if reduceIsFilter && phase != tideprojectv1alpha3.LevelPhaseFailed {
 			estimates[filterVerifierReservationKey(string(s.UID))] = reserveEstimateCents
 		}
+		// Phase 61 D-13: K slots per candidate instead of filter's single
+		// slot — a Failed candidate drops its K verify slots (never
+		// verified), same per-slot lifecycle discipline as the filter slot
+		// above.
+		if reduceIsTournament && phase != tideprojectv1alpha3.LevelPhaseFailed {
+			for seat := 0; seat < resolvedK; seat++ {
+				estimates[filterVerifierReservationKey(string(s.UID))+"-seat"+strconv.Itoa(seat)] = reserveEstimateCents
+			}
+		}
 	}
-	if reduceIsJudge {
+	switch {
+	case reduceIsJudge:
 		estimates[string(reduce.UID)] = reserveEstimateCents
-	} else {
+	case reduceIsTournament:
+		// Phase 61 D-13: the "+1" merge-stage slot — ONE more Job, dispatched
+		// BY the reduce CR itself (a synthetic tidepool member, 61-04), keyed
+		// on the reduce CR's own UID exactly like reduceIsJudge's slot above.
+		// Drops once the merge Job settles (61-04's own close-out concern).
+		estimates[string(reduce.UID)] = reserveEstimateCents
+	default:
 		estimates[string(reduce.UID)] = 0
 	}
 
