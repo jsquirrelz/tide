@@ -45,7 +45,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 57.1: Planner Rung Ladder Completion — phase → milestone → project** - The remaining three rungs promoted on live billable shadow-pair evidence plus human approval; closes D-05's all-four condition (completed 2026-08-01)
 - [x] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule (completed 2026-08-01)
 - [x] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children (completed 2026-08-02)
-- [ ] **Phase 60: Executor Rung Migration** - The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions built for it
+- [x] **Phase 60: Executor Rung Migration** - The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions built for it (completed 2026-08-04)
 - [ ] **Phase 61: Tournament Selection (Cost-Gated Opt-In)** - Bracket tournament available as an explicit, budget-precomputed opt-in — never a default posture
 - [ ] **Phase 62: Oversight Command Surface + Full-Loop Observability Provenance** - Cull/rescope/budget verbs as declarative spec edits (evidence informs, the human decides); every shipped loop/fan-out shape Phoenix-queryable
 - [ ] **Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision** - `init_chat_model` multi-provider dispatch, provider-aware credproxy, and the recorded CLI-deprecation decision
@@ -404,7 +404,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 60-07-PLAN.md — Billable floor lap + SYS-01 approval + live promotion + exact rollback (checkpoint)
+- [x] 60-07-PLAN.md — Billable floor lap + SYS-01 approval + live promotion + exact rollback (checkpoint)
 
 **Research**: true
 
@@ -475,7 +475,7 @@ Plans:
 | 57.1 Planner Rung Ladder Completion — phase/milestone/project | v1.0.10 | 8/8 | Complete    | 2026-08-01 |
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
-| 60. Executor Rung Migration | v1.0.10 | 10/11 | In Progress|  |
+| 60. Executor Rung Migration | v1.0.10 | 11/11 | Complete   | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 0/TBD | Not started | - |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
