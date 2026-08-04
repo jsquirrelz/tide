@@ -107,7 +107,18 @@ var templateFS embed.FS
 // NO byte ratchet (only the five planner/executor templates in
 // internal/eval/testdata/ratchets/ are ratcheted) — it is pinned by
 // TestRenderTournamentMergePrompt instead.
-const PromptTemplateVersion = "v12"
+//
+// v13 (Phase 61 FAN-05, plan 61-06): added the {{if .TournamentN}}-guarded
+// tournament emission directive to templates/{phase,milestone,project}_planner.tmpl
+// (the second trigger leg, D-10 — mirrors the existing {{if .GenerateFilterN}}
+// block exactly, plus an explicit D-12 mutual-exclusion note: a "tournament"
+// request and a "generateFilter" request are mutually exclusive on the same
+// child). Renders as zero bytes when TournamentN is unset (D-15's dark-guard
+// invariant) — plan_planner.tmpl is untouched (TaskSpec carries no
+// GenerateFilterRequest/TournamentRequest field, D-09: Task-seam tournament
+// is out of scope). The three edited templates ARE byte-ratcheted
+// (internal/eval/testdata/ratchets/{phase,milestone,project}_planner.txt).
+const PromptTemplateVersion = "v13"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple. Phase 52 D-09 ships ten templates — one per

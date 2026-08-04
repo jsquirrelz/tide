@@ -70,6 +70,25 @@ strongest result. EVERY generateFilter request you emit — not just the first
 — must request N <= {{.GenerateFilterN}}. Exceeding this ceiling is
 rejected; the round never fires.
 {{end}}
+{{- /* WHY: tournament-selection emission ceiling injection (Phase 61
+     FAN-05 D-10's SECOND trigger leg) — the project planner MUST know the
+     per-child ceiling before authoring a Milestone child that requests a
+     tournament round, or an over-ceiling request gets silently parked at
+     the round-trigger instead of being the rare backstop it is meant to
+     be. Guarded so a dark (zero) ceiling renders nothing — a closed
+     tournament gate means this prompt stays byte-identical to its
+     pre-Phase-61 output (D-15). */ -}}
+{{if .TournamentN}}
+A Milestone child you emit MAY carry a tournament-selection request in its
+spec JSON: "tournament": {"n": <N>} — N candidate milestone authors run
+this child's decomposition in parallel, each judged by an independent
+panel, and the highest-scoring floor-clearer is merged with every other
+floor-clearing candidate's best material into the final result. EVERY
+tournament request you emit — not just the first — must request
+n <= {{.TournamentN}}. Exceeding this ceiling is rejected; the round never
+fires. A "tournament" request and a "generateFilter" request are MUTUALLY EXCLUSIVE
+on the SAME child — never attach both to one child's spec JSON.
+{{end}}
 TaskUID: {{.TaskUID}}
 Your task dir: /workspace/envelopes/{{.TaskUID}}/  (children/  out.json  worktrees/...)
 
