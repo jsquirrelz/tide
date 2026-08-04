@@ -1,0 +1,17 @@
+# demo-remote-pvc.yaml — bare-repo storage for the in-cluster fixture git
+# remote, mirroring generate-filter-fixture/demo-remote-pvc.yaml exactly.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: demo-remote-pvc
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+    app.kubernetes.io/component: demo-remote
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Mi

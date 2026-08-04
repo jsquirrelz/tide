@@ -1,0 +1,53 @@
+# config-declared.yaml — the Helm VALUES overlay that opens the tournament
+# chart gate at the "plan" level with REAL images (re-points 61-07's own
+# config-declared.yaml, which pointed images.tideLanggraphVerifier at the
+# stub, at the REAL tide-langgraph-verifier image built from this worktree's
+# HEAD instead — no images: override in this file at all, so the chart's
+# baseline --set image repoints from the install command apply).
+#
+# n:3 / panel.k:2 matches D-11's own "N=3, K=2" default-shape illustration
+# (N*(1+K)+1 = 10 Jobs). Quoted "n" preserves the Norway-problem discipline.
+#
+# Panel seats use DISTINCT LENSES (Phase 58's own diversity dimension, per
+# 58-06's precedent: real seats need not use distinct MODELS, only a
+# non-identical field — vendor/model/lens) rather than untoken stub-magic
+# model names: seat 0 judges correctness/spec-fidelity strictly against the
+# declared output paths; seat 1 judges defensively for any unrequested
+# scope creep (extra files, extra functions, modified go.mod/go.sum). Model
+# left empty on both seats so each resolves the SAME real verifier model
+# resolveVerifierModel would otherwise borrow (the chart/global default) —
+# only Lens differs, satisfying validateVerifyPanel's "K seats, at least one
+# of vendor/model/lens differing" non-identical check.
+subagent:
+  tournament:
+    levels:
+      plan:
+        enabled: true
+        "n": 3
+        panel:
+          k: 2
+          seats:
+            - vendor: anthropic
+              lens: "correctness: judge the candidate strictly against the task's declared output paths and the requested function signature/behavior; flag any deviation from the exact requested change"
+            - vendor: anthropic
+              lens: "scope-discipline: judge for any unrequested scope creep — extra files touched, extra functions added, modified go.mod/go.sum, or added test files not requested"
+          reduce:
+            strategy: dominance
+            minSuccess: 1
+  # T-59-12-01-class scope decision: the winner-carried Task children's own
+  # downstream executor dispatch stays on the STUB (ordinary Task-loop
+  # machinery already proven since Phase 51 — out of scope for this proof).
+  # Plan-level verify IS in scope (D-06/D-15 assertion 5 — "re-verified by
+  # the standing verify tier"): the merged artifact's own plan-check loop
+  # (dispatchLevelVerifier, level=plan) runs against the REAL verifier
+  # image. Task-level verify is explicitly disabled to avoid an unwanted
+  # real-evaluator dispatch against the stub executor's fake diff.
+  levels:
+    task:
+      image: ghcr.io/jsquirrelz/tide-stub-subagent:test
+  verify:
+    levels:
+      task:
+        enabled: false
+      plan:
+        enabled: true

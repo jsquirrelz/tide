@@ -1,0 +1,170 @@
+# hierarchy.yaml — TWO DISJOINT Project trees for the FAN-05 billable
+# PLAN-SEAM tournament proof (plan 61-08), one per D-10/D-15 trigger leg.
+# Both share the SAME in-cluster git remote (git-http-server, this
+# directory's own Deployment) and namespace, but never share a Project, so
+# spend/evidence for each leg is independently attributable.
+#
+# LEG A (config-declared, "tourn-billa-*"): full hierarchy hand-authored,
+# Plan carries NO spec.tournament field — fires purely off the shared chart
+# gate (config-declared.yaml: subagent.tournament.levels.plan.enabled=true,
+# n:3, panel k:2). Its own decomposition prompt rides spec.sharedContext
+# directly (rungSeamTournamentPrompt's fallback for a request-less round).
+# fanout.maxShape:3 matches the chart default n:3 exactly (no park).
+#
+# LEG B (planner-emitted, "tourn-billb-*"): Plan authors spec.tournament
+# directly ({n: 2, prompt: "..."}) — D-10's second trigger leg. request.n:2
+# deliberately DIFFERS from the shared chart default n:3, proving
+# triggerTournamentRound's "request.N wins over the chart default"
+# resolution. fanout.maxShape:3 stays comfortably above the effective n=2.
+#
+# budget.absoluteCapCents on each Project is sized to clear that leg's own
+# whole-shape N*(1+K)+1 reservation (100c/dispatch default estimate) with
+# ~2.5x margin (T-59-12-01-class DoS/cost mitigation): leg A = 3*(1+2)+1=10
+# dispatches * 100c = 1000c reserved, cap 2500c; leg B = 2*(1+2)+1=7
+# dispatches * 100c = 700c reserved, cap 2500c (kept equal for simplicity,
+# still low-single-digit-dollars scale).
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: tourn-billa-project
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+    tideproject.k8s/leg: config-declared
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.tide-tournament-fixture.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.tide-tournament-fixture.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+  budget:
+    absoluteCapCents: 2500
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+  fanout:
+    maxShape: 3
+  maxAttemptsPerTask: 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: tourn-billa-milestone
+  namespace: tide-tournament-fixture
+spec:
+  projectRef: tourn-billa-project
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: tourn-billa-phase
+  namespace: tide-tournament-fixture
+spec:
+  milestoneRef: tourn-billa-milestone
+---
+# The plan-seam target: a real Plan with NO spec.tournament field — the
+# round fires purely off the shared chart gate's config default N (D-10's
+# config-declared leg). Status.ValidationState is stamped Validated
+# post-apply (namespace.yaml step A2 — a directly-applied Plan runs no
+# planner Job, so it never gets the stamp handlePlannerJobCompletion applies
+# on real planner completion).
+apiVersion: tideproject.k8s/v1alpha3
+kind: Plan
+metadata:
+  name: tourn-billa-plan
+  namespace: tide-tournament-fixture
+  labels:
+    tideproject.k8s/project: tourn-billa-project
+spec:
+  phaseRef: tourn-billa-phase
+  sharedContext: >-
+    You are decomposing this Plan. Its objective: add ONE new exported
+    function `func Wave(name string) string` to this repository's main.go,
+    returning the literal string "~ " + name + " ~", in the same one-line
+    style as the existing Greeting function; wire it into func main() via
+    fmt.Println(Wave("world")) on a new line immediately after the existing
+    Greeting print. Decompose this into EXACTLY ONE Task child (kind=Task)
+    whose "prompt" field fully and self-containedly describes this exact
+    change. The Task's filesTouched and declaredOutputPaths must each be
+    exactly ["main.go"]. Do not modify go.mod, go.sum, or any other file,
+    and do not add a test file.
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: tourn-billb-project
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+    tideproject.k8s/leg: planner-emitted
+spec:
+  schemaRevision: v1alpha3
+  targetRepo: http://git-http-server.tide-tournament-fixture.svc.cluster.local/demo-remote.git
+  providerSecretRef: tide-secrets
+  git:
+    repoURL: http://git-http-server.tide-tournament-fixture.svc.cluster.local/demo-remote.git
+    credsSecretRef: tide-secrets
+  budget:
+    absoluteCapCents: 2500
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+    pauseBetweenWaves: false
+  fanout:
+    maxShape: 3
+  maxAttemptsPerTask: 3
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: tourn-billb-milestone
+  namespace: tide-tournament-fixture
+spec:
+  projectRef: tourn-billb-project
+---
+apiVersion: tideproject.k8s/v1alpha3
+kind: Phase
+metadata:
+  name: tourn-billb-phase
+  namespace: tide-tournament-fixture
+spec:
+  milestoneRef: tourn-billb-milestone
+---
+# The plan-seam target: a real Plan authoring its OWN tournament request
+# directly (spec.tournament.n:2 — overrides the shared chart default n:3;
+# D-10's planner-emitted leg, mirroring 61-07's own planner-emitted.yaml
+# precedent). Status.ValidationState is stamped Validated post-apply, same
+# gate as leg A.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Plan
+metadata:
+  name: tourn-billb-plan
+  namespace: tide-tournament-fixture
+  labels:
+    tideproject.k8s/project: tourn-billb-project
+spec:
+  phaseRef: tourn-billb-phase
+  tournament:
+    "n": 2
+    prompt: >-
+      You are decomposing this Plan. Its objective: add ONE new exported
+      function `func Salute(name string) string` to this repository's
+      main.go, returning the literal string "o7 " + name, in the same
+      one-line style as the existing Greeting function; wire it into func
+      main() via fmt.Println(Salute("world")) on a new line immediately
+      after the existing Greeting print. Decompose this into EXACTLY ONE
+      Task child (kind=Task) whose "prompt" field fully and
+      self-containedly describes this exact change. The Task's
+      filesTouched and declaredOutputPaths must each be exactly
+      ["main.go"]. Do not modify go.mod, go.sum, or any other file, and do
+      not add a test file.
