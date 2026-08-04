@@ -444,7 +444,7 @@ func TestDispatchTournamentPanel_TightCap_WholeShapeAtomicAdmission(t *testing.T
 	// only OTHER in-flight project verifier Jobs can push it over — a handful
 	// of filler Jobs (not owned by this reduce) do exactly that.
 	fillerJobs := make([]client.Object, 0, defaultVerifierConcurrencyCap+3)
-	for i := 0; i < defaultVerifierConcurrencyCap+3; i++ {
+	for i := range defaultVerifierConcurrencyCap + 3 {
 		fillerJobs = append(fillerJobs, &batchv1.Job{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      fmt.Sprintf("filler-verifier-tourn-%d", i),
@@ -457,7 +457,8 @@ func TestDispatchTournamentPanel_TightCap_WholeShapeAtomicAdmission(t *testing.T
 		})
 	}
 
-	objs := []client.Object{project, reduce, cands[0], cands[1]}
+	objs := make([]client.Object, 0, 4+len(fillerJobs))
+	objs = append(objs, project, reduce, cands[0], cands[1])
 	objs = append(objs, fillerJobs...)
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).WithStatusSubresource(reduce).Build()
 

@@ -2681,7 +2681,7 @@ func (r *TaskReconciler) buildEnvelopeIn(_ context.Context, task *tideprojectv1a
 		APIVersion:          pkgdispatch.APIVersionV1Alpha1,
 		Kind:                pkgdispatch.KindTaskEnvelopeIn,
 		TaskUID:             string(task.UID),
-		Role:                "executor",
+		Role:                roleExecutor,
 		Level:               "task",
 		PromptPath:          task.Spec.PromptPath,
 		Branch:              project.Status.Git.BranchName,

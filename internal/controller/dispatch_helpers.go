@@ -88,6 +88,14 @@ const (
 	// and task_controller.go (Phase 57 plan 57-12 — closing the confirmed
 	// unrun `make lint` CI gap surfaced this finding for the first time).
 	rolePlanner = string(podjob.JobKindPlanner)
+
+	// roleExecutor mirrors rolePlanner immediately above — the sibling
+	// "executor" dispatch-role literal (span_emission.go's role-attribute
+	// synthesis, task_controller.go's executor EnvelopeIn.Role stamp),
+	// consolidated to one constant after Phase 61's own `make lint` gate
+	// wiring (plan 61-07) surfaced the identical 2-occurrence spread
+	// rolePlanner's own doc comment already names as a recurring class.
+	roleExecutor = string(podjob.JobKindExecutor)
 )
 
 // spawnReporterIfNeeded idempotently spawns the tide-reporter reader Job for a

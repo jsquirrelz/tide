@@ -205,7 +205,7 @@ func synthesizePlannerSpan(
 	// which is an "executor" dispatch (plan 43-05 reuses this synthesizer).
 	role := rolePlanner
 	if level == "task" {
-		role = "executor"
+		role = roleExecutor
 	}
 	span.SetAttributes(otelai.AgentInvocation(provider.Vendor, spanName, role, level)...)
 	span.SetAttributes(otelai.LLMIdentity(provider.Vendor, provider.Model)...)
