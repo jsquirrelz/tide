@@ -440,7 +440,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3)*
 
-- [ ] 61-06-PLAN.md — Round-record provenance (salvage bracket scores/tie-break/merge provenance, redacted, prune-after-stage) + planner emission directive on {phase,milestone,project}_planner.tmpl + ratchet co-bump (wave 4)
+- [x] 61-06-PLAN.md — Round-record provenance (salvage bracket scores/tie-break/merge provenance, redacted, prune-after-stage) + planner emission directive on {phase,milestone,project}_planner.tmpl + ratchet co-bump (wave 4)
 
 **Wave 5** *(blocked on Wave 4)*
 
@@ -504,6 +504,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 5/8 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 6/8 | In Progress|  |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
