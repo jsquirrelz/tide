@@ -342,6 +342,23 @@ type PlannerReconcilerDeps struct {
 	// own precedent).
 	GenerateFilterDefaults map[string]pkgdispatch.GenerateFilterLevelDefault
 
+	// TournamentDefaults carries the Helm-chart-supplied tournament-selection
+	// defaults (Phase 61 D-03/D-11): per-level enablement/N (bracket
+	// candidate count)/Panel (K-seat diversity sub-block, reused verbatim
+	// from VerifyDefaults.Panel), keyed by plan|phase|milestone|project —
+	// Task is deliberately never a key (task-seam/executor tournament is out
+	// of scope this phase), so like GenerateFilterDefaults this is
+	// planner-tier-only and has no TaskReconcilerDeps twin. Assigned at
+	// Manager startup from --tournament-levels-json via
+	// pkgdispatch.ParseTournamentLevelDefaults (fail-closed: the manager
+	// os.Exit(1)s on a malformed value, including an enabled level with no
+	// panel, before this field is ever populated). Consumed by the
+	// tournament trigger/dispatch chain landing in later 61-* plans;
+	// deliberately unconsumed within this plan (mirrors
+	// GenerateFilterDefaults' own precedent for not tripping golangci-lint's
+	// unused check).
+	TournamentDefaults map[string]pkgdispatch.TournamentLevelDefault
+
 	// Reservations is the in-process budget pre-charge store. MUST be the
 	// SAME *budget.ReservationStore instance TaskReconciler receives — D-10/
 	// ESC-04 requires one project-wide reservation pool, never a second

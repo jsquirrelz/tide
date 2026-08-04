@@ -332,6 +332,33 @@ if ARGS59_MARKER not in content:
         count=1,
     )
 
+# ── 8j: Phase 61 (D-03/D-11) — tournament-levels-json arg ───────────────────
+# Adds the --tournament-levels-json manager arg carrying the chart's
+# subagent.tournament.levels map (mirrors --generate-filter-levels-json's
+# structured-JSON transport shape, incl. the reused K-panel sub-block).
+# Deliberately UNCONDITIONAL, same D-15-style posture as generate-filter
+# above (no verify-style sticky install-ON tri-state, no posture key, no
+# marker ConfigMap): the arg renders whenever the chart carries the block,
+# always OFF by default at every level. The `if` guards only against a
+# hand-stripped values file that omits the block entirely. Anchored after
+# the phase59-generate-filter-args-injected marker so ordering matches the
+# committed chart.
+ARGS61_MARKER = "# phase61-tournament-args-injected"
+ARGS61_BLOCK = """          {{- if .Values.subagent.tournament }}
+          {{- if .Values.subagent.tournament.levels }}
+          - --tournament-levels-json={{ .Values.subagent.tournament.levels | toJson }}
+          {{- end }}
+          {{- end }}
+          # phase61-tournament-args-injected
+"""
+if ARGS61_MARKER not in content:
+    content = re.sub(
+        r'(          # phase59-generate-filter-args-injected\n)',
+        r'\1' + ARGS61_BLOCK,
+        content,
+        count=1,
+    )
+
 # ── 8c: tide-projects volumeMount on manager container ───────────────────────
 # Insert inside the existing volumeMounts block, after the last listed mount.
 VMOUNT_MARKER = "# phase2-vmount-injected"

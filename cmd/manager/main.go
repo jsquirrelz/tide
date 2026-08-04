@@ -154,6 +154,10 @@ func main() {
 	// generate-and-filter tier). Mirrors verifyLevelsJSON's flag/parse/Deps
 	// wiring exactly.
 	var generateFilterLevelsJSON string
+	// Phase 61 flag (D-03/D-11 — chart config surface for the tournament-
+	// selection tier). Mirrors generateFilterLevelsJSON's flag/parse/Deps
+	// wiring exactly, plus the reused K-panel sub-block validation.
+	var tournamentLevelsJSON string
 
 	flag.StringVar(&configPath, "config", "/etc/tide/config.yaml", "Path to runtime config YAML")
 	flag.BoolVar(&leaderElect, "leader-elect", true, "Enable leader election (CTRL-03)")
@@ -198,6 +202,12 @@ func main() {
 	flag.StringVar(&generateFilterLevelsJSON, "generate-filter-levels-json", "",
 		"JSON map of level to generate-and-filter posture defaults "+
 			"(Helm subagent.generateFilter.levels, D-02/D-14/D-15); validated at startup")
+	// Phase 61 flag (D-03/D-11): the structured per-level tournament-selection
+	// posture map, mirroring --generate-filter-levels-json's flag shape
+	// exactly (one structured value, incl. the reused K-panel sub-block).
+	flag.StringVar(&tournamentLevelsJSON, "tournament-levels-json", "",
+		"JSON map of level to tournament-selection posture defaults "+
+			"(Helm subagent.tournament.levels, D-03/D-11); validated at startup")
 
 	// Phase 3 plan 03-09 — Helm env-var wiring. Set by the controller Deployment
 	// env block from charts/tide/values.yaml. Helpers in cmd/manager/env.go.
@@ -314,6 +324,14 @@ func main() {
 	generateFilterLevelDefaults, err := pkgdispatch.ParseGenerateFilterLevelDefaults(generateFilterLevelsJSON)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "invalid --generate-filter-levels-json: %v\n", err)
+		os.Exit(1)
+	}
+	// Phase 61 startup validation (T-61-06 / ASVS V5): identical fail-fast
+	// shape to --generate-filter-levels-json above — the PARSED map populates
+	// plannerDeps.TournamentDefaults below.
+	tournamentLevelDefaults, err := pkgdispatch.ParseTournamentLevelDefaults(tournamentLevelsJSON)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid --tournament-levels-json: %v\n", err)
 		os.Exit(1)
 	}
 	// Phase 54 MIG-03/OBS-05 startup validation (D-05 tier 2 / T-54-02):
@@ -588,6 +606,11 @@ func main() {
 		// TaskReconcilerDeps twin (generate-filter is not a Task-level
 		// concept).
 		GenerateFilterDefaults: generateFilterLevelDefaults,
+		// Phase 61 D-03/D-11: chart-supplied tournament-selection per-level
+		// defaults, mirroring GenerateFilterDefaults' wiring exactly
+		// (planner-tier-only — no TaskReconcilerDeps twin, task-seam
+		// tournament is out of scope this phase).
+		TournamentDefaults: tournamentLevelDefaults,
 		// Phase 54 WR-01: powers vendorGateCheck's Warning event at the Plan
 		// planner-tier gate, the Plan plan-check verifier gate, and the
 		// shared Phase/Milestone/Project level-verify gate.
