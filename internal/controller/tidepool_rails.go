@@ -498,3 +498,27 @@ func releaseFilterVerifierReservations(reservations *budget.ReservationStore, si
 		reservations.Release(filterVerifierReservationKey(string(siblings[i].UID)))
 	}
 }
+
+// releaseTournamentVerifierReservations releases every sibling's tournament
+// panel seat reservation slots (seats 0..k-1) at a tournament round's close
+// (Phase 61 61-12 CR-01, the WR-06 tournament analog): the once-only
+// settlement in dispatchTournamentReduce (tournament.go — BOTH the winner
+// and zero-clear paths, where the panel's real spend rolls up) and the
+// group's Failed terminal (failTidepoolGroup — seats that never dispatched,
+// because every candidate died before any panel Job, must not leak held
+// headroom). Releasing an absent key is a no-op, so the two call sites may
+// overlap safely — mirrors releaseFilterVerifierReservations' exact
+// contract, generalized from ONE "-filter" key per sibling to K distinct
+// "-filter-seat<i>" keys per sibling (ensureTidepoolGroupReservation's own
+// reservation shape above, lines 421-429). k is the SAME resolved seat count
+// the caller used to reserve/collect the round's panel — never re-derived
+// here, so this function stays a pure release, not a second resolution
+// source.
+func releaseTournamentVerifierReservations(reservations *budget.ReservationStore, siblings []tideprojectv1alpha3.Task, k int) {
+	for i := range siblings {
+		uid := string(siblings[i].UID)
+		for seat := 0; seat < k; seat++ {
+			reservations.Release(filterVerifierReservationKey(uid) + "-seat" + strconv.Itoa(seat))
+		}
+	}
+}

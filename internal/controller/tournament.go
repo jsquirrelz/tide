@@ -61,6 +61,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/credproxy"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/owner"
@@ -84,6 +85,7 @@ import (
 // D-04), never a false Succeeded finalize; (5) a non-empty winner+graft set
 // PARKS at the merge seam (ensureTournamentMerge) — plan 61-04 fills it.
 func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
+	logger := logf.FromContext(ctx)
 	level := task.Spec.Tidepool.Rung
 	seats := r.resolveTournamentPanelSeats(project, level)
 
@@ -98,8 +100,32 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 	panelStrategy, panelMinSuccess := tournamentPanelReduceConfig(project, level, r.Deps.TournamentDefaults)
 	decisions, usage := r.collectTournamentDecisions(ctx, project, siblings, len(seats), panelStrategy, panelMinSuccess)
 
+	// 61-12 CR-01: the round's real N*K panel spend settles into the budget
+	// and every seat reservation releases EXACTLY ONCE, on both the
+	// zero-clear and winner paths below — mirrors handleTidepoolFilterCompletion's
+	// settlement block (task_controller.go) via the SAME attempt-keyed
+	// TidepoolWinnerSettledUID marker, so a re-reconcile against the same
+	// landed decisions never double-rolls usage or double-releases a slot.
+	settleKey := fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt)
+	alreadySettled := task.Status.TidepoolWinnerSettledUID == settleKey
+
 	ranked := rankTournamentCandidates(siblings, decisions)
 	if len(ranked) == 0 {
+		if !alreadySettled {
+			if mErr := r.stampTidepoolWinnerSettledUID(ctx, task, settleKey); mErr != nil {
+				return taskGateResult{}, fmt.Errorf("dispatchTournamentReduce: stamp settled marker (zero-clear): %w", mErr)
+			}
+			if rErr := budget.RollUpUsage(ctx, r.Client, project, usage); rErr != nil {
+				logger.Error(rErr, "failed to roll up budget usage (tournament reduce, zero-clear)", "task", task.Name)
+			}
+			releaseTournamentVerifierReservations(r.Deps.Reservations, siblings, len(seats))
+			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
+				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
+			}
+			if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); bErr != nil {
+				logger.Error(bErr, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
+			}
+		}
 		// D-04/WARNING-3: zero floor-clearers is a failed verification
 		// iteration of the candidates' own rung-level loop, routed through
 		// the EXISTING ResolveLoopPolicy-driven router — never a false
@@ -109,6 +135,30 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 
 	winner := ranked[0]
 	graftMaterial := ranked[1:]
+
+	if !alreadySettled {
+		if mErr := r.stampTidepoolWinnerSettledUID(ctx, task, settleKey); mErr != nil {
+			return taskGateResult{}, fmt.Errorf("dispatchTournamentReduce: stamp settled marker: %w", mErr)
+		}
+		if rErr := budget.RollUpUsage(ctx, r.Client, project, usage); rErr != nil {
+			logger.Error(rErr, "failed to roll up budget usage (tournament reduce)", "task", task.Name)
+		}
+		// The seat slots release here; the reduce's OWN merge-stage "+1" slot
+		// (keyed on the bare reduce UID) is deliberately left held — it is
+		// still owed to the graft-merge stage below and releases at that
+		// stage's own close-out, never here.
+		releaseTournamentVerifierReservations(r.Deps.Reservations, siblings, len(seats))
+		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
+			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
+		}
+		if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), "", true); emitErr != nil {
+			logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+		}
+		if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); bErr != nil {
+			logger.Error(bErr, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
+		}
+	}
+
 	return r.ensureTournamentMerge(ctx, task, project, winner, graftMaterial, siblings, decisions)
 }
 
