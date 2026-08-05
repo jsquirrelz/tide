@@ -420,7 +420,7 @@ Plans:
   3. Tournament is off by default and only activates via explicit opt-in config.
   4. A live single-node kind run proves the tournament's highest-multiplier shape stays within its reserved budget and concurrency ceiling.
 
-**Plans**: 10 plans in 8 waves (61-09/61-10 added as gap closure for the credproxy sidecar race that blocked 61-08's D-15 assertions 4-5)
+**Plans**: 16 plans in 12 waves (61-09/61-10 = gap-closure round 1, credproxy sidecar race; 61-11..61-16 = gap-closure round 2, the verify-tail + settlement/merge spine surfaced by 61-VERIFICATION.md + 61-REVIEW.md, closed by root fixes and one completing live re-lap)
 **Research**: true
 
 Plans:
@@ -457,6 +457,24 @@ Plans:
 **Wave 8** *(gap closure — blocked on Wave 7, checkpoint)*
 
 - [x] 61-10-PLAN.md — Re-lap 61-08 Task 1 with the credproxy race fixed: independently observe D-15 assertions 4-5 (bracket record + graft provenance staged; merged artifact via winner-carry, re-verified by the standing tier) live + operator sign-off (wave 8, checkpoint)
+
+**Wave 9** *(gap closure round 2 — blocked on Wave 8; disjoint files, parallel)*
+
+- [ ] 61-11-PLAN.md — Class 1 verify-tail root fixes: Defect A (stamp the merge member's tidepool-role label so succeededTaskBranches excludes its phantom branch) + WR-03 (same label absorbs the conservative self-halt) + Defect B (drive a plan-rung tournament winner's host Plan into the standing plan-check verify tier) (wave 9)
+- [ ] 61-12-PLAN.md — Settlement/close-out spine: CR-01 (RollUpUsage + release every -seat<i> slot once, marker-gated, winner + zero-clear paths) + CR-02 (hard-failed tournament round escalates the seam via exhaustFilterHardFail + releases seats) (wave 9)
+
+**Wave 10** *(gap closure round 2 — blocked on Wave 9; disjoint files, parallel)*
+
+- [ ] 61-13-PLAN.md — CR-03: durable TournamentPanelLandedUID marker + bounded persisted decisions so a seat-Job TTL-GC during the merge stage never re-dispatches (re-bills) the N*K panel or flips the winner (wave 10)
+- [ ] 61-14-PLAN.md — CR-04 (tighten isTournamentMergeMemberTask to the /merge/prompt.md suffix + wedge-proof the promptWriteFailed branch) + WR-04 (point the merge prompt at each runner-up's real children/ product channel) (wave 10)
+
+**Wave 11** *(gap closure round 2 — blocked on Wave 10)*
+
+- [ ] 61-15-PLAN.md — WR-01 (a zero-clear tournament round routes to onExhaustion, never a silent filter regen) + WR-02 (degenerate panel seat resolves a real vendor/model and honors the vendor gate) (wave 11)
+
+**Wave 12** *(gap closure round 2 — blocked on Wave 11, checkpoint)*
+
+- [ ] 61-16-PLAN.md — Completing live billable re-lap on a fresh kind cluster (images from HEAD carrying 61-11..61-15): observe D-15 assertion 5's second half (standing-tier re-verify), Defect A closed live (wave-integration succeeds), CR-01 settlement (CostSpentCents reflects real spend, TotalReserved back to baseline) + operator sign-off (wave 12, checkpoint)
 
 
 ### Phase 62: Oversight Command Surface + Full-Loop Observability Provenance
