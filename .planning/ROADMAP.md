@@ -460,8 +460,8 @@ Plans:
 
 **Wave 9** *(gap closure round 2 — blocked on Wave 8; disjoint files, parallel)*
 
-- [ ] 61-11-PLAN.md — Class 1 verify-tail root fixes: Defect A (stamp the merge member's tidepool-role label so succeededTaskBranches excludes its phantom branch) + WR-03 (same label absorbs the conservative self-halt) + Defect B (drive a plan-rung tournament winner's host Plan into the standing plan-check verify tier) (wave 9)
-- [ ] 61-12-PLAN.md — Settlement/close-out spine: CR-01 (RollUpUsage + release every -seat<i> slot once, marker-gated, winner + zero-clear paths) + CR-02 (hard-failed tournament round escalates the seam via exhaustFilterHardFail + releases seats) (wave 9)
+- [x] 61-11-PLAN.md — Class 1 verify-tail root fixes: Defect A (stamp the merge member's tidepool-role label so succeededTaskBranches excludes its phantom branch) + WR-03 (same label absorbs the conservative self-halt) + Defect B (drive a plan-rung tournament winner's host Plan into the standing plan-check verify tier) (wave 9)
+- [x] 61-12-PLAN.md — Settlement/close-out spine: CR-01 (RollUpUsage + release every -seat<i> slot once, marker-gated, winner + zero-clear paths) + CR-02 (hard-failed tournament round escalates the seam via exhaustFilterHardFail + releases seats) (wave 9)
 
 **Wave 10** *(gap closure round 2 — blocked on Wave 9; disjoint files, parallel)*
 
@@ -530,6 +530,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 10/10 | Complete   | 2026-08-05 |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 12/16 | In Progress|  |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
