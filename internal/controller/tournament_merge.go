@@ -61,6 +61,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/harness/redact"
@@ -192,6 +193,15 @@ func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tidepr
 			if !proceed {
 				return salvageResult, nil
 			}
+			// Plan 61-11 Defect B: a plan-rung tournament winner's carried
+			// artifact must re-enter the standing plan-check verify tier
+			// (D-06) — the tidepool/reduce Task status machinery otherwise
+			// never touches the host Plan's Status.Phase, leaving
+			// dispatchPlanVerifier structurally unreachable (live-confirmed
+			// on both 61-10 legs, both host Plans stayed empty throughout).
+			// Best-effort/fail-closed: an unresolvable host Plan must never
+			// wedge this reduce's own finalize below.
+			r.driveTournamentPlanSeamVerifyReachable(ctx, winner)
 			if fErr := r.finalizeTidepoolQuorumSucceeded(ctx, task); fErr != nil {
 				return taskGateResult{}, fErr
 			}
@@ -206,6 +216,69 @@ func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tidepr
 		// still in flight (or its OWN gateChecks staging gate is still
 		// parking it) — keep the reduce parked, never guess a terminal.
 		return r.parkTournamentMergeStaging(ctx, task, ctrl.Result{RequeueAfter: 10 * time.Second})
+	}
+}
+
+// driveTournamentPlanSeamVerifyReachable is the Phase 61 Plan 61-11 Defect B
+// fix. dispatchPlanVerifier (plan_controller.go) is reachable ONLY via
+// checkPlanVerifyingState, which requires Plan.Status.Phase==Verifying —
+// and the two sites that ever set that phase both require the Plan to
+// already be Phase==""/Running first. A plan-seam tournament round never
+// touches Plan.Status.Phase at all (it is driven entirely by the
+// tidepool/reduce Task status machinery), so the standing plan-check verify
+// tier had NO reachable trigger for a plan-rung tournament winner's
+// carried artifact — live-confirmed on both 61-10 legs (both host Plans'
+// status.phase stayed empty throughout).
+//
+// For a plan-rung winner (winner.Spec.Rung=="plan") ONLY, patches the host
+// Plan's Status.Phase from "" to LevelPhaseRunning — idempotent, NEVER
+// downgrading a Plan already Running/Verifying/Succeeded/Failed. This
+// drives the host Plan into the EXACT state the STANDING
+// reconcileWaveMaterialization seam (plan_controller.go:2530) already
+// consumes for an ordinary planner dispatch — that seam is UNCHANGED and
+// stays fully AND-gated on verificationEnabledForLevel(project,"plan",...)
+// and ValidationState=="Validated"/"FileTouchMismatch": a plan-check-disabled
+// level still never dispatches a verifier through this path, and an
+// unvalidated Plan is left untouched. No new verify trigger, no bypass of
+// the enablement gate (T-61-11-03).
+//
+// Scoped to the plan rung ONLY — T-61-11's live-proven defect (61-10).
+// Phase/milestone/project-rung tournament winner-carry's own level-verify
+// (maybeRunLevelVerify) reachability is a SEPARATE, not-yet-confirmed
+// question, carried forward rather than expanding this plan's scope (D-09:
+// live proof is plan-seam; other rungs get kind coverage in a later plan —
+// see the 61-11-SUMMARY carried-forward note).
+//
+// Fail-closed toward NEVER wedging the round: a Get error (unresolvable
+// host Plan), a not-yet-Validated Plan, or a Status().Patch failure is
+// logged and swallowed — the caller's own finalizeTidepoolQuorumSucceeded
+// (called immediately after this, per T-61-11-04) must never be blocked by
+// a missing standing-tier trigger. Worst case on any of these paths is the
+// pre-fix behavior (Defect B stays open for that one round), never a wedged
+// reduce.
+func (r *TaskReconciler) driveTournamentPlanSeamVerifyReachable(ctx context.Context, winner *tideprojectv1alpha3.Task) {
+	if winner.Spec.Rung != "plan" {
+		return
+	}
+	logger := logf.FromContext(ctx)
+	var hostPlan tideprojectv1alpha3.Plan
+	if gErr := r.Get(ctx, client.ObjectKey{Namespace: winner.Namespace, Name: winner.Spec.PlanRef}, &hostPlan); gErr != nil {
+		logger.Info("driveTournamentPlanSeamVerifyReachable: could not resolve the host Plan; the standing plan-check tier stays unreached for this round (non-fatal)",
+			"planRef", winner.Spec.PlanRef, "error", gErr.Error())
+		return
+	}
+	if hostPlan.Status.ValidationState != "Validated" && hostPlan.Status.ValidationState != "FileTouchMismatch" {
+		logger.Info("driveTournamentPlanSeamVerifyReachable: host Plan not yet Validated; the standing plan-check tier stays unreached for this round (non-fatal)",
+			"plan", hostPlan.Name, "validationState", hostPlan.Status.ValidationState)
+		return
+	}
+	if hostPlan.Status.Phase != "" {
+		return // idempotent: never downgrade a Plan already Running/Verifying/Succeeded/Failed.
+	}
+	patch := client.MergeFrom(hostPlan.DeepCopy())
+	hostPlan.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
+	if pErr := r.Status().Patch(ctx, &hostPlan, patch); pErr != nil {
+		logger.Error(pErr, "driveTournamentPlanSeamVerifyReachable: patch host Plan Phase->Running failed (non-fatal)", "plan", hostPlan.Name)
 	}
 }
 

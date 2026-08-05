@@ -56,7 +56,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
@@ -138,6 +137,27 @@ func makeTournamentPlanVerifyReduce(name, planRef, projectName string) *tideproj
 	return reduce
 }
 
+// waitForPlanPhaseCacheSync waits for the mgrClient cache to observe the
+// GIVEN Plan.Status.Phase value — plain waitForCacheSync only confirms an
+// object is visible by name, which is already true here (the Plan has
+// existed since the top of the spec); it does NOT guarantee the cache has
+// caught up to a LATER status-only mutation written via the direct k8sClient
+// (waitForJobTerminalCacheSync's identical documented caveat, one level up).
+// Required here because driveTournamentPlanSeamVerifyReachable patches
+// Phase->Running via k8sClient directly, and PlanReconciler.Reconcile below
+// reads through mgrClient's cache.
+func waitForPlanPhaseCacheSync(ctx context.Context, name, phase string) {
+	key := types.NamespacedName{Name: name, Namespace: "default"}
+	EventuallyWithOffset(1, func() string {
+		var pl tideprojectv1alpha3.Plan
+		if err := mgrClient.Get(ctx, key, &pl); err != nil {
+			return ""
+		}
+		return pl.Status.Phase
+	}, 5*time.Second, 50*time.Millisecond).Should(Equal(phase),
+		"timed out waiting for mgrClient's cache to observe Plan %s Status.Phase=%q", name, phase)
+}
+
 var _ = Describe("tournament plan-seam winner-carry re-enters the standing plan-check verify tier (Phase 61 Plan 61-11 Defect B)", Label("envtest", "phase61", "tournament-plan-verify"), func() {
 	ctx := context.Background()
 
@@ -179,7 +199,7 @@ var _ = Describe("tournament plan-seam winner-carry re-enters the standing plan-
 		makeProjectForTask(projName)
 		defer cleanupProject(projName)
 
-		hostPlan := makeTournamentPlanVerifyHostPlan(planName, projName)
+		makeTournamentPlanVerifyHostPlan(planName, projName)
 		defer cleanupPlanForTidepool(planName)
 
 		// The winner's children materialized under hostPlan — this spec
@@ -212,7 +232,7 @@ var _ = Describe("tournament plan-seam winner-carry re-enters the standing plan-
 		}, 5*time.Second, 50*time.Millisecond).Should(Equal(1),
 			"the .spec.planRef field indexer must observe the winner-carried child before the PlanReconciler drive below")
 
-		reduce := makeTournamentPlanVerifyReduce(reduceName, planName, projName)
+		reduce := makeTournamentPlanVerifyReduce(reduceName, reduceName+"-origin-plan", projName)
 		defer cleanupTask(reduceName)
 		winner := &tideprojectv1alpha3.Task{
 			ObjectMeta: metav1.ObjectMeta{Name: winnerName, Namespace: "default", UID: types.UID(winnerName + "-uid")},
@@ -257,14 +277,22 @@ var _ = Describe("tournament plan-seam winner-carry re-enters the standing plan-
 			Client: mgrClient,
 			Scheme: k8sClient.Scheme(),
 			Deps: PlannerReconcilerDeps{
+				Dispatcher: &stubDispatcher{},
 				VerifyDefaults: VerifyDefaults{Levels: map[string]pkgdispatch.LevelVerifyDefault{
 					"plan": {Enabled: true},
 				}},
 			},
 		}
-		waitForCacheSync(planName, "default", &tideprojectv1alpha3.Plan{})
-		_, err := pr.Reconcile(ctx, reconcile.Request{NamespacedName: types.NamespacedName{Name: planName, Namespace: "default"}})
-		Expect(err).NotTo(HaveOccurred())
+		waitForPlanPhaseCacheSync(ctx, planName, tideprojectv1alpha3.LevelPhaseRunning)
+
+		// reconcileWithRetry (>=2 passes): hostPlan was created directly via
+		// k8sClient, so the FIRST-ever Reconcile is consumed entirely by
+		// Reconcile()'s own Step 3 finalizer-add (returns immediately,
+		// before the dispatcher seam ever runs) — mirrors
+		// plan_verify_dispatch_test.go's dispatchPlanPlanner/driveToPlanVerifying
+		// helpers, which drive the SAME reconciler through multiple passes
+		// for the identical reason.
+		Expect(reconcileWithRetry(pr.Reconcile, types.NamespacedName{Name: planName, Namespace: "default"}, 3)).To(Succeed())
 
 		Eventually(func() string {
 			var pl tideprojectv1alpha3.Plan
@@ -274,7 +302,6 @@ var _ = Describe("tournament plan-seam winner-carry re-enters the standing plan-
 			return pl.Status.Phase
 		}, 5*time.Second, 50*time.Millisecond).Should(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
 			"a plan-rung tournament winner's host Plan must reach the standing plan-check verify tier via the EXISTING enablement-gated trigger (Defect B closed)")
-		_ = hostPlan
 	})
 
 	It("leaves a plan-check-DISABLED level's host Plan undriven past Running — the enablement gate is preserved", func() {
@@ -312,7 +339,7 @@ var _ = Describe("tournament plan-seam winner-carry re-enters the standing plan-
 			return len(taskList.Items)
 		}, 5*time.Second, 50*time.Millisecond).Should(Equal(1))
 
-		reduce := makeTournamentPlanVerifyReduce(reduceName, planName, projName)
+		reduce := makeTournamentPlanVerifyReduce(reduceName, reduceName+"-origin-plan", projName)
 		defer cleanupTask(reduceName)
 		winner := &tideprojectv1alpha3.Task{
 			ObjectMeta: metav1.ObjectMeta{Name: winnerName, Namespace: "default", UID: types.UID(winnerName + "-uid")},
@@ -340,11 +367,10 @@ var _ = Describe("tournament plan-seam winner-carry re-enters the standing plan-
 		pr := &PlanReconciler{
 			Client: mgrClient,
 			Scheme: k8sClient.Scheme(),
-			Deps:   PlannerReconcilerDeps{},
+			Deps:   PlannerReconcilerDeps{Dispatcher: &stubDispatcher{}},
 		}
-		waitForCacheSync(planName, "default", &tideprojectv1alpha3.Plan{})
-		_, err := pr.Reconcile(ctx, reconcile.Request{NamespacedName: types.NamespacedName{Name: planName, Namespace: "default"}})
-		Expect(err).NotTo(HaveOccurred())
+		waitForPlanPhaseCacheSync(ctx, planName, tideprojectv1alpha3.LevelPhaseRunning)
+		Expect(reconcileWithRetry(pr.Reconcile, types.NamespacedName{Name: planName, Namespace: "default"}, 3)).To(Succeed())
 
 		Consistently(func() string {
 			var pl tideprojectv1alpha3.Plan
