@@ -20,6 +20,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -365,6 +366,85 @@ func TestBuildJobSpec_CredproxySidecarHasEnvFromTwoSecrets(t *testing.T) {
 	}
 	if !hasProviderSecret {
 		t.Errorf("credproxy EnvFrom missing providerSecretRef %q", opts.Project.Spec.ProviderSecretRef)
+	}
+}
+
+// TestBuildJobSpec_CredproxyReadinessProbeIsExecCheckReady is the RED regression
+// for the credproxy startup race (61-08 D-15 assertions 4-5): credproxy binds
+// loopback-only (127.0.0.1:8443), so a TCPSocketAction ReadinessProbe (dialed by
+// kubelet FROM THE NODE against the Pod IP) can structurally never succeed. The
+// probe must be an ExecAction that runs inside the container's own network
+// namespace, invoking the credproxy binary's own -check-ready mode.
+func TestBuildJobSpec_CredproxyReadinessProbeIsExecCheckReady(t *testing.T) {
+	opts := buildTestOptions() // has ProviderSecretRef set, credproxy enabled
+	job := BuildJobSpec(opts)
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) < 2 {
+		t.Fatalf("expected at least 2 initContainers, got %d", len(initContainers))
+	}
+	credproxy := initContainers[1]
+	if credproxy.ReadinessProbe == nil {
+		t.Fatal("credproxy ReadinessProbe is nil")
+	}
+	if credproxy.ReadinessProbe.TCPSocket != nil {
+		t.Error("credproxy ReadinessProbe.TCPSocket is non-nil; a node-dialed TCPSocketAction can never reach the loopback-only bind")
+	}
+	if credproxy.ReadinessProbe.Exec == nil {
+		t.Fatal("credproxy ReadinessProbe.Exec is nil; want an ExecAction invoking the credproxy binary's -check-ready mode")
+	}
+	wantCmd := []string{"/usr/local/bin/credproxy", "-check-ready"}
+	if !reflect.DeepEqual(credproxy.ReadinessProbe.Exec.Command, wantCmd) {
+		t.Errorf("credproxy ReadinessProbe.Exec.Command = %v; want %v", credproxy.ReadinessProbe.Exec.Command, wantCmd)
+	}
+}
+
+// TestBuildJobSpec_CredproxyHasStartupProbeExecCheckReady is the RED regression
+// for the missing ordering gate: with no StartupProbe, the K8s 1.33 native-sidecar
+// mechanism (RestartPolicy: Always) starts the main subagent container as soon as
+// credproxy's process begins running — NOT once its TLS listener is bound — racing
+// the subagent's first HTTPS call against credproxy's cert-mint + net.Listen().
+func TestBuildJobSpec_CredproxyHasStartupProbeExecCheckReady(t *testing.T) {
+	opts := buildTestOptions()
+	job := BuildJobSpec(opts)
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) < 2 {
+		t.Fatalf("expected at least 2 initContainers, got %d", len(initContainers))
+	}
+	credproxy := initContainers[1]
+	if credproxy.StartupProbe == nil {
+		t.Fatal("credproxy StartupProbe is nil; want a StartupProbe gating the main container's start on credproxy readiness")
+	}
+	if credproxy.StartupProbe.Exec == nil {
+		t.Fatal("credproxy StartupProbe.Exec is nil; want an ExecAction invoking the credproxy binary's -check-ready mode")
+	}
+	wantCmd := []string{"/usr/local/bin/credproxy", "-check-ready"}
+	if !reflect.DeepEqual(credproxy.StartupProbe.Exec.Command, wantCmd) {
+		t.Errorf("credproxy StartupProbe.Exec.Command = %v; want %v", credproxy.StartupProbe.Exec.Command, wantCmd)
+	}
+	// The native-sidecar ordering mechanism this StartupProbe relies on: kubelet
+	// only advances past a native sidecar (RestartPolicy: Always initContainer)
+	// to start subsequent app containers once its StartupProbe succeeds.
+	if credproxy.RestartPolicy == nil || *credproxy.RestartPolicy != corev1.ContainerRestartPolicyAlways {
+		t.Error("credproxy RestartPolicy must be ContainerRestartPolicyAlways for the StartupProbe to gate the main container's start (native-sidecar semantics)")
+	}
+}
+
+// TestBuildJobSpec_CredproxyHasNoDeadProxyListenEnv is the RED regression for the
+// dead TIDE_PROXY_LISTEN=0.0.0.0:8443 env var: cmd/credproxy/main.go never reads
+// it (loopback-only bind is a deliberate security property), so leaving it in the
+// Job spec misrepresents the container's actual bind behavior.
+func TestBuildJobSpec_CredproxyHasNoDeadProxyListenEnv(t *testing.T) {
+	opts := buildTestOptions()
+	job := BuildJobSpec(opts)
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) < 2 {
+		t.Fatalf("expected at least 2 initContainers, got %d", len(initContainers))
+	}
+	credproxy := initContainers[1]
+	for _, e := range credproxy.Env {
+		if e.Name == "TIDE_PROXY_LISTEN" {
+			t.Errorf("credproxy Env contains dead TIDE_PROXY_LISTEN=%q; cmd/credproxy/main.go never reads it and the loopback-only bind must not be silently overridable", e.Value)
+		}
 	}
 }
 
