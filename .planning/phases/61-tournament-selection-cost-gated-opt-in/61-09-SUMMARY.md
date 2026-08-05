@@ -115,3 +115,12 @@ None — all four threat-register entries scoped to this plan (T-61-09-01..04, T
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-05*
+
+## Self-Check: PASSED
+
+- FOUND: internal/credproxy/readycheck.go
+- FOUND: internal/credproxy/readycheck_test.go
+- FOUND: .planning/phases/61-tournament-selection-cost-gated-opt-in/61-09-SUMMARY.md
+- FOUND commit: 01d61a5f (RED)
+- FOUND commit: 730e3bcd (GREEN)
+- FOUND commit: fe09b1d4 (SUMMARY)
