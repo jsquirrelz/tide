@@ -738,7 +738,7 @@ func TestReleaseTournamentVerifierReservations_ReleasesEverySeatAcrossSiblings(t
 
 	const k = 2
 	for _, sib := range siblings {
-		for seat := 0; seat < k; seat++ {
+		for seat := range k {
 			reservations.Reserve(filterVerifierReservationKey(string(sib.UID))+"-seat"+strconv.Itoa(seat), 100)
 		}
 	}
@@ -750,7 +750,7 @@ func TestReleaseTournamentVerifierReservations_ReleasesEverySeatAcrossSiblings(t
 	releaseTournamentVerifierReservations(reservations, siblings, k)
 
 	for _, sib := range siblings {
-		for seat := 0; seat < k; seat++ {
+		for seat := range k {
 			key := filterVerifierReservationKey(string(sib.UID)) + "-seat" + strconv.Itoa(seat)
 			if got := reservations.ReservedFor(key); got != 0 {
 				t.Errorf("sibling %s seat %d reservation = %d after release, want 0", sib.Name, seat, got)

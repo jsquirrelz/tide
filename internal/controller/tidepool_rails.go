@@ -517,7 +517,7 @@ func releaseFilterVerifierReservations(reservations *budget.ReservationStore, si
 func releaseTournamentVerifierReservations(reservations *budget.ReservationStore, siblings []tideprojectv1alpha3.Task, k int) {
 	for i := range siblings {
 		uid := string(siblings[i].UID)
-		for seat := 0; seat < k; seat++ {
+		for seat := range k {
 			reservations.Release(filterVerifierReservationKey(uid) + "-seat" + strconv.Itoa(seat))
 		}
 	}
