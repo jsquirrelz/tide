@@ -34,6 +34,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -253,13 +254,13 @@ func TestCollectTournamentDecisions_FailClosed(t *testing.T) {
 
 // ============================================================
 // Task 2: zero-clear routing — dispatchTournamentReduce hands a zero-clear
-// round to the EXISTING routeFilterZeroClear (tidepool.go, reused
-// UNMODIFIED) — proven via the phase seam, whose ResolveLoopPolicy default
-// hardcodes MaxIterations=0 (immediate onExhaustion, mirroring
+// round to routeTournamentZeroClear (tournament.go), which resolves the
+// seam exactly like routeFilterZeroClear (tidepool.go, itself UNCHANGED)
+// but skips straight to the onExhaustion terminal — proven via the phase
+// seam, whose ResolveLoopPolicy default hardcodes MaxIterations=0
+// (immediate onExhaustion, mirroring
 // TestGenerateFilterZeroClear_PhaseSeam_Exhausted_OnIteration1's exact
-// shape) so the assertion is stable regardless of the regen-lap's own
-// strategy-preservation correctness, which is out of this plan's declared
-// scope.
+// shape).
 // ============================================================
 
 func TestTournamentZeroClearRouting(t *testing.T) {
@@ -323,6 +324,101 @@ func TestTournamentZeroClearRouting(t *testing.T) {
 		if strings.Contains(cond.Message, "graft-merge stage") {
 			t.Errorf("reduce carries a graft-merge-stage condition — the merge stub must NEVER be invoked on a zero-clear round: %+v", cond)
 		}
+	}
+}
+
+// TestTournamentZeroClearRouting_PlanSeam_NeverRegeneratesAsFilterRound is
+// the WR-01 RED-first regression (61-15, 61-VERIFICATION.md gap 6): a
+// zero-clear tournament round on a PLAN-rung seam — whose ResolveLoopPolicy
+// default is MaxIterations=1, a real bounded lap available — must NOT fire
+// routeFilterZeroClear's triggerFilterRegeneration (which would hard-code a
+// FRESH generate-filter/ round, a shape the operator never opted into,
+// D-12). It must escalate through the SAME onExhaustion terminal as an
+// already-exhausted round, consuming no regen lap at all. Against pre-fix
+// source (dispatchTournamentReduce still calling routeFilterZeroClear) this
+// FAILS: a "...-regen1" filter seed Task is created and the target plan
+// never reaches VerifyHalted on the first zero-clear.
+func TestTournamentZeroClearRouting_PlanSeam_NeverRegeneratesAsFilterRound(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-zeroclear-plan-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-tourn", Namespace: "default", UID: types.UID("target-plan-tourn-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase-tourn"},
+	}
+	reduce := newTournamentReduceFixture("tide-tourn-plan-target-plan-tourn-uid", 1)
+	reduce.Spec.Tidepool.Rung = "plan"
+	sib0 := newTournamentCandidateFixture("tide-tourn-plan-target-plan-tourn-uid-s0", 0)
+	sib0.Spec.Rung = "plan"
+	sib0.Spec.PlanRef = "target-plan-tourn"
+
+	// A pre-terminal K=1 seat-0 Job so dispatchTournamentPanel observes
+	// allLanded=true without dispatching anything new this reconcile.
+	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0, seatJob).
+		WithStatusSubresource(targetPlan, reduce, sib0, project, seatJob).
+		Build()
+	markJobComplete(t, c, seatJobName)
+
+	// A plain empty mapEnvReader: every candidate's panel read fails closed
+	// to BLOCKED (Pitfall 6), so this round zero-clears deterministically.
+	r := newTournamentTestReconciler(c, s, nil)
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce: %v", err)
+	}
+
+	// (a) NO filter regen seed Task was created — no Task anywhere carries
+	// Reduce.Strategy==filter or a generate-filter/ PromptPath.
+	var taskList tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &taskList, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	for i := range taskList.Items {
+		tk := &taskList.Items[i]
+		if tk.Spec.Tidepool != nil && tk.Spec.Tidepool.Reduce != nil && tk.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter {
+			t.Errorf("task %q carries Reduce.Strategy=filter — a tournament zero-clear must never regenerate as a filter round (WR-01)", tk.Name)
+		}
+		if strings.HasPrefix(tk.Spec.PromptPath, "generate-filter/") {
+			t.Errorf("task %q carries a generate-filter/ PromptPath — a tournament zero-clear must never regenerate as a filter round (WR-01)", tk.Name)
+		}
+	}
+
+	// (b) the seam reaches the onExhaustion terminal on the FIRST zero-clear
+	// (never a regen lap) — plan-level default escalation=escalate, so the
+	// target plan lands VerifyHalted with ExitEscalated, exactly like an
+	// ALREADY-exhausted round would (mirrors
+	// TestGenerateFilterZeroClear_PlanSeam_Exhausted_RoutesToOnExhaustion's
+	// terminal shape, but on iteration 0 instead of iteration 1).
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-plan-tourn", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get target plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		t.Errorf("target plan Phase = %q, want %q (a tournament zero-clear consumes no regen lap, escalates immediately)",
+			gotPlan.Status.Phase, tideprojectv1alpha3.LevelPhaseVerifyHalted)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("target plan LoopStatus.ExitReason = %q, want %q", gotPlan.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitEscalated)
+	}
+
+	var gotProject tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	if !meta.IsStatusConditionTrue(gotProject.Status.Conditions, tideprojectv1alpha3.ConditionVerifyHalt) {
+		t.Errorf("project ConditionVerifyHalt not raised: %+v", gotProject.Status.Conditions)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		t.Errorf("reduce phase = %q, want Failed (final exhaustion terminal, no regen lap ever fires for tournament)", gotReduce.Status.Phase)
 	}
 }
 
