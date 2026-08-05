@@ -46,7 +46,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 58: Adversarial Verification (Judge Panel) at Verify Seams** - K independent, diversity-configured refuter-evaluators converge on a deterministic reduce rule (completed 2026-08-01)
 - [x] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children (completed 2026-08-02)
 - [x] **Phase 60: Executor Rung Migration** - The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions built for it (completed 2026-08-04)
-- [ ] **Phase 61: Tournament Selection (Cost-Gated Opt-In)** - Bracket tournament available as an explicit, budget-precomputed opt-in — never a default posture
+- [x] **Phase 61: Tournament Selection (Cost-Gated Opt-In)** - Bracket tournament available as an explicit, budget-precomputed opt-in — never a default posture (completed 2026-08-05)
 - [ ] **Phase 62: Oversight Command Surface + Full-Loop Observability Provenance** - Cull/rescope/budget verbs as declarative spec edits (evidence informs, the human decides); every shipped loop/fan-out shape Phoenix-queryable
 - [ ] **Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision** - `init_chat_model` multi-provider dispatch, provider-aware credproxy, and the recorded CLI-deprecation decision
 
@@ -456,7 +456,7 @@ Plans:
 
 **Wave 8** *(gap closure — blocked on Wave 7, checkpoint)*
 
-- [ ] 61-10-PLAN.md — Re-lap 61-08 Task 1 with the credproxy race fixed: independently observe D-15 assertions 4-5 (bracket record + graft provenance staged; merged artifact via winner-carry, re-verified by the standing tier) live + operator sign-off (wave 8, checkpoint)
+- [x] 61-10-PLAN.md — Re-lap 61-08 Task 1 with the credproxy race fixed: independently observe D-15 assertions 4-5 (bracket record + graft provenance staged; merged artifact via winner-carry, re-verified by the standing tier) live + operator sign-off (wave 8, checkpoint)
 
 
 ### Phase 62: Oversight Command Surface + Full-Loop Observability Provenance
@@ -512,6 +512,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 9/10 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 10/10 | Complete   | 2026-08-05 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
