@@ -56,6 +56,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -76,29 +77,84 @@ import (
 // dispatchTidepoolFilter's return shape exactly.
 //
 // Orchestration: (1) resolve the seam level from Spec.Tidepool.Rung and the
-// K-seat panel from Deps.TournamentDefaults; (2) dispatch the N*K panel
-// (dispatchTournamentPanel) and park until every candidate's K seats are
-// terminal; (3) fold each candidate's K seats into one GateDecision and rank
-// the floor-clearers (collectTournamentDecisions + rankTournamentCandidates);
-// (4) a zero-clear round routes through the EXISTING zero-clear regen/
-// exhaustion policy (routeFilterZeroClear, tidepool.go — reused UNMODIFIED,
-// D-04), never a false Succeeded finalize; (5) a non-empty winner+graft set
-// PARKS at the merge seam (ensureTournamentMerge) — plan 61-04 fills it.
+// K-seat panel from Deps.TournamentDefaults; (2) CR-03: if the panel already
+// landed AND settled for this attempt (TournamentPanelLandedUID +
+// TidepoolWinnerSettledUID both match), reconstruct the fold from the
+// durable persisted decisions and skip straight to ranking — never
+// re-dispatching the whole N*K panel just because a seat Job's TTL-GC'd out
+// from under a later reconcile mid-merge; otherwise dispatch the N*K panel
+// (dispatchTournamentPanel), park until every candidate's K seats are
+// terminal, fold each candidate's K seats into one GateDecision
+// (collectTournamentDecisions), and persist the panel-landed marker; (3)
+// rank the floor-clearers (rankTournamentCandidates); (4) a zero-clear round
+// routes through the EXISTING zero-clear regen/exhaustion policy
+// (routeFilterZeroClear, tidepool.go — reused UNMODIFIED, D-04), never a
+// false Succeeded finalize; (5) a non-empty winner+graft set PARKS at the
+// merge seam (ensureTournamentMerge) — plan 61-04 fills it.
 func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
 	logger := logf.FromContext(ctx)
 	level := task.Spec.Tidepool.Rung
 	seats := r.resolveTournamentPanelSeats(project, level)
 
-	allLanded, err := r.dispatchTournamentPanel(ctx, task, project, siblings, seats)
-	if err != nil {
-		return taskGateResult{}, err
-	}
-	if !allLanded {
-		return r.parkTournamentReducePending(ctx, task)
-	}
+	// attemptKey is the SAME settle-key idiom the settlement marker below
+	// already uses ("{taskUID}-{attempt}") — a genuine re-generation lap (a
+	// fresh Attempt) re-runs the panel legitimately; a mid-merge reconcile
+	// of the SAME attempt short-circuits.
+	attemptKey := fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt)
+	panelLanded := task.Status.TournamentPanelLandedUID == attemptKey
+	alreadySettled := task.Status.TidepoolWinnerSettledUID == attemptKey
 
-	panelStrategy, panelMinSuccess := tournamentPanelReduceConfig(project, level, r.Deps.TournamentDefaults)
-	decisions, usage := r.collectTournamentDecisions(ctx, project, siblings, len(seats), panelStrategy, panelMinSuccess)
+	var decisions map[string]pkgdispatch.GateDecision
+	var usage pkgdispatch.Usage
+
+	if panelLanded && alreadySettled {
+		// CR-03 matched-marker path: the panel landed AND settled for this
+		// exact attempt on an earlier reconcile — reconstruct the SOLE rank
+		// input from the durable persisted decisions, never re-reading (or
+		// re-dispatching) the panel's own seat Jobs. Gated on BOTH markers
+		// (not TournamentPanelLandedUID alone): the two patches land in the
+		// SAME reconcile call under normal operation, but a conflict/error
+		// on the settlement patch can leave a brief window where only the
+		// landed marker is durable — falling through to a fresh collect in
+		// that narrow window (rather than reconstructing with no real
+		// Usage) keeps the once-only budget roll-up below correct. That
+		// window closes within the same reconcile cascade, long before a
+		// seat Job's own 600s TTL could ever fire, so it never reopens the
+		// re-bill this marker exists to close.
+		if len(task.Status.PersistedPanelDecisions) == 0 {
+			// Fail-closed (T-61-13-03): a marker set with no usable
+			// persisted decisions is an integrity bug, never a silent
+			// re-dispatch that re-bills the whole panel.
+			return taskGateResult{}, fmt.Errorf(
+				"dispatchTournamentReduce: TournamentPanelLandedUID=%q is set but PersistedPanelDecisions is empty (integrity error, refusing to re-dispatch the panel)",
+				attemptKey)
+		}
+		decisions = reconstructTournamentDecisions(task.Status.PersistedPanelDecisions)
+	} else {
+		allLanded, err := r.dispatchTournamentPanel(ctx, task, project, siblings, seats)
+		if err != nil {
+			return taskGateResult{}, err
+		}
+		if !allLanded {
+			return r.parkTournamentReducePending(ctx, task)
+		}
+
+		panelStrategy, panelMinSuccess := tournamentPanelReduceConfig(project, level, r.Deps.TournamentDefaults)
+		decisions, usage = r.collectTournamentDecisions(ctx, project, siblings, len(seats), panelStrategy, panelMinSuccess)
+
+		// Plan 61-13 (CR-03): durably record that the panel has landed for
+		// THIS attempt, alongside the bounded fold, exactly once — see
+		// persistTournamentPanelDecisions' own doc comment (itself
+		// idempotent: a no-op if this attempt's marker is already set, e.g.
+		// the brief settlement-only-pending window described above). The
+		// panel-landed marker is DISTINCT from (and fires earlier than) the
+		// settlement marker below; a persist failure here fails the whole
+		// reconcile closed (never a false "landed" belief carried forward
+		// unpersisted).
+		if pErr := r.persistTournamentPanelDecisions(ctx, task, attemptKey, siblings, decisions); pErr != nil {
+			return taskGateResult{}, fmt.Errorf("dispatchTournamentReduce: persist panel-landed marker: %w", pErr)
+		}
+	}
 
 	// 61-12 CR-01: the round's real N*K panel spend settles into the budget
 	// and every seat reservation releases EXACTLY ONCE, on both the
@@ -106,8 +162,7 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 	// settlement block (task_controller.go) via the SAME attempt-keyed
 	// TidepoolWinnerSettledUID marker, so a re-reconcile against the same
 	// landed decisions never double-rolls usage or double-releases a slot.
-	settleKey := fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt)
-	alreadySettled := task.Status.TidepoolWinnerSettledUID == settleKey
+	settleKey := attemptKey
 
 	ranked := rankTournamentCandidates(siblings, decisions)
 	if len(ranked) == 0 {
@@ -354,6 +409,105 @@ func (r *TaskReconciler) collectTournamentDecisions(ctx context.Context, project
 		decisions[c.Name] = reduceGateDecisions(seatDecisions, reduceStrategy, minSuccess)
 	}
 	return decisions, sumPanelUsage(allSeats)
+}
+
+// ============================================================
+// Plan 61-13 (CR-03): durable panel-landed marker + bounded persisted
+// decisions. Once every candidate's K seats are folded, the fold is
+// persisted exactly once (persistTournamentPanelDecisions); a matched
+// TournamentPanelLandedUID on a later reconcile of the SAME attempt
+// reconstructs the SAME map[string]pkgdispatch.GateDecision
+// (reconstructTournamentDecisions) instead of re-reading the panel
+// envelopes — so a seat Job TTL-GC'd during the long merge/salvage stage
+// can never trigger a re-dispatch (re-bill) of the whole N*K panel, and the
+// winner/provenance stay stable across that stage.
+// ============================================================
+
+// tournamentPanelDecisionOtherSeverity is the placeholder Severity value
+// reconstructTournamentDecisions' synthesized non-blocker Finding stand-ins
+// carry. Only the COUNT (BlockerCount/FindingCount) round-trips through
+// TaskStatus.PersistedPanelDecisions — never the per-finding free-text
+// detail (Dimension/Evidence/SuggestedFix), which lives on the candidate's
+// own panel-seat envelope/trace, not CRD status (PERSIST-02 discipline).
+// Deliberately distinct from gateCommandFindingSeverity ("blocker") so a
+// reconstructed decision's synthesized findings can never be
+// mis-classified as a real blocker by a caller that inspects Severity
+// directly instead of using blockerCount/filterCandidateScore.
+const tournamentPanelDecisionOtherSeverity = "reconstructed-other"
+
+// persistTournamentPanelDecisions durably records that dispatchTournamentReduce's
+// tournament panel has landed for landedKey ("{taskUID}-{attempt}") —
+// TournamentPanelLandedUID — alongside the bounded per-candidate fold
+// (PersistedPanelDecisions) reconstructTournamentDecisions later rebuilds
+// from. Mirrors stampTidepoolWinnerSettledUID's RetryOnConflict +
+// optimistic-lock + re-Get-and-compare idempotency shape (task_controller.go)
+// exactly, generalized to also carry the decisions payload in the SAME
+// patch (a torn write — marker set, decisions missing — must never be
+// observable to a concurrent reconciler). Returns the patch error to the
+// caller: an unpersisted marker must never let the caller believe the panel
+// landed durably (fail-closed — the next reconcile just re-collects, never
+// a false skip).
+func (r *TaskReconciler) persistTournamentPanelDecisions(ctx context.Context, task *tideprojectv1alpha3.Task, landedKey string, siblings []tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision) error {
+	persisted := make([]tideprojectv1alpha3.TournamentPanelDecision, 0, len(decisions))
+	for i := range siblings {
+		s := &siblings[i]
+		d, ok := decisions[s.Name]
+		if !ok {
+			continue
+		}
+		persisted = append(persisted, tideprojectv1alpha3.TournamentPanelDecision{
+			CandidateName: s.Name,
+			Verdict:       string(d.Verdict),
+			BlockerCount:  blockerCount(d),
+			FindingCount:  len(d.Findings),
+			Index:         filterTidepoolIndex(s),
+			Summary:       salvageBoundText(d.Summary),
+		})
+	}
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		latest := &tideprojectv1alpha3.Task{}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(task), latest); err != nil {
+			return err
+		}
+		if latest.Status.TournamentPanelLandedUID == landedKey {
+			return nil // already persisted by a concurrent reconcile — idempotent, no re-patch
+		}
+		patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		latest.Status.TournamentPanelLandedUID = landedKey
+		latest.Status.PersistedPanelDecisions = persisted
+		return r.Status().Patch(ctx, latest, patch)
+	})
+}
+
+// reconstructTournamentDecisions rebuilds the map[string]pkgdispatch.GateDecision
+// rankTournamentCandidates/renderTournamentMergePrompt/buildSalvageRecord all
+// consume from persisted (TaskStatus.PersistedPanelDecisions) — the CR-03
+// matched-marker path's SOLE rank input, so the bracket winner and
+// runner-up ordering can never drift from what the merge member was built
+// against. Each candidate's Findings list is SYNTHESIZED, not
+// round-tripped: exactly BlockerCount gateCommandFindingSeverity
+// placeholders followed by (FindingCount-BlockerCount)
+// tournamentPanelDecisionOtherSeverity placeholders — this reproduces
+// filterCandidateScore/blockerCount/len(Findings) identically to the live
+// fold that produced persisted, while the per-finding free-text detail
+// stays out of CRD status.
+func reconstructTournamentDecisions(persisted []tideprojectv1alpha3.TournamentPanelDecision) map[string]pkgdispatch.GateDecision {
+	decisions := make(map[string]pkgdispatch.GateDecision, len(persisted))
+	for _, p := range persisted {
+		findings := make([]pkgdispatch.Finding, 0, p.FindingCount)
+		for i := 0; i < p.BlockerCount; i++ {
+			findings = append(findings, pkgdispatch.Finding{Severity: gateCommandFindingSeverity})
+		}
+		for i := p.BlockerCount; i < p.FindingCount; i++ {
+			findings = append(findings, pkgdispatch.Finding{Severity: tournamentPanelDecisionOtherSeverity})
+		}
+		decisions[p.CandidateName] = pkgdispatch.GateDecision{
+			Verdict:  pkgdispatch.Verdict(p.Verdict),
+			Summary:  p.Summary,
+			Findings: findings,
+		}
+	}
+	return decisions
 }
 
 // ============================================================

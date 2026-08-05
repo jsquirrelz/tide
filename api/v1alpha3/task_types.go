@@ -527,6 +527,50 @@ type RunEvidenceSummary struct {
 	Commands []string `json:"commands,omitempty"`
 }
 
+// TournamentPanelDecision is ONE candidate's bounded, persisted tournament
+// panel verdict (Plan 61-13, CR-03) — see
+// TaskStatus.PersistedPanelDecisions. Carries exactly the D-03 tie-break
+// inputs a matched-marker re-rank needs (Verdict, BlockerCount,
+// FindingCount, Index) plus a bounded Summary — never the raw per-finding
+// free-text detail (that stays on the panel seat's own envelope/trace, not
+// CRD status).
+type TournamentPanelDecision struct {
+	// CandidateName is the candidate sibling Task's own Name — the SAME key
+	// dispatchTournamentReduce's live map[string]pkgdispatch.GateDecision
+	// uses, so a reconstructed map round-trips through this field
+	// unchanged.
+	// +optional
+	CandidateName string `json:"candidateName,omitempty"`
+
+	// Verdict is the candidate's folded K-seat verdict
+	// (pkgdispatch.Verdict — APPROVED/REPAIRABLE/BLOCKED). Only an
+	// APPROVED candidate ever floor-clears (rankTournamentCandidates).
+	// +optional
+	Verdict string `json:"verdict,omitempty"`
+
+	// BlockerCount is the folded decision's "blocker"-severity Finding
+	// count — the D-03 tie-break key filterCandidateScore/blockerCount
+	// need to reconstruct the SAME rank.
+	// +optional
+	BlockerCount int `json:"blockerCount,omitempty"`
+
+	// FindingCount is the folded decision's TOTAL Finding count (blocker +
+	// every other severity) — the second D-03 tie-break key.
+	// +optional
+	FindingCount int `json:"findingCount,omitempty"`
+
+	// Index is the candidate's own owner.LabelTidepoolIndex, captured at
+	// persist time (filterTidepoolIndex) so the D-03 final tie-break key
+	// survives a matched-marker reconstruction without a fresh label read.
+	// +optional
+	Index int `json:"index,omitempty"`
+
+	// Summary is the folded decision's one-line rollup, bounded via
+	// salvageBoundText.
+	// +optional
+	Summary string `json:"summary,omitempty"`
+}
+
 // TaskStatus defines the observed state of Task.
 // Stays small per PERSIST-02 / Pitfall 4.
 type TaskStatus struct {
@@ -591,6 +635,50 @@ type TaskStatus struct {
 	// == "judge"), never on an ordinary Task.
 	// +optional
 	TidepoolWinnerSettledUID string `json:"tidepoolWinnerSettledUID,omitempty"`
+
+	// TournamentPanelLandedUID (Plan 61-13, CR-03) records that THIS reduce
+	// Task's tournament panel — every candidate's K-seat verdict — has been
+	// observed terminal and folded into decisions for the given attempt key
+	// ("{taskUID}-{attempt}"), so a subsequent reconcile of the SAME attempt
+	// (e.g. one occurring after a seat Job's 600s TTL-GC mid-merge,
+	// internal/dispatch/podjob/jobspec.go DefaultTTLSecondsAfterFinished)
+	// skips dispatchTournamentPanel/collectTournamentDecisions entirely and
+	// proceeds straight to the merge seam using PersistedPanelDecisions
+	// below — never a re-dispatch (re-bill) of the whole N*K panel, and
+	// never a re-ranked winner drifting from the merge member's own
+	// provenance. Fires EARLIER than — and is DISTINCT from —
+	// TidepoolWinnerSettledUID above: that one gates the once-only
+	// budget/reservation settlement at round finalize; this one gates the
+	// once-only panel fold at round landing (they are not conflated).
+	// Mirrors TaskTraceReporterSpawnedUID's durable per-attempt marker
+	// shape — the SAME "name-only spawn gate re-opens after TTL-GC" defect
+	// class, generalized from a single reporter Job to a whole N*K verifier
+	// panel. Only ever set on a tidepool tournament reduce CR
+	// (Spec.Tidepool.Reduce.Strategy == "tournament"), never on an ordinary
+	// Task.
+	// +optional
+	TournamentPanelLandedUID string `json:"tournamentPanelLandedUID,omitempty"`
+
+	// PersistedPanelDecisions is the bounded, per-candidate folded verdict
+	// the tournament panel produced at the attempt TournamentPanelLandedUID
+	// records — populated exactly once, alongside the marker above, by
+	// persistTournamentPanelDecisions. Reused on every subsequent reconcile
+	// of the SAME attempt (reconstructTournamentDecisions) to rebuild the
+	// map[string]pkgdispatch.GateDecision rankTournamentCandidates/
+	// renderTournamentMergePrompt/buildSalvageRecord all consume, so the
+	// bracket winner and runner-up ordering stay STABLE across the long
+	// merge/salvage stage even after a seat Job's own envelope has been
+	// TTL-GC'd out from under a fresh read. Bounded: each Summary is capped
+	// via salvageBoundText (the SAME bound the salvage record's own
+	// free-text fields use), and the per-finding free-text detail
+	// (Dimension/Evidence/SuggestedFix) is intentionally NOT round-tripped
+	// — only the counts a deterministic re-rank needs
+	// (BlockerCount/FindingCount) — that free-text detail lives on the
+	// candidate's own panel-seat envelope/trace, never CRD status
+	// (PERSIST-02 / TaskTraceReporterSpawnedUID's own etcd-size
+	// discipline).
+	// +optional
+	PersistedPanelDecisions []TournamentPanelDecision `json:"persistedPanelDecisions,omitempty"`
 
 	// LoopStatus carries the Task loop's current-iteration summary + exit
 	// reason only (Phase 51 D-07/LOOP-03 — no accumulating iteration

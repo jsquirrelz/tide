@@ -513,6 +513,211 @@ func TestDispatchTournamentReduce_ZeroClear_SettlesUsageAndReleasesSeatsOnce(t *
 }
 
 // ============================================================
+// Plan 61-13 Task 1 (CR-03): TournamentPanelLandedUID marker + persisted
+// panel decisions.
+// ============================================================
+
+// TestDispatchTournamentReduce_PersistsPanelLandedMarker_RoundTripsToSameWinner
+// proves CR-03's Task 1 half: once every candidate's panel seat lands,
+// dispatchTournamentReduce durably stamps TournamentPanelLandedUID +
+// PersistedPanelDecisions exactly once (a second reconcile of the same
+// attempt does not grow the slice), and reconstructTournamentDecisions
+// rebuilds a map that rankTournamentCandidates ranks IDENTICALLY to the
+// live fold — same winner, same runner-up ordering — the property Task 2's
+// matched-marker skip depends on.
+func TestDispatchTournamentReduce_PersistsPanelLandedMarker_RoundTripsToSameWinner(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-persist-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-persist", Namespace: "default", UID: types.UID("target-phase-tourn-persist-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-persist", Namespace: "default", UID: types.UID("host-plan-tourn-persist-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-persist"},
+	}
+	reduce := newTournamentReduceFixture("reduce-tourn-persist", 2)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newTournamentCandidateFixture("reduce-tourn-persist-s0", 0)
+	sib0.Spec.Rung = "phase"
+	sib0.Spec.PlanRef = "host-plan-tourn-persist"
+	sib1 := newTournamentCandidateFixture("reduce-tourn-persist-s1", 1)
+	sib1.Spec.Rung = "phase"
+	sib1.Spec.PlanRef = "host-plan-tourn-persist"
+
+	seatJob0Name := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob1Name := tournamentPanelSeatJobName(string(sib1.UID), 0)
+	seatJob0 := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJob0Name, Namespace: "default"}}
+	seatJob1 := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJob1Name, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0, sib1, seatJob0, seatJob1).
+		WithStatusSubresource(targetPhase, reduce, sib0, sib1, project, seatJob0, seatJob1).
+		Build()
+	markJobComplete(t, c, seatJob0Name)
+	markJobComplete(t, c, seatJob1Name)
+
+	envReader := newPanelMapEnvReader()
+	envReader.SetPanelResults(string(sib0.UID), []podjob.PanelSeatResult{
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Findings: otherFindings(1), Summary: "s0 one advisory finding"}},
+	})
+	envReader.SetPanelResults(string(sib1.UID), []podjob.PanelSeatResult{
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Summary: "s1 clean"}},
+	})
+
+	r := newTournamentTestReconciler(c, s, envReader)
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+
+	// The LIVE fold, computed independently (a pure call, no side effects) —
+	// the baseline this test's persisted-form reconstruction must match.
+	liveDecisions, _ := r.collectTournamentDecisions(context.Background(), project, siblings, 1,
+		pkgdispatch.ReducePanelStrategyDominance, 1)
+	liveRanked := rankTournamentCandidates(siblings, liveDecisions)
+	if len(liveRanked) != 2 {
+		t.Fatalf("live ranked = %v, want 2 floor-clearers", namesOf(liveRanked))
+	}
+
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce: %v", err)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	wantLandedKey := fmt.Sprintf("%s-%d", reduce.UID, reduce.Status.Attempt)
+	if gotReduce.Status.TournamentPanelLandedUID != wantLandedKey {
+		t.Fatalf("TournamentPanelLandedUID = %q, want %q", gotReduce.Status.TournamentPanelLandedUID, wantLandedKey)
+	}
+	if len(gotReduce.Status.PersistedPanelDecisions) != 2 {
+		t.Fatalf("PersistedPanelDecisions has %d entries, want 2", len(gotReduce.Status.PersistedPanelDecisions))
+	}
+
+	reconstructed := reconstructTournamentDecisions(gotReduce.Status.PersistedPanelDecisions)
+	reconstructedRanked := rankTournamentCandidates(siblings, reconstructed)
+
+	got, want := namesOf(reconstructedRanked), namesOf(liveRanked)
+	if len(got) != len(want) {
+		t.Fatalf("reconstructed ranked = %v, want %v (same length as the live fold)", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("reconstructed ranked = %v, want %v (same winner + runner-up ordering as the live fold)", got, want)
+		}
+	}
+
+	// Re-reconcile against the SAME attempt: the marker must not re-patch
+	// (persistTournamentPanelDecisions' own idempotency guard) — the
+	// persisted slice must stay exactly as it was.
+	var reduceLatest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &reduceLatest); err != nil {
+		t.Fatalf("get reduce (before 2nd): %v", err)
+	}
+	if _, err := r.dispatchTournamentReduce(context.Background(), &reduceLatest, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce (2nd): %v", err)
+	}
+	var gotReduce2 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce2); err != nil {
+		t.Fatalf("get reduce (2nd): %v", err)
+	}
+	if gotReduce2.Status.TournamentPanelLandedUID != wantLandedKey {
+		t.Errorf("TournamentPanelLandedUID after 2nd reconcile = %q, want unchanged %q", gotReduce2.Status.TournamentPanelLandedUID, wantLandedKey)
+	}
+	if len(gotReduce2.Status.PersistedPanelDecisions) != 2 {
+		t.Errorf("PersistedPanelDecisions after 2nd reconcile has %d entries, want unchanged 2", len(gotReduce2.Status.PersistedPanelDecisions))
+	}
+}
+
+// ============================================================
+// Plan 61-13 Task 2 (CR-03): the durable TTL-GC-survives regression.
+// ============================================================
+
+// TestDispatchTournamentReduce_TTLGCdSeatJob_DoesNotReDispatch is the CR-03
+// RED-first regression: with the panel already landed
+// (TournamentPanelLandedUID stamped, Task 1) and a seat Job deleted
+// (simulating the seat's 600s TTL-GC,
+// internal/dispatch/podjob/jobspec.go DefaultTTLSecondsAfterFinished,
+// firing mid-merge), a further reconcile of dispatchTournamentReduce must
+// NOT re-Create the seat Job (no re-bill of the N*K panel) and must proceed
+// to the merge seam using the persisted decisions. Against pre-Task-2
+// source this FAILS: dispatchTournamentPanel's NotFound branch
+// re-admits/re-Creates the seat unconditionally.
+func TestDispatchTournamentReduce_TTLGCdSeatJob_DoesNotReDispatch(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-ttlgc-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-ttlgc", Namespace: "default", UID: types.UID("target-phase-tourn-ttlgc-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-ttlgc", Namespace: "default", UID: types.UID("host-plan-tourn-ttlgc-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-ttlgc"},
+	}
+	reduce := newTournamentReduceFixture("reduce-tourn-ttlgc", 1)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newTournamentCandidateFixture("reduce-tourn-ttlgc-s0", 0)
+	sib0.Spec.Rung = "phase"
+	sib0.Spec.PlanRef = "host-plan-tourn-ttlgc"
+
+	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0, seatJob).
+		WithStatusSubresource(targetPhase, reduce, sib0, project, seatJob).
+		Build()
+	markJobComplete(t, c, seatJobName)
+
+	envReader := newPanelMapEnvReader()
+	envReader.SetPanelResults(string(sib0.UID), []podjob.PanelSeatResult{
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Summary: "s0 clean"}},
+	})
+
+	r := newTournamentTestReconciler(c, s, envReader)
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	// First reconcile: panel lands, marker persists.
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce (1st): %v", err)
+	}
+
+	var afterFirst tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &afterFirst); err != nil {
+		t.Fatalf("get reduce after 1st: %v", err)
+	}
+	if afterFirst.Status.TournamentPanelLandedUID == "" {
+		t.Fatalf("TournamentPanelLandedUID not stamped after the panel landed")
+	}
+
+	// Simulate the seat Job's 600s TTL-GC mid-merge.
+	var seatJobLatest batchv1.Job
+	if err := c.Get(context.Background(), types.NamespacedName{Name: seatJobName, Namespace: "default"}, &seatJobLatest); err != nil {
+		t.Fatalf("get seat job before delete: %v", err)
+	}
+	if err := c.Delete(context.Background(), &seatJobLatest); err != nil {
+		t.Fatalf("delete seat job (simulate TTL-GC): %v", err)
+	}
+
+	var sib0Latest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: sib0.Name, Namespace: "default"}, &sib0Latest); err != nil {
+		t.Fatalf("get sib0: %v", err)
+	}
+
+	// Second reconcile against the SAME attempt, after the TTL-GC.
+	if _, err := r.dispatchTournamentReduce(context.Background(), &afterFirst, project, []tideprojectv1alpha3.Task{sib0Latest}); err != nil {
+		t.Fatalf("dispatchTournamentReduce (2nd, post-TTL-GC): %v", err)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	for _, j := range jobs.Items {
+		if j.Name == seatJobName {
+			t.Fatalf("seat job %q was RE-CREATED after TTL-GC — the whole N*K panel re-dispatched (re-billed)", seatJobName)
+		}
+	}
+}
+
+// ============================================================
 // Task 3: dispatchTournamentPanel — whole-N*K atomic admission
 // ============================================================
 
