@@ -25,7 +25,6 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -516,7 +515,6 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		RestartPolicy: ptr.To(corev1.ContainerRestartPolicyAlways),
 		Env: []corev1.EnvVar{
 			{Name: "TIDE_TASK_UID", Value: envelopeUID},
-			{Name: "TIDE_PROXY_LISTEN", Value: "0.0.0.0:8443"},
 			// Phase 04.1 P4.2: inject operator-extended allowlist as JSON array.
 			// marshalAllowedRoutes returns "[]" when Providers is empty or has no
 			// AllowedRoutes — credproxy treats this as baseline-only mode.
@@ -548,12 +546,38 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 				MountPath: "/etc/tide/proxy",
 			},
 		},
+		// credproxy binds loopback-only (127.0.0.1:8443, a deliberate security
+		// property — T-61-09-01). A TCPSocketAction is dialed by kubelet FROM
+		// THE NODE against the Pod IP and can structurally never reach a
+		// loopback bind; an ExecAction instead runs via the container
+		// runtime's exec mechanism, attaching to the credproxy container's OWN
+		// network namespace, so it CAN reach 127.0.0.1.
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
-				TCPSocket: &corev1.TCPSocketAction{
-					Port: intstr.FromInt32(8443),
+				Exec: &corev1.ExecAction{
+					Command: []string{"/usr/local/bin/credproxy", "-check-ready"},
 				},
 			},
+		},
+		// StartupProbe is the ACTUAL ordering gate: per K8s >=1.28 native-sidecar
+		// semantics (RestartPolicy: Always above), kubelet waits for THIS probe
+		// to succeed before starting subsequent app containers (the subagent).
+		// Without it, the subagent's first HTTPS call to the credproxy listener
+		// races credproxy's cert-mint + net.Listen()/TLS bind — a lost race
+		// produces ECONNREFUSED and a zero-token tool_failure exit (the 61-08
+		// D-15 startup race). PeriodSeconds/FailureThreshold give credproxy a
+		// ~30s bind budget under constrained-VM CPU contention; timing stays a
+		// code constant here, not a chart knob (values.yaml is a FIXED contract
+		// — T-61-09-04).
+		StartupProbe: &corev1.Probe{
+			ProbeHandler: corev1.ProbeHandler{
+				Exec: &corev1.ExecAction{
+					Command: []string{"/usr/local/bin/credproxy", "-check-ready"},
+				},
+			},
+			PeriodSeconds:    1,
+			FailureThreshold: 30,
+			TimeoutSeconds:   2,
 		},
 		SecurityContext: &corev1.SecurityContext{
 			RunAsUser:                new(int64(1000)),

@@ -37,6 +37,11 @@ limitations under the License.
 // The subagent container receives only a short-lived signed token as its
 // ANTHROPIC_API_KEY; this binary holds the real key and injects it on every
 // approved request (Pitfall 18 prevention).
+//
+// Run with -check-ready to instead dial --listen-addr and exit 0/1 without
+// starting the server or reading any required env vars — the sidecar's
+// StartupProbe/ReadinessProbe ExecAction invokes the binary this way, inside
+// the container's own network namespace, to reach the loopback-only bind.
 package main
 
 import (
@@ -62,6 +67,7 @@ func main() {
 	var upstreamURL string
 	var certValidity time.Duration
 	var teeBodyDir string
+	var checkReady bool
 
 	flag.StringVar(&listenAddr, "listen-addr", "127.0.0.1:8443", "Address for the HTTPS proxy listener")
 	flag.StringVar(&certDir, "cert-dir", "/etc/tide/proxy", "Directory for minted TLS cert and key")
@@ -71,7 +77,22 @@ func main() {
 		"Optional: directory to write teed /v1/messages request bodies "+
 			"(CACHE-01 FAIL-path diff; disabled when empty). "+
 			"Caller must create the dir with 0700 perms.")
+	flag.BoolVar(&checkReady, "check-ready", false,
+		"Dial --listen-addr and exit 0/1 without starting the server "+
+			"(the sidecar's StartupProbe/ReadinessProbe ExecAction invokes this)")
 	flag.Parse()
+
+	// -check-ready is a standalone readiness-probe mode: dial the listener this
+	// same binary (running as the long-lived credproxy process) already bound,
+	// then exit — BEFORE reading any required env vars, minting a cert, or
+	// starting a server. A readiness probe must not require
+	// ANTHROPIC_API_KEY/TIDE_SIGNING_KEY to be present in its own exec context.
+	if checkReady {
+		if err := credproxy.CheckReady(listenAddr, 2*time.Second); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 
 	// Set up zap-behind-logr (same backend as cmd/manager/main.go; leaner setup
 	// since credproxy does not need controller-runtime's flag bindings).
