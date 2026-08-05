@@ -628,6 +628,96 @@ func TestDispatchTournamentReduce_PersistsPanelLandedMarker_RoundTripsToSameWinn
 }
 
 // ============================================================
+// Plan 61-13 Task 2 (CR-03): the durable TTL-GC-survives regression.
+// ============================================================
+
+// TestDispatchTournamentReduce_TTLGCdSeatJob_DoesNotReDispatch is the CR-03
+// RED-first regression: with the panel already landed
+// (TournamentPanelLandedUID stamped, Task 1) and a seat Job deleted
+// (simulating the seat's 600s TTL-GC,
+// internal/dispatch/podjob/jobspec.go DefaultTTLSecondsAfterFinished,
+// firing mid-merge), a further reconcile of dispatchTournamentReduce must
+// NOT re-Create the seat Job (no re-bill of the N*K panel) and must proceed
+// to the merge seam using the persisted decisions. Against pre-Task-2
+// source this FAILS: dispatchTournamentPanel's NotFound branch
+// re-admits/re-Creates the seat unconditionally.
+func TestDispatchTournamentReduce_TTLGCdSeatJob_DoesNotReDispatch(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-ttlgc-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-ttlgc", Namespace: "default", UID: types.UID("target-phase-tourn-ttlgc-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-ttlgc", Namespace: "default", UID: types.UID("host-plan-tourn-ttlgc-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-ttlgc"},
+	}
+	reduce := newTournamentReduceFixture("reduce-tourn-ttlgc", 1)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newTournamentCandidateFixture("reduce-tourn-ttlgc-s0", 0)
+	sib0.Spec.Rung = "phase"
+	sib0.Spec.PlanRef = "host-plan-tourn-ttlgc"
+
+	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0, seatJob).
+		WithStatusSubresource(targetPhase, reduce, sib0, project, seatJob).
+		Build()
+	markJobComplete(t, c, seatJobName)
+
+	envReader := newPanelMapEnvReader()
+	envReader.SetPanelResults(string(sib0.UID), []podjob.PanelSeatResult{
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Summary: "s0 clean"}},
+	})
+
+	r := newTournamentTestReconciler(c, s, envReader)
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	// First reconcile: panel lands, marker persists.
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce (1st): %v", err)
+	}
+
+	var afterFirst tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &afterFirst); err != nil {
+		t.Fatalf("get reduce after 1st: %v", err)
+	}
+	if afterFirst.Status.TournamentPanelLandedUID == "" {
+		t.Fatalf("TournamentPanelLandedUID not stamped after the panel landed")
+	}
+
+	// Simulate the seat Job's 600s TTL-GC mid-merge.
+	var seatJobLatest batchv1.Job
+	if err := c.Get(context.Background(), types.NamespacedName{Name: seatJobName, Namespace: "default"}, &seatJobLatest); err != nil {
+		t.Fatalf("get seat job before delete: %v", err)
+	}
+	if err := c.Delete(context.Background(), &seatJobLatest); err != nil {
+		t.Fatalf("delete seat job (simulate TTL-GC): %v", err)
+	}
+
+	var sib0Latest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: sib0.Name, Namespace: "default"}, &sib0Latest); err != nil {
+		t.Fatalf("get sib0: %v", err)
+	}
+
+	// Second reconcile against the SAME attempt, after the TTL-GC.
+	if _, err := r.dispatchTournamentReduce(context.Background(), &afterFirst, project, []tideprojectv1alpha3.Task{sib0Latest}); err != nil {
+		t.Fatalf("dispatchTournamentReduce (2nd, post-TTL-GC): %v", err)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	for _, j := range jobs.Items {
+		if j.Name == seatJobName {
+			t.Fatalf("seat job %q was RE-CREATED after TTL-GC — the whole N*K panel re-dispatched (re-billed)", seatJobName)
+		}
+	}
+}
+
+// ============================================================
 // Task 3: dispatchTournamentPanel — whole-N*K atomic admission
 // ============================================================
 
