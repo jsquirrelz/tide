@@ -465,8 +465,8 @@ Plans:
 
 **Wave 10** *(gap closure round 2 — blocked on Wave 9; disjoint files, parallel)*
 
-- [ ] 61-13-PLAN.md — CR-03: durable TournamentPanelLandedUID marker + bounded persisted decisions so a seat-Job TTL-GC during the merge stage never re-dispatches (re-bills) the N*K panel or flips the winner (wave 10)
-- [ ] 61-14-PLAN.md — CR-04 (tighten isTournamentMergeMemberTask to the /merge/prompt.md suffix + wedge-proof the promptWriteFailed branch) + WR-04 (point the merge prompt at each runner-up's real children/ product channel) (wave 10)
+- [x] 61-13-PLAN.md — CR-03: durable TournamentPanelLandedUID marker + bounded persisted decisions so a seat-Job TTL-GC during the merge stage never re-dispatches (re-bills) the N*K panel or flips the winner (wave 10)
+- [x] 61-14-PLAN.md — CR-04 (tighten isTournamentMergeMemberTask to the /merge/prompt.md suffix + wedge-proof the promptWriteFailed branch) + WR-04 (point the merge prompt at each runner-up's real children/ product channel) (wave 10)
 
 **Wave 11** *(gap closure round 2 — blocked on Wave 10)*
 
@@ -530,6 +530,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 12/16 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 14/16 | In Progress|  |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
