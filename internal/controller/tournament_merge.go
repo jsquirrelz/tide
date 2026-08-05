@@ -408,15 +408,37 @@ type mergePromptRenderData struct {
 	pkgdispatch.EnvelopeIn
 	WinnerName   string
 	WinnerBranch string
-	RunnerUps    []mergeRunnerUpRenderData
+	// WinnerChildrenPath (Plan 61-14 WR-04) is the winner's workspace-relative
+	// REAL product channel (envelopes/<uid>/children/) — tournament rounds
+	// run at a planner rung where WinnerBranch carries no commits
+	// (ensureRungWinnerCarried's own doc, tidepool.go), so the branch name
+	// alone names nothing the merge LLM can read. Mirrors
+	// collectCandidateChildCRDs'/podjob's "read the real product from its
+	// channel" convention (jobspec.go's /workspace/envelopes/<uid> mount).
+	WinnerChildrenPath string
+	RunnerUps          []mergeRunnerUpRenderData
 }
 
 type mergeRunnerUpRenderData struct {
-	Name     string
-	Branch   string
-	Score    int
-	Findings int
-	Summary  string
+	Name   string
+	Branch string
+	// ChildrenPath mirrors mergePromptRenderData.WinnerChildrenPath for this
+	// runner-up's own real product channel (Plan 61-14 WR-04).
+	ChildrenPath string
+	Score        int
+	Findings     int
+	Summary      string
+}
+
+// tournamentGraftChildrenPath returns a candidate's workspace-relative real
+// product channel (Plan 61-14 WR-04) — mirrors the /workspace/envelopes/<uid>
+// mount convention podjob's jobspec.go and collectCandidateChildCRDs both
+// already rely on to read a candidate's real EnvelopeOut.ChildCRDs, minus
+// the /workspace prefix (the merge Job's own dispatch mounts the SAME
+// per-project PVC at /workspace, so a workspace-relative reference is all
+// the prompt needs to name).
+func tournamentGraftChildrenPath(uid string) string {
+	return fmt.Sprintf("envelopes/%s/children/", uid)
 }
 
 // renderTournamentMergePrompt renders system_merge.tmpl against winner +
@@ -424,9 +446,11 @@ type mergeRunnerUpRenderData struct {
 // real bracket verdict (score/findings/summary) from decisions — the SAME
 // map dispatchTournamentReduce already built via collectTournamentDecisions,
 // never a second read of the panel envelopes. The candidate's own
-// tide/wt-<uid> branch names its real artifact (the same reference
-// system_filter.tmpl's CandidateBranch field already uses for the identical
-// purpose).
+// tide/wt-<uid> branch is still named for the record, but Plan 61-14 WR-04:
+// tournament rounds run at a planner rung where that branch carries no
+// commits (ensureRungWinnerCarried's own doc, tidepool.go) — the REAL graft
+// material is each candidate's real product channel, named via
+// tournamentGraftChildrenPath.
 //
 // T-61-03 (Security Domain): the ENTIRE assembled prompt — a NEW
 // content-assembly path distinct from the salvage-record write path, which
@@ -443,18 +467,20 @@ func renderTournamentMergePrompt(winner *tideprojectv1alpha3.Task, graftMaterial
 	for i, g := range graftMaterial {
 		d := decisions[g.Name]
 		runnerUps[i] = mergeRunnerUpRenderData{
-			Name:     g.Name,
-			Branch:   pkggit.TaskBranchName(string(g.UID)),
-			Score:    filterCandidateScore(d),
-			Findings: len(d.Findings),
-			Summary:  d.Summary,
+			Name:         g.Name,
+			Branch:       pkggit.TaskBranchName(string(g.UID)),
+			ChildrenPath: tournamentGraftChildrenPath(string(g.UID)),
+			Score:        filterCandidateScore(d),
+			Findings:     len(d.Findings),
+			Summary:      d.Summary,
 		}
 	}
 	data := mergePromptRenderData{
-		EnvelopeIn:   pkgdispatch.EnvelopeIn{Level: winner.Spec.Rung},
-		WinnerName:   winner.Name,
-		WinnerBranch: pkggit.TaskBranchName(string(winner.UID)),
-		RunnerUps:    runnerUps,
+		EnvelopeIn:         pkgdispatch.EnvelopeIn{Level: winner.Spec.Rung},
+		WinnerName:         winner.Name,
+		WinnerBranch:       pkggit.TaskBranchName(string(winner.UID)),
+		WinnerChildrenPath: tournamentGraftChildrenPath(string(winner.UID)),
+		RunnerUps:          runnerUps,
 	}
 
 	var buf bytes.Buffer
