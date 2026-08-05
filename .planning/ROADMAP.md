@@ -420,7 +420,7 @@ Plans:
   3. Tournament is off by default and only activates via explicit opt-in config.
   4. A live single-node kind run proves the tournament's highest-multiplier shape stays within its reserved budget and concurrency ceiling.
 
-**Plans**: 8 plans in 6 waves
+**Plans**: 10 plans in 8 waves (61-09/61-10 added as gap closure for the credproxy sidecar race that blocked 61-08's D-15 assertions 4-5)
 **Research**: true
 
 Plans:
@@ -449,6 +449,14 @@ Plans:
 **Wave 6** *(blocked on Wave 5, checkpoint)*
 
 - [ ] 61-08-PLAN.md — SC4 live billable plan-seam proof (both trigger legs, full D-15 assertions) + operator sign-off (wave 6, checkpoint)
+
+**Wave 7** *(gap closure — blocked on Wave 6)*
+
+- [ ] 61-09-PLAN.md — Root-fix the credproxy sidecar startup race: RED-first regression + exec StartupProbe/ReadinessProbe (reach the loopback bind, gate the main container) + -check-ready credproxy mode + remove dead TIDE_PROXY_LISTEN; loopback bind preserved (wave 7)
+
+**Wave 8** *(gap closure — blocked on Wave 7, checkpoint)*
+
+- [ ] 61-10-PLAN.md — Re-lap 61-08 Task 1 with the credproxy race fixed: independently observe D-15 assertions 4-5 (bracket record + graft provenance staged; merged artifact via winner-carry, re-verified by the standing tier) live + operator sign-off (wave 8, checkpoint)
 
 
 ### Phase 62: Oversight Command Surface + Full-Loop Observability Provenance
