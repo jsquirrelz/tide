@@ -719,6 +719,70 @@ func TestEnsureTidepoolGroupReservation_NonMember_NoOp(t *testing.T) {
 	}
 }
 
+// ---------- releaseTournamentVerifierReservations (Phase 61 61-12 CR-01) ----------
+
+// TestReleaseTournamentVerifierReservations_ReleasesEverySeatAcrossSiblings
+// proves the tournament analog of releaseFilterVerifierReservations (WR-06):
+// every sibling's K seat slots (filterVerifierReservationKey(uid)+"-seat"+i,
+// seats 0..K-1 — the exact shape ensureTidepoolGroupReservation reserves at
+// tidepool_rails.go:425-429) are released, while a slot OUTSIDE the K range
+// and the reduce's own merge-stage slot (keyed on the bare reduce UID) are
+// left untouched — the merge stage's slot releases elsewhere (61-14).
+func TestReleaseTournamentVerifierReservations_ReleasesEverySeatAcrossSiblings(t *testing.T) {
+	reservations := budget.NewReservationStore()
+	sib0 := tidepoolSibling("reduce-tr1-s0", "reduce-tr1", "", "")
+	sib0.UID = types.UID("tr-sib0-uid")
+	sib1 := tidepoolSibling("reduce-tr1-s1", "reduce-tr1", "", "")
+	sib1.UID = types.UID("tr-sib1-uid")
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+
+	const k = 2
+	for _, sib := range siblings {
+		for seat := 0; seat < k; seat++ {
+			reservations.Reserve(filterVerifierReservationKey(string(sib.UID))+"-seat"+strconv.Itoa(seat), 100)
+		}
+	}
+	// A slot outside the K=2 range and the reduce's own merge-stage slot must
+	// be left untouched by a K=2 release.
+	reservations.Reserve(filterVerifierReservationKey(string(sib0.UID))+"-seat2", 100)
+	reservations.Reserve("reduce-tr1-uid", 100)
+
+	releaseTournamentVerifierReservations(reservations, siblings, k)
+
+	for _, sib := range siblings {
+		for seat := 0; seat < k; seat++ {
+			key := filterVerifierReservationKey(string(sib.UID)) + "-seat" + strconv.Itoa(seat)
+			if got := reservations.ReservedFor(key); got != 0 {
+				t.Errorf("sibling %s seat %d reservation = %d after release, want 0", sib.Name, seat, got)
+			}
+		}
+	}
+	if got := reservations.ReservedFor(filterVerifierReservationKey(string(sib0.UID)) + "-seat2"); got != 100 {
+		t.Errorf("out-of-range seat2 reservation = %d, want 100 (untouched — K=2 releases only seats 0..1)", got)
+	}
+	if got := reservations.ReservedFor("reduce-tr1-uid"); got != 100 {
+		t.Errorf("reduce merge-stage slot = %d, want 100 (untouched — the merge stage's own slot releases elsewhere)", got)
+	}
+}
+
+// TestReleaseTournamentVerifierReservations_AbsentKeyIsNoOp proves releasing
+// an already-absent (or never-reserved) seat key is a safe no-op — mirrors
+// releaseFilterVerifierReservations' identical overlap-safe contract, so the
+// once-only settlement path and the group hard-fail path may both call it on
+// the SAME round without either erroring on the other's prior release.
+func TestReleaseTournamentVerifierReservations_AbsentKeyIsNoOp(t *testing.T) {
+	reservations := budget.NewReservationStore()
+	sib0 := tidepoolSibling("reduce-tr2-s0", "reduce-tr2", "", "")
+	sib0.UID = types.UID("tr2-sib0-uid")
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	releaseTournamentVerifierReservations(reservations, siblings, 2) // never reserved — must not panic
+
+	if got := reservations.TotalReserved(); got != 0 {
+		t.Errorf("TotalReserved = %d, want 0", got)
+	}
+}
+
 // ============================================================
 // Part B: Ginkgo envtest coverage for task_controller.go wiring
 // ============================================================

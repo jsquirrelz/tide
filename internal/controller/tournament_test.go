@@ -327,6 +327,192 @@ func TestTournamentZeroClearRouting(t *testing.T) {
 }
 
 // ============================================================
+// 61-12 CR-01: settlement — dispatchTournamentReduce rolls up the round's
+// real panel spend and releases every seat reservation exactly once, on
+// BOTH the winner and zero-clear paths, mirroring
+// handleTidepoolFilterCompletion's own settlement block (task_controller.go).
+// ============================================================
+
+// TestDispatchTournamentReduce_Winner_SettlesUsageAndReleasesSeatsOnce proves
+// a winning round rolls up its real K-seat panel spend into
+// Project.Status.Budget.CostSpentCents and releases every
+// filterVerifierReservationKey(uid)+"-seat"+i slot exactly once — the
+// reduce's own still-owed merge-stage slot (bare UID key) is left held, and
+// a second reconcile against the same landed decisions must not double the
+// roll-up (the TidepoolWinnerSettledUID marker).
+func TestDispatchTournamentReduce_Winner_SettlesUsageAndReleasesSeatsOnce(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-settle-win-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-settle-win", Namespace: "default", UID: types.UID("target-phase-tourn-settle-win-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-settle-win", Namespace: "default", UID: types.UID("host-plan-tourn-settle-win-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-settle-win"},
+	}
+	reduce := newTournamentReduceFixture("reduce-tourn-settle-win", 1)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newTournamentCandidateFixture("reduce-tourn-settle-win-s0", 0)
+	sib0.Spec.Rung = "phase"
+	sib0.Spec.PlanRef = "host-plan-tourn-settle-win"
+
+	seatJob0Name := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob1Name := tournamentPanelSeatJobName(string(sib0.UID), 1)
+	seatJob0 := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJob0Name, Namespace: "default"}}
+	seatJob1 := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJob1Name, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0, seatJob0, seatJob1).
+		WithStatusSubresource(targetPhase, reduce, sib0, project, seatJob0, seatJob1).
+		Build()
+	markJobComplete(t, c, seatJob0Name)
+	markJobComplete(t, c, seatJob1Name)
+
+	envReader := newPanelMapEnvReader()
+	envReader.SetPanelResults(string(sib0.UID), []podjob.PanelSeatResult{
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved}, Usage: pkgdispatch.Usage{EstimatedCostCents: 250}},
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved}, Usage: pkgdispatch.Usage{EstimatedCostCents: 250}},
+	})
+
+	r := newTournamentTestReconciler(c, s, envReader)
+	r.Deps.TournamentDefaults = map[string]pkgdispatch.TournamentLevelDefault{
+		"phase": {Enabled: true, Panel: &pkgdispatch.VerifyPanel{K: 2, Reduce: pkgdispatch.VerifyPanelReduce{Strategy: pkgdispatch.ReducePanelStrategyDominance, MinSuccess: 1}}},
+	}
+	seatKey0 := filterVerifierReservationKey(string(sib0.UID)) + "-seat0"
+	seatKey1 := filterVerifierReservationKey(string(sib0.UID)) + "-seat1"
+	r.Deps.Reservations.Reserve(seatKey0, 100)
+	r.Deps.Reservations.Reserve(seatKey1, 100)
+	r.Deps.Reservations.Reserve(string(reduce.UID), 100) // the merge-stage "+1" slot — must survive settlement
+
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce: %v", err)
+	}
+
+	if got := r.Deps.Reservations.ReservedFor(seatKey0); got != 0 {
+		t.Errorf("seat0 reservation = %d after settlement, want 0 (released, CR-01)", got)
+	}
+	if got := r.Deps.Reservations.ReservedFor(seatKey1); got != 0 {
+		t.Errorf("seat1 reservation = %d after settlement, want 0 (released, CR-01)", got)
+	}
+	if got := r.Deps.Reservations.ReservedFor(string(reduce.UID)); got != 100 {
+		t.Errorf("reduce merge-stage slot = %d after settlement, want 100 (still owed to the merge stage, must not be released here)", got)
+	}
+
+	var gotProject tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	if gotProject.Status.Budget.CostSpentCents != 500 {
+		t.Errorf("CostSpentCents = %d, want 500 (2 real panel seats rolled up, CR-01)", gotProject.Status.Budget.CostSpentCents)
+	}
+
+	// Re-fetch and re-run against the SAME landed decisions: the
+	// TidepoolWinnerSettledUID marker must prevent a second roll-up.
+	var reduceLatest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &reduceLatest); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	var sibLatest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: sib0.Name, Namespace: "default"}, &sibLatest); err != nil {
+		t.Fatalf("get sib0: %v", err)
+	}
+	if _, err := r.dispatchTournamentReduce(context.Background(), &reduceLatest, &gotProject, []tideprojectv1alpha3.Task{sibLatest}); err != nil {
+		t.Fatalf("dispatchTournamentReduce (2nd): %v", err)
+	}
+	var gotProject2 tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject2); err != nil {
+		t.Fatalf("get project (2nd): %v", err)
+	}
+	if gotProject2.Status.Budget.CostSpentCents != 500 {
+		t.Errorf("CostSpentCents after 2nd call = %d, want 500 unchanged (once-only settle marker must hold)", gotProject2.Status.Budget.CostSpentCents)
+	}
+}
+
+// TestDispatchTournamentReduce_ZeroClear_SettlesUsageAndReleasesSeatsOnce
+// mirrors the winner-path proof above for the ranked==0 zero-clear branch:
+// even a round with no floor-clearer still spent real K-seat panel tokens,
+// and that spend must roll up + release its seat slot exactly once before
+// routing through routeFilterZeroClear.
+func TestDispatchTournamentReduce_ZeroClear_SettlesUsageAndReleasesSeatsOnce(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-settle-zc-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-settle-zc", Namespace: "default", UID: types.UID("target-phase-tourn-settle-zc-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-settle-zc", Namespace: "default", UID: types.UID("host-plan-tourn-settle-zc-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-settle-zc"},
+	}
+	reduce := newTournamentReduceFixture("tide-tourn-phase-target-phase-tourn-settle-zc-uid", 1)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newTournamentCandidateFixture("tide-tourn-phase-target-phase-tourn-settle-zc-uid-s0", 0)
+	sib0.Spec.Rung = "phase"
+	sib0.Spec.PlanRef = "host-plan-tourn-settle-zc"
+
+	// A pre-terminal K=1 seat-0 Job (resolveTournamentPanelSeats' own
+	// degenerate default — no tournament chart config wired into Deps).
+	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0, seatJob).
+		WithStatusSubresource(targetPhase, reduce, sib0, project, seatJob).
+		Build()
+	markJobComplete(t, c, seatJobName)
+
+	// The seat carries real Usage but a BLOCKED verdict, so the round
+	// zero-clears (D-04) — CR-01 requires the real spend to roll up anyway.
+	envReader := newPanelMapEnvReader()
+	envReader.SetPanelResults(string(sib0.UID), []podjob.PanelSeatResult{
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked}, Usage: pkgdispatch.Usage{EstimatedCostCents: 75}},
+	})
+
+	r := newTournamentTestReconciler(c, s, envReader)
+	seatKey0 := filterVerifierReservationKey(string(sib0.UID)) + "-seat0"
+	r.Deps.Reservations.Reserve(seatKey0, 100)
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce: %v", err)
+	}
+
+	if got := r.Deps.Reservations.ReservedFor(seatKey0); got != 0 {
+		t.Errorf("seat0 reservation = %d after zero-clear settlement, want 0 (released, CR-01)", got)
+	}
+
+	var gotProject tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	if gotProject.Status.Budget.CostSpentCents != 75 {
+		t.Errorf("CostSpentCents = %d, want 75 (zero-clear round's real panel spend still rolled up, CR-01)", gotProject.Status.Budget.CostSpentCents)
+	}
+
+	// Re-fetch and re-run: the settle marker must prevent double roll-up even
+	// on the zero-clear path.
+	var reduceLatest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &reduceLatest); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	var sibLatest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: sib0.Name, Namespace: "default"}, &sibLatest); err != nil {
+		t.Fatalf("get sib0: %v", err)
+	}
+	if _, err := r.dispatchTournamentReduce(context.Background(), &reduceLatest, &gotProject, []tideprojectv1alpha3.Task{sibLatest}); err != nil {
+		t.Fatalf("dispatchTournamentReduce (2nd): %v", err)
+	}
+	var gotProject2 tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject2); err != nil {
+		t.Fatalf("get project (2nd): %v", err)
+	}
+	if gotProject2.Status.Budget.CostSpentCents != 75 {
+		t.Errorf("CostSpentCents after 2nd call = %d, want 75 unchanged (once-only settle marker must hold)", gotProject2.Status.Budget.CostSpentCents)
+	}
+}
+
+// ============================================================
 // Task 3: dispatchTournamentPanel — whole-N*K atomic admission
 // ============================================================
 
