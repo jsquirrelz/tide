@@ -470,7 +470,7 @@ Plans:
 
 **Wave 11** *(gap closure round 2 — blocked on Wave 10)*
 
-- [ ] 61-15-PLAN.md — WR-01 (a zero-clear tournament round routes to onExhaustion, never a silent filter regen) + WR-02 (degenerate panel seat resolves a real vendor/model and honors the vendor gate) (wave 11)
+- [x] 61-15-PLAN.md — WR-01 (a zero-clear tournament round routes to onExhaustion, never a silent filter regen) + WR-02 (degenerate panel seat resolves a real vendor/model and honors the vendor gate) (wave 11)
 
 **Wave 12** *(gap closure round 2 — blocked on Wave 11, checkpoint)*
 
@@ -530,6 +530,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 14/16 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 15/16 | In Progress|  |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
