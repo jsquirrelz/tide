@@ -127,6 +127,13 @@ func TestEnsureTournamentMerge_SynthesizesMergeMemberIdempotently(t *testing.T) 
 	if mergeMember.Spec.PlanRef != hostPlan.Name {
 		t.Errorf("merge member Spec.PlanRef = %q, want %q (copied from the winner)", mergeMember.Spec.PlanRef, hostPlan.Name)
 	}
+	// Plan 61-11 Defect A / WR-03: the merge member is stamped a
+	// sibling-role tidepool member AT CREATION (before the winner stamp) —
+	// git_writer.go's succeededTaskBranches winner/rung exclusion and
+	// failure_halt.go's sibling tolerance guard both key on this label.
+	if got := mergeMember.Labels[owner.LabelTidepoolRole]; got != tidepoolRoleSibling {
+		t.Errorf("merge member Labels[%s] = %q, want %q (Defect A / WR-03)", owner.LabelTidepoolRole, got, tidepoolRoleSibling)
+	}
 	var foundOwner bool
 	for _, ref := range mergeMember.OwnerReferences {
 		if ref.Name == hostPlan.Name && ref.Kind == "Plan" {
