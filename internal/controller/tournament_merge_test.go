@@ -34,6 +34,8 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -331,6 +333,38 @@ func TestEnsureTournamentMerge_PromptStagingGate_ZeroDispatchWhilePending(t *tes
 		if jobsAfter.Items[i].Name != writerJobName {
 			t.Errorf("unexpected Job %q present while the merge prompt is unstaged (only %q should exist)", jobsAfter.Items[i].Name, writerJobName)
 		}
+	}
+}
+
+// ============================================================
+// (2b) renderTournamentMergePrompt — Plan 61-14 WR-04: the merge prompt
+// must name each candidate's REAL product channel (workspace-relative
+// envelopes/<uid>/children/), not only its empty planner-rung branch —
+// tournament rounds run at a planner rung where the worktree branch carries
+// no commits (system_merge.tmpl:15-22 previously named the branch alone).
+// ============================================================
+
+func TestRenderTournamentMergePrompt_NamesRealChildrenProductChannel(t *testing.T) {
+	winner := newTournamentCandidateFixture("reduce-graft-s0", 0)
+	winner.Spec.Rung = "plan"
+	runnerUp := newTournamentCandidateFixture("reduce-graft-s1", 1)
+	decisions := map[string]pkgdispatch.GateDecision{
+		winner.Name:   {Verdict: pkgdispatch.VerdictApproved, Summary: "clean decomposition"},
+		runnerUp.Name: {Verdict: pkgdispatch.VerdictApproved, Summary: "covers an edge case the winner missed"},
+	}
+
+	rendered, err := renderTournamentMergePrompt(winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("renderTournamentMergePrompt: %v", err)
+	}
+
+	wantWinnerPath := fmt.Sprintf("envelopes/%s/children/", winner.UID)
+	if !strings.Contains(rendered, wantWinnerPath) {
+		t.Errorf("rendered merge prompt missing the winner's real children/ product path %q; rendered:\n%s", wantWinnerPath, rendered)
+	}
+	wantRunnerUpPath := fmt.Sprintf("envelopes/%s/children/", runnerUp.UID)
+	if !strings.Contains(rendered, wantRunnerUpPath) {
+		t.Errorf("rendered merge prompt missing runner-up %q's real children/ product path %q — every runner-up's own product channel must be named; rendered:\n%s", runnerUp.Name, wantRunnerUpPath, rendered)
 	}
 }
 

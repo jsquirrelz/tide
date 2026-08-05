@@ -1289,12 +1289,18 @@ func TestSystemFilterTemplate(t *testing.T) {
 
 // mergeRunnerUpFixture is a test-only render-data fixture for
 // system_merge.tmpl's {{range .RunnerUps}} block (Phase 61 FAN-05).
+// ChildrenPath (Plan 61-14 WR-04) is the runner-up's workspace-relative
+// real product channel (envelopes/<uid>/children/) — tournament rounds run
+// at a planner rung where the worktree branch carries no commits, so Branch
+// alone names nothing readable; ChildrenPath is the graft stage's actual
+// usable input.
 type mergeRunnerUpFixture struct {
-	Name     string
-	Branch   string
-	Score    int
-	Findings int
-	Summary  string
+	Name         string
+	Branch       string
+	ChildrenPath string
+	Score        int
+	Findings     int
+	Summary      string
 }
 
 // mergePromptFixture is a test-only render-data fixture for
@@ -1302,11 +1308,14 @@ type mergeRunnerUpFixture struct {
 // child-CRD emission shape applies) plus the winner + every runner-up's own
 // reference fields, mirroring the shape tournament_merge.go's own
 // production render site (internal/controller) populates.
+// WinnerChildrenPath mirrors mergeRunnerUpFixture.ChildrenPath for the
+// winner's own base (Plan 61-14 WR-04).
 type mergePromptFixture struct {
 	pkgdispatch.EnvelopeIn
-	WinnerName   string
-	WinnerBranch string
-	RunnerUps    []mergeRunnerUpFixture
+	WinnerName         string
+	WinnerBranch       string
+	WinnerChildrenPath string
+	RunnerUps          []mergeRunnerUpFixture
 }
 
 // TestRenderTournamentMergePrompt asserts system_merge.tmpl (Phase 61
@@ -1339,11 +1348,12 @@ func TestRenderTournamentMergePrompt(t *testing.T) {
 				Model:  "claude-sonnet-4-6",
 			},
 		},
-		WinnerName:   "reduce-tourn-1-s0",
-		WinnerBranch: "tide/wt-winner-uid",
+		WinnerName:         "reduce-tourn-1-s0",
+		WinnerBranch:       "tide/wt-winner-uid",
+		WinnerChildrenPath: "envelopes/winner-uid/children/",
 		RunnerUps: []mergeRunnerUpFixture{
-			{Name: "reduce-tourn-1-s1", Branch: "tide/wt-runnerup1-uid", Score: 3, Findings: 1, Summary: "minor style deviation"},
-			{Name: "reduce-tourn-1-s2", Branch: "tide/wt-runnerup2-uid", Score: 5, Findings: 2, Summary: "covers an edge case the winner missed"},
+			{Name: "reduce-tourn-1-s1", Branch: "tide/wt-runnerup1-uid", ChildrenPath: "envelopes/runnerup1-uid/children/", Score: 3, Findings: 1, Summary: "minor style deviation"},
+			{Name: "reduce-tourn-1-s2", Branch: "tide/wt-runnerup2-uid", ChildrenPath: "envelopes/runnerup2-uid/children/", Score: 5, Findings: 2, Summary: "covers an edge case the winner missed"},
 		},
 	}
 
@@ -1366,9 +1376,20 @@ func TestRenderTournamentMergePrompt(t *testing.T) {
 	if !strings.Contains(rendered, in.WinnerName) {
 		t.Errorf("system_merge.tmpl missing the winner name %q; rendered:\n%s", in.WinnerName, rendered)
 	}
+	// Plan 61-14 WR-04: tournament rounds run at a planner rung where the
+	// worktree branch carries no commits — the branch name alone points at
+	// nothing readable. The prompt must name each candidate's REAL product
+	// channel (workspace-relative envelopes/<uid>/children/) so the graft
+	// stage reads actual child-CRD material, not empty branches.
+	if !strings.Contains(rendered, in.WinnerChildrenPath) {
+		t.Errorf("system_merge.tmpl missing the winner's real children/ product path %q; rendered:\n%s", in.WinnerChildrenPath, rendered)
+	}
 	for _, runnerUp := range in.RunnerUps {
 		if !strings.Contains(rendered, runnerUp.Name) {
 			t.Errorf("system_merge.tmpl missing runner-up %q — every runner-up must render, not just the first; rendered:\n%s", runnerUp.Name, rendered)
+		}
+		if !strings.Contains(rendered, runnerUp.ChildrenPath) {
+			t.Errorf("system_merge.tmpl missing runner-up %q's real children/ product path %q — every runner-up's children/ directory must be named, not just the first; rendered:\n%s", runnerUp.Name, runnerUp.ChildrenPath, rendered)
 		}
 	}
 	if !strings.Contains(lower, "coverage, not conservatism") {
