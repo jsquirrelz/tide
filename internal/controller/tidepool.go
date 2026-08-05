@@ -170,7 +170,17 @@ func (r *TaskReconciler) checkTidepoolReduceReadiness(ctx context.Context, task 
 		// through the SAME onExhaustion terminal a zero-clear exhaustion
 		// already uses instead of the bare failTidepoolGroup, which patches
 		// only this reduce CR and leaves the seam permanently parked.
-		if task.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter && task.Spec.Tidepool.Rung != "" {
+		//
+		// Phase 61 61-12 CR-02: a hard-failed TOURNAMENT round (0/N
+		// succeeded — every candidate died before any K-seat panel Job ever
+		// dispatched) has the identical seam-to-escalate shape as a
+		// hard-failed filter round — exhaustFilterHardFail is already
+		// rung/strategy-generic (it resolves the seam from
+		// siblings[0].Spec.Rung, never a strategy-specific field), so the
+		// gate generalizes to either strategy rather than needing a second,
+		// tournament-only escalation function.
+		strategy := task.Spec.Tidepool.Reduce.Strategy
+		if (strategy == reduceStrategyFilter || strategy == reduceStrategyTournament) && task.Spec.Tidepool.Rung != "" {
 			return r.exhaustFilterHardFail(ctx, task, project, siblings)
 		}
 		if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
@@ -938,8 +948,25 @@ func (r *TaskReconciler) failTidepoolGroup(ctx context.Context, task *tideprojec
 	// WR-06: a filter round's per-candidate verifier slots (distinct
 	// "-filter" keys) are released at the group terminal too — a hard-failed
 	// round's verifiers never dispatched, and nothing else ever settles them.
-	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil && task.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter {
-		releaseFilterVerifierReservations(r.Deps.Reservations, siblings)
+	//
+	// Phase 61 61-12 CR-01/CR-02: a hard-failed TOURNAMENT round's K
+	// per-candidate seat slots (distinct "-filter-seat<i>" keys) leak
+	// identically — every candidate died before any panel Job dispatched, so
+	// nothing else ever settles them either. K resolves from the SAME source
+	// ensureTidepoolGroupReservation used to reserve them
+	// (Deps.TournamentDefaults[level].Panel.K, fallback 1) — never
+	// hard-coded.
+	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil {
+		switch task.Spec.Tidepool.Reduce.Strategy {
+		case reduceStrategyFilter:
+			releaseFilterVerifierReservations(r.Deps.Reservations, siblings)
+		case reduceStrategyTournament:
+			resolvedK := 1
+			if d, ok := r.Deps.TournamentDefaults[task.Spec.Tidepool.Rung]; ok && d.Panel != nil && d.Panel.K > 0 {
+				resolvedK = d.Panel.K
+			}
+			releaseTournamentVerifierReservations(r.Deps.Reservations, siblings, resolvedK)
+		}
 	}
 	return nil
 }
