@@ -452,7 +452,7 @@ Plans:
 
 **Wave 7** *(gap closure — blocked on Wave 6)*
 
-- [ ] 61-09-PLAN.md — Root-fix the credproxy sidecar startup race: RED-first regression + exec StartupProbe/ReadinessProbe (reach the loopback bind, gate the main container) + -check-ready credproxy mode + remove dead TIDE_PROXY_LISTEN; loopback bind preserved (wave 7)
+- [x] 61-09-PLAN.md — Root-fix the credproxy sidecar startup race: RED-first regression + exec StartupProbe/ReadinessProbe (reach the loopback bind, gate the main container) + -check-ready credproxy mode + remove dead TIDE_PROXY_LISTEN; loopback bind preserved (wave 7)
 
 **Wave 8** *(gap closure — blocked on Wave 7, checkpoint)*
 
@@ -512,6 +512,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 8/10 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 9/10 | In Progress|  |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
