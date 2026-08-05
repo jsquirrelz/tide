@@ -531,6 +531,18 @@ const (
 	// trigger; set by the D-12 mutual-exclusion check at each seam's call
 	// site.
 	ReasonTournamentGenerateFilterBothEnabled = "TournamentGenerateFilterBothEnabled"
+
+	// ReasonTournamentMergePromptWriteFailed (Plan 61-14 CR-04) — the
+	// tournament merge member's own prompt-writer Job Failed.
+	// ensureRoundPromptWritten returns an empty ctrl.Result{} on this
+	// outcome (it has no per-Task condition/Event vocabulary of its own,
+	// shared with the ordinary filter-round seed); tournamentMergePromptGate
+	// stamps THIS Reconciling-typed Reason + a Warning Event on the merge
+	// member itself so the failure is operator-visible and the Task keeps
+	// requeuing until the reduce's own bounded merge-only retry
+	// (retryOrExhaustTournamentMerge) re-drives it — never a silent,
+	// unrequeued halt.
+	ReasonTournamentMergePromptWriteFailed = "TournamentMergePromptWriteFailed"
 )
 
 // FailureProfileType is the failure-propagation policy for this Project.

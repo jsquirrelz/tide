@@ -34,12 +34,16 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -91,6 +95,109 @@ func newMergeTestPlanRungFixtures(suffix string) (project *tideprojectv1alpha3.P
 		runnerUp.Name: {Verdict: pkgdispatch.VerdictApproved, Summary: "covers an edge case the winner missed", Findings: []pkgdispatch.Finding{{Severity: "advisory"}}},
 	}
 	return
+}
+
+// ============================================================
+// (0) isTournamentMergeMemberTask discriminator — Plan 61-14 CR-04: must
+// match ONLY the merge member's own /merge/prompt.md PromptPath, never a
+// candidate sibling. Post-61-11 both the merge member and every real
+// candidate carry LabelTidepoolRole=sibling (Defect A/WR-03), so the role
+// label can no longer discriminate — the PromptPath suffix is the only
+// correct signal.
+// ============================================================
+
+func TestIsTournamentMergeMemberTask_ExcludesCandidateSiblings(t *testing.T) {
+	sibling := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   "reduce-disc-s0",
+			Labels: map[string]string{owner.LabelTidepoolRole: tidepoolRoleSibling},
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			Rung:       "plan",
+			PromptPath: tournamentPromptPathPrefix + "round-1/prompt.md",
+		},
+	}
+	if isTournamentMergeMemberTask(sibling) {
+		t.Error("isTournamentMergeMemberTask(candidate sibling) = true, want false — a candidate's PromptPath carries no /merge/ segment (CR-04)")
+	}
+
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   "reduce-disc-merge",
+			Labels: map[string]string{owner.LabelTidepoolRole: tidepoolRoleSibling},
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			Rung:       "plan",
+			PromptPath: tournamentPromptPathPrefix + "reduce-disc/merge/prompt.md",
+		},
+	}
+	if !isTournamentMergeMemberTask(mergeMember) {
+		t.Error("isTournamentMergeMemberTask(merge member) = false, want true")
+	}
+}
+
+// ============================================================
+// (0b) tournamentMergePromptGate's promptWriteFailed branch — Plan 61-14
+// CR-04's silent-wedge half: a Failed prompt-writer Job must surface a
+// bounded RequeueAfter + a visible condition/Event on the merge member
+// itself, never an empty-result silent halt.
+// ============================================================
+
+func TestTournamentMergePromptGate_PromptWriteFailed_SurfacesAndRequeues(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-merge-wedge-proj")
+
+	mergeUID := types.UID("reduce-wedge-merge-uid")
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "reduce-wedge-merge", Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			Rung:       "plan",
+			PromptPath: tournamentPromptPathPrefix + "reduce-wedge/merge/prompt.md",
+		},
+	}
+	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(mergeUID), Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, mergeMember, writerJob).
+		WithStatusSubresource(mergeMember, project, writerJob).
+		Build()
+	markJobFailed(t, c, writerJob.Name)
+
+	recorder := record.NewFakeRecorder(10)
+	r := newTournamentMergeTestReconciler(c, s)
+	r.Deps.Recorder = recorder
+
+	gr, gated, err := r.tournamentMergePromptGate(context.Background(), mergeMember, project)
+	if err != nil {
+		t.Fatalf("tournamentMergePromptGate: %v", err)
+	}
+	if !gated {
+		t.Fatal("tournamentMergePromptGate: gated = false, want true (merge member)")
+	}
+	if !gr.shouldHalt {
+		t.Error("tournamentMergePromptGate: shouldHalt = false, want true")
+	}
+	if gr.result.RequeueAfter <= 0 {
+		t.Errorf("tournamentMergePromptGate: RequeueAfter = %v, want > 0 — CR-04: a Failed prompt-writer Job must never return an empty-result silent halt", gr.result.RequeueAfter)
+	}
+
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: mergeMember.Name, Namespace: "default"}, &got); err != nil {
+		t.Fatalf("get merge member: %v", err)
+	}
+	cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionReconciling)
+	if cond == nil || cond.Status != metav1.ConditionTrue {
+		t.Fatalf("expected a Reconciling condition stamped on the merge member; got %+v", got.Status.Conditions)
+	}
+
+	select {
+	case ev := <-recorder.Events:
+		if !containsStr(ev, "Warning") {
+			t.Errorf("expected a Warning event; got %q", ev)
+		}
+	default:
+		t.Error("expected a recorded Warning Event — CR-04: a transient prompt-writer failure must never go dark")
+	}
 }
 
 // ============================================================
@@ -226,6 +333,38 @@ func TestEnsureTournamentMerge_PromptStagingGate_ZeroDispatchWhilePending(t *tes
 		if jobsAfter.Items[i].Name != writerJobName {
 			t.Errorf("unexpected Job %q present while the merge prompt is unstaged (only %q should exist)", jobsAfter.Items[i].Name, writerJobName)
 		}
+	}
+}
+
+// ============================================================
+// (2b) renderTournamentMergePrompt — Plan 61-14 WR-04: the merge prompt
+// must name each candidate's REAL product channel (workspace-relative
+// envelopes/<uid>/children/), not only its empty planner-rung branch —
+// tournament rounds run at a planner rung where the worktree branch carries
+// no commits (system_merge.tmpl:15-22 previously named the branch alone).
+// ============================================================
+
+func TestRenderTournamentMergePrompt_NamesRealChildrenProductChannel(t *testing.T) {
+	winner := newTournamentCandidateFixture("reduce-graft-s0", 0)
+	winner.Spec.Rung = "plan"
+	runnerUp := newTournamentCandidateFixture("reduce-graft-s1", 1)
+	decisions := map[string]pkgdispatch.GateDecision{
+		winner.Name:   {Verdict: pkgdispatch.VerdictApproved, Summary: "clean decomposition"},
+		runnerUp.Name: {Verdict: pkgdispatch.VerdictApproved, Summary: "covers an edge case the winner missed"},
+	}
+
+	rendered, err := renderTournamentMergePrompt(winner, []*tideprojectv1alpha3.Task{runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("renderTournamentMergePrompt: %v", err)
+	}
+
+	wantWinnerPath := fmt.Sprintf("envelopes/%s/children/", winner.UID)
+	if !strings.Contains(rendered, wantWinnerPath) {
+		t.Errorf("rendered merge prompt missing the winner's real children/ product path %q; rendered:\n%s", wantWinnerPath, rendered)
+	}
+	wantRunnerUpPath := fmt.Sprintf("envelopes/%s/children/", runnerUp.UID)
+	if !strings.Contains(rendered, wantRunnerUpPath) {
+		t.Errorf("rendered merge prompt missing runner-up %q's real children/ product path %q — every runner-up's own product channel must be named; rendered:\n%s", runnerUp.Name, wantRunnerUpPath, rendered)
 	}
 }
 
