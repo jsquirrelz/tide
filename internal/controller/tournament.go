@@ -243,23 +243,35 @@ func tournamentPanelReduceConfig(project *tideprojectv1alpha3.Project, level str
 // TournamentDefaults instead of VerifyDefaults so this plan touches zero
 // lines of dispatch_helpers.go (Task 3's own file-scope discipline).
 //
-// No panel configured (nil) or K<=1 both resolve to exactly one seat with NO
-// overrides — the zero pkgdispatch.VerifyPanelSeat value — callers gate on
-// len(seats)<=1 as the degenerate single-verifier case. A real K>1 panel
-// (already validated by pkgdispatch.ParseTournamentLevelDefaults/
-// validateVerifyPanel at chart-parse time — every K>1 panel carries exactly
-// K configured seats) has each seat's empty Vendor/Model fall through to
-// resolveVerifierVendor/resolveVerifierModel's existing single-verifier
-// resolution (chart tier -> ResolveProvider borrow), keyed on the SEAM level
-// (e.g. "plan"), not "task".
+// No panel configured (nil) or K<=1 both resolve to exactly one seat —
+// WR-02 (61-VERIFICATION.md gap 7): unlike resolveVerifyPanelSeats' own
+// degenerate branch, NO caller here gates on len(seats)<=1 to skip reading
+// the seat's fields — dispatchTournamentPanel always dispatches through
+// this seat list, vendor gate included — so the single degenerate seat
+// resolves the SAME resolveVerifierVendor/resolveVerifierModel fallback the
+// K>1 branch applies per-seat below, never the bare zero-value
+// VerifyPanelSeat{}: an empty Vendor is silently skipped by
+// distinctSeatVendors (dispatch_helpers.go), letting the per-seat vendor
+// gate never run at all. A real K>1 panel (already validated by
+// pkgdispatch.ParseTournamentLevelDefaults/validateVerifyPanel at
+// chart-parse time — every K>1 panel carries exactly K configured seats)
+// has each seat's empty Vendor/Model fall through to the SAME fallback,
+// keyed on the SEAM level (e.g. "plan"), not "task".
 func (r *TaskReconciler) resolveTournamentPanelSeats(project *tideprojectv1alpha3.Project, level string) []pkgdispatch.VerifyPanelSeat {
-	panel := r.Deps.TournamentDefaults[level].Panel
-	if panel == nil || panel.K <= 1 {
-		return []pkgdispatch.VerifyPanelSeat{{}}
-	}
-
 	fallbackVendor := resolveVerifierVendor(project, level, r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
 	fallbackModel := resolveVerifierModel(project, level, r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+
+	panel := r.Deps.TournamentDefaults[level].Panel
+	if panel == nil || panel.K <= 1 {
+		// Fail-closed (Task 2 action note): if the fallback resolvers
+		// themselves return empty (a genuinely unconfigured vendor), the
+		// seat still carries that empty value — the EXISTING vendor gate
+		// (dispatchTournamentPanel's distinctSeatVendors loop) parks on it
+		// exactly like any other unresolved vendor. This branch never papers
+		// over an unresolvable vendor with a hard-coded default; it only
+		// stops silently HIDING a resolvable one from the gate.
+		return []pkgdispatch.VerifyPanelSeat{{Vendor: fallbackVendor, Model: fallbackModel}}
+	}
 
 	seats := make([]pkgdispatch.VerifyPanelSeat, panel.K)
 	for i := 0; i < panel.K; i++ {
