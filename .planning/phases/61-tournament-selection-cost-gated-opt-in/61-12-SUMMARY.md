@@ -119,3 +119,11 @@ None - no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-05*
+
+## Self-Check: PASSED
+
+All 6 modified source/test files confirmed present on disk; all 5 task/plan
+commit hashes (852d37f6, 62c452f9, 1b556f8e, fedcdc0c, 6a5edf1e) confirmed
+in `git log`. `go build ./...`, `go vet ./internal/controller/...`, and the
+full non-Ginkgo `internal/controller` test suite are clean after the final
+commit.
