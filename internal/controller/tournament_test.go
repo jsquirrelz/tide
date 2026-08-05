@@ -34,6 +34,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -253,13 +254,13 @@ func TestCollectTournamentDecisions_FailClosed(t *testing.T) {
 
 // ============================================================
 // Task 2: zero-clear routing — dispatchTournamentReduce hands a zero-clear
-// round to the EXISTING routeFilterZeroClear (tidepool.go, reused
-// UNMODIFIED) — proven via the phase seam, whose ResolveLoopPolicy default
-// hardcodes MaxIterations=0 (immediate onExhaustion, mirroring
+// round to routeTournamentZeroClear (tournament.go), which resolves the
+// seam exactly like routeFilterZeroClear (tidepool.go, itself UNCHANGED)
+// but skips straight to the onExhaustion terminal — proven via the phase
+// seam, whose ResolveLoopPolicy default hardcodes MaxIterations=0
+// (immediate onExhaustion, mirroring
 // TestGenerateFilterZeroClear_PhaseSeam_Exhausted_OnIteration1's exact
-// shape) so the assertion is stable regardless of the regen-lap's own
-// strategy-preservation correctness, which is out of this plan's declared
-// scope.
+// shape).
 // ============================================================
 
 func TestTournamentZeroClearRouting(t *testing.T) {
@@ -323,6 +324,101 @@ func TestTournamentZeroClearRouting(t *testing.T) {
 		if strings.Contains(cond.Message, "graft-merge stage") {
 			t.Errorf("reduce carries a graft-merge-stage condition — the merge stub must NEVER be invoked on a zero-clear round: %+v", cond)
 		}
+	}
+}
+
+// TestTournamentZeroClearRouting_PlanSeam_NeverRegeneratesAsFilterRound is
+// the WR-01 RED-first regression (61-15, 61-VERIFICATION.md gap 6): a
+// zero-clear tournament round on a PLAN-rung seam — whose ResolveLoopPolicy
+// default is MaxIterations=1, a real bounded lap available — must NOT fire
+// routeFilterZeroClear's triggerFilterRegeneration (which would hard-code a
+// FRESH generate-filter/ round, a shape the operator never opted into,
+// D-12). It must escalate through the SAME onExhaustion terminal as an
+// already-exhausted round, consuming no regen lap at all. Against pre-fix
+// source (dispatchTournamentReduce still calling routeFilterZeroClear) this
+// FAILS: a "...-regen1" filter seed Task is created and the target plan
+// never reaches VerifyHalted on the first zero-clear.
+func TestTournamentZeroClearRouting_PlanSeam_NeverRegeneratesAsFilterRound(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-zeroclear-plan-proj")
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-plan-tourn", Namespace: "default", UID: types.UID("target-plan-tourn-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase-tourn"},
+	}
+	reduce := newTournamentReduceFixture("tide-tourn-plan-target-plan-tourn-uid", 1)
+	reduce.Spec.Tidepool.Rung = "plan"
+	sib0 := newTournamentCandidateFixture("tide-tourn-plan-target-plan-tourn-uid-s0", 0)
+	sib0.Spec.Rung = "plan"
+	sib0.Spec.PlanRef = "target-plan-tourn"
+
+	// A pre-terminal K=1 seat-0 Job so dispatchTournamentPanel observes
+	// allLanded=true without dispatching anything new this reconcile.
+	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0, seatJob).
+		WithStatusSubresource(targetPlan, reduce, sib0, project, seatJob).
+		Build()
+	markJobComplete(t, c, seatJobName)
+
+	// A plain empty mapEnvReader: every candidate's panel read fails closed
+	// to BLOCKED (Pitfall 6), so this round zero-clears deterministically.
+	r := newTournamentTestReconciler(c, s, nil)
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce: %v", err)
+	}
+
+	// (a) NO filter regen seed Task was created — no Task anywhere carries
+	// Reduce.Strategy==filter or a generate-filter/ PromptPath.
+	var taskList tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &taskList, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	for i := range taskList.Items {
+		tk := &taskList.Items[i]
+		if tk.Spec.Tidepool != nil && tk.Spec.Tidepool.Reduce != nil && tk.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter {
+			t.Errorf("task %q carries Reduce.Strategy=filter — a tournament zero-clear must never regenerate as a filter round (WR-01)", tk.Name)
+		}
+		if strings.HasPrefix(tk.Spec.PromptPath, "generate-filter/") {
+			t.Errorf("task %q carries a generate-filter/ PromptPath — a tournament zero-clear must never regenerate as a filter round (WR-01)", tk.Name)
+		}
+	}
+
+	// (b) the seam reaches the onExhaustion terminal on the FIRST zero-clear
+	// (never a regen lap) — plan-level default escalation=escalate, so the
+	// target plan lands VerifyHalted with ExitEscalated, exactly like an
+	// ALREADY-exhausted round would (mirrors
+	// TestGenerateFilterZeroClear_PlanSeam_Exhausted_RoutesToOnExhaustion's
+	// terminal shape, but on iteration 0 instead of iteration 1).
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-plan-tourn", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get target plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		t.Errorf("target plan Phase = %q, want %q (a tournament zero-clear consumes no regen lap, escalates immediately)",
+			gotPlan.Status.Phase, tideprojectv1alpha3.LevelPhaseVerifyHalted)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("target plan LoopStatus.ExitReason = %q, want %q", gotPlan.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitEscalated)
+	}
+
+	var gotProject tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	if !meta.IsStatusConditionTrue(gotProject.Status.Conditions, tideprojectv1alpha3.ConditionVerifyHalt) {
+		t.Errorf("project ConditionVerifyHalt not raised: %+v", gotProject.Status.Conditions)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		t.Errorf("reduce phase = %q, want Failed (final exhaustion terminal, no regen lap ever fires for tournament)", gotReduce.Status.Phase)
 	}
 }
 
@@ -899,5 +995,82 @@ func TestTournamentPanelSeatJobName_FitsK8sLabelValueLimit(t *testing.T) {
 		if len(name) > 63 {
 			t.Errorf("tournamentPanelSeatJobName(%q, %d) = %q is %d chars, want <= 63", realUUID, seatIdx, name, len(name))
 		}
+	}
+}
+
+// ============================================================
+// WR-02 (61-15 Task 2): resolveTournamentPanelSeats' degenerate branch
+// (Panel nil or K<=1) must resolve a real vendor/model via the SAME
+// fallback the K>1 branch uses — never an empty-vendor seat that skips
+// dispatchTournamentPanel's per-seat vendor gate (distinctSeatVendors
+// silently drops an empty-string vendor, so an empty seat's vendor is
+// never gated at all).
+// ============================================================
+
+// TestResolveTournamentPanelSeats_DegenerateBranch_ResolvesRealVendorModel
+// is the WR-02 RED-first regression (61-15, 61-VERIFICATION.md gap 7):
+// against pre-fix source the degenerate branch (Panel==nil or K<=1) returns
+// the bare zero-value VerifyPanelSeat{} — empty Vendor/Model — so this
+// FAILS. After the fix the single seat carries the SAME
+// resolveVerifierVendor/resolveVerifierModel fallback the K>1 branch
+// already applies per-seat.
+func TestResolveTournamentPanelSeats_DegenerateBranch_ResolvesRealVendorModel(t *testing.T) {
+	project := newTournamentTestProject("tourn-degenerate-proj")
+	r := &TaskReconciler{
+		Deps: TaskReconcilerDeps{
+			VerifyDefaults: VerifyDefaults{Model: "claude-sonnet-4-6"},
+		},
+	}
+
+	wantVendor := resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	wantModel := resolveVerifierModel(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if wantVendor == "" || wantModel == "" {
+		t.Fatalf("test fixture invalid: fallback resolution itself returned empty (vendor=%q model=%q)", wantVendor, wantModel)
+	}
+
+	t.Run("no panel configured (nil)", func(t *testing.T) {
+		seats := r.resolveTournamentPanelSeats(project, "plan")
+		if len(seats) != 1 {
+			t.Fatalf("got %d seats, want 1 (the degenerate single-verifier case)", len(seats))
+		}
+		if seats[0].Vendor != wantVendor {
+			t.Errorf("seat.Vendor = %q, want %q (same fallback the K>1 branch uses)", seats[0].Vendor, wantVendor)
+		}
+		if seats[0].Model != wantModel {
+			t.Errorf("seat.Model = %q, want %q (same fallback the K>1 branch uses)", seats[0].Model, wantModel)
+		}
+	})
+
+	t.Run("configured but K<=1", func(t *testing.T) {
+		r.Deps.TournamentDefaults = map[string]pkgdispatch.TournamentLevelDefault{
+			"plan": {Enabled: true, Panel: &pkgdispatch.VerifyPanel{K: 1}},
+		}
+		seats := r.resolveTournamentPanelSeats(project, "plan")
+		if len(seats) != 1 {
+			t.Fatalf("got %d seats, want 1", len(seats))
+		}
+		if seats[0].Vendor != wantVendor {
+			t.Errorf("seat.Vendor = %q, want %q (same fallback the K>1 branch uses)", seats[0].Vendor, wantVendor)
+		}
+	})
+}
+
+// TestResolveTournamentPanelSeats_DegenerateBranch_VendorGateRunsOnRealVendor
+// proves the WR-02 fix's actual consequence: dispatchTournamentPanel's
+// per-seat vendor gate (distinctSeatVendors) now sees the degenerate seat's
+// real (non-empty) vendor — an unsupported/unconfigured vendor still parks
+// (fail-closed); it is never silently skipped the way an empty-string
+// vendor was before this fix.
+func TestResolveTournamentPanelSeats_DegenerateBranch_VendorGateRunsOnRealVendor(t *testing.T) {
+	project := newTournamentTestProject("tourn-degenerate-gate-proj")
+	r := &TaskReconciler{Deps: TaskReconcilerDeps{}}
+
+	seats := r.resolveTournamentPanelSeats(project, "plan")
+	if len(seats) != 1 {
+		t.Fatalf("got %d seats, want 1", len(seats))
+	}
+	got := distinctSeatVendors(seats)
+	if len(got) != 1 || got[0] == "" {
+		t.Fatalf("distinctSeatVendors(degenerate seat) = %v, want exactly one non-empty vendor (the vendor gate must see it, not skip it)", got)
 	}
 }
