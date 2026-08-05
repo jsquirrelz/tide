@@ -87,9 +87,11 @@ import (
 // terminal, fold each candidate's K seats into one GateDecision
 // (collectTournamentDecisions), and persist the panel-landed marker; (3)
 // rank the floor-clearers (rankTournamentCandidates); (4) a zero-clear round
-// routes through the EXISTING zero-clear regen/exhaustion policy
-// (routeFilterZeroClear, tidepool.go — reused UNMODIFIED, D-04), never a
-// false Succeeded finalize; (5) a non-empty winner+graft set PARKS at the
+// routes STRAIGHT to the seam's onExhaustion terminal (routeTournamentZeroClear
+// below) — a tournament round has NO regeneration lap, so it never silently
+// re-runs as a filter round the operator did not opt into (WR-01, D-04,
+// D-12), never a false Succeeded finalize; (5) a non-empty winner+graft set
+// PARKS at the
 // merge seam (ensureTournamentMerge) — plan 61-04 fills it.
 func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
 	logger := logf.FromContext(ctx)
@@ -182,10 +184,12 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 			}
 		}
 		// D-04/WARNING-3: zero floor-clearers is a failed verification
-		// iteration of the candidates' own rung-level loop, routed through
-		// the EXISTING ResolveLoopPolicy-driven router — never a false
-		// Succeeded finalize, never a bespoke tournament-only router.
-		return r.routeFilterZeroClear(ctx, task, project, siblings, decisions, usage)
+		// iteration of the candidates' own rung-level loop — routed through
+		// routeTournamentZeroClear (below), NOT routeFilterZeroClear: a
+		// tournament round has no regeneration lap, so it always escalates
+		// straight to the onExhaustion terminal (WR-01), never a false
+		// Succeeded finalize.
+		return r.routeTournamentZeroClear(ctx, task, project, siblings, usage)
 	}
 
 	winner := ranked[0]
@@ -294,6 +298,70 @@ func (r *TaskReconciler) parkTournamentReducePending(ctx context.Context, task *
 		return taskGateResult{}, fmt.Errorf("parkTournamentReducePending: patch reduce pending: %w", err)
 	}
 	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
+}
+
+// routeTournamentZeroClear routes dispatchTournamentReduce's zero-clear
+// branch (ranked==0) straight to the seam's onExhaustion terminal — a
+// tournament round has NO regeneration lap (WR-01, 61-VERIFICATION.md gap
+// 6). Unlike routeFilterZeroClear's generate-and-filter counterpart (which
+// fires a fresh bounded round via triggerFilterRegeneration while the
+// seam's rung-level MaxIterations policy has iterations left),
+// routeTournamentZeroClear NEVER re-runs the round in any shape: re-running
+// the tournament's own N*(1+K)+1 bracket automatically would itself be an
+// unbudgeted cost (T-61-15-03, accepted), and silently substituting a
+// cheaper FILTER round instead — the pre-fix behavior, inherited from
+// calling routeFilterZeroClear directly — is a shape the operator never
+// opted into (D-12 "never silently degrade a declared shape"). So a
+// tournament zero-clear ALWAYS escalates on the FIRST zero-clear, exactly
+// like phase/milestone/project's own hardcoded maxIterations:0 clamp,
+// regardless of what the seam's rung-level policy would otherwise permit a
+// generate-and-filter round to do.
+//
+// Mirrors routeFilterZeroClear's seam-resolution preamble (resolveRungWinnerParent
+// + rungSeamPointers) and its emitMetrics(true) call exactly — this branch
+// IS the round's genuine terminal, never a parked regeneration lap, so a
+// completion counter always fires — but skips straight past the
+// MaxIterations/iteration gate, calling exhaustFilterZeroClear directly. A
+// Rung=="" sibling set (the D-A4 ordinary executor path, which has no seam
+// CRD) falls back to the bare failTidepoolGroup, mirroring
+// exhaustFilterHardFail's own defensive guard — unreachable in practice
+// since checkTidepoolReduceReadiness only invokes the tournament reduce
+// path when Tidepool.Rung != "", kept belt-and-braces for the same reason.
+//
+// routeFilterZeroClear / triggerFilterRegeneration themselves are left
+// completely UNCHANGED — the generate-and-filter regen path's own behavior
+// is untouched; only the tournament reduce's OWN route target changes.
+func (r *TaskReconciler) routeTournamentZeroClear(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task, usage pkgdispatch.Usage) (taskGateResult, error) {
+	if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), metricReasonInternal, true); emitErr != nil {
+		logf.FromContext(ctx).Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+	}
+
+	rung := ""
+	if len(siblings) > 0 {
+		rung = siblings[0].Spec.Rung
+	}
+	if rung == "" {
+		if fErr := r.failTidepoolGroup(ctx, task, siblings); fErr != nil {
+			return taskGateResult{}, fErr
+		}
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+	}
+
+	_, _, parentObj, _, rErr := r.resolveRungWinnerParent(ctx, &siblings[0], project)
+	if rErr != nil {
+		return taskGateResult{}, fmt.Errorf("routeTournamentZeroClear: resolve seam: %w", rErr)
+	}
+	obj, ok := parentObj.(client.Object)
+	if !ok {
+		return taskGateResult{}, fmt.Errorf("routeTournamentZeroClear: resolved seam for rung %q is not a client.Object", rung)
+	}
+	conditions, phasePtr, loopStatus, ok := rungSeamPointers(obj)
+	if !ok || loopStatus == nil {
+		return taskGateResult{}, fmt.Errorf("routeTournamentZeroClear: rung %q has no seam LoopStatus shape", rung)
+	}
+
+	policy := ResolveLoopPolicy(project, nil, nil, rung, r.Deps.VerifyDefaults)
+	return r.exhaustFilterZeroClear(ctx, task, project, obj, conditions, phasePtr, loopStatus, siblings, rung, policy)
 }
 
 // ensureTournamentMerge (the Phase 61 D-05 merge-seam HANDOFF POINT) is
