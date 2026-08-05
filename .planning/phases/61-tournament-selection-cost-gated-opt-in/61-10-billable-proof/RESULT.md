@@ -383,3 +383,43 @@ closure (this plan's primary objective) plus assertion 4 plus assertion 5's firs
 are all independently strong, newly-observed evidence — routing Defects A/B to their
 own follow-up gap-closure plan(s); or (b) direct that the fix(es) be attempted now; or
 (c) name any other failing criterion.
+
+## Operator sign-off — RECORDED 2026-08-05
+
+**Decision: APPROVED, option (a) with explicit gap-closure routing** — "Approve +
+gap-close A/B."
+
+The operator signed off on this re-lap's recorded evidence as sufficient for what it
+independently proves:
+
+- The credproxy sidecar startup race (61-09's fix) — **CONFIRMED CLOSED live**, this
+  plan's primary objective.
+- D-15 assertion 4 (bracket record + graft provenance staged) — **OBSERVED live**.
+- D-15 assertion 5, first half (merged artifact materialized via winner-carry under
+  the plan seam) — **OBSERVED live**.
+- Assertions 1-3 — **RE-CONFIRMED**.
+- Total spend $3.77, within both legs' budget caps.
+
+**D-15 assertion 5's second half ("re-verified by the standing tier") remains
+explicitly NOT observed.** It is NOT claimed here, and it is NOT approved as
+satisfied — it is carried forward, unresolved, into the next gap-closure round.
+
+**Routing directed by the operator:**
+
+- **Defect A** (missing `tideproject.k8s/tidepool-role` label on the tournament
+  merge/graft Task breaks `succeededTaskBranches`'s existing winner/rung exclusion,
+  `internal/controller/git_writer.go:82-141`, causing every subsequent
+  wave-integration attempt to try merging a branch that was never created) → gap
+  closure.
+- **Defect B** (`dispatchPlanVerifier`, `internal/controller/plan_controller.go:1300`,
+  is structurally unreachable for a plan-seam tournament round because the flow never
+  drives `Plan.Status.Phase` to `Running`) → gap closure.
+- Both route to `/gsd-plan-phase 61 --gaps`, producing root-fix plan(s) for Defects
+  A/B followed by **one final re-lap** to independently observe assertion 5's second
+  half (the standing-tier re-verify tail) once the root fixes are in binary. That
+  re-lap is explicitly NOT performed here — it is future work owned by the
+  gap-closure round, not retroactively claimed against this record.
+
+**Cluster disposition:** the operator's approval covers teardown of the `tide-test`
+kind cluster per the plan's checkpoint instruction. Torn down after this sign-off was
+recorded (see plan SUMMARY for the teardown verification).
