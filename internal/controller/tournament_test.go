@@ -997,3 +997,80 @@ func TestTournamentPanelSeatJobName_FitsK8sLabelValueLimit(t *testing.T) {
 		}
 	}
 }
+
+// ============================================================
+// WR-02 (61-15 Task 2): resolveTournamentPanelSeats' degenerate branch
+// (Panel nil or K<=1) must resolve a real vendor/model via the SAME
+// fallback the K>1 branch uses — never an empty-vendor seat that skips
+// dispatchTournamentPanel's per-seat vendor gate (distinctSeatVendors
+// silently drops an empty-string vendor, so an empty seat's vendor is
+// never gated at all).
+// ============================================================
+
+// TestResolveTournamentPanelSeats_DegenerateBranch_ResolvesRealVendorModel
+// is the WR-02 RED-first regression (61-15, 61-VERIFICATION.md gap 7):
+// against pre-fix source the degenerate branch (Panel==nil or K<=1) returns
+// the bare zero-value VerifyPanelSeat{} — empty Vendor/Model — so this
+// FAILS. After the fix the single seat carries the SAME
+// resolveVerifierVendor/resolveVerifierModel fallback the K>1 branch
+// already applies per-seat.
+func TestResolveTournamentPanelSeats_DegenerateBranch_ResolvesRealVendorModel(t *testing.T) {
+	project := newTournamentTestProject("tourn-degenerate-proj")
+	r := &TaskReconciler{
+		Deps: TaskReconcilerDeps{
+			VerifyDefaults: VerifyDefaults{Model: "claude-sonnet-4-6"},
+		},
+	}
+
+	wantVendor := resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	wantModel := resolveVerifierModel(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if wantVendor == "" || wantModel == "" {
+		t.Fatalf("test fixture invalid: fallback resolution itself returned empty (vendor=%q model=%q)", wantVendor, wantModel)
+	}
+
+	t.Run("no panel configured (nil)", func(t *testing.T) {
+		seats := r.resolveTournamentPanelSeats(project, "plan")
+		if len(seats) != 1 {
+			t.Fatalf("got %d seats, want 1 (the degenerate single-verifier case)", len(seats))
+		}
+		if seats[0].Vendor != wantVendor {
+			t.Errorf("seat.Vendor = %q, want %q (same fallback the K>1 branch uses)", seats[0].Vendor, wantVendor)
+		}
+		if seats[0].Model != wantModel {
+			t.Errorf("seat.Model = %q, want %q (same fallback the K>1 branch uses)", seats[0].Model, wantModel)
+		}
+	})
+
+	t.Run("configured but K<=1", func(t *testing.T) {
+		r.Deps.TournamentDefaults = map[string]pkgdispatch.TournamentLevelDefault{
+			"plan": {Enabled: true, Panel: &pkgdispatch.VerifyPanel{K: 1}},
+		}
+		seats := r.resolveTournamentPanelSeats(project, "plan")
+		if len(seats) != 1 {
+			t.Fatalf("got %d seats, want 1", len(seats))
+		}
+		if seats[0].Vendor != wantVendor {
+			t.Errorf("seat.Vendor = %q, want %q (same fallback the K>1 branch uses)", seats[0].Vendor, wantVendor)
+		}
+	})
+}
+
+// TestResolveTournamentPanelSeats_DegenerateBranch_VendorGateRunsOnRealVendor
+// proves the WR-02 fix's actual consequence: dispatchTournamentPanel's
+// per-seat vendor gate (distinctSeatVendors) now sees the degenerate seat's
+// real (non-empty) vendor — an unsupported/unconfigured vendor still parks
+// (fail-closed); it is never silently skipped the way an empty-string
+// vendor was before this fix.
+func TestResolveTournamentPanelSeats_DegenerateBranch_VendorGateRunsOnRealVendor(t *testing.T) {
+	project := newTournamentTestProject("tourn-degenerate-gate-proj")
+	r := &TaskReconciler{Deps: TaskReconcilerDeps{}}
+
+	seats := r.resolveTournamentPanelSeats(project, "plan")
+	if len(seats) != 1 {
+		t.Fatalf("got %d seats, want 1", len(seats))
+	}
+	got := distinctSeatVendors(seats)
+	if len(got) != 1 || got[0] == "" {
+		t.Fatalf("distinctSeatVendors(degenerate seat) = %v, want exactly one non-empty vendor (the vendor gate must see it, not skip it)", got)
+	}
+}
