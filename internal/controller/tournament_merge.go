@@ -280,6 +280,27 @@ func (r *TaskReconciler) createTournamentMergeMember(ctx context.Context, reduce
 		},
 	}
 	owner.StampProjectLabel(member, project.GetName())
+	// Plan 61-11 T-61-11-01/T-61-11-02 (Defect A / WR-03): stamp the merge
+	// member a sibling-role tidepool member so it is routed through the
+	// EXISTING winner/rung exclusion in succeededTaskBranches
+	// (git_writer.go:134) — its throwaway branch (the merge dispatch's only
+	// real output is child CRDs, never a worktree commit) can never be
+	// treated as something --integrate-task-branches can merge — AND
+	// through the EXISTING sibling tolerance guard in setFailureHaltIfNeeded
+	// (failure_halt.go:100) — its Failed terminal is handled entirely by
+	// retryOrExhaustTournamentMerge's bounded seam-scoped retry, never a
+	// project-wide conservative-profile halt. Deliberately reuses the
+	// sibling role rather than introducing a new "merge" role value: the
+	// merge member carries NO LabelTidepoolGroup, so it is invisible to
+	// every group-scoped sibling enumeration (the round-candidate lists at
+	// tidepool_rails.go:241/360 key on LabelTidepoolGroup, which this
+	// member never carries) and its own dispatch-gate branch
+	// (task_controller.go:856) degrades to a harmless no-op group
+	// reservation — the merge stage's own budget slot is already reserved
+	// via the round's own N*(1+K)+1 up-front reservation. git_writer.go and
+	// failure_halt.go are UNCHANGED — both exclusions already exist and
+	// only needed this label to reach the merge member.
+	member.Labels[owner.LabelTidepoolRole] = tidepoolRoleSibling
 	if oErr := owner.EnsureOwnerRef(member, &hostPlan, r.Scheme); oErr != nil {
 		return nil, fmt.Errorf("createTournamentMergeMember: ensure owner ref: %w", oErr)
 	}

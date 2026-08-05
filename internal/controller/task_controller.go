@@ -854,18 +854,7 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 	// cap counts fanned SIBLING Jobs, not the convergence node) — they fall
 	// through to the ordinary per-task checks below, unchanged.
 	if task.Labels[owner.LabelTidepoolRole] == tidepoolRoleSibling {
-		rails := ResolveTidepoolRails(project, "task", r.Deps.FanoutDefaults)
-		if held, res, cErr := tidepoolWaveCapCheck(ctx, r.Client, task, &task.Status.Conditions, rails); cErr != nil {
-			return taskGateResult{}, cErr
-		} else if held {
-			return taskGateResult{shouldHalt: true, result: res}, nil
-		}
-		if blocked, rErr := ensureTidepoolGroupReservation(ctx, r.Client, r.Deps.Reservations, project, task, r.Deps.ReserveEstimateCents, r.Deps.TournamentDefaults); rErr != nil {
-			return taskGateResult{}, rErr
-		} else if blocked {
-			return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil
-		}
-		return r.checkReadinessGates(ctx, task, project)
+		return r.gateChecksTidepoolSibling(ctx, task, project)
 	}
 
 	// Task-only: legacy BudgetExceeded phase fallback (pre-Phase-14 mechanism).
@@ -909,6 +898,42 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 	return r.checkReadinessGates(ctx, task, project)
 }
 
+// gateChecksTidepoolSibling handles gateChecks' Phase 56 FAN-02
+// tidepool-sibling branch: wave-cap hold (D-10 leg 3/D-12) then whole-group
+// reservation (D-13), then straight to checkReadinessGates — a sibling that
+// passes both tidepool gates never re-runs the generic single-task BUDGET-03
+// headroom check below (ensureTidepoolGroupReservation already reserved
+// THIS sibling's own estimate as part of the group total; re-running it
+// would double-count against the cap). Extracted from gateChecks (Plan
+// 61-11, same D-10 gocyclo reason as handleVerifyHaltedTerminal/
+// tournamentMergePromptGate above) — a pure refactor, no behavior change
+// versus the inline form.
+//
+// Plan 61-11 (Defect A/WR-03): the tournament merge member is now ALSO
+// stamped role=sibling (createTournamentMergeMember) so
+// git_writer.go/failure_halt.go's existing sibling exclusions reach it —
+// but that means it now takes this same branch too, which would otherwise
+// skip the T-61-11 prompt-staging gate (never dispatch to an unwritten
+// prompt). tournamentMergeMemberSiblingPromptGate re-routes it through that
+// gate first, discriminated from a real round candidate.
+func (r *TaskReconciler) gateChecksTidepoolSibling(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (taskGateResult, error) {
+	if gr, gated, gerr := r.tournamentMergeMemberSiblingPromptGate(ctx, task, project); gated {
+		return gr, gerr
+	}
+	rails := ResolveTidepoolRails(project, "task", r.Deps.FanoutDefaults)
+	if held, res, cErr := tidepoolWaveCapCheck(ctx, r.Client, task, &task.Status.Conditions, rails); cErr != nil {
+		return taskGateResult{}, cErr
+	} else if held {
+		return taskGateResult{shouldHalt: true, result: res}, nil
+	}
+	if blocked, rErr := ensureTidepoolGroupReservation(ctx, r.Client, r.Deps.Reservations, project, task, r.Deps.ReserveEstimateCents, r.Deps.TournamentDefaults); rErr != nil {
+		return taskGateResult{}, rErr
+	} else if blocked {
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil
+	}
+	return r.checkReadinessGates(ctx, task, project)
+}
+
 // tournamentMergePromptGate holds the tournament merge member (a lone
 // Rung-carrying Task with no Tidepool block, tournament_merge.go) so it
 // never dispatches its planner Job until its own prompt-writer Job confirms
@@ -934,6 +959,30 @@ func (r *TaskReconciler) tournamentMergePromptGate(ctx context.Context, task *ti
 		return taskGateResult{shouldHalt: true, result: res}, true, nil
 	}
 	return taskGateResult{}, false, nil
+}
+
+// tournamentMergeMemberSiblingPromptGate re-routes the Phase 61 Plan 61-11
+// merge member — which is now ALSO stamped LabelTidepoolRole=sibling
+// (createTournamentMergeMember, Defect A/WR-03) — through its own T-61-11
+// prompt-staging gate (tournamentMergePromptGate) from INSIDE gateChecks'
+// sibling early-return branch, which would otherwise return before ever
+// reaching tournamentMergePromptGate's own call site further down.
+//
+// Discriminated from a real round candidate by the ABSENCE of
+// LabelTidepoolGroup: every real candidate sibling always carries its
+// round's group label (stamped by reporter.ExpandTidepool); the merge
+// member never does (ensureTidepoolGroupReservation's own group!="" no-op
+// guard relies on the same fact). A real candidate sibling is unaffected —
+// isTournamentMergeMemberTask's broader match (CR-04, tracked separately as
+// a distinct discriminator defect) never reaches this call for it.
+// Extracted (like tournamentMergePromptGate itself) to keep gateChecks under
+// the D-10 gocyclo threshold. gated=true means the caller must return (gr,
+// gerr) immediately.
+func (r *TaskReconciler) tournamentMergeMemberSiblingPromptGate(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (gr taskGateResult, gated bool, gerr error) {
+	if task.Labels[owner.LabelTidepoolGroup] != "" {
+		return taskGateResult{}, false, nil
+	}
+	return r.tournamentMergePromptGate(ctx, task, project)
 }
 
 // handleVerifyHaltedTerminal handles gateChecks' Step 1a VerifyHalted
