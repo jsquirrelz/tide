@@ -940,13 +940,19 @@ func (r *TaskReconciler) gateChecksTidepoolSibling(ctx context.Context, task *ti
 // the merge prompt is staged on the project PVC — mirrors isRoundSeedTask's
 // identical structural-precondition gate for ordinary round siblings
 // (expandConfigDeclaredTidepool), generalized to a Task outside the tidepool
-// group labels. A promptWriteFailed result stays parked here too —
-// ensureTournamentMerge (the REDUCE's own reconcile) is what detects the
-// failure and drives the seam's bounded retry/escalation; this Task never
-// escalates itself. Extracted from gateChecks to keep it under the D-10
-// gocyclo threshold — a pure refactor, no behavior change. gated=true means
-// the caller must return (gr, gerr) immediately; gated=false means the gate
-// passed (or the Task is not a merge member) and dispatch proceeds.
+// group labels. Plan 61-14 CR-04: a promptWriteFailed result is routed
+// through parkTournamentMergePromptWriteFailed rather than returned
+// unmodified — ensureRoundPromptWritten's promptWriteFailed branch is an
+// EMPTY ctrl.Result{} (tidepool.go), which would otherwise silently wedge
+// this Task forever (no requeue, no condition, no Event). Escalation of the
+// SEAM itself still belongs to ensureTournamentMerge (the REDUCE's own
+// reconcile, which drives retryOrExhaustTournamentMerge) — this gate only
+// keeps the merge member alive and operator-visible until that reduce
+// reconcile re-drives it. Extracted from gateChecks to keep it under the
+// D-10 gocyclo threshold — a pure refactor otherwise, no behavior change.
+// gated=true means the caller must return (gr, gerr) immediately;
+// gated=false means the gate passed (or the Task is not a merge member) and
+// dispatch proceeds.
 func (r *TaskReconciler) tournamentMergePromptGate(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (gr taskGateResult, gated bool, gerr error) {
 	if !isTournamentMergeMemberTask(task) {
 		return taskGateResult{}, false, nil
@@ -955,10 +961,55 @@ func (r *TaskReconciler) tournamentMergePromptGate(ctx context.Context, task *ti
 	if prErr != nil {
 		return taskGateResult{}, true, fmt.Errorf("gateChecks: ensure tournament merge prompt written: %w", prErr)
 	}
+	if prResult == promptWriteFailed {
+		gr, pErr := r.parkTournamentMergePromptWriteFailed(ctx, task)
+		return gr, true, pErr
+	}
 	if prResult != promptWriteDone {
 		return taskGateResult{shouldHalt: true, result: res}, true, nil
 	}
 	return taskGateResult{}, false, nil
+}
+
+// tournamentMergePromptWriteFailedRequeue is the bounded RequeueAfter used
+// when the merge member's own prompt-writer Job has Failed (Plan 61-14
+// CR-04) — matches the parked-arm 10s cadence ensureRoundPromptWritten's own
+// promptWritePending branch already uses elsewhere on this same seam.
+const tournamentMergePromptWriteFailedRequeue = 10 * time.Second
+
+// parkTournamentMergePromptWriteFailed handles tournamentMergePromptGate's
+// promptWriteFailed branch (Plan 61-14 CR-04): ensureRoundPromptWritten
+// returns an EMPTY ctrl.Result{} on a Failed prompt-writer Job — returned to
+// the caller unmodified, that silently deadlocks the merge member (no
+// requeue, no condition, no Event) until an unrelated watch event happens to
+// fire. The reduce's own reconcile (ensureTournamentMerge) already detects
+// promptWriteFailed independently and drives the seam's bounded retry via
+// retryOrExhaustTournamentMerge; this gate's own job is narrower — keep the
+// merge member's OWN reconcile requeuing on a bounded cadence and stamp a
+// visible Reconciling condition + Warning Event naming the failed
+// prompt-writer Job, so the failure is never dark even before the reduce's
+// next reconcile lands.
+func (r *TaskReconciler) parkTournamentMergePromptWriteFailed(ctx context.Context, task *tideprojectv1alpha3.Task) (taskGateResult, error) {
+	jobName := RoundPromptWriterJobNameFor(task.UID)
+	msg := fmt.Sprintf(
+		"tournament merge member %q: prompt-writer Job %q failed — the seam's bounded merge-only retry will re-drive on the reduce's next reconcile",
+		task.Name, jobName,
+	)
+	patch := client.MergeFrom(task.DeepCopy())
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionReconciling,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonTournamentMergePromptWriteFailed,
+		Message:            msg,
+		LastTransitionTime: metav1.Now(),
+	})
+	if err := r.Status().Patch(ctx, task, patch); err != nil {
+		return taskGateResult{}, fmt.Errorf("parkTournamentMergePromptWriteFailed: patch condition: %w", err)
+	}
+	if r.Deps.Recorder != nil {
+		r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTournamentMergePromptWriteFailed, msg)
+	}
+	return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: tournamentMergePromptWriteFailedRequeue}}, nil
 }
 
 // tournamentMergeMemberSiblingPromptGate re-routes the Phase 61 Plan 61-11

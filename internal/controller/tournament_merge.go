@@ -82,19 +82,26 @@ func tournamentMergeMemberName(reduce *tideprojectv1alpha3.Task) string {
 
 // isTournamentMergeMemberTask reports whether task IS the Phase 61 D-05
 // merge member — a lone Rung-carrying Task with NO Tidepool block whose
-// PromptPath carries the tournament/ round prefix. WriteRoundPrompt's own
-// doc comment (internal/reporter/materialize.go) documents this EXACT shape
-// as the merge member's own hasRung-satisfying condition
-// ("base.Spec.Rung != \"\" ... a lone Rung-carrying Task with no Tidepool
-// block at all"). Distinguishes the merge member from an ordinary round SEED
-// (which carries Spec.Tidepool.Rung, never Spec.Rung directly) and from a
-// plain executor/hierarchy-planner Task (Rung == "" or no tournament/
-// PromptPath). Called from gateChecks (task_controller.go) to gate dispatch
-// on T-61-11 (never dispatch to an unwritten prompt).
+// PromptPath is the merge member's own unique tournament/<round>/merge/
+// prompt.md path (createTournamentMergeMember). Distinguishes the merge
+// member from an ordinary round SEED (which carries Spec.Tidepool.Rung,
+// never Spec.Rung directly), from a plain executor/hierarchy-planner Task
+// (Rung == "" or no tournament/ PromptPath), AND — Plan 61-14 CR-04 — from
+// every candidate SIBLING in its own bracket: ExpandTidepool builds each
+// candidate as base.DeepCopy() with Spec.Tidepool=nil, Spec.Rung=<group
+// rung>, and the seed's tournament/-prefixed PromptPath inherited
+// UNCHANGED (no /merge/ segment), so a bare tournament/ prefix check alone
+// matches all N siblings too. Since Plan 61-11 the merge member is ALSO
+// stamped LabelTidepoolRole=="sibling" (Defect A/WR-03), so the role label
+// can no longer discriminate it either — the PromptPath's /merge/prompt.md
+// suffix is the ONLY correct, unique signal. Called from gateChecks
+// (task_controller.go) to gate dispatch on T-61-11 (never dispatch to an
+// unwritten prompt).
 func isTournamentMergeMemberTask(task *tideprojectv1alpha3.Task) bool {
 	return task.Spec.Rung != "" &&
 		task.Spec.Tidepool == nil &&
-		strings.HasPrefix(task.Spec.PromptPath, tournamentPromptPathPrefix)
+		strings.HasPrefix(task.Spec.PromptPath, tournamentPromptPathPrefix) &&
+		strings.HasSuffix(task.Spec.PromptPath, "/merge/prompt.md")
 }
 
 // ensureTournamentMerge is the Phase 61 D-05 merge-seam implementation
