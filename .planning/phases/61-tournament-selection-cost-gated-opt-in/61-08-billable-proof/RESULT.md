@@ -8,11 +8,25 @@ own downstream executor dispatch is out of scope — proven since Phase 51).
 `subagent.verify.levels.task.enabled=false` / `subagent.verify.levels.plan.enabled=true`
 (D-06 plan-check re-entry in scope; task-level verify explicitly out of scope to bound spend).
 
-## Verdict: PARTIAL — two real defects found and root-fixed live; SC1/SC2 proven with concrete
-## evidence across two independent legs; SC4/D-15 assertions 4–5 (merge/graft/winner-carry)
-## NOT independently observed this run, blocked by a persistent, reproducible HOST-LEVEL
-## resource-contention condition (not a tournament code defect) that this executor does not
-## self-fix. **This executor does NOT self-approve.** Evidence informs, the operator decides.
+## Verdict: PARTIAL — three real defects found and root-caused live (two fixed with TDD
+## regression tests, in-scope; one NOT self-fixed, out of this plan's scope — see "Follow-up
+## investigation" below); SC1/SC2 proven with concrete evidence across two independent legs;
+## SC4/D-15 assertions 4–5 (merge/graft/winner-carry) NOT independently observed this run,
+## blocked by a genuine STRUCTURAL race in the shared credproxy sidecar's readiness wiring
+## (root-caused precisely, not merely "environmental" — see below), which this executor does
+## NOT self-fix given its shared, security-sensitive, wide-blast-radius scope.
+## **This executor does NOT self-approve.** Evidence informs, the operator decides.
+
+**UPDATE (post-initial-writeup, same session):** the orchestrator routed a follow-up
+instruction to attempt completing assertions 4–5 now that host contention (measured via
+`/proc/loadavg`) had eased and an orphaned envtest process from this session's own earlier
+wave was cleaned up. Three further live re-lap attempts were made (see "Follow-up
+investigation" section, appended below the original write-up, which is preserved unmodified
+above this update line). Those attempts surfaced the TRUE root cause — a structural race in
+the credproxy sidecar's readiness/startup wiring, not simply "host contention" as the
+original write-up (below) characterized it. That original section is left as-is for an
+accurate record of what was believed at the time; the corrected, precise finding is in the
+appended section and in `.planning/debug/credproxy-loopback-bind-readiness-probe-unreachable-61-08.md`.
 
 ## Pre-spend gate (confirmed BEFORE any billable dispatch)
 
@@ -286,12 +300,125 @@ changes are believed necessary to reach a clean merge/winner-carry observation.
   contention condition (elevated load average, confirmed-external other-session processes),
   not a tournament code defect. No workaround was forced into product code.
 
-**This executor's assessment:** the tournament mechanism itself (reservation, bracket
-dispatch, real K-panel judging) is proven live and correct post-fix; only the FINAL
-merge/winner-carry tail remains unobserved, blocked by an environmental condition outside
-this plan's file scope to fix. Per D-05 doctrine, the recommended next step is a re-lap once
-host contention clears (or on a dedicated/quieter host) — no further code changes are known
-to be needed. The operator may approve this evidence as sufficient (the two real defects
-found + SC1/SC2 proof being the primary NEW-mechanism risk this live-billable-proof rule
-exists to catch), or direct a fresh re-lap to independently observe assertions 4–5, or name
-any other failing criterion.
+**This executor's assessment (superseded by the follow-up investigation below — preserved for
+the record):** the tournament mechanism itself (reservation, bracket dispatch, real K-panel
+judging) is proven live and correct post-fix; only the FINAL merge/winner-carry tail remains
+unobserved, blocked by an environmental condition outside this plan's file scope to fix. Per
+D-05 doctrine, the recommended next step is a re-lap once host contention clears (or on a
+dedicated/quieter host) — no further code changes are known to be needed. The operator may
+approve this evidence as sufficient (the two real defects found + SC1/SC2 proof being the
+primary NEW-mechanism risk this live-billable-proof rule exists to catch), or direct a fresh
+re-lap to independently observe assertions 4–5, or name any other failing criterion.
+
+---
+
+## Follow-up investigation (orchestrator-routed, same session) — the TRUE root cause
+
+The orchestrator routed an explicit instruction to attempt completing D-15 assertions 4–5 now
+that host contention had genuinely eased (`/proc/loadavg` down from 7.73 to ~2.5–4.0 after
+this session's own orphaned envtest `kube-apiserver` process — confirmed as belonging to a
+completed wave-3 worktree of THIS session — was identified and killed; other sessions'
+processes were deliberately left untouched).
+
+### Attempt: does the parked round converge on its own?
+
+`tourn-billa5-project`'s round was in a hard-`Failed` terminal state (`0/3 sibling(s)
+succeeded, below reduce.minSuccess=1`) — per `failTidepoolGroup`'s own design this is
+terminal, not a soft park; it cannot converge without a fresh round. $0 spend recorded on it
+(all 3 candidates failed before any model call), so it was deleted and a fresh round
+attempted per this investigation's own option 2.
+
+### Three further live re-lap attempts (lap 6, on a fresh Project pair + one same-round retry)
+
+All three attempts, spanning `/proc/loadavg` readings of 2.51 through 3.98 (i.e. genuinely
+settled, well below the earlier 7.73 peak), hit the IDENTICAL failure signature on
+essentially every real candidate dispatch: `subagent` container `exitCode:1`,
+`"reason":"claude exit 1: "`, `inputTokens:0`/`outputTokens:0` (the `claude` CLI exits before
+completing, or even starting, its first real API call) — see the debug note referenced below
+for the byte-for-byte evidence.
+
+**This ruled out "purely environmental" as the explanation.** A precise source-level
+investigation (not repeated guessing) found the TRUE, structural root cause:
+
+1. `cmd/credproxy/main.go` binds its listener to `127.0.0.1:8443` (hardcoded `--listen-addr`
+   default) — **always loopback-only**, regardless of the `TIDE_PROXY_LISTEN=0.0.0.0:8443`
+   env var `internal/dispatch/podjob/jobspec.go` sets on the container (confirmed: that env
+   var is never read anywhere in `cmd/credproxy/main.go` — dead config).
+2. The credproxy `ReadinessProbe` is a `TCPSocketAction{Port: 8443}` with no explicit `Host`
+   — kubelet performs this check from the NODE against the Pod's real IP. A TCP connection
+   destined for the Pod IP can never reach a socket bound only to `127.0.0.1` (basic Linux
+   networking) — **this readiness probe can structurally never succeed**, independent of
+   timing or load.
+3. No `StartupProbe` (or any other ordering gate) exists between the credproxy sidecar (K8s
+   1.33 native sidecar) and the main `subagent` container — per native-sidecar semantics, the
+   main container starts once the sidecar's container PROCESS begins running, not once it is
+   actually ready. This creates a genuine, if normally narrow, startup race: the subagent's
+   first HTTPS request to `127.0.0.1:8443` can arrive before credproxy's TLS listener is
+   fully bound (cert-minting + `net.Listen()` is not instantaneous), and the `claude` CLI does
+   not appear to retry this specific failure — it exits immediately.
+
+Host contention (the original diagnosis) is a REAL, confirmed AGGRAVATING factor (it widens
+the race window), but is not the root cause — the race exists structurally regardless of
+load, and this session's own repeated 100%-reproducible failures even at a settled `loadavg`
+of ~2.5–4.0 (well within this project's own documented "constrained but workable" range for
+every prior successful billable proof) confirm it is not purely a host-resource story.
+
+**Full root-cause writeup, evidence, and two candidate fix shapes (not decided or implemented
+here — Rule 4 territory, a shared/security-sensitive file, operator-directed gap closure):**
+`.planning/debug/credproxy-loopback-bind-readiness-probe-unreachable-61-08.md`.
+
+### Why this was not self-fixed
+
+`internal/dispatch/podjob/jobspec.go` is shared, foundational infrastructure used by EVERY
+dispatch across the whole system (every level, every role) — not tournament-specific.
+`cmd/credproxy/main.go` sits on the credential/security boundary (the loopback-only bind is a
+deliberate security property: "LLM API traffic... never crosses the pod network boundary").
+A same-session fix to a file this central, under this plan's own time/scope pressure, without
+the project's normal plan/review/verify cycle, is exactly the class of rushed change this
+project's own doctrine warns against. Per the orchestrator's own explicit routing
+instruction ("If assertions 4–5 STILL cannot be observed for a NON-environmental reason...
+STOP without forcing it: root-cause it, document it... the operator will route gap
+closure"), this executor stopped here.
+
+### Cost impact of the follow-up laps
+
+All follow-up attempts (lap 6, both a fresh Project pair and one same-round retry) recorded
+**$0 additional spend** — `Project.Status.Budget.CostSpentCents` confirmed empty/`0` on every
+attempt, since the failure occurs before any model call (`inputTokens:0` on every failed
+candidate). Cumulative total spend for the whole plan is **unchanged from the figures above:
+confirmed floor $1.90, estimated grand total ≈$2.00–$2.50.**
+
+### Updated assertion table
+
+| # | Assertion | Status | Evidence |
+|---|---|---|---|
+| 1 | Whole-shape `N*(1+K)+1` reservation, atomic, before the first bracket Job | **PROVEN** | Unchanged — see original SC1 evidence above |
+| 2 | Bracket judging is O(n): N*K verifier Jobs, no round-robin | **PROVEN** | Unchanged — see original SC2 evidence above |
+| 3 | Peak concurrent pods ≤ ceiling | **PARTIALLY OBSERVED** | Unchanged |
+| 4 | Bracket record + graft provenance staged | **STILL NOT REACHED** | Blocked by the credproxy structural race (root-caused above); no candidate round has yet produced enough real winning content to reach the salvage/prune stage |
+| 5 | Merged artifact materialized via winner-carry, re-verified by standing tier | **STILL NOT REACHED** | Same blocker — the merge stage has never been reached this run |
+
+## Updated operator sign-off — AWAITING, not self-approved
+
+**Evidence informs, the human decides.** The prior sign-off summary (above) is superseded by
+this corrected finding:
+
+- **Three real, root-caused defects found this session** (two fixed in-scope with TDD
+  regression tests — see Defect 1/2 above; one — the credproxy sidecar race — root-caused
+  precisely but deliberately NOT self-fixed, being shared/security-sensitive infrastructure
+  outside this plan's scope).
+- **SC1/SC2: PROVEN**, unchanged from the original write-up.
+- **SC4 / D-15 assertions 4–5: STILL NOT independently observed**, now for a precisely
+  root-caused STRUCTURAL reason (not "just" environmental) — a genuine startup race in the
+  shared credproxy sidecar wiring that makes real candidate/panel dispatch fail before any
+  API call, at a rate high enough that no round reached the merge stage across 8 total live
+  lap attempts this session (both before and after host contention eased).
+- **Recommended next step:** route a gap-closure plan to fix the credproxy sidecar's
+  readiness/startup wiring (see the debug note's two candidate fix shapes), then re-lap this
+  plan's Task 1. This is a genuine product defect, not a "ship with known issue" — per D-05
+  doctrine it should be root-fixed before this plan's own assertions 4–5 can be completed.
+- The operator may: (a) approve the CURRENT evidence as sufficient given the two fixed
+  defects + SC1/SC2 proof + the precisely root-caused (if unfixed) third defect, routing the
+  credproxy fix to its own follow-up plan; or (b) direct that fix be attempted now, in a
+  fresh session with appropriate scope/review for a shared-infrastructure change; or (c) name
+  any other failing criterion.
