@@ -916,9 +916,32 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 // skip the T-61-11 prompt-staging gate (never dispatch to an unwritten
 // prompt). tournamentMergeMemberSiblingPromptGate re-routes it through that
 // gate first, discriminated from a real round candidate.
+//
+// Plan 61-17 (61-VERIFICATION.md gap 1 / truth 10): once the prompt gate
+// passes, a group-less Task (task.Labels[owner.LabelTidepoolGroup] == "" —
+// the SAME discriminator tournamentMergeMemberSiblingPromptGate already
+// uses) skips BOTH tidepoolWaveCapCheck and ensureTidepoolGroupReservation
+// entirely and falls straight through to checkReadinessGates. Neither rail
+// applies to it: it belongs to no group, so there is no group-fixed-width
+// count to enforce; ensureTidepoolGroupReservation is already a documented
+// no-op for it (tidepool_rails.go's groupID=="" early return); and its
+// budget slot is already covered by the round's own up-front
+// N*(1+K)+1 "+1" merge reservation placed on the reduce UID — never a
+// second, independent group admission. Before this fix, tidepoolWaveCapCheck
+// listed by ROLE (not by group) and its groupN partition counted every
+// OTHER group-less merge member sharing the same empty groupID, INCLUDING
+// terminal (Succeeded/Failed) ones — since a merge member is never deleted
+// on success, each completed tournament round left a permanently-counted
+// phantom group member, and the AggregateCap-th completed round wedged
+// every subsequent round's merge stage at TidepoolWaveCapHeld forever. A
+// real candidate sibling (which always carries LabelTidepoolGroup) is
+// completely unaffected — it still runs both rails in the same order below.
 func (r *TaskReconciler) gateChecksTidepoolSibling(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (taskGateResult, error) {
 	if gr, gated, gerr := r.tournamentMergeMemberSiblingPromptGate(ctx, task, project); gated {
 		return gr, gerr
+	}
+	if task.Labels[owner.LabelTidepoolGroup] == "" {
+		return r.checkReadinessGates(ctx, task, project)
 	}
 	rails := ResolveTidepoolRails(project, "task", r.Deps.FanoutDefaults)
 	if held, res, cErr := tidepoolWaveCapCheck(ctx, r.Client, task, &task.Status.Conditions, rails); cErr != nil {

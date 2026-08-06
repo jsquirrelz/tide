@@ -324,8 +324,8 @@ func TestTidepoolWaveCapCheck_GroupLessMergeMembers_TerminalNeverConsumeCapacity
 	s := fakeSchemeWithAll(t)
 	const projectName = "tourn-cap-proj"
 
-	var objs []client.Object
-	for i := 0; i < 10; i++ {
+	objs := make([]client.Object, 0, 11)
+	for i := range 10 {
 		objs = append(objs, tournamentMergeMemberSibling(
 			fmt.Sprintf("merge-succeeded-%d", i), projectName, tideprojectv1alpha3.LevelPhaseSucceeded))
 	}
@@ -377,8 +377,9 @@ func TestGateChecksTidepoolSibling_MergeMember_SkipsGroupRails(t *testing.T) {
 	const projectName = "tourn-cap-gate-proj"
 	project := newTournamentTestProject(projectName)
 
-	objs := []client.Object{project}
-	for i := 0; i < 10; i++ {
+	objs := make([]client.Object, 1, 13)
+	objs[0] = project
+	for i := range 10 {
 		objs = append(objs, tournamentMergeMemberSibling(
 			fmt.Sprintf("gate-merge-succeeded-%d", i), projectName, tideprojectv1alpha3.LevelPhaseSucceeded))
 	}

@@ -374,12 +374,26 @@ func (r *TaskReconciler) createTournamentMergeMember(ctx context.Context, reduce
 	// merge member carries NO LabelTidepoolGroup, so it is invisible to
 	// every group-scoped sibling enumeration (the round-candidate lists at
 	// tidepool_rails.go:241/360 key on LabelTidepoolGroup, which this
-	// member never carries) and its own dispatch-gate branch
-	// (task_controller.go:856) degrades to a harmless no-op group
-	// reservation — the merge stage's own budget slot is already reserved
-	// via the round's own N*(1+K)+1 up-front reservation. git_writer.go and
-	// failure_halt.go are UNCHANGED — both exclusions already exist and
-	// only needed this label to reach the merge member.
+	// member never carries).
+	//
+	// This same LabelTidepoolRole=sibling stamp reaches a THIRD consumer:
+	// task_controller.go's dispatch-admission branch at gateChecks:856,
+	// which routes into gateChecksTidepoolSibling. Unlike the two wanted
+	// exclusions above, this one is NOT wanted — tidepoolWaveCapCheck lists
+	// by ROLE, not by group (tidepool_rails.go:241), and had no
+	// groupID=="" guard, so a group-less merge member was counted into the
+	// aggregate wave-cap partition forever once Succeeded (merge members
+	// are never deleted on success). 61-VERIFICATION.md gap 1 / truth 10
+	// caught this live: the AggregateCap-th completed tournament round
+	// permanently wedged every later round's merge stage. Plan 61-17 severs
+	// this third link at its source — gateChecksTidepoolSibling now returns
+	// the group-less merge member straight to checkReadinessGates before
+	// tidepoolWaveCapCheck/ensureTidepoolGroupReservation are ever
+	// consulted — the merge stage's own budget slot is already reserved via
+	// the round's own N*(1+K)+1 up-front reservation, so no second group
+	// admission is needed. git_writer.go and failure_halt.go are UNCHANGED
+	// — both wanted exclusions already existed and only needed this label
+	// to reach the merge member.
 	member.Labels[owner.LabelTidepoolRole] = tidepoolRoleSibling
 	if oErr := owner.EnsureOwnerRef(member, &hostPlan, r.Scheme); oErr != nil {
 		return nil, fmt.Errorf("createTournamentMergeMember: ensure owner ref: %w", oErr)
