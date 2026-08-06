@@ -30,3 +30,53 @@
 **Why NOT fixed in 61-13:** neither file is in plan 61-13's declared `files_modified` scope (`api/v1alpha3/task_types.go`, `api/v1alpha3/zz_generated.deepcopy.go`, `charts/tide-crds/templates/task-crd.yaml`, `internal/controller/tournament.go`, `internal/controller/tournament_test.go`). Per the deviation-rules scope boundary, pre-existing findings in unrelated files stay out of scope — this plan's own new code (the `TournamentPanelLandedUID` marker + persist/reconstruct functions in `tournament.go`) introduced 0 new lint findings.
 
 **Current state:** `make lint` exits non-zero (exit 1) with exactly these 3 `modernize` findings, all pre-dating this plan. Trivial, zero-risk, well-precedented fix (mechanical `for i := 0; i < n; i++` → `for i := range n` substitution) — a good candidate for a follow-up quick task or the next plan touching `tidepool_rails.go`.
+
+## Rogue project-level planner dispatch's own boundary-push fails with "no *.md" even on a clean completion
+
+**Found during:** Plan 61-16, Task 1 (the completing live billable tournament re-lap).
+
+**Finding:** the documented rogue non-tidepool project-level planner Job that
+auto-dispatches on any fresh fixture apply (`Levels.project` config resolves
+for ANY project-level dispatch — 57-14/61-08's own operational note)
+completed with `exitCode:0, childCount:1, terminalReason:completed` for
+BOTH legs this lap, yet leg A's own subsequent boundary-push Job
+(`tide-push-<project-uid>`) failed all 5 attempts with the identical
+`"tide-push: stage-envelopes: no *.md under /workspace/envelopes/<uid> or
+/workspace/worktrees/<uid> (a planner-completed level must have at least
+one)"` error — while leg B's own boundary push, from an outwardly identical
+rogue-Job completion shape, succeeded (`"Run branch ... pushed to remote"`).
+
+**Root cause (NOT fully traced — orthogonal to this plan's scope):** the
+boundary-push stage-envelopes step expects a markdown rationale artifact
+alongside the real planner's child-CRD JSON emissions; a real project-level
+planner dispatch apparently doesn't always write one, and the difference
+between leg A's and leg B's outcome (given both rogue Jobs otherwise looked
+identical: `exitCode:0`, `childCount:1`) was not isolated further.
+
+**Why NOT fixed here:** the rogue project-level dispatch is itself an
+ACCIDENTAL side effect of chart config (not something this fixture, or
+Phase 61's own tournament-selection product surface, intends to exercise);
+the boundary-push staging logic lives in shared `git_writer.go`/`tide-push`
+code with wide blast radius across every Project in the system, squarely
+Rule-4 territory. Confirmed NOT to affect the tournament round's own
+correctness — leg A's round completed all D-15 assertions + CR-01
+settlement cleanly despite this failure (the run branch not being pushed
+did not block the winner-carried children's own dispatch/clone path, which
+resolved successfully). No further billable spend results from the
+permanently-failed boundary-push Job (a plain git-merge/push container, no
+LLM calls).
+
+**Current state:** `tide-push-730c6774-5448-4150-9dfd-e44416f28198` (leg A's
+project-uid-scoped boundary push) sits permanently `Failed`
+(`BackoffLimitExceeded`, 3/3 pod failures) on the `tide-test` cluster left
+running for the 61-16 Task 2 checkpoint. Zero further retries will occur
+(attempt budget exhausted); zero further cost.
+
+**Recommended follow-up:** if the rogue project-level dispatch is itself
+ever intentionally fixed/suppressed (a separate, long-carried operational
+note across 57-14/61-08/61-16), this boundary-push staging quirk becomes
+moot. If NOT, a dedicated investigation into why `stage-envelopes` sometimes
+finds a markdown artifact for a real project-level planner completion and
+sometimes doesn't (same exitCode, same childCount) would need to compare
+both legs' actual `out.json`/emitted file trees — not attempted here per
+Rule-4 scope discipline.

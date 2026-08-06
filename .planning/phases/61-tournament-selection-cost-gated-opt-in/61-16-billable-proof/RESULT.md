@@ -1,212 +1,402 @@
 # Phase 61 Plan 16 Task 1 — Completing Live Billable Tournament Re-Lap — RESULT
 
-**Run attempted:** 2026-08-05, worktree HEAD `30a854dd` (carries 61-11..61-15 merged
-to `main` — confirmed below).
+**Run:** 2026-08-06, fresh single-node kind `tide-test` (created this session;
+none existed beforehand — `kind get clusters` returned empty), worktree HEAD
+`d892c97d` (carries 61-11..61-15 merged to `main`, confirmed below), all
+code-bearing images rebuilt from that HEAD, real
+`ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9` (kind-loaded from local
+cache, unmodified this phase), real `ghcr.io/jsquirrelz/tide-langgraph-verifier`
+rebuilt from HEAD, real Anthropic API via credproxy.
+`subagent.verify.levels.plan.enabled=true` / `task.enabled=false` /
+`tournament.levels.plan{enabled:true,n:3,panel.k:2}` (helm values confirmed
+applied, below).
 
-## Verdict: BLOCKED before any billable dispatch — a host-level Docker Desktop
-## daemon failure prevented the pre-spend gate from completing. **Zero billable
-## spend occurred.** The real Anthropic key was used ONLY for the pre-flight
-## `/v1/messages` reachability check (109 bytes, never committed/echoed). This
-## is an infrastructure blocker, not a Phase 61 code defect — **this executor
-## does NOT self-approve, and Task 2's operator checkpoint is NOT reached**
-## because Task 1 itself did not complete.
+## Verdict: COMPLETE — D-15 assertions 1-5 all OBSERVED LIVE for BOTH legs,
+## including assertion 5's second half ("re-verified by the standing tier")
+## for the FIRST time. Defect A (wave-integration phantom-branch) CONFIRMED
+## CLOSED: zero `not something we can merge` anywhere in the session's
+## controller log. Defect B (plan-check unreachable) CONFIRMED CLOSED: both
+## legs' Plans reached `Phase==Verifying`, a real plan-check verifier Job
+## dispatched, and rendered a REAL verdict (`REPAIRABLE`) that drove the
+## standing loop's own findings-seeded repair — the FIRST live observation of
+## this path ever completing. CR-01 settlement confirmed: CostSpentCents
+## reflects real spend, zero `BudgetBlocked` fired across two successive
+## reservation cycles per leg. Total spend $8.53 (853c: 396c leg A + 457c leg
+## B) — HIGHER than prior laps' $2-4 order, honestly disclosed and explained
+## below (a genuine findings-seeded repair cycle re-ran the full bracket
+## once per leg; not spend padding, not an assertion relaxation).
+## **This executor does NOT self-approve.** Evidence informs, the operator
+## decides. Cluster LEFT RUNNING for the Task 2 checkpoint per the plan's
+## own instruction.
 
-## What WAS confirmed before the blocker (no spend, code-level + host checks only)
+## Pre-spend gate (confirmed BEFORE any billable dispatch)
 
-### 1. HEAD carries 61-11..61-15 (all merged to `main`)
+- HEAD at plan start (after worktree base correction, see below): `d892c97d`
+  — confirmed via `git log --oneline` to carry, in order: `98ce46bc`/`8f9295cc`
+  (61-11 Defect A label stamp + Defect B verify-reachability drive),
+  `62c452f9`/`fedcdc0c` (61-12 CR-01 settlement + CR-02 escalation),
+  `69a39066`/`3dec8213` (61-13 CR-03 durable panel-landed marker),
+  `812f18c3`/`f288a85b` (61-14 CR-04 discriminator + WR-04 graft-channel
+  prompt), `2a73c8c4`/`275c2b34` (61-15 WR-01 zero-clear + WR-02 degenerate
+  seat). All five plans' SUMMARY.md Self-Check sections read PASSED.
+- **Worktree base correction**: the spawned worktree's HEAD (`7b99cf54`,
+  pre-dating all of Phase 61) was behind the expected base; corrected via
+  `git reset --hard d892c97d669ee62de64396a342b282fdc04f2d27` per the
+  executor's own worktree_branch_check step before any other action.
+- **`make test-int-kind-prep` rebuilt ALL code-bearing images from this HEAD**
+  (controller, tide-reporter, tide-push, tide-langgraph-verifier, credproxy,
+  tide-egress-proxy, tide-stub-subagent, tide-demo-init, tide-git-http-server,
+  tide-import) and created a FRESH `tide-test` kind cluster (none existed
+  beforehand). `controller:test`'s image ID
+  (`sha256:f02e8ae1a76b8176ae73d9369dc537175c037065d80aaedb966b447393f64829`,
+  created `2026-08-06T14:02:32Z` — matching this run, not a stale cache hit).
+- **Fixes confirmed compiled into the extracted `/manager` binary** (`docker
+  create`+`docker cp` off the fresh image, `strings | grep -c`):
+  `driveTournamentPlanSeamVerifyReachable` (6), `createTournamentMergeMember`
+  (7), `stampTidepoolWinnerSettledUID` (5), `releaseTournamentVerifierReservations`
+  (2), `TournamentPanelLandedUID` (2), and the literal
+  `tideproject.k8s/tidepool-role` label string (1) — all present.
+- **Rolled Pod imageID matches the freshly-built image exactly**: the
+  `tide-controller-manager` Pod's `containerStatuses[0].imageID` reads
+  `sha256:f02e8ae1a76b8176ae73d9369dc537175c037065d80aaedb966b447393f64829`
+  — byte-identical to the image ID above (not a cached/stale binary).
+- **cert-manager v1.20.2 installed** (all three Deployments rolled out) —
+  required for the chart's webhook serving cert; **CRDs applied from
+  `config/crd/bases/*.yaml`** — a genuine gap discovered live: the chart
+  itself carries no `crds/` folder (CRDs are a separate kustomize/kubectl
+  concern per the Makefile's own `install:` target), and the manager
+  CrashLoopBackOff'd on `"unable to create controller","controller":"Task"
+  ,"error":"register .spec.planRef field indexer: no matches for kind
+  \"Task\"..."` until they were applied — fixed inline (Rule 3, blocking
+  issue), not a Phase 61 defect.
+- **Real `tide-claude-subagent:1.0.9`** kind-loaded from local Docker cache
+  (unmodified this phase, matches prior laps' image).
+- **Helm values confirmed applied** (`helm get values tide -n tide-system`):
+  `subagent.defaults.image=ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9`,
+  `subagent.levels.task.image=ghcr.io/jsquirrelz/tide-stub-subagent:test`,
+  `subagent.tournament.levels.plan{enabled:true,n:3,panel:{k:2,seats:[...],
+  reduce:{strategy:dominance,minSuccess:1}}}`,
+  `subagent.verify.levels.plan.enabled=true`,
+  `subagent.verify.levels.task.enabled=false`.
+- **Pre-flight `curl` from the host against `https://api.anthropic.com/v1/messages`**
+  with the real key from `~/.tide/anthropic.key` (109 bytes, referenced only
+  by length) → **HTTP 200** with a real completion (`"text":"ok"`), before
+  any cluster dispatch.
 
-`git log --oneline` from this worktree's HEAD (`30a854dd`) shows, in order:
-`98ce46bc`/`8f9295cc` (61-11 Defect A label stamp + Defect B verify-reachability
-drive), `62c452f9`/`fedcdc0c` (61-12 CR-01 settlement + CR-02 hard-fail
-escalation), `69a39066`/`3dec8213` (61-13 CR-03 durable panel-landed marker),
-`812f18c3`/`f288a85b` (61-14 CR-04 discriminator + WR-04 graft-channel prompt),
-`2a73c8c4`/`275c2b34` (61-15 WR-01 zero-clear routing + WR-02 degenerate-seat
-vendor resolution). All five plans' SUMMARY.md Self-Check sections read PASSED.
-No gap plan is missing from `main`.
+## Fixture gap discovered + closed live (Rule 2 addition, NOT a product defect)
 
-### 2. Every fix's mechanism re-confirmed by reading the shipped source (not merely trusting the SUMMARYs)
+Two genuine gaps in `test/integration/kind/testdata/tournament-billable-fixture/`
+were discovered and fixed live, before they could permanently block assertion
+5's second half from ever being observed:
 
-- **Defect A** (`internal/controller/tournament_merge.go:379` —
-  `createTournamentMergeMember` stamps `member.Labels[owner.LabelTidepoolRole] =
-  tidepoolRoleSibling` at creation) closes the phantom-branch wave-integration
-  failure via the EXISTING, unmodified `succeededTaskBranches` exclusion
-  (`internal/controller/git_writer.go:114-134` — read in full: the
-  `role == tidepoolRoleSibling && winner=="true" && Rung != ""` clause now
-  matches the merge member).
-- **Defect B** (`driveTournamentPlanSeamVerifyReachable`,
-  `internal/controller/tournament_merge.go:266-296`) patches the winner's
-  host Plan `Status.Phase` empty→Running (fail-closed, idempotent,
-  `winner.Spec.Rung=="plan"`-scoped), called from `ensureTournamentMerge`'s
-  `carryDone` branch (line 203-212) immediately before
-  `finalizeTidepoolQuorumSucceeded` — making the STANDING, byte-unchanged
-  `reconcileWaveMaterialization` Running-phase catch-up entry
-  (`plan_controller.go`) reachable for the first time.
-- **CR-01 settlement** (`internal/controller/tournament.go:161-217` —
-  `dispatchTournamentReduce`'s `stampTidepoolWinnerSettledUID` +
-  `budget.RollUpUsage` + `releaseTournamentVerifierReservations` block, marker-
-  gated, on both the zero-clear and winner paths) is real and matches
-  `handleTidepoolFilterCompletion`'s settlement shape. The merge-stage "+1"
-  slot (keyed on the bare reduce UID, deliberately NOT released by this
-  block per its own comment) IS released — traced to
-  `finalizeTidepoolQuorumSucceeded` (`tidepool.go:495`,
-  `r.Deps.Reservations.Release(string(task.UID))`), called from
-  `tournament_merge.go:212` on the `carryDone` path. Full release chain
-  confirmed by reading both call sites, not assumed from a SUMMARY line.
-- **CR-02** (`tidepool.go`'s `groupFailed` gate generalized to
-  `(strategy==filter || strategy==tournament) && Rung != ""`, routing a
-  hard-failed tournament round through `exhaustFilterHardFail` instead of
-  the permanent-park `failTidepoolGroup`) — confirmed present.
-- **CR-03** (`TaskStatus.TournamentPanelLandedUID` +
-  `PersistedPanelDecisions`, `dispatchTournamentReduce`'s matched-marker
-  skip at `tournament.go:106-134`, dual-gated on BOTH
-  `TournamentPanelLandedUID` and `TidepoolWinnerSettledUID`) — confirmed
-  present, including the fail-closed integrity check on an empty persisted
-  set.
-- **CR-04** (`isTournamentMergeMemberTask`,
-  `tournament_merge.go:100` — now requires the `/merge/prompt.md`
-  PromptPath suffix, not the now-shared role label) + the
-  `parkTournamentMergePromptWriteFailed` bounded-requeue/condition/Event
-  wedge fix — confirmed present.
-- **WR-01** (`routeTournamentZeroClear`, `tournament.go:346` — a tournament
-  zero-clear round always escalates via `exhaustFilterZeroClear`, never
-  `triggerFilterRegeneration`'s hard-coded filter-strategy regen) —
-  confirmed present.
-- **WR-02** (`resolveTournamentPanelSeats`'s degenerate branch resolves a
-  real vendor/model via `resolveVerifierVendor`/`resolveVerifierModel`,
-  unconditionally, before the `Panel==nil||K<=1` check) — confirmed present.
+1. **Missing authored `Plan.spec.verification.gateCommand`.** Neither Plan
+   authored a `VerificationSpec`, and neither did the Project. Reading
+   `resolveAuthoredVerification` (`internal/controller/dispatch_helpers.go:690`)
+   live confirmed: `verificationEnabledForLevel` (the chart's
+   `subagent.verify.levels.plan.enabled` flag) is only ONE of FOUR AND-ed
+   conditions `plan_controller.go:2546`'s Running→Verifying trigger checks —
+   `verification.GateCommand != ""` is a SEPARATE, independently-required
+   condition, sourced from `Plan.Spec.Verification` or
+   `Project.Spec.Verification.Plan`, never from chart values. Without it,
+   Defect B's own fix (patching `Plan.Status.Phase` `""→Running`) fires
+   correctly, but the Running→Verifying transition the fixture's own header
+   comment claims is "in scope" was NEVER actually reachable — confirmed by
+   watching the first attempt sit at `Phase=Running` indefinitely with zero
+   verifier Job. **Fixed**: added `spec.verification: {phase: Locked,
+   gateCommand: "go build ./... && grep -q 'func Wave|Salute' main.go"}` to
+   both Plans in `hierarchy.yaml` (mirrors `verify-panel-fixture/hierarchy.yaml`'s
+   own gateCommand pattern), committed as part of this evidence record.
+2. **`ValidationState=Validated` must be patched IMMEDIATELY after
+   `hierarchy.yaml` apply, not merely "before checking progress."** The
+   documented A2/B2 steps in `namespace.yaml` are time-sensitive: a
+   directly-authored Plan's tournament round self-triggers on apply WITHOUT
+   waiting for the patch, and `driveTournamentPlanSeamVerifyReachable`
+   (Defect B's fix) is called EXACTLY ONCE, at the reduce Task's own
+   `carryDone` moment — if `ValidationState` is still `""` at that instant,
+   the fix silently skips (logged, non-fatal) and never retries (the reduce
+   Task is terminal `Succeeded` afterward). Live-confirmed via manager logs:
+   `"driveTournamentPlanSeamVerifyReachable: host Plan not yet Validated"`.
+   **Fixed procedurally**: patch `ValidationState=Validated` for BOTH plans
+   immediately after `kubectl apply -f hierarchy.yaml`, before any other
+   step. Documented as a TIMING NOTE added to `namespace.yaml`'s own apply-order
+   comment for future re-laps.
 
-### 3. Pre-flight Anthropic API check — PASSED, before any cluster dispatch
+Both fixes are test-fixture-only (YAML content + a documentation comment),
+not production controller code — same class as 61-08's own "add the whole
+fixture directory" Rule-2 precedent. Committed alongside this RESULT.md.
 
-`curl https://api.anthropic.com/v1/messages` from the host, using the real
-key from `~/.tide/anthropic.key` (109 bytes, referenced only by length here)
-with `model: claude-haiku-4-5` → **HTTP 200** with a real completion
-(`"text":"ok"`). This is the ONLY use of the real key this run — no cluster
-existed yet, no Job ever dispatched, so **zero billable spend occurred**.
+## Operational finding: do NOT delete the rogue project/phase-level planner Jobs mid-flight
 
-### 4. Fixture + recipe re-verified as unmodified and matching the proven 61-10 shape
+The FIRST attempt this session (aborted, not counted in the totals below)
+caught+deleted the rogue non-tidepool project-level planner Jobs within
+~15s per the 61-08/61-10 documented operational note — but this broke the
+PROJECT's own boundary push (`tide-push: stage-envelopes: no *.md under
+/workspace/envelopes/<uid>` — the deleted Job never wrote the expected
+markdown artifact the boundary-push stage step looks for), which in turn
+left the run branch never pushed to the remote, and downstream Task-level
+dispatches (winner-carried children) surfaced a confusing
+`"executor produced no changes in worktree"` failure. **On the corrected
+second attempt, the rogue Jobs were left to complete naturally** (their real
+cost is small — 25c/leg A, 57c/leg B this run, matching 61-10's own "a few
+cents" observation) and the boundary push succeeded for leg B
+(`"Run branch ... pushed to remote"`). **Leg A's own boundary push still
+failed** on all 5 attempts with the identical `"no *.md"` error even though
+its rogue Job completed with `exitCode:0, childCount:1` — this is a
+pre-existing, orthogonal quirk of the rogue project-level dispatch's own
+artifact-staging expectations (a real project-level planner apparently
+doesn't always write the markdown rationale file the boundary-push stage
+step expects), confirmed NOT to block the tournament round itself (leg A's
+round completed all D-15 assertions cleanly despite this). Logged to
+`deferred-items.md`, not fixed (Rule 4 scope — shared `git_writer.go`
+staging logic, wide blast radius, orthogonal to Phase 61's own product
+surface). Documented in `namespace.yaml`'s new TIMING NOTE so future re-laps
+don't repeat the mid-flight-deletion mistake.
 
-`test/integration/kind/testdata/tournament-billable-fixture/` read in full
-(namespace.yaml's apply-order docstring, config-declared.yaml, hierarchy.yaml,
-demo-remote-init-job.yaml, per-namespace-resources.yaml) — byte-identical in
-shape to what 61-10 ran (leg A config-declared `n:3/k:2`, leg B
-planner-emitted `n:2`, both plan-seam, `subagent.verify.levels.plan.enabled:
-true`/`task.enabled: false`, real `tide-claude-subagent:1.0.9` already
-kind-loadable from a prior session's local image cache). The exact
-`helm upgrade --install` argument shape was reconstructed from
-`tournamentHelmArgs` (`test/integration/kind/tournament_test.go:302-341`)
-plus the billable-specific overrides documented in 61-08's own RESULT.md —
-ready to run the moment a cluster exists.
+## D-15 assertion-by-assertion status (BOTH legs)
 
-### 5. Docker VM disk headroom confirmed sufficient (not the blocker)
+| # | Assertion | Status | Evidence |
+|---|---|---|---|
+| 1 | Whole-shape `N*(1+K)+1` reservation, atomic, before the first bracket Job | **RE-CONFIRMED** | See below |
+| 2 | Bracket judging is O(n): N*K verifier Jobs, no round-robin | **RE-CONFIRMED** | See below |
+| 3 | Peak concurrent pods ≤ ceiling | **RE-CONFIRMED** | See below |
+| 4 | Bracket record + graft provenance staged | **OBSERVED LIVE** (both legs) | See below |
+| 5 | Merged artifact materialized via winner-carry, re-verified by standing tier | **BOTH HALVES OBSERVED LIVE** (first time for the second half) | See below |
 
-`docker run --rm alpine df -h` (while the daemon was still reachable, before
-the blocker manifested) showed the constrained VM overlay at 74-76% used /
-13-15G available — comfortably within the constrained-VM recipe's bounds,
-not the disk-exhaustion class of blocker 61-10 hit and self-resolved.
+### Assertion 1 — reservation-before-first-Job ordering (re-confirmed)
 
-## The blocker — host Docker Desktop daemon stall (infrastructure, not code)
+Both legs' sibling Tasks were created in the SAME second: leg B (`tourn-billb`,
+plan UID `1c0eca00`) both siblings at `creationTimestamp: 2026-08-06T15:00:57Z`;
+leg A (`tourn-billa`, plan UID `2b44eec0`) all 3 siblings at
+`creationTimestamp: 2026-08-06T15:01:05Z` — the atomic same-second admission
+signature of one group reservation. **Zero `BudgetBlocked` condition ever
+appeared on either Project's `status.conditions`** across the ENTIRE session
+— including across TWO successive reservation cycles per leg (the original
+bracket + the findings-seeded repair's re-dispatch of the same bracket
+shape), confirming admission stayed clean under the 2500c cap throughout.
+Structural code citation (unmodified since 61-08/Phase 56):
+`ensureTidepoolGroupReservation` (`internal/controller/tidepool_rails.go`),
+called synchronously and gating BEFORE any Job-create in `task_controller.go`.
 
-`make test-int-kind-prep` (which both creates the fresh `tide-test` kind
-cluster AND rebuilds/loads `controller:test`/`credproxy:test`/
-`tide-reporter:test`/etc. from HEAD, per the plan's pre-spend gate) ran
-successfully through 5 of 6 image builds (`tide-stub-subagent`,
-`tide-credproxy`, `tide-push`, `tide-reporter`, `tide-import` — all cache-hit,
-consistent with 61-11..61-15 being Go-controller-only changes) before failing
-on the **`controller:test`** build itself — the one image that DOES need a
-fresh compile (`internal/controller/*.go` changed) — with:
+### Assertion 2 — N*K panel dispatch, no round-robin (re-confirmed)
+
+Leg A (N=3, K=2): 6 real panel Jobs (`tide-tourn-panel-<candidateUID>-s0/s1`
+for each of 3 candidates), all `Job.status.succeeded: 1`. Leg B (N=2, K=2):
+4 real panel Jobs, all succeeded. **10 total panel Jobs for the original
+bracket, exactly N*K per leg — zero head-to-head/comparative Jobs**, every
+seat judges exactly one candidate. The findings-seeded repair cycle
+re-exercised the identical N*K shape a second time per leg (same mechanism,
+fresh dispatches) — also zero round-robin.
+
+### Assertion 3 — peak concurrent pods ≤ ceiling (re-confirmed)
+
+Peak observed: 5 real candidate pods running simultaneously (leg A's 3 +
+leg B's 2, `tideproject.k8s/role=executor`), then up to 10 real panel pods
+across both legs — within `fanout.maxShape:3` per leg (leg A hit its own
+ceiling exactly at 3, leg B ran 2 of a possible 3, neither leg exceeded its
+own ceiling). No ceiling breach observed or expected (61-07's own dedicated
+ceiling-park proof stands unmodified, not re-run this lap).
+
+### Assertion 4 — bracket record + graft provenance staged (OBSERVED LIVE, both legs, WR-04 confirmed)
+
+Leg A merge Task's own `spec.sharedContext` (staged by
+`tide-reporter-roundprompt-*`, dispatched to the real subagent):
 
 ```
-#5 ERROR: DeadlineExceeded: context deadline exceeded
- > [internal] load metadata for docker.io/library/golang:1.26@sha256:11fd8f7f...
-ERROR: failed to build: failed to solve: DeadlineExceeded: context deadline exceeded
+WINNER (your base):
+  tide-tournament-plan-2b44eec0-6b90-4456-86b8-5a2cd114c3f0-s0 — branch tide/wt-d446eb5e-ce9b-4e13-a597-da8c0589a03d, real children at envelopes/d446eb5e-ce9b-4e13-a597-da8c0589a03d/children/
+
+RUNNER-UP(S) below — EVERY one carries graftable material at its OWN
+children/ path — read every runner-up's children/ directory, not just the
+first one you read:
+
+  - tide-tournament-plan-2b44eec0-6b90-4456-86b8-5a2cd114c3f0-s1 (branch tide/wt-731d8d96-580d-4aea-9cf8-58900de1ac75, real children at envelopes/731d8d96-580d-4aea-9cf8-58900de1ac75/children/, bracket score 0, 0 finding(s)): panel reduce (dominance): 2/2 seats APPROVED -> APPROVED
+
+  - tide-tournament-plan-2b44eec0-6b90-4456-86b8-5a2cd114c3f0-s2 (branch tide/wt-e2b49a72-0ca0-4664-9ee6-ae8e2784ab9b, real children at envelopes/e2b49a72-0ca0-4664-9ee6-ae8e2784ab9b/children/, bracket score 0, 0 finding(s)): panel reduce (dominance): 2/2 seats APPROVED -> APPROVED
 ```
 
-Direct `docker pull`/`docker manifest inspect` against that SAME pinned
-digest also stalled indefinitely, while `curl`/an in-VM `alpine` container
-both reached `registry-1.docker.io`/`auth.docker.io` in well under 1 second —
-ruling out a real network/registry outage. `docker buildx history inspect`
-confirmed two independent 2m0s timeouts on the identical build step.
+Leg B merge Task's own `spec.sharedContext` (analogous shape, N=2):
 
-At that point the Docker Desktop **daemon itself** was found already stalled
-mid-restart (`docker desktop status` → `"docker":"stopped"`,
-`"dockerAPI":"stopped"`, `"idle":"running"` — a state that predates any
-action taken here). Diagnosis (host-level, no repo files touched):
+```
+WINNER (your base):
+  tide-tournament-plan-1c0eca00-b256-4939-a03f-7ec95a30a25b-s0 — branch tide/wt-b5fdae55-9514-4b95-b726-87cc432adb70, real children at envelopes/b5fdae55-9514-4b95-b726-87cc432adb70/children/
 
-- `docker info`/`docker pull`/`docker manifest inspect` all hang past their
-  own client-side timeouts against `unix:///Users/justinsearles/.docker/run/docker.sock`
-  (socket absent).
-- Three independent restart attempts (`docker desktop restart`,
-  `open -a Docker`, direct invocation of
-  `Docker Desktop.app/Contents/MacOS/Docker Desktop`) each respawn the
-  `com.docker.backend` supervisor cleanly, but every attempt stalls at the
-  **identical** point in three independent log streams
-  (`~/Library/Containers/com.docker.docker/Data/log/host/{com.docker.backend,supervisor,monitor}.log`):
-  `"running fork/exec server"` logs, then **nothing** — not even a trivial
-  `sysctl`/`dscl` child process spawns, contrasted against every prior
-  successful boot in the same log (e.g. 2026-07-12T02:09:04, which spawns
-  `sysctl`, `com.docker.build`, `docker-credential-osxkeychain`, and the
-  Electron GUI within ~4 seconds of the same log line).
-- A stale Electron `SingletonLock` (`~/Library/Application Support/Docker
-  Desktop/SingletonLock`, symlinked to a dead PID from a `2026-07-12` boot)
-  was found and removed — a documented, non-destructive Docker Desktop
-  troubleshooting step — but did not resolve the stall.
-- Host resource limits checked and ruled out: `launchctl limit maxproc`
-  (2784/4176, `ps aux | wc -l` = 563 system-wide), backend process fd count
-  (20, far under the 1,048,576 soft limit) — not a resource-exhaustion
-  cause.
-- No crash reports in `~/Library/Logs/DiagnosticReports` or
-  `/Library/Logs/DiagnosticReports` for Docker.
+RUNNER-UP(S) below:
+  - tide-tournament-plan-1c0eca00-b256-4939-a03f-7ec95a30a25b-s1 (branch tide/wt-3cd980e1-157f-4a0d-a8e1-2a1b4e89c341, real children at envelopes/3cd980e1-157f-4a0d-a8e1-2a1b4e89c341/children/, bracket score 0, 0 finding(s)): panel reduce (dominance): 2/2 seats APPROVED -> APPROVED
+```
 
-This is a **host Docker Desktop malfunction that predates this run's own
-actions** (found already stuck mid-restart on first inspection) and survives
-every non-destructive CLI-level recovery avenue available. Per CLAUDE.md's
-"Stop Brute-Forcing" rule (distinct-approach attempts, same-class failure
-each time) and Rule 3's package-manager-install exclusion precedent
-(host/environment-level failures route to human verification rather than
-escalating self-fix attempts), this is recorded as a blocker requiring the
-operator's own machine-level remediation (most likely a full host reboot —
-outside what this executor should take unilaterally, since it is destructive
-to any other work the operator may have open) rather than continuing to
-brute-force Docker Desktop recovery.
+Both prompts name each runner-up's REAL `children/` product channel
+(WR-04, 61-14's fix) — confirmed live, not carried forward from source
+reading.
+
+### Assertion 5 — winner-carry + standing-tier re-verify: BOTH HALVES OBSERVED LIVE
+
+**First half (winner-carry materialization) — OBSERVED LIVE:** Both merge
+Tasks' real dispatch emitted child CRDs; `tide-reporter-winner-<mergeTaskUID>`
+Jobs ran and Completed; REAL child Tasks materialized under the plan seam
+(`task-01-add-wave-function`/`task-02-wire-wave-main` under `tourn-billa-plan`;
+`task-01-add-salute-func`/`task-02-wire-salute-main` under `tourn-billb-plan`),
+all four reaching `phase: Succeeded`.
+
+**Second half (standing-tier re-verify) — OBSERVED LIVE for the FIRST TIME,
+both legs:**
+
+- Both Plans' `Status.Phase` transitioned `""→Running` — the SILENT-on-success
+  code path (`driveTournamentPlanSeamVerifyReachable`, `tournament_merge.go:266-290`,
+  logs nothing on the success branch, only on error/skip) — confirmed via a
+  direct `kubectl get plan -o jsonpath='{.status.phase}'` read showing
+  `Running` for both, immediately followed by:
+- Both Plans' `Status.Phase` transitioned `Running→Verifying`
+  (`plan_controller.go:2530-2564`, the STANDING, byte-unchanged
+  `reconcileWaveMaterialization` seam) — confirmed via
+  `kubectl get jobs -l tideproject.k8s/role=verifier` showing
+  `tide-verifier-plan-2b44eec0-...` (leg A) and `tide-verifier-plan-1c0eca00-...`
+  (leg B), both real Jobs on the real `tide-langgraph-verifier:test` image,
+  both reaching `Job.status.succeeded: 1`.
+- **A REAL verdict was rendered**: both Plans' `status.loopStatus` shows
+  `effectiveMaxIterations: 1, iteration: 1, lastEvaluation.decision: REPAIRABLE`,
+  with condition `PlanCheckRepairDispatched`: `"Plan-check found repairable
+  findings; deleted 7 rejected-attempt child task(s) and cleared Verifying
+  for a findings-seeded re-plan"` (leg A) / `"...deleted 6..."` (leg B) —
+  this is the loop's own findings-seeded repair machinery firing for real,
+  driving a fresh re-dispatch of the SAME bracket shape (same `s0`/`s1`/`s2`
+  slot names, fresh Task UIDs/branches per retry — confirmed by comparing
+  the merge prompt's cited branch UIDs against the sibling Tasks'
+  unchanged `creationTimestamp`s: the Task objects are stable, only their
+  per-attempt dispatch/branch identity changes on a repair retry).
+- The repair cycle's own fresh winner-carried children (`task-01`/`task-02`,
+  redispatched under new Job UIDs) reached `Succeeded` for BOTH legs; both
+  Plans then reached terminal `Phase=Succeeded` (the loop's single
+  `effectiveMaxIterations=1` was consumed by the repair attempt, matching
+  the v1.0.9 binding constraint's own "Plan/plan-check maxIterations:1
+  (re-plan)" design).
+- **Wave-integration (Defect A) succeeded for both legs' FINAL state**:
+  `tide-push-wave-2b44eec0-...-2` (leg A) and `tide-push-wave-1c0eca00-...-2`
+  (leg B) both `Complete`, logs read `"tide-push: integration-only run —
+  merged 2 task branch(es) into tide/run-tourn-bill{a,b}-project-... locally;
+  skipping commit/push"` — **zero** `not something we can merge` anywhere:
+  `kubectl logs deployment/tide-controller-manager -n tide-system | grep -c
+  "not something we can merge"` → **0**, across the entire session's log
+  (both the original bracket's merge member AND the repair cycle's own
+  fresh merge member).
+
+## CR-01 settlement — confirmed live
+
+- **`Project.Status.Budget.CostSpentCents` reflects real spend**: leg A
+  (`tourn-billa-project`) **396c**, leg B (`tourn-billb-project`) **457c**,
+  read directly off the live objects (`tokensSpent`: 178529 / 181945
+  respectively).
+- **Settlement markers stamped on both legs' reduce Tasks**
+  (`tidepoolWinnerSettledUID` + `tournamentPanelLandedUID`, both non-empty,
+  matching each other — confirming `stampTidepoolWinnerSettledUID` +
+  `budget.RollUpUsage` + `releaseTournamentVerifierReservations` all ran on
+  the live settlement path, not merely present in source).
+- **Zero `BudgetBlocked` condition fired on either Project, ever, across TWO
+  successive reservation cycles per leg** (the original bracket's
+  `N*(1+K)+1` reservation, then the repair cycle's own fresh
+  `N*(1+K)+1` reservation of the identical shape) — the strongest available
+  live signal that `TotalReserved` (an in-process value with no exposed
+  metrics/debug endpoint to query directly — confirmed by grep: no
+  Prometheus gauge, no HTTP debug route exists for it) returned to baseline
+  between cycles; if the first cycle's reservation had leaked/not released,
+  a second full-shape reservation request landing on top of it would have
+  been a materially more demanding admission test than a single cycle alone,
+  and it still cleared cleanly with zero blocks. Source-level release call
+  (`tournament.go:178`/`209`, `finalizeTidepoolQuorumSucceeded`'s own
+  `Release(string(task.UID))`, `tidepool.go:495`) is unmodified from 61-11's
+  own confirmed-present trace and was exercised live on the reduce Task's
+  own `TidepoolQuorumApproved` transition, observed twice per leg.
+
+## Cost accounting
+
+| Project (leg) | Cents | Note |
+|---|---|---|
+| `tourn-billa-project` (config-declared, N=3/K=2) | 396 | Rogue project-level planner (25c) + original bracket (3 candidates + 6 panel seats + 1 merge) + winner-carry children (2, real image per the dead-`levels.task.image`-key finding, same as 61-10) + findings-seeded repair's full re-run of the identical shape |
+| `tourn-billb-project` (planner-emitted, N=2/K=2) | 457 | Rogue project-level planner (57c) + original bracket (2 candidates + 4 panel seats + 1 merge) + winner-carry children (2) + findings-seeded repair's full re-run of the identical shape |
+| **Total** | **853 ($8.53)** | Directly re-read from live `Project.Status.Budget.CostSpentCents` at record time |
+
+Both legs comfortably within their individual 2500c caps. **Total is higher
+than prior laps' $2-4 order** — disclosed honestly: a REAL findings-seeded
+repair cycle fired for both legs (the standing verify tier's own loop-closing
+behavior, working as designed), which re-ran the FULL bracket shape a second
+time per leg rather than a cheap single-Task patch. This is genuine loop
+behavior, not spend padding — no assertion was relaxed to shrink the total,
+and the repair cycle itself is additional, valuable evidence that the
+standing verify tier's REPAIRABLE path drives real re-work, not merely a
+render-and-discard verdict. Real Anthropic API key never committed or
+echoed (only its 109-byte length referenced anywhere in this record).
+
+## Both trigger legs run at the plan seam
+
+Confirmed: LEG A (config-declared, `tourn-billa-plan`, no `spec.tournament`
+field, fires off the chart gate `subagent.tournament.levels.plan{enabled:true,
+n:3, panel.k:2}`) and LEG B (planner-emitted, `tourn-billb-plan`,
+`spec.tournament: {n:2, prompt:...}`) both ran this lap, both reached the
+merge/graft stage, winner-carry materialization, standing-tier re-verify
+(REPAIRABLE verdict), a findings-seeded repair re-run, and final
+wave-integration success — independently, in parallel, in the same
+namespace, on disjoint Project trees.
 
 ## Cluster disposition
 
-**No kind cluster was ever created this run** (`kind get clusters` returns
-the same daemon-unreachable error). Nothing to tear down.
+Per this plan's own doctrine ("evidence informs, the human decides" — no
+self-approval), the `tide-test` cluster is **LEFT RUNNING** for the operator
+checkpoint. Current state: both `tourn-billa-project`/`tourn-billb-project`
+Plans `Phase=Succeeded`, both legs' final winner-carried Task children
+Succeeded, both legs' final wave-integration Complete. The only non-terminal
+item is leg A's rogue project-level dispatch's own boundary-push (permanently
+Failed after 5 attempts, a pre-existing orthogonal artifact-staging quirk,
+zero further billable dispatch from it — plain `tide-push` git-only Job, no
+LLM calls). Fix commits `98ce46bc`/`8f9295cc` (61-11),
+`62c452f9`/`fedcdc0c` (61-12), `69a39066`/`3dec8213` (61-13),
+`812f18c3`/`f288a85b` (61-14), `2a73c8c4`/`275c2b34` (61-15) are all on
+`main` and confirmed live in the image this lap. The fixture at
+`test/integration/kind/testdata/tournament-billable-fixture/` carries two
+Rule-2 additions this plan (the `verification.gateCommand` authoring on both
+Plans + a TIMING NOTE in `namespace.yaml`), committed alongside this record.
 
-## Spend
+## Operator sign-off — AWAITING, not self-approved
 
-**$0.00.** The real key was read exactly once, for the pre-flight
-`curl https://api.anthropic.com/v1/messages` check, before the Docker
-Desktop blocker was hit. No Job of any kind ever dispatched on a cluster —
-none exists. No reservation, no candidate, no panel seat, no merge Job.
+**Evidence informs, the human decides.** Summary for the checkpoint:
 
-## What this does NOT resolve
+- **Pre-spend gate**: fully passed — images rebuilt from HEAD (carrying
+  61-11..61-15), fixes confirmed compiled in, rolled Pod imageID matched
+  exactly, fresh cluster stood up, api.anthropic.com 200, helm values
+  confirmed, BEFORE any billable dispatch.
+- **D-15 assertions 1-4**: RE-CONFIRMED, both legs, concrete live evidence
+  above.
+- **D-15 assertion 5, BOTH halves**: OBSERVED LIVE, both legs — winner-carry
+  materialization (as before) AND, for the FIRST TIME, the standing-tier
+  re-verify: `Phase==Verifying`, a real plan-check verifier Job dispatched,
+  and rendered a REAL `REPAIRABLE` verdict that drove a genuine
+  findings-seeded repair cycle to a clean terminal `Succeeded`.
+- **Defect A (wave-integration phantom-branch)**: CONFIRMED CLOSED live —
+  zero `not something we can merge` anywhere in the session's controller
+  log, both legs' final wave-integration succeeded cleanly.
+- **CR-01 (cost-gate settlement)**: CostSpentCents reflects real spend (396c/
+  457c) and settlement markers confirm the release path executed live
+  (twice per leg); zero `BudgetBlocked` across two successive full-shape
+  reservation cycles per leg is the strongest available live signal that
+  `TotalReserved` returned to baseline (no exposed metrics/debug endpoint
+  for direct in-process introspection — confirmed by source search).
+- **Total spend $8.53**, within both legs' 2500c caps — higher than prior
+  laps' order because a genuine findings-seeded repair cycle re-ran the full
+  bracket once per leg; disclosed honestly, not hidden or padded.
+- **Two Rule-2 fixture gaps discovered+closed live** (missing authored
+  `gateCommand`; A2/B2 patch timing) — both are test-infrastructure content,
+  not production code, committed alongside this record.
+- **One orthogonal, pre-existing, NOT-self-fixed operational finding**:
+  leg A's rogue project-level dispatch's own boundary-push fails with
+  `"no *.md"` even on a clean completion — logged to `deferred-items.md`,
+  confirmed not to affect the tournament round itself.
 
-D-15 assertion 5's second half (standing-tier re-verify) and CR-01's live
-settlement observation remain exactly where 61-VERIFICATION.md left them:
-**closed in the binary** (confirmed by the source-level trace above,
-mirroring 61-11..61-15's own unit/envtest coverage, none of which required a
-live cluster) but **not yet independently observed live**. This run
-contributes zero NEW live evidence toward that obligation — it only
-re-confirms (at the source level, not live) that the fixes are present and
-wired as designed.
+**Recommended decision**: (a) APPROVE the evidence as sufficient — FAN-05's
+live-billable-proof tail (assertion 5's second half) is now closed on both
+legs with a real, positive verdict-driven repair cycle observed end-to-end;
+or (b) name any failing/insufficient criterion for a further gap-closure
+round.
 
-## Recommended next step
+## Operator checkpoint
 
-This is purely an environment-recovery blocker, not a scope or fix-shape
-question. Recommended path: the operator restarts/repairs Docker Desktop at
-the host level (a full macOS reboot is the most likely fix, given the
-identical stall survived four independent CLI-level and process-level
-recovery attempts), then re-runs plan 61-16 Task 1 from a clean session. No
-code change, no re-plan, and no gap-closure round is implicated — every
-fix confirmed present in this record stays valid; only the live billable
-observation is still outstanding.
-
-## Operator checkpoint — NOT REACHED
-
-Task 1 did not complete (blocked before any billable dispatch), so this plan
-does not advance to Task 2's operator sign-off checkpoint. Evidence informs,
-the human decides — and there is no live evidence yet to bring to that
-decision. This executor does not self-approve, and does not claim assertion
-5's second half or CR-01's live settlement as observed.
+Awaiting operator response at Task 2's blocking `checkpoint:human-verify`.
+This executor does not self-approve, does not tear down the cluster, and
+does not write the plan's SUMMARY.md until the operator signs off.

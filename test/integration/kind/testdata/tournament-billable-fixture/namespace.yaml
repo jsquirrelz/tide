@@ -129,6 +129,23 @@
 #       to completion, capture D-15 assertion evidence.
 #   A4. Record LEG A's evidence into RESULT.md.
 #
+# TIMING NOTE (61-16 live-lap finding): A2/B2 are NOT mere bookkeeping — the
+# round self-triggers on apply WITHOUT waiting for the ValidationState patch
+# (a directly-authored Plan needs no planner gate to fire its tournament
+# round), so if A2/B2 are skipped or run late, Defect B's own fix
+# (driveTournamentPlanSeamVerifyReachable, tournament_merge.go) finds
+# ValidationState=="" at the ONE-SHOT carryDone moment and silently leaves
+# Plan.Status.Phase empty forever (no retry — the reduce Task is terminal
+# once Succeeded). Run A2/B2 IMMEDIATELY after A1, before checking on round
+# progress. Do NOT delete the rogue project/phase-level planner Jobs
+# (57-14/61-08's own documented operational note) mid-flight either — doing
+# so before their own tiny real dispatch completes breaks the PROJECT's own
+# boundary push (stage-envelopes has nothing to stage), which starves the
+# run branch of its first push and can surface as a confusing downstream
+# Task-level "executor produced no changes in worktree" failure on the
+# winner-carried children. Their real cost is a few cents (61-10 measured
+# 3c); let them complete naturally rather than deleting them.
+#
 # ---------------------------------------------------------------------------
 # LEG B — planner-emitted (B1-B4)
 # ---------------------------------------------------------------------------
