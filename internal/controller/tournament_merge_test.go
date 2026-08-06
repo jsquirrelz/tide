@@ -37,6 +37,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -451,6 +452,217 @@ func TestEnsureTournamentMerge_WinnerCarry_KeyedOnMergeMemberUID_AndD06NoVerdict
 	}
 	if gotReduce.Status.LoopStatus.Iteration != 0 || gotReduce.Status.LoopStatus.ExitReason != "" {
 		t.Errorf("reduce Status.LoopStatus = %+v, want the zero value — stampFilterWinnerLoopStatus must never fire for a tournament reduce", gotReduce.Status.LoopStatus)
+	}
+}
+
+// ============================================================
+// (3a) WR-05 (61-20): driveTournamentPlanSeamVerifyReachable — a re-entrant,
+// bounded, operator-visible drive gates the reduce's finalize. Regression
+// for 61-VERIFICATION.md gap 5 / the 61-16 live miss: the pre-fix one-shot
+// drive silently lost the plan-check tier forever whenever the host Plan's
+// validation landed even one reconcile after carryDone.
+// ============================================================
+
+// newMergeTestPlanSeamVerifyFixtures builds the plan-rung merge-member
+// fixtures needed to reach ensureTournamentMerge's carryDone branch
+// DIRECTLY (a completed prompt-writer Job AND a completed winner-carry
+// reporter Job, both keyed on the merge member's own UID) — the SAME
+// construction TestEnsureTournamentMerge_WinnerCarry_KeyedOnMergeMemberUID_AndD06NoVerdictSubstitution
+// uses, plus the winner-carry Job so ensureRungWinnerCarried resolves
+// carryDone on the FIRST call instead of parking on carryPending.
+func newMergeTestPlanSeamVerifyFixtures(suffix string) (project *tideprojectv1alpha3.Project, hostPlan *tideprojectv1alpha3.Plan, reduce, winner, runnerUp, mergeMember *tideprojectv1alpha3.Task, decisions map[string]pkgdispatch.GateDecision, writerJob, carryJob *batchv1.Job) {
+	project, hostPlan, reduce, winner, runnerUp, decisions = newMergeTestPlanRungFixtures(suffix)
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	mergeMember = &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             hostPlan.Name,
+			Rung:                "plan",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+	}
+	writerJob = &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(mergeUID), Namespace: "default"}}
+	carryJob = &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: WinnerCarryReporterJobNameFor(mergeUID), Namespace: "default"}}
+	return
+}
+
+// TestDriveTournamentPlanSeamVerifyReachable_UnvalidatedPlan_ParksThenDrivesOnRetry
+// proves the RE-ENTRANT half: the first reconcile finds the host Plan's
+// ValidationState still empty and must NOT finalize the reduce — it parks on
+// a bounded requeue with a visible condition. Once validation lands, the
+// NEXT reconcile drives the host Plan ""->Running and THEN finalizes.
+func TestDriveTournamentPlanSeamVerifyReachable_UnvalidatedPlan_ParksThenDrivesOnRetry(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, mergeMember, decisions, writerJob, carryJob := newMergeTestPlanSeamVerifyFixtures("unvalidated")
+	// hostPlan.Status.ValidationState starts empty — validation has not
+	// landed yet.
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember, writerJob, carryJob).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, project, writerJob, carryJob, hostPlan).
+		Build()
+	markJobComplete(t, c, writerJob.Name)
+	markJobComplete(t, c, carryJob.Name)
+
+	recorder := record.NewFakeRecorder(10)
+	r := newTournamentMergeTestReconciler(c, s)
+	r.Deps.Recorder = recorder
+
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("ensureTournamentMerge (1st): %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("ensureTournamentMerge (1st): shouldHalt = false, want true (parked on the plan-verify drive)")
+	}
+	if gate.result.RequeueAfter <= 0 {
+		t.Errorf("ensureTournamentMerge (1st): RequeueAfter = %v, want > 0 — the drive must park with a bounded requeue, not finalize", gate.result.RequeueAfter)
+	}
+
+	var gotReduce1 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce1); err != nil {
+		t.Fatalf("get reduce (after 1st): %v", err)
+	}
+	if gotReduce1.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Fatal("reduce Status.Phase = Succeeded after the 1st reconcile, want NOT finalized — the host Plan has not validated yet")
+	}
+	cond := meta.FindStatusCondition(gotReduce1.Status.Conditions, tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending)
+	if cond == nil || cond.Status != metav1.ConditionTrue {
+		t.Fatalf("expected ConditionTournamentPlanVerifyDrivePending=True on the reduce after the 1st reconcile; got %+v", gotReduce1.Status.Conditions)
+	}
+
+	var gotHostPlan1 tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: hostPlan.Name, Namespace: "default"}, &gotHostPlan1); err != nil {
+		t.Fatalf("get host Plan (after 1st): %v", err)
+	}
+	if gotHostPlan1.Status.Phase != "" {
+		t.Errorf("host Plan Status.Phase after 1st reconcile = %q, want empty (validation has not landed yet)", gotHostPlan1.Status.Phase)
+	}
+
+	// Validation lands — patch directly (mirrors the real ValidationState
+	// mechanism this drive gates on) and reconcile again.
+	planPatch := client.MergeFrom(gotHostPlan1.DeepCopy())
+	gotHostPlan1.Status.ValidationState = "Validated"
+	if err := c.Status().Patch(context.Background(), &gotHostPlan1, planPatch); err != nil {
+		t.Fatalf("patch host Plan ValidationState=Validated: %v", err)
+	}
+
+	gate2, err := r.ensureTournamentMerge(context.Background(), &gotReduce1, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("ensureTournamentMerge (2nd): %v", err)
+	}
+	if !gate2.shouldHalt {
+		t.Error("ensureTournamentMerge (2nd): shouldHalt = false, want true (terminal Succeeded return)")
+	}
+
+	var gotHostPlan2 tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: hostPlan.Name, Namespace: "default"}, &gotHostPlan2); err != nil {
+		t.Fatalf("get host Plan (after 2nd): %v", err)
+	}
+	if gotHostPlan2.Status.Phase != tideprojectv1alpha3.LevelPhaseRunning {
+		t.Errorf("host Plan Status.Phase after 2nd reconcile = %q, want %q (the drive must reach the standing plan-check trigger)", gotHostPlan2.Status.Phase, tideprojectv1alpha3.LevelPhaseRunning)
+	}
+
+	var gotReduce2 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce2); err != nil {
+		t.Fatalf("get reduce (after 2nd): %v", err)
+	}
+	if gotReduce2.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Errorf("reduce Status.Phase after 2nd reconcile = %q, want %q (now finalized)", gotReduce2.Status.Phase, tideprojectv1alpha3.LevelPhaseSucceeded)
+	}
+}
+
+// TestDriveTournamentPlanSeamVerifyReachable_BudgetElapsed_FinalizesWithWarning
+// proves the BOUNDED half: once the drive's own budget has elapsed with the
+// host Plan still unvalidated, the round still finalizes (never wedged), but
+// flips the condition to False with the missed reason and records a Warning
+// Event — a genuine miss must be loud, never a silent V(0) log.
+func TestDriveTournamentPlanSeamVerifyReachable_BudgetElapsed_FinalizesWithWarning(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, mergeMember, decisions, writerJob, carryJob := newMergeTestPlanSeamVerifyFixtures("budget")
+	// hostPlan.Status.ValidationState stays empty for the whole test — the
+	// drive must give up on its own bounded budget, never on validation
+	// landing.
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember, writerJob, carryJob).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, project, writerJob, carryJob, hostPlan).
+		Build()
+	markJobComplete(t, c, writerJob.Name)
+	markJobComplete(t, c, carryJob.Name)
+
+	recorder := record.NewFakeRecorder(10)
+	r := newTournamentMergeTestReconciler(c, s)
+	r.Deps.Recorder = recorder
+
+	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions); err != nil {
+		t.Fatalf("ensureTournamentMerge (1st): %v", err)
+	}
+
+	var gotReduce1 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce1); err != nil {
+		t.Fatalf("get reduce (after 1st): %v", err)
+	}
+	condIdx := -1
+	for i := range gotReduce1.Status.Conditions {
+		if gotReduce1.Status.Conditions[i].Type == tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending {
+			condIdx = i
+		}
+	}
+	if condIdx == -1 {
+		t.Fatalf("expected ConditionTournamentPlanVerifyDrivePending after the 1st reconcile; got %+v", gotReduce1.Status.Conditions)
+	}
+
+	// Back-date the drive's own clock past its bounded budget — simulates
+	// "the host Plan never validated within the window" without a real
+	// sleep (LastTransitionTime is the durable "first parked at" instant).
+	backdated := gotReduce1.DeepCopy()
+	backdated.Status.Conditions[condIdx].LastTransitionTime = metav1.NewTime(time.Now().Add(-(tournamentPlanSeamVerifyDriveBudget + time.Minute)))
+	if err := c.Status().Update(context.Background(), backdated); err != nil {
+		t.Fatalf("back-date drive condition: %v", err)
+	}
+
+	gate2, err := r.ensureTournamentMerge(context.Background(), backdated, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("ensureTournamentMerge (2nd): %v", err)
+	}
+	if !gate2.shouldHalt {
+		t.Error("ensureTournamentMerge (2nd): shouldHalt = false, want true (terminal Succeeded return, never wedged)")
+	}
+
+	var gotReduce2 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce2); err != nil {
+		t.Fatalf("get reduce (after 2nd): %v", err)
+	}
+	if gotReduce2.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
+		t.Errorf("reduce Status.Phase after 2nd reconcile = %q, want %q — a budget-elapsed miss must still finalize, never wedge the round", gotReduce2.Status.Phase, tideprojectv1alpha3.LevelPhaseSucceeded)
+	}
+	missedCond := meta.FindStatusCondition(gotReduce2.Status.Conditions, tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending)
+	if missedCond == nil || missedCond.Status != metav1.ConditionFalse || missedCond.Reason != tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed {
+		t.Errorf("expected ConditionTournamentPlanVerifyDrivePending=False/%s after budget elapsed; got %+v", tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed, missedCond)
+	}
+
+	var gotHostPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: hostPlan.Name, Namespace: "default"}, &gotHostPlan); err != nil {
+		t.Fatalf("get host Plan: %v", err)
+	}
+	if gotHostPlan.Status.Phase != "" {
+		t.Errorf("host Plan Status.Phase = %q, want empty — a budget-elapsed miss never drives the Plan, it only stops blocking the reduce's own finalize", gotHostPlan.Status.Phase)
+	}
+
+	select {
+	case ev := <-recorder.Events:
+		if !containsStr(ev, "Warning") {
+			t.Errorf("expected a Warning event; got %q", ev)
+		}
+	default:
+		t.Error("expected a recorded Warning Event on the reduce — a genuine miss must be loud, never a silent V(0) log")
 	}
 }
 

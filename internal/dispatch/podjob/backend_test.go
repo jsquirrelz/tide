@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -33,6 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
@@ -869,6 +871,94 @@ func TestReadVerifierPanelOut_SeatLabelOutsideExpectedRange_Ignored(t *testing.T
 			t.Errorf("ReadVerifierPanelOut() verdict = %s, want APPROVED — stale out-of-range seat-2's BLOCKED must not vote", d.Decision.Verdict)
 		}
 	}
+}
+
+// TestReadVerifierPanelOut_TransportFailure_WrapsErrPanelSeatsUnreadable
+// proves WR-04 (61-VERIFICATION.md gap 4, Phase 61 Plan 61-20): a
+// config/transport failure at the read boundary — a nil Client or a failed
+// pod List — must be distinguishable from a genuine per-candidate quality
+// signal via errors.Is(err, ErrPanelSeatsUnreadable), so the caller
+// (collectTournamentDecisions) can propagate it as an ordinary retryable
+// error instead of folding it into a durable fail-closed BLOCKED verdict.
+// The duplicate-seat and unparseable-envelope paths are genuine integrity
+// failures and must NOT match the transport sentinel — they keep their own
+// distinct fail-closed error identities.
+func TestReadVerifierPanelOut_TransportFailure_WrapsErrPanelSeatsUnreadable(t *testing.T) {
+	t.Run("nil Client", func(t *testing.T) {
+		reader := &PodStatusEnvelopeReader{Client: nil}
+		_, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", "task-uid-nil-client", 2)
+		if !errors.Is(err, ErrPanelSeatsUnreadable) {
+			t.Fatalf("ReadVerifierPanelOut() error = %v, want errors.Is(err, ErrPanelSeatsUnreadable)", err)
+		}
+	})
+
+	t.Run("pod List failure", func(t *testing.T) {
+		taskUID := "task-uid-panel-list-fail"
+		reader := &PodStatusEnvelopeReader{
+			Client: fake.NewClientBuilder().
+				WithScheme(testScheme(t)).
+				WithInterceptorFuncs(interceptor.Funcs{
+					List: func(_ context.Context, _ client.WithWatch, _ client.ObjectList, _ ...client.ListOption) error {
+						return fmt.Errorf("injected transport failure")
+					},
+				}).
+				Build(),
+		}
+		_, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 2)
+		if !errors.Is(err, ErrPanelSeatsUnreadable) {
+			t.Fatalf("ReadVerifierPanelOut() error = %v, want errors.Is(err, ErrPanelSeatsUnreadable)", err)
+		}
+	})
+
+	t.Run("duplicate seat label does NOT match the transport sentinel", func(t *testing.T) {
+		taskUID := "task-uid-panel-dup-not-transport"
+		stubA, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "APPROVED"})
+		if err != nil {
+			t.Fatalf("marshal dup-a stub: %v", err)
+		}
+		stubB, err := json.Marshal(pkgdispatch.TerminationStub{GateDecision: "BLOCKED"})
+		if err != nil {
+			t.Fatalf("marshal dup-b stub: %v", err)
+		}
+		reader := &PodStatusEnvelopeReader{
+			Client: fake.NewClientBuilder().
+				WithScheme(testScheme(t)).
+				WithObjects(
+					terminatedPod("verifier-seat-0-a", taskUID, string(stubA),
+						map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+					terminatedPod("verifier-seat-0-b", taskUID, string(stubB),
+						map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				).
+				Build(),
+		}
+		_, err = reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 2)
+		if errors.Is(err, ErrPanelSeatsUnreadable) {
+			t.Errorf("ReadVerifierPanelOut() error = %v, want errors.Is(err, ErrPanelSeatsUnreadable) = false (a duplicated seat is a genuine integrity failure, not a transport blip)", err)
+		}
+		if !errors.Is(err, ErrPanelSeatLabelDuplicated) {
+			t.Errorf("ReadVerifierPanelOut() error = %v, want errors.Is(err, ErrPanelSeatLabelDuplicated)", err)
+		}
+	})
+
+	t.Run("unparseable envelope does NOT match the transport sentinel", func(t *testing.T) {
+		taskUID := "task-uid-panel-unmarshal-not-transport"
+		reader := &PodStatusEnvelopeReader{
+			Client: fake.NewClientBuilder().
+				WithScheme(testScheme(t)).
+				WithObjects(
+					terminatedPod("verifier-seat-0", taskUID, "{not valid json",
+						map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				).
+				Build(),
+		}
+		_, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 1)
+		if err == nil {
+			t.Fatal("ReadVerifierPanelOut() error = nil, want an unmarshal error")
+		}
+		if errors.Is(err, ErrPanelSeatsUnreadable) {
+			t.Errorf("ReadVerifierPanelOut() error = %v, want errors.Is(err, ErrPanelSeatsUnreadable) = false (an unparseable envelope is a genuine integrity failure, not a transport blip)", err)
+		}
+	})
 }
 
 func TestPodJobBackend_Run_CreatesJob(t *testing.T) {
