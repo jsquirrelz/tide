@@ -658,7 +658,7 @@ func (r *TaskReconciler) retryOrExhaustTournamentMerge(ctx context.Context, task
 	if policy.MaxIterations >= 1 && iteration < policy.MaxIterations {
 		// 61-19 (61-VERIFICATION.md gap 3, T-61-19-02): fetch the merge
 		// member FIRST — BEFORE the iteration patch — and refuse the WHOLE
-		// retry when it exists with a phase other than Failed. A TTL-GC'd
+		// retry when it may carry a live or completed dispatch. A TTL-GC'd
 		// prompt-writer Job's re-created writer can fail TRANSIENTLY
 		// (promptWriteFailed) while the merge member itself is still
 		// genuinely Running (its own Job in flight) or already Succeeded
@@ -670,16 +670,33 @@ func (r *TaskReconciler) retryOrExhaustTournamentMerge(ctx context.Context, task
 		// untouched and the caller re-observes the live member on its next
 		// reconcile. A NotFound member (already deleted) and a genuinely
 		// Failed member both fall through unchanged below.
+		//
+		// Round-3 review CR-01: the refusal is scoped to members that have
+		// (or may have) a dispatch — a NEVER-DISPATCHED member (phase
+		// ""/Pending AND no RoundPromptStagedUID) is always safe to delete:
+		// there is no billable Job to cascade-kill and no materialized
+		// product. On the promptWriteFailed route the member can NEVER be
+		// Failed (a never-staged prompt never dispatches; its own reconcile
+		// parks via parkTournamentMergePromptWriteFailed, which stamps a
+		// condition but never a phase), so refusing on "phase != Failed"
+		// alone made this delete/iteration leg dead code and left a
+		// persistently failing prompt-writer looping forever at 10s cadence
+		// with the exhaustion terminal unreachable. RoundPromptStagedUID ==
+		// "" is the load-bearing half of the discriminator: a staged prompt
+		// means the member may dispatch between this reconcile and the
+		// delete, so the phase check alone is not sufficient.
 		var stale tideprojectv1alpha3.Task
 		getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: failedMergeName}, &stale)
-		if getErr == nil && stale.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		neverDispatched := (stale.Status.Phase == "" || stale.Status.Phase == tideprojectv1alpha3.LevelPhasePending) &&
+			stale.Status.RoundPromptStagedUID == ""
+		if getErr == nil && stale.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed && !neverDispatched {
 			logf.FromContext(ctx).Info(
-				"retryOrExhaustTournamentMerge: refusing to delete a merge member whose phase is not Failed; the seam's loop budget was NOT consumed",
+				"retryOrExhaustTournamentMerge: refusing to delete a merge member that may carry a live/completed dispatch; the seam's loop budget was NOT consumed",
 				"mergeMember", failedMergeName, "phase", stale.Status.Phase,
 			)
 			if r.Deps.Recorder != nil {
 				r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTournamentMergePromptWriteFailed,
-					fmt.Sprintf("tournament merge member %q is %s (not Failed); refusing the transient prompt-writer failure's delete — the seam's loop budget was deliberately NOT consumed", failedMergeName, stale.Status.Phase))
+					fmt.Sprintf("tournament merge member %q is %s (not Failed) and may carry a live/completed dispatch; refusing the transient prompt-writer failure's delete — the seam's loop budget was deliberately NOT consumed", failedMergeName, stale.Status.Phase))
 			}
 			return r.parkTournamentMergeStaging(ctx, task, ctrl.Result{RequeueAfter: 10 * time.Second})
 		}
@@ -694,13 +711,14 @@ func (r *TaskReconciler) retryOrExhaustTournamentMerge(ctx context.Context, task
 			return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: patch seam iteration: %w", pErr)
 		}
 
-		// Delete the failed merge member (getErr == nil here means its
-		// phase was just confirmed Failed above; getErr != nil — including
-		// NotFound, already deleted — is skipped, matching the pre-fix
-		// behavior exactly) so tournamentMergeMemberName's SAME
-		// deterministic name can be re-Created fresh on the reduce's next
-		// reconcile — createTournamentMergeMember's idempotent-via-name Get
-		// would otherwise find the stale Failed object forever.
+		// Delete the stale merge member (getErr == nil here means the guard
+		// above just confirmed it either genuinely Failed or never
+		// dispatched at all; getErr != nil — including NotFound, already
+		// deleted — is skipped, matching the pre-fix behavior exactly) so
+		// tournamentMergeMemberName's SAME deterministic name can be
+		// re-Created fresh on the reduce's next reconcile —
+		// createTournamentMergeMember's idempotent-via-name Get would
+		// otherwise find the stale object forever.
 		if getErr == nil {
 			if dErr := r.Delete(ctx, &stale); dErr != nil && !apierrors.IsNotFound(dErr) {
 				return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: delete failed merge member %q: %w", failedMergeName, dErr)
