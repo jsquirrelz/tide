@@ -813,6 +813,87 @@ func TestDispatchTournamentReduce_TTLGCdSeatJob_DoesNotReDispatch(t *testing.T) 
 	}
 }
 
+// TestDispatchTournamentReduce_CrashWindow_PanelLandedNotSettled_NeverReDispatches
+// is the Phase 61 61-18 WR-02 RED-first regression: the panel-landed marker
+// (TournamentPanelLandedUID + PersistedPanelDecisions) is durable, but a
+// manager crash BEFORE the settlement patch (TidepoolWinnerSettledUID) ever
+// lands leaves the reduce in a state the pre-fix CR-03 gate
+// (panelLanded && alreadySettled) cannot skip on — it falls through to a
+// fresh dispatchTournamentPanel, which re-Creates every seat Job the
+// crash-window's own TTL-GC already reaped (a re-bill of the whole N*K
+// panel). Constructed directly in the post-crash state (no first pass, no
+// simulated crash mid-call) — TournamentPanelLandedUID/PersistedPanelDecisions
+// set, TidepoolWinnerSettledUID empty, zero seat Jobs present — exactly the
+// live incident shape. Against current source a seat Job IS re-Created.
+func TestDispatchTournamentReduce_CrashWindow_PanelLandedNotSettled_NeverReDispatches(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-crash-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-crash", Namespace: "default", UID: types.UID("target-phase-tourn-crash-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-crash", Namespace: "default", UID: types.UID("host-plan-tourn-crash-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-crash"},
+	}
+	reduce := newTournamentReduceFixture("reduce-tourn-crash", 1)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newTournamentCandidateFixture("reduce-tourn-crash-s0", 0)
+	sib0.Spec.Rung = "phase"
+	sib0.Spec.PlanRef = "host-plan-tourn-crash"
+
+	// The post-crash state: the panel landed and its fold was durably
+	// persisted, but the manager crashed before the settlement patch ever
+	// ran — TidepoolWinnerSettledUID stays empty. Every seat Job is gone
+	// (TTL-GC'd during the crash window).
+	attemptKey := fmt.Sprintf("%s-%d", reduce.UID, reduce.Status.Attempt)
+	reduce.Status.TournamentPanelLandedUID = attemptKey
+	reduce.Status.PersistedPanelDecisions = []tideprojectv1alpha3.TournamentPanelDecision{
+		{CandidateName: sib0.Name, Verdict: string(pkgdispatch.VerdictApproved), Index: 0},
+	}
+	reduce.Status.PersistedPanelUsage = &tideprojectv1alpha3.TournamentPanelUsage{EstimatedCostCents: 812}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0).
+		WithStatusSubresource(targetPhase, reduce, sib0, project).
+		Build()
+
+	// A fail-closed empty envReader: post-fix the panel is never re-read at
+	// all (skipped straight from the persisted state), so any real read
+	// attempt here would signal the fix regressed.
+	r := newTournamentTestReconciler(c, s, nil)
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce: %v", err)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs, client.InNamespace("default")); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	for _, j := range jobs.Items {
+		if strings.HasPrefix(j.Name, "tide-tourn-panel-") {
+			t.Fatalf("seat job %q was Created after a crash-window reconcile — the panel-landed marker alone must short-circuit the panel, never re-bill it", j.Name)
+		}
+	}
+
+	var gotProject tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	if gotProject.Status.Budget.CostSpentCents != 812 {
+		t.Errorf("CostSpentCents = %d, want 812 (settled from the persisted panel usage, never a zero re-collection)", gotProject.Status.Budget.CostSpentCents)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.TidepoolWinnerSettledUID != attemptKey {
+		t.Errorf("TidepoolWinnerSettledUID = %q, want %q — the crash window must still settle exactly once", gotReduce.Status.TidepoolWinnerSettledUID, attemptKey)
+	}
+}
+
 // ============================================================
 // Task 3: dispatchTournamentPanel — whole-N*K atomic admission
 // ============================================================
