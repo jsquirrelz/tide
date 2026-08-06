@@ -878,12 +878,19 @@ func TestDispatchTournamentReduce_ZeroClear_InterruptedRouter_ReEntryCompletesTe
 	sib0.Spec.Rung = "phase"
 	sib0.Spec.PlanRef = "host-plan-tourn-zc-redrive"
 
+	// Declared here (for the fake client's status-subresource GVK
+	// registration) but NOT added to WithObjects — it is Created only after
+	// call 1, clearing the transient failure.
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-zc-redrive", Namespace: "default", UID: types.UID("target-phase-tourn-zc-redrive-uid")},
+	}
+
 	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
 	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
 
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(project, hostPlan, reduce, sib0, seatJob).
-		WithStatusSubresource(reduce, sib0, project, seatJob).
+		WithStatusSubresource(targetPhase, reduce, sib0, project, seatJob).
 		Build()
 	markJobComplete(t, c, seatJobName)
 
@@ -917,9 +924,6 @@ func TestDispatchTournamentReduce_ZeroClear_InterruptedRouter_ReEntryCompletesTe
 	}
 
 	// The transient failure clears: the target Phase now exists.
-	targetPhase := &tideprojectv1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-zc-redrive", Namespace: "default", UID: types.UID("target-phase-tourn-zc-redrive-uid")},
-	}
 	if err := c.Create(context.Background(), targetPhase); err != nil {
 		t.Fatalf("create target phase: %v", err)
 	}

@@ -203,23 +203,37 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 			// always escalates straight to the onExhaustion terminal
 			// (WR-01), never a false Succeeded finalize.
 			//
-			// Phase 61 61-18 WR-06: the router call lives INSIDE the
-			// !alreadySettled block (mirrors handleTidepoolFilterCompletion's
-			// own shape, task_controller.go) — its first action is
-			// emitTaskMetrics(..., countCompletion=true), so calling it
-			// unconditionally would re-count a completion on every later
-			// reconcile of a requireApproval-parked (non-terminal) round: the
-			// round's own N*K seat Jobs' 600s TTL-GC deletion events, a cache
-			// resync, or a manager restart. The settlement marker already
-			// gates re-settlement; gating the completion emission on the
-			// SAME marker keeps both once-only.
-			return r.routeTournamentZeroClear(ctx, task, project, siblings, usage)
+			// Phase 61 61-18 WR-06: firstDrive=true fires the router's
+			// metric emission (spend + completion counter) exactly once, on
+			// the SAME reconcile that stamped the settlement marker above —
+			// a later reconcile of a requireApproval-parked (non-terminal)
+			// round (the round's own N*K seat Jobs' 600s TTL-GC deletion
+			// events, a cache resync, or a manager restart) re-enters below
+			// with firstDrive=false, so a completion can never re-count.
+			return r.routeTournamentZeroClear(ctx, task, project, siblings, usage, true)
 		}
-		// Re-entry against an already-settled attempt: the round's terminal
-		// outcome (escalate/park) was already decided on the SAME reconcile
-		// that ran the settlement above — never re-invoke the router (never
-		// a second completion count, never a second seam escalation attempt).
-		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+		// Re-entry against an already-settled attempt (round-3 review CR-02):
+		// the settlement marker is durable, but the terminal routing that ran
+		// on the settling reconcile may NOT have completed —
+		// stampTidepoolWinnerSettledUID lands BEFORE the router runs, so a
+		// router error (a resolve-seam Get, the seam's exhaustion patch, the
+		// reduce's park patch) or a manager crash in that window would
+		// otherwise convert one transient failure into a permanent silent
+		// wedge: the seam never escalates, the reduce stays Pending with no
+		// requeue, and the round's "+1" reservation (released only inside the
+		// router's terminals) leaks forever. Re-drive the routing idempotently
+		// unless the round already reached its durable terminal — the
+		// requireApproval park marker on this reduce (the SAME
+		// ConditionWaveOrLevelPaused marker escalateFilterSeamExhausted's own
+		// re-entry guard reads) or a terminal reduce phase (the escalate leg's
+		// failTidepoolGroup stamp). firstDrive=false keeps the WR-06 metric
+		// emission once-only: a re-drive re-runs ONLY the routing.
+		if task.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed ||
+			task.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded ||
+			meta.IsStatusConditionTrue(task.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused) {
+			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+		}
+		return r.routeTournamentZeroClear(ctx, task, project, siblings, usage, false)
 	}
 
 	winner := ranked[0]
@@ -363,7 +377,19 @@ func (r *TaskReconciler) parkTournamentReducePending(ctx context.Context, task *
 // + rungSeamPointers) and its emitMetrics(true) call exactly — this branch
 // IS the round's genuine terminal, never a parked regeneration lap, so a
 // completion counter always fires — but skips straight past the
-// MaxIterations/iteration gate, calling exhaustFilterZeroClear directly. A
+// MaxIterations/iteration gate, calling exhaustFilterZeroClear directly.
+//
+// firstDrive (round-3 review CR-02) gates the metric emission: true ONLY on
+// the reconcile that just stamped the settlement marker (the WR-06 once-only
+// contract — both the six spend metrics and the completion counter fire
+// exactly there); false on a settled re-entry RE-DRIVE, which re-runs ONLY
+// the terminal routing below. The routing itself is safe to re-drive:
+// escalateFilterSeamExhausted's requireApproval leg carries its own
+// ConditionWaveOrLevelPaused re-entry guard, exhaustVerifyLoop's park patch
+// is a plain idempotent status stamp, and releasing an already-released
+// reservation key is a documented no-op.
+//
+// A
 // Rung=="" sibling set (the D-A4 ordinary executor path, which has no seam
 // CRD) falls back to the bare failTidepoolGroup, mirroring
 // exhaustFilterHardFail's own defensive guard — unreachable in practice
@@ -373,9 +399,11 @@ func (r *TaskReconciler) parkTournamentReducePending(ctx context.Context, task *
 // routeFilterZeroClear / triggerFilterRegeneration themselves are left
 // completely UNCHANGED — the generate-and-filter regen path's own behavior
 // is untouched; only the tournament reduce's OWN route target changes.
-func (r *TaskReconciler) routeTournamentZeroClear(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task, usage pkgdispatch.Usage) (taskGateResult, error) {
-	if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), metricReasonInternal, true); emitErr != nil {
-		logf.FromContext(ctx).Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+func (r *TaskReconciler) routeTournamentZeroClear(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task, usage pkgdispatch.Usage, firstDrive bool) (taskGateResult, error) {
+	if firstDrive {
+		if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), metricReasonInternal, true); emitErr != nil {
+			logf.FromContext(ctx).Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
+		}
 	}
 
 	rung := ""
