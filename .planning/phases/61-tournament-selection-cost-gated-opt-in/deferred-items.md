@@ -81,6 +81,20 @@ sometimes doesn't (same exitCode, same childCount) would need to compare
 both legs' actual `out.json`/emitted file trees — not attempted here per
 Rule-4 scope discipline.
 
+## `make lint` goconst recurrence: `internal/subagent/anthropic/subagent.go` — 2026-08-06 (Plan 61-17)
+
+**Found during:** Plan 61-17, Task 2 (`make lint` re-run to verify the GREEN aggregate-cap fix).
+
+**Finding:** `golangci-lint`'s `goconst` linter flags `internal/subagent/anthropic/subagent.go:465` — `if in.Role == "planner"` — the string literal `"planner"` now has 6 occurrences in the file, over the linter's threshold.
+
+**Root cause (git-archaeologied, not assumed):** the file's last touching commit is `de11ef3e` ("fix(260729-lge): lift worktree-committed child CRDs into the CLI envelope"), which predates this plan's base commit and is entirely outside plan 61-17's declared `files_modified` (`internal/controller/task_controller.go`, `internal/controller/tidepool_rails.go`, `internal/controller/tidepool_rails_test.go`, `internal/controller/tournament_merge.go`). `git diff --stat HEAD` at the end of this plan's Task 2 confirms zero changes to `internal/subagent/anthropic/subagent.go`. This is the same finding CLASS the phase already fixed once on `span_emission.go`'s `"executor"` literal (61-07) — the recurrence here is on a DIFFERENT file/literal, introduced by intervening work outside this plan.
+
+**Why NOT fixed in 61-17:** per the deviation-rules scope boundary, pre-existing findings in unrelated files stay out of scope — `internal/subagent/anthropic/` is not in this plan's declared scope, and the fix (extracting a `const rolePlanner = "planner"`, mirroring the Phase 57 plan 57-12 precedent already cited in this file for the same class) carries no relationship to the aggregate-cap wedge this plan closes.
+
+**Current state:** `make lint` exits non-zero (exit 1) with exactly this ONE finding, isolated entirely to `subagent.go`. Plan 61-17's own 4 modified files (including the new `tidepool_rails_test.go` regressions) contribute ZERO lint findings — confirmed by re-running `make lint` after fixing two self-introduced `modernize`/`prealloc` findings in the plan's own new test code.
+
+**Recommended follow-up:** a trivial, zero-risk, well-precedented constant extraction (mirroring the `span_emission.go` fix), landed as a quick task or folded into the next plan touching `internal/subagent/anthropic/subagent.go`.
+
 ## Layer-A envtest load-race: project_boundary_push_test.go:685 (debug13b Test 9) — 2026-08-06
 
 Phase-61 regression gate observed `ProjectReconciler — boundary-push bounded auto-retry (debug #13b) Test 9` fail ONLY under all-packages-parallel `make test` load (2/2 full-suite runs), while green at package level (345/345) and 4/4 in label-filtered isolation. Timeline shows the manager-side reconciler reading the full-map stamp as a partial (stale informer under load) → superseding push (extra Job) → the spec's no-churn assertion trips. Same family as the root-fixed pr10 race in this file (`layer-a-envtest-flakes-pr10.md`, house fix: drive-until-observable Eventually); product behavior (idempotent supersede) is not a correctness defect. Phase-61's diff touches no boundary-push logic. Root-fix candidate: apply the pr10 house pattern to the debug13b specs.

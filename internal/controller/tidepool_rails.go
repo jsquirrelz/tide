@@ -229,6 +229,22 @@ func clearTidepoolWaveCapHeldCondition(conditions *[]metav1.Condition) bool {
 // held=true means the caller must return (res, nil) immediately without
 // creating any Job for this sibling. held=false means the aggregate cap has
 // headroom for this group; any stale True condition was already cleared.
+//
+// Plan 61-17 (61-VERIFICATION.md gap 1 / truth 10, defense in depth): the
+// empty-group case (groupID == "") is NOT a real group — it is the shared
+// bucket every group-less Task (today, only the tournament merge member,
+// task_controller.go's gateChecksTidepoolSibling already routes it around
+// this function entirely as the primary fix) falls into. A real group's
+// groupN is deliberately a fixed-width count including terminal members
+// (218-231 above: all N siblings materialize atomically, so counting them
+// all is correct and intentional). The empty-group bucket has no such
+// atomicity guarantee — group-less Tasks accumulate independently across a
+// project's whole lifetime and are never deleted on success — so a terminal
+// (Succeeded/Failed) member of THAT bucket must be skipped exactly like
+// otherNonTerminal's cross-group terminal skip below, or it would be
+// counted as live capacity forever. This guard fires ONLY when
+// groupID == ""; a real group's fixed-width count at groupID != "" is
+// untouched.
 func tidepoolWaveCapCheck(
 	ctx context.Context,
 	c client.Client,
@@ -253,6 +269,9 @@ func tidepoolWaveCapCheck(
 	for i := range siblings.Items {
 		s := &siblings.Items[i]
 		if s.Labels[owner.LabelTidepoolGroup] == groupID {
+			if groupID == "" && (s.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || s.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed) {
+				continue // terminal group-less sibling — no longer occupies wave capacity (61-17)
+			}
 			groupN++
 			continue
 		}
