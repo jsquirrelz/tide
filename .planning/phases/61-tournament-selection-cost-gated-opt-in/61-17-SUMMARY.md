@@ -126,3 +126,10 @@ None - no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-06*
+
+## Self-Check: PASSED
+
+- FOUND: `.planning/phases/61-tournament-selection-cost-gated-opt-in/61-17-SUMMARY.md`
+- FOUND: `c6dc2ffa` (Task 1 RED commit)
+- FOUND: `176d3418` (Task 2 GREEN commit)
+- FOUND: `08bd6e8e` (this SUMMARY's own metadata commit)
