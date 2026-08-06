@@ -31,6 +31,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -242,8 +243,11 @@ func TestCollectTournamentDecisions_FailClosed(t *testing.T) {
 		},
 	}
 
-	decisions, _ := r.collectTournamentDecisions(context.Background(), project,
+	decisions, _, err := r.collectTournamentDecisions(context.Background(), project,
 		[]tideprojectv1alpha3.Task{*s0, *s1, *s2, *s3}, 2, pkgdispatch.ReducePanelStrategyDominance, 1)
+	if err != nil {
+		t.Fatalf("collectTournamentDecisions: %v (this fixture's s2 error is a genuine integrity failure, not a transport blip — it must fold BLOCKED, not abort)", err)
+	}
 
 	if got := decisions["s0"].Verdict; got != pkgdispatch.VerdictApproved {
 		t.Errorf("s0 verdict = %q, want APPROVED (2/2 real seats dominance-fold)", got)
@@ -256,6 +260,117 @@ func TestCollectTournamentDecisions_FailClosed(t *testing.T) {
 	}
 	if _, ok := decisions["s3"]; ok {
 		t.Errorf("Failed candidate s3 got a decision entry; want none (never verified, never collected)")
+	}
+}
+
+// TestCollectTournamentDecisions_TransientTransportError_NeverPersistsBlocked
+// proves WR-04 (61-VERIFICATION.md gap 4, Phase 61 Plan 61-20): a transient
+// transport/config failure at the panel-read boundary — the
+// ErrPanelSeatsUnreadable and ErrPanelSeatsIncomplete classes — must abort
+// the collect and propagate as an ordinary error, never fold into a durable
+// BLOCKED verdict that persistTournamentPanelDecisions then makes permanent.
+// Pre-61-13 a hiccup at this moment was self-healing (the next reconcile
+// re-collected); post-61-13 the SAME reconcile persists the fold and every
+// later reconcile reconstructs from it, so a network blip could durably
+// block a candidate carrying a real APPROVED verdict — or, at N candidates,
+// zero-clear a fully-paid round.
+func TestCollectTournamentDecisions_TransientTransportError_NeverPersistsBlocked(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{"transport-unreadable", fmt.Errorf("wrap: %w", podjob.ErrPanelSeatsUnreadable)},
+		{"seats-incomplete", fmt.Errorf("wrap: %w", podjob.ErrPanelSeatsIncomplete)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := fakeSchemeWithAll(t)
+			project := newTournamentTestProject("tourn-transient-proj-" + tc.name)
+			targetPhase := &tideprojectv1alpha3.Phase{
+				ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-transient-" + tc.name, Namespace: "default", UID: types.UID("target-phase-tourn-transient-" + tc.name + "-uid")},
+			}
+			hostPlan := &tideprojectv1alpha3.Plan{
+				ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-transient-" + tc.name, Namespace: "default", UID: types.UID("host-plan-tourn-transient-" + tc.name + "-uid")},
+				Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-transient-" + tc.name},
+			}
+			reduce := newTournamentReduceFixture("reduce-tourn-transient-"+tc.name, 1)
+			reduce.Spec.Tidepool.Rung = "phase"
+			sib0 := newTournamentCandidateFixture("reduce-tourn-transient-"+tc.name+"-s0", 0)
+			sib0.Spec.Rung = "phase"
+			sib0.Spec.PlanRef = hostPlan.Name
+
+			seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
+			seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
+
+			c := fake.NewClientBuilder().WithScheme(s).
+				WithObjects(project, targetPhase, hostPlan, reduce, sib0, seatJob).
+				WithStatusSubresource(targetPhase, reduce, sib0, project, seatJob).
+				Build()
+			markJobComplete(t, c, seatJobName)
+
+			envReader := newPanelMapEnvReader()
+			envReader.SetPanelErr(string(sib0.UID), tc.err)
+
+			r := newTournamentTestReconciler(c, s, envReader)
+			siblings := []tideprojectv1alpha3.Task{*sib0}
+
+			_, dispatchErr := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings)
+			if dispatchErr == nil {
+				t.Fatal("dispatchTournamentReduce() error = nil, want a non-nil error so controller-runtime retries")
+			}
+
+			var gotReduce tideprojectv1alpha3.Task
+			if getErr := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); getErr != nil {
+				t.Fatalf("get reduce: %v", getErr)
+			}
+			if gotReduce.Status.TournamentPanelLandedUID != "" {
+				t.Errorf("TournamentPanelLandedUID = %q, want empty — a transport error must never persist the panel-landed marker", gotReduce.Status.TournamentPanelLandedUID)
+			}
+			if len(gotReduce.Status.PersistedPanelDecisions) != 0 {
+				t.Errorf("PersistedPanelDecisions = %+v, want empty — a transport error must never persist a fold", gotReduce.Status.PersistedPanelDecisions)
+			}
+			if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed || gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+				t.Errorf("reduce Status.Phase = %q, want NOT a terminal phase — a retryable error must never terminalize the round", gotReduce.Status.Phase)
+			}
+		})
+	}
+}
+
+// TestCollectTournamentDecisions_GenuineIntegrityFailures_StillFoldBlocked
+// proves the GREEN-guard half of WR-04: an unparseable seat envelope and a
+// duplicated seat label remain genuinely fail-closed to VerdictBlocked and
+// do NOT abort the whole collect — only the transport/incomplete classes
+// above become retryable.
+func TestCollectTournamentDecisions_GenuineIntegrityFailures_StillFoldBlocked(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-integrity-proj")
+
+	s0 := newTournamentCandidateFixture("s0-integrity", 0) // unparseable envelope
+	s1 := newTournamentCandidateFixture("s1-integrity", 1) // duplicated seat label
+	s2 := newTournamentCandidateFixture("s2-integrity", 2) // zero-seat read (no entry registered)
+
+	envReader := newPanelMapEnvReader()
+	envReader.SetPanelErr(string(s0.UID), fmt.Errorf("wrap: %w", errors.New("json: unexpected end of JSON input")))
+	envReader.SetPanelErr(string(s1.UID), fmt.Errorf("wrap: %w", podjob.ErrPanelSeatLabelDuplicated))
+
+	c := fake.NewClientBuilder().WithScheme(s).Build()
+	r := &TaskReconciler{
+		Client: c,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    envReader,
+			Reservations: budget.NewReservationStore(),
+		},
+	}
+
+	decisions, _, err := r.collectTournamentDecisions(context.Background(), project,
+		[]tideprojectv1alpha3.Task{*s0, *s1, *s2}, 1, pkgdispatch.ReducePanelStrategyDominance, 1)
+	if err != nil {
+		t.Fatalf("collectTournamentDecisions: %v, want no error — genuine integrity failures fold per-candidate, they don't abort the collect", err)
+	}
+	for _, name := range []string{"s0-integrity", "s1-integrity", "s2-integrity"} {
+		if got := decisions[name].Verdict; got != pkgdispatch.VerdictBlocked {
+			t.Errorf("decisions[%q].Verdict = %q, want BLOCKED (genuine integrity failure, fail-closed)", name, got)
+		}
 	}
 }
 
@@ -790,8 +905,11 @@ func TestDispatchTournamentReduce_PersistsPanelLandedMarker_RoundTripsToSameWinn
 
 	// The LIVE fold, computed independently (a pure call, no side effects) —
 	// the baseline this test's persisted-form reconstruction must match.
-	liveDecisions, _ := r.collectTournamentDecisions(context.Background(), project, siblings, 1,
+	liveDecisions, _, liveErr := r.collectTournamentDecisions(context.Background(), project, siblings, 1,
 		pkgdispatch.ReducePanelStrategyDominance, 1)
+	if liveErr != nil {
+		t.Fatalf("collectTournamentDecisions: %v (this fixture carries no transport-class error)", liveErr)
+	}
 	liveRanked := rankTournamentCandidates(siblings, liveDecisions)
 	if len(liveRanked) != 2 {
 		t.Fatalf("live ranked = %v, want 2 floor-clearers", namesOf(liveRanked))
