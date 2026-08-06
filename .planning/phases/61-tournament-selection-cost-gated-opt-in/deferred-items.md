@@ -95,6 +95,18 @@ Rule-4 scope discipline.
 
 **Recommended follow-up:** a trivial, zero-risk, well-precedented constant extraction (mirroring the `span_emission.go` fix), landed as a quick task or folded into the next plan touching `internal/subagent/anthropic/subagent.go`.
 
+## Filter path shares the CR-02 settled-re-entry routing-loss shape — 2026-08-06 (round-3 review fix pass)
+
+**Found during:** the round-3 delta code review's CR-02 fix (`8af82808` made the tournament zero-clear's `alreadySettled` re-entry re-drive terminal routing idempotently).
+
+**Finding:** `handleTidepoolFilterCompletion` (`internal/controller/task_controller.go:4393-4421`) has the same pre-existing shape: once the filter path's settled marker lands, a router error on the settling reconcile leaves later re-entries unable to complete terminal routing (seam never escalated/parked, reduce wedged, reservation leaked).
+
+**Root cause:** pre-existing since Phase 59 — NOT introduced by Phase 61's diff. The round-3 review's prescribed CR-02 fix scoped only the tournament path; the fixer honored that scope.
+
+**Why NOT fixed here:** out of the round-3 review's prescribed scope; the filter path is Phase 58/59 surface with its own test matrix. The fix shape is now proven on the tournament path (`firstDrive` discriminator + durable-terminal check) and ports directly.
+
+**Recommended follow-up:** a quick task or the next plan touching `task_controller.go`'s filter completion — mirror `routeTournamentZeroClear`'s `firstDrive` pattern (commit `8af82808`) onto `handleTidepoolFilterCompletion`, with the same interrupted-router RED regression shape (`f6605b77`).
+
 ## Layer-A envtest load-race: project_boundary_push_test.go:685 (debug13b Test 9) — 2026-08-06
 
 Phase-61 regression gate observed `ProjectReconciler — boundary-push bounded auto-retry (debug #13b) Test 9` fail ONLY under all-packages-parallel `make test` load (2/2 full-suite runs), while green at package level (345/345) and 4/4 in label-filtered isolation. Timeline shows the manager-side reconciler reading the full-map stamp as a partial (stale informer under load) → superseding push (extra Job) → the spec's no-churn assertion trips. Same family as the root-fixed pr10 race in this file (`layer-a-envtest-flakes-pr10.md`, house fix: drive-until-observable Eventually); product behavior (idempotent supersede) is not a correctness defect. Phase-61's diff touches no boundary-push logic. Root-fix candidate: apply the pr10 house pattern to the debug13b specs.
