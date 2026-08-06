@@ -20,7 +20,11 @@ limitations under the License.
 //
 //	Task 2: rankTournamentCandidates (pure, no client) + collectTournamentDecisions
 //	(fake client + panelMapEnvReader, fail-closed) + the zero-clear routing
-//	handoff to the EXISTING routeFilterZeroClear (tidepool.go, UNMODIFIED).
+//	to routeTournamentZeroClear (tournament.go) — a tournament round has NO
+//	regeneration lap, so it always escalates straight to onExhaustion (WR-01),
+//	never the generate-and-filter path's own regeneration-capable zero-clear
+//	router (tidepool.go, itself unchanged; the tournament path never calls it,
+//	61-15).
 //	Task 3: dispatchTournamentPanel — N*K whole-shape atomic admission, zero
 //	head-to-head Jobs, idempotent re-reconcile.
 package controller
@@ -32,6 +36,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -39,12 +44,14 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	tidemetrics "github.com/jsquirrelz/tide/internal/metrics"
 	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
@@ -255,10 +262,10 @@ func TestCollectTournamentDecisions_FailClosed(t *testing.T) {
 // ============================================================
 // Task 2: zero-clear routing — dispatchTournamentReduce hands a zero-clear
 // round to routeTournamentZeroClear (tournament.go), which resolves the
-// seam exactly like routeFilterZeroClear (tidepool.go, itself UNCHANGED)
-// but skips straight to the onExhaustion terminal — proven via the phase
-// seam, whose ResolveLoopPolicy default hardcodes MaxIterations=0
-// (immediate onExhaustion, mirroring
+// seam with the SAME seam-resolution preamble the generate-and-filter zero-clear
+// router uses (tidepool.go, itself unchanged) but skips straight to the
+// onExhaustion terminal — proven via the phase seam, whose ResolveLoopPolicy
+// default hardcodes MaxIterations=0 (immediate onExhaustion, mirroring
 // TestGenerateFilterZeroClear_PhaseSeam_Exhausted_OnIteration1's exact
 // shape).
 // ============================================================
@@ -331,13 +338,14 @@ func TestTournamentZeroClearRouting(t *testing.T) {
 // the WR-01 RED-first regression (61-15, 61-VERIFICATION.md gap 6): a
 // zero-clear tournament round on a PLAN-rung seam — whose ResolveLoopPolicy
 // default is MaxIterations=1, a real bounded lap available — must NOT fire
-// routeFilterZeroClear's triggerFilterRegeneration (which would hard-code a
-// FRESH generate-filter/ round, a shape the operator never opted into,
-// D-12). It must escalate through the SAME onExhaustion terminal as an
-// already-exhausted round, consuming no regen lap at all. Against pre-fix
-// source (dispatchTournamentReduce still calling routeFilterZeroClear) this
-// FAILS: a "...-regen1" filter seed Task is created and the target plan
-// never reaches VerifyHalted on the first zero-clear.
+// the generate-and-filter zero-clear router's own regeneration trigger
+// (which would hard-code a FRESH generate-filter/ round, a shape the
+// operator never opted into, D-12). It must escalate through the SAME
+// onExhaustion terminal as an already-exhausted round, consuming no regen
+// lap at all. Against pre-fix source (dispatchTournamentReduce still
+// calling the generate-and-filter zero-clear router directly) this FAILS: a
+// "...-regen1" filter seed Task is created and the target plan never
+// reaches VerifyHalted on the first zero-clear.
 func TestTournamentZeroClearRouting_PlanSeam_NeverRegeneratesAsFilterRound(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := newTournamentTestProject("tourn-zeroclear-plan-proj")
@@ -530,7 +538,7 @@ func TestDispatchTournamentReduce_Winner_SettlesUsageAndReleasesSeatsOnce(t *tes
 // mirrors the winner-path proof above for the ranked==0 zero-clear branch:
 // even a round with no floor-clearer still spent real K-seat panel tokens,
 // and that spend must roll up + release its seat slot exactly once before
-// routing through routeFilterZeroClear.
+// routing through routeTournamentZeroClear.
 func TestDispatchTournamentReduce_ZeroClear_SettlesUsageAndReleasesSeatsOnce(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := newTournamentTestProject("tourn-settle-zc-proj")
@@ -605,6 +613,123 @@ func TestDispatchTournamentReduce_ZeroClear_SettlesUsageAndReleasesSeatsOnce(t *
 	}
 	if gotProject2.Status.Budget.CostSpentCents != 75 {
 		t.Errorf("CostSpentCents after 2nd call = %d, want 75 unchanged (once-only settle marker must hold)", gotProject2.Status.Budget.CostSpentCents)
+	}
+}
+
+// TestDispatchTournamentReduce_ZeroClear_ParkedReEntry_EmitsCompletionOnce
+// is the Phase 61 61-18 WR-06 RED-first regression: on the requireApproval
+// leg (the phase seam's own default), a zero-clear round's reduce PARKS
+// Pending rather than reaching a terminal Failed — so every later reconcile
+// of that dormant reduce (the round's own seat Jobs' 600s TTL-GC deletion
+// events, a cache resync, a manager restart) re-enters
+// dispatchTournamentReduce against the SAME already-settled attempt.
+// routeTournamentZeroClear is called UNCONDITIONALLY on current source
+// (outside the settlement's own !alreadySettled guard), and its first
+// action is emitTaskMetrics(..., countCompletion=true) — so a parked
+// zero-clear round's completion counter inflates on every re-entry, even
+// though the seam itself is correctly guarded against re-escalation
+// (escalateFilterSeamExhausted's own ConditionWaveOrLevelPaused check). The
+// FILTER path already guards exactly this shape
+// (task_controller.go:handleTidepoolFilterCompletion): its own zero-clear
+// router call is the LAST statement INSIDE the !alreadySettled block, and
+// re-entry falls through to a bare park. Drives dispatchTournamentReduce
+// TWICE against the same attempt; against current source the completion
+// counter increments on BOTH calls (total 2), not once.
+func TestDispatchTournamentReduce_ZeroClear_ParkedReEntry_EmitsCompletionOnce(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-zc-reentry-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-zc-reentry", Namespace: "default", UID: types.UID("target-phase-tourn-zc-reentry-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-zc-reentry", Namespace: "default", UID: types.UID("host-plan-tourn-zc-reentry-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-zc-reentry"},
+	}
+	reduce := newTournamentReduceFixture("reduce-tourn-zc-reentry", 1)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newTournamentCandidateFixture("reduce-tourn-zc-reentry-s0", 0)
+	sib0.Spec.Rung = "phase"
+	sib0.Spec.PlanRef = "host-plan-tourn-zc-reentry"
+
+	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0, seatJob).
+		WithStatusSubresource(targetPhase, reduce, sib0, project, seatJob).
+		Build()
+	markJobComplete(t, c, seatJobName)
+
+	// The seat lands a BLOCKED verdict — a real, non-floor-clearing spend —
+	// so the round zero-clears deterministically (D-04).
+	envReader := newPanelMapEnvReader()
+	envReader.SetPanelResults(string(sib0.UID), []podjob.PanelSeatResult{
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked}, Usage: pkgdispatch.Usage{EstimatedCostCents: 42}},
+	})
+
+	r := newTournamentTestReconciler(c, s, envReader)
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	// project/phase resolve to "unknown" (reduce carries no PlanRef of its
+	// own) — the SAME label shape tidepool_filter_test.go's own
+	// TasksFailedTotal assertions use.
+	before := testutil.ToFloat64(tidemetrics.TasksFailedTotal.WithLabelValues(project.Name, "unknown", "unknown", metricReasonInternal))
+
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err != nil {
+		t.Fatalf("dispatchTournamentReduce (1st): %v", err)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce (after 1st): %v", err)
+	}
+	if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+		t.Fatalf("reduce phase = Failed after 1st call, want Pending (requireApproval parks rather than failing)")
+	}
+	wantAttemptKey := fmt.Sprintf("%s-%d", reduce.UID, reduce.Status.Attempt)
+	if gotReduce.Status.TidepoolWinnerSettledUID != wantAttemptKey {
+		t.Fatalf("TidepoolWinnerSettledUID after 1st call = %q, want %q", gotReduce.Status.TidepoolWinnerSettledUID, wantAttemptKey)
+	}
+
+	var gotProjectAfterFirst tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProjectAfterFirst); err != nil {
+		t.Fatalf("get project (after 1st): %v", err)
+	}
+
+	// Second reconcile against the SAME attempt — the live re-entry shape (a
+	// seat Job's own TTL-GC deletion event, a cache resync, or a manager
+	// restart against the still-Pending parked reduce).
+	gate, err := r.dispatchTournamentReduce(context.Background(), &gotReduce, &gotProjectAfterFirst, siblings)
+	if err != nil {
+		t.Fatalf("dispatchTournamentReduce (2nd): %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("2nd call: shouldHalt = false, want true (bare park re-entry)")
+	}
+	if gate.result != (ctrl.Result{}) {
+		t.Errorf("2nd call: result = %+v, want empty ctrl.Result{} (bare park, no further requeue)", gate.result)
+	}
+
+	var gotReduce2 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce2); err != nil {
+		t.Fatalf("get reduce (after 2nd): %v", err)
+	}
+	if gotReduce2.Status.TidepoolWinnerSettledUID != wantAttemptKey {
+		t.Errorf("TidepoolWinnerSettledUID after 2nd call = %q, want unchanged %q (no re-settlement)", gotReduce2.Status.TidepoolWinnerSettledUID, wantAttemptKey)
+	}
+
+	var gotProject2 tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &gotProject2); err != nil {
+		t.Fatalf("get project (after 2nd): %v", err)
+	}
+	if gotProject2.Status.Budget.CostSpentCents != gotProjectAfterFirst.Status.Budget.CostSpentCents {
+		t.Errorf("CostSpentCents after 2nd call = %d, want unchanged %d (no re-roll-up)",
+			gotProject2.Status.Budget.CostSpentCents, gotProjectAfterFirst.Status.Budget.CostSpentCents)
+	}
+
+	after := testutil.ToFloat64(tidemetrics.TasksFailedTotal.WithLabelValues(project.Name, "unknown", "unknown", metricReasonInternal))
+	if got := after - before; got != 1 {
+		t.Errorf("completion counter incremented by %v across both reconciles, want exactly 1 (a parked zero-clear round must count one completion, ever)", got)
 	}
 }
 
