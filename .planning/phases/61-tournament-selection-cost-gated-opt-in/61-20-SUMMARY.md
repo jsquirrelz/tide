@@ -118,3 +118,10 @@ None - no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-06*
+
+## Self-Check: PASSED
+
+All modified files confirmed present (backend.go, backend_test.go, tournament.go,
+tournament_test.go, tournament_merge.go, tournament_merge_test.go, shared_types.go,
+namespace.yaml fixture, this SUMMARY.md). All 5 commits confirmed in `git log`
+(429f1b8b, 79d0f617, 013b4d31, e61746ca, f3e4088e).
