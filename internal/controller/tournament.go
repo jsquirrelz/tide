@@ -185,14 +185,31 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 			if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); bErr != nil {
 				logger.Error(bErr, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 			}
+			// D-04/WARNING-3: zero floor-clearers is a failed verification
+			// iteration of the candidates' own rung-level loop — routed
+			// through routeTournamentZeroClear (below), never the
+			// generate-and-filter path's own regeneration-capable zero-clear
+			// router: a tournament round has no regeneration lap, so it
+			// always escalates straight to the onExhaustion terminal
+			// (WR-01), never a false Succeeded finalize.
+			//
+			// Phase 61 61-18 WR-06: the router call lives INSIDE the
+			// !alreadySettled block (mirrors handleTidepoolFilterCompletion's
+			// own shape, task_controller.go) — its first action is
+			// emitTaskMetrics(..., countCompletion=true), so calling it
+			// unconditionally would re-count a completion on every later
+			// reconcile of a requireApproval-parked (non-terminal) round: the
+			// round's own N*K seat Jobs' 600s TTL-GC deletion events, a cache
+			// resync, or a manager restart. The settlement marker already
+			// gates re-settlement; gating the completion emission on the
+			// SAME marker keeps both once-only.
+			return r.routeTournamentZeroClear(ctx, task, project, siblings, usage)
 		}
-		// D-04/WARNING-3: zero floor-clearers is a failed verification
-		// iteration of the candidates' own rung-level loop — routed through
-		// routeTournamentZeroClear (below), NOT routeFilterZeroClear: a
-		// tournament round has no regeneration lap, so it always escalates
-		// straight to the onExhaustion terminal (WR-01), never a false
-		// Succeeded finalize.
-		return r.routeTournamentZeroClear(ctx, task, project, siblings, usage)
+		// Re-entry against an already-settled attempt: the round's terminal
+		// outcome (escalate/park) was already decided on the SAME reconcile
+		// that ran the settlement above — never re-invoke the router (never
+		// a second completion count, never a second seam escalation attempt).
+		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 	}
 
 	winner := ranked[0]
