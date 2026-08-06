@@ -115,3 +115,21 @@ None - no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-06*
+
+## Self-Check: PASSED
+
+- FOUND: internal/controller/tournament_merge.go
+- FOUND: internal/controller/tournament_merge_test.go
+- FOUND: internal/controller/tidepool.go
+- FOUND: internal/controller/tidepool_winner_carry_rung_test.go
+- FOUND: api/v1alpha3/task_types.go
+- FOUND: charts/tide-crds/templates/task-crd.yaml
+- FOUND: config/crd/bases/tideproject.k8s_tasks.yaml
+- FOUND: .planning/phases/61-tournament-selection-cost-gated-opt-in/61-19-SUMMARY.md
+- FOUND commit 1c4e4280 (test RED — Task 1)
+- FOUND commit e31c57d8 (fix GREEN — Task 1)
+- FOUND commit e9c9907e (test RED — Task 2)
+- FOUND commit 2149b741 (fix GREEN — Task 2)
+- FOUND commit 9193a31a (test RED — Task 3)
+- FOUND commit 448a33bf (fix GREEN — Task 3)
+- FOUND commit ce2dc00e (docs: plan summary)
