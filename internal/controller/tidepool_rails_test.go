@@ -277,6 +277,135 @@ func TestTidepoolWaveCapCheck_UnderCap_Clears(t *testing.T) {
 	}
 }
 
+// tournamentMergeMemberSibling builds a Task matching
+// createTournamentMergeMember's real output shape (tournament_merge.go:
+// 351-383): labels carry ONLY owner.LabelProject and
+// owner.LabelTidepoolRole=sibling — the owner.LabelTidepoolGroup KEY is
+// absent (not present-and-empty), which is exactly what makes
+// tidepoolWaveCapCheck's `groupID == ""` partition match every OTHER
+// group-less merge member in the project. Spec shape mirrors the real merge
+// member closely enough for isTournamentMergeMemberTask to return true
+// (Spec.Rung != "", Spec.Tidepool == nil, PromptPath under
+// tournamentPromptPathPrefix + ".../merge/prompt.md").
+func tournamentMergeMemberSibling(name, projectName, phase string) *tideprojectv1alpha3.Task {
+	return &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: "default",
+			UID:       types.UID(name + "-uid"),
+			Labels: map[string]string{
+				owner.LabelProject:      projectName,
+				owner.LabelTidepoolRole: tidepoolRoleSibling,
+			},
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			Rung:       "plan",
+			PlanRef:    "host-plan-" + name,
+			PromptPath: tournamentPromptPathPrefix + name + "-round/merge/prompt.md",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{Phase: phase},
+	}
+}
+
+// TestTidepoolWaveCapCheck_GroupLessMergeMembers_TerminalNeverConsumeCapacity
+// is the 61-VERIFICATION.md gap 1 / truth 10 RED-first regression: 10
+// Succeeded (terminal) group-less tournament merge members plus one fresh
+// member, at the shipped chart default AggregateCap=10
+// (charts/tide/values.yaml:600). Pre-fix, tidepoolWaveCapCheck's groupN
+// partition `continue`s (tidepool_rails.go:255-257) BEFORE the terminal-phase
+// skip that lives only on the otherNonTerminal branch, so all 10 terminal
+// merge members are counted as live capacity: held=true, RequeueAfter=30s,
+// ConditionTidepoolWaveCapHeld/TidepoolWaveCapExceeded stamped with message
+// "tidepool group of 11 sibling(s) would push the project's in-flight
+// fanned-sibling count to 11, exceeding the resolved aggregate cap 10" — the
+// 11th round's merge stage then parks forever. Post-fix: terminal group-less
+// siblings occupy no capacity, held=false.
+func TestTidepoolWaveCapCheck_GroupLessMergeMembers_TerminalNeverConsumeCapacity(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	const projectName = "tourn-cap-proj"
+
+	var objs []client.Object
+	for i := 0; i < 10; i++ {
+		objs = append(objs, tournamentMergeMemberSibling(
+			fmt.Sprintf("merge-succeeded-%d", i), projectName, tideprojectv1alpha3.LevelPhaseSucceeded))
+	}
+	fresh := tournamentMergeMemberSibling("merge-fresh", projectName, "")
+	objs = append(objs, fresh)
+
+	if _, ok := fresh.Labels[owner.LabelTidepoolGroup]; ok {
+		t.Fatal("fixture bug: tournamentMergeMemberSibling must not carry the LabelTidepoolGroup key at all")
+	}
+	if !isTournamentMergeMemberTask(fresh) {
+		t.Fatal("fixture bug: tournamentMergeMemberSibling must satisfy isTournamentMergeMemberTask")
+	}
+
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).WithStatusSubresource(fresh).Build()
+
+	held, res, err := tidepoolWaveCapCheck(context.Background(), c, fresh, &fresh.Status.Conditions, TidepoolRails{AggregateCap: 10})
+	if err != nil {
+		t.Fatalf("tidepoolWaveCapCheck: %v", err)
+	}
+	if held {
+		t.Fatalf("61-VERIFICATION.md gap 1 / truth 10: held=true — 10 Succeeded group-less tournament merge members were counted as live wave capacity against the shipped default AggregateCap=10, permanently wedging the 11th round's merge stage at TidepoolWaveCapHeld (30s requeue forever); want held=false (a terminal group-less sibling must not occupy capacity)")
+	}
+	if res.RequeueAfter != 0 {
+		t.Errorf("expected RequeueAfter=0 when not held; got %v", res.RequeueAfter)
+	}
+
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: fresh.Name, Namespace: "default"}, &got); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionTidepoolWaveCapHeld); cond != nil && cond.Status == metav1.ConditionTrue {
+		t.Fatalf("expected no persisted TidepoolWaveCapHeld=True on the fresh merge member; got %+v", cond)
+	}
+}
+
+// TestGateChecksTidepoolSibling_MergeMember_SkipsGroupRails is the
+// gate-level half of gap 1 / truth 10: the same 10-Succeeded-plus-1-fresh
+// fixture, driven through the REAL dispatch-admission entry point
+// (gateChecksTidepoolSibling) rather than tidepoolWaveCapCheck directly.
+// Pre-fix, the merge member reaches tidepoolWaveCapCheck unconditionally and
+// the wedge condition is stamped on it; post-fix, the group-less early
+// return routes it straight to checkReadinessGates and
+// ConditionTidepoolWaveCapHeld is never touched. Per the plan's acceptance
+// criteria, this test does NOT assert on the downstream readiness verdict
+// (indegree/wave-pause behavior is out of this gap's scope) — the
+// condition-absence assertion is the sole discriminator.
+func TestGateChecksTidepoolSibling_MergeMember_SkipsGroupRails(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	const projectName = "tourn-cap-gate-proj"
+	project := newTournamentTestProject(projectName)
+
+	objs := []client.Object{project}
+	for i := 0; i < 10; i++ {
+		objs = append(objs, tournamentMergeMemberSibling(
+			fmt.Sprintf("gate-merge-succeeded-%d", i), projectName, tideprojectv1alpha3.LevelPhaseSucceeded))
+	}
+	fresh := tournamentMergeMemberSibling("gate-merge-fresh", projectName, "")
+	objs = append(objs, fresh)
+
+	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(fresh.UID), Namespace: "default"}}
+	objs = append(objs, writerJob)
+
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).WithStatusSubresource(fresh, writerJob).Build()
+	markJobComplete(t, c, writerJob.Name)
+
+	r := newTournamentTestReconciler(c, s, nil)
+
+	if _, err := r.gateChecksTidepoolSibling(context.Background(), fresh, project); err != nil {
+		t.Fatalf("gateChecksTidepoolSibling: %v", err)
+	}
+
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: fresh.Name, Namespace: "default"}, &got); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionTidepoolWaveCapHeld); cond != nil && cond.Status == metav1.ConditionTrue {
+		t.Fatalf("61-VERIFICATION.md gap 1 / truth 10: gateChecksTidepoolSibling stamped TidepoolWaveCapHeld=True on a group-less tournament merge member — the group rails must never be consulted for it at all; got %+v", cond)
+	}
+}
+
 // ---------- ensureTidepoolGroupReservation ----------
 
 func newReduceTaskForReservation(name, strategy string) *tideprojectv1alpha3.Task {
