@@ -596,6 +596,69 @@ func TestRetryOrExhaustTournamentMerge_RefusesToDeleteNonFailedMember(t *testing
 }
 
 // ============================================================
+// (3c) Plan 61-19 gap 3 leg 2: a durable RoundPromptStagedUID marker closes
+// ensureRoundPromptWritten's name-only spawn gate for good — this is the
+// SHARED chokepoint also used by the generate-and-filter round SEED path
+// (tidepool_filter_test.go), so this fix covers both callers.
+// ============================================================
+
+// TestEnsureRoundPromptWritten_TTLGCdWriter_DoesNotReopenGate proves that
+// once a Task's prompt-writer Job has been observed Succeeded, a subsequent
+// TTL-GC of that Job (reporter_jobspec.go TTLSecondsAfterFinished: 300)
+// never re-opens the staging gate: the durable marker short-circuits the
+// name-only Get, so the second call returns promptWriteDone with ZERO
+// re-Created Jobs — never a re-park to promptWritePending.
+func TestEnsureRoundPromptWritten_TTLGCdWriter_DoesNotReopenGate(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("roundprompt-ttlgc-proj")
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "roundprompt-ttlgc-task", Namespace: "default", UID: types.UID("roundprompt-ttlgc-task-uid")},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PromptPath: "generate-filter/roundprompt-ttlgc-task/prompt.md",
+		},
+	}
+	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(task.UID), Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, task, writerJob).
+		WithStatusSubresource(task, project, writerJob).
+		Build()
+	markJobComplete(t, c, writerJob.Name)
+
+	r := newTournamentMergeTestReconciler(c, s)
+
+	if _, outcome, err := r.ensureRoundPromptWritten(context.Background(), task, project); err != nil {
+		t.Fatalf("ensureRoundPromptWritten (1st): %v", err)
+	} else if outcome != promptWriteDone {
+		t.Fatalf("ensureRoundPromptWritten (1st) outcome = %v, want promptWriteDone", outcome)
+	}
+
+	// TTL-GC: the writer Job is deleted out from under the Task, mirroring
+	// reporter_jobspec.go's TTLSecondsAfterFinished: 300 firing mid-salvage.
+	if err := c.Delete(context.Background(), writerJob); err != nil {
+		t.Fatalf("delete writer job (simulating TTL-GC): %v", err)
+	}
+
+	var gotTask tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: task.Name, Namespace: "default"}, &gotTask); err != nil {
+		t.Fatalf("get task: %v", err)
+	}
+
+	_, outcome2, err := r.ensureRoundPromptWritten(context.Background(), &gotTask, project)
+	if err != nil {
+		t.Fatalf("ensureRoundPromptWritten (2nd, post-TTL-GC): %v", err)
+	}
+	if outcome2 != promptWriteDone {
+		t.Errorf("ensureRoundPromptWritten (2nd, post-TTL-GC) outcome = %v, want promptWriteDone — the durable marker must close the gate for good", outcome2)
+	}
+
+	var reCreated batchv1.Job
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: writerJob.Name, Namespace: "default"}, &reCreated); getErr == nil {
+		t.Errorf("a prompt-writer Job %q was re-Created after TTL-GC — want zero re-staging once the marker is durable", writerJob.Name)
+	}
+}
+
+// ============================================================
 // (5) bounded merge retry — a Failed merge Job retries ONLY the merge
 // member (never a fresh N-candidate round), bounded by the seam's
 // LoopPolicy, and parks requireApproval on exhaustion.
