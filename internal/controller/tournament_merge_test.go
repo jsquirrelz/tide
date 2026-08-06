@@ -455,6 +455,147 @@ func TestEnsureTournamentMerge_WinnerCarry_KeyedOnMergeMemberUID_AndD06NoVerdict
 }
 
 // ============================================================
+// (3b) Plan 61-19 gap 3 leg 1: a terminal merge member skips the prompt
+// gate entirely — reporter Jobs carry TTLSecondsAfterFinished: 300 and the
+// merge/salvage stage routinely outlives that window; re-staging an
+// already-consumed prompt is pure hazard (61-VERIFICATION.md gap 3 missing
+// bullet 1).
+// ============================================================
+
+// TestEnsureTournamentMerge_TerminalMember_SkipsPromptGate proves a
+// Succeeded merge member with NO prompt-writer Job present (the TTL-GC'd
+// state) never re-Creates the writer Job — it proceeds straight down the
+// Succeeded branch (winner stamp + carry attempt) instead of re-parking on
+// promptWritePending.
+func TestEnsureTournamentMerge_TerminalMember_SkipsPromptGate(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, decisions := newMergeTestPlanRungFixtures("terminal")
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             hostPlan.Name,
+			Rung:                "plan",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+	}
+	// TTL-GC'd state: deliberately NO prompt-writer Job object in the fake
+	// client — pre-fix, ensureRoundPromptWritten's NotFound branch would
+	// re-Create one.
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, project).
+		Build()
+	r := newTournamentMergeTestReconciler(c, s)
+
+	if _, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions); err != nil {
+		t.Fatalf("ensureTournamentMerge: %v", err)
+	}
+
+	writerJobName := RoundPromptWriterJobNameFor(mergeUID)
+	var writerJob batchv1.Job
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: writerJobName, Namespace: "default"}, &writerJob); getErr == nil {
+		t.Errorf("a prompt-writer Job %q was re-Created for a terminal (Succeeded) merge member — want zero re-staging of an already-consumed prompt", writerJobName)
+	}
+
+	// The Succeeded branch must have been entered directly: winner re-stamp
+	// + a winner-carry reporter Job spawned — reuses the same assertions
+	// TestEnsureTournamentMerge_WinnerCarry_KeyedOnMergeMemberUID_AndD06NoVerdictSubstitution
+	// makes for a terminal member reached via the ordinary (staged) path.
+	var gotMerge tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: mergeName, Namespace: "default"}, &gotMerge); err != nil {
+		t.Fatalf("get merge member: %v", err)
+	}
+	if gotMerge.Labels[owner.LabelTidepoolWinner] != "true" {
+		t.Errorf("merge member LabelTidepoolWinner = %q, want %q — the Succeeded branch must be entered directly", gotMerge.Labels[owner.LabelTidepoolWinner], "true")
+	}
+	carryJobName := WinnerCarryReporterJobNameFor(mergeUID)
+	var carryJob batchv1.Job
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: carryJobName, Namespace: "default"}, &carryJob); getErr != nil {
+		t.Errorf("expected a winner-carry reporter Job %q to be spawned (Succeeded branch reached): %v", carryJobName, getErr)
+	}
+}
+
+// TestRetryOrExhaustTournamentMerge_RefusesToDeleteNonFailedMember proves
+// retryOrExhaustTournamentMerge never deletes a merge member whose phase is
+// not Failed, and never burns a seam loop iteration when it refuses: a
+// RUNNING merge member whose prompt-writer Job has Failed transiently must
+// stay alive, park on a bounded requeue, and leave the seam's
+// LoopStatus.Iteration untouched (61-VERIFICATION.md gap 3 missing bullet
+// 3) — a TTL-GC'd re-created prompt-writer's transient failure must never
+// kill a live Running (or Succeeded) merge member.
+func TestRetryOrExhaustTournamentMerge_RefusesToDeleteNonFailedMember(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, decisions := newMergeTestPlanRungFixtures("live")
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             hostPlan.Name,
+			Rung:                "plan",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseRunning},
+	}
+	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(mergeUID), Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember, writerJob).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, hostPlan, project, writerJob).
+		Build()
+	markJobFailed(t, c, writerJob.Name)
+
+	recorder := record.NewFakeRecorder(10)
+	r := newTournamentMergeTestReconciler(c, s)
+	r.Deps.Recorder = recorder
+
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("ensureTournamentMerge: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("ensureTournamentMerge: shouldHalt = false, want true (refusal parks)")
+	}
+	if gate.result.RequeueAfter <= 0 {
+		t.Errorf("ensureTournamentMerge: RequeueAfter = %v, want > 0 — a refusal must never be a silent, unrequeued halt", gate.result.RequeueAfter)
+	}
+
+	var stillThere tideprojectv1alpha3.Task
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: mergeName, Namespace: "default"}, &stillThere); getErr != nil {
+		t.Fatalf("merge member %q was deleted; want it to still exist (phase=Running, not Failed): %v", mergeName, getErr)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: hostPlan.Name, Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get host plan: %v", err)
+	}
+	if gotPlan.Status.LoopStatus.Iteration != 0 {
+		t.Errorf("host plan Status.LoopStatus.Iteration = %d, want 0 — the seam's loop budget must not be consumed on a refusal", gotPlan.Status.LoopStatus.Iteration)
+	}
+
+	select {
+	case ev := <-recorder.Events:
+		if !containsStr(ev, "Warning") {
+			t.Errorf("expected a Warning event; got %q", ev)
+		}
+	default:
+		t.Error("expected a recorded Warning Event on refusal — an operator must be able to see a live member was spared")
+	}
+}
+
+// ============================================================
 // (5) bounded merge retry — a Failed merge Job retries ONLY the merge
 // member (never a fresh N-candidate round), bounded by the seam's
 // LoopPolicy, and parks requireApproval on exhaustion.
