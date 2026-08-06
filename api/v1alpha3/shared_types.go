@@ -543,6 +543,34 @@ const (
 	// (retryOrExhaustTournamentMerge) re-drives it — never a silent,
 	// unrequeued halt.
 	ReasonTournamentMergePromptWriteFailed = "TournamentMergePromptWriteFailed"
+
+	// ConditionTournamentPlanVerifyDrivePending (WR-05, 61-VERIFICATION.md
+	// gap 5, Phase 61 Plan 61-20) — stamped on the tournament REDUCE Task by
+	// driveTournamentPlanSeamVerifyReachable while a plan-rung winner's host
+	// Plan has not yet validated. Status=True's LastTransitionTime is the
+	// drive's durable "first parked at" clock (meta.SetStatusCondition only
+	// refreshes it when Status actually changes, so re-stamping True on every
+	// subsequent pending reconcile preserves the original instant); Status
+	// flips to False once the drive gives up after
+	// tournamentPlanSeamVerifyDriveBudget has elapsed. Regression for the
+	// 61-16 live miss: the pre-fix one-shot drive silently left
+	// Plan.Status.Phase empty forever whenever validation landed even one
+	// reconcile after carryDone.
+	ConditionTournamentPlanVerifyDrivePending = "TournamentPlanVerifyDrivePending"
+
+	// ReasonTournamentPlanVerifyDriveWaiting — the host Plan has not yet
+	// reached ValidationState Validated/FileTouchMismatch; the drive parks
+	// the reduce on a bounded requeue and will re-check on the next
+	// reconcile, within tournamentPlanSeamVerifyDriveBudget.
+	ReasonTournamentPlanVerifyDriveWaiting = "TournamentPlanVerifyDriveWaiting"
+
+	// ReasonTournamentPlanVerifyDriveMissed — the drive's bounded budget
+	// elapsed with the host Plan still unvalidated: the round finalizes
+	// anyway (never wedged), but the standing plan-check verify tier will
+	// NOT run for it. Always paired with a Warning Event on the reduce (and,
+	// best-effort, the host Plan) — a genuine miss must be loud, never a
+	// silent V(0) log.
+	ReasonTournamentPlanVerifyDriveMissed = "TournamentPlanVerifyDriveMissed"
 )
 
 // FailureProfileType is the failure-propagation policy for this Project.
