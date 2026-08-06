@@ -121,3 +121,13 @@ None — no external service configuration required.
 ---
 *Phase: 61-tournament-selection-cost-gated-opt-in*
 *Completed: 2026-08-06*
+
+## Self-Check: PASSED
+
+- FOUND: `.planning/phases/61-tournament-selection-cost-gated-opt-in/61-18-SUMMARY.md`
+- FOUND: `f73b0f26` (test RED, Task 1)
+- FOUND: `9d59ebc0` (fix GREEN, Task 1)
+- FOUND: `7fa76832` (test RED, Task 2)
+- FOUND: `1fabacef` (fix GREEN, Task 2)
+- FOUND: `8223032f` (test RED, Task 3)
+- FOUND: `d2900048` (fix GREEN, Task 3)
