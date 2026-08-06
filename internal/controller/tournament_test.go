@@ -848,6 +848,131 @@ func TestDispatchTournamentReduce_ZeroClear_ParkedReEntry_EmitsCompletionOnce(t 
 	}
 }
 
+// TestDispatchTournamentReduce_ZeroClear_InterruptedRouter_ReEntryCompletesTerminalRouting
+// is the round-3 CR-02 RED-first regression: stampTidepoolWinnerSettledUID
+// lands BEFORE routeTournamentZeroClear runs, so a router failure in that
+// window (here: resolveRungWinnerParent's target-Phase Get — the object does
+// not exist yet on call 1) leaves the settle marker durably stamped with the
+// round's terminal routing NEVER completed. The 61-18 WR-06 re-entry leg was
+// a bare shouldHalt, so every later reconcile short-circuited: the seam
+// never received its exhaustion park, the reduce stayed Pending with no
+// requeue, and the reduce's own "+1" reservation leaked permanently (it is
+// released only inside the router's terminals). The re-entry must RE-DRIVE
+// the routing idempotently — escalateFilterSeamExhausted's own
+// ConditionWaveOrLevelPaused guard makes that safe — while the completion
+// metric stays once-only (the WR-06 fix, pinned by the sibling test above,
+// must NOT regress).
+func TestDispatchTournamentReduce_ZeroClear_InterruptedRouter_ReEntryCompletesTerminalRouting(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-zc-redrive-proj")
+	// The target Phase is deliberately ABSENT at build time — call 1's router
+	// fails at resolveRungWinnerParent's Phase Get AFTER the settle marker
+	// stamps, reproducing the interrupted-router window.
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-zc-redrive", Namespace: "default", UID: types.UID("host-plan-tourn-zc-redrive-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-zc-redrive"},
+	}
+	reduce := newTournamentReduceFixture("reduce-tourn-zc-redrive", 1)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newTournamentCandidateFixture("reduce-tourn-zc-redrive-s0", 0)
+	sib0.Spec.Rung = "phase"
+	sib0.Spec.PlanRef = "host-plan-tourn-zc-redrive"
+
+	seatJobName := tournamentPanelSeatJobName(string(sib0.UID), 0)
+	seatJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: seatJobName, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, sib0, seatJob).
+		WithStatusSubresource(reduce, sib0, project, seatJob).
+		Build()
+	markJobComplete(t, c, seatJobName)
+
+	// A BLOCKED verdict with real spend: the round zero-clears (D-04).
+	envReader := newPanelMapEnvReader()
+	envReader.SetPanelResults(string(sib0.UID), []podjob.PanelSeatResult{
+		{Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked}, Usage: pkgdispatch.Usage{EstimatedCostCents: 42}},
+	})
+
+	r := newTournamentTestReconciler(c, s, envReader)
+	// The reduce's own merge-stage "+1" slot — released only inside the
+	// router's terminals, so the interrupted router leaks it pre-fix.
+	r.Deps.Reservations.Reserve(string(reduce.UID), 100)
+	siblings := []tideprojectv1alpha3.Task{*sib0}
+
+	before := testutil.ToFloat64(tidemetrics.TasksFailedTotal.WithLabelValues(project.Name, "unknown", "unknown", metricReasonInternal))
+
+	// Call 1: settles, then the router fails resolving the (absent) target
+	// Phase — the reconcile errors out with the settle marker already durable.
+	if _, err := r.dispatchTournamentReduce(context.Background(), reduce, project, siblings); err == nil {
+		t.Fatal("dispatchTournamentReduce (1st) error = nil, want a non-nil resolve-seam error (the interrupted-router window)")
+	}
+
+	var gotReduce1 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce1); err != nil {
+		t.Fatalf("get reduce (after 1st): %v", err)
+	}
+	wantAttemptKey := fmt.Sprintf("%s-%d", reduce.UID, reduce.Status.Attempt)
+	if gotReduce1.Status.TidepoolWinnerSettledUID != wantAttemptKey {
+		t.Fatalf("TidepoolWinnerSettledUID after 1st call = %q, want %q (the wedge precondition: settled but never routed)", gotReduce1.Status.TidepoolWinnerSettledUID, wantAttemptKey)
+	}
+
+	// The transient failure clears: the target Phase now exists.
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-zc-redrive", Namespace: "default", UID: types.UID("target-phase-tourn-zc-redrive-uid")},
+	}
+	if err := c.Create(context.Background(), targetPhase); err != nil {
+		t.Fatalf("create target phase: %v", err)
+	}
+
+	// Call 2 (re-entry against the settled attempt): must RE-DRIVE the
+	// terminal routing, never a bare halt that wedges the round forever.
+	gate2, err := r.dispatchTournamentReduce(context.Background(), &gotReduce1, project, siblings)
+	if err != nil {
+		t.Fatalf("dispatchTournamentReduce (2nd): %v", err)
+	}
+	if !gate2.shouldHalt {
+		t.Error("2nd call: shouldHalt = false, want true")
+	}
+
+	var gotPhase tideprojectv1alpha3.Phase
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-phase-tourn-zc-redrive", Namespace: "default"}, &gotPhase); err != nil {
+		t.Fatalf("get target phase: %v", err)
+	}
+	if gotPhase.Status.Phase != tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+		t.Errorf("target phase Phase after re-entry = %q, want %q — the re-entry must complete the seam's terminal routing (CR-02: a transient router error must never permanently lose the escalation)",
+			gotPhase.Status.Phase, tideprojectv1alpha3.LevelPhaseAwaitingApproval)
+	}
+
+	var gotReduce2 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce2); err != nil {
+		t.Fatalf("get reduce (after 2nd): %v", err)
+	}
+	if !meta.IsStatusConditionTrue(gotReduce2.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused) {
+		t.Errorf("reduce ConditionWaveOrLevelPaused not True after re-entry — the requireApproval park (the round's durable terminal) must land: %+v", gotReduce2.Status.Conditions)
+	}
+	if got := r.Deps.Reservations.ReservedFor(string(reduce.UID)); got != 0 {
+		t.Errorf("reduce merge-stage slot = %d after re-entry, want 0 — the \"+1\" reservation releases only inside the router's terminals, so an unrouted round leaks it permanently", got)
+	}
+
+	// Call 3 (re-entry AFTER the park landed): the durable terminal now
+	// short-circuits — no re-park, no further routing.
+	gate3, err := r.dispatchTournamentReduce(context.Background(), &gotReduce2, project, siblings)
+	if err != nil {
+		t.Fatalf("dispatchTournamentReduce (3rd): %v", err)
+	}
+	if !gate3.shouldHalt || gate3.result != (ctrl.Result{}) {
+		t.Errorf("3rd call: got (shouldHalt=%v, result=%+v), want a bare halt against the parked terminal", gate3.shouldHalt, gate3.result)
+	}
+
+	// WR-06 must not regress: exactly ONE completion counted across all three
+	// reconciles (call 1's first drive emitted it before the router failed;
+	// the re-drive re-runs ONLY the routing).
+	after := testutil.ToFloat64(tidemetrics.TasksFailedTotal.WithLabelValues(project.Name, "unknown", "unknown", metricReasonInternal))
+	if got := after - before; got != 1 {
+		t.Errorf("completion counter incremented by %v across three reconciles, want exactly 1 (re-driving the routing must never re-count the completion)", got)
+	}
+}
+
 // ============================================================
 // Plan 61-13 Task 1 (CR-03): TournamentPanelLandedUID marker + persisted
 // panel decisions.
