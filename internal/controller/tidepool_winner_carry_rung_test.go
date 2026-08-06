@@ -374,6 +374,98 @@ func TestEnsureRungWinnerCarried_UnknownRung_FailsClosed(t *testing.T) {
 	}
 }
 
+// TestEnsureRungWinnerCarried_TTLGCdCarrier_DoesNotReopenGate is the Plan
+// 61-19 (61-VERIFICATION.md gap 3) durable-marker proof: once a winner
+// sibling's materializing carrier reporter Job has been observed Succeeded,
+// a subsequent TTL-GC of that Job (reporter_jobspec.go
+// TTLSecondsAfterFinished: 300) never re-opens the carry gate — the durable
+// TidepoolWinnerCarriedUID marker on the reduce short-circuits the
+// name-only Get before a second materializing reporter is ever spawned. A
+// THIRD leg proves the marker also survives a re-created carrier's
+// transient failure: a round that already carried must never be flipped to
+// carryFailedEmpty.
+func TestEnsureRungWinnerCarried_TTLGCdCarrier_DoesNotReopenGate(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj-wc-ttlgc", Namespace: "default"},
+		Spec: tideprojectv1alpha3.ProjectSpec{
+			SchemaRevision: "v1alpha3",
+			TargetRepo:     "https://example.com/repo.git",
+		},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "plan-wc-ttlgc-host", Namespace: "default"},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase-wc-ttlgc"},
+	}
+	winnerSibling := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "task-wc-ttlgc-winner", Namespace: "default", UID: types.UID("wc-ttlgc-winner-uid")},
+		Spec:       tideprojectv1alpha3.TaskSpec{PlanRef: hostPlan.Name, Rung: "plan"},
+	}
+	reduce := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "task-wc-ttlgc-reduce", Namespace: "default"}}
+
+	carrierJobName := WinnerCarryReporterJobNameFor(winnerSibling.UID)
+	carrierJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: carrierJobName, Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, winnerSibling, reduce, carrierJob).
+		WithStatusSubresource(winnerSibling, reduce, project, carrierJob).
+		Build()
+	markJobComplete(t, c, carrierJobName)
+
+	r := &TaskReconciler{Client: c, Scheme: s, Deps: TaskReconcilerDeps{ReporterImage: "ghcr.io/example/tide-reporter:test"}}
+
+	carry, err := r.ensureRungWinnerCarried(context.Background(), winnerSibling, reduce, project)
+	if err != nil {
+		t.Fatalf("ensureRungWinnerCarried (1st): %v", err)
+	}
+	if carry != carryDone {
+		t.Fatalf("ensureRungWinnerCarried (1st) = %v, want carryDone", carry)
+	}
+
+	// TTL-GC: the carrier Job is deleted out from under the reduce.
+	if err := c.Delete(context.Background(), carrierJob); err != nil {
+		t.Fatalf("delete carrier job (simulating TTL-GC): %v", err)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+
+	carry2, err := r.ensureRungWinnerCarried(context.Background(), winnerSibling, &gotReduce, project)
+	if err != nil {
+		t.Fatalf("ensureRungWinnerCarried (2nd, post-TTL-GC): %v", err)
+	}
+	if carry2 != carryDone {
+		t.Errorf("ensureRungWinnerCarried (2nd, post-TTL-GC) = %v, want carryDone — the durable marker must close the gate for good", carry2)
+	}
+	var reCreated batchv1.Job
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: carrierJobName, Namespace: "default"}, &reCreated); getErr == nil {
+		t.Errorf("a winner-carry reporter Job %q was re-Created after TTL-GC — want zero re-staging once the marker is durable", carrierJobName)
+	}
+
+	// Third leg: a FAILED replacement Job under the SAME name must never
+	// flip an already-carried round to carryFailedEmpty.
+	failedReplacement := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: carrierJobName, Namespace: "default"}}
+	if err := c.Create(context.Background(), failedReplacement); err != nil {
+		t.Fatalf("create failed replacement carrier job: %v", err)
+	}
+	markJobFailed(t, c, carrierJobName)
+
+	var gotReduce2 tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce2); err != nil {
+		t.Fatalf("get reduce (2nd): %v", err)
+	}
+	carry3, err := r.ensureRungWinnerCarried(context.Background(), winnerSibling, &gotReduce2, project)
+	if err != nil {
+		t.Fatalf("ensureRungWinnerCarried (3rd, failed replacement): %v", err)
+	}
+	if carry3 != carryDone {
+		t.Errorf("ensureRungWinnerCarried (3rd, failed replacement) = %v, want carryDone — a round that already carried must never be failed by a re-created carrier's transient failure", carry3)
+	}
+}
+
 // assertContainsArg fails the test if want is not present in args.
 func assertContainsArg(t *testing.T, args []string, want string) {
 	t.Helper()
