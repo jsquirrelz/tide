@@ -704,6 +704,18 @@ func (r *TaskReconciler) retryOrExhaustTournamentMerge(ctx context.Context, task
 		// delete, so the phase check alone is not sufficient.
 		var stale tideprojectv1alpha3.Task
 		getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: failedMergeName}, &stale)
+		// Round-3 review WR-02: the member always exists at this call site
+		// (created/fetched by ensureTournamentMerge moments earlier), so a
+		// non-NotFound Get error is a transient API failure — return it so
+		// controller-runtime retries with the state actually observed. It
+		// must never bypass the refusal guard AND the delete while still
+		// burning a seam loop iteration on partial information (repeated
+		// transient errors could exhaust the whole bounded budget without a
+		// single real retry lap ever happening — potentially while the
+		// member is live). Only NotFound (already deleted) falls through.
+		if getErr != nil && !apierrors.IsNotFound(getErr) {
+			return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: get merge member %q: %w", failedMergeName, getErr)
+		}
 		neverDispatched := (stale.Status.Phase == "" || stale.Status.Phase == tideprojectv1alpha3.LevelPhasePending) &&
 			stale.Status.RoundPromptStagedUID == ""
 		if getErr == nil && stale.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed && !neverDispatched {

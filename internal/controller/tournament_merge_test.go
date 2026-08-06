@@ -47,6 +47,7 @@ import (
 	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
@@ -998,6 +999,68 @@ func TestRetryOrExhaustTournamentMerge_StagedPromptPendingMember_StillRefused(t 
 	}
 	if gotPlan.Status.LoopStatus.Iteration != 0 {
 		t.Errorf("host plan Status.LoopStatus.Iteration = %d, want 0 — the seam's loop budget must not be consumed on a refusal", gotPlan.Status.LoopStatus.Iteration)
+	}
+}
+
+// TestRetryOrExhaustTournamentMerge_TransientMemberGetError_ReturnsError is
+// the round-3 WR-02 regression: the member always exists at this call site
+// (created/fetched by ensureTournamentMerge moments earlier), so a
+// non-NotFound Get error is a transient API failure — it must propagate as
+// an ordinary reconcile error (controller-runtime retries with the state
+// actually observed), never bypass the refusal guard AND the delete while
+// still burning a seam loop iteration on partial information. Repeated
+// transient errors could otherwise exhaust the whole bounded budget without
+// a single real retry lap ever happening — and, on the promptWriteFailed
+// route, while the member is live.
+func TestRetryOrExhaustTournamentMerge_TransientMemberGetError_ReturnsError(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, _ := newMergeTestPlanRungFixtures("transget")
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             hostPlan.Name,
+			Rung:                "plan",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseRunning},
+	}
+
+	transientErr := fmt.Errorf("transient: connection refused")
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, hostPlan, project).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if _, isTask := obj.(*tideprojectv1alpha3.Task); isTask && key.Name == mergeName {
+					return transientErr
+				}
+				return cl.Get(ctx, key, obj, opts...)
+			},
+		}).
+		Build()
+
+	r := newTournamentMergeTestReconciler(c, s)
+
+	_, err := r.retryOrExhaustTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, mergeName)
+	if err == nil {
+		t.Fatal("retryOrExhaustTournamentMerge error = nil, want the transient member-Get error propagated so controller-runtime retries")
+	}
+	if !strings.Contains(err.Error(), "connection refused") {
+		t.Errorf("retryOrExhaustTournamentMerge error = %v, want it to wrap the transient Get error", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: hostPlan.Name, Namespace: "default"}, &gotPlan); getErr != nil {
+		t.Fatalf("get host plan: %v", getErr)
+	}
+	if gotPlan.Status.LoopStatus.Iteration != 0 {
+		t.Errorf("host plan Status.LoopStatus.Iteration = %d, want 0 — a transient Get error must never burn a seam loop iteration on partial information", gotPlan.Status.LoopStatus.Iteration)
 	}
 }
 
