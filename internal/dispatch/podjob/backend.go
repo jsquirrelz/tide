@@ -340,6 +340,20 @@ func (r *PodStatusEnvelopeReader) readVerifierTermination(ctx context.Context, t
 	return out, nil
 }
 
+// ErrPanelSeatsUnreadable signals a CONFIG/TRANSPORT-class failure at the
+// panel-read boundary — no client configured, or the pod List call itself
+// erroring — never evidence about any candidate's quality (WR-04,
+// 61-VERIFICATION.md gap 4, Phase 61 Plan 61-20). Pre-Phase-61-13 a hiccup
+// here was self-healing (the next reconcile simply re-collected); post-61-13
+// the caller (collectTournamentDecisions) persists its fold via
+// persistTournamentPanelDecisions, so conflating this class with a genuine
+// per-candidate integrity failure durably converts a network blip into a
+// permanent BLOCKED verdict for a candidate that may carry a real APPROVED
+// verdict. The caller must propagate this as an ORDINARY retryable error
+// (mirrors ErrPanelSeatsIncomplete's own requeue framing below), never fold
+// it into a fail-closed decision.
+var ErrPanelSeatsUnreadable = errors.New("verify-panel pods could not be read (transport/config failure)")
+
 // ErrPanelSeatsIncomplete signals that fewer than expectedSeats distinct
 // verify-seat labels are present among terminated verifier pods yet — the
 // caller treats this as an ordinary requeue (mirrors
@@ -404,14 +418,14 @@ type PanelSeatResult struct {
 func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]PanelSeatResult, error) {
 	_ = projectUID // selection is label-driven; kept for interface symmetry with ReadVerifierOut
 	if r.Client == nil {
-		return nil, fmt.Errorf("no client configured to read verify-panel termination envelopes for task %s", taskUID)
+		return nil, fmt.Errorf("%w: no client configured to read verify-panel termination envelopes for task %s", ErrPanelSeatsUnreadable, taskUID)
 	}
 	var pods corev1.PodList
 	if err := r.Client.List(ctx, &pods, client.MatchingLabels{
 		"tideproject.k8s/task-uid": taskUID,
 		"tideproject.k8s/role":     string(JobKindVerifier),
 	}); err != nil {
-		return nil, fmt.Errorf("list verify-panel pods for task %s: %w", taskUID, err)
+		return nil, fmt.Errorf("%w: list verify-panel pods for task %s: %w", ErrPanelSeatsUnreadable, taskUID, err)
 	}
 
 	type seatMsgEntry struct {
