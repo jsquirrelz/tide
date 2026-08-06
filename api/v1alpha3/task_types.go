@@ -559,12 +559,6 @@ type TournamentPanelDecision struct {
 	// +optional
 	FindingCount int `json:"findingCount,omitempty"`
 
-	// Index is the candidate's own owner.LabelTidepoolIndex, captured at
-	// persist time (filterTidepoolIndex) so the D-03 final tie-break key
-	// survives a matched-marker reconstruction without a fresh label read.
-	// +optional
-	Index int `json:"index,omitempty"`
-
 	// Summary is the folded decision's one-line rollup, bounded via
 	// salvageBoundText.
 	// +optional

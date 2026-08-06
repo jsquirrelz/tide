@@ -848,7 +848,7 @@ func TestDispatchTournamentReduce_CrashWindow_PanelLandedNotSettled_NeverReDispa
 	attemptKey := fmt.Sprintf("%s-%d", reduce.UID, reduce.Status.Attempt)
 	reduce.Status.TournamentPanelLandedUID = attemptKey
 	reduce.Status.PersistedPanelDecisions = []tideprojectv1alpha3.TournamentPanelDecision{
-		{CandidateName: sib0.Name, Verdict: string(pkgdispatch.VerdictApproved), Index: 0},
+		{CandidateName: sib0.Name, Verdict: string(pkgdispatch.VerdictApproved)},
 	}
 	reduce.Status.PersistedPanelUsage = &tideprojectv1alpha3.TournamentPanelUsage{EstimatedCostCents: 812}
 
