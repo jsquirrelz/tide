@@ -807,6 +807,137 @@ func TestRetryOrExhaustTournamentMerge_RefusesToDeleteNonFailedMember(t *testing
 	}
 }
 
+// TestRetryOrExhaustTournamentMerge_NeverDispatchedMember_DeletesAndConsumesRetry
+// is the round-3 CR-01 RED-first regression: on the promptWriteFailed route
+// the merge member can NEVER be Failed — ensureTournamentMerge always
+// creates-or-fetches it before the prompt gate runs, and a member whose
+// prompt never staged cannot dispatch (its own reconcile parks via
+// parkTournamentMergePromptWriteFailed, which stamps a condition but never a
+// phase) — so a refusal guard keyed on "phase != Failed" ALONE turns the
+// whole prompt-writer failure class into an infinite 10s park loop: no
+// iteration bump, no delete, no exhaustion terminal, and
+// escalateFilterSeamExhausted unreachable forever. A never-dispatched member
+// (phase ""/Pending AND no RoundPromptStagedUID) carries no live billable
+// Job and no materialized product, so it is always safe to delete — the
+// pre-61-19 bounded-retry contract must hold for a genuinely failing
+// prompt-writer (bad reporter image, unbound PVC, RBAC denial).
+func TestRetryOrExhaustTournamentMerge_NeverDispatchedMember_DeletesAndConsumesRetry(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, decisions := newMergeTestPlanRungFixtures("neverdisp")
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	// Phase deliberately EMPTY and RoundPromptStagedUID unset: the member was
+	// created but its prompt never staged — the promptWriteFailed route's
+	// common (and pre-fix, permanently wedging) case.
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             hostPlan.Name,
+			Rung:                "plan",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+	}
+	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(mergeUID), Namespace: "default"}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember, writerJob).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, hostPlan, project, writerJob).
+		Build()
+	markJobFailed(t, c, writerJob.Name)
+
+	r := newTournamentMergeTestReconciler(c, s)
+
+	gate, err := r.ensureTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, []tideprojectv1alpha3.Task{*winner, *runnerUp}, decisions)
+	if err != nil {
+		t.Fatalf("ensureTournamentMerge: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("ensureTournamentMerge: shouldHalt = false, want true (bounded retry parks)")
+	}
+	if gate.result.RequeueAfter <= 0 {
+		t.Errorf("ensureTournamentMerge: RequeueAfter = %v, want > 0 (bounded retry park)", gate.result.RequeueAfter)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: hostPlan.Name, Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get host plan: %v", err)
+	}
+	if gotPlan.Status.LoopStatus.Iteration != 1 {
+		t.Errorf("host plan Status.LoopStatus.Iteration = %d, want 1 — a genuinely failing prompt-writer must consume the seam's bounded loop budget (CR-01: otherwise exhaustion is unreachable and the round wedges forever)", gotPlan.Status.LoopStatus.Iteration)
+	}
+
+	var stale tideprojectv1alpha3.Task
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: mergeName, Namespace: "default"}, &stale); getErr == nil {
+		t.Errorf("never-dispatched merge member %q still exists after the bounded retry — want it deleted so the SAME deterministic name can be re-Created fresh (phase=%q)", mergeName, stale.Status.Phase)
+	}
+}
+
+// TestRetryOrExhaustTournamentMerge_StagedPromptPendingMember_StillRefused
+// pins CR-01's load-bearing boundary: a Pending member whose prompt IS
+// staged (RoundPromptStagedUID non-empty) may dispatch between this
+// reconcile and the delete — the phase check alone is not sufficient — so
+// the refusal guard must still spare it: no delete, no seam loop-budget
+// burn, a bounded re-park only.
+func TestRetryOrExhaustTournamentMerge_StagedPromptPendingMember_StillRefused(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, runnerUp, _ := newMergeTestPlanRungFixtures("stagedpend")
+
+	mergeName := tournamentMergeMemberName(reduce)
+	mergeUID := types.UID(mergeName + "-uid")
+	mergeMember := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: mergeName, Namespace: "default", UID: mergeUID},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef:             hostPlan.Name,
+			Rung:                "plan",
+			FilesTouched:        []string{mergeName},
+			DeclaredOutputPaths: []string{mergeName},
+			PromptPath:          tournamentPromptPathPrefix + reduce.Name + "/merge/prompt.md",
+			SharedContext:       "graft prompt",
+		},
+		Status: tideprojectv1alpha3.TaskStatus{
+			Phase:                tideprojectv1alpha3.LevelPhasePending,
+			RoundPromptStagedUID: "stagedpend-writer-job-uid",
+		},
+	}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner, runnerUp, mergeMember).
+		WithStatusSubresource(reduce, winner, runnerUp, mergeMember, hostPlan, project).
+		Build()
+
+	recorder := record.NewFakeRecorder(10)
+	r := newTournamentMergeTestReconciler(c, s)
+	r.Deps.Recorder = recorder
+
+	gate, err := r.retryOrExhaustTournamentMerge(context.Background(), reduce, project, winner, []*tideprojectv1alpha3.Task{runnerUp}, mergeName)
+	if err != nil {
+		t.Fatalf("retryOrExhaustTournamentMerge: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("retryOrExhaustTournamentMerge: shouldHalt = false, want true (refusal parks)")
+	}
+	if gate.result.RequeueAfter <= 0 {
+		t.Errorf("retryOrExhaustTournamentMerge: RequeueAfter = %v, want > 0 (refusal must re-park, never silently halt)", gate.result.RequeueAfter)
+	}
+
+	var stillThere tideprojectv1alpha3.Task
+	if getErr := c.Get(context.Background(), types.NamespacedName{Name: mergeName, Namespace: "default"}, &stillThere); getErr != nil {
+		t.Fatalf("staged-prompt Pending merge member %q was deleted; want it spared (it may dispatch between reconcile and delete): %v", mergeName, getErr)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: hostPlan.Name, Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get host plan: %v", err)
+	}
+	if gotPlan.Status.LoopStatus.Iteration != 0 {
+		t.Errorf("host plan Status.LoopStatus.Iteration = %d, want 0 — the seam's loop budget must not be consumed on a refusal", gotPlan.Status.LoopStatus.Iteration)
+	}
+}
+
 // ============================================================
 // (3c) Plan 61-19 gap 3 leg 2: a durable RoundPromptStagedUID marker closes
 // ensureRoundPromptWritten's name-only spawn gate for good — this is the
