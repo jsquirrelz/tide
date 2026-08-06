@@ -490,7 +490,7 @@ Plans:
 
 **Wave 16** *(gap closure round 3 -- blocked on Wave 15)*
 
-- [ ] 61-20-PLAN.md — WR-04 transient panel-read errors retry instead of persisting a fail-closed BLOCKED fold + WR-05 re-entrant bounded plan-verify reachability drive gating the reduce finalize; carries the phase regression gate (wave 16)
+- [x] 61-20-PLAN.md — WR-04 transient panel-read errors retry instead of persisting a fail-closed BLOCKED fold + WR-05 re-entrant bounded plan-verify reachability drive gating the reduce finalize; carries the phase regression gate (wave 16)
 
 
 ### Phase 62: Oversight Command Surface + Full-Loop Observability Provenance
@@ -546,6 +546,6 @@ Plans:
 | 58. Adversarial Verification (Judge Panel) | v1.0.10 | 6/6 | Complete    | 2026-08-01 |
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
-| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 19/20 | In Progress|  |
+| 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete   | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
