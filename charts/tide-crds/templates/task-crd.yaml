@@ -956,6 +956,22 @@ spec:
                   persisted for Phase 46's dashboard deep-link (OBS-04). Never store the
                   TraceID — always re-derivable from Project.UID via otelai.TraceIDFromUID.
                 type: string
+              tidepoolWinnerCarriedUID:
+                description: |-
+                  TidepoolWinnerCarriedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
+                  that the rung-winner sibling carrying this UID has already had its
+                  materializing carrier reporter Job observed Succeeded, so
+                  ensureRungWinnerCarried's name-only spawn gate can never re-open after
+                  that reporter Job's 300s TTL-GC and flip a re-created carrier's
+                  transient failure into carryFailedEmpty — a false round failure for a
+                  winner that already carried. The value is the winner sibling's own
+                  UID (never a bare boolean): a genuinely different winner on a fresh
+                  attempt still carries, because its UID will not match. Sibling of
+                  TidepoolWinnerSettledUID below — settlement (budget/metric roll-up)
+                  vs. materialization (children landed) are distinct triggers, never
+                  conflated — and of RoundPromptStagedUID above, sharing the same
+                  TaskTraceReporterSpawnedUID TTL-GC defect class.
+                type: string
               tidepoolWinnerSettledUID:
                 description: |-
                   TidepoolWinnerSettledUID (Plan 57-19) records that THIS reduce Task's

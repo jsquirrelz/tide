@@ -604,14 +604,14 @@ const (
 // so an ordinary tidepool group (Phase 56's original shape) never spawns a
 // reporter it did not need before this plan.
 //
-// production callers — succeedTidepoolQuorum and task_controller.go's
-// judge-completion leg — already carry the reduce CR at their own call
-// site and pass it through); Plan 57-22 DEFECT 2's fix retired its one use
-// (reduce.Status.Attempt fed the OLD colliding Job name) without a
-// replacement use, and removing the parameter would ripple the signature
-// change up through both callers for no behavior change.
-//
-//nolint:unparam // reduce is kept for call-site signature stability (both
+// reduce carries the Plan 61-19 (61-VERIFICATION.md gap 3) durable
+// TidepoolWinnerCarriedUID marker, keyed on winnerSibling's own UID: once
+// the materializing carrier reporter Job has been observed Succeeded for
+// THIS winner, the marker short-circuits every later call straight to
+// carryDone, so the reporter Job's own 300s TTL-GC (reporter_jobspec.go
+// TTLSecondsAfterFinished) can never re-open the name-only spawn gate and
+// let a re-created carrier's transient failure flip an already-carried
+// round to carryFailedEmpty.
 func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibling *tideprojectv1alpha3.Task, reduce *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (winnerCarryResult, error) {
 	// Phase 60 D-02/Pattern 2: an ordinary (non-rung) winner AND a
 	// task-rung winner both carry their product via their own branch —
@@ -624,6 +624,14 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 	// rung values.
 	if winnerSibling.Spec.Rung == "" || winnerSibling.Spec.Rung == "task" {
 		return carryViaBranch, nil
+	}
+
+	// 61-19 (61-VERIFICATION.md gap 3): the durable marker is keyed on the
+	// WINNER's own UID (never a bare boolean) so a genuinely different
+	// winner on a fresh attempt still carries — only an exact-UID match
+	// short-circuits to carryDone, before the name-only Job Get.
+	if reduce != nil && reduce.Status.TidepoolWinnerCarriedUID == string(winnerSibling.UID) {
+		return carryDone, nil
 	}
 
 	parentKind, _, parentObj, carry, err := r.resolveRungWinnerParent(ctx, winnerSibling, project)
@@ -647,6 +655,11 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 	switch {
 	case getErr == nil:
 		if isJobSucceeded(&existing) {
+			if reduce != nil {
+				if sErr := r.stampTidepoolWinnerCarriedUID(ctx, reduce, string(winnerSibling.UID)); sErr != nil {
+					return carryPending, fmt.Errorf("ensureRungWinnerCarried: stamp TidepoolWinnerCarriedUID: %w", sErr)
+				}
+			}
 			return carryDone, nil
 		}
 		if isJobFailed(&existing) {
@@ -677,6 +690,32 @@ func (r *TaskReconciler) ensureRungWinnerCarried(ctx context.Context, winnerSibl
 	default:
 		return carryPending, fmt.Errorf("ensureRungWinnerCarried: get winner-carrier reporter Job %s: %w", reporterJobName, getErr)
 	}
+}
+
+// stampTidepoolWinnerCarriedUID durably records on reduce that
+// winnerUID's materializing carrier reporter Job has been observed
+// Succeeded — the 61-19 (61-VERIFICATION.md gap 3) cure closing
+// ensureRungWinnerCarried's name-only spawn gate against the carrier Job's
+// own TTL-GC. Mirrors stampTidepoolWinnerSettledUID's RetryOnConflict +
+// re-Get + compare-and-skip + optimistic-locked status patch idiom
+// (task_controller.go) exactly, and — matching that marker's posture —
+// RETURNS the patch error to its caller: an unpersisted marker must never
+// let the caller believe the winner durably carried (fail-closed — the
+// next reconcile simply re-observes the Job, or re-Creates it if the TTL
+// already fired, which is the pre-fix behavior, never a worse one).
+func (r *TaskReconciler) stampTidepoolWinnerCarriedUID(ctx context.Context, reduce *tideprojectv1alpha3.Task, winnerUID string) error {
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		latest := &tideprojectv1alpha3.Task{}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(reduce), latest); err != nil {
+			return err
+		}
+		if latest.Status.TidepoolWinnerCarriedUID == winnerUID {
+			return nil // already set by a concurrent reconcile — idempotent
+		}
+		patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		latest.Status.TidepoolWinnerCarriedUID = winnerUID
+		return r.Status().Patch(ctx, latest, patch)
+	})
 }
 
 // resolveRungWinnerParent walks the Plan->Phase->Milestone->Project
