@@ -910,6 +910,21 @@ spec:
                 type: object
               phase:
                 type: string
+              roundPromptStagedUID:
+                description: |-
+                  RoundPromptStagedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
+                  that THIS Task's Spec.PromptPath has already been staged to the
+                  project PVC by its own in-namespace prompt-writer Job, so the
+                  name-only spawn gate in ensureRoundPromptWritten can never re-open
+                  after that Job's 300s TTL-GC (reporter_jobspec.go
+                  TTLSecondsAfterFinished) — the merge/salvage stage this Task feeds
+                  routinely outlives that window. The value is the Succeeded
+                  prompt-writer Job's own UID. Mirrors TaskTraceReporterSpawnedUID's
+                  durable per-attempt marker shape, but is per-Task and needs no
+                  attempt key: a retry lap deletes and re-Creates the member
+                  (retryOrExhaustTournamentMerge), and the fresh object carries empty
+                  status, so a stale marker can never leak across a retry.
+                type: string
               startedAt:
                 description: |-
                   StartedAt is the wall-clock time the reconciler dispatched the Job for this
@@ -940,6 +955,22 @@ spec:
                   TaskTraceSpanID is the OTel SpanID of this Task's own synthesized span,
                   persisted for Phase 46's dashboard deep-link (OBS-04). Never store the
                   TraceID — always re-derivable from Project.UID via otelai.TraceIDFromUID.
+                type: string
+              tidepoolWinnerCarriedUID:
+                description: |-
+                  TidepoolWinnerCarriedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
+                  that the rung-winner sibling carrying this UID has already had its
+                  materializing carrier reporter Job observed Succeeded, so
+                  ensureRungWinnerCarried's name-only spawn gate can never re-open after
+                  that reporter Job's 300s TTL-GC and flip a re-created carrier's
+                  transient failure into carryFailedEmpty — a false round failure for a
+                  winner that already carried. The value is the winner sibling's own
+                  UID (never a bare boolean): a genuinely different winner on a fresh
+                  attempt still carries, because its UID will not match. Sibling of
+                  TidepoolWinnerSettledUID below — settlement (budget/metric roll-up)
+                  vs. materialization (children landed) are distinct triggers, never
+                  conflated — and of RoundPromptStagedUID above, sharing the same
+                  TaskTraceReporterSpawnedUID TTL-GC defect class.
                 type: string
               tidepoolWinnerSettledUID:
                 description: |-

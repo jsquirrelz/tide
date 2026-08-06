@@ -56,6 +56,7 @@ import (
 	"strings"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -145,15 +146,30 @@ func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tidepr
 	// member itself ALSO re-checks this on its own reconcile
 	// (isTournamentMergeMemberTask, gateChecks) — this call here keeps the
 	// REDUCE's own perception of readiness in sync with that gate.
-	res, prResult, prErr := r.ensureRoundPromptWritten(ctx, &mergeMember, project)
-	if prErr != nil {
-		return taskGateResult{}, fmt.Errorf("ensureTournamentMerge: ensure merge prompt written: %w", prErr)
-	}
-	switch prResult {
-	case promptWritePending:
-		return r.parkTournamentMergeStaging(ctx, task, res)
-	case promptWriteFailed:
-		return r.retryOrExhaustTournamentMerge(ctx, task, project, winner, graftMaterial, mergeName)
+	//
+	// 61-19 (61-VERIFICATION.md gap 3): skipped entirely once the merge
+	// member has reached a TERMINAL phase (Succeeded/Failed) — its prompt
+	// was already consumed by that dispatch, so re-staging it is pure
+	// hazard, never a real precondition. Reporter Jobs carry
+	// TTLSecondsAfterFinished: 300 (reporter_jobspec.go) and the
+	// merge/salvage stage routinely outlives that window; without this
+	// guard, a TTL-GC'd prompt-writer Job re-opens ensureRoundPromptWritten's
+	// NotFound branch on EVERY reduce reconcile — the benign case re-Creates
+	// the writer and re-parks promptWritePending mid-salvage; the hazardous
+	// case is the re-created writer transiently FAILING, which used to route
+	// into retryOrExhaustTournamentMerge and delete the merge member
+	// regardless of its live phase (task 61-19 leg 2 closes that half).
+	if mergeMember.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded && mergeMember.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		res, prResult, prErr := r.ensureRoundPromptWritten(ctx, &mergeMember, project)
+		if prErr != nil {
+			return taskGateResult{}, fmt.Errorf("ensureTournamentMerge: ensure merge prompt written: %w", prErr)
+		}
+		switch prResult {
+		case promptWritePending:
+			return r.parkTournamentMergeStaging(ctx, task, res)
+		case promptWriteFailed:
+			return r.retryOrExhaustTournamentMerge(ctx, task, project, winner, graftMaterial, mergeName)
+		}
 	}
 
 	switch mergeMember.Status.Phase {
@@ -538,6 +554,34 @@ func (r *TaskReconciler) retryOrExhaustTournamentMerge(ctx context.Context, task
 	iteration := loopStatus.Iteration
 
 	if policy.MaxIterations >= 1 && iteration < policy.MaxIterations {
+		// 61-19 (61-VERIFICATION.md gap 3, T-61-19-02): fetch the merge
+		// member FIRST — BEFORE the iteration patch — and refuse the WHOLE
+		// retry when it exists with a phase other than Failed. A TTL-GC'd
+		// prompt-writer Job's re-created writer can fail TRANSIENTLY
+		// (promptWriteFailed) while the merge member itself is still
+		// genuinely Running (its own Job in flight) or already Succeeded
+		// (its children already materialized) — deleting it in either case
+		// kills a live billable dispatch via the owner-ref cascade, or
+		// destroys an already-materialized product and re-dispatches a
+		// second billable merge + winner-carry. Neither the iteration patch
+		// nor the Delete may run in that case; the seam's loop budget stays
+		// untouched and the caller re-observes the live member on its next
+		// reconcile. A NotFound member (already deleted) and a genuinely
+		// Failed member both fall through unchanged below.
+		var stale tideprojectv1alpha3.Task
+		getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: failedMergeName}, &stale)
+		if getErr == nil && stale.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+			logf.FromContext(ctx).Info(
+				"retryOrExhaustTournamentMerge: refusing to delete a merge member whose phase is not Failed; the seam's loop budget was NOT consumed",
+				"mergeMember", failedMergeName, "phase", stale.Status.Phase,
+			)
+			if r.Deps.Recorder != nil {
+				r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTournamentMergePromptWriteFailed,
+					fmt.Sprintf("tournament merge member %q is %s (not Failed); refusing the transient prompt-writer failure's delete — the seam's loop budget was deliberately NOT consumed", failedMergeName, stale.Status.Phase))
+			}
+			return r.parkTournamentMergeStaging(ctx, task, ctrl.Result{RequeueAfter: 10 * time.Second})
+		}
+
 		base, ok := obj.DeepCopyObject().(client.Object)
 		if !ok {
 			return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: %T does not implement client.Object", obj)
@@ -548,12 +592,14 @@ func (r *TaskReconciler) retryOrExhaustTournamentMerge(ctx context.Context, task
 			return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: patch seam iteration: %w", pErr)
 		}
 
-		// Delete the failed merge member so tournamentMergeMemberName's SAME
+		// Delete the failed merge member (getErr == nil here means its
+		// phase was just confirmed Failed above; getErr != nil — including
+		// NotFound, already deleted — is skipped, matching the pre-fix
+		// behavior exactly) so tournamentMergeMemberName's SAME
 		// deterministic name can be re-Created fresh on the reduce's next
 		// reconcile — createTournamentMergeMember's idempotent-via-name Get
 		// would otherwise find the stale Failed object forever.
-		var stale tideprojectv1alpha3.Task
-		if gErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: failedMergeName}, &stale); gErr == nil {
+		if getErr == nil {
 			if dErr := r.Delete(ctx, &stale); dErr != nil && !apierrors.IsNotFound(dErr) {
 				return taskGateResult{}, fmt.Errorf("retryOrExhaustTournamentMerge: delete failed merge member %q: %w", failedMergeName, dErr)
 			}

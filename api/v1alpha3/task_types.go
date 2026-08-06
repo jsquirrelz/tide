@@ -664,6 +664,37 @@ type TaskStatus struct {
 	// +optional
 	TaskTraceReporterSpawnedUID string `json:"taskTraceReporterSpawnedUID,omitempty"`
 
+	// RoundPromptStagedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
+	// that THIS Task's Spec.PromptPath has already been staged to the
+	// project PVC by its own in-namespace prompt-writer Job, so the
+	// name-only spawn gate in ensureRoundPromptWritten can never re-open
+	// after that Job's 300s TTL-GC (reporter_jobspec.go
+	// TTLSecondsAfterFinished) — the merge/salvage stage this Task feeds
+	// routinely outlives that window. The value is the Succeeded
+	// prompt-writer Job's own UID. Mirrors TaskTraceReporterSpawnedUID's
+	// durable per-attempt marker shape, but is per-Task and needs no
+	// attempt key: a retry lap deletes and re-Creates the member
+	// (retryOrExhaustTournamentMerge), and the fresh object carries empty
+	// status, so a stale marker can never leak across a retry.
+	// +optional
+	RoundPromptStagedUID string `json:"roundPromptStagedUID,omitempty"`
+
+	// TidepoolWinnerCarriedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
+	// that the rung-winner sibling carrying this UID has already had its
+	// materializing carrier reporter Job observed Succeeded, so
+	// ensureRungWinnerCarried's name-only spawn gate can never re-open after
+	// that reporter Job's 300s TTL-GC and flip a re-created carrier's
+	// transient failure into carryFailedEmpty — a false round failure for a
+	// winner that already carried. The value is the winner sibling's own
+	// UID (never a bare boolean): a genuinely different winner on a fresh
+	// attempt still carries, because its UID will not match. Sibling of
+	// TidepoolWinnerSettledUID below — settlement (budget/metric roll-up)
+	// vs. materialization (children landed) are distinct triggers, never
+	// conflated — and of RoundPromptStagedUID above, sharing the same
+	// TaskTraceReporterSpawnedUID TTL-GC defect class.
+	// +optional
+	TidepoolWinnerCarriedUID string `json:"tidepoolWinnerCarriedUID,omitempty"`
+
 	// TidepoolWinnerSettledUID (Plan 57-19) records that THIS reduce Task's
 	// judge-completion settlement — the winner stamp + budget roll-up +
 	// completion metric emitted by handleTidepoolJudgeCompletion — has
