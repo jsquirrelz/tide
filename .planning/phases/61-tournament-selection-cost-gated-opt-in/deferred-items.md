@@ -80,3 +80,7 @@ finds a markdown artifact for a real project-level planner completion and
 sometimes doesn't (same exitCode, same childCount) would need to compare
 both legs' actual `out.json`/emitted file trees — not attempted here per
 Rule-4 scope discipline.
+
+## Layer-A envtest load-race: project_boundary_push_test.go:685 (debug13b Test 9) — 2026-08-06
+
+Phase-61 regression gate observed `ProjectReconciler — boundary-push bounded auto-retry (debug #13b) Test 9` fail ONLY under all-packages-parallel `make test` load (2/2 full-suite runs), while green at package level (345/345) and 4/4 in label-filtered isolation. Timeline shows the manager-side reconciler reading the full-map stamp as a partial (stale informer under load) → superseding push (extra Job) → the spec's no-churn assertion trips. Same family as the root-fixed pr10 race in this file (`layer-a-envtest-flakes-pr10.md`, house fix: drive-until-observable Eventually); product behavior (idempotent supersede) is not a correctness defect. Phase-61's diff touches no boundary-push logic. Root-fix candidate: apply the pr10 house pattern to the debug13b specs.
