@@ -420,7 +420,7 @@ Plans:
   3. Tournament is off by default and only activates via explicit opt-in config.
   4. A live single-node kind run proves the tournament's highest-multiplier shape stays within its reserved budget and concurrency ceiling.
 
-**Plans**: 16 plans in 12 waves (61-09/61-10 = gap-closure round 1, credproxy sidecar race; 61-11..61-16 = gap-closure round 2, the verify-tail + settlement/merge spine surfaced by 61-VERIFICATION.md + 61-REVIEW.md, closed by root fixes and one completing live re-lap)
+**Plans**: 20 plans in 16 waves (61-09/61-10 = gap-closure round 1, credproxy sidecar race; 61-11..61-16 = gap-closure round 2, the verify-tail + settlement/merge spine surfaced by 61-VERIFICATION.md + 61-REVIEW.md, closed by root fixes and one completing live re-lap; 61-17..61-20 = gap-closure round 3, the aggregate-cap regression the round-2 label stamp introduced plus the residual cost-gate/durability legs -- all code-level, no billable lap)
 **Research**: true
 
 Plans:
@@ -475,6 +475,22 @@ Plans:
 **Wave 12** *(gap closure round 2 — blocked on Wave 11, checkpoint)*
 
 - [x] 61-16-PLAN.md — Completing live billable re-lap on a fresh kind cluster (images from HEAD carrying 61-11..61-15): observe D-15 assertion 5's second half (standing-tier re-verify), Defect A closed live (wave-integration succeeds), CR-01 settlement (CostSpentCents reflects real spend, TotalReserved back to baseline) + operator sign-off (wave 12, checkpoint)
+
+**Wave 13** *(gap closure round 3 -- blocked on Wave 12)*
+
+- [ ] 61-17-PLAN.md — Aggregate-cap regression: exclude the group-less tournament merge member from the tidepool group rails + terminal-skip the empty-group partition, so completing a round never permanently consumes fan-out capacity (wave 13)
+
+**Wave 14** *(gap closure round 3 -- blocked on Wave 13)*
+
+- [ ] 61-18-PLAN.md — Cost-gate completeness: WR-01 requireApproval leg releases the N*K seat reservations + WR-02 persisted panel usage lets the panel-landed marker alone close the crash-window re-bill + WR-06 zero-clear re-entry emits one completion metric (wave 14)
+
+**Wave 15** *(gap closure round 3 -- blocked on Wave 14)*
+
+- [ ] 61-19-PLAN.md — Merge-stage durability (WR-03): terminal-phase check before the prompt gate, phase-guarded member delete, and durable RoundPromptStagedUID / TidepoolWinnerCarriedUID markers so no 300s reporter-Job TTL window duplicates a billable merge lap or destroys a Succeeded member (wave 15)
+
+**Wave 16** *(gap closure round 3 -- blocked on Wave 15)*
+
+- [ ] 61-20-PLAN.md — WR-04 transient panel-read errors retry instead of persisting a fail-closed BLOCKED fold + WR-05 re-entrant bounded plan-verify reachability drive gating the reduce finalize; carries the phase regression gate (wave 16)
 
 
 ### Phase 62: Oversight Command Surface + Full-Loop Observability Provenance
