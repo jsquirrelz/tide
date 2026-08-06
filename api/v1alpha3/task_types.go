@@ -559,16 +559,59 @@ type TournamentPanelDecision struct {
 	// +optional
 	FindingCount int `json:"findingCount,omitempty"`
 
-	// Index is the candidate's own owner.LabelTidepoolIndex, captured at
-	// persist time (filterTidepoolIndex) so the D-03 final tie-break key
-	// survives a matched-marker reconstruction without a fresh label read.
-	// +optional
-	Index int `json:"index,omitempty"`
-
 	// Summary is the folded decision's one-line rollup, bounded via
 	// salvageBoundText.
 	// +optional
 	Summary string `json:"summary,omitempty"`
+}
+
+// TournamentPanelUsage is the bounded, persisted SUM of every candidate's
+// K-seat panel spend for one attempt (Phase 61 61-18 WR-02) — see
+// TaskStatus.PersistedPanelUsage. Carries exactly the pkgdispatch.Usage
+// fields the settlement path consumes (budget.RollUpUsage +
+// setPricingFallbackIfNeeded); persisted alongside PersistedPanelDecisions
+// in the SAME optimistic-locked patch so a matched TournamentPanelLandedUID
+// marker alone is enough to settle the round's REAL spend — never a zero —
+// on a reconcile that lands after a manager crash between the panel-landed
+// and settlement markers.
+type TournamentPanelUsage struct {
+	// InputTokens sums InputTokens across every candidate's K panel seats.
+	// +optional
+	InputTokens int64 `json:"inputTokens,omitempty"`
+
+	// OutputTokens sums OutputTokens across every candidate's K panel seats.
+	// +optional
+	OutputTokens int64 `json:"outputTokens,omitempty"`
+
+	// EstimatedCostCents sums EstimatedCostCents across every candidate's K
+	// panel seats — the value budget.RollUpUsage consumes.
+	// +optional
+	EstimatedCostCents int64 `json:"estimatedCostCents,omitempty"`
+
+	// CacheSavingsCents sums CacheSavingsCents across every candidate's K
+	// panel seats.
+	// +optional
+	CacheSavingsCents int64 `json:"cacheSavingsCents,omitempty"`
+
+	// CacheReadTokens sums CacheReadTokens across every candidate's K panel
+	// seats.
+	// +optional
+	CacheReadTokens int64 `json:"cacheReadTokens,omitempty"`
+
+	// CacheCreationTokens sums CacheCreationTokens across every candidate's
+	// K panel seats.
+	// +optional
+	CacheCreationTokens int64 `json:"cacheCreationTokens,omitempty"`
+
+	// Iterations sums Iterations across every candidate's K panel seats.
+	// +optional
+	Iterations int `json:"iterations,omitempty"`
+
+	// PricingFallbackModel carries the panel's own unmatched-model pricing
+	// fallback, mirroring pkgdispatch.Usage.PricingFallbackModel — set when
+	// ANY panel seat missed the effective price table.
+	// +optional
+	PricingFallbackModel string `json:"pricingFallbackModel,omitempty"`
 }
 
 // TaskStatus defines the observed state of Task.
@@ -679,6 +722,19 @@ type TaskStatus struct {
 	// discipline).
 	// +optional
 	PersistedPanelDecisions []TournamentPanelDecision `json:"persistedPanelDecisions,omitempty"`
+
+	// PersistedPanelUsage is the bounded SUM of every candidate's K-seat
+	// panel spend for the attempt TournamentPanelLandedUID records —
+	// populated exactly once, alongside PersistedPanelDecisions above, by
+	// persistTournamentPanelDecisions (Phase 61 61-18 WR-02). Lets a
+	// matched-marker reconcile settle the round's REAL spend via
+	// budget.RollUpUsage instead of a zero — the fix that lets the
+	// dispatchTournamentReduce skip gate on TournamentPanelLandedUID ALONE
+	// (not also TidepoolWinnerSettledUID), closing the crash window where a
+	// manager restart between the two markers used to fall through and
+	// re-Create (re-bill) the whole N*K panel.
+	// +optional
+	PersistedPanelUsage *TournamentPanelUsage `json:"persistedPanelUsage,omitempty"`
 
 	// LoopStatus carries the Task loop's current-iteration summary + exit
 	// reason only (Phase 51 D-07/LOOP-03 — no accumulating iteration

@@ -945,30 +945,53 @@ func (r *TaskReconciler) failTidepoolGroup(ctx context.Context, task *tideprojec
 		r.Deps.Recorder.Event(task, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTidepoolGroupFailed, msg)
 	}
 	r.Deps.Reservations.Release(string(task.UID))
-	// WR-06: a filter round's per-candidate verifier slots (distinct
-	// "-filter" keys) are released at the group terminal too — a hard-failed
-	// round's verifiers never dispatched, and nothing else ever settles them.
-	//
-	// Phase 61 61-12 CR-01/CR-02: a hard-failed TOURNAMENT round's K
-	// per-candidate seat slots (distinct "-filter-seat<i>" keys) leak
-	// identically — every candidate died before any panel Job dispatched, so
-	// nothing else ever settles them either. K resolves from the SAME source
-	// ensureTidepoolGroupReservation used to reserve them
-	// (Deps.TournamentDefaults[level].Panel.K, fallback 1) — never
-	// hard-coded.
-	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil {
-		switch task.Spec.Tidepool.Reduce.Strategy {
-		case reduceStrategyFilter:
-			releaseFilterVerifierReservations(r.Deps.Reservations, siblings)
-		case reduceStrategyTournament:
-			resolvedK := 1
-			if d, ok := r.Deps.TournamentDefaults[task.Spec.Tidepool.Rung]; ok && d.Panel != nil && d.Panel.K > 0 {
-				resolvedK = d.Panel.K
-			}
-			releaseTournamentVerifierReservations(r.Deps.Reservations, siblings, resolvedK)
-		}
-	}
+	r.releaseRoundVerifierSlots(task, siblings)
 	return nil
+}
+
+// releaseRoundVerifierSlots releases a tidepool round's per-candidate
+// verifier reservation slots — the "-filter"-suffixed filter-verifier keys
+// or the "-filter-seat<i>"-suffixed tournament panel seat keys, whichever
+// the round's reduce strategy holds (Phase 61 61-18 WR-01). Extracted
+// verbatim from failTidepoolGroup's own strategy switch (pure refactor, no
+// behavior change) so the round's OTHER terminal —
+// parkTidepoolFilterAwaitingSeamApproval, the requireApproval exhaustion
+// leg — can release the same slots. failTidepoolGroup is the escalate leg's
+// terminal (or the group's own bare terminal for a non-seam group failure);
+// the park is the requireApproval leg's terminal. Both mark the round over:
+// the panel/verifiers on that round never dispatched, and nothing else will
+// ever settle those keys. Releasing an absent key is a documented no-op
+// (filterVerifierReservationKey / releaseFilterVerifierReservations /
+// releaseTournamentVerifierReservations), so calling this from both legs —
+// or from a call site that only ever holds a subset of the keys
+// (escalateRoundPromptWriteFailure passes nil siblings;
+// retryOrExhaustTournamentMerge passes winner+graft only, whose keys are
+// already released at settlement) — is always safe.
+//
+// WR-06: a filter round's per-candidate verifier slots (distinct "-filter"
+// keys) are released at the group terminal too — a hard-failed round's
+// verifiers never dispatched, and nothing else ever settles them.
+//
+// Phase 61 61-12 CR-01/CR-02: a hard-failed TOURNAMENT round's K
+// per-candidate seat slots (distinct "-filter-seat<i>" keys) leak
+// identically — every candidate died before any panel Job dispatched, so
+// nothing else ever settles them either. K resolves from the SAME source
+// ensureTidepoolGroupReservation used to reserve them
+// (Deps.TournamentDefaults[level].Panel.K, fallback 1) — never hard-coded.
+func (r *TaskReconciler) releaseRoundVerifierSlots(task *tideprojectv1alpha3.Task, siblings []tideprojectv1alpha3.Task) {
+	if task.Spec.Tidepool == nil || task.Spec.Tidepool.Reduce == nil {
+		return
+	}
+	switch task.Spec.Tidepool.Reduce.Strategy {
+	case reduceStrategyFilter:
+		releaseFilterVerifierReservations(r.Deps.Reservations, siblings)
+	case reduceStrategyTournament:
+		resolvedK := 1
+		if d, ok := r.Deps.TournamentDefaults[task.Spec.Tidepool.Rung]; ok && d.Panel != nil && d.Panel.K > 0 {
+			resolvedK = d.Panel.K
+		}
+		releaseTournamentVerifierReservations(r.Deps.Reservations, siblings, resolvedK)
+	}
 }
 
 // rungSeamPointers returns obj's own Status.Conditions/Status.Phase/
@@ -1414,7 +1437,7 @@ func (r *TaskReconciler) escalateFilterSeamExhausted(
 	}
 
 	if policy.EscalationPolicy == tideprojectv1alpha3.EscalationRequireApproval {
-		return r.parkTidepoolFilterAwaitingSeamApproval(ctx, task, rung)
+		return r.parkTidepoolFilterAwaitingSeamApproval(ctx, task, rung, siblings)
 	}
 
 	// The reduce CR's own terminal: exhaustion is final here (no further lap
@@ -1436,9 +1459,20 @@ func (r *TaskReconciler) escalateFilterSeamExhausted(
 // park shape — that leg's reduce is likewise superseded rather than failed).
 // The ConditionWaveOrLevelPaused/ReasonVerifyExhausted marker is
 // load-bearing: escalateFilterSeamExhausted's re-entry guard reads it to
-// avoid re-parking a resumed seam. Releases the round's reservation slot
-// exactly like failTidepoolGroup would — the round is over either way.
-func (r *TaskReconciler) parkTidepoolFilterAwaitingSeamApproval(ctx context.Context, task *tideprojectv1alpha3.Task, rung string) (taskGateResult, error) {
+// avoid re-parking a resumed seam.
+//
+// Phase 61 61-18 WR-01: releases the round's per-candidate verifier slots
+// (the SAME releaseRoundVerifierSlots helper failTidepoolGroup calls on the
+// escalate leg) in addition to the reduce's own "+1" slot — the round is
+// over on THIS leg too (the human resumes the SEAM, never this reduce CR),
+// the panel/verifiers never dispatched, so nothing else will ever settle
+// those keys. Pre-fix this leg reached ONLY the bare reduce-slot release,
+// leaking every "-filter-seat<i>" (or "-filter") key for the manager's
+// lifetime — the same leak class failTidepoolGroup was already guarded
+// against on the OTHER policy leg. Releasing an absent key is a documented
+// no-op, so this overlaps safely with failTidepoolGroup's own release on
+// the escalate leg.
+func (r *TaskReconciler) parkTidepoolFilterAwaitingSeamApproval(ctx context.Context, task *tideprojectv1alpha3.Task, rung string, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
 	patch := client.MergeFrom(task.DeepCopy())
 	task.Status.Phase = tideprojectv1alpha3.LevelPhasePending
 	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
@@ -1452,6 +1486,7 @@ func (r *TaskReconciler) parkTidepoolFilterAwaitingSeamApproval(ctx context.Cont
 		return taskGateResult{}, fmt.Errorf("parkTidepoolFilterAwaitingSeamApproval: patch reduce pending: %w", err)
 	}
 	r.Deps.Reservations.Release(string(task.UID))
+	r.releaseRoundVerifierSlots(task, siblings)
 	return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 }
 

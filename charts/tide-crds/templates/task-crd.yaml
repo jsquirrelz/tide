@@ -837,12 +837,6 @@ spec:
                         FindingCount is the folded decision's TOTAL Finding count (blocker +
                         every other severity) — the second D-03 tie-break key.
                       type: integer
-                    index:
-                      description: |-
-                        Index is the candidate's own owner.LabelTidepoolIndex, captured at
-                        persist time (filterTidepoolIndex) so the D-03 final tie-break key
-                        survives a matched-marker reconstruction without a fresh label read.
-                      type: integer
                     summary:
                       description: |-
                         Summary is the folded decision's one-line rollup, bounded via
@@ -856,6 +850,64 @@ spec:
                       type: string
                   type: object
                 type: array
+              persistedPanelUsage:
+                description: |-
+                  PersistedPanelUsage is the bounded SUM of every candidate's K-seat
+                  panel spend for the attempt TournamentPanelLandedUID records —
+                  populated exactly once, alongside PersistedPanelDecisions above, by
+                  persistTournamentPanelDecisions (Phase 61 61-18 WR-02). Lets a
+                  matched-marker reconcile settle the round's REAL spend via
+                  budget.RollUpUsage instead of a zero — the fix that lets the
+                  dispatchTournamentReduce skip gate on TournamentPanelLandedUID ALONE
+                  (not also TidepoolWinnerSettledUID), closing the crash window where a
+                  manager restart between the two markers used to fall through and
+                  re-Create (re-bill) the whole N*K panel.
+                properties:
+                  cacheCreationTokens:
+                    description: |-
+                      CacheCreationTokens sums CacheCreationTokens across every candidate's
+                      K panel seats.
+                    format: int64
+                    type: integer
+                  cacheReadTokens:
+                    description: |-
+                      CacheReadTokens sums CacheReadTokens across every candidate's K panel
+                      seats.
+                    format: int64
+                    type: integer
+                  cacheSavingsCents:
+                    description: |-
+                      CacheSavingsCents sums CacheSavingsCents across every candidate's K
+                      panel seats.
+                    format: int64
+                    type: integer
+                  estimatedCostCents:
+                    description: |-
+                      EstimatedCostCents sums EstimatedCostCents across every candidate's K
+                      panel seats — the value budget.RollUpUsage consumes.
+                    format: int64
+                    type: integer
+                  inputTokens:
+                    description: InputTokens sums InputTokens across every candidate's
+                      K panel seats.
+                    format: int64
+                    type: integer
+                  iterations:
+                    description: Iterations sums Iterations across every candidate's
+                      K panel seats.
+                    type: integer
+                  outputTokens:
+                    description: OutputTokens sums OutputTokens across every candidate's
+                      K panel seats.
+                    format: int64
+                    type: integer
+                  pricingFallbackModel:
+                    description: |-
+                      PricingFallbackModel carries the panel's own unmatched-model pricing
+                      fallback, mirroring pkgdispatch.Usage.PricingFallbackModel — set when
+                      ANY panel seat missed the effective price table.
+                    type: string
+                type: object
               phase:
                 type: string
               startedAt:
