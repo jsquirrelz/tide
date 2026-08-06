@@ -365,6 +365,23 @@ func (r *TaskReconciler) driveTournamentPlanSeamVerifyReachable(ctx context.Cont
 // than parking forever.
 func (r *TaskReconciler) parkOrGiveUpTournamentPlanSeamVerifyDrive(ctx context.Context, reduce, winner *tideprojectv1alpha3.Task, hostPlan *tideprojectv1alpha3.Plan) (planSeamVerifyDriveResult, error) {
 	existing := meta.FindStatusCondition(reduce.Status.Conditions, tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending)
+
+	// Round-3 review WR-01: a prior Missed record is TERMINAL. The give-up
+	// branch below flips the condition False/Missed — if the drive is then
+	// RE-ENTERED (the concrete path: planSeamVerifyDriveGaveUp ->
+	// finalizeTidepoolQuorumSucceeded fails transiently -> the retry re-runs
+	// the whole Succeeded branch -> drive, host Plan still unvalidated),
+	// falling through to the stamp-True branch would reset
+	// LastTransitionTime (a False->True status change), re-park up to
+	// another full drive budget, clobber the durable Missed record with
+	// Waiting, and re-emit both Warning Events every cycle — an indefinite
+	// park/give-up oscillation against a persistently failing finalize. The
+	// loud, durable miss already fired once; never restart the clock.
+	if existing != nil && existing.Status == metav1.ConditionFalse &&
+		existing.Reason == tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed {
+		return planSeamVerifyDriveGaveUp, nil
+	}
+
 	if existing != nil && existing.Status == metav1.ConditionTrue && time.Since(existing.LastTransitionTime.Time) > tournamentPlanSeamVerifyDriveBudget {
 		patch := client.MergeFrom(reduce.DeepCopy())
 		meta.SetStatusCondition(&reduce.Status.Conditions, metav1.Condition{

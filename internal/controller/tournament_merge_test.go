@@ -666,6 +666,69 @@ func TestDriveTournamentPlanSeamVerifyReachable_BudgetElapsed_FinalizesWithWarni
 	}
 }
 
+// TestDriveTournamentPlanSeamVerifyReachable_PriorMissedRecord_IsTerminal is
+// the round-3 WR-01 regression: after the drive gives up
+// (ConditionTournamentPlanVerifyDrivePending=False/Missed), a re-entry — the
+// concrete path: planSeamVerifyDriveGaveUp -> finalizeTidepoolQuorumSucceeded
+// fails transiently -> the retry re-runs the whole Succeeded branch -> drive,
+// host Plan still unvalidated — must treat the prior Missed record as
+// TERMINAL: return gaveUp immediately, never fall through to the stamp-True
+// branch (which resets LastTransitionTime, re-parks another full budget,
+// clobbers the durable Missed record with Waiting, and re-emits both Warning
+// Events every cycle — an indefinite 2-min oscillation against a
+// persistently failing finalize).
+func TestDriveTournamentPlanSeamVerifyReachable_PriorMissedRecord_IsTerminal(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, hostPlan, reduce, winner, _, _ := newMergeTestPlanRungFixtures("missedterm")
+	// hostPlan.Status.ValidationState stays empty — validation never lands.
+
+	// The prior give-up's durable record, already stamped by an earlier
+	// reconcile's budget-elapsed branch.
+	missedAt := metav1.NewTime(time.Now().Add(-30 * time.Second).Truncate(time.Second))
+	reduce.Status.Conditions = []metav1.Condition{{
+		Type:               tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending,
+		Status:             metav1.ConditionFalse,
+		Reason:             tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed,
+		Message:            "host Plan never validated within the drive budget",
+		LastTransitionTime: missedAt,
+	}}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, hostPlan, reduce, winner).
+		WithStatusSubresource(reduce, winner, project, hostPlan).
+		Build()
+
+	recorder := record.NewFakeRecorder(10)
+	r := newTournamentMergeTestReconciler(c, s)
+	r.Deps.Recorder = recorder
+
+	got, err := r.driveTournamentPlanSeamVerifyReachable(context.Background(), winner, reduce)
+	if err != nil {
+		t.Fatalf("driveTournamentPlanSeamVerifyReachable: %v", err)
+	}
+	if got != planSeamVerifyDriveGaveUp {
+		t.Errorf("driveTournamentPlanSeamVerifyReachable = %v, want planSeamVerifyDriveGaveUp — a prior Missed record is terminal, the clock must never restart", got)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	cond := meta.FindStatusCondition(gotReduce.Status.Conditions, tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending)
+	if cond == nil || cond.Status != metav1.ConditionFalse || cond.Reason != tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed {
+		t.Errorf("drive condition after re-entry = %+v, want the durable False/%s record preserved (never clobbered back to Waiting)", cond, tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed)
+	}
+	if cond != nil && !cond.LastTransitionTime.Equal(&missedAt) {
+		t.Errorf("drive condition LastTransitionTime = %v, want the original miss instant %v (the clock must never reset)", cond.LastTransitionTime, missedAt)
+	}
+
+	select {
+	case ev := <-recorder.Events:
+		t.Errorf("unexpected Event %q on the terminal-Missed re-entry — the loud give-up already fired once; re-entries must not duplicate the Warning noise", ev)
+	default:
+	}
+}
+
 // ============================================================
 // (3b) Plan 61-19 gap 3 leg 1: a terminal merge member skips the prompt
 // gate entirely — reporter Jobs carry TTLSecondsAfterFinished: 300 and the
