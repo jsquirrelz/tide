@@ -1,89 +1,64 @@
 ---
 phase: 61-tournament-selection-cost-gated-opt-in
-reviewed: 2026-08-05T04:49:42Z
+reviewed: 2026-08-06T15:52:18Z
 depth: standard
-files_reviewed: 57
+files_reviewed: 22
 files_reviewed_list:
-  - api/v1alpha3/milestone_types.go
-  - api/v1alpha3/phase_types.go
-  - api/v1alpha3/plan_types.go
   - api/v1alpha3/shared_types.go
   - api/v1alpha3/task_types.go
-  - charts/tide-crds/templates/milestone-crd.yaml
-  - charts/tide-crds/templates/phase-crd.yaml
-  - charts/tide-crds/templates/plan-crd.yaml
+  - api/v1alpha3/zz_generated.deepcopy.go
   - charts/tide-crds/templates/task-crd.yaml
-  - charts/tide/templates/deployment.yaml
-  - charts/tide/values.yaml
-  - cmd/credproxy/main.go
-  - cmd/manager/main.go
-  - cmd/tide-langgraph-verifier/verifier/envelope.py
-  - cmd/tide-reporter/main.go
-  - hack/helm/augment-tide-chart.sh
-  - hack/helm/tide-values.yaml
-  - internal/controller/dispatch_helpers.go
-  - internal/controller/generate_filter_salvage_test.go
-  - internal/controller/generate_filter_salvage.go
-  - internal/controller/hosting_chain_test.go
-  - internal/controller/hosting_chain.go
-  - internal/controller/milestone_controller.go
-  - internal/controller/phase_controller.go
-  - internal/controller/plan_controller.go
-  - internal/controller/project_controller.go
-  - internal/controller/span_emission.go
+  - config/crd/bases/tideproject.k8s_tasks.yaml
+  - internal/controller/failure_halt_test.go
+  - internal/controller/git_writer_test.go
   - internal/controller/task_controller.go
-  - internal/controller/tidepool_filter_test.go
-  - internal/controller/tidepool_rails_test.go
-  - internal/controller/tidepool_rails.go
-  - internal/controller/tidepool_schema_test.go
   - internal/controller/tidepool.go
-  - internal/controller/tournament_merge_test.go
-  - internal/controller/tournament_merge.go
-  - internal/controller/tournament_test.go
+  - internal/controller/tidepool_filter_test.go
+  - internal/controller/tidepool_rails.go
+  - internal/controller/tidepool_rails_test.go
   - internal/controller/tournament.go
-  - internal/credproxy/readycheck_test.go
-  - internal/credproxy/readycheck.go
-  - internal/dispatch/podjob/jobspec_test.go
-  - internal/dispatch/podjob/jobspec.go
-  - internal/reporter/materialize_test.go
-  - internal/reporter/materialize.go
+  - internal/controller/tournament_merge.go
+  - internal/controller/tournament_merge_test.go
+  - internal/controller/tournament_plan_verify_reachability_test.go
+  - internal/controller/tournament_test.go
   - internal/subagent/common/prompt_templates_test.go
-  - internal/subagent/common/prompt_templates.go
-  - internal/subagent/common/templates/milestone_planner.tmpl
-  - internal/subagent/common/templates/phase_planner.tmpl
-  - internal/subagent/common/templates/project_planner.tmpl
   - internal/subagent/common/templates/system_merge.tmpl
-  - pkg/dispatch/envelope.go
-  - pkg/dispatch/tournament_defaults_test.go
-  - pkg/dispatch/tournament_defaults.go
-  - test/integration/kind/testdata/tournament-fixture/config-declared.yaml
-  - test/integration/kind/testdata/tournament-fixture/hierarchy.yaml
-  - test/integration/kind/testdata/tournament-fixture/mutual-exclusion.yaml
-  - test/integration/kind/testdata/tournament-fixture/namespace-pe.yaml
-  - test/integration/kind/testdata/tournament-fixture/namespace.yaml
-  - test/integration/kind/testdata/tournament-fixture/planner-emitted.yaml
-  - test/integration/kind/testdata/tournament-fixture/rails-overmaxshape.yaml
-  - test/integration/kind/tournament_test.go
+  - test/integration/kind/testdata/tournament-billable-fixture/config-declared.yaml
+  - test/integration/kind/testdata/tournament-billable-fixture/hierarchy.yaml
+  - test/integration/kind/testdata/tournament-billable-fixture/namespace.yaml
 findings:
-  critical: 4
-  warning: 4
-  info: 4
-  total: 12
+  critical: 1
+  warning: 6
+  info: 7
+  total: 14
 status: issues_found
 ---
 
-# Phase 61: Code Review Report
+# Phase 61: Code Review Report (Round 2 — gap-round delta)
 
-**Reviewed:** 2026-08-05T04:49:42Z
+**Reviewed:** 2026-08-06T15:52:18Z
 **Depth:** standard
-**Files Reviewed:** 57 (plus cross-reference reads of `internal/controller/task_controller.go` changed hunks, `internal/budget/reservation.go`, `internal/controller/artifact_push.go`, `internal/controller/unsupported_vendor.go`, `internal/controller/failure_halt.go`, `internal/dispatch/podjob/backend.go`, `pkg/dispatch/verify_defaults.go`)
+**Files Reviewed:** 22 (delta `e836cbfc..0a52065e`, i.e. plans 61-11..61-16; cross-reference reads of `internal/controller/failure_halt.go`, `git_writer.go`, `dispatch_helpers.go`, `generate_filter_salvage.go`, `verify_panel.go`, `reporter_jobspec.go`, `internal/reporter/materialize.go`, `internal/budget/tally.go`, `cmd/tide-reporter/main.go`)
 **Status:** issues_found
 
 ## Summary
 
-Phase 61 (tournament-selection cost-gated opt-in fan-out) was reviewed at standard depth against the diff range `8daf5e3^..HEAD`. The config-parse tier (`ParseTournamentLevelDefaults`), the chart surface, the D-12 mutual-exclusion machinery, the CRD schema additions, the 61-08 `IsRepoWriteCapable` Go↔Python parity fix, and the 61-09 credproxy exec-probe fix are all sound and well-tested. The two known live-surfaced defects (A: merge Task missing `tidepool-role` label vs `succeededTaskBranches`; B: `dispatchPlanVerifier` unreachable for tournament winners) are acknowledged and not re-reported except where a new consequence was found (WR-03).
+This is a round-2 delta review. Diff base `e836cbfc` is the commit the round-1 report covered; this report REPLACES that report, so still-open round-1 Info items are carried forward explicitly (IN-02..IN-04 below).
 
-However, the tournament reduce's **settlement/close-out spine is missing**: unlike the filter path's `handleTidepoolFilterCompletion`, no tournament code path ever rolls the N*K panel's real billable spend into the project budget or releases the N*K seat reservation slots (CR-01); a hard-failed tournament round bypasses the seam-escalation fix Phase 59 built for exactly this failure class (CR-02); the panel has no durable landed marker, so seat-Job TTL-GC during the long merge/salvage pipeline re-dispatches (re-bills) the entire N*K panel (CR-03); and the merge-member discriminator matches every candidate sibling, spawning N redundant prompt-writer Jobs per round with a silent-wedge failure branch (CR-04).
+**Round-1 fix verification (all 8 verified as shipped):**
+
+- **R1 CR-01 (settlement)** — VERIFIED. `dispatchTournamentReduce` now settles once, on both the winner and zero-clear paths, gated by the attempt-keyed `TidepoolWinnerSettledUID` marker: `budget.RollUpUsage`, `releaseTournamentVerifierReservations` (new, `tidepool_rails.go:517`), `setPricingFallbackIfNeeded`, `emitTaskMetrics`, `setBudgetBlockedIfNeeded`. Once-only proven by `TestDispatchTournamentReduce_Winner_SettlesUsageAndReleasesSeatsOnce` / `..._ZeroClear_...`. Residuals: WR-01 (requireApproval hard-fail leg still leaks seats), WR-02 (marker-split crash window).
+- **R1 CR-02 (hard-fail escalation)** — VERIFIED. `checkTidepoolReduceReadiness:183` generalizes the seam-escalation gate to `filter || tournament`; `failTidepoolGroup:959-970` releases K seat slots at the group terminal; RED-first test `TestGenerateFilterHardFail_TournamentStrategy_EscalatesSeamAndReleasesSeats` passes.
+- **R1 CR-03 (panel-landed marker)** — VERIFIED. `TournamentPanelLandedUID` + bounded `PersistedPanelDecisions` (CRD schema in sync in both `charts/tide-crds` and `config/crd/bases`; deepcopy correct), torn-write-free single patch (`persistTournamentPanelDecisions`), `reconstructTournamentDecisions` round-trips to the identical rank (`..._PersistsPanelLandedMarker_RoundTripsToSameWinner`), and the TTL-GC regression (`..._TTLGCdSeatJob_DoesNotReDispatch`) is green. Residuals: WR-02, WR-04, IN-01.
+- **R1 CR-04 (merge discriminator + silent wedge)** — VERIFIED. `isTournamentMergeMemberTask` now requires the `/merge/prompt.md` suffix (candidate siblings excluded — `TestIsTournamentMergeMemberTask_ExcludesCandidateSiblings`); `promptWriteFailed` now parks with a bounded 10s requeue + `ReasonTournamentMergePromptWriteFailed` condition + Warning Event (`parkTournamentMergePromptWriteFailed`, test green). Residual: WR-03 (the reduce-side prompt gate ordering).
+- **R1 WR-01 (zero-clear filter-round degrade)** — VERIFIED. `routeTournamentZeroClear` (tournament.go:346) never fires `triggerFilterRegeneration`; RED-first test proves no filter seed / no `generate-filter/` PromptPath is ever created and the seam escalates on the first zero-clear. Residual: WR-06 (metric re-emission divergence from the filter path's guarded re-entry).
+- **R1 WR-02 (degenerate seat vendor)** — VERIFIED. `resolveTournamentPanelSeats`' degenerate branch resolves `resolveVerifierVendor`/`resolveVerifierModel` exactly like the K>1 branch; both new tests pass.
+- **R1 WR-03 / Defect A (merge member label)** — VERIFIED. `createTournamentMergeMember:383` stamps `LabelTidepoolRole=sibling` at creation; the real-constructor tests in `git_writer_test.go` (branch exclusion) and `failure_halt_test.go` (conservative-halt absorption) pass; `gateChecksTidepoolSibling` + `tournamentMergeMemberSiblingPromptGate` correctly re-route the now-sibling-labeled merge member through the T-61-11 prompt gate, and `checkDispatchHolds` still runs before the sibling branch. Residual: NEW CR-01 below — the sibling label makes the merge member subject to `tidepoolWaveCapCheck`, where terminal merge members accumulate forever.
+- **R1 WR-04 (merge prompt dead refs)** — VERIFIED. `system_merge.tmpl` + `mergePromptRenderData` now name each candidate's real `envelopes/<uid>/children/` product channel (winner and every runner-up); render tests in both packages pass.
+
+**Round-2 verdict:** the six fix plans land their intended fixes cleanly and with genuine RED-first regressions. However, the review found one new Critical introduced by the Defect-A fix itself (CR-01: terminal merge members permanently consume aggregate wave capacity, deterministically wedging the (AggregateCap+1)-th round), plus six Warnings — most of them residual legs or second-order consequences of the round-1 fixes (a requireApproval-leg seat leak, a marker-split re-bill window, a 300s reporter-TTL gate re-open that can delete a Succeeded merge member, transient read errors made durable by the new marker, the one-shot Defect-B drive racing Plan validation, and a metric-inflation divergence from the filter path).
+
+Compile check: `go build` green on all changed packages. Unit tests: all tournament/rails/failure-halt/template/reporter go-tests in the delta pass locally (envtest specs not run — Ginkgo suite requires envtest assets; the delta's envtest specs were verified by reading only).
 
 ## Structural Findings (fallow)
 
@@ -93,101 +68,104 @@ No structural pre-pass was provided for this review.
 
 ## Critical Issues
 
-### CR-01: Tournament panel spend is never settled — N*K seat reservations leak forever and real billable Usage never reaches the project budget
+### CR-01: Terminal tournament merge members permanently consume aggregate wave capacity — the (AggregateCap+1)-th round's merge stage wedges forever
 
-**File:** `internal/controller/tournament.go:86-113` (dispatchTournamentReduce), `internal/controller/tidepool_rails.go:425-429` (seat-slot reservation), `internal/controller/tidepool_rails.go:496-500` (releaseFilterVerifierReservations)
-**Issue:** `ensureTidepoolGroupReservation` reserves one slot per candidate per seat under key `<uid>-filter-seat<i>` (tidepool_rails.go:427). Nothing in the entire tournament path ever releases or settles those keys: `releaseFilterVerifierReservations` releases only the bare `<uid>-filter` key and is called only for `Strategy == reduceStrategyFilter` (tidepool.go:941-943; task_controller.go:4280, 4323). `grep` confirms zero `Release`/`Settle` calls and zero `budget.RollUpUsage` calls in `tournament.go`/`tournament_merge.go`. Compounding it, `dispatchTournamentReduce` discards the summed panel `usage` on the winner path entirely (tournament.go:99-112 — `usage` is only forwarded on the zero-clear branch, and even there `routeFilterZeroClear` only emits metrics; its filter caller does `budget.RollUpUsage` *before* routing at task_controller.go:4275, which the tournament caller never does). Consequences: (a) `TotalReserved()` is permanently inflated by `N*K*estimate` per round for the manager's lifetime, so `HasHeadroom` denies later group admissions and raises phantom `BudgetBlocked` conditions; (b) N*K real billable verifier Jobs' token spend never reaches `Project.Status.Budget.CostSpentCents`, so the operator's absolute cap under-enforces actual spend; (c) no `setPricingFallbackIfNeeded`, `emitTaskMetrics`, or once-only settlement marker fires on the tournament winner path at all.
-**Fix:** Mirror `handleTidepoolFilterCompletion`'s settlement block in `dispatchTournamentReduce` after `collectTournamentDecisions`, gated by a `TidepoolWinnerSettledUID`-style attempt-keyed marker: `budget.RollUpUsage(ctx, r.Client, project, usage)`, release every `filterVerifierReservationKey(uid)+"-seat"+i` slot (a tournament sibling of `releaseFilterVerifierReservations` that iterates seats 0..K-1), `setPricingFallbackIfNeeded`, `emitTaskMetrics`, `setBudgetBlockedIfNeeded`. Also release the seat slots in `failTidepoolGroup`'s tournament case (see CR-02).
-
-### CR-02: A hard-failed tournament round (0/N or below minSuccess) permanently wedges the seam — the exact Phase 59 "Root cause #2" defect, reintroduced for the new strategy
-
-**File:** `internal/controller/tidepool.go:173` (checkTidepoolReduceReadiness groupFailed branch)
-**Issue:** The seam-escalation route for a hard-failed round is gated on `task.Spec.Tidepool.Reduce.Strategy == reduceStrategyFilter && task.Spec.Tidepool.Rung != ""`. A tournament round whose candidates all fail before any verdict lands (infra failure, image crash, budget kill) falls through to the bare `failTidepoolGroup`, which "patches only this reduce CR and leaves the seam permanently parked" — the precise failure Phase 59's `exhaustFilterHardFail` was built to fix (quoted from the comment three lines above the gate). The seam Plan/Phase/Milestone's ordinary single-planner dispatch stays suppressed forever, because `triggerTournamentRound`'s idempotency marker finds the existing seed Task and returns `triggered=true` on every subsequent reconcile (hosting_chain.go:480-487). No condition or escalation ever lands on the seam. Additionally, `failTidepoolGroup`'s WR-06 verifier-slot release (tidepool.go:941-943) also only fires for the filter strategy, so this path leaks the tournament round's N*K seat reservations too (compounds CR-01).
-**Fix:**
+**File:** `internal/controller/tournament_merge.go:383` (sibling-role stamp), `internal/controller/tidepool_rails.go:251-265` (tidepoolWaveCapCheck partition), `internal/controller/task_controller.go:919-935` (gateChecksTidepoolSibling)
+**Issue:** The Defect-A fix stamps every merge member `LabelTidepoolRole=sibling` with NO `LabelTidepoolGroup`. That routes it through `gateChecksTidepoolSibling` → `tidepoolWaveCapCheck`, where the partition classifies every listed sibling-role Task with `s.Labels[LabelTidepoolGroup] == groupID` into `groupN` — and for a merge member `groupID` is `""`, which matches every OTHER merge member in the project, **including terminal ones** (the `groupN` branch has no Succeeded/Failed skip; only the `otherNonTerminal` branch does, tidepool_rails.go:255-262). Succeeded merge members are never deleted (only Failed ones, via `retryOrExhaustTournamentMerge`), so each completed tournament round leaves one permanently-counted phantom "group member" behind. With the default `AggregateCap=10` (`ResolveTidepoolRails`, dispatch_helpers.go:644), the 11th round's merge member computes `groupN=11 > 10` and is held with `ConditionTidepoolWaveCapHeld` on a 30s requeue **forever** — the reduce parks "awaiting the graft-merge stage" indefinitely and the seam never completes. Raising `AggregateCap` is a treadmill, not a fix: every completed round permanently consumes another unit. This is a deterministic eventual wedge for any project that runs more tournament rounds than the cap (TIDE-on-TIDE with plan-level tournaments across a 10+-plan milestone hits it in one run). Pre-61-11 the merge member carried no role label and never entered this gate, so this is introduced by the delta.
+**Fix:** Exclude the merge member from the wave-cap gate entirely (it is a single convergence-stage Task, not a fanned shape) — e.g. in `gateChecksTidepoolSibling`, skip `tidepoolWaveCapCheck`/`ensureTidepoolGroupReservation` when `task.Labels[owner.LabelTidepoolGroup] == ""` (the same discriminator `tournamentMergeMemberSiblingPromptGate` already uses):
 ```go
-// tidepool.go:173 — generalize the round-strategy gate:
-strategy := task.Spec.Tidepool.Reduce.Strategy
-if (strategy == reduceStrategyFilter || strategy == reduceStrategyTournament) && task.Spec.Tidepool.Rung != "" {
-    return r.exhaustFilterHardFail(ctx, task, project, siblings)
+if task.Labels[owner.LabelTidepoolGroup] == "" {
+    // merge member: prompt gate already ran; its budget slot is the round's
+    // up-front "+1" reservation — no group rails apply to a group-less member.
+    return r.checkReadinessGates(ctx, task, project)
 }
 ```
-(`exhaustFilterHardFail` is already rung/strategy-generic internally — it resolves the seam via `resolveRungWinnerParent` from the siblings' `Spec.Rung`.) Also extend `failTidepoolGroup`'s slot-release branch to release tournament seat keys.
-
-### CR-03: No durable panel-landed marker — seat-Job TTL-GC during the merge/salvage pipeline re-dispatches (re-bills) the entire N*K panel, repeatedly
-
-**File:** `internal/controller/tournament.go:386-401` (dispatchTournamentPanel NotFound branch), `internal/dispatch/podjob/jobspec.go:80,825` (DefaultTTLSecondsAfterFinished=600)
-**Issue:** Every reconcile of a non-terminal tournament reduce re-runs the full pipeline from `dispatchTournamentPanel` (dispatchTidepoolReduce → dispatchTournamentReduce), and the reduce parks with a 10s requeue throughout the merge stage. All seat Jobs carry `TTLSecondsAfterFinished: 600`. The merge stage comfortably exceeds 600s in a real run: merge-member create + prompt-writer reporter Job + a real planner Job (up to 660s active deadline) + salvage stage push Job + prune push Job, plus any bounded merge retry lap (delete + re-create + fresh prompt-writer + fresh planner). Once a terminal seat Job is TTL-GC'd, `r.Get` returns NotFound → the seat is added to `pending` → the whole-shape admission re-`Create`s all N*K seat Jobs with fresh billable dispatches. This repeats every TTL window until the reduce finalizes — and *indefinitely* if the merge member wedges (e.g. CR-04's silent park, or a missing reporter image). There is no reservation re-charge on this path (dispatchTournamentPanel deliberately makes no store call), and per CR-01 the spend is budget-invisible, so nothing bounds it. A secondary correctness effect: the re-run panel's fresh verdicts are re-ranked, so the "winner" fed into `ensureTournamentMerge`/`stageAndPruneTournamentRound`'s MergeProvenance can silently flip mid-merge while the merge member (already created from the first winner's material) proceeds — provenance and prompt drift apart. Note the verdicts are read from pod container statuses (`ReadVerifierPanelOut`, backend.go:404-455), which vanish with the TTL'd Job, so re-dispatch is the *only* recovery — this is structural, not a timing accident. The `TaskTraceReporterSpawnedUID` doc comment (task_types.go) documents this exact "name-only spawn gate re-opens after TTL-GC" defect class and its durable-UID-marker cure; the tournament panel shipped without one.
-**Fix:** Persist a durable per-attempt marker on the reduce once every seat has been observed terminal and decisions collected (mirror `TidepoolWinnerSettledUID`: e.g. `status` condition or field `TournamentPanelLandedUID = "<reduceUID>-<attempt>"`, plus persisting the folded per-candidate decisions — the salvage record path already serializes exactly this shape). When the marker matches, skip `dispatchTournamentPanel`/`collectTournamentDecisions` and proceed straight to the merge seam with the persisted decisions.
-
-### CR-04: `isTournamentMergeMemberTask` matches every tournament round candidate sibling — N redundant prompt-writer Jobs per round, and a failed one parks its candidate forever with no requeue, wedging the whole round
-
-**File:** `internal/controller/tournament_merge.go:93-97` (isTournamentMergeMemberTask), `internal/controller/task_controller.go` (tournamentMergePromptGate), `internal/reporter/materialize.go:488-516` (ExpandTidepool sibling shape)
-**Issue:** `ExpandTidepool` builds each candidate sibling as `base.DeepCopy()` with `Spec.Tidepool = nil`, `Spec.Rung = <group rung>`, and the seed's `Spec.PromptPath` inherited unchanged (`tournament/<round>/prompt.md`). Every tournament candidate sibling therefore satisfies all three legs of `isTournamentMergeMemberTask` (Rung != "", Tidepool == nil, tournament/ prefix) — the predicate's own doc comment only claims to distinguish the merge member from the *seed* and from plain Tasks; it misses the sibling case entirely. Consequences: (1) `tournamentMergePromptGate` fires for all N candidates, each spawning its own `RoundPromptWriterJobNameFor(sibling.UID)` reporter Job that redundantly rewrites the same `tournament/<round>/prompt.md` (content happens to be byte-identical, so no corruption — but N wasted reporter Jobs and one park lap per candidate per round). (2) The failure branch is a silent deadlock: on `promptWriteFailed`, `ensureRoundPromptWritten` returns `ctrl.Result{}` (tidepool.go:813-815) and `tournamentMergePromptGate` returns `taskGateResult{shouldHalt: true, result: res}` — an *empty* result with **no RequeueAfter, no condition patch, no Event**. The candidate never dispatches and never requeues; the reduce then waits forever on "all siblings terminal" (10s requeue loop). The designed recovery driver (`ensureTournamentMerge` → `retryOrExhaustTournamentMerge`) only watches the *merge member's* writer Job, never a sibling's, so a single transient reporter failure on any of the N redundant Jobs wedges the round with zero operator surface.
-**Fix:** Tighten the discriminator to the merge member's unique PromptPath shape:
-```go
-func isTournamentMergeMemberTask(task *tideprojectv1alpha3.Task) bool {
-    return task.Spec.Rung != "" &&
-        task.Spec.Tidepool == nil &&
-        strings.HasPrefix(task.Spec.PromptPath, tournamentPromptPathPrefix) &&
-        strings.HasSuffix(task.Spec.PromptPath, "/merge/prompt.md")
-}
-```
-(or exclude `Labels[owner.LabelTidepoolRole] == "sibling"`). Independently, give the merge gate's `promptWriteFailed` branch a bounded requeue + a visible condition so the merge member itself can never go dark either.
+Alternatively (defense in depth), make `tidepoolWaveCapCheck`'s `groupN` branch skip terminal Tasks when `groupID == ""`. Add a regression test with ≥2 Succeeded group-less merge members + a fresh one against a small cap.
 
 ## Warnings
 
-### WR-01: A zero-clear tournament round's regeneration lap silently degrades into a generate-and-filter round the operator never enabled
+### WR-01: Hard-failed tournament round under `onExhaustion=requireApproval` still leaks all N*K seat reservations (residual leg of R1 CR-01/CR-02)
 
-**File:** `internal/controller/tidepool.go:1145-1150` (routeFilterZeroClear regen branch), `internal/controller/tidepool.go:1205-1229` (triggerFilterRegeneration seed)
-**Issue:** `dispatchTournamentReduce` routes zero floor-clearers through `routeFilterZeroClear` "reused UNMODIFIED". On a plan-rung seam (default `maxIterations: 1`), that triggers `triggerFilterRegeneration`, which hard-codes the regen seed as `Reduce{Strategy: reduceStrategyFilter}` with a `generate-filter/` PromptPath. A tournament round's bounded retry therefore re-runs as a *filter* round: no K-panel, no merge stage, a different reservation formula, and a shape the operator explicitly did not opt into — created directly, bypassing the `generateFilter` config gate entirely (it fires even when `subagent.generateFilter.levels.plan.enabled=false`). This is the "silent precedence pick / silent shape degrade" class D-12 exists to park loudly. The gap is acknowledged in a test comment (`tournament_test.go:259-262`: "regen-lap's own strategy-preservation correctness, which is out of this plan's declared scope") but is not routed to any gap plan or surfaced to the operator.
-**Fix:** Thread the originating strategy into the regen trigger (parameterize `triggerFilterRegeneration` on strategy + PromptPath prefix, copying `Reduce.Strategy` from the exhausted reduce), or — if a regen tournament round is intentionally out of scope — make a plan-rung tournament zero-clear route straight to `exhaustFilterZeroClear` (consume no regen lap) and document that tournament has no regeneration.
+**File:** `internal/controller/tidepool.go:1441-1456` (parkTidepoolFilterAwaitingSeamApproval), `internal/controller/tidepool.go:1416-1418` (escalateFilterSeamExhausted requireApproval leg)
+**Issue:** The 61-12 fix releases tournament seat slots at settlement (`dispatchTournamentReduce`) and at the group terminal (`failTidepoolGroup`). But a hard-failed round (0/N — panel never dispatched, so settlement never runs) whose seam policy is `requireApproval` routes `exhaustFilterHardFail` → `escalateFilterSeamExhausted` → `parkTidepoolFilterAwaitingSeamApproval`, which releases **only** the reduce's own bare-UID slot — `failTidepoolGroup` (the only tournament seat-release site on this path) is never called on that leg. The round's N*K never-dispatched `<uid>-filter-seat<i>` reservations stay held for the manager's lifetime, inflating `TotalReserved()` and risking phantom `BudgetBlocked` holds on later dispatch — exactly the R1 CR-01 leak class, surviving on one policy leg. (The filter strategy's N `-filter` keys have the same gap on this leg — pre-existing Phase 59 behavior, noted for the eventual root fix.) The 61-12 regression test only covers the plan-level default `escalate` leg.
+**Fix:** Release the round's verifier slots in `parkTidepoolFilterAwaitingSeamApproval` (it already receives `task`; thread `siblings` through, or release inside `escalateFilterSeamExhausted` before branching on the policy leg), strategy-switched exactly like `failTidepoolGroup`'s new release block. Extend the hard-fail test table with a `requireApproval` case asserting seat keys reach 0.
 
-### WR-02: The degenerate panel path dispatches seat Jobs with empty Provider.Vendor/Model and silently skips the per-seat vendor gate
+### WR-02: A crash (or sustained patch failure) between the panel-landed and settled markers re-bills the entire N*K panel and can silently flip the winner mid-merge
 
-**File:** `internal/controller/tournament.go:146-171` (resolveTournamentPanelSeats), `internal/controller/tournament.go:584-599` (buildTournamentVerifierEnvelopeIn), `internal/controller/dispatch_helpers.go:853-864` (distinctSeatVendors)
-**Issue:** When `TournamentDefaults[level].Panel` is nil or `K<=1`, `resolveTournamentPanelSeats` returns one zero-value seat and its doc comment claims "callers gate on len(seats)<=1 as the degenerate single-verifier case" — but no caller does. `dispatchTournamentPanel` dispatches the empty seat as-is: `distinctSeatVendors` skips empty-string vendors, so the WR-03 vendor gate never runs for it, and `buildTournamentVerifierEnvelopeIn` stamps `Provider{Vendor: "", Model: ""}` into the envelope — unlike the filter path's `buildFilterVerifierEnvelopeIn`, which resolves through `resolveVerifierVendor`/`resolveVerifierModel` (task_controller.go:4147-4150). Reachable in production: a helm upgrade that disables/removes the level's tournament block while a round is mid-flight (Deps map re-resolves to zero value on the next reconcile), or a hand-applied tournament Task at an unconfigured level (the reduce path never re-checks the config gate). Behavior then depends on the verifier image's handling of an empty vendor rather than on any controller-side gate.
-**Fix:** In the `panel == nil || panel.K <= 1` branch, resolve the single seat exactly like the K>1 branch's fallback: `return []pkgdispatch.VerifyPanelSeat{{Vendor: resolveVerifierVendor(project, level, ...), Model: resolveVerifierModel(project, level, ...)}}`.
+**File:** `internal/controller/tournament.go:106-159` (marker gate + fall-through), `internal/controller/tournament.go:112-125` (window rationale comment)
+**Issue:** The CR-03 skip requires **both** markers (`panelLanded && alreadySettled`). The code comment argues the settlement-only-pending window "closes within the same reconcile cascade, long before a seat Job's own 600s TTL could ever fire" — but that assumption breaks on a manager crash/restart between the two status patches: `persistTournamentPanelDecisions` lands, the process dies before `stampTidepoolWinnerSettledUID`, and the manager stays down (or crash-loops) >600s. K8s' TTL controller GC's the terminal seat Jobs independently of TIDE; on restart the reconcile takes the fall-through branch, `dispatchTournamentPanel` finds every seat NotFound, and re-Creates all N*K billable verifier Jobs — the exact re-bill CR-03 exists to prevent. Secondary correctness effect even without TTL-GC: on the fall-through, the fresh `collectTournamentDecisions` fold is ranked and settled, but `persistTournamentPanelDecisions` is a no-op (marker already matches), so if the fresh verdicts differ from the persisted ones, this reconcile's winner/merge inputs diverge from what every subsequent matched-marker reconcile will reconstruct — the provenance-drift class CR-03 aimed to close.
+**Fix:** Persist the summed panel `Usage` (one int + fallback-model string — bounded) alongside `PersistedPanelDecisions` in the same patch, then gate the skip on `panelLanded` alone: a reconcile that finds `panelLanded && !alreadySettled` reconstructs decisions AND usage from status and runs only the settlement block — never re-reads or re-dispatches the panel.
 
-### WR-03 (new aspect of known Defect A): the unlabeled merge member's failure raises a project-wide FailureHalt under conservative profile, freezing its own bounded retry
+### WR-03: The 300s reporter-Job TTL re-opens the merge member's prompt/carry gates during a >300s merge/salvage stage — a re-created reporter's failure deletes a Running-or-Succeeded merge member (duplicate billable lap / false round failure)
 
-**File:** `internal/controller/tournament_merge.go:260-297` (createTournamentMergeMember — no tidepool labels), `internal/controller/failure_halt.go:100` (sibling-only tolerance guard)
-**Issue:** Beyond the already-routed `succeededTaskBranches` consequence, the missing `tideproject.k8s/tidepool-role` label has a second effect: `setFailureHaltIfNeeded`'s tolerance guard only absorbs a Failed task labeled `LabelTidepoolRole == "sibling"`. The merge member carries no tidepool labels, so on a `FailureProfile: conservative` project, its ordinary Failed terminal (a crashed merge planner Job) stamps project-wide `ConditionFailureHalt` — which `checkDispatchHolds` then reads to block the *re-created* merge member's own dispatch. The bounded merge-only retry (`retryOrExhaustTournamentMerge`) burns its iteration budget parking against the halt it caused, and recovery requires `tide resume --retry-failed` — defeating T-61-04's "retry ONLY the merge stage" design on conservative projects.
-**Fix:** When fixing Defect A's label gap, ensure the chosen labeling (or an explicit merge-member exemption in `setFailureHaltIfNeeded`) also exempts the merge member from the conservative-profile halt while its seam-level bounded retry has iterations remaining.
+**File:** `internal/controller/tournament_merge.go:148-157` (prompt gate runs before the phase switch), `internal/controller/tournament_merge.go:536-546` (retry deletes the member unconditionally), `internal/controller/tidepool.go:814-861` (ensureRoundPromptWritten name-only gate), `internal/controller/reporter_jobspec.go:539` (ttlVal = 300)
+**Issue:** `ensureTournamentMerge` re-runs `ensureRoundPromptWritten` on **every** reduce reconcile, **before** checking the merge member's terminal phase — and `ensureRungWinnerCarried` is likewise re-consulted on every reconcile of the Succeeded branch. Both gates are name-only Job lookups against reporter Jobs carrying `TTLSecondsAfterFinished: 300`. The merge/salvage stage routinely exceeds 300s (real merge planner Job up to its wall-clock cap, then salvage-stage push Job, then prune push Job, each parking on 10s requeues). Once the prompt-writer Job TTL-GCs: (a) benign case — NotFound → the writer is re-Created and the reduce re-parks `promptWritePending` mid-salvage (wasted reporter Jobs + added latency, recurring every TTL window); (b) hazardous case — the re-created writer Job **fails** (transient infra/image issue) → `promptWriteFailed` → `retryOrExhaustTournamentMerge`, which increments the seam iteration and **deletes the merge member without checking its phase** — killing a Running merge member's in-flight billable Job via owner-ref cascade, or deleting a Succeeded merge member whose children were already materialized, then re-creating and re-dispatching a fresh merge (second billable dispatch; a second winner-carry reporter materializing a second set of children under the same host Plan). The analogous carry-reporter TTL re-open can turn a re-created carrier's failure into `carryFailedEmpty` → `failTidepoolWinnerCarriedNothing` — failing a round that already carried successfully. This is the exact "name-only spawn gate re-opens after TTL-GC" defect class the codebase documents on `TaskTraceReporterSpawnedUID` and that 61-13 just fixed for the panel — the merge stage's two reporter gates shipped without the durable-marker cure.
+**Fix:** Check `mergeMember.Status.Phase` **before** the prompt gate in `ensureTournamentMerge` (a Succeeded/Failed member no longer needs its prompt staged), and add a durable "prompt written for member UID" marker (mirror `TournamentPanelLandedUID`'s shape) so a TTL'd writer Job never re-opens the gate. In `retryOrExhaustTournamentMerge`, refuse to delete a merge member whose phase is not `Failed`.
 
-### WR-04: The merge prompt hands the graft stage dead references — planner-rung candidate branches are deliberately empty, and the runner-ups' real product channel is never named
+### WR-04: A transient panel-envelope read error is durably persisted as a BLOCKED verdict — CR-03's marker makes the first fold final
 
-**File:** `internal/subagent/common/templates/system_merge.tmpl:15-22`, `internal/controller/tournament_merge.go:335-364` (renderTournamentMergePrompt)
-**Issue:** The merge prompt identifies the winner's base and every runner-up's graft material exclusively by `tide/wt-<uid>` branch name. Tournament rounds only exist at planner rungs (plan/phase/milestone/project — `tournamentLevelKeys`), and for a rung-planner dispatch the worktree branch is "deliberately empty — 57-06/57-08's airtight child-CRD channel" (`ensureRungWinnerCarried`'s own doc, tidepool.go:578-583): the real product is `EnvelopeOut.ChildCRDs`, durably at `/workspace/envelopes/<uid>/children/*.json` on the PVC the merge pod mounts. The prompt never mentions that path, so the merge LLM's only usable graft inputs are each runner-up's bounded one-line `Summary` and score — the D-05 "graft the best material from every runner-up" contract degrades to summary-guided regeneration unless the model independently discovers the envelopes directory. (The salvage record correctly reads `ChildCRDs` for exactly this reason — `collectCandidateChildCRDs`'s "read the real product from its channel" precedent was applied to the record but not to the merge prompt.)
-**Fix:** Extend `mergeRunnerUpRenderData` (and the winner's reference) with the workspace-relative children path (`envelopes/<uid>/children/`) — or inline each runner-up's bounded child JSON, reusing `boundSalvageChildCRDs` — and update `system_merge.tmpl` to direct the model at those paths instead of (or alongside) the branch refs.
+**File:** `internal/controller/tournament.go:476-483` (collectTournamentDecisions fail-closed branch), `internal/controller/tournament.go:156-158` (immediate persist)
+**Issue:** `collectTournamentDecisions` folds **any** `readVerifierPanelEnvelopes` error — including transient K8s API/transport errors from `ReadVerifierPanelOut`'s pod-status reads — into a fail-closed BLOCKED decision for that candidate. Pre-61-13 that was self-healing: the next reconcile re-collected. Post-61-13, the very same reconcile persists the fold via `persistTournamentPanelDecisions` and every subsequent reconcile reconstructs from it — a hiccup at the one collect moment permanently blocks a candidate that has a real APPROVED verdict sitting in its seat envelopes, and if it hits all candidates, a fully-paid round durably zero-clears and escalates the seam. Fail-closed is right for *genuinely unparseable* envelopes; it is wrong to make *transient transport errors* durable.
+**Fix:** In the collect loop, distinguish error classes: return the error to the caller (failing the reconcile for an ordinary backoff-retry) when `readVerifierPanelEnvelopes` reports a transport/API error, reserving the persisted BLOCKED fold for zero-seat / unparseable-envelope outcomes. (`ReadVerifierPanelOut` already separates "could not list pods" errors from per-seat parse failures.)
+
+### WR-05: The Defect-B plan-verify drive is one-shot and races Plan validation — a Plan validated after carryDone permanently misses the standing plan-check tier
+
+**File:** `internal/controller/tournament_merge.go:266-290` (driveTournamentPlanSeamVerifyReachable), `test/integration/kind/testdata/tournament-billable-fixture/namespace.yaml:132-146` (TIMING NOTE documenting the live occurrence)
+**Issue:** `driveTournamentPlanSeamVerifyReachable` runs exactly once, on the reconcile where the salvage stage first returns `proceed=true`, immediately before `finalizeTidepoolQuorumSucceeded` stamps the reduce terminal. If the host Plan's `ValidationState` is not yet `Validated`/`FileTouchMismatch` at that one moment, the drive is skipped with only an Info log, the reduce finalizes, and — as the fixture's own 61-16 TIMING NOTE records — "silently leaves Plan.Status.Phase empty forever (no retry — the reduce Task is terminal once Succeeded)". The billable lap worked around it operationally (patch ValidationState immediately after apply); the product-side race remains: any directly-authored Plan whose validation lands after the round's carryDone loses its plan-check tier for that round, recoverable only by a manual `kubectl` phase patch nobody is told to make (no Event, no condition — just a V(0) Info log).
+**Fix:** Make the drive re-entrant instead of one-shot — e.g. gate `finalizeTidepoolQuorumSucceeded` on the drive having either succeeded or been positively determined inapplicable (park with the existing 10s requeue while the host Plan is unvalidated, bounded by a small retry budget), or emit a Warning Event on the host Plan when the drive is skipped so the miss is at least operator-visible.
+
+### WR-06: A parked zero-clear tournament round re-emits its completion metric on every subsequent reconcile — divergence from the filter path's guarded re-entry
+
+**File:** `internal/controller/tournament.go:186-192` (unconditional routeTournamentZeroClear), `internal/controller/tournament.go:347-349` (emitTaskMetrics countCompletion=true), vs `internal/controller/task_controller.go:4396-4398` (filter's alreadySettled early return)
+**Issue:** The filter path guards zero-clear re-entry: once settled, `handleTidepoolFilterCompletion` returns a bare park without re-routing. `dispatchTournamentReduce` calls `routeTournamentZeroClear` **unconditionally** after the settlement block — and that router emits `emitTaskMetrics(..., countCompletion=true)` before `escalateFilterSeamExhausted`'s re-entry guard can short-circuit. On the `escalate` leg the reduce goes terminal Failed and re-entry stops; but on the `requireApproval` leg the reduce parks Pending (non-terminal), so every subsequent watch event — including the N*K seat Jobs' own TTL-GC deletion events ~600s later, plus cache resyncs and manager restarts — re-runs the matched-marker path, hits `ranked==0`, and increments the task-completion counter again with zero usage. Completion/cost dashboards drift for as long as the round stays parked.
+**Fix:** Mirror the filter path's guard — in the `ranked==0` branch, when `alreadySettled` (i.e. this is a re-entry, not the genuine terminal), return a bare park without re-invoking `routeTournamentZeroClear`; or move the `emitMetrics` call in `routeTournamentZeroClear` after the escalation's re-entry guard.
 
 ## Info
 
-### IN-01: `rankTournamentCandidates` uses non-stable `sort.Slice` with a tie-able final key
+### IN-01: `TournamentPanelDecision.Index` is persisted but never read — its doc comment claims a purpose the code does not implement
 
-**File:** `internal/controller/tournament.go:247-259`
-**Issue:** Two floor-clearers with equal score/blockers/findings whose `LabelTidepoolIndex` labels are both missing or unparsable both key to `math.MaxInt`, leaving the comparator with no total order — `sort.Slice` is not stable, so rank order (including the winner) can differ between reconciles. Production siblings always carry unique indexes, but hand-applied fixtures may not, and CR-03's re-rank path makes any nondeterminism live.
-**Fix:** Use `sort.SliceStable` (input order from `listTidepoolSiblings` is deterministic per snapshot), or log a warning when two clearers tie at `math.MaxInt`.
+**File:** `api/v1alpha3/task_types.go:562-566`, `internal/controller/tournament.go:543` (write), `internal/controller/tournament.go:574-591` (reconstruct ignores it)
+**Issue:** The field's doc (and the CRD description) says Index is captured "so the D-03 final tie-break key survives a matched-marker reconstruction without a fresh label read" — but `reconstructTournamentDecisions` never reads it, and `rankTournamentCandidates` re-derives the tie-break via a fresh `filterTidepoolIndex` label read on the live sibling. The persisted value is dead data; additionally a missing/unparsable label persists as `math.MaxInt` (9223372036854775807) in CRD status, which is confusing in `kubectl get -o yaml` output.
+**Fix:** Either consume the persisted Index in the matched-marker rank (fulfilling the doc's claim) or drop the field + doc sentence. If kept, persist `-1` (or omit) instead of `math.MaxInt` for a missing label.
 
-### IN-02: Merge-stage exhaustion reuses `failTidepoolGroup`'s below-minSuccess vocabulary, producing a self-contradictory operator message
+### IN-02 (carried forward from round 1): Merge-stage exhaustion still stamps the self-contradictory below-minSuccess message
 
-**File:** `internal/controller/tournament_merge.go:423-428`, `internal/controller/tidepool.go:908-919`
-**Issue:** On merge exhaustion, `escalateFilterSeamExhausted`'s default leg stamps the reduce Failed via `failTidepoolGroup` with the winner+graft (all Succeeded) as `siblings`, yielding `Reason=TidepoolGroupFailed` and a message like "tidepool group failed: 2/2 sibling(s) succeeded, below reduce.minSuccess=1" — arithmetically false and mislabeling a merge-stage failure as a quorum shortfall.
-**Fix:** Pass a merge-specific message/reason (e.g. reuse the already-built `message` from `retryOrExhaustTournamentMerge`) into the reduce's terminal stamp instead of the below-minSuccess template.
+**File:** `internal/controller/tournament_merge.go:550-555`, `internal/controller/tidepool.go:918-928` (failTidepoolGroup message)
+**Issue:** Unfixed from round 1: on merge exhaustion, `escalateFilterSeamExhausted`'s default leg stamps the reduce Failed via `failTidepoolGroup` with the (all-Succeeded) winner+graft as `siblings`, producing "tidepool group failed: 2/2 sibling(s) succeeded, below reduce.minSuccess=1" — arithmetically false and mislabeling a merge-stage failure as a quorum shortfall. The seam gets the correct `message`; the reduce does not.
+**Fix:** Thread the caller-built `message` into the reduce's terminal stamp (add a message override parameter to `failTidepoolGroup` or a merge-specific fail helper).
 
-### IN-03: The reduce's Pending park message is wrong on the vendor-gate branch
+### IN-03 (carried forward from round 1): The reduce's Pending park message is wrong on the vendor-gate branch
 
-**File:** `internal/controller/tournament.go:94-96, 366-372, 178-192`
-**Issue:** When `dispatchTournamentPanel` parks on `vendorGateCheck` (unsupported seat vendor), it returns `(false, nil)` and the caller parks via `parkTournamentReducePending` with "waiting for every candidate's tournament panel Job to reach a terminal phase" — while zero Jobs exist and none ever will until the operator fixes the vendor config. The UnsupportedVendor condition is on the reduce, but the Reconciling message actively misleads.
-**Fix:** Return a distinct signal (or park with a vendor-specific message) from the vendor-parked branch.
+**File:** `internal/controller/tournament.go:650-656` (vendor park returns (false, nil)), `internal/controller/tournament.go:306` (park message)
+**Issue:** Unfixed from round 1: when `dispatchTournamentPanel` parks on an unsupported seat vendor it returns `(false, nil)`, and the caller parks with "waiting for every candidate's tournament panel Job to reach a terminal phase" — while zero Jobs exist and none will until the operator fixes the vendor config. The `UnsupportedVendor` condition is present but the Reconciling message actively misleads.
+**Fix:** Return a distinct signal from the vendor-parked branch (or park with a vendor-specific message).
 
-### IN-04: New credproxy probe tests select the sidecar positionally
+### IN-04 (carried forward from round 1, revised): rank tie-break has no total order when two clearers both lack parsable index labels
 
-**File:** `internal/dispatch/podjob/jobspec_test.go:377-446`
-**Issue:** `TestBuildJobSpec_CredproxyReadinessProbeIsExecCheckReady` / `...HasStartupProbeExecCheckReady` assert on `initContainers[1]`. BuildJobSpec inserts the worktree-checkout init container *between* the envelope-writer and credproxy for level-verify Jobs, so any future change to `buildTestOptions` (or a copied test with WorktreeCheckoutImage set) would silently assert against the wrong container.
-**Fix:** Select the container by `ContainerNameCredproxy` instead of index (a helper already exists in the test file's style for the subagent container).
+**File:** `internal/controller/tournament.go:432-444`
+**Issue:** Round 1 flagged `sort.Slice` non-stability. Revised analysis: Go's sort is deterministic for identical input, and `listTidepoolSiblings` returns name-ordered items, so in practice the winner is stable across reconciles. The residual nuance: when two floor-clearers tie on all three score keys AND both key to `math.MaxInt` (missing/garbled index labels — hand-applied fixtures), the final order is an artifact of pdqsort over input order rather than any declared rule, and `sort.Slice` (vs `SliceStable`) means the input's name order is not even guaranteed to be preserved.
+**Fix:** `sort.SliceStable`, or add a terminal name-comparison key so the comparator is a total order.
+
+### IN-05: Stale test comment — zero-clear settlement test still says the round routes "through routeFilterZeroClear"
+
+**File:** `internal/controller/tournament_test.go` (TestDispatchTournamentReduce_ZeroClear_SettlesUsageAndReleasesSeatsOnce doc comment)
+**Issue:** The 61-12 test's comment predates the 61-15 routing change; the code now routes through `routeTournamentZeroClear`. The assertion body is unaffected, but the comment will misdirect a future reader about which router owns the terminal.
+**Fix:** Update the comment to name `routeTournamentZeroClear`.
+
+### IN-06: `subagent.levels.<level>.image` is a dead chart-value key — the silent-misconfig class that shipped v1.0.0's stub-image bug is recurring
+
+**File:** `test/integration/kind/testdata/tournament-billable-fixture/config-declared.yaml:50-55` (the 61-16 finding note)
+**Issue:** The fixture documents (from the 61-16 live lap) that `subagent.levels.<level>.image` is accepted by the chart but wired to nothing — the winner-carried Task children dispatched on the REAL subagent image while the fixture author believed they were on the stub. Triaged as a fixture-scope correction, but structurally this is the same "dead config key silently ignored" class as the v1.0.0 `spec.subagent.image` bug. A misconfigured production install would silently dispatch the wrong (billable) image.
+**Fix:** Out of this delta's file scope, but worth a routed follow-up: either wire per-level images in `deployment.yaml` or reject/warn on the unused key (values.schema.json or a chart-parse check).
+
+### IN-07: The seam's single `LoopStatus.Iteration` budget is now shared by THREE consumers — merge retries also debit the standing plan-check loop's laps
+
+**File:** `internal/controller/tournament_merge.go:523-535` (merge retry increments seam iteration), `internal/controller/tidepool.go:1172` (zero-clear regen reads the same counter)
+**Issue:** T-61-04 documents the merge retry sharing one seam budget with the zero-clear regen lap. But the host Plan's `LoopStatus.Iteration` is also the standing plan-check verify loop's repair/re-plan counter (Phase 52) — which the merged artifact re-enters by design (D-06, and now reachably so per the 61-11 fix). A merge crash that consumes the plan seam's single default iteration (`MaxIterations=1`) leaves the subsequent plan-check loop with zero repair laps: its first non-APPROVED verdict exhausts immediately. That three-way coupling is plausibly intended ("one seam budget") but is documented only for two of the three consumers.
+**Fix:** Document the third consumer at `retryOrExhaustTournamentMerge`'s budget comment, or (if unintended) confirm with a test that a merge-retried round's plan-check loop retains its expected repair lap.
 
 ---
 
-_Reviewed: 2026-08-05T04:49:42Z_
+_Reviewed: 2026-08-06T15:52:18Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
