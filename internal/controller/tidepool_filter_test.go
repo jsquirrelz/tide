@@ -1307,6 +1307,94 @@ func TestGenerateFilterHardFail_TournamentStrategy_EscalatesSeamAndReleasesSeats
 	}
 }
 
+// TestGenerateFilterHardFail_TournamentStrategy_RequireApproval_ReleasesSeats
+// extends the hard-fail escalation table to the OTHER exhaustion policy leg
+// (Phase 61 61-18 WR-01): a hard-failed tournament round at a rung whose
+// seam default is onExhaustion=requireApproval (the phase rung) routes
+// escalateFilterSeamExhausted's requireApproval branch to
+// parkTidepoolFilterAwaitingSeamApproval instead of failTidepoolGroup — the
+// ONE call site failTidepoolGroup's own strategy-switched seat release never
+// reaches. Pre-fix, the round's K seat reservations (and the reduce's own
+// "+1" merge-stage slot) leak for the manager's lifetime; post-fix they
+// release identically to the escalate leg above.
+func TestGenerateFilterHardFail_TournamentStrategy_RequireApproval_ReleasesSeats(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := newTournamentTestProject("tourn-hardfail-approval-proj")
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase-tourn-hf-approval", Namespace: "default", UID: types.UID("target-phase-tourn-hf-approval-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan-tourn-hf-approval", Namespace: "default", UID: types.UID("host-plan-tourn-hf-approval-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase-tourn-hf-approval"},
+	}
+	reduceName := "tide-tourn-phase-host-plan-tourn-hf-approval-uid"
+	reduce := newTournamentReduceFixture(reduceName, 1)
+	reduce.Spec.Tidepool.Rung = "phase"
+	sib0 := newHardFailedRungSibling(reduceName+"-s0", 0, "phase", "host-plan-tourn-hf-approval", reduceName)
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPhase, hostPlan, reduce, sib0).
+		WithStatusSubresource(targetPhase, hostPlan, reduce, sib0, project).
+		Build()
+
+	reservations := budget.NewReservationStore()
+	reservations.Reserve(string(reduce.UID), 300) // the "+1" merge-stage slot — never dispatched, must release
+	reservations.Reserve(filterVerifierReservationKey(string(sib0.UID))+"-seat0", 100)
+	reservations.Reserve(filterVerifierReservationKey(string(sib0.UID))+"-seat1", 100)
+
+	r := &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    newMapEnvReader(),
+			Reservations: reservations,
+			TournamentDefaults: map[string]pkgdispatch.TournamentLevelDefault{
+				"phase": {Enabled: true, Panel: &pkgdispatch.VerifyPanel{K: 2}},
+			},
+		},
+	}
+
+	gate, err := r.checkTidepoolReduceReadiness(context.Background(), reduce, project)
+	if err != nil {
+		t.Fatalf("checkTidepoolReduceReadiness: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("checkTidepoolReduceReadiness: shouldHalt = false, want true")
+	}
+
+	var gotPhase tideprojectv1alpha3.Phase
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "target-phase-tourn-hf-approval", Namespace: "default"}, &gotPhase); err != nil {
+		t.Fatalf("get target phase: %v", err)
+	}
+	if gotPhase.Status.Phase != tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+		t.Errorf("target phase Phase = %q, want %q (phase-level default onExhaustion=requireApproval)", gotPhase.Status.Phase, tideprojectv1alpha3.LevelPhaseAwaitingApproval)
+	}
+
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduceName, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+		t.Error("reduce phase = Failed, want Pending — a Failed reduce would raise a project-wide conservative-profile FailureHalt that the requireApproval park exists to avoid")
+	}
+	if !meta.IsStatusConditionTrue(gotReduce.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused) {
+		t.Error("reduce ConditionWaveOrLevelPaused is not True — the requireApproval re-entry guard marker is missing")
+	}
+
+	if got := reservations.ReservedFor(string(reduce.UID)); got != 0 {
+		t.Errorf("expected the reduce's merge-stage slot released; ReservedFor = %d", got)
+	}
+	if got := reservations.ReservedFor(filterVerifierReservationKey(string(sib0.UID)) + "-seat0"); got != 0 {
+		t.Errorf("expected the never-dispatched seat0 slot released on the requireApproval leg; ReservedFor = %d (WR-01)", got)
+	}
+	if got := reservations.ReservedFor(filterVerifierReservationKey(string(sib0.UID)) + "-seat1"); got != 0 {
+		t.Errorf("expected the never-dispatched seat1 slot released on the requireApproval leg; ReservedFor = %d (WR-01)", got)
+	}
+	if got := reservations.TotalReserved(); got != 0 {
+		t.Errorf("reservations.TotalReserved() = %d, want 0 — the requireApproval leg must not leak any of the round's held headroom", got)
+	}
+}
+
 // TestGenerateFilterHardFail_ScopeGuard_NonFilterOrRungEmpty_KeepsBareFailTidepoolGroup
 // proves the escalation routing is scoped precisely: a NON-filter strategy
 // group failure (even one that carries a Rung) and a Rung=="" filter group
