@@ -58,6 +58,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -811,13 +812,29 @@ const (
 // because the candidate itself does not exist yet either (T-59-14-02: a
 // structural precondition on object existence, never a re-timed
 // sleep/settle window).
+//
+// 61-19 (61-VERIFICATION.md gap 3): consults seed.Status.RoundPromptStagedUID
+// BEFORE the name-only Job Get — once a Task's prompt has been observed
+// staged, the durable marker short-circuits straight to promptWriteDone, so
+// the writer Job's own 300s TTL-GC (reporter_jobspec.go
+// TTLSecondsAfterFinished) can never re-open this gate. This is the SHARED
+// chokepoint the tournament merge member (tournament_merge.go) and the
+// generate-and-filter round SEED (expandConfigDeclaredTidepool) both call —
+// fixing it here closes the gap for both callers with zero caller-side
+// changes.
 func (r *TaskReconciler) ensureRoundPromptWritten(ctx context.Context, seed *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project) (ctrl.Result, promptWriteResult, error) {
+	if seed.Status.RoundPromptStagedUID != "" {
+		return ctrl.Result{}, promptWriteDone, nil
+	}
 	jobName := RoundPromptWriterJobNameFor(seed.UID)
 	var existing batchv1.Job
 	getErr := r.Get(ctx, client.ObjectKey{Namespace: project.Namespace, Name: jobName}, &existing)
 	switch {
 	case getErr == nil:
 		if isJobSucceeded(&existing) {
+			if sErr := r.stampRoundPromptStagedUID(ctx, seed, string(existing.UID)); sErr != nil {
+				return ctrl.Result{}, promptWritePending, fmt.Errorf("ensureRoundPromptWritten: stamp RoundPromptStagedUID: %w", sErr)
+			}
 			return ctrl.Result{}, promptWriteDone, nil
 		}
 		if isJobFailed(&existing) {
@@ -858,6 +875,32 @@ func (r *TaskReconciler) ensureRoundPromptWritten(ctx context.Context, seed *tid
 	default:
 		return ctrl.Result{}, promptWritePending, fmt.Errorf("ensureRoundPromptWritten: get prompt-writer Job %s: %w", jobName, getErr)
 	}
+}
+
+// stampRoundPromptStagedUID durably records that seed's prompt-writer Job
+// (jobUID) has been observed Succeeded — the 61-19 (61-VERIFICATION.md gap
+// 3) cure closing ensureRoundPromptWritten's name-only spawn gate against
+// the writer Job's own TTL-GC. Mirrors stampTidepoolWinnerSettledUID's
+// RetryOnConflict + re-Get + compare-and-skip + optimistic-locked status
+// patch idiom (task_controller.go) exactly, and — matching that marker's
+// posture, not TaskTraceReporterSpawnedUID's non-fatal one — RETURNS the
+// patch error to its caller: an unpersisted marker must never let the
+// caller believe the prompt is durably staged (fail-closed — the next
+// reconcile simply re-observes the Job, or re-Creates it if the TTL already
+// fired, which is the pre-fix behavior, never a worse one).
+func (r *TaskReconciler) stampRoundPromptStagedUID(ctx context.Context, seed *tideprojectv1alpha3.Task, jobUID string) error {
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		latest := &tideprojectv1alpha3.Task{}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(seed), latest); err != nil {
+			return err
+		}
+		if latest.Status.RoundPromptStagedUID == jobUID {
+			return nil // already set by a concurrent reconcile — idempotent
+		}
+		patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		latest.Status.RoundPromptStagedUID = jobUID
+		return r.Status().Patch(ctx, latest, patch)
+	})
 }
 
 // escalateRoundPromptWriteFailure routes a FAILED prompt-writer Job through

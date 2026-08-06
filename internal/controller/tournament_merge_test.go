@@ -617,7 +617,11 @@ func TestEnsureRoundPromptWritten_TTLGCdWriter_DoesNotReopenGate(t *testing.T) {
 			PromptPath: "generate-filter/roundprompt-ttlgc-task/prompt.md",
 		},
 	}
-	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(task.UID), Namespace: "default"}}
+	// UID set explicitly — the fake client (unlike a real apiserver) does
+	// NOT auto-assign one on Create, and the marker's whole point is to
+	// carry a real, distinguishing Job UID (never an empty string, which
+	// would be indistinguishable from "never staged").
+	writerJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: RoundPromptWriterJobNameFor(task.UID), Namespace: "default", UID: types.UID("roundprompt-ttlgc-writer-job-uid")}}
 
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(project, task, writerJob).

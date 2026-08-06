@@ -908,6 +908,21 @@ spec:
                 type: object
               phase:
                 type: string
+              roundPromptStagedUID:
+                description: |-
+                  RoundPromptStagedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
+                  that THIS Task's Spec.PromptPath has already been staged to the
+                  project PVC by its own in-namespace prompt-writer Job, so the
+                  name-only spawn gate in ensureRoundPromptWritten can never re-open
+                  after that Job's 300s TTL-GC (reporter_jobspec.go
+                  TTLSecondsAfterFinished) — the merge/salvage stage this Task feeds
+                  routinely outlives that window. The value is the Succeeded
+                  prompt-writer Job's own UID. Mirrors TaskTraceReporterSpawnedUID's
+                  durable per-attempt marker shape, but is per-Task and needs no
+                  attempt key: a retry lap deletes and re-Creates the member
+                  (retryOrExhaustTournamentMerge), and the fresh object carries empty
+                  status, so a stale marker can never leak across a retry.
+                type: string
               startedAt:
                 description: |-
                   StartedAt is the wall-clock time the reconciler dispatched the Job for this
