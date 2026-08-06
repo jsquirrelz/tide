@@ -400,3 +400,41 @@ round.
 Awaiting operator response at Task 2's blocking `checkpoint:human-verify`.
 This executor does not self-approve, does not tear down the cluster, and
 does not write the plan's SUMMARY.md until the operator signs off.
+
+## Operator sign-off — APPROVED (2026-08-06)
+
+**Decision: APPROVED.** The operator reviewed the evidence above — presented
+via the orchestrator's blocking `checkpoint:human-verify` — and approved it
+as sufficient. Per this plan's own doctrine, evidence informs, the human
+decides: this decision was made by the human operator, not the executor;
+the executor never self-approved at any point in this lap.
+
+What the operator's approval closes:
+
+- Assertion 5's second half (standing-tier re-verify) is confirmed OBSERVED
+  live for the first time, both legs — `Phase==Verifying`, a real plan-check
+  verifier Job dispatched, and rendered a real `REPAIRABLE` verdict that
+  drove a genuine findings-seeded repair cycle to a clean terminal
+  `Succeeded`.
+- Defect A (wave-integration phantom-branch) is confirmed CLOSED live — zero
+  `not something we can merge` anywhere in the session's controller log,
+  both legs' final wave-integration succeeded cleanly.
+- CR-01 settlement is confirmed live — `CostSpentCents` reflects real spend
+  (396c leg A + 457c leg B), zero `BudgetBlocked` across two successive
+  full-shape reservation cycles per leg.
+- Total spend $8.53, within both legs' 2500c caps — the repair-cycle
+  overage over prior laps' $2-4 order is accepted as disclosed and
+  explained (a genuine findings-seeded repair re-ran the full bracket once
+  per leg; not spend padding, not an assertion relaxation).
+- **FAN-05's live-billable-proof tail (assertion 5's second half) is now
+  CLOSED.**
+
+Per the plan's Task 2 instruction, the executor now tears down the
+`tide-test` kind cluster (recorded below) and finalizes
+`61-16-SUMMARY.md`.
+
+## Cluster teardown (post-approval)
+
+`tide-test` deleted via `kind delete cluster --name tide-test`. Confirmed
+gone: `kind get clusters` returns no clusters. No further billable dispatch
+or cluster state remains from this lap.
