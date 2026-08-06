@@ -129,15 +129,22 @@
 #       to completion, capture D-15 assertion evidence.
 #   A4. Record LEG A's evidence into RESULT.md.
 #
-# TIMING NOTE (61-16 live-lap finding): A2/B2 are NOT mere bookkeeping — the
-# round self-triggers on apply WITHOUT waiting for the ValidationState patch
-# (a directly-authored Plan needs no planner gate to fire its tournament
-# round), so if A2/B2 are skipped or run late, Defect B's own fix
-# (driveTournamentPlanSeamVerifyReachable, tournament_merge.go) finds
-# ValidationState=="" at the ONE-SHOT carryDone moment and silently leaves
-# Plan.Status.Phase empty forever (no retry — the reduce Task is terminal
-# once Succeeded). Run A2/B2 IMMEDIATELY after A1, before checking on round
-# progress. Do NOT delete the rogue project/phase-level planner Jobs
+# TIMING NOTE (61-16 live-lap finding; corrected by Plan 61-20): A2/B2 are
+# still worth running promptly — the round self-triggers on apply WITHOUT
+# waiting for the ValidationState patch (a directly-authored Plan needs no
+# planner gate to fire its tournament round), so an early A2/B2 lets the
+# round reach the standing plan-check tier on its very first pass rather
+# than parking. As of Plan 61-20, driveTournamentPlanSeamVerifyReachable
+# (tournament_merge.go) is RE-ENTRANT and BOUNDED: if ValidationState==""
+# at the carryDone moment it parks the reduce on a bounded retry (visible
+# via the reduce's ConditionTournamentPlanVerifyDrivePending condition)
+# instead of finalizing past it, and drives Plan.Status.Phase->Running on a
+# later reconcile once validation lands. A genuine miss (ValidationState
+# never lands within the drive's budget) still finalizes the round — never
+# wedged — but is loud: a Warning Event on the reduce (and, best-effort, the
+# host Plan) rather than a silent skip. A2/B2 are therefore an OPTIMIZATION
+# (faster round completion), not a correctness requirement. Do NOT delete
+# the rogue project/phase-level planner Jobs
 # (57-14/61-08's own documented operational note) mid-flight either — doing
 # so before their own tiny real dispatch completes breaks the PROJECT's own
 # boundary push (stage-envelopes has nothing to stage), which starves the

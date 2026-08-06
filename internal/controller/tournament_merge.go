@@ -216,15 +216,24 @@ func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tidepr
 			if !proceed {
 				return salvageResult, nil
 			}
-			// Plan 61-11 Defect B: a plan-rung tournament winner's carried
-			// artifact must re-enter the standing plan-check verify tier
-			// (D-06) — the tidepool/reduce Task status machinery otherwise
-			// never touches the host Plan's Status.Phase, leaving
-			// dispatchPlanVerifier structurally unreachable (live-confirmed
-			// on both 61-10 legs, both host Plans stayed empty throughout).
-			// Best-effort/fail-closed: an unresolvable host Plan must never
-			// wedge this reduce's own finalize below.
-			r.driveTournamentPlanSeamVerifyReachable(ctx, winner)
+			// Plan 61-11 Defect B / Plan 61-20 WR-05: a plan-rung tournament
+			// winner's carried artifact must re-enter the standing
+			// plan-check verify tier (D-06) — the tidepool/reduce Task
+			// status machinery otherwise never touches the host Plan's
+			// Status.Phase, leaving dispatchPlanVerifier structurally
+			// unreachable (live-confirmed on both 61-10 legs, both host
+			// Plans stayed empty throughout). The drive is RE-ENTRANT and
+			// BOUNDED (61-16 live miss): a not-yet-Validated host Plan
+			// parks this reduce on a retry rather than finalizing past it —
+			// never a one-shot silent skip — and gives up loudly (never
+			// wedging the round) once its own budget elapses.
+			driveResult, dErr := r.driveTournamentPlanSeamVerifyReachable(ctx, winner, task)
+			if dErr != nil {
+				return taskGateResult{}, dErr
+			}
+			if driveResult == planSeamVerifyDrivePending {
+				return r.parkTournamentMergeStaging(ctx, task, ctrl.Result{RequeueAfter: 10 * time.Second})
+			}
 			if fErr := r.finalizeTidepoolQuorumSucceeded(ctx, task); fErr != nil {
 				return taskGateResult{}, fErr
 			}
@@ -242,16 +251,45 @@ func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tidepr
 	}
 }
 
+// planSeamVerifyDriveResult is driveTournamentPlanSeamVerifyReachable's
+// tri-state outcome (Plan 61-20 WR-05): "done" and "gave up" both let the
+// caller proceed to finalize; only "pending" parks the reduce instead.
+type planSeamVerifyDriveResult int
+
+const (
+	// planSeamVerifyDriveDone — positively inapplicable (non-plan-rung
+	// winner), already driven (host Plan already carries a non-empty
+	// Status.Phase), or the ""->Running patch just succeeded.
+	planSeamVerifyDriveDone planSeamVerifyDriveResult = iota
+	// planSeamVerifyDrivePending — retry-worthy: the host Plan is not yet
+	// Validated/FileTouchMismatch, a Get failed, or a Patch failed. The
+	// caller must park rather than finalize.
+	planSeamVerifyDrivePending
+	// planSeamVerifyDriveGaveUp — the drive's own bounded budget elapsed
+	// with the host Plan still unresolved; the caller proceeds to finalize
+	// (never wedged) but the standing plan-check tier will not run for this
+	// round.
+	planSeamVerifyDriveGaveUp
+)
+
+// tournamentPlanSeamVerifyDriveBudget bounds how long
+// driveTournamentPlanSeamVerifyReachable will keep parking a plan-rung
+// tournament round waiting for its host Plan's validation to land — long
+// enough for a directly-authored Plan's validation to land, short enough to
+// never hold a finished round open indefinitely (Plan 61-20 WR-05).
+const tournamentPlanSeamVerifyDriveBudget = 2 * time.Minute
+
 // driveTournamentPlanSeamVerifyReachable is the Phase 61 Plan 61-11 Defect B
-// fix. dispatchPlanVerifier (plan_controller.go) is reachable ONLY via
-// checkPlanVerifyingState, which requires Plan.Status.Phase==Verifying —
-// and the two sites that ever set that phase both require the Plan to
-// already be Phase==""/Running first. A plan-seam tournament round never
-// touches Plan.Status.Phase at all (it is driven entirely by the
-// tidepool/reduce Task status machinery), so the standing plan-check verify
-// tier had NO reachable trigger for a plan-rung tournament winner's
-// carried artifact — live-confirmed on both 61-10 legs (both host Plans'
-// status.phase stayed empty throughout).
+// fix, made RE-ENTRANT and BOUNDED by Plan 61-20 WR-05 (61-VERIFICATION.md
+// gap 5, the 61-16 live miss). dispatchPlanVerifier (plan_controller.go) is
+// reachable ONLY via checkPlanVerifyingState, which requires
+// Plan.Status.Phase==Verifying — and the two sites that ever set that phase
+// both require the Plan to already be Phase==""/Running first. A plan-seam
+// tournament round never touches Plan.Status.Phase at all (it is driven
+// entirely by the tidepool/reduce Task status machinery), so the standing
+// plan-check verify tier had NO reachable trigger for a plan-rung
+// tournament winner's carried artifact — live-confirmed on both 61-10 legs
+// (both host Plans' status.phase stayed empty throughout).
 //
 // For a plan-rung winner (winner.Spec.Rung=="plan") ONLY, patches the host
 // Plan's Status.Phase from "" to LevelPhaseRunning — idempotent, NEVER
@@ -272,37 +310,101 @@ func (r *TaskReconciler) ensureTournamentMerge(ctx context.Context, task *tidepr
 // live proof is plan-seam; other rungs get kind coverage in a later plan —
 // see the 61-11-SUMMARY carried-forward note).
 //
-// Fail-closed toward NEVER wedging the round: a Get error (unresolvable
-// host Plan), a not-yet-Validated Plan, or a Status().Patch failure is
-// logged and swallowed — the caller's own finalizeTidepoolQuorumSucceeded
-// (called immediately after this, per T-61-11-04) must never be blocked by
-// a missing standing-tier trigger. Worst case on any of these paths is the
-// pre-fix behavior (Defect B stays open for that one round), never a wedged
-// reduce.
-func (r *TaskReconciler) driveTournamentPlanSeamVerifyReachable(ctx context.Context, winner *tideprojectv1alpha3.Task) {
+// RE-ENTRANT (61-16 live miss): a Get error, a not-yet-Validated Plan, or a
+// Status().Patch failure no longer permanently gives up on the FIRST
+// reconcile — they return planSeamVerifyDrivePending, and the caller parks
+// the reduce on a bounded requeue instead of finalizing past it, so the
+// NEXT reconcile re-observes the host Plan and can still drive it once
+// validation lands (the 61-16 lap's exact miss: validation landed one
+// reconcile after carryDone, and the pre-fix one-shot drive had already
+// moved on). BOUNDED toward NEVER wedging the round: reduce.Status carries
+// ConditionTournamentPlanVerifyDrivePending as the durable "first parked
+// at" clock (meta.SetStatusCondition only refreshes LastTransitionTime when
+// Status changes); once tournamentPlanSeamVerifyDriveBudget elapses the
+// drive gives up LOUDLY — flips the condition to False with the missed
+// reason and records a Warning Event on the reduce (and, best-effort, the
+// host Plan) — and the caller proceeds to finalize. No path returns without
+// either driving the Plan, parking with a visible condition, or giving up
+// with a Warning Event — the pre-fix silent V(0)-only skip is gone.
+func (r *TaskReconciler) driveTournamentPlanSeamVerifyReachable(ctx context.Context, winner, reduce *tideprojectv1alpha3.Task) (planSeamVerifyDriveResult, error) {
 	if winner.Spec.Rung != "plan" {
-		return
+		return planSeamVerifyDriveDone, nil
 	}
 	logger := logf.FromContext(ctx)
+
 	var hostPlan tideprojectv1alpha3.Plan
-	if gErr := r.Get(ctx, client.ObjectKey{Namespace: winner.Namespace, Name: winner.Spec.PlanRef}, &hostPlan); gErr != nil {
-		logger.Info("driveTournamentPlanSeamVerifyReachable: could not resolve the host Plan; the standing plan-check tier stays unreached for this round (non-fatal)",
+	gErr := r.Get(ctx, client.ObjectKey{Namespace: winner.Namespace, Name: winner.Spec.PlanRef}, &hostPlan)
+	switch {
+	case gErr != nil:
+		logger.Info("driveTournamentPlanSeamVerifyReachable: could not resolve the host Plan; parking on the bounded drive",
 			"planRef", winner.Spec.PlanRef, "error", gErr.Error())
-		return
-	}
-	if hostPlan.Status.ValidationState != "Validated" && hostPlan.Status.ValidationState != "FileTouchMismatch" {
-		logger.Info("driveTournamentPlanSeamVerifyReachable: host Plan not yet Validated; the standing plan-check tier stays unreached for this round (non-fatal)",
+	case hostPlan.Status.Phase != "":
+		return planSeamVerifyDriveDone, nil // idempotent: never downgrade a Plan already Running/Verifying/Succeeded/Failed.
+	case hostPlan.Status.ValidationState != "Validated" && hostPlan.Status.ValidationState != "FileTouchMismatch":
+		logger.V(1).Info("driveTournamentPlanSeamVerifyReachable: host Plan not yet Validated; parking on the bounded drive",
 			"plan", hostPlan.Name, "validationState", hostPlan.Status.ValidationState)
-		return
+	default:
+		patch := client.MergeFrom(hostPlan.DeepCopy())
+		hostPlan.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
+		if pErr := r.Status().Patch(ctx, &hostPlan, patch); pErr != nil {
+			logger.Error(pErr, "driveTournamentPlanSeamVerifyReachable: patch host Plan Phase->Running failed; parking on the bounded drive", "plan", hostPlan.Name)
+			break
+		}
+		return planSeamVerifyDriveDone, nil
 	}
-	if hostPlan.Status.Phase != "" {
-		return // idempotent: never downgrade a Plan already Running/Verifying/Succeeded/Failed.
+
+	return r.parkOrGiveUpTournamentPlanSeamVerifyDrive(ctx, reduce, winner, &hostPlan)
+}
+
+// parkOrGiveUpTournamentPlanSeamVerifyDrive implements the bounded half of
+// driveTournamentPlanSeamVerifyReachable: on the first pending observation
+// it stamps ConditionTournamentPlanVerifyDrivePending=True on reduce as the
+// durable "first parked at" clock; on each subsequent pending observation it
+// compares elapsed time against tournamentPlanSeamVerifyDriveBudget and, once
+// exceeded, gives up loudly (condition flips False + Warning Events) rather
+// than parking forever.
+func (r *TaskReconciler) parkOrGiveUpTournamentPlanSeamVerifyDrive(ctx context.Context, reduce, winner *tideprojectv1alpha3.Task, hostPlan *tideprojectv1alpha3.Plan) (planSeamVerifyDriveResult, error) {
+	existing := meta.FindStatusCondition(reduce.Status.Conditions, tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending)
+	if existing != nil && existing.Status == metav1.ConditionTrue && time.Since(existing.LastTransitionTime.Time) > tournamentPlanSeamVerifyDriveBudget {
+		patch := client.MergeFrom(reduce.DeepCopy())
+		meta.SetStatusCondition(&reduce.Status.Conditions, metav1.Condition{
+			Type:   tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending,
+			Status: metav1.ConditionFalse,
+			Reason: tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed,
+			Message: fmt.Sprintf("host Plan %q never reached Validated/FileTouchMismatch within the %s drive budget; the standing plan-check verify tier will NOT run for this round",
+				winner.Spec.PlanRef, tournamentPlanSeamVerifyDriveBudget),
+		})
+		if pErr := r.Status().Patch(ctx, reduce, patch); pErr != nil {
+			return planSeamVerifyDrivePending, fmt.Errorf("parkOrGiveUpTournamentPlanSeamVerifyDrive: patch gave-up condition: %w", pErr)
+		}
+		if r.Deps.Recorder != nil {
+			r.Deps.Recorder.Event(reduce, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed,
+				fmt.Sprintf("the standing plan-check verify tier will NOT run: host Plan %q did not validate within the drive's bounded budget", winner.Spec.PlanRef))
+			if hostPlan != nil && hostPlan.Name != "" {
+				r.Deps.Recorder.Event(hostPlan, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveMissed,
+					"a tournament winner carried into this Plan, but its validation did not land in time for the standing plan-check verify tier to run")
+			}
+		}
+		return planSeamVerifyDriveGaveUp, nil
 	}
-	patch := client.MergeFrom(hostPlan.DeepCopy())
-	hostPlan.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
-	if pErr := r.Status().Patch(ctx, &hostPlan, patch); pErr != nil {
-		logger.Error(pErr, "driveTournamentPlanSeamVerifyReachable: patch host Plan Phase->Running failed (non-fatal)", "plan", hostPlan.Name)
+
+	// First pending observation (or still within budget): stamp/refresh the
+	// waiting condition. meta.SetStatusCondition only refreshes
+	// LastTransitionTime when Status actually changes, so re-stamping the
+	// SAME True status on every subsequent pending reconcile preserves the
+	// ORIGINAL "first parked at" instant — the durable clock the budget
+	// check above compares against.
+	patch := client.MergeFrom(reduce.DeepCopy())
+	meta.SetStatusCondition(&reduce.Status.Conditions, metav1.Condition{
+		Type:    tideprojectv1alpha3.ConditionTournamentPlanVerifyDrivePending,
+		Status:  metav1.ConditionTrue,
+		Reason:  tideprojectv1alpha3.ReasonTournamentPlanVerifyDriveWaiting,
+		Message: fmt.Sprintf("waiting for host Plan %q to validate before the standing plan-check verify tier can be driven", winner.Spec.PlanRef),
+	})
+	if pErr := r.Status().Patch(ctx, reduce, patch); pErr != nil {
+		return planSeamVerifyDrivePending, fmt.Errorf("parkOrGiveUpTournamentPlanSeamVerifyDrive: patch pending condition: %w", pErr)
 	}
+	return planSeamVerifyDrivePending, nil
 }
 
 // parkTournamentMergeStaging parks the tournament reduce CR Pending with a
