@@ -95,6 +95,23 @@ metadata:
     tideproject.k8s/project: tourn-billa-project
 spec:
   phaseRef: tourn-billa-phase
+  # verification.gateCommand — added at 61-16 execution (Rule 2 gap-closure):
+  # the standing plan-check tier (D-06/dispatchPlanVerifier) requires an
+  # AUTHORED VerificationSpec.GateCommand at either Plan or Project scope
+  # (resolveAuthoredVerification, dispatch_helpers.go:690) — the chart's
+  # subagent.verify.levels.plan.enabled flag ALONE only gates
+  # verificationEnabledForLevel, one of FOUR AND-ed conditions at
+  # plan_controller.go:2546; GateCommand=="" always short-circuits false
+  # regardless of the chart flag. Neither this fixture's Plan nor its Project
+  # authored one before 61-16, so Defect B's own fix (Plan.Status.Phase
+  # ""->Running) was live-confirmed to fire, but the Running->Verifying
+  # transition this fixture's own header comment claims is "in scope" was
+  # NEVER actually reachable. Real, deterministic check against the real
+  # artifact this round's Task children produce (mirrors verify-panel-fixture/
+  # hierarchy.yaml's own gateCommand pattern).
+  verification:
+    phase: Locked
+    gateCommand: "go build ./... && grep -q 'func Wave' main.go"
   sharedContext: >-
     You are decomposing this Plan. Its objective: add ONE new exported
     function `func Wave(name string) string` to this repository's main.go,
@@ -169,6 +186,12 @@ metadata:
     tideproject.k8s/project: tourn-billb-project
 spec:
   phaseRef: tourn-billb-phase
+  # verification.gateCommand — same 61-16 Rule-2 gap-closure as leg A above
+  # (see its comment); required for the standing plan-check tier to actually
+  # dispatch, independent of the chart's verify.levels.plan.enabled flag.
+  verification:
+    phase: Locked
+    gateCommand: "go build ./... && grep -q 'func Salute' main.go"
   tournament:
     "n": 2
     prompt: >-
