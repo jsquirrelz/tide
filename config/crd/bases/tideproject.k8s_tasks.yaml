@@ -451,12 +451,6 @@ spec:
                     items:
                       type: string
                     type: array
-                  evaluator:
-                    description: |-
-                      Evaluator names the evaluator config this verification contract
-                      resolves against (same-namespace name ref, plain string — not
-                      corev1.LocalObjectReference).
-                    type: string
                   gateCommand:
                     description: |-
                       GateCommand is the single canonical primary pass-criterion command —

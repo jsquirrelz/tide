@@ -195,9 +195,8 @@ type EnvelopeIn struct {
 	// Role=="verifier" (a verify dispatch, D-03) OR when Role=="executor"
 	// carries a TASK-02 repair attempt's staged EvidencePacketPath (Phase 51
 	// Plan 07, controller.buildEnvelopeIn) — GateCommand/Commands/
-	// RequiredArtifacts/EvaluatorRef stay empty on the latter; only
-	// EvidencePacketPath is set. Omitted from JSON when nil, mirroring
-	// Dispatch/Dev.
+	// RequiredArtifacts stay empty on the latter; only EvidencePacketPath is
+	// set. Omitted from JSON when nil, mirroring Dispatch/Dev.
 	Verify *VerifyContext `json:"verify,omitempty"`
 
 	// SharedContext is the wave-scoped shared context string emitted by the

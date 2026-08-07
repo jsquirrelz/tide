@@ -714,10 +714,10 @@ func resolveAuthoredVerification(project *tideprojectv1alpha3.Project, plan *tid
 // ResolveVerificationSpec is a thin exported wrapper over
 // resolveAuthoredVerification. Dispatch sites call this (not
 // ResolveLoopPolicy) when they need the raw contract fields
-// (GateCommand/Commands/RequiredArtifacts/Evaluator) to build a verifier
-// envelope — ResolveLoopPolicy's job is turning the same authored spec into
-// loop-repeat parameters (MaxIterations/EscalationPolicy), not carrying the
-// contract fields themselves.
+// (GateCommand/Commands/RequiredArtifacts) to build a verifier envelope —
+// ResolveLoopPolicy's job is turning the same authored spec into loop-repeat
+// parameters (MaxIterations/EscalationPolicy), not carrying the contract
+// fields themselves.
 func ResolveVerificationSpec(project *tideprojectv1alpha3.Project, plan *tideprojectv1alpha3.Plan, task *tideprojectv1alpha3.Task, level string) tideprojectv1alpha3.VerificationSpec {
 	return resolveAuthoredVerification(project, plan, task, level)
 }

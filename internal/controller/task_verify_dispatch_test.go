@@ -487,7 +487,6 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 			GateCommand:       "make test-verify",
 			Commands:          []string{"make lint"},
 			RequiredArtifacts: []string{"pkg/foo/foo.go"},
-			Evaluator:         "default-evaluator",
 			MaxIterations:     3,
 			OnExhaustion:      "requireApproval",
 		})
