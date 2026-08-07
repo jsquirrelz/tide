@@ -372,6 +372,8 @@ type TournamentRequest struct {
 	Prompt string `json:"prompt,omitempty"`
 }
 
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.culled) || (has(self.culled) && self.culled == oldSelf.culled)",message="cull marker is immutable once set (D-06: culled is terminal; rescope the parent to recover)"
+
 // TaskSpec carries the executor envelope per D-F1 (retired), D-F2.
 // In v1alpha3 the plan-local D-F1 restriction on DependsOn stays retired
 // (retired in the prior schema revision); Tasks may declare dependencies on
@@ -489,6 +491,19 @@ type TaskSpec struct {
 	// +optional
 	// +kubebuilder:validation:Enum=project;milestone;phase;plan;task
 	Rung string `json:"rung,omitempty"`
+
+	// --- Oversight command surface (Phase 62 OVR-01) ---
+	// Declarative spec field; `tide cull` is CLI patch-sugar over it, never
+	// a separate command queue. Task has no Rescope/Budget fields: Tasks
+	// are not rescopable (D-05 — a bad task spec is fixed by rescoping its
+	// Plan) and envelopes are Milestone/Phase-scoped only.
+
+	// Culled declares that a human has permanently ended this Task (OVR-01)
+	// — either directly, or cascaded from an ancestor's cull. See
+	// CullMarker's doc comment for the irreversible-once-set contract
+	// (D-06) the CEL rule above enforces.
+	// +optional
+	Culled *CullMarker `json:"culled,omitempty"`
 }
 
 // ChangedFileRef is the api-local mirror of pkg/dispatch.ChangedFile — a
@@ -797,6 +812,21 @@ type TaskStatus struct {
 	// (PERSIST-02).
 	// +optional
 	LastAttemptEvidence *RunEvidenceSummary `json:"lastAttemptEvidence,omitempty"`
+
+	// CullCascadeKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+	// Task's own cull-cascade side effect (kill an in-flight pod) has fired
+	// for the current cull marker — prevents re-firing the cascade on every
+	// reconcile (Phase 62 OVR-01), mirroring TaskSpanEmittedUID's
+	// per-attempt marker pattern.
+	// +optional
+	CullCascadeKey string `json:"cullCascadeKey,omitempty"`
+
+	// CullRefundKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+	// Task's allocated-minus-spent refund to the parent envelope has
+	// settled for the current cull marker — prevents double-refunding on
+	// re-reconcile (Phase 62 OVR-01/OVR-03).
+	// +optional
+	CullRefundKey string `json:"cullRefundKey,omitempty"`
 }
 
 // +kubebuilder:object:root=true

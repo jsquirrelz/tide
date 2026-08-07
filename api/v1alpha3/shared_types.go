@@ -680,6 +680,104 @@ const (
 	// grep-distinguishable from an execution failure at every phase
 	// switch/== call site.
 	LevelPhaseVerifyHalted = "VerifyHalted"
+
+	// LevelPhaseCulled (Phase 62 OVR-01) is a human-decided terminal that
+	// reuses the strict-profile failure contract's SHAPE — siblings
+	// continue, dependents never dispatch — the wave-boundary contract is
+	// NOT amended. It is a DISTINCT terminal from LevelPhaseFailed, never a
+	// reinterpretation of it: Failed means the execution attempt itself
+	// errored; Culled means a human ended the subtree on purpose (directly
+	// via spec.culled, or cascaded from an ancestor's cull). Set by the
+	// cull-cascade reconciler once ConditionCulled is stamped True.
+	LevelPhaseCulled = "Culled"
+)
+
+// Phase 62 condition + reason vocabulary — Oversight command surface
+// (OVR-01/OVR-02/OVR-03). ConditionBudgetExhausted is the fifth generation
+// of the BillingHalt -> FailureHalt -> VerifyHalt -> EvalBudgetHalt
+// halt-condition mirror, but PER-OBJECT scoped (mirrors UnsupportedVendor's
+// per-object, not project-wide, park) — a breach parks exactly the affected
+// subtree, never the whole project. ConditionCulled and ConditionRescopeHold
+// are new per-object condition types with no prior halt-class analog.
+//
+// What SETS ConditionCulled — the cull-cascade reconciler stamps it True on
+// every node the eager cascade marks Culled: the node the operator directly
+// marked (spec.culled) gets ReasonCulledByOperator; every transitive
+// dependent the cascade walks via globalDependentsMapper gets
+// ReasonCulledUpstream. Terminal — never cleared (D-06); recovery is
+// `tide rescope` on the parent, never an un-cull.
+//
+// What SETS ConditionRescopeHold — the rescope reconciler stamps it
+// (ReasonRescopeInProgress) the moment spec.rescope carries a revision not
+// yet reflected in RescopeAppliedRevision: dispatch under the node holds,
+// in-flight pods are killed, and that level's planner re-runs on the edited
+// artifact (D-03/D-04). Flips to ReasonSupersededByRescope once the
+// re-planned artifact is approved at the descent gate and the old subtree
+// is atomically culled (D-01 supersede-on-approval).
+//
+// What SETS ConditionBudgetExhausted — a dispatch-admission check finds the
+// resolved envelope chain (this node's own envelope if set, and every set
+// ancestor's, D-12b — the tightest binds first) would be breached by the
+// next dispatch. STICKY like EvalBudgetHalt: headroom reappearing on a
+// routine poll never clears it (D-12a) — only an explicit `tide resume`
+// against the parked node lifts it.
+//
+// What CLEARS — `tide resume` stamps AnnotationBudgetEnvelopeResumedAt when
+// lifting a scoped ConditionBudgetExhausted, and AnnotationRescopeResumedAt
+// when a rescope hold's interim state is resumed/superseded; both mirror
+// AnnotationVerifyResumedAt's resume-time-fence discipline so a straggler
+// reconcile predating the resume cannot re-freeze the node.
+const (
+	// ConditionCulled — this node's subtree has been permanently ended,
+	// either by a direct operator cull marker or by cascading from an
+	// ancestor's cull (OVR-01). Terminal, never cleared (D-06).
+	ConditionCulled = "Culled"
+
+	// ReasonCulledByOperator — spec.culled was set directly on this node by
+	// the operator.
+	ReasonCulledByOperator = "CulledByOperator"
+
+	// ReasonCulledUpstream — this node was marked Culled by the eager
+	// cascade walking an ancestor's direct cull, not by its own
+	// spec.culled.
+	ReasonCulledUpstream = "CulledUpstream"
+
+	// ConditionRescopeHold — dispatch under this node is held while its
+	// goal is being revised: the level's planner is re-running on the
+	// edited artifact (OVR-02).
+	ConditionRescopeHold = "RescopeHold"
+
+	// ReasonRescopeInProgress — spec.rescope names a revision not yet
+	// reflected in RescopeAppliedRevision; hold/kill has fired and the
+	// re-plan is in flight.
+	ReasonRescopeInProgress = "RescopeInProgress"
+
+	// ReasonSupersededByRescope — the re-planned artifact was approved at
+	// the descent gate; the old subtree was atomically culled and the new
+	// children materialized (D-01).
+	ReasonSupersededByRescope = "SupersededByRescope"
+
+	// ConditionBudgetExhausted — the resolved budget-envelope chain for
+	// this subtree has no headroom for the next dispatch (OVR-03); parks
+	// exactly this subtree, mirroring BillingHalt/EvalBudgetHalt's sticky
+	// park-until-resume shape but scoped to one node instead of
+	// project-wide.
+	ConditionBudgetExhausted = "BudgetExhausted"
+
+	// ReasonSubtreeBudgetExhausted — the tightest-binding envelope in the
+	// chain (this node's own, or a set ancestor's, D-12b) would be
+	// breached by the next dispatch.
+	ReasonSubtreeBudgetExhausted = "SubtreeBudgetExhausted"
+
+	// AnnotationBudgetEnvelopeResumedAt — RFC3339 timestamp stamped by
+	// `tide resume` when clearing a scoped ConditionBudgetExhausted.
+	// Mirrors AnnotationVerifyResumedAt's resume-time-fence discipline.
+	AnnotationBudgetEnvelopeResumedAt = "tideproject.k8s/budget-envelope-resumed-at"
+
+	// AnnotationRescopeResumedAt — RFC3339 timestamp stamped when a
+	// rescope hold's interim state is explicitly resumed/superseded.
+	// Mirrors AnnotationVerifyResumedAt's resume-time-fence discipline.
+	AnnotationRescopeResumedAt = "tideproject.k8s/rescope-resumed-at"
 )
 
 // Phase 55 condition + reason vocabulary — System-loop eval-budget halt

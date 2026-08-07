@@ -506,6 +506,7 @@ type BoundaryPushStatus struct {
 
 // ProjectSpec defines the desired state of Project.
 // +kubebuilder:validation:XValidation:rule="self.targetRepo.startsWith('http://') || self.targetRepo.startsWith('https://') || self.targetRepo.startsWith('git@')",message="targetRepo must be an http(s) or SSH (git@) URL; file:// is not a supported production transport (go-git's file:// transport requires a system git binary absent from production images)"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision >= oldSelf.rescope.revision)",message="rescope revision must not move backwards"
 type ProjectSpec struct {
 	// SchemaRevision identifies the v1alpha3 schema shape. Required in
 	// v1alpha3; its absence on a reconciled object signals a Project
@@ -615,6 +616,20 @@ type ProjectSpec struct {
 	// defaults apply.
 	// +optional
 	Fanout *FanoutConfig `json:"fanout,omitempty"`
+
+	// --- Oversight command surface (Phase 62 OVR-02) ---
+	// Declarative spec field; `tide rescope` is CLI patch-sugar over it,
+	// never a separate command queue. Project has no Culled field — a
+	// Project-level cull is the existing `tide cancel` (delete), and no
+	// Budget field — Budget above is already the project-wide cap.
+
+	// Rescope declares that a human has revised the outcome goal governing
+	// this Project (OVR-02). The Project IS the whole tree, so this is the
+	// widest possible blast radius (D-62-01a); the edited goal text itself
+	// lives in OutcomePrompt (D-03/D-05), not here. The CEL rule above
+	// enforces monotonic revisions.
+	// +optional
+	Rescope *RescopeMarker `json:"rescope,omitempty"`
 }
 
 // Project Phase constants for Project.Status.Phase (Plan 10 — init Job + budget gate).
@@ -718,6 +733,21 @@ type ProjectStatus struct {
 	// at this level, any non-APPROVED verdict escalates immediately.
 	// +optional
 	LoopStatus LoopStatus `json:"loopStatus,omitempty"`
+
+	// RescopeAppliedRevision is the last spec.rescope.revision whose
+	// hold-and-re-plan side effect (dispatch hold, in-flight kill, planner
+	// re-run on the edited OutcomePrompt) has already fired — prevents
+	// re-triggering the hold on every reconcile of the same revision
+	// (Phase 62 OVR-02).
+	// +optional
+	RescopeAppliedRevision int64 `json:"rescopeAppliedRevision,omitempty"`
+
+	// RescopeSupersededRevision is the last spec.rescope.revision whose
+	// supersede-on-approval side effect (old subtree atomically culled, new
+	// children materialized, D-01) has already fired — prevents
+	// double-superseding the same revision.
+	// +optional
+	RescopeSupersededRevision int64 `json:"rescopeSupersededRevision,omitempty"`
 }
 
 // +kubebuilder:object:root=true

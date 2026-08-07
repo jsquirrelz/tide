@@ -20,6 +20,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.culled) || (has(self.culled) && self.culled == oldSelf.culled)",message="cull marker is immutable once set (D-06: culled is terminal; rescope the parent to recover)"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision >= oldSelf.rescope.revision)",message="rescope revision must not move backwards"
+
 // PhaseSpec defines the desired state of Phase.
 type PhaseSpec struct {
 	// MilestoneRef is the name of the owning Milestone (same namespace).
@@ -63,6 +66,30 @@ type PhaseSpec struct {
 	// error parked at admission, never a silent precedence pick.
 	// +optional
 	Tournament *TournamentRequest `json:"tournament,omitempty"`
+
+	// --- Oversight command surface (Phase 62 OVR-01/OVR-02/OVR-03) ---
+	// Declarative spec fields; `tide cull`/`tide rescope`/`tide budget` are
+	// CLI patch-sugar over them, never a separate command queue.
+
+	// Culled declares that a human has permanently ended this Phase's
+	// subtree (OVR-01). See CullMarker's doc comment for the irreversible-
+	// once-set contract (D-06) the CEL rule above enforces.
+	// +optional
+	Culled *CullMarker `json:"culled,omitempty"`
+
+	// Rescope declares that a human has revised the goal governing this
+	// Phase's subtree (OVR-02). The addressed node IS the blast radius
+	// (D-62-01a); the edited goal text itself lives in the phase brief, not
+	// here (D-03). The CEL rule above enforces monotonic revisions.
+	// +optional
+	Rescope *RescopeMarker `json:"rescope,omitempty"`
+
+	// Budget optionally caps this Phase's subtree spend (OVR-03).
+	// Independent ceiling — overcommit against the parent/project cap is
+	// permitted (D-12b); unset means this Phase draws from the nearest
+	// ancestor's residual.
+	// +optional
+	Budget *BudgetEnvelope `json:"budget,omitempty"`
 }
 
 // PhaseStatus defines the observed state of Phase.
@@ -121,6 +148,36 @@ type PhaseStatus struct {
 	// at this level, any non-APPROVED verdict escalates immediately.
 	// +optional
 	LoopStatus LoopStatus `json:"loopStatus,omitempty"`
+
+	// CullCascadeKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+	// Phase's own cull-cascade side effect (kill in-flight pods, mark
+	// transitive dependents Culled) has fired for the current cull marker —
+	// prevents re-firing the cascade on every reconcile (Phase 62 OVR-01),
+	// mirroring PhaseRolledUpUID's double-counting-prevention pattern.
+	// +optional
+	CullCascadeKey string `json:"cullCascadeKey,omitempty"`
+
+	// CullRefundKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+	// Phase's allocated-minus-spent refund to the parent envelope has
+	// settled for the current cull marker — prevents double-refunding on
+	// re-reconcile (Phase 62 OVR-01/OVR-03).
+	// +optional
+	CullRefundKey string `json:"cullRefundKey,omitempty"`
+
+	// RescopeAppliedRevision is the last spec.rescope.revision whose
+	// hold-and-re-plan side effect (dispatch hold, in-flight kill, planner
+	// re-run on the edited artifact) has already fired — prevents
+	// re-triggering the hold on every reconcile of the same revision
+	// (Phase 62 OVR-02).
+	// +optional
+	RescopeAppliedRevision int64 `json:"rescopeAppliedRevision,omitempty"`
+
+	// RescopeSupersededRevision is the last spec.rescope.revision whose
+	// supersede-on-approval side effect (old subtree atomically culled, new
+	// children materialized, D-01) has already fired — prevents
+	// double-superseding the same revision.
+	// +optional
+	RescopeSupersededRevision int64 `json:"rescopeSupersededRevision,omitempty"`
 }
 
 // +kubebuilder:object:root=true
