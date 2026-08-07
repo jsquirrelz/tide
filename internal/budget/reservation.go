@@ -55,13 +55,16 @@ const systemLevel = "system"
 // carrying reservedCostLabel, regardless of value — the out-of-process
 // reader's equivalent of the client.HasLabels{reservedCostLabel} filter
 // SubtreeSpendIndex/SubtreeReservedFromJobs use at read time. Exported so a
-// consumer (Phase 62-17: cmd/dashboard/main.go's cache.Options.ByObject) can
-// scope an informer to the same Job set those read-time filters already
-// select, without the reservedCostLabel constant itself leaking outside
-// this package. Uses Exists rather than a value match: eligibleReservedJob
-// still validates the label's value at read time, so a selector any looser
-// than "the label is present" would just mean the informer caches a Job
-// this package's own read path is going to reject anyway.
+// consumer can scope a watch or List to the same Job set those read-time
+// filters already select, without the reservedCostLabel constant itself
+// leaking outside this package. (The dashboard's Phase 62-17 informer
+// ByObject scope was the original consumer; 62 WR-01 replaced that informer
+// with a direct APIReader List, so today the seam is pinned by
+// TestReservedCostJobSelectorMatchesLabelFilter and stays available for the
+// next out-of-process reader.) Uses Exists rather than a value match:
+// eligibleReservedJob still validates the label's value at read time, so a
+// selector any looser than "the label is present" would just mean caching a
+// Job this package's own read path is going to reject anyway.
 func ReservedCostJobSelector() labels.Selector {
 	req, err := labels.NewRequirement(reservedCostLabel, selection.Exists, nil)
 	if err != nil {

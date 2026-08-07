@@ -751,11 +751,13 @@ helm-lint-validate: ## Helm chart sanity: helm lint + helm template renders with
 	@echo "PASS: helm lint + helm template render"
 
 .PHONY: helm-rbac-assert
-helm-rbac-assert: ## Assert dashboard ClusterRole verbs are read-only {get, list, watch} (T-04-D2 mitigation).
-	@# Walk the rendered chart for any ClusterRole whose name contains "dashboard",
-	@# extract every rules[].verbs[] entry, and fail if any verb is not in
-	@# {get, list, watch}. The Phase 4 dashboard ClusterRole is the only
-	@# "dashboard"-named role in the chart (templates/dashboard-rbac.yaml).
+helm-rbac-assert: ## Assert dashboard ClusterRole verbs are read-only {get, list, watch} AND floor-complete (T-04-D2 + Phase 62-17/WR-05).
+	@# Resolve the ClusterRole(s) actually BOUND to the dashboard
+	@# ServiceAccount via ClusterRoleBinding (62 WR-05), then check both
+	@# invariants against exactly those roles: every rules[].verbs[] entry
+	@# is in {get, list, watch} (ceiling), and every (apiGroup, resource)
+	@# pair the dashboard binary reads is granted its minimum verbs (floor;
+	@# resourceNames-scoped rules cannot credit list/watch).
 	@# Implementation uses python3 + PyYAML (already required by hack/helm/
 	@# augment-tide-chart.sh) so this target has zero new tool dependencies.
 	@helm template charts/tide --set dashboard.enabled=true > /tmp/tide-helm-render.yaml
