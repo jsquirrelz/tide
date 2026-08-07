@@ -119,3 +119,10 @@ The open-panel staleness gap (Phase 62 UAT MINOR finding) is closed at the data-
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+- FOUND: `.planning/phases/62-oversight-command-surface-full-loop-observability-provenance/62-18-SUMMARY.md`
+- FOUND: commit `34e75b5f` (Task 1)
+- FOUND: commit `3e32d665` (Task 2)
+- FOUND: commit `bd051ef9` (this SUMMARY)
