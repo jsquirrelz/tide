@@ -492,7 +492,6 @@ Plans:
 
 - [x] 61-20-PLAN.md — WR-04 transient panel-read errors retry instead of persisting a fail-closed BLOCKED fold + WR-05 re-entrant bounded plan-verify reachability drive gating the reduce finalize; carries the phase regression gate (wave 16)
 
-
 ### Phase 62: Oversight Command Surface + Full-Loop Observability Provenance
 
 **Goal**: The human's three Oversight functions — culling, goal revision, budget allocation — get first-class verbs at the boundaries that already exist, as declarative spec edits with CLI/dashboard sugar (evidence informs, the human decides; no adaptive gate machinery), and every loop/fan-out shape shipped this milestone is Phoenix-queryable on the existing loop-native conventions. Design: [oversight-command-surface-design.md](notes/oversight-command-surface-design.md).
@@ -510,19 +509,36 @@ Plans:
 **Plans**: 14 plans across 6 waves
 
 Plans:
+**Wave 1**
+
 - [ ] 62-01-PLAN.md — Oversight CRD vocabulary + cull/rescope/budget spec markers (wave 1)
 - [ ] 62-02-PLAN.md — Shared primitives: dag.ForwardReachable, TotalReservedFor, oversight/tidepool span attrs (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 62-03-PLAN.md — OVR-04 dead-schema removal: Autonomy, EvaluatorRef, VerificationSpec.Evaluator (wave 2)
 - [ ] 62-04-PLAN.md — Cull cascade engine: transitive mark + kill-now, CullReconciler + RBAC (wave 2)
 - [ ] 62-05-PLAN.md — Loop-native provenance: oversight spans, System-loop promotion spans, sibling-group correlation, Phoenix recipes (wave 2)
 - [ ] 62-06-PLAN.md — CLI: kind/name addressing + `tide cull` (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 62-07-PLAN.md — Subtree spend derivation + Task settled-cost wiring + cull refund (wave 3)
 - [ ] 62-08-PLAN.md — Rescope: hold, kill, re-plan, unconditional park, supersede-on-approval (wave 3)
 - [ ] 62-09-PLAN.md — CLI: `tide rescope`, `tide budget set|move`, describe-budget envelopes (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 62-10-PLAN.md — Budget envelope enforcement, scoped BudgetExhausted, oversight dispatch holds, node-scoped resume (wave 4)
 - [ ] 62-11-PLAN.md — Dashboard oversight wire fields (GET-only, additive) (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 62-12-PLAN.md — Dashboard SPA oversight display + copy-command affordances (wave 5)
 - [ ] 62-13-PLAN.md — kind Layer B oversight-verbs specs (real pod kill, scoped park) (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
 - [ ] 62-14-PLAN.md — OVR-05 live three-verb proof + OBS-06 Phoenix leg + ci-gate sweep (wave 6)
 
 ### Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision
