@@ -162,3 +162,21 @@ None - no external service configuration required.
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+- FOUND: `dashboard/web/src/components/BudgetEnvelopeSection.tsx`
+- FOUND: `dashboard/web/src/components/BudgetEnvelopeSection.test.tsx`
+- FOUND: `dashboard/web/src/components/OversightSection.tsx`
+- FOUND: `dashboard/web/src/components/OversightSection.test.tsx`
+- FOUND: `dashboard/web/src/components/StatusBadge.tsx`
+- FOUND: `dashboard/web/src/components/ConditionBadge.tsx`
+- FOUND: `dashboard/web/src/components/TideNodeShell.tsx`
+- FOUND: `dashboard/web/src/lib/api.ts`
+- FOUND: `dashboard/web/src/App.tsx`
+- FOUND: `dashboard/web/src/components/ApproveStrip.tsx`
+- FOUND: `dashboard/web/src/components/TaskDetailDrawer.tsx`
+- FOUND: `cmd/dashboard/embed/dist/index.html`
+- FOUND commit `d86c2727` (Task 1)
+- FOUND commit `1247562c` (Task 2)
+- FOUND commit `2aa5d28c` (Task 3)
