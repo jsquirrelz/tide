@@ -659,6 +659,12 @@ verify-no-aggregates: ## Assert api/v1alpha* declares no aggregate schedule fiel
 #     internal/controller/project_controller_v2_guard_test.go (D-04 guard
 #     test: proves the fail-closed guard rejects a stale revision; NOT
 #     filtered anywhere else in the tree).
+#   - the skewed-apiVersion literal + its rejection-message match, scoped to
+#     its one legal home cmd/tide-langgraph-verifier/verifier/tests/test_envelope.py
+#     (the Python mirror of pkg/dispatch/envelope_test.go's own sanctioned
+#     drift-boundary test — proves the verifier's envelope reader rejects a
+#     skewed CRD apiVersion the same way the Go reader does; not filtered
+#     anywhere else in the tree, discovered live by 62-14's ci-gate sweep).
 .PHONY: verify-no-legacy-api-refs
 verify-no-legacy-api-refs: ## Assert zero legacy CRD schema-revision references outside the sanctioned set (CRANK-07).
 	@echo "verifying no legacy API-version references outside the sanctioned set (CRANK-07)..."
@@ -675,6 +681,8 @@ verify-no-legacy-api-refs: ## Assert zero legacy CRD schema-revision references 
 		| grep -v "krew\.googlecontainertools\.github\.com/$${PAT}2" \
 		| grep -v "envelope_test\.go:[0-9]*:.*\"tideproject\.k8s/$${PAT}1\"" \
 		| grep -v "project_controller_v2_guard_test\.go:[0-9]*:.*SchemaRevision: \"$${PAT}2\"" \
+		| grep -v "test_envelope\.py:[0-9]*:.*apiVersion=\"dispatch\.tideproject\.k8s/$${PAT}2\"" \
+		| grep -v "test_envelope\.py:[0-9]*:.*match=\"$${PAT}1\"" \
 		|| true); \
 	if [ -n "$$MATCHES" ]; then \
 		echo "CRANK-07 violation: legacy API-version references detected outside the sanctioned set:"; \
