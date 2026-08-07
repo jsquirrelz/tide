@@ -880,6 +880,115 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 		})
 	})
 
+	Describe("TestTaskReconciler_OnJobSucceeded_LoopStatusCostCentsAccumulates", func() {
+		// Phase 62 OVR-03 (D-62-07b): LoopStatus.CostCents is the leaf carrier
+		// for per-node spend, wired at the SAME once-only terminal commit
+		// point as budget.RollUpUsage. This spec proves: (1) a Task reaching
+		// Succeeded records the envelope's cost on its own leaf, (2) a second
+		// terminal envelope (a repair iteration's fresh attempt) ACCUMULATES
+		// rather than overwrites, and (3) re-reconciling an already-terminal
+		// Task (via the real Reconcile entrypoint, which short-circuits at
+		// the Phase==Succeeded terminal gate before ever reading an envelope)
+		// does not add a second time.
+		const planRef = "plan-costcents-accum"
+		const taskA = "task-alpha-costcents-accum"
+		const projectName = "proj-costcents-accum"
+
+		BeforeEach(func() {
+			makeProjectForTask(projectName)
+			makeTask(taskA, planRef, nil, projectName)
+		})
+		AfterEach(func() {
+			cleanupTask(taskA)
+			cleanupProject(projectName)
+		})
+
+		It("accumulates LoopStatus.CostCents across two terminal envelopes and never double-counts on re-reconcile", func() {
+			envReader := newMapEnvReader()
+			r := newTaskReconciler(envReader)
+			name := types.NamespacedName{Name: taskA, Namespace: "default"}
+
+			// Drive through dispatch to get the task UID + a resolvable project.
+			_ = reconcileWithRetry(r.Reconcile, name, 4)
+
+			var task tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			var project tideprojectv1alpha3.Project
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
+
+			statusPatch := client.MergeFrom(task.DeepCopy())
+			now := metav1.Now()
+			task.Status.StartedAt = &now
+			Expect(k8sClient.Status().Patch(ctx, &task, statusPatch)).To(Succeed())
+
+			// handleJobCompletion is called directly below (mirrors the
+			// child_rollup_idempotency_test.go precedent for Milestone/Phase/
+			// Plan) — it only reads completedJob.CreationTimestamp, so this
+			// object never needs to exist in the API server.
+			jobName := podjob.JobName(task.UID, task.Status.Attempt)
+			if task.Status.Attempt == 0 {
+				jobName = podjob.JobName(task.UID, 1)
+			}
+			job := &batchv1.Job{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:              jobName,
+					Namespace:         "default",
+					CreationTimestamp: metav1.Now(),
+				},
+			}
+
+			// First terminal envelope.
+			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+				TaskUID:     string(task.UID),
+				ExitCode:    0,
+				Result:      "success",
+				CompletedAt: time.Now(),
+				Usage: pkgdispatch.Usage{
+					InputTokens:        100,
+					OutputTokens:       50,
+					EstimatedCostCents: 10,
+				},
+			})
+			_, err := r.handleJobCompletion(ctx, &task, &project, job)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			Expect(task.Status.Phase).To(Equal("Succeeded"))
+			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(10)),
+				"first terminal envelope must set LoopStatus.CostCents")
+
+			// Second terminal envelope — simulates a repair iteration's fresh
+			// attempt settling on the same once-only commit point.
+			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+				TaskUID:     string(task.UID),
+				ExitCode:    0,
+				Result:      "success",
+				CompletedAt: time.Now(),
+				Usage: pkgdispatch.Usage{
+					InputTokens:        40,
+					OutputTokens:       20,
+					EstimatedCostCents: 7,
+				},
+			})
+			_, err = r.handleJobCompletion(ctx, &task, &project, job)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(17)),
+				"a second terminal envelope must ACCUMULATE onto LoopStatus.CostCents, not overwrite it")
+
+			// Re-reconciling an already-terminal Task through the real
+			// Reconcile entrypoint short-circuits at the Phase==Succeeded
+			// terminal gate (gateChecks Step 1) before ever reading an
+			// envelope — must not add a second time.
+			_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(17)),
+				"re-reconciling an already-terminal Task must not add a second time")
+		})
+	})
+
 	Describe("TestTaskReconciler_OnJobSucceeded_FlagsOutputPathsViolation", func() {
 		const planRef = "plan-opv"
 		const taskA = "task-alpha-opv"
