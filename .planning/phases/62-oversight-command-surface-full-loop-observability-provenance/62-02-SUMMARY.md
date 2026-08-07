@@ -109,6 +109,10 @@ None - no external service configuration required.
 
 `dag.ForwardReachable`, `(*budget.ReservationStore).TotalReservedFor`, `otelai.OversightEvent`, and `otelai.TidepoolGroup` exist with the exact signatures specified in the plan's `<interfaces>` block, each covered by table tests including its omission/dedup/cycle edge case. Plans 62-04 (cull cascade), 62-05 (span threading), 62-07 (subtree budget), and 62-10 (budget-envelope headroom) can call them directly without further design work.
 
+## Self-Check: PASSED
+
+All 8 claimed files confirmed present (`ls`) and all 7 claimed commit hashes confirmed present (`git log --oneline --all | grep`): `e5977c64`, `69fc0f80`, `3af4d9c7`, `00915a4d`, `7988f345`, `56672ad4`, `48458a52`.
+
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Plan: 02*
