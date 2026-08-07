@@ -370,7 +370,7 @@ const ORDINARY_PARKED_PROJECT_DETAIL = {
   ],
 };
 
-async function selectMilestoneAndReadStrip(milestoneName: string) {
+async function selectMilestoneAndReadStrip() {
   render(<App />);
 
   const node = await screen.findByTestId("tide-node-milestone");
@@ -387,7 +387,7 @@ describe("App — Test 4: ApproveStrip rescopePark wiring (62-UI-SPEC C4, WR-06)
   it("a rescope-held gate-parked node renders the destructive supersede copy", async () => {
     stubFetchOK(RESCOPE_PARKED_PROJECT_DETAIL);
 
-    const strip = await selectMilestoneAndReadStrip("ms-rescoped");
+    const strip = await selectMilestoneAndReadStrip();
 
     expect(strip.textContent).toContain(
       "Approving replaces the old subtree",
@@ -400,7 +400,7 @@ describe("App — Test 4: ApproveStrip rescopePark wiring (62-UI-SPEC C4, WR-06)
   it("an ordinary gate-parked node keeps the plain awaiting-approval copy", async () => {
     stubFetchOK(ORDINARY_PARKED_PROJECT_DETAIL);
 
-    const strip = await selectMilestoneAndReadStrip("ms-ordinary");
+    const strip = await selectMilestoneAndReadStrip();
 
     expect(strip.textContent).toContain("Awaiting approval");
     expect(strip.textContent).not.toContain(
