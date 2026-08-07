@@ -1,18 +1,14 @@
 ---
-status: testing
+status: diagnosed
 phase: 62-oversight-command-surface-full-loop-observability-provenance
 source: [62-VERIFICATION.md]
 started: 2026-08-07T14:30:00Z
-updated: 2026-08-07T15:10:00Z
+updated: 2026-08-07T15:14:00Z
 ---
 
 ## Current Test
 
-number: 4
-name: Operator sign-off on the OVR-05/OBS-06 evidence
-expected: |
-  Operator reviews `62-14-oversight-live-proof/RESULT.md` (three-verb live proof, $0 spend, per-leg evidence + the recorded gaps-to-close-first verdict now closed by 62-15/62-16), `62-15-rescope-supersede-relap/RESULT.md` (re-lap sparing the anchor), and the new `62-uat-live-check/RESULT.md` (Tests 1–3 run live: rendering verified, copy-commands round-tripped, resume span live — plus the dashboard-RBAC blocker found), and records approval. 62-14's plan forbids self-approval; the orchestrator applied your standing decisions to route gap closure but the final sign-off is yours.
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -34,14 +30,15 @@ reported: "Exact sequence run live (breach → budget set 100000 → tide resume
 
 ### 4. Operator sign-off on the OVR-05/OBS-06 evidence
 expected: Operator reviews `62-14-oversight-live-proof/RESULT.md` (three-verb live proof, $0 spend, per-leg evidence + the recorded gaps-to-close-first verdict now closed by 62-15/62-16) and `62-15-rescope-supersede-relap/RESULT.md` (re-lap sparing the anchor), and records approval. 62-14's plan forbids self-approval; the orchestrator applied your standing decisions to route gap closure but the final sign-off is yours.
-result: [pending]
+result: pass
+reported: "Operator reviewed the 62-14/62-15 evidence plus the new 62-uat-live-check RESULT.md and signed off (2026-08-07)."
 
 ## Summary
 
 total: 4
-passed: 2
+passed: 3
 issues: 1
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
