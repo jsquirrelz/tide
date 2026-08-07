@@ -233,3 +233,16 @@ None — no external service configuration required.
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Plan: 13*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+- FOUND: `test/integration/kind/oversight_verbs_test.go`
+- FOUND: `internal/controller/cull_cascade.go`
+- FOUND: `internal/controller/cull_cascade_test.go`
+- FOUND: `test/integration/kind/fixtures_test.go`
+- FOUND commit: `a48b79e6` (fix)
+- FOUND commit: `651506ac` (feat)
+- FOUND commit: `66726a69` (docs: this summary)
+
+All files and commit hashes cited in this SUMMARY were independently verified present in the
+working tree and git history after writing.
