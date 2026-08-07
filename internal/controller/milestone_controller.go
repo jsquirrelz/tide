@@ -306,6 +306,23 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 	// Phase 12 D-04: approve never jumps a level to Succeeded past its children.
 	if ms.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
 		if gates.CheckApprove(ms, "milestone") {
+			// Phase 62 OVR-02/D-01: when this approval is superseding a
+			// rescope-parked re-plan, cull the old subtree through the SAME
+			// cascade cull uses BEFORE ever consuming the approve annotation
+			// or resuming — self-guards to done=true (no-op) when no rescope
+			// is pending, so ordinary approvals are unaffected.
+			var rescopeProject *tideprojectv1alpha3.Project
+			if ms.Spec.ProjectRef != "" {
+				var p tideprojectv1alpha3.Project
+				if err := r.Get(ctx, client.ObjectKey{Namespace: ms.Namespace, Name: ms.Spec.ProjectRef}, &p); err == nil {
+					rescopeProject = &p
+				}
+			}
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, rescopeProject, ms, "milestone"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
 			// Consume annotation + return to Running + record ApprovedByUser (D-04).
 			// Requeue immediately — the Running branch (below) calls handleJobCompletion
 			// which owns the ChildCount-gated succession (D-03 invariant).

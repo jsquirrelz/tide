@@ -2219,6 +2219,39 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 		}
 	}
 
+	// Phase 62 OVR-02/D-62-08c: a rescoped Project's re-planned artifact
+	// always crosses the human gate before its new Milestone children
+	// materialize as trusted, EVEN THOUGH D-02 otherwise leaves
+	// Project→Milestone gate-free — the override, never a change to
+	// gates.EvaluatePolicy (which has no "project" case at all). Ordinary
+	// runs (no pending rescope) fall straight through to the unconditional
+	// D-02 auto-proceed below, unaffected.
+	if rescopeForcesApprovalPark(project) {
+		alreadyApproved := false
+		if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionWaveOrLevelPaused); c != nil {
+			if c.Status == metav1.ConditionFalse &&
+				(c.Reason == tidev1alpha3.ReasonApprovedByUser || c.Reason == tidev1alpha3.ReasonResumedByUser) {
+				alreadyApproved = true
+			}
+		}
+		if !alreadyApproved {
+			if !gates.CheckApprove(project, "project") {
+				return r.patchProjectRescopeAwaitingApproval(ctx, project)
+			}
+			// D-01: cull the old subtree through the SAME cascade cull uses
+			// BEFORE ever consuming the approve annotation or resuming.
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, project, project, "project"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
+			if _, cErr := consumeApproveAndResume(ctx, r.Client, project, &project.Status.Conditions, &project.Status.Phase, "project", "Project rescope approved; new Milestone children will dispatch"); cErr != nil {
+				return ctrl.Result{}, cErr
+			}
+			// Fall through to ChildCount-gated succession below.
+		}
+	}
+
 	// Plan 09-08 Defect B fix: uniform ChildCount-gated succession. Gate:
 	//   expected == 0            → return (checkProjectComplete handles leaf case
 	//                              on next reconcile via BoundaryDetected)

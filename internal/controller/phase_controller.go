@@ -303,6 +303,16 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 	// Phase 12 D-01/D-04: approval never jumps a level to Succeeded past its children.
 	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
 		if gates.CheckApprove(ph, "phase") {
+			// Phase 62 OVR-02/D-01: when this approval is superseding a
+			// rescope-parked re-plan, cull the old subtree through the SAME
+			// cascade cull uses BEFORE ever consuming the approve annotation
+			// or resuming — self-guards to done=true (no-op) when no rescope
+			// is pending, so ordinary approvals are unaffected.
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.resolveProject(ctx, ph), ph, "phase"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
 			// Consume annotation + return to Running + record ApprovedByUser (D-04).
 			// Requeue immediately — the Running branch calls handleJobCompletion
 			// which owns the ChildCount-gated succession (D-03 invariant).
