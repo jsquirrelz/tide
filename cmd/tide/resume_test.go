@@ -774,3 +774,169 @@ func TestResumeCmdRegistersSystemFlag(t *testing.T) {
 		t.Errorf("expected --system flag usage to mention SystemExperiment; got %q", f.Usage)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Plan 62-10 Task 3 — node-scoped `tide resume <kind>/<name>` (OVR-03).
+// ---------------------------------------------------------------------------
+
+// makeBudgetExhaustedMilestone builds a Milestone fixture carrying
+// ConditionBudgetExhausted=True.
+func makeBudgetExhaustedMilestone(name string) *tidev1alpha3.Milestone {
+	ms := &tidev1alpha3.Milestone{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "my-project"},
+	}
+	meta.SetStatusCondition(&ms.Status.Conditions, metav1.Condition{
+		Type:               tidev1alpha3.ConditionBudgetExhausted,
+		Status:             metav1.ConditionTrue,
+		Reason:             tidev1alpha3.ReasonSubtreeBudgetExhausted,
+		LastTransitionTime: metav1.Now(),
+	})
+	return ms
+}
+
+// makeBudgetExhaustedPhase builds a Phase fixture carrying
+// ConditionBudgetExhausted=True.
+func makeBudgetExhaustedPhase(name string) *tidev1alpha3.Phase {
+	ph := &tidev1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+		Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: "some-milestone"},
+	}
+	meta.SetStatusCondition(&ph.Status.Conditions, metav1.Condition{
+		Type:               tidev1alpha3.ConditionBudgetExhausted,
+		Status:             metav1.ConditionTrue,
+		Reason:             tidev1alpha3.ReasonSubtreeBudgetExhausted,
+		LastTransitionTime: metav1.Now(),
+	})
+	return ph
+}
+
+// TestResumeNodeScoped_ClearsBudgetExhausted_Milestone asserts
+// `tide resume milestone/<name>` clears the condition and stamps the fence.
+func TestResumeNodeScoped_ClearsBudgetExhausted_Milestone(t *testing.T) {
+	ms := makeBudgetExhaustedMilestone("ms-exhausted")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).
+		WithObjects(ms).
+		WithStatusSubresource(&tidev1alpha3.Milestone{}, &tidev1alpha3.Phase{}).
+		Build()
+
+	before := time.Now().UTC().Add(-2 * time.Second)
+	var buf bytes.Buffer
+	if err := resumeRun(context.Background(), c, "default", "milestone/ms-exhausted", false, "", &buf); err != nil {
+		t.Fatalf("resumeRun: %v", err)
+	}
+	after := time.Now().UTC().Add(2 * time.Second)
+
+	var got tidev1alpha3.Milestone
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-exhausted"}, &got); err != nil {
+		t.Fatalf("get milestone: %v", err)
+	}
+	if cond := meta.FindStatusCondition(got.Status.Conditions, tidev1alpha3.ConditionBudgetExhausted); cond != nil && cond.Status == metav1.ConditionTrue {
+		t.Errorf("expected BudgetExhausted cleared; still present: %+v", cond)
+	}
+	v, ok := got.Annotations[tidev1alpha3.AnnotationBudgetEnvelopeResumedAt]
+	if !ok {
+		t.Fatalf("expected %q annotation stamped; annotations=%v", tidev1alpha3.AnnotationBudgetEnvelopeResumedAt, got.Annotations)
+	}
+	ts, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		t.Fatalf("AnnotationBudgetEnvelopeResumedAt value %q is not RFC3339: %v", v, err)
+	}
+	if ts.Before(before) || ts.After(after) {
+		t.Errorf("AnnotationBudgetEnvelopeResumedAt %v is outside expected window [%v, %v]", ts, before, after)
+	}
+	if !strings.Contains(buf.String(), "milestone/ms-exhausted") {
+		t.Errorf("expected output to name milestone/ms-exhausted; got %q", buf.String())
+	}
+}
+
+// TestResumeNodeScoped_ClearsBudgetExhausted_Phase asserts
+// `tide resume phase/<name>` clears the condition (Phase is the other
+// envelope-bearing kind, D-62-10a).
+func TestResumeNodeScoped_ClearsBudgetExhausted_Phase(t *testing.T) {
+	ph := makeBudgetExhaustedPhase("ph-exhausted")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).
+		WithObjects(ph).
+		WithStatusSubresource(&tidev1alpha3.Milestone{}, &tidev1alpha3.Phase{}).
+		Build()
+
+	var buf bytes.Buffer
+	if err := resumeRun(context.Background(), c, "default", "phase/ph-exhausted", false, "", &buf); err != nil {
+		t.Fatalf("resumeRun: %v", err)
+	}
+
+	var got tidev1alpha3.Phase
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-exhausted"}, &got); err != nil {
+		t.Fatalf("get phase: %v", err)
+	}
+	if cond := meta.FindStatusCondition(got.Status.Conditions, tidev1alpha3.ConditionBudgetExhausted); cond != nil && cond.Status == metav1.ConditionTrue {
+		t.Errorf("expected BudgetExhausted cleared; still present: %+v", cond)
+	}
+	if _, ok := got.Annotations[tidev1alpha3.AnnotationBudgetEnvelopeResumedAt]; !ok {
+		t.Errorf("expected budget-envelope-resumed-at annotation stamped; annotations=%v", got.Annotations)
+	}
+}
+
+// TestResumeNodeScoped_NoOpWhenNoScopedPark asserts the fence annotation is
+// stamped ONLY when the condition was actually present — a Milestone with no
+// BudgetExhausted condition is reported plainly and left unpatched.
+func TestResumeNodeScoped_NoOpWhenNoScopedPark(t *testing.T) {
+	ms := &tidev1alpha3.Milestone{
+		ObjectMeta: metav1.ObjectMeta{Name: "ms-clean", Namespace: "default"},
+		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "my-project"},
+	}
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).
+		WithObjects(ms).
+		WithStatusSubresource(&tidev1alpha3.Milestone{}, &tidev1alpha3.Phase{}).
+		Build()
+
+	var buf bytes.Buffer
+	if err := resumeRun(context.Background(), c, "default", "milestone/ms-clean", false, "", &buf); err != nil {
+		t.Fatalf("resumeRun: %v", err)
+	}
+
+	var got tidev1alpha3.Milestone
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-clean"}, &got); err != nil {
+		t.Fatalf("get milestone: %v", err)
+	}
+	if _, ok := got.Annotations[tidev1alpha3.AnnotationBudgetEnvelopeResumedAt]; ok {
+		t.Errorf("expected NO fence annotation stamped on a node with no scoped park; annotations=%v", got.Annotations)
+	}
+	if !strings.Contains(buf.String(), "nothing to resume") {
+		t.Errorf("expected a 'nothing to resume' notice; got %q", buf.String())
+	}
+}
+
+// TestResumeNodeScoped_RefusesTaskTarget asserts `tide resume task/<name>`
+// is refused with a message naming the two valid kinds — scoped parks live
+// on Milestones and Phases only (D-62-10a).
+func TestResumeNodeScoped_RefusesTaskTarget(t *testing.T) {
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).Build()
+
+	err := resumeRun(context.Background(), c, "default", "task/some-task", false, "", nil)
+	if err == nil {
+		t.Fatal("expected an error refusing a task/... target; got nil")
+	}
+	if !strings.Contains(err.Error(), "milestone") || !strings.Contains(err.Error(), "phase") {
+		t.Errorf("expected the error to name milestone/phase as the valid kinds; got: %q", err.Error())
+	}
+}
+
+// TestResumeNodeScoped_BareProjectNameStillTakesProjectPath asserts a bare
+// project name (no "/") is unaffected by the new node-scoped branch — it
+// keeps resolving via the project-scoped path exactly as before.
+func TestResumeNodeScoped_BareProjectNameStillTakesProjectPath(t *testing.T) {
+	p := makeRejectedProject("my-project", "stopped")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
+
+	if err := resumeRun(context.Background(), c, "default", "my-project", false, "", nil); err != nil {
+		t.Fatalf("resumeRun: %v", err)
+	}
+	var got tidev1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "my-project"}, &got); err != nil {
+		t.Fatalf("get project: %v", err)
+	}
+	if _, ok := got.Annotations["tideproject.k8s/reject"]; ok {
+		t.Errorf("expected reject annotation cleared via the project-scoped path; still present (annotations=%v)", got.Annotations)
+	}
+}
