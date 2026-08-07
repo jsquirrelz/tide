@@ -135,3 +135,10 @@ None - no external service configuration required.
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+All claimed files verified present (cmd/tide/kindname.go, cmd/tide/kindname_test.go,
+cmd/tide/cull.go, cmd/tide/cull_test.go, newCullCmd() registration in subcommands.go).
+All seven commit hashes (74868e42, bb950acb, b5a2d63f, 9b218a28, 61168f0c, 9e7b4710,
+bc9f39bd) confirmed present in `git log`.
