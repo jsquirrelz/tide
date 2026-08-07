@@ -160,6 +160,34 @@ func (s *ReservationStore) TotalReserved() int64 {
 	return total
 }
 
+// TotalReservedFor sums the reservations held for taskUIDs — the
+// subtree-scoped variant of TotalReserved (D-62-02c). It is a READ against
+// the SAME sync.Map-backed store every dispatch path already uses (D-10, one
+// ledger, no second accounting mechanism); it is the subtree-scoped input to
+// the budget-envelope headroom comparison in 62-10.
+//
+// Duplicate UIDs in taskUIDs are collapsed before summing — a caller
+// assembling a subtree set from two overlapping walks must not double-charge
+// a UID it saw twice. This is the exact class of the live Phase-56 D-13
+// group-reservation double-count (tidepool_rails.go's incremental-charge
+// fix). Returns 0 for a nil receiver, a nil/empty taskUIDs, or any UID with
+// no reservation.
+func (s *ReservationStore) TotalReservedFor(taskUIDs []string) int64 {
+	if s == nil {
+		return 0
+	}
+	seen := make(map[string]struct{}, len(taskUIDs))
+	var total int64
+	for _, uid := range taskUIDs {
+		if _, dup := seen[uid]; dup {
+			continue
+		}
+		seen[uid] = struct{}{}
+		total += s.ReservedFor(uid)
+	}
+	return total
+}
+
 // HasHeadroom returns true when dispatching a task with estimatedCents of cost
 // would not push (spent + reserved + estimate) past the configured cap.
 //

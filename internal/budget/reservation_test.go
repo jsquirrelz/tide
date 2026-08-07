@@ -263,6 +263,83 @@ func TestRederiveReservations_TidepoolSiblingJobs(t *testing.T) {
 	}
 }
 
+// ---------- TotalReservedFor (subtree-scoped read, D-10/D-62-02c) ----------
+
+func TestReservationStore_TotalReservedFor_NilStore(t *testing.T) {
+	var s *ReservationStore
+	if got := s.TotalReservedFor([]string{"uid-a", "uid-b"}); got != 0 {
+		t.Errorf("nil store TotalReservedFor: want 0, got %d", got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_EmptyAndNilUIDs(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+
+	if got := s.TotalReservedFor(nil); got != 0 {
+		t.Errorf("TotalReservedFor(nil): want 0, got %d", got)
+	}
+	if got := s.TotalReservedFor([]string{}); got != 0 {
+		t.Errorf("TotalReservedFor(empty): want 0, got %d", got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_DeduplicatesUIDs(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+	s.Reserve("uid-b", 200)
+
+	// uid-a appears three times across two overlapping walks — must be
+	// counted exactly once (the D-13 double-count regression class).
+	got := s.TotalReservedFor([]string{"uid-a", "uid-b", "uid-a", "uid-a"})
+	want := int64(300)
+	if got != want {
+		t.Errorf("TotalReservedFor(duplicated uid-a): want %d, got %d", want, got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_UnreservedUIDsContributeZero(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+
+	got := s.TotalReservedFor([]string{"uid-a", "uid-never-reserved"})
+	want := int64(100)
+	if got != want {
+		t.Errorf("TotalReservedFor(with unreserved uid): want %d, got %d", want, got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_MatchesArithmeticSum(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+	s.Reserve("uid-b", 250)
+	s.Reserve("uid-c", 75)
+
+	uids := []string{"uid-a", "uid-b", "uid-c"}
+	got := s.TotalReservedFor(uids)
+
+	var want int64
+	for _, u := range uids {
+		want += s.ReservedFor(u)
+	}
+	if got != want {
+		t.Errorf("TotalReservedFor: want arithmetic sum %d, got %d", want, got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_OverEveryUIDEqualsTotalReserved(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+	s.Reserve("uid-b", 250)
+	s.Reserve("uid-c", 75)
+
+	got := s.TotalReservedFor([]string{"uid-a", "uid-b", "uid-c"})
+	want := s.TotalReserved()
+	if got != want {
+		t.Errorf("TotalReservedFor(all UIDs) = %d, want TotalReserved() = %d", got, want)
+	}
+}
+
 // ---------- Nil-receiver safety ----------
 
 func TestReservationStore_NilReceiver(t *testing.T) {

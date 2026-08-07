@@ -564,6 +564,86 @@ func TestHumanIntervention(t *testing.T) {
 	}
 }
 
+// TestOversightEvent — D-16/D-62-02b: node/verb/refund_cents attributes on
+// an oversight command span, paired with HumanIntervention() on the caller
+// side. refund_cents is omitted when not positive (Repudiation mitigation
+// T-62-02-04), never emitted as a fabricated zero.
+func TestOversightEvent(t *testing.T) {
+	t.Run("positive refund emits three attributes", func(t *testing.T) {
+		got := OversightEvent("phase/23-foo", "cull", 1200)
+		want := []attribute.KeyValue{
+			attribute.String("tide.oversight.node", "phase/23-foo"),
+			attribute.String("tide.oversight.verb", "cull"),
+			attribute.Int64("tide.oversight.refund_cents", 1200),
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("OversightEvent(positive refund) = %v, want %v", got, want)
+		}
+		if len(got) != 3 {
+			t.Errorf("OversightEvent(positive refund) returned %d entries, want exactly 3", len(got))
+		}
+	})
+
+	t.Run("zero refund omits refund_cents", func(t *testing.T) {
+		got := OversightEvent("phase/23-foo", "rescope", 0)
+		want := []attribute.KeyValue{
+			attribute.String("tide.oversight.node", "phase/23-foo"),
+			attribute.String("tide.oversight.verb", "rescope"),
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("OversightEvent(zero refund) = %v, want %v", got, want)
+		}
+		if len(got) != 2 {
+			t.Errorf("OversightEvent(zero refund) returned %d entries, want exactly 2 (refund_cents omitted)", len(got))
+		}
+	})
+
+	t.Run("negative refund clamps to omission", func(t *testing.T) {
+		got := OversightEvent("phase/23-foo", "budget", -500)
+		if len(got) != 2 {
+			t.Errorf("OversightEvent(negative refund) returned %d entries, want exactly 2 (refund_cents omitted, never negative)", len(got))
+		}
+		for _, kv := range got {
+			if string(kv.Key) == "tide.oversight.refund_cents" {
+				t.Errorf("OversightEvent(negative refund) must never emit a negative money attribute: %v", kv)
+			}
+		}
+	})
+}
+
+// TestTidepoolGroup — D-62-02b: the tide.tidepool.* family exists so a
+// Phoenix sibling-group query never has to overload loop.parent_run_id.
+func TestTidepoolGroup(t *testing.T) {
+	t.Run("all components populated", func(t *testing.T) {
+		got := TidepoolGroup("g1", "sibling", "2")
+		want := []attribute.KeyValue{
+			attribute.String("tide.tidepool.group", "g1"),
+			attribute.String("tide.tidepool.role", "sibling"),
+			attribute.String("tide.tidepool.index", "2"),
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("TidepoolGroup(all populated) = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("empty components omitted", func(t *testing.T) {
+		got := TidepoolGroup("g1", "", "")
+		want := []attribute.KeyValue{
+			attribute.String("tide.tidepool.group", "g1"),
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("TidepoolGroup(partial) = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("all empty returns empty slice", func(t *testing.T) {
+		got := TidepoolGroup("", "", "")
+		if len(got) != 0 {
+			t.Errorf("TidepoolGroup(\"\", \"\", \"\") = %v, want empty slice (callers append unconditionally)", got)
+		}
+	})
+}
+
 // stripGoComments removes single-line (`// ...`) and block (`/* ... */`)
 // comments from Go source so that text inside comments doesn't count toward
 // grep-based source assertions. Mirrored verbatim from
