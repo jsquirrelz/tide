@@ -286,11 +286,24 @@ func reconcileRescope(
 // on every EXISTING direct child of node — Phases for a Milestone, Plans for
 // a Phase, Tasks for a Plan, Milestones for a Project (D-62-08b). Children
 // materialized by the fresh re-plan never see this call and so never carry
-// the label. Idempotent: a child that already carries the label is skipped.
+// the label. Idempotent: a child already stamped for THIS revision is
+// skipped.
+//
+// CR-02: the skip matches the label's VALUE, not merely its presence.
+// rescopeSupersededSeeds selects children whose label EQUALS the current
+// revision string, so a presence-only skip stranded every earlier
+// generation: rescope rev 1 stamps "1", the operator revises again before
+// approving (ConditionRescopeHold's own message invites exactly that), rev 2
+// skips the "1"-labeled children, and approving rev 2 culls only the
+// "2"-labeled ones. The rev-1 children were then never culled, never
+// refunded, and — nothing gates dispatch on the label itself — resumed
+// running the moment the hold cleared. Re-stamping to the current revision
+// keeps every superseded generation selectable by the one approval that
+// replaces them all.
 func stampRescopeSupersededChildren(ctx context.Context, c client.Client, node client.Object, revision int64) error {
 	revStr := strconv.FormatInt(revision, 10)
 	stamp := func(obj client.Object) error {
-		if _, already := obj.GetLabels()[owner.LabelSupersededByRescope]; already {
+		if existing, already := obj.GetLabels()[owner.LabelSupersededByRescope]; already && existing == revStr {
 			return nil
 		}
 		base, ok := obj.DeepCopyObject().(client.Object)

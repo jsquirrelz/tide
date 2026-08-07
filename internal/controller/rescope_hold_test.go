@@ -405,6 +405,86 @@ func TestReconcileRescope_RebumpedRevisionReenters(t *testing.T) {
 	}
 }
 
+// TestReconcileRescope_RerevisionRestampsOldChildren is CR-02's regression
+// lock. stampRescopeSupersededChildren used to skip any child that already
+// carried LabelSupersededByRescope REGARDLESS of value, while
+// rescopeSupersededSeeds selects only children whose label EQUALS the current
+// revision. Re-revising before approving (which ConditionRescopeHold's own
+// message explicitly invites) therefore stranded the rev-1 children on the
+// stale "1" label forever: rev 2's approval culled only "2"-labeled children,
+// so the original subtree was never culled, never refunded, and resumed
+// dispatching the moment the hold cleared — the subtree the operator replaced
+// twice, resurrected alongside its replacement.
+func TestReconcileRescope_RerevisionRestampsOldChildren(t *testing.T) {
+	ctx := context.Background()
+	project := newRescopeProject("proj")
+	ph := newRescopePhase("ph", "ms")
+	ph.Spec.Rescope = &tideprojectv1alpha3.RescopeMarker{Revision: 1, RequestedAt: metav1.Now()}
+	original := newRescopePlan("pl-original", "ph")
+
+	c := newRescopeFakeClient(t, project, ph, original)
+
+	if _, _, err := reconcileRescope(ctx, c, nil, project, ph, "phase", PlannerReconcilerDeps{}, ""); err != nil {
+		t.Fatalf("rev-1 reconcileRescope: %v", err)
+	}
+	var afterFirst tideprojectv1alpha3.Plan
+	if err := c.Get(ctx, client.ObjectKeyFromObject(original), &afterFirst); err != nil {
+		t.Fatalf("get original plan: %v", err)
+	}
+	if got := afterFirst.Labels[owner.LabelSupersededByRescope]; got != "1" {
+		t.Fatalf("after rev 1 the original child's label = %q; want \"1\"", got)
+	}
+
+	// The rev-1 re-plan materializes its own fresh child, then the operator
+	// revises again BEFORE approving.
+	replan := newRescopePlan("pl-replan-1", "ph")
+	if err := c.Create(ctx, replan); err != nil {
+		t.Fatalf("create rev-1 re-plan child: %v", err)
+	}
+	var phAfterFirst tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, client.ObjectKeyFromObject(ph), &phAfterFirst); err != nil {
+		t.Fatalf("get phase: %v", err)
+	}
+	phAfterFirst.Spec.Rescope = &tideprojectv1alpha3.RescopeMarker{Revision: 2, RequestedAt: metav1.Now()}
+	if err := c.Update(ctx, &phAfterFirst); err != nil {
+		t.Fatalf("bump rescope revision to 2: %v", err)
+	}
+	if _, _, err := reconcileRescope(ctx, c, nil, project, &phAfterFirst, "phase", PlannerReconcilerDeps{}, ""); err != nil {
+		t.Fatalf("rev-2 reconcileRescope: %v", err)
+	}
+
+	// BOTH now-superseded generations must carry the CURRENT revision, or
+	// rev 2's approval leaks whichever one it cannot select.
+	for _, name := range []string{original.Name, replan.Name} {
+		var got tideprojectv1alpha3.Plan
+		if err := c.Get(ctx, client.ObjectKey{Namespace: "default", Name: name}, &got); err != nil {
+			t.Fatalf("get %s: %v", name, err)
+		}
+		if lbl := got.Labels[owner.LabelSupersededByRescope]; lbl != "2" {
+			t.Errorf("%s superseded-by-rescope label = %q; want \"2\" (rev-2 approval selects by exact revision match, so a stale value leaks the subtree forever)", name, lbl)
+		}
+	}
+
+	// End-to-end: approving rev 2 must cull BOTH stranded generations.
+	var phForApprove tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, client.ObjectKeyFromObject(ph), &phForApprove); err != nil {
+		t.Fatalf("get phase for approve: %v", err)
+	}
+	phForApprove.Annotations = map[string]string{"tideproject.k8s/approve-phase": "true"}
+	if _, err := rescopeSupersedeOnApproval(ctx, c, project, &phForApprove, "phase"); err != nil {
+		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
+	}
+	for _, name := range []string{original.Name, replan.Name} {
+		var got tideprojectv1alpha3.Plan
+		if err := c.Get(ctx, client.ObjectKey{Namespace: "default", Name: name}, &got); err != nil {
+			t.Fatalf("get %s: %v", name, err)
+		}
+		if got.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+			t.Errorf("%s Status.Phase = %q; want Culled after approving revision 2", name, got.Status.Phase)
+		}
+	}
+}
+
 func TestReconcileRescope_ArtifactPushedBeforeDispatch_NonProjectLevel(t *testing.T) {
 	ctx := context.Background()
 	project := newRescopeProject("proj")
