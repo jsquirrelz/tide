@@ -1,0 +1,109 @@
+go build -o bin/tide ./cmd/tide
+go test -tags=kind_e2e -timeout=15m ./test/e2e/... -v -ginkgo.v
+=== RUN   TestKindE2E
+Running Suite: Phase 4 Kind E2E Suite (plan 04-14) - /Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e
+==========================================================================================================================================
+Random Seed: [1m1786118450[0m
+
+Will run [1m7[0m of [1m7[0m specs
+[38;5;243m------------------------------[0m
+[0m[1m[BeforeSuite] [0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/kind_setup_test.go:144[0m
+  [1mSTEP:[0m Ensuring TIDE CRD types are registered in the runtime scheme [38;5;243m@ 08/07/26 12:00:50.43[0m
+  [1mSTEP:[0m Checking that kind, docker, and helm are available [38;5;243m@ 08/07/26 12:00:50.43[0m
+  [1mSTEP:[0m Creating or reusing kind cluster tide-e2e-phase4 [38;5;243m@ 08/07/26 12:00:50.43[0m
+  Created kind cluster tide-e2e-phase4
+  Creating cluster "tide-e2e-phase4" ...
+   • Ensuring node image (kindest/node:v1.35.0) 🖼  ...
+   ✓ Ensuring node image (kindest/node:v1.35.0) 🖼
+   • Preparing nodes 📦   ...
+   ✓ Preparing nodes 📦 
+   • Writing configuration 📜  ...
+   ✓ Writing configuration 📜
+   • Starting control-plane 🕹️  ...
+   ✓ Starting control-plane 🕹️
+   • Installing CNI 🔌  ...
+   ✓ Installing CNI 🔌
+   • Installing StorageClass 💾  ...
+   ✓ Installing StorageClass 💾
+   • Waiting ≤ 2m0s for control-plane = Ready ⏳  ...
+   ✓ Waiting ≤ 2m0s for control-plane = Ready ⏳
+   • Ready after 17s 💚
+  Set kubectl context to "kind-tide-e2e-phase4"
+  You can now use your cluster with:
+
+  kubectl cluster-info --context kind-tide-e2e-phase4
+
+  Thanks for using kind! 😊
+
+  [1mSTEP:[0m Obtaining kubeconfig for kind cluster [38;5;243m@ 08/07/26 12:01:23.264[0m
+  [1mSTEP:[0m Building k8s client from kind kubeconfig [38;5;243m@ 08/07/26 12:01:23.812[0m
+  [1mSTEP:[0m Building the tide CLI binary (make tide-cli) [38;5;243m@ 08/07/26 12:01:23.817[0m
+  tide CLI built at /Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/bin/tide
+  [1mSTEP:[0m Applying TIDE CRDs from config/crd/bases [38;5;243m@ 08/07/26 12:01:25.349[0m
+  [1mSTEP:[0m Installing cert-manager [38;5;243m@ 08/07/26 12:01:28.53[0m
+  Installing cert-manager v1.20.2
+  [1mSTEP:[0m Building + loading controller + dashboard + subagent images into kind [38;5;243m@ 08/07/26 12:01:48.286[0m
+  [1mSTEP:[0m Applying TIDE chart via helm install (dashboard.enabled=true) [38;5;243m@ 08/07/26 12:02:03.435[0m
+  helm install completed in 17.287039225s
+  [1mSTEP:[0m Waiting for controller-manager + dashboard Deployments to be Ready [38;5;243m@ 08/07/26 12:02:20.723[0m
+  Phase 4 kind E2E suite ready; cluster: tide-e2e-phase4
+[38;5;10m[BeforeSuite] PASSED [90.457 seconds][0m
+[38;5;243m------------------------------[0m
+[0mPhase 4 Dashboard E2E [0m[1mreturns 200 on /healthz after the dashboard becomes Ready[0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/dashboard_test.go:117[0m
+  [1mSTEP:[0m creating test namespace tide-e2e-dashboard [38;5;243m@ 08/07/26 12:02:20.888[0m
+  [1mSTEP:[0m starting kubectl port-forward to svc/tide-dashboard [38;5;243m@ 08/07/26 12:02:21.005[0m
+  [1mSTEP:[0m waiting for port-forward to be reachable [38;5;243m@ 08/07/26 12:02:21.009[0m
+[38;5;10m• [0.647 seconds][0m
+[38;5;243m------------------------------[0m
+[0mPhase 4 Dashboard E2E [0m[1mreturns 200 on /readyz when the informer cache is synced[0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/dashboard_test.go:127[0m
+[38;5;10m• [0.006 seconds][0m
+[38;5;243m------------------------------[0m
+[0mPhase 4 Dashboard E2E [0m[1mlists an applied Project via GET /api/v1/projects[0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/dashboard_test.go:137[0m
+  [1mSTEP:[0m applying a demo Project [38;5;243m@ 08/07/26 12:02:21.541[0m
+  [1mSTEP:[0m polling /api/v1/projects until the new project appears [38;5;243m@ 08/07/26 12:02:21.696[0m
+[38;5;10m• [0.162 seconds][0m
+[38;5;243m------------------------------[0m
+[0mPhase 4 Dashboard E2E [0m[1manswers the detail endpoint on the shipped chart's RBAC (Phase 62-17)[0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/dashboard_test.go:191[0m
+  [1mSTEP:[0m polling the detail endpoint until it answers with the full hierarchy [38;5;243m@ 08/07/26 12:02:21.703[0m
+  detail endpoint response body: {"name":"dashboard-smoke","namespace":"tide-e2e-dashboard","phase":"","activeMilestoneCount":0,"budget":{"capCents":1000,"currentSpend":0,"withinBudget":true},"blockingConditions":[],"traceId":"ce29617d4bb545ed94ad366d8cb22455","milestones":[],"phases":[],"plans":[]}
+
+  [1mSTEP:[0m asserting the RBAC denial the UAT captured is absent from the dashboard's logs [38;5;243m@ 08/07/26 12:02:21.807[0m
+[38;5;10m• [10.701 seconds][0m
+[38;5;243m------------------------------[0m
+[0mPhase 4 Gate Flow E2E [0m[1mreaches Status.Phase=AwaitingApproval once children settle and the gate fires[0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/gate_flow_test.go:131[0m
+  [1mSTEP:[0m creating test namespace tide-e2e-gates [38;5;243m@ 08/07/26 12:02:32.405[0m
+  [1mSTEP:[0m provisioning per-namespace subagent wiring (SA + PVC + signing-key) in tide-e2e-gates [38;5;243m@ 08/07/26 12:02:32.53[0m
+  [1mSTEP:[0m applying a Project + Milestone with gates.milestone=approve [38;5;243m@ 08/07/26 12:02:37.124[0m
+[38;5;10m• [15.362 seconds][0m
+[38;5;243m------------------------------[0m
+[0mPhase 4 Gate Flow E2E [0m[1madvances past AwaitingApproval after `tide approve <project>` runs[0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/gate_flow_test.go:141[0m
+  [1mSTEP:[0m invoking the built tide CLI: approve gate-flow-smoke [38;5;243m@ 08/07/26 12:02:47.767[0m
+  [1mSTEP:[0m waiting for the Milestone to leave AwaitingApproval [38;5;243m@ 08/07/26 12:02:48.805[0m
+[38;5;10m• [1.112 seconds][0m
+[38;5;243m------------------------------[0m
+[0mPhase 4 Gate Flow E2E [0m[1mtide tail streams a pod log and cancels within 1s of SIGINT (Pitfall 25)[0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/gate_flow_test.go:159[0m
+  [1mSTEP:[0m locating the dashboard Pod for cancel-streaming validation [38;5;243m@ 08/07/26 12:02:48.879[0m
+  [1mSTEP:[0m spawning `kubectl logs --follow` against the dashboard Pod [38;5;243m@ 08/07/26 12:02:48.953[0m
+  [1mSTEP:[0m sending SIGINT and asserting clean exit within 1s [38;5;243m@ 08/07/26 12:02:50.957[0m
+[38;5;10m• [12.768 seconds][0m
+[38;5;243m------------------------------[0m
+[0m[1m[AfterSuite] [0m
+[38;5;243m/Users/justinsearles/Projects/tide/.claude/worktrees/agent-a1f2ac160ca0ac13d/test/e2e/kind_setup_test.go:192[0m
+  [1mSTEP:[0m Deleting kind cluster tide-e2e-phase4 [38;5;243m@ 08/07/26 12:03:01.647[0m
+[38;5;10m[AfterSuite] PASSED [0.885 seconds][0m
+[38;5;243m------------------------------[0m
+
+[38;5;10m[1mRan 7 of 7 Specs in 132.101 seconds[0m
+[38;5;10m[1mSUCCESS![0m -- [38;5;10m[1m7 Passed[0m | [38;5;9m[1m0 Failed[0m | [38;5;11m[1m0 Pending[0m | [38;5;14m[1m0 Skipped[0m
+--- PASS: TestKindE2E (132.10s)
+PASS
+ok  	github.com/jsquirrelz/tide/test/e2e	132.901s
+MAKE_EXIT=0

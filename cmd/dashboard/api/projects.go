@@ -39,6 +39,13 @@ import (
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
 
+// defaultSpendIndexTimeout bounds buildDetail's per-request
+// budget.SubtreeSpendIndex build when ProjectsHandler.SpendIndexTimeout is
+// unset (Phase 62-17). 5s sits comfortably above a healthy cache-backed
+// List of four namespaced kinds, in the same order as the manager-port
+// readiness probe's 2s cache-sync bound in cmd/dashboard/main.go.
+const defaultSpendIndexTimeout = 5 * time.Second
+
 // ProjectsHandler serves GET /api/v1/projects + GET /api/v1/projects/{name}.
 // Per D-D2 the Client is the dashboard's read-only controller-runtime
 // client (informer-cache-backed); no Create/Update/Patch/Delete calls
@@ -47,6 +54,22 @@ import (
 type ProjectsHandler struct {
 	Client client.Client
 	Log    logr.Logger
+
+	// SpendIndexTimeout bounds the per-request budget.SubtreeSpendIndex
+	// build buildDetail runs (Phase 62-17, T-62-17-02). Zero selects
+	// defaultSpendIndexTimeout — production wiring in main.go needs no
+	// explicit value, and a caller can never accidentally pass an
+	// already-expired context by leaving this unset.
+	SpendIndexTimeout time.Duration
+}
+
+// spendIndexTimeout resolves h.SpendIndexTimeout, defaulting to
+// defaultSpendIndexTimeout when unset.
+func (h *ProjectsHandler) spendIndexTimeout() time.Duration {
+	if h.SpendIndexTimeout <= 0 {
+		return defaultSpendIndexTimeout
+	}
+	return h.SpendIndexTimeout
 }
 
 // projectCondition is the JSON shape of a single entry in the
@@ -283,6 +306,16 @@ func (h *ProjectsHandler) Get(w http.ResponseWriter, r *http.Request) {
 // spendIdx stays nil; every Milestone/Phase then simply carries no
 // Envelope for this response (partial-result contract, same posture as
 // the milestone/phase/plan List calls below).
+//
+// The spend-index build is bounded by spendIndexTimeout (Phase 62-17,
+// T-62-17-02): h.Client is cache-backed, and a List against an informer
+// that cannot sync (e.g. a missing batch/jobs RBAC grant) blocks on cache
+// sync rather than returning an error — so an unbounded call turns any
+// missing read permission into a dead endpoint instead of triggering the
+// error branch above and degrading to envelopes-omitted. This is exactly
+// the Phase 62 UAT finding: the shipped chart's dashboard ClusterRole had
+// no batch/jobs rule, so GET /api/v1/projects/{name} hung forever instead
+// of answering with envelopes omitted.
 func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Project) projectDetail {
 	count, _ := h.countActiveMilestones(ctx, p)
 
@@ -297,7 +330,9 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 		detail.TraceID = traceID.String()
 	}
 
-	spendIdx, err := budget.SubtreeSpendIndex(ctx, h.Client, p.Namespace)
+	spendIdxCtx, cancel := context.WithTimeout(ctx, h.spendIndexTimeout())
+	defer cancel()
+	spendIdx, err := budget.SubtreeSpendIndex(spendIdxCtx, h.Client, p.Namespace)
 	if err != nil {
 		h.Log.Error(err, "build subtree spend index failed; envelopes omitted", "project", p.Name)
 		spendIdx = nil

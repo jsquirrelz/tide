@@ -28,6 +28,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8slabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -601,5 +602,35 @@ func TestSubtreeSpendIndex_ListErrorPropagates(t *testing.T) {
 	}
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("expected wrapped %v; got %v", wantErr, err)
+	}
+}
+
+// TestReservedCostJobSelectorMatchesLabelFilter pins ReservedCostJobSelector
+// (Phase 62-17, the dashboard's cache-level informer scope) to the SAME Job
+// set client.HasLabels{reservedCostLabel} already selects for
+// SubtreeReservedFromJobs/SubtreeSpendIndex above — a cache selector any
+// looser than "the label is present" would let the two channels drift.
+func TestReservedCostJobSelectorMatchesLabelFilter(t *testing.T) {
+	sel := ReservedCostJobSelector()
+
+	withLabel := makeReservedJob("j-with-label", "uid-t1", "task", 1, "600")
+	if !sel.Matches(k8slabels.Set(withLabel.Labels)) {
+		t.Errorf("selector does not match a Job carrying %s, want match", reservedCostLabel)
+	}
+
+	withoutLabel := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "j-no-label", Namespace: "default"}}
+	if sel.Matches(k8slabels.Set(withoutLabel.Labels)) {
+		t.Errorf("selector matched a Job without %s, want no match", reservedCostLabel)
+	}
+
+	// Exists, not a value comparison — a malformed value is still a match at
+	// the cache-scope layer; eligibleReservedJob is what rejects it at read
+	// time, and that read-time contract must not change here.
+	arbitraryValue := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{
+		Name: "j-arbitrary", Namespace: "default",
+		Labels: map[string]string{reservedCostLabel: "not-a-number"},
+	}}
+	if !sel.Matches(k8slabels.Set(arbitraryValue.Labels)) {
+		t.Errorf("selector did not match a Job with an arbitrary label value, want Exists-only match")
 	}
 }

@@ -23,6 +23,8 @@ import (
 	"sync"
 
 	batchv1 "k8s.io/api/batch/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -48,6 +50,30 @@ const levelLabel = "tideproject.k8s/level"
 // pools must never commingle), which deliberately restarts at zero rather
 // than rederiving; see cmd/manager/main.go's evalReservations wiring.
 const systemLevel = "system"
+
+// ReservedCostJobSelector returns a labels.Selector matching any Job
+// carrying reservedCostLabel, regardless of value — the out-of-process
+// reader's equivalent of the client.HasLabels{reservedCostLabel} filter
+// SubtreeSpendIndex/SubtreeReservedFromJobs use at read time. Exported so a
+// consumer (Phase 62-17: cmd/dashboard/main.go's cache.Options.ByObject) can
+// scope an informer to the same Job set those read-time filters already
+// select, without the reservedCostLabel constant itself leaking outside
+// this package. Uses Exists rather than a value match: eligibleReservedJob
+// still validates the label's value at read time, so a selector any looser
+// than "the label is present" would just mean the informer caches a Job
+// this package's own read path is going to reject anyway.
+func ReservedCostJobSelector() labels.Selector {
+	req, err := labels.NewRequirement(reservedCostLabel, selection.Exists, nil)
+	if err != nil {
+		// reservedCostLabel is a compile-time constant using a valid K8s
+		// label-key format; selection.Exists takes no values. This branch
+		// is unreachable in practice — panicking here would fail fast at
+		// manager startup rather than silently caching every Job in the
+		// cluster if it ever were.
+		panic("budget: ReservedCostJobSelector: invalid requirement: " + err.Error())
+	}
+	return labels.NewSelector().Add(*req)
+}
 
 // ReservationStore is a sync.Map-backed in-process pre-charge store.
 // Keys are task UIDs (string); values are estimated cost in cents (int64).

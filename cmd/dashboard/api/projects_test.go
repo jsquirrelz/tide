@@ -11,33 +11,39 @@ You may obtain a copy of the License at
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-logr/logr/testr"
+	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
 
-// newHandler returns a ProjectsHandler with a fake client populated with
-// the given objects, plus a chi router mounted at /api/v1/projects... so
-// tests exercise the full URL-param + query-param path.
+// newFakeClientForProjects builds the fake client newHandler wraps in a
+// ProjectsHandler, factored out so tests that need to wrap it with an
+// interceptor (Phase 62-17: the stalled-Jobs-informer degrade tests) reuse
+// the exact same scheme setup instead of a second copy that could drift.
 //
 // Registers the client-go scheme alongside v1alpha3 (Phase 62-11:
 // budget.SubtreeSpendIndex Lists batchv1.JobList, which needs batchv1
 // registered — the fake client 500s the request otherwise).
-func newHandler(t *testing.T, objs ...runtime.Object) (*ProjectsHandler, http.Handler) {
+func newFakeClientForProjects(t *testing.T, objs ...runtime.Object) client.WithWatch {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	if err := clientgoscheme.AddToScheme(scheme); err != nil {
@@ -50,15 +56,45 @@ func newHandler(t *testing.T, objs ...runtime.Object) (*ProjectsHandler, http.Ha
 	for _, o := range objs {
 		builder = builder.WithRuntimeObjects(o)
 	}
-	c := builder.Build()
-	h := &ProjectsHandler{Client: c, Log: testr.New(t)}
+	return builder.Build()
+}
 
+// newRouterFor mounts the same chi route tree newHandler uses, for tests
+// that construct a ProjectsHandler directly (e.g. around an intercepted
+// client or with a non-default field like SpendIndexTimeout set).
+func newRouterFor(h *ProjectsHandler) http.Handler {
 	r := chi.NewRouter()
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/projects", h.List)
 		r.Get("/projects/{name}", h.Get)
 	})
-	return h, r
+	return r
+}
+
+// newHandler returns a ProjectsHandler with a fake client populated with
+// the given objects, plus a chi router mounted at /api/v1/projects... so
+// tests exercise the full URL-param + query-param path.
+func newHandler(t *testing.T, objs ...runtime.Object) (*ProjectsHandler, http.Handler) {
+	t.Helper()
+	h := &ProjectsHandler{Client: newFakeClientForProjects(t, objs...), Log: testr.New(t)}
+	return h, newRouterFor(h)
+}
+
+// stalledJobsListClient wraps a base fake client with an interceptor that
+// blocks *batchv1.JobList Lists until ctx is Done, mirroring the real Phase
+// 62 UAT failure mode: a Jobs informer that cannot sync blocks a
+// cache-backed List forever instead of returning an error. Every other List
+// (the CRD types buildDetail also lists) delegates straight through.
+func stalledJobsListClient(base client.WithWatch) client.WithWatch {
+	return interceptor.NewClient(base, interceptor.Funcs{
+		List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*batchv1.JobList); ok {
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			return cl.List(ctx, list, opts...)
+		},
+	})
 }
 
 // newProject is a minimal project factory.
@@ -1220,5 +1256,117 @@ func TestNoRefundKeyInPayload(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if strings.Contains(strings.ToLower(string(body)), "refund") {
 		t.Errorf("response body contains a refund key/value, want none:\n%s", string(body))
+	}
+}
+
+// --- Bounded fail-open spend index (Phase 62-17, T-62-17-02) ---
+//
+// The Phase 62 UAT blocker: buildDetail's SubtreeSpendIndex call runs
+// through the cache-backed client, and a List against an informer that
+// cannot sync (e.g. an RBAC regression) blocks on cache-sync forever rather
+// than returning an error — turning a missing read permission into a dead
+// endpoint instead of a degraded response. These tests pin the fix: a
+// bounded per-request timeout makes the pre-existing `spendIdx = nil` error
+// branch in buildDetail reachable.
+
+// TestGetProjectDetail_JobsInformerStalled_DegradesToEnvelopesOmitted is the
+// core regression: a stalled Jobs informer must degrade the response to
+// envelopes-omitted, not hang the whole detail surface.
+func TestGetProjectDetail_JobsInformerStalled_DegradesToEnvelopesOmitted(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	m.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph := newPhase("p1", "default", "m1", "Running")
+	ph.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+
+	base := newFakeClientForProjects(t, p, m, ph)
+	h := &ProjectsHandler{
+		Client:            stalledJobsListClient(base),
+		Log:               testr.New(t),
+		SpendIndexTimeout: 50 * time.Millisecond,
+	}
+	router := newRouterFor(h)
+
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d, want 200", resp.StatusCode)
+	}
+
+	var raw map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	milestones, _ := raw["milestones"].([]any)
+	if len(milestones) != 1 {
+		t.Fatalf("milestones len=%d, want 1", len(milestones))
+	}
+	m0, _ := milestones[0].(map[string]any)
+	if got := m0["name"]; got != "m1" {
+		t.Errorf("milestone name=%v, want m1", got)
+	}
+	if _, ok := m0["envelope"]; ok {
+		t.Errorf("milestone envelope present with a stalled Jobs informer, want omitted; got %v", m0["envelope"])
+	}
+
+	phases, _ := raw["phases"].([]any)
+	if len(phases) != 1 {
+		t.Fatalf("phases len=%d, want 1", len(phases))
+	}
+	ph0, _ := phases[0].(map[string]any)
+	if got := ph0["name"]; got != "p1" {
+		t.Errorf("phase name=%v, want p1", got)
+	}
+	if _, ok := ph0["envelope"]; ok {
+		t.Errorf("phase envelope present with a stalled Jobs informer, want omitted; got %v", ph0["envelope"])
+	}
+}
+
+// TestGetProjectDetail_JobsInformerStalled_ReturnsWithinBudget is the
+// assertion that fails today: without a bound, the stalled List blocks
+// buildDetail forever and the request never completes.
+func TestGetProjectDetail_JobsInformerStalled_ReturnsWithinBudget(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	base := newFakeClientForProjects(t, p)
+	h := &ProjectsHandler{
+		Client:            stalledJobsListClient(base),
+		Log:               testr.New(t),
+		SpendIndexTimeout: 50 * time.Millisecond,
+	}
+	router := newRouterFor(h)
+
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	httpClient := &http.Client{Timeout: 2 * time.Second}
+	start := time.Now()
+	resp, err := httpClient.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v (did not return within the 2s client timeout)", err)
+	}
+	defer resp.Body.Close()
+	if elapsed := time.Since(start); elapsed >= 2*time.Second {
+		t.Errorf("request took %s, want well under 2s", elapsed)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status=%d, want 200", resp.StatusCode)
+	}
+}
+
+// TestSpendIndexTimeoutDefaultsWhenZero pins the zero-value contract: a
+// handler with SpendIndexTimeout unset resolves to the package default, so
+// production wiring (main.go) needs no explicit value and a zero can never
+// mean an already-expired context.
+func TestSpendIndexTimeoutDefaultsWhenZero(t *testing.T) {
+	h := &ProjectsHandler{}
+	if got := h.spendIndexTimeout(); got != defaultSpendIndexTimeout {
+		t.Errorf("spendIndexTimeout()=%s, want default %s", got, defaultSpendIndexTimeout)
 	}
 }
