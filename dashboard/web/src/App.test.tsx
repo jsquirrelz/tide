@@ -512,3 +512,121 @@ describe("App — Test 5: SSE-driven projectDetail refresh for the open node pan
     }
   });
 });
+
+// ── Test 6: open PLAN panel's plan-check mirror refreshes on SSE too (WR-02) ──
+//
+// 62 review WR-02: the 62-18 fix re-ran only the projectDetail fetch on
+// detailRefreshKey; the open plan-node panel is ALSO fed by planCheckDetail
+// (the fetchPlan effect), which stayed keyed on [selectedNode,
+// selectedNamespace] only — so the "Plan check: iteration N of M" mirror froze
+// while the envelope/conditions sections of the same panel live-updated.
+// Discriminator: fetchPlan's URL prefix `/api/v1/plans/` isolates it from
+// every project-detail fetch.
+
+const PLAN_NODE_PROJECT_DETAIL = {
+  ...EMPTY_PROJECT_DETAIL,
+  milestones: [{ name: "m1", phase: "Running", parent: "test-project" }],
+  phases: [{ name: "ph1", phase: "Running", parent: "m1" }],
+  plans: [{ name: "plan-1", phase: "Running", parent: "ph1" }],
+};
+
+describe("App — Test 6: SSE-driven planCheckDetail refresh for the open plan panel (62 WR-02)", () => {
+  it("a planning SSE event re-runs the fetchPlan effect for the open plan node", async () => {
+    const urls = stubFetchSequence([PLAN_NODE_PROJECT_DETAIL]);
+
+    render(<App />);
+
+    // Open the plan node's detail panel (kind-aware routing → fetchPlan).
+    const planNode = await screen.findByTestId("tide-node-plan");
+    await act(async () => {
+      fireEvent.click(planNode);
+    });
+    await waitFor(() => {
+      expect(urls.filter((u) => u.includes("/api/v1/plans/")).length).toBe(1);
+    });
+
+    // A settled planning-event burst must refresh the plan-check mirror's
+    // payload, not just projectDetail.
+    act(() => {
+      emitToAll(
+        "phase.update",
+        JSON.stringify({ kind: "Phase", name: "ph1" }),
+      );
+    });
+
+    await waitFor(
+      () => {
+        expect(urls.filter((u) => u.includes("/api/v1/plans/")).length).toBe(
+          2,
+        );
+      },
+      { timeout: 2000 },
+    );
+  });
+});
+
+// ── Test 7: transient refresh failure keeps the last-good detail (WR-03) ──────
+//
+// 62 review WR-03: with the SSE-driven refetch, the projectDetail effect runs
+// many times per minute during an active run; its catch used to null
+// projectDetail, so a single dropped request blanked the open panel and
+// unmounted ApproveStrip under an operator mid-approval. A refresh failure
+// must retain the last-good detail; only a selection change may clear it.
+
+describe("App — Test 7: projectDetail retained on transient SSE-driven refresh failure (62 WR-03)", () => {
+  it("keeps the open panel's ApproveStrip when the SSE-driven refetch fails", async () => {
+    // App's own namespace-qualified detail calls: first succeeds, every
+    // later one fails — the transient-refresh-failure scenario. The
+    // predicate must ALSO require the /api/v1/projects/ prefix: the open
+    // panel's ArtifactViewer fetch carries namespace=default too, and a
+    // bare namespace match would reject THAT call instead of the refetch.
+    // PlanningDAGView's unqualified refetch keeps succeeding throughout.
+    const isAppDetailCall = (url: string) =>
+      url.includes("/api/v1/projects/") && url.includes("namespace=default");
+    let detailCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (isAppDetailCall(url)) {
+          detailCalls += 1;
+          if (detailCalls > 1) {
+            return Promise.reject(new Error("transient refresh failure"));
+          }
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ORDINARY_PARKED_PROJECT_DETAIL,
+        });
+      }) as unknown as typeof fetch,
+    );
+
+    const strip = await selectMilestoneAndReadStrip();
+    expect(strip.textContent).toContain("Awaiting approval");
+
+    // Fire a planning event; the debounced refetch fails.
+    act(() => {
+      emitToAll(
+        "phase.update",
+        JSON.stringify({ kind: "Phase", name: "04-dashboard" }),
+      );
+    });
+    await waitFor(
+      () => {
+        expect(detailCalls).toBe(2);
+      },
+      { timeout: 2000 },
+    );
+    // Flush the rejected fetch's catch + React's state update BEFORE
+    // asserting — a bare waitFor(getByTestId) would succeed on its first
+    // tick, before the (pre-fix) setProjectDetail(null) landed, and the
+    // test would pass without guarding anything (the IN-04 trap).
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    // Last-good detail must survive the failed refresh: the strip stays
+    // mounted (gateParked still derives true from the retained payload).
+    expect(screen.queryByTestId("approve-strip")).not.toBeNull();
+  });
+});

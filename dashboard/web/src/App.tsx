@@ -218,6 +218,12 @@ export default function App() {
   // Plan 37-08: full project detail (milestone/phase/plan lifecycle strings)
   // used to derive a node's gate-parked state for ArtifactViewer + ApproveStrip.
   const [projectDetail, setProjectDetail] = useState<ProjectDetail | null>(null);
+  // 62 WR-03: the "namespace project" selection key the current projectDetail
+  // payload belongs to. Read by the detail effect's catch to distinguish a
+  // transient refresh failure (same key — keep last-good data) from a failed
+  // fetch after a selection change (different key — stale cross-project data
+  // must be cleared).
+  const projectDetailForRef = useRef<string | null>(null);
   // 62-18 gap closure: the SSE-driven refresh nonce for the open node panel.
   // UAT finding: with a node panel open, a budget-envelope spec change and
   // the controller-set BudgetExhausted condition never appeared until a full
@@ -315,7 +321,14 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedNode, selectedNamespace]);
+    // 62 WR-02: detailRefreshKey re-runs this fetch on every settled
+    // planning-event debounce, matching the projectDetail effect below —
+    // the open plan panel's "Plan check: iteration N of M · decision"
+    // mirror must track the verify loop live, not freeze at panel-open
+    // while the envelope/conditions sections of the same panel update.
+    // The refetch is cancelled-guarded and idempotent; plan nodes are the
+    // only kind that runs it.
+  }, [selectedNode, selectedNamespace, detailRefreshKey]);
 
   // Plan 26-04 (D-07): fetch the project-scoped global execution DAG when
   // showGlobalDAG is active. Mirrors the fetchPlan hook pattern in lib/tasks.ts.
@@ -419,15 +432,30 @@ export default function App() {
   useEffect(() => {
     if (!selectedProject) {
       setProjectDetail(null);
+      projectDetailForRef.current = null;
       return;
     }
     let cancelled = false;
+    const selectionKey = `${selectedNamespace ?? ""} ${selectedProject}`;
     fetchProject(selectedProject, selectedNamespace ?? undefined)
       .then((d) => {
-        if (!cancelled) setProjectDetail(d);
+        if (cancelled) return;
+        setProjectDetail(d);
+        projectDetailForRef.current = selectionKey;
       })
       .catch(() => {
-        if (!cancelled) setProjectDetail(null);
+        if (cancelled) return;
+        // 62 WR-03: keep the last-good detail on a transient SSE-driven
+        // refresh failure — with detailRefreshKey re-running this fetch many
+        // times per minute during an active run, nulling here would blank
+        // the open panel (and unmount ApproveStrip under an operator
+        // mid-approval) on a single dropped request. Clear only when the
+        // held payload belongs to a DIFFERENT project/namespace selection:
+        // stale cross-project data must never survive a selection change.
+        if (projectDetailForRef.current !== selectionKey) {
+          setProjectDetail(null);
+          projectDetailForRef.current = null;
+        }
       });
     return () => {
       cancelled = true;
@@ -435,10 +463,7 @@ export default function App() {
     // 62-18 gap closure: detailRefreshKey re-runs this SAME namespace-qualified
     // fetch on every settled planning-event debounce, so the open node panel's
     // envelope figures and blocking conditions track the cluster instead of
-    // going stale until a reload + re-click. The cancelled guard and the
-    // catch-clears-panel behavior above are untouched — a transient refetch
-    // failure clearing the panel is pre-existing behavior, not this gap's
-    // subject.
+    // going stale until a reload + re-click.
   }, [selectedProject, selectedNamespace, detailRefreshKey]);
 
   // Plan 46-05 (OBS-04): one-shot fetch of GET /api/v1/config for
