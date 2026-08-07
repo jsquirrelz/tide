@@ -22,6 +22,14 @@ limitations under the License.
 //  1. Dashboard Deployment reaches Ready (kubectl rollout status).
 //  2. `kubectl port-forward` to the Service; GET /healthz returns 200.
 //  3. Apply a demo Project YAML; GET /api/v1/projects returns it in JSON.
+//  4. (Phase 62-17) GET /api/v1/projects/{name} — the DETAIL endpoint —
+//     answers on the shipped chart's RBAC. Every Layer B kind spec
+//     installs with `dashboard.enabled=false`, so this suite is the only
+//     automated place the dashboard's real chart RBAC is exercised; before
+//     Phase 62-17 nothing here touched the DETAIL endpoint, which is
+//     exactly the request buildDetail's SubtreeSpendIndex call hung on
+//     when the chart shipped without a batch/jobs grant (the Phase 62 UAT
+//     blocker).
 //
 // What this test does NOT cover (deferred to Phase 5 acceptance suite):
 //  - React Flow side-by-side DAG render (visual; manual verification in Task 3)
@@ -178,6 +186,65 @@ spec:
 			return names, nil
 		}, 15*time.Second, 1*time.Second).Should(ContainElement("dashboard-smoke"),
 			"GET /api/v1/projects did not return dashboard-smoke within 15s")
+	})
+
+	It("answers the detail endpoint on the shipped chart's RBAC (Phase 62-17)", func() {
+		// A bare http.Get would block until the Ginkgo suite deadline and
+		// report as an opaque suite timeout, not a named spec failure — the
+		// defect's signature IS a hang (buildDetail's SubtreeSpendIndex List
+		// against an unsynced Jobs informer never returned). An explicit
+		// client timeout turns that hang into a fast, attributable failure.
+		httpClient := &http.Client{Timeout: 10 * time.Second}
+
+		detailURL := dashboardLocalURL + "/api/v1/projects/dashboard-smoke?namespace=" + testNamespace
+
+		By("polling the detail endpoint until it answers with the full hierarchy")
+		var detail map[string]interface{}
+		var rawBody []byte
+		Eventually(func() error {
+			resp, err := httpClient.Get(detailURL)
+			if err != nil {
+				return err
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				return fmt.Errorf("status %d", resp.StatusCode)
+			}
+			body, err := io.ReadAll(resp.Body)
+			if err != nil {
+				return err
+			}
+			var decoded map[string]interface{}
+			if err := json.Unmarshal(body, &decoded); err != nil {
+				return fmt.Errorf("non-JSON response: %w (body=%q)", err, string(body))
+			}
+			detail = decoded
+			rawBody = body
+			return nil
+		}, 15*time.Second, 1*time.Second).Should(Succeed(),
+			"GET "+detailURL+" did not answer 200 within 15s")
+		GinkgoWriter.Printf("detail endpoint response body: %s\n", string(rawBody))
+
+		Expect(detail["name"]).To(Equal("dashboard-smoke"))
+		// These three keys only exist if buildDetail ran past the
+		// spend-index build to completion — precisely the step that hung
+		// before Phase 62-17.
+		Expect(detail).To(HaveKey("milestones"))
+		Expect(detail).To(HaveKey("phases"))
+		Expect(detail).To(HaveKey("plans"))
+
+		By("asserting the RBAC denial the UAT captured is absent from the dashboard's logs")
+		// Proves the endpoint works for the RIGHT reason: a partial grant
+		// (e.g. get without list/watch) could let a cached read succeed by
+		// another path while the informer still fails to sync.
+		logsCmd := exec.CommandContext(context.Background(), "kubectl",
+			"--kubeconfig", kindE2EKubeconfigPath,
+			"-n", kindE2EControllerNamespace,
+			"logs", "deployment/"+kindE2EDashboardDeployment, "--tail=-1")
+		logs, err := logsCmd.CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), "kubectl logs failed: %s", string(logs))
+		Expect(string(logs)).NotTo(ContainSubstring("jobs.batch is forbidden"),
+			"dashboard log carries the RBAC-denial reflector error the Phase 62 UAT captured")
 	})
 })
 
