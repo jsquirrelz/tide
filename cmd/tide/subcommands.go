@@ -45,4 +45,6 @@ func registerSubcommands(root *cobra.Command) {
 
 	// Phase 62 — Oversight command surface verbs (declarative spec patch-sugar).
 	root.AddCommand(newCullCmd())
+	root.AddCommand(newRescopeCmd())
+	root.AddCommand(newBudgetCmd())
 }

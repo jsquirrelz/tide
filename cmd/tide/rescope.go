@@ -174,7 +174,9 @@ func readGoalFile(path string) ([]byte, error) {
 func resolveProjectUIDFor(ctx context.Context, c client.Client, ns string, obj client.Object) (string, error) {
 	projectName := obj.GetLabels()[owner.LabelProject]
 	if projectName == "" {
-		return "", fmt.Errorf("tide: rescope: %s has no %s label — cannot resolve its Project", obj.GetName(), owner.LabelProject)
+		return "", fmt.Errorf(
+			"tide: rescope: %s has no %s label — cannot resolve its Project", obj.GetName(), owner.LabelProject,
+		)
 	}
 	var proj tidev1alpha3.Project
 	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
@@ -252,7 +254,8 @@ func setRescopeMarker(obj client.Object, marker *tidev1alpha3.RescopeMarker) err
 func patchRescopeMarker(
 	ctx context.Context, c client.Client, obj client.Object, kn KindName, note string, bytesWritten int, out io.Writer,
 ) error {
-	original := obj.DeepCopyObject().(client.Object) //nolint:forcetypeassert // every rescopable kind implements client.Object
+	//nolint:forcetypeassert // every rescopable kind implements client.Object
+	original := obj.DeepCopyObject().(client.Object)
 	rev := nextRescopeRevision(rescopeMarkerOf(obj))
 	marker := &tidev1alpha3.RescopeMarker{Revision: rev, Note: note, RequestedAt: metav1.Now()}
 	if err := setRescopeMarker(obj, marker); err != nil {

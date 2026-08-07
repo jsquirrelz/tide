@@ -177,12 +177,14 @@ func budgetMoveRun(
 	if remaining < amountCents {
 		return fmt.Errorf(
 			"tide: budget move: %s/%s has only %s remaining (%s allocated - %s committed), cannot move %s",
-			fromKN.Kind, fromKN.Name, usdString(remaining), usdString(fromEnv.AllocatedCents), usdString(committed), usdString(amountCents),
+			fromKN.Kind, fromKN.Name, usdString(remaining),
+			usdString(fromEnv.AllocatedCents), usdString(committed), usdString(amountCents),
 		)
 	}
 
 	// Shrink --from FIRST.
-	fromOriginal := fromObj.DeepCopyObject().(client.Object) //nolint:forcetypeassert // Milestone/Phase implement client.Object
+	//nolint:forcetypeassert // Milestone/Phase implement client.Object
+	fromOriginal := fromObj.DeepCopyObject().(client.Object)
 	newFromAmount := fromEnv.AllocatedCents - amountCents
 	if err := setBudgetEnvelope(fromObj, &tidev1alpha3.BudgetEnvelope{AllocatedCents: newFromAmount}); err != nil {
 		return err
@@ -200,7 +202,8 @@ func budgetMoveRun(
 	if toEnv != nil {
 		toBase = toEnv.AllocatedCents
 	}
-	toOriginal := toObj.DeepCopyObject().(client.Object) //nolint:forcetypeassert // Milestone/Phase implement client.Object
+	//nolint:forcetypeassert // Milestone/Phase implement client.Object
+	toOriginal := toObj.DeepCopyObject().(client.Object)
 	newToAmount := toBase + amountCents
 	if err := setBudgetEnvelope(toObj, &tidev1alpha3.BudgetEnvelope{AllocatedCents: newToAmount}); err != nil {
 		return err
@@ -215,7 +218,8 @@ func budgetMoveRun(
 	}
 
 	fmt.Fprintf(out, "tide: moved %s from %s/%s (now %s) to %s/%s (now %s)\n",
-		usdString(amountCents), fromKN.Kind, fromKN.Name, usdString(newFromAmount), toKN.Kind, toKN.Name, usdString(newToAmount))
+		usdString(amountCents), fromKN.Kind, fromKN.Name, usdString(newFromAmount),
+		toKN.Kind, toKN.Name, usdString(newToAmount))
 	return nil
 }
 
