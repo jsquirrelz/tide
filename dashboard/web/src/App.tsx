@@ -802,7 +802,21 @@ export default function App() {
             parentName={nodeRef?.parent ?? ""}
             blockingConditions={nodeRef?.blockingConditions ?? []}
           />
-          {gateParked && <ApproveStrip projectName={selectedProject ?? ""} />}
+          {/* 62-UI-SPEC §Component Contract 4 (WR-06): rescopePark must be
+              DERIVED here. The destructive-supersede copy shipped dead
+              because this sole call site never passed the prop, so an
+              operator approving a rescope-parked node saw the ordinary
+              "Awaiting approval" text for what is actually a destructive
+              supersede. Same condition source OversightSection and
+              BudgetEnvelopeSection already read. */}
+          {gateParked && (
+            <ApproveStrip
+              projectName={selectedProject ?? ""}
+              rescopePark={(nodeRef?.blockingConditions ?? []).some(
+                (c) => c.type === "RescopeHold",
+              )}
+            />
+          )}
         </>
       );
     }

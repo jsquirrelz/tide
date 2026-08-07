@@ -333,3 +333,78 @@ describe("App — Test 3: All waves button → aggregate + cleared hash (UI-SPEC
     expect(window.location.hash).toBe("");
   });
 });
+
+// ── Test 4 (WR-06): ApproveStrip's rescopePark prop is actually WIRED ─────────
+//
+// 62-UI-SPEC §Component Contract 4's destructive-supersede copy shipped DEAD:
+// the component supported `rescopePark`, its own unit tests exercised the prop,
+// but App.tsx's sole `<ApproveStrip projectName={...} />` call site never passed
+// it. Operators approving a rescope-parked node therefore saw the ordinary
+// "Awaiting approval" copy for what is actually a destructive supersede. This
+// test drives the REAL App composition (select a node → NodeDetailPanel →
+// ApproveStrip) rather than re-rendering the component by hand, which is the
+// exact gap that let the prop ship dead.
+
+const RESCOPE_PARKED_PROJECT_DETAIL = {
+  ...EMPTY_PROJECT_DETAIL,
+  milestones: [
+    {
+      name: "ms-rescoped",
+      phase: "AwaitingApproval",
+      blockingConditions: [
+        {
+          type: "RescopeHold",
+          status: "True",
+          reason: "RescopeInProgress",
+          message: "Rescope in progress",
+        },
+      ],
+    },
+  ],
+};
+
+const ORDINARY_PARKED_PROJECT_DETAIL = {
+  ...EMPTY_PROJECT_DETAIL,
+  milestones: [
+    { name: "ms-ordinary", phase: "AwaitingApproval", blockingConditions: [] },
+  ],
+};
+
+async function selectMilestoneAndReadStrip(milestoneName: string) {
+  render(<App />);
+
+  const node = await screen.findByTestId("tide-node-milestone");
+  await act(async () => {
+    fireEvent.click(node);
+  });
+
+  const strip = await screen.findByTestId("approve-strip");
+  expect(strip.textContent).toContain("Approve");
+  return strip;
+}
+
+describe("App — Test 4: ApproveStrip rescopePark wiring (62-UI-SPEC C4, WR-06)", () => {
+  it("a rescope-held gate-parked node renders the destructive supersede copy", async () => {
+    stubFetchOK(RESCOPE_PARKED_PROJECT_DETAIL);
+
+    const strip = await selectMilestoneAndReadStrip("ms-rescoped");
+
+    expect(strip.textContent).toContain(
+      "Approving replaces the old subtree",
+    );
+    expect(strip.textContent).not.toContain(
+      "Awaiting approval — review the artifact above",
+    );
+  });
+
+  it("an ordinary gate-parked node keeps the plain awaiting-approval copy", async () => {
+    stubFetchOK(ORDINARY_PARKED_PROJECT_DETAIL);
+
+    const strip = await selectMilestoneAndReadStrip("ms-ordinary");
+
+    expect(strip.textContent).toContain("Awaiting approval");
+    expect(strip.textContent).not.toContain(
+      "Approving replaces the old subtree",
+    );
+  });
+});
