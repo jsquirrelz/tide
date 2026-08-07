@@ -101,7 +101,11 @@ findings:
   warning: 9
   info: 7
   total: 20
-status: issues_found
+status: fixed
+fixed_count: 20
+fixed_at: 2026-08-07
+fixed_scope: all
+skipped_count: 0
 ---
 
 # Phase 62: Code Review Report
@@ -109,7 +113,7 @@ status: issues_found
 **Reviewed:** 2026-08-07T10:48:01Z
 **Depth:** standard
 **Files Reviewed:** 92
-**Status:** issues_found
+**Status:** fixed (20/20 — see the Resolution Log at the foot of this file)
 
 ## Summary
 
@@ -286,3 +290,75 @@ if existing, ok := obj.GetLabels()[owner.LabelSupersededByRescope]; ok && existi
 _Reviewed: 2026-08-07T10:48:01Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+---
+
+## Resolution Log
+
+All 20 findings addressed; 0 skipped. Each fix is one atomic commit, RED-first
+wherever the finding described reachable wrong behavior (the RED output is
+quoted in each commit message). House invariants held throughout: the
+wave-boundary contract is unamended, settlement/refund still fires exactly
+once behind durable markers, status writes stay optimistic-locked, no second
+budget ledger was introduced, error paths stay fail-closed, the dashboard
+stays GET-only, and the CLI gained no OTel exporter.
+
+### Critical
+
+| ID | Outcome | Commit | What changed |
+|----|---------|--------|--------------|
+| CR-01 | fixed | `7f83d058` | `resolveOversightAncestorChain` gains a Project hop, appended OUTSIDE the ownership walk (now split into `resolveOversightOwnershipChain`) so a dangling mid-chain ref cannot drop the widest hold. Resolves via `Milestone.Spec.ProjectRef` with an `owner.LabelProject` fallback; ancestors-only semantics preserved, so the rescoped Project's own planner re-dispatch stays unblocked. `checkCulled`/`checkBudgetExhausted` are already false for `*Project`, so the hop adds only the rescope hold. |
+| CR-02 | fixed | `7998c04f` | `stampRescopeSupersededChildren` skips on label VALUE, not presence — re-stamping every superseded generation to the current revision so the one approval that replaces them all can select them all. |
+| CR-03 | fixed | `e2438a43` | `rescopeSupersedeOnApproval` takes the manager's single production `ReservationStore` (all four reconcilers already carry `Deps.Reservations`) and passes `RefundFn: cullRefund(store)`. Also re-reads the node before its optimistic-locked status patch — the refund's ancestor credit usually targets the rescoped node itself, so the pre-cascade base collided with its own refund. |
+| CR-04 | fixed | `448ba9b6` | On `AlreadyExists`, the reporter inspects the occupant: a rescope-superseded one poisons the whole batch loudly via a new `ErrSupersededNameCollision` sentinel (mirroring `ErrTidepoolShapeRejected` and the Kind-allowlist/tidepool-shape rejections in the same function). Renaming behind the planner's back was rejected — every `spec.dependsOn` edge in the envelope references the original names. An ordinary occupant keeps SUB-03 idempotent success; a failed read of the occupant is surfaced. |
+
+### Warning
+
+| ID | Outcome | Commit | What changed |
+|----|---------|--------|--------------|
+| WR-01 | fixed | `9ed6a397` | `killSubtreeJobs` filters on terminal CONDITIONS (`JobComplete`/`JobFailed` True), not `Status.Active`. Completion evidence still survives; the completed-Job fixture now carries the condition a real completed Job carries. |
+| WR-02 | fixed | `af64f45f` | Two-phase `CullRefundKey`: a PENDING value recording the movement as ABSOLUTE targets is stamped before any side effect, the plan is applied, then the marker collapses to the original terminal `<uid>-<ts>` form (byte-identical, so older stamps still no-op). Absolute targets make every post-marker step idempotent, so a resumed pass re-applies without double-crediting. A malformed pending plan errors rather than silently recomputing. |
+| WR-03 | fixed (documentation branch, deliberately) | `35628a50` | The review offered two remedies and asked for one; the scope is now stated precisely at every surface where the number appears (`v1alpha3.BudgetEnvelope` with the full derivation, `budget.SubtreeSettledCents`, the `BudgetExhausted` condition message, `BudgetEnvelopeSection.tsx`). The code branch was rejected and the reasoning recorded in `deferred-items.md` with the shape of the real fix: it closes only the Task-scoped half (level planner spend has no leaf at all), `LoopStatus.CostCents` is gate-coupled to `LoopPolicy.BudgetCents`, and adding a leaf commit at each of the five-plus settlement sites is the double-count class that bit Phase 57 live. The 62-UI-SPEC-locked aria-label is untouched. |
+| WR-04 | fixed | `a63fde2f` | Seed ORIGIN is tracked per seed on `cullCascadeResult` (a pass can carry both marker and supersede seeds); `describeCull` and the refund span both read it. `opts.Reason` is now live, defaulting to `ReasonSupersededByRescope`. |
+| WR-05 | fixed | `3aacfa98` | `synthesizeExperimentEvaluationSpan` moved after a successful `Status().Patch`, matching `recordPromotion`'s ordering and the mark-then-emit discipline that chooses span loss over duplication. |
+| WR-06 | fixed | `679b7090` | `rescopePark` derived in `App.tsx` from `nodeRef.blockingConditions`. Pinned at the APP level on purpose — the component's own tests already exercised the prop; the untested wiring is how it shipped dead. |
+| WR-07 | fixed | `3308eb57`, `83ae10bc` | Same-target move rejected up front (zero patches); `--to` re-Got after the shrink lands; both patches optimistic-locked. Fail-safe ordering preserved. |
+| WR-08 | fixed | `84804ee9` | `resumeNodeScoped` uses `MergeFromWithOptimisticLock` inside `retry.RetryOnConflict`, re-reading each attempt. A condition already cleared by someone else short-circuits. |
+| WR-09 | fixed (explicit decision recorded) | `da070e42` | DECISION: a Culled child is SATISFIED-BY-OPERATOR-DECISION (the review's option (a)). Made at `gates.BoundaryDetected`, the single seam both the up-stack gate hooks and the mid-stack push triggers consume, so all four levels agree. Option (b) — a permanent "rescope the parent to complete" condition — was rejected as making the verb unusable on its own primary use case. Rationale and the all-Culled edge recorded on `boundarySatisfiedBy`. |
+
+### Info
+
+All seven fixed in `ed4512f9` (each a clean root-shaped change; none reopened a locked decision, so no skip rationales were needed).
+
+| ID | Outcome | What changed |
+|----|---------|--------------|
+| IN-01 | fixed | `tide.oversight.reason` is emitted (omitted when empty). Promotion/rollback spans pass `""` — the verb already IS the classification. `docs/observability.md` recipe 1 updated. |
+| IN-02 | fixed | `AnnotationRescopeResumedAt` removed; the condition-block doc now states why `ConditionRescopeHold` needs no resume fence (cleared only by operator approval, never re-stamped by evidence). |
+| IN-03 | fixed | Doc corrected to rescope-TRIGGER time, with the label's three readers named. |
+| IN-04 | fixed | (a) The artifact-push retry returns its error (controller-runtime's capped exponential backoff + reconcile-error metrics) and emits a Warning Event; still unbounded by design, since giving up would strand the hold with stale text. (b) `waitForPodCompletion` bounded by `--writer-timeout` (default 10m, 0 = unbounded) with a message naming the likely PVC cause. |
+| IN-05 | fixed | (a) `system.evaluation` and `system.promote`/`rollback` now call `span.SetStatus`. (b) The `keyOversightVerb` doc declares the full `cull|rescope|budget|resume|promote|rollback` enum. |
+| IN-06 | fixed | `CullReconciler` declares `patch` on milestones/phases. The generated `role.yaml` is unchanged — controller-gen unions the package's markers, which is exactly why the under-declaration was invisible. |
+| IN-07 | fixed | `IsDNS1123Subdomain`, not `IsDNS1123Label` — client-side validation must never be stricter than the server it anticipates. |
+
+### Gates
+
+| Gate | Result |
+|------|--------|
+| `go build ./...` | PASS |
+| Unit tier (`go test -short`, 44 packages, e2e + test/integration excluded) | PASS, exit 0 |
+| `make lint` (golangci-lint + DAG/dispatch import firewalls) | PASS, 0 issues |
+| `make manifests generate` + `make helm` | zero-diff after the committed regeneration |
+| `npx vitest run` (dashboard) | PASS, 38 files / 388 tests |
+
+Not run here: `make test-int` (Layer B needs Docker + a kind cluster) and the
+ci-only `verify-dashboard-freshness` / kind image-pin gates.
+
+Known-flaky, NOT caused by these fixes: `project_boundary_push_test.go:685`
+(debug13b Test 9) timed out once during a full-suite run in this worktree and
+passed in isolation immediately after — the 6th occurrence of the tracked
+`layer-a-envtest-flakes-pr9` CPU-contention class (five prior occurrences
+recorded in `deferred-items.md`). A baseline full-suite run on untouched
+`main` was used as the control; the final `-short` full run above is green.
+
+_Fixed: 2026-08-07_
+_Fixer: Claude (gsd-code-fixer)_
