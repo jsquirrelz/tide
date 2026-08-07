@@ -1,0 +1,382 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// cull.go — `tide cull <kind>/<name>` cobra command + testable seam
+// (Phase 62 OVR-01). The most destructive verb TIDE ships: it kills
+// in-flight pods and marks a subtree irreversibly terminal (D-06), so its
+// guard rails — the force gate and the pre-mutation blast-radius preview —
+// are this file's real content, mirroring cancel.go's --force/--dry-run
+// precedent.
+//
+// D-62-06b: the preview computed here is a CONSERVATIVE approximation. It
+// unions the target's ownership subtree (MilestoneRef/PhaseRef/PlanRef) with
+// every node whose declared spec.dependsOn transitively reaches the target
+// (the pkg/dag forward-reachability walk over literal CR names). The controller's real
+// cascade additionally resolves coarse-scope dependsOn refs through
+// buildGlobalEdges' Task-level closure (internal/controller, unexported) —
+// reproducing that client-side would be a second implementation of a walk
+// the codebase already defensively documents against duplicating. So the
+// preview says plainly where it may undercount; the post-patch echo (Task 3)
+// reports the controller's authoritative result instead.
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"sort"
+
+	"github.com/spf13/cobra"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
+	"github.com/jsquirrelz/tide/pkg/dag"
+)
+
+// cullableKinds is the D-07 allow-list: all four child levels are cullable.
+// Project is deliberately excluded — project-level cull stays `tide cancel`.
+var cullableKinds = []string{"milestone", "phase", "plan", "task"}
+
+// cullRun is the testable seam for `tide cull`. Resolves the target,
+// short-circuits on an already-culled node, computes and prints the
+// conservative blast-radius preview, then gates the mutating path behind
+// --force (refusing with an error that names the cull's consequences) unless
+// --dry-run was requested, in which case it never mutates regardless of
+// --force.
+func cullRun(
+	ctx context.Context, c client.Client, ns, target string, force, dryRun bool, reason string, out, errOut io.Writer,
+) error {
+	kn, err := ParseKindName(target, cullableKinds...)
+	if err != nil {
+		return err
+	}
+
+	obj, err := GetNode(ctx, c, ns, kn)
+	if err != nil {
+		return err
+	}
+
+	if m := cullMarkerOf(obj); m != nil {
+		fmt.Fprintf(out, "tide: %s/%s is already culled (reason: %q, requested %s) — nothing to do\n",
+			kn.Kind, kn.Name, m.Reason, m.RequestedAt.Format("2006-01-02T15:04:05Z"))
+		return nil
+	}
+
+	scope, err := computeCullPreview(ctx, c, ns, obj, kn)
+	if err != nil {
+		return err
+	}
+	printCullPreview(out, kn, scope)
+
+	if dryRun {
+		return nil
+	}
+
+	if !force {
+		return fmt.Errorf(
+			"tide: cull is irreversible — pass --force to confirm: transitive dependents will be " +
+				"marked terminal, in-flight pods under this subtree will be killed, and unspent " +
+				"budget will be refunded to the parent envelope",
+		)
+	}
+
+	return applyCull(ctx, c, obj, kn, reason, out, errOut)
+}
+
+// cullMarkerOf extracts the level-specific Spec.Culled field, or nil when
+// unset. Task has no Rescope/Budget fields but does carry Culled (D-07).
+func cullMarkerOf(obj client.Object) *tidev1alpha3.CullMarker {
+	switch v := obj.(type) {
+	case *tidev1alpha3.Milestone:
+		return v.Spec.Culled
+	case *tidev1alpha3.Phase:
+		return v.Spec.Culled
+	case *tidev1alpha3.Plan:
+		return v.Spec.Culled
+	case *tidev1alpha3.Task:
+		return v.Spec.Culled
+	}
+	return nil
+}
+
+// cullPreviewScope groups the conservative blast-radius preview's matched CR
+// names by kind, de-duplicating a name that is both an owned child and a
+// declared-dependsOn dependent.
+type cullPreviewScope struct {
+	milestones map[string]struct{}
+	phases     map[string]struct{}
+	plans      map[string]struct{}
+	tasks      map[string]struct{}
+}
+
+func newCullPreviewScope() *cullPreviewScope {
+	return &cullPreviewScope{
+		milestones: map[string]struct{}{},
+		phases:     map[string]struct{}{},
+		plans:      map[string]struct{}{},
+		tasks:      map[string]struct{}{},
+	}
+}
+
+func (s *cullPreviewScope) add(kind, name string) {
+	switch kind {
+	case "milestone":
+		s.milestones[name] = struct{}{}
+	case "phase":
+		s.phases[name] = struct{}{}
+	case "plan":
+		s.plans[name] = struct{}{}
+	case "task":
+		s.tasks[name] = struct{}{}
+	}
+}
+
+// computeCullPreview lists the four child kinds in the target's own project
+// scope (owner.LabelProject, read off the target's own label since `tide
+// cull` addresses a node directly with no separate project argument),
+// unions the target's ownership subtree with every node whose declared
+// dependsOn transitively reaches the target via the shared forward-reachability primitive, and
+// returns the result grouped by kind.
+//
+// WR-06 lesson applied with extra force: any List error is returned, never
+// warned-and-continued — a destructive verb's preview must never render a
+// silently-short list.
+func computeCullPreview(
+	ctx context.Context, c client.Client, ns string, target client.Object, targetKind KindName,
+) (*cullPreviewScope, error) {
+	projectName := target.GetLabels()[owner.LabelProject]
+
+	inv, err := listCullInventory(ctx, c, ns, projectName)
+	if err != nil {
+		return nil, err
+	}
+
+	scope := newCullPreviewScope()
+	scope.add(targetKind.Kind, targetKind.Name)
+	inv.addOwnershipSubtree(scope, targetKind)
+
+	// Every node whose declared dependsOn transitively reaches the target.
+	edges := inv.dependsOnEdges()
+	kindOf := inv.kindIndex()
+	for _, name := range dag.ForwardReachable(edges, []dag.NodeID{targetKind.Name}) {
+		if k, ok := kindOf[name]; ok {
+			scope.add(k, name)
+		}
+	}
+
+	return scope, nil
+}
+
+// cullInventory holds the target's project-scoped CRs, pre-filtered by
+// owner.LabelProject, for the preview's ownership-walk and dependsOn-edge
+// computations.
+type cullInventory struct {
+	milestones []tidev1alpha3.Milestone
+	phases     []tidev1alpha3.Phase
+	plans      []tidev1alpha3.Plan
+	tasks      []tidev1alpha3.Task
+}
+
+// listCullInventory Lists the four child kinds in ns and filters each to
+// projectName. Any List error is returned immediately (WR-06 applied with
+// extra force for a destructive verb's preview).
+func listCullInventory(ctx context.Context, c client.Client, ns, projectName string) (*cullInventory, error) {
+	var msList tidev1alpha3.MilestoneList
+	if err := c.List(ctx, &msList, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("list milestones: %w", err)
+	}
+	var phList tidev1alpha3.PhaseList
+	if err := c.List(ctx, &phList, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("list phases: %w", err)
+	}
+	var plList tidev1alpha3.PlanList
+	if err := c.List(ctx, &plList, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("list plans: %w", err)
+	}
+	var tkList tidev1alpha3.TaskList
+	if err := c.List(ctx, &tkList, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("list tasks: %w", err)
+	}
+
+	inv := &cullInventory{}
+	for _, m := range msList.Items {
+		if m.Labels[owner.LabelProject] == projectName {
+			inv.milestones = append(inv.milestones, m)
+		}
+	}
+	for _, p := range phList.Items {
+		if p.Labels[owner.LabelProject] == projectName {
+			inv.phases = append(inv.phases, p)
+		}
+	}
+	for _, p := range plList.Items {
+		if p.Labels[owner.LabelProject] == projectName {
+			inv.plans = append(inv.plans, p)
+		}
+	}
+	for _, tk := range tkList.Items {
+		if tk.Labels[owner.LabelProject] == projectName {
+			inv.tasks = append(inv.tasks, tk)
+		}
+	}
+	return inv, nil
+}
+
+// dependsOnEdges builds the declared-dependsOn edge graph across all four
+// kinds, literal name to literal name — no coarse-scope expansion (D-62-06b:
+// that is the piece the CLI deliberately does not reproduce).
+func (inv *cullInventory) dependsOnEdges() []dag.Edge {
+	var edges []dag.Edge
+	addDeps := func(name string, deps []string) {
+		for _, d := range deps {
+			edges = append(edges, dag.Edge{From: d, To: name})
+		}
+	}
+	for _, m := range inv.milestones {
+		addDeps(m.Name, m.Spec.DependsOn)
+	}
+	for _, p := range inv.phases {
+		addDeps(p.Name, p.Spec.DependsOn)
+	}
+	for _, p := range inv.plans {
+		addDeps(p.Name, p.Spec.DependsOn)
+	}
+	for _, tk := range inv.tasks {
+		addDeps(tk.Name, tk.Spec.DependsOn)
+	}
+	return edges
+}
+
+// kindIndex maps every known CR name to its kind, for classifying the
+// ForwardReachable result.
+func (inv *cullInventory) kindIndex() map[string]string {
+	kindOf := map[string]string{}
+	for _, m := range inv.milestones {
+		kindOf[m.Name] = "milestone"
+	}
+	for _, p := range inv.phases {
+		kindOf[p.Name] = "phase"
+	}
+	for _, p := range inv.plans {
+		kindOf[p.Name] = "plan"
+	}
+	for _, tk := range inv.tasks {
+		kindOf[tk.Name] = "task"
+	}
+	return kindOf
+}
+
+// addOwnershipSubtree walks the Ref chain down from target
+// (MilestoneRef/PhaseRef/PlanRef) and adds every owned descendant to scope.
+func (inv *cullInventory) addOwnershipSubtree(scope *cullPreviewScope, target KindName) {
+	switch target.Kind {
+	case "milestone":
+		for _, p := range inv.phases {
+			if p.Spec.MilestoneRef == target.Name {
+				scope.add("phase", p.Name)
+				inv.addOwnershipSubtree(scope, KindName{Kind: "phase", Name: p.Name})
+			}
+		}
+	case "phase":
+		for _, pl := range inv.plans {
+			if pl.Spec.PhaseRef == target.Name {
+				scope.add("plan", pl.Name)
+				inv.addOwnershipSubtree(scope, KindName{Kind: "plan", Name: pl.Name})
+			}
+		}
+	case "plan":
+		for _, tk := range inv.tasks {
+			if tk.Spec.PlanRef == target.Name {
+				scope.add("task", tk.Name)
+			}
+		}
+	case "task":
+		// A Task owns no children — leaf of the hierarchy.
+	}
+}
+
+// printCullPreview renders the conservative blast-radius preview grouped by
+// kind, ending with the D-62-06b caveat naming exactly what the preview
+// omits.
+func printCullPreview(out io.Writer, target KindName, scope *cullPreviewScope) {
+	fmt.Fprintf(out, "tide cull %s/%s — blast radius preview (conservative)\n", target.Kind, target.Name)
+	printCullGroup(out, "Milestone", scope.milestones)
+	printCullGroup(out, "Phase", scope.phases)
+	printCullGroup(out, "Plan", scope.plans)
+	printCullGroup(out, "Task", scope.tasks)
+	fmt.Fprintln(out, "  caveat: this preview follows declared dependsOn + ownership only — the "+
+		"controller's cascade also follows Task-level dependsOn and may be wider.")
+}
+
+func printCullGroup(out io.Writer, label string, set map[string]struct{}) {
+	if len(set) == 0 {
+		return
+	}
+	names := make([]string, 0, len(set))
+	for n := range set {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	fmt.Fprintf(out, "  %s (%d):\n", label, len(names))
+	for _, n := range names {
+		fmt.Fprintf(out, "    %s/%s\n", label, n)
+	}
+}
+
+// applyCull performs the mutating, force-confirmed cull: patches the
+// CullMarker and echoes the controller's authoritative post-patch cascade.
+// Stubbed here — Plan 62-06 Task 3 replaces this body with the real
+// MergeFrom patch and the bounded poll-and-echo (D-62-06b).
+func applyCull(
+	ctx context.Context, c client.Client, obj client.Object, kn KindName, reason string, out, errOut io.Writer,
+) error {
+	return fmt.Errorf("tide: cull mutation lands in a follow-up task (62-06 Task 3)")
+}
+
+// newCullCmd constructs the cobra command for `tide cull`.
+func newCullCmd() *cobra.Command {
+	var force, dryRun bool
+	var reason string
+	c := &cobra.Command{
+		Use:   "cull <kind>/<name>",
+		Short: "Permanently end a Milestone/Phase/Plan/Task subtree (irreversible)",
+		Long: "tide cull declaratively supersedes the addressed node: the controller kills " +
+			"in-flight pods under it, marks transitive dependents Culled, and refunds " +
+			"unspent budget to the parent envelope. Irreversible (D-06) — there is no un-cull; " +
+			"recovery is `tide rescope` on the parent. Requires --force. Use --dry-run to preview " +
+			"the (conservative) blast radius without mutating anything.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := K8sClient()
+			if err != nil {
+				return err
+			}
+			ns, err := resolveNamespace()
+			if err != nil {
+				return err
+			}
+			if ns == "" {
+				ns = "default"
+			}
+			return cullRun(cmd.Context(), c, ns, args[0], force, dryRun, reason, cmd.OutOrStdout(), cmd.ErrOrStderr())
+		},
+	}
+	c.Flags().BoolVar(&force, "force", false, "Required confirmation for the irreversible cull")
+	c.Flags().BoolVar(&dryRun, "dry-run", false, "Print the conservative blast-radius preview without mutating anything")
+	c.Flags().StringVar(&reason, "reason", "", "Optional operator note stored on the cull marker")
+	return c
+}

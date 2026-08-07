@@ -84,7 +84,7 @@ func TestParseKindName(t *testing.T) {
 		},
 		{
 			name: "kind allowed for this verb parses normally", arg: "plan/p1",
-			allowed: []string{"milestone", "phase", "plan"},
+			allowed:  []string{"milestone", "phase", "plan"},
 			wantKind: "plan", wantName: "p1",
 		},
 	}

@@ -32,6 +32,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -102,12 +103,7 @@ func ParseKindName(arg string, allowed ...string) (KindName, error) {
 }
 
 func kindAllowed(vocabulary []string, kind string) bool {
-	for _, k := range vocabulary {
-		if k == kind {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(vocabulary, kind)
 }
 
 // GetNode fetches the typed object addressed by kn from namespace ns,

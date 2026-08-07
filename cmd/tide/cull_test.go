@@ -66,10 +66,10 @@ func cullFixtureTask(name, planRef string) *tidev1alpha3.Task {
 }
 
 func TestCullRefusesWithoutForce(t *testing.T) {
-	phA := cullFixturePhase("ph-A", "ms-alpha")
+	phA := cullFixturePhase("ph-a", "ms-alpha")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
 
-	err := cullRun(context.Background(), c, "default", "phase/ph-A", false, false, "", io.Discard, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, false, "", io.Discard, io.Discard)
 	if err == nil {
 		t.Fatal("expected refusal error without --force")
 	}
@@ -80,7 +80,7 @@ func TestCullRefusesWithoutForce(t *testing.T) {
 	}
 
 	var got tidev1alpha3.Phase
-	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-A"}, &got); gerr != nil {
+	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-a"}, &got); gerr != nil {
 		t.Fatalf("get phase: %v", gerr)
 	}
 	if got.Spec.Culled != nil {
@@ -89,17 +89,17 @@ func TestCullRefusesWithoutForce(t *testing.T) {
 }
 
 func TestCullDryRunMutatesNothingEvenWithForce(t *testing.T) {
-	phA := cullFixturePhase("ph-A", "ms-alpha")
+	phA := cullFixturePhase("ph-a", "ms-alpha")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
 
 	out := io.Discard
-	err := cullRun(context.Background(), c, "default", "phase/ph-A", true /* force */, true /* dryRun */, "", out, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", true /* force */, true /* dryRun */, "", out, io.Discard)
 	if err != nil {
 		t.Fatalf("cullRun dry-run: %v", err)
 	}
 
 	var got tidev1alpha3.Phase
-	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-A"}, &got); gerr != nil {
+	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-a"}, &got); gerr != nil {
 		t.Fatalf("get phase: %v", gerr)
 	}
 	if got.Spec.Culled != nil {
@@ -108,31 +108,31 @@ func TestCullDryRunMutatesNothingEvenWithForce(t *testing.T) {
 }
 
 func TestCullDryRunListsOwnershipAndDependentsExcludesSibling(t *testing.T) {
-	phA := cullFixturePhase("ph-A", "ms-alpha")
-	phB := cullFixturePhase("ph-B", "ms-alpha") // sibling, no relation to ph-A
-	plA1 := cullFixturePlan("pl-A1", "ph-A")
-	tkA1 := cullFixtureTask("tk-A1", "pl-A1")
-	// pl-C is not owned by ph-A but declares a dependency on it — must appear
+	phA := cullFixturePhase("ph-a", "ms-alpha")
+	phB := cullFixturePhase("ph-b", "ms-alpha") // sibling, no relation to ph-a
+	plA1 := cullFixturePlan("pl-a1", "ph-a")
+	tkA1 := cullFixtureTask("tk-a1", "pl-a1")
+	// pl-c is not owned by ph-a but declares a dependency on it — must appear
 	// in the forward-reachable dependents set.
-	plC := cullFixturePlan("pl-C", "ph-B", "ph-A")
+	plC := cullFixturePlan("pl-c", "ph-b", "ph-a")
 
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).
 		WithObjects(phA, phB, plA1, tkA1, plC).Build()
 
 	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-A", false, true /* dryRun */, "", out, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, true /* dryRun */, "", out, io.Discard)
 	if err != nil {
 		t.Fatalf("cullRun dry-run: %v", err)
 	}
 
 	got := out.String()
-	for _, want := range []string{"ph-A", "pl-A1", "tk-A1", "pl-C"} {
+	for _, want := range []string{"ph-a", "pl-a1", "tk-a1", "pl-c"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("preview should mention %q; got:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "ph-B") {
-		t.Errorf("preview should NOT mention unrelated sibling ph-B; got:\n%s", got)
+	if strings.Contains(got, "ph-b") {
+		t.Errorf("preview should NOT mention unrelated sibling ph-b; got:\n%s", got)
 	}
 	if !strings.Contains(strings.ToLower(got), "may be wider") {
 		t.Errorf("preview should end with the conservative-preview caveat; got:\n%s", got)
@@ -140,7 +140,7 @@ func TestCullDryRunListsOwnershipAndDependentsExcludesSibling(t *testing.T) {
 }
 
 func TestCullPreviewSurfacesListError(t *testing.T) {
-	phA := cullFixturePhase("ph-A", "ms-alpha")
+	phA := cullFixturePhase("ph-a", "ms-alpha")
 	base := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
 	c := interceptor.NewClient(base, interceptor.Funcs{
 		List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
@@ -151,7 +151,7 @@ func TestCullPreviewSurfacesListError(t *testing.T) {
 		},
 	})
 
-	err := cullRun(context.Background(), c, "default", "phase/ph-A", false, true, "", io.Discard, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, true, "", io.Discard, io.Discard)
 	if err == nil {
 		t.Fatal("expected the injected List error to surface, not be silently swallowed")
 	}
@@ -161,12 +161,12 @@ func TestCullPreviewSurfacesListError(t *testing.T) {
 }
 
 func TestCullAlreadyCulledIsNoOp(t *testing.T) {
-	phA := cullFixturePhase("ph-A", "ms-alpha")
+	phA := cullFixturePhase("ph-a", "ms-alpha")
 	phA.Spec.Culled = &tidev1alpha3.CullMarker{RequestedAt: metav1.Now()}
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
 
 	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-A", false, false, "", out, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, false, "", out, io.Discard)
 	if err != nil {
 		t.Fatalf("cullRun on already-culled target should exit zero; got %v", err)
 	}
