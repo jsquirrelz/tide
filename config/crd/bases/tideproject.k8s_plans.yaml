@@ -49,6 +49,28 @@ spec:
           spec:
             description: spec defines the desired state of Plan
             properties:
+              culled:
+                description: |-
+                  Culled declares that a human has permanently ended this Plan's
+                  subtree (OVR-01). See CullMarker's doc comment for the irreversible-
+                  once-set contract (D-06) the CEL rule above enforces.
+                properties:
+                  reason:
+                    description: |-
+                      Reason is an optional operator note explaining the cull decision.
+                      Free text, never interpreted by the controller.
+                    type: string
+                  requestedAt:
+                    description: |-
+                      RequestedAt is when the operator set this marker. Combined with the
+                      node's UID it forms the idempotency keys (CullCascadeKey/
+                      CullRefundKey, Task 2) that make the cascade and refund fire exactly
+                      once.
+                    format: date-time
+                    type: string
+                required:
+                - requestedAt
+                type: object
               dependsOn:
                 description: |-
                   DependsOn lists hierarchy nodes (Task/Plan/Phase/Milestone names) in this
@@ -113,6 +135,36 @@ spec:
                 description: PhaseRef is the name of the owning Phase (same namespace).
                 minLength: 1
                 type: string
+              rescope:
+                description: |-
+                  Rescope declares that a human has revised the goal governing this
+                  Plan's subtree (OVR-02). The addressed node IS the blast radius
+                  (D-62-01a); the edited goal text itself lives in PLAN.md, not here
+                  (D-03). The CEL rule above enforces monotonic revisions.
+                properties:
+                  note:
+                    description: |-
+                      Note is an optional operator note explaining the rescope. Free text,
+                      never interpreted by the controller — the actual goal edit lives in
+                      the artifact (D-03), not here.
+                    type: string
+                  requestedAt:
+                    description: RequestedAt is when the operator set this marker.
+                    format: date-time
+                    type: string
+                  revision:
+                    description: |-
+                      Revision is the monotonically increasing invocation counter for this
+                      node's rescope history. The per-spec CEL rule landed in Task 2
+                      rejects a revision that moves backwards, so a stale replay cannot
+                      re-trigger an already-applied hold/kill cycle.
+                    format: int64
+                    minimum: 1
+                    type: integer
+                required:
+                - requestedAt
+                - revision
+                type: object
               sharedContext:
                 description: |-
                   SharedContext is the wave-scoped shared context string stamped by the
@@ -262,6 +314,13 @@ spec:
             required:
             - phaseRef
             type: object
+            x-kubernetes-validations:
+            - message: 'cull marker is immutable once set (D-06: culled is terminal;
+                rescope the parent to recover)'
+              rule: '!has(oldSelf.culled) || (has(self.culled) && self.culled == oldSelf.culled)'
+            - message: rescope revision must not move backwards
+              rule: '!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision
+                >= oldSelf.rescope.revision)'
           status:
             description: status defines the observed state of Plan
             properties:
@@ -324,6 +383,21 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              cullCascadeKey:
+                description: |-
+                  CullCascadeKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+                  Plan's own cull-cascade side effect (kill in-flight pods, mark
+                  transitive dependents Culled) has fired for the current cull marker —
+                  prevents re-firing the cascade on every reconcile (Phase 62 OVR-01),
+                  mirroring PlanRolledUpUID's double-counting-prevention pattern.
+                type: string
+              cullRefundKey:
+                description: |-
+                  CullRefundKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+                  Plan's allocated-minus-spent refund to the parent envelope has
+                  settled for the current cull marker — prevents double-refunding on
+                  re-reconcile (Phase 62 OVR-01/OVR-03).
+                type: string
               cycleEdges:
                 description: |-
                   CycleEdges holds the human-readable edge representations for any cycle detected
@@ -534,6 +608,23 @@ spec:
                   stores the TraceID — always re-derivable from Project.UID via
                   otelai.TraceIDFromUID (D-03/D-04).
                 type: string
+              rescopeAppliedRevision:
+                description: |-
+                  RescopeAppliedRevision is the last spec.rescope.revision whose
+                  hold-and-re-plan side effect (dispatch hold, in-flight kill, planner
+                  re-run on the edited artifact) has already fired — prevents
+                  re-triggering the hold on every reconcile of the same revision
+                  (Phase 62 OVR-02).
+                format: int64
+                type: integer
+              rescopeSupersededRevision:
+                description: |-
+                  RescopeSupersededRevision is the last spec.rescope.revision whose
+                  supersede-on-approval side effect (old subtree atomically culled, new
+                  children materialized, D-01) has already fired — prevents
+                  double-superseding the same revision.
+                format: int64
+                type: integer
               validationState:
                 description: |-
                   ValidationState records the result of the Plan admission webhook's DAG and
