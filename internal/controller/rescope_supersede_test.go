@@ -23,6 +23,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -289,6 +290,84 @@ func TestRescopeSupersedeOnApproval_UnmaterializedReplanSparesAnchor(t *testing.
 	}
 	if gotMS.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
 		t.Error("the anchor's owning Milestone must never be rolled up by the anchor's own supersede cascade")
+	}
+}
+
+// TestRescopeSupersedeOnApproval_SupersededNodesReadSuperseded is WR-04's
+// regression lock. Supersede seeds land in the cascade's seedKeySet, so
+// describeCull classified them as operator-direct: their terminal
+// ConditionCulled carried ReasonCulledByOperator and the message "culled
+// directly by operator", and cullCascadeOpts.Reason (set to
+// ReasonSupersededByRescope by the supersede caller) was never read anywhere.
+// Conditions and spans are the ONLY record of an oversight decision (D-16),
+// so the permanent record of every superseded node misstated what ended it.
+func TestRescopeSupersedeOnApproval_SupersededNodesReadSuperseded(t *testing.T) {
+	ctx := context.Background()
+	project := newRescopeProject("proj")
+	ph := withApprovePhase(rescopeParkedPhase("ph", "ms"))
+	oldPlan := oldSupersededPlan("pl-old", "ph", "1")
+	oldTask := newRescopeTask("t-old", "pl-old")
+
+	c := newRescopeFakeClient(t, project, ph, oldPlan, oldTask)
+
+	if _, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase"); err != nil {
+		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(ctx, client.ObjectKeyFromObject(oldPlan), &gotPlan); err != nil {
+		t.Fatalf("get old plan: %v", err)
+	}
+	cond := meta.FindStatusCondition(gotPlan.Status.Conditions, tideprojectv1alpha3.ConditionCulled)
+	if cond == nil {
+		t.Fatal("superseded Plan carries no Culled condition")
+	}
+	if cond.Reason != tideprojectv1alpha3.ReasonSupersededByRescope {
+		t.Errorf("superseded Plan Culled reason = %q; want %q — the audit record must not say the operator culled it directly",
+			cond.Reason, tideprojectv1alpha3.ReasonSupersededByRescope)
+	}
+	if strings.Contains(cond.Message, "culled directly by operator") {
+		t.Errorf("superseded Plan Culled message = %q; want supersede wording", cond.Message)
+	}
+
+	// The transitively-culled descendant keeps the upstream vocabulary — it
+	// was neither operator-culled nor itself superseded.
+	var gotTask tideprojectv1alpha3.Task
+	if err := c.Get(ctx, client.ObjectKeyFromObject(oldTask), &gotTask); err != nil {
+		t.Fatalf("get old task: %v", err)
+	}
+	taskCond := meta.FindStatusCondition(gotTask.Status.Conditions, tideprojectv1alpha3.ConditionCulled)
+	if taskCond == nil || taskCond.Reason != tideprojectv1alpha3.ReasonCulledUpstream {
+		t.Errorf("descendant Task Culled reason = %v; want %q", taskCond, tideprojectv1alpha3.ReasonCulledUpstream)
+	}
+}
+
+// TestCullCascade_OperatorMarkerStillReadsOperator pins the preserved half:
+// a node the operator genuinely culled keeps ReasonCulledByOperator even when
+// the same pass also carries supersede seeds.
+func TestCullCascade_OperatorMarkerStillReadsOperator(t *testing.T) {
+	ctx := context.Background()
+	project := newRescopeProject("proj")
+	ph := withApprovePhase(rescopeParkedPhase("ph", "ms"))
+	oldPlan := oldSupersededPlan("pl-old", "ph", "1")
+	// An unrelated Plan the operator culled directly — collectCullSeeds picks
+	// up every spec.culled node in the namespace, whatever triggered the pass.
+	marked := newRescopePlan("pl-marked", "ph-other")
+	marked.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: metav1.Now()}
+
+	c := newRescopeFakeClient(t, project, ph, oldPlan, marked)
+
+	if _, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase"); err != nil {
+		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
+	}
+
+	var gotMarked tideprojectv1alpha3.Plan
+	if err := c.Get(ctx, client.ObjectKeyFromObject(marked), &gotMarked); err != nil {
+		t.Fatalf("get operator-culled plan: %v", err)
+	}
+	cond := meta.FindStatusCondition(gotMarked.Status.Conditions, tideprojectv1alpha3.ConditionCulled)
+	if cond == nil || cond.Reason != tideprojectv1alpha3.ReasonCulledByOperator {
+		t.Errorf("operator-marked Plan Culled reason = %v; want %q", cond, tideprojectv1alpha3.ReasonCulledByOperator)
 	}
 }
 

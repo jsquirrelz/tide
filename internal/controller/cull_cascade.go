@@ -82,8 +82,11 @@ type cullCascadeOpts struct {
 	// closure — a Task elsewhere that genuinely depends on a superseded
 	// Task is still real evidence its own ancestors are dead.
 	SupersedeSeeds []cullSeed
-	// Reason is an optional operator note; not currently interpreted beyond
-	// being available to a future RefundFn/caller.
+	// Reason is the condition Reason stamped on SUPERSEDE seeds (WR-04).
+	// Defaults to ReasonSupersededByRescope when SupersedeSeeds is non-empty
+	// and this is left blank. Marker seeds (nodes carrying spec.culled) are
+	// always ReasonCulledByOperator regardless — the operator genuinely
+	// culled those.
 	Reason string
 	// RefundFn computes the allocated-minus-spent refund once marking and
 	// killing are complete. Nil leaves RefundedCents at 0 — CullReconciler
@@ -98,6 +101,14 @@ type cullCascadeResult struct {
 	CulledTaskUIDs []string
 	KilledJobs     []string
 	RefundedCents  int64
+	// SupersedeSeedKeys is the "<Kind>\x00<Name>" set of seeds that entered
+	// the cascade as rescope-supersede seeds rather than operator markers
+	// (WR-04). A single pass can carry BOTH — collectCullSeeds picks up every
+	// node in the namespace carrying spec.culled, whatever triggered the run
+	// — so origin is tracked per seed, never inferred from the pass.
+	SupersedeSeedKeys map[string]struct{}
+	// SupersedeReason is the condition Reason to stamp on those seeds.
+	SupersedeReason string
 }
 
 // runCullCascade computes and applies one cull pass for a Project:
@@ -154,6 +165,22 @@ func runCullCascade(ctx context.Context, c client.Client, project *tideprojectv1
 	seedKeySet := make(map[string]struct{}, len(seeds))
 	for _, s := range seeds {
 		seedKeySet[s.Kind+"\x00"+s.Name] = struct{}{}
+	}
+
+	// Per-seed origin (WR-04): a supersede seed died because a rescope
+	// replaced it, not because the operator culled it directly. Spans and
+	// conditions are the ONLY permanent record of an oversight decision
+	// (D-16), so misattributing one to "culled directly by operator" falsifies
+	// that record forever.
+	result.SupersedeReason = opts.Reason
+	if len(opts.SupersedeSeeds) > 0 {
+		if result.SupersedeReason == "" {
+			result.SupersedeReason = tideprojectv1alpha3.ReasonSupersededByRescope
+		}
+		result.SupersedeSeedKeys = make(map[string]struct{}, len(opts.SupersedeSeeds))
+		for _, s := range opts.SupersedeSeeds {
+			result.SupersedeSeedKeys[s.Kind+"\x00"+s.Name] = struct{}{}
+		}
 	}
 
 	// Pass 2 — task-level closure.
@@ -424,7 +451,7 @@ func markCulledNodes(
 		culledNodeUIDs[t.UID] = struct{}{}
 		result.CulledTaskUIDs = append(result.CulledTaskUIDs, string(t.UID))
 
-		reason, message, key := describeCull("Task", t.Name, t.UID, seeds, seedKeySet, seedRequestedAt)
+		reason, message, key := describeCull("Task", t.Name, t.UID, seeds, seedKeySet, seedRequestedAt, result)
 		marked, err := markCulled(ctx, c, t, &t.Status.Phase, &t.Status.Conditions, &t.Status.CullCascadeKey, key, reason, message)
 		if err != nil {
 			return nil, fmt.Errorf("mark task %s culled: %w", t.Name, err)
@@ -439,7 +466,7 @@ func markCulledNodes(
 			continue
 		}
 		culledNodeUIDs[pl.UID] = struct{}{}
-		reason, message, key := describeCull("Plan", pl.Name, pl.UID, seeds, seedKeySet, seedRequestedAt)
+		reason, message, key := describeCull("Plan", pl.Name, pl.UID, seeds, seedKeySet, seedRequestedAt, result)
 		marked, err := markCulled(ctx, c, pl, &pl.Status.Phase, &pl.Status.Conditions, &pl.Status.CullCascadeKey, key, reason, message)
 		if err != nil {
 			return nil, fmt.Errorf("mark plan %s culled: %w", pl.Name, err)
@@ -454,7 +481,7 @@ func markCulledNodes(
 			continue
 		}
 		culledNodeUIDs[ph.UID] = struct{}{}
-		reason, message, key := describeCull("Phase", ph.Name, ph.UID, seeds, seedKeySet, seedRequestedAt)
+		reason, message, key := describeCull("Phase", ph.Name, ph.UID, seeds, seedKeySet, seedRequestedAt, result)
 		marked, err := markCulled(ctx, c, ph, &ph.Status.Phase, &ph.Status.Conditions, &ph.Status.CullCascadeKey, key, reason, message)
 		if err != nil {
 			return nil, fmt.Errorf("mark phase %s culled: %w", ph.Name, err)
@@ -469,7 +496,7 @@ func markCulledNodes(
 			continue
 		}
 		culledNodeUIDs[m.UID] = struct{}{}
-		reason, message, key := describeCull("Milestone", m.Name, m.UID, seeds, seedKeySet, seedRequestedAt)
+		reason, message, key := describeCull("Milestone", m.Name, m.UID, seeds, seedKeySet, seedRequestedAt, result)
 		marked, err := markCulled(ctx, c, m, &m.Status.Phase, &m.Status.Conditions, &m.Status.CullCascadeKey, key, reason, message)
 		if err != nil {
 			return nil, fmt.Errorf("mark milestone %s culled: %w", m.Name, err)
@@ -482,13 +509,29 @@ func markCulledNodes(
 }
 
 // describeCull returns the Reason, condition Message, and (for a direct
-// seed only) the CullCascadeKey to stamp for the named node. A direct seed
-// gets ReasonCulledByOperator and its own idempotency key
-// "<uid>-<requestedAt RFC3339>"; a derived dependent gets ReasonCulledUpstream
-// naming every seed that triggered the cascade and no key (its
-// Status.Phase==Culled is the idempotency signal, per runCullCascade's doc).
-func describeCull(kind, name string, uid types.UID, seeds []cullSeed, seedKeySet map[string]struct{}, seedRequestedAt map[string]metav1.Time) (reason, message, cascadeKey string) {
+// seed only) the CullCascadeKey to stamp for the named node.
+//
+// Three provenances (WR-04):
+//   - a MARKER seed (spec.culled set by the operator) gets
+//     ReasonCulledByOperator plus its own idempotency key
+//     "<uid>-<requestedAt RFC3339>";
+//   - a SUPERSEDE seed (a rescope-superseded old child, res.SupersedeSeedKeys)
+//     gets res.SupersedeReason — ReasonSupersededByRescope — and no key: it
+//     carries no spec.culled, so it has no RequestedAt to key on, and its
+//     Status.Phase==Culled is the idempotency signal;
+//   - a derived dependent gets ReasonCulledUpstream naming every seed that
+//     triggered the cascade, and no key.
+//
+// Before WR-04 the supersede seeds landed in seedKeySet and were therefore
+// described as "culled directly by operator", which — since conditions and
+// spans are the ONLY record of an oversight decision (D-16) — permanently
+// misstated what ended every superseded node.
+func describeCull(kind, name string, uid types.UID, seeds []cullSeed, seedKeySet map[string]struct{}, seedRequestedAt map[string]metav1.Time, res *cullCascadeResult) (reason, message, cascadeKey string) {
 	key := kind + "\x00" + name
+	if _, superseded := res.SupersedeSeedKeys[key]; superseded {
+		message = fmt.Sprintf("superseded by an approved rescope (%s/%s)", strings.ToLower(kind), name)
+		return res.SupersedeReason, message, ""
+	}
 	if _, isSeed := seedKeySet[key]; isSeed {
 		if requestedAt, ok := seedRequestedAt[key]; ok {
 			cascadeKey = fmt.Sprintf("%s-%s", uid, requestedAt.Format(time.RFC3339))

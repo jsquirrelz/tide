@@ -73,7 +73,7 @@ func cullRefund(store *budget.ReservationStore) cullRefundFunc {
 	return func(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, res *cullCascadeResult) (int64, error) {
 		var totalMoved int64
 		for _, seed := range res.Seeds {
-			moved, err := refundSeed(ctx, c, store, project, seed, res.CulledTaskUIDs)
+			moved, err := refundSeed(ctx, c, store, project, seed, res.CulledTaskUIDs, cullSeedSpanReason(res, seed))
 			if err != nil {
 				return totalMoved, fmt.Errorf("cull refund %s/%s: %w", seed.Kind, seed.Name, err)
 			}
@@ -480,7 +480,7 @@ func ancestorEnvelopeKind(obj client.Object) string {
 // marker collapsed to its terminal form. A failure anywhere in between
 // leaves the pending marker, and the next pass re-applies the SAME absolute
 // targets instead of no-opping the refund away.
-func refundSeed(ctx context.Context, c client.Client, store *budget.ReservationStore, project *tideprojectv1alpha3.Project, seed cullSeed, culledTaskUIDs []string) (int64, error) {
+func refundSeed(ctx context.Context, c client.Client, store *budget.ReservationStore, project *tideprojectv1alpha3.Project, seed cullSeed, culledTaskUIDs []string, spanReason string) (int64, error) {
 	ns := project.Namespace
 	node, err := fetchRefundNode(ctx, c, ns, seed)
 	if err != nil {
@@ -551,11 +551,22 @@ func refundSeed(ctx context.Context, c client.Client, store *budget.ReservationS
 		NodeKind:    strings.ToLower(seed.Kind),
 		NodeName:    seed.Name,
 		RefundCents: moved,
-		Reason:      tideprojectv1alpha3.ReasonCulledByOperator,
+		Reason:      spanReason,
 		At:          time.Now(),
 	})
 
 	return moved, nil
+}
+
+// cullSeedSpanReason picks the oversight-span Reason matching a seed's
+// ORIGIN (WR-04): a rescope-supersede seed reports SupersededByRescope, an
+// operator marker seed reports CulledByOperator. Spans and conditions are the
+// only record of an oversight decision (D-16), so the two must agree.
+func cullSeedSpanReason(res *cullCascadeResult, seed cullSeed) string {
+	if _, superseded := res.SupersedeSeedKeys[seed.Kind+"\x00"+seed.Name]; superseded {
+		return res.SupersedeReason
+	}
+	return tideprojectv1alpha3.ReasonCulledByOperator
 }
 
 // buildCullRefundPlan computes one seed's money movement as absolute
