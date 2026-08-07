@@ -385,13 +385,14 @@ REST list-spans endpoint's real, live-verified filter mechanism is the
 `attribute=key:value` query parameter (multiple `attribute=` params AND
 together); the recipes below use that form.
 
-**1. Oversight decisions.** Every cull, rescope, and budget breach the
-operator triggers emits one span carrying `human_intervention=true`,
-`tide.oversight.node` (`kind/name`, e.g. `phase/23-foo`), `tide.oversight.verb`
-(`cull`|`rescope`|`budget`), and — for a cull with a positive
-refund — `tide.oversight.refund_cents`. Filter on `tide.oversight.verb` to
-list every decision of one kind; group by `session.id` (the Project UID) to
-see one run's full oversight history in order:
+**1. Oversight decisions.** Every cull, rescope, budget breach, and scoped
+budget-park resume the operator triggers emits one span carrying
+`human_intervention=true`, `tide.oversight.node` (`kind/name`, e.g.
+`phase/23-foo`), `tide.oversight.verb` (`cull`|`rescope`|`budget`|`resume`),
+and — for a cull with a positive refund — `tide.oversight.refund_cents`.
+Filter on `tide.oversight.verb` to list every decision of one kind; group by
+`session.id` (the Project UID) to see one run's full oversight history in
+order:
 
 ```
 GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:cull
@@ -402,18 +403,24 @@ matching span for the "what was culled, how much came back" pair — D-16's
 audit trail is these spans and nothing else; there is no separate decision
 log to cross-reference.
 
-**`resume` gap (62-14 live proof finding, unresolved):** unlike cull/rescope/
-budget, `tide resume <kind>/<name>` never emits an oversight span —
-`internal/controller`'s four `synthesizeOversightSpan` call sites
-(`cull_refund.go`, `rescope_hold.go`, `rescope_supersede.go`,
-`budget_envelope.go`) cover cull/rescope/budget only. The clear itself
-happens entirely CLI-side (`cmd/tide/resume.go`'s `resumeNodeScoped` patches
-`Status.Conditions` directly via the K8s API, never touching a reconcile
-path that could call the controller's span emitter), and the `tide` binary
-has no OTel exporter of its own — closing this gap is a design decision
-(does the CLI gain its own OTel wiring, or does a controller-side watch
-detect the condition-clear and emit retroactively?), not a same-file patch.
-A `tide.oversight.verb:resume` query returns empty today.
+**`resume` (Phase 62 Plan 16 gap closure — the 62-14 live proof finding is
+resolved):** `tide resume <kind>/<name>` (`cmd/tide/resume.go`'s
+`resumeNodeScoped`) still clears `ConditionBudgetExhausted` and stamps
+`AnnotationBudgetEnvelopeResumedAt` entirely CLI-side — the `tide` binary
+still has no OTel exporter of its own, and D-62-16a keeps it that way. The
+span is instead minted by the manager, one reconcile later: both the
+Milestone and Phase reconcilers now call `emitBudgetResumeSpanIfNeeded`
+(`internal/controller/oversight_resume_span.go`) immediately after their own
+budget-envelope evaluation step, which detects the resume edge (the resume
+annotation present, `ConditionBudgetExhausted` no longer `True`) and emits
+exactly once per resume instant, gated by the durable
+`Status.BudgetResumeSpanKey` marker. Because emission is manager-side, the
+span appears within one reconcile of the CLI command completing, not
+synchronously with it:
+
+```
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:resume
+```
 
 **2. System-loop promotions and rollbacks.** `internal/systemloop` emitted
 zero spans before this plan (`promotion_span.go` is its first). A
