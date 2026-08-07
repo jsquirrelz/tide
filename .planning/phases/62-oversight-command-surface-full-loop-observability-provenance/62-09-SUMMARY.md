@@ -145,3 +145,10 @@ None - no external service configuration required.
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-06*
+
+## Self-Check: PASSED
+
+All 10 created/modified files confirmed present on disk (`cmd/tide/rescope.go`, `cmd/tide/rescope_test.go`,
+`cmd/tide/budget.go`, `cmd/tide/budget_test.go`, `internal/budget/subtree.go`, `internal/budget/subtree_test.go`,
+`cmd/tide/describe_budget_run.go`, `cmd/tide/describe_budget_test.go`, `cmd/tide/subcommands.go`, this SUMMARY.md).
+All 4 commit hashes (`325de26c`, `42785b70`, `95b89ff5`, `2ab03fa4`) confirmed present in `git log --oneline`.
