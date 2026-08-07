@@ -1,0 +1,354 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// Plan 62-07 Task 3 — pure Go tests (fake controller-runtime client, no
+// envtest/Ginkgo — mirrors cull_cascade_test.go's conventions, reusing its
+// newCull* fixture builders) for cullRefund's arithmetic, ordering, and
+// exactly-once guarantees.
+package controller
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+)
+
+var cullRefundFixedRequestedAt = metav1.NewTime(time.Date(2026, 8, 6, 10, 0, 0, 0, time.UTC))
+
+// TestCullRefund_ArithmeticAndAncestorCredit proves the core arithmetic
+// (D-62-07d): a culled Phase with a 5000-cent envelope and 1200 cents
+// committed refunds 3800 cents to its Milestone's envelope and retires its
+// own envelope to 1200.
+func TestCullRefund_ArithmeticAndAncestorCredit(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	ms.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTask("t1", "pl")
+	t1.Status.LoopStatus.CostCents = 1200
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1)
+	store := budget.NewReservationStore()
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID)},
+	}
+	moved, err := cullRefund(store)(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("cullRefund: %v", err)
+	}
+	if moved != 3800 {
+		t.Errorf("moved = %d; want 3800", moved)
+	}
+
+	var gotPh tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, cullObjKey("ph"), &gotPh); err != nil {
+		t.Fatalf("get ph: %v", err)
+	}
+	if gotPh.Spec.Budget.AllocatedCents != 1200 {
+		t.Errorf("ph.Spec.Budget.AllocatedCents = %d; want 1200 (retired to committed)", gotPh.Spec.Budget.AllocatedCents)
+	}
+
+	var gotMS tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, cullObjKey("ms"), &gotMS); err != nil {
+		t.Fatalf("get ms: %v", err)
+	}
+	if gotMS.Spec.Budget.AllocatedCents != 5800 {
+		t.Errorf("ms.Spec.Budget.AllocatedCents = %d; want 5800 (2000 + 3800 refund)", gotMS.Spec.Budget.AllocatedCents)
+	}
+}
+
+// TestCullRefund_MeasureBeforeRelease proves committed is measured BEFORE
+// releasing any reservation (T-62-07-02): a live in-flight reservation for
+// one of the culled Tasks must still be counted in the refund arithmetic.
+// If release happened first, the refund would be inflated by the
+// in-flight amount (3800 instead of the correct 3500).
+func TestCullRefund_MeasureBeforeRelease(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	ms.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 0}
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTask("t1", "pl") // terminal, already settled
+	t1.Status.LoopStatus.CostCents = 1200
+	t2 := newCullTask("t2", "pl") // still in-flight when culled — never settled
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1, t2)
+	store := budget.NewReservationStore()
+	store.Reserve(string(t2.UID), 300) // the in-flight reservation
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID), string(t2.UID)},
+	}
+	moved, err := cullRefund(store)(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("cullRefund: %v", err)
+	}
+	// committed = settled(1200) + reserved(300) = 1500; refund = 5000-1500 = 3500.
+	if moved != 3500 {
+		t.Errorf("moved = %d; want 3500 (measured BEFORE release — a wrong post-release order would yield 3800)", moved)
+	}
+	if got := store.ReservedFor(string(t2.UID)); got != 0 {
+		t.Errorf("t2's reservation = %d after cullRefund; want 0 (released)", got)
+	}
+}
+
+// TestCullRefund_NoEnvelopeStillReleases proves a seed with no envelope at
+// all (a Task, which never carries Spec.Budget) refunds 0 and STILL
+// releases every culled Task's reservation (T-62-07-04).
+func TestCullRefund_NoEnvelopeStillReleases(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	ph := newCullPhase("ph", "ms")
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTask("t1", "pl")
+	t1.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1)
+	store := budget.NewReservationStore()
+	store.Reserve(string(t1.UID), 400)
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Task", Name: "t1", UID: t1.UID}},
+		CulledTaskUIDs: []string{string(t1.UID)},
+	}
+	moved, err := cullRefund(store)(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("cullRefund: %v", err)
+	}
+	if moved != 0 {
+		t.Errorf("moved = %d; want 0 (Task seeds never carry an envelope)", moved)
+	}
+	if got := store.ReservedFor(string(t1.UID)); got != 0 {
+		t.Errorf("t1's reservation = %d after cullRefund; want 0 (released even with no envelope)", got)
+	}
+}
+
+// TestCullRefund_NoAncestorEnvelope_RecordsZero proves a seed whose
+// ancestors carry no envelope moves nothing (T-62-07-06 — the span/return
+// records what MOVED, never a notional amount) while still retiring the
+// seed's own envelope to committed.
+func TestCullRefund_NoAncestorEnvelope_RecordsZero(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms") // no Spec.Budget set
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTask("t1", "pl")
+	t1.Status.LoopStatus.CostCents = 1200
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1)
+	store := budget.NewReservationStore()
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID)},
+	}
+	moved, err := cullRefund(store)(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("cullRefund: %v", err)
+	}
+	if moved != 0 {
+		t.Errorf("moved = %d; want 0 (Milestone ancestor has no envelope to receive it)", moved)
+	}
+
+	var gotPh tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, cullObjKey("ph"), &gotPh); err != nil {
+		t.Fatalf("get ph: %v", err)
+	}
+	if gotPh.Spec.Budget.AllocatedCents != 1200 {
+		t.Errorf("ph.Spec.Budget.AllocatedCents = %d; want 1200 (still retires to committed even though nothing moved)", gotPh.Spec.Budget.AllocatedCents)
+	}
+}
+
+// TestCullRefund_NegativeFlooredToZero proves committed exceeding allocated
+// floors the refund at 0 (T-62-07-03) — never a negative ancestor patch
+// that would silently raise its ceiling — while the seed's own envelope
+// still retires to the (higher) committed value.
+func TestCullRefund_NegativeFlooredToZero(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	ms.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 500}
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 1000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTask("t1", "pl")
+	t1.Status.LoopStatus.CostCents = 1500 // overspent relative to the 1000 envelope
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1)
+	store := budget.NewReservationStore()
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID)},
+	}
+	moved, err := cullRefund(store)(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("cullRefund: %v", err)
+	}
+	if moved != 0 {
+		t.Errorf("moved = %d; want 0 (committed 1500 > allocated 1000 must floor, never go negative)", moved)
+	}
+
+	var gotPh tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, cullObjKey("ph"), &gotPh); err != nil {
+		t.Fatalf("get ph: %v", err)
+	}
+	if gotPh.Spec.Budget.AllocatedCents != 1500 {
+		t.Errorf("ph.Spec.Budget.AllocatedCents = %d; want 1500 (retires to the true committed spend)", gotPh.Spec.Budget.AllocatedCents)
+	}
+
+	var gotMS tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, cullObjKey("ms"), &gotMS); err != nil {
+		t.Fatalf("get ms: %v", err)
+	}
+	if gotMS.Spec.Budget.AllocatedCents != 500 {
+		t.Errorf("ms.Spec.Budget.AllocatedCents = %d; want unchanged 500 (a floored-to-zero refund must not patch the ancestor at all)", gotMS.Spec.Budget.AllocatedCents)
+	}
+}
+
+// TestCullRefund_SecondRunIsNoOp proves re-running the refund for the same
+// seed (same Spec.Culled.RequestedAt) is a no-op: Status.CullRefundKey
+// already matches, so no second Release and no second ancestor/self patch —
+// the ancestor's envelope must not double-credit.
+func TestCullRefund_SecondRunIsNoOp(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	ms.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTask("t1", "pl")
+	t1.Status.LoopStatus.CostCents = 1200
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1)
+	store := budget.NewReservationStore()
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID)},
+	}
+	refundFn := cullRefund(store)
+
+	firstMoved, err := refundFn(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("first cullRefund: %v", err)
+	}
+	if firstMoved != 3800 {
+		t.Fatalf("first run moved = %d; want 3800", firstMoved)
+	}
+
+	secondMoved, err := refundFn(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("second cullRefund: %v", err)
+	}
+	if secondMoved != 0 {
+		t.Errorf("second run moved = %d; want 0 (CullRefundKey already matches — no-op)", secondMoved)
+	}
+
+	var gotMS tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, cullObjKey("ms"), &gotMS); err != nil {
+		t.Fatalf("get ms: %v", err)
+	}
+	if gotMS.Spec.Budget.AllocatedCents != 5800 {
+		t.Errorf("ms.Spec.Budget.AllocatedCents = %d after two runs; want 5800 (unchanged from the first run — no double-credit)", gotMS.Spec.Budget.AllocatedCents)
+	}
+
+	var gotPh tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, cullObjKey("ph"), &gotPh); err != nil {
+		t.Fatalf("get ph: %v", err)
+	}
+	if gotPh.Spec.Budget.AllocatedCents != 1200 {
+		t.Errorf("ph.Spec.Budget.AllocatedCents = %d after two runs; want unchanged 1200", gotPh.Spec.Budget.AllocatedCents)
+	}
+}
+
+// TestCullRefund_EmitsOversightSpanWithMovedAmount proves exactly one
+// oversight span is emitted per seed, carrying verb "cull" and the amount
+// that actually moved (not a notional computed refund).
+func TestCullRefund_EmitsOversightSpanWithMovedAmount(t *testing.T) {
+	exp := setupSpanExporter(t)
+
+	ctx := context.Background()
+	project := newCullProject("proj")
+	project.UID = types.UID(testProjectUID)
+	ms := newCullMilestone("ms")
+	ms.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTask("t1", "pl")
+	t1.Status.LoopStatus.CostCents = 1200
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1)
+	store := budget.NewReservationStore()
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID)},
+	}
+	if _, err := cullRefund(store)(ctx, c, project, res); err != nil {
+		t.Fatalf("cullRefund: %v", err)
+	}
+
+	spans := exp.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("recorded %d spans; want exactly 1", len(spans))
+	}
+	span := spans[0]
+	verb, ok := attrValue(span.Attributes, "tide.oversight.verb")
+	if !ok || verb.AsString() != "cull" {
+		t.Errorf("tide.oversight.verb = %v (found=%v); want \"cull\"", verb, ok)
+	}
+	node, ok := attrValue(span.Attributes, "tide.oversight.node")
+	if !ok || node.AsString() != "phase/ph" {
+		t.Errorf("tide.oversight.node = %v (found=%v); want \"phase/ph\"", node, ok)
+	}
+	refund, ok := attrValue(span.Attributes, "tide.oversight.refund_cents")
+	if !ok || refund.AsInt64() != 3800 {
+		t.Errorf("tide.oversight.refund_cents = %v (found=%v); want 3800", refund, ok)
+	}
+}
+
+// cullObjKey builds a namespaced-name key in the "default" namespace all
+// newCull* fixtures share.
+func cullObjKey(name string) client.ObjectKey {
+	return client.ObjectKey{Namespace: "default", Name: name}
+}

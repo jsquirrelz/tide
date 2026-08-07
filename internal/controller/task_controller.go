@@ -2147,6 +2147,13 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 				Message:            vErr.Error(),
 				LastTransitionTime: metav1.Now(),
 			})
+			// Phase 62 OVR-03 (D-62-07b): leaf settled cost lives in the SAME
+			// status patch as the terminal Phase transition above, so it
+			// commits at the exact once-only point that precedes
+			// budget.RollUpUsage's own write of this same envelope's cost
+			// into Project.Status.Budget — the leaf and the project roll-up
+			// can never diverge (Phase-16 D-12 rule, third consumer).
+			task.Status.LoopStatus.CostCents += out.Usage.EstimatedCostCents
 			if patchErr := r.Status().Patch(ctx, task, patch); patchErr != nil {
 				return ctrl.Result{}, patchErr
 			}
@@ -2186,6 +2193,10 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 				Message:            msg,
 				LastTransitionTime: metav1.Now(),
 			})
+			// Phase 62 OVR-03 (D-62-07b): leaf settled cost lives in the SAME
+			// status patch as the terminal Phase transition above — see the
+			// OutputValidationError branch above for the full rationale.
+			task.Status.LoopStatus.CostCents += out.Usage.EstimatedCostCents
 			if patchErr := r.Status().Patch(ctx, task, patch); patchErr != nil {
 				return ctrl.Result{}, patchErr
 			}
@@ -2315,6 +2326,17 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 	// Patch CompletedAt from the envelope.
 	completedAt := metav1.NewTime(out.CompletedAt)
 	task.Status.CompletedAt = &completedAt
+	// Phase 62 OVR-03 (D-62-07b): leaf settled cost lives in the SAME status
+	// patch as the terminal Phase transition above (Failed/Verifying/
+	// Succeeded, whichever branch ran) — commits at the once-only point that
+	// precedes budget.RollUpUsage's own write of this same envelope's cost
+	// into Project.Status.Budget below, so the leaf and the project roll-up
+	// can never diverge (Phase-16 D-12 rule, third consumer). A repair
+	// iteration re-enters this whole function on its own fresh Job
+	// completion, so += correctly accumulates across iterations per
+	// LoopStatus.CostCents' declared "cumulative across all iterations"
+	// contract, rather than overwriting.
+	task.Status.LoopStatus.CostCents += out.Usage.EstimatedCostCents
 	if err := r.Status().Patch(ctx, task, patch); err != nil {
 		return ctrl.Result{}, err
 	}

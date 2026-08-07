@@ -801,6 +801,9 @@ func main() {
 		Scheme:                  mgr.GetScheme(),
 		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Wave,
 		WatchNamespace:          watchNamespace,
+		// Phase 62 OVR-03: the SAME production ReservationStore
+		// TaskReconciler receives below — one ledger, no second store (D-10).
+		ReservationStore: reservationStore,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Cull")
 		os.Exit(1)

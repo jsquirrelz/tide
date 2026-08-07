@@ -1,0 +1,252 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// subtree.go — per-node subtree spend derivation (Phase 62 OVR-01/OVR-03,
+// D-62-07a/c/e). MilestoneStatus/PhaseStatus/PlanStatus's own doc comments
+// say "PERSIST-02 enforced: NO aggregate fields" and make verify-no-aggregates
+// is a CI gate — a running per-node tally would be exactly the forbidden
+// aggregate. So every function here is DERIVED at read time from Task leaf
+// actuals (LoopStatus.CostCents, wired at Task 1's once-only terminal commit
+// point) and the live ReservationStore, never cached — the same doctrine as
+// wave re-derivation: cheap, correct after any restart, impossible to stale.
+package budget
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	batchv1 "k8s.io/api/batch/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+)
+
+// DescendantTaskUIDs performs the OWNERSHIP walk (D-62-07c) — Task.Spec.PlanRef
+// -> Plan.Spec.PhaseRef -> Phase.Spec.MilestoneRef, expanded DOWN from the
+// named kind/name to every descendant Task UID, deduplicated. kind is one of
+// "Milestone" | "Phase" | "Plan" | "Task", matching the capitalized Kind
+// strings the cull cascade's cullSeed already uses.
+//
+// This is the OPPOSITE direction from the cull cascade's forward-reachable
+// dependency walk (who depends on this) — the two must never be conflated
+// (D-62-07c): refunding or capping against the dependency closure would
+// attribute money the node never held.
+//
+// An orphan Plan whose Spec.PhaseRef names no existing Phase is excluded
+// from every Phase's and Milestone's subtree (it belongs to nothing) rather
+// than silently attributed to all of them — querying that orphan Plan
+// directly (kind="Plan", name=<the orphan>) still returns its own Tasks.
+//
+// Returns an empty (non-nil) slice and no error when name matches no
+// members (e.g. a Milestone with no Phases) or no such kind/name pair
+// exists. A List failure is returned, never swallowed into a partial
+// result — a caller comparing spend against a cap must never authorize
+// against an undercount.
+func DescendantTaskUIDs(ctx context.Context, c client.Client, ns, kind, name string) ([]string, error) {
+	var phases tidev1alpha3.PhaseList
+	if err := c.List(ctx, &phases, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("budget: DescendantTaskUIDs: list phases: %w", err)
+	}
+	var plans tidev1alpha3.PlanList
+	if err := c.List(ctx, &plans, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("budget: DescendantTaskUIDs: list plans: %w", err)
+	}
+	var tasks tidev1alpha3.TaskList
+	if err := c.List(ctx, &tasks, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("budget: DescendantTaskUIDs: list tasks: %w", err)
+	}
+
+	phaseExists := make(map[string]struct{}, len(phases.Items))
+	for i := range phases.Items {
+		phaseExists[phases.Items[i].Name] = struct{}{}
+	}
+
+	planExists := make(map[string]struct{}, len(plans.Items))
+	// plansByPhase only includes a Plan whose PhaseRef names an EXISTING
+	// Phase — an orphan Plan is excluded from every ancestor's subtree.
+	plansByPhase := make(map[string][]string, len(plans.Items))
+	for i := range plans.Items {
+		p := &plans.Items[i]
+		planExists[p.Name] = struct{}{}
+		if _, ok := phaseExists[p.Spec.PhaseRef]; ok {
+			plansByPhase[p.Spec.PhaseRef] = append(plansByPhase[p.Spec.PhaseRef], p.Name)
+		}
+	}
+
+	phasesByMilestone := make(map[string][]string, len(phases.Items))
+	for i := range phases.Items {
+		ph := &phases.Items[i]
+		phasesByMilestone[ph.Spec.MilestoneRef] = append(phasesByMilestone[ph.Spec.MilestoneRef], ph.Name)
+	}
+
+	tasksByPlan := make(map[string][]string, len(tasks.Items))
+	for i := range tasks.Items {
+		t := &tasks.Items[i]
+		tasksByPlan[t.Spec.PlanRef] = append(tasksByPlan[t.Spec.PlanRef], string(t.UID))
+	}
+
+	seen := make(map[string]struct{})
+	out := make([]string, 0, len(tasks.Items))
+	addTask := func(uid string) {
+		if _, dup := seen[uid]; dup {
+			return
+		}
+		seen[uid] = struct{}{}
+		out = append(out, uid)
+	}
+	addPlan := func(planName string) {
+		for _, uid := range tasksByPlan[planName] {
+			addTask(uid)
+		}
+	}
+	addPhase := func(phaseName string) {
+		for _, planName := range plansByPhase[phaseName] {
+			addPlan(planName)
+		}
+	}
+
+	switch kind {
+	case "Task":
+		for i := range tasks.Items {
+			if tasks.Items[i].Name == name {
+				addTask(string(tasks.Items[i].UID))
+				break
+			}
+		}
+	case "Plan":
+		if _, ok := planExists[name]; ok {
+			addPlan(name)
+		}
+	case "Phase":
+		if _, ok := phaseExists[name]; ok {
+			addPhase(name)
+		}
+	case "Milestone":
+		for _, phaseName := range phasesByMilestone[name] {
+			addPhase(phaseName)
+		}
+	}
+
+	return out, nil
+}
+
+// settledCentsForUIDs sums Status.LoopStatus.CostCents across exactly the
+// supplied Task UIDs. Shared by SubtreeSettledCents and SubtreeCommittedCents
+// so a single caller-supplied DescendantTaskUIDs result is priced with only
+// one extra Task List, not two independent subtree walks.
+func settledCentsForUIDs(ctx context.Context, c client.Client, ns string, uids []string) (int64, error) {
+	if len(uids) == 0 {
+		return 0, nil
+	}
+	want := make(map[string]struct{}, len(uids))
+	for _, u := range uids {
+		want[u] = struct{}{}
+	}
+	var tasks tidev1alpha3.TaskList
+	if err := c.List(ctx, &tasks, client.InNamespace(ns)); err != nil {
+		return 0, fmt.Errorf("budget: settledCentsForUIDs: list tasks: %w", err)
+	}
+	var settled int64
+	for i := range tasks.Items {
+		t := &tasks.Items[i]
+		if _, ok := want[string(t.UID)]; ok {
+			settled += t.Status.LoopStatus.CostCents
+		}
+	}
+	return settled, nil
+}
+
+// SubtreeSettledCents sums Status.LoopStatus.CostCents across the named
+// node's descendant Tasks (D-62-07a) — derived at read time from Task leaf
+// actuals and DELIBERATELY NEVER CACHED (PERSIST-02 forbids a new aggregate
+// field on Milestone/Phase/Plan status; the cost is one extra List per call,
+// the same order the wave re-derivation already pays every reconcile). A
+// Task with a zero LoopStatus.CostCents (never dispatched, or terminated
+// before any envelope settled) contributes zero, never an error.
+func SubtreeSettledCents(ctx context.Context, c client.Client, ns, kind, name string) (int64, error) {
+	uids, err := DescendantTaskUIDs(ctx, c, ns, kind, name)
+	if err != nil {
+		return 0, err
+	}
+	return settledCentsForUIDs(ctx, c, ns, uids)
+}
+
+// SubtreeCommittedCents returns (settled, reserved) for the named node's
+// subtree — settled from the same derivation as SubtreeSettledCents,
+// reserved from the live in-process ReservationStore (D-10, the manager's
+// own ledger; store.TotalReservedFor already collapses duplicate UIDs). This
+// is the MANAGER-path derivation, the authoritative source while the
+// process is up; SubtreeReservedFromJobs is the out-of-process (dashboard)
+// equivalent reading the SAME source RederiveReservations itself rebuilds
+// the store from on restart (D-62-07e) — never a second ledger.
+func SubtreeCommittedCents(ctx context.Context, c client.Client, store *ReservationStore, ns, kind, name string) (settled, reserved int64, err error) {
+	uids, err := DescendantTaskUIDs(ctx, c, ns, kind, name)
+	if err != nil {
+		return 0, 0, err
+	}
+	settled, err = settledCentsForUIDs(ctx, c, ns, uids)
+	if err != nil {
+		return 0, 0, err
+	}
+	reserved = store.TotalReservedFor(uids)
+	return settled, reserved, nil
+}
+
+// SubtreeReservedFromJobs mirrors RederiveReservations' scan EXACTLY (same
+// reservedCostLabel/taskUIDLabel/levelLabel/systemLevel label keys, same
+// Status.Active>0 in-flight filter, same system-level evaluator Job skip,
+// same malformed/zero-label skip) so this is the SAME source of truth the
+// in-process ReservationStore is rebuilt from on manager restart, never a
+// second ledger (D-62-07e). The manager path keeps using the live store via
+// SubtreeCommittedCents; this is for OUT-OF-PROCESS readers (the dashboard)
+// with no access to that store. Sums only Jobs whose taskUIDLabel is in the
+// supplied set. A List failure is returned, never swallowed into a low
+// number that would silently authorize more spend.
+func SubtreeReservedFromJobs(ctx context.Context, c client.Client, ns string, taskUIDs []string) (int64, error) {
+	if len(taskUIDs) == 0 {
+		return 0, nil
+	}
+	want := make(map[string]struct{}, len(taskUIDs))
+	for _, u := range taskUIDs {
+		want[u] = struct{}{}
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs, client.InNamespace(ns), client.HasLabels{reservedCostLabel}); err != nil {
+		return 0, fmt.Errorf("budget: SubtreeReservedFromJobs: list jobs: %w", err)
+	}
+	var total int64
+	for i := range jobs.Items {
+		job := &jobs.Items[i]
+		if job.Status.Active <= 0 {
+			continue // completed — no longer holds reserved headroom
+		}
+		if job.Labels[levelLabel] == systemLevel {
+			continue // eval-budget pool spend, never production (T-55-21)
+		}
+		taskUID := job.Labels[taskUIDLabel]
+		if _, ok := want[taskUID]; !ok {
+			continue
+		}
+		rawCents := job.Labels[reservedCostLabel]
+		cents, err := strconv.ParseInt(rawCents, 10, 64)
+		if err != nil || cents <= 0 {
+			continue // malformed or zero — conservative: no headroom assumed
+		}
+		total += cents
+	}
+	return total, nil
+}
