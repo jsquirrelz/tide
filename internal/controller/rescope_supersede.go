@@ -17,7 +17,7 @@ limitations under the License.
 // rescope_supersede.go — the D-01 supersede-on-approval composition (Phase
 // 62 OVR-02): approving a rescope-parked node's re-planned artifact
 // atomically culls the old, superseded subtree through the SAME cascade
-// cull uses (cull_cascade.go's ExtraSeeds seam), then releases
+// cull uses (cull_cascade.go's SupersedeSeeds seam), then releases
 // ConditionRescopeHold — strictly in that order, so dispatch provably
 // cannot resume on a half-killed old subtree.
 package controller
@@ -79,9 +79,17 @@ func rescopeSupersedeOnApproval(
 	// Sequence, strictly ordered (D-62-08a): cull the old subtree through
 	// the SAME cascade cull uses — reused, not reimplemented (no second
 	// Job-delete loop in this file) — BEFORE the hold is ever released.
+	//
+	// SupersedeSeeds, not ExtraSeeds (62-15): these seeds are the old,
+	// rescope-superseded children — pass 4's roll-up must never read their
+	// death as evidence that THIS node (the one just approved) is also
+	// dead. Plain ExtraSeeds carries no such exclusion (see cull_cascade.go's
+	// cullCascadeOpts doc) and would let the roll-up cull the anchor itself
+	// whenever the fresh re-plan's own children have not materialized yet
+	// (62-14 RESULT.md §2c).
 	result, cErr := runCullCascade(ctx, c, project, cullCascadeOpts{
-		ExtraSeeds: seeds,
-		Reason:     tideprojectv1alpha3.ReasonSupersededByRescope,
+		SupersedeSeeds: seeds,
+		Reason:         tideprojectv1alpha3.ReasonSupersededByRescope,
 		// RefundFn: nil, same as every 62-04 cull-reconciler caller today —
 		// the 62-07 seam supplies it; RefundedCents stays 0 until then.
 	})
@@ -116,8 +124,9 @@ func rescopeSupersedeOnApproval(
 
 // rescopeSupersededSeeds lists node's EXISTING direct children carrying
 // LabelSupersededByRescope equal to revStr and converts them into
-// []cullSeed — the ExtraSeeds runCullCascade walks transitively outward
-// from, exactly like an operator-direct spec.culled seed.
+// []cullSeed — the SupersedeSeeds runCullCascade walks transitively outward
+// from, exactly like an operator-direct spec.culled seed, with the added
+// roll-up-evidence exclusion SupersedeSeeds carries (cull_cascade.go).
 func rescopeSupersededSeeds(ctx context.Context, c client.Client, node client.Object, revStr string) ([]cullSeed, error) {
 	var seeds []cullSeed
 

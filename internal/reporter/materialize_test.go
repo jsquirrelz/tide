@@ -195,6 +195,71 @@ func TestMaterializeChildCRDsIdempotent(t *testing.T) {
 	}
 }
 
+// TestChildrenAlreadyMaterialized_RescopeSupersededChildExcluded is a 62-15
+// regression, found live during 62-15 Task 2's own re-lap: a Phase's fresh
+// re-plan could never materialize its own child Plan, because the anchor's
+// OLD (rescope-superseded) Plan was still visible with a matching
+// Spec.PhaseRef, and ChildrenAlreadyMaterialized's cascade-11 idempotency
+// guard read that as "already materialized" — permanently starving every
+// rescope-triggered re-plan of its own children. This is the
+// materialization-side twin of rescope_hold.go's rescopeChildExcluded (the
+// reconciler-side dispatch guard), which this package deliberately does not
+// import (file doc comment: "no internal/controller back-edge") — the
+// exclusion is duplicated here against the same owner.LabelSupersededByRescope
+// label rather than shared via an import.
+func TestChildrenAlreadyMaterialized_RescopeSupersededChildExcluded(t *testing.T) {
+	c := fakeClientForTest(t)
+
+	anchor := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "anchor-phase", Namespace: "default"},
+	}
+	oldPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "old-plan", Namespace: "default",
+			Labels: map[string]string{owner.LabelSupersededByRescope: "1"},
+		},
+		Spec: tideprojectv1alpha3.PlanSpec{PhaseRef: "anchor-phase"},
+	}
+	if err := c.Create(context.Background(), oldPlan); err != nil {
+		t.Fatalf("create old plan: %v", err)
+	}
+
+	already, err := ChildrenAlreadyMaterialized(context.Background(), c, anchor)
+	if err != nil {
+		t.Fatalf("ChildrenAlreadyMaterialized: %v", err)
+	}
+	if already {
+		t.Error("ChildrenAlreadyMaterialized = true with only a rescope-superseded child present; want false — a fresh re-plan must be able to materialize its own child")
+	}
+}
+
+// TestChildrenAlreadyMaterialized_OrdinaryChildStillGuards pins the
+// preserved half: an ORDINARY (non-superseded) existing child still counts
+// as "already materialized" — the exclusion above must not blanket-disable
+// the cascade-11 idempotency guard entirely.
+func TestChildrenAlreadyMaterialized_OrdinaryChildStillGuards(t *testing.T) {
+	c := fakeClientForTest(t)
+
+	anchor := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "anchor-phase", Namespace: "default"},
+	}
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "ordinary-plan", Namespace: "default"},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "anchor-phase"},
+	}
+	if err := c.Create(context.Background(), plan); err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+
+	already, err := ChildrenAlreadyMaterialized(context.Background(), c, anchor)
+	if err != nil {
+		t.Fatalf("ChildrenAlreadyMaterialized: %v", err)
+	}
+	if !already {
+		t.Error("ChildrenAlreadyMaterialized = false with an ordinary existing child present; want true")
+	}
+}
+
 // TestMaterializeChildCRDsTaskPromptPath covers defect #10b: a Task child's
 // PromptPath is wired from ChildCRDSpec.SourcePath at materialization, even
 // though the model-authored spec carries no promptPath. The prompt itself stays

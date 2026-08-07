@@ -64,6 +64,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 )
 
 // -----------------------------------------------------------------------
@@ -204,6 +205,103 @@ func (e *oversightEnv) createNamespace(ns string) {
 		ns)); err != nil {
 		e.t.Fatalf("create tide-provider-secret in %s: %v", ns, err)
 	}
+	// 62-15: TestOversightRescopeSupersedeSparesAnchor is the first
+	// oversightEnv fixture whose planner re-dispatch reaches a real reporter
+	// Job (to materialize the fresh re-plan's Plan/Task) — without this RBAC
+	// the reporter Job's pod cannot start ("serviceaccount tide-reporter not
+	// found") and the anchor never leaves its held state (62-14 RESULT.md §0
+	// lesson 1). tide-push RBAC is included too, though this spec's fixture
+	// carries no Spec.Git (triggerArtifactPush no-ops on a nil Spec.Git) —
+	// mirrors 62-14's own live-proof namespace exactly and costs nothing
+	// extra for the other three specs sharing this helper.
+	e.ensurePushSARBAC(ns)
+	e.ensureReporterSARBAC(ns)
+}
+
+// ensurePushSARBAC creates the tide-push ServiceAccount + Role + RoleBinding
+// in ns — mirrors failure_test.go's package-level ensurePushSARBAC,
+// parameterized on e's local ctx/kubeconfig instead of the package-level
+// applyYAML/ctx this file's other Test functions deliberately do not touch.
+func (e *oversightEnv) ensurePushSARBAC(ns string) {
+	e.t.Helper()
+	rbacYAML := fmt.Sprintf(`apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tide-push
+  namespace: %s
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tide-push
+  namespace: %s
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tide-push
+  namespace: %s
+subjects:
+  - kind: ServiceAccount
+    name: tide-push
+    namespace: %s
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tide-push
+`, ns, ns, ns, ns)
+	if err := e.applyYAML(rbacYAML); err != nil {
+		e.t.Fatalf("apply tide-push RBAC in %s: %v", ns, err)
+	}
+}
+
+// ensureReporterSARBAC creates the tide-reporter ServiceAccount + Role +
+// RoleBinding in ns — mirrors failure_test.go's package-level
+// ensureReporterSARBAC, parameterized on e's local ctx/kubeconfig.
+func (e *oversightEnv) ensureReporterSARBAC(ns string) {
+	e.t.Helper()
+	rbacYAML := fmt.Sprintf(`apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tide-reporter
+  namespace: %s
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tide-reporter
+  namespace: %s
+rules:
+  - apiGroups: ["tideproject.k8s"]
+    resources: ["milestones", "phases", "plans", "tasks", "waves"]
+    verbs: ["create", "get", "list"]
+  - apiGroups: ["tideproject.k8s"]
+    resources: ["projects"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tide-reporter
+  namespace: %s
+subjects:
+  - kind: ServiceAccount
+    name: tide-reporter
+    namespace: %s
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tide-reporter
+`, ns, ns, ns, ns)
+	if err := e.applyYAML(rbacYAML); err != nil {
+		e.t.Fatalf("apply tide-reporter RBAC in %s: %v", ns, err)
+	}
 }
 
 // signingKeyData reads the helm-created tide-signing-key Secret's data out
@@ -341,6 +439,63 @@ func (e *oversightEnv) planPhase(ns, name string) string {
 		return ""
 	}
 	return pl.Status.Phase
+}
+
+// phasePhase returns the named live Phase's Status.Phase, or "" if unreadable.
+func (e *oversightEnv) phasePhase(ns, name string) string {
+	var ph tideprojectv1alpha3.Phase
+	if err := e.cli.Get(e.ctx, client.ObjectKey{Name: name, Namespace: ns}, &ph); err != nil {
+		return ""
+	}
+	return ph.Status.Phase
+}
+
+// milestonePhase returns the named live Milestone's Status.Phase, or "" if unreadable.
+func (e *oversightEnv) milestonePhase(ns, name string) string {
+	var ms tideprojectv1alpha3.Milestone
+	if err := e.cli.Get(e.ctx, client.ObjectKey{Name: name, Namespace: ns}, &ms); err != nil {
+		return ""
+	}
+	return ms.Status.Phase
+}
+
+// freshChildPlanUnderPhase returns the name of a live Plan in ns whose
+// Spec.PhaseRef matches phaseRef and which does NOT carry
+// owner.LabelSupersededByRescope — the fresh re-plan's own output
+// (dispatchPlannerSuccess's deterministic "stub-plan-1" for a phase-level
+// planner dispatch), distinct from the old, rescope-superseded Plan. Returns
+// "" if none is found yet.
+func (e *oversightEnv) freshChildPlanUnderPhase(ns, phaseRef string) string {
+	var plans tideprojectv1alpha3.PlanList
+	if err := e.cli.List(e.ctx, &plans, client.InNamespace(ns)); err != nil {
+		return ""
+	}
+	for i := range plans.Items {
+		p := &plans.Items[i]
+		if p.Spec.PhaseRef != phaseRef {
+			continue
+		}
+		if _, superseded := p.Labels[owner.LabelSupersededByRescope]; superseded {
+			continue
+		}
+		return p.Name
+	}
+	return ""
+}
+
+// tideApprove invokes the REAL `tide approve` binary (D-62-15d: the plan's
+// live re-lap requires the actual CLI-triggered approve path, not a direct
+// annotation patch — Task 1's RED-first regression already covers the
+// direct-patch seam). Fatals on a non-zero exit; callers that need to Skip
+// when the binary is unbuilt should call resolveTideBinary() themselves
+// before this is ever invoked (mirrors import_resume_test.go's own
+// BeforeEach-time Skip, not a Skip buried inside a poll callback).
+func (e *oversightEnv) tideApprove(tideBin, ns, project string) {
+	e.t.Helper()
+	cmd := exec.CommandContext(e.ctx, tideBin, "--kubeconfig", e.kubeconfig, "-n", ns, "approve", project)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		e.t.Fatalf("tide approve %s -n %s failed: %v\n%s", project, ns, err, out)
+	}
 }
 
 // awaitTaskRunning polls until the named Task's Status.Phase reaches Running
@@ -773,6 +928,143 @@ func TestOversightRescopeHoldsDispatchUnderNode(t *testing.T) {
 		p := e.taskPhase(rescopeNS, "rescope-task-b1")
 		return p == tideprojectv1alpha3.LevelPhaseRunning || p == tideprojectv1alpha3.LevelPhaseSucceeded, "phase=" + p
 	})
+}
+
+// -----------------------------------------------------------------------
+// Plan 62-15 Task 2: TestOversightRescopeSupersedeSparesAnchor
+// -----------------------------------------------------------------------
+
+const (
+	rescopeSupersedeNS        = "oversight-rescope-supersede-test"
+	rescopeSupersedeProject   = "rescope-supersede-project"
+	rescopeSupersedeMilestone = "rescope-supersede-milestone"
+	// rescopeSupersedeAnchor is the Milestone's ONLY Phase, so a roll-up one
+	// level up (to the Milestone) is observable — mirrors the plan's fixture
+	// requirement exactly (D-62-15 Task 2 action).
+	rescopeSupersedeAnchor  = "rescope-supersede-anchor-phase"
+	rescopeSupersedeOldPlan = "rescope-supersede-old-plan"
+	rescopeSupersedeOldTask = "rescope-supersede-old-task"
+)
+
+// TestOversightRescopeSupersedeSparesAnchor proves, on a real kind cluster
+// with a real reporter-materialized fresh re-plan, the full rescope
+// narrative 62-14 RESULT.md §2c found broken: hold -> re-plan -> park
+// despite auto -> approve (via the REAL tide binary) -> old subtree culled
+// -> the anchor Phase AND its owning Milestone survive -> the fresh
+// re-plan's own child Plan (no supersede label) has materialized —
+// dispatch resumed. D-62-15d: approval fires immediately on first observing
+// AwaitingApproval, reproducing the live incident's tight window rather
+// than waiting for the reporter to safely finish (a spec that waits would
+// pass on the unfixed binary and prove nothing).
+func TestOversightRescopeSupersedeSparesAnchor(t *testing.T) {
+	tideBin := resolveTideBinary()
+	if tideBin == "" {
+		t.Skip("tide binary not found; build with `make test-int-kind-prep` or set TIDE_BINARY")
+	}
+
+	e := oversightNewEnv(t)
+	e.createNamespace(rescopeSupersedeNS)
+	t.Cleanup(func() {
+		if t.Failed() {
+			dumpNamespaceStateWithKubeconfig(e.kubeconfig, rescopeSupersedeNS)
+		}
+		e.deleteNamespace(rescopeSupersedeNS)
+	})
+
+	// Applied LEAF-TO-ROOT (Task -> Plan -> Phase -> Milestone -> Project)
+	// per 62-14 RESULT.md §0's apply-order lesson: a parent's FIRST reconcile
+	// can fire before a later, separate Create() lands its child, so a
+	// root-to-leaf apply order races the "already materialized, skip
+	// dispatch" idempotency guard and the parent dispatches a REAL extra
+	// planner on top of this fixture's own pre-made old Plan/Task —
+	// confirmed live on the first attempt at this spec (the anchor's
+	// pre-rescope Phase reconcile saw zero children and spawned its own
+	// initial planner before the old Plan fixture landed).
+	e.createFixture(newStubTask(rescopeSupersedeNS, rescopeSupersedeOldTask, rescopeSupersedeOldPlan,
+		withTaskProjectLabel(rescopeSupersedeProject), withTestMode("wait-for-signal"), withWallClockCap(300)))
+	e.createFixture(newStubPlan(rescopeSupersedeNS, rescopeSupersedeOldPlan, rescopeSupersedeAnchor,
+		withPlanProjectLabel(rescopeSupersedeProject)))
+	e.stampPlanValidated(rescopeSupersedeNS, rescopeSupersedeOldPlan)
+	e.createFixture(newStubPhase(rescopeSupersedeNS, rescopeSupersedeAnchor, rescopeSupersedeMilestone))
+	e.createFixture(newStubMilestone(rescopeSupersedeNS, rescopeSupersedeMilestone, rescopeSupersedeProject))
+	e.createFixture(newStubProject(rescopeSupersedeNS, rescopeSupersedeProject,
+		withTargetRepo("https://github.com/example/"+rescopeSupersedeNS+".git"),
+		withProviderSecret("tide-provider-secret"), withBudget(100000)))
+
+	// D-62-13b: wait-for-signal + a generous wall-clock cap (set above) gives
+	// a deterministic in-flight Pod for the old Task before the rescope fires.
+	e.awaitTaskRunning(rescopeSupersedeNS, rescopeSupersedeOldTask)
+	oldTaskUID := e.taskUID(rescopeSupersedeNS, rescopeSupersedeOldTask)
+	e.eventually(60*time.Second, 2*time.Second, "old task has a Running Pod", func() (bool, string) {
+		return e.anyPodRunningForTaskUID(rescopeSupersedeNS, oldTaskUID), "no Running pod yet"
+	})
+
+	// Step 1: rescope the anchor to revision 1.
+	e.rescopePhase(rescopeSupersedeNS, rescopeSupersedeAnchor, 1)
+
+	// Step 2: ConditionRescopeHold=True/RescopeInProgress, and the old
+	// Task's in-flight pod is gone (reconcileRescope Steps 1 + 3).
+	e.eventually(60*time.Second, 2*time.Second, "anchor ConditionRescopeHold=True/RescopeInProgress", func() (bool, string) {
+		status := e.phaseConditionStatus(rescopeSupersedeNS, rescopeSupersedeAnchor, tideprojectv1alpha3.ConditionRescopeHold)
+		reason := e.phaseConditionReason(rescopeSupersedeNS, rescopeSupersedeAnchor, tideprojectv1alpha3.ConditionRescopeHold)
+		ok := status == metav1.ConditionTrue && reason == tideprojectv1alpha3.ReasonRescopeInProgress
+		return ok, fmt.Sprintf("status=%q reason=%q", status, reason)
+	})
+	e.eventually(90*time.Second, 2*time.Second, "old task's in-flight Pod is gone", func() (bool, string) {
+		n := e.podCountForTaskUID(rescopeSupersedeNS, oldTaskUID)
+		return n == 0, fmt.Sprintf("pod count=%d", n)
+	})
+
+	// Step 3 + 4: the anchor reaches AwaitingApproval DESPITE the project's
+	// auto gate profile (rescopeForcesApprovalPark's unconditional override)
+	// — approve via the REAL tide binary the instant it is first observed
+	// (D-62-15d: tightest possible window, no settling wait).
+	e.eventually(120*time.Second, 500*time.Millisecond,
+		"anchor reaches AwaitingApproval, approved immediately via the real tide binary (D-62-15d)", func() (bool, string) {
+			phase := e.phasePhase(rescopeSupersedeNS, rescopeSupersedeAnchor)
+			if phase != tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+				return false, "phase=" + phase
+			}
+			e.tideApprove(tideBin, rescopeSupersedeNS, rescopeSupersedeProject)
+			return true, ""
+		})
+
+	// Step 5: the old Plan and old Task reach Culled.
+	e.eventually(60*time.Second, 2*time.Second, "old plan reaches Culled", func() (bool, string) {
+		p := e.planPhase(rescopeSupersedeNS, rescopeSupersedeOldPlan)
+		return p == tideprojectv1alpha3.LevelPhaseCulled, "phase=" + p
+	})
+	e.eventually(60*time.Second, 2*time.Second, "old task reaches Culled", func() (bool, string) {
+		p := e.taskPhase(rescopeSupersedeNS, rescopeSupersedeOldTask)
+		return p == tideprojectv1alpha3.LevelPhaseCulled, "phase=" + p
+	})
+
+	// Step 6: the 62-14 §2c regression — a consistently window (not a single
+	// point read), since the defect's own race manifested only within a
+	// narrow window after approval.
+	e.consistently(20*time.Second, 2*time.Second, "anchor Phase never reaches Culled", func() (bool, string) {
+		p := e.phasePhase(rescopeSupersedeNS, rescopeSupersedeAnchor)
+		return p != tideprojectv1alpha3.LevelPhaseCulled, "phase=" + p
+	})
+	e.consistently(20*time.Second, 2*time.Second, "owning Milestone never reaches Culled", func() (bool, string) {
+		p := e.milestonePhase(rescopeSupersedeNS, rescopeSupersedeMilestone)
+		return p != tideprojectv1alpha3.LevelPhaseCulled, "phase=" + p
+	})
+
+	// Step 7: ConditionRescopeHold removed and the fresh re-plan's own child
+	// Plan (no supersede label) has materialized — dispatch resumed.
+	e.eventually(30*time.Second, time.Second, "ConditionRescopeHold removed", func() (bool, string) {
+		status := e.phaseConditionStatus(rescopeSupersedeNS, rescopeSupersedeAnchor, tideprojectv1alpha3.ConditionRescopeHold)
+		return status != metav1.ConditionTrue, "status=" + string(status)
+	})
+	var freshPlan string
+	e.eventually(60*time.Second, 2*time.Second, "fresh child Plan (no supersede label) materializes under the anchor", func() (bool, string) {
+		freshPlan = e.freshChildPlanUnderPhase(rescopeSupersedeNS, rescopeSupersedeAnchor)
+		return freshPlan != "", "no unlabeled child Plan found yet"
+	})
+	if freshPlan == rescopeSupersedeOldPlan {
+		t.Fatalf("freshChildPlanUnderPhase returned the OLD plan %q — supersede label check is broken", freshPlan)
+	}
 }
 
 // dumpNamespaceStateWithKubeconfig mirrors dumpNamespaceState

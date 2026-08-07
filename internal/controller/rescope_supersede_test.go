@@ -226,6 +226,71 @@ func TestRescopeSupersedeOnApproval_NewChildrenSurvive(t *testing.T) {
 	}
 }
 
+// TestRescopeSupersedeOnApproval_UnmaterializedReplanSparesAnchor is the
+// 62-14 RESULT.md §2c live incident shape (62-15): approve fires while the
+// fresh re-plan's own children have NOT materialized yet (the reporter Job
+// has not run), so the anchor's ONLY currently-visible member is its old,
+// now-culled Task. The roll-up pass must not read that as "100% of my
+// members are culled" and cull the anchor (or its owning Milestone) along
+// with the superseded subtree it just approved.
+func TestRescopeSupersedeOnApproval_UnmaterializedReplanSparesAnchor(t *testing.T) {
+	ctx := context.Background()
+	project := newRescopeProject("proj")
+	ms := newRescopeMilestone("ms", "proj")
+	ph := withApprovePhase(rescopeParkedPhase("ph", "ms"))
+	oldPlan := oldSupersededPlan("pl-old", "ph", "1")
+	oldTask := newRescopeTask("t-old", "pl-old")
+	// Deliberately NO fresh re-plan children — the reporter has not run yet.
+
+	c := newRescopeFakeClient(t, project, ms, ph, oldPlan, oldTask)
+
+	done, err := rescopeSupersedeOnApproval(ctx, c, project, ph, "phase")
+	if err != nil {
+		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
+	}
+	if !done {
+		t.Fatal("expected done=true after a successful cascade")
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(ctx, client.ObjectKeyFromObject(oldPlan), &gotPlan); err != nil {
+		t.Fatalf("get old plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("old plan Status.Phase = %q; want Culled", gotPlan.Status.Phase)
+	}
+
+	var gotTask tideprojectv1alpha3.Task
+	if err := c.Get(ctx, client.ObjectKeyFromObject(oldTask), &gotTask); err != nil {
+		t.Fatalf("get old task: %v", err)
+	}
+	if gotTask.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("old task Status.Phase = %q; want Culled", gotTask.Status.Phase)
+	}
+
+	var gotPh tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, client.ObjectKeyFromObject(ph), &gotPh); err != nil {
+		t.Fatalf("get phase: %v", err)
+	}
+	if gotPh.Status.RescopeSupersededRevision != 1 {
+		t.Errorf("RescopeSupersededRevision = %d; want 1", gotPh.Status.RescopeSupersededRevision)
+	}
+	if meta.IsStatusConditionTrue(gotPh.Status.Conditions, tideprojectv1alpha3.ConditionRescopeHold) {
+		t.Error("expected ConditionRescopeHold removed AFTER the cascade completes")
+	}
+	if gotPh.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
+		t.Error("the anchor being approved must never be culled by its own supersede cascade, even with no fresh re-plan children materialized yet")
+	}
+
+	var gotMS tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, client.ObjectKeyFromObject(ms), &gotMS); err != nil {
+		t.Fatalf("get milestone: %v", err)
+	}
+	if gotMS.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
+		t.Error("the anchor's owning Milestone must never be rolled up by the anchor's own supersede cascade")
+	}
+}
+
 // TestRescopeSupersedeOnApproval_CascadeErrorKeepsHold is the RED-first
 // ordering guarantee: a cull-cascade error must leave ConditionRescopeHold
 // in place and must NOT stamp RescopeSupersededRevision — dispatch never
