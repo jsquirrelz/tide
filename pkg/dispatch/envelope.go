@@ -694,10 +694,6 @@ type VerifyContext struct {
 	// exist.
 	RequiredArtifacts []string `json:"requiredArtifacts,omitempty"`
 
-	// EvaluatorRef names the evaluator config this dispatch resolves against
-	// (same-namespace name ref, plain string — not corev1.LocalObjectReference).
-	EvaluatorRef string `json:"evaluatorRef,omitempty"`
-
 	// EvidencePacketPath is the PVC-relative path to the compact evidence
 	// packet a repair attempt receives (original spec + evidence, never the
 	// prior agent's full context — TASK-02). Empty on a fresh, non-repair

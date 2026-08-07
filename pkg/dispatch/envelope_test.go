@@ -127,9 +127,6 @@ func assertRoundTripIn(t *testing.T, in EnvelopeIn) {
 		if !stringSlicesEqual(in.Verify.RequiredArtifacts, got.Verify.RequiredArtifacts) {
 			t.Errorf("Verify.RequiredArtifacts: got %v, want %v", got.Verify.RequiredArtifacts, in.Verify.RequiredArtifacts)
 		}
-		if in.Verify.EvaluatorRef != got.Verify.EvaluatorRef {
-			t.Errorf("Verify.EvaluatorRef: got %q, want %q", got.Verify.EvaluatorRef, in.Verify.EvaluatorRef)
-		}
 		if in.Verify.EvidencePacketPath != got.Verify.EvidencePacketPath {
 			t.Errorf("Verify.EvidencePacketPath: got %q, want %q", got.Verify.EvidencePacketPath, in.Verify.EvidencePacketPath)
 		}
@@ -309,7 +306,6 @@ func fullyPopulatedEnvelopeIn() EnvelopeIn {
 			GateCommand:        "go test ./...",
 			Commands:           []string{"go test ./...", "golangci-lint run"},
 			RequiredArtifacts:  []string{"pkg/foo/foo.go"},
-			EvaluatorRef:       "default-evaluator",
 			EvidencePacketPath: "envelopes/uid-alpha-0001/evidence.json",
 		},
 	}
@@ -404,8 +400,8 @@ func TestEnvelopeIn_RoundTrip_OmitsVerifyWhenNil(t *testing.T) {
 
 // TestEnvelopeIn_Verify_RoundTrip asserts that a populated VerifyContext
 // (Role="verifier") preserves GateCommand/Commands/RequiredArtifacts/
-// EvaluatorRef/EvidencePacketPath through a json round trip (D-03, Phase 51
-// Plan 06's Commands addition).
+// EvidencePacketPath through a json round trip (D-03, Phase 51 Plan 06's
+// Commands addition).
 func TestEnvelopeIn_Verify_RoundTrip(t *testing.T) {
 	in := fullyPopulatedEnvelopeIn()
 	in.Role = "verifier"
@@ -413,7 +409,6 @@ func TestEnvelopeIn_Verify_RoundTrip(t *testing.T) {
 		GateCommand:        "make test-int",
 		Commands:           []string{"make test-int", "make lint"},
 		RequiredArtifacts:  []string{"pkg/dispatch/verdict.go", "pkg/dispatch/envelope.go"},
-		EvaluatorRef:       "langgraph-evaluator",
 		EvidencePacketPath: "envelopes/uid-beta-0002/evidence.json",
 	}
 	assertRoundTripIn(t, in)
