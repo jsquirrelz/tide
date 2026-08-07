@@ -33,6 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 )
 
 // oversightChain is a fully-linked Task -> Plan -> Phase -> Milestone
@@ -258,6 +259,146 @@ func TestOversightHolds_SelfRescopeHold_DoesNotBlockOwnPlannerRedispatch(t *test
 	}
 	if taskResult.RequeueAfter != 30*time.Second {
 		t.Errorf("descendant RequeueAfter = %s; want 30s", taskResult.RequeueAfter)
+	}
+}
+
+// ---------- CR-01: a Project-level rescope holds its whole subtree ----------
+
+// TestOversightHolds_ProjectRescopeHold_HoldsWholeSubtree pins the widest
+// blast radius. Before this fix resolveOversightAncestorChain stopped at
+// Milestone, so a `tide rescope project/<name>` held NOTHING: every killed
+// executor was re-dispatched on the next reconcile, every old Milestone's
+// descendants kept planning, and the fresh re-plan's own Milestones dispatched
+// unheld before the operator ever approved the replacement. D-62-10e ("Milestone
+// has no ancestor above it") is an ENVELOPE-placement decision (envelopes exist
+// only at Milestone/Phase) that must not generalize to the rescope leg —
+// Project does carry Spec.Rescope.
+func TestOversightHolds_ProjectRescopeHold_HoldsWholeSubtree(t *testing.T) {
+	chain := makeOversightChain("proj-rescope")
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: chain.milestone.Spec.ProjectRef, Namespace: "default"},
+	}
+	stampRescopeHold(&project.Status.Conditions)
+	// The fresh re-plan's brand-new Milestone: materialized at planner
+	// completion, BEFORE approval, and reachable only through the project
+	// label (it carries the same ProjectRef).
+	freshMS := &tideprojectv1alpha3.Milestone{
+		ObjectMeta: metav1.ObjectMeta{Name: "ms-fresh-proj-rescope", Namespace: "default"},
+		Spec:       tideprojectv1alpha3.MilestoneSpec{ProjectRef: project.Name},
+	}
+
+	s := fakeSchemeWithAll(t)
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(chain.task, chain.plan, chain.phase, chain.milestone, freshMS, project).
+		WithStatusSubresource(&tideprojectv1alpha3.Task{}, &tideprojectv1alpha3.Plan{}, &tideprojectv1alpha3.Phase{}, &tideprojectv1alpha3.Milestone{}, &tideprojectv1alpha3.Project{}).
+		Build()
+
+	// (1) a Task under an OLD Milestone — the executor the rescope killed must
+	// not be re-dispatched on the next reconcile.
+	taskHeld, taskResult, err := checkOversightHolds(context.Background(), c, project, "task", chain.task.Name, chain.task)
+	if err != nil {
+		t.Fatalf("checkOversightHolds(task): %v", err)
+	}
+	if !taskHeld {
+		t.Fatal("expected held=true: a Task under a rescope-held Project must not dispatch")
+	}
+	if taskResult.RequeueAfter != 30*time.Second {
+		t.Errorf("task RequeueAfter = %s; want 30s", taskResult.RequeueAfter)
+	}
+
+	// (2) the OLD Milestone's own planner — held (it is a descendant of the
+	// rescoped Project, not the rescoped node itself).
+	oldMSHeld, _, err := checkOversightHolds(context.Background(), c, project, "milestone", chain.milestone.Name, chain.milestone)
+	if err != nil {
+		t.Fatalf("checkOversightHolds(old milestone): %v", err)
+	}
+	if !oldMSHeld {
+		t.Fatal("expected held=true: an old Milestone under a rescope-held Project must not keep planning")
+	}
+
+	// (3) the FRESH re-plan's Milestone — held until the operator approves the
+	// replacement (D-01: nothing under the rescoped node flows before approval).
+	freshHeld, _, err := checkOversightHolds(context.Background(), c, project, "milestone", freshMS.Name, freshMS)
+	if err != nil {
+		t.Fatalf("checkOversightHolds(fresh milestone): %v", err)
+	}
+	if !freshHeld {
+		t.Fatal("expected held=true: the fresh re-plan's Milestone must park until approval, not dispatch")
+	}
+
+	// (4) ancestors-only still holds: the rescoped Project's OWN planner
+	// re-dispatch stays unblocked, exactly like the 62-14 self-hold fix.
+	selfHeld, _, err := checkOversightHolds(context.Background(), c, project, "project", project.Name, project)
+	if err != nil {
+		t.Fatalf("checkOversightHolds(project self): %v", err)
+	}
+	if selfHeld {
+		t.Fatal("expected held=false: the rescoped Project's own planner re-dispatch must not be blocked by its own hold")
+	}
+}
+
+// TestOversightHolds_ProjectResolvedByLabelWhenChainOrphaned pins the
+// label fallback: a Task whose Plan ref dangles still resolves its owning
+// Project through owner.LabelProject, so an orphaned mid-chain ref can never
+// silently drop the widest hold.
+func TestOversightHolds_ProjectResolvedByLabelWhenChainOrphaned(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj-orphan", Namespace: "default"},
+	}
+	stampRescopeHold(&project.Status.Conditions)
+	orphan := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "tk-orphan",
+			Namespace: "default",
+			Labels:    map[string]string{owner.LabelProject: project.Name},
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{PlanRef: "pl-does-not-exist"},
+	}
+
+	s := fakeSchemeWithAll(t)
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(orphan, project).
+		WithStatusSubresource(&tideprojectv1alpha3.Task{}, &tideprojectv1alpha3.Project{}).
+		Build()
+
+	held, _, err := checkOversightHolds(context.Background(), c, project, "task", orphan.Name, orphan)
+	if err != nil {
+		t.Fatalf("checkOversightHolds: %v", err)
+	}
+	if !held {
+		t.Fatal("expected held=true: an orphaned Task must still resolve its Project via owner.LabelProject")
+	}
+}
+
+// TestOversightHolds_FailClosedProjectGet pins the fail-closed contract on the
+// NEW outermost hop: an unreadable Project must never collapse to "no hold".
+func TestOversightHolds_FailClosedProjectGet(t *testing.T) {
+	chain := makeOversightChain("fail-closed-project")
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: chain.milestone.Spec.ProjectRef, Namespace: "default"},
+	}
+	transientErr := fmt.Errorf("simulated transient project read failure")
+
+	s := fakeSchemeWithAll(t)
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(chain.task, chain.plan, chain.phase, chain.milestone, project).
+		WithStatusSubresource(&tideprojectv1alpha3.Task{}, &tideprojectv1alpha3.Plan{}, &tideprojectv1alpha3.Phase{}, &tideprojectv1alpha3.Milestone{}, &tideprojectv1alpha3.Project{}).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if _, isProject := obj.(*tideprojectv1alpha3.Project); isProject {
+					return transientErr
+				}
+				return cl.Get(ctx, key, obj, opts...)
+			},
+		}).
+		Build()
+
+	held, _, err := checkOversightHolds(context.Background(), c, nil, "task", chain.task.Name, chain.task)
+	if err == nil {
+		t.Fatal("expected a non-nil error when the Project Get fails with a non-NotFound error")
+	}
+	if held {
+		t.Error("expected held=false alongside the error — the caller requeues on the error")
 	}
 }
 

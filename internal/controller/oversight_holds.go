@@ -42,6 +42,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 )
 
 // checkCulled reports whether node itself carries a cull marker (spec.culled
@@ -69,10 +70,21 @@ func checkCulled(node client.Object) bool {
 
 // resolveOversightAncestorChain returns node plus every OWNERSHIP ancestor
 // checkOversightHolds must also evaluate, stopping at node's own level (D-05:
-// Task -> Plan -> Phase -> Milestone; Plan -> Phase -> Milestone; Phase ->
-// Milestone; Milestone has no ancestor in this chain). level names node's
-// own kind ("task" | "plan" | "phase" | "milestone") — the same lowercase
-// vocabulary checkDispatchHolds's callers already pass.
+// Task -> Plan -> Phase -> Milestone -> Project; Plan -> Phase -> Milestone ->
+// Project; Phase -> Milestone -> Project; Milestone -> Project). level names
+// node's own kind ("task" | "plan" | "phase" | "milestone" | "project") — the
+// same lowercase vocabulary checkDispatchHolds's callers already pass.
+//
+// CR-01: the Project IS an ancestor for the rescope leg. D-62-10e ("Milestone
+// has no ancestor above it in this chain") is an ENVELOPE-placement decision
+// — envelopes exist only at Milestone/Phase — and generalizing it to the
+// rescope leg voided the OVR-02 hold contract at the widest blast radius:
+// `tide rescope project/<name>` held nothing, so killed executors were
+// re-dispatched on the next reconcile, old Milestones' descendants kept
+// planning, and the fresh re-plan's Milestones dispatched before the operator
+// approved the replacement. checkCulled and checkBudgetExhausted both return
+// false for a *Project (no Spec.Culled field, no BudgetEnvelope), so the new
+// hop is a no-op for those two legs and adds only the rescope hold.
 //
 // A missing ancestor (NotFound, or an empty ref) simply stops the walk —
 // an orphan chain is not itself a hold. A Get error OTHER than NotFound is
@@ -80,6 +92,34 @@ func checkCulled(node client.Object) bool {
 // ancestor must never collapse to "no hold", because the ancestor that
 // failed to read could be exactly the one that is breached.
 func resolveOversightAncestorChain(ctx context.Context, c client.Client, level string, node client.Object) ([]client.Object, error) {
+	chain, err := resolveOversightOwnershipChain(ctx, c, level, node)
+	if err != nil {
+		return nil, err
+	}
+
+	// Project — the outermost ancestor on every chain except the Project's
+	// own (ancestors-only semantics keep a rescoped Project's own planner
+	// re-dispatch unblocked, exactly like the 62-14 self-hold fix does one
+	// level down). Deliberately appended OUTSIDE the ownership walk so a
+	// dangling mid-chain ref (which short-circuits that walk) can never drop
+	// the widest hold.
+	if level != "project" {
+		proj, found, pErr := resolveOversightProject(ctx, c, chain)
+		if pErr != nil {
+			return nil, pErr
+		}
+		if found {
+			chain = append(chain, proj)
+		}
+	}
+	return chain, nil
+}
+
+// resolveOversightOwnershipChain is resolveOversightAncestorChain's
+// Milestone-and-below half: node plus each intermediate ownership ancestor
+// reachable by spec ref. A missing or dangling ref stops the walk here; the
+// Project hop is appended by the caller regardless.
+func resolveOversightOwnershipChain(ctx context.Context, c client.Client, level string, node client.Object) ([]client.Object, error) {
 	ns := node.GetNamespace()
 	chain := []client.Object{node}
 
@@ -185,9 +225,44 @@ func resolveOversightAncestorChain(ctx context.Context, c client.Client, level s
 			chain = append(chain, ms)
 		}
 	case "milestone":
-		// Milestone has no ancestor above it in this chain — D-62-10e.
+		// No intermediate hop — the caller's Project append is the
+		// Milestone's only ancestor (CR-01).
 	}
 	return chain, nil
+}
+
+// resolveOversightProject resolves the owning Project for an oversight
+// ancestor chain. Prefers the explicit Milestone.Spec.ProjectRef when a
+// Milestone made it onto the chain (the same spec-ref walk every other hop
+// uses), falling back to chain[0]'s own owner.LabelProject label so a
+// dangling mid-chain ref can never silently drop the widest hold. Returns
+// (nil, false, nil) when neither names a resolvable Project; a non-NotFound
+// Get error is returned so the caller fails closed (T-62-10-01).
+func resolveOversightProject(ctx context.Context, c client.Client, chain []client.Object) (*tideprojectv1alpha3.Project, bool, error) {
+	if len(chain) == 0 {
+		return nil, false, nil
+	}
+	name := ""
+	for _, n := range chain {
+		if ms, ok := n.(*tideprojectv1alpha3.Milestone); ok && ms.Spec.ProjectRef != "" {
+			name = ms.Spec.ProjectRef
+			break
+		}
+	}
+	if name == "" {
+		name = chain[0].GetLabels()[owner.LabelProject]
+	}
+	if name == "" {
+		return nil, false, nil
+	}
+	var proj tideprojectv1alpha3.Project
+	if err := c.Get(ctx, client.ObjectKey{Namespace: chain[0].GetNamespace(), Name: name}, &proj); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return &proj, true, nil
 }
 
 // checkOversightHolds is the node-scoped sibling of checkDispatchHolds
