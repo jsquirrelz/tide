@@ -62,6 +62,18 @@ export type PlanningDAGViewProps = {
    * hardcoded value. Fires on every state transition.
    */
   onConnectionStateChange?: (state: SSEState) => void;
+  /**
+   * 62-18 gap closure: reports up that a debounced planning-event burst just
+   * settled, so an ancestor holding its own copy of the project detail (App's
+   * namespace-qualified projectDetail, which feeds NodeDetailPanel's envelope
+   * figures and blocking-condition badges) can refresh it. Fires from the
+   * SAME debounce timeout that drives this component's own refetch — one
+   * call per settled burst, none on mount. Does not receive this component's
+   * fetched payload: PlanningDAGView's own refetch (D-62-18a) is unqualified
+   * by namespace, while the ancestor's fetch is, so the two must stay
+   * independent GETs rather than sharing one payload.
+   */
+  onPlanningRefresh?: () => void;
 };
 
 // Map any backend phase string into the StatusBadge union; unknown phase
@@ -233,6 +245,7 @@ function PlanningDAGViewInner({
   onNodeClick,
   initialData,
   onConnectionStateChange,
+  onPlanningRefresh,
 }: PlanningDAGViewProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, _setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -245,6 +258,15 @@ function PlanningDAGViewInner({
   const lastPositionedBatchRef = useRef(-1);
   // Active SSE-debounce timer; cleared on cleanup. Mirrors useTasks.
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 62-18 gap closure: latest onPlanningRefresh callback, held in a ref
+  // (same idiom as lib/sse.ts's onMessageRef/onTerminalRef) so a caller
+  // passing an inline closure can never re-create runFetch or re-trigger
+  // its mount effect — only the ref is read from inside the debounce
+  // timeout below, never from runFetch's own dep array.
+  const onPlanningRefreshRef = useRef<PlanningDAGViewProps["onPlanningRefresh"]>(
+    onPlanningRefresh,
+  );
+  onPlanningRefreshRef.current = onPlanningRefresh;
   const ready = useNodesInitialized();
   const { fitView } = useReactFlow();
 
@@ -285,6 +307,10 @@ function PlanningDAGViewInner({
         debounceRef.current = setTimeout(() => {
           debounceRef.current = null;
           void runFetch();
+          // 62-18 gap closure: fire from the settled debounce, not per-event
+          // and not from runFetch itself — a burst produces exactly one
+          // call, and the initial projectName-change fetch produces none.
+          onPlanningRefreshRef.current?.();
         }, REFETCH_DEBOUNCE_MS);
       },
     },

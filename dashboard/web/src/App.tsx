@@ -218,6 +218,14 @@ export default function App() {
   // Plan 37-08: full project detail (milestone/phase/plan lifecycle strings)
   // used to derive a node's gate-parked state for ArtifactViewer + ApproveStrip.
   const [projectDetail, setProjectDetail] = useState<ProjectDetail | null>(null);
+  // 62-18 gap closure: the SSE-driven refresh nonce for the open node panel.
+  // UAT finding: with a node panel open, a budget-envelope spec change and
+  // the controller-set BudgetExhausted condition never appeared until a full
+  // page reload plus a node re-click. Bumping this key re-runs the
+  // projectDetail effect below on every settled planning-event debounce.
+  // Deliberately App's own namespace-qualified fetch, not a payload lifted
+  // from PlanningDAGView's unqualified one (D-62-18a).
+  const [detailRefreshKey, setDetailRefreshKey] = useState(0);
   // Plan 46-05 (OBS-04): one-shot GET /api/v1/config fetch for phoenixBaseURL,
   // copying TelemetryView.tsx's fetch shape (TelemetryView's own fetch is
   // untouched — this is a separate one-shot call). "" = unset or fetch
@@ -424,7 +432,14 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedProject, selectedNamespace]);
+    // 62-18 gap closure: detailRefreshKey re-runs this SAME namespace-qualified
+    // fetch on every settled planning-event debounce, so the open node panel's
+    // envelope figures and blocking conditions track the cluster instead of
+    // going stale until a reload + re-click. The cancelled guard and the
+    // catch-clears-panel behavior above are untouched — a transient refetch
+    // failure clearing the panel is pre-existing behavior, not this gap's
+    // subject.
+  }, [selectedProject, selectedNamespace, detailRefreshKey]);
 
   // Plan 46-05 (OBS-04): one-shot fetch of GET /api/v1/config for
   // phoenixBaseURL, passed down as a prop to both PhoenixTraceLink mounts.
@@ -455,6 +470,15 @@ export default function App() {
   const onPlanClick = useCallback((name: string) => {
     setSelectedPlan(name);
     window.location.hash = `#/plan/${encodeURIComponent(name)}`;
+  }, []);
+
+  // 62-18 gap closure: bumps detailRefreshKey so the projectDetail effect
+  // below re-runs. Empty dep array is load-bearing (D-62-18c) — PlanningDAGView
+  // holds this in a ref, but App's own identity must stay stable too, or an
+  // unstable callback recreated every render would still be a hazard if that
+  // ref-copy discipline is ever relaxed on the child side.
+  const onPlanningRefresh = useCallback(() => {
+    setDetailRefreshKey((k) => k + 1);
   }, []);
 
   const onTaskClick = useCallback((name: string) => {
@@ -546,6 +570,7 @@ export default function App() {
               onPlanClick={onPlanClick}
               onNodeClick={onNodeClick}
               onConnectionStateChange={setConnState}
+              onPlanningRefresh={onPlanningRefresh}
             />
           </div>
         </div>
