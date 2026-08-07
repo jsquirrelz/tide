@@ -508,7 +508,12 @@ func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedC
 
 **If this table is empty:** N/A — see rows above.
 
-## Open Questions
+## Open Questions (ALL RESOLVED at plan time — 2026-08-06)
+
+> OQ1 → 62-03 D-62-03a (VerificationSpec.Evaluator IS removed; veto fallback documented) ·
+> OQ2 → 62-08 D-62-08a (new reconcile branch; ordering closes the race) ·
+> OQ3 → 62-02 D-62-02b + 62-05 D-62-05d (first-class tide.tidepool.* attrs; loop.parent_run_id not overloaded) ·
+> OQ4 → 62-10 D-62-10c (parallel checkOversightHolds; checkDispatchHolds untouched)
 
 1. **Does OVR-04's removal cascade to `VerificationSpec.Evaluator` (the raw authored field), or only to `LoopPolicy.EvaluatorRef` + `VerifyContext.EvaluatorRef`?**
    - What we know: CONTEXT.md's locked decision text says "LoopPolicy.Autonomy and LoopPolicy.EvaluatorRef are REMOVED." The design note says "Strip from LoopPolicy and the envelope" (envelope = `pkg/dispatch.VerifyContext.EvaluatorRef`, confirmed by the code trail: `ResolveLoopPolicy` sets `LoopPolicy.EvaluatorRef` FROM `spec.Evaluator`, and separately four call sites set `VerifyContext.EvaluatorRef` also FROM `verification.Evaluator` — same source field, two different downstream carriers).
