@@ -24,9 +24,12 @@ import (
 	"context"
 	"testing"
 
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -485,5 +488,59 @@ func TestCullCascade_ExtraSeedsCascade(t *testing.T) {
 	}
 	if gotDep.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
 		t.Errorf("task-dep (dependent of extra-seed subtree) Phase = %q; want Culled", gotDep.Status.Phase)
+	}
+}
+
+// TestCullCascade_KillsRealisticExecutorJob is a Plan 62-13 gap-closure
+// regression: the fixture builds the dispatch Job exactly the way
+// createDispatchJob (task_controller.go) actually does in production —
+// podjob.BuildJobSpec + owner.EnsureOwnerRef, and critically NO
+// owner.LabelProject label, since BuildJobSpec's executor case never stamps
+// it (only the verifier/filter-verifier call sites add it manually "at their
+// own Job-create call site", per task_controller.go's own comment). A live
+// kind proof (62-13's oversight_verbs_test.go) caught killSubtreeJobs
+// filtering its List by that same never-stamped label, so it could NEVER
+// find (and therefore never kill) a real executor Job — the cull cascade's
+// "kill in-flight pods" contract was silently unreachable for the most
+// common Job kind. This test pins the fix: killSubtreeJobs must find and
+// delete the Job by owner-ref + namespace scope alone, independent of any
+// project label on the Job itself.
+func TestCullCascade_KillsRealisticExecutorJob(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	phase := newCullPhase("phase", "ms")
+	plan := newCullPlan("plan", "phase")
+	plan.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: metav1.Now()}
+	task := newCullTask("task-a", "plan")
+
+	job := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: "tide-task-" + string(task.UID) + "-1", Namespace: "default"},
+		Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{
+			Spec: corev1.PodSpec{RestartPolicy: corev1.RestartPolicyNever, Containers: []corev1.Container{{Name: "subagent", Image: "busybox"}}},
+		}},
+	}
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+	if err := owner.EnsureOwnerRef(job, task, scheme); err != nil {
+		t.Fatalf("EnsureOwnerRef: %v", err)
+	}
+	job.Status.Active = 1 // in-flight, matching a real Running dispatch Pod
+
+	c := newCullFakeClient(t, project, ms, phase, plan, task, job)
+
+	result, err := runCullCascade(ctx, c, project, cullCascadeOpts{})
+	if err != nil {
+		t.Fatalf("runCullCascade: %v", err)
+	}
+	if len(result.KilledJobs) != 1 || result.KilledJobs[0] != job.Name {
+		t.Fatalf("KilledJobs = %v; want exactly [%q] — killSubtreeJobs must find the executor Job by owner-ref alone, not a project label it never carries", result.KilledJobs, job.Name)
+	}
+	var gotJob batchv1.Job
+	err = c.Get(ctx, client.ObjectKeyFromObject(job), &gotJob)
+	if !apierrors.IsNotFound(err) {
+		t.Errorf("Job %s: want deleted (NotFound), got err=%v", job.Name, err)
 	}
 }

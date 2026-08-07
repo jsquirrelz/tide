@@ -518,15 +518,32 @@ func markCulled(
 // concern owned by 62-07's RefundFn — this step deliberately does NOT call
 // ReservationStore.Release; read the omission as an explicit deferral, not a
 // leak.
+//
+// Plan 62-13 gap-closure: the List is namespace-scoped ONLY, never filtered
+// by owner.LabelProject — createDispatchJob (task_controller.go) and the
+// main planner-dispatch Job-create sites (plan_controller.go and its
+// milestone/phase/project siblings) never stamp that label on the Job they
+// create (only the verifier/filter-verifier Job-create sites do, "at their
+// own Job-create call site" per task_controller.go's comment, for an
+// unrelated project-scoped List need). A label-filtered List here would
+// silently find zero ordinary executor or planner Jobs — every real Pod-kill
+// this cascade exists to perform — while looking like a legitimate scope
+// narrowing. Namespace-per-project tenancy (PROJECT.md) already makes
+// client.InNamespace(project.Namespace) a correct and sufficient pre-filter;
+// the owner-ref-to-culledUIDs membership check below is the actual
+// correctness authority, so no separate label match is needed. Caught live:
+// a real kind proof (test/integration/kind/oversight_verbs_test.go,
+// TestOversightCullKillsInFlightPod) found a culled Task's real dispatch Pod
+// never died. Regression-pinned by
+// TestCullCascade_KillsRealisticExecutorJob (cull_cascade_test.go), which
+// builds the Job fixture the same way production does (podjob.BuildJobSpec +
+// owner.EnsureOwnerRef, no project label).
 func killSubtreeJobs(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, culledUIDs map[types.UID]struct{}) ([]string, error) {
 	if len(culledUIDs) == 0 {
 		return nil, nil
 	}
 	var jobs batchv1.JobList
-	if err := c.List(ctx, &jobs,
-		client.InNamespace(project.Namespace),
-		client.MatchingLabels{owner.LabelProject: project.Name},
-	); err != nil {
+	if err := c.List(ctx, &jobs, client.InNamespace(project.Namespace)); err != nil {
 		return nil, fmt.Errorf("list jobs: %w", err)
 	}
 
