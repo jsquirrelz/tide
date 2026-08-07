@@ -338,7 +338,7 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 					rescopeProject = &p
 				}
 			}
-			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, rescopeProject, ms, "milestone"); sErr != nil {
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.Deps.Reservations, rescopeProject, ms, "milestone"); sErr != nil {
 				return ctrl.Result{}, sErr
 			} else if !done {
 				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil

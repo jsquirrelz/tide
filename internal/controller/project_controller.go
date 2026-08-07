@@ -2240,7 +2240,7 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 			}
 			// D-01: cull the old subtree through the SAME cascade cull uses
 			// BEFORE ever consuming the approve annotation or resuming.
-			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, project, project, "project"); sErr != nil {
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.Deps.Reservations, project, project, "project"); sErr != nil {
 				return ctrl.Result{}, sErr
 			} else if !done {
 				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil

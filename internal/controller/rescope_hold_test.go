@@ -471,7 +471,7 @@ func TestReconcileRescope_RerevisionRestampsOldChildren(t *testing.T) {
 		t.Fatalf("get phase for approve: %v", err)
 	}
 	phForApprove.Annotations = map[string]string{"tideproject.k8s/approve-phase": "true"}
-	if _, err := rescopeSupersedeOnApproval(ctx, c, project, &phForApprove, "phase"); err != nil {
+	if _, err := rescopeSupersedeOnApproval(ctx, c, nil, project, &phForApprove, "phase"); err != nil {
 		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
 	}
 	for _, name := range []string{original.Name, replan.Name} {

@@ -328,7 +328,7 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 			// cascade cull uses BEFORE ever consuming the approve annotation
 			// or resuming — self-guards to done=true (no-op) when no rescope
 			// is pending, so ordinary approvals are unaffected.
-			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.resolveProject(ctx, ph), ph, "phase"); sErr != nil {
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.Deps.Reservations, r.resolveProject(ctx, ph), ph, "phase"); sErr != nil {
 				return ctrl.Result{}, sErr
 			} else if !done {
 				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil

@@ -32,6 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/gates"
 	"github.com/jsquirrelz/tide/internal/owner"
 )
@@ -47,9 +48,13 @@ import (
 // error leaves both the annotation and ConditionRescopeHold in place, so
 // dispatch never resumes on a half-killed subtree and the next reconcile
 // retries the whole (idempotent) cascade.
+// store is the manager's single production ReservationStore — the SAME
+// instance CullReconciler and TaskReconciler receive (D-10, one ledger).
+// Nil-receiver-safe, so a test may pass nil.
 func rescopeSupersedeOnApproval(
 	ctx context.Context,
 	c client.Client,
+	store *budget.ReservationStore,
 	project *tideprojectv1alpha3.Project,
 	node client.Object,
 	level string,
@@ -90,13 +95,44 @@ func rescopeSupersedeOnApproval(
 	result, cErr := runCullCascade(ctx, c, project, cullCascadeOpts{
 		SupersedeSeeds: seeds,
 		Reason:         tideprojectv1alpha3.ReasonSupersededByRescope,
-		// RefundFn: nil, same as every 62-04 cull-reconciler caller today —
-		// the 62-07 seam supplies it; RefundedCents stays 0 until then.
+		// CR-03: the SAME production ReservationStore CullReconciler wires
+		// (cull_controller.go) — D-10's one ledger. This call site used to
+		// pass RefundFn: nil behind a comment claiming the 62-07 seam had not
+		// landed; it had, and only the CullReconciler was updated. Two
+		// consequences, both live:
+		//
+		//   1. Reservation leak. A Task in-flight when the rescope killed its
+		//      Job kept its ReservationStore entry forever — the only release
+		//      paths are Task deletion, this refund, and normal completion,
+		//      and a superseded-then-culled Task never carries spec.culled so
+		//      CullReconciler can never seed it. The phantom cents inflate
+		//      `committed` at the project-wide HasHeadroom gate AND at every
+		//      enclosing envelope, producing a ConditionBudgetExhausted that
+		//      re-parks after every `tide resume` until a manager restart.
+		//   2. No refund, no envelope retirement — while rescopeParkMessage,
+		//      ApproveStrip, and OversightSection all promise the operator
+		//      "its unspent budget refunded".
+		//
+		// refundSeed is already safe for a seed with no spec.culled: its
+		// idempotency key falls back to the zero time, which is stable across
+		// retries, so the exactly-once marker still holds.
+		RefundFn: cullRefund(store),
 	})
 	if cErr != nil {
 		// Cascade error: leave the hold (and the approve annotation) in
 		// place. Dispatch never resumes on a half-killed old subtree.
 		return false, fmt.Errorf("rescope supersede cull cascade: %w", cErr)
+	}
+
+	// Re-read node before the optimistic-locked status patch: the refund's
+	// ancestor credit (cull_refund.go's patchAllocatedCents) targets the
+	// nearest ancestor envelope of each superseded SEED, which is very often
+	// this very node — its parent. That spec patch advances node's
+	// resourceVersion, so a base captured before the cascade would collide
+	// with itself on every refunding supersede. acc's field pointers address
+	// slots inside node and stay valid across a decode into the same pointer.
+	if gErr := c.Get(ctx, client.ObjectKeyFromObject(node), node); gErr != nil {
+		return false, fmt.Errorf("rescopeSupersedeOnApproval: re-get %s after cascade: %w", node.GetName(), gErr)
 	}
 
 	base, ok := node.DeepCopyObject().(client.Object)

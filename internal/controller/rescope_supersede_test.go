@@ -32,6 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/owner"
 )
 
@@ -87,7 +88,7 @@ func TestRescopeSupersedeOnApproval_NoMarker_DoneNoOp(t *testing.T) {
 	ph := newRescopePhase("ph", "ms") // no Spec.Rescope
 	c := newRescopeFakeClient(t, project, ph)
 
-	done, err := rescopeSupersedeOnApproval(ctx, c, project, ph, "phase")
+	done, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase")
 	if err != nil {
 		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
 	}
@@ -103,7 +104,7 @@ func TestRescopeSupersedeOnApproval_NoApproveAnnotation_DoneNoOp(t *testing.T) {
 	pl := oldSupersededPlan("pl-old", "ph", "1")
 	c := newRescopeFakeClient(t, project, ph, pl)
 
-	done, err := rescopeSupersedeOnApproval(ctx, c, project, ph, "phase")
+	done, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase")
 	if err != nil {
 		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
 	}
@@ -146,7 +147,7 @@ func TestRescopeSupersedeOnApproval_CullsSupersededChildren(t *testing.T) {
 
 	c := newRescopeFakeClient(t, project, ph, oldPlan, oldTask, newPlan, newTask)
 
-	done, err := rescopeSupersedeOnApproval(ctx, c, project, ph, "phase")
+	done, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase")
 	if err != nil {
 		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
 	}
@@ -205,7 +206,7 @@ func TestRescopeSupersedeOnApproval_NewChildrenSurvive(t *testing.T) {
 
 	c := newRescopeFakeClient(t, project, ph, oldPlan, newPlan)
 
-	if _, err := rescopeSupersedeOnApproval(ctx, c, project, ph, "phase"); err != nil {
+	if _, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase"); err != nil {
 		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
 	}
 
@@ -244,7 +245,7 @@ func TestRescopeSupersedeOnApproval_UnmaterializedReplanSparesAnchor(t *testing.
 
 	c := newRescopeFakeClient(t, project, ms, ph, oldPlan, oldTask)
 
-	done, err := rescopeSupersedeOnApproval(ctx, c, project, ph, "phase")
+	done, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase")
 	if err != nil {
 		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
 	}
@@ -291,6 +292,90 @@ func TestRescopeSupersedeOnApproval_UnmaterializedReplanSparesAnchor(t *testing.
 	}
 }
 
+// TestRescopeSupersedeOnApproval_ReleasesReservationsAndRefunds is CR-03's
+// regression lock. The supersede call site passed RefundFn: nil behind a
+// comment claiming the 62-07 refund seam had not landed — it had, and only
+// CullReconciler was wired. Two live consequences: a Task in-flight when the
+// rescope killed its Job kept its ReservationStore entry FOREVER (no release
+// path fires for a superseded-then-culled Task — it never carries
+// spec.culled, so CullReconciler can never seed it), permanently inflating
+// `committed` at the project-wide gate and at every enclosing envelope; and
+// the superseded child's own envelope was never retired nor its unspent
+// allocation returned, contradicting the "its unspent budget refunded"
+// promise in rescopeParkMessage, ApproveStrip, and OversightSection.
+func TestRescopeSupersedeOnApproval_ReleasesReservationsAndRefunds(t *testing.T) {
+	ctx := context.Background()
+	project := newRescopeProject("proj")
+
+	// The rescoped anchor is a Milestone, so its superseded child (a Phase)
+	// can own the envelope being retired and the anchor is the nearest
+	// ancestor envelope the refund flows up into.
+	msNode := newRescopeMilestone("ms-anchor", "proj")
+	msNode.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 4000}
+	msNode.Spec.Rescope = &tideprojectv1alpha3.RescopeMarker{Revision: 1, RequestedAt: metav1.Now()}
+	msNode.Status.RescopeAppliedRevision = 1
+	msNode.Status.Phase = tideprojectv1alpha3.LevelPhaseAwaitingApproval
+	msNode.Annotations = map[string]string{"tideproject.k8s/approve-milestone": "true"}
+	meta.SetStatusCondition(&msNode.Status.Conditions, metav1.Condition{
+		Type: tideprojectv1alpha3.ConditionRescopeHold, Status: metav1.ConditionTrue,
+		Reason: tideprojectv1alpha3.ReasonRescopeInProgress, LastTransitionTime: metav1.Now(),
+	})
+
+	oldPhase := newRescopePhase("ph-old", "ms-anchor")
+	oldPhase.Labels = map[string]string{owner.LabelSupersededByRescope: "1"}
+	oldPhase.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 1000}
+	oldPlan := newRescopePlan("pl-old", "ph-old")
+	// The Task that was in flight when the rescope killed its Job.
+	inFlight := newRescopeTask("t-inflight", "pl-old")
+	inFlight.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
+
+	store := budget.NewReservationStore()
+	store.Reserve(string(inFlight.UID), 250)
+
+	c := newRescopeFakeClient(t, project, msNode, oldPhase, oldPlan, inFlight)
+
+	done, err := rescopeSupersedeOnApproval(ctx, c, store, project, msNode, "milestone")
+	if err != nil {
+		t.Fatalf("rescopeSupersedeOnApproval: %v", err)
+	}
+	if !done {
+		t.Fatal("expected done=true after a successful cascade")
+	}
+
+	if got := store.ReservedFor(string(inFlight.UID)); got != 0 {
+		t.Errorf("reservation for the killed in-flight Task = %d cents; want 0 — a superseded-then-culled Task has no other release path, so the cents leak forever and re-park BudgetExhausted after every `tide resume`", got)
+	}
+
+	// The superseded child's own envelope is retired to committed so it can
+	// never authorize more spend. committed is measured BEFORE the release
+	// (T-62-07-02), so it is the in-flight 250 here: 0 settled + 250 reserved.
+	var gotOldPhase tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, client.ObjectKeyFromObject(oldPhase), &gotOldPhase); err != nil {
+		t.Fatalf("get superseded phase: %v", err)
+	}
+	if gotOldPhase.Spec.Budget == nil || gotOldPhase.Spec.Budget.AllocatedCents != 250 {
+		t.Errorf("superseded child envelope = %+v; want AllocatedCents retired to committed (250)", gotOldPhase.Spec.Budget)
+	}
+
+	// ...and its allocated-minus-committed lands on the nearest ancestor
+	// envelope, which is the rescoped anchor itself.
+	var gotAnchor tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, client.ObjectKeyFromObject(msNode), &gotAnchor); err != nil {
+		t.Fatalf("get anchor milestone: %v", err)
+	}
+	if gotAnchor.Spec.Budget == nil || gotAnchor.Spec.Budget.AllocatedCents != 4750 {
+		t.Errorf("anchor Milestone envelope = %+v; want 4000 + the 750 (1000 allocated - 250 committed) refunded from the superseded Phase", gotAnchor.Spec.Budget)
+	}
+
+	// The hold is released and the revision stamped only after all of that.
+	if gotAnchor.Status.RescopeSupersededRevision != 1 {
+		t.Errorf("RescopeSupersededRevision = %d; want 1", gotAnchor.Status.RescopeSupersededRevision)
+	}
+	if meta.IsStatusConditionTrue(gotAnchor.Status.Conditions, tideprojectv1alpha3.ConditionRescopeHold) {
+		t.Error("expected ConditionRescopeHold removed AFTER the cascade + refund complete")
+	}
+}
+
 // TestRescopeSupersedeOnApproval_CascadeErrorKeepsHold is the RED-first
 // ordering guarantee: a cull-cascade error must leave ConditionRescopeHold
 // in place and must NOT stamp RescopeSupersededRevision — dispatch never
@@ -311,7 +396,7 @@ func TestRescopeSupersedeOnApproval_CascadeErrorKeepsHold(t *testing.T) {
 		},
 	}, project, ph, oldPlan)
 
-	done, err := rescopeSupersedeOnApproval(ctx, c, project, ph, "phase")
+	done, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase")
 	if err == nil {
 		t.Fatal("expected an error from the injected cascade failure")
 	}
@@ -340,7 +425,7 @@ func TestRescopeSupersedeOnApproval_SecondApproveIsNoOp(t *testing.T) {
 	oldPlan := oldSupersededPlan("pl-old", "ph", "1")
 	c := newRescopeFakeClient(t, project, ph, oldPlan)
 
-	if _, err := rescopeSupersedeOnApproval(ctx, c, project, ph, "phase"); err != nil {
+	if _, err := rescopeSupersedeOnApproval(ctx, c, nil, project, ph, "phase"); err != nil {
 		t.Fatalf("first rescopeSupersedeOnApproval: %v", err)
 	}
 	var afterFirst tideprojectv1alpha3.Phase
@@ -348,7 +433,7 @@ func TestRescopeSupersedeOnApproval_SecondApproveIsNoOp(t *testing.T) {
 		t.Fatalf("get phase: %v", err)
 	}
 
-	done, err := rescopeSupersedeOnApproval(ctx, c, project, &afterFirst, "phase")
+	done, err := rescopeSupersedeOnApproval(ctx, c, nil, project, &afterFirst, "phase")
 	if err != nil {
 		t.Fatalf("second rescopeSupersedeOnApproval: %v", err)
 	}
