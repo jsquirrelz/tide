@@ -134,6 +134,10 @@ function buildPlanningGraph(detail: ProjectDetail): {
       status: coerce(m.phase),
       phasesCount: phasesForM,
       plansCount: plansForM,
+      // 62-UI-SPEC §Component Contract 1: node-scoped blocking conditions
+      // (RescopeHold, BudgetExhausted) thread the same way the project-level
+      // array already does — `?? []` degrades a legacy payload gracefully.
+      blockingConditions: m.blockingConditions ?? [],
     };
     nodes.push({
       id,
@@ -158,6 +162,7 @@ function buildPlanningGraph(detail: ProjectDetail): {
       name: ph.name,
       status: coerce(ph.phase),
       plansCount: plansForPh,
+      blockingConditions: ph.blockingConditions ?? [],
     };
     nodes.push({
       id,
@@ -183,6 +188,7 @@ function buildPlanningGraph(detail: ProjectDetail): {
     const data: PlanNodeData = {
       name: pl.name,
       status: coerce(pl.phase),
+      blockingConditions: pl.blockingConditions ?? [],
     };
     nodes.push({
       id,

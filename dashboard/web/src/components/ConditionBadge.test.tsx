@@ -34,6 +34,21 @@ const VERIFY_HALT: ProjectBlockingCondition = {
   age: "1m 30s",
 };
 
+// 62-UI-SPEC §Condition Vocabulary (OVR-02/OVR-03) — verbatim from the spec.
+const RESCOPE_HOLD: ProjectBlockingCondition = {
+  type: "RescopeHold",
+  reason: "RescopeInProgress",
+  message: "Rescope in progress on this node; dispatch held while the planner re-runs",
+  age: "0m 45s",
+};
+
+const BUDGET_EXHAUSTED: ProjectBlockingCondition = {
+  type: "BudgetExhausted",
+  reason: "EnvelopeExhausted",
+  message: "Budget envelope exhausted for this node; dispatch parked while siblings flow",
+  age: "3m 10s",
+};
+
 describe("ConditionBadge (14-UI-SPEC §C1 — blocking-condition vocabulary)", () => {
   // Test 1: BudgetBlocked renders with correct testid, icon, label, and role.
   it("BudgetBlocked renders data-testid, Wallet icon, label 'Budget blocked', role=status", () => {
@@ -123,6 +138,74 @@ describe("ConditionBadge (14-UI-SPEC §C1 — blocking-condition vocabulary)", (
     expect(badge).toHaveAttribute("title", VERIFY_HALT.message);
   });
 
+  // 62-UI-SPEC §Condition Vocabulary (OVR-02): RescopeHold renders with
+  // correct testid, Anchor icon, label 'Rescoping', blocked color token, and
+  // SR text naming the supersede-on-approval consequence.
+  it("RescopeHold renders data-testid, Anchor icon, label 'Rescoping'", () => {
+    render(<ConditionBadge condition={RESCOPE_HOLD} />);
+    const badge = screen.getByTestId("condition-badge-RescopeHold");
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveAttribute("data-condition", "RescopeHold");
+    expect(badge).toHaveAttribute("role", "status");
+    expect(badge).toHaveTextContent("Rescoping");
+
+    const icon = badge.querySelector("[data-icon]");
+    expect(icon).not.toBeNull();
+    expect(icon?.getAttribute("data-icon")).toBe("Anchor");
+
+    const style = badge.getAttribute("style") ?? "";
+    expect(style).toContain("var(--color-status-blocked)");
+  });
+
+  it("RescopeHold aria-label carries the vocabulary SR description naming the supersede consequence", () => {
+    render(<ConditionBadge condition={RESCOPE_HOLD} />);
+    const badge = screen.getByTestId("condition-badge-RescopeHold");
+    expect(badge).toHaveAttribute(
+      "aria-label",
+      "Rescope in progress — dispatch held under this node while the planner re-runs on the new goal. The re-plan parks for approval; approving it supersedes the old subtree",
+    );
+  });
+
+  it("RescopeHold title attribute equals condition.message verbatim (native tooltip)", () => {
+    render(<ConditionBadge condition={RESCOPE_HOLD} />);
+    const badge = screen.getByTestId("condition-badge-RescopeHold");
+    expect(badge).toHaveAttribute("title", RESCOPE_HOLD.message);
+  });
+
+  // 62-UI-SPEC §Condition Vocabulary (OVR-03): BudgetExhausted renders with
+  // correct testid, CircleDollarSign icon, label 'Budget exhausted', blocked
+  // color token, and SR text naming both CLI recovery verbs.
+  it("BudgetExhausted renders data-testid, CircleDollarSign icon, label 'Budget exhausted'", () => {
+    render(<ConditionBadge condition={BUDGET_EXHAUSTED} />);
+    const badge = screen.getByTestId("condition-badge-BudgetExhausted");
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveAttribute("data-condition", "BudgetExhausted");
+    expect(badge).toHaveAttribute("role", "status");
+    expect(badge).toHaveTextContent("Budget exhausted");
+
+    const icon = badge.querySelector("[data-icon]");
+    expect(icon).not.toBeNull();
+    expect(icon?.getAttribute("data-icon")).toBe("CircleDollarSign");
+
+    const style = badge.getAttribute("style") ?? "";
+    expect(style).toContain("var(--color-status-blocked)");
+  });
+
+  it("BudgetExhausted aria-label carries the vocabulary SR description naming both CLI recovery verbs", () => {
+    render(<ConditionBadge condition={BUDGET_EXHAUSTED} />);
+    const badge = screen.getByTestId("condition-badge-BudgetExhausted");
+    expect(badge).toHaveAttribute(
+      "aria-label",
+      "Budget envelope exhausted — dispatch parked under this node while siblings flow. Raise the envelope with `tide budget set`, then run `tide resume` against this node",
+    );
+  });
+
+  it("BudgetExhausted title attribute equals condition.message verbatim (native tooltip)", () => {
+    render(<ConditionBadge condition={BUDGET_EXHAUSTED} />);
+    const badge = screen.getByTestId("condition-badge-BudgetExhausted");
+    expect(badge).toHaveAttribute("title", BUDGET_EXHAUSTED.message);
+  });
+
   // Test 5: unknown condition type renders nothing (null guard — mirrors coerce() philosophy).
   it("unknown condition type renders nothing (returns null)", () => {
     const unknown: ProjectBlockingCondition = {
@@ -137,14 +220,17 @@ describe("ConditionBadge (14-UI-SPEC §C1 — blocking-condition vocabulary)", (
     ).toBeNull();
   });
 
-  // Test 6: CONDITION_TABLE is exported and iterable with exactly the three known keys.
+  // Test 6: CONDITION_TABLE is exported and iterable with exactly the five known keys.
   // 53-07: extended from 2 to 3 keys with VerifyHalt (53-UI-SPEC §Condition Vocabulary).
-  it("CONDITION_TABLE is exported and has exactly keys BudgetBlocked, BillingHalt, VerifyHalt", () => {
+  // 62-12: extended from 3 to 5 keys with RescopeHold + BudgetExhausted (62-UI-SPEC).
+  it("CONDITION_TABLE is exported and has exactly keys BudgetBlocked, BillingHalt, VerifyHalt, RescopeHold, BudgetExhausted", () => {
     const keys = Object.keys(CONDITION_TABLE);
-    expect(keys).toHaveLength(3);
+    expect(keys).toHaveLength(5);
     expect(keys).toContain("BudgetBlocked");
     expect(keys).toContain("BillingHalt");
     expect(keys).toContain("VerifyHalt");
+    expect(keys).toContain("RescopeHold");
+    expect(keys).toContain("BudgetExhausted");
   });
 
   // Pill shape mirrors StatusBadge: inline-flex gap-1 p-1 px-2 + mono 12px 600.

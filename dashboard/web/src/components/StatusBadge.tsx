@@ -4,6 +4,7 @@ import {
   CircleCheck,
   CircleCheckBig,
   CircleDot,
+  CircleOff,
   CircleX,
   Hand,
   Hourglass,
@@ -19,7 +20,7 @@ import type { CSSProperties } from "react";
 import { clsx } from "../lib/clsx";
 
 /**
- * The 13 CRD `.status.phase` values rendered by `<StatusBadge>`. Sourced
+ * The 14 CRD `.status.phase` values rendered by `<StatusBadge>`. Sourced
  * verbatim from UI-SPEC §Status Vocabulary. Order matches the spec table.
  *
  * `Hourglass` is exported by lucide-react and intentionally imported here so
@@ -30,7 +31,8 @@ import { clsx } from "../lib/clsx";
  *
  * `Verifying`/`VerifyHalted` (53-UI-SPEC §Status Vocabulary, OBS-04) mirror
  * `LevelPhaseVerifying`/`LevelPhaseVerifyHalted` in api/v1alpha3/shared_types.go
- * byte-for-byte.
+ * byte-for-byte. `Culled` (62-UI-SPEC §Status Vocabulary, OVR-01) mirrors
+ * `LevelPhaseCulled` byte-for-byte.
  */
 export type StatusValue =
   | "Pending"
@@ -45,7 +47,8 @@ export type StatusValue =
   | "PushLeakBlocked"
   | "Rejected"
   | "Verifying"
-  | "VerifyHalted";
+  | "VerifyHalted"
+  | "Culled";
 
 type StatusRow = {
   icon: LucideIcon;
@@ -172,6 +175,21 @@ const STATUS_TABLE: Record<StatusValue, StatusRow> = {
     colorVar: "var(--color-status-blocked)",
     srDescription:
       "Verify halted — verification ended without an approved verdict. Review findings and run `tide resume` to advance",
+  },
+  // 62-UI-SPEC §Status Vocabulary (OVR-01, D-06 irreversible). Gray, not
+  // purple: the blocked family means operator-recoverable via `tide resume`;
+  // Culled is terminal. Gray, not red: distinct-from-Failed on all three axes
+  // (the VerifyHalted precedent). CircleOff completes the circle-family
+  // lifecycle glyph language (Circle → CircleDot → CircleCheck / CircleX /
+  // CircleOff) and never collides with Pending's plain Circle within the
+  // shared gray.
+  Culled: {
+    icon: CircleOff,
+    iconName: "CircleOff",
+    label: "Culled",
+    colorVar: "var(--color-status-pending)",
+    srDescription:
+      "Culled — superseded by operator decision. This node and its dependents will never dispatch. To rebuild this work, rescope the parent",
   },
 };
 

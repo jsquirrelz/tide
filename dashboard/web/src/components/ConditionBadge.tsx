@@ -1,4 +1,11 @@
-import { Wallet, CreditCard, OctagonPause, type LucideIcon } from "lucide-react";
+import {
+  Wallet,
+  CreditCard,
+  OctagonPause,
+  Anchor,
+  CircleDollarSign,
+  type LucideIcon,
+} from "lucide-react";
 import type { CSSProperties } from "react";
 import { clsx } from "../lib/clsx";
 
@@ -62,6 +69,32 @@ const CONDITION_TABLE: Record<string, ConditionRow> = {
     colorVar: "var(--color-status-blocked)",
     srDescription:
       "Verification halted without an approved verdict — dispatch held. Review staged findings and run `tide resume`",
+  },
+  // 62-UI-SPEC §Condition Vocabulary (OVR-02): the rescope hold state.
+  // Anchor = held at anchor while the goal is re-planned — the tide
+  // metaphor, and a unique glyph in the blocked family (Wallet / CreditCard /
+  // ShieldAlert / OctagonPause all taken). Node-scoped (Milestone/Phase/Plan),
+  // not Project-level.
+  RescopeHold: {
+    icon: Anchor,
+    iconName: "Anchor",
+    label: "Rescoping",
+    colorVar: "var(--color-status-blocked)",
+    srDescription:
+      "Rescope in progress — dispatch held under this node while the planner re-runs on the new goal. The re-plan parks for approval; approving it supersedes the old subtree",
+  },
+  // 62-UI-SPEC §Condition Vocabulary (OVR-03): the scoped budget-envelope
+  // breach park — the 4th halt-class member. Blocked purple per the
+  // halt-class rule (mirrors BudgetBlocked/BillingHalt; never error red).
+  // CircleDollarSign ≠ Wallet: the project-wide BudgetBlocked badge and this
+  // node-scoped badge can co-occur in one viewport.
+  BudgetExhausted: {
+    icon: CircleDollarSign,
+    iconName: "CircleDollarSign",
+    label: "Budget exhausted",
+    colorVar: "var(--color-status-blocked)",
+    srDescription:
+      "Budget envelope exhausted — dispatch parked under this node while siblings flow. Raise the envelope with `tide budget set`, then run `tide resume` against this node",
   },
 };
 

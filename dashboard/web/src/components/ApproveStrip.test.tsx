@@ -83,6 +83,64 @@ describe("ApproveStrip (Test 2) — two copy-only actions", () => {
   });
 });
 
+describe("ApproveStrip (Test 4) — rescope-park variant (62-UI-SPEC §Component Contract 4)", () => {
+  it("default (rescopePark unset) renders the existing helper text unchanged", () => {
+    renderStrip();
+    expect(
+      screen.getByText(
+        "Awaiting approval — review the artifact above, then approve from your terminal.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Re-plan parked/)).not.toBeInTheDocument();
+  });
+
+  it("rescopePark=true swaps the helper text to the supersede-on-approval copy verbatim", () => {
+    render(
+      <ToastProvider>
+        <ApproveStrip projectName="my-project" rescopePark />
+      </ToastProvider>,
+    );
+    expect(
+      screen.getByText(
+        "Re-plan parked — review the re-planned artifact above. Approving replaces the old subtree: it will be culled and its unspent budget refunded.",
+      ),
+    ).toBeInTheDocument();
+    // The default helper text (a distinct sentence, not the StatusBadge's own
+    // "Awaiting approval" label) must be gone.
+    expect(
+      screen.queryByText(
+        "Awaiting approval — review the artifact above, then approve from your terminal.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("rescopePark=true changes no button, variant, or spacing", async () => {
+    ensureClipboardStub();
+    const spy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+
+    render(
+      <ToastProvider>
+        <ApproveStrip projectName="my-project" rescopePark />
+      </ToastProvider>,
+    );
+
+    const approve = screen.getByRole("button", { name: "Approve" });
+    const reject = screen.getByRole("button", { name: "Reject" });
+    expect(approve).toHaveAttribute("data-variant", "primary");
+    expect(reject).toHaveAttribute("data-variant", "destructive");
+    expect(
+      screen
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("data-testid")?.startsWith("clipboard-copy-")),
+    ).toHaveLength(2);
+
+    await act(async () => {
+      fireEvent.click(approve);
+    });
+    expect(spy).toHaveBeenCalledWith("tide approve my-project");
+  });
+});
+
 describe("ApproveStrip (Test 3) — read-only lock", () => {
   it("has no form elements and issues no fetch on click", async () => {
     ensureClipboardStub();
