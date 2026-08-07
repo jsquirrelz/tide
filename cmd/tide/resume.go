@@ -49,6 +49,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -312,25 +313,41 @@ func maybeResumeNodeScoped(
 // A node carrying no scoped park (condition absent or already False) prints
 // a plain "nothing to resume" line and exits zero without patching — the
 // fence annotation is stamped ONLY when the condition was actually present.
+//
+// WR-08: the status patch is OPTIMISTIC-LOCKED and retried on Conflict. A
+// JSON merge patch replaces the ENTIRE status.conditions array with the
+// CLI's copy, and Milestone/Phase conditions are actively written by four
+// Phase-62 writers (markCulled, reconcileRescope, setBudgetExhaustedIfNeeded,
+// the resume-span marker) on top of the pre-existing Ready machinery — a
+// manager write landing between this Get and this Patch (a ConditionCulled
+// from a concurrent cull, say, or a fresh rescope hold) was silently erased.
+// Every controller-side writer in this phase honors the optimistic lock; this
+// CLI path is on the busiest objects and must too. retry.RetryOnConflict
+// re-reads and re-applies, matching emitBudgetResumeSpanIfNeeded's idiom.
 func resumeNodeScoped(ctx context.Context, c client.Client, ns string, kn KindName, out io.Writer) error {
 	obj, err := GetNode(ctx, c, ns, kn)
 	if err != nil {
 		return err
 	}
 
-	var conditions *[]metav1.Condition
-	switch v := obj.(type) {
-	case *tidev1alpha3.Milestone:
-		conditions = &v.Status.Conditions
-	case *tidev1alpha3.Phase:
-		conditions = &v.Status.Conditions
-	default:
-		// Unreachable: budgetEnvelopeKinds restricts kn.Kind to
-		// milestone/phase, and GetNode's own type switch returns exactly one
-		// of those two concrete types for those kinds.
-		return fmt.Errorf("tide: internal error: unexpected type %T for %s/%s", obj, kn.Kind, kn.Name)
+	conditionsOf := func(o client.Object) (*[]metav1.Condition, error) {
+		switch v := o.(type) {
+		case *tidev1alpha3.Milestone:
+			return &v.Status.Conditions, nil
+		case *tidev1alpha3.Phase:
+			return &v.Status.Conditions, nil
+		default:
+			// Unreachable: budgetEnvelopeKinds restricts kn.Kind to
+			// milestone/phase, and GetNode's own type switch returns exactly
+			// one of those two concrete types for those kinds.
+			return nil, fmt.Errorf("tide: internal error: unexpected type %T for %s/%s", o, kn.Kind, kn.Name)
+		}
 	}
 
+	conditions, err := conditionsOf(obj)
+	if err != nil {
+		return err
+	}
 	cond := meta.FindStatusCondition(*conditions, tidev1alpha3.ConditionBudgetExhausted)
 	if cond == nil || cond.Status != metav1.ConditionTrue {
 		if out != nil {
@@ -339,15 +356,30 @@ func resumeNodeScoped(ctx context.Context, c client.Client, ns string, kn KindNa
 		return nil
 	}
 
-	// Step 1: clear the condition via a status patch.
-	origStatus, ok := obj.DeepCopyObject().(client.Object)
-	if !ok {
-		return fmt.Errorf("tide: internal error: unexpected DeepCopyObject type %T", obj)
-	}
-	statusPatch := client.MergeFrom(origStatus)
-	meta.RemoveStatusCondition(conditions, tidev1alpha3.ConditionBudgetExhausted)
-	if err := c.Status().Patch(ctx, obj, statusPatch); err != nil {
-		return fmt.Errorf("patch status (clear BudgetExhausted) for %s/%s: %w", kn.Kind, kn.Name, err)
+	// Step 1: clear the condition via an OPTIMISTIC-LOCKED status patch,
+	// re-reading on Conflict so a concurrently-written condition is preserved
+	// rather than clobbered by this CLI's stale copy.
+	if rErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		fresh, gErr := GetNode(ctx, c, ns, kn)
+		if gErr != nil {
+			return gErr
+		}
+		freshConditions, cErr := conditionsOf(fresh)
+		if cErr != nil {
+			return cErr
+		}
+		if !meta.IsStatusConditionTrue(*freshConditions, tidev1alpha3.ConditionBudgetExhausted) {
+			return nil // cleared by someone else in the meantime — nothing to do
+		}
+		origStatus, ok := fresh.DeepCopyObject().(client.Object)
+		if !ok {
+			return fmt.Errorf("tide: internal error: unexpected DeepCopyObject type %T", fresh)
+		}
+		statusPatch := client.MergeFromWithOptions(origStatus, client.MergeFromWithOptimisticLock{})
+		meta.RemoveStatusCondition(freshConditions, tidev1alpha3.ConditionBudgetExhausted)
+		return c.Status().Patch(ctx, fresh, statusPatch)
+	}); rErr != nil {
+		return fmt.Errorf("patch status (clear BudgetExhausted) for %s/%s: %w", kn.Kind, kn.Name, rErr)
 	}
 
 	// Step 2: re-fetch (fresh resourceVersion, separate subresource window)

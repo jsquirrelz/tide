@@ -15,6 +15,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,9 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
@@ -938,5 +941,63 @@ func TestResumeNodeScoped_BareProjectNameStillTakesProjectPath(t *testing.T) {
 	}
 	if _, ok := got.Annotations["tideproject.k8s/reject"]; ok {
 		t.Errorf("expected reject annotation cleared via the project-scoped path; still present (annotations=%v)", got.Annotations)
+	}
+}
+
+// TestResumeNodeScoped_ConcurrentConditionWriteSurvives is WR-08's regression
+// lock. The node-scoped resume cleared ConditionBudgetExhausted with a plain
+// client.MergeFrom JSON merge patch, which replaces the ENTIRE
+// status.conditions array with the CLI's possibly-stale copy. Milestone/Phase
+// conditions are actively written by four Phase-62 writers (markCulled,
+// reconcileRescope, setBudgetExhaustedIfNeeded, the resume-span marker) plus
+// the pre-existing Ready machinery, so a manager write landing between the
+// CLI's Get and its Patch — a ConditionCulled from a concurrent cull, say —
+// was silently ERASED. Every controller-side writer in this phase honors the
+// optimistic lock; this CLI path is on the busiest objects and must too.
+func TestResumeNodeScoped_ConcurrentConditionWriteSurvives(t *testing.T) {
+	ms := makeBudgetExhaustedMilestone("ms-raced")
+	base := fake.NewClientBuilder().WithScheme(testScheme(t)).
+		WithObjects(ms).
+		WithStatusSubresource(&tidev1alpha3.Milestone{}, &tidev1alpha3.Phase{}).
+		Build()
+
+	// A manager write lands between the CLI's read and its status patch,
+	// exactly once — the retry must re-read and preserve it.
+	raced := false
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		SubResourcePatch: func(ctx context.Context, cl client.Client, subResource string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+			if _, isMS := obj.(*tidev1alpha3.Milestone); isMS && !raced {
+				raced = true
+				var live tidev1alpha3.Milestone
+				if err := cl.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ms-raced"}, &live); err != nil {
+					return err
+				}
+				meta.SetStatusCondition(&live.Status.Conditions, metav1.Condition{
+					Type:               tidev1alpha3.ConditionCulled,
+					Status:             metav1.ConditionTrue,
+					Reason:             tidev1alpha3.ReasonCulledByOperator,
+					LastTransitionTime: metav1.Now(),
+				})
+				if err := cl.Status().Update(ctx, &live); err != nil {
+					return err
+				}
+			}
+			return cl.Status().Patch(ctx, obj, patch, opts...)
+		},
+	})
+
+	if err := resumeRun(context.Background(), c, "default", "milestone/ms-raced", false, "", io.Discard); err != nil {
+		t.Fatalf("resumeRun: %v", err)
+	}
+
+	var got tidev1alpha3.Milestone
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-raced"}, &got); err != nil {
+		t.Fatalf("get milestone: %v", err)
+	}
+	if cond := meta.FindStatusCondition(got.Status.Conditions, tidev1alpha3.ConditionBudgetExhausted); cond != nil && cond.Status == metav1.ConditionTrue {
+		t.Errorf("expected BudgetExhausted cleared; still present: %+v", cond)
+	}
+	if !meta.IsStatusConditionTrue(got.Status.Conditions, tidev1alpha3.ConditionCulled) {
+		t.Error("the concurrently-written ConditionCulled was erased by the CLI's stale conditions array — the resume patch must be optimistic-locked and retried")
 	}
 }
