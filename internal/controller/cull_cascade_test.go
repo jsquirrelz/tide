@@ -491,6 +491,163 @@ func TestCullCascade_ExtraSeedsCascade(t *testing.T) {
 	}
 }
 
+// TestCullCascade_SupersedeSeedsNotRollUpEvidence (62-15) is the same
+// invariant as TestRescopeSupersedeOnApproval_UnmaterializedReplanSparesAnchor
+// at the runCullCascade seam directly, with no rescope marker in play: a
+// SupersedeSeeds-only cascade culls the superseded Plan and its Task, but
+// their owning Phase and Milestone — whose only materialized member IS that
+// superseded Task — must NOT roll up.
+func TestCullCascade_SupersedeSeedsNotRollUpEvidence(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	anchorPhase := newCullPhase("anchor-phase", "ms") // the surviving rescoped node — NOT a seed
+	oldPlan := newCullPlan("old-plan", "anchor-phase")
+	oldTask := newCullTask("old-task", "old-plan")
+
+	c := newCullFakeClient(t, project, ms, anchorPhase, oldPlan, oldTask)
+
+	if _, err := runCullCascade(ctx, c, project, cullCascadeOpts{
+		SupersedeSeeds: []cullSeed{{Kind: "Plan", Name: "old-plan", UID: oldPlan.UID}},
+	}); err != nil {
+		t.Fatalf("runCullCascade: %v", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(ctx, client.ObjectKeyFromObject(oldPlan), &gotPlan); err != nil {
+		t.Fatalf("get old-plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("old-plan Status.Phase = %q; want Culled", gotPlan.Status.Phase)
+	}
+
+	var gotTask tideprojectv1alpha3.Task
+	if err := c.Get(ctx, client.ObjectKeyFromObject(oldTask), &gotTask); err != nil {
+		t.Fatalf("get old-task: %v", err)
+	}
+	if gotTask.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("old-task Status.Phase = %q; want Culled", gotTask.Status.Phase)
+	}
+
+	var gotPhase tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, client.ObjectKeyFromObject(anchorPhase), &gotPhase); err != nil {
+		t.Fatalf("get anchor-phase: %v", err)
+	}
+	if gotPhase.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
+		t.Error("anchor-phase (owning the sole supersede-seeded Plan) was rolled up to Culled; want NOT rolled up — supersede seeds are not roll-up evidence")
+	}
+
+	var gotMS tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, client.ObjectKeyFromObject(ms), &gotMS); err != nil {
+		t.Fatalf("get ms: %v", err)
+	}
+	if gotMS.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
+		t.Error("ms (owning the anchor Phase) was rolled up to Culled; want NOT rolled up")
+	}
+}
+
+// TestCullCascade_SupersedeSeedsStillCullDependentsAndRollUpElsewhere (62-15)
+// is the preservation half: a Task in a DIFFERENT Plan under a DIFFERENT
+// Phase that genuinely depends on the superseded Task is still culled, and
+// ITS Plan and Phase still roll up — their whole membership died by a real
+// dependency edge, not by supersede. Guards against over-correcting the
+// exclusion into the forward-reachable closure.
+func TestCullCascade_SupersedeSeedsStillCullDependentsAndRollUpElsewhere(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	anchorPhase := newCullPhase("anchor-phase", "ms")
+	oldPlan := newCullPlan("old-plan", "anchor-phase")
+	oldTask := newCullTask("old-task", "old-plan")
+
+	depPhase := newCullPhase("dep-phase", "ms")
+	depPlan := newCullPlan("dep-plan", "dep-phase")
+	depTask := newCullTask("dep-task", "dep-plan", "old-task") // genuinely depends on the superseded Task
+
+	c := newCullFakeClient(t, project, ms, anchorPhase, oldPlan, oldTask, depPhase, depPlan, depTask)
+
+	if _, err := runCullCascade(ctx, c, project, cullCascadeOpts{
+		SupersedeSeeds: []cullSeed{{Kind: "Plan", Name: "old-plan", UID: oldPlan.UID}},
+	}); err != nil {
+		t.Fatalf("runCullCascade: %v", err)
+	}
+
+	var gotDepTask tideprojectv1alpha3.Task
+	if err := c.Get(ctx, client.ObjectKeyFromObject(depTask), &gotDepTask); err != nil {
+		t.Fatalf("get dep-task: %v", err)
+	}
+	if gotDepTask.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("dep-task (genuine transitive dependent of the superseded Task) Status.Phase = %q; want Culled", gotDepTask.Status.Phase)
+	}
+
+	var gotDepPlan tideprojectv1alpha3.Plan
+	if err := c.Get(ctx, client.ObjectKeyFromObject(depPlan), &gotDepPlan); err != nil {
+		t.Fatalf("get dep-plan: %v", err)
+	}
+	if gotDepPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("dep-plan (entire membership died by a genuine dependency, not by supersede) Status.Phase = %q; want Culled", gotDepPlan.Status.Phase)
+	}
+
+	var gotDepPhase tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, client.ObjectKeyFromObject(depPhase), &gotDepPhase); err != nil {
+		t.Fatalf("get dep-phase: %v", err)
+	}
+	if gotDepPhase.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("dep-phase (entire membership died by a genuine dependency, not by supersede) Status.Phase = %q; want Culled", gotDepPhase.Status.Phase)
+	}
+}
+
+// TestCullCascade_OrdinaryRollUpStillMarksFullyCulledAncestors (62-15) pins
+// the Leg 1 roll-up shape for the first time: an ordinary spec.culled seed
+// (no SupersedeSeeds in play) whose dependency closure kills every Task
+// under another Phase's Plan still leaves that Plan, that Phase AND the
+// owning Milestone at Culled. Must be GREEN before and after 62-15's fix —
+// it pins the baseline the fix must not trade away.
+func TestCullCascade_OrdinaryRollUpStillMarksFullyCulledAncestors(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	seedPhase := newCullPhase("seed-phase", "ms")
+	seedPhase.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: metav1.Now()}
+	seedPlan := newCullPlan("seed-plan", "seed-phase")
+	seedTask := newCullTask("task-seed", "seed-plan")
+
+	otherMS := newCullMilestone("other-ms")
+	otherPhase := newCullPhase("other-phase", "other-ms")
+	otherPlan := newCullPlan("other-plan", "other-phase")
+	dependentTask := newCullTask("task-dependent", "other-plan", "task-seed") // sole Task in other-plan/other-phase/other-ms
+
+	c := newCullFakeClient(t, project, ms, seedPhase, seedPlan, seedTask, otherMS, otherPhase, otherPlan, dependentTask)
+
+	if _, err := runCullCascade(ctx, c, project, cullCascadeOpts{}); err != nil {
+		t.Fatalf("runCullCascade: %v", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(ctx, client.ObjectKeyFromObject(otherPlan), &gotPlan); err != nil {
+		t.Fatalf("get other-plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("other-plan (fully culled membership) Status.Phase = %q; want Culled", gotPlan.Status.Phase)
+	}
+
+	var gotPhase tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, client.ObjectKeyFromObject(otherPhase), &gotPhase); err != nil {
+		t.Fatalf("get other-phase: %v", err)
+	}
+	if gotPhase.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("other-phase (fully culled membership) Status.Phase = %q; want Culled", gotPhase.Status.Phase)
+	}
+
+	var gotMS tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, client.ObjectKeyFromObject(otherMS), &gotMS); err != nil {
+		t.Fatalf("get other-ms: %v", err)
+	}
+	if gotMS.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("other-ms (fully culled membership) Status.Phase = %q; want Culled", gotMS.Status.Phase)
+	}
+}
+
 // TestCullCascade_KillsRealisticExecutorJob is a Plan 62-13 gap-closure
 // regression: the fixture builds the dispatch Job exactly the way
 // createDispatchJob (task_controller.go) actually does in production —

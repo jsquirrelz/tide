@@ -20,8 +20,8 @@ limitations under the License.
 // does both exactly once.
 //
 // runCullCascade is called from CullReconciler.Reconcile (cull_controller.go)
-// and is the seam 62-07 (refund arithmetic) and 62-08 (rescope-supersede)
-// fill via cullCascadeOpts.RefundFn and cullCascadeOpts.ExtraSeeds
+// and is the seam 62-07 (refund arithmetic) and 62-08/62-15 (rescope-supersede)
+// fill via cullCascadeOpts.RefundFn and cullCascadeOpts.SupersedeSeeds
 // respectively — declare the exported-shape types exactly as this file does;
 // downstream plans consume them without redefinition.
 package controller
@@ -45,8 +45,8 @@ import (
 )
 
 // cullSeed identifies one node the cascade walks outward from — either a
-// node directly carrying spec.culled, or (62-08) a rescope-superseded old
-// child passed via cullCascadeOpts.ExtraSeeds.
+// node directly carrying spec.culled, or (62-08/62-15) a rescope-superseded
+// old child passed via cullCascadeOpts.SupersedeSeeds.
 type cullSeed struct {
 	Kind string
 	Name string
@@ -66,6 +66,21 @@ type cullCascadeOpts struct {
 	// ExtraSeeds are additional seeds beyond any node directly carrying
 	// spec.culled — 62-08 passes the rescope-superseded old children here.
 	ExtraSeeds []cullSeed
+	// SupersedeSeeds are rescope-superseded old children — seeds that mark a
+	// subtree dead because a rescope replaced it, not because it genuinely
+	// failed or was operator-culled. They seed the cascade exactly like
+	// ExtraSeeds (own member Tasks are culled, dependents cascade), but
+	// their own member Tasks are ALSO excluded from pass 4's roll-up
+	// evidence: a node whose only dead members are superseded ones is being
+	// re-planned, not dying, so it must never roll up to Culled alongside
+	// the subtree it superseded (the 62-14 RESULT.md §2c defect — the
+	// approve-triggered supersede cascade culled the anchor Phase itself
+	// because, at that instant, its only visible member was its old,
+	// now-culled Task; the fresh re-plan's Task had not materialized yet).
+	// The exclusion is deliberately NOT applied to the forward-reachable
+	// closure — a Task elsewhere that genuinely depends on a superseded
+	// Task is still real evidence its own ancestors are dead.
+	SupersedeSeeds []cullSeed
 	// Reason is an optional operator note; not currently interpreted beyond
 	// being available to a future RefundFn/caller.
 	Reason string
@@ -121,7 +136,15 @@ func runCullCascade(ctx context.Context, c client.Client, project *tideprojectv1
 		return result, err
 	}
 
-	seeds, seedRequestedAt := collectCullSeeds(lists, opts.ExtraSeeds)
+	// Union ExtraSeeds and SupersedeSeeds into a fresh slice — both feed
+	// collectCullSeeds identically, but neither caller-supplied slice's
+	// backing array is mutated (SupersedeSeeds needs its own, unmodified
+	// copy again below to compute supersededTaskNames).
+	allExtraSeeds := make([]cullSeed, 0, len(opts.ExtraSeeds)+len(opts.SupersedeSeeds))
+	allExtraSeeds = append(allExtraSeeds, opts.ExtraSeeds...)
+	allExtraSeeds = append(allExtraSeeds, opts.SupersedeSeeds...)
+
+	seeds, seedRequestedAt := collectCullSeeds(lists, allExtraSeeds)
 	result.Seeds = seeds
 	if len(seeds) == 0 {
 		return result, nil
@@ -136,11 +159,27 @@ func runCullCascade(ctx context.Context, c client.Client, project *tideprojectv1
 	resolver := buildScopeResolver(lists.tasks.Items, lists.plans.Items, lists.phases.Items, lists.milestones.Items)
 	culledTaskNames := cullTaskClosure(resolver, lists, seeds)
 
+	// supersededTaskNames is the union of resolver.resolveScope(s.Name) over
+	// opts.SupersedeSeeds ONLY — no dag.ForwardReachable walk. This is
+	// deliberately narrower than culledTaskNames: a Task that is merely a
+	// transitive dependent of a supersede seed is real evidence its own
+	// ancestors are dead and must stay eligible for roll-up (pinned by
+	// TestCullCascade_SupersedeSeedsStillCullDependentsAndRollUpElsewhere).
+	var supersededTaskNames map[string]struct{}
+	if len(opts.SupersedeSeeds) > 0 {
+		supersededTaskNames = make(map[string]struct{})
+		for _, s := range opts.SupersedeSeeds {
+			for _, tn := range resolver.resolveScope(s.Name) {
+				supersededTaskNames[tn] = struct{}{}
+			}
+		}
+	}
+
 	// Pass 3 — CR-level closure (D-62-04b).
 	culledCRNames := cullCRClosure(lists, seeds)
 
 	// Pass 4 — roll-up (D-62-04c).
-	applyCullRollUp(resolver, lists, culledTaskNames, culledCRNames)
+	applyCullRollUp(resolver, lists, culledTaskNames, culledCRNames, supersededTaskNames)
 
 	// Pass 5 — apply: mark every node found above, then kill in-flight Jobs
 	// owned by the culled subtree.
@@ -315,7 +354,15 @@ func cullCRClosure(lists *cullLists, seeds []cullSeed) map[string]struct{} {
 // every member Task is in the culled task set. A node with a surviving member
 // keeps flowing — this IS the "siblings and non-dependents keep flowing"
 // contract; marking it anyway would amend the wave-boundary contract.
-func applyCullRollUp(resolver *scopeResolver, lists *cullLists, culledTaskNames, culledCRNames map[string]struct{}) {
+//
+// supersededTaskNames (62-15, the 62-14 RESULT.md §2c defect) carries an
+// additional exclusion: a node is NOT rolled up if any of its members is in
+// supersededTaskNames, even when every other member is genuinely culled.
+// Tasks culled solely because they were superseded by a rescope are not
+// evidence their ancestors are dead — they are evidence those ancestors are
+// being re-planned, and the fresh re-plan's own Task may not have
+// materialized yet. May be nil (ordinary cull passes never set it).
+func applyCullRollUp(resolver *scopeResolver, lists *cullLists, culledTaskNames, culledCRNames, supersededTaskNames map[string]struct{}) {
 	rollsUp := func(name string) bool {
 		if _, already := culledCRNames[name]; already {
 			return false
@@ -325,6 +372,9 @@ func applyCullRollUp(resolver *scopeResolver, lists *cullLists, culledTaskNames,
 			return false
 		}
 		for _, m := range members {
+			if _, superseded := supersededTaskNames[m]; superseded {
+				return false
+			}
 			if _, ok := culledTaskNames[m]; !ok {
 				return false
 			}
