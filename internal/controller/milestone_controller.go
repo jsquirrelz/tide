@@ -211,6 +211,20 @@ func (r *MilestoneReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
+	// 4d. Phase 62 OVR-03: evaluate this Milestone's own budget envelope (if
+	// configured) and stamp its OWN ConditionBudgetExhausted (D-62-10a — a
+	// dispatching descendant reads it via checkOversightHolds, never patches
+	// it). Non-fatal on error: a budget evaluation failure must not block
+	// the reconcile loop the way a dispatch error would.
+	if milestone.Spec.Budget != nil {
+		settled, reserved, bErr := budget.SubtreeCommittedCents(ctx, r.Client, r.Deps.Reservations, milestone.Namespace, "Milestone", milestone.Name)
+		if bErr != nil {
+			logger.Error(bErr, "budget envelope: SubtreeCommittedCents failed (non-fatal)", "milestone", milestone.Name)
+		} else if sErr := setBudgetExhaustedIfNeeded(ctx, r.Client, &milestone, settled+reserved, milestone.Spec.Budget.AllocatedCents, time.Now()); sErr != nil {
+			logger.Error(sErr, "setBudgetExhaustedIfNeeded failed (non-fatal)", "milestone", milestone.Name)
+		}
+	}
+
 	// 5. Phase 3: planner dispatch body (REQ-SUB-01, D-A2).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcilePlannerDispatch(ctx, &milestone)
