@@ -789,6 +789,23 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Phase 62 OVR-01: CullReconciler is the project-scoped owner of the
+	// cull cascade. Mirrors the WaveReconciler/SystemCandidateReconciler
+	// block's exact idiom above (Client/Scheme/WatchNamespace/
+	// MaxConcurrentReconciles + SetupWithManager + os.Exit(1) on error). No
+	// new config knob is introduced — reuses the Wave concurrency default
+	// (a pure status-cascade reconciler with no dispatch, like Wave/
+	// SystemCandidate).
+	if err := (&controller.CullReconciler{
+		Client:                  mgr.GetClient(),
+		Scheme:                  mgr.GetScheme(),
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Wave,
+		WatchNamespace:          watchNamespace,
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "Cull")
+		os.Exit(1)
+	}
+
 	// Phase 55 SYS-01/SYS-04: System loop (CandidateReconciler +
 	// ExperimentReconciler) registration. Mirrors the WaveReconciler block's
 	// exact idiom above (Client/Scheme/WatchNamespace/MaxConcurrentReconciles
