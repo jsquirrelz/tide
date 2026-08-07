@@ -188,14 +188,17 @@ describe("TaskDetailDrawer — Test 8: Actions row by status (UI-SPEC §10 Locke
     );
     expect(screen.getByRole("button", { name: /^approve$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^reject$/i })).toBeInTheDocument();
-    // Variant inspection: data-variant attribute is the lookup the
-    // ClipboardCopyAction component sets.
+    // Variant inspection via data-variant attribute. 62-12: AwaitingApproval
+    // is now one of the seven Cull-eligible statuses (62-UI-SPEC §Component
+    // Contract 3), so a second destructive button (Cull) now shares the
+    // clipboard-copy-destructive testid — getByRole scoped by accessible
+    // name disambiguates, matching the "Failed" test's precedent below.
     expect(
-      screen.getByTestId("clipboard-copy-primary").textContent,
-    ).toMatch(/approve/i);
+      screen.getByRole("button", { name: /^approve$/i }),
+    ).toHaveAttribute("data-variant", "primary");
     expect(
-      screen.getByTestId("clipboard-copy-destructive").textContent,
-    ).toMatch(/reject/i);
+      screen.getByRole("button", { name: /^reject$/i }),
+    ).toHaveAttribute("data-variant", "destructive");
   });
 
   it("Running renders Cancel (destructive) + Tail logs (CLI) (secondary)", () => {

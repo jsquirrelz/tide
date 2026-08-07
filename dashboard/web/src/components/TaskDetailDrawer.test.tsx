@@ -226,6 +226,101 @@ describe("TaskDetailDrawer — actionsForStatus arms for Verifying/VerifyHalted 
   });
 });
 
+describe("TaskDetailDrawer — Culled arm + Cull-eligible statuses (62-UI-SPEC §Component Contract 3, Auto-Resolved 12/13)", () => {
+  it("Culled renders exactly one secondary 'Rescope parent plan' button copying `tide rescope plan/{plan} --goal-file <edited.md>`", async () => {
+    ensureClipboardStub();
+    const spy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+
+    const task: TaskDetailData = { ...BASE_TASK, status: "Culled" };
+    renderWithToast(
+      <TaskDetailDrawer
+        taskName="t1"
+        task={task}
+        onClose={() => undefined}
+        onOpenLogStream={() => undefined}
+      />,
+    );
+    const actionsRow = screen.getByTestId("drawer-actions");
+    const buttons = within(actionsRow).getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveTextContent("Rescope parent plan");
+    expect(buttons[0]).toHaveAttribute("data-variant", "secondary");
+
+    await act(async () => {
+      fireEvent.click(buttons[0]);
+    });
+    expect(spy).toHaveBeenCalledWith("tide rescope plan/53-08 --goal-file <edited.md>");
+  });
+
+  // The explicit full list — not just Running — per Auto-Resolved decision 12.
+  const CULL_ELIGIBLE = [
+    "Pending",
+    "Dispatching",
+    "Running",
+    "Verifying",
+    "Paused",
+    "AwaitingApproval",
+    "Succeeded",
+  ] as const;
+
+  it.each(CULL_ELIGIBLE)(
+    "status=%s: a destructive Cull button copying `tide cull task/{name} --force` is appended LAST",
+    async (status) => {
+      ensureClipboardStub();
+      const spy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+
+      const task: TaskDetailData = { ...BASE_TASK, status };
+      renderWithToast(
+        <TaskDetailDrawer
+          taskName="t1"
+          task={task}
+          onClose={() => undefined}
+          onOpenLogStream={() => undefined}
+        />,
+      );
+      const actionsRow = screen.getByTestId("drawer-actions");
+      const buttons = within(actionsRow).getAllByRole("button");
+      const last = buttons[buttons.length - 1];
+      expect(last).toHaveTextContent(/^Cull$/);
+      expect(last).toHaveAttribute("data-variant", "destructive");
+
+      await act(async () => {
+        fireEvent.click(last);
+      });
+      expect(spy).toHaveBeenCalledWith("tide cull task/t1 --force");
+    },
+  );
+
+  // The five failure-family terminals — explicitly excluded (their
+  // dependents already never dispatch under the strict profile).
+  const CULL_EXCLUDED = [
+    "Failed",
+    "PushLeaseFailed",
+    "PushLeakBlocked",
+    "Rejected",
+    "VerifyHalted",
+  ] as const;
+
+  it.each(CULL_EXCLUDED)(
+    "status=%s: no Cull button anywhere in the actions row",
+    (status) => {
+      const task: TaskDetailData = { ...BASE_TASK, status };
+      renderWithToast(
+        <TaskDetailDrawer
+          taskName="t1"
+          task={task}
+          onClose={() => undefined}
+          onOpenLogStream={() => undefined}
+        />,
+      );
+      const actionsRow = screen.getByTestId("drawer-actions");
+      expect(
+        within(actionsRow).queryByRole("button", { name: /^cull$/i }),
+      ).toBeNull();
+    },
+  );
+});
+
 describe("TaskDetailDrawer — findings disclosure (53-UI-SPEC Contract 2)", () => {
   const TASK_WITH_VERIFICATION: TaskDetailData = {
     ...BASE_TASK,
