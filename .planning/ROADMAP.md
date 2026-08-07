@@ -47,7 +47,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 59: Generate-and-Filter at Planner Seams** - N candidate plans generated in parallel; only the judged winner materializes children (completed 2026-08-02)
 - [x] **Phase 60: Executor Rung Migration** - The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions built for it (completed 2026-08-04)
 - [x] **Phase 61: Tournament Selection (Cost-Gated Opt-In)** - Bracket tournament available as an explicit, budget-precomputed opt-in — never a default posture (completed 2026-08-05)
-- [ ] **Phase 62: Oversight Command Surface + Full-Loop Observability Provenance** - Cull/rescope/budget verbs as declarative spec edits (evidence informs, the human decides); every shipped loop/fan-out shape Phoenix-queryable
+- [x] **Phase 62: Oversight Command Surface + Full-Loop Observability Provenance** - Cull/rescope/budget verbs as declarative spec edits (evidence informs, the human decides); every shipped loop/fan-out shape Phoenix-queryable (completed 2026-08-07)
 - [ ] **Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision** - `init_chat_model` multi-provider dispatch, provider-aware credproxy, and the recorded CLI-deprecation decision
 
 ## Phase Details
@@ -539,7 +539,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 62-14-PLAN.md — OVR-05 live three-verb proof + OBS-06 Phoenix leg + ci-gate sweep (wave 6)
+- [x] 62-14-PLAN.md — OVR-05 live three-verb proof + OBS-06 Phoenix leg + ci-gate sweep (wave 6)
 
 ### Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision
 
@@ -579,5 +579,5 @@ Plans:
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
-| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 13/14 | In Progress|  |
+| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 14/14 | Complete   | 2026-08-07 |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
