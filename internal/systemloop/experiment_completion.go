@@ -265,20 +265,26 @@ func (r *ExperimentReconciler) patchRunningTerminal(ctx context.Context, exp *ti
 		})
 	}
 
-	// OBS-06 D-15/D-62-05b: the evaluation span is emitted here, immediately
-	// before the status patch below, gated on reconcileRunning's own
-	// pre-patch exp.Status.Evaluation == nil check (its early return means
-	// patchRunningTerminal is only ever reached once per experiment).
-	// parkedForApproval covers both branches above that leave the
-	// experiment at AwaitingApproval. Emission never blocks or fails this
-	// reconcile — synthesizeExperimentEvaluationSpan returns a bool, never
-	// an error, and every skip path already logs internally.
-	parkedForApproval := verdict == pkgdispatch.VerdictApproved || exp.Spec.ShadowPair != nil
-	synthesizeExperimentEvaluationSpan(ctx, r.Client, exp, out, verdict, parkedForApproval)
-
 	if pErr := r.Status().Patch(ctx, exp, patch); pErr != nil {
 		return ctrl.Result{}, pErr
 	}
+
+	// OBS-06 D-15/D-62-05b: the evaluation span is emitted AFTER a successful
+	// status patch (WR-05). The once-only argument — "gated on
+	// reconcileRunning's pre-patch exp.Status.Evaluation == nil" — only holds
+	// when the patch actually lands: on a Conflict or any transient patch
+	// error the reconcile retries, re-enters patchRunningTerminal, and would
+	// emit a SECOND system.evaluation span. Patch-then-emit matches
+	// recordPromotion's ordering in this same package and the codebase's
+	// mark-then-emit discipline generally (emitBudgetResumeSpanIfNeeded,
+	// PhaseSpanEmittedUID), which deliberately chooses span loss over span
+	// duplication. Emission never blocks or fails this reconcile —
+	// synthesizeExperimentEvaluationSpan returns a bool, never an error, and
+	// every skip path already logs internally. parkedForApproval covers both
+	// branches above that leave the experiment at AwaitingApproval.
+	parkedForApproval := verdict == pkgdispatch.VerdictApproved || exp.Spec.ShadowPair != nil
+	synthesizeExperimentEvaluationSpan(ctx, r.Client, exp, out, verdict, parkedForApproval)
+
 	r.Deps.EvalReservations.Settle(string(exp.UID))
 	return ctrl.Result{}, nil
 }

@@ -32,6 +32,7 @@ package systemloop
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"go.opentelemetry.io/otel"
@@ -42,12 +43,15 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
@@ -96,6 +100,67 @@ func promotionSpanTestExperiment(name, projectRef string) *tideprojectv1alpha3.S
 	return &tideprojectv1alpha3.SystemExperiment{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
 		Spec:       tideprojectv1alpha3.SystemExperimentSpec{ProjectRef: projectRef},
+	}
+}
+
+// ─── WR-05: patch-then-emit, never emit-then-patch ─────────────────────────
+
+// TestPatchRunningTerminalEmitsOnlyAfterSuccessfulPatch is WR-05's regression
+// lock. synthesizeExperimentEvaluationSpan used to fire immediately BEFORE
+// r.Status().Patch. The once-only argument — "gated on reconcileRunning's
+// pre-patch exp.Status.Evaluation == nil" — only holds when the patch
+// actually lands: on a Conflict or transient patch error the reconcile
+// retries, re-enters patchRunningTerminal, and emits a SECOND
+// system.evaluation span. That inverts the codebase's own mark-then-emit
+// discipline (emitBudgetResumeSpanIfNeeded, PhaseSpanEmittedUID,
+// recordPromotion), which deliberately chooses span loss over duplication.
+func TestPatchRunningTerminalEmitsOnlyAfterSuccessfulPatch(t *testing.T) {
+	spanExp := setupPromotionSpanExporter(t)
+
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "proj-wr05", Namespace: "default", UID: types.UID(promotionSpanTestProjectUID),
+		},
+	}
+	experiment := promotionSpanTestExperiment("exp-wr05", project.Name)
+	experiment.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
+
+	failPatch := true
+	c := fake.NewClientBuilder().
+		WithScheme(promotionSpanTestScheme(t)).
+		WithObjects(project, experiment).
+		WithStatusSubresource(&tideprojectv1alpha3.SystemExperiment{}).
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourcePatch: func(ctx context.Context, cl client.Client, subResource string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+				if _, isExp := obj.(*tideprojectv1alpha3.SystemExperiment); isExp && failPatch {
+					return apierrors.NewConflict(
+						schema.GroupResource{Group: "tideproject.k8s", Resource: "systemexperiments"},
+						obj.GetName(), errors.New("simulated transient conflict"))
+				}
+				return cl.Status().Patch(ctx, obj, patch, opts...)
+			},
+		}).
+		Build()
+
+	r := &ExperimentReconciler{Client: c, Scheme: promotionSpanTestScheme(t)}
+	out := pkgdispatch.EnvelopeOut{
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved},
+	}
+
+	if _, err := r.patchRunningTerminal(context.Background(), experiment.DeepCopy(), out); err == nil {
+		t.Fatal("expected the injected status-patch conflict to surface as an error")
+	}
+	if got := len(spanExp.GetSpans()); got != 0 {
+		t.Fatalf("recorded %d spans after a FAILED status patch; want 0 — the retry would duplicate it", got)
+	}
+
+	// The conflict clears; the retried reconcile emits exactly one span.
+	failPatch = false
+	if _, err := r.patchRunningTerminal(context.Background(), experiment.DeepCopy(), out); err != nil {
+		t.Fatalf("retry patchRunningTerminal: %v", err)
+	}
+	if got := len(spanExp.GetSpans()); got != 1 {
+		t.Errorf("recorded %d spans across the failed + retried pass; want exactly 1", got)
 	}
 }
 
