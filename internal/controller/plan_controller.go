@@ -190,6 +190,18 @@ func (r *PlanReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		}
 	}
 
+	// 4c. Phase 62 OVR-02: hold/kill/re-plan a rescoped Plan before any
+	// dispatch logic below runs. Tasks are not rescopable (D-05); this hook
+	// is intentionally absent from TaskReconciler.
+	if plan.Spec.Rescope != nil {
+		rescopeProject := r.resolveProjectForPlan(ctx, &plan)
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, rescopeProject, &plan, "plan", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
 	// 5. Dispatcher seam (REQ-SUB-01). Phase 3 splits this:
 	// 5a. Planner dispatch — fires when Plan has no Tasks yet (D-A2).
 	// 5b. Wave materialization — Phase 2 logic; runs once Tasks exist and
@@ -264,6 +276,16 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	// bool, error) signature: dispatched=true suppresses reconcileWaveMaterialization.
 	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
 		if gates.CheckApprove(plan, "plan") {
+			// Phase 62 OVR-02/D-01: when this approval is superseding a
+			// rescope-parked re-plan, cull the old subtree through the SAME
+			// cascade cull uses BEFORE ever consuming the approve annotation
+			// or resuming — self-guards to done=true (no-op) when no rescope
+			// is pending, so ordinary approvals are unaffected.
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.resolveProjectForPlan(ctx, plan), plan, "plan"); sErr != nil {
+				return ctrl.Result{}, true, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, true, nil
+			}
 			// Consume annotation + return to Running + record ApprovedByUser (D-04).
 			// Requeue immediately — the Running branch (below) calls
 			// handlePlannerJobCompletion which owns ChildCount-gated succession (D-03).
@@ -306,7 +328,16 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	); err != nil {
 		return ctrl.Result{}, false, fmt.Errorf("list tasks for plan %s: %w", plan.Name, err)
 	}
-	if len(taskList.Items) > 0 {
+	// Phase 62 D-01: an old, rescope-superseded Task stays held (visible,
+	// inert) but must not block a fresh re-plan dispatch — only count Tasks
+	// NOT carrying the supersede label.
+	activeTaskCount := 0
+	for i := range taskList.Items {
+		if !rescopeChildExcluded(&taskList.Items[i]) {
+			activeTaskCount++
+		}
+	}
+	if activeTaskCount > 0 {
 		return ctrl.Result{}, false, nil
 	}
 
@@ -1049,6 +1080,12 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 	// moment approval lands. Mirrors milestone_controller.go:510-553.
 	if project != nil {
 		policy := gates.EvaluatePolicy(project.Spec.Gates, "plan")
+		// Phase 62 OVR-02/D-62-08c: a re-planned artifact always crosses the
+		// human gate before its subtree supersedes the old one, regardless
+		// of gate config. gates.EvaluatePolicy itself stays untouched.
+		if rescopeForcesApprovalPark(plan) {
+			policy = gates.PolicyApprove
+		}
 		if policy == gates.PolicyApprove || policy == gates.PolicyPause {
 			// Check if this level was already approved (permanent ApprovedByUser or
 			// ResumedByUser condition with Status=False means the park was lifted).
@@ -2221,6 +2258,15 @@ func (r *PlanReconciler) patchPlanAwaitingApproval(ctx context.Context, plan *ti
 	if policy == gates.PolicyPause {
 		reason = tideprojectv1alpha3.ReasonPausedAtBoundary
 		message = "Plan paused at boundary; requires explicit resume"
+	}
+	// Phase 62 OVR-02/D-01: when a rescope hold is active, the park is
+	// warning the operator that approving supersedes (culls) the old
+	// subtree. Reads the hold condition directly (the gate-policy override
+	// above is the sole park-decision call site per file) — the two signals
+	// are equivalent in this window (Task 1 sets the hold in the same pass
+	// it stamps RescopeAppliedRevision).
+	if checkRescopeHold(plan) {
+		message = rescopeParkMessage
 	}
 	// Optimistic lock: a stale-snapshot re-park must not blind-merge over a
 	// concurrent approve's Running+ApprovedByUser write — that clobber consumes

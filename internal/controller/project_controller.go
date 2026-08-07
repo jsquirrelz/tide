@@ -282,6 +282,19 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 
+	// 4b. Phase 62 OVR-02: hold/kill/re-plan a rescoped Project before any
+	// dispatch logic below runs. D-62-08e: the Project IS the widest blast
+	// radius; the goal text is Spec.OutcomePrompt itself, so no artifact
+	// staging step. Tasks are not rescopable (D-05); this hook is
+	// intentionally absent from TaskReconciler.
+	if project.Spec.Rescope != nil {
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, &project, &project, "project", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
 	// 5. Phase 2: dispatcher seam — init Job + budget gate + bypass watch (REQ-SUB-01).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcileProjectPhase2(ctx, &project)
@@ -1417,6 +1430,24 @@ func (r *ProjectReconciler) setBoundaryPushedCondition(ctx context.Context, proj
 	return r.Status().Patch(ctx, project, patch)
 }
 
+// patchProjectRescopeAwaitingApproval parks the Project at
+// Status.Phase=AwaitingApproval (the shared LevelPhaseAwaitingApproval
+// string value — Project has no dedicated phase constant since D-02
+// otherwise leaves this level gate-free) when a pending rescope's re-plan
+// completes (Phase 62 OVR-02/D-62-08c). Optimistic-locked, mirroring every
+// other patch{Level}AwaitingApproval wrapper's race protection against a
+// concurrent approve's Running+ApprovedByUser write.
+func (r *ProjectReconciler) patchProjectRescopeAwaitingApproval(ctx context.Context, project *tidev1alpha3.Project) (ctrl.Result, error) {
+	return patchLevelStatus(ctx, r.Client, project, &project.Status.Conditions, &project.Status.Phase, tidev1alpha3.LevelPhaseAwaitingApproval, true, ctrl.Result{},
+		metav1.Condition{
+			Type:    tidev1alpha3.ConditionWaveOrLevelPaused,
+			Status:  metav1.ConditionTrue,
+			Reason:  tidev1alpha3.ReasonAwaitingApproval,
+			Message: rescopeParkMessage,
+		},
+	)
+}
+
 // boundaryPushRequeue returns the capped-exponential inter-attempt delay:
 // 2m, 4m, 8m, … capped at boundaryPushMaxBackoff. attempts is the number of
 // attempts already made (>= 1 after the first dispatch).
@@ -2185,6 +2216,39 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 		}
 		if hErr := setBillingHaltIfNeeded(ctx, r.Client, project, out.Reason, jobStart); hErr != nil {
 			logger.Error(hErr, "setBillingHaltIfNeeded failed (non-fatal)", "project", project.Name)
+		}
+	}
+
+	// Phase 62 OVR-02/D-62-08c: a rescoped Project's re-planned artifact
+	// always crosses the human gate before its new Milestone children
+	// materialize as trusted, EVEN THOUGH D-02 otherwise leaves
+	// Project→Milestone gate-free — the override, never a change to
+	// gates.EvaluatePolicy (which has no "project" case at all). Ordinary
+	// runs (no pending rescope) fall straight through to the unconditional
+	// D-02 auto-proceed below, unaffected.
+	if rescopeForcesApprovalPark(project) {
+		alreadyApproved := false
+		if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionWaveOrLevelPaused); c != nil {
+			if c.Status == metav1.ConditionFalse &&
+				(c.Reason == tidev1alpha3.ReasonApprovedByUser || c.Reason == tidev1alpha3.ReasonResumedByUser) {
+				alreadyApproved = true
+			}
+		}
+		if !alreadyApproved {
+			if !gates.CheckApprove(project, "project") {
+				return r.patchProjectRescopeAwaitingApproval(ctx, project)
+			}
+			// D-01: cull the old subtree through the SAME cascade cull uses
+			// BEFORE ever consuming the approve annotation or resuming.
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, project, project, "project"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
+			if _, cErr := consumeApproveAndResume(ctx, r.Client, project, &project.Status.Conditions, &project.Status.Phase, "project", "Project rescope approved; new Milestone children will dispatch"); cErr != nil {
+				return ctrl.Result{}, cErr
+			}
+			// Fall through to ChildCount-gated succession below.
 		}
 	}
 

@@ -189,6 +189,18 @@ func (r *PhaseReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		}
 	}
 
+	// 4c. Phase 62 OVR-02: hold/kill/re-plan a rescoped Phase before any
+	// dispatch logic below runs. Tasks are not rescopable (D-05); this hook
+	// is intentionally absent from TaskReconciler.
+	if phase.Spec.Rescope != nil {
+		rescopeProject := r.resolveProject(ctx, &phase)
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, rescopeProject, &phase, "phase", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
 	// 5. Phase 3: planner dispatch body (REQ-SUB-01, D-A2).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcilePlannerDispatch(ctx, &phase)
@@ -291,6 +303,16 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 	// Phase 12 D-01/D-04: approval never jumps a level to Succeeded past its children.
 	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
 		if gates.CheckApprove(ph, "phase") {
+			// Phase 62 OVR-02/D-01: when this approval is superseding a
+			// rescope-parked re-plan, cull the old subtree through the SAME
+			// cascade cull uses BEFORE ever consuming the approve annotation
+			// or resuming — self-guards to done=true (no-op) when no rescope
+			// is pending, so ordinary approvals are unaffected.
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.resolveProject(ctx, ph), ph, "phase"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
 			// Consume annotation + return to Running + record ApprovedByUser (D-04).
 			// Requeue immediately — the Running branch calls handleJobCompletion
 			// which owns the ChildCount-gated succession (D-03 invariant).
@@ -342,6 +364,11 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 			return ctrl.Result{}, fmt.Errorf("idempotency: list plans: %w", lErr)
 		}
 		for i := range existingPlans.Items {
+			// Phase 62 D-01: an old, rescope-superseded child stays held
+			// (visible, inert) but must not block a fresh re-plan dispatch.
+			if rescopeChildExcluded(&existingPlans.Items[i]) {
+				continue
+			}
 			if existingPlans.Items[i].Spec.PhaseRef == ph.Name || metav1.IsControlledBy(&existingPlans.Items[i], ph) {
 				// Phase already has a child Plan — planner already authored; skip dispatch.
 				return ctrl.Result{}, nil
@@ -852,6 +879,12 @@ func (r *PhaseReconciler) handleJobCompletion(ctx context.Context, ph *tideproje
 	// condition, skip the park — don't re-park an already-approved level.
 	if project != nil {
 		policy := gates.EvaluatePolicy(project.Spec.Gates, "phase")
+		// Phase 62 OVR-02/D-62-08c: a re-planned artifact always crosses the
+		// human gate before its subtree supersedes the old one, regardless
+		// of gate config. gates.EvaluatePolicy itself stays untouched.
+		if rescopeForcesApprovalPark(ph) {
+			policy = gates.PolicyApprove
+		}
 		if policy == gates.PolicyApprove || policy == gates.PolicyPause {
 			alreadyApproved := false
 			if c := meta.FindStatusCondition(ph.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused); c != nil {
@@ -1083,6 +1116,15 @@ func (r *PhaseReconciler) patchPhaseAwaitingApproval(ctx context.Context, ph *ti
 	if policy == gates.PolicyPause {
 		reason = tideprojectv1alpha3.ReasonPausedAtBoundary
 		message = "Phase paused at boundary; requires explicit resume"
+	}
+	// Phase 62 OVR-02/D-01: when a rescope hold is active, the park is
+	// warning the operator that approving supersedes (culls) the old
+	// subtree. Reads the hold condition directly (the gate-policy override
+	// above is the sole park-decision call site per file) — the two signals
+	// are equivalent in this window (Task 1 sets the hold in the same pass
+	// it stamps RescopeAppliedRevision).
+	if checkRescopeHold(ph) {
+		message = rescopeParkMessage
 	}
 	// Optimistic lock: a stale-snapshot re-park must not blind-merge over a
 	// concurrent approve's Running+ApprovedByUser write — that clobber consumes

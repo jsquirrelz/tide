@@ -193,6 +193,24 @@ func (r *MilestoneReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
+	// 4c. Phase 62 OVR-02: hold/kill/re-plan a rescoped Milestone before any
+	// dispatch logic below runs. Tasks are not rescopable (D-05); this hook
+	// is intentionally absent from TaskReconciler.
+	if milestone.Spec.Rescope != nil {
+		var rescopeProject *tideprojectv1alpha3.Project
+		if milestone.Spec.ProjectRef != "" {
+			var p tideprojectv1alpha3.Project
+			if err := r.Get(ctx, client.ObjectKey{Namespace: milestone.Namespace, Name: milestone.Spec.ProjectRef}, &p); err == nil {
+				rescopeProject = &p
+			}
+		}
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, rescopeProject, &milestone, "milestone", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
 	// 5. Phase 3: planner dispatch body (REQ-SUB-01, D-A2).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcilePlannerDispatch(ctx, &milestone)
@@ -288,6 +306,23 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 	// Phase 12 D-04: approve never jumps a level to Succeeded past its children.
 	if ms.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
 		if gates.CheckApprove(ms, "milestone") {
+			// Phase 62 OVR-02/D-01: when this approval is superseding a
+			// rescope-parked re-plan, cull the old subtree through the SAME
+			// cascade cull uses BEFORE ever consuming the approve annotation
+			// or resuming — self-guards to done=true (no-op) when no rescope
+			// is pending, so ordinary approvals are unaffected.
+			var rescopeProject *tideprojectv1alpha3.Project
+			if ms.Spec.ProjectRef != "" {
+				var p tideprojectv1alpha3.Project
+				if err := r.Get(ctx, client.ObjectKey{Namespace: ms.Namespace, Name: ms.Spec.ProjectRef}, &p); err == nil {
+					rescopeProject = &p
+				}
+			}
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, rescopeProject, ms, "milestone"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
 			// Consume annotation + return to Running + record ApprovedByUser (D-04).
 			// Requeue immediately — the Running branch (below) calls handleJobCompletion
 			// which owns the ChildCount-gated succession (D-03 invariant).
@@ -346,6 +381,11 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 			return ctrl.Result{}, fmt.Errorf("idempotency: list phases: %w", lErr)
 		}
 		for i := range existingPhases.Items {
+			// Phase 62 D-01: an old, rescope-superseded child stays held
+			// (visible, inert) but must not block a fresh re-plan dispatch.
+			if rescopeChildExcluded(&existingPhases.Items[i]) {
+				continue
+			}
 			if existingPhases.Items[i].Spec.MilestoneRef == ms.Name || metav1.IsControlledBy(&existingPhases.Items[i], ms) {
 				// Milestone already has a child Phase — planner already authored; skip dispatch.
 				return ctrl.Result{}, nil
@@ -900,6 +940,12 @@ func (r *MilestoneReconciler) handleJobCompletion(ctx context.Context, ms *tidep
 	// do not re-park an already-approved level.
 	if project != nil {
 		policy := gates.EvaluatePolicy(project.Spec.Gates, "milestone")
+		// Phase 62 OVR-02/D-62-08c: a re-planned artifact always crosses the
+		// human gate before its subtree supersedes the old one, regardless
+		// of gate config. gates.EvaluatePolicy itself stays untouched.
+		if rescopeForcesApprovalPark(ms) {
+			policy = gates.PolicyApprove
+		}
 		if policy == gates.PolicyApprove || policy == gates.PolicyPause {
 			// Check if this level was already approved (permanent ApprovedByUser or
 			// ResumedByUser condition with Status=False means the park was lifted).
@@ -1140,6 +1186,15 @@ func (r *MilestoneReconciler) patchMilestoneAwaitingApproval(ctx context.Context
 	if policy == gates.PolicyPause {
 		reason = tideprojectv1alpha3.ReasonPausedAtBoundary
 		message = "Milestone paused at boundary; requires explicit resume"
+	}
+	// Phase 62 OVR-02/D-01: when a rescope hold is active, the park is
+	// warning the operator that approving supersedes (culls) the old
+	// subtree. Reads the hold condition directly (the gate-policy override
+	// above is the sole park-decision call site per file) — the two signals
+	// are equivalent in this window (Task 1 sets the hold in the same pass
+	// it stamps RescopeAppliedRevision).
+	if checkRescopeHold(ms) {
+		message = rescopeParkMessage
 	}
 	// Optimistic lock (WR-02 idiom): the park overwrites ConditionWaveOrLevelPaused —
 	// the very condition whose False/ApprovedByUser value is the gate hook's only
