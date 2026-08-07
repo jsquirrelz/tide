@@ -265,6 +265,17 @@ func (r *ExperimentReconciler) patchRunningTerminal(ctx context.Context, exp *ti
 		})
 	}
 
+	// OBS-06 D-15/D-62-05b: the evaluation span is emitted here, immediately
+	// before the status patch below, gated on reconcileRunning's own
+	// pre-patch exp.Status.Evaluation == nil check (its early return means
+	// patchRunningTerminal is only ever reached once per experiment).
+	// parkedForApproval covers both branches above that leave the
+	// experiment at AwaitingApproval. Emission never blocks or fails this
+	// reconcile — synthesizeExperimentEvaluationSpan returns a bool, never
+	// an error, and every skip path already logs internally.
+	parkedForApproval := verdict == pkgdispatch.VerdictApproved || exp.Spec.ShadowPair != nil
+	synthesizeExperimentEvaluationSpan(ctx, r.Client, exp, out, verdict, parkedForApproval)
+
 	if pErr := r.Status().Patch(ctx, exp, patch); pErr != nil {
 		return ctrl.Result{}, pErr
 	}
