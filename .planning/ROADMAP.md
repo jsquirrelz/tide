@@ -511,8 +511,8 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 62-01-PLAN.md — Oversight CRD vocabulary + cull/rescope/budget spec markers (wave 1)
-- [ ] 62-02-PLAN.md — Shared primitives: dag.ForwardReachable, TotalReservedFor, oversight/tidepool span attrs (wave 1)
+- [x] 62-01-PLAN.md — Oversight CRD vocabulary + cull/rescope/budget spec markers (wave 1)
+- [x] 62-02-PLAN.md — Shared primitives: dag.ForwardReachable, TotalReservedFor, oversight/tidepool span attrs (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -579,5 +579,5 @@ Plans:
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
-| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 0/TBD | Not started | - |
+| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 2/14 | In Progress|  |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
