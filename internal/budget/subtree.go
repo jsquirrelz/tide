@@ -28,6 +28,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -119,23 +120,27 @@ func DescendantTaskUIDs(ctx context.Context, c client.Client, ns, kind, name str
 		}
 	}
 
-	switch kind {
-	case "Task":
+	// Kind matching is case-insensitive: controller callers pass the cull
+	// cascade's capitalized cullSeed.Kind ("Milestone"), CLI callers pass
+	// the D-09 grammar's lowercase kind ("milestone") straight from
+	// ParseKindName. One tolerant seam beats normalizing at every caller.
+	switch strings.ToLower(kind) {
+	case "task":
 		for i := range tasks.Items {
 			if tasks.Items[i].Name == name {
 				addTask(string(tasks.Items[i].UID))
 				break
 			}
 		}
-	case "Plan":
+	case "plan":
 		if _, ok := planExists[name]; ok {
 			addPlan(name)
 		}
-	case "Phase":
+	case "phase":
 		if _, ok := phaseExists[name]; ok {
 			addPhase(name)
 		}
-	case "Milestone":
+	case "milestone":
 		for _, phaseName := range phasesByMilestone[name] {
 			addPhase(phaseName)
 		}
