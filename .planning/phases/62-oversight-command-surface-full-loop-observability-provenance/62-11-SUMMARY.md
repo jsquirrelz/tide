@@ -100,3 +100,12 @@ None - no external service configuration required.
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+- FOUND: `internal/budget/subtree.go`
+- FOUND: `cmd/dashboard/api/projects.go`
+- FOUND: `.planning/phases/62-oversight-command-surface-full-loop-observability-provenance/62-11-SUMMARY.md`
+- FOUND commit `72d9147b` (Task 1)
+- FOUND commit `17d49524` (Task 1 gofmt fixup)
+- FOUND commit `202984ab` (Task 2)
