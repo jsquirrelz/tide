@@ -390,3 +390,216 @@ func TestSubtreeReservedFromJobs_ListErrorPropagates(t *testing.T) {
 		t.Fatalf("expected wrapped %v; got %v", wantErr, err)
 	}
 }
+
+// --- SubtreeSpendIndex (Task 1, Phase 62-11) ---
+
+// buildSpendIndexFixture assembles a two-level hierarchy (2 Milestones, one
+// with 2 Phases, one with none; an orphan Plan; in-flight reserved Jobs
+// mirroring the exact label shape SubtreeReservedFromJobs/RederiveReservations
+// read) shared by the equivalence test and the direct-behavior tests below.
+func buildSpendIndexFixture(t *testing.T) client.Client {
+	t.Helper()
+	ms1 := makeMilestoneForSubtreeTest("ms1")
+	lonelyMS := makeMilestoneForSubtreeTest("lonely-ms")
+	ph1 := makePhaseForSubtreeTest("ph1", "ms1")
+	ph2 := makePhaseForSubtreeTest("ph2", "ms1")
+	pl1 := makePlanForSubtreeTest("pl1", "ph1")
+	pl2 := makePlanForSubtreeTest("pl2", "ph2")
+	orphanPlan := makePlanForSubtreeTest("orphan-pl", "nonexistent-phase")
+
+	t1 := makeTaskForSubtreeTest("t1", "pl1", "uid-t1", 700)
+	t2 := makeTaskForSubtreeTest("t2", "pl1", "uid-t2", 300)
+	t3 := makeTaskForSubtreeTest("t3", "pl2", "uid-t3", 1500)
+	orphanTask := makeTaskForSubtreeTest("orphan-t", "orphan-pl", "uid-orphan", 50)
+
+	jActive := makeReservedJob("j-active-t1", "uid-t1", "task", 1, "200")
+	jDone := makeReservedJob("j-done-t2", "uid-t2", "task", 0, "999")       // Active=0 — skipped
+	jSystem := makeReservedJob("j-system-t3", "uid-t3", "system", 1, "888") // system level — skipped
+	jOrphan := makeReservedJob("j-active-orphan", "uid-orphan", "task", 1, "25")
+
+	return newSubtreeFakeClient(t,
+		ms1, lonelyMS, ph1, ph2, pl1, pl2, orphanPlan,
+		t1, t2, t3, orphanTask,
+		jActive, jDone, jSystem, jOrphan,
+	)
+}
+
+// TestSubtreeSpendIndex_AgreesWithPerNodeFunctions is the plan's required
+// equivalence case: for every kind/name in the fixture, the index's For()
+// output must equal what SubtreeSettledCents + SubtreeReservedFromJobs
+// (composed via DescendantTaskUIDs, the same as SubtreeCommittedCents does)
+// would independently compute.
+func TestSubtreeSpendIndex_AgreesWithPerNodeFunctions(t *testing.T) {
+	c := buildSpendIndexFixture(t)
+	ctx := context.Background()
+
+	idx, err := SubtreeSpendIndex(ctx, c, "default")
+	if err != nil {
+		t.Fatalf("SubtreeSpendIndex: %v", err)
+	}
+
+	cases := []struct {
+		kind, name string
+	}{
+		{"Milestone", "ms1"},
+		{"Milestone", "lonely-ms"},
+		{"Phase", "ph1"},
+		{"Phase", "ph2"},
+		{"Plan", "pl1"},
+		{"Plan", "pl2"},
+		{"Plan", "orphan-pl"},
+		{"Task", "t1"},
+		{"Task", "t2"},
+		{"Task", "t3"},
+		{"Task", "orphan-t"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.kind+"/"+tc.name, func(t *testing.T) {
+			uids, err := DescendantTaskUIDs(ctx, c, "default", tc.kind, tc.name)
+			if err != nil {
+				t.Fatalf("DescendantTaskUIDs: %v", err)
+			}
+			wantSettled, err := settledCentsForUIDs(ctx, c, "default", uids)
+			if err != nil {
+				t.Fatalf("settledCentsForUIDs: %v", err)
+			}
+			wantReserved, err := SubtreeReservedFromJobs(ctx, c, "default", uids)
+			if err != nil {
+				t.Fatalf("SubtreeReservedFromJobs: %v", err)
+			}
+
+			gotSettled, gotReserved := idx.For(tc.kind, tc.name)
+			if gotSettled != wantSettled {
+				t.Errorf("settled: index=%d per-node=%d", gotSettled, wantSettled)
+			}
+			if gotReserved != wantReserved {
+				t.Errorf("reserved: index=%d per-node=%d", gotReserved, wantReserved)
+			}
+		})
+	}
+}
+
+// TestSubtreeSpendIndex_MilestoneTotalsSumPhases proves a Milestone's totals
+// equal the sum of its Phases' totals (ph1: 700+300 settled, 200 reserved;
+// ph2: 1500 settled, 0 reserved [its Job is system-level, skipped]).
+func TestSubtreeSpendIndex_MilestoneTotalsSumPhases(t *testing.T) {
+	c := buildSpendIndexFixture(t)
+	idx, err := SubtreeSpendIndex(context.Background(), c, "default")
+	if err != nil {
+		t.Fatalf("SubtreeSpendIndex: %v", err)
+	}
+
+	ph1Settled, ph1Reserved := idx.For("phase", "ph1")
+	ph2Settled, ph2Reserved := idx.For("phase", "ph2")
+	msSettled, msReserved := idx.For("milestone", "ms1")
+
+	if msSettled != ph1Settled+ph2Settled {
+		t.Errorf("milestone settled=%d, want sum of phases %d+%d=%d", msSettled, ph1Settled, ph2Settled, ph1Settled+ph2Settled)
+	}
+	if msReserved != ph1Reserved+ph2Reserved {
+		t.Errorf("milestone reserved=%d, want sum of phases %d+%d=%d", msReserved, ph1Reserved, ph2Reserved, ph1Reserved+ph2Reserved)
+	}
+	if ph1Settled != 1000 || ph1Reserved != 200 {
+		t.Errorf("ph1 settled=%d reserved=%d, want 1000/200", ph1Settled, ph1Reserved)
+	}
+	if ph2Settled != 1500 || ph2Reserved != 0 {
+		t.Errorf("ph2 settled=%d reserved=%d, want 1500/0 (system-level Job excluded)", ph2Settled, ph2Reserved)
+	}
+}
+
+// TestSubtreeSpendIndex_PhaseTotalsSumPlanTasks proves a Phase's totals
+// equal the sum of its Plans' Tasks (ph1 owns pl1, which owns t1+t2).
+func TestSubtreeSpendIndex_PhaseTotalsSumPlanTasks(t *testing.T) {
+	c := buildSpendIndexFixture(t)
+	idx, err := SubtreeSpendIndex(context.Background(), c, "default")
+	if err != nil {
+		t.Fatalf("SubtreeSpendIndex: %v", err)
+	}
+
+	pl1Settled, pl1Reserved := idx.For("plan", "pl1")
+	ph1Settled, ph1Reserved := idx.For("phase", "ph1")
+	if ph1Settled != pl1Settled || ph1Reserved != pl1Reserved {
+		t.Errorf("ph1 (settled=%d reserved=%d) != its sole plan pl1 (settled=%d reserved=%d)",
+			ph1Settled, ph1Reserved, pl1Settled, pl1Reserved)
+	}
+	if pl1Settled != 1000 || pl1Reserved != 200 {
+		t.Errorf("pl1 settled=%d reserved=%d, want 1000/200 (t1=700+200 reserved, t2=300+0)", pl1Settled, pl1Reserved)
+	}
+}
+
+// TestSubtreeSpendIndex_OrphanPlanAttributedToNoAncestor proves an orphan
+// Plan's spend is excluded from every ancestor's totals, matching
+// DescendantTaskUIDs, while remaining independently queryable by name.
+func TestSubtreeSpendIndex_OrphanPlanAttributedToNoAncestor(t *testing.T) {
+	c := buildSpendIndexFixture(t)
+	idx, err := SubtreeSpendIndex(context.Background(), c, "default")
+	if err != nil {
+		t.Fatalf("SubtreeSpendIndex: %v", err)
+	}
+
+	orphanSettled, orphanReserved := idx.For("plan", "orphan-pl")
+	if orphanSettled != 50 || orphanReserved != 25 {
+		t.Errorf("orphan-pl settled=%d reserved=%d, want 50/25 (queried directly)", orphanSettled, orphanReserved)
+	}
+
+	// Neither ms1 nor lonely-ms (nor any Phase) should include the orphan's
+	// spend — ms1's total is exactly ph1+ph2 (asserted above), which by
+	// construction excludes the orphan since orphan-pl's PhaseRef names no
+	// real Phase.
+	msSettled, msReserved := idx.For("milestone", "ms1")
+	if msSettled != 2500 || msReserved != 200 {
+		t.Errorf("ms1 settled=%d reserved=%d, want 2500/200 (orphan's 50/25 excluded)", msSettled, msReserved)
+	}
+}
+
+// TestSubtreeSpendIndex_UnknownNameReturnsZeros proves For on an unknown
+// kind or name returns (0, 0) rather than an error — a display path must
+// not fail on a stale name.
+func TestSubtreeSpendIndex_UnknownNameReturnsZeros(t *testing.T) {
+	c := buildSpendIndexFixture(t)
+	idx, err := SubtreeSpendIndex(context.Background(), c, "default")
+	if err != nil {
+		t.Fatalf("SubtreeSpendIndex: %v", err)
+	}
+
+	settled, reserved := idx.For("phase", "does-not-exist")
+	if settled != 0 || reserved != 0 {
+		t.Errorf("unknown name: settled=%d reserved=%d, want 0/0", settled, reserved)
+	}
+	settled, reserved = idx.For("bogus-kind", "ms1")
+	if settled != 0 || reserved != 0 {
+		t.Errorf("unknown kind: settled=%d reserved=%d, want 0/0", settled, reserved)
+	}
+}
+
+// TestSubtreeSpendIndex_ListErrorPropagates proves a List failure during
+// index construction is returned, never swallowed into a partial index.
+func TestSubtreeSpendIndex_ListErrorPropagates(t *testing.T) {
+	s := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(s); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+	if err := tidev1alpha3.AddToScheme(s); err != nil {
+		t.Fatalf("AddToScheme tidev1alpha3: %v", err)
+	}
+	wantErr := errors.New("boom: task list failed")
+	c := fake.NewClientBuilder().
+		WithScheme(s).
+		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				if _, ok := list.(*tidev1alpha3.TaskList); ok {
+					return wantErr
+				}
+				return cl.List(ctx, list, opts...)
+			},
+		}).
+		Build()
+
+	_, err := SubtreeSpendIndex(context.Background(), c, "default")
+	if err == nil {
+		t.Fatal("expected an error to propagate, got nil")
+	}
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected wrapped %v; got %v", wantErr, err)
+	}
+}

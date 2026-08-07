@@ -211,12 +211,33 @@ func SubtreeCommittedCents(ctx context.Context, c client.Client, store *Reservat
 	return settled, reserved, nil
 }
 
-// SubtreeReservedFromJobs mirrors RederiveReservations' scan EXACTLY (same
-// reservedCostLabel/taskUIDLabel/levelLabel/systemLevel label keys, same
-// Status.Active>0 in-flight filter, same system-level evaluator Job skip,
-// same malformed/zero-label skip) so this is the SAME source of truth the
-// in-process ReservationStore is rebuilt from on manager restart, never a
-// second ledger (D-62-07e). The manager path keeps using the live store via
+// eligibleReservedJob is the SOLE Job-filter predicate for reserved-headroom
+// accounting — factored out of SubtreeReservedFromJobs so SubtreeSpendIndex
+// (Task 1, Phase 62-11) shares it verbatim instead of re-deriving the same
+// rules a second time (the two paths must never drift). Mirrors
+// RederiveReservations' scan EXACTLY: same Status.Active>0 in-flight filter,
+// same system-level evaluator Job skip, same malformed/zero-label skip.
+// Returns ok=false when the Job should not count toward any node's reserved
+// total; callers apply their own taskUID-membership filter on top, since
+// that varies per node/subtree while eligibility does not.
+func eligibleReservedJob(job *batchv1.Job) (taskUID string, cents int64, ok bool) {
+	if job.Status.Active <= 0 {
+		return "", 0, false // completed — no longer holds reserved headroom
+	}
+	if job.Labels[levelLabel] == systemLevel {
+		return "", 0, false // eval-budget pool spend, never production (T-55-21)
+	}
+	rawCents := job.Labels[reservedCostLabel]
+	cents, err := strconv.ParseInt(rawCents, 10, 64)
+	if err != nil || cents <= 0 {
+		return "", 0, false // malformed or zero — conservative: no headroom assumed
+	}
+	return job.Labels[taskUIDLabel], cents, true
+}
+
+// SubtreeReservedFromJobs is the SAME source of truth the in-process
+// ReservationStore is rebuilt from on manager restart, never a second ledger
+// (D-62-07e). The manager path keeps using the live store via
 // SubtreeCommittedCents; this is for OUT-OF-PROCESS readers (the dashboard)
 // with no access to that store. Sums only Jobs whose taskUIDLabel is in the
 // supplied set. A List failure is returned, never swallowed into a low
@@ -235,23 +256,177 @@ func SubtreeReservedFromJobs(ctx context.Context, c client.Client, ns string, ta
 	}
 	var total int64
 	for i := range jobs.Items {
-		job := &jobs.Items[i]
-		if job.Status.Active <= 0 {
-			continue // completed — no longer holds reserved headroom
-		}
-		if job.Labels[levelLabel] == systemLevel {
-			continue // eval-budget pool spend, never production (T-55-21)
-		}
-		taskUID := job.Labels[taskUIDLabel]
-		if _, ok := want[taskUID]; !ok {
+		taskUID, cents, ok := eligibleReservedJob(&jobs.Items[i])
+		if !ok {
 			continue
 		}
-		rawCents := job.Labels[reservedCostLabel]
-		cents, err := strconv.ParseInt(rawCents, 10, 64)
-		if err != nil || cents <= 0 {
-			continue // malformed or zero — conservative: no headroom assumed
+		if _, wanted := want[taskUID]; !wanted {
+			continue
 		}
 		total += cents
 	}
 	return total, nil
+}
+
+// SpendIndex answers per-node settled+reserved spend in O(1) after a single
+// batch build (D-62-11a). For on an unknown kind or name returns (0, 0)
+// rather than an error — a display path must not fail on a stale name.
+type SpendIndex interface {
+	For(kind, name string) (settled, reserved int64)
+}
+
+// nodeTotals is the settled/reserved pair SpendIndex answers per node.
+type nodeTotals struct {
+	settled  int64
+	reserved int64
+}
+
+// spendIndex is the SpendIndex implementation SubtreeSpendIndex builds.
+// Keys are "<lowercased kind>\x00<name>" so distinct kinds sharing a name
+// (unlikely but not CEL-forbidden) never collide.
+type spendIndex struct {
+	totals map[string]nodeTotals
+}
+
+func spendIndexKey(kind, name string) string {
+	return strings.ToLower(kind) + "\x00" + name
+}
+
+func (idx *spendIndex) For(kind, name string) (settled, reserved int64) {
+	t, ok := idx.totals[spendIndexKey(kind, name)]
+	if !ok {
+		return 0, 0
+	}
+	return t.settled, t.reserved
+}
+
+// SubtreeSpendIndex builds a whole-namespace SpendIndex answering
+// SubtreeSettledCents/SubtreeReservedFromJobs-equivalent totals for every
+// Milestone, Phase, Plan, and Task in one batch: Phases, Plans, Tasks, and
+// reserved-cost-labelled Jobs are each Listed exactly once, regardless of
+// how many nodes the namespace holds (D-62-11a). This is the batch read for
+// a whole-namespace display (the dashboard's project-detail payload); the
+// manager's per-node SubtreeCommittedCents remains the enforcement path — a
+// running per-node tally is never cached in CRD status (PERSIST-02).
+//
+// Ownership resolution mirrors DescendantTaskUIDs exactly, including its
+// orphan-Plan handling: a Plan whose PhaseRef names no existing Phase is
+// excluded from its would-be Phase's and Milestone's totals, but querying
+// that orphan Plan directly by name still returns its own Tasks' totals.
+//
+// A List error is returned from the constructor, never swallowed into a
+// partial index.
+func SubtreeSpendIndex(ctx context.Context, c client.Client, ns string) (SpendIndex, error) {
+	var phases tidev1alpha3.PhaseList
+	if err := c.List(ctx, &phases, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list phases: %w", err)
+	}
+	var plans tidev1alpha3.PlanList
+	if err := c.List(ctx, &plans, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list plans: %w", err)
+	}
+	var tasks tidev1alpha3.TaskList
+	if err := c.List(ctx, &tasks, client.InNamespace(ns)); err != nil {
+		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list tasks: %w", err)
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs, client.InNamespace(ns), client.HasLabels{reservedCostLabel}); err != nil {
+		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list jobs: %w", err)
+	}
+
+	// Ownership maps — same shape as DescendantTaskUIDs: a Plan is only
+	// attributed to a Phase that actually exists; an orphan Plan is excluded
+	// from plansByPhase (and therefore from every ancestor's totals) while
+	// remaining independently addressable by its own name below.
+	phaseExists := make(map[string]struct{}, len(phases.Items))
+	for i := range phases.Items {
+		phaseExists[phases.Items[i].Name] = struct{}{}
+	}
+	plansByPhase := make(map[string][]string, len(plans.Items))
+	for i := range plans.Items {
+		p := &plans.Items[i]
+		if _, ok := phaseExists[p.Spec.PhaseRef]; ok {
+			plansByPhase[p.Spec.PhaseRef] = append(plansByPhase[p.Spec.PhaseRef], p.Name)
+		}
+	}
+	phasesByMilestone := make(map[string][]string, len(phases.Items))
+	for i := range phases.Items {
+		ph := &phases.Items[i]
+		phasesByMilestone[ph.Spec.MilestoneRef] = append(phasesByMilestone[ph.Spec.MilestoneRef], ph.Name)
+	}
+	tasksByPlan := make(map[string][]string, len(tasks.Items))
+	for i := range tasks.Items {
+		t := &tasks.Items[i]
+		tasksByPlan[t.Spec.PlanRef] = append(tasksByPlan[t.Spec.PlanRef], string(t.UID))
+	}
+
+	// Per-Task leaf actuals — settled from LoopStatus.CostCents, reserved
+	// from the IDENTICAL Job predicate SubtreeReservedFromJobs applies
+	// (eligibleReservedJob), so the two paths cannot drift (D-62-11a).
+	settledByUID := make(map[string]int64, len(tasks.Items))
+	for i := range tasks.Items {
+		t := &tasks.Items[i]
+		settledByUID[string(t.UID)] = t.Status.LoopStatus.CostCents
+	}
+	reservedByUID := make(map[string]int64, len(jobs.Items))
+	for i := range jobs.Items {
+		taskUID, cents, ok := eligibleReservedJob(&jobs.Items[i])
+		if !ok {
+			continue
+		}
+		reservedByUID[taskUID] += cents
+	}
+
+	totals := make(map[string]nodeTotals, len(tasks.Items)+len(plans.Items)+len(phases.Items))
+
+	// Task level — every Task, regardless of ownership.
+	for i := range tasks.Items {
+		t := &tasks.Items[i]
+		uid := string(t.UID)
+		totals[spendIndexKey("task", t.Name)] = nodeTotals{
+			settled:  settledByUID[uid],
+			reserved: reservedByUID[uid],
+		}
+	}
+
+	// Plan level — every Plan (including an orphan, independently
+	// addressable by its own name per DescendantTaskUIDs semantics).
+	for i := range plans.Items {
+		p := &plans.Items[i]
+		var s, r int64
+		for _, uid := range tasksByPlan[p.Name] {
+			s += settledByUID[uid]
+			r += reservedByUID[uid]
+		}
+		totals[spendIndexKey("plan", p.Name)] = nodeTotals{settled: s, reserved: r}
+	}
+
+	// Phase level — sum of member (non-orphan) Plans' totals.
+	for i := range phases.Items {
+		ph := &phases.Items[i]
+		var s, r int64
+		for _, planName := range plansByPhase[ph.Name] {
+			pt := totals[spendIndexKey("plan", planName)]
+			s += pt.settled
+			r += pt.reserved
+		}
+		totals[spendIndexKey("phase", ph.Name)] = nodeTotals{settled: s, reserved: r}
+	}
+
+	// Milestone level — sum of member Phases' totals.
+	milestoneNames := make(map[string]struct{}, len(phases.Items))
+	for i := range phases.Items {
+		milestoneNames[phases.Items[i].Spec.MilestoneRef] = struct{}{}
+	}
+	for msName := range milestoneNames {
+		var s, r int64
+		for _, phaseName := range phasesByMilestone[msName] {
+			pt := totals[spendIndexKey("phase", phaseName)]
+			s += pt.settled
+			r += pt.reserved
+		}
+		totals[spendIndexKey("milestone", msName)] = nodeTotals{settled: s, reserved: r}
+	}
+
+	return &spendIndex{totals: totals}, nil
 }
