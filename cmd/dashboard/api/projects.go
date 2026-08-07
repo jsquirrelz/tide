@@ -55,6 +55,16 @@ type ProjectsHandler struct {
 	Client client.Client
 	Log    logr.Logger
 
+	// JobsReader carries the spend-index Jobs List when non-nil (Phase 62
+	// WR-01); nil falls back to Client. Production wiring (main.go) passes
+	// the manager's direct APIReader: a cache-backed Jobs List would lazily
+	// start a Jobs informer, and under an RBAC regression that informer can
+	// never sync — flipping the cache-sync-gated liveness/readiness probes
+	// on :8081 and crash-restarting the whole dashboard. The direct read
+	// keeps Jobs off the informer path entirely, so an RBAC regression
+	// costs the budget figures, never the surface.
+	JobsReader client.Reader
+
 	// SpendIndexTimeout bounds the per-request budget.SubtreeSpendIndex
 	// build buildDetail runs (Phase 62-17, T-62-17-02). Zero selects
 	// defaultSpendIndexTimeout — production wiring in main.go needs no
@@ -307,15 +317,19 @@ func (h *ProjectsHandler) Get(w http.ResponseWriter, r *http.Request) {
 // Envelope for this response (partial-result contract, same posture as
 // the milestone/phase/plan List calls below).
 //
-// The spend-index build is bounded by spendIndexTimeout (Phase 62-17,
-// T-62-17-02): h.Client is cache-backed, and a List against an informer
-// that cannot sync (e.g. a missing batch/jobs RBAC grant) blocks on cache
-// sync rather than returning an error — so an unbounded call turns any
-// missing read permission into a dead endpoint instead of triggering the
-// error branch above and degrading to envelopes-omitted. This is exactly
-// the Phase 62 UAT finding: the shipped chart's dashboard ClusterRole had
-// no batch/jobs rule, so GET /api/v1/projects/{name} hung forever instead
-// of answering with envelopes omitted.
+// The spend-index Jobs List rides h.JobsReader (production: the manager's
+// direct APIReader — WR-01) so an RBAC regression on batch/jobs surfaces as
+// a fast Forbidden error here, degrading THIS response to envelopes-omitted
+// while the rest of the dashboard (list view, SSE, logs, probes) stays up.
+// The spendIndexTimeout bound (Phase 62-17, T-62-17-02) remains as the
+// second line of defense: any read against an informer that cannot sync
+// (e.g. a nil JobsReader falling back to the cache-backed h.Client) blocks
+// on cache sync rather than returning an error, and an unbounded call would
+// turn a missing read permission into a dead endpoint instead of triggering
+// the error branch above. This is exactly the Phase 62 UAT finding: the
+// shipped chart's dashboard ClusterRole had no batch/jobs rule, so
+// GET /api/v1/projects/{name} hung forever instead of answering with
+// envelopes omitted.
 func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Project) projectDetail {
 	count, _ := h.countActiveMilestones(ctx, p)
 
@@ -332,7 +346,7 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 
 	spendIdxCtx, cancel := context.WithTimeout(ctx, h.spendIndexTimeout())
 	defer cancel()
-	spendIdx, err := budget.SubtreeSpendIndex(spendIdxCtx, h.Client, p.Namespace)
+	spendIdx, err := budget.SubtreeSpendIndex(spendIdxCtx, h.Client, h.JobsReader, p.Namespace)
 	if err != nil {
 		h.Log.Error(err, "build subtree spend index failed; envelopes omitted", "project", p.Name)
 		spendIdx = nil

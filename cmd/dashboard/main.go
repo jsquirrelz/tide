@@ -51,14 +51,11 @@ import (
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
-	batchv1 "k8s.io/api/batch/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/cache"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	ctrlmgr "sigs.k8s.io/controller-runtime/pkg/manager"
@@ -69,7 +66,6 @@ import (
 	dashboardembed "github.com/jsquirrelz/tide/cmd/dashboard/embed"
 	"github.com/jsquirrelz/tide/cmd/dashboard/gitfetch"
 	"github.com/jsquirrelz/tide/cmd/dashboard/hub"
-	"github.com/jsquirrelz/tide/internal/budget"
 )
 
 // shutdownTimeout bounds the graceful HTTP shutdown when ctx is
@@ -107,32 +103,26 @@ func main() {
 	utilruntime.Must(tidev1alpha3.AddToScheme(scheme))
 
 	// 2. Construct the controller-runtime Manager. LeaderElection: false
-	//    — the dashboard is a stateless read replica (D-D2). The
-	//    informer cache is the dashboard's only data source.
+	//    — the dashboard is a stateless read replica (D-D2). The informer
+	//    cache is the dashboard's data source for every CRD + Pod read.
 	//
-	// 2a. Cache.ByObject scopes the batchv1.Job informer (Phase 62-17) to
-	//     Jobs carrying the reserved-cost label. The dashboard now reads
-	//     Jobs cluster-wide for the OVR-03 envelope's reserved figure
-	//     (budget.SubtreeSpendIndex), and without this selector the
-	//     informer would cache EVERY Job object in the cluster. The
-	//     selector narrows the watch to TIDE dispatch Jobs only — exactly
-	//     the set SubtreeSpendIndex already filters to at read time
-	//     (client.HasLabels{reservedCostLabel}) — so it is
-	//     behaviour-preserving for every read the dashboard makes and
-	//     bounds both memory and the blast radius of the new
-	//     batch/jobs RBAC grant. The dashboard must not read unlabeled
-	//     Jobs through this cache.
+	//    Jobs are the deliberate exception (Phase 62 WR-01): the OVR-03
+	//    envelope's reserved figure (budget.SubtreeSpendIndex) Lists Jobs
+	//    through mgr.GetAPIReader() — a direct, label-filtered apiserver
+	//    LIST per detail request — NOT through this cache. A cache-backed
+	//    Jobs List would lazily start a Jobs informer, and under an RBAC
+	//    regression that informer can never sync: the cache-sync-gated
+	//    probes below would flip and crash-restart the whole dashboard.
+	//    The direct read means an RBAC regression costs the budget
+	//    figures (envelopes-omitted degrade in buildDetail), never the
+	//    surface. No code may List Jobs through mgr.GetClient() — that
+	//    would silently reinstate the lazily-started informer.
 	restCfg := ctrl.GetConfigOrDie()
 	mgr, err := ctrl.NewManager(restCfg, ctrl.Options{
 		Scheme:                 scheme,
 		LeaderElection:         false,
 		HealthProbeBindAddress: probeAddr,
 		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
-		Cache: cache.Options{
-			ByObject: map[client.Object]cache.ByObject{
-				&batchv1.Job{}: {Label: budget.ReservedCostJobSelector()},
-			},
-		},
 	})
 	if err != nil {
 		setupLog.Error(err, "unable to start manager")
@@ -179,9 +169,10 @@ func main() {
 	//    (RegisterRoutes in router.go) so the route table is identical
 	//    between production and TestZeroMutationRoutes.
 	router := RegisterRoutes(Dependencies{
-		Client:    mgr.GetClient(),
-		Hub:       pubsubHub,
-		Clientset: clientset,
+		Client:     mgr.GetClient(),
+		JobsReader: mgr.GetAPIReader(),
+		Hub:        pubsubHub,
+		Clientset:  clientset,
 		//nolint:logcheck // controller-runtime logr idiom; klogr LoggerWithName helper not adopted
 		Log:                setupLog.WithName("router"),
 		SPAFS:              spaFS,

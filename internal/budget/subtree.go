@@ -325,9 +325,20 @@ func (idx *spendIndex) For(kind, name string) (settled, reserved int64) {
 // excluded from its would-be Phase's and Milestone's totals, but querying
 // that orphan Plan directly by name still returns its own Tasks' totals.
 //
+// jobsReader carries the Jobs List when non-nil; nil falls back to c. The
+// split exists for the dashboard (Phase 62 WR-01): its c is cache-backed,
+// and a cache-backed Jobs List lazily starts a Jobs informer that can never
+// sync under an RBAC regression — wedging the manager's cache-sync-gated
+// liveness/readiness probes. Passing the manager's direct APIReader as
+// jobsReader keeps the Jobs read off the informer path entirely; callers
+// whose reads are all eagerly-synced (or non-cached) pass nil.
+//
 // A List error is returned from the constructor, never swallowed into a
 // partial index.
-func SubtreeSpendIndex(ctx context.Context, c client.Client, ns string) (SpendIndex, error) {
+func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.Reader, ns string) (SpendIndex, error) {
+	if jobsReader == nil {
+		jobsReader = c
+	}
 	var phases tidev1alpha3.PhaseList
 	if err := c.List(ctx, &phases, client.InNamespace(ns)); err != nil {
 		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list phases: %w", err)
@@ -341,7 +352,7 @@ func SubtreeSpendIndex(ctx context.Context, c client.Client, ns string) (SpendIn
 		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list tasks: %w", err)
 	}
 	var jobs batchv1.JobList
-	if err := c.List(ctx, &jobs, client.InNamespace(ns), client.HasLabels{reservedCostLabel}); err != nil {
+	if err := jobsReader.List(ctx, &jobs, client.InNamespace(ns), client.HasLabels{reservedCostLabel}); err != nil {
 		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list jobs: %w", err)
 	}
 

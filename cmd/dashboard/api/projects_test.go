@@ -1360,6 +1360,59 @@ func TestGetProjectDetail_JobsInformerStalled_ReturnsWithinBudget(t *testing.T) 
 	}
 }
 
+// TestGetProjectDetail_JobsReaderBypassesStalledInformerCache pins the WR-01
+// root fix: the Jobs List rides h.JobsReader (production: the manager's
+// direct APIReader) instead of the cache-backed Client, so a Jobs informer
+// that cannot sync — the Phase 62 UAT failure mode — costs NOTHING: no
+// informer ever starts, the cache-sync-gated liveness/readiness probes never
+// flip, and the envelope figures stay PRESENT because the direct read never
+// touches the cache. The Client here stalls every JobList forever; only a
+// Jobs read routed through JobsReader can produce an envelope.
+func TestGetProjectDetail_JobsReaderBypassesStalledInformerCache(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	m.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+
+	base := newFakeClientForProjects(t, p, m)
+	h := &ProjectsHandler{
+		Client:            stalledJobsListClient(base),
+		JobsReader:        base,
+		Log:               testr.New(t),
+		SpendIndexTimeout: 50 * time.Millisecond,
+	}
+	router := newRouterFor(h)
+
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d, want 200", resp.StatusCode)
+	}
+
+	var raw map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	milestones, _ := raw["milestones"].([]any)
+	if len(milestones) != 1 {
+		t.Fatalf("milestones len=%d, want 1", len(milestones))
+	}
+	m0, _ := milestones[0].(map[string]any)
+	env, ok := m0["envelope"].(map[string]any)
+	if !ok {
+		t.Fatalf("milestone envelope absent — the Jobs List rode the stalled cache-backed Client instead of JobsReader")
+	}
+	if got := env["allocatedCents"]; got != float64(5000) {
+		t.Errorf("envelope allocatedCents=%v, want 5000", got)
+	}
+}
+
 // TestSpendIndexTimeoutDefaultsWhenZero pins the zero-value contract: a
 // handler with SpendIndexTimeout unset resolves to the package default, so
 // production wiring (main.go) needs no explicit value and a zero can never

@@ -394,12 +394,13 @@ func TestSubtreeReservedFromJobs_ListErrorPropagates(t *testing.T) {
 
 // --- SubtreeSpendIndex (Task 1, Phase 62-11) ---
 
-// buildSpendIndexFixture assembles a two-level hierarchy (2 Milestones, one
+// spendIndexFixtureObjects assembles a two-level hierarchy (2 Milestones, one
 // with 2 Phases, one with none; an orphan Plan; in-flight reserved Jobs
 // mirroring the exact label shape SubtreeReservedFromJobs/RederiveReservations
 // read) shared by the equivalence test and the direct-behavior tests below.
-func buildSpendIndexFixture(t *testing.T) client.Client {
-	t.Helper()
+// Exposed as an object list so the split-reader test (WR-01) can load the
+// same fixture into two independent fake clients.
+func spendIndexFixtureObjects() []client.Object {
 	ms1 := makeMilestoneForSubtreeTest("ms1")
 	lonelyMS := makeMilestoneForSubtreeTest("lonely-ms")
 	ph1 := makePhaseForSubtreeTest("ph1", "ms1")
@@ -418,11 +419,16 @@ func buildSpendIndexFixture(t *testing.T) client.Client {
 	jSystem := makeReservedJob("j-system-t3", "uid-t3", "system", 1, "888") // system level — skipped
 	jOrphan := makeReservedJob("j-active-orphan", "uid-orphan", "task", 1, "25")
 
-	return newSubtreeFakeClient(t,
+	return []client.Object{
 		ms1, lonelyMS, ph1, ph2, pl1, pl2, orphanPlan,
 		t1, t2, t3, orphanTask,
 		jActive, jDone, jSystem, jOrphan,
-	)
+	}
+}
+
+func buildSpendIndexFixture(t *testing.T) client.Client {
+	t.Helper()
+	return newSubtreeFakeClient(t, spendIndexFixtureObjects()...)
 }
 
 // TestSubtreeSpendIndex_AgreesWithPerNodeFunctions is the plan's required
@@ -434,7 +440,7 @@ func TestSubtreeSpendIndex_AgreesWithPerNodeFunctions(t *testing.T) {
 	c := buildSpendIndexFixture(t)
 	ctx := context.Background()
 
-	idx, err := SubtreeSpendIndex(ctx, c, "default")
+	idx, err := SubtreeSpendIndex(ctx, c, nil, "default")
 	if err != nil {
 		t.Fatalf("SubtreeSpendIndex: %v", err)
 	}
@@ -485,7 +491,7 @@ func TestSubtreeSpendIndex_AgreesWithPerNodeFunctions(t *testing.T) {
 // ph2: 1500 settled, 0 reserved [its Job is system-level, skipped]).
 func TestSubtreeSpendIndex_MilestoneTotalsSumPhases(t *testing.T) {
 	c := buildSpendIndexFixture(t)
-	idx, err := SubtreeSpendIndex(context.Background(), c, "default")
+	idx, err := SubtreeSpendIndex(context.Background(), c, nil, "default")
 	if err != nil {
 		t.Fatalf("SubtreeSpendIndex: %v", err)
 	}
@@ -512,7 +518,7 @@ func TestSubtreeSpendIndex_MilestoneTotalsSumPhases(t *testing.T) {
 // equal the sum of its Plans' Tasks (ph1 owns pl1, which owns t1+t2).
 func TestSubtreeSpendIndex_PhaseTotalsSumPlanTasks(t *testing.T) {
 	c := buildSpendIndexFixture(t)
-	idx, err := SubtreeSpendIndex(context.Background(), c, "default")
+	idx, err := SubtreeSpendIndex(context.Background(), c, nil, "default")
 	if err != nil {
 		t.Fatalf("SubtreeSpendIndex: %v", err)
 	}
@@ -533,7 +539,7 @@ func TestSubtreeSpendIndex_PhaseTotalsSumPlanTasks(t *testing.T) {
 // DescendantTaskUIDs, while remaining independently queryable by name.
 func TestSubtreeSpendIndex_OrphanPlanAttributedToNoAncestor(t *testing.T) {
 	c := buildSpendIndexFixture(t)
-	idx, err := SubtreeSpendIndex(context.Background(), c, "default")
+	idx, err := SubtreeSpendIndex(context.Background(), c, nil, "default")
 	if err != nil {
 		t.Fatalf("SubtreeSpendIndex: %v", err)
 	}
@@ -558,7 +564,7 @@ func TestSubtreeSpendIndex_OrphanPlanAttributedToNoAncestor(t *testing.T) {
 // not fail on a stale name.
 func TestSubtreeSpendIndex_UnknownNameReturnsZeros(t *testing.T) {
 	c := buildSpendIndexFixture(t)
-	idx, err := SubtreeSpendIndex(context.Background(), c, "default")
+	idx, err := SubtreeSpendIndex(context.Background(), c, nil, "default")
 	if err != nil {
 		t.Fatalf("SubtreeSpendIndex: %v", err)
 	}
@@ -596,12 +602,52 @@ func TestSubtreeSpendIndex_ListErrorPropagates(t *testing.T) {
 		}).
 		Build()
 
-	_, err := SubtreeSpendIndex(context.Background(), c, "default")
+	_, err := SubtreeSpendIndex(context.Background(), c, nil, "default")
 	if err == nil {
 		t.Fatal("expected an error to propagate, got nil")
 	}
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("expected wrapped %v; got %v", wantErr, err)
+	}
+}
+
+// TestSubtreeSpendIndex_JobsListedViaJobsReader pins the WR-01 split-reader
+// contract: when a dedicated jobsReader is supplied, the Jobs List rides it
+// exclusively — the primary reader (production: the dashboard's cache-backed
+// client, whose lazily-started Jobs informer is the Phase 62 UAT failure
+// mode) is never asked for Jobs. The primary reader here FAILS any JobList,
+// so a regression routing the Jobs read back through it turns this test red.
+func TestSubtreeSpendIndex_JobsListedViaJobsReader(t *testing.T) {
+	s := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(s); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+	if err := tidev1alpha3.AddToScheme(s); err != nil {
+		t.Fatalf("AddToScheme tidev1alpha3: %v", err)
+	}
+	primary := fake.NewClientBuilder().
+		WithScheme(s).
+		WithObjects(spendIndexFixtureObjects()...).
+		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				if _, ok := list.(*batchv1.JobList); ok {
+					return errors.New("boom: Jobs List rode the primary reader, want jobsReader")
+				}
+				return cl.List(ctx, list, opts...)
+			},
+		}).
+		Build()
+	jobsReader := newSubtreeFakeClient(t, spendIndexFixtureObjects()...)
+
+	idx, err := SubtreeSpendIndex(context.Background(), primary, jobsReader, "default")
+	if err != nil {
+		t.Fatalf("SubtreeSpendIndex: %v", err)
+	}
+
+	// Reserved figures can only have come from jobsReader's Jobs.
+	settled, reserved := idx.For("plan", "pl1")
+	if settled != 1000 || reserved != 200 {
+		t.Errorf("pl1 settled=%d reserved=%d, want 1000/200 (reserved via jobsReader)", settled, reserved)
 	}
 }
 
