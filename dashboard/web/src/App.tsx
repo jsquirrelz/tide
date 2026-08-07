@@ -26,6 +26,8 @@ import NodeDetailPanel, {
 import ProjectSettingsPanel from "./components/ProjectSettingsPanel";
 import ArtifactViewer from "./components/ArtifactViewer";
 import ApproveStrip from "./components/ApproveStrip";
+import BudgetEnvelopeSection from "./components/BudgetEnvelopeSection";
+import OversightSection from "./components/OversightSection";
 import PhoenixTraceLink from "./components/PhoenixTraceLink";
 import { ResizeHandle, usePersistedSize } from "./components/ResizeHandle";
 import { useProjects } from "./lib/projects";
@@ -783,6 +785,23 @@ export default function App() {
               gateParked={gateParked}
             />
           </div>
+          {/* 62-UI-SPEC §Component Contract 2: after ArtifactViewer, before
+              Oversight. Plan surfaces get no gauge (owned by the section). */}
+          <BudgetEnvelopeSection
+            kind={selectedNode.kind}
+            name={selectedNode.name}
+            envelope={nodeRef?.envelope}
+            blockingConditions={nodeRef?.blockingConditions ?? []}
+          />
+          {/* 62-UI-SPEC §Component Contract 3: last in the scroll content,
+              above the sticky ApproveStrip when gate-parked. */}
+          <OversightSection
+            kind={selectedNode.kind}
+            name={selectedNode.name}
+            status={nodeRef?.phase ?? ""}
+            parentName={nodeRef?.parent ?? ""}
+            blockingConditions={nodeRef?.blockingConditions ?? []}
+          />
           {gateParked && <ApproveStrip projectName={selectedProject ?? ""} />}
         </>
       );
