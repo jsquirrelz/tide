@@ -93,7 +93,7 @@ func newRescopeFakeClient(t *testing.T, objs ...client.Object) client.Client {
 
 // activeJob returns a batchv1.Job with Status.Active=1, owned by owner, so
 // killSubtreeJobs' Active>0 guard (cull_cascade.go) treats it as in-flight.
-func activeJob(name string, owner client.Object, project *tideprojectv1alpha3.Project) *batchv1.Job {
+func activeJob(name string, ownerObj client.Object, project *tideprojectv1alpha3.Project) *batchv1.Job {
 	controllerTrue := true
 	return &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
@@ -101,9 +101,9 @@ func activeJob(name string, owner client.Object, project *tideprojectv1alpha3.Pr
 			Labels: map[string]string{"tideproject.k8s/project": project.Name},
 			OwnerReferences: []metav1.OwnerReference{{
 				APIVersion: "tideproject.k8s/v1alpha3",
-				Kind:       ownerKind(owner),
-				Name:       owner.GetName(),
-				UID:        owner.GetUID(),
+				Kind:       ownerKind(ownerObj),
+				Name:       ownerObj.GetName(),
+				UID:        ownerObj.GetUID(),
 				Controller: &controllerTrue,
 			}},
 		},
@@ -225,8 +225,8 @@ func TestReconcileRescope_StampsHoldAndLabelsDirectChildrenOnly(t *testing.T) {
 	if !held {
 		t.Error("expected held=true while actively processing a not-yet-applied revision")
 	}
-	if !res.Requeue {
-		t.Errorf("expected Requeue=true, got %+v", res)
+	if res.RequeueAfter == 0 {
+		t.Errorf("expected a requeue (RequeueAfter > 0), got %+v", res)
 	}
 
 	var gotMs tideprojectv1alpha3.Milestone
@@ -342,7 +342,7 @@ func TestReconcileRescope_SecondReconcileIsNoOp(t *testing.T) {
 	if held2 {
 		t.Error("expected held=false on the second reconcile at the same, already-applied revision (complete no-op)")
 	}
-	if res2.Requeue || res2.RequeueAfter != 0 {
+	if !res2.IsZero() {
 		t.Errorf("expected an empty ctrl.Result on the no-op pass, got %+v", res2)
 	}
 

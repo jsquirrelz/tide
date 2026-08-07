@@ -279,7 +279,7 @@ func reconcileRescope(
 		At:       time.Now(),
 	})
 
-	return true, ctrl.Result{Requeue: true}, nil
+	return true, ctrl.Result{RequeueAfter: time.Second}, nil
 }
 
 // stampRescopeSupersededChildren stamps LabelSupersededByRescope=<revision>

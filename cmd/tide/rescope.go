@@ -292,7 +292,7 @@ func defaultRescopeWriterPodRunner(
 	ctx context.Context, cs kubernetes.Interface, ns, projectUID, artifactRelPath string, content []byte, pvcName string,
 	errOut io.Writer,
 ) error {
-	podName := fmt.Sprintf("tide-rescope-%s", randSuffix(8))
+	podName := fmt.Sprintf("tide-rescope-%s", randSuffix())
 	encoded := base64.StdEncoding.EncodeToString(content)
 
 	podSpec := &corev1.Pod{
