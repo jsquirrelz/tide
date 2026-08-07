@@ -506,7 +506,7 @@ Plans:
   5. All three verbs are proven on a live cluster run — a mid-flight cull that kills and refunds, a rescope whose re-plan parks for approval, and an envelope breach that parks only its subtree.
   6. System-loop promotions, fan-out sibling groups, and Oversight command decisions are queryable in Phoenix on the existing `loop.*`/`evaluation.*` conventions with no bespoke instrumentation.
 
-**Plans**: 16 plans across 7 waves
+**Plans**: 18 plans across 8 waves
 
 Plans:
 **Wave 1**
@@ -545,6 +545,11 @@ Plans:
 
 - [x] 62-15-PLAN.md — Gap: rescope-supersede roll-up must spare its own anchor + live re-lap (wave 7)
 - [x] 62-16-PLAN.md — Gap: manager-side `oversight.resume` span for the scoped budget-park lift (wave 7)
+
+**Wave 8** *(gap closure — the two defects the HUMAN-UAT live check surfaced and diagnosed)*
+
+- [ ] 62-17-PLAN.md — Gap (BLOCKER): dashboard detail surface dead on the shipped chart — batch/jobs RBAC + render-gate floor + fail-open spend index + live proof (wave 8)
+- [ ] 62-18-PLAN.md — Gap (minor): open node panel goes stale on envelope/condition changes — debounced SSE-driven detail refresh (wave 8)
 
 ### Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision
 
