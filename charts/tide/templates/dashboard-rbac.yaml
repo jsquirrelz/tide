@@ -57,15 +57,18 @@ rules:
 # manager's in-process ReservationStore itself rebuilds from on restart;
 # an out-of-process reader like the dashboard has no access to that store,
 # so it must read the Jobs directly. Verbs stay inside the
-# ⊆{get,list,watch} invariant `make helm-rbac-assert` enforces. The
-# informer this rule backs is label-scoped in cmd/dashboard/main.go to
-# Jobs carrying the reserved-cost label — this ClusterRole grants
-# cluster-wide capability, but the exercised read is narrowed at the
-# cache layer, RBAC having no way to express a label filter itself.
+# ⊆{get,list,watch} invariant `make helm-rbac-assert` enforces. The read
+# this rule backs is a direct, label-filtered APIReader LIST per detail
+# request (cmd/dashboard/main.go, Phase 62 WR-01) — never an informer —
+# so a regression of this rule degrades the detail response to
+# envelopes-omitted instead of wedging an unsyncable Jobs informer. This
+# ClusterRole grants cluster-wide capability, but the exercised read is
+# narrowed to reserved-cost-labelled Jobs at the client layer, RBAC having
+# no way to express a label filter itself.
 # The Phase 62 UAT found this rule MISSING: the dashboard's Job informer
 # never synced against a shipped chart install, and the entire detail
 # endpoint (GET /api/v1/projects/{name}) hung forever as a result
-# (Phase 62-17 root-fix).
+# (Phase 62-17 root-fix; 62 WR-01 moved the read off the informer path).
 - apiGroups:
   - batch
   resources:
