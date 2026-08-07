@@ -442,3 +442,48 @@ func TestCullCascade_ConcurrentWriteReturnsConflict(t *testing.T) {
 		t.Errorf("expected apierrors.IsConflict(err) == true; got %v", err)
 	}
 }
+
+// TestCullCascade_ExtraSeedsCascade: the 62-08 seam contract — a node with
+// NO spec.culled marker is culled purely via opts.ExtraSeeds (the
+// rescope-superseded-old-children path) and still cascades to its
+// transitive dependents.
+func TestCullCascade_ExtraSeedsCascade(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+
+	seedPhase := newCullPhase("seed-phase", "ms")
+	seedPlan := newCullPlan("seed-plan", "seed-phase")
+	seedTask := newCullTask("task-seed", "seed-plan")
+
+	otherPhase := newCullPhase("other-phase", "ms")
+	otherPlan := newCullPlan("other-plan", "other-phase")
+	depTask := newCullTask("task-dep", "other-plan", "task-seed")
+
+	c := newCullFakeClient(t, project, ms, seedPhase, seedPlan, seedTask, otherPhase, otherPlan, depTask)
+
+	result, err := runCullCascade(ctx, c, project, cullCascadeOpts{
+		ExtraSeeds: []cullSeed{{Kind: "Phase", Name: "seed-phase", UID: seedPhase.UID}},
+	})
+	if err != nil {
+		t.Fatalf("runCullCascade: %v", err)
+	}
+	if len(result.Seeds) != 1 || result.Seeds[0].Name != "seed-phase" {
+		t.Fatalf("unexpected seeds: %+v", result.Seeds)
+	}
+
+	var gotSeed tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, client.ObjectKeyFromObject(seedPhase), &gotSeed); err != nil {
+		t.Fatalf("get seed-phase: %v", err)
+	}
+	if gotSeed.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("extra-seed phase Phase = %q; want Culled", gotSeed.Status.Phase)
+	}
+	var gotDep tideprojectv1alpha3.Task
+	if err := c.Get(ctx, client.ObjectKeyFromObject(depTask), &gotDep); err != nil {
+		t.Fatalf("get task-dep: %v", err)
+	}
+	if gotDep.Status.Phase != tideprojectv1alpha3.LevelPhaseCulled {
+		t.Errorf("task-dep (dependent of extra-seed subtree) Phase = %q; want Culled", gotDep.Status.Phase)
+	}
+}

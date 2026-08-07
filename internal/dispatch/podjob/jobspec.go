@@ -447,17 +447,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// none of these three keys, so this is a no-op there — mirrors
 	// buildLevelEnrichmentWithLabels' own "absent, never fabricated"
 	// discipline.
-	var tidepoolSrc map[string]string
-	if opts.Task != nil {
-		tidepoolSrc = opts.Task.GetLabels()
-	} else if opts.ParentObj != nil {
-		tidepoolSrc = opts.ParentObj.GetLabels()
-	}
-	for _, k := range []string{owner.LabelTidepoolGroup, owner.LabelTidepoolRole, owner.LabelTidepoolIndex} {
-		if v := tidepoolSrc[k]; v != "" {
-			labels[k] = v
-		}
-	}
+	applyTidepoolLabels(labels, opts)
 
 	// 3. Compute the PVC subPath for per-Project isolation (Blocker #2/#3).
 	// subPath must be a relative path (K8s rejects absolute). When ProjectUID is empty
@@ -855,6 +845,31 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 				Spec: podSpec,
 			},
 		},
+	}
+}
+
+// applyTidepoolLabels propagates the dispatching object's tidepool
+// sibling-group identity onto the Job's label set (Phase 62 Plan 05,
+// OBS-06 D-62-05d), so internal/controller's retroactive span synthesizers
+// can read tide.tidepool.* straight off completedJob.Labels without a
+// signature change that would otherwise ripple into every one of their five
+// caller files. opts.Task takes priority (the executor/verifier's own
+// dispatch object); opts.ParentObj is the fallback (the generic
+// level-verify path, e.g. a filter-verify dispatch against a tidepool
+// sibling with no opts.Task set). Every other level's object carries none
+// of these three keys, so this is a no-op there — mirrors
+// buildLevelEnrichmentWithLabels' own "absent, never fabricated" discipline.
+func applyTidepoolLabels(labels map[string]string, opts BuildOptions) {
+	var tidepoolSrc map[string]string
+	if opts.Task != nil {
+		tidepoolSrc = opts.Task.GetLabels()
+	} else if opts.ParentObj != nil {
+		tidepoolSrc = opts.ParentObj.GetLabels()
+	}
+	for _, k := range []string{owner.LabelTidepoolGroup, owner.LabelTidepoolRole, owner.LabelTidepoolIndex} {
+		if v := tidepoolSrc[k]; v != "" {
+			labels[k] = v
+		}
 	}
 }
 

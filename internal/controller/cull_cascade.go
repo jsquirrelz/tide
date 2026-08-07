@@ -112,57 +112,12 @@ func runCullCascade(ctx context.Context, c client.Client, project *tideprojectv1
 	}
 
 	// Pass 1 — collect.
-	var msList tideprojectv1alpha3.MilestoneList
-	if err := c.List(ctx, &msList, client.InNamespace(project.Namespace)); err != nil {
-		return result, fmt.Errorf("list milestones: %w", err)
-	}
-	var phaseList tideprojectv1alpha3.PhaseList
-	if err := c.List(ctx, &phaseList, client.InNamespace(project.Namespace)); err != nil {
-		return result, fmt.Errorf("list phases: %w", err)
-	}
-	var planList tideprojectv1alpha3.PlanList
-	if err := c.List(ctx, &planList, client.InNamespace(project.Namespace)); err != nil {
-		return result, fmt.Errorf("list plans: %w", err)
-	}
-	var taskList tideprojectv1alpha3.TaskList
-	if err := c.List(ctx, &taskList,
-		client.InNamespace(project.Namespace),
-		client.MatchingLabels{owner.LabelProject: project.Name},
-	); err != nil {
-		return result, fmt.Errorf("list tasks: %w", err)
+	lists, err := listCullInventory(ctx, c, project)
+	if err != nil {
+		return result, err
 	}
 
-	var seeds []cullSeed
-	seedRequestedAt := make(map[string]metav1.Time)
-	addSeed := func(kind, name string, uid types.UID, requestedAt metav1.Time) {
-		seeds = append(seeds, cullSeed{Kind: kind, Name: name, UID: uid})
-		seedRequestedAt[kind+"\x00"+name] = requestedAt
-	}
-	for i := range msList.Items {
-		m := &msList.Items[i]
-		if m.Spec.Culled != nil {
-			addSeed("Milestone", m.Name, m.UID, m.Spec.Culled.RequestedAt)
-		}
-	}
-	for i := range phaseList.Items {
-		p := &phaseList.Items[i]
-		if p.Spec.Culled != nil {
-			addSeed("Phase", p.Name, p.UID, p.Spec.Culled.RequestedAt)
-		}
-	}
-	for i := range planList.Items {
-		pl := &planList.Items[i]
-		if pl.Spec.Culled != nil {
-			addSeed("Plan", pl.Name, pl.UID, pl.Spec.Culled.RequestedAt)
-		}
-	}
-	for i := range taskList.Items {
-		t := &taskList.Items[i]
-		if t.Spec.Culled != nil {
-			addSeed("Task", t.Name, t.UID, t.Spec.Culled.RequestedAt)
-		}
-	}
-	seeds = append(seeds, opts.ExtraSeeds...)
+	seeds, seedRequestedAt := collectCullSeeds(lists, opts.ExtraSeeds)
 	result.Seeds = seeds
 	if len(seeds) == 0 {
 		return result, nil
@@ -174,172 +129,20 @@ func runCullCascade(ctx context.Context, c client.Client, project *tideprojectv1
 	}
 
 	// Pass 2 — task-level closure.
-	resolver := buildScopeResolver(taskList.Items, planList.Items, phaseList.Items, msList.Items)
+	resolver := buildScopeResolver(lists.tasks.Items, lists.plans.Items, lists.phases.Items, lists.milestones.Items)
+	culledTaskNames := cullTaskClosure(resolver, lists, seeds)
 
-	seedTaskSet := make(map[string]struct{})
-	var seedTaskNames []string
-	for _, s := range seeds {
-		for _, tn := range resolver.resolveScope(s.Name) {
-			if _, dup := seedTaskSet[tn]; dup {
-				continue
-			}
-			seedTaskSet[tn] = struct{}{}
-			seedTaskNames = append(seedTaskNames, tn)
-		}
-	}
-	edges := buildGlobalEdges(resolver, taskList.Items, planList.Items, phaseList.Items)
-	reachableTasks := dag.ForwardReachable(edges, seedTaskNames)
+	// Pass 3 — CR-level closure (D-62-04b).
+	culledCRNames := cullCRClosure(lists, seeds)
 
-	culledTaskNames := make(map[string]struct{}, len(seedTaskNames)+len(reachableTasks))
-	for _, tn := range seedTaskNames {
-		culledTaskNames[tn] = struct{}{}
-	}
-	for _, tn := range reachableTasks {
-		culledTaskNames[tn] = struct{}{}
-	}
-
-	// Pass 3 — CR-level closure (D-62-04b): a SEPARATE edge set built from
-	// the declared spec.dependsOn of Milestone/Phase/Plan — distinct from
-	// buildGlobalEdges's task-level fan-out — so an unmaterialized dependent
-	// (zero Plans/Tasks) is still found.
-	var crEdges []dag.Edge
-	for i := range msList.Items {
-		m := &msList.Items[i]
-		for _, dep := range m.Spec.DependsOn {
-			crEdges = append(crEdges, dag.Edge{From: dep, To: m.Name})
-		}
-	}
-	for i := range phaseList.Items {
-		p := &phaseList.Items[i]
-		for _, dep := range p.Spec.DependsOn {
-			crEdges = append(crEdges, dag.Edge{From: dep, To: p.Name})
-		}
-	}
-	for i := range planList.Items {
-		pl := &planList.Items[i]
-		for _, dep := range pl.Spec.DependsOn {
-			crEdges = append(crEdges, dag.Edge{From: dep, To: pl.Name})
-		}
-	}
-
-	var seedCRNames []string
-	for _, s := range seeds {
-		if s.Kind == "Task" {
-			continue // Task never appears as a Milestone/Phase/Plan dependsOn target
-		}
-		seedCRNames = append(seedCRNames, s.Name)
-	}
-	reachableCRs := dag.ForwardReachable(crEdges, seedCRNames)
-
-	culledCRNames := make(map[string]struct{}, len(seedCRNames)+len(reachableCRs))
-	for _, n := range seedCRNames {
-		culledCRNames[n] = struct{}{}
-	}
-	for _, n := range reachableCRs {
-		culledCRNames[n] = struct{}{}
-	}
-
-	// Pass 4 — roll-up (D-62-04c): a Plan/Phase/Milestone not already found
-	// above is culled only when it has at least one member Task and every
-	// member Task is in the culled task set. A node with a surviving member
-	// keeps flowing — this IS the "siblings and non-dependents keep flowing"
-	// contract; marking it anyway would amend the wave-boundary contract.
-	rollsUp := func(name string) bool {
-		if _, already := culledCRNames[name]; already {
-			return false
-		}
-		members := resolver.resolveScope(name)
-		if len(members) == 0 {
-			return false
-		}
-		for _, m := range members {
-			if _, ok := culledTaskNames[m]; !ok {
-				return false
-			}
-		}
-		return true
-	}
-	for i := range planList.Items {
-		if rollsUp(planList.Items[i].Name) {
-			culledCRNames[planList.Items[i].Name] = struct{}{}
-		}
-	}
-	for i := range phaseList.Items {
-		if rollsUp(phaseList.Items[i].Name) {
-			culledCRNames[phaseList.Items[i].Name] = struct{}{}
-		}
-	}
-	for i := range msList.Items {
-		if rollsUp(msList.Items[i].Name) {
-			culledCRNames[msList.Items[i].Name] = struct{}{}
-		}
-	}
+	// Pass 4 — roll-up (D-62-04c).
+	applyCullRollUp(resolver, lists, culledTaskNames, culledCRNames)
 
 	// Pass 5 — apply: mark every node found above, then kill in-flight Jobs
 	// owned by the culled subtree.
-	culledNodeUIDs := make(map[types.UID]struct{})
-
-	for i := range taskList.Items {
-		t := &taskList.Items[i]
-		if _, want := culledTaskNames[t.Name]; !want {
-			continue
-		}
-		culledNodeUIDs[t.UID] = struct{}{}
-		result.CulledTaskUIDs = append(result.CulledTaskUIDs, string(t.UID))
-
-		reason, message, key := describeCull("Task", t.Name, t.UID, seeds, seedKeySet, seedRequestedAt)
-		marked, err := markCulled(ctx, c, t, &t.Status.Phase, &t.Status.Conditions, &t.Status.CullCascadeKey, key, reason, message)
-		if err != nil {
-			return result, fmt.Errorf("mark task %s culled: %w", t.Name, err)
-		}
-		if marked {
-			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Task", Name: t.Name, UID: t.UID})
-		}
-	}
-	for i := range planList.Items {
-		pl := &planList.Items[i]
-		if _, want := culledCRNames[pl.Name]; !want {
-			continue
-		}
-		culledNodeUIDs[pl.UID] = struct{}{}
-		reason, message, key := describeCull("Plan", pl.Name, pl.UID, seeds, seedKeySet, seedRequestedAt)
-		marked, err := markCulled(ctx, c, pl, &pl.Status.Phase, &pl.Status.Conditions, &pl.Status.CullCascadeKey, key, reason, message)
-		if err != nil {
-			return result, fmt.Errorf("mark plan %s culled: %w", pl.Name, err)
-		}
-		if marked {
-			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Plan", Name: pl.Name, UID: pl.UID})
-		}
-	}
-	for i := range phaseList.Items {
-		ph := &phaseList.Items[i]
-		if _, want := culledCRNames[ph.Name]; !want {
-			continue
-		}
-		culledNodeUIDs[ph.UID] = struct{}{}
-		reason, message, key := describeCull("Phase", ph.Name, ph.UID, seeds, seedKeySet, seedRequestedAt)
-		marked, err := markCulled(ctx, c, ph, &ph.Status.Phase, &ph.Status.Conditions, &ph.Status.CullCascadeKey, key, reason, message)
-		if err != nil {
-			return result, fmt.Errorf("mark phase %s culled: %w", ph.Name, err)
-		}
-		if marked {
-			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Phase", Name: ph.Name, UID: ph.UID})
-		}
-	}
-	for i := range msList.Items {
-		m := &msList.Items[i]
-		if _, want := culledCRNames[m.Name]; !want {
-			continue
-		}
-		culledNodeUIDs[m.UID] = struct{}{}
-		reason, message, key := describeCull("Milestone", m.Name, m.UID, seeds, seedKeySet, seedRequestedAt)
-		marked, err := markCulled(ctx, c, m, &m.Status.Phase, &m.Status.Conditions, &m.Status.CullCascadeKey, key, reason, message)
-		if err != nil {
-			return result, fmt.Errorf("mark milestone %s culled: %w", m.Name, err)
-		}
-		if marked {
-			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Milestone", Name: m.Name, UID: m.UID})
-		}
+	culledNodeUIDs, err := markCulledNodes(ctx, c, lists, culledTaskNames, culledCRNames, seeds, seedKeySet, seedRequestedAt, &result)
+	if err != nil {
+		return result, err
 	}
 
 	killed, err := killSubtreeJobs(ctx, c, project, culledNodeUIDs)
@@ -361,6 +164,265 @@ func runCullCascade(ctx context.Context, c client.Client, project *tideprojectv1
 	}
 
 	return result, nil
+}
+
+// cullLists bundles the four per-namespace inventory lists one cascade pass
+// operates on (pass 1's output, consumed by every later pass).
+type cullLists struct {
+	milestones tideprojectv1alpha3.MilestoneList
+	phases     tideprojectv1alpha3.PhaseList
+	plans      tideprojectv1alpha3.PlanList
+	tasks      tideprojectv1alpha3.TaskList
+}
+
+// listCullInventory is pass 1 — list every Milestone/Phase/Plan/Task in the
+// Project's namespace (Tasks filtered to the Project's owner label).
+func listCullInventory(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project) (*cullLists, error) {
+	lists := &cullLists{}
+	if err := c.List(ctx, &lists.milestones, client.InNamespace(project.Namespace)); err != nil {
+		return nil, fmt.Errorf("list milestones: %w", err)
+	}
+	if err := c.List(ctx, &lists.phases, client.InNamespace(project.Namespace)); err != nil {
+		return nil, fmt.Errorf("list phases: %w", err)
+	}
+	if err := c.List(ctx, &lists.plans, client.InNamespace(project.Namespace)); err != nil {
+		return nil, fmt.Errorf("list plans: %w", err)
+	}
+	if err := c.List(ctx, &lists.tasks,
+		client.InNamespace(project.Namespace),
+		client.MatchingLabels{owner.LabelProject: project.Name},
+	); err != nil {
+		return nil, fmt.Errorf("list tasks: %w", err)
+	}
+	return lists, nil
+}
+
+// collectCullSeeds gathers every node carrying spec.culled plus the caller's
+// ExtraSeeds, and the per-seed RequestedAt map keyed "<kind>\x00<name>".
+func collectCullSeeds(lists *cullLists, extra []cullSeed) ([]cullSeed, map[string]metav1.Time) {
+	var seeds []cullSeed
+	seedRequestedAt := make(map[string]metav1.Time)
+	addSeed := func(kind, name string, uid types.UID, requestedAt metav1.Time) {
+		seeds = append(seeds, cullSeed{Kind: kind, Name: name, UID: uid})
+		seedRequestedAt[kind+"\x00"+name] = requestedAt
+	}
+	for i := range lists.milestones.Items {
+		m := &lists.milestones.Items[i]
+		if m.Spec.Culled != nil {
+			addSeed("Milestone", m.Name, m.UID, m.Spec.Culled.RequestedAt)
+		}
+	}
+	for i := range lists.phases.Items {
+		p := &lists.phases.Items[i]
+		if p.Spec.Culled != nil {
+			addSeed("Phase", p.Name, p.UID, p.Spec.Culled.RequestedAt)
+		}
+	}
+	for i := range lists.plans.Items {
+		pl := &lists.plans.Items[i]
+		if pl.Spec.Culled != nil {
+			addSeed("Plan", pl.Name, pl.UID, pl.Spec.Culled.RequestedAt)
+		}
+	}
+	for i := range lists.tasks.Items {
+		t := &lists.tasks.Items[i]
+		if t.Spec.Culled != nil {
+			addSeed("Task", t.Name, t.UID, t.Spec.Culled.RequestedAt)
+		}
+	}
+	return append(seeds, extra...), seedRequestedAt
+}
+
+// cullTaskClosure is pass 2 — expand each seed to its member Task names via
+// the shared scopeResolver, then walk the full task-level edge set
+// (buildGlobalEdges) to find every transitively dependent Task.
+func cullTaskClosure(resolver *scopeResolver, lists *cullLists, seeds []cullSeed) map[string]struct{} {
+	seedTaskSet := make(map[string]struct{})
+	var seedTaskNames []string
+	for _, s := range seeds {
+		for _, tn := range resolver.resolveScope(s.Name) {
+			if _, dup := seedTaskSet[tn]; dup {
+				continue
+			}
+			seedTaskSet[tn] = struct{}{}
+			seedTaskNames = append(seedTaskNames, tn)
+		}
+	}
+	edges := buildGlobalEdges(resolver, lists.tasks.Items, lists.plans.Items, lists.phases.Items)
+	reachableTasks := dag.ForwardReachable(edges, seedTaskNames)
+
+	culledTaskNames := make(map[string]struct{}, len(seedTaskNames)+len(reachableTasks))
+	for _, tn := range seedTaskNames {
+		culledTaskNames[tn] = struct{}{}
+	}
+	for _, tn := range reachableTasks {
+		culledTaskNames[tn] = struct{}{}
+	}
+	return culledTaskNames
+}
+
+// cullCRClosure is pass 3 (D-62-04b) — a SEPARATE edge set built from the
+// declared spec.dependsOn of Milestone/Phase/Plan — distinct from
+// buildGlobalEdges's task-level fan-out — so an unmaterialized dependent
+// (zero Plans/Tasks) is still found.
+func cullCRClosure(lists *cullLists, seeds []cullSeed) map[string]struct{} {
+	var crEdges []dag.Edge
+	for i := range lists.milestones.Items {
+		m := &lists.milestones.Items[i]
+		for _, dep := range m.Spec.DependsOn {
+			crEdges = append(crEdges, dag.Edge{From: dep, To: m.Name})
+		}
+	}
+	for i := range lists.phases.Items {
+		p := &lists.phases.Items[i]
+		for _, dep := range p.Spec.DependsOn {
+			crEdges = append(crEdges, dag.Edge{From: dep, To: p.Name})
+		}
+	}
+	for i := range lists.plans.Items {
+		pl := &lists.plans.Items[i]
+		for _, dep := range pl.Spec.DependsOn {
+			crEdges = append(crEdges, dag.Edge{From: dep, To: pl.Name})
+		}
+	}
+
+	var seedCRNames []string
+	for _, s := range seeds {
+		if s.Kind == "Task" {
+			continue // Task never appears as a Milestone/Phase/Plan dependsOn target
+		}
+		seedCRNames = append(seedCRNames, s.Name)
+	}
+	reachableCRs := dag.ForwardReachable(crEdges, seedCRNames)
+
+	culledCRNames := make(map[string]struct{}, len(seedCRNames)+len(reachableCRs))
+	for _, n := range seedCRNames {
+		culledCRNames[n] = struct{}{}
+	}
+	for _, n := range reachableCRs {
+		culledCRNames[n] = struct{}{}
+	}
+	return culledCRNames
+}
+
+// applyCullRollUp is pass 4 (D-62-04c) — a Plan/Phase/Milestone not already
+// found by passes 2-3 is culled only when it has at least one member Task and
+// every member Task is in the culled task set. A node with a surviving member
+// keeps flowing — this IS the "siblings and non-dependents keep flowing"
+// contract; marking it anyway would amend the wave-boundary contract.
+func applyCullRollUp(resolver *scopeResolver, lists *cullLists, culledTaskNames, culledCRNames map[string]struct{}) {
+	rollsUp := func(name string) bool {
+		if _, already := culledCRNames[name]; already {
+			return false
+		}
+		members := resolver.resolveScope(name)
+		if len(members) == 0 {
+			return false
+		}
+		for _, m := range members {
+			if _, ok := culledTaskNames[m]; !ok {
+				return false
+			}
+		}
+		return true
+	}
+	for i := range lists.plans.Items {
+		if rollsUp(lists.plans.Items[i].Name) {
+			culledCRNames[lists.plans.Items[i].Name] = struct{}{}
+		}
+	}
+	for i := range lists.phases.Items {
+		if rollsUp(lists.phases.Items[i].Name) {
+			culledCRNames[lists.phases.Items[i].Name] = struct{}{}
+		}
+	}
+	for i := range lists.milestones.Items {
+		if rollsUp(lists.milestones.Items[i].Name) {
+			culledCRNames[lists.milestones.Items[i].Name] = struct{}{}
+		}
+	}
+}
+
+// markCulledNodes is pass 5's marking half — patch every node found by
+// passes 2-4 to Status.Phase=Culled with a ConditionCulled (skipping
+// already-terminal nodes inside markCulled), recording marks and culled Task
+// UIDs on result. Returns the UID set of every culled node for the
+// subsequent Job kill.
+func markCulledNodes(
+	ctx context.Context,
+	c client.Client,
+	lists *cullLists,
+	culledTaskNames, culledCRNames map[string]struct{},
+	seeds []cullSeed,
+	seedKeySet map[string]struct{},
+	seedRequestedAt map[string]metav1.Time,
+	result *cullCascadeResult,
+) (map[types.UID]struct{}, error) {
+	culledNodeUIDs := make(map[types.UID]struct{})
+
+	for i := range lists.tasks.Items {
+		t := &lists.tasks.Items[i]
+		if _, want := culledTaskNames[t.Name]; !want {
+			continue
+		}
+		culledNodeUIDs[t.UID] = struct{}{}
+		result.CulledTaskUIDs = append(result.CulledTaskUIDs, string(t.UID))
+
+		reason, message, key := describeCull("Task", t.Name, t.UID, seeds, seedKeySet, seedRequestedAt)
+		marked, err := markCulled(ctx, c, t, &t.Status.Phase, &t.Status.Conditions, &t.Status.CullCascadeKey, key, reason, message)
+		if err != nil {
+			return nil, fmt.Errorf("mark task %s culled: %w", t.Name, err)
+		}
+		if marked {
+			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Task", Name: t.Name, UID: t.UID})
+		}
+	}
+	for i := range lists.plans.Items {
+		pl := &lists.plans.Items[i]
+		if _, want := culledCRNames[pl.Name]; !want {
+			continue
+		}
+		culledNodeUIDs[pl.UID] = struct{}{}
+		reason, message, key := describeCull("Plan", pl.Name, pl.UID, seeds, seedKeySet, seedRequestedAt)
+		marked, err := markCulled(ctx, c, pl, &pl.Status.Phase, &pl.Status.Conditions, &pl.Status.CullCascadeKey, key, reason, message)
+		if err != nil {
+			return nil, fmt.Errorf("mark plan %s culled: %w", pl.Name, err)
+		}
+		if marked {
+			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Plan", Name: pl.Name, UID: pl.UID})
+		}
+	}
+	for i := range lists.phases.Items {
+		ph := &lists.phases.Items[i]
+		if _, want := culledCRNames[ph.Name]; !want {
+			continue
+		}
+		culledNodeUIDs[ph.UID] = struct{}{}
+		reason, message, key := describeCull("Phase", ph.Name, ph.UID, seeds, seedKeySet, seedRequestedAt)
+		marked, err := markCulled(ctx, c, ph, &ph.Status.Phase, &ph.Status.Conditions, &ph.Status.CullCascadeKey, key, reason, message)
+		if err != nil {
+			return nil, fmt.Errorf("mark phase %s culled: %w", ph.Name, err)
+		}
+		if marked {
+			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Phase", Name: ph.Name, UID: ph.UID})
+		}
+	}
+	for i := range lists.milestones.Items {
+		m := &lists.milestones.Items[i]
+		if _, want := culledCRNames[m.Name]; !want {
+			continue
+		}
+		culledNodeUIDs[m.UID] = struct{}{}
+		reason, message, key := describeCull("Milestone", m.Name, m.UID, seeds, seedKeySet, seedRequestedAt)
+		marked, err := markCulled(ctx, c, m, &m.Status.Phase, &m.Status.Conditions, &m.Status.CullCascadeKey, key, reason, message)
+		if err != nil {
+			return nil, fmt.Errorf("mark milestone %s culled: %w", m.Name, err)
+		}
+		if marked {
+			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Milestone", Name: m.Name, UID: m.UID})
+		}
+	}
+	return culledNodeUIDs, nil
 }
 
 // describeCull returns the Reason, condition Message, and (for a direct
