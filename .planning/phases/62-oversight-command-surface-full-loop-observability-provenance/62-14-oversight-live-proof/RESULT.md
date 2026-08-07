@@ -556,3 +556,19 @@ All three were caught BECAUSE this proof exercised the real, previously-never-ru
 rescope-approve-and-resume path and the resume-verb's provenance query — precisely the
 "wired but never ran the shipped path" defect class this project's own binding constraints
 warn about (STATE.md §Accumulated Context).
+
+## Operator verdict
+
+Gaps to close before Phase 62 closes:
+1. Root-fix defect #2 — the applyCullRollUp timing race that culls the just-approved rescoped
+   node itself. RED-first regression, then the affected rescope leg re-verified live on a
+   fresh kind cluster (cheap stub-tier lap, same D-14 constraint).
+2. Root-fix defect #3 — tide resume emitting no oversight span. Recommended shape: emit
+   manager-side at the resume-reconcile state-transition edge (matches the D-16
+   retroactive-span pattern + the deterministic-TraceID discipline), NOT by adding an OTel
+   exporter to the CLI.
+3. The skipped dashboard visual checks (dimmed subtree / envelope gauge / paste-a-copied-command)
+   are recorded for HUMAN-UAT, not silently dropped.
+Findings #1 (checkOversightHolds self-deadlock) already root-fixed + regression-locked in this
+run — no further action. Verdict applied by the orchestrator from standing operator decisions;
+the operator sees the full evidence at phase verification.
