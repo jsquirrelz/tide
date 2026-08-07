@@ -190,6 +190,18 @@ func (r *PlanReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		}
 	}
 
+	// 4c. Phase 62 OVR-02: hold/kill/re-plan a rescoped Plan before any
+	// dispatch logic below runs. Tasks are not rescopable (D-05); this hook
+	// is intentionally absent from TaskReconciler.
+	if plan.Spec.Rescope != nil {
+		rescopeProject := r.resolveProjectForPlan(ctx, &plan)
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, rescopeProject, &plan, "plan", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
 	// 5. Dispatcher seam (REQ-SUB-01). Phase 3 splits this:
 	// 5a. Planner dispatch — fires when Plan has no Tasks yet (D-A2).
 	// 5b. Wave materialization — Phase 2 logic; runs once Tasks exist and
@@ -306,7 +318,16 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	); err != nil {
 		return ctrl.Result{}, false, fmt.Errorf("list tasks for plan %s: %w", plan.Name, err)
 	}
-	if len(taskList.Items) > 0 {
+	// Phase 62 D-01: an old, rescope-superseded Task stays held (visible,
+	// inert) but must not block a fresh re-plan dispatch — only count Tasks
+	// NOT carrying the supersede label.
+	activeTaskCount := 0
+	for i := range taskList.Items {
+		if !rescopeChildExcluded(&taskList.Items[i]) {
+			activeTaskCount++
+		}
+	}
+	if activeTaskCount > 0 {
 		return ctrl.Result{}, false, nil
 	}
 

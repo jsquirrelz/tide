@@ -193,6 +193,24 @@ func (r *MilestoneReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
+	// 4c. Phase 62 OVR-02: hold/kill/re-plan a rescoped Milestone before any
+	// dispatch logic below runs. Tasks are not rescopable (D-05); this hook
+	// is intentionally absent from TaskReconciler.
+	if milestone.Spec.Rescope != nil {
+		var rescopeProject *tideprojectv1alpha3.Project
+		if milestone.Spec.ProjectRef != "" {
+			var p tideprojectv1alpha3.Project
+			if err := r.Get(ctx, client.ObjectKey{Namespace: milestone.Namespace, Name: milestone.Spec.ProjectRef}, &p); err == nil {
+				rescopeProject = &p
+			}
+		}
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, rescopeProject, &milestone, "milestone", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
 	// 5. Phase 3: planner dispatch body (REQ-SUB-01, D-A2).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcilePlannerDispatch(ctx, &milestone)
@@ -346,6 +364,11 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 			return ctrl.Result{}, fmt.Errorf("idempotency: list phases: %w", lErr)
 		}
 		for i := range existingPhases.Items {
+			// Phase 62 D-01: an old, rescope-superseded child stays held
+			// (visible, inert) but must not block a fresh re-plan dispatch.
+			if rescopeChildExcluded(&existingPhases.Items[i]) {
+				continue
+			}
 			if existingPhases.Items[i].Spec.MilestoneRef == ms.Name || metav1.IsControlledBy(&existingPhases.Items[i], ms) {
 				// Milestone already has a child Phase — planner already authored; skip dispatch.
 				return ctrl.Result{}, nil

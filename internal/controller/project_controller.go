@@ -282,6 +282,19 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 
+	// 4b. Phase 62 OVR-02: hold/kill/re-plan a rescoped Project before any
+	// dispatch logic below runs. D-62-08e: the Project IS the widest blast
+	// radius; the goal text is Spec.OutcomePrompt itself, so no artifact
+	// staging step. Tasks are not rescopable (D-05); this hook is
+	// intentionally absent from TaskReconciler.
+	if project.Spec.Rescope != nil {
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, &project, &project, "project", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
 	// 5. Phase 2: dispatcher seam — init Job + budget gate + bypass watch (REQ-SUB-01).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcileProjectPhase2(ctx, &project)
