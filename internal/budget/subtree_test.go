@@ -413,7 +413,7 @@ func buildSpendIndexFixture(t *testing.T) client.Client {
 	orphanTask := makeTaskForSubtreeTest("orphan-t", "orphan-pl", "uid-orphan", 50)
 
 	jActive := makeReservedJob("j-active-t1", "uid-t1", "task", 1, "200")
-	jDone := makeReservedJob("j-done-t2", "uid-t2", "task", 0, "999")      // Active=0 — skipped
+	jDone := makeReservedJob("j-done-t2", "uid-t2", "task", 0, "999")       // Active=0 — skipped
 	jSystem := makeReservedJob("j-system-t3", "uid-t3", "system", 1, "888") // system level — skipped
 	jOrphan := makeReservedJob("j-active-orphan", "uid-orphan", "task", 1, "25")
 
