@@ -548,8 +548,8 @@ Plans:
 
 **Wave 8** *(gap closure — the two defects the HUMAN-UAT live check surfaced and diagnosed)*
 
-- [ ] 62-17-PLAN.md — Gap (BLOCKER): dashboard detail surface dead on the shipped chart — batch/jobs RBAC + render-gate floor + fail-open spend index + live proof (wave 8)
-- [ ] 62-18-PLAN.md — Gap (minor): open node panel goes stale on envelope/condition changes — debounced SSE-driven detail refresh (wave 8)
+- [x] 62-17-PLAN.md — Gap (BLOCKER): dashboard detail surface dead on the shipped chart — batch/jobs RBAC + render-gate floor + fail-open spend index + live proof (wave 8)
+- [x] 62-18-PLAN.md — Gap (minor): open node panel goes stale on envelope/condition changes — debounced SSE-driven detail refresh (wave 8)
 
 ### Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision
 
@@ -589,5 +589,5 @@ Plans:
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
-| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 16/16 | Complete   | 2026-08-07 |
+| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete   | 2026-08-07 |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
