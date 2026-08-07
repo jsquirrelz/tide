@@ -275,8 +275,10 @@ func (r *MilestoneReconciler) resolveProjectNameForMilestone(ctx context.Context
 //
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *tideprojectv1alpha3.Milestone) (ctrl.Result, error) {
-	// Step 1: Terminal short-circuit.
-	if ms.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ms.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+	// Step 1: Terminal short-circuit. Culled joins the terminal set (D-06) —
+	// see plan_controller.go's terminal short-circuit for the WR-09
+	// succession-fight rationale.
+	if ms.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ms.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed || ms.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
 		return ctrl.Result{}, nil
 	}
 

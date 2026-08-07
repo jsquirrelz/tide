@@ -320,6 +320,18 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return ctrl.Result{}, true, nil
 	}
 
+	// Culled short-circuit — ABOVE the tasks-exist check, unlike the
+	// Succeeded/Failed guard below. Culled is a human-decided terminal
+	// (D-06): a culled Plan usually still owns its (culled) Tasks, so the
+	// activeTaskCount>0 exit below would return handled=false and let the
+	// caller run reconcileWaveMaterialization, where BoundaryDetected
+	// (all-Culled satisfies the boundary, WR-09) re-stamps the Plan
+	// Succeeded — the status fight the Phase 62 oversight kind specs
+	// caught live.
+	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
+		return ctrl.Result{}, true, nil
+	}
+
 	// If Tasks already exist for this Plan, skip planner dispatch — the
 	// Phase 2 Wave path runs.
 	var taskList tideprojectv1alpha3.TaskList
@@ -342,7 +354,8 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return ctrl.Result{}, false, nil
 	}
 
-	// Terminal short-circuit.
+	// Terminal short-circuit (Culled is handled earlier, above the
+	// tasks-exist check — see the D-06 guard).
 	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || plan.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
 		return ctrl.Result{}, true, nil
 	}

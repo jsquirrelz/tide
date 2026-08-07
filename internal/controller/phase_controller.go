@@ -279,7 +279,9 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		return ctrl.Result{}, nil
 	}
 
-	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ph.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+	// Culled joins the terminal set (D-06) — see plan_controller.go's
+	// terminal short-circuit for the WR-09 succession-fight rationale.
+	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ph.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed || ph.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
 		return ctrl.Result{}, nil
 	}
 
