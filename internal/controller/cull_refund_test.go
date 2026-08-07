@@ -22,12 +22,16 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
@@ -296,6 +300,92 @@ func TestCullRefund_SecondRunIsNoOp(t *testing.T) {
 	}
 	if gotPh.Spec.Budget.AllocatedCents != 1200 {
 		t.Errorf("ph.Spec.Budget.AllocatedCents = %d after two runs; want unchanged 1200", gotPh.Spec.Budget.AllocatedCents)
+	}
+}
+
+// TestCullRefund_TransientAncestorPatchIsRetried is WR-02's regression lock.
+// The durable marker was stamped before the ancestor credit and the envelope
+// retirement, which closed the double-refund window but made the money
+// movement at-most-once against ANY transient error — a plain Conflict or a
+// momentary apiserver blip on patchAllocatedCents / retireOwnEnvelope
+// returned an error with the marker already down, and the requeued pass
+// no-op'd on "key already matches". The refund vanished and the seed's
+// envelope stayed un-retired, still able to authorize spend.
+func TestCullRefund_TransientAncestorPatchIsRetried(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	ms.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTask("t1", "pl")
+	t1.Status.LoopStatus.CostCents = 1200
+
+	failAncestorPatch := true
+	c := newCullFakeClientWithInterceptor(t, interceptor.Funcs{
+		Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			if _, isMS := obj.(*tideprojectv1alpha3.Milestone); isMS && failAncestorPatch {
+				return apierrors.NewConflict(
+					schema.GroupResource{Group: "tideproject.k8s", Resource: "milestones"}, obj.GetName(),
+					errors.New("simulated transient conflict on the ancestor credit"))
+			}
+			return cl.Patch(ctx, obj, patch, opts...)
+		},
+	}, project, ms, ph, pl, t1)
+	store := budget.NewReservationStore()
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID)},
+	}
+	refundFn := cullRefund(store)
+
+	if _, err := refundFn(ctx, c, project, res); err == nil {
+		t.Fatal("expected the injected ancestor-credit failure to surface as an error")
+	}
+
+	// The transient failure clears; the requeued pass must complete the SAME
+	// money movement rather than no-opping it away.
+	failAncestorPatch = false
+	moved, err := refundFn(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("retry cullRefund: %v", err)
+	}
+	if moved != 3800 {
+		t.Errorf("retry moved = %d; want 3800 — a transient error must not permanently drop the refund", moved)
+	}
+
+	var gotMS tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, cullObjKey("ms"), &gotMS); err != nil {
+		t.Fatalf("get ms: %v", err)
+	}
+	if gotMS.Spec.Budget.AllocatedCents != 5800 {
+		t.Errorf("ms.Spec.Budget.AllocatedCents = %d; want 5800 (2000 + the 3800 refund the retry completed)", gotMS.Spec.Budget.AllocatedCents)
+	}
+
+	var gotPh tideprojectv1alpha3.Phase
+	if err := c.Get(ctx, cullObjKey("ph"), &gotPh); err != nil {
+		t.Fatalf("get ph: %v", err)
+	}
+	if gotPh.Spec.Budget.AllocatedCents != 1200 {
+		t.Errorf("ph.Spec.Budget.AllocatedCents = %d; want 1200 — the seed's envelope must still be retired", gotPh.Spec.Budget.AllocatedCents)
+	}
+
+	// And a THIRD pass, now fully settled, must not double-credit.
+	thirdMoved, err := refundFn(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("third cullRefund: %v", err)
+	}
+	if thirdMoved != 0 {
+		t.Errorf("third run moved = %d; want 0 (terminal marker)", thirdMoved)
+	}
+	if err := c.Get(ctx, cullObjKey("ms"), &gotMS); err != nil {
+		t.Fatalf("re-get ms: %v", err)
+	}
+	if gotMS.Spec.Budget.AllocatedCents != 5800 {
+		t.Errorf("ms.Spec.Budget.AllocatedCents = %d after three passes; want 5800 — no double-credit", gotMS.Spec.Budget.AllocatedCents)
 	}
 }
 

@@ -33,6 +33,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -339,11 +340,146 @@ func ancestorEnvelopeFromMilestone(ctx context.Context, c client.Client, ns, msN
 	return nil, nil, nil
 }
 
+// cullRefundPlanSep separates a seed's durable exactly-once key from the
+// PENDING money-movement plan encoded after it (WR-02). A key with no
+// separator is the terminal, fully-settled form "<uid>-<requestedAt>" —
+// byte-identical to the pre-WR-02 marker, so a node stamped by an older
+// manager still no-ops.
+const cullRefundPlanSep = "|pending:"
+
+// cullRefundPlan is the money movement recorded in the pending marker BEFORE
+// any of it is applied (WR-02). Every amount is an ABSOLUTE target, never a
+// delta, so re-applying the plan converges on the same state however many
+// times it runs — that is what makes the post-marker steps retryable without
+// ever double-crediting an ancestor envelope.
+//
+// The pre-WR-02 code stamped one marker and then performed a DELTA credit
+// plus a retirement. Any ordinary failure after the stamp — a plain Conflict
+// from patchAllocatedCents, a momentary apiserver error in
+// nearestAncestorEnvelope's Gets or retireOwnEnvelope — returned an error
+// with the marker already down, and the requeued pass then no-op'd on
+// "key already matches". The money movement was at-most-once against ANY
+// transient error, not just the documented crash window: the refund vanished
+// and the seed's envelope stayed un-retired, still able to authorize spend.
+type cullRefundPlan struct {
+	// AncestorKind/AncestorName name the envelope receiving the refund.
+	// Empty when nothing is being credited.
+	AncestorKind string
+	AncestorName string
+	// AncestorCents is the ABSOLUTE AllocatedCents to write on the ancestor.
+	AncestorCents int64
+	// RetireOwn / RetireCents retire the seed's own envelope to committed.
+	RetireOwn   bool
+	RetireCents int64
+	// MovedCents is what the span reports (T-62-07-06).
+	MovedCents int64
+}
+
+// hasSideEffects reports whether the plan involves any fallible write beyond
+// the (idempotent) reservation release. A plan with none can collapse
+// straight to the terminal marker in a single patch — the common Task/Plan
+// seed case, which carries no envelope and credits nothing.
+func (p cullRefundPlan) hasSideEffects() bool {
+	return p.RetireOwn || p.AncestorName != ""
+}
+
+func (p cullRefundPlan) encode() string {
+	return fmt.Sprintf("v1;%s;%s;%d;%s;%d;%d",
+		p.AncestorKind, p.AncestorName, p.AncestorCents,
+		map[bool]string{true: "1", false: "0"}[p.RetireOwn], p.RetireCents, p.MovedCents)
+}
+
+// decodeCullRefundPlan parses a pending marker's plan. A malformed plan is an
+// ERROR, never a silent recompute: recomputing could re-credit an ancestor
+// that already received the refund. Fail closed and surface it.
+func decodeCullRefundPlan(s string) (cullRefundPlan, error) {
+	var p cullRefundPlan
+	parts := strings.Split(s, ";")
+	if len(parts) != 7 || parts[0] != "v1" {
+		return p, fmt.Errorf("malformed pending cull-refund plan %q", s)
+	}
+	var err error
+	p.AncestorKind, p.AncestorName = parts[1], parts[2]
+	if p.AncestorCents, err = strconv.ParseInt(parts[3], 10, 64); err != nil {
+		return p, fmt.Errorf("malformed pending cull-refund plan %q: ancestor cents: %w", s, err)
+	}
+	p.RetireOwn = parts[4] == "1"
+	if p.RetireCents, err = strconv.ParseInt(parts[5], 10, 64); err != nil {
+		return p, fmt.Errorf("malformed pending cull-refund plan %q: retire cents: %w", s, err)
+	}
+	if p.MovedCents, err = strconv.ParseInt(parts[6], 10, 64); err != nil {
+		return p, fmt.Errorf("malformed pending cull-refund plan %q: moved cents: %w", s, err)
+	}
+	return p, nil
+}
+
+// setAncestorAllocated writes an ABSOLUTE AllocatedCents onto the named
+// ancestor envelope — the idempotent replacement for the old delta credit.
+// Returns applied=false (no error) when the ancestor has vanished or its
+// envelope was unset since the plan was recorded, so the span keeps
+// reporting what actually MOVED (T-62-07-06).
+func setAncestorAllocated(ctx context.Context, c client.Client, ns, kind, name string, cents int64) (bool, error) {
+	switch kind {
+	case "Milestone":
+		var obj tideprojectv1alpha3.Milestone
+		if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, &obj); err != nil {
+			if apierrors.IsNotFound(err) {
+				return false, nil
+			}
+			return false, err
+		}
+		if obj.Spec.Budget == nil {
+			return false, nil
+		}
+		if obj.Spec.Budget.AllocatedCents == cents {
+			return true, nil // already at the recorded target — nothing to write
+		}
+		return true, patchAllocatedCents(ctx, c, &obj, &obj.Spec.Budget.AllocatedCents, cents)
+	case "Phase":
+		var obj tideprojectv1alpha3.Phase
+		if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, &obj); err != nil {
+			if apierrors.IsNotFound(err) {
+				return false, nil
+			}
+			return false, err
+		}
+		if obj.Spec.Budget == nil {
+			return false, nil
+		}
+		if obj.Spec.Budget.AllocatedCents == cents {
+			return true, nil
+		}
+		return true, patchAllocatedCents(ctx, c, &obj, &obj.Spec.Budget.AllocatedCents, cents)
+	default:
+		return false, fmt.Errorf("setAncestorAllocated: unknown ancestor kind %q", kind)
+	}
+}
+
+// ancestorEnvelopeKind names the concrete kind nearestAncestorEnvelope
+// returned — only Milestone and Phase carry a BudgetEnvelope.
+func ancestorEnvelopeKind(obj client.Object) string {
+	switch obj.(type) {
+	case *tideprojectv1alpha3.Milestone:
+		return "Milestone"
+	case *tideprojectv1alpha3.Phase:
+		return "Phase"
+	default:
+		return ""
+	}
+}
+
 // refundSeed processes ONE cull seed's refund (D-62-07d) — see cullRefund's
 // doc comment for the full step ordering and its T-62-07-01..06 threat
 // mitigations. Returns the amount that actually moved to an ancestor
 // envelope — 0 when the seed carries no envelope, when the computed refund
 // floors to zero, or when no ancestor in its chain has an envelope either.
+//
+// Two-phase marker (WR-02): a PENDING marker recording the plan's absolute
+// targets is stamped before any side effect (preserving T-62-07-01's
+// no-double-refund guarantee), the plan is applied, and only then is the
+// marker collapsed to its terminal form. A failure anywhere in between
+// leaves the pending marker, and the next pass re-applies the SAME absolute
+// targets instead of no-opping the refund away.
 func refundSeed(ctx context.Context, c client.Client, store *budget.ReservationStore, project *tideprojectv1alpha3.Project, seed cullSeed, culledTaskUIDs []string) (int64, error) {
 	ns := project.Namespace
 	node, err := fetchRefundNode(ctx, c, ns, seed)
@@ -351,55 +487,61 @@ func refundSeed(ctx context.Context, c client.Client, store *budget.ReservationS
 		return 0, err
 	}
 
-	expectedKey := fmt.Sprintf("%s-%s", seed.UID, node.requestedAt.Format(time.RFC3339))
-	if node.cullRefundKey == expectedKey {
-		return 0, nil // already refunded for this cull marker — no-op
+	doneKey := fmt.Sprintf("%s-%s", seed.UID, node.requestedAt.Format(time.RFC3339))
+	if node.cullRefundKey == doneKey {
+		return 0, nil // already fully refunded for this cull marker — no-op
 	}
 
-	// Committed is measured BEFORE releasing any reservation (T-62-07-02) —
-	// releasing first would inflate the refund by the in-flight amount.
-	settled, reserved, err := budget.SubtreeCommittedCents(ctx, c, store, ns, seed.Kind, seed.Name)
-	if err != nil {
-		return 0, err
-	}
-	committed := settled + reserved
-
-	var refund int64
-	if node.hasEnvelope {
-		// Floored at zero — never a negative patch that raises the ceiling (T-62-07-03).
-		refund = max(node.allocatedCents-committed, 0)
-	}
-
-	// Stamp the durable marker FIRST, under an optimistic lock, before any
-	// side effect (T-62-07-01).
-	if err := stampCullRefundKey(ctx, c, ns, seed, expectedKey); err != nil {
-		return 0, err
+	var plan cullRefundPlan
+	if pending, found := strings.CutPrefix(node.cullRefundKey, doneKey+cullRefundPlanSep); found {
+		// Resume: a previous pass recorded the plan but never confirmed it
+		// landed. Re-apply the SAME absolute targets — never recompute, which
+		// would re-credit an ancestor that may already hold the refund.
+		if plan, err = decodeCullRefundPlan(pending); err != nil {
+			return 0, fmt.Errorf("resume cull refund for %s/%s: %w", seed.Kind, seed.Name, err)
+		}
+	} else {
+		if plan, err = buildCullRefundPlan(ctx, c, store, ns, seed, node); err != nil {
+			return 0, err
+		}
+		markerKey := doneKey
+		if plan.hasSideEffects() {
+			markerKey = doneKey + cullRefundPlanSep + plan.encode()
+		}
+		// Stamp the durable marker FIRST, under an optimistic lock, before any
+		// side effect (T-62-07-01).
+		if err := stampCullRefundKey(ctx, c, ns, seed, markerKey); err != nil {
+			return 0, err
+		}
 	}
 
 	// Release every culled Task's reservation — including when this seed
-	// carries no envelope at all (T-62-07-04).
+	// carries no envelope at all (T-62-07-04). Idempotent: Release on a
+	// missing key is a no-op, so a resumed pass may safely repeat it.
 	for _, uid := range culledTaskUIDs {
 		store.Release(uid)
 	}
 
-	var moved int64
-	if refund > 0 {
-		ancestorObj, ancestorAllocated, aErr := nearestAncestorEnvelope(ctx, c, ns, seed.Kind, seed.Name)
+	moved := plan.MovedCents
+	if plan.AncestorName != "" {
+		applied, aErr := setAncestorAllocated(ctx, c, ns, plan.AncestorKind, plan.AncestorName, plan.AncestorCents)
 		if aErr != nil {
 			return 0, aErr
 		}
-		if ancestorObj != nil {
-			if pErr := patchAllocatedCents(ctx, c, ancestorObj, ancestorAllocated, *ancestorAllocated+refund); pErr != nil {
-				return 0, pErr
-			}
-			moved = refund
+		if !applied {
+			moved = 0 // the receiving envelope is gone — report what MOVED (T-62-07-06)
 		}
-		// ancestorObj == nil: nothing to receive the refund — moved stays 0
-		// (T-62-07-06: the span reports what MOVED, never a notional amount).
 	}
-
-	if node.hasEnvelope {
-		if err := retireOwnEnvelope(ctx, c, ns, seed, committed); err != nil {
+	if plan.RetireOwn {
+		if err := retireOwnEnvelope(ctx, c, ns, seed, plan.RetireCents); err != nil {
+			return 0, err
+		}
+	}
+	if plan.hasSideEffects() {
+		// Everything landed — collapse the marker to its terminal form so a
+		// later pass no-ops instead of re-applying the plan (which would
+		// clobber a subsequent legitimate `tide budget set`).
+		if err := stampCullRefundKey(ctx, c, ns, seed, doneKey); err != nil {
 			return 0, err
 		}
 	}
@@ -414,4 +556,51 @@ func refundSeed(ctx context.Context, c client.Client, store *budget.ReservationS
 	})
 
 	return moved, nil
+}
+
+// buildCullRefundPlan computes one seed's money movement as absolute
+// targets. Committed is measured BEFORE any reservation is released
+// (T-62-07-02) — releasing first would inflate the refund by the in-flight
+// amount.
+func buildCullRefundPlan(
+	ctx context.Context, c client.Client, store *budget.ReservationStore,
+	ns string, seed cullSeed, node *refundNode,
+) (cullRefundPlan, error) {
+	var plan cullRefundPlan
+
+	settled, reserved, err := budget.SubtreeCommittedCents(ctx, c, store, ns, seed.Kind, seed.Name)
+	if err != nil {
+		return plan, err
+	}
+	committed := settled + reserved
+
+	if !node.hasEnvelope {
+		return plan, nil // nothing to retire, nothing to refund
+	}
+	plan.RetireOwn = true
+	plan.RetireCents = committed
+
+	// Floored at zero — never a negative patch that raises the ceiling (T-62-07-03).
+	refund := max(node.allocatedCents-committed, 0)
+	if refund == 0 {
+		return plan, nil
+	}
+
+	ancestorObj, ancestorAllocated, aErr := nearestAncestorEnvelope(ctx, c, ns, seed.Kind, seed.Name)
+	if aErr != nil {
+		return plan, aErr
+	}
+	if ancestorObj == nil {
+		// Nothing in the chain can receive the refund — MovedCents stays 0
+		// (T-62-07-06: the span reports what MOVED, never a notional amount).
+		return plan, nil
+	}
+	plan.AncestorKind = ancestorEnvelopeKind(ancestorObj)
+	if plan.AncestorKind == "" {
+		return plan, fmt.Errorf("buildCullRefundPlan: unexpected ancestor envelope type %T", ancestorObj)
+	}
+	plan.AncestorName = ancestorObj.GetName()
+	plan.AncestorCents = *ancestorAllocated + refund
+	plan.MovedCents = refund
+	return plan, nil
 }
