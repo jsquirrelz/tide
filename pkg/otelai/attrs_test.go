@@ -564,44 +564,61 @@ func TestHumanIntervention(t *testing.T) {
 	}
 }
 
-// TestOversightEvent — D-16/D-62-02b: node/verb/refund_cents attributes on
-// an oversight command span, paired with HumanIntervention() on the caller
-// side. refund_cents is omitted when not positive (Repudiation mitigation
+// TestOversightEvent — D-16/D-62-02b: node/verb/reason/refund_cents
+// attributes on an oversight command span, paired with HumanIntervention()
+// on the caller side. reason (IN-01) and refund_cents are both omitted when
+// absent — refund_cents when not positive (Repudiation mitigation
 // T-62-02-04), never emitted as a fabricated zero.
 func TestOversightEvent(t *testing.T) {
-	t.Run("positive refund emits three attributes", func(t *testing.T) {
-		got := OversightEvent("phase/23-foo", "cull", 1200)
+	t.Run("positive refund emits four attributes", func(t *testing.T) {
+		got := OversightEvent("phase/23-foo", "cull", "CulledByOperator", 1200)
 		want := []attribute.KeyValue{
 			attribute.String("tide.oversight.node", "phase/23-foo"),
 			attribute.String("tide.oversight.verb", "cull"),
+			attribute.String("tide.oversight.reason", "CulledByOperator"),
 			attribute.Int64("tide.oversight.refund_cents", 1200),
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("OversightEvent(positive refund) = %v, want %v", got, want)
 		}
-		if len(got) != 3 {
-			t.Errorf("OversightEvent(positive refund) returned %d entries, want exactly 3", len(got))
+		if len(got) != 4 {
+			t.Errorf("OversightEvent(positive refund) returned %d entries, want exactly 4", len(got))
 		}
 	})
 
 	t.Run("zero refund omits refund_cents", func(t *testing.T) {
-		got := OversightEvent("phase/23-foo", "rescope", 0)
+		got := OversightEvent("phase/23-foo", "rescope", "RescopeInProgress", 0)
 		want := []attribute.KeyValue{
 			attribute.String("tide.oversight.node", "phase/23-foo"),
 			attribute.String("tide.oversight.verb", "rescope"),
+			attribute.String("tide.oversight.reason", "RescopeInProgress"),
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("OversightEvent(zero refund) = %v, want %v", got, want)
 		}
-		if len(got) != 2 {
-			t.Errorf("OversightEvent(zero refund) returned %d entries, want exactly 2 (refund_cents omitted)", len(got))
+		if len(got) != 3 {
+			t.Errorf("OversightEvent(zero refund) returned %d entries, want exactly 3 (refund_cents omitted)", len(got))
+		}
+	})
+
+	t.Run("empty reason omits the reason attribute", func(t *testing.T) {
+		// IN-01: the System-loop promotion/rollback spans pass no condition
+		// reason — the verb already IS the classification — so the attribute
+		// must be omitted rather than emitted empty.
+		got := OversightEvent("config/model", "promote", "", 0)
+		want := []attribute.KeyValue{
+			attribute.String("tide.oversight.node", "config/model"),
+			attribute.String("tide.oversight.verb", "promote"),
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("OversightEvent(empty reason) = %v, want %v", got, want)
 		}
 	})
 
 	t.Run("negative refund clamps to omission", func(t *testing.T) {
-		got := OversightEvent("phase/23-foo", "budget", -500)
-		if len(got) != 2 {
-			t.Errorf("OversightEvent(negative refund) returned %d entries, want exactly 2 (refund_cents omitted, never negative)", len(got))
+		got := OversightEvent("phase/23-foo", "budget", "SubtreeBudgetExhausted", -500)
+		if len(got) != 3 {
+			t.Errorf("OversightEvent(negative refund) returned %d entries, want exactly 3 (refund_cents omitted, never negative)", len(got))
 		}
 		for _, kv := range got {
 			if string(kv.Key) == "tide.oversight.refund_cents" {

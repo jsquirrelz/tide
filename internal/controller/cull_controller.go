@@ -59,9 +59,17 @@ type CullReconciler struct {
 	ReservationStore *budget.ReservationStore
 }
 
+// IN-06: milestones/phases carry `patch` because cullRefund patches their
+// SPEC — retireOwnEnvelope closes a culled seed's own envelope and
+// patchAllocatedCents credits the ancestor's. That worked before only
+// because controller-gen unions every marker in this package and the
+// milestone/phase controllers happen to grant patch; if the controllers are
+// ever split onto separate ServiceAccounts, refunds would 403 silently.
+// Declare what this reconciler's own wired code actually uses.
+
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=projects,verbs=get;list;watch
-// +kubebuilder:rbac:groups=tideproject.k8s,resources=milestones,verbs=get;list;watch
-// +kubebuilder:rbac:groups=tideproject.k8s,resources=phases,verbs=get;list;watch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=milestones,verbs=get;list;watch;patch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=phases,verbs=get;list;watch;patch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=plans,verbs=get;list;watch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=tasks,verbs=get;list;watch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=milestones/status,verbs=get;update;patch

@@ -97,11 +97,22 @@ const LabelFilterVerifier = "tideproject.k8s/filter-verifier"
 const LabelGenerateFilterHost = "tideproject.k8s/generate-filter-host"
 
 // LabelSupersededByRescope is stamped on a rescoped node's pre-existing
-// direct children once the re-planned artifact is approved (Phase 62 OVR-02
-// D-01 supersede-on-approval) — value is the triggering
-// spec.rescope.revision. Lets the D-01 supersede cascade select the old
-// subtree label-indexed rather than carrying an unbounded name list in
-// status.
+// direct children at RESCOPE-TRIGGER time — reconcileRescope Step 2
+// (internal/controller/rescope_hold.go), the moment the hold goes on, NOT at
+// approval (IN-03 corrected the reverse claim; the distinction is
+// load-bearing — the label exists precisely so the old children are already
+// selectable and already excluded from idempotency guards while the re-plan
+// is still parked). Value is the triggering spec.rescope.revision.
+//
+// READ at three points: the D-01 supersede cascade selects the old subtree by
+// exact revision match at approval time; the four reconcilers' idempotency
+// guards and the reporter's ChildrenAlreadyMaterialized exclude labelled
+// children so a fresh re-plan can materialize its own; and the reporter
+// refuses a fresh child whose name collides with a labelled one (CR-04).
+// Re-stamped to the current revision when the operator revises again before
+// approving, so no earlier generation is stranded on a stale value (CR-02).
+//
+// Label-indexed rather than an unbounded name list in status (PERSIST-02).
 const LabelSupersededByRescope = "tideproject.k8s/superseded-by-rescope"
 
 // StampProjectLabel stamps the canonical tideproject.k8s/project label on obj.

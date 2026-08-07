@@ -388,9 +388,13 @@ together); the recipes below use that form.
 **1. Oversight decisions.** Every cull, rescope, budget breach, and scoped
 budget-park resume the operator triggers emits one span carrying
 `human_intervention=true`, `tide.oversight.node` (`kind/name`, e.g.
-`phase/23-foo`), `tide.oversight.verb` (`cull`|`rescope`|`budget`|`resume`),
-and — for a cull with a positive refund — `tide.oversight.refund_cents`.
-Filter on `tide.oversight.verb` to list every decision of one kind; group by
+`phase/23-foo`), `tide.oversight.verb` (`cull`|`rescope`|`budget`|`resume`,
+widened to include `promote`|`rollback` by the System-loop spans in recipe 4),
+`tide.oversight.reason` (the machine condition reason — `CulledByOperator`
+vs `SupersededByRescope` is what distinguishes an operator-direct cull from a
+rescope supersede; omitted where the verb already IS the classification), and
+— for a cull with a positive refund — `tide.oversight.refund_cents`. Filter on
+`tide.oversight.verb` to list every decision of one kind; group by
 `session.id` (the Project UID) to see one run's full oversight history in
 order:
 
@@ -398,10 +402,10 @@ order:
 GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:cull
 ```
 
-Read `tide.oversight.node` and `tide.oversight.refund_cents` off each
-matching span for the "what was culled, how much came back" pair — D-16's
-audit trail is these spans and nothing else; there is no separate decision
-log to cross-reference.
+Read `tide.oversight.node`, `tide.oversight.reason`, and
+`tide.oversight.refund_cents` off each matching span for the "what was culled,
+why, and how much came back" triple — D-16's audit trail is these spans and
+nothing else; there is no separate decision log to cross-reference.
 
 **`resume` (Phase 62 Plan 16 gap closure — the 62-14 live proof finding is
 resolved):** `tide resume <kind>/<name>` (`cmd/tide/resume.go`'s

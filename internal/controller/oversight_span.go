@@ -115,7 +115,7 @@ func synthesizeOversightSpan(ctx context.Context, project *tideprojectv1alpha3.P
 	_, span := tracer.Start(ctx, spanName, trace.WithTimestamp(ev.At))
 
 	span.SetAttributes(otelai.HumanIntervention())
-	span.SetAttributes(otelai.OversightEvent(ev.NodeKind+"/"+ev.NodeName, ev.Verb, ev.RefundCents)...)
+	span.SetAttributes(otelai.OversightEvent(ev.NodeKind+"/"+ev.NodeName, ev.Verb, ev.Reason, ev.RefundCents)...)
 	span.SetAttributes(otelai.SessionID(string(project.UID)))
 	// No otelai.LoopAttributes call: oversightEvent carries no run identity
 	// field at all (an operator command is not itself a loop iteration) —

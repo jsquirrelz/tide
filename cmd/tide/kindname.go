@@ -87,9 +87,16 @@ func ParseKindName(arg string, allowed ...string) (KindName, error) {
 	// Second validation step: the regex's name segment accepts strings the
 	// apiserver would still reject. Checking it here, before any Get/List,
 	// keeps the failure a friendly local error instead of an apiserver 422.
-	if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
+	//
+	// IN-07: DNS-1123 SUBDOMAIN, not label. K8s object names are subdomains
+	// (dots allowed, 253-char bound); the label check rejected legal CR names
+	// like "phase/v1.2-cleanup" client-side even though the apiserver would
+	// accept them, making a real object unaddressable by every verb sharing
+	// this helper. Client-side validation must never be STRICTER than the
+	// server it is anticipating.
+	if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
 		return KindName{}, fmt.Errorf(
-			"tide: name %q is not a valid DNS-1123 label: %s", name, strings.Join(errs, "; "),
+			"tide: name %q is not a valid DNS-1123 subdomain: %s", name, strings.Join(errs, "; "),
 		)
 	}
 

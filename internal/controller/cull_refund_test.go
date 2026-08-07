@@ -435,6 +435,13 @@ func TestCullRefund_EmitsOversightSpanWithMovedAmount(t *testing.T) {
 	if !ok || refund.AsInt64() != 3800 {
 		t.Errorf("tide.oversight.refund_cents = %v (found=%v); want 3800", refund, ok)
 	}
+	// IN-01: the machine reason is emitted, not just node/verb/refund —
+	// without it a cull span cannot distinguish an operator-direct cull from
+	// a rescope supersede, and spans are the only record of the decision.
+	reason, ok := attrValue(span.Attributes, "tide.oversight.reason")
+	if !ok || reason.AsString() != tideprojectv1alpha3.ReasonCulledByOperator {
+		t.Errorf("tide.oversight.reason = %v (found=%v); want %q", reason, ok, tideprojectv1alpha3.ReasonCulledByOperator)
+	}
 }
 
 // cullObjKey builds a namespaced-name key in the "default" namespace all

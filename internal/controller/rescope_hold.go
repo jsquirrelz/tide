@@ -35,6 +35,7 @@ import (
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -241,8 +242,23 @@ func reconcileRescope(
 	// since a rescope's whole point is the freshly edited text.
 	if level != "project" {
 		if apErr := triggerArtifactPush(ctx, c, scheme, project, level, deps.TidePushImage, sharedPVCName, deps.HelmProviderDefaults); apErr != nil {
-			logger.Info("rescope artifact push trigger failed; retrying", "level", level, "node", node.GetName(), "error", apErr.Error())
-			return true, ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+			// IN-04a: surface and back off. This used to log at Info and
+			// requeue a flat 5s FOREVER — a persistently failing push (a wedged
+			// git-writer, bad credentials) spun silently at 12 retries/minute
+			// with nothing an operator watching Events or error metrics would
+			// ever see. Returning the error hands the retry to
+			// controller-runtime's rate limiter (exponential, capped) and puts
+			// it on the reconcile-error metrics; the Warning Event names the
+			// stall on the node itself. Still unbounded by design — a rescope's
+			// whole point is the freshly edited text, so giving up would strand
+			// the hold with stale text on disk.
+			logger.Error(apErr, "rescope artifact push trigger failed; backing off and retrying", "level", level, "node", node.GetName())
+			if deps.Recorder != nil {
+				deps.Recorder.Eventf(node, corev1.EventTypeWarning, "RescopeArtifactPushFailed",
+					"Could not stage the edited goal artifact for %s/%s: %v — dispatch stays held until it lands",
+					level, node.GetName(), apErr)
+			}
+			return true, ctrl.Result{}, fmt.Errorf("rescope artifact push for %s/%s: %w", level, node.GetName(), apErr)
 		}
 	}
 

@@ -723,10 +723,16 @@ const (
 // against the parked node lifts it.
 //
 // What CLEARS — `tide resume` stamps AnnotationBudgetEnvelopeResumedAt when
-// lifting a scoped ConditionBudgetExhausted, and AnnotationRescopeResumedAt
-// when a rescope hold's interim state is resumed/superseded; both mirror
+// lifting a scoped ConditionBudgetExhausted, mirroring
 // AnnotationVerifyResumedAt's resume-time-fence discipline so a straggler
 // reconcile predating the resume cannot re-freeze the node.
+// ConditionRescopeHold has no resume fence and needs none: it is cleared
+// only by rescopeSupersedeOnApproval, on the operator's own approval, never
+// re-stamped by evidence — so there is no straggler to fence against. (IN-02:
+// an AnnotationRescopeResumedAt constant describing a fence that does not
+// exist was declared here with zero writers and zero readers, the exact
+// dead-config class OVR-04 exists to delete. Removed rather than
+// implemented.)
 const (
 	// ConditionCulled — this node's subtree has been permanently ended,
 	// either by a direct operator cull marker or by cascading from an
@@ -773,11 +779,6 @@ const (
 	// `tide resume` when clearing a scoped ConditionBudgetExhausted.
 	// Mirrors AnnotationVerifyResumedAt's resume-time-fence discipline.
 	AnnotationBudgetEnvelopeResumedAt = "tideproject.k8s/budget-envelope-resumed-at"
-
-	// AnnotationRescopeResumedAt — RFC3339 timestamp stamped when a
-	// rescope hold's interim state is explicitly resumed/superseded.
-	// Mirrors AnnotationVerifyResumedAt's resume-time-fence discipline.
-	AnnotationRescopeResumedAt = "tideproject.k8s/rescope-resumed-at"
 )
 
 // Phase 55 condition + reason vocabulary — System-loop eval-budget halt

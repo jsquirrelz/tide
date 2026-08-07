@@ -78,6 +78,19 @@ func TestParseKindName(t *testing.T) {
 			wantErr: true, errSubstr: "DNS-1123",
 		},
 		{
+			// IN-07: K8s object names are DNS-1123 SUBDOMAINS, so a dotted CR
+			// name the apiserver accepts must not be rejected client-side —
+			// local validation must never be stricter than the server it is
+			// anticipating, or the object becomes unaddressable by every verb
+			// sharing this helper.
+			name: "accept dotted name - DNS-1123 subdomain, not label", arg: "phase/v1.2-cleanup",
+			wantKind: "phase", wantName: "v1.2-cleanup",
+		},
+		{
+			name: "reject leading-dot name - still not a valid subdomain", arg: "phase/.leading",
+			wantErr: true, errSubstr: "DNS-1123",
+		},
+		{
 			name: "reject kind excluded from this verb's allow-list", arg: "task/t1",
 			allowed: []string{"milestone", "phase", "plan"},
 			wantErr: true, errSubstr: "allowed kinds",

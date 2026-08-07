@@ -281,6 +281,14 @@ func printRescopeSuccess(out io.Writer, kind, name string, bytesWritten int, rev
 // completion poll spins between Get calls; tests may shrink it.
 var rescopeWriterPollInterval = 500 * time.Millisecond
 
+// rescopeWriterTimeout is the ABSOLUTE deadline on the writer Pod's
+// completion poll (IN-04b). Without one, a Pod stuck Pending — an
+// unschedulable PVC being the realistic case — hung `tide rescope` forever
+// with no output explaining why, until the operator hit Ctrl-C. Tunable via
+// --writer-timeout; 0 restores the unbounded wait for an operator who
+// genuinely wants to ride out a slow cluster.
+var rescopeWriterTimeout = 10 * time.Minute
+
 // defaultRescopeWriterPodRunner is the production implementation: creates a
 // short-lived busybox writer Pod mounting the per-project PVC subPath, waits
 // for it to report success, and deletes it on every exit path.
@@ -353,8 +361,16 @@ func defaultRescopeWriterPodRunner(
 		_ = cs.CoreV1().Pods(ns).Delete(context.Background(), podName, metav1.DeleteOptions{})
 	}()
 
-	fmt.Fprintf(errOut, "waiting for rescope writer pod to complete...\n")
-	if err := waitForPodCompletion(ctx, cs, ns, podName); err != nil {
+	// IN-04b: bound the wait. A Pod stuck Pending otherwise hangs the CLI
+	// indefinitely with no explanation.
+	waitCtx := ctx
+	if rescopeWriterTimeout > 0 {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeout(ctx, rescopeWriterTimeout)
+		defer cancel()
+	}
+	fmt.Fprintf(errOut, "waiting for rescope writer pod to complete (timeout %s)...\n", rescopeWriterTimeout)
+	if err := waitForPodCompletion(waitCtx, cs, ns, podName); err != nil {
 		return err
 	}
 	fmt.Fprintf(errOut, "goal artifact landed.\n")
@@ -362,12 +378,20 @@ func defaultRescopeWriterPodRunner(
 }
 
 // waitForPodCompletion polls the pod phase until it reaches Succeeded or
-// Failed. Returns an error if ctx is cancelled first or the pod fails.
+// Failed. Returns an error if ctx is cancelled or its deadline expires first
+// (IN-04b — the caller now always supplies one unless --writer-timeout 0), or
+// the pod fails.
 func waitForPodCompletion(ctx context.Context, cs kubernetes.Interface, ns, podName string) error {
+	timedOut := func() error {
+		return fmt.Errorf(
+			"timed out waiting for writer pod %s to complete (last seen not yet Succeeded) — "+
+				"check `kubectl describe pod -n %s %s`; a Pending pod usually means the artifacts PVC is unschedulable. "+
+				"Raise the bound with --writer-timeout", podName, ns, podName)
+	}
 	for {
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("timed out waiting for writer pod %s to complete", podName)
+			return timedOut()
 		default:
 		}
 		pod, err := cs.CoreV1().Pods(ns).Get(ctx, podName, metav1.GetOptions{})
@@ -382,7 +406,7 @@ func waitForPodCompletion(ctx context.Context, cs kubernetes.Interface, ns, podN
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("timed out waiting for writer pod %s to complete", podName)
+			return timedOut()
 		case <-time.After(rescopeWriterPollInterval):
 		}
 	}
@@ -393,6 +417,7 @@ func newRescopeCmd() *cobra.Command {
 	var goalFile string
 	var note string
 	var pvcName string
+	writerTimeout := rescopeWriterTimeout
 	c := &cobra.Command{
 		Use:   "rescope <kind>/<name>",
 		Short: "Revise the goal governing a Project/Milestone/Phase/Plan's subtree",
@@ -428,11 +453,14 @@ func newRescopeCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
+			rescopeWriterTimeout = writerTimeout
 			return rescopeRun(cmd.Context(), k, cs, ns, args[0], goalFile, note, pvcName, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 	c.Flags().StringVar(&goalFile, "goal-file", "", "Path to the edited goal artifact (required)")
 	c.Flags().StringVar(&note, "note", "", "Optional operator note stored on the rescope marker")
 	c.Flags().StringVar(&pvcName, "pvc", "tide-projects", "PersistentVolumeClaim name holding project artifacts")
+	c.Flags().DurationVar(&writerTimeout, "writer-timeout", rescopeWriterTimeout,
+		"Absolute deadline for the goal-artifact writer Pod to complete (0 = wait indefinitely)")
 	return c
 }

@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -75,7 +76,8 @@ func resolveExperimentProject(ctx context.Context, c client.Client, exp *tidepro
 // SystemExperiment's terminal evaluator verdict (OBS-06 D-15) — the System
 // loop's own EVALUATOR-kind sibling of Phase 51's Task-loop
 // synthesizeEvaluatorSpan. Call exactly once per experiment, from
-// patchRunningTerminal immediately before its own r.Status().Patch, gated
+// patchRunningTerminal immediately AFTER its r.Status().Patch succeeds
+// (WR-05 — emitting first duplicated the span on any patch Conflict), gated
 // on the caller's pre-patch exp.Status.Evaluation == nil (D-62-05b) — a
 // second reconcile of an already-terminal experiment never reaches this
 // call at all (reconcileRunning's own early return), so this function does
@@ -154,6 +156,13 @@ func synthesizeExperimentEvaluationSpan(
 		span.SetAttributes(otelai.HumanIntervention())
 	}
 
+	// IN-05: every sibling emitter sets a span status; this one did not, so
+	// system.evaluation spans arrived Unset in Phoenix while every other
+	// TIDE span arrived Ok. The span records that an evaluation COMPLETED —
+	// the verdict itself is carried by evaluation.* attributes, not by span
+	// status (a REPAIRABLE/BLOCKED verdict is evidence, not an emitter
+	// error), so Ok is correct regardless of verdict.
+	span.SetStatus(codes.Ok, "")
 	span.End(trace.WithTimestamp(now))
 
 	// 46-REVIEW WR-01 parallel: a tracing-dark run mints no real SpanID.
@@ -220,9 +229,16 @@ func synthesizePromotionSpan(
 	// RefundCents is always 0 here — a promotion/rollback never refunds
 	// budget (that is the cull cascade's own concern, D-16), so
 	// OversightEvent correctly omits the refund attribute entirely.
-	span.SetAttributes(otelai.OversightEvent(node, verb, 0)...)
+	// The reason argument is empty: the verb ("promote"/"rollback") already
+	// IS the classification, and a System-loop promotion carries no CONDITION
+	// reason of its own — OversightEvent omits the attribute rather than
+	// fabricate one (IN-01).
+	span.SetAttributes(otelai.OversightEvent(node, verb, "", 0)...)
 	span.SetAttributes(otelai.SessionID(string(project.UID)))
 
+	// IN-05, same class as the evaluation span above: set an explicit status
+	// so every TIDE span arrives with one rather than a mix of Ok and Unset.
+	span.SetStatus(codes.Ok, "")
 	span.End(trace.WithTimestamp(now))
 
 	thisSpanID := span.SpanContext().SpanID()

@@ -110,10 +110,23 @@ const (
 	// D-09 kind/name grammar naming the node an operator verb (cull/rescope/
 	// budget/resume) acted on. No module counterpart exists.
 	keyOversightNode = "tide.oversight.node"
-	// keyOversightVerb is the operator verb enum value ("cull"|"rescope"|
-	// "budget"|"resume") for the same oversight-command span. No module
-	// counterpart exists.
+	// keyOversightVerb is the operator verb enum value for the same
+	// oversight-command span. The enum is "cull"|"rescope"|"budget"|
+	// "resume"|"promote"|"rollback" — the last two are the System-loop
+	// promotion/rollback spans (internal/systemloop/promotion_span.go),
+	// which deliberately reuse this family rather than inventing a parallel
+	// one. IN-05: this comment previously declared only the first four, so a
+	// consumer filtering on the documented enum silently dropped every
+	// System-loop span; docs/observability.md already documents the wider
+	// set. No module counterpart exists.
 	keyOversightVerb = "tide.oversight.verb"
+	// keyOversightReason is the MACHINE condition reason behind the command
+	// ("CulledByOperator"|"SupersededByRescope"|"RescopeInProgress"|
+	// "SubtreeBudgetExhausted"|...), never operator free text (D-62-05a).
+	// Emitted only when non-empty. Strengthens the D-16 audit trail: with
+	// node+verb alone, a cull span cannot distinguish an operator-direct
+	// cull from a rescope supersede. No module counterpart exists.
+	keyOversightReason = "tide.oversight.reason"
 	// keyOversightRefundCents is USD cents refunded by the command (project
 	// precedent), emitted only when refundCents is positive — never a
 	// fabricated zero (T-62-02-04 Repudiation mitigation). No module
@@ -553,15 +566,26 @@ func HumanIntervention() attribute.KeyValue {
 // span — every oversight command is, by construction, a human-directed
 // action. node carries the D-09 kind/name grammar verbatim (e.g.
 // "phase/23-foo"). verb is the fixed enum value: "cull"|"rescope"|"budget"|
-// "resume". refundCents is USD cents (project precedent, matching
-// FailureDetail's exit-code convention) and is omitted — never emitted as a
-// fabricated or negative value — when refundCents is not positive
-// (T-62-02-04 Repudiation mitigation, mirroring LoopAttributes' "absent when
-// empty, never fabricated" discipline).
-func OversightEvent(node, verb string, refundCents int64) []attribute.KeyValue {
+// "resume"|"promote"|"rollback".
+//
+// reason is the MACHINE condition reason behind the command (IN-01) — never
+// operator free text (D-62-05a) — and is omitted when empty. Without it a
+// cull span cannot distinguish an operator-direct cull from a rescope
+// supersede, and spans plus conditions are the ONLY record of an oversight
+// decision.
+//
+// refundCents is USD cents (project precedent, matching FailureDetail's
+// exit-code convention) and is omitted — never emitted as a fabricated or
+// negative value — when refundCents is not positive (T-62-02-04 Repudiation
+// mitigation, mirroring LoopAttributes' "absent when empty, never
+// fabricated" discipline).
+func OversightEvent(node, verb, reason string, refundCents int64) []attribute.KeyValue {
 	out := []attribute.KeyValue{
 		attribute.String(keyOversightNode, node),
 		attribute.String(keyOversightVerb, verb),
+	}
+	if reason != "" {
+		out = append(out, attribute.String(keyOversightReason, reason))
 	}
 	if refundCents > 0 {
 		out = append(out, attribute.Int64(keyOversightRefundCents, refundCents))
