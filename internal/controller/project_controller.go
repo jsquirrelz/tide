@@ -1430,6 +1430,24 @@ func (r *ProjectReconciler) setBoundaryPushedCondition(ctx context.Context, proj
 	return r.Status().Patch(ctx, project, patch)
 }
 
+// patchProjectRescopeAwaitingApproval parks the Project at
+// Status.Phase=AwaitingApproval (the shared LevelPhaseAwaitingApproval
+// string value — Project has no dedicated phase constant since D-02
+// otherwise leaves this level gate-free) when a pending rescope's re-plan
+// completes (Phase 62 OVR-02/D-62-08c). Optimistic-locked, mirroring every
+// other patch{Level}AwaitingApproval wrapper's race protection against a
+// concurrent approve's Running+ApprovedByUser write.
+func (r *ProjectReconciler) patchProjectRescopeAwaitingApproval(ctx context.Context, project *tidev1alpha3.Project) (ctrl.Result, error) {
+	return patchLevelStatus(ctx, r.Client, project, &project.Status.Conditions, &project.Status.Phase, tidev1alpha3.LevelPhaseAwaitingApproval, true, ctrl.Result{},
+		metav1.Condition{
+			Type:    tidev1alpha3.ConditionWaveOrLevelPaused,
+			Status:  metav1.ConditionTrue,
+			Reason:  tidev1alpha3.ReasonAwaitingApproval,
+			Message: rescopeParkMessage,
+		},
+	)
+}
+
 // boundaryPushRequeue returns the capped-exponential inter-attempt delay:
 // 2m, 4m, 8m, … capped at boundaryPushMaxBackoff. attempts is the number of
 // attempts already made (>= 1 after the first dispatch).

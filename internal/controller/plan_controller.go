@@ -1070,6 +1070,12 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 	// moment approval lands. Mirrors milestone_controller.go:510-553.
 	if project != nil {
 		policy := gates.EvaluatePolicy(project.Spec.Gates, "plan")
+		// Phase 62 OVR-02/D-62-08c: a re-planned artifact always crosses the
+		// human gate before its subtree supersedes the old one, regardless
+		// of gate config. gates.EvaluatePolicy itself stays untouched.
+		if rescopeForcesApprovalPark(plan) {
+			policy = gates.PolicyApprove
+		}
 		if policy == gates.PolicyApprove || policy == gates.PolicyPause {
 			// Check if this level was already approved (permanent ApprovedByUser or
 			// ResumedByUser condition with Status=False means the park was lifted).
@@ -2242,6 +2248,15 @@ func (r *PlanReconciler) patchPlanAwaitingApproval(ctx context.Context, plan *ti
 	if policy == gates.PolicyPause {
 		reason = tideprojectv1alpha3.ReasonPausedAtBoundary
 		message = "Plan paused at boundary; requires explicit resume"
+	}
+	// Phase 62 OVR-02/D-01: when a rescope hold is active, the park is
+	// warning the operator that approving supersedes (culls) the old
+	// subtree. Reads the hold condition directly (the gate-policy override
+	// above is the sole park-decision call site per file) — the two signals
+	// are equivalent in this window (Task 1 sets the hold in the same pass
+	// it stamps RescopeAppliedRevision).
+	if checkRescopeHold(plan) {
+		message = rescopeParkMessage
 	}
 	// Optimistic lock: a stale-snapshot re-park must not blind-merge over a
 	// concurrent approve's Running+ApprovedByUser write — that clobber consumes
