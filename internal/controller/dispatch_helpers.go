@@ -714,10 +714,10 @@ func resolveAuthoredVerification(project *tideprojectv1alpha3.Project, plan *tid
 // ResolveVerificationSpec is a thin exported wrapper over
 // resolveAuthoredVerification. Dispatch sites call this (not
 // ResolveLoopPolicy) when they need the raw contract fields
-// (GateCommand/Commands/RequiredArtifacts/Evaluator) to build a verifier
-// envelope — ResolveLoopPolicy's job is turning the same authored spec into
-// loop-repeat parameters (MaxIterations/EscalationPolicy), not carrying the
-// contract fields themselves.
+// (GateCommand/Commands/RequiredArtifacts) to build a verifier envelope —
+// ResolveLoopPolicy's job is turning the same authored spec into loop-repeat
+// parameters (MaxIterations/EscalationPolicy), not carrying the contract
+// fields themselves.
 func ResolveVerificationSpec(project *tideprojectv1alpha3.Project, plan *tideprojectv1alpha3.Plan, task *tideprojectv1alpha3.Task, level string) tideprojectv1alpha3.VerificationSpec {
 	return resolveAuthoredVerification(project, plan, task, level)
 }
@@ -754,13 +754,13 @@ func verificationEnabledForLevel(project *tideprojectv1alpha3.Project, level str
 //	ResolveProvider(project, level, helmDefaults).Model (today's borrow of
 //	the level executor's own resolved model)
 //
-// The FULL intended precedence, per Finding 6, is authored
-// VerificationSpec.Evaluator (a name-ref) -> chart -> compiled/borrow —
-// but Evaluator carries no registry today: it is carried onto
-// LoopPolicy.EvaluatorRef and never resolved to an image/model anywhere.
-// This phase deliberately implements only the two REAL tiers below it (a
-// registry is future work) so a future Evaluator registry slots in ABOVE
-// the chart tier without restructuring this function.
+// The FULL intended precedence, per Finding 6, would have added an authored
+// name-ref selector ABOVE the chart tier, but that selector (VerificationSpec.
+// Evaluator, carried through the loop policy's own evaluator-name-ref field)
+// carried no registry and was removed in Phase 62 (OVR-04) as dead config
+// with zero resolvers. This function deliberately implements only the two
+// REAL tiers below it (a registry is future work, and would slot in ABOVE
+// the chart tier without restructuring this function).
 //
 // When chartDefaults.Model is empty, behavior is byte-identical to every
 // pre-Phase-53 call site's inline ResolveProvider(...).Model borrow.
@@ -955,8 +955,7 @@ func panelAdmissionInFlight(ctx context.Context, c client.Client, ns, projectNam
 //
 // Level is stamped unconditionally from the level parameter (SC3's
 // "loop-level field on LoopPolicy" is exactly this stamp — the authored
-// VerificationSpec has no Level concept of its own). EvaluatorRef carries
-// through from the resolved spec's Evaluator field.
+// VerificationSpec has no Level concept of its own).
 //
 // A level with no authored contract anywhere still returns level-default
 // MaxIterations/EscalationPolicy values — callers gate dispatch on
@@ -1004,7 +1003,6 @@ func ResolveLoopPolicy(project *tideprojectv1alpha3.Project, plan *tideprojectv1
 		Level:            tideprojectv1alpha3.LoopLevel(level),
 		MaxIterations:    maxIter,
 		EscalationPolicy: escalation,
-		EvaluatorRef:     spec.Evaluator,
 	}
 }
 

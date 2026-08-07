@@ -1495,7 +1495,6 @@ func (r *PlanReconciler) buildPlanVerifierEnvelopeIn(ctx context.Context, plan *
 			GateCommand:       verification.GateCommand,
 			Commands:          commands,
 			RequiredArtifacts: verification.RequiredArtifacts,
-			EvaluatorRef:      verification.Evaluator,
 		},
 	}
 

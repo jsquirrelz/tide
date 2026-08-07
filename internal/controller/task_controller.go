@@ -2791,7 +2791,7 @@ func (r *TaskReconciler) defaultsForSecret(secret *corev1.Secret) budget.Limits 
 // EnvelopeIn.Verify.EvidencePacketPath, the same VerifyContext field a
 // verifier dispatch's own repair re-check reads (see buildVerifierEnvelopeIn).
 // This is the ONLY VerifyContext field a role="executor" envelope ever
-// populates (GateCommand/Commands/RequiredArtifacts/EvaluatorRef stay empty).
+// populates (GateCommand/Commands/RequiredArtifacts stay empty).
 func (r *TaskReconciler) buildEnvelopeIn(_ context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, attempt int, token, evidencePacketPath string) (pkgdispatch.EnvelopeIn, []byte, error) {
 	caps := pkgdispatch.Caps{}
 	if task.Spec.Caps != nil {
@@ -3375,7 +3375,6 @@ func (r *TaskReconciler) buildVerifierEnvelopeIn(task *tideprojectv1alpha3.Task,
 			GateCommand:       verification.GateCommand,
 			Commands:          commands,
 			RequiredArtifacts: verification.RequiredArtifacts,
-			EvaluatorRef:      verification.Evaluator,
 			// EvidencePacketPath: "" — first (non-repair) verify. Plan 07
 			// stages a packet path for repair re-checks.
 		},
@@ -3453,7 +3452,6 @@ func (r *TaskReconciler) buildVerifierSeatEnvelopeIn(task *tideprojectv1alpha3.T
 			GateCommand:       verification.GateCommand,
 			Commands:          commands,
 			RequiredArtifacts: verification.RequiredArtifacts,
-			EvaluatorRef:      verification.Evaluator,
 			Lens:              seat.Lens,
 		},
 	}

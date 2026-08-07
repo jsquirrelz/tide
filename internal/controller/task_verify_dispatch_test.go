@@ -487,7 +487,6 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 			GateCommand:       "make test-verify",
 			Commands:          []string{"make lint"},
 			RequiredArtifacts: []string{"pkg/foo/foo.go"},
-			Evaluator:         "default-evaluator",
 			MaxIterations:     3,
 			OnExhaustion:      "requireApproval",
 		})
@@ -540,7 +539,6 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 		Expect(envIn.Verify.Commands).To(Equal([]string{"make test-verify", "make lint"}),
 			"Commands must be the resolved ordered union [gateCommand]++spec.Commands")
 		Expect(envIn.Verify.RequiredArtifacts).To(Equal([]string{"pkg/foo/foo.go"}))
-		Expect(envIn.Verify.EvaluatorRef).To(Equal("default-evaluator"))
 		Expect(envIn.Prompt).To(ContainSubstring("make test-verify"),
 			"the prompt must be rendered controller-side via task_verifier.tmpl")
 		// ME-02/EVAL-04: the "Original task instruction" section must carry the

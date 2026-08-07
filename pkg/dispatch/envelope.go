@@ -195,9 +195,8 @@ type EnvelopeIn struct {
 	// Role=="verifier" (a verify dispatch, D-03) OR when Role=="executor"
 	// carries a TASK-02 repair attempt's staged EvidencePacketPath (Phase 51
 	// Plan 07, controller.buildEnvelopeIn) — GateCommand/Commands/
-	// RequiredArtifacts/EvaluatorRef stay empty on the latter; only
-	// EvidencePacketPath is set. Omitted from JSON when nil, mirroring
-	// Dispatch/Dev.
+	// RequiredArtifacts stay empty on the latter; only EvidencePacketPath is
+	// set. Omitted from JSON when nil, mirroring Dispatch/Dev.
 	Verify *VerifyContext `json:"verify,omitempty"`
 
 	// SharedContext is the wave-scoped shared context string emitted by the
@@ -693,10 +692,6 @@ type VerifyContext struct {
 	// RequiredArtifacts lists workspace-relative paths the verifier confirms
 	// exist.
 	RequiredArtifacts []string `json:"requiredArtifacts,omitempty"`
-
-	// EvaluatorRef names the evaluator config this dispatch resolves against
-	// (same-namespace name ref, plain string — not corev1.LocalObjectReference).
-	EvaluatorRef string `json:"evaluatorRef,omitempty"`
 
 	// EvidencePacketPath is the PVC-relative path to the compact evidence
 	// packet a repair attempt receives (original spec + evidence, never the

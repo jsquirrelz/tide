@@ -126,12 +126,6 @@ type VerificationSpec struct {
 	// +optional
 	RequiredArtifacts []string `json:"requiredArtifacts,omitempty"`
 
-	// Evaluator names the evaluator config this verification contract
-	// resolves against (same-namespace name ref, plain string — not
-	// corev1.LocalObjectReference).
-	// +optional
-	Evaluator string `json:"evaluator,omitempty"`
-
 	// MaxIterations bounds the Task loop's repeat policy: the maximum
 	// number of evaluator-driven fresh attempts the loop may dispatch
 	// before halting (D-07/TASK-05).

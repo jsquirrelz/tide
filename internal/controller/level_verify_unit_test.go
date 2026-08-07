@@ -190,7 +190,6 @@ func TestLevelVerifyEnvelopeShape(t *testing.T) {
 		GateCommand:       "make test-phase-gate",
 		Commands:          []string{"make lint", "make vet"},
 		RequiredArtifacts: []string{"docs/OUTCOME.md"},
-		Evaluator:         "default",
 	}
 	deps := PlannerReconcilerDeps{}
 
