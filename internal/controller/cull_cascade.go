@@ -54,9 +54,12 @@ type cullSeed struct {
 }
 
 // cullRefundFunc computes and applies the allocated-minus-spent refund for
-// the nodes runCullCascade just marked. Supplied by 62-07; every 62-04
-// caller passes nil, so RefundedCents stays 0 and no refund fires yet.
-type cullRefundFunc func(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, marked []cullSeed) (int64, error)
+// the seeds runCullCascade just marked, once marking and killing are
+// complete. Supplied by 62-07 (cullRefund, cull_refund.go); res carries
+// Seeds (the direct cull targets to iterate — only these can own their own
+// Spec.Budget envelope) and CulledTaskUIDs (every reservation to release,
+// D-62-07d). A nil RefundFn leaves RefundedCents at 0 and fires no refund.
+type cullRefundFunc func(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, res *cullCascadeResult) (refundedCents int64, err error)
 
 // cullCascadeOpts parameterizes one runCullCascade pass.
 type cullCascadeOpts struct {
@@ -67,7 +70,8 @@ type cullCascadeOpts struct {
 	// being available to a future RefundFn/caller.
 	Reason string
 	// RefundFn computes the allocated-minus-spent refund once marking and
-	// killing are complete. Nil in every 62-04 caller — 62-07 supplies it.
+	// killing are complete. Nil leaves RefundedCents at 0 — CullReconciler
+	// wires cullRefund(store) in production (62-07).
 	RefundFn cullRefundFunc
 }
 
@@ -151,12 +155,13 @@ func runCullCascade(ctx context.Context, c client.Client, project *tideprojectv1
 	}
 	result.KilledJobs = killed
 
-	// Refund arithmetic is deliberately deferred to 62-07 — it needs the
-	// subtree-spend derivation that does not exist yet. This call is the
-	// named seam; every 62-04 caller passes RefundFn nil, so this never
-	// fires here and RefundedCents stays 0.
+	// 62-07's cullRefund reads res.Seeds (the direct cull targets — only
+	// they can own a Spec.Budget envelope to retire) and
+	// res.CulledTaskUIDs (every reservation to release), so the full result
+	// is passed, not just MarkedNodes. A nil RefundFn (no caller sets one
+	// outside CullReconciler's production wiring) leaves RefundedCents at 0.
 	if opts.RefundFn != nil {
-		refunded, err := opts.RefundFn(ctx, c, project, result.MarkedNodes)
+		refunded, err := opts.RefundFn(ctx, c, project, &result)
 		if err != nil {
 			return result, fmt.Errorf("cull refund: %w", err)
 		}

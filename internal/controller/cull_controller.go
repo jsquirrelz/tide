@@ -36,6 +36,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/owner"
 )
 
@@ -48,6 +49,14 @@ type CullReconciler struct {
 
 	// WatchNamespace narrows the watch (AUTH-02). Empty = watch-all-namespaces.
 	WatchNamespace string
+
+	// ReservationStore is the manager's single production in-process
+	// pre-charge store (Phase 62 OVR-03) — the SAME instance TaskReconciler
+	// receives via TaskReconcilerDeps.Reservations, never a second one
+	// (D-10). cullRefund releases every culled Task's reservation against
+	// it. Nil-receiver-safe (ReservationStore's methods all no-op on nil),
+	// matching every other consumer.
+	ReservationStore *budget.ReservationStore
 }
 
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=projects,verbs=get;list;watch
@@ -62,8 +71,8 @@ type CullReconciler struct {
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;delete
 
 // Reconcile Gets the Project the request names and, when found and not
-// being deleted, runs one cull-cascade pass with RefundFn nil (the 62-04
-// seam — 62-07 supplies the refund function). A Conflict error from
+// being deleted, runs one cull-cascade pass with cullRefund(r.ReservationStore)
+// wired as RefundFn (62-07 fills the 62-04 seam). A Conflict error from
 // runCullCascade's optimistic-locked status patch requeues rather than
 // logging-and-dropping (T-62-04-02).
 func (r *CullReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -75,7 +84,8 @@ func (r *CullReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		return ctrl.Result{}, nil
 	}
 
-	if _, err := runCullCascade(ctx, r.Client, &project, cullCascadeOpts{}); err != nil {
+	opts := cullCascadeOpts{RefundFn: cullRefund(r.ReservationStore)}
+	if _, err := runCullCascade(ctx, r.Client, &project, opts); err != nil {
 		if apierrors.IsConflict(err) {
 			return ctrl.Result{Requeue: true}, nil
 		}
