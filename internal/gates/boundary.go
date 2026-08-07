@@ -32,9 +32,43 @@ import (
 // check is a single point of comparison if the vocabulary ever shifts.
 const phaseSucceeded = "Succeeded"
 
+// phaseCulled is the Phase 62 OVR-01 human-decided terminal.
+const phaseCulled = "Culled"
+
+// boundarySatisfiedBy reports whether a child in this Status.Phase no longer
+// blocks its parent's succession (WR-09).
+//
+// DECISION — a Culled child is SATISFIED-BY-OPERATOR-DECISION, not pending.
+// Before this, every parent's ChildCount-gated succession required all
+// children Succeeded, and a Culled child is never Succeeded and never Failed:
+// the parent of a culled node could neither succeed nor fail, idling at
+// Running forever, and so could every ancestor up to the Project. That made
+// the documented cull use case — "kill the redundant Plan, let the rest
+// complete" — impossible to complete without ALSO rescoping the parent, which
+// re-plans (and culls) the surviving siblings too.
+//
+// Treating Culled as satisfied is the reading consistent with the rest of the
+// contract: the cascade already killed that subtree's pods, its dependents
+// are culled too, its ledger settled via the refund, and "siblings and
+// non-dependents keep flowing" is the wave-boundary contract this must not
+// amend. The alternative — surfacing a permanent "rescope the parent to
+// complete" condition — was rejected as making an operator-visible verb
+// unusable on its own primary use case.
+//
+// An ALL-Culled child set still satisfies the boundary. In practice the
+// cascade's pass-4 roll-up (cull_cascade.go) has already marked such a parent
+// Culled itself, so succession never runs; the residual case is a culled
+// child with zero member Tasks, where succeeding is the operator's decision
+// carried upward rather than an eternal Running.
+func boundarySatisfiedBy(phase string) bool {
+	return phase == phaseSucceeded || phase == phaseCulled
+}
+
 // BoundaryDetected returns true iff every child CRD of childKind under
-// parent has Status.Phase=Succeeded — the shared seam consumed by BOTH the
-// up-stack gate hooks (D-G2) and the W-2 mid-stack push triggers.
+// parent has reached a boundary-satisfying Status.Phase — Succeeded, or
+// Culled (WR-09; see boundarySatisfiedBy for the decision and its rationale).
+// The shared seam consumed by BOTH the up-stack gate hooks (D-G2) and the W-2
+// mid-stack push triggers.
 //
 // childKind ∈ {"Milestone", "Phase", "Plan", "Task"}. Any other value
 // returns (false, error) so a typo in a downstream caller surfaces loudly
@@ -84,7 +118,7 @@ func BoundaryDetected(ctx context.Context, c client.Client, parent client.Object
 				continue
 			}
 			matched++
-			if child.Status.Phase != phaseSucceeded {
+			if !boundarySatisfiedBy(child.Status.Phase) {
 				return false, nil
 			}
 		}
@@ -102,7 +136,7 @@ func BoundaryDetected(ctx context.Context, c client.Client, parent client.Object
 				continue
 			}
 			matched++
-			if child.Status.Phase != phaseSucceeded {
+			if !boundarySatisfiedBy(child.Status.Phase) {
 				return false, nil
 			}
 		}
@@ -120,7 +154,7 @@ func BoundaryDetected(ctx context.Context, c client.Client, parent client.Object
 				continue
 			}
 			matched++
-			if child.Status.Phase != phaseSucceeded {
+			if !boundarySatisfiedBy(child.Status.Phase) {
 				return false, nil
 			}
 		}
@@ -138,7 +172,7 @@ func BoundaryDetected(ctx context.Context, c client.Client, parent client.Object
 				continue
 			}
 			matched++
-			if child.Status.Phase != phaseSucceeded {
+			if !boundarySatisfiedBy(child.Status.Phase) {
 				return false, nil
 			}
 		}
