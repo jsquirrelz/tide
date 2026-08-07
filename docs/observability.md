@@ -372,16 +372,29 @@ be correct, since every span-emission behavior is pinned by a deterministic
 test first (`internal/controller/oversight_span_test.go`,
 `internal/systemloop/promotion_span_test.go`).
 
-**1. Oversight decisions.** Every cull, rescope, budget breach, and resume
-the operator triggers emits one span carrying `human_intervention=true`,
+**D-15 correction (62-14 live proof):** the three recipes below originally
+documented Phoenix's `attributes["key"] == "value"` filter-expression syntax
+as the query string to append. Verified live against a real Phoenix instance
+(chart 10.0.1) that this syntax is **silently ignored** on the
+`GET /v1/projects/{id}/spans` REST endpoint used here — passing it as
+`filter_condition=<expr>` returns the full, unfiltered span set every time
+(confirmed with a deliberately-nonexistent attribute key, which still
+returned all spans rather than zero) — a worse failure mode than an error,
+since the unfiltered result can be mistaken for a correctly-scoped one. The
+REST list-spans endpoint's real, live-verified filter mechanism is the
+`attribute=key:value` query parameter (multiple `attribute=` params AND
+together); the recipes below use that form.
+
+**1. Oversight decisions.** Every cull, rescope, and budget breach the
+operator triggers emits one span carrying `human_intervention=true`,
 `tide.oversight.node` (`kind/name`, e.g. `phase/23-foo`), `tide.oversight.verb`
-(`cull`|`rescope`|`budget`|`resume`), and — for a cull with a positive
+(`cull`|`rescope`|`budget`), and — for a cull with a positive
 refund — `tide.oversight.refund_cents`. Filter on `tide.oversight.verb` to
 list every decision of one kind; group by `session.id` (the Project UID) to
 see one run's full oversight history in order:
 
 ```
-attributes["tide.oversight.verb"] == "cull"
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:cull
 ```
 
 Read `tide.oversight.node` and `tide.oversight.refund_cents` off each
@@ -389,21 +402,41 @@ matching span for the "what was culled, how much came back" pair — D-16's
 audit trail is these spans and nothing else; there is no separate decision
 log to cross-reference.
 
+**`resume` gap (62-14 live proof finding, unresolved):** unlike cull/rescope/
+budget, `tide resume <kind>/<name>` never emits an oversight span —
+`internal/controller`'s four `synthesizeOversightSpan` call sites
+(`cull_refund.go`, `rescope_hold.go`, `rescope_supersede.go`,
+`budget_envelope.go`) cover cull/rescope/budget only. The clear itself
+happens entirely CLI-side (`cmd/tide/resume.go`'s `resumeNodeScoped` patches
+`Status.Conditions` directly via the K8s API, never touching a reconcile
+path that could call the controller's span emitter), and the `tide` binary
+has no OTel exporter of its own — closing this gap is a design decision
+(does the CLI gain its own OTel wiring, or does a controller-side watch
+detect the condition-clear and emit retroactively?), not a same-file patch.
+A `tide.oversight.verb:resume` query returns empty today.
+
 **2. System-loop promotions and rollbacks.** `internal/systemloop` emitted
 zero spans before this plan (`promotion_span.go` is its first). A
 terminalized `SystemExperiment` emits an `evaluation.result`-bearing span
 (`loop.kind == "evaluator"`, mirroring the Task loop's own EVALUATOR-kind
-span); applying a promotion or a rollback emits a second span reusing the
+span, gated on a non-empty `AttemptID` — the D-14 stub verifier used for
+this milestone's proof tier never populates one, so this span does not
+appear on a stub-only run; a real verifier dispatch is needed to observe
+it); applying a promotion or a rollback emits a SEPARATE span reusing the
 `tide.oversight.*` family with `tide.oversight.verb` in `("promote",
 "rollback")` and `tide.oversight.node` naming the target
 (`<level>/<field>`, e.g. `milestone/model`, or `template/prompt` for the
 git-mechanism candidates that have no live config toggle). Both promotion
 and rollback spans always carry `human_intervention=true` — evidence is
 necessary, human approval is sufficient, so every durable promotion write
-is by construction a human-directed action:
+is by construction a human-directed action. The promotion/rollback span
+does NOT carry `loop.kind` — it is a distinct span from the evaluation span
+above, not the same span with both attributes, so query each separately:
 
 ```
-attributes["loop.kind"] == "evaluator" and attributes["tide.oversight.verb"] in ("promote", "rollback")
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:promote
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:rollback
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=loop.kind:evaluator
 ```
 
 **3. Fan-out sibling groups.** A tidepool sibling or reduce Task's span
@@ -416,7 +449,7 @@ reduce span together in a single query — the low-cardinality `tidepool` tag
 exact group name isn't known yet:
 
 ```
-attributes["tide.tidepool.group"] == "<reduce-cr-name>"
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.tidepool.group:<reduce-cr-name>
 ```
 
 Cross-pod clock skew (STATE.md Blockers/Concerns) remains an open,

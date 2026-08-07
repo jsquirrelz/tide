@@ -1,0 +1,2337 @@
+==============================================================
+STEP 1a: delete any prior tide-test kind cluster
+TIME: 2026-08-07T07:56:38Z
+--------------------------------------------------------------
+Deleting cluster "tide-test" ...
+==============================================================
+STEP 1b: build + load controller-side images + create fresh tide-test cluster (make test-int-kind-prep)
+TIME: 2026-08-07T07:56:38Z
+--------------------------------------------------------------
+# Phase 29 plan 29-04 (D-10): build the tide CLI binary so the kind E2E can
+# exec it via TIDE_BINARY or PATH. The binary is a stateless host binary;
+# no image loading is needed.
+go build -o bin/tide ./cmd/tide
+docker build -t ghcr.io/jsquirrelz/tide-stub-subagent:test -f images/stub-subagent/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.36kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB done
+#6 DONE 0.0s
+
+#7 [stage-1 1/3] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#7 DONE 0.0s
+
+#8 [builder 1/9] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 301.83kB 0.0s done
+#9 DONE 0.0s
+
+#10 [stage-1 2/3] RUN apk add --no-cache git     && git config --system --add safe.directory '*'     && adduser -D -H -u 1000 stub
+#10 CACHED
+
+#11 [builder 7/9] COPY internal/harness/ internal/harness/
+#11 CACHED
+
+#12 [builder 4/9] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#12 CACHED
+
+#13 [builder 2/9] WORKDIR /workspace
+#13 CACHED
+
+#14 [builder 6/9] COPY pkg/git/ pkg/git/
+#14 CACHED
+
+#15 [builder 8/9] COPY cmd/stub-subagent/ cmd/stub-subagent/
+#15 CACHED
+
+#16 [builder 3/9] COPY go.mod go.sum ./
+#16 CACHED
+
+#17 [builder 9/9] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/stub-subagent       ./cmd/stub-subagent
+#17 CACHED
+
+#18 [builder 5/9] COPY pkg/dispatch/ pkg/dispatch/
+#18 CACHED
+
+#19 [stage-1 3/3] COPY --from=builder /out/stub-subagent /usr/local/bin/stub-subagent
+#19 CACHED
+
+#20 exporting to image
+#20 exporting layers done
+#20 writing image sha256:f28a8497171e71e837abc03faf323087a98796724176f094c6e42f564d2383eb
+#20 writing image sha256:f28a8497171e71e837abc03faf323087a98796724176f094c6e42f564d2383eb done
+#20 naming to ghcr.io/jsquirrelz/tide-stub-subagent:test done
+#20 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/arwavvih1kbyugubibjrz80mp
+docker build -t ghcr.io/jsquirrelz/tide-credproxy:test -f images/credproxy/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.52kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#4 DONE 0.0s
+
+#5 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#5 DONE 0.4s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB done
+#6 DONE 0.0s
+
+#7 [builder 1/7] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#7 DONE 0.0s
+
+#8 [stage-1 1/2] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 33.57kB done
+#9 DONE 0.0s
+
+#10 [builder 6/7] COPY internal/credproxy/ internal/credproxy/
+#10 CACHED
+
+#11 [builder 7/7] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/credproxy       ./cmd/credproxy
+#11 CACHED
+
+#12 [builder 3/7] COPY go.mod go.sum ./
+#12 CACHED
+
+#13 [builder 2/7] WORKDIR /workspace
+#13 CACHED
+
+#14 [builder 5/7] COPY cmd/credproxy/ cmd/credproxy/
+#14 CACHED
+
+#15 [builder 4/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#15 CACHED
+
+#16 [stage-1 2/2] COPY --from=builder /out/credproxy /usr/local/bin/credproxy
+#16 CACHED
+
+#17 exporting to image
+#17 exporting layers done
+#17 writing image sha256:ece848b1a7173b73019e9b3f48c455f178d1cef0a3e6bbf30b60cd9ffc8f9f82 done
+#17 naming to ghcr.io/jsquirrelz/tide-credproxy:test done
+#17 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/nb9atnzryx5r1vgxlusciji63
+docker build -t ghcr.io/jsquirrelz/tide-push:test -f images/tide-push/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.97kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB done
+#6 DONE 0.0s
+
+#7 [builder 1/8] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#7 DONE 0.0s
+
+#8 [stage-1 1/3] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 240.03kB 0.0s done
+#9 DONE 0.0s
+
+#10 [builder 2/8] WORKDIR /workspace
+#10 CACHED
+
+#11 [builder 8/8] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/tide-push       ./cmd/tide-push
+#11 CACHED
+
+#12 [builder 6/8] COPY internal/gitleaks/ internal/gitleaks/
+#12 CACHED
+
+#13 [builder 4/8] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#13 CACHED
+
+#14 [builder 7/8] COPY cmd/tide-push/ cmd/tide-push/
+#14 CACHED
+
+#15 [stage-1 2/3] RUN apk add --no-cache git     && git config --system --add safe.directory '*'     && adduser -D -H -u 65532 nonroot
+#15 CACHED
+
+#16 [builder 5/8] COPY pkg/git/ pkg/git/
+#16 CACHED
+
+#17 [builder 3/8] COPY go.mod go.sum ./
+#17 CACHED
+
+#18 [stage-1 3/3] COPY --from=builder /out/tide-push /usr/local/bin/tide-push
+#18 CACHED
+
+#19 exporting to image
+#19 exporting layers done
+#19 writing image sha256:59b9ed6a92ef7ddcc948df25894fb806c4b08831a1eba2e6783f83553de7cb67 done
+#19 naming to ghcr.io/jsquirrelz/tide-push:test done
+#19 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/tiw0wfxdu0r15cfw37p65le4a
+# Phase 9 plan 09-05: build tide-reporter (Option-C in-namespace reader Job image).
+docker build -t ghcr.io/jsquirrelz/tide-reporter:test -f images/tide-reporter/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.11kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#4 DONE 0.0s
+
+#5 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB done
+#6 DONE 0.0s
+
+#7 [stage-1 1/2] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#7 DONE 0.0s
+
+#8 [builder  1/14] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 603.49kB 0.0s done
+#9 DONE 0.0s
+
+#10 [builder 12/14] COPY pkg/otelai/ pkg/otelai/
+#10 CACHED
+
+#11 [builder 13/14] COPY cmd/tide-reporter/ cmd/tide-reporter/
+#11 CACHED
+
+#12 [builder 14/14] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/tide-reporter       ./cmd/tide-reporter
+#12 CACHED
+
+#13 [builder  8/14] COPY internal/otelinit/ internal/otelinit/
+#13 CACHED
+
+#14 [builder  4/14] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#14 CACHED
+
+#15 [builder 11/14] COPY pkg/dispatch/ pkg/dispatch/
+#15 CACHED
+
+#16 [builder  6/14] COPY internal/reporter/ internal/reporter/
+#16 CACHED
+
+#17 [builder  7/14] COPY internal/owner/ internal/owner/
+#17 CACHED
+
+#18 [builder  9/14] COPY internal/harness/redact/ internal/harness/redact/
+#18 CACHED
+
+#19 [builder  2/14] WORKDIR /workspace
+#19 CACHED
+
+#20 [builder 10/14] COPY internal/subagent/common/ internal/subagent/common/
+#20 CACHED
+
+#21 [builder  3/14] COPY go.mod go.sum ./
+#21 CACHED
+
+#22 [builder  5/14] COPY api/ api/
+#22 CACHED
+
+#23 [stage-1 2/2] COPY --from=builder /out/tide-reporter /usr/local/bin/tide-reporter
+#23 CACHED
+
+#24 exporting to image
+#24 exporting layers done
+#24 writing image sha256:7b0418dae3b1599e08d535d343a17f2766c69cc27f22765922864a04bfc3e323 done
+#24 naming to ghcr.io/jsquirrelz/tide-reporter:test done
+#24 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/8pljsmvrjr5albbq7mqth5k3p
+# Phase 28 (IMPORT-01) / Phase 29 (29-05 Tier a): build tide-import — the in-namespace
+# UID-rewrite import Job image the ImportController dispatches. Without this the import
+# Job pod ImagePullBackoffs and the imported run never stages envelopes at new-UID paths.
+docker build -t ghcr.io/jsquirrelz/tide-import:test -f images/tide-import/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.80kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB done
+#6 DONE 0.0s
+
+#7 [builder 1/8] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#7 DONE 0.0s
+
+#8 [stage-1 1/2] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 17.95kB done
+#9 DONE 0.0s
+
+#10 [builder 6/8] COPY pkg/dispatch/ pkg/dispatch/
+#10 CACHED
+
+#11 [builder 7/8] COPY cmd/tide-import/ cmd/tide-import/
+#11 CACHED
+
+#12 [builder 4/8] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#12 CACHED
+
+#13 [builder 5/8] COPY api/ api/
+#13 CACHED
+
+#14 [builder 2/8] WORKDIR /workspace
+#14 CACHED
+
+#15 [builder 3/8] COPY go.mod go.sum ./
+#15 CACHED
+
+#16 [builder 8/8] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build       -ldflags="-s -w"       -o /out/tide-import       ./cmd/tide-import
+#16 CACHED
+
+#17 [stage-1 2/2] COPY --from=builder /out/tide-import /usr/local/bin/tide-import
+#17 CACHED
+
+#18 exporting to image
+#18 exporting layers done
+#18 writing image sha256:df98c8b69b665a937ce91b9e3f87a798845ad9d2d6f5c86a80b0f8702b695af1 done
+#18 naming to ghcr.io/jsquirrelz/tide-import:test done
+#18 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/okh0nlajhjdwyzspjzlul34ld
+docker build -t controller:test -f Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.60kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786
+#5 DONE 0.6s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB done
+#6 DONE 0.0s
+
+#7 [builder 1/7] FROM docker.io/library/golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786
+#7 DONE 0.0s
+
+#8 [stage-1 1/3] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 23B 11.8s
+#9 transferring context: 5.73MB 13.7s done
+#9 DONE 13.7s
+
+#10 [builder 4/7] COPY go.sum go.sum
+#10 CACHED
+
+#11 [builder 2/7] WORKDIR /workspace
+#11 CACHED
+
+#12 [builder 7/7] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o manager ./cmd/manager
+#12 CACHED
+
+#13 [builder 3/7] COPY go.mod go.mod
+#13 CACHED
+
+#14 [builder 5/7] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#14 CACHED
+
+#15 [builder 6/7] COPY . .
+#15 CACHED
+
+#16 [stage-1 2/3] COPY --from=builder /workspace/manager .
+#16 CACHED
+
+#17 exporting to image
+#17 exporting layers done
+#17 writing image sha256:d8ddedc853d899e5bc1f0d8299bbd389c5f6769234b5239f3fe23f136825ee54 done
+#17 naming to docker.io/library/controller:test done
+#17 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/3r81dz4h0ikbmmp3bhtiu3wot
+# Phase 51 (ESC-04/TASK-04): build the read-only tide-langgraph-verifier image
+# the TaskReconciler's dispatchVerifier creates the gate-command evaluator Job
+# with. Without it, verifier Jobs ImagePullBackoff and contract-bearing Tasks
+# strand in Verifying (the harness sets TIDE_VERIFIER_IMAGE=...:test post-install).
+docker build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 9.71kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/golang:1.26-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/python:3.13-slim-bookworm@sha256:9d7f287598e1a5a978c015ee176d8216435aaf335ed69ac3c38dd1bbb10e8d64
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 3.58kB done
+#6 DONE 0.0s
+
+#7 [stage-1 1/9] FROM docker.io/library/python:3.13-slim-bookworm@sha256:9d7f287598e1a5a978c015ee176d8216435aaf335ed69ac3c38dd1bbb10e8d64
+#7 DONE 0.0s
+
+#8 [gotoolchain 1/1] FROM docker.io/library/golang:1.26-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 1.77kB 0.0s done
+#9 DONE 0.0s
+
+#10 [stage-1 4/9] WORKDIR /app
+#10 CACHED
+
+#11 [stage-1 5/9] COPY cmd/tide-langgraph-verifier/requirements.txt .
+#11 CACHED
+
+#12 [stage-1 2/9] RUN apt-get update     && apt-get install -y --no-install-recommends git     && rm -rf /var/lib/apt/lists/*     && git config --system --add safe.directory '*'
+#12 CACHED
+
+#13 [stage-1 6/9] RUN pip install --no-cache-dir --require-hashes -r requirements.txt
+#13 CACHED
+
+#14 [stage-1 7/9] COPY cmd/tide-langgraph-verifier/verifier/__init__.py      cmd/tide-langgraph-verifier/verifier/__main__.py      cmd/tide-langgraph-verifier/verifier/envelope.py      cmd/tide-langgraph-verifier/verifier/tools.py      cmd/tide-langgraph-verifier/verifier/agent.py      cmd/tide-langgraph-verifier/verifier/planner_prompt.py      cmd/tide-langgraph-verifier/verifier/executor_prompt.py      cmd/tide-langgraph-verifier/verifier/verdict.py      cmd/tide-langgraph-verifier/verifier/redact.py      cmd/tide-langgraph-verifier/verifier/tracing.py      cmd/tide-langgraph-verifier/verifier/childcrd.py      cmd/tide-langgraph-verifier/verifier/commit.py      cmd/tide-langgraph-verifier/verifier/shadow_evidence.py      cmd/tide-langgraph-verifier/verifier/filter_evidence.py      cmd/tide-langgraph-verifier/verifier/executor_evidence.py      /app/verifier/
+#14 CACHED
+
+#15 [stage-1 8/9] COPY cmd/tide-langgraph-verifier/verifier/models/ /app/verifier/models/
+#15 CACHED
+
+#16 [stage-1 3/9] COPY --from=gotoolchain /usr/local/go /usr/local/go
+#16 CACHED
+
+#17 [stage-1 9/9] RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence"
+#17 CACHED
+
+#18 exporting to image
+#18 exporting layers done
+#18 writing image sha256:5c1f8c2b98ef965dd66916e65ab9be0eb4bca2ec2f9e990e84e64bb16272e6d9 done
+#18 naming to ghcr.io/jsquirrelz/tide-langgraph-verifier:test done
+#18 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/j31ns4qvwzyq71t5jnkck4zq1
+# Phase 57 plan 57-05 (D-10): build the default egress.backend=proxy
+# enforcement image. Plan 57-12's egress_policy_test.go needs the real
+# proxy running in-cluster, so this is required, not optional.
+docker build -t ghcr.io/jsquirrelz/tide-egress-proxy:test -f images/tide-egress-proxy/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.79kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#4 DONE 0.0s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 3.58kB done
+#5 DONE 0.0s
+
+#6 [1/4] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 5.27kB done
+#7 DONE 0.0s
+
+#8 [2/4] RUN apk add --no-cache squid=6.12-r0
+#8 CACHED
+
+#9 [3/4] COPY images/tide-egress-proxy/squid.conf.tmpl /etc/squid/squid.conf.tmpl
+#9 CACHED
+
+#10 [4/4] COPY --chmod=755 images/tide-egress-proxy/entrypoint.sh /usr/local/bin/entrypoint.sh
+#10 CACHED
+
+#11 exporting to image
+#11 exporting layers done
+#11 writing image sha256:0b3473e6edfea0948a902f35f60dc3e345e734d802951af7c2488b984d411102 done
+#11 naming to ghcr.io/jsquirrelz/tide-egress-proxy:test done
+#11 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/zvmkn8whq1dj9itv4o7bmkpge
+# SC-5 (medium_http_test.go): build the two Layer-B fixture images the spec
+# references by their :1.0.0 tag — tide-demo-init bootstraps the bare repo on
+# demo-remote-pvc, tide-git-http-server serves it over in-cluster http://.
+# Both are PRIVATE (unpublished) fixtures with imagePullPolicy=IfNotPresent, so
+# their pods 403 on pull unless pre-loaded — they MUST be built+loaded here.
+# Previously only the nightly workflow's SC-1 step built them, so `make test-int`
+# was not self-contained: the spec ImagePullBackoff'd and timed out (read as a
+# "flaky" 2-minute timeout) anywhere else. Tag matches the test's :1.0.0 consts.
+docker build -t ghcr.io/jsquirrelz/tide-demo-init:1.0.0 -f images/tide-demo-init/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 4.25kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 3.58kB done
+#4 DONE 0.0s
+
+#5 [builder  1/11] FROM docker.io/library/golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805
+#5 DONE 0.0s
+
+#6 [stage-1 1/3] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 139.32kB done
+#7 DONE 0.0s
+
+#8 [builder 10/11] RUN if [ -f cmd/tide-demo-init/fixture/go.sum ]; then mv cmd/tide-demo-init/fixture/go.sum cmd/tide-demo-init/fixture/go.sum.txt; fi
+#8 CACHED
+
+#9 [builder  5/11] COPY pkg/git/ pkg/git/
+#9 CACHED
+
+#10 [stage-1 2/3] RUN apk add --no-cache git     && adduser -D -u 1000 nonroot
+#10 CACHED
+
+#11 [builder  3/11] COPY go.mod go.sum ./
+#11 CACHED
+
+#12 [builder  9/11] RUN if [ -f cmd/tide-demo-init/fixture/go.mod ]; then mv cmd/tide-demo-init/fixture/go.mod cmd/tide-demo-init/fixture/go.mod.txt; fi
+#12 CACHED
+
+#13 [builder  8/11] RUN for f in go.mod go.sum main.go main_test.go .gitignore; do       test -f "cmd/tide-demo-init/fixture/$f" || {         echo "FATAL: cmd/tide-demo-init/fixture/$f missing from build context — check .dockerignore re-include for examples/tide-demo-fixture/**" >&2;         exit 1;       };     done
+#13 CACHED
+
+#14 [builder 11/11] RUN CGO_ENABLED=0 GOOS=linux go build       -ldflags="-s -w"       -o /out/tide-demo-init       ./cmd/tide-demo-init
+#14 CACHED
+
+#15 [builder  2/11] WORKDIR /workspace
+#15 CACHED
+
+#16 [builder  4/11] RUN go mod download
+#16 CACHED
+
+#17 [builder  6/11] COPY cmd/tide-demo-init/ cmd/tide-demo-init/
+#17 CACHED
+
+#18 [builder  7/11] COPY examples/tide-demo-fixture/ cmd/tide-demo-init/fixture/
+#18 CACHED
+
+#19 [stage-1 3/3] COPY --from=builder /out/tide-demo-init /usr/local/bin/tide-demo-init
+#19 CACHED
+
+#20 exporting to image
+#20 exporting layers done
+#20 writing image sha256:64e2e60343922dc4e2a0a67e261116bc8c232b72c9b427cc3edcf9afdc418e5f done
+#20 naming to ghcr.io/jsquirrelz/tide-demo-init:1.0.0 done
+#20 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/lp5iblesec8qb8kubmljbdvca
+docker build -t ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 -f images/tide-git-http-server/Dockerfile .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.75kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 3.58kB done
+#3 DONE 0.0s
+
+#4 [1/4] FROM docker.io/library/alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 8.48kB done
+#5 DONE 0.0s
+
+#6 [2/4] RUN apk add --no-cache git git-daemon nginx fcgiwrap spawn-fcgi     && adduser -D -u 1000 nonroot     && mkdir -p /run/nginx /var/log/nginx /var/lib/nginx/tmp     && chown -R nonroot:nonroot /run/nginx /var/log/nginx /var/lib/nginx     && mkdir -p /srv/git     && chown -R nonroot:nonroot /srv/git
+#6 CACHED
+
+#7 [3/4] COPY images/tide-git-http-server/nginx.conf /etc/nginx/nginx.conf
+#7 CACHED
+
+#8 [4/4] COPY --chmod=755 images/tide-git-http-server/entrypoint.sh /usr/local/bin/entrypoint.sh
+#8 CACHED
+
+#9 exporting to image
+#9 exporting layers done
+#9 writing image sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625 done
+#9 naming to ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 done
+#9 DONE 0.0s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/lz9tmt8ncguxe1x9infxu6q5n
+Creating cluster "tide-test" ...
+ • Ensuring node image (kindest/node:v1.33.7) 🖼  ...
+ ✓ Ensuring node image (kindest/node:v1.33.7) 🖼
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing CNI 🔌  ...
+ ✓ Installing CNI 🔌
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+Set kubectl context to "kind-tide-test"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-tide-test
+
+Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community 🙂
+kind load docker-image ghcr.io/jsquirrelz/tide-stub-subagent:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-stub-subagent:test" with ID "sha256:f28a8497171e71e837abc03faf323087a98796724176f094c6e42f564d2383eb" not yet present on node "tide-test-control-plane", loading...
+kind load docker-image ghcr.io/jsquirrelz/tide-credproxy:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-credproxy:test" with ID "sha256:ece848b1a7173b73019e9b3f48c455f178d1cef0a3e6bbf30b60cd9ffc8f9f82" not yet present on node "tide-test-control-plane", loading...
+# Phase 3 plan 03-10: preload tide-push (push_lease_test.go's mocked push Jobs
+# still reference the image; preload avoids ImagePullBackoff stalls).
+# Equivalent literal command at make-time: kind load docker-image ghcr.io/jsquirrelz/tide-push:test --name tide-test
+kind load docker-image ghcr.io/jsquirrelz/tide-push:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-push:test" with ID "sha256:59b9ed6a92ef7ddcc948df25894fb806c4b08831a1eba2e6783f83553de7cb67" not yet present on node "tide-test-control-plane", loading...
+# Phase 9 plan 09-05: preload tide-reporter so reporter Job specs resolve without ImagePullBackoff.
+kind load docker-image ghcr.io/jsquirrelz/tide-reporter:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-reporter:test" with ID "sha256:7b0418dae3b1599e08d535d343a17f2766c69cc27f22765922864a04bfc3e323" not yet present on node "tide-test-control-plane", loading...
+# Phase 28/29: preload tide-import so the ImportController's import Job pod runs
+# (helm sets TIDE_IMPORT_IMAGE=...tide-import:test via images.tideImport.tag override).
+kind load docker-image ghcr.io/jsquirrelz/tide-import:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-import:test" with ID "sha256:df98c8b69b665a937ce91b9e3f87a798845ad9d2d6f5c86a80b0f8702b695af1" not yet present on node "tide-test-control-plane", loading...
+kind load docker-image controller:test --name tide-test
+Image: "controller:test" with ID "sha256:d8ddedc853d899e5bc1f0d8299bbd389c5f6769234b5239f3fe23f136825ee54" not yet present on node "tide-test-control-plane", loading...
+# Phase 51: preload the verifier image so dispatchVerifier's Jobs run (paired
+# with the harness post-install TIDE_VERIFIER_IMAGE=...:test env patch).
+kind load docker-image ghcr.io/jsquirrelz/tide-langgraph-verifier:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-langgraph-verifier:test" with ID "sha256:5c1f8c2b98ef965dd66916e65ab9be0eb4bca2ec2f9e990e84e64bb16272e6d9" not yet present on node "tide-test-control-plane", loading...
+# Phase 57 plan 57-05: preload tide-egress-proxy so egress_policy_test.go's
+# Jobs run without ImagePullBackoff.
+kind load docker-image ghcr.io/jsquirrelz/tide-egress-proxy:test --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-egress-proxy:test" with ID "sha256:0b3473e6edfea0948a902f35f60dc3e345e734d802951af7c2488b984d411102" not yet present on node "tide-test-control-plane", loading...
+# SC-5: load the medium_http fixture images so loadRequiredImage finds them.
+kind load docker-image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-demo-init:1.0.0" with ID "sha256:64e2e60343922dc4e2a0a67e261116bc8c232b72c9b427cc3edcf9afdc418e5f" not yet present on node "tide-test-control-plane", loading...
+kind load docker-image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 --name tide-test
+Image: "ghcr.io/jsquirrelz/tide-git-http-server:1.0.0" with ID "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625" not yet present on node "tide-test-control-plane", loading...
+==============================================================
+STEP 1c: build the dashboard image (not built by test-int-kind-prep) and load it
+TIME: 2026-08-07T07:58:33Z
+--------------------------------------------------------------
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.dashboard
+#1 transferring dockerfile: 2.49kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1
+#2 DONE 0.0s
+
+#3 docker-image://docker.io/docker/dockerfile:1
+#3 CACHED
+
+#4 [internal] load metadata for docker.io/library/node:22-alpine@sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd
+#4 ...
+
+#5 [internal] load metadata for docker.io/library/golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786
+#5 DONE 0.0s
+
+#6 [internal] load metadata for gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#6 DONE 0.0s
+
+#4 [internal] load metadata for docker.io/library/node:22-alpine@sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd
+#4 DONE 0.8s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 3.58kB done
+#7 DONE 0.0s
+
+#8 [spa-builder 1/7] FROM docker.io/library/node:22-alpine@sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd
+#8 DONE 0.0s
+
+#9 [stage-2 1/3] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#9 DONE 0.0s
+
+#10 [builder 1/9] FROM docker.io/library/golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786
+#10 DONE 0.0s
+
+#11 [internal] load build context
+#11 transferring context: 23B 7.9s
+#11 transferring context: 6.17MB 8.8s done
+#11 DONE 8.8s
+
+#12 [builder 2/9] WORKDIR /workspace
+#12 CACHED
+
+#13 [builder 5/9] RUN --mount=type=cache,target=/go/pkg/mod go mod download
+#13 CACHED
+
+#14 [builder 3/9] COPY go.mod go.mod
+#14 CACHED
+
+#15 [builder 4/9] COPY go.sum go.sum
+#15 CACHED
+
+#16 [builder 6/9] COPY . .
+#16 CACHED
+
+#8 [spa-builder 1/7] FROM docker.io/library/node:22-alpine@sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd
+#8 resolve docker.io/library/node:22-alpine@sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd 0.0s done
+#8 sha256:c907ca89640d1f7613516077527e457c498fb2fa0fed9a6e0b9adc870160069a 6.52kB / 6.52kB done
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 0B / 52.31MB 0.1s
+#8 sha256:a2a508442c34f2faa2347a0c18e3fa5a9c294dab3d8022f5fd75aff26a054b3e 0B / 1.26MB 0.1s
+#8 sha256:2b03375268c3aba48c372f5dec52986c73b7798c20e1efa6e51df65416a01487 0B / 445B 0.1s
+#8 sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd 6.41kB / 6.41kB done
+#8 sha256:f0a08e0402831ac4097e9825704bc2dfe6d2c1333de99686a89ca649159b02c8 1.72kB / 1.72kB done
+#8 ...
+
+#17 [builder 7/9] RUN rm -rf cmd/dashboard/embed/dist
+#17 DONE 0.3s
+
+#8 [spa-builder 1/7] FROM docker.io/library/node:22-alpine@sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd
+#8 sha256:2b03375268c3aba48c372f5dec52986c73b7798c20e1efa6e51df65416a01487 445B / 445B 0.2s done
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 3.15MB / 52.31MB 0.5s
+#8 sha256:a2a508442c34f2faa2347a0c18e3fa5a9c294dab3d8022f5fd75aff26a054b3e 1.26MB / 1.26MB 0.7s done
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 7.34MB / 52.31MB 0.9s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 11.53MB / 52.31MB 1.3s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 14.68MB / 52.31MB 1.6s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 17.83MB / 52.31MB 1.9s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 22.02MB / 52.31MB 2.2s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 25.17MB / 52.31MB 2.5s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 29.36MB / 52.31MB 2.9s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 32.51MB / 52.31MB 3.2s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 36.70MB / 52.31MB 3.5s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 40.89MB / 52.31MB 3.9s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 44.04MB / 52.31MB 4.2s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 48.23MB / 52.31MB 4.6s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 52.31MB / 52.31MB 4.9s
+#8 sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 52.31MB / 52.31MB 4.9s done
+#8 extracting sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 0.1s
+#8 extracting sha256:6f79f5d7e8a5afbeb2462a07a3e3f1b9e2c137f153b24ab9ee8f9f3a29fc9f54 2.4s done
+#8 extracting sha256:a2a508442c34f2faa2347a0c18e3fa5a9c294dab3d8022f5fd75aff26a054b3e
+#8 extracting sha256:a2a508442c34f2faa2347a0c18e3fa5a9c294dab3d8022f5fd75aff26a054b3e 0.1s done
+#8 extracting sha256:2b03375268c3aba48c372f5dec52986c73b7798c20e1efa6e51df65416a01487 done
+#8 DONE 7.7s
+
+#18 [spa-builder 2/7] WORKDIR /spa
+#18 DONE 0.2s
+
+#19 [spa-builder 3/7] COPY dashboard/web/package.json dashboard/web/package-lock.json ./
+#19 DONE 0.0s
+
+#20 [spa-builder 4/7] RUN --mount=type=cache,target=/root/.npm npm ci
+#20 2.333 npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+#20 16.64 
+#20 16.64 added 390 packages, and audited 391 packages in 16s
+#20 16.64 
+#20 16.64 134 packages are looking for funding
+#20 16.64   run `npm fund` for details
+#20 16.67 
+#20 16.67 8 vulnerabilities (1 low, 2 moderate, 4 high, 1 critical)
+#20 16.67 
+#20 16.67 To address issues that do not require attention, run:
+#20 16.67   npm audit fix
+#20 16.67 
+#20 16.67 To address all issues (including breaking changes), run:
+#20 16.67   npm audit fix --force
+#20 16.67 
+#20 16.67 Run `npm audit` for details.
+#20 16.67 npm notice
+#20 16.67 npm notice New major version of npm available! 10.9.8 -> 12.0.2
+#20 16.67 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.0.2
+#20 16.67 npm notice To update run: npm install -g npm@12.0.2
+#20 16.67 npm notice
+#20 DONE 17.2s
+
+#21 [spa-builder 5/7] COPY dashboard/web/src ./src
+#21 DONE 0.0s
+
+#22 [spa-builder 6/7] COPY dashboard/web/index.html      dashboard/web/vite.config.ts      dashboard/web/tsconfig.json      dashboard/web/tsconfig.app.json      dashboard/web/tsconfig.node.json      dashboard/web/.nvmrc ./
+#22 DONE 0.0s
+
+#23 [spa-builder 7/7] RUN npm run build
+#23 0.558 
+#23 0.558 > tide-dashboard@0.0.0 build
+#23 0.558 > tsc -b && vite build
+#23 0.558 
+#23 10.10 vite v6.4.2 building for production...
+#23 10.19 transforming...
+#23 17.61 ✓ 3035 modules transformed.
+#23 18.43 rendering chunks...
+#23 18.46 computing gzip size...
+#23 18.49 dist/index.html                     0.37 kB │ gzip:   0.26 kB
+#23 18.49 dist/assets/index-DSJDsEO2.css     34.75 kB │ gzip:   7.14 kB
+#23 18.49 dist/assets/index-BffNjJR2.js   1,052.07 kB │ gzip: 322.05 kB
+#23 18.49 
+#23 18.49 (!) Some chunks are larger than 500 kB after minification. Consider:
+#23 18.49 - Using dynamic import() to code-split the application
+#23 18.49 - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+#23 18.49 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+#23 18.49 ✓ built in 8.35s
+#23 18.56 npm notice
+#23 18.56 npm notice New major version of npm available! 10.9.8 -> 12.0.2
+#23 18.56 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.0.2
+#23 18.56 npm notice To update run: npm install -g npm@12.0.2
+#23 18.56 npm notice
+#23 DONE 18.6s
+
+#24 [builder 8/9] COPY --from=spa-builder /spa/dist/ cmd/dashboard/embed/dist/
+#24 DONE 0.0s
+
+#25 [builder 9/9] RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dashboard ./cmd/dashboard
+#25 DONE 5.0s
+
+#9 [stage-2 1/3] FROM gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240
+#9 CACHED
+
+#26 [stage-2 2/3] COPY --from=builder /workspace/dashboard .
+#26 DONE 0.2s
+
+#27 exporting to image
+#27 exporting layers
+#27 exporting layers 0.2s done
+#27 writing image sha256:9451ef5cdf481faf69e658856ca01c865f96ac940cb6385b14a408157a76933f
+#27 writing image sha256:9451ef5cdf481faf69e658856ca01c865f96ac940cb6385b14a408157a76933f done
+#27 naming to ghcr.io/jsquirrelz/tide-dashboard:test done
+#27 DONE 0.2s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/xd9qul2ou5x421slogxet4bxr
+Image: "ghcr.io/jsquirrelz/tide-dashboard:test" with ID "sha256:9451ef5cdf481faf69e658856ca01c865f96ac940cb6385b14a408157a76933f" not yet present on node "tide-test-control-plane", loading...
+==============================================================
+STEP 1d: build the tide CLI binary fresh
+TIME: 2026-08-07T07:59:38Z
+--------------------------------------------------------------
+==============================================================
+STEP 1 COMPLETE: cluster + all images ready
+TIME: 2026-08-07T07:59:39Z
+--------------------------------------------------------------
+==============================================================
+STEP 2: helm install tide-phoenix (chart 10.0.1, SQLite-on-PVC, dev-only auth off)
+TIME: 2026-08-07T07:59:51Z
+--------------------------------------------------------------
+Pulled: registry-1.docker.io/arizephoenix/phoenix-helm:10.0.1
+Digest: sha256:2761ea88bf7edae122e1c28b255c54c56d77c66eb9827a87df5f39f2ab184784
+NAME: tide-phoenix
+LAST DEPLOYED: Fri Aug  7 03:59:53 2026
+NAMESPACE: phoenix
+STATUS: deployed
+REVISION: 1
+TEST SUITE: None
+NOTES:
+Thank you for installing phoenix-helm.
+
+Your release is named tide-phoenix.
+
+WARNING: PostgreSQL is disabled but no external database is configured!
+Please configure either:
+  - database.url with full connection string, or  
+  - database.postgres.host with connection parameters
+
+Service is configured as ClusterIP (service mesh compatible).
+To access Phoenix:
+  1. Configure service mesh gateway (Istio/Linkerd), or
+  2. Port-forward: kubectl port-forward svc/tide-phoenix-svc 6006:6006
+
+To learn more about the release, try:
+  $ helm status tide-phoenix
+  $ helm get all tide-phoenix
+
+Resources:
+ - Phoenix docs: https://arize.com/docs/phoenix
+ - Configuration: https://arize.com/docs/phoenix/self-hosting/configuration
+ - Service mesh examples: See examples/ directory in the chart
+==============================================================
+STEP 2 COMPLETE: Phoenix installed
+TIME: 2026-08-07T08:01:01Z
+--------------------------------------------------------------
+NAME                           READY   STATUS    RESTARTS   AGE   IP           NODE                      NOMINATED NODE   READINESS GATES
+tide-phoenix-cc5469566-mtrm6   1/1     Running   0          68s   10.244.0.6   tide-test-control-plane   <none>           <none>
+==============================================================
+STEP 3: helm upgrade --install tide (dashboard enabled, Phoenix-wired)
+TIME: 2026-08-07T08:01:11Z
+--------------------------------------------------------------
+Release "tide" does not exist. Installing it now.
+Error: unable to build kubernetes objects from release manifest: [resource mapping not found for name: "tide-metrics-certs" namespace: "" from "": no matches for kind "Certificate" in version "cert-manager.io/v1"
+ensure CRDs are installed first, resource mapping not found for name: "tide-serving-cert" namespace: "" from "": no matches for kind "Certificate" in version "cert-manager.io/v1"
+ensure CRDs are installed first, resource mapping not found for name: "tide-selfsigned-issuer" namespace: "" from "": no matches for kind "Issuer" in version "cert-manager.io/v1"
+ensure CRDs are installed first]
+==============================================================
+STEP 3-prep: apply TIDE CRDs (config/crd/bases) + install cert-manager v1.20.2
+TIME: 2026-08-07T08:01:43Z
+--------------------------------------------------------------
+customresourcedefinition.apiextensions.k8s.io/milestones.tideproject.k8s created
+customresourcedefinition.apiextensions.k8s.io/phases.tideproject.k8s created
+customresourcedefinition.apiextensions.k8s.io/plans.tideproject.k8s created
+customresourcedefinition.apiextensions.k8s.io/projects.tideproject.k8s created
+customresourcedefinition.apiextensions.k8s.io/systemcandidates.tideproject.k8s created
+customresourcedefinition.apiextensions.k8s.io/systemexperiments.tideproject.k8s created
+customresourcedefinition.apiextensions.k8s.io/tasks.tideproject.k8s created
+customresourcedefinition.apiextensions.k8s.io/waves.tideproject.k8s created
+namespace/cert-manager created
+customresourcedefinition.apiextensions.k8s.io/challenges.acme.cert-manager.io created
+customresourcedefinition.apiextensions.k8s.io/orders.acme.cert-manager.io created
+customresourcedefinition.apiextensions.k8s.io/certificaterequests.cert-manager.io created
+customresourcedefinition.apiextensions.k8s.io/certificates.cert-manager.io created
+customresourcedefinition.apiextensions.k8s.io/clusterissuers.cert-manager.io created
+customresourcedefinition.apiextensions.k8s.io/issuers.cert-manager.io created
+serviceaccount/cert-manager-cainjector created
+serviceaccount/cert-manager created
+serviceaccount/cert-manager-webhook created
+clusterrole.rbac.authorization.k8s.io/cert-manager-cainjector created
+clusterrole.rbac.authorization.k8s.io/cert-manager-controller-issuers created
+clusterrole.rbac.authorization.k8s.io/cert-manager-controller-clusterissuers created
+clusterrole.rbac.authorization.k8s.io/cert-manager-controller-certificates created
+clusterrole.rbac.authorization.k8s.io/cert-manager-controller-orders created
+clusterrole.rbac.authorization.k8s.io/cert-manager-controller-challenges created
+clusterrole.rbac.authorization.k8s.io/cert-manager-controller-ingress-shim created
+clusterrole.rbac.authorization.k8s.io/cert-manager-cluster-view created
+clusterrole.rbac.authorization.k8s.io/cert-manager-view created
+clusterrole.rbac.authorization.k8s.io/cert-manager-edit created
+clusterrole.rbac.authorization.k8s.io/cert-manager-controller-approve:cert-manager-io created
+clusterrole.rbac.authorization.k8s.io/cert-manager-controller-certificatesigningrequests created
+clusterrole.rbac.authorization.k8s.io/cert-manager-webhook:subjectaccessreviews created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-cainjector created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-issuers created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-clusterissuers created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-certificates created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-orders created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-challenges created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-ingress-shim created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-approve:cert-manager-io created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-certificatesigningrequests created
+clusterrolebinding.rbac.authorization.k8s.io/cert-manager-webhook:subjectaccessreviews created
+role.rbac.authorization.k8s.io/cert-manager-cainjector:leaderelection created
+role.rbac.authorization.k8s.io/cert-manager:leaderelection created
+role.rbac.authorization.k8s.io/cert-manager-tokenrequest created
+role.rbac.authorization.k8s.io/cert-manager-webhook:dynamic-serving created
+rolebinding.rbac.authorization.k8s.io/cert-manager-cainjector:leaderelection created
+rolebinding.rbac.authorization.k8s.io/cert-manager:leaderelection created
+rolebinding.rbac.authorization.k8s.io/cert-manager-tokenrequest created
+rolebinding.rbac.authorization.k8s.io/cert-manager-webhook:dynamic-serving created
+service/cert-manager-cainjector created
+service/cert-manager created
+service/cert-manager-webhook created
+deployment.apps/cert-manager-cainjector created
+deployment.apps/cert-manager created
+deployment.apps/cert-manager-webhook created
+mutatingwebhookconfiguration.admissionregistration.k8s.io/cert-manager-webhook created
+validatingwebhookconfiguration.admissionregistration.k8s.io/cert-manager-webhook created
+Waiting for deployment "cert-manager" rollout to finish: 0 of 1 updated replicas are available...
+deployment "cert-manager" successfully rolled out
+deployment "cert-manager-cainjector" successfully rolled out
+Waiting for deployment "cert-manager-webhook" rollout to finish: 0 of 1 updated replicas are available...
+deployment "cert-manager-webhook" successfully rolled out
+==============================================================
+STEP 3: helm upgrade --install tide (dashboard enabled, Phoenix-wired)
+TIME: 2026-08-07T08:02:08Z
+--------------------------------------------------------------
+Release "tide" does not exist. Installing it now.
+NAME: tide
+LAST DEPLOYED: Fri Aug  7 04:02:08 2026
+NAMESPACE: tide-system
+STATUS: deployed
+REVISION: 1
+TEST SUITE: None
+NOTES:
+TIDE 1.0.9 installed in tide-system.
+
+Dashboard:  kubectl -n tide-system port-forward svc/tide-dashboard 8080:80
+Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
+
+WARNING: run telemetry beyond the budget tally is unavailable —
+prometheus.enabled is false.
+Token spend over time, dispatch counts, and per-level durations will be dark.
+Enable: see the "Enable telemetry" step in docs/INSTALL.md.
+==============================================================
+STEP 3 COMPLETE: tide chart installed (dashboard + Phoenix wiring)
+TIME: 2026-08-07T08:02:27Z
+--------------------------------------------------------------
+NAME                                       READY   STATUS    RESTARTS   AGE   IP            NODE                      NOMINATED NODE   READINESS GATES
+tide-controller-manager-6dc9b557bb-hpk5d   1/1     Running   0          18s   10.244.0.12   tide-test-control-plane   <none>           <none>
+tide-dashboard-5c99986898-p48qx            1/1     Running   0          18s   10.244.0.10   tide-test-control-plane   <none>           <none>
+==============================================================
+STEP 4a: apply namespace + git-http-server + tide-secrets fixtures
+TIME: 2026-08-07T08:02:37Z
+--------------------------------------------------------------
+namespace/oversight-live-proof created
+serviceaccount/tide-subagent created
+persistentvolumeclaim/tide-projects created
+pod/tide-projects-prewarm created
+persistentvolumeclaim/demo-remote-pvc created
+job.batch/demo-remote-init created
+deployment.apps/git-http-server created
+service/git-http-server created
+secret/tide-secrets created
+==============================================================
+STEP 4b: wait for demo-remote-init Job + git-http-server Deployment
+TIME: 2026-08-07T08:02:38Z
+--------------------------------------------------------------
+job.batch/demo-remote-init condition met
+deployment.apps/git-http-server condition met
+==============================================================
+STEP 4c: mirror tide-signing-key from tide-system into oversight-live-proof
+TIME: 2026-08-07T08:02:45Z
+--------------------------------------------------------------
+secret/tide-signing-key created
+==============================================================
+STEP 4d: apply the Project/Milestone/Phase/Plan/Task hierarchy (Legs 1+2 fixtures)
+TIME: 2026-08-07T08:02:45Z
+--------------------------------------------------------------
+project.tideproject.k8s/oversight-project created
+milestone.tideproject.k8s/milestone-a created
+milestone.tideproject.k8s/milestone-b created
+phase.tideproject.k8s/phase-a1 created
+phase.tideproject.k8s/phase-a-sib created
+phase.tideproject.k8s/phase-c1 created
+phase.tideproject.k8s/phase-d1 created
+phase.tideproject.k8s/phase-d-sib created
+phase.tideproject.k8s/phase-b1 created
+Warning: plan oversight-live-proof/plan-a1 has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+plan.tideproject.k8s/plan-a1 created
+Warning: plan oversight-live-proof/plan-a-sib has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+plan.tideproject.k8s/plan-a-sib created
+Warning: plan oversight-live-proof/plan-c1-old has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+plan.tideproject.k8s/plan-c1-old created
+Warning: plan oversight-live-proof/plan-b1 has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+plan.tideproject.k8s/plan-b1 created
+task.tideproject.k8s/task-a1-t1 created
+task.tideproject.k8s/task-a-sib-t1 created
+task.tideproject.k8s/task-c1-old-t1 created
+==============================================================
+STEP 4e: seed Project.Status.ProjectTraceSpanID (mirrors 54-SC3-evidence's Plan-span seed precedent for a run that bypasses full planner descent)
+TIME: 2026-08-07T08:02:46Z
+--------------------------------------------------------------
+project.tideproject.k8s/oversight-project patched
+==============================================================
+STEP 4f: stamp ValidationState=Validated on the fixture-created Plans
+TIME: 2026-08-07T08:02:46Z
+--------------------------------------------------------------
+plan.tideproject.k8s/plan-a1 patched
+plan.tideproject.k8s/plan-a-sib patched
+plan.tideproject.k8s/plan-c1-old patched
+plan.tideproject.k8s/plan-b1 patched
+==============================================================
+STEP 4 COMPLETE: fixtures applied
+TIME: 2026-08-07T08:02:46Z
+--------------------------------------------------------------
+NAME                                        PHASE   STATUS   AGE
+project.tideproject.k8s/oversight-project                    1s
+
+NAME                                    PHASE     STATUS   AGE
+milestone.tideproject.k8s/milestone-a   Running            1s
+milestone.tideproject.k8s/milestone-b                      1s
+
+NAME                                PHASE     STATUS   AGE
+phase.tideproject.k8s/phase-a-sib   Running            1s
+phase.tideproject.k8s/phase-a1      Running            1s
+phase.tideproject.k8s/phase-b1                         1s
+phase.tideproject.k8s/phase-c1      Running            1s
+phase.tideproject.k8s/phase-d-sib                      1s
+phase.tideproject.k8s/phase-d1      Running            1s
+
+NAME                               PHASE   STATUS   AGE
+plan.tideproject.k8s/plan-a-sib                     1s
+plan.tideproject.k8s/plan-a1                        1s
+plan.tideproject.k8s/plan-b1                        1s
+plan.tideproject.k8s/plan-c1-old                    1s
+
+NAME                                  PHASE     STATUS   AGE
+task.tideproject.k8s/task-a-sib-t1    Running            1s
+task.tideproject.k8s/task-a1-t1       Running            1s
+task.tideproject.k8s/task-c1-old-t1   Running            1s
+==============================================================
+LEG1: wait for task-a1-t1 and task-a-sib-t1 to reach Running
+TIME: 2026-08-07T08:03:05Z
+--------------------------------------------------------------
+task.tideproject.k8s/task-a1-t1 condition met
+task.tideproject.k8s/task-a-sib-t1 condition met
+TASK_A_UID=a97bda66-3c85-42c5-9325-a1da547c9523 TASK_ASIB_UID=edd99705-d894-4bfe-843a-71995d044cc7
+==============================================================
+LEG1: BEFORE — milestone-a envelope allocatedCents
+TIME: 2026-08-07T08:03:05Z
+--------------------------------------------------------------
+200000
+rc=0
+==============================================================
+LEG1: BEFORE — phase-a1 own envelope allocatedCents
+TIME: 2026-08-07T08:03:06Z
+--------------------------------------------------------------
+50000
+rc=0
+==============================================================
+LEG1: pods before cull (task-a1-t1, task-a-sib-t1)
+TIME: 2026-08-07T08:03:06Z
+--------------------------------------------------------------
+NAME                                                     READY   STATUS    RESTARTS   AGE   IP            NODE                      NOMINATED NODE   READINESS GATES
+tide-task-a97bda66-3c85-42c5-9325-a1da547c9523-1-ss9h9   2/2     Running   0          20s   10.244.0.25   tide-test-control-plane   <none>           <none>
+tide-task-edd99705-d894-4bfe-843a-71995d044cc7-1-m7zf8   2/2     Running   0          20s   10.244.0.24   tide-test-control-plane   <none>           <none>
+rc=0
+==============================================================
+LEG1: tide cull phase/phase-a1 --dry-run (blast-radius preview)
+TIME: 2026-08-07T08:03:06Z
+--------------------------------------------------------------
+tide cull phase/phase-a1 — blast radius preview (conservative)
+  Phase (2):
+    Phase/phase-a1
+    Phase/phase-b1
+  Plan (1):
+    Plan/plan-a1
+  Task (1):
+    Task/task-a1-t1
+  caveat: this preview follows declared dependsOn + ownership only — the controller's cascade also follows Task-level dependsOn and may be wider.
+rc=0
+==============================================================
+LEG1: tide cull phase/phase-a1 --force (post-patch echo)
+TIME: 2026-08-07T08:03:07Z
+--------------------------------------------------------------
+tide cull phase/phase-a1 — blast radius preview (conservative)
+  Phase (2):
+    Phase/phase-a1
+    Phase/phase-b1
+  Plan (1):
+    Plan/plan-a1
+  Task (1):
+    Task/task-a1-t1
+  caveat: this preview follows declared dependsOn + ownership only — the controller's cascade also follows Task-level dependsOn and may be wider.
+tide: cull marker set on phase/phase-a1
+tide cull — authoritative post-patch cascade (server state):
+  Phase (2):
+    Phase/phase-a1
+    Phase/phase-b1
+  Plan (1):
+    Plan/plan-a1
+  Task (1):
+    Task/task-a1-t1
+rc=0
+==============================================================
+LEG1: poll — target pod gone
+TIME: 2026-08-07T08:03:09Z
+--------------------------------------------------------------
+==============================================================
+LEG1: pods after cull (target should be gone)
+TIME: 2026-08-07T08:03:10Z
+--------------------------------------------------------------
+No resources found in oversight-live-proof namespace.
+rc=0
+==============================================================
+LEG1: sibling pod status (must stay Running)
+TIME: 2026-08-07T08:03:10Z
+--------------------------------------------------------------
+NAME                                                     READY   STATUS    RESTARTS   AGE   IP            NODE                      NOMINATED NODE   READINESS GATES
+tide-task-edd99705-d894-4bfe-843a-71995d044cc7-1-m7zf8   2/2     Running   0          24s   10.244.0.24   tide-test-control-plane   <none>           <none>
+rc=0
+==============================================================
+LEG1: poll — phase-a1/plan-a1/task-a1-t1 reach Culled
+TIME: 2026-08-07T08:03:10Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-a1 condition met
+plan.tideproject.k8s/plan-a1 condition met
+task.tideproject.k8s/task-a1-t1 condition met
+==============================================================
+LEG1: phase-a1 status.phase
+TIME: 2026-08-07T08:03:10Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: plan-a1 status.phase
+TIME: 2026-08-07T08:03:10Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: task-a1-t1 status.phase
+TIME: 2026-08-07T08:03:10Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: poll — cross-milestone dependent phase-b1/plan-b1 reach Culled
+TIME: 2026-08-07T08:03:10Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-b1 condition met
+error: timed out waiting for the condition on plans/plan-b1
+==============================================================
+LEG1: phase-b1 status.phase (cross-milestone dependent)
+TIME: 2026-08-07T08:04:41Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: plan-b1 status.phase (cross-milestone dependent)
+TIME: 2026-08-07T08:04:41Z
+--------------------------------------------------------------
+Running
+rc=0
+==============================================================
+LEG1: sibling phase-a-sib UNAFFECTED status.phase
+TIME: 2026-08-07T08:04:41Z
+--------------------------------------------------------------
+Running
+rc=0
+==============================================================
+LEG1: sibling task-a-sib-t1 status.phase (should still be Running)
+TIME: 2026-08-07T08:04:41Z
+--------------------------------------------------------------
+Running
+rc=0
+==============================================================
+LEG1: AFTER — milestone-a envelope allocatedCents (expect BEFORE + refund)
+TIME: 2026-08-07T08:04:41Z
+--------------------------------------------------------------
+249900
+rc=0
+==============================================================
+LEG1: AFTER — phase-a1 own envelope allocatedCents (retired to committed)
+TIME: 2026-08-07T08:04:41Z
+--------------------------------------------------------------
+100
+rc=0
+==============================================================
+LEG1: phase-a1 status.cullRefundKey (idempotency marker, confirms refund ran)
+TIME: 2026-08-07T08:04:41Z
+--------------------------------------------------------------
+54de1103-a1e3-49d0-bb77-dbffa416b4e9-2026-08-07T08:03:07Z
+rc=0
+==============================================================
+LEG1 COMPLETE
+TIME: 2026-08-07T08:04:41Z
+--------------------------------------------------------------
+==============================================================
+LEG2: wait for task-c1-old-t1 to reach Running
+TIME: 2026-08-07T08:06:21Z
+--------------------------------------------------------------
+task.tideproject.k8s/task-c1-old-t1 condition met
+TASK_C1OLD_UID=7e39090c-8ee9-4909-bd49-6bb01d78ede0
+==============================================================
+LEG2: pod before rescope
+TIME: 2026-08-07T08:06:22Z
+--------------------------------------------------------------
+NAME                                                     READY   STATUS    RESTARTS   AGE     IP            NODE                      NOMINATED NODE   READINESS GATES
+tide-task-7e39090c-8ee9-4909-bd49-6bb01d78ede0-1-75k5t   2/2     Running   0          3m36s   10.244.0.26   tide-test-control-plane   <none>           <none>
+rc=0
+==============================================================
+LEG2: tide rescope phase/phase-c1 --goal-file goal-c1-edited.md
+TIME: 2026-08-07T08:06:22Z
+--------------------------------------------------------------
+creating rescope writer pod oversight-live-proof/tide-rescope-1ujo4bar...
+waiting for rescope writer pod to complete...
+goal artifact landed.
+tide: rescoped phase/phase-c1 — 507 bytes landed, revision 1
+  next: the re-plan will park for approval; approving supersedes the old subtree
+rc=0
+==============================================================
+LEG2: poll — ConditionRescopeHold=True
+TIME: 2026-08-07T08:06:25Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-c1 condition met
+==============================================================
+LEG2: phase-c1 conditions
+TIME: 2026-08-07T08:06:25Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:02:46Z","message":"Planner Job tide-phase-29ec90f3-0dde-46c1-a4c6-633b4eef8746-1 dispatched","reason":"PlannerDispatched","status":"True","type":"AuthoringPlanner"},{"lastTransitionTime":"2026-08-07T08:06:25Z","message":"Rescope in progress: dispatch under this node is held while the goal is re-planned. Once the re-plan parks, approve to supersede the old subtree, or issue a new rescope to revise again.","reason":"RescopeInProgress","status":"True","type":"RescopeHold"}]
+rc=0
+==============================================================
+LEG2: poll — in-flight pod dies
+TIME: 2026-08-07T08:06:25Z
+--------------------------------------------------------------
+pod/tide-task-7e39090c-8ee9-4909-bd49-6bb01d78ede0-1-75k5t condition met
+==============================================================
+LEG2: pod after rescope (should be gone)
+TIME: 2026-08-07T08:06:25Z
+--------------------------------------------------------------
+No resources found in oversight-live-proof namespace.
+rc=0
+==============================================================
+LEG2: verify edited artifact landed on the run branch (clone via git-http-server pod exec)
+TIME: 2026-08-07T08:06:25Z
+--------------------------------------------------------------
+PROJ_UID=489e1ad7-e89e-48dd-9c07-67778559e8bc RUN_BRANCH=tide/run-oversight-project-1786089769 GITPOD=git-http-server-7dd6d594dd-5t4r5
+==============================================================
+LEG2: git ls-tree of run branch's .tide/planning/phase/phase-c1/ dir
+TIME: 2026-08-07T08:06:26Z
+--------------------------------------------------------------
+fatal: Not a valid object name tide/run-oversight-project-1786089769
+command terminated with exit code 128
+rc=128
+==============================================================
+LEG2: git show of the edited PHASE-BRIEF.md content (must contain the distinguishing marker)
+TIME: 2026-08-07T08:06:26Z
+--------------------------------------------------------------
+fatal: invalid object name 'tide/run-oversight-project-1786089769'.
+command terminated with exit code 128
+rc=128
+==============================================================
+LEG2: poll — phase-c1 reaches AwaitingApproval (despite gates.phase=auto) after the fresh planner completes
+TIME: 2026-08-07T08:06:26Z
+--------------------------------------------------------------
+error: timed out waiting for the condition on phases/phase-c1
+==============================================================
+LEG2: phase-c1 status.phase
+TIME: 2026-08-07T08:09:26Z
+--------------------------------------------------------------
+
+rc=0
+==============================================================
+LEG2: phase-c1 conditions (AwaitingApproval reason)
+TIME: 2026-08-07T08:09:26Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:02:46Z","message":"Planner Job tide-phase-29ec90f3-0dde-46c1-a4c6-633b4eef8746-1 dispatched","reason":"PlannerDispatched","status":"True","type":"AuthoringPlanner"},{"lastTransitionTime":"2026-08-07T08:06:25Z","message":"Rescope in progress: dispatch under this node is held while the goal is re-planned. Once the re-plan parks, approve to supersede the old subtree, or issue a new rescope to revise again.","reason":"RescopeInProgress","status":"True","type":"RescopeHold"}]
+rc=0
+==============================================================
+LEG2: new Plan(s) materialized under phase-c1
+TIME: 2026-08-07T08:09:26Z
+--------------------------------------------------------------
+NAME          PHASE     STATUS   AGE
+plan-a-sib                       6m40s
+plan-a1       Culled             6m40s
+plan-b1       Running            6m40s
+plan-c1-old                      6m40s
+rc=0
+==============================================================
+LEG2: tide approve oversight-project
+TIME: 2026-08-07T08:09:26Z
+--------------------------------------------------------------
+Error: tide: no level awaiting approval on project oversight-project
+tide: no level awaiting approval on project oversight-project
+rc=1
+==============================================================
+LEG2: poll — old subtree (plan-c1-old) culled, ConditionRescopeHold cleared
+TIME: 2026-08-07T08:09:26Z
+--------------------------------------------------------------
+error: timed out waiting for the condition on plans/plan-c1-old
+==============================================================
+LEG2: plan-c1-old status.phase (should be Culled — superseded)
+TIME: 2026-08-07T08:10:56Z
+--------------------------------------------------------------
+
+rc=0
+==============================================================
+LEG2: phase-c1 conditions after approve (RescopeHold cleared)
+TIME: 2026-08-07T08:10:57Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:02:46Z","message":"Planner Job tide-phase-29ec90f3-0dde-46c1-a4c6-633b4eef8746-1 dispatched","reason":"PlannerDispatched","status":"True","type":"AuthoringPlanner"},{"lastTransitionTime":"2026-08-07T08:06:25Z","message":"Rescope in progress: dispatch under this node is held while the goal is re-planned. Once the re-plan parks, approve to supersede the old subtree, or issue a new rescope to revise again.","reason":"RescopeInProgress","status":"True","type":"RescopeHold"}]
+rc=0
+==============================================================
+LEG2: phase-c1 status.phase after approve (dispatch resumed)
+TIME: 2026-08-07T08:10:57Z
+--------------------------------------------------------------
+
+rc=0
+==============================================================
+LEG2: full plan/task listing under phase-c1's project (post-approve)
+TIME: 2026-08-07T08:10:57Z
+--------------------------------------------------------------
+NAME                               PHASE     STATUS   AGE
+plan.tideproject.k8s/plan-a-sib                       8m11s
+plan.tideproject.k8s/plan-a1       Culled             8m11s
+plan.tideproject.k8s/plan-b1       Running            8m11s
+plan.tideproject.k8s/plan-c1-old                      8m11s
+
+NAME                                  PHASE     STATUS   AGE
+task.tideproject.k8s/task-a-sib-t1    Running            8m11s
+task.tideproject.k8s/task-a1-t1       Culled             8m11s
+task.tideproject.k8s/task-c1-old-t1   Running            8m11s
+rc=0
+==============================================================
+LEG2 COMPLETE
+TIME: 2026-08-07T08:10:57Z
+--------------------------------------------------------------
+==============================================================
+DEVIATION (Rule 3 - blocking issue): tide-push/tide-reporter ServiceAccounts missing from oversight-live-proof
+TIME: 2026-08-07T08:12:55Z
+--------------------------------------------------------------
+Root cause: the chart templates tide-push/tide-reporter SA+Role+RoleBinding
+only into .Release.Namespace (tide-system) by design (operators replicate
+per-Project-namespace); my namespace-setup fixture (mirrored from
+oversight_verbs_test.go's oversightEnv.createNamespace, which never needed
+these two SAs because that file's fixtures never let a level reach a real
+push/reporter dispatch) omitted the fuller suite_test.go/failure_test.go
+createNamespace() helper's tide-push/tide-reporter RBAC. Because my fixture
+directly created Milestone/Phase/Plan/Task objects (not via a real planner
+descent), the reconcilers' own 'already materialized' bookkeeping never got
+stamped, so the project/milestone/phase levels ALSO dispatched real planner
+Jobs on top of my fixture -- those completed, but the FOLLOW-ON push/reporter
+Jobs those completions trigger failed pod creation on
+'serviceaccount "tide-push"/"tide-reporter" not found' and sat retrying.
+This is what blocked phase-c1's rescope artifact push (Step 4 of
+reconcileRescope) from ever succeeding -- a fixture-setup gap, not a
+product defect.
+Fix: applied the tide-push/tide-reporter SA+Role+RoleBinding (verbatim from
+failure_test.go's ensurePushSARBAC/ensureReporterSARBAC) live to the
+oversight-live-proof namespace. Kubernetes Job controllers retry pod
+creation automatically once the SA exists -- no Job re-creation needed.
+==============================================================
+
+==============================================================
+RESTART: deleting the contaminated oversight-live-proof namespace and re-applying cleanly
+TIME: 2026-08-07T08:28:20Z
+REASON: the first pass mixed a genuine product-defect fix (checkOversightHolds
+self-deadlock) with a fixture-setup gap (missing tide-push/tide-reporter SA in
+the project namespace) and a root-to-leaf apply-order race against the
+reconcilers' own idempotency guards, leaving the rescope artifact-push history
+ambiguous. Re-running cleanly on the SAME cluster/Phoenix/fixed-controller-image
+for an unambiguous evidence trail (D-62-14b: one cluster serves both proofs;
+the cluster/Phoenix/chart install themselves were never in question, only this
+fixture's own namespace setup and apply order).
+--------------------------------------------------------------
+==============================================================
+STEP 4a: apply namespace + git-http-server + tide-secrets fixtures
+TIME: 2026-08-07T08:28:43Z
+--------------------------------------------------------------
+namespace/oversight-live-proof created
+serviceaccount/tide-subagent created
+persistentvolumeclaim/tide-projects created
+pod/tide-projects-prewarm created
+persistentvolumeclaim/demo-remote-pvc created
+job.batch/demo-remote-init created
+deployment.apps/git-http-server created
+service/git-http-server created
+secret/tide-secrets created
+serviceaccount/tide-push created
+role.rbac.authorization.k8s.io/tide-push created
+rolebinding.rbac.authorization.k8s.io/tide-push created
+serviceaccount/tide-reporter created
+role.rbac.authorization.k8s.io/tide-reporter created
+rolebinding.rbac.authorization.k8s.io/tide-reporter created
+==============================================================
+STEP 4b: wait for demo-remote-init Job + git-http-server Deployment
+TIME: 2026-08-07T08:28:44Z
+--------------------------------------------------------------
+job.batch/demo-remote-init condition met
+deployment.apps/git-http-server condition met
+==============================================================
+STEP 4c: mirror tide-signing-key from tide-system into oversight-live-proof
+TIME: 2026-08-07T08:28:50Z
+--------------------------------------------------------------
+secret/tide-signing-key created
+==============================================================
+STEP 4d: apply the Project/Milestone/Phase/Plan/Task hierarchy (Legs 1+2 fixtures)
+TIME: 2026-08-07T08:28:50Z
+--------------------------------------------------------------
+task.tideproject.k8s/task-a1-t1 created
+task.tideproject.k8s/task-a-sib-t1 created
+task.tideproject.k8s/task-c1-old-t1 created
+task.tideproject.k8s/task-d1-t1 created
+task.tideproject.k8s/task-d-sib-t1 created
+plan.tideproject.k8s/plan-a1 created
+plan.tideproject.k8s/plan-a-sib created
+plan.tideproject.k8s/plan-c1-old created
+Warning: plan oversight-live-proof/plan-b1 has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+plan.tideproject.k8s/plan-b1 created
+plan.tideproject.k8s/plan-d1 created
+plan.tideproject.k8s/plan-d-sib created
+phase.tideproject.k8s/phase-a1 created
+phase.tideproject.k8s/phase-a-sib created
+phase.tideproject.k8s/phase-c1 created
+phase.tideproject.k8s/phase-d1 created
+phase.tideproject.k8s/phase-d-sib created
+phase.tideproject.k8s/phase-b1 created
+milestone.tideproject.k8s/milestone-a created
+milestone.tideproject.k8s/milestone-b created
+project.tideproject.k8s/oversight-project created
+==============================================================
+STEP 4e: seed Project.Status.ProjectTraceSpanID (mirrors 54-SC3-evidence's Plan-span seed precedent for a run that bypasses full planner descent)
+TIME: 2026-08-07T08:28:51Z
+--------------------------------------------------------------
+project.tideproject.k8s/oversight-project patched
+==============================================================
+STEP 4f: stamp ValidationState=Validated on the fixture-created Plans
+TIME: 2026-08-07T08:28:51Z
+--------------------------------------------------------------
+plan.tideproject.k8s/plan-a1 patched
+plan.tideproject.k8s/plan-a-sib patched
+plan.tideproject.k8s/plan-c1-old patched
+plan.tideproject.k8s/plan-b1 patched
+plan.tideproject.k8s/plan-d1 patched
+plan.tideproject.k8s/plan-d-sib patched
+==============================================================
+STEP 4 COMPLETE: fixtures applied
+TIME: 2026-08-07T08:28:51Z
+--------------------------------------------------------------
+NAME                                        PHASE   STATUS   AGE
+project.tideproject.k8s/oversight-project                    0s
+
+NAME                                    PHASE   STATUS   AGE
+milestone.tideproject.k8s/milestone-a                    0s
+milestone.tideproject.k8s/milestone-b                    0s
+
+NAME                                PHASE   STATUS   AGE
+phase.tideproject.k8s/phase-a-sib                    1s
+phase.tideproject.k8s/phase-a1                       1s
+phase.tideproject.k8s/phase-b1                       0s
+phase.tideproject.k8s/phase-c1                       0s
+phase.tideproject.k8s/phase-d-sib                    0s
+phase.tideproject.k8s/phase-d1                       0s
+
+NAME                               PHASE     STATUS   AGE
+plan.tideproject.k8s/plan-a-sib                       1s
+plan.tideproject.k8s/plan-a1                          1s
+plan.tideproject.k8s/plan-b1       Running            1s
+plan.tideproject.k8s/plan-c1-old                      1s
+plan.tideproject.k8s/plan-d-sib                       1s
+plan.tideproject.k8s/plan-d1                          1s
+
+NAME                                  PHASE   STATUS   AGE
+task.tideproject.k8s/task-a-sib-t1                     1s
+task.tideproject.k8s/task-a1-t1                        1s
+task.tideproject.k8s/task-c1-old-t1                    1s
+task.tideproject.k8s/task-d-sib-t1                     1s
+task.tideproject.k8s/task-d1-t1                        1s
+==============================================================
+LEG1: wait for task-a1-t1 and task-a-sib-t1 to reach Running
+TIME: 2026-08-07T08:30:43Z
+--------------------------------------------------------------
+task.tideproject.k8s/task-a1-t1 condition met
+task.tideproject.k8s/task-a-sib-t1 condition met
+TASK_A_UID=0b21dcf9-418a-409d-94c5-2e746695aee7 TASK_ASIB_UID=6e00c9cf-daec-4ea0-b172-ed03fd941388
+==============================================================
+LEG1: BEFORE — milestone-a envelope allocatedCents
+TIME: 2026-08-07T08:30:43Z
+--------------------------------------------------------------
+200000
+rc=0
+==============================================================
+LEG1: BEFORE — phase-a1 own envelope allocatedCents
+TIME: 2026-08-07T08:30:44Z
+--------------------------------------------------------------
+50000
+rc=0
+==============================================================
+LEG1: pods before cull (task-a1-t1, task-a-sib-t1)
+TIME: 2026-08-07T08:30:44Z
+--------------------------------------------------------------
+NAME                                                     READY   STATUS    RESTARTS   AGE   IP            NODE                      NOMINATED NODE   READINESS GATES
+tide-task-0b21dcf9-418a-409d-94c5-2e746695aee7-1-lzrdg   2/2     Running   0          84s   10.244.0.67   tide-test-control-plane   <none>           <none>
+tide-task-6e00c9cf-daec-4ea0-b172-ed03fd941388-1-vgc2q   2/2     Running   0          84s   10.244.0.68   tide-test-control-plane   <none>           <none>
+rc=0
+==============================================================
+LEG1: tide cull phase/phase-a1 --dry-run (blast-radius preview)
+TIME: 2026-08-07T08:30:44Z
+--------------------------------------------------------------
+tide cull phase/phase-a1 — blast radius preview (conservative)
+  Phase (2):
+    Phase/phase-a1
+    Phase/phase-b1
+  Plan (1):
+    Plan/plan-a1
+  Task (1):
+    Task/task-a1-t1
+  caveat: this preview follows declared dependsOn + ownership only — the controller's cascade also follows Task-level dependsOn and may be wider.
+rc=0
+==============================================================
+LEG1: tide cull phase/phase-a1 --force (post-patch echo)
+TIME: 2026-08-07T08:30:44Z
+--------------------------------------------------------------
+tide cull phase/phase-a1 — blast radius preview (conservative)
+  Phase (2):
+    Phase/phase-a1
+    Phase/phase-b1
+  Plan (1):
+    Plan/plan-a1
+  Task (1):
+    Task/task-a1-t1
+  caveat: this preview follows declared dependsOn + ownership only — the controller's cascade also follows Task-level dependsOn and may be wider.
+tide: cull marker set on phase/phase-a1
+tide cull — authoritative post-patch cascade (server state):
+  Milestone (1):
+    Milestone/milestone-b
+  Phase (2):
+    Phase/phase-a1
+    Phase/phase-b1
+  Plan (2):
+    Plan/plan-a1
+    Plan/plan-b1
+  Task (2):
+    Task/stub-task-1
+    Task/task-a1-t1
+rc=0
+==============================================================
+LEG1: poll — target pod gone
+TIME: 2026-08-07T08:30:46Z
+--------------------------------------------------------------
+==============================================================
+LEG1: pods after cull (target should be gone)
+TIME: 2026-08-07T08:30:46Z
+--------------------------------------------------------------
+No resources found in oversight-live-proof namespace.
+rc=0
+==============================================================
+LEG1: sibling pod status (must stay Running)
+TIME: 2026-08-07T08:30:46Z
+--------------------------------------------------------------
+NAME                                                     READY   STATUS    RESTARTS   AGE   IP            NODE                      NOMINATED NODE   READINESS GATES
+tide-task-6e00c9cf-daec-4ea0-b172-ed03fd941388-1-vgc2q   2/2     Running   0          86s   10.244.0.68   tide-test-control-plane   <none>           <none>
+rc=0
+==============================================================
+LEG1: poll — phase-a1/plan-a1/task-a1-t1 reach Culled
+TIME: 2026-08-07T08:30:46Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-a1 condition met
+plan.tideproject.k8s/plan-a1 condition met
+task.tideproject.k8s/task-a1-t1 condition met
+==============================================================
+LEG1: phase-a1 status.phase
+TIME: 2026-08-07T08:30:47Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: plan-a1 status.phase
+TIME: 2026-08-07T08:30:47Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: task-a1-t1 status.phase
+TIME: 2026-08-07T08:30:47Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: poll — cross-milestone dependent phase-b1/plan-b1 reach Culled
+TIME: 2026-08-07T08:30:47Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-b1 condition met
+plan.tideproject.k8s/plan-b1 condition met
+==============================================================
+LEG1: phase-b1 status.phase (cross-milestone dependent)
+TIME: 2026-08-07T08:30:47Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: plan-b1 status.phase (cross-milestone dependent)
+TIME: 2026-08-07T08:30:47Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG1: sibling phase-a-sib UNAFFECTED status.phase
+TIME: 2026-08-07T08:30:47Z
+--------------------------------------------------------------
+
+rc=0
+==============================================================
+LEG1: sibling task-a-sib-t1 status.phase (should still be Running)
+TIME: 2026-08-07T08:30:48Z
+--------------------------------------------------------------
+Running
+rc=0
+==============================================================
+LEG1: AFTER — milestone-a envelope allocatedCents (expect BEFORE + refund)
+TIME: 2026-08-07T08:30:48Z
+--------------------------------------------------------------
+249900
+rc=0
+==============================================================
+LEG1: AFTER — phase-a1 own envelope allocatedCents (retired to committed)
+TIME: 2026-08-07T08:30:48Z
+--------------------------------------------------------------
+100
+rc=0
+==============================================================
+LEG1: phase-a1 status.cullRefundKey (idempotency marker, confirms refund ran)
+TIME: 2026-08-07T08:30:48Z
+--------------------------------------------------------------
+3a2e4f62-e593-458d-9459-4c5cf3c461f5-2026-08-07T08:30:44Z
+rc=0
+==============================================================
+LEG1 COMPLETE
+TIME: 2026-08-07T08:30:48Z
+--------------------------------------------------------------
+==============================================================
+LEG2: wait for task-c1-old-t1 to reach Running
+TIME: 2026-08-07T08:31:28Z
+--------------------------------------------------------------
+task.tideproject.k8s/task-c1-old-t1 condition met
+TASK_C1OLD_UID=c0fcfafc-c905-4037-bf87-31c13824d7dd
+==============================================================
+LEG2: pod before rescope
+TIME: 2026-08-07T08:31:28Z
+--------------------------------------------------------------
+NAME                                                     READY   STATUS    RESTARTS   AGE    IP            NODE                      NOMINATED NODE   READINESS GATES
+tide-task-c0fcfafc-c905-4037-bf87-31c13824d7dd-1-5qh94   2/2     Running   0          2m8s   10.244.0.70   tide-test-control-plane   <none>           <none>
+rc=0
+==============================================================
+LEG2: tide rescope phase/phase-c1 --goal-file goal-c1-edited.md
+TIME: 2026-08-07T08:31:28Z
+--------------------------------------------------------------
+creating rescope writer pod oversight-live-proof/tide-rescope-p873qwoe...
+waiting for rescope writer pod to complete...
+goal artifact landed.
+tide: rescoped phase/phase-c1 — 507 bytes landed, revision 1
+  next: the re-plan will park for approval; approving supersedes the old subtree
+rc=0
+==============================================================
+LEG2: poll — ConditionRescopeHold=True
+TIME: 2026-08-07T08:31:31Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-c1 condition met
+==============================================================
+LEG2: phase-c1 conditions
+TIME: 2026-08-07T08:31:31Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:28:51Z","message":"parent Milestone \"milestone-a\" resolved","reason":"ParentResolved","status":"False","type":"ParentUnresolved"},{"lastTransitionTime":"2026-08-07T08:31:31Z","message":"Rescope in progress: dispatch under this node is held while the goal is re-planned. Once the re-plan parks, approve to supersede the old subtree, or issue a new rescope to revise again.","reason":"RescopeInProgress","status":"True","type":"RescopeHold"},{"lastTransitionTime":"2026-08-07T08:31:31Z","message":"Planner Job tide-phase-eed87175-063a-4a55-a9b3-12d47957d317-1 dispatched","reason":"PlannerDispatched","status":"True","type":"AuthoringPlanner"}]
+rc=0
+==============================================================
+LEG2: poll — in-flight pod dies
+TIME: 2026-08-07T08:31:31Z
+--------------------------------------------------------------
+pod/tide-task-c0fcfafc-c905-4037-bf87-31c13824d7dd-1-5qh94 condition met
+==============================================================
+LEG2: pod after rescope (should be gone)
+TIME: 2026-08-07T08:31:32Z
+--------------------------------------------------------------
+No resources found in oversight-live-proof namespace.
+rc=0
+==============================================================
+LEG2: verify edited artifact landed on the run branch (clone via git-http-server pod exec)
+TIME: 2026-08-07T08:31:32Z
+--------------------------------------------------------------
+PROJ_UID=a99790eb-beac-40a1-afb3-9862d83cfc2b RUN_BRANCH=tide/run-oversight-project-1786091334 GITPOD=git-http-server-7dd6d594dd-nr55p
+==============================================================
+LEG2: git ls-tree of run branch's .tide/planning/phase/phase-c1/ dir
+TIME: 2026-08-07T08:31:32Z
+--------------------------------------------------------------
+rc=0
+==============================================================
+LEG2: git show of the edited PHASE-BRIEF.md content (must contain the distinguishing marker)
+TIME: 2026-08-07T08:31:32Z
+--------------------------------------------------------------
+fatal: path '.tide/planning/phase/phase-c1/PHASE-BRIEF.md' does not exist in 'tide/run-oversight-project-1786091334'
+command terminated with exit code 128
+rc=128
+==============================================================
+LEG2: poll — phase-c1 reaches AwaitingApproval (despite gates.phase=auto) after the fresh planner completes
+TIME: 2026-08-07T08:31:32Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-c1 condition met
+==============================================================
+LEG2: phase-c1 status.phase
+TIME: 2026-08-07T08:31:40Z
+--------------------------------------------------------------
+AwaitingApproval
+rc=0
+==============================================================
+LEG2: phase-c1 conditions (AwaitingApproval reason)
+TIME: 2026-08-07T08:31:40Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:28:51Z","message":"parent Milestone \"milestone-a\" resolved","reason":"ParentResolved","status":"False","type":"ParentUnresolved"},{"lastTransitionTime":"2026-08-07T08:31:31Z","message":"Rescope in progress: dispatch under this node is held while the goal is re-planned. Once the re-plan parks, approve to supersede the old subtree, or issue a new rescope to revise again.","reason":"RescopeInProgress","status":"True","type":"RescopeHold"},{"lastTransitionTime":"2026-08-07T08:31:31Z","message":"Planner Job tide-phase-eed87175-063a-4a55-a9b3-12d47957d317-1 dispatched","reason":"PlannerDispatched","status":"True","type":"AuthoringPlanner"},{"lastTransitionTime":"2026-08-07T08:31:40Z","message":"Re-plan parked — review the re-planned artifact above. Approving replaces the old subtree: it will be culled and its unspent budget refunded.","reason":"AwaitingApproval","status":"True","type":"WaveOrLevelPaused"}]
+rc=0
+==============================================================
+LEG2: new Plan(s) materialized under phase-c1
+TIME: 2026-08-07T08:31:40Z
+--------------------------------------------------------------
+NAME          PHASE       STATUS   AGE
+plan-a-sib                         2m50s
+plan-a1       Culled               2m50s
+plan-b1       Culled               2m50s
+plan-c1-old                        2m50s
+plan-d-sib    Succeeded            2m50s
+plan-d1                            2m50s
+rc=0
+==============================================================
+LEG2: tide approve oversight-project
+TIME: 2026-08-07T08:31:40Z
+--------------------------------------------------------------
+rc=0
+==============================================================
+LEG2: poll — old subtree (plan-c1-old) culled, ConditionRescopeHold cleared
+TIME: 2026-08-07T08:31:40Z
+--------------------------------------------------------------
+plan.tideproject.k8s/plan-c1-old condition met
+==============================================================
+LEG2: plan-c1-old status.phase (should be Culled — superseded)
+TIME: 2026-08-07T08:31:40Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG2: phase-c1 conditions after approve (RescopeHold cleared)
+TIME: 2026-08-07T08:31:40Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:28:51Z","message":"parent Milestone \"milestone-a\" resolved","reason":"ParentResolved","status":"False","type":"ParentUnresolved"},{"lastTransitionTime":"2026-08-07T08:31:31Z","message":"Rescope in progress: dispatch under this node is held while the goal is re-planned. Once the re-plan parks, approve to supersede the old subtree, or issue a new rescope to revise again.","reason":"RescopeInProgress","status":"True","type":"RescopeHold"},{"lastTransitionTime":"2026-08-07T08:31:31Z","message":"Planner Job tide-phase-eed87175-063a-4a55-a9b3-12d47957d317-1 dispatched","reason":"PlannerDispatched","status":"True","type":"AuthoringPlanner"},{"lastTransitionTime":"2026-08-07T08:31:40Z","message":"Re-plan parked — review the re-planned artifact above. Approving replaces the old subtree: it will be culled and its unspent budget refunded.","reason":"AwaitingApproval","status":"True","type":"WaveOrLevelPaused"},{"lastTransitionTime":"2026-08-07T08:31:40Z","message":"culled upstream: transitively dependent on phase/phase-a1, plan/plan-c1-old","reason":"CulledUpstream","status":"True","type":"Culled"}]
+rc=0
+==============================================================
+LEG2: phase-c1 status.phase after approve (dispatch resumed)
+TIME: 2026-08-07T08:31:40Z
+--------------------------------------------------------------
+Culled
+rc=0
+==============================================================
+LEG2: full plan/task listing under phase-c1's project (post-approve)
+TIME: 2026-08-07T08:31:41Z
+--------------------------------------------------------------
+NAME                               PHASE       STATUS   AGE
+plan.tideproject.k8s/plan-a-sib                         2m51s
+plan.tideproject.k8s/plan-a1       Culled               2m51s
+plan.tideproject.k8s/plan-b1       Culled               2m51s
+plan.tideproject.k8s/plan-c1-old   Culled               2m51s
+plan.tideproject.k8s/plan-d-sib    Succeeded            2m51s
+plan.tideproject.k8s/plan-d1                            2m51s
+
+NAME                                  PHASE       STATUS   AGE
+task.tideproject.k8s/stub-task-1      Culled               2m40s
+task.tideproject.k8s/task-a-sib-t1    Running              2m51s
+task.tideproject.k8s/task-a1-t1       Culled               2m51s
+task.tideproject.k8s/task-c1-old-t1   Culled               2m51s
+task.tideproject.k8s/task-d-sib-t1    Succeeded            2m51s
+task.tideproject.k8s/task-d1-t1       Running              2m51s
+rc=0
+==============================================================
+LEG2 COMPLETE
+TIME: 2026-08-07T08:31:41Z
+--------------------------------------------------------------
+==============================================================
+FINDING (D-62-14d — recorded verbatim, NOT fixed in-session): approve-triggered
+supersede cascade incorrectly culled phase-c1 itself, not just its old subtree
+TIME: 2026-08-07T08:33:58Z
+--------------------------------------------------------------
+Observed: after 'tide approve oversight-project', plan-c1-old and
+task-c1-old-t1 (the OLD superseded subtree) correctly reached Culled. But
+phase-c1 itself -- the node whose re-plan was just approved, which should
+resume dispatch -- ALSO reached Status.Phase=Culled, condition:
+  type: Culled, reason: CulledUpstream, status: "True"
+  message: 'culled upstream: transitively dependent on phase/phase-a1, plan/plan-c1-old'
+Root cause (code-read, not yet test-proven): rescopeSupersedeOnApproval calls
+runCullCascade with ExtraSeeds=[plan-c1-old]. Pass 4 (applyCullRollUp,
+cull_cascade.go) iterates EVERY Phase in the namespace (not scoped to the
+current seeds' own subtree) and rolls a Phase up to Culled if
+resolver.resolveScope(name) returns a NON-EMPTY member-Task set that is
+ENTIRELY inside culledTaskNames. At the exact moment tide approve ran
+(within ~1s of the fresh planner reaching AwaitingApproval), phase-c1's ONLY
+visible member was its OLD task-c1-old-t1 (now culled) -- the reporter Job
+materializing the NEW re-planned Plan/Task had not completed yet -- so
+rollsUp('phase-c1') saw '100% of my members are culled' and incorrectly
+culled the SURVIVING rescoped node along with its superseded subtree.
+Cull is irreversible by design (D-06) -- this is a durable, unrecoverable
+state for this run's phase-c1. In production this race window is narrow
+(a human operator reviewing before clicking approve almost always exceeds
+the reporter Job's completion time), but it is a genuine correctness gap:
+the rescope-approve flow must never be able to cull the node it just approved.
+NOT fixed in-session: the correct fix shape (scope applyCullRollUp's pass to
+the seeds' own transitive subtree only? have rescopeSupersedeOnApproval wait
+for the reporter to materialize before running the cull cascade? snapshot
+protect the rescoped node itself from its own supersede cascade?) is an
+architectural decision (Rule 4), not a same-file patch, and is being
+surfaced to the operator per D-62-14d rather than rushed under time pressure
+in the same session as the checkOversightHolds fix.
+==============================================================
+
+==============================================================
+LEG3: wait for task-d1-t1 and task-d-sib-t1 to reach a live state
+TIME: 2026-08-07T08:34:05Z
+--------------------------------------------------------------
+task.tideproject.k8s/task-d1-t1 condition met
+==============================================================
+LEG3: task-d1-t1/task-d-sib-t1 status before the cap
+TIME: 2026-08-07T08:34:05Z
+--------------------------------------------------------------
+NAME            PHASE       STATUS   AGE
+task-d1-t1      Running              5m15s
+task-d-sib-t1   Succeeded            5m15s
+rc=0
+==============================================================
+LEG3: tide budget set phase/phase-d1 --amount 50 (tiny envelope, below the default 100c reserve-per-dispatch; already-reserved cost immediately exceeds it)
+TIME: 2026-08-07T08:34:05Z
+--------------------------------------------------------------
+tide: phase/phase-d1 envelope set to $0.50
+rc=0
+==============================================================
+LEG3: nudge phase-d1 reconcile (harmless test-only annotation forcing the self-watch, mirrors 62-13's nudgePhaseReconcile)
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-d1 annotated
+==============================================================
+LEG3: poll — ConditionBudgetExhausted=True/SubtreeBudgetExhausted on phase-d1
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+phase.tideproject.k8s/phase-d1 condition met
+==============================================================
+LEG3: phase-d1 conditions (breach)
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:28:51Z","message":"parent Milestone \"milestone-a\" resolved","reason":"ParentResolved","status":"False","type":"ParentUnresolved"},{"lastTransitionTime":"2026-08-07T08:34:06Z","message":"Budget envelope exhausted: 100 cents committed against a 50 cent allocation. Dispatch under this subtree is parked; siblings elsewhere keep flowing. Run `tide budget set phase/phase-d1 --amount \u003ccents\u003e` to raise the ceiling, then `tide resume phase/phase-d1` to lift the park.","reason":"SubtreeBudgetExhausted","status":"True","type":"BudgetExhausted"}]
+rc=0
+==============================================================
+LEG3: create a SECOND, independent Task under plan-d1 AFTER confirming the park
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+task.tideproject.k8s/task-d1-t2 created
+==============================================================
+LEG3: task-d1-t2 UID
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+0fa2d94b-b4ff-4ef5-bcb8-28a3e462e970
+rc=0
+==============================================================
+LEG3: task-d1-t2 must never dispatch a Job while parked (0 Jobs)
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+No resources found in oversight-live-proof namespace.
+rc=0
+==============================================================
+LEG3: task-d1-t2 status.phase (must not be Running)
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+
+rc=0
+==============================================================
+LEG3: poll — sibling task-d-sib-t1 (no envelope) reaches Succeeded
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+task.tideproject.k8s/task-d-sib-t1 condition met
+==============================================================
+LEG3: task-d-sib-t1 status.phase (sibling keeps flowing)
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+Succeeded
+rc=0
+==============================================================
+LEG3: tide budget set phase/phase-d1 --amount 100000 (raise the ceiling alone)
+TIME: 2026-08-07T08:34:06Z
+--------------------------------------------------------------
+tide: phase/phase-d1 envelope set to $1000.00
+rc=0
+==============================================================
+LEG3: phase-d1 conditions immediately after raise (must STAY True — D-12a stickiness)
+TIME: 2026-08-07T08:34:07Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:28:51Z","message":"parent Milestone \"milestone-a\" resolved","reason":"ParentResolved","status":"False","type":"ParentUnresolved"},{"lastTransitionTime":"2026-08-07T08:34:06Z","message":"Budget envelope exhausted: 100 cents committed against a 50 cent allocation. Dispatch under this subtree is parked; siblings elsewhere keep flowing. Run `tide budget set phase/phase-d1 --amount \u003ccents\u003e` to raise the ceiling, then `tide resume phase/phase-d1` to lift the park.","reason":"SubtreeBudgetExhausted","status":"True","type":"BudgetExhausted"}]
+rc=0
+==============================================================
+LEG3: tide resume phase/phase-d1
+TIME: 2026-08-07T08:34:07Z
+--------------------------------------------------------------
+tide: cleared BudgetExhausted on phase/phase-d1; dispatch under this subtree will resume on the next reconcile
+rc=0
+==============================================================
+LEG3: poll — ConditionBudgetExhausted cleared after resume
+TIME: 2026-08-07T08:34:07Z
+--------------------------------------------------------------
+==============================================================
+LEG3: phase-d1 conditions after tide resume (should be cleared)
+TIME: 2026-08-07T08:34:07Z
+--------------------------------------------------------------
+[{"lastTransitionTime":"2026-08-07T08:28:51Z","message":"parent Milestone \"milestone-a\" resolved","reason":"ParentResolved","status":"False","type":"ParentUnresolved"}]
+rc=0
+==============================================================
+LEG3 COMPLETE
+TIME: 2026-08-07T08:34:07Z
+--------------------------------------------------------------
+==============================================================
+STEP5a: helm upgrade — open the plan-level tournament chart gate (config-declared, stub-only)
+TIME: 2026-08-07T08:34:22Z
+--------------------------------------------------------------
+Release "tide" has been upgraded. Happy Helming!
+NAME: tide
+LAST DEPLOYED: Fri Aug  7 04:34:23 2026
+NAMESPACE: tide-system
+STATUS: deployed
+REVISION: 2
+TEST SUITE: None
+NOTES:
+TIDE 1.0.9 installed in tide-system.
+
+Dashboard:  kubectl -n tide-system port-forward svc/tide-dashboard 8080:80
+Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
+
+WARNING: run telemetry beyond the budget tally is unavailable —
+prometheus.enabled is false.
+Token spend over time, dispatch counts, and per-level durations will be dark.
+Enable: see the "Enable telemetry" step in docs/INSTALL.md.
+==============================================================
+STEP5b: create a throwaway Plan under phase-a-sib's Milestone (no spec.tournament field — fires from the chart gate alone)
+TIME: 2026-08-07T08:34:38Z
+--------------------------------------------------------------
+Warning: plan oversight-live-proof/plan-provenance-tourn has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+plan.tideproject.k8s/plan-provenance-tourn created
+plan.tideproject.k8s/plan-provenance-tourn patched
+==============================================================
+STEP5c: poll — N=3 siblings + reduce Task materialize with the tidepool-group label
+TIME: 2026-08-07T08:34:39Z
+--------------------------------------------------------------
+==============================================================
+STEP5c: tidepool-labelled Tasks (siblings + reduce)
+TIME: 2026-08-07T08:35:00Z
+--------------------------------------------------------------
+NAME                                                           PHASE     STATUS   AGE   LABELS
+tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8      Pending            5s    tideproject.k8s/project=oversight-project,tideproject.k8s/tidepool-group=tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8,tideproject.k8s/tidepool-role=reduce,tideproject.k8s/wave-index=1
+tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8-s0   Running            2s    tideproject.k8s/project=oversight-project,tideproject.k8s/tidepool-group=tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8,tideproject.k8s/tidepool-index=0,tideproject.k8s/tidepool-role=sibling,tideproject.k8s/wave-index=0
+tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8-s1   Running            2s    tideproject.k8s/project=oversight-project,tideproject.k8s/tidepool-group=tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8,tideproject.k8s/tidepool-index=1,tideproject.k8s/tidepool-role=sibling,tideproject.k8s/wave-index=0
+tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8-s2   Running            2s    tideproject.k8s/project=oversight-project,tideproject.k8s/tidepool-group=tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8,tideproject.k8s/tidepool-index=2,tideproject.k8s/tidepool-role=sibling,tideproject.k8s/wave-index=0
+rc=0
+TIDEPOOL_GROUP=tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8
+==============================================================
+STEP5d: poll — the round's own reduce Task converges terminal (best-effort wait, not required for the span query)
+TIME: 2026-08-07T08:35:00Z
+--------------------------------------------------------------
+reduce phase poll 1: Pending
+reduce phase poll 2: Pending
+reduce phase poll 3: Pending
+reduce phase poll 4: Pending
+reduce phase poll 5: Pending
+reduce phase poll 6: Pending
+reduce phase poll 7: Pending
+reduce phase poll 8: Pending
+reduce phase poll 9: Pending
+reduce phase poll 10: Pending
+reduce phase poll 11: Pending
+reduce phase poll 12: Succeeded
+==============================================================
+STEP5e: create SystemCandidate + SystemExperiment (config kind, task/model target, stub verifier)
+TIME: 2026-08-07T08:35:56Z
+--------------------------------------------------------------
+systemcandidate.tideproject.k8s/obs06-candidate created
+systemexperiment.tideproject.k8s/obs06-experiment created
+==============================================================
+STEP5f: poll — SystemExperiment reaches AwaitingApproval (APPROVED verdict, stub verifier)
+TIME: 2026-08-07T08:35:57Z
+--------------------------------------------------------------
+systemexperiment.tideproject.k8s/obs06-experiment condition met
+==============================================================
+STEP5f: obs06-experiment status
+TIME: 2026-08-07T08:36:05Z
+--------------------------------------------------------------
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"labels":{"tideproject.k8s/project":"oversight-project"},"name":"obs06-experiment","namespace":"oversight-live-proof"},"spec":{"baseline":{"ref":"v0"},"candidateRef":"obs06-candidate","projectRef":"oversight-project"}}
+  creationTimestamp: "2026-08-07T08:35:57Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: oversight-project
+  name: obs06-experiment
+  namespace: oversight-live-proof
+  resourceVersion: "8573"
+  uid: 394e4e5f-3c27-403d-b5ce-76193509e777
+spec:
+  baseline:
+    ref: v0
+  candidateRef: obs06-candidate
+  projectRef: oversight-project
+status:
+  candidateIdentity:
+    model: claude-sonnet-5
+    promptVersion: v5
+    runtimeVersion: claude-code-2.1.178
+  candidateKind: config
+  candidateTarget:
+    field: model
+    level: task
+    value: obs06-promoted-marker
+  candidateVersion: 62-14-live-proof-1
+  conditions:
+  - lastTransitionTime: "2026-08-07T08:35:57Z"
+    message: Dispatched evaluator job tide-verifier-system-394e4e5f-3c27-403d-b5ce-76193509e777-1
+      for candidate obs06-candidate@62-14-live-proof-1
+    reason: EvaluatorDispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-08-07T08:36:05Z"
+    message: 'SystemExperiment awaiting operator promotion approval — run: tide approve
+      oversight-project --system obs06-experiment (annotation tideproject.k8s/approve-system=true)'
+    reason: AwaitingApproval
+    status: "True"
+    type: WaveOrLevelPaused
+  evaluation:
+    completedAt: "2026-08-07T08:36:05Z"
+    decision: APPROVED
+  phase: AwaitingApproval
+rc=0
+==============================================================
+STEP5g: tide approve oversight-project --system obs06-experiment
+TIME: 2026-08-07T08:36:05Z
+--------------------------------------------------------------
+tide: approved system experiment "obs06-experiment" on project "oversight-project" — promotion decision recorded for the controller to apply
+rc=0
+==============================================================
+STEP5h: poll — promotion recorded
+TIME: 2026-08-07T08:36:05Z
+--------------------------------------------------------------
+==============================================================
+STEP5h: obs06-experiment status after approve (promotion record)
+TIME: 2026-08-07T08:36:06Z
+--------------------------------------------------------------
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"labels":{"tideproject.k8s/project":"oversight-project"},"name":"obs06-experiment","namespace":"oversight-live-proof"},"spec":{"baseline":{"ref":"v0"},"candidateRef":"obs06-candidate","projectRef":"oversight-project"}}
+  creationTimestamp: "2026-08-07T08:35:57Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: oversight-project
+  name: obs06-experiment
+  namespace: oversight-live-proof
+  resourceVersion: "8579"
+  uid: 394e4e5f-3c27-403d-b5ce-76193509e777
+spec:
+  baseline:
+    ref: v0
+  candidateRef: obs06-candidate
+  projectRef: oversight-project
+status:
+  candidateIdentity:
+    model: claude-sonnet-5
+    promptVersion: v5
+    runtimeVersion: claude-code-2.1.178
+  candidateKind: config
+  candidateTarget:
+    field: model
+    level: task
+    value: obs06-promoted-marker
+  candidateVersion: 62-14-live-proof-1
+  conditions:
+  - lastTransitionTime: "2026-08-07T08:35:57Z"
+    message: Dispatched evaluator job tide-verifier-system-394e4e5f-3c27-403d-b5ce-76193509e777-1
+      for candidate obs06-candidate@62-14-live-proof-1
+    reason: EvaluatorDispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-08-07T08:36:05Z"
+    message: 'SystemExperiment awaiting operator promotion approval — run: tide approve
+      oversight-project --system obs06-experiment (annotation tideproject.k8s/approve-system=true)'
+    reason: AwaitingApproval
+    status: "True"
+    type: WaveOrLevelPaused
+  - lastTransitionTime: "2026-08-07T08:36:06Z"
+    message: SystemExperiment promotion approved and applied
+    reason: ApprovedByUser
+    status: "True"
+    type: Succeeded
+  evaluation:
+    completedAt: "2026-08-07T08:36:05Z"
+    decision: APPROVED
+  phase: Succeeded
+  promotion:
+    appliedAt: "2026-08-07T08:36:05Z"
+    field: model
+    level: task
+    mechanism: levelsPatch
+    value: obs06-promoted-marker
+rc=0
+==============================================================
+STEP5h: Levels.task.model on the Project (promoted value applied)
+TIME: 2026-08-07T08:36:06Z
+--------------------------------------------------------------
+{"model":"obs06-promoted-marker"}
+rc=0
+==============================================================
+STEP5 COMPLETE
+TIME: 2026-08-07T08:36:06Z
+--------------------------------------------------------------
+==============================================================
+STEP6a: port-forward Phoenix (background)
+TIME: 2026-08-07T08:36:28Z
+--------------------------------------------------------------
+PF_PID=70208
+==============================================================
+STEP6b: GET /v1/projects (find default project id)
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[{"name":"default","description":"Default project","id":"UHJvamVjdDox"}],"next_cursor":null}rc=0
+PHOENIX_PROJECT_ID=UHJvamVjdDox
+==============================================================
+STEP6c: Recipe 1 (documented form: attributes["tide.oversight.verb"] == "cull") — REST attribute filter
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[{"id":"U3BhbjoxOA==","name":"oversight.cull","context":{"trace_id":"a99790ebbeac40a1afb39862d83cfc2b","span_id":"4baa2913ea175eb0"},"span_kind":"UNKNOWN","parent_id":"c2a4e7a5532c0dd3","start_time":"2026-08-07T08:30:44.558128+00:00","end_time":"2026-08-07T08:30:44.558128+00:00","status_code":"OK","status_message":"","attributes":{"human_intervention":true,"tide.oversight.refund_cents":49900,"tide.oversight.node":"phase/phase-a1","tide.oversight.verb":"cull","session.id":"a99790eb-beac-40a1-afb3-9862d83cfc2b"},"events":[]},{"id":"U3Bhbjo5","name":"oversight.cull","context":{"trace_id":"489e1ad7e89e48dd9c0767778559e8bc","span_id":"2740425a5a71801e"},"span_kind":"UNKNOWN","parent_id":"049988f51834ea1c","start_time":"2026-08-07T08:03:07.926954+00:00","end_time":"2026-08-07T08:03:07.926954+00:00","status_code":"OK","status_message":"","attributes":{"human_intervention":true,"tide.oversight.refund_cents":49900,"tide.oversight.node":"phase/phase-a1","tide.oversight.verb":"cull","session.id":"489e1ad7-e89e-48dd-9c07-67778559e8bc"},"events":[]}],"next_cursor":null}rc=0
+==============================================================
+STEP6c2: Recipe 1 — rescope verb
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[{"id":"U3BhbjoxOQ==","name":"oversight.rescope","context":{"trace_id":"a99790ebbeac40a1afb39862d83cfc2b","span_id":"f64deb2adf3840bd"},"span_kind":"UNKNOWN","parent_id":"c2a4e7a5532c0dd3","start_time":"2026-08-07T08:31:31.604904+00:00","end_time":"2026-08-07T08:31:31.604904+00:00","status_code":"OK","status_message":"","attributes":{"human_intervention":true,"tide.oversight.node":"phase/phase-c1","tide.oversight.verb":"rescope","session.id":"a99790eb-beac-40a1-afb3-9862d83cfc2b"},"events":[]},{"id":"U3BhbjoxMA==","name":"oversight.rescope","context":{"trace_id":"489e1ad7e89e48dd9c0767778559e8bc","span_id":"78c3741d3ed06730"},"span_kind":"UNKNOWN","parent_id":"049988f51834ea1c","start_time":"2026-08-07T08:06:25.062478+00:00","end_time":"2026-08-07T08:06:25.062478+00:00","status_code":"OK","status_message":"","attributes":{"human_intervention":true,"tide.oversight.node":"phase/phase-c1","tide.oversight.verb":"rescope","session.id":"489e1ad7-e89e-48dd-9c07-67778559e8bc"},"events":[]}],"next_cursor":null}rc=0
+==============================================================
+STEP6c3: Recipe 1 — budget verb
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[{"id":"U3BhbjoyMQ==","name":"oversight.budget","context":{"trace_id":"a99790ebbeac40a1afb39862d83cfc2b","span_id":"b028ac000afccd17"},"span_kind":"UNKNOWN","parent_id":"c2a4e7a5532c0dd3","start_time":"2026-08-07T08:34:06.040105+00:00","end_time":"2026-08-07T08:34:06.040105+00:00","status_code":"OK","status_message":"","attributes":{"human_intervention":true,"tide.oversight.node":"phase/phase-d1","tide.oversight.verb":"budget","session.id":"a99790eb-beac-40a1-afb3-9862d83cfc2b"},"events":[]}],"next_cursor":null}rc=0
+==============================================================
+STEP6c4: Recipe 1 — resume verb
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[],"next_cursor":null}rc=0
+==============================================================
+STEP6d: Recipe 2 documented compound form (loop.kind==evaluator AND tide.oversight.verb in promote/rollback) — testing literally
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[],"next_cursor":null}rc=0
+==============================================================
+STEP6d2: Recipe 2 CORRECTED form — promotion span alone (tide.oversight.verb==promote)
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[{"id":"U3BhbjoyOA==","name":"system.promote","context":{"trace_id":"a99790ebbeac40a1afb39862d83cfc2b","span_id":"c3109971bd8121ae"},"span_kind":"UNKNOWN","parent_id":"c2a4e7a5532c0dd3","start_time":"2026-08-07T08:36:05.964355+00:00","end_time":"2026-08-07T08:36:05.964355+00:00","status_code":"UNSET","status_message":"","attributes":{"human_intervention":true,"tide.oversight.node":"task/model","tide.oversight.verb":"promote","session.id":"a99790eb-beac-40a1-afb3-9862d83cfc2b"},"events":[]}],"next_cursor":null}rc=0
+==============================================================
+STEP6d3: the SEPARATE system.evaluation span (loop.kind==evaluator)
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[],"next_cursor":null}rc=0
+==============================================================
+STEP6e: Recipe 3 (tide.tidepool.group == tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8)
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+{"data":[{"id":"U3BhbjoyNQ==","name":"tide.dispatch.task","context":{"trace_id":"a99790ebbeac40a1afb39862d83cfc2b","span_id":"0e244bda7aee646a"},"span_kind":"AGENT","parent_id":null,"start_time":"2026-08-07T08:34:58+00:00","end_time":"2026-08-07T08:35:07+00:00","status_code":"OK","status_message":"","attributes":{"tag.tags":["task","auto","strict","tidepool"],"agent.name":"tide.dispatch.task","tide.tidepool.role":"sibling","tide.tidepool.index":"1","tide.tidepool.group":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8","tide.role":"executor","tide.invocation.level":"task","session.id":"a99790eb-beac-40a1-afb3-9862d83cfc2b","llm.model_name":"stub","llm.system":"anthropic","llm.provider":"anthropic","metadata.failure_halt":"false","metadata.failure_profile":"strict","metadata.gate_profile":"auto","metadata.level":"task","metadata.name":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8-s1","metadata.tidepool_group":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8","metadata.tidepool_index":"1","metadata.tidepool_role":"sibling","metadata.wave_index":"0"},"events":[]},{"id":"U3BhbjoyNA==","name":"tide.dispatch.task","context":{"trace_id":"a99790ebbeac40a1afb39862d83cfc2b","span_id":"286242bd0e7727e2"},"span_kind":"AGENT","parent_id":null,"start_time":"2026-08-07T08:34:58+00:00","end_time":"2026-08-07T08:35:07+00:00","status_code":"OK","status_message":"","attributes":{"tag.tags":["task","auto","strict","tidepool"],"agent.name":"tide.dispatch.task","tide.tidepool.role":"sibling","tide.tidepool.index":"2","tide.tidepool.group":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8","tide.role":"executor","tide.invocation.level":"task","session.id":"a99790eb-beac-40a1-afb3-9862d83cfc2b","llm.model_name":"stub","llm.system":"anthropic","llm.provider":"anthropic","metadata.failure_halt":"false","metadata.failure_profile":"strict","metadata.gate_profile":"auto","metadata.level":"task","metadata.name":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8-s2","metadata.tidepool_group":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8","metadata.tidepool_index":"2","metadata.tidepool_role":"sibling","metadata.wave_index":"0"},"events":[]},{"id":"U3BhbjoyMw==","name":"tide.dispatch.task","context":{"trace_id":"a99790ebbeac40a1afb39862d83cfc2b","span_id":"10e66e06ade8acb6"},"span_kind":"AGENT","parent_id":null,"start_time":"2026-08-07T08:34:58+00:00","end_time":"2026-08-07T08:35:06+00:00","status_code":"OK","status_message":"","attributes":{"tag.tags":["task","auto","strict","tidepool"],"agent.name":"tide.dispatch.task","tide.tidepool.role":"sibling","tide.tidepool.index":"0","tide.tidepool.group":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8","tide.role":"executor","tide.invocation.level":"task","session.id":"a99790eb-beac-40a1-afb3-9862d83cfc2b","llm.model_name":"stub","llm.system":"anthropic","llm.provider":"anthropic","metadata.failure_halt":"false","metadata.failure_profile":"strict","metadata.gate_profile":"auto","metadata.level":"task","metadata.name":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8-s0","metadata.tidepool_group":"tide-tournament-plan-f4cec8cb-c65c-4659-84a0-32a46b5a5fe8","metadata.tidepool_index":"0","metadata.tidepool_role":"sibling","metadata.wave_index":"0"},"events":[]}],"next_cursor":null}rc=0
+==============================================================
+STEP6f: dashboard port-forward + copy-command confirmation
+TIME: 2026-08-07T08:36:31Z
+--------------------------------------------------------------
+DASH_PF_PID=70237
+==============================================================
+STEP6f: dashboard GET /api/v1/config
+TIME: 2026-08-07T08:36:34Z
+--------------------------------------------------------------
+{"telemetryEnabled":false,"phoenixBaseURL":"http://localhost:6006"}
+rc=0
+==============================================================
+STEP6f2: dashboard reachable (GET /)
+TIME: 2026-08-07T08:36:34Z
+--------------------------------------------------------------
+HTTP_STATUS=200
+rc=0
+==============================================================
+STEP6g: confirm a copied Oversight command runs as pasted (tide budget set phase/phase-d1 --amount <cents>, substituting real values)
+TIME: 2026-08-07T08:36:34Z
+--------------------------------------------------------------
+==============================================================
+STEP6g: pasted-command dry check (tide budget set help, proving the binary/verb shape matches the copy template)
+TIME: 2026-08-07T08:36:34Z
+--------------------------------------------------------------
+tide budget set <kind>/<name> --amount <cents> sets spec.budget.allocatedCents,
+creating the envelope when absent. --amount 0 is accepted and means a zero
+ceiling (parks the subtree), not "unset" — use `tide budget unset` for that.
+
+Usage:
+  tide budget set <kind>/<name> [flags]
+
+Flags:
+      --amount int   New allocated ceiling in USD cents (required; 0 is a valid zero ceiling)
+  -h, --help         help for set
+
+Global Flags:
+      --as string                      Username to impersonate for the operation. User could be a regular user or a service account in a namespace.
+      --as-group stringArray           Group to impersonate for the operation, this flag can be repeated to specify multiple groups.
+      --as-uid string                  UID to impersonate for the operation.
+      --as-user-extra stringArray      User extras to impersonate for the operation, this flag can be repeated to specify multiple values for the same key.
+      --cache-dir string               Default cache directory (default "/Users/justinsearles/.kube/cache")
+      --certificate-authority string   Path to a cert file for the certificate authority
+      --client-certificate string      Path to a client certificate file for TLS
+      --client-key string              Path to a client key file for TLS
+      --cluster string                 The name of the kubeconfig cluster to use
+      --context string                 The name of the kubeconfig context to use
+      --disable-compression            If true, opt-out of response compression for all requests to the server
+      --insecure-skip-tls-verify       If true, the server's certificate will not be checked for validity. This will make your HTTPS connections insecure
+      --kubeconfig string              Path to the kubeconfig file to use for CLI requests.
+  -n, --namespace string               If present, the namespace scope for this CLI request
+  -o, --output string                  Output format: human, json (default "human")
+      --request-timeout string         The length of time to wait before giving up on a single server request. Non-zero values should contain a corresponding time unit (e.g. 1s, 2m, 3h). A value of zero means don't timeout requests. (default "0")
+  -s, --server string                  The address and port of the Kubernetes API server
+      --tls-server-name string         Server name to use for server certificate validation. If it is not provided, the hostname used to contact the server is used
+      --token string                   Bearer token for authentication to the API server
+      --user string                    The name of the kubeconfig user to use
+rc=0
+==============================================================
+TEARDOWN: deleting kind cluster tide-test
+TIME: 2026-08-07T08:40:51Z
+--------------------------------------------------------------
+Deleting cluster "tide-test" ...
+Deleted nodes: ["tide-test-control-plane"]
+No kind clusters found.
+--------------------------------------------------------------
+CLUSTER TORN DOWN: 2026-08-07T08:40:54Z
+==============================================================
