@@ -125,6 +125,12 @@ None - no external service configuration required.
 - `cullRefund` is live and wired into the production `CullReconciler` — 62-08 (rescope-supersede) can extend `cullCascadeOpts.ExtraSeeds` without touching the refund seam.
 - The known gap above (tidepool/verifier spend not yet in `LoopStatus.CostCents`) should be resolved before any UI/enforcement surface that claims per-node spend is exhaustive.
 
+## Self-Check: PASSED
+
+- All 9 created/modified files confirmed present on disk (`ls -la`).
+- All 3 task commits (`850cdae9`, `15175a8a`, `22df17e5`) plus the SUMMARY doc commit (`8828a6a4`) confirmed present in `git log --oneline`.
+- `go build ./...`, `go vet ./...` clean; `go test ./internal/budget/... ./internal/controller/... -count=1` green; `make verify-no-aggregates` green; `make lint` green (0 issues).
+
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
