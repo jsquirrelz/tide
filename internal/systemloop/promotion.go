@@ -258,15 +258,29 @@ func ApplyRollback(
 	if pErr := c.Status().Patch(ctx, exp, statusPatch); pErr != nil {
 		return "", pErr
 	}
+	// OBS-06 D-15/D-62-05b: emitted immediately after the durable
+	// RolledBackAt patch lands — mirrors recordPromotion's own
+	// patch-then-emit ordering for the "promote" verb.
+	synthesizePromotionSpan(ctx, c, exp, "rollback", record)
 	return message, nil
 }
 
 // recordPromotion writes record to exp.Status.Promotion via a status patch —
-// the "record" half of ApplyPromotion's record-before-apply ordering.
+// the "record" half of ApplyPromotion's record-before-apply ordering. This
+// is the SHARED durable write point for BOTH the config/runtime
+// (levelsPatch) and template/prompt (git) promotion kinds — applyPromotion
+// calls it from both branches — so it is the single OBS-06 D-15/D-62-05b
+// emission site for every "promote" span: emitted immediately after a
+// successful patch, never before (an unpersisted promotion is not yet a
+// durable decision).
 func recordPromotion(ctx context.Context, c client.Client, exp *tideprojectv1alpha3.SystemExperiment, record *tideprojectv1alpha3.PromotionRecord) error {
 	patch := client.MergeFrom(exp.DeepCopy())
 	exp.Status.Promotion = record
-	return c.Status().Patch(ctx, exp, patch)
+	if pErr := c.Status().Patch(ctx, exp, patch); pErr != nil {
+		return pErr
+	}
+	synthesizePromotionSpan(ctx, c, exp, "promote", record)
+	return nil
 }
 
 // levelConfigPointer resolves the address of the Levels.<level> pointer

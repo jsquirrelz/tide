@@ -45,6 +45,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
@@ -216,13 +217,29 @@ func synthesizePlannerSpan(
 	// byte-identical values — Phoenix's ProjectSession groups on an exact
 	// session.id string match.
 	span.SetAttributes(otelai.SessionID(string(project.UID)))
-	md, tags := buildLevelEnrichment(project, level, levelName, waveIndex)
+	// D-62-05d (OQ3 option a, both surfaces): objLabels is read straight off
+	// the completed Job's own labels rather than a new function parameter —
+	// internal/dispatch/podjob.BuildJobSpec propagates a dispatching Task's
+	// tidepool-group labels onto its Job (JobKindExecutor/JobKindVerifier)
+	// specifically so this retroactive synthesizer, which only ever sees the
+	// terminal Job, can read them without a signature change that would
+	// ripple into every one of this function's five caller files.
+	var objLabels map[string]string
+	if completedJob != nil {
+		objLabels = completedJob.Labels
+	}
+	md, tags := buildLevelEnrichmentWithLabels(project, level, levelName, waveIndex, objLabels)
 	if md != "" {
 		span.SetAttributes(otelai.MetadataJSON(md))
 	}
 	if len(tags) > 0 {
 		span.SetAttributes(otelai.Tags(tags...))
 	}
+	span.SetAttributes(otelai.TidepoolGroup(
+		objLabels[owner.LabelTidepoolGroup],
+		objLabels[owner.LabelTidepoolRole],
+		objLabels[owner.LabelTidepoolIndex],
+	)...)
 
 	// D-05 (50-06 Task 3, OBS-01): loop.* identity, gated on out.AttemptID
 	// being non-empty — planner-level dispatches (never stamped this phase,
@@ -383,13 +400,26 @@ func synthesizeEvaluatorSpan(
 	span.SetAttributes(otelai.LLMIdentity(vendor, model)...)
 	span.SetAttributes(otelai.SessionID(string(project.UID)))
 
-	md, tags := buildLevelEnrichment(project, level, levelName, "")
+	// D-62-05d: mirrors synthesizePlannerSpan's own objLabels sourcing above
+	// — read straight off the terminal verifier Job's own labels, which
+	// BuildJobSpec propagates from the dispatching object for exactly this
+	// reason (see the doc comment on that call site).
+	var objLabels map[string]string
+	if completedJob != nil {
+		objLabels = completedJob.Labels
+	}
+	md, tags := buildLevelEnrichmentWithLabels(project, level, levelName, "", objLabels)
 	if md != "" {
 		span.SetAttributes(otelai.MetadataJSON(md))
 	}
 	if len(tags) > 0 {
 		span.SetAttributes(otelai.Tags(tags...))
 	}
+	span.SetAttributes(otelai.TidepoolGroup(
+		objLabels[owner.LabelTidepoolGroup],
+		objLabels[owner.LabelTidepoolRole],
+		objLabels[owner.LabelTidepoolIndex],
+	)...)
 
 	// OBS-03: evaluation.result/evaluation.version — the first real consumer
 	// of EvaluationAttributes (defined-but-empty since Phase 50). A nil
@@ -491,16 +521,37 @@ func synthesizeEvaluatorSpan(
 //   - "failure_halt"     — "true"/"false" from
 //     meta.IsStatusConditionTrue(project.Status.Conditions,
 //     tideprojectv1alpha3.ConditionFailureHalt)
+//   - "tidepool_group"    — Phase 62 D-62-05d: owner.LabelTidepoolGroup off
+//     objLabels, included ONLY when non-empty (the reduce CR's own name —
+//     absent for a non-tidepool dispatch)
+//   - "tidepool_role"     — owner.LabelTidepoolRole off objLabels
+//     ("sibling"|"reduce"), included ONLY when non-empty
+//   - "tidepool_index"    — owner.LabelTidepoolIndex off objLabels
+//     ("0".."N-1"), included ONLY when non-empty — absent on the reduce CR,
+//     which carries a group and a role but no index
 //
 // Tags (low-cardinality categorical filterables, D-06): [level], the
-// gate_profile value when present, the failure_profile value, and the
-// literal "failure-halt" appended only when that condition is true.
+// gate_profile value when present, the failure_profile value, the literal
+// "failure-halt" appended only when that condition is true, and (D-62-05d)
+// the literal "tidepool" appended only when a tidepool_group is present.
 //
 // Returns ("", nil) when project is nil (nil-safe, matches ResolveProvider's
 // convention) or on a JSON marshal error (practically impossible for this
 // map[string]string shape) — observability never gates, so callers treat an
 // empty metadata string as "omit the attribute", never a fabricated value.
 func buildLevelEnrichment(project *tideprojectv1alpha3.Project, level, levelName, waveIndex string) (string, []string) {
+	return buildLevelEnrichmentWithLabels(project, level, levelName, waveIndex, nil)
+}
+
+// buildLevelEnrichmentWithLabels is buildLevelEnrichment's D-62-05d
+// extension: objLabels is the dispatching object's own Labels map (a Task's
+// ExpandTidepool-stamped labels for a tidepool sibling/reduce CR, nil for
+// every non-tidepool dispatch and for the four planner reconcilers'
+// milestone/phase/plan/project levels, which never carry these keys). A nil
+// or key-less objLabels produces output byte-identical to
+// buildLevelEnrichment's pre-Phase-62 behavior — this is the no-regression
+// guarantee the plan's existing enrichment tests pin.
+func buildLevelEnrichmentWithLabels(project *tideprojectv1alpha3.Project, level, levelName, waveIndex string, objLabels map[string]string) (string, []string) {
 	if project == nil {
 		return "", nil
 	}
@@ -539,6 +590,17 @@ func buildLevelEnrichment(project *tideprojectv1alpha3.Project, level, levelName
 	failureHalt := meta.IsStatusConditionTrue(project.Status.Conditions, tideprojectv1alpha3.ConditionFailureHalt)
 	md["failure_halt"] = strconv.FormatBool(failureHalt)
 
+	tidepoolGroup := objLabels[owner.LabelTidepoolGroup]
+	if tidepoolGroup != "" {
+		md["tidepool_group"] = tidepoolGroup
+	}
+	if role := objLabels[owner.LabelTidepoolRole]; role != "" {
+		md["tidepool_role"] = role
+	}
+	if index := objLabels[owner.LabelTidepoolIndex]; index != "" {
+		md["tidepool_index"] = index
+	}
+
 	encoded, err := json.Marshal(md)
 	if err != nil {
 		return "", nil
@@ -551,6 +613,9 @@ func buildLevelEnrichment(project *tideprojectv1alpha3.Project, level, levelName
 	tags = append(tags, failureProfile)
 	if failureHalt {
 		tags = append(tags, "failure-halt")
+	}
+	if tidepoolGroup != "" {
+		tags = append(tags, "tidepool")
 	}
 
 	return string(encoded), tags

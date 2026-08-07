@@ -358,6 +358,75 @@ project. This only matters to an operator browsing Phoenix's project list
 directly instead of following the dashboard's deep link — the deep link
 itself needs no project name.
 
+### Oversight, System-loop, and fan-out provenance (OBS-06)
+
+Three shapes this milestone shipped are queryable in Phoenix on the
+existing `loop.*`/`evaluation.*`/`human_intervention` conventions — no
+bespoke instrumentation, no new dashboard endpoint. All three recipes use
+the same `GET /v1/projects/<project_id>/spans?limit=1000` form the Phase 54
+SC3 evidence bundle proved live against a port-forwarded Phoenix instance
+(`54-SC3-evidence/EVIDENCE.md`); swap the query string per recipe below.
+D-15 verifies all three live once, against the same kind cluster as the
+OVR-05 proof run — nothing in this section depends on that verification to
+be correct, since every span-emission behavior is pinned by a deterministic
+test first (`internal/controller/oversight_span_test.go`,
+`internal/systemloop/promotion_span_test.go`).
+
+**1. Oversight decisions.** Every cull, rescope, budget breach, and resume
+the operator triggers emits one span carrying `human_intervention=true`,
+`tide.oversight.node` (`kind/name`, e.g. `phase/23-foo`), `tide.oversight.verb`
+(`cull`|`rescope`|`budget`|`resume`), and — for a cull with a positive
+refund — `tide.oversight.refund_cents`. Filter on `tide.oversight.verb` to
+list every decision of one kind; group by `session.id` (the Project UID) to
+see one run's full oversight history in order:
+
+```
+attributes["tide.oversight.verb"] == "cull"
+```
+
+Read `tide.oversight.node` and `tide.oversight.refund_cents` off each
+matching span for the "what was culled, how much came back" pair — D-16's
+audit trail is these spans and nothing else; there is no separate decision
+log to cross-reference.
+
+**2. System-loop promotions and rollbacks.** `internal/systemloop` emitted
+zero spans before this plan (`promotion_span.go` is its first). A
+terminalized `SystemExperiment` emits an `evaluation.result`-bearing span
+(`loop.kind == "evaluator"`, mirroring the Task loop's own EVALUATOR-kind
+span); applying a promotion or a rollback emits a second span reusing the
+`tide.oversight.*` family with `tide.oversight.verb` in `("promote",
+"rollback")` and `tide.oversight.node` naming the target
+(`<level>/<field>`, e.g. `milestone/model`, or `template/prompt` for the
+git-mechanism candidates that have no live config toggle). Both promotion
+and rollback spans always carry `human_intervention=true` — evidence is
+necessary, human approval is sufficient, so every durable promotion write
+is by construction a human-directed action:
+
+```
+attributes["loop.kind"] == "evaluator" and attributes["tide.oversight.verb"] in ("promote", "rollback")
+```
+
+**3. Fan-out sibling groups.** A tidepool sibling or reduce Task's span
+carries `tide.tidepool.group` (the reduce CR's own name — the group ID),
+`tide.tidepool.role` (`sibling`|`reduce`), and `tide.tidepool.index`
+(`"0".."N-1"`, absent on the reduce CR itself). Filter on
+`tide.tidepool.group` to retrieve one fan-out group's siblings and its
+reduce span together in a single query — the low-cardinality `tidepool` tag
+(`tag.tags` contains `"tidepool"`) makes a cheap first-pass filter when the
+exact group name isn't known yet:
+
+```
+attributes["tide.tidepool.group"] == "<reduce-cr-name>"
+```
+
+Cross-pod clock skew (STATE.md Blockers/Concerns) remains an open,
+unverified pitfall for this specific query: a single-node kind cluster
+cannot surface a child span whose wall-clock timestamp lands outside its
+parent's window, so a multi-node live run is the only environment that
+would expose it. Nothing in the query shape above depends on timestamp
+ordering — the group filter matches on the `tide.tidepool.group` attribute
+value, not span timing — so the query itself is unaffected either way.
+
 ## Logs
 
 Structured JSON via zap-behind-logr (~3× the field-heavy throughput of
