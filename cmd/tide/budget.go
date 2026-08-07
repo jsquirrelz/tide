@@ -117,12 +117,19 @@ func budgetUnsetRun(ctx context.Context, c client.Client, ns, target string, out
 }
 
 // budgetMoveRun is the testable seam for `tide budget move`. D-62-09c: two
-// ordered patches, never a client-side transaction. Validates
-// from.allocatedCents - committed >= amount FIRST (zero patches on failure),
-// then shrinks --from, then — only on that patch's success — grows --to. A
-// crash between the two patches leaves total allocation strictly SMALLER;
-// the CLI reports exactly which patch landed and the command to finish by
-// hand.
+// ordered patches, never a client-side transaction. Rejects a same-target
+// move, validates from.allocatedCents - committed >= amount FIRST (zero
+// patches on failure), then shrinks --from, then — only on that patch's
+// success — re-reads and grows --to. A crash between the two patches leaves
+// total allocation strictly SMALLER; the CLI reports exactly which patch
+// landed and the command to finish by hand.
+//
+// WR-07 hardening, all three in service of the same "can only
+// under-allocate" contract: the same-target guard (a move to itself minted
+// allocation from a stale snapshot), the re-Get before the grow (the
+// validation-time snapshot predates the shrink), and optimistic-locked
+// patches on both writes (absolute-value writes from pre-read snapshots
+// otherwise clobber a concurrent envelope write — a lost update on money).
 func budgetMoveRun(
 	ctx context.Context, c client.Client, ns, fromTarget, toTarget string, amountCents int64, out io.Writer,
 ) error {
@@ -136,6 +143,17 @@ func budgetMoveRun(
 	toKN, err := ParseKindName(toTarget, budgetEnvelopeKinds...)
 	if err != nil {
 		return fmt.Errorf("tide: budget move: --to: %w", err)
+	}
+	// WR-07: a same-target move MINTS allocation. Without this guard it
+	// passed validation, shrank the envelope to alloc-N, then grew from the
+	// STALE pre-shrink snapshot to alloc+N — the operator's envelope netted
+	// +N with zero validation, the exact opposite of this command's
+	// "can only under-allocate" fail-safe contract.
+	if fromKN.Kind == toKN.Kind && fromKN.Name == toKN.Name {
+		return fmt.Errorf(
+			"tide: budget move: --from and --to name the same envelope (%s/%s); "+
+				"moving allocation to itself would mint %s out of thin air — use `tide budget set %s/%s --amount <cents>` to change one ceiling",
+			fromKN.Kind, fromKN.Name, usdString(amountCents), fromKN.Kind, fromKN.Name)
 	}
 
 	fromObj, err := GetNode(ctx, c, ns, fromKN)
@@ -182,18 +200,35 @@ func budgetMoveRun(
 		)
 	}
 
-	// Shrink --from FIRST.
+	// Shrink --from FIRST. Optimistic-locked (WR-07): both patches are
+	// absolute-value writes computed from a pre-read snapshot, so a
+	// concurrent envelope write (another `move`, a cull refund's ancestor
+	// credit) landing in the read-to-patch window would otherwise be silently
+	// overwritten — a lost update on money. A Conflict surfaces to the
+	// operator instead, and the grow never runs on a shrink that did not land.
 	//nolint:forcetypeassert // Milestone/Phase implement client.Object
 	fromOriginal := fromObj.DeepCopyObject().(client.Object)
 	newFromAmount := fromEnv.AllocatedCents - amountCents
 	if err := setBudgetEnvelope(fromObj, &tidev1alpha3.BudgetEnvelope{AllocatedCents: newFromAmount}); err != nil {
 		return err
 	}
-	if err := c.Patch(ctx, fromObj, client.MergeFrom(fromOriginal)); err != nil {
+	if err := c.Patch(ctx, fromObj, client.MergeFromWithOptions(fromOriginal, client.MergeFromWithOptimisticLock{})); err != nil {
 		return fmt.Errorf("tide: budget move: shrink %s/%s: %w — nothing moved", fromKN.Kind, fromKN.Name, err)
 	}
 
-	// Grow --to ONLY after the shrink lands.
+	// Grow --to ONLY after the shrink lands, and re-Get it first (WR-07): the
+	// snapshot taken during validation predates the shrink, and any other
+	// write that landed since would be clobbered by an absolute-value patch
+	// computed from it.
+	toObj, err = GetNode(ctx, c, ns, toKN)
+	if err != nil {
+		return fmt.Errorf(
+			"tide: budget move: %s/%s was shrunk by %s (now %s) but re-reading %s/%s failed: %w — "+
+				"total allocation is now SMALLER; finish by hand with: tide budget set %s/%s --amount <current + %d>",
+			fromKN.Kind, fromKN.Name, usdString(amountCents), usdString(newFromAmount), toKN.Kind, toKN.Name, err,
+			toKN.Kind, toKN.Name, amountCents,
+		)
+	}
 	toEnv, err := budgetEnvelopeOf(toObj)
 	if err != nil {
 		return err
@@ -208,7 +243,7 @@ func budgetMoveRun(
 	if err := setBudgetEnvelope(toObj, &tidev1alpha3.BudgetEnvelope{AllocatedCents: newToAmount}); err != nil {
 		return err
 	}
-	if err := c.Patch(ctx, toObj, client.MergeFrom(toOriginal)); err != nil {
+	if err := c.Patch(ctx, toObj, client.MergeFromWithOptions(toOriginal, client.MergeFromWithOptimisticLock{})); err != nil {
 		return fmt.Errorf(
 			"tide: budget move: %s/%s was shrunk by %s (now %s) but growing %s/%s failed: %v — "+
 				"total allocation is now SMALLER; finish by hand with: tide budget set %s/%s --amount %d",

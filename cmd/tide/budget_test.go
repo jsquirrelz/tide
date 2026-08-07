@@ -300,3 +300,99 @@ func TestBudgetMove_ValidationAccountsForReservedFromJobs(t *testing.T) {
 		t.Fatal("expected the move to be refused: only 600 cents remain after the 400-cent reservation")
 	}
 }
+
+// ---------- WR-07: same-target guard + concurrent-write safety ----------
+
+// TestBudgetMove_SameTargetRejected is WR-07's regression lock. With no
+// same-target guard, `--from X --to X` passed validation, shrank the envelope
+// to alloc-N, then grew from the STALE pre-shrink snapshot (toObj was fetched
+// before the shrink) to alloc+N — the operator's envelope netted +N out of
+// thin air, violating the command's own fail-safe framing ("can only
+// under-allocate").
+func TestBudgetMove_SameTargetRejected(t *testing.T) {
+	phA := budgetFixturePhase("ph-a", 1_000)
+	base := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+
+	var patchCalls atomic.Int32
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			patchCalls.Add(1)
+			return cl.Patch(ctx, obj, patch, opts...)
+		},
+	})
+
+	err := budgetMoveRun(context.Background(), c, "default", "phase/ph-a", "phase/ph-a", 400, io.Discard)
+	if err == nil {
+		t.Fatal("expected --from == --to to be rejected: it mints allocation out of thin air")
+	}
+	if !strings.Contains(err.Error(), "same envelope") {
+		t.Errorf("error = %v; want it to name the same-envelope rejection", err)
+	}
+	if n := patchCalls.Load(); n != 0 {
+		t.Errorf("expected 0 Patch calls on a same-target move; got %d", n)
+	}
+
+	var got tidev1alpha3.Phase
+	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-a"}, &got); gerr != nil {
+		t.Fatalf("get phase: %v", gerr)
+	}
+	if got.Spec.Budget.AllocatedCents != 1_000 {
+		t.Errorf("AllocatedCents = %d; want an untouched 1000 — a same-target move must never net +N",
+			got.Spec.Budget.AllocatedCents)
+	}
+}
+
+// TestBudgetMove_ConcurrentEnvelopeWriteSurfacesConflict is WR-07's second
+// half. Both patches were plain client.MergeFrom absolute-value writes
+// computed from pre-read snapshots, so a concurrent envelope write (another
+// `move`, a cull refund's ancestor credit) landing in the read-to-patch
+// window was silently overwritten — a lost update on money. Optimistic-locked
+// patches surface it as a Conflict instead.
+func TestBudgetMove_ConcurrentEnvelopeWriteSurfacesConflict(t *testing.T) {
+	msA := budgetFixtureMilestone("ms-a", 10_000)
+	phB := budgetFixturePhase("ph-b", 2_000)
+	base := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(msA, phB).Build()
+
+	// Simulate a concurrent writer landing on --from between the CLI's Get and
+	// its own patch.
+	raced := false
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			if _, isMS := obj.(*tidev1alpha3.Milestone); isMS && !raced {
+				raced = true
+				var live tidev1alpha3.Milestone
+				if err := cl.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ms-a"}, &live); err != nil {
+					return err
+				}
+				live.Spec.Budget.AllocatedCents = 7_777 // somebody else's write
+				if err := cl.Update(ctx, &live); err != nil {
+					return err
+				}
+			}
+			return cl.Patch(ctx, obj, patch, opts...)
+		},
+	})
+
+	err := budgetMoveRun(context.Background(), c, "default", "milestone/ms-a", "phase/ph-b", 1_000, io.Discard)
+	if err == nil {
+		t.Fatal("expected a Conflict when a concurrent envelope write lands in the read-to-patch window")
+	}
+
+	var gotFrom tidev1alpha3.Milestone
+	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-a"}, &gotFrom); gerr != nil {
+		t.Fatalf("get milestone: %v", gerr)
+	}
+	if gotFrom.Spec.Budget.AllocatedCents != 7_777 {
+		t.Errorf("--from AllocatedCents = %d; want the concurrent writer's 7777 preserved, not clobbered by the CLI's stale 9000",
+			gotFrom.Spec.Budget.AllocatedCents)
+	}
+
+	var gotTo tidev1alpha3.Phase
+	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-b"}, &gotTo); gerr != nil {
+		t.Fatalf("get phase: %v", gerr)
+	}
+	if gotTo.Spec.Budget.AllocatedCents != 2_000 {
+		t.Errorf("--to AllocatedCents = %d; want an untouched 2000 — the grow must never run after a failed shrink",
+			gotTo.Spec.Budget.AllocatedCents)
+	}
+}
