@@ -23,6 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -32,9 +33,16 @@ import (
 // newHandler returns a ProjectsHandler with a fake client populated with
 // the given objects, plus a chi router mounted at /api/v1/projects... so
 // tests exercise the full URL-param + query-param path.
+//
+// Registers the client-go scheme alongside v1alpha3 (Phase 62-11:
+// budget.SubtreeSpendIndex Lists batchv1.JobList, which needs batchv1
+// registered — the fake client 500s the request otherwise).
 func newHandler(t *testing.T, objs ...runtime.Object) (*ProjectsHandler, http.Handler) {
 	t.Helper()
 	scheme := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme(client-go): %v", err)
+	}
 	if err := tidev1alpha3.AddToScheme(scheme); err != nil {
 		t.Fatalf("AddToScheme: %v", err)
 	}
@@ -893,5 +901,324 @@ func TestGetProjectTraceIdentityEmptyOmitted(t *testing.T) {
 	m0, _ := milestones[0].(map[string]any)
 	if _, ok := m0["traceSpanId"]; ok {
 		t.Errorf("childRef traceSpanId present in JSON, want omitted (omitempty)")
+	}
+}
+
+// --- Node-scoped blocking conditions + budget envelope (Phase 62-11, OVR-01/02/03) ---
+
+// newTask is a minimal Task factory carrying the LoopStatus.CostCents field
+// SubtreeSpendIndex sums for settled figures.
+func newTask(name, namespace, planRef string, costCents int64) *tidev1alpha3.Task {
+	return &tidev1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, UID: types.UID("uid-" + name)},
+		Spec:       tidev1alpha3.TaskSpec{PlanRef: planRef},
+		Status: tidev1alpha3.TaskStatus{
+			LoopStatus: tidev1alpha3.LoopStatus{CostCents: costCents},
+		},
+	}
+}
+
+// trueCondition builds a metav1.Condition with Status=True, the shape
+// nodeBlockingConditions filters on.
+func trueCondition(condType, reason, message string) metav1.Condition {
+	return metav1.Condition{
+		Type:               condType,
+		Status:             metav1.ConditionTrue,
+		Reason:             reason,
+		Message:            message,
+		LastTransitionTime: metav1.Now(),
+	}
+}
+
+// TestChildBlockingConditionsWhitelistIncludesRescopeHoldAndBudgetExhausted
+// covers the plan's behavior #1: a Phase carrying BudgetExhausted appears in
+// its childRef.blockingConditions with type/reason/message verbatim/age —
+// the same four fields the project-level array uses. A Milestone carrying
+// RescopeHold gets the same treatment.
+func TestChildBlockingConditionsWhitelistIncludesRescopeHoldAndBudgetExhausted(t *testing.T) {
+	msg := "resource envelope exhausted; dispatch parked under this subtree"
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	m.Status.Conditions = []metav1.Condition{trueCondition("RescopeHold", "GoalRevised", "re-planning under new goal")}
+	ph := newPhase("p1", "default", "m1", "Running")
+	ph.Status.Conditions = []metav1.Condition{trueCondition("BudgetExhausted", "SubtreeBudgetExhausted", msg)}
+
+	_, router := newHandler(t, p, m, ph)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	var detail projectDetail
+	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if len(detail.Milestones) != 1 || len(detail.Milestones[0].BlockingConditions) != 1 {
+		t.Fatalf("milestone blockingConditions: got %+v", detail.Milestones)
+	}
+	mc := detail.Milestones[0].BlockingConditions[0]
+	if mc.Type != "RescopeHold" || mc.Reason != "GoalRevised" || mc.Message != "re-planning under new goal" || mc.Age == "" {
+		t.Errorf("milestone condition mismatch: %+v", mc)
+	}
+
+	if len(detail.Phases) != 1 || len(detail.Phases[0].BlockingConditions) != 1 {
+		t.Fatalf("phase blockingConditions: got %+v", detail.Phases)
+	}
+	pc := detail.Phases[0].BlockingConditions[0]
+	if pc.Type != "BudgetExhausted" || pc.Reason != "SubtreeBudgetExhausted" || pc.Message != msg || pc.Age == "" {
+		t.Errorf("phase condition mismatch: %+v", pc)
+	}
+}
+
+// TestChildBlockingConditionsWhitelistExcludesUnrelatedCondition covers the
+// plan's behavior #2: a Phase carrying an unrelated True condition (e.g.
+// Ready) does NOT appear in blockingConditions — the whitelist holds.
+func TestChildBlockingConditionsWhitelistExcludesUnrelatedCondition(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	ph := newPhase("p1", "default", "m1", "Running")
+	ph.Status.Conditions = []metav1.Condition{trueCondition("Ready", "AllTasksComplete", "phase is ready")}
+
+	_, router := newHandler(t, p, m, ph)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	var raw map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	phases, _ := raw["phases"].([]any)
+	if len(phases) != 1 {
+		t.Fatalf("phases len=%d, want 1", len(phases))
+	}
+	ph0, _ := phases[0].(map[string]any)
+	if _, ok := ph0["blockingConditions"]; ok {
+		t.Errorf("blockingConditions present for a non-whitelisted-only condition set, want omitted; got %v", ph0["blockingConditions"])
+	}
+}
+
+// TestChildBlockingConditionsFalseStatusExcluded proves a False-status
+// whitelisted condition type does not surface as blocking (mirrors the
+// project-level Status==True gate).
+func TestChildBlockingConditionsFalseStatusExcluded(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	m.Status.Conditions = []metav1.Condition{
+		{Type: "RescopeHold", Status: metav1.ConditionFalse, Reason: "Cleared", Message: "resumed", LastTransitionTime: metav1.Now()},
+	}
+
+	_, router := newHandler(t, p, m)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	var detail projectDetail
+	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(detail.Milestones) != 1 || len(detail.Milestones[0].BlockingConditions) != 0 {
+		t.Errorf("expected zero blockingConditions for a False-status condition; got %+v", detail.Milestones)
+	}
+}
+
+// TestEnvelopeSetOnMilestoneAndPhase covers the plan's behavior #3: a
+// Milestone/Phase with spec.budget set carries an envelope object with all
+// three figures, derived server-side from the SubtreeSpendIndex.
+func TestEnvelopeSetOnMilestoneAndPhase(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	m.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph := newPhase("p1", "default", "m1", "Running")
+	ph.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+	pl := newPlan("pl1", "default", "p1", "Running")
+	tsk := newTask("t1", "default", "pl1", 700)
+
+	_, router := newHandler(t, p, m, ph, pl, tsk)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	var detail projectDetail
+	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if len(detail.Milestones) != 1 || detail.Milestones[0].Envelope == nil {
+		t.Fatalf("expected milestone envelope present; got %+v", detail.Milestones)
+	}
+	if got := detail.Milestones[0].Envelope; got.AllocatedCents != 5000 || got.SettledCents != 700 {
+		t.Errorf("milestone envelope=%+v, want allocated=5000 settled=700", got)
+	}
+
+	if len(detail.Phases) != 1 || detail.Phases[0].Envelope == nil {
+		t.Fatalf("expected phase envelope present; got %+v", detail.Phases)
+	}
+	if got := detail.Phases[0].Envelope; got.AllocatedCents != 2000 || got.SettledCents != 700 {
+		t.Errorf("phase envelope=%+v, want allocated=2000 settled=700", got)
+	}
+}
+
+// TestEnvelopeUnsetOmitsTheKey covers the plan's D-62-11c contract: a
+// Milestone/Phase with no spec.budget set carries no `envelope` key at all
+// (never a zeroed {0,0,0} object).
+func TestEnvelopeUnsetOmitsTheKey(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running") // Spec.Budget left nil
+	ph := newPhase("p1", "default", "m1", "Running")       // Spec.Budget left nil
+
+	_, router := newHandler(t, p, m, ph)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	var raw map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	milestones, _ := raw["milestones"].([]any)
+	m0, _ := milestones[0].(map[string]any)
+	if _, ok := m0["envelope"]; ok {
+		t.Errorf("milestone envelope present with no spec.budget set, want omitted; got %v", m0["envelope"])
+	}
+	phases, _ := raw["phases"].([]any)
+	ph0, _ := phases[0].(map[string]any)
+	if _, ok := ph0["envelope"]; ok {
+		t.Errorf("phase envelope present with no spec.budget set, want omitted; got %v", ph0["envelope"])
+	}
+}
+
+// TestPlanHasNoEnvelope covers the plan's behavior: a Plan never carries an
+// envelope key (envelopes are Milestone/Phase only, OVR-03) — even when the
+// Plan's ancestor Phase has a budget set.
+func TestPlanHasNoEnvelope(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	ph := newPhase("p1", "default", "m1", "Running")
+	ph.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+	pl := newPlan("pl1", "default", "p1", "Running")
+
+	_, router := newHandler(t, p, m, ph, pl)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	var raw map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	plans, _ := raw["plans"].([]any)
+	if len(plans) != 1 {
+		t.Fatalf("plans len=%d, want 1", len(plans))
+	}
+	pl0, _ := plans[0].(map[string]any)
+	if _, ok := pl0["envelope"]; ok {
+		t.Errorf("Plan carries an envelope key, want never present (OVR-03); got %v", pl0["envelope"])
+	}
+}
+
+// TestNoOversightStatePayloadUnchanged covers the plan's byte-identity
+// contract: for a project with no oversight state (no conditions, no
+// budget envelopes set anywhere), the existing projectSummary/budgetSummary
+// shapes and childRef shapes are unchanged from the pre-Phase-62-11 payload
+// — no new keys appear anywhere.
+func TestNoOversightStatePayloadUnchanged(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	ph := newPhase("p1", "default", "m1", "Running")
+	pl := newPlan("pl1", "default", "p1", "Running")
+
+	_, router := newHandler(t, p, m, ph, pl)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	var raw map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	// Top-level project fields untouched.
+	for _, field := range []string{"name", "namespace", "phase", "activeMilestoneCount", "budget", "blockingConditions", "milestones", "phases", "plans"} {
+		if _, ok := raw[field]; !ok {
+			t.Errorf("missing pre-existing field %q", field)
+		}
+	}
+
+	for _, group := range []string{"milestones", "phases", "plans"} {
+		items, _ := raw[group].([]any)
+		if len(items) != 1 {
+			t.Fatalf("%s len=%d, want 1", group, len(items))
+		}
+		entry, _ := items[0].(map[string]any)
+		for _, newField := range []string{"blockingConditions", "envelope"} {
+			if _, ok := entry[newField]; ok {
+				t.Errorf("%s[0] carries new field %q with no oversight state set, want omitted; got %v", group, newField, entry)
+			}
+		}
+		for _, field := range []string{"name", "namespace", "phase", "parent"} {
+			if _, ok := entry[field]; !ok {
+				t.Errorf("%s[0] missing pre-existing field %q", group, field)
+			}
+		}
+	}
+}
+
+// TestNoRefundKeyInPayload covers D-16/62-UI-SPEC's explicit exclusion:
+// refunds live on spans only, never in a GET payload — no `refund` key
+// appears anywhere in the marshalled response, even with oversight state
+// present.
+func TestNoRefundKeyInPayload(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	m := newMilestone("m1", "default", "alpha", "Running")
+	m.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	m.Status.Conditions = []metav1.Condition{trueCondition("RescopeHold", "GoalRevised", "re-planning")}
+	ph := newPhase("p1", "default", "m1", "Running")
+	ph.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+	ph.Status.Conditions = []metav1.Condition{trueCondition("BudgetExhausted", "SubtreeBudgetExhausted", "envelope exhausted")}
+
+	_, router := newHandler(t, p, m, ph)
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if strings.Contains(strings.ToLower(string(body)), "refund") {
+		t.Errorf("response body contains a refund key/value, want none:\n%s", string(body))
 	}
 }
