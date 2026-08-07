@@ -1,14 +1,14 @@
 ---
-status: diagnosed
+status: partial
 phase: 62-oversight-command-surface-full-loop-observability-provenance
 source: [62-VERIFICATION.md]
 started: 2026-08-07T14:30:00Z
-updated: 2026-08-07T15:14:00Z
+updated: 2026-08-07T17:30:00Z
 ---
 
 ## Current Test
 
-[testing complete]
+Test 5 — stock-install oversight surface + live-breach panel refresh (one browser session)
 
 ## Tests
 
@@ -33,19 +33,24 @@ expected: Operator reviews `62-14-oversight-live-proof/RESULT.md` (three-verb li
 result: pass
 reported: "Operator reviewed the 62-14/62-15 evidence plus the new 62-uat-live-check RESULT.md and signed off (2026-08-07)."
 
+### 5. Stock-install oversight surface + live-breach panel refresh (re-lap of Test 1's blocked legs)
+expected: On a live cluster with a stock `dashboard.enabled=true` chart install and NO hand-applied RBAC, the oversight surface (planning DAG, node panels, envelope meter, copy-command buttons) is reachable; then with a budget-envelope node's panel left open, running `tide budget set` to force a breach makes the envelope figures move and the BudgetExhausted badge appear WITHOUT a page reload or node re-click. (62-18's deferred rendered-pixel leg D-62-18f + the shipped-chart operator flow the prior UAT could only verify behind the UAT-only `uat-dashboard-jobs-read` grant; the endpoint layer is already proven by the verifier's own `make test-e2e-kind` run at HEAD.)
+result: [pending]
+
 ## Summary
 
-total: 4
+total: 5
 passed: 3
 issues: 1
-pending: 0
+pending: 1
 skipped: 0
 blocked: 0
 
 ## Gaps
 
 - truth: "Dashboard node detail surface works against the shipped chart (planning DAG, node panels, envelope meters, oversight buttons reachable on a fresh dashboard.enabled=true install)"
-  status: failed
+  status: resolved
+  resolved_by: "62-17 (batch/jobs ClusterRole rule + binding-resolved RBAC floor gate in hack/helm/assert-dashboard-rbac.py) + fix-round WR-01 (spend-index Jobs reads moved off the informer/cache path to a direct label-filtered APIReader List — RBAC regression now degrades to envelopes-omitted 200, never a hang or probe-flip). Proven by the verifier's own make test-e2e-kind at HEAD 84739991: 7/7, $0."
   reason: "GET /api/v1/projects/{name} returns an empty reply on the shipped chart: the dashboard SA lacks batch/v1 jobs read RBAC, the Phase-62 spend index (budget.SubtreeSpendIndex → SubtreeReservedFromJobs) lists Jobs through the dashboard's cache-backed client, the forbidden Jobs informer never syncs, and the handler hangs — the entire oversight/detail surface is dead on a fresh install. 62-14 only curl-checked / and /api/v1/config, so this never surfaced."
   severity: blocker
   test: 1
@@ -60,7 +65,8 @@ blocked: 0
     - "Regression: helm-template test asserting the jobs rule renders; plus a check that GET /api/v1/projects/{name} answers (envelope-omitted at worst) when the Jobs informer cannot start, so an RBAC regression degrades instead of killing the surface"
   debug_session: ".planning/phases/62-oversight-command-surface-full-loop-observability-provenance/62-uat-live-check/RESULT.md"
 - truth: "An open node detail panel refreshes its envelope figures and blocking conditions as they change"
-  status: failed
+  status: resolved
+  resolved_by: "62-18 (SSE-driven refetch of the open panel's projectDetail through the existing 250ms debounce, ref-held callback, embed regenerated) + fix-round WR-02/WR-03 (planCheckDetail mirror refreshes too; last-good data retained on transient refetch failure). Pinned by vitest (396/396) incl. one-refetch-per-burst and no-render-loop assertions; rendered-pixel leg carried as UAT Test 5."
   reason: "With the phase-d-sib panel open, a tide budget set spec change and the controller-set BudgetExhausted condition never appeared until a full page reload + node re-click; the SSE connection stayed 'connected' and execution-pane task states kept live-updating throughout."
   severity: minor
   test: 1
