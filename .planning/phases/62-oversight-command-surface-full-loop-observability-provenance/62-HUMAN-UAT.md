@@ -1,14 +1,14 @@
 ---
-status: partial
+status: resolved
 phase: 62-oversight-command-surface-full-loop-observability-provenance
 source: [62-VERIFICATION.md]
 started: 2026-08-07T14:30:00Z
-updated: 2026-08-07T17:30:00Z
+updated: 2026-08-07T19:40:00Z
 ---
 
 ## Current Test
 
-Test 5 — stock-install oversight surface + live-breach panel refresh (one browser session)
+[testing complete — all gaps resolved, Test 5 passed 2026-08-07]
 
 ## Tests
 
@@ -35,16 +35,19 @@ reported: "Operator reviewed the 62-14/62-15 evidence plus the new 62-uat-live-c
 
 ### 5. Stock-install oversight surface + live-breach panel refresh (re-lap of Test 1's blocked legs)
 expected: On a live cluster with a stock `dashboard.enabled=true` chart install and NO hand-applied RBAC, the oversight surface (planning DAG, node panels, envelope meter, copy-command buttons) is reachable; then with a budget-envelope node's panel left open, running `tide budget set` to force a breach makes the envelope figures move and the BudgetExhausted badge appear WITHOUT a page reload or node re-click. (62-18's deferred rendered-pixel leg D-62-18f + the shipped-chart operator flow the prior UAT could only verify behind the UAT-only `uat-dashboard-jobs-read` grant; the endpoint layer is already proven by the verifier's own `make test-e2e-kind` run at HEAD.)
-result: [pending]
+result: pass
+reported: "Operator delegated the test ('You can perform this test'); run live 2026-08-07 on a fresh tide-test kind cluster, HEAD :test images, $0 spend (evidence + 3 screenshots in 62-uat-test5-stock-install/RESULT.md). Leg 1: only chart-rendered RBAC exists (tide-dashboard-readonly; can-i list jobs.batch = yes), detail endpoint 200 in 7-11ms, full surface rendered in a real browser, zero forbidden/degrade log lines. Leg 2: with the phase-d-sib panel open and a no-reload sentinel planted, tide budget set 280→150 breached the envelope — within ~4s the open panel moved to 'of $1.50 envelope' and showed the Budget exhausted badge, sentinel intact (no reload, no re-click); the burst collapsed into exactly one detail refetch pair. Harness note: first attempt stalled on kubectl port-forward's decaying streams starving Chrome's connection pool (server logs prove refetches never arrived; product unaffected); re-run on NodePort+socat path updated live."
 
 ## Summary
 
 total: 5
-passed: 3
+passed: 4
 issues: 1
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
+
+(The one recorded issue is Test 1's historical finding — both of its gaps are resolved below and re-proven by Test 5.)
 
 ## Gaps
 

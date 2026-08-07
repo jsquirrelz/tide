@@ -1,7 +1,11 @@
 ---
 phase: 62-oversight-command-surface-full-loop-observability-provenance
 verified: 2026-08-07T17:20:52Z
-status: human_needed
+status: passed
+human_verification_result:
+  completed: 2026-08-07T19:40:00Z
+  outcome: pass
+  note: "Operator delegated the one human item ('You can perform this test'); executed live as 62-HUMAN-UAT.md Test 5 on a fresh tide-test kind cluster at HEAD, $0 spend — stock-install surface reachable on chart RBAC alone, open-panel breach updated live with no reload (sentinel-proven). Evidence: 62-uat-test5-stock-install/RESULT.md + 3 screenshots."
 score: 18/18 must-haves verified
 overrides_applied: 0
 head: "84739991 — docs(62): record pre-existing boundary-push test-flake todo surfaced by gap-wave gates"
