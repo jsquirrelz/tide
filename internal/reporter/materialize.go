@@ -155,6 +155,21 @@ type tidepoolProbe struct {
 // fallback. This is the symmetric completion of the dispatch guards at
 // milestone_controller.go:245 and phase_controller.go:206.
 //
+// 62-15: an EXISTING child carrying owner.LabelSupersededByRescope is
+// excluded from this count — found live during 62-15 Task 2's own re-lap,
+// this is the materialization-side twin of rescope_hold.go's
+// rescopeChildExcluded (the reconciler-side dispatch guard, in
+// internal/controller, which this package deliberately does not import —
+// see the file doc comment). Without the exclusion, a Phase's rescope-
+// triggered fresh planner dispatch would run to completion but its reporter
+// Job could never materialize the new Plan: the OLD, superseded Plan is
+// still visible with a matching specRef, so this guard read that alone as
+// "already materialized" and silently dropped the fresh re-plan's own
+// children forever — a rescoped node could hold its ConditionRescopeHold
+// forever with dispatch never resuming. An old, rescope-superseded child
+// stays visible and inert (D-01) but must never count as evidence a FRESH
+// re-plan has already been materialized.
+//
 // bare-Project / genuine self-bootstrap is unaffected: at the first materialize
 // the parent has 0 existing children of the expected kind — guard returns false
 // — the genuine first child is materialized once; a later reconcile finds it by
@@ -174,6 +189,9 @@ func ChildrenAlreadyMaterialized(ctx context.Context, c client.Client, parent me
 			return false, fmt.Errorf("idempotency: list milestones: %w", err)
 		}
 		for i := range children.Items {
+			if rescopeSupersededChild(&children.Items[i]) {
+				continue
+			}
 			if children.Items[i].Spec.ProjectRef == name || metav1.IsControlledBy(&children.Items[i], p) {
 				return true, nil
 			}
@@ -184,6 +202,9 @@ func ChildrenAlreadyMaterialized(ctx context.Context, c client.Client, parent me
 			return false, fmt.Errorf("idempotency: list phases: %w", err)
 		}
 		for i := range children.Items {
+			if rescopeSupersededChild(&children.Items[i]) {
+				continue
+			}
 			if children.Items[i].Spec.MilestoneRef == name || metav1.IsControlledBy(&children.Items[i], p) {
 				return true, nil
 			}
@@ -194,6 +215,9 @@ func ChildrenAlreadyMaterialized(ctx context.Context, c client.Client, parent me
 			return false, fmt.Errorf("idempotency: list plans: %w", err)
 		}
 		for i := range children.Items {
+			if rescopeSupersededChild(&children.Items[i]) {
+				continue
+			}
 			if children.Items[i].Spec.PhaseRef == name || metav1.IsControlledBy(&children.Items[i], p) {
 				return true, nil
 			}
@@ -204,6 +228,9 @@ func ChildrenAlreadyMaterialized(ctx context.Context, c client.Client, parent me
 			return false, fmt.Errorf("idempotency: list tasks: %w", err)
 		}
 		for i := range children.Items {
+			if rescopeSupersededChild(&children.Items[i]) {
+				continue
+			}
 			if children.Items[i].Spec.PlanRef == name || metav1.IsControlledBy(&children.Items[i], p) {
 				return true, nil
 			}
@@ -214,6 +241,17 @@ func ChildrenAlreadyMaterialized(ctx context.Context, c client.Client, parent me
 		return false, nil
 	}
 	return false, nil
+}
+
+// rescopeSupersededChild reports whether obj carries
+// owner.LabelSupersededByRescope — an old, rescope-superseded child
+// (D-01: visible, inert, but never evidence a fresh re-plan is already
+// materialized). Duplicates rescope_hold.go's rescopeChildExcluded rather
+// than importing internal/controller (this package's file doc comment: "no
+// internal/controller back-edge").
+func rescopeSupersededChild(obj metav1.Object) bool {
+	_, excluded := obj.GetLabels()[owner.LabelSupersededByRescope]
+	return excluded
 }
 
 // stampParentRef overrides the child's parent-reference spec field with the
