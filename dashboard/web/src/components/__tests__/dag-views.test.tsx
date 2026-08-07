@@ -186,6 +186,175 @@ describe("PlanningDAGView — SSE live-update: a planning event triggers a refet
       vi.useRealTimers();
     }
   });
+
+  // 62-18 gap closure: onPlanningRefresh reports up that a debounced
+  // planning-event burst just settled, so App can refresh its own
+  // namespace-qualified projectDetail copy for the open node panel.
+
+  it("onPlanningRefresh is NOT called on initial mount, before any SSE event arrives", async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => PROJECT_PAYLOAD,
+    });
+    vi.stubGlobal("fetch", fetchFn as unknown as typeof fetch);
+    vi.useFakeTimers();
+
+    try {
+      const onPlanningRefresh = vi.fn();
+      render(
+        <PlanningDAGView
+          projectName="my-project"
+          onPlanClick={() => undefined}
+          onPlanningRefresh={onPlanningRefresh}
+        />,
+      );
+
+      // Drain the initial fetch (mount, not an SSE event).
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      expect(onPlanningRefresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a single planning event calls onPlanningRefresh exactly once after the debounce elapses", async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => PROJECT_PAYLOAD,
+    });
+    vi.stubGlobal("fetch", fetchFn as unknown as typeof fetch);
+    vi.useFakeTimers();
+
+    try {
+      const onPlanningRefresh = vi.fn();
+      render(
+        <PlanningDAGView
+          projectName="my-project"
+          onPlanClick={() => undefined}
+          onPlanningRefresh={onPlanningRefresh}
+        />,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      const es = FakeEventSource.instances[0];
+      act(() => {
+        es._emitNamed("phase.update", {
+          data: JSON.stringify({ kind: "Phase", name: "04-dashboard" }),
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+
+      expect(onPlanningRefresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a burst of several planning events inside one debounce window still calls onPlanningRefresh exactly once", async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => PROJECT_PAYLOAD,
+    });
+    vi.stubGlobal("fetch", fetchFn as unknown as typeof fetch);
+    vi.useFakeTimers();
+
+    try {
+      const onPlanningRefresh = vi.fn();
+      render(
+        <PlanningDAGView
+          projectName="my-project"
+          onPlanClick={() => undefined}
+          onPlanningRefresh={onPlanningRefresh}
+        />,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      const es = FakeEventSource.instances[0];
+      act(() => {
+        es._emitNamed("phase.update", {
+          data: JSON.stringify({ kind: "Phase", name: "04-dashboard" }),
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      act(() => {
+        es._emitNamed("plan.update", {
+          data: JSON.stringify({ kind: "Plan", name: "p2" }),
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      act(() => {
+        es._emitNamed("milestone.update", {
+          data: JSON.stringify({ kind: "Milestone", name: "ship-v1" }),
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+
+      // The burst re-armed the debounce three times but must still fetch/refresh once.
+      expect(fetchFn).toHaveBeenCalledTimes(2);
+      expect(onPlanningRefresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a Task event never calls onPlanningRefresh", async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => PROJECT_PAYLOAD,
+    });
+    vi.stubGlobal("fetch", fetchFn as unknown as typeof fetch);
+    vi.useFakeTimers();
+
+    try {
+      const onPlanningRefresh = vi.fn();
+      render(
+        <PlanningDAGView
+          projectName="my-project"
+          onPlanClick={() => undefined}
+          onPlanningRefresh={onPlanningRefresh}
+        />,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      const es = FakeEventSource.instances[0];
+      act(() => {
+        es._emitNamed("task.update", {
+          data: JSON.stringify({ kind: "Task", name: "t-1" }),
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+
+      expect(onPlanningRefresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 const EXECUTION_PAYLOAD: ExecutionPlanData = {

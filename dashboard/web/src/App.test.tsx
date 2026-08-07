@@ -103,6 +103,32 @@ function stubFetchOK<T>(payload: T) {
   );
 }
 
+/**
+ * Stub fetch to resolve `payloads` in order (the last entry repeats for any
+ * call beyond the array length), recording every requested URL string so
+ * callers can isolate a specific endpoint's call count (62-18 gap closure —
+ * App's own namespace-qualified detail fetch vs. PlanningDAGView's
+ * unqualified one hit the SAME URL prefix with different query strings).
+ */
+function stubFetchSequence<T>(payloads: T[]): string[] {
+  const urls: string[] = [];
+  let call = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation((url: string) => {
+      urls.push(url);
+      const payload = payloads[Math.min(call, payloads.length - 1)];
+      call += 1;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => payload,
+      });
+    }) as unknown as typeof fetch,
+  );
+  return urls;
+}
+
 /** The minimal project detail fetch uses empty hierarchy — layout still renders. */
 const EMPTY_PROJECT_DETAIL = {
   name: "test-project",
@@ -406,5 +432,83 @@ describe("App — Test 4: ApproveStrip rescopePark wiring (62-UI-SPEC C4, WR-06)
     expect(strip.textContent).not.toContain(
       "Approving replaces the old subtree",
     );
+  });
+});
+
+// ── Test 5: open-panel projectDetail refresh on a planning SSE event ──────────
+//
+// 62-18 gap closure (UAT MINOR finding): with a node detail panel open, a
+// budget-envelope spec change and the controller-set BudgetExhausted
+// condition never appeared until a full page reload plus a node re-click.
+// App's own projectDetail fetch (namespace-qualified, feeds NodeDetailPanel's
+// envelope figures + blocking-condition badges) is a one-shot per project
+// selection with no SSE trigger. These tests pin the fix: App's detail fetch
+// re-runs once per debounced planning-event burst.
+//
+// Discriminator: App's detail fetch is namespace-qualified
+// (`/api/v1/projects/test-project?namespace=default`, per stubProjects'
+// namespace "default"), while PlanningDAGView's own refetch of the same
+// endpoint carries NO query string. Counting only `namespace=default` calls
+// isolates App's fetch from PlanningDAGView's, which already refetches today.
+
+describe("App — Test 5: SSE-driven projectDetail refresh for the open node panel (62-18 gap closure)", () => {
+  it("makes exactly one namespace=default detail call on initial render", async () => {
+    const urls = stubFetchSequence([EMPTY_PROJECT_DETAIL, EMPTY_PROJECT_DETAIL]);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(urls.filter((u) => u.includes("namespace=default")).length).toBe(
+        1,
+      );
+    });
+  });
+
+  it("a phase.update planning SSE event produces a second namespace=default detail call after the debounce elapses", async () => {
+    vi.useFakeTimers();
+    try {
+      const SECOND_DETAIL = { ...EMPTY_PROJECT_DETAIL, phase: "Succeeded" };
+      const urls = stubFetchSequence([EMPTY_PROJECT_DETAIL, SECOND_DETAIL]);
+
+      render(<App />);
+
+      // Drain the initial mount fetches.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(
+        urls.filter((u) => u.includes("namespace=default")).length,
+      ).toBe(1);
+
+      // Wait until the project-events SSE connection exists (PlanningDAGView's
+      // subscription — same async-default-selection timing as Test 2/3 above).
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(
+        FakeEventSource.instances.some((e) => e.url.includes("test-project")),
+      ).toBe(true);
+
+      act(() => {
+        emitToAll(
+          "phase.update",
+          JSON.stringify({ kind: "Phase", name: "04-dashboard" }),
+        );
+      });
+
+      // Settle the 250ms debounce, then flush the resulting fetch's promise chain.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(
+        urls.filter((u) => u.includes("namespace=default")).length,
+      ).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
