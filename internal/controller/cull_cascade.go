@@ -1,0 +1,486 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// cull_cascade.go — the cull cascade (Phase 62 OVR-01): given any node
+// carrying spec.culled, marks that node and every transitively dependent
+// Milestone/Phase/Plan/Task Culled, kills their in-flight dispatch Jobs, and
+// does both exactly once.
+//
+// runCullCascade is called from CullReconciler.Reconcile (cull_controller.go)
+// and is the seam 62-07 (refund arithmetic) and 62-08 (rescope-supersede)
+// fill via cullCascadeOpts.RefundFn and cullCascadeOpts.ExtraSeeds
+// respectively — declare the exported-shape types exactly as this file does;
+// downstream plans consume them without redefinition.
+package controller
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	batchv1 "k8s.io/api/batch/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
+	"github.com/jsquirrelz/tide/pkg/dag"
+)
+
+// cullSeed identifies one node the cascade walks outward from — either a
+// node directly carrying spec.culled, or (62-08) a rescope-superseded old
+// child passed via cullCascadeOpts.ExtraSeeds.
+type cullSeed struct {
+	Kind string
+	Name string
+	UID  types.UID
+}
+
+// cullRefundFunc computes and applies the allocated-minus-spent refund for
+// the nodes runCullCascade just marked. Supplied by 62-07; every 62-04
+// caller passes nil, so RefundedCents stays 0 and no refund fires yet.
+type cullRefundFunc func(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, marked []cullSeed) (int64, error)
+
+// cullCascadeOpts parameterizes one runCullCascade pass.
+type cullCascadeOpts struct {
+	// ExtraSeeds are additional seeds beyond any node directly carrying
+	// spec.culled — 62-08 passes the rescope-superseded old children here.
+	ExtraSeeds []cullSeed
+	// Reason is an optional operator note; not currently interpreted beyond
+	// being available to a future RefundFn/caller.
+	Reason string
+	// RefundFn computes the allocated-minus-spent refund once marking and
+	// killing are complete. Nil in every 62-04 caller — 62-07 supplies it.
+	RefundFn cullRefundFunc
+}
+
+// cullCascadeResult reports what one runCullCascade pass did.
+type cullCascadeResult struct {
+	Seeds          []cullSeed
+	MarkedNodes    []cullSeed
+	CulledTaskUIDs []string
+	KilledJobs     []string
+	RefundedCents  int64
+}
+
+// runCullCascade computes and applies one cull pass for a Project:
+//
+//  1. collect — list every Milestone/Phase/Plan/Task in the Project's
+//     namespace and gather the set of seeds (any node carrying
+//     spec.culled, plus opts.ExtraSeeds).
+//  2. task-level closure — expand each seed to its member Task names via
+//     the shared scopeResolver, build the full task-level edge set via
+//     buildGlobalEdges, and walk the transitive-reachability primitive to
+//     find every transitively dependent Task.
+//  3. CR-level closure (D-62-04b) — build a SEPARATE edge set from the
+//     declared spec.dependsOn of every Milestone/Phase/Plan and walk it too,
+//     so a dependent CR that has not yet materialized any Task is still
+//     found (the task-level closure alone is invisible to it).
+//  4. roll-up (D-62-04c) — a Plan/Phase/Milestone not already found by pass
+//     3 is marked culled only when it has at least one member Task and
+//     EVERY member Task is in the culled task set.
+//  5. apply — patch every node found by passes 2-4 to Status.Phase=Culled
+//     with a ConditionCulled, skipping any node already Culled or Failed
+//     (D-62-04d), then kill in-flight Jobs owned by the culled subtree and
+//     (when opts.RefundFn is non-nil) refund allocated-minus-spent.
+//
+// Every status write uses client.MergeFromWithOptimisticLock — a concurrent
+// tide approve/resume write returns a Conflict error this function
+// propagates unchanged; the caller (CullReconciler) requeues on it rather
+// than logging-and-dropping (T-62-04-02).
+func runCullCascade(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, opts cullCascadeOpts) (cullCascadeResult, error) {
+	var result cullCascadeResult
+	if project == nil {
+		return result, nil
+	}
+
+	// Pass 1 — collect.
+	var msList tideprojectv1alpha3.MilestoneList
+	if err := c.List(ctx, &msList, client.InNamespace(project.Namespace)); err != nil {
+		return result, fmt.Errorf("list milestones: %w", err)
+	}
+	var phaseList tideprojectv1alpha3.PhaseList
+	if err := c.List(ctx, &phaseList, client.InNamespace(project.Namespace)); err != nil {
+		return result, fmt.Errorf("list phases: %w", err)
+	}
+	var planList tideprojectv1alpha3.PlanList
+	if err := c.List(ctx, &planList, client.InNamespace(project.Namespace)); err != nil {
+		return result, fmt.Errorf("list plans: %w", err)
+	}
+	var taskList tideprojectv1alpha3.TaskList
+	if err := c.List(ctx, &taskList,
+		client.InNamespace(project.Namespace),
+		client.MatchingLabels{owner.LabelProject: project.Name},
+	); err != nil {
+		return result, fmt.Errorf("list tasks: %w", err)
+	}
+
+	var seeds []cullSeed
+	seedRequestedAt := make(map[string]metav1.Time)
+	addSeed := func(kind, name string, uid types.UID, requestedAt metav1.Time) {
+		seeds = append(seeds, cullSeed{Kind: kind, Name: name, UID: uid})
+		seedRequestedAt[kind+"\x00"+name] = requestedAt
+	}
+	for i := range msList.Items {
+		m := &msList.Items[i]
+		if m.Spec.Culled != nil {
+			addSeed("Milestone", m.Name, m.UID, m.Spec.Culled.RequestedAt)
+		}
+	}
+	for i := range phaseList.Items {
+		p := &phaseList.Items[i]
+		if p.Spec.Culled != nil {
+			addSeed("Phase", p.Name, p.UID, p.Spec.Culled.RequestedAt)
+		}
+	}
+	for i := range planList.Items {
+		pl := &planList.Items[i]
+		if pl.Spec.Culled != nil {
+			addSeed("Plan", pl.Name, pl.UID, pl.Spec.Culled.RequestedAt)
+		}
+	}
+	for i := range taskList.Items {
+		t := &taskList.Items[i]
+		if t.Spec.Culled != nil {
+			addSeed("Task", t.Name, t.UID, t.Spec.Culled.RequestedAt)
+		}
+	}
+	seeds = append(seeds, opts.ExtraSeeds...)
+	result.Seeds = seeds
+	if len(seeds) == 0 {
+		return result, nil
+	}
+
+	seedKeySet := make(map[string]struct{}, len(seeds))
+	for _, s := range seeds {
+		seedKeySet[s.Kind+"\x00"+s.Name] = struct{}{}
+	}
+
+	// Pass 2 — task-level closure.
+	resolver := buildScopeResolver(taskList.Items, planList.Items, phaseList.Items, msList.Items)
+
+	seedTaskSet := make(map[string]struct{})
+	var seedTaskNames []string
+	for _, s := range seeds {
+		for _, tn := range resolver.resolveScope(s.Name) {
+			if _, dup := seedTaskSet[tn]; dup {
+				continue
+			}
+			seedTaskSet[tn] = struct{}{}
+			seedTaskNames = append(seedTaskNames, tn)
+		}
+	}
+	edges := buildGlobalEdges(resolver, taskList.Items, planList.Items, phaseList.Items)
+	reachableTasks := dag.ForwardReachable(edges, seedTaskNames)
+
+	culledTaskNames := make(map[string]struct{}, len(seedTaskNames)+len(reachableTasks))
+	for _, tn := range seedTaskNames {
+		culledTaskNames[tn] = struct{}{}
+	}
+	for _, tn := range reachableTasks {
+		culledTaskNames[tn] = struct{}{}
+	}
+
+	// Pass 3 — CR-level closure (D-62-04b): a SEPARATE edge set built from
+	// the declared spec.dependsOn of Milestone/Phase/Plan — distinct from
+	// buildGlobalEdges's task-level fan-out — so an unmaterialized dependent
+	// (zero Plans/Tasks) is still found.
+	var crEdges []dag.Edge
+	for i := range msList.Items {
+		m := &msList.Items[i]
+		for _, dep := range m.Spec.DependsOn {
+			crEdges = append(crEdges, dag.Edge{From: dep, To: m.Name})
+		}
+	}
+	for i := range phaseList.Items {
+		p := &phaseList.Items[i]
+		for _, dep := range p.Spec.DependsOn {
+			crEdges = append(crEdges, dag.Edge{From: dep, To: p.Name})
+		}
+	}
+	for i := range planList.Items {
+		pl := &planList.Items[i]
+		for _, dep := range pl.Spec.DependsOn {
+			crEdges = append(crEdges, dag.Edge{From: dep, To: pl.Name})
+		}
+	}
+
+	var seedCRNames []string
+	for _, s := range seeds {
+		if s.Kind == "Task" {
+			continue // Task never appears as a Milestone/Phase/Plan dependsOn target
+		}
+		seedCRNames = append(seedCRNames, s.Name)
+	}
+	reachableCRs := dag.ForwardReachable(crEdges, seedCRNames)
+
+	culledCRNames := make(map[string]struct{}, len(seedCRNames)+len(reachableCRs))
+	for _, n := range seedCRNames {
+		culledCRNames[n] = struct{}{}
+	}
+	for _, n := range reachableCRs {
+		culledCRNames[n] = struct{}{}
+	}
+
+	// Pass 4 — roll-up (D-62-04c): a Plan/Phase/Milestone not already found
+	// above is culled only when it has at least one member Task and every
+	// member Task is in the culled task set. A node with a surviving member
+	// keeps flowing — this IS the "siblings and non-dependents keep flowing"
+	// contract; marking it anyway would amend the wave-boundary contract.
+	rollsUp := func(name string) bool {
+		if _, already := culledCRNames[name]; already {
+			return false
+		}
+		members := resolver.resolveScope(name)
+		if len(members) == 0 {
+			return false
+		}
+		for _, m := range members {
+			if _, ok := culledTaskNames[m]; !ok {
+				return false
+			}
+		}
+		return true
+	}
+	for i := range planList.Items {
+		if rollsUp(planList.Items[i].Name) {
+			culledCRNames[planList.Items[i].Name] = struct{}{}
+		}
+	}
+	for i := range phaseList.Items {
+		if rollsUp(phaseList.Items[i].Name) {
+			culledCRNames[phaseList.Items[i].Name] = struct{}{}
+		}
+	}
+	for i := range msList.Items {
+		if rollsUp(msList.Items[i].Name) {
+			culledCRNames[msList.Items[i].Name] = struct{}{}
+		}
+	}
+
+	// Pass 5 — apply: mark every node found above, then kill in-flight Jobs
+	// owned by the culled subtree.
+	culledNodeUIDs := make(map[types.UID]struct{})
+
+	for i := range taskList.Items {
+		t := &taskList.Items[i]
+		if _, want := culledTaskNames[t.Name]; !want {
+			continue
+		}
+		culledNodeUIDs[t.UID] = struct{}{}
+		result.CulledTaskUIDs = append(result.CulledTaskUIDs, string(t.UID))
+
+		reason, message, key := describeCull("Task", t.Name, t.UID, seeds, seedKeySet, seedRequestedAt)
+		marked, err := markCulled(ctx, c, t, &t.Status.Phase, &t.Status.Conditions, &t.Status.CullCascadeKey, key, reason, message)
+		if err != nil {
+			return result, fmt.Errorf("mark task %s culled: %w", t.Name, err)
+		}
+		if marked {
+			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Task", Name: t.Name, UID: t.UID})
+		}
+	}
+	for i := range planList.Items {
+		pl := &planList.Items[i]
+		if _, want := culledCRNames[pl.Name]; !want {
+			continue
+		}
+		culledNodeUIDs[pl.UID] = struct{}{}
+		reason, message, key := describeCull("Plan", pl.Name, pl.UID, seeds, seedKeySet, seedRequestedAt)
+		marked, err := markCulled(ctx, c, pl, &pl.Status.Phase, &pl.Status.Conditions, &pl.Status.CullCascadeKey, key, reason, message)
+		if err != nil {
+			return result, fmt.Errorf("mark plan %s culled: %w", pl.Name, err)
+		}
+		if marked {
+			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Plan", Name: pl.Name, UID: pl.UID})
+		}
+	}
+	for i := range phaseList.Items {
+		ph := &phaseList.Items[i]
+		if _, want := culledCRNames[ph.Name]; !want {
+			continue
+		}
+		culledNodeUIDs[ph.UID] = struct{}{}
+		reason, message, key := describeCull("Phase", ph.Name, ph.UID, seeds, seedKeySet, seedRequestedAt)
+		marked, err := markCulled(ctx, c, ph, &ph.Status.Phase, &ph.Status.Conditions, &ph.Status.CullCascadeKey, key, reason, message)
+		if err != nil {
+			return result, fmt.Errorf("mark phase %s culled: %w", ph.Name, err)
+		}
+		if marked {
+			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Phase", Name: ph.Name, UID: ph.UID})
+		}
+	}
+	for i := range msList.Items {
+		m := &msList.Items[i]
+		if _, want := culledCRNames[m.Name]; !want {
+			continue
+		}
+		culledNodeUIDs[m.UID] = struct{}{}
+		reason, message, key := describeCull("Milestone", m.Name, m.UID, seeds, seedKeySet, seedRequestedAt)
+		marked, err := markCulled(ctx, c, m, &m.Status.Phase, &m.Status.Conditions, &m.Status.CullCascadeKey, key, reason, message)
+		if err != nil {
+			return result, fmt.Errorf("mark milestone %s culled: %w", m.Name, err)
+		}
+		if marked {
+			result.MarkedNodes = append(result.MarkedNodes, cullSeed{Kind: "Milestone", Name: m.Name, UID: m.UID})
+		}
+	}
+
+	killed, err := killSubtreeJobs(ctx, c, project, culledNodeUIDs)
+	if err != nil {
+		return result, err
+	}
+	result.KilledJobs = killed
+
+	// Refund arithmetic is deliberately deferred to 62-07 — it needs the
+	// subtree-spend derivation that does not exist yet. This call is the
+	// named seam; every 62-04 caller passes RefundFn nil, so this never
+	// fires here and RefundedCents stays 0.
+	if opts.RefundFn != nil {
+		refunded, err := opts.RefundFn(ctx, c, project, result.MarkedNodes)
+		if err != nil {
+			return result, fmt.Errorf("cull refund: %w", err)
+		}
+		result.RefundedCents = refunded
+	}
+
+	return result, nil
+}
+
+// describeCull returns the Reason, condition Message, and (for a direct
+// seed only) the CullCascadeKey to stamp for the named node. A direct seed
+// gets ReasonCulledByOperator and its own idempotency key
+// "<uid>-<requestedAt RFC3339>"; a derived dependent gets ReasonCulledUpstream
+// naming every seed that triggered the cascade and no key (its
+// Status.Phase==Culled is the idempotency signal, per runCullCascade's doc).
+func describeCull(kind, name string, uid types.UID, seeds []cullSeed, seedKeySet map[string]struct{}, seedRequestedAt map[string]metav1.Time) (reason, message, cascadeKey string) {
+	key := kind + "\x00" + name
+	if _, isSeed := seedKeySet[key]; isSeed {
+		if requestedAt, ok := seedRequestedAt[key]; ok {
+			cascadeKey = fmt.Sprintf("%s-%s", uid, requestedAt.Format(time.RFC3339))
+		}
+		message = fmt.Sprintf("culled directly by operator (%s/%s)", strings.ToLower(kind), name)
+		return tideprojectv1alpha3.ReasonCulledByOperator, message, cascadeKey
+	}
+	message = fmt.Sprintf("culled upstream: transitively dependent on %s", joinSeedNames(seeds))
+	return tideprojectv1alpha3.ReasonCulledUpstream, message, ""
+}
+
+// joinSeedNames formats every seed as "kind/name" for a derived node's
+// condition Message.
+func joinSeedNames(seeds []cullSeed) string {
+	names := make([]string, 0, len(seeds))
+	for _, s := range seeds {
+		names = append(names, strings.ToLower(s.Kind)+"/"+s.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
+// markCulled patches obj to Status.Phase=Culled with a ConditionCulled,
+// skipping (returning marked=false, err=nil) when obj is already terminal
+// (Culled or Failed — D-62-04d). cascadeKey is stamped into *cascadeKeyPtr
+// only when non-empty (derived nodes pass "" and leave their key untouched).
+// Uses MergeFromWithOptimisticLock so a concurrent tide approve/resume write
+// surfaces as a Conflict error rather than being silently discarded
+// (T-62-04-02).
+func markCulled(
+	ctx context.Context,
+	c client.Client,
+	obj client.Object,
+	phase *string,
+	conditions *[]metav1.Condition,
+	cascadeKeyPtr *string,
+	cascadeKey string,
+	reason string,
+	message string,
+) (bool, error) {
+	if *phase == tideprojectv1alpha3.LevelPhaseCulled || *phase == tideprojectv1alpha3.LevelPhaseFailed {
+		return false, nil
+	}
+	base, ok := obj.DeepCopyObject().(client.Object)
+	if !ok {
+		return false, fmt.Errorf("markCulled: unexpected DeepCopyObject type %T", obj)
+	}
+	patch := client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
+
+	*phase = tideprojectv1alpha3.LevelPhaseCulled
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionCulled,
+		Status:             metav1.ConditionTrue,
+		Reason:             reason,
+		Message:            message,
+		LastTransitionTime: metav1.Now(),
+	})
+	if cascadeKey != "" {
+		*cascadeKeyPtr = cascadeKey
+	}
+
+	if err := c.Status().Patch(ctx, obj, patch); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// killSubtreeJobs deletes in-flight (Status.Active > 0) dispatch Jobs owned
+// by any node in culledUIDs — Tasks AND the culled Milestone/Phase/Plan CRs,
+// since a planner Job is owned by the level CR, not a Task. Uses Background
+// propagation (D-62-04e / RESEARCH A4) so the cascade returns promptly —
+// `tide cancel`'s whole-project Foreground policy is deliberately NOT used
+// here. A completed Job (Active==0) is left alone so
+// its completion evidence survives; a Job that vanishes between List and
+// Delete (NotFound) does not fail the cascade; any other List/Delete error
+// is surfaced, never silently swallowed (the WR-06 lesson).
+//
+// Reservation release and refund arithmetic are one atomic accounting
+// concern owned by 62-07's RefundFn — this step deliberately does NOT call
+// ReservationStore.Release; read the omission as an explicit deferral, not a
+// leak.
+func killSubtreeJobs(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, culledUIDs map[types.UID]struct{}) ([]string, error) {
+	if len(culledUIDs) == 0 {
+		return nil, nil
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs,
+		client.InNamespace(project.Namespace),
+		client.MatchingLabels{owner.LabelProject: project.Name},
+	); err != nil {
+		return nil, fmt.Errorf("list jobs: %w", err)
+	}
+
+	background := metav1.DeletePropagationBackground
+	var killed []string
+	for i := range jobs.Items {
+		job := &jobs.Items[i]
+		if job.Status.Active <= 0 {
+			continue // completed — leave completion evidence alone
+		}
+		ownerRef := metav1.GetControllerOf(job)
+		if ownerRef == nil {
+			continue
+		}
+		if _, ok := culledUIDs[ownerRef.UID]; !ok {
+			continue
+		}
+		if err := c.Delete(ctx, job, &client.DeleteOptions{PropagationPolicy: &background}); err != nil && !apierrors.IsNotFound(err) {
+			return killed, fmt.Errorf("delete job %s: %w", job.Name, err)
+		}
+		killed = append(killed, job.Name)
+	}
+	return killed, nil
+}
