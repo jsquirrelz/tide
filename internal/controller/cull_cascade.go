@@ -33,6 +33,7 @@ import (
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -554,15 +555,23 @@ func markCulled(
 	return true, nil
 }
 
-// killSubtreeJobs deletes in-flight (Status.Active > 0) dispatch Jobs owned
-// by any node in culledUIDs — Tasks AND the culled Milestone/Phase/Plan CRs,
-// since a planner Job is owned by the level CR, not a Task. Uses Background
+// killSubtreeJobs deletes every non-TERMINAL dispatch Job owned by any node
+// in culledUIDs — Tasks AND the culled Milestone/Phase/Plan CRs, since a
+// planner Job is owned by the level CR, not a Task. Uses Background
 // propagation (D-62-04e / RESEARCH A4) so the cascade returns promptly —
 // `tide cancel`'s whole-project Foreground policy is deliberately NOT used
-// here. A completed Job (Active==0) is left alone so
-// its completion evidence survives; a Job that vanishes between List and
+// here. A TERMINAL Job (a True JobComplete or JobFailed condition) is left
+// alone so its evidence survives; a Job that vanishes between List and
 // Delete (NotFound) does not fail the cascade; any other List/Delete error
 // is surfaced, never silently swallowed (the WR-06 lesson).
+//
+// WR-01: the filter reads terminal CONDITIONS, not Status.Active. The
+// original `Active > 0` test conflated "completed" with "not yet started":
+// a dispatch Job created moments before the cascade (the Job controller has
+// not created its Pod yet) or a suspended Job carries Active == 0 with no
+// terminal condition, so it survived the cull and then ran to completion —
+// a culled or rescoped subtree could still burn one full executor/planner
+// session exactly when the operator had declared the work dead.
 //
 // Reservation release and refund arithmetic are one atomic accounting
 // concern owned by 62-07's RefundFn — this step deliberately does NOT call
@@ -601,8 +610,8 @@ func killSubtreeJobs(ctx context.Context, c client.Client, project *tideprojectv
 	var killed []string
 	for i := range jobs.Items {
 		job := &jobs.Items[i]
-		if job.Status.Active <= 0 {
-			continue // completed — leave completion evidence alone
+		if jobIsTerminal(job) {
+			continue // Complete or Failed — leave the evidence alone
 		}
 		ownerRef := metav1.GetControllerOf(job)
 		if ownerRef == nil {
@@ -617,4 +626,21 @@ func killSubtreeJobs(ctx context.Context, c client.Client, project *tideprojectv
 		killed = append(killed, job.Name)
 	}
 	return killed, nil
+}
+
+// jobIsTerminal reports whether job has reached a terminal state — a True
+// JobComplete or JobFailed condition. This is the only signal that a Job
+// will never run another Pod; Status.Active == 0 is ambiguous (it also
+// describes a Job created a moment ago, or a suspended one).
+func jobIsTerminal(job *batchv1.Job) bool {
+	for i := range job.Status.Conditions {
+		cond := &job.Status.Conditions[i]
+		if cond.Status != corev1.ConditionTrue {
+			continue
+		}
+		if cond.Type == batchv1.JobComplete || cond.Type == batchv1.JobFailed {
+			return true
+		}
+	}
+	return false
 }

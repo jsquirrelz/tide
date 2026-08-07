@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -96,16 +97,28 @@ func TestCullCascade_KillSubtreeJobs_SiblingJobSurvives(t *testing.T) {
 	}
 }
 
+// withJobCondition stamps a True Job condition (batchv1.JobComplete or
+// batchv1.JobFailed) — what a genuinely terminal Job carries, and what
+// killSubtreeJobs's filter reads since WR-01. Status.Active == 0 alone is
+// NOT terminal: a just-created Job has Active == 0 too.
+func withJobCondition(job *batchv1.Job, condType batchv1.JobConditionType) *batchv1.Job {
+	job.Status.Conditions = append(job.Status.Conditions, batchv1.JobCondition{
+		Type:   condType,
+		Status: corev1.ConditionTrue,
+	})
+	return job
+}
+
 // TestCullCascade_KillSubtreeJobs_CompletedJobSurvives: a Job already
-// completed (Status.Active == 0) is left alone even though its owner is in
-// the culled set — deleting it would destroy completion evidence the
-// roll-up still needs.
+// completed (a True JobComplete condition) is left alone even though its
+// owner is in the culled set — deleting it would destroy completion evidence
+// the roll-up still needs.
 func TestCullCascade_KillSubtreeJobs_CompletedJobSurvives(t *testing.T) {
 	ctx := context.Background()
 	project := newCullProject("proj")
 	culledTaskUID := types.UID("uid-culled-task")
 
-	completedJob := newCullJob("job-completed", culledTaskUID, "Task", 0)
+	completedJob := withJobCondition(newCullJob("job-completed", culledTaskUID, "Task", 0), batchv1.JobComplete)
 
 	c := newCullFakeClient(t, project, completedJob)
 
@@ -120,6 +133,64 @@ func TestCullCascade_KillSubtreeJobs_CompletedJobSurvives(t *testing.T) {
 	var got batchv1.Job
 	if err := c.Get(ctx, client.ObjectKeyFromObject(completedJob), &got); err != nil {
 		t.Fatalf("completed Job was deleted; want survives: %v", err)
+	}
+}
+
+// TestCullCascade_KillSubtreeJobs_FailedJobSurvives: the other terminal
+// condition. A Failed Job's evidence is just as load-bearing as a Complete
+// one's, and it holds no running Pod to kill.
+func TestCullCascade_KillSubtreeJobs_FailedJobSurvives(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	culledTaskUID := types.UID("uid-culled-task")
+
+	failedJob := withJobCondition(newCullJob("job-failed", culledTaskUID, "Task", 0), batchv1.JobFailed)
+
+	c := newCullFakeClient(t, project, failedJob)
+
+	killed, err := killSubtreeJobs(ctx, c, project, map[types.UID]struct{}{culledTaskUID: {}})
+	if err != nil {
+		t.Fatalf("killSubtreeJobs: %v", err)
+	}
+	if len(killed) != 0 {
+		t.Errorf("killed = %v; want empty — a Failed Job must survive", killed)
+	}
+}
+
+// TestCullCascade_KillSubtreeJobs_NotYetScheduledJobIsKilled is WR-01's
+// regression lock. The old filter was `job.Status.Active > 0`, which
+// conflates "completed" with "not yet started": a dispatch Job created
+// moments before the cascade (the Job controller has not created its Pod
+// yet) — or a suspended Job — carries Active == 0 with no terminal
+// condition, so it survived the cull AND then ran to completion. A culled
+// or rescoped subtree could still burn one full executor/planner session
+// exactly when the operator had just declared the work dead.
+func TestCullCascade_KillSubtreeJobs_NotYetScheduledJobIsKilled(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	culledTaskUID := types.UID("uid-culled-task")
+
+	// Created moments ago: no Pod yet, no terminal condition.
+	freshJob := newCullJob("job-just-created", culledTaskUID, "Task", 0)
+	// Suspended: also Active == 0, also not terminal, also will run later.
+	suspended := newCullJob("job-suspended", culledTaskUID, "Task", 0)
+	suspendTrue := true
+	suspended.Spec.Suspend = &suspendTrue
+
+	c := newCullFakeClient(t, project, freshJob, suspended)
+
+	killed, err := killSubtreeJobs(ctx, c, project, map[types.UID]struct{}{culledTaskUID: {}})
+	if err != nil {
+		t.Fatalf("killSubtreeJobs: %v", err)
+	}
+	if len(killed) != 2 {
+		t.Errorf("killed = %v; want both the just-created and the suspended Job — Active==0 is not evidence of completion", killed)
+	}
+	for _, job := range []*batchv1.Job{freshJob, suspended} {
+		var got batchv1.Job
+		if gErr := c.Get(ctx, client.ObjectKeyFromObject(job), &got); !apierrors.IsNotFound(gErr) {
+			t.Errorf("%s still exists (err=%v); want deleted before it can start spending", job.Name, gErr)
+		}
 	}
 }
 
