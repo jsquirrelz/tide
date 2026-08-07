@@ -17,6 +17,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -69,7 +70,7 @@ func TestCullRefusesWithoutForce(t *testing.T) {
 	phA := cullFixturePhase("ph-a", "ms-alpha")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
 
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, false, "", io.Discard, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, false, "", 0, io.Discard, io.Discard)
 	if err == nil {
 		t.Fatal("expected refusal error without --force")
 	}
@@ -93,7 +94,7 @@ func TestCullDryRunMutatesNothingEvenWithForce(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
 
 	out := io.Discard
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", true /* force */, true /* dryRun */, "", out, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", true /* force */, true /* dryRun */, "", 0, out, io.Discard)
 	if err != nil {
 		t.Fatalf("cullRun dry-run: %v", err)
 	}
@@ -120,7 +121,7 @@ func TestCullDryRunListsOwnershipAndDependentsExcludesSibling(t *testing.T) {
 		WithObjects(phA, phB, plA1, tkA1, plC).Build()
 
 	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, true /* dryRun */, "", out, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, true /* dryRun */, "", 0, out, io.Discard)
 	if err != nil {
 		t.Fatalf("cullRun dry-run: %v", err)
 	}
@@ -151,7 +152,7 @@ func TestCullPreviewSurfacesListError(t *testing.T) {
 		},
 	})
 
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, true, "", io.Discard, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, true, "", 0, io.Discard, io.Discard)
 	if err == nil {
 		t.Fatal("expected the injected List error to surface, not be silently swallowed")
 	}
@@ -166,11 +167,99 @@ func TestCullAlreadyCulledIsNoOp(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
 
 	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, false, "", out, io.Discard)
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, false, "", 0, out, io.Discard)
 	if err != nil {
 		t.Fatalf("cullRun on already-culled target should exit zero; got %v", err)
 	}
 	if !strings.Contains(strings.ToLower(out.String()), "already culled") {
 		t.Errorf("expected an 'already culled' notice; got:\n%s", out.String())
+	}
+}
+
+// --- Plan 62-06 Task 3 — RED tests for the marker patch, admission-error
+// pass-through, and the bounded post-patch echo. ---
+
+func TestCullForceAppliesCullMarkerViaMergeFrom(t *testing.T) {
+	phA := cullFixturePhase("ph-a", "ms-alpha")
+	phA.Spec.SharedContext = "existing-context" // unrelated field MergeFrom must preserve
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+
+	out := &bytes.Buffer{}
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "bad output already consumed", 0, out, io.Discard)
+	if err != nil {
+		t.Fatalf("cullRun --force: %v", err)
+	}
+
+	var got tidev1alpha3.Phase
+	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-a"}, &got); gerr != nil {
+		t.Fatalf("get phase: %v", gerr)
+	}
+	if got.Spec.Culled == nil {
+		t.Fatal("expected Spec.Culled to be set after --force")
+	}
+	if got.Spec.Culled.Reason != "bad output already consumed" {
+		t.Errorf("Spec.Culled.Reason = %q, want the --reason value", got.Spec.Culled.Reason)
+	}
+	if got.Spec.Culled.RequestedAt.IsZero() {
+		t.Error("Spec.Culled.RequestedAt should be set to now")
+	}
+	if got.Spec.SharedContext != "existing-context" {
+		t.Errorf("MergeFrom must preserve unrelated fields; SharedContext = %q", got.Spec.SharedContext)
+	}
+}
+
+func TestCullForceSurfacesAdmissionMessageVerbatim(t *testing.T) {
+	phA := cullFixturePhase("ph-a", "ms-alpha")
+	base := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+	const admissionMsg = "admission webhook \"vphase.kb.io\" denied the request: cull marker is immutable once set"
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			return errors.New(admissionMsg)
+		},
+	})
+
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "", 0, io.Discard, io.Discard)
+	if err == nil {
+		t.Fatal("expected the injected admission error to surface")
+	}
+	if !strings.Contains(err.Error(), admissionMsg) {
+		t.Errorf("expected the admission message verbatim, not paraphrased; got %q", err.Error())
+	}
+}
+
+func TestCullWaitZeroSkipsPollAndExitsZero(t *testing.T) {
+	phA := cullFixturePhase("ph-a", "ms-alpha")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+
+	out := &bytes.Buffer{}
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "", 0, out, io.Discard)
+	if err != nil {
+		t.Fatalf("--wait=0 should still exit zero; got %v", err)
+	}
+	if !strings.Contains(strings.ToLower(out.String()), "--wait=0") && !strings.Contains(strings.ToLower(out.String()), "skip") {
+		t.Errorf("expected an explicit note that the post-patch echo was skipped; got:\n%s", out.String())
+	}
+}
+
+func TestCullForceEchoesAuthoritativeCulledSetOnceConverged(t *testing.T) {
+	orig := cullPollInterval
+	cullPollInterval = 5 * time.Millisecond
+	t.Cleanup(func() { cullPollInterval = orig })
+
+	phA := cullFixturePhase("ph-a", "ms-alpha")
+	phA.Status.Phase = tidev1alpha3.LevelPhaseCulled // simulate the controller having already converged
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+
+	out := &bytes.Buffer{}
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "", 2*time.Second, out, io.Discard)
+	if err != nil {
+		t.Fatalf("cullRun --force with wait: %v", err)
+	}
+	got := out.String()
+	if !strings.Contains(got, "ph-a") {
+		t.Errorf("authoritative echo should mention ph-a; got:\n%s", got)
+	}
+	if strings.Contains(strings.ToLower(got), "still running") {
+		t.Errorf("a converged echo should not claim the cascade is still running; got:\n%s", got)
 	}
 }
