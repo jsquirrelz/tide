@@ -156,3 +156,7 @@ None - no external service configuration required.
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+All created files verified present (`api/v1alpha3/oversight_types.go`, `api/v1alpha3/oversight_types_test.go`, `internal/controller/oversight_cel_test.go`, this SUMMARY.md) and all four task/summary commits verified in `git log` (`ed0329fe`, `dafdcb39`, `b645ab90`, `7a499c3b`).
