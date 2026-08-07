@@ -516,10 +516,10 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 62-03-PLAN.md — OVR-04 dead-schema removal: Autonomy, EvaluatorRef, VerificationSpec.Evaluator (wave 2)
-- [ ] 62-04-PLAN.md — Cull cascade engine: transitive mark + kill-now, CullReconciler + RBAC (wave 2)
-- [ ] 62-05-PLAN.md — Loop-native provenance: oversight spans, System-loop promotion spans, sibling-group correlation, Phoenix recipes (wave 2)
-- [ ] 62-06-PLAN.md — CLI: kind/name addressing + `tide cull` (wave 2)
+- [x] 62-03-PLAN.md — OVR-04 dead-schema removal: Autonomy, EvaluatorRef, VerificationSpec.Evaluator (wave 2)
+- [x] 62-04-PLAN.md — Cull cascade engine: transitive mark + kill-now, CullReconciler + RBAC (wave 2)
+- [x] 62-05-PLAN.md — Loop-native provenance: oversight spans, System-loop promotion spans, sibling-group correlation, Phoenix recipes (wave 2)
+- [x] 62-06-PLAN.md — CLI: kind/name addressing + `tide cull` (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -579,5 +579,5 @@ Plans:
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
-| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 2/14 | In Progress|  |
+| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 6/14 | In Progress|  |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
