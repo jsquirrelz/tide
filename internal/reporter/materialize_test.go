@@ -195,6 +195,93 @@ func TestMaterializeChildCRDsIdempotent(t *testing.T) {
 	}
 }
 
+// TestMaterializeChildCRDs_SupersededNameCollisionRejected is CR-04's
+// regression lock. The 62-15 fix let the reporter BATCH proceed when only
+// superseded children exist, but per-object collisions still fell through to
+// the blanket AlreadyExists-is-success swallow. Superseded children are
+// deliberately never deleted ("visible, inert" — D-01), so a fresh re-plan
+// emitting a child with the same name silently created nothing: the old
+// object then satisfied the parent's idempotency guards AS IF it were the
+// fresh child, until approval culled it by label. That unit of re-planned
+// work was permanently lost, its name occupied forever (a later reporter
+// re-run hits the same AlreadyExists), and nothing surfaced the loss.
+// Collision is likely at the Plan level, where task names follow a
+// deterministic task-NN convention.
+func TestMaterializeChildCRDs_SupersededNameCollisionRejected(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	parent := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{
+			UID: types.UID("phase-uid-cr04"), Name: "anchor-phase", Namespace: "default",
+		},
+	}
+	// The OLD, rescope-superseded Plan still occupying the name.
+	old := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "plan-01", Namespace: "default",
+			Labels: map[string]string{owner.LabelSupersededByRescope: "1"},
+		},
+		Spec: tideprojectv1alpha3.PlanSpec{PhaseRef: "anchor-phase"},
+	}
+	if err := c.Create(context.Background(), old); err != nil {
+		t.Fatalf("create superseded plan: %v", err)
+	}
+
+	rawSpec, _ := json.Marshal(tideprojectv1alpha3.PlanSpec{PhaseRef: "anchor-phase"})
+	children := []pkgdispatch.ChildCRDSpec{
+		{Kind: "Plan", Name: "plan-01", Spec: runtime.RawExtension{Raw: rawSpec}},
+	}
+
+	err := MaterializeChildCRDs(context.Background(), c, scheme, parent, children)
+	if err == nil {
+		t.Fatal("expected an error: a fresh re-plan child colliding with a still-present superseded child must never be swallowed as idempotent success")
+	}
+	if !errors.Is(err, ErrSupersededNameCollision) {
+		t.Errorf("error = %v; want it to wrap ErrSupersededNameCollision so the reporter can relay it distinctly", err)
+	}
+	if !strings.Contains(err.Error(), "plan-01") {
+		t.Errorf("error = %v; want it to name the colliding child so the operator can act", err)
+	}
+}
+
+// TestMaterializeChildCRDs_OrdinaryAlreadyExistsStillIdempotent pins the
+// preserved half of CR-04: a collision with an ORDINARY (non-superseded)
+// occupant stays idempotent success — the SUB-03 / Pitfall F watch-lag race
+// handling and every expanded tidepool member depend on it.
+func TestMaterializeChildCRDs_OrdinaryAlreadyExistsStillIdempotent(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	parent := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{
+			UID: types.UID("phase-uid-cr04b"), Name: "anchor-phase", Namespace: "default",
+		},
+	}
+	existing := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "plan-01", Namespace: "default"},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "anchor-phase"},
+	}
+	if err := c.Create(context.Background(), existing); err != nil {
+		t.Fatalf("create existing plan: %v", err)
+	}
+
+	rawSpec, _ := json.Marshal(tideprojectv1alpha3.PlanSpec{PhaseRef: "anchor-phase"})
+	children := []pkgdispatch.ChildCRDSpec{
+		{Kind: "Plan", Name: "plan-01", Spec: runtime.RawExtension{Raw: rawSpec}},
+	}
+
+	if err := MaterializeChildCRDs(context.Background(), c, scheme, parent, children); err != nil {
+		t.Errorf("MaterializeChildCRDs on an ordinary pre-existing child: %v (want nil — idempotent)", err)
+	}
+}
+
 // TestChildrenAlreadyMaterialized_RescopeSupersededChildExcluded is a 62-15
 // regression, found live during 62-15 Task 2's own re-lap: a Phase's fresh
 // re-plan could never materialize its own child Plan, because the anchor's

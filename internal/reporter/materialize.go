@@ -105,6 +105,13 @@ var MaxShapeCeilingTask = DefaultMaxShapeCeilingTask
 // finding).
 var ErrTidepoolShapeRejected = errors.New("materialize: tidepool shape rejected")
 
+// ErrSupersededNameCollision is the CR-04 sentinel: a fresh re-plan child's
+// name is already occupied by an old, rescope-superseded child that D-01
+// deliberately keeps alive ("visible, inert"). errors.Is matches it through
+// the wrapped error rejectSupersededNameCollision returns, so a caller can
+// distinguish this poisoned-batch class from a generic create failure.
+var ErrSupersededNameCollision = errors.New("materialize: fresh child name collides with a rescope-superseded child")
+
 // TidepoolShapeRejectedError carries the structured detail behind
 // ErrTidepoolShapeRejected. errors.Is(err, ErrTidepoolShapeRejected) matches
 // via Unwrap; errors.As unpacks this type for the Child/RequestedN/Ceiling
@@ -383,10 +390,68 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 				}
 				// AlreadyExists: idempotent success (SUB-03 / Pitfall F) — covers
 				// every expanded tidepool member (siblings + reduce) too.
+				// EXCEPT when the occupant is a rescope-superseded old child
+				// (CR-04) — see rejectSupersededNameCollision.
+				if cErr := rejectSupersededNameCollision(ctx, c, obj, child.Kind); cErr != nil {
+					return cErr
+				}
 			}
 		}
 	}
 	return nil
+}
+
+// rejectSupersededNameCollision inspects whatever object already occupies
+// obj's name after an AlreadyExists Create, and refuses the whole batch when
+// that occupant is an old, rescope-superseded child.
+//
+// Rescope-superseded children are deliberately never deleted — they stay
+// "visible, inert" until the operator approves the replacement (D-01). The
+// 62-15 fix let the reporter BATCH proceed when only superseded children
+// exist (ChildrenAlreadyMaterialized), but per-object collisions still fell
+// through to the blanket AlreadyExists-is-idempotent-success swallow: a
+// fresh re-plan emitting a child with a superseded child's name created
+// NOTHING, the old object then satisfied the parent's idempotency guards as
+// if it were the fresh child, and at approval the supersede cascade culled
+// it by label. That unit of re-planned work was permanently lost, its name
+// occupied forever (every reporter re-run hits the same AlreadyExists), and
+// nothing surfaced the loss. Collision is likely at the Plan level, where
+// task names follow a deterministic task-NN convention, and plausible at
+// higher levels where a revision keeps most child names.
+//
+// Fail-closed and loud — the same posture as this function's other planner-
+// contract violations (Kind allowlist, tidepool shape), which also poison
+// the whole batch. Renaming the fresh child behind the planner's back was
+// rejected: every spec.dependsOn edge in the same envelope references the
+// original names, so a suffix would silently break the declared DAG.
+//
+// An occupant that is NOT superseded keeps the original idempotent-success
+// behavior. A failure to READ the occupant is surfaced, never assumed benign.
+func rejectSupersededNameCollision(ctx context.Context, c client.Client, obj client.Object, kind string) error {
+	// DeepCopyObject yields a fresh object of the same concrete type; the Get
+	// overwrites every field, so no state from the un-created obj survives.
+	existing, ok := obj.DeepCopyObject().(client.Object)
+	if !ok {
+		return fmt.Errorf("MaterializeChildCRDs: unexpected DeepCopyObject type %T for %s/%s", obj, kind, obj.GetName())
+	}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(obj), existing); err != nil {
+		if apierrors.IsNotFound(err) {
+			// Deleted between the Create and this Get — the next reporter pass
+			// creates it cleanly. Nothing was silently swallowed.
+			return nil
+		}
+		return fmt.Errorf("MaterializeChildCRDs: inspect existing %s/%s after AlreadyExists: %w", kind, obj.GetName(), err)
+	}
+	if !rescopeSupersededChild(existing) {
+		return nil // ordinary watch-lag / retry collision — idempotent success.
+	}
+	return fmt.Errorf(
+		"MaterializeChildCRDs: fresh child %s/%s collides with a rescope-superseded child of the same name "+
+			"(label %s=%q); refusing the whole batch rather than silently dropping the re-planned work — "+
+			"re-run the rescope with a distinct child name: %w",
+		kind, obj.GetName(), owner.LabelSupersededByRescope,
+		existing.GetLabels()[owner.LabelSupersededByRescope], ErrSupersededNameCollision,
+	)
 }
 
 // buildChildMembers decodes one ChildCRDSpec into the client.Object(s) that
