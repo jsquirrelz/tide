@@ -350,6 +350,8 @@ func (r *TaskReconciler) sharedPVCName() string {
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=tasks/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=tasks/finalizers,verbs=update
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=plans,verbs=get;list;watch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=phases,verbs=get;list;watch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=milestones,verbs=get;list;watch
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
@@ -838,6 +840,15 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 	// deliberate, tested behavior change from Task's prior Import-checked-SECOND
 	// order — see co_occurring_holds_test.go.
 	if held, result := checkDispatchHolds(ctx, project, "task", task.Name); held {
+		return taskGateResult{shouldHalt: true, result: result}, nil
+	}
+	// Phase 62 OVR-01/02/03: the node-scoped sibling hold chain (culled ->
+	// rescope-held -> budget-exhausted) — see checkOversightHolds in
+	// oversight_holds.go. Called immediately AFTER checkDispatchHolds
+	// (D-62-10c: two readable concepts, never folded into one).
+	if held, result, oErr := checkOversightHolds(ctx, r.Client, project, "task", task.Name, task); oErr != nil {
+		return taskGateResult{}, oErr
+	} else if held {
 		return taskGateResult{shouldHalt: true, result: result}, nil
 	}
 

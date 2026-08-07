@@ -117,6 +117,7 @@ func (r *PlanReconciler) sharedPVCName() string {
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=plans/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=plans/finalizers,verbs=update
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=phases,verbs=get;list;watch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=milestones,verbs=get;list;watch
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;delete
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=waves,verbs=get;list;watch;create;update;patch;delete
@@ -404,6 +405,15 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		// (Billing/Failure/Budget/Import) -- see checkDispatchHolds in
 		// dispatch_helpers.go for the order/requeue rationale.
 		if held, res := checkDispatchHolds(ctx, earlyProject, "plan", plan.Name); held {
+			return res, true, nil
+		}
+		// Phase 62 OVR-01/02/03: the node-scoped sibling hold chain (culled ->
+		// rescope-held -> budget-exhausted) — see checkOversightHolds in
+		// oversight_holds.go. Called immediately AFTER checkDispatchHolds
+		// (D-62-10c: two readable concepts, never folded into one).
+		if held, res, oErr := checkOversightHolds(ctx, r.Client, earlyProject, "plan", plan.Name, plan); oErr != nil {
+			return ctrl.Result{}, true, oErr
+		} else if held {
 			return res, true, nil
 		}
 	}
