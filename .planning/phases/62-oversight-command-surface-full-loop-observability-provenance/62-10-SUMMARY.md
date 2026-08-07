@@ -147,3 +147,18 @@ None - no external service configuration required.
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+- FOUND: internal/controller/budget_envelope.go
+- FOUND: internal/controller/budget_envelope_test.go
+- FOUND: internal/controller/budget_envelope_regression_test.go
+- FOUND: internal/controller/oversight_holds.go
+- FOUND: internal/controller/oversight_holds_test.go
+- FOUND commit: 455a00ff (Task 1)
+- FOUND commit: 250cb75a (Task 2)
+- FOUND commit: 44b53ba7 (Task 3)
+- FOUND commit: 2e70d33f (SUMMARY.md)
+- VERIFIED: full `internal/controller` envtest suite (351 specs) green, `cmd/tide` suite green (both confirmed via `go test ./internal/controller/... ./cmd/tide/... -count=1`, exit 0)
+- VERIFIED: `go build ./...`, `go vet ./...`, full-repo `golangci-lint run ./...` (0 issues) all clean
+- VERIFIED: `make verify-no-rbac-wildcards`, `make verify-rbac-marker-discipline` both pass
