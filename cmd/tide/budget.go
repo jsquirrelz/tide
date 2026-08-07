@@ -151,8 +151,8 @@ func budgetMoveRun(
 	// "can only under-allocate" fail-safe contract.
 	if fromKN.Kind == toKN.Kind && fromKN.Name == toKN.Name {
 		return fmt.Errorf(
-			"tide: budget move: --from and --to name the same envelope (%s/%s); "+
-				"moving allocation to itself would mint %s out of thin air — use `tide budget set %s/%s --amount <cents>` to change one ceiling",
+			"tide: budget move: --from and --to name the same envelope (%s/%s); moving allocation "+
+				"to itself would mint %s out of thin air — use `tide budget set %s/%s --amount <cents>` instead",
 			fromKN.Kind, fromKN.Name, usdString(amountCents), fromKN.Kind, fromKN.Name)
 	}
 
@@ -160,8 +160,11 @@ func budgetMoveRun(
 	if err != nil {
 		return err
 	}
-	toObj, err := GetNode(ctx, c, ns, toKN)
-	if err != nil {
+	// --to is resolved HERE only to prove it exists before any patch (the
+	// zero-patches-on-failed-validation contract). Its VALUE is deliberately
+	// discarded: the grow below re-Gets it after the shrink lands, since this
+	// snapshot predates the shrink and any other write since (WR-07).
+	if _, err := GetNode(ctx, c, ns, toKN); err != nil {
 		return err
 	}
 
@@ -212,7 +215,8 @@ func budgetMoveRun(
 	if err := setBudgetEnvelope(fromObj, &tidev1alpha3.BudgetEnvelope{AllocatedCents: newFromAmount}); err != nil {
 		return err
 	}
-	if err := c.Patch(ctx, fromObj, client.MergeFromWithOptions(fromOriginal, client.MergeFromWithOptimisticLock{})); err != nil {
+	fromPatch := client.MergeFromWithOptions(fromOriginal, client.MergeFromWithOptimisticLock{})
+	if err := c.Patch(ctx, fromObj, fromPatch); err != nil {
 		return fmt.Errorf("tide: budget move: shrink %s/%s: %w — nothing moved", fromKN.Kind, fromKN.Name, err)
 	}
 
@@ -220,7 +224,7 @@ func budgetMoveRun(
 	// snapshot taken during validation predates the shrink, and any other
 	// write that landed since would be clobbered by an absolute-value patch
 	// computed from it.
-	toObj, err = GetNode(ctx, c, ns, toKN)
+	toObj, err := GetNode(ctx, c, ns, toKN)
 	if err != nil {
 		return fmt.Errorf(
 			"tide: budget move: %s/%s was shrunk by %s (now %s) but re-reading %s/%s failed: %w — "+
@@ -243,7 +247,8 @@ func budgetMoveRun(
 	if err := setBudgetEnvelope(toObj, &tidev1alpha3.BudgetEnvelope{AllocatedCents: newToAmount}); err != nil {
 		return err
 	}
-	if err := c.Patch(ctx, toObj, client.MergeFromWithOptions(toOriginal, client.MergeFromWithOptimisticLock{})); err != nil {
+	toPatch := client.MergeFromWithOptions(toOriginal, client.MergeFromWithOptimisticLock{})
+	if err := c.Patch(ctx, toObj, toPatch); err != nil {
 		return fmt.Errorf(
 			"tide: budget move: %s/%s was shrunk by %s (now %s) but growing %s/%s failed: %v — "+
 				"total allocation is now SMALLER; finish by hand with: tide budget set %s/%s --amount %d",
