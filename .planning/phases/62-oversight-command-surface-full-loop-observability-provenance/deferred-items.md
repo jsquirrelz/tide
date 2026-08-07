@@ -25,6 +25,26 @@ auto-fix issues directly caused by the current task's changes).
   removal), and the flagged lines are intentionally-legacy fixture literals, not a real schema
   drift this plan introduced.
 
+## 62-13
+
+- **`go vet`-clean but leftover `test/integration/kind/project.yaml` after a full `make
+  test-int` run.** `import_resume_test.go:234`'s round-trip fixture writes
+  `project.yaml` into the package's own working directory (the `tide import-envelopes`
+  CLI's output path) and attempts `defer os.Remove("project.yaml")`, but the file was
+  still present after this plan's own `make test-int` run completed 0 failures. Pre-existing
+  (confirmed via `git log -- test/integration/kind/import_resume_test.go` — this plan's diff
+  is `fixtures_test.go` + the new `oversight_verbs_test.go` only, zero touches to
+  `import_resume_test.go`). Not fixed — the stray file was deleted (not committed); the
+  cleanup-ordering edge case in a pre-existing test's `defer` is out of this plan's scope.
+- **Cosmetic: `[controller-runtime] log.SetLogger(...) was never called` one-time stack-trace
+  dump** on `oversight_verbs_test.go`'s first `client.New(...).Create(...)` call per standalone
+  `TestOversight*` function. Benign (a K8s API deprecation-warning handler with no configured
+  logr sink prints its own call stack once); does not affect correctness or the MAKE_EXIT
+  result. Not fixed — `egress_policy_test.go` (the file's own structural precedent) has the
+  identical characteristic and leaves it unaddressed for the same reason: a standalone Test
+  function must not call `log.SetLogger` in a way that could race Ginkgo's own
+  `logf.SetLogger` call in `TestIntegrationKind`'s `BeforeSuite` within the same process.
+
 ## debug13b boundary-push load-race — 4th occurrence (Wave 1 post-merge gate, 2026-08-06)
 `project_boundary_push_test.go:685` Test 9 timed out under full-suite CPU contention during the
 Phase 62 Wave 1 post-merge gate; all 9 debug13b specs pass in isolation immediately after

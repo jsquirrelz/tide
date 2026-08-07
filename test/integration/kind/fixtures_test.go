@@ -127,11 +127,40 @@ func newStubMilestone(ns, name, projectRef string) *tideprojectv1alpha3.Mileston
 	}
 }
 
+// phaseOpt customizes a Phase fixture produced by newStubPhase.
+type phaseOpt func(*tideprojectv1alpha3.Phase)
+
 // newStubPhase returns a Phase referencing milestoneRef.
-func newStubPhase(ns, name, milestoneRef string) *tideprojectv1alpha3.Phase {
-	return &tideprojectv1alpha3.Phase{
+func newStubPhase(ns, name, milestoneRef string, opts ...phaseOpt) *tideprojectv1alpha3.Phase {
+	p := &tideprojectv1alpha3.Phase{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
 		Spec:       tideprojectv1alpha3.PhaseSpec{MilestoneRef: milestoneRef},
+	}
+	for _, o := range opts {
+		o(p)
+	}
+	return p
+}
+
+// withBudgetEnvelope sets Spec.Budget on a Phase fixture — the Phase 62
+// OVR-03 per-level spend ceiling (D-62-10a: Milestone/Phase only). Sets only
+// its own field, matching the file's option convention.
+func withBudgetEnvelope(cents int64) phaseOpt {
+	return func(p *tideprojectv1alpha3.Phase) {
+		p.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: cents}
+	}
+}
+
+// withRescopeMarker sets Spec.Rescope on a Phase fixture — the Phase 62
+// OVR-02 trigger reconcileRescope's Step 1 reads off Spec.Rescope
+// (rescope_hold.go). Sets only its own field.
+func withRescopeMarker(revision int64) phaseOpt {
+	return func(p *tideprojectv1alpha3.Phase) {
+		p.Spec.Rescope = &tideprojectv1alpha3.RescopeMarker{
+			Revision:    revision,
+			Note:        "oversight_verbs_test",
+			RequestedAt: metav1.Now(),
+		}
 	}
 }
 
@@ -153,6 +182,18 @@ func newStubPlan(ns, name, phaseRef string, opts ...planOpt) *tideprojectv1alpha
 // withPlanProjectLabel stamps the tideproject.k8s/project selector label.
 func withPlanProjectLabel(project string) planOpt {
 	return func(p *tideprojectv1alpha3.Plan) { p.Labels[labelProject] = project }
+}
+
+// withCullMarker sets Spec.Culled on a Plan fixture — the direct-seed
+// trigger cull_cascade.go's collectCullSeeds looks for (Phase 62 OVR-01).
+// Sets only its own field.
+func withCullMarker() planOpt {
+	return func(p *tideprojectv1alpha3.Plan) {
+		p.Spec.Culled = &tideprojectv1alpha3.CullMarker{
+			Reason:      "oversight_verbs_test",
+			RequestedAt: metav1.Now(),
+		}
+	}
 }
 
 // taskOpt customizes a Task fixture produced by newStubTask.
