@@ -231,7 +231,19 @@ func checkOversightHolds(
 			return true, ctrl.Result{}, nil
 		}
 	}
-	for _, n := range chain {
+	// Rescope-hold walks ANCESTORS ONLY (chain[1:]), never the node itself
+	// (chain[0]) — a 62-14 live-proof finding. reconcileRescope
+	// (rescope_hold.go) clears Status.Phase="" specifically so this same
+	// dispatch path can re-enter and author the rescoped node's OWN fresh
+	// planner Job, but ConditionRescopeHold stays True on that same node
+	// until operator approval (rescope_supersede.go) — which itself requires
+	// this exact re-dispatch to reach AwaitingApproval first. Checking the
+	// node against its own not-yet-cleared hold deadlocks it forever.
+	// "Hold everything UNDER the node" (this file's own package doc) means
+	// descendants, not the node's own re-authoring step — a DESCENDANT's own
+	// checkOversightHolds call still walks its full chain (including the
+	// held ancestor), so dispatch under the node stays correctly blocked.
+	for _, n := range chain[1:] {
 		if checkRescopeHold(n) {
 			logger.V(1).Info("dispatch held: rescope hold", "level", level, "name", objName, "heldBy", n.GetName(), "project", projectName)
 			return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil

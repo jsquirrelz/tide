@@ -210,6 +210,57 @@ func TestOversightHolds_AncestorPhaseRescopeHold_HoldsTask(t *testing.T) {
 	}
 }
 
+// ---------- 62-14 live-proof finding: self rescope-hold must not deadlock the rescoped node's own re-dispatch ----------
+
+// TestOversightHolds_SelfRescopeHold_DoesNotBlockOwnPlannerRedispatch reproduces
+// the live 62-14 deadlock: reconcileRescope (rescope_hold.go) clears
+// Status.Phase="" specifically so the CALLER's own dispatch path can
+// re-enter and author a fresh planner Job for the SAME node — but
+// ConditionRescopeHold stays True on that SAME node until operator approval
+// (rescope_supersede.go). Every one of the four dispatch reconcilers
+// (milestone/phase/plan/task) calls checkOversightHolds(level, node.Name,
+// node) for its OWN node before dispatching, and resolveOversightAncestorChain
+// seeds chain[0] with the node itself — so, before this fix, a rescoped
+// Phase could never re-dispatch its own planner: its own not-yet-cleared
+// RescopeHold condition held itself forever, and RescopeHold only clears on
+// approval, which requires the very re-plan this deadlock prevents. Proven
+// live on a real kind cluster (62-14-oversight-live-proof/RESULT.md Leg 2);
+// this is the regression lock. The DESCENDANT hold (a Task under the SAME
+// held Phase) must still be held — TestOversightHolds_AncestorPhaseRescopeHold_HoldsTask
+// pins that unchanged.
+func TestOversightHolds_SelfRescopeHold_DoesNotBlockOwnPlannerRedispatch(t *testing.T) {
+	chain := makeOversightChain("self-rescope")
+	stampRescopeHold(&chain.phase.Status.Conditions)
+
+	s := fakeSchemeWithAll(t)
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(chain.task, chain.plan, chain.phase, chain.milestone).
+		WithStatusSubresource(&tideprojectv1alpha3.Task{}, &tideprojectv1alpha3.Plan{}, &tideprojectv1alpha3.Phase{}, &tideprojectv1alpha3.Milestone{}).
+		Build()
+
+	held, _, err := checkOversightHolds(context.Background(), c, nil, "phase", chain.phase.Name, chain.phase)
+	if err != nil {
+		t.Fatalf("checkOversightHolds: %v", err)
+	}
+	if held {
+		t.Fatal("expected held=false: a Phase's own not-yet-cleared RescopeHold must not block its OWN planner re-dispatch (it would deadlock forever — RescopeHold only clears on operator approval, which requires this exact re-dispatch to happen first)")
+	}
+
+	// Paired assertion: the SAME held Phase must still hold a DESCENDANT
+	// Task's dispatch — the fix must be scoped to self-exclusion only, never
+	// weakening the ancestor-hold contract TestOversightHolds_AncestorPhaseRescopeHold_HoldsTask pins.
+	taskHeld, taskResult, err := checkOversightHolds(context.Background(), c, nil, "task", chain.task.Name, chain.task)
+	if err != nil {
+		t.Fatalf("checkOversightHolds (descendant task): %v", err)
+	}
+	if !taskHeld {
+		t.Fatal("expected held=true: a descendant Task under the SAME rescope-held Phase must still be held")
+	}
+	if taskResult.RequeueAfter != 30*time.Second {
+		t.Errorf("descendant RequeueAfter = %s; want 30s", taskResult.RequeueAfter)
+	}
+}
+
 // ---------- D-62-10d order: culled beats budget ----------
 
 func TestOversightHolds_CulledBeatsBudget(t *testing.T) {
