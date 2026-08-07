@@ -439,10 +439,10 @@ func markCulled(
 
 // killSubtreeJobs deletes in-flight (Status.Active > 0) dispatch Jobs owned
 // by any node in culledUIDs — Tasks AND the culled Milestone/Phase/Plan CRs,
-// since a planner Job is owned by the level CR, not a Task. Uses
-// DeletePropagationBackground (D-62-04e / RESEARCH A4) so the cascade
-// returns promptly — `tide cancel`'s whole-project Foreground policy is
-// deliberately NOT used here. A completed Job (Active==0) is left alone so
+// since a planner Job is owned by the level CR, not a Task. Uses Background
+// propagation (D-62-04e / RESEARCH A4) so the cascade returns promptly —
+// `tide cancel`'s whole-project Foreground policy is deliberately NOT used
+// here. A completed Job (Active==0) is left alone so
 // its completion evidence survives; a Job that vanishes between List and
 // Delete (NotFound) does not fail the cascade; any other List/Delete error
 // is surfaced, never silently swallowed (the WR-06 lesson).
