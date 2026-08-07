@@ -226,14 +226,16 @@ spec:
 		GinkgoWriter.Printf("detail endpoint response body: %s\n", string(rawBody))
 
 		Expect(detail["name"]).To(Equal("dashboard-smoke"))
-		// These three keys only exist if buildDetail ran past the
-		// spend-index build to completion — precisely the step that hung
-		// before Phase 62-17.
+		// Since the 62-17 degrade fix these three keys exist EVEN under a
+		// batch/jobs RBAC regression (buildDetail completes with envelopes
+		// omitted), so they no longer discriminate the failure this spec
+		// guards — the log assertions below carry that weight now. Kept as
+		// a basic shape check on the payload.
 		Expect(detail).To(HaveKey("milestones"))
 		Expect(detail).To(HaveKey("phases"))
 		Expect(detail).To(HaveKey("plans"))
 
-		By("asserting the RBAC denial the UAT captured is absent from the dashboard's logs")
+		By("asserting neither the RBAC denial nor the degrade path fired in the dashboard's logs")
 		// Proves the endpoint works for the RIGHT reason: a partial grant
 		// (e.g. get without list/watch) could let a cached read succeed by
 		// another path while the informer still fails to sync.
@@ -245,6 +247,14 @@ spec:
 		Expect(err).NotTo(HaveOccurred(), "kubectl logs failed: %s", string(logs))
 		Expect(string(logs)).NotTo(ContainSubstring("jobs.batch is forbidden"),
 			"dashboard log carries the RBAC-denial reflector error the Phase 62 UAT captured")
+		// Repo-owned degrade line (projects.go buildDetail) — fires in
+		// exactly the guarded failure: a batch/jobs grant regression makes
+		// the direct APIReader Jobs List fail (WR-01), buildDetail degrades
+		// to envelopes-omitted, and this line lands in the log. Unlike the
+		// client-go reflector wording above, this string is ours, so it
+		// cannot drift out from under the spec silently.
+		Expect(string(logs)).NotTo(ContainSubstring("build subtree spend index failed"),
+			"dashboard degraded the detail response — the spend-index Jobs read failed and envelopes were omitted (batch/jobs RBAC regression?)")
 	})
 })
 
