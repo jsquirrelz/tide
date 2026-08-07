@@ -34,6 +34,11 @@ import { useNodeClick } from "./NodeClickContext";
  *   - Selected (props.selected): 2px ring --color-accent.
  *   - Failed (status ∈ {Failed, PushLeaseFailed, PushLeakBlocked, Rejected}):
  *     4px destructive border-left (Argo CD sidebar-accent style).
+ *   - Culled (62-UI-SPEC §Component Contract 1, OVR-01): whole-node
+ *     `opacity-60` dim + `data-culled="true"`, NO border-left of any color —
+ *     terminal and mutually exclusive with the failed/blocked treatments even
+ *     when stale condition data co-arrives (Culled wins). The dimmed subtree
+ *     IS the cull-cascade blast-radius visualization at DAG zoom.
  *
  * Click routing: invokes the parent's `NodeClickContext` callback with the
  * node's `(kind, name)` so the consumer can route per kind. Enter key
@@ -174,6 +179,11 @@ export default function TideNodeShell({
   );
   // isBlocked drives the purple border-l-4 and data-blocked attribute.
   const isBlocked = knownConditions.length > 0;
+  // 62-UI-SPEC §Component Contract 1 (OVR-01): Culled is terminal and takes
+  // precedence over both border-left treatments — explicit, not incidental.
+  // A culled node never renders the destructive or blocked border-left even
+  // when stale blockingConditions co-arrive.
+  const isCulled = status === "Culled";
 
   // Read-only graph: handles exist only so edges have attachment anchors.
   // They must be in the DOM but invisible (no dots, no connect affordance).
@@ -191,11 +201,15 @@ export default function TideNodeShell({
     clickable && "cursor-pointer hover:bg-[var(--color-surface-overlay)]",
     // 2px accent ring when selected
     selected && "ring-2 ring-[var(--color-accent)] ring-offset-0",
-    // 4px destructive border-left for failed family
-    isFailed && "border-l-4 border-l-[var(--color-destructive)]",
+    // 4px destructive border-left for failed family — suppressed when Culled
+    // (62-UI-SPEC §Component Contract 1: Culled wins over stale condition data).
+    !isCulled && isFailed && "border-l-4 border-l-[var(--color-destructive)]",
     // 4px blocked border-left for policy-halted conditions (14-UI-SPEC §C2).
     // Destructive red takes precedence: only applied when not already failed.
-    !isFailed && isBlocked && "border-l-4 border-l-[var(--color-status-blocked)]",
+    // Also suppressed when Culled.
+    !isCulled && !isFailed && isBlocked && "border-l-4 border-l-[var(--color-status-blocked)]",
+    // Whole-node dim for the terminal Culled state (62-UI-SPEC §Component Contract 1).
+    isCulled && "opacity-60",
   );
 
   // CR-04 fix: when clickable=false, omit role="button"/tabIndex/onClick/
@@ -209,6 +223,7 @@ export default function TideNodeShell({
       data-selected={selected ? "true" : "false"}
       data-failed={isFailed ? "true" : "false"}
       data-blocked={isBlocked ? "true" : "false"}
+      data-culled={isCulled ? "true" : "false"}
       data-clickable={clickable ? "true" : "false"}
       {...(clickable
         ? {

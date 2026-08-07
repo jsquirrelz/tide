@@ -3,6 +3,7 @@ import type { Node, NodeProps } from "@xyflow/react";
 
 import TideNodeShell from "./TideNodeShell";
 import type { StatusValue } from "./StatusBadge";
+import type { ProjectBlockingCondition } from "./ConditionBadge";
 
 /**
  * <PlanNode> — fourth level in the Planning DAG (UI-SPEC §5).
@@ -21,6 +22,10 @@ export type PlanNodeData = {
   status: StatusValue;
   tasksCount?: number;
   waveCount?: number;
+  /** 62-UI-SPEC §Component Contract 1: node-scoped blocking conditions
+   *  (RescopeHold, BudgetExhausted). buildPlanningGraph always supplies this
+   *  (via `?? []`), mirroring ProjectNodeData's contract. */
+  blockingConditions: ProjectBlockingCondition[];
 } & Record<string, unknown>;
 
 type PlanNodeType = Node<PlanNodeData, "plan">;
@@ -41,6 +46,7 @@ export default function PlanNode({ data, selected }: NodeProps<PlanNodeType>) {
       width={300}
       minHeight={72}
       handleAxis="horizontal"
+      blockingConditions={data.blockingConditions}
     />
   );
 }

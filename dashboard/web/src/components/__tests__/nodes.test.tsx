@@ -529,3 +529,63 @@ describe("Custom Nodes — Test 6: blocking-conditions slot (14-UI-SPEC §C2)", 
     expect(label).toMatch(/blocked: Budget blocked$/);
   });
 });
+
+// 62-UI-SPEC §Component Contract 1: the Culled glance treatment — whole-node
+// dim, no border-left of any color, precedence over stale failed/blocked data.
+describe("Custom Nodes — Test 7: Culled glance treatment (62-UI-SPEC Component Contract 1, OVR-01)", () => {
+  it("status=Culled renders data-culled=true and opacity-60, no border-l-4", () => {
+    const { container } = renderShell({ status: "Culled" });
+    const root = container.querySelector('[data-testid="tide-node-project"]')!;
+
+    expect(root.getAttribute("data-culled")).toBe("true");
+    expect(root.className).toMatch(/opacity-60/);
+    expect(root.className).not.toMatch(/border-l-4/);
+  });
+
+  it("status=Culled with stale blockingConditions still renders NO border-l-4 (Culled wins)", () => {
+    const { container } = renderShell({
+      status: "Culled",
+      blockingConditions: [BUDGET_BLOCKED_CONDITION],
+    });
+    const root = container.querySelector('[data-testid="tide-node-project"]')!;
+
+    expect(root.getAttribute("data-culled")).toBe("true");
+    expect(root.className).toMatch(/opacity-60/);
+    // Culled precedence: no border-left of either color, even though the
+    // node still carries a whitelisted blocking condition.
+    expect(root.className).not.toMatch(/border-l-4/);
+    expect(root.className).not.toMatch(/border-l-\[var\(--color-status-blocked\)\]/);
+    expect(root.className).not.toMatch(/border-l-\[var\(--color-destructive\)\]/);
+  });
+
+  it("a non-culled Failed node still renders the destructive border (no regression)", () => {
+    const { container } = renderShell({ status: "Failed" });
+    const root = container.querySelector('[data-testid="tide-node-project"]')!;
+
+    expect(root.getAttribute("data-culled")).toBe("false");
+    expect(root.className).not.toMatch(/opacity-60/);
+    expect(root.className).toMatch(/border-l-4/);
+    expect(root.className).toMatch(/border-l-\[var\(--color-destructive\)\]/);
+  });
+
+  it("a non-culled blocked node still renders the purple border (no regression)", () => {
+    const { container } = renderShell({
+      status: "Running",
+      blockingConditions: [BUDGET_BLOCKED_CONDITION],
+    });
+    const root = container.querySelector('[data-testid="tide-node-project"]')!;
+
+    expect(root.getAttribute("data-culled")).toBe("false");
+    expect(root.className).not.toMatch(/opacity-60/);
+    expect(root.className).toMatch(/border-l-4/);
+    expect(root.className).toMatch(/border-l-\[var\(--color-status-blocked\)\]/);
+  });
+
+  it("status !== Culled with no conditions renders data-culled=false and no opacity-60 (base case)", () => {
+    const { container } = renderShell({ status: "Pending" });
+    const root = container.querySelector('[data-testid="tide-node-project"]')!;
+
+    expect(root.getAttribute("data-culled")).toBe("false");
+    expect(root.className).not.toMatch(/opacity-60/);
+  });
+});
