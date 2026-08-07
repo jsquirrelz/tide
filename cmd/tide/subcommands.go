@@ -42,4 +42,7 @@ func registerSubcommands(root *cobra.Command) {
 	// Plan 29-02/29-03 — envelope portability verbs.
 	root.AddCommand(newExportEnvelopesCmd())
 	root.AddCommand(newImportEnvelopesCmd())
+
+	// Phase 62 — Oversight command surface verbs (declarative spec patch-sugar).
+	root.AddCommand(newCullCmd())
 }

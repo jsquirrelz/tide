@@ -38,8 +38,10 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"time"
 
 	"github.com/spf13/cobra"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -58,7 +60,8 @@ var cullableKinds = []string{"milestone", "phase", "plan", "task"}
 // --dry-run was requested, in which case it never mutates regardless of
 // --force.
 func cullRun(
-	ctx context.Context, c client.Client, ns, target string, force, dryRun bool, reason string, out, errOut io.Writer,
+	ctx context.Context, c client.Client, ns, target string, force, dryRun bool, reason string, wait time.Duration,
+	out, errOut io.Writer,
 ) error {
 	kn, err := ParseKindName(target, cullableKinds...)
 	if err != nil {
@@ -94,7 +97,7 @@ func cullRun(
 		)
 	}
 
-	return applyCull(ctx, c, obj, kn, reason, out, errOut)
+	return applyCull(ctx, c, ns, obj, kn, reason, wait, out, errOut)
 }
 
 // cullMarkerOf extracts the level-specific Spec.Culled field, or nil when
@@ -337,20 +340,150 @@ func printCullGroup(out io.Writer, label string, set map[string]struct{}) {
 	}
 }
 
+// cullPollInterval is the post-patch echo's poll cadence, matching watch.go's
+// pollInterval. A var (not const) so tests can shrink it for a fast,
+// deterministic converged-echo assertion.
+var cullPollInterval = 1 * time.Second
+
 // applyCull performs the mutating, force-confirmed cull: patches the
-// CullMarker and echoes the controller's authoritative post-patch cascade.
-// Stubbed here — Plan 62-06 Task 3 replaces this body with the real
-// MergeFrom patch and the bounded poll-and-echo (D-62-06b).
+// CullMarker via client.MergeFrom on a DeepCopy (so no other spec field is
+// disturbed) and, unless --wait=0, polls for the controller's authoritative
+// post-patch cascade (D-62-06b).
 func applyCull(
-	ctx context.Context, c client.Client, obj client.Object, kn KindName, reason string, out, errOut io.Writer,
+	ctx context.Context, c client.Client, ns string, obj client.Object, kn KindName, reason string, wait time.Duration,
+	out, errOut io.Writer,
 ) error {
-	return fmt.Errorf("tide: cull mutation lands in a follow-up task (62-06 Task 3)")
+	original := obj.DeepCopyObject().(client.Object)
+	marker := &tidev1alpha3.CullMarker{Reason: reason, RequestedAt: metav1.Now()}
+	if err := setCullMarker(obj, marker); err != nil {
+		return err
+	}
+
+	patch := client.MergeFrom(original)
+	if err := c.Patch(ctx, obj, patch); err != nil {
+		// Surfaced verbatim, not paraphrased — the CEL admission messages
+		// landed in 62-01 are already written to be operator-readable.
+		return fmt.Errorf("tide: cull %s/%s: %w", kn.Kind, kn.Name, err)
+	}
+	// Informational banner on errOut, structured cascade data on out —
+	// mirrors cancel.go's confirmation-banner-on-stderr convention.
+	fmt.Fprintf(errOut, "tide: cull marker set on %s/%s\n", kn.Kind, kn.Name)
+
+	if wait <= 0 {
+		fmt.Fprintln(errOut, "  --wait=0: skipping the post-patch echo; re-check with `tide inspect-wave` "+
+			"or `kubectl get` to see the cascade converge.")
+		return nil
+	}
+
+	projectName := obj.GetLabels()[owner.LabelProject]
+	return pollAndEchoCulledSet(ctx, c, ns, projectName, wait, out)
+}
+
+// setCullMarker assigns marker to the level-specific Spec.Culled field.
+func setCullMarker(obj client.Object, marker *tidev1alpha3.CullMarker) error {
+	switch v := obj.(type) {
+	case *tidev1alpha3.Milestone:
+		v.Spec.Culled = marker
+	case *tidev1alpha3.Phase:
+		v.Spec.Culled = marker
+	case *tidev1alpha3.Plan:
+		v.Spec.Culled = marker
+	case *tidev1alpha3.Task:
+		v.Spec.Culled = marker
+	default:
+		return fmt.Errorf("tide: cannot cull object of type %T", obj)
+	}
+	return nil
+}
+
+// total is the sum of every kind's matched-name count.
+func (s *cullPreviewScope) total() int {
+	return len(s.milestones) + len(s.phases) + len(s.plans) + len(s.tasks)
+}
+
+// pollAndEchoCulledSet polls the four child kinds (project-scoped, same
+// listing helper the pre-mutation preview uses) every cullPollInterval,
+// printing the set of nodes whose Status.Phase is LevelPhaseCulled once the
+// count stops growing between two consecutive polls, or the wait window
+// elapses — whichever comes first. This is the AUTHORITATIVE blast radius:
+// server state, not the CLI's own conservative guess.
+func pollAndEchoCulledSet(
+	ctx context.Context, c client.Client, ns, projectName string, wait time.Duration, out io.Writer,
+) error {
+	deadline := time.Now().Add(wait)
+	prevTotal := -1
+	converged := false
+	var scope *cullPreviewScope
+	for {
+		var err error
+		scope, err = listCulledSet(ctx, c, ns, projectName)
+		if err != nil {
+			return err
+		}
+		if scope.total() == prevTotal {
+			converged = true
+			break
+		}
+		prevTotal = scope.total()
+		if time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(cullPollInterval)
+	}
+	printCulledEcho(out, scope, converged)
+	return nil
+}
+
+// listCulledSet lists the target's project scope and returns every node
+// whose Status.Phase is LevelPhaseCulled, grouped by kind.
+func listCulledSet(ctx context.Context, c client.Client, ns, projectName string) (*cullPreviewScope, error) {
+	inv, err := listCullInventory(ctx, c, ns, projectName)
+	if err != nil {
+		return nil, err
+	}
+	scope := newCullPreviewScope()
+	for _, m := range inv.milestones {
+		if m.Status.Phase == tidev1alpha3.LevelPhaseCulled {
+			scope.add("milestone", m.Name)
+		}
+	}
+	for _, p := range inv.phases {
+		if p.Status.Phase == tidev1alpha3.LevelPhaseCulled {
+			scope.add("phase", p.Name)
+		}
+	}
+	for _, p := range inv.plans {
+		if p.Status.Phase == tidev1alpha3.LevelPhaseCulled {
+			scope.add("plan", p.Name)
+		}
+	}
+	for _, tk := range inv.tasks {
+		if tk.Status.Phase == tidev1alpha3.LevelPhaseCulled {
+			scope.add("task", tk.Name)
+		}
+	}
+	return scope, nil
+}
+
+// printCulledEcho renders the authoritative post-patch cascade, labelled
+// distinctly from the pre-patch preview (D-62-06b), plus a still-running
+// note when the wait window elapsed before the set stopped growing.
+func printCulledEcho(out io.Writer, scope *cullPreviewScope, converged bool) {
+	fmt.Fprintln(out, "tide cull — authoritative post-patch cascade (server state):")
+	printCullGroup(out, "Milestone", scope.milestones)
+	printCullGroup(out, "Phase", scope.phases)
+	printCullGroup(out, "Plan", scope.plans)
+	printCullGroup(out, "Task", scope.tasks)
+	if !converged {
+		fmt.Fprintln(out, "  cascade still running — re-check with `tide inspect-wave` or `kubectl get` to see it finish.")
+	}
 }
 
 // newCullCmd constructs the cobra command for `tide cull`.
 func newCullCmd() *cobra.Command {
 	var force, dryRun bool
 	var reason string
+	var wait time.Duration
 	c := &cobra.Command{
 		Use:   "cull <kind>/<name>",
 		Short: "Permanently end a Milestone/Phase/Plan/Task subtree (irreversible)",
@@ -372,11 +505,13 @@ func newCullCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
-			return cullRun(cmd.Context(), c, ns, args[0], force, dryRun, reason, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			return cullRun(cmd.Context(), c, ns, args[0], force, dryRun, reason, wait, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 	c.Flags().BoolVar(&force, "force", false, "Required confirmation for the irreversible cull")
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "Print the conservative blast-radius preview without mutating anything")
 	c.Flags().StringVar(&reason, "reason", "", "Optional operator note stored on the cull marker")
+	c.Flags().DurationVar(&wait, "wait", 15*time.Second,
+		"How long to poll for the controller's authoritative post-patch cascade (0 to skip)")
 	return c
 }

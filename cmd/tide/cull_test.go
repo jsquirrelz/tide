@@ -231,13 +231,14 @@ func TestCullWaitZeroSkipsPollAndExitsZero(t *testing.T) {
 	phA := cullFixturePhase("ph-a", "ms-alpha")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
 
-	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "", 0, out, io.Discard)
+	var out, errOut bytes.Buffer
+	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "", 0, &out, &errOut)
 	if err != nil {
 		t.Fatalf("--wait=0 should still exit zero; got %v", err)
 	}
-	if !strings.Contains(strings.ToLower(out.String()), "--wait=0") && !strings.Contains(strings.ToLower(out.String()), "skip") {
-		t.Errorf("expected an explicit note that the post-patch echo was skipped; got:\n%s", out.String())
+	combined := strings.ToLower(out.String() + errOut.String())
+	if !strings.Contains(combined, "--wait=0") && !strings.Contains(combined, "skip") {
+		t.Errorf("expected an explicit note that the post-patch echo was skipped; got out:\n%s\nerrOut:\n%s", out.String(), errOut.String())
 	}
 }
 
