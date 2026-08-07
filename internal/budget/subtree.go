@@ -182,6 +182,17 @@ func settledCentsForUIDs(ctx context.Context, c client.Client, ns string, uids [
 // the same order the wave re-derivation already pays every reconcile). A
 // Task with a zero LoopStatus.CostCents (never dispatched, or terminated
 // before any envelope settled) contributes zero, never an error.
+//
+// SCOPE (WR-03): this is LEAF EXECUTOR spend, not total subtree spend.
+// LoopStatus.CostCents is committed only on the three executor terminal
+// branches (task_controller.go); verifier Jobs, verify panels, tournament
+// panels, and judge-reduce roll their usage straight into
+// Project.Status.Budget.CostSpentCents and never touch a Task leaf, and a
+// level planner Job has no leaf to attribute to at all. Every consumer —
+// the budget-envelope headroom check, `tide describe-budget`, the dashboard
+// gauge — therefore reports a SUBSET of what the project-wide cap sees. See
+// v1alpha3.BudgetEnvelope's SCOPE note for why that is recorded rather than
+// closed.
 func SubtreeSettledCents(ctx context.Context, c client.Client, ns, kind, name string) (int64, error) {
 	uids, err := DescendantTaskUIDs(ctx, c, ns, kind, name)
 	if err != nil {

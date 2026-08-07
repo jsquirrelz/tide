@@ -13,6 +13,15 @@ import type { EnvelopeSummary } from "../lib/api";
  * Eligibility is owned HERE, not by the mount point (62-UI-SPEC's explicit
  * rule): a `plan` kind or an unset envelope both render nothing — absence
  * renders nothing, zero noise.
+ *
+ * SCOPE (WR-03): `settledCents` / `reservedCents` meter LEAF EXECUTOR spend
+ * only. The verify/panel/reduce tier rolls its usage straight into the
+ * project-wide budget without ever touching a Task leaf, and level planner
+ * spend has no leaf to attribute to — so this gauge always shows a SUBSET of
+ * the project total shown elsewhere in the dashboard, by design. The
+ * aria-label wording is locked by 62-UI-SPEC §Component Contract 2 and is
+ * deliberately left unchanged; see `v1alpha3.BudgetEnvelope`'s SCOPE note
+ * for the full derivation.
  */
 
 export type BudgetEnvelopeSectionKind = "milestone" | "phase" | "plan";

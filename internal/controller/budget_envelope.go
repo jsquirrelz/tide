@@ -104,6 +104,14 @@ func checkBudgetExhausted(node client.Object) bool {
 // (blocks when committed+estimate >= cap), so the inner envelope ring and the
 // outer project-wide cap never disagree at the boundary.
 //
+// committed is LEAF EXECUTOR spend only (WR-03) — the verify/panel/reduce
+// tier and level planner spend are structurally invisible to
+// budget.SubtreeCommittedCents, so an envelope always meters a subset of
+// what the project-wide cap sees. The condition message says "executor
+// spend" so an operator comparing the two figures is not left guessing why
+// they disagree; v1alpha3.BudgetEnvelope's SCOPE note carries the full
+// derivation and why it is recorded rather than closed.
+//
 // Nil-safe / no-op paths: a nil node, an unsupported kind (Plan/Task/
 // Project), or a node with no Spec.Budget configured (acc.envelope == nil)
 // all return nil without patching — an unconfigured node never gets the
@@ -172,7 +180,7 @@ func setBudgetExhaustedIfNeeded(ctx context.Context, c client.Client, node clien
 		Status: metav1.ConditionTrue,
 		Reason: tideprojectv1alpha3.ReasonSubtreeBudgetExhausted,
 		Message: fmt.Sprintf(
-			"Budget envelope exhausted: %d cents committed against a %d cent allocation. "+
+			"Budget envelope exhausted: %d cents of executor spend committed against a %d cent allocation. "+
 				"Dispatch under this subtree is parked; siblings elsewhere keep flowing. "+
 				"Run `tide budget set %s/%s --amount <cents>` to raise the ceiling, then "+
 				"`tide resume %s/%s` to lift the park.",

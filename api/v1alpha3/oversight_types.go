@@ -97,11 +97,36 @@ type RescopeMarker struct {
 // DERIVED at read time against the shared ReservationStore (D-10), never
 // cached here (PERSIST-02). Cents internally, USD at display, matching
 // BudgetConfig's existing convention.
+//
+// SCOPE — an envelope meters LEAF EXECUTOR spend, not total subtree spend
+// (WR-03). "Committed" is settled + reserved, where settled is the sum of
+// descendant Task.Status.LoopStatus.CostCents (budget.SubtreeSettledCents)
+// and reserved is those same Tasks' live ReservationStore entries. Two
+// tiers of real spend are structurally invisible to that derivation:
+//
+//   - the VERIFY/PANEL/REDUCE tier — verifier Jobs, verify panels,
+//     tournament panels, and judge-reduce roll their usage into
+//     Project.Status.Budget.CostSpentCents via budget.RollUpUsage but never
+//     into any Task leaf; only the three executor terminal branches commit
+//     to LoopStatus.CostCents.
+//   - LEVEL PLANNER spend — a Milestone/Phase/Plan/Project planner Job has
+//     no Task leaf to attribute to at all.
+//
+// So an envelope always meters a SUBSET of what the project-wide cap sees,
+// and on a verify-heavy or tournament-heavy run that subset can be a small
+// fraction. This is a deliberate, recorded scope, not a silent discrepancy:
+// closing it needs an attribution surface for level spend that no current
+// field expresses and that `make verify-no-aggregates` forbids caching per
+// node (tracked in the phase's deferred-items.md). Read an envelope as
+// "cap the executor work under this node"; the project-wide BudgetConfig
+// cap remains the only total-spend ceiling.
 type BudgetEnvelope struct {
-	// AllocatedCents is this node's spend ceiling in USD cents. A breach
-	// parks exactly this subtree (the scoped BudgetExhausted condition,
-	// mirroring the project-wide BillingHalt/EvalBudgetHalt class) — it
-	// never blocks dispatch elsewhere in the tree.
+	// AllocatedCents is this node's LEAF-EXECUTOR spend ceiling in USD
+	// cents — see the type doc's SCOPE note: verify/panel/reduce and level
+	// planner spend are NOT metered against it. A breach parks exactly this
+	// subtree (the scoped BudgetExhausted condition, mirroring the
+	// project-wide BillingHalt/EvalBudgetHalt class) — it never blocks
+	// dispatch elsewhere in the tree.
 	// +kubebuilder:validation:Minimum=0
 	AllocatedCents int64 `json:"allocatedCents"`
 }

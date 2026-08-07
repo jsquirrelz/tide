@@ -61,3 +61,41 @@ project_boundary_push.go` → last touched by Phase-41 commit `7e864173`, and `g
 VerificationSpec removal + CRD/chart regen) never touches boundary-push code. Re-ran isolated
 (`--ginkgo.label-filter=debug13b`) → ok, 14.6s, all 9 specs green. Same CPU-contention class, 5th
 occurrence.
+
+## 62-REVIEW WR-03 — budget envelopes meter LEAF EXECUTOR spend, not total subtree spend
+
+**Recorded, not closed.** `budget.SubtreeSettledCents` derives settled spend from descendant
+`Task.Status.LoopStatus.CostCents`, which is committed only on the three executor terminal
+branches in `task_controller.go`. Two tiers of real spend never reach it:
+
+1. **Verify/panel/reduce** — verifier Jobs, verify panels, tournament panels, and judge-reduce
+   call `budget.RollUpUsage` into `Project.Status.Budget.CostSpentCents` and never touch a Task
+   leaf (`handleTidepoolJudgeCompletion` returns before the executor commit sites;
+   `level_verify.go`, `tournament.go` roll up directly).
+2. **Level planner spend** — a Milestone/Phase/Plan/Project planner Job has no Task leaf to
+   attribute to at all.
+
+So every envelope headroom check, `tide describe-budget` row, and dashboard gauge reports a
+subset of what the project-wide cap sees; on a verify-heavy or tournament-heavy run the subset
+can be a small fraction.
+
+The review offered two remedies ("commit verifier/judge/panel usage to the owning Task's
+LoopStatus.CostCents … or document the envelope as executor-spend-only — pick one"). The
+documentation branch was taken, and the scope is now stated at every surface where the number
+appears (`v1alpha3.BudgetEnvelope`, `budget.SubtreeSettledCents`, `setBudgetExhaustedIfNeeded`'s
+condition message, `BudgetEnvelopeSection.tsx`). Reasons the code branch was NOT taken here:
+
+- It closes only half the gap. Level planner spend has no leaf; committing the Task-scoped tier
+  alone would produce a number that is *more* accurate but still not "subtree spend", trading a
+  precisely-documented subset for an undocumented approximation.
+- `LoopStatus.CostCents` is gate-coupled — it is the value `LoopPolicy.BudgetCents` checks
+  ("cumulative spend across all iterations of this loop"). Folding the verify tier into it
+  changes when the Task loop's own budget exhausts, a behavioural change outside a review fix.
+- Each of the five-plus settlement sites carries its own exactly-once story
+  (`TidepoolWinnerSettledUID`, filter/tournament release markers). Adding a leaf commit to each
+  is precisely the double-count class that bit Phase 57 live.
+
+**Shape of the real fix if this is scheduled:** an attribution surface for non-leaf spend —
+either a per-Job actual-cost label that `SubtreeSettledCents` sums alongside the leaf actuals
+(no new status field, so `make verify-no-aggregates` stays satisfied), or an explicit
+`spendScope` on the envelope so the operator chooses executor-only vs all-in metering.

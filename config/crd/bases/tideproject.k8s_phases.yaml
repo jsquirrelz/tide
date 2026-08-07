@@ -58,10 +58,12 @@ spec:
                 properties:
                   allocatedCents:
                     description: |-
-                      AllocatedCents is this node's spend ceiling in USD cents. A breach
-                      parks exactly this subtree (the scoped BudgetExhausted condition,
-                      mirroring the project-wide BillingHalt/EvalBudgetHalt class) — it
-                      never blocks dispatch elsewhere in the tree.
+                      AllocatedCents is this node's LEAF-EXECUTOR spend ceiling in USD
+                      cents — see the type doc's SCOPE note: verify/panel/reduce and level
+                      planner spend are NOT metered against it. A breach parks exactly this
+                      subtree (the scoped BudgetExhausted condition, mirroring the
+                      project-wide BillingHalt/EvalBudgetHalt class) — it never blocks
+                      dispatch elsewhere in the tree.
                     format: int64
                     minimum: 0
                     type: integer
