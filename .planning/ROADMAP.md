@@ -534,8 +534,8 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 62-12-PLAN.md — Dashboard SPA oversight display + copy-command affordances (wave 5)
-- [ ] 62-13-PLAN.md — kind Layer B oversight-verbs specs (real pod kill, scoped park) (wave 5)
+- [x] 62-12-PLAN.md — Dashboard SPA oversight display + copy-command affordances (wave 5)
+- [x] 62-13-PLAN.md — kind Layer B oversight-verbs specs (real pod kill, scoped park) (wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
@@ -579,5 +579,5 @@ Plans:
 | 59. Generate-and-Filter at Planner Seams | v1.0.10 | 14/14 | Complete    | 2026-08-03 |
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
-| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 11/14 | In Progress|  |
+| 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 13/14 | In Progress|  |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 0/TBD | Not started | - |
