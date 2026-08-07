@@ -506,7 +506,7 @@ Plans:
   5. All three verbs are proven on a live cluster run — a mid-flight cull that kills and refunds, a rescope whose re-plan parks for approval, and an envelope breach that parks only its subtree.
   6. System-loop promotions, fan-out sibling groups, and Oversight command decisions are queryable in Phoenix on the existing `loop.*`/`evaluation.*` conventions with no bespoke instrumentation.
 
-**Plans**: 14 plans across 6 waves
+**Plans**: 16 plans across 7 waves
 
 Plans:
 **Wave 1**
@@ -540,6 +540,11 @@ Plans:
 **Wave 6** *(blocked on Wave 5 completion)*
 
 - [x] 62-14-PLAN.md — OVR-05 live three-verb proof + OBS-06 Phoenix leg + ci-gate sweep (wave 6)
+
+**Wave 7** *(gap closure — the two defects the 62-14 live proof surfaced and recorded)*
+
+- [ ] 62-15-PLAN.md — Gap: rescope-supersede roll-up must spare its own anchor + live re-lap (wave 7)
+- [ ] 62-16-PLAN.md — Gap: manager-side `oversight.resume` span for the scoped budget-park lift (wave 7)
 
 ### Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision
 
