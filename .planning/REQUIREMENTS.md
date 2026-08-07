@@ -33,11 +33,11 @@
 
 Rewritten 2026-07-22: the prior OVR-01..06 (adaptive gate policy + classifier corpus) drifted from "evidence-gated" to "evidence-DECIDED" and were rejected — see `notes/oversight-reframe-2026-07-22.md`. The Oversight loop is the human's command surface: goals get set, budgets get allocated, work gets culled. Governing design: `notes/oversight-command-surface-design.md`.
 
-- [ ] **OVR-01**: A first-class cull verb exists — `tide cull <node>` sets a declarative superseded marker on the target's spec; transitive dependents in the global execution DAG are eagerly marked Culled (a new human-decided terminal reason reusing the strict-profile failure contract's shape — the sacred wave-boundary contract is not amended); in-flight pods in the subtree are killed; siblings and non-dependents keep flowing; the subtree's allocated-minus-spent refunds to the parent budget envelope
-- [ ] **OVR-02**: A first-class rescope verb exists — a goal edit always carries a human-named blast radius (`tide rescope <node>`): dispatch holds under the node, the goal text is edited, that level's planner re-runs, and re-planned artifacts park at the descent gate UNCONDITIONALLY (never gate-config-dependent); everything outside the named radius is untouched
+- [x] **OVR-01**: A first-class cull verb exists — `tide cull <node>` sets a declarative superseded marker on the target's spec; transitive dependents in the global execution DAG are eagerly marked Culled (a new human-decided terminal reason reusing the strict-profile failure contract's shape — the sacred wave-boundary contract is not amended); in-flight pods in the subtree are killed; siblings and non-dependents keep flowing; the subtree's allocated-minus-spent refunds to the parent budget envelope
+- [x] **OVR-02**: A first-class rescope verb exists — a goal edit always carries a human-named blast radius (`tide rescope <node>`): dispatch holds under the node, the goal text is edited, that level's planner re-runs, and re-planned artifacts park at the descent gate UNCONDITIONALLY (never gate-config-dependent); everything outside the named radius is untouched
 - [x] **OVR-03**: Budget allocation is sparse, human-set envelopes — an optional per-Milestone/Phase `spec.budget` envelope enforced at dispatch time against subtree spend; a breach parks exactly that subtree (a scoped BudgetExhausted mirroring the project-wide BillingHalt class) while siblings flow; `tide budget set`/`tide budget move` reallocate; unset children draw from the nearest ancestor's residual
 - [x] **OVR-04**: The command model is declarative — culled markers, goal text, and budget envelopes are spec fields on Project/child CRDs; CLI verbs and dashboard actions are patch-sugar over the same fields; no stored decision log (the dead-config class); `LoopPolicy.Autonomy` and `LoopPolicy.EvaluatorRef` are REMOVED (zero consumers, carried-never-resolved; Go↔Python envelope golden co-bumped) — autonomy stays derived from gate + escalation config
-- [ ] **OVR-05**: The command surface is proven live — a real cluster run demonstrates a mid-flight cull (kills, cascades, refunds), a rescope (holds, re-plans, parks for approval), and an envelope breach (parks only its subtree), per the per-new-surface live-proof rule
+- [x] **OVR-05**: The command surface is proven live — a real cluster run demonstrates a mid-flight cull (kills, cascades, refunds), a rescope (holds, re-plans, parks for approval), and an envelope breach (parks only its subtree), per the per-new-surface live-proof rule
 
 ### Dynamic Workflows (FAN)
 
@@ -50,7 +50,7 @@ Rewritten 2026-07-22: the prior OVR-01..06 (adaptive gate policy + classifier co
 ### Observability & Proof (OBS — continues v1.0.9 numbering)
 
 - [x] **OBS-05**: The shipped `SelfInstruments("langgraph")` zero-spans gap is closed — OpenInference LangChain instrumentation + OTLP exporter added to both LangGraph images, spans verified live parenting correctly under the W3C traceparent contract
-- [ ] **OBS-06**: Every new loop and fan-out shape emits loop-native provenance on the existing `loop.*`/`evaluation.*` conventions — System-loop promotions, fan-out sibling groups, and Oversight command decisions are queryable in Phoenix without bespoke instrumentation
+- [x] **OBS-06**: Every new loop and fan-out shape emits loop-native provenance on the existing `loop.*`/`evaluation.*` conventions — System-loop promotions, fan-out sibling groups, and Oversight command decisions are queryable in Phoenix without bespoke instrumentation
 
 ## Future Requirements
 
@@ -97,17 +97,17 @@ Deferred to later milestones:
 | SYS-02 | Phase 57 | Complete |
 | SYS-03 | Phase 55 | Complete |
 | SYS-04 | Phase 55 | Complete |
-| OVR-01 | Phase 62 | Pending |
-| OVR-02 | Phase 62 | Pending |
+| OVR-01 | Phase 62 | Complete |
+| OVR-02 | Phase 62 | Complete |
 | OVR-03 | Phase 62 | Complete |
 | OVR-04 | Phase 62 | Complete |
-| OVR-05 | Phase 62 | Pending |
+| OVR-05 | Phase 62 | Complete |
 | FAN-01 | Phase 56 | Pending |
 | FAN-02 | Phase 56 | Pending |
 | FAN-03 | Phase 58 | Complete |
 | FAN-04 | Phase 59 | Complete |
 | FAN-05 | Phase 61 | Complete |
 | OBS-05 | Phase 54 | Complete |
-| OBS-06 | Phase 62 | Pending |
+| OBS-06 | Phase 62 | Complete |
 
 **Coverage:** 26/26 requirements mapped, 0 orphans, 0 duplicates. (Was 30/30 — PROD-01..03 moved to Future Requirements; OVR-01..06 rewritten as OVR-01..05, 2026-07-22.)

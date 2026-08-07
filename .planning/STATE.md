@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: executing
-stopped_at: "Phase 62: all 16 plans + review-fix rounds complete; verification human_needed (4 UAT items) — awaiting operator"
-last_updated: "2026-08-07T15:36:06.803Z"
+status: ready_to_plan
+stopped_at: Phase 62 complete (18/18) — ready to discuss Phase 63
+last_updated: 2026-08-07T19:35:39.562Z
 last_activity: 2026-08-07 -- Phase 62 execution started
 progress:
   total_phases: 11
   completed_phases: 9
   total_plans: 124
-  completed_plans: 122
+  completed_plans: 124
   percent: 82
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-21)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** Phase 62 — oversight-command-surface-full-loop-observability-provenance
+**Current focus:** Phase 63 — multi provider endgame + cli deprecation decision
 
 ## Current Position
 
-Phase: 62 (oversight-command-surface-full-loop-observability-provenance) — EXECUTING
-Plan: 1 of 18
-Status: Executing Phase 62
-Last activity: 2026-08-07 -- Phase 62 execution started
+Phase: 63
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-08-07
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:
