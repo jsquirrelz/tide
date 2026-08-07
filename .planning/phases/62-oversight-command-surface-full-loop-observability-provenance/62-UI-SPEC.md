@@ -1,7 +1,8 @@
 ---
 phase: 62
 slug: oversight-command-surface-full-loop-observability-provenance
-status: draft
+status: approved
+reviewed_at: 2026-08-06
 shadcn_initialized: false
 preset: none
 created: 2026-08-06
@@ -323,7 +324,7 @@ carries it). Buttons in order:
 | 1 | node carries `BudgetExhausted` | primary | `Resume` | `tide resume {kind}/{name}` | `Lifts the budget park after the envelope is raised.` |
 | 2 | always (kinds milestone/phase/plan; status ≠ Culled) | secondary | `Rescope` | `tide rescope {kind}/{name}` | `Edits this node's goal text and re-plans the subtree. The re-plan parks for your approval.` |
 | 3 | kinds milestone/phase only | secondary | `Set budget` | `tide budget set {kind}/{name} --amount <cents>` | `Sets this node's budget envelope. Replace <cents> with the amount.` |
-| 4 | always (status ≠ Culled) | destructive | `Cull` | `tide cull {kind}/{name}` | `Irreversible — marks this subtree superseded, kills in-flight pods, refunds unspent budget. The CLI echoes the cascade scope before acting.` |
+| 4 | always (status ≠ Culled) | destructive | `Cull` | `tide cull {kind}/{name}` | `Irreversible — marks this subtree superseded, kills in-flight pods, refunds unspent budget.` |
 | — | status = Culled | secondary | `Rescope parent` | `tide rescope {parentKind}/{parentName}` | `A culled node cannot be revived — rescope the parent to re-plan fresh work.` |
 
 - `Resume` first when present (recovery-verb-first, the 53-UI-SPEC VerifyHalted ordering
@@ -338,8 +339,10 @@ carries it). Buttons in order:
 - On a Culled node, buttons 1–4 are replaced by the single `Rescope parent` row — the
   D-06 recovery path, and nothing else (no dead verbs on a terminal node).
 - No confirmation modal anywhere: clipboard-copy only; running the pasted command in the
-  operator's terminal IS the confirmation (D-D6/ApproveStrip doctrine), and `tide cull`'s
-  own scope-echo/dry-run (research §Threats) is the CLI-side guard.
+  operator's terminal IS the confirmation (D-D6/ApproveStrip doctrine), and a `tide cull` cascade-scope
+  echo/dry-run (recommended in CONTEXT §Claude's Discretion) is the CLI-side guard —
+  verify it shipped in `cmd/tide/cull.go` at execution time (same guard as the
+  flag check above); this spec's copy must not assert it until it exists.
 
 **Task surface (`TaskDetailDrawer` `actionsForStatus`):**
 
@@ -439,7 +442,7 @@ spec violation).
 | Envelope figures line | `spent {$} · reserved {$} · of {$} envelope` |
 | Empty state — no envelope set | (section hidden entirely — absence renders nothing) |
 | Empty state — node is Culled | Oversight section shows only `Rescope parent` + `A culled node cannot be revived — rescope the parent to re-plan fresh work.` |
-| Cull button description | `Irreversible — marks this subtree superseded, kills in-flight pods, refunds unspent budget. The CLI echoes the cascade scope before acting.` |
+| Cull button description | `Irreversible — marks this subtree superseded, kills in-flight pods, refunds unspent budget.` |
 | Rescope button description | `Edits this node's goal text and re-plans the subtree. The re-plan parks for your approval.` |
 | Set-budget button description | `Sets this node's budget envelope. Replace <cents> with the amount.` |
 | Resume button description | `Lifts the budget park after the envelope is raised.` |
@@ -498,11 +501,11 @@ carried decision, restated in 62-CONTEXT).
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
+- [x] Dimension 1 Copywriting: FLAG (non-blocking — cull copy-guard recommendation applied 2026-08-06)
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
 
 **Approval:** pending
