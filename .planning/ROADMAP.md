@@ -507,7 +507,23 @@ Plans:
   5. All three verbs are proven on a live cluster run — a mid-flight cull that kills and refunds, a rescope whose re-plan parks for approval, and an envelope breach that parks only its subtree.
   6. System-loop promotions, fan-out sibling groups, and Oversight command decisions are queryable in Phoenix on the existing `loop.*`/`evaluation.*` conventions with no bespoke instrumentation.
 
-**Plans**: TBD
+**Plans**: 14 plans across 6 waves
+
+Plans:
+- [ ] 62-01-PLAN.md — Oversight CRD vocabulary + cull/rescope/budget spec markers (wave 1)
+- [ ] 62-02-PLAN.md — Shared primitives: dag.ForwardReachable, TotalReservedFor, oversight/tidepool span attrs (wave 1)
+- [ ] 62-03-PLAN.md — OVR-04 dead-schema removal: Autonomy, EvaluatorRef, VerificationSpec.Evaluator (wave 2)
+- [ ] 62-04-PLAN.md — Cull cascade engine: transitive mark + kill-now, CullReconciler + RBAC (wave 2)
+- [ ] 62-05-PLAN.md — Loop-native provenance: oversight spans, System-loop promotion spans, sibling-group correlation, Phoenix recipes (wave 2)
+- [ ] 62-06-PLAN.md — CLI: kind/name addressing + `tide cull` (wave 2)
+- [ ] 62-07-PLAN.md — Subtree spend derivation + Task settled-cost wiring + cull refund (wave 3)
+- [ ] 62-08-PLAN.md — Rescope: hold, kill, re-plan, unconditional park, supersede-on-approval (wave 3)
+- [ ] 62-09-PLAN.md — CLI: `tide rescope`, `tide budget set|move`, describe-budget envelopes (wave 3)
+- [ ] 62-10-PLAN.md — Budget envelope enforcement, scoped BudgetExhausted, oversight dispatch holds, node-scoped resume (wave 4)
+- [ ] 62-11-PLAN.md — Dashboard oversight wire fields (GET-only, additive) (wave 4)
+- [ ] 62-12-PLAN.md — Dashboard SPA oversight display + copy-command affordances (wave 5)
+- [ ] 62-13-PLAN.md — kind Layer B oversight-verbs specs (real pod kill, scoped park) (wave 5)
+- [ ] 62-14-PLAN.md — OVR-05 live three-verb proof + OBS-06 Phoenix leg + ci-gate sweep (wave 6)
 
 ### Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision
 
