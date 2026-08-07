@@ -139,3 +139,13 @@ None - no external service configuration required.
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+- FOUND: internal/controller/oversight_resume_span.go
+- FOUND: internal/controller/oversight_resume_span_test.go
+- FOUND: .planning/phases/62-oversight-command-surface-full-loop-observability-provenance/62-16-SUMMARY.md
+- FOUND: 23b67682 (feat — BudgetResumeSpanKey marker)
+- FOUND: c35e346c (test — RED)
+- FOUND: 133dba36 (feat — GREEN)
+- FOUND: b41af9d1 (docs — this SUMMARY)
