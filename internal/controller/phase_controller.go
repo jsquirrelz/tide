@@ -417,6 +417,15 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		if held, res := checkDispatchHolds(ctx, earlyProject, "phase", ph.Name); held {
 			return res, nil
 		}
+		// Phase 62 OVR-01/02/03: the node-scoped sibling hold chain (culled ->
+		// rescope-held -> budget-exhausted) — see checkOversightHolds in
+		// oversight_holds.go. Called immediately AFTER checkDispatchHolds
+		// (D-62-10c: two readable concepts, never folded into one).
+		if held, res, oErr := checkOversightHolds(ctx, r.Client, earlyProject, "phase", ph.Name, ph); oErr != nil {
+			return ctrl.Result{}, oErr
+		} else if held {
+			return res, nil
+		}
 	}
 
 	// D3 in-flight cap gate — BEFORE pool Acquire (D-03: no slot leak).
