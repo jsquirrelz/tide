@@ -125,3 +125,11 @@ None - no external service configuration required.
 ---
 *Phase: 62-oversight-command-surface-full-loop-observability-provenance*
 *Completed: 2026-08-07*
+
+## Self-Check: PASSED
+
+All 6 claimed files confirmed present via `git ls-files` (`internal/controller/cull_cascade.go`,
+`internal/controller/cull_cascade_test.go`, `internal/controller/cull_cascade_regression_test.go`,
+`internal/controller/cull_controller.go`, `internal/controller/cull_controller_test.go`, this
+SUMMARY.md). All 4 claimed commit hashes confirmed present in `git log --oneline --all`
+(`5f5ad837`, `efec20f9`, `6be2b537`, `6f9b5f20`).
