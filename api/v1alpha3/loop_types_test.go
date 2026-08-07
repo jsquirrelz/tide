@@ -56,8 +56,6 @@ func fullyPopulatedLoopPolicy() tidev1alpha3.LoopPolicy {
 		MaxIterations:    3,
 		MaxDuration:      &maxDuration,
 		BudgetCents:      500,
-		Autonomy:         tidev1alpha3.AutonomyAutonomous,
-		EvaluatorRef:     "default-evaluator",
 		EscalationPolicy: tidev1alpha3.EscalationRequireApproval,
 	}
 }

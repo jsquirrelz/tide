@@ -442,7 +442,6 @@ func buildLevelVerifierEnvelopeIn(
 			GateCommand:       spec.GateCommand,
 			Commands:          commands,
 			RequiredArtifacts: spec.RequiredArtifacts,
-			EvaluatorRef:      spec.Evaluator,
 		},
 	}
 

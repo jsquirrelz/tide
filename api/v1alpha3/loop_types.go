@@ -27,13 +27,22 @@ import (
 // mutable candidate (the domain CRD's dispatched work product), (3)
 // evaluator/environment feedback (LoopStatus.LastEvaluation), (4) a repeat
 // policy (MaxIterations/MaxDuration/BudgetCents below), and (5) a bounded
-// exit/escalation (Autonomy + EscalationPolicy below, surfaced back on
-// LoopStatus.ExitReason). A type embedding only some of these fields is
-// documenting a pipeline stage, not a loop.
+// exit/escalation (EscalationPolicy below, resolved together with the
+// project's gate configuration, surfaced back on LoopStatus.ExitReason). A
+// type embedding only some of these fields is documenting a pipeline stage,
+// not a loop.
 //
 // Fields are minimal for the two v1.0.9 consumers (the Task loop and
 // plan-check re-plan) — grow per loop as new consumers arrive, never ship a
 // speculative superset ahead of a real consumer (D-06).
+//
+// Phase 62 (OVR-04): the per-loop autonomy-level field was removed here — it
+// had zero resolvers, and autonomy is derived from gate + escalation config,
+// never stored (a human
+// pause mid-iteration would make the human the loop's closing signal, which
+// is a work queue, not a loop; the human sits at the loop's boundaries —
+// the approval gate at descent and EscalationPolicy's requireApproval|
+// escalate exit — both already consumed).
 type LoopPolicy struct {
 	// MaxIterations bounds the repeat policy: the maximum number of fresh
 	// attempts the loop may dispatch before exiting. 0 means the loop never
@@ -53,17 +62,6 @@ type LoopPolicy struct {
 	// +kubebuilder:validation:Minimum=0
 	// +optional
 	BudgetCents int64 `json:"budgetCents,omitempty"`
-
-	// Autonomy declares how much of the bounded exit/escalation path runs
-	// without a human in the loop.
-	// +optional
-	Autonomy AutonomyLevel `json:"autonomy,omitempty"`
-
-	// EvaluatorRef names the evaluator config this LoopPolicy resolves
-	// against (same-namespace name ref, mirroring PlanRef/PhaseRef/
-	// MilestoneRef — plain string, not corev1.LocalObjectReference).
-	// +optional
-	EvaluatorRef string `json:"evaluatorRef,omitempty"`
 
 	// EscalationPolicy declares the bounded exit path taken when the repeat
 	// policy is exhausted (MaxIterations/MaxDuration/BudgetCents reached)
@@ -183,21 +181,6 @@ type EvaluationSummary struct {
 	// +optional
 	CompletedAt *metav1.Time `json:"completedAt,omitempty"`
 }
-
-// AutonomyLevel declares how much of a loop's bounded exit/escalation path
-// runs without a human in the loop.
-// +kubebuilder:validation:Enum=autonomous;supervised
-type AutonomyLevel string
-
-const (
-	// AutonomyAutonomous: the loop iterates and exits (including escalation)
-	// without pausing for human input.
-	AutonomyAutonomous AutonomyLevel = "autonomous"
-
-	// AutonomySupervised: the loop pauses for human confirmation at its
-	// bounded exit/escalation point rather than resolving unattended.
-	AutonomySupervised AutonomyLevel = "supervised"
-)
 
 // LoopLevel identifies which of the five hierarchy levels a LoopPolicy
 // parameterizes (Phase 52 D-02). Gate policy resolution (ResolveLoopPolicy)
