@@ -96,6 +96,14 @@ const LabelFilterVerifier = "tideproject.k8s/filter-verifier"
 // (T-59-07-02).
 const LabelGenerateFilterHost = "tideproject.k8s/generate-filter-host"
 
+// LabelSupersededByRescope is stamped on a rescoped node's pre-existing
+// direct children once the re-planned artifact is approved (Phase 62 OVR-02
+// D-01 supersede-on-approval) — value is the triggering
+// spec.rescope.revision. Lets the D-01 supersede cascade select the old
+// subtree label-indexed rather than carrying an unbounded name list in
+// status.
+const LabelSupersededByRescope = "tideproject.k8s/superseded-by-rescope"
+
 // StampProjectLabel stamps the canonical tideproject.k8s/project label on obj.
 // Must be called at every child CR create site BEFORE c.Create().
 //

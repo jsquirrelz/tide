@@ -417,6 +417,37 @@ spec:
                   - name
                   type: object
                 type: array
+              rescope:
+                description: |-
+                  Rescope declares that a human has revised the outcome goal governing
+                  this Project (OVR-02). The Project IS the whole tree, so this is the
+                  widest possible blast radius (D-62-01a); the edited goal text itself
+                  lives in OutcomePrompt (D-03/D-05), not here. The CEL rule above
+                  enforces monotonic revisions.
+                properties:
+                  note:
+                    description: |-
+                      Note is an optional operator note explaining the rescope. Free text,
+                      never interpreted by the controller — the actual goal edit lives in
+                      the artifact (D-03), not here.
+                    type: string
+                  requestedAt:
+                    description: RequestedAt is when the operator set this marker.
+                    format: date-time
+                    type: string
+                  revision:
+                    description: |-
+                      Revision is the monotonically increasing invocation counter for this
+                      node's rescope history. The per-spec CEL rule landed in Task 2
+                      rejects a revision that moves backwards, so a stale replay cannot
+                      re-trigger an already-applied hold/kill cycle.
+                    format: int64
+                    minimum: 1
+                    type: integer
+                required:
+                - requestedAt
+                - revision
+                type: object
               schemaRevision:
                 description: |-
                   SchemaRevision identifies the v1alpha3 schema shape. Required in
@@ -1246,6 +1277,9 @@ spec:
                 a system git binary absent from production images)
               rule: self.targetRepo.startsWith('http://') || self.targetRepo.startsWith('https://')
                 || self.targetRepo.startsWith('git@')
+            - message: rescope revision must not move backwards
+              rule: '!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision
+                >= oldSelf.rescope.revision)'
           status:
             description: status defines the observed state of Project
             properties:
@@ -1595,6 +1629,23 @@ spec:
                   (NOT Budget-nested), mirroring PlannerSpanEmittedUID's placement: span
                   identity is telemetry bookkeeping with no budget relationship.
                 type: string
+              rescopeAppliedRevision:
+                description: |-
+                  RescopeAppliedRevision is the last spec.rescope.revision whose
+                  hold-and-re-plan side effect (dispatch hold, in-flight kill, planner
+                  re-run on the edited OutcomePrompt) has already fired — prevents
+                  re-triggering the hold on every reconcile of the same revision
+                  (Phase 62 OVR-02).
+                format: int64
+                type: integer
+              rescopeSupersededRevision:
+                description: |-
+                  RescopeSupersededRevision is the last spec.rescope.revision whose
+                  supersede-on-approval side effect (old subtree atomically culled, new
+                  children materialized, D-01) has already fired — prevents
+                  double-superseding the same revision.
+                format: int64
+                type: integer
             type: object
         required:
         - spec

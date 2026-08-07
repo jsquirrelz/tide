@@ -78,6 +78,29 @@ spec:
                     minimum: 1
                     type: integer
                 type: object
+              culled:
+                description: |-
+                  Culled declares that a human has permanently ended this Task (OVR-01)
+                  — either directly, or cascaded from an ancestor's cull. See
+                  CullMarker's doc comment for the irreversible-once-set contract
+                  (D-06) the CEL rule above enforces.
+                properties:
+                  reason:
+                    description: |-
+                      Reason is an optional operator note explaining the cull decision.
+                      Free text, never interpreted by the controller.
+                    type: string
+                  requestedAt:
+                    description: |-
+                      RequestedAt is when the operator set this marker. Combined with the
+                      node's UID it forms the idempotency keys (CullCascadeKey/
+                      CullRefundKey, Task 2) that make the cascade and refund fire exactly
+                      once.
+                    format: date-time
+                    type: string
+                required:
+                - requestedAt
+                type: object
               declaredOutputPaths:
                 description: |-
                   DeclaredOutputPaths declares the output artifact paths the subagent must produce
@@ -514,6 +537,10 @@ spec:
             - planRef
             - promptPath
             type: object
+            x-kubernetes-validations:
+            - message: 'cull marker is immutable once set (D-06: culled is terminal;
+                rescope the parent to recover)'
+              rule: '!has(oldSelf.culled) || (has(self.culled) && self.culled == oldSelf.culled)'
           status:
             description: status defines the observed state of Task
             properties:
@@ -581,6 +608,21 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              cullCascadeKey:
+                description: |-
+                  CullCascadeKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+                  Task's own cull-cascade side effect (kill an in-flight pod) has fired
+                  for the current cull marker — prevents re-firing the cascade on every
+                  reconcile (Phase 62 OVR-01), mirroring TaskSpanEmittedUID's
+                  per-attempt marker pattern.
+                type: string
+              cullRefundKey:
+                description: |-
+                  CullRefundKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+                  Task's allocated-minus-spent refund to the parent envelope has
+                  settled for the current cull marker — prevents double-refunding on
+                  re-reconcile (Phase 62 OVR-01/OVR-03).
+                type: string
               exitCode:
                 type: integer
               lastAttemptEvidence:
