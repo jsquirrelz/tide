@@ -215,6 +215,12 @@ func (r *PhaseReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		}
 	}
 
+	// 4e. Phase 62 Plan 16 (D-16 gap closure): mint the oversight.resume span
+	// for a completed `tide resume phase/<name>`, if one hasn't fired yet.
+	// Gated ONLY on the resume annotation, never on Spec.Budget != nil — an
+	// envelope edited away after a park must not strand the span.
+	emitBudgetResumeSpanIfNeeded(ctx, r.Client, &phase)
+
 	// 5. Phase 3: planner dispatch body (REQ-SUB-01, D-A2).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcilePlannerDispatch(ctx, &phase)

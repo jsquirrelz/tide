@@ -164,6 +164,17 @@ type PhaseStatus struct {
 	// +optional
 	CullRefundKey string `json:"cullRefundKey,omitempty"`
 
+	// BudgetResumeSpanKey is "<nodeUID>-<AnnotationBudgetEnvelopeResumedAt
+	// value>" once the oversight.resume span for this specific `tide resume`
+	// instant has been minted — prevents re-emitting a span on every
+	// reconcile of an already-resumed steady state, mirroring CullRefundKey's
+	// exactly-once role for the refund (Phase 62 D-16 gap closure). A fresh
+	// resume stamps a fresh AnnotationBudgetEnvelopeResumedAt value and
+	// therefore produces a fresh key, so a genuine second park-and-resume
+	// cycle emits its own span.
+	// +optional
+	BudgetResumeSpanKey string `json:"budgetResumeSpanKey,omitempty"`
+
 	// RescopeAppliedRevision is the last spec.rescope.revision whose
 	// hold-and-re-plan side effect (dispatch hold, in-flight kill, planner
 	// re-run on the edited artifact) has already fired — prevents

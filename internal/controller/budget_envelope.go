@@ -59,6 +59,12 @@ type budgetEnvelopeAccessor struct {
 	envelope   *tideprojectv1alpha3.BudgetEnvelope
 	conditions *[]metav1.Condition
 	level      string
+	// resumeSpanKey points at the node's own BudgetResumeSpanKey status
+	// field (Phase 62 D-16 gap closure) — the durable exactly-once marker
+	// gating emitBudgetResumeSpanIfNeeded's resume span
+	// (oversight_resume_span.go). Reached through this accessor's own type
+	// switch rather than a second parallel switch in the emitter.
+	resumeSpanKey *string
 }
 
 // resolveBudgetEnvelopeAccessor returns node's budgetEnvelopeAccessor, or nil
@@ -68,9 +74,9 @@ type budgetEnvelopeAccessor struct {
 func resolveBudgetEnvelopeAccessor(node client.Object) *budgetEnvelopeAccessor {
 	switch v := node.(type) {
 	case *tideprojectv1alpha3.Milestone:
-		return &budgetEnvelopeAccessor{envelope: v.Spec.Budget, conditions: &v.Status.Conditions, level: "milestone"}
+		return &budgetEnvelopeAccessor{envelope: v.Spec.Budget, conditions: &v.Status.Conditions, level: "milestone", resumeSpanKey: &v.Status.BudgetResumeSpanKey}
 	case *tideprojectv1alpha3.Phase:
-		return &budgetEnvelopeAccessor{envelope: v.Spec.Budget, conditions: &v.Status.Conditions, level: "phase"}
+		return &budgetEnvelopeAccessor{envelope: v.Spec.Budget, conditions: &v.Status.Conditions, level: "phase", resumeSpanKey: &v.Status.BudgetResumeSpanKey}
 	default:
 		return nil
 	}

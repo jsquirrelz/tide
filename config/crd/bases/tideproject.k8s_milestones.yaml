@@ -243,6 +243,17 @@ spec:
           status:
             description: status defines the observed state of Milestone
             properties:
+              budgetResumeSpanKey:
+                description: |-
+                  BudgetResumeSpanKey is "<nodeUID>-<AnnotationBudgetEnvelopeResumedAt
+                  value>" once the oversight.resume span for this specific `tide resume`
+                  instant has been minted — prevents re-emitting a span on every
+                  reconcile of an already-resumed steady state, mirroring CullRefundKey's
+                  exactly-once role for the refund (Phase 62 D-16 gap closure). A fresh
+                  resume stamps a fresh AnnotationBudgetEnvelopeResumedAt value and
+                  therefore produces a fresh key, so a genuine second park-and-resume
+                  cycle emits its own span.
+                type: string
               conditions:
                 items:
                   description: Condition contains details for one aspect of the current
