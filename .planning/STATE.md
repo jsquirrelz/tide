@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: ready_to_plan
-stopped_at: Phase 62 complete (18/18) — ready to discuss Phase 63
-last_updated: 2026-08-07T19:35:39.562Z
-last_activity: 2026-08-07 -- Phase 62 execution started
+status: planning
+stopped_at: Phase 63 context gathered
+last_updated: "2026-08-08T23:13:02.511Z"
+last_activity: 2026-08-07
 progress:
   total_phases: 11
-  completed_phases: 9
+  completed_phases: 10
   total_plans: 124
   completed_plans: 124
-  percent: 82
+  percent: 91
 ---
 
 # Project State
@@ -211,9 +211,9 @@ Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRe
 
 ## Session Continuity
 
-Last session: 2026-08-07T14:28:07.399Z
-Stopped at: Phase 62: all 16 plans + review-fix rounds complete; verification human_needed (4 UAT items) — awaiting operator
-Resume file: .planning/phases/62-oversight-command-surface-full-loop-observability-provenance/62-HUMAN-UAT.md
+Last session: 2026-08-08T23:13:02.495Z
+Stopped at: Phase 63 context gathered
+Resume file: .planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-CONTEXT.md
 
 ## Operator Next Steps
 
