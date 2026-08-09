@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, shadow_evidence, tools, tracing, verdict
+from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, reduce_prompt, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -410,6 +410,46 @@ def _handle_executor_result(
     return 0
 
 
+def _handle_reduce_result(
+    in_path: str, stub_path: str, sibling_names: list[str], result_text: str
+) -> int:
+    """The reduce branch's post-agent step (Phase 63 plan 08, MIG-06's
+    removal prerequisite): validate the judge's structured winner selection
+    against the declared sibling names (agent.validate_reduce_winner,
+    fail-closed exact-match, D-08/D-09), then write the SAME validated
+    value onto both the out.json and termination-stub channels the
+    controller already reads (task_controller.go's
+    handleTidepoolJudgeCompletion reads out.Reduce.Winner;
+    podjob/backend.go's termination-message fallback reads
+    TerminationStub.ReduceWinner).
+
+    Exit code stays 0 regardless of whether a valid winner was found: per
+    EnvelopeIn.Reduce's own doc comment (pkg/dispatch/envelope.go), an
+    empty or invalid winner is NOT a dispatch-level error — the
+    controller's own fail-closed membership check is what fails the whole
+    reduce group (Phase 56 D-08/D-09), never this function. An empty
+    winner omits the `reduce` key from out.json (and `reduceWinner` from
+    the stub) entirely, mirroring [envelope.write_envelope_out]'s
+    omit-when-empty discipline, rather than writing a
+    `"reduce": {"winner": ""}` placeholder.
+    """
+    winner = agent.validate_reduce_winner(result_text, sibling_names)
+    envelope.write_envelope_out(
+        _out_path_for(in_path),
+        exit_code=0,
+        result=_one_line(result_text),
+        terminal_reason="completed",
+        reduce_winner=winner,
+    )
+    envelope.write_termination_stub(
+        stub_path,
+        exit_code=0,
+        terminal_reason="completed",
+        reduce_winner=winner,
+    )
+    return 0
+
+
 def _build_default_model(env: EnvelopeIn) -> Any:
     """init_chat_model construction (Phase 63 D-08/PROV-01). ONE
     provider-agnostic construction site for every SUPPORTED_VENDORS entry —
@@ -776,6 +816,47 @@ def main(
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
             return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
         return _handle_executor_result(resolved_in_path, stub_path, env, result_text)
+
+    if role == "reduce":
+        # Phase 63 plan 08 (MIG-06's removal prerequisite): fail closed
+        # BEFORE the agent ever runs when env.reduce is absent or carries no
+        # siblings — a reduce dispatch with no sibling table is a caller bug
+        # (task_controller.go's buildReduceEnvelopeIn always populates it for
+        # a real dispatch), never a legitimate zero-candidate judge run.
+        # This is distinct from an INVALID winner (handled by
+        # _handle_reduce_result below, exit_code stays 0 — the controller's
+        # own fail-closed membership check owns that case, D-08/D-09): a
+        # missing reduce context means there is no sibling table to even
+        # attempt judging from.
+        #
+        # This also closes the latent defect the generic fall-through below
+        # carried for a reduce envelope: `run_agent_fn(model, prompt)` omits
+        # the role, so a reduce dispatch that fell through would build a
+        # VERIFIER agent with git_read/run_gate_command tools — the exact
+        # opposite of Phase 56 D-06's zero-tool reducer. This branch removes
+        # reduce from that path entirely (a defect closed, not merely a
+        # feature added — mirroring the planner-role fall-through defect
+        # T-57-14 already closed for the planner role).
+        reduce_context = env.reduce
+        reduce_siblings = (reduce_context or {}).get("siblings") or []
+        if not reduce_context or not reduce_siblings:
+            return _fail(
+                resolved_in_path,
+                stub_path,
+                "reduce-context-missing: env.reduce carries no siblings",
+                terminal_reason="invalid_output",
+            )
+        sibling_names = [s.get("name", "") for s in reduce_siblings]
+        reduce_system_prompt = reduce_prompt.render_reduce_system_prompt(
+            reduce_context, env.task_uid
+        )
+        try:
+            result_text = run_agent_fn(
+                model, prompt, role=role, level=env.level, system_prompt=reduce_system_prompt
+            )
+        except Exception as exc:  # noqa: BLE001 — fail-closed: any reduce agent-loop failure is a structured, nonzero exit
+            return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
+        return _handle_reduce_result(resolved_in_path, stub_path, sibling_names, result_text)
 
     try:
         result_text = run_agent_fn(model, prompt)

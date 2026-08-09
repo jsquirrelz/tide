@@ -4,10 +4,12 @@ task_reduce.tmpl's CLI-only file-based reduce.json contract."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from langchain_core.messages import AIMessage
 
+from verifier import __main__ as entrypoint
 from verifier import agent
 from verifier.childcrd import ChildCRDEmission
 from verifier.verdict import GateDecision
@@ -171,3 +173,229 @@ def test_run_agent_reduce_role_without_system_prompt_falls_back_to_prompt(monkey
     agent.run_agent(object(), "raw prompt text", role="reduce")
 
     assert captured["system_prompt"] == "raw prompt text"
+
+
+# ---------------------------------------------------------------------------
+# __main__.py entrypoint — the reduce dispatch branch (Task 3)
+# ---------------------------------------------------------------------------
+
+
+def _reduce_envelope(envelope_in_dict, **overrides):
+    defaults = dict(
+        role="reduce",
+        level="task",
+        provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+        reduce={
+            "siblings": [
+                {
+                    "name": "group-s0",
+                    "branch": "tide/wt-s0-uid",
+                    "status": "Succeeded",
+                    "verdict": "APPROVED (0 finding(s))",
+                },
+                {
+                    "name": "group-s1",
+                    "branch": "tide/wt-s1-uid",
+                    "status": "Succeeded",
+                    "verdict": None,
+                },
+            ],
+            "minSuccess": 1,
+            "strategy": "judge",
+        },
+    )
+    defaults.update(overrides)
+    return envelope_in_dict(**defaults)
+
+
+def _fake_reduce_run_agent(winner: str, rationale: str = "chosen"):
+    def _fn(model, prompt, role: str = "verifier", level: str = "plan", system_prompt=None):  # noqa: ARG001
+        return agent.ReduceDecision(winner=winner, rationale=rationale).model_dump_json()
+
+    return _fn
+
+
+def test_reduce_dispatch_renders_sibling_table_prompt_and_invokes_reduce_role(
+    tmp_path, envelope_in_dict
+) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_reduce_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    captured: dict = {}
+
+    def _capture_run_agent(model, prompt, role="verifier", level="plan", system_prompt=None):  # noqa: ARG001
+        captured["role"] = role
+        captured["system_prompt"] = system_prompt
+        return agent.ReduceDecision(winner="group-s0", rationale="chosen").model_dump_json()
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_capture_run_agent,
+    )
+
+    assert exit_code == 0
+    assert captured["role"] == "reduce"
+    assert "group-s0" in captured["system_prompt"]
+    assert "group-s1" in captured["system_prompt"]
+
+
+def test_reduce_dispatch_writes_validated_winner_on_out_json_and_stub(
+    tmp_path, envelope_in_dict
+) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_reduce_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_reduce_run_agent("group-s1"),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["reduce"]["winner"] == "group-s1"
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["reduceWinner"] == "group-s1"
+
+
+def test_reduce_dispatch_no_valid_winner_omits_reduce_key_but_exits_zero(
+    tmp_path, envelope_in_dict
+) -> None:
+    """T-63-08-01 (fail-closed winner validation): a winner not among the
+    declared siblings must never be guessed onto the wire — the reduce key
+    is omitted entirely, and the dispatch itself still exits 0 (the
+    controller's own fail-closed membership check is what fails the whole
+    reduce group, D-08/D-09)."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_reduce_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_reduce_run_agent("not-a-sibling"),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert "reduce" not in out
+
+    stub = json.loads(stub_path.read_text())
+    assert "reduceWinner" not in stub
+
+
+def test_reduce_dispatch_missing_reduce_block_fails_closed(
+    tmp_path, envelope_in_dict
+) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_reduce_envelope(envelope_in_dict, reduce=None)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_reduce_run_agent("group-s0"),
+    )
+
+    assert exit_code != 0
+    stub = json.loads(stub_path.read_text())
+    assert "reduce-context-missing" in stub["reason"]
+
+
+def test_reduce_dispatch_empty_siblings_list_fails_closed(
+    tmp_path, envelope_in_dict
+) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            _reduce_envelope(
+                envelope_in_dict,
+                reduce={"siblings": [], "minSuccess": 1, "strategy": "judge"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_reduce_run_agent("group-s0"),
+    )
+
+    assert exit_code != 0
+    stub = json.loads(stub_path.read_text())
+    assert "reduce-context-missing" in stub["reason"]
+
+
+def test_verifier_dispatch_out_json_has_no_reduce_key(
+    tmp_path, monkeypatch, fixture_worktree, envelope_in_dict
+) -> None:
+    """Mixed-fleet non-leak (D-A4-style): a verifier-role dispatch's
+    out.json must never carry a `reduce` key, byte-unchanged by this plan."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="task",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                verify={"gateCommand": "true", "commands": ["true"]},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    def _fake_verifier_run_agent(model, prompt):  # noqa: ARG001
+        return json.dumps({"verdict": "APPROVED", "summary": "ok", "findings": []})
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_verifier_run_agent,
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert "reduce" not in out
+
+
+def test_reduce_dispatch_never_falls_through_to_verifier_registry(
+    tmp_path, envelope_in_dict
+) -> None:
+    """Regression for the latent fall-through defect this branch closes:
+    before this plan, a reduce envelope with no dedicated branch would
+    reach the generic `run_agent_fn(model, prompt)` call (no role passed),
+    building a VERIFIER agent with git_read/run_gate_command tools — the
+    opposite of Phase 56 D-06's zero-tool reducer. Assert the actual role
+    threaded to run_agent_fn is "reduce", never absent/verifier."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_reduce_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    captured: dict = {}
+
+    def _capture_role_run_agent(model, prompt, role="verifier", level="plan", system_prompt=None):  # noqa: ARG001
+        captured["role"] = role
+        return agent.ReduceDecision(winner="group-s0", rationale="chosen").model_dump_json()
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_capture_role_run_agent,
+    )
+
+    assert exit_code == 0
+    assert captured["role"] == "reduce"
