@@ -705,8 +705,18 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// empty emptyDir and the cert mount would reference a removed volume (hard API error).
 	if credproxyEnabled {
 		subagentEnv = append(subagentEnv,
-			// D-C1: subagent points to the localhost credproxy — never reaches Anthropic directly.
-			corev1.EnvVar{Name: "ANTHROPIC_BASE_URL", Value: "https://127.0.0.1:8443"},
+			// D-C1 / Phase 63 D-09: subagent points to the localhost credproxy —
+			// never reaches a provider directly. Both base-URL vars are set
+			// unconditionally and symmetrically: each provider SDK reads only its
+			// own env var, so setting both is inert for the unused provider, and
+			// gating on the resolved vendor would force a new Vendor field through
+			// BuildOptions purely for env selection (63-RESEARCH §Anti-Patterns).
+			// The /anthropic suffix is the forward-looking symmetric form of the
+			// route credproxy's own back-compat leg (lookupRoute) still resolves
+			// unprefixed — a pod built from an older image, or a Project pinned to
+			// an older manager, keeps working unmodified against that leg.
+			corev1.EnvVar{Name: "ANTHROPIC_BASE_URL", Value: "https://127.0.0.1:8443/anthropic"},
+			corev1.EnvVar{Name: "OPENAI_BASE_URL", Value: "https://127.0.0.1:8443/openai"},
 			// Trust the sidecar's self-signed cert for both Node.js and Go runtimes.
 			corev1.EnvVar{Name: "SSL_CERT_FILE", Value: "/etc/tide/proxy/ca.crt"},
 			corev1.EnvVar{Name: "NODE_EXTRA_CA_CERTS", Value: "/etc/tide/proxy/ca.crt"},

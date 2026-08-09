@@ -295,6 +295,10 @@ func TestBuildJobSpec_FsGroup1000_RunAsUser1000_OnAllContainers(t *testing.T) {
 	}
 }
 
+// Phase 63 D-09: ANTHROPIC_BASE_URL now carries the /anthropic route prefix
+// so both providers route symmetrically through one credproxy instance —
+// credproxy's own back-compat leg (lookupRoute) still resolves an unprefixed
+// pod, so this is the forward-looking symmetric form, not a breaking change.
 func TestBuildJobSpec_SubagentEnvHasAnthropicBaseURL_Pointing_127001_8443(t *testing.T) {
 	opts := buildTestOptions()
 	job := BuildJobSpec(opts)
@@ -307,7 +311,7 @@ func TestBuildJobSpec_SubagentEnvHasAnthropicBaseURL_Pointing_127001_8443(t *tes
 	for _, e := range subagent.Env {
 		if e.Name == "ANTHROPIC_BASE_URL" {
 			found = true
-			want := "https://127.0.0.1:8443"
+			want := "https://127.0.0.1:8443/anthropic"
 			if e.Value != want {
 				t.Errorf("ANTHROPIC_BASE_URL = %q; want %q", e.Value, want)
 			}
@@ -1819,7 +1823,7 @@ func TestBuildJobSpec_EgressProxyExcludesCredproxyLoopback(t *testing.T) {
 	if !found {
 		t.Fatal("subagent missing ANTHROPIC_BASE_URL env var when credproxy is enabled")
 	}
-	wantBaseURL := "https://127.0.0.1:8443"
+	wantBaseURL := "https://127.0.0.1:8443/anthropic"
 	if baseURL != wantBaseURL {
 		t.Fatalf("ANTHROPIC_BASE_URL = %q; want %q", baseURL, wantBaseURL)
 	}
@@ -2262,6 +2266,58 @@ func TestBuildJobSpec_Credproxy_AbsentWhenNoSecretRefAnywhere(t *testing.T) {
 	for _, c := range job.Spec.Template.Spec.InitContainers {
 		if c.Name == ContainerNameCredproxy {
 			t.Error("credproxy initContainer must stay ABSENT when no secretRef is set anywhere")
+		}
+	}
+}
+
+// ---- Phase 63 D-09: OPENAI_BASE_URL alongside prefixed ANTHROPIC_BASE_URL ----
+
+// TestBuildJobSpec_OpenAIBaseURL_PresentWithOpenAIPrefix verifies that a
+// credproxy-enabled dispatch carries OPENAI_BASE_URL pointing at the
+// loopback credproxy listener's /openai route prefix.
+func TestBuildJobSpec_OpenAIBaseURL_PresentWithOpenAIPrefix(t *testing.T) {
+	opts := buildTestOptions() // has ProviderSecretRef set, credproxy enabled
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	val, found := findEnvVar(subagent.Env, "OPENAI_BASE_URL")
+	if !found {
+		t.Fatal("subagent container is missing OPENAI_BASE_URL env var")
+	}
+	want := "https://127.0.0.1:8443/openai"
+	if val != want {
+		t.Errorf("OPENAI_BASE_URL = %q; want %q", val, want)
+	}
+	if !strings.HasSuffix(val, "/openai") {
+		t.Errorf("OPENAI_BASE_URL = %q; want a value ending with the /openai route prefix", val)
+	}
+}
+
+// TestBuildJobSpec_AnthropicBaseURL_EndsWithAnthropicPrefix is a focused
+// suffix assertion (the sibling exact-value test above already pins the
+// full string) mirroring the acceptance criterion's own phrasing.
+func TestBuildJobSpec_AnthropicBaseURL_EndsWithAnthropicPrefix(t *testing.T) {
+	opts := buildTestOptions()
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	val, found := findEnvVar(subagent.Env, "ANTHROPIC_BASE_URL")
+	if !found {
+		t.Fatal("subagent container is missing ANTHROPIC_BASE_URL env var")
+	}
+	if !strings.HasSuffix(val, "/anthropic") {
+		t.Errorf("ANTHROPIC_BASE_URL = %q; want a value ending with the /anthropic route prefix", val)
+	}
+}
+
+// TestBuildJobSpec_NeitherBaseURLEnvVar_WhenCredproxyDisabled verifies that
+// a credproxy-disabled dispatch (the $0 stub path) carries NEITHER
+// ANTHROPIC_BASE_URL NOR OPENAI_BASE_URL.
+func TestBuildJobSpec_NeitherBaseURLEnvVar_WhenCredproxyDisabled(t *testing.T) {
+	opts := buildNoSecretTestOptions()
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	for _, name := range []string{"ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"} {
+		if _, found := findEnvVar(subagent.Env, name); found {
+			t.Errorf("subagent container carries %s when credproxy is disabled; want absent", name)
 		}
 	}
 }
