@@ -41,11 +41,11 @@ func buildTestProxy(t *testing.T, signingKey []byte, taskUID string) (*Proxy, *h
 	t.Cleanup(upstream.Close)
 
 	p := &Proxy{
-		SigningKey:      signingKey,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        signingKey,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	_ = captured // captured is nil until first request
 	return p, captured
@@ -102,11 +102,11 @@ func TestProxyHandler_AcceptsValidBearerAndRewritesHeaders(t *testing.T) {
 	defer upstream.Close()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, hErr := p.Handler()
 	if hErr != nil {
@@ -153,11 +153,11 @@ func TestProxyHandler_FallsBackToXAPIKeyHeader(t *testing.T) {
 	defer upstream.Close()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, hErr := p.Handler()
 	if hErr != nil {
@@ -203,11 +203,11 @@ func TestProxyHandler_RejectsUnlistedRouteWith403(t *testing.T) {
 	defer upstream.Close()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, hErr := p.Handler()
 	if hErr != nil {
@@ -294,11 +294,11 @@ func TestProxyHandler_RejectsWrongMethodWith403(t *testing.T) {
 	defer upstream.Close()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, hErr := p.Handler()
 	if hErr != nil {
@@ -364,11 +364,11 @@ func TestModifyResponse_BillingBodyPassesThroughUnchanged(t *testing.T) {
 	defer upstream.Close()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, hErr := p.Handler()
 	if hErr != nil {
@@ -418,11 +418,11 @@ func TestBillingLatch_ShortCircuitsAfterFirst400(t *testing.T) {
 	defer upstream.Close()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, hErr := p.Handler()
 	if hErr != nil {
@@ -491,11 +491,11 @@ func TestBillingLatch_SyntheticBodyDoesNotContainCreditBalance(t *testing.T) {
 	defer upstream.Close()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, hErr := p.Handler()
 	if hErr != nil {
@@ -559,12 +559,12 @@ func TestTeeBodyDir_WritesRequestBodyToFile(t *testing.T) {
 	teeDir := t.TempDir()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
-		TeeBodyDir:      teeDir,
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
+		TeeBodyDir:        teeDir,
 	}
 	h, err := p.Handler()
 	if err != nil {
@@ -633,12 +633,12 @@ func TestTeeBodyDir_SequentialNumbering(t *testing.T) {
 	teeDir := t.TempDir()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
-		TeeBodyDir:      teeDir,
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
+		TeeBodyDir:        teeDir,
 	}
 	h, err := p.Handler()
 	if err != nil {
@@ -692,11 +692,11 @@ func TestTeeBodyDir_DisabledByDefault(t *testing.T) {
 
 	// TeeBodyDir intentionally NOT set.
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, err := p.Handler()
 	if err != nil {
@@ -740,11 +740,11 @@ func TestNonBilling400_DoesNotLatch(t *testing.T) {
 	defer upstream.Close()
 
 	p := &Proxy{
-		SigningKey:      key,
-		ExpectedTaskUID: taskUID,
-		UpstreamBaseURL: upstream.URL,
-		RealAPIKey:      "sk-real-key",
-		ListenAddr:      "127.0.0.1:0",
+		SigningKey:        key,
+		ExpectedTaskUID:   taskUID,
+		ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+		UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+		ListenAddr:        "127.0.0.1:0",
 	}
 	h, hErr := p.Handler()
 	if hErr != nil {
@@ -774,5 +774,241 @@ func TestNonBilling400_DoesNotLatch(t *testing.T) {
 
 	if upstreamHits != 2 {
 		t.Errorf("expected 2 upstream hits (no latch on non-billing 400); got %d", upstreamHits)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Plan 63-04 Task 2 — Handler dispatch through the provider route table
+// ---------------------------------------------------------------------------
+
+// TestProxyHandler_MultiProviderRouting asserts that a /anthropic-prefixed
+// and a /openai-prefixed request each reach their OWN upstream with their
+// OWN key and the prefix stripped, that the keys never cross between
+// providers, and that a legacy unprefixed request still reaches the
+// Anthropic upstream unchanged (D-09/D-10, T-63-04-02).
+func TestProxyHandler_MultiProviderRouting(t *testing.T) {
+	key := []byte("12345678901234567890123456789012")
+	const taskUID = "task-uid-multi"
+
+	var anthropicPath, anthropicAuth, anthropicXAPIKey string
+	anthropicUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		anthropicPath = r.URL.Path
+		anthropicAuth = r.Header.Get("Authorization")
+		anthropicXAPIKey = r.Header.Get("X-Api-Key")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer anthropicUpstream.Close()
+
+	var openaiPath, openaiAuth, openaiXAPIKey string
+	openaiUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		openaiPath = r.URL.Path
+		openaiAuth = r.Header.Get("Authorization")
+		openaiXAPIKey = r.Header.Get("X-Api-Key")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer openaiUpstream.Close()
+
+	p := &Proxy{
+		SigningKey:      key,
+		ExpectedTaskUID: taskUID,
+		ProviderKeys: map[string]string{
+			"/anthropic": "sk-anthropic-real",
+			"/openai":    "sk-openai-real",
+		},
+		UpstreamOverrides: map[string]string{
+			"/anthropic": anthropicUpstream.URL,
+			"/openai":    openaiUpstream.URL,
+		},
+		ListenAddr: "127.0.0.1:0",
+	}
+	h, err := p.Handler()
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	send := func(path string) *http.Response {
+		t.Helper()
+		token, signErr := Sign(key, taskUID, 10*time.Minute)
+		if signErr != nil {
+			t.Fatalf("Sign: %v", signErr)
+		}
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, doErr := http.DefaultClient.Do(req)
+		if doErr != nil {
+			t.Fatalf("request %s failed: %v", path, doErr)
+		}
+		return resp
+	}
+
+	// Anthropic-routed request: key injected, path prefix-stripped.
+	resp := send("/anthropic/v1/messages")
+	resp.Body.Close() //nolint:errcheck
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("anthropic-routed request: expected 200, got %d", resp.StatusCode)
+	}
+	if anthropicPath != "/v1/messages" {
+		t.Errorf("anthropic upstream saw path %q, want prefix-stripped %q", anthropicPath, "/v1/messages")
+	}
+	if anthropicAuth != "Bearer sk-anthropic-real" || anthropicXAPIKey != "sk-anthropic-real" {
+		t.Errorf("anthropic upstream key mismatch: Authorization=%q X-Api-Key=%q", anthropicAuth, anthropicXAPIKey)
+	}
+	// Cross-check: the OpenAI key must never appear on the Anthropic request.
+	if anthropicAuth == "Bearer sk-openai-real" || anthropicXAPIKey == "sk-openai-real" {
+		t.Error("OpenAI key leaked onto the Anthropic-routed request")
+	}
+
+	// OpenAI-routed request: key injected, path prefix-stripped.
+	resp = send("/openai/v1/chat/completions")
+	resp.Body.Close() //nolint:errcheck
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("openai-routed request: expected 200, got %d", resp.StatusCode)
+	}
+	if openaiPath != "/v1/chat/completions" {
+		t.Errorf("openai upstream saw path %q, want prefix-stripped %q", openaiPath, "/v1/chat/completions")
+	}
+	if openaiAuth != "Bearer sk-openai-real" || openaiXAPIKey != "sk-openai-real" {
+		t.Errorf("openai upstream key mismatch: Authorization=%q X-Api-Key=%q", openaiAuth, openaiXAPIKey)
+	}
+	// Cross-check: the Anthropic key must never appear on the OpenAI request.
+	if openaiAuth == "Bearer sk-anthropic-real" || openaiXAPIKey == "sk-anthropic-real" {
+		t.Error("Anthropic key leaked onto the OpenAI-routed request")
+	}
+
+	// Legacy unprefixed request still reaches the Anthropic upstream, path
+	// unchanged (D-10 back-compat leg).
+	anthropicPath = ""
+	resp = send("/v1/messages")
+	resp.Body.Close() //nolint:errcheck
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("unprefixed request: expected 200 (anthropic back-compat), got %d", resp.StatusCode)
+	}
+	if anthropicPath != "/v1/messages" {
+		t.Errorf("unprefixed request: anthropic upstream saw path %q, want %q", anthropicPath, "/v1/messages")
+	}
+}
+
+// TestProxyHandler_UnroutablePrefixReturns403 asserts that a path whose
+// first segment looks like a provider prefix but is not in the table (e.g.
+// a Gemini-shaped path) is refused with 403 before contacting any upstream —
+// it must never fall through to the Anthropic route (T-63-04-02).
+func TestProxyHandler_UnroutablePrefixReturns403(t *testing.T) {
+	key := []byte("12345678901234567890123456789012")
+	const taskUID = "task-uid-unroutable"
+
+	p := &Proxy{
+		SigningKey:      key,
+		ExpectedTaskUID: taskUID,
+		ProviderKeys:    map[string]string{"/anthropic": "sk-real-key"},
+		ListenAddr:      "127.0.0.1:0",
+	}
+	h, err := p.Handler()
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	token, err := Sign(key, taskUID, 10*time.Minute)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/gemini/v1/generateContent", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for unroutable prefix, got %d", resp.StatusCode)
+	}
+}
+
+// TestProxyHandler_OpenAIQuotaExhaustionLatchesProjectWideBillingHalt
+// proves D-11: a 429 insufficient_quota response from the OpenAI upstream
+// trips the SHARED billingHalted latch, and a subsequent Anthropic-routed
+// request short-circuits too — BillingHalt stays project-wide regardless of
+// which provider tripped it.
+func TestProxyHandler_OpenAIQuotaExhaustionLatchesProjectWideBillingHalt(t *testing.T) {
+	key := []byte("12345678901234567890123456789012")
+	const taskUID = "task-uid-openai-latch"
+	quotaBody := `{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"You exceeded your current quota"}}`
+
+	openaiHits := 0
+	openaiUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		openaiHits++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(quotaBody))
+	}))
+	defer openaiUpstream.Close()
+
+	anthropicHits := 0
+	anthropicUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		anthropicHits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer anthropicUpstream.Close()
+
+	p := &Proxy{
+		SigningKey:      key,
+		ExpectedTaskUID: taskUID,
+		ProviderKeys: map[string]string{
+			"/anthropic": "sk-anthropic-real",
+			"/openai":    "sk-openai-real",
+		},
+		UpstreamOverrides: map[string]string{
+			"/anthropic": anthropicUpstream.URL,
+			"/openai":    openaiUpstream.URL,
+		},
+		ListenAddr: "127.0.0.1:0",
+	}
+	h, err := p.Handler()
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	send := func(path string) *http.Response {
+		t.Helper()
+		token, signErr := Sign(key, taskUID, 10*time.Minute)
+		if signErr != nil {
+			t.Fatalf("Sign: %v", signErr)
+		}
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, doErr := http.DefaultClient.Do(req)
+		if doErr != nil {
+			t.Fatalf("request %s failed: %v", path, doErr)
+		}
+		return resp
+	}
+
+	// OpenAI quota-exhaustion 429 trips the shared latch.
+	resp := send("/openai/v1/chat/completions")
+	resp.Body.Close() //nolint:errcheck
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("openai request: expected 429, got %d", resp.StatusCode)
+	}
+
+	// A subsequent ANTHROPIC-routed request must short-circuit too (D-11:
+	// BillingHalt is project-wide, not per-provider).
+	resp = send("/anthropic/v1/messages")
+	defer resp.Body.Close()
+	if resp.Header.Get("X-Tide-Billing-Halt") != "true" {
+		t.Fatalf("expected the Anthropic-routed request to short-circuit on the shared latch; X-Tide-Billing-Halt=%q",
+			resp.Header.Get("X-Tide-Billing-Halt"))
+	}
+	if anthropicHits != 0 {
+		t.Errorf("expected 0 anthropic upstream hits (short-circuited by shared latch); got %d", anthropicHits)
+	}
+	if openaiHits != 1 {
+		t.Errorf("expected exactly 1 openai upstream hit; got %d", openaiHits)
 	}
 }

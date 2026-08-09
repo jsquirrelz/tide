@@ -32,11 +32,27 @@ limitations under the License.
 //	                     base64-decodes `data:` values on its way to envFrom,
 //	                     and the Helm template renders the data key as
 //	                     `randAlphaNum 64 | b64enc`).
-//	ANTHROPIC_API_KEY  — the real LLM API key from the Project's providerSecretRef.
+//
+// At least ONE provider route's real API key env var must ALSO be set — the
+// exact set is derived from the compiled provider route table
+// (internal/credproxy/providers.go), currently:
+//
+//	ANTHROPIC_API_KEY  — the real Anthropic API key from the Project's
+//	                     providerSecretRef. Env-var NAME preserved verbatim
+//	                     (Phase 63 D-10) — existing Projects' Secrets store
+//	                     the key under this literal name; do not rename.
+//	OPENAI_API_KEY     — the real OpenAI API key, when the OpenAI provider
+//	                     route is in use.
+//
+// A pod configured for Anthropic only (the overwhelmingly common existing
+// case) starts successfully with ONLY ANTHROPIC_API_KEY set. A provider
+// route whose key env var is absent is simply unavailable — Handler refuses
+// requests to it rather than forwarding them keyless — and startup fails
+// closed only if NO provider key is present at all.
 //
 // The subagent container receives only a short-lived signed token as its
-// ANTHROPIC_API_KEY; this binary holds the real key and injects it on every
-// approved request (Pitfall 18 prevention).
+// provider API key; this binary holds the real per-provider keys and injects
+// the correct one on every approved request (Pitfall 18 prevention).
 //
 // Run with -check-ready to instead dial --listen-addr and exit 0/1 without
 // starting the server or reading any required env vars — the sidecar's
@@ -51,6 +67,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sort"
 	"syscall"
 	"time"
 
@@ -64,14 +81,19 @@ import (
 func main() {
 	var listenAddr string
 	var certDir string
-	var upstreamURL string
+	var upstreamOverridesRaw string
 	var certValidity time.Duration
 	var teeBodyDir string
 	var checkReady bool
 
 	flag.StringVar(&listenAddr, "listen-addr", "127.0.0.1:8443", "Address for the HTTPS proxy listener")
 	flag.StringVar(&certDir, "cert-dir", "/etc/tide/proxy", "Directory for minted TLS cert and key")
-	flag.StringVar(&upstreamURL, "upstream-url", "https://api.anthropic.com", "Upstream URL to proxy requests to")
+	flag.StringVar(&upstreamOverridesRaw, "upstream-overrides", "",
+		"Optional JSON object of provider-route-prefix to upstream URL overrides "+
+			`(e.g. '{"/anthropic":"http://localhost:9000"}'), for pointing a route at a `+
+			"stub endpoint in tests/fixtures. A route with no override here uses the "+
+			"compiled route table's default upstream (internal/credproxy/providers.go). "+
+			"Replaces the old single -upstream-url flag now that upstreams are per-provider.")
 	flag.DurationVar(&certValidity, "cert-validity", 24*time.Hour, "Validity duration for the self-signed cert")
 	flag.StringVar(&teeBodyDir, "tee-body-dir", "",
 		"Optional: directory to write teed /v1/messages request bodies "+
@@ -85,8 +107,9 @@ func main() {
 	// -check-ready is a standalone readiness-probe mode: dial the listener this
 	// same binary (running as the long-lived credproxy process) already bound,
 	// then exit — BEFORE reading any required env vars, minting a cert, or
-	// starting a server. A readiness probe must not require
-	// ANTHROPIC_API_KEY/TIDE_SIGNING_KEY to be present in its own exec context.
+	// starting a server. A readiness probe must not require a provider API
+	// key (ANTHROPIC_API_KEY/OPENAI_API_KEY) or TIDE_SIGNING_KEY to be
+	// present in its own exec context.
 	if checkReady {
 		if err := credproxy.CheckReady(listenAddr, 2*time.Second); err != nil {
 			os.Exit(1)
@@ -108,7 +131,6 @@ func main() {
 	// 1. Read required environment variables; fail-fast on missing.
 	taskUID := requireEnv(log, "TIDE_TASK_UID")
 	signingKeyRaw := requireEnv(log, "TIDE_SIGNING_KEY")
-	realAPIKey := requireEnv(log, "ANTHROPIC_API_KEY")
 
 	// 2. TIDE_SIGNING_KEY is the plaintext 64-char alphanum produced by the
 	// Helm `randAlphaNum 64 | b64enc` template — K8s base64-decodes Secret
@@ -121,9 +143,32 @@ func main() {
 		os.Exit(1)
 	}
 
+	// 2a. Resolve per-provider-route keys (Phase 63 D-09/D-10). Each
+	// compiled route (internal/credproxy/providers.go) declares the env var
+	// its real key comes from; a route whose env var is unset is simply
+	// left out of providerKeys — Handler refuses requests to that route
+	// rather than forwarding them keyless (T-63-04-06). Startup fails
+	// closed only when NO provider key is present at all: a pod configured
+	// for Anthropic only (D-10's "existing Projects keep working
+	// unchanged") must start successfully with ONLY ANTHROPIC_API_KEY set.
+	providerKeys := make(map[string]string)
+	var unresolvedKeyEnvVars []string
+	for _, route := range credproxy.ProviderRoutesInfo() {
+		if v := os.Getenv(route.KeyEnvVar); v != "" {
+			providerKeys[route.Prefix] = v
+		} else {
+			unresolvedKeyEnvVars = append(unresolvedKeyEnvVars, route.KeyEnvVar)
+		}
+	}
+	if len(providerKeys) == 0 {
+		log.Error(nil, "no provider API key configured; at least one provider route's key env var must be set",
+			"triedEnvVars", unresolvedKeyEnvVars)
+		os.Exit(1)
+	}
+
 	// 2b. TIDE_ALLOWED_ROUTES (optional) carries a JSON-encoded []RouteSpec that
 	// extends the credproxy upstream allowlist for this Project (Phase 04.1 P4.2).
-	// Empty/unset → empty slice → only the hardcoded baseline applies.
+	// Empty/unset → empty slice → only the hardcoded per-provider baseline applies.
 	var extraRoutes []credproxy.RouteSpec
 	if rawRoutes := os.Getenv("TIDE_ALLOWED_ROUTES"); rawRoutes != "" {
 		if err := json.Unmarshal([]byte(rawRoutes), &extraRoutes); err != nil {
@@ -132,6 +177,18 @@ func main() {
 		}
 	}
 	log.Info("loaded ExtraAllowedRoutes", "count", len(extraRoutes), "routes", extraRoutes)
+
+	// 2c. -upstream-overrides (optional) carries a JSON object of provider-route
+	// prefix -> upstream URL, for pointing a route at a stub endpoint in
+	// tests/fixtures. A route with no entry here uses the compiled route
+	// table's default upstream.
+	var upstreamOverrides map[string]string
+	if upstreamOverridesRaw != "" {
+		if err := json.Unmarshal([]byte(upstreamOverridesRaw), &upstreamOverrides); err != nil {
+			log.Error(err, "failed to parse -upstream-overrides; falling back to compiled route table defaults")
+			upstreamOverrides = nil
+		}
+	}
 
 	// 3. Mint self-signed TLS cert + key into certDir.
 	log.Info("minting self-signed cert", "certDir", certDir, "validity", certValidity.String())
@@ -144,8 +201,8 @@ func main() {
 	p := &credproxy.Proxy{
 		SigningKey:         signingKey,
 		ExpectedTaskUID:    taskUID,
-		UpstreamBaseURL:    upstreamURL,
-		RealAPIKey:         realAPIKey,
+		ProviderKeys:       providerKeys,
+		UpstreamOverrides:  upstreamOverrides,
 		ListenAddr:         listenAddr,
 		CertFile:           certDir + "/cert.pem",
 		KeyFile:            certDir + "/key.pem",
@@ -161,10 +218,19 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
+	// Report which provider routes resolved a key and which did not, by
+	// env-var NAME and route prefix only — never a key value (T-63-04-03).
+	resolvedRoutePrefixes := make([]string, 0, len(providerKeys))
+	for prefix := range providerKeys {
+		resolvedRoutePrefixes = append(resolvedRoutePrefixes, prefix)
+	}
+	sort.Strings(resolvedRoutePrefixes)
+
 	log.Info("starting credential proxy",
 		"listenAddr", listenAddr,
 		"certDir", certDir,
-		"upstreamURL", upstreamURL,
+		"resolvedProviderRoutes", resolvedRoutePrefixes,
+		"unresolvedProviderKeyEnvVars", unresolvedKeyEnvVars,
 		"taskUID", taskUID,
 	)
 
