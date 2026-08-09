@@ -577,8 +577,8 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 63-06-PLAN.md — init_chat_model construction + langchain-openai pin + provider-scoped params allowlist (wave 2)
-- [ ] 63-07-PLAN.md — Per-provider secretRef + both base-URL envs + D-06 vendor-requires-model fail-closed + D-11 halt coverage (wave 2)
+- [x] 63-06-PLAN.md — init_chat_model construction + langchain-openai pin + provider-scoped params allowlist (wave 2)
+- [x] 63-07-PLAN.md — Per-provider secretRef + both base-URL envs + D-06 vendor-requires-model fail-closed + D-11 halt coverage (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -628,4 +628,4 @@ Plans:
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete    | 2026-08-07 |
-| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 4/13 | In Progress|  |
+| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 6/13 | In Progress|  |
