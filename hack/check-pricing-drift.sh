@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # check-pricing-drift.sh — fetch Anthropic pricing docs and diff against the
-# compiled priceTable in internal/subagent/anthropic/pricing.go.
+# compiled Anthropic price table in internal/pricing/pricing.go (Phase 63
+# PROV-04: relocated out of the dying internal/subagent/anthropic CLI
+# package, which now only delegates).
 #
 # D-03: run weekly via .github/workflows/pricing-drift.yaml or locally:
 #   ./hack/check-pricing-drift.sh
@@ -54,7 +56,7 @@ fi
 # ---------------------------------------------------------------------------
 # Step 2: Extract compiled model IDs and prices from pricing.go
 # ---------------------------------------------------------------------------
-PRICING_GO="${REPO_ROOT}/internal/subagent/anthropic/pricing.go"
+PRICING_GO="${REPO_ROOT}/internal/pricing/pricing.go"
 if [ ! -f "${PRICING_GO}" ]; then
     echo "ERROR: ${PRICING_GO} not found — run from repo root or adjust REPO_ROOT" >&2
     rm -f "${PRICING_TMP}"
@@ -155,20 +157,24 @@ while IFS= read -r MODEL; do
     # Extract compiled values for this model from pricing.go.
     # The table entries look like:
     #   "claude-fable-5": {
-    #       inputCentsPerMTok:  1000,
-    #       outputCentsPerMTok: 5000,
+    #       InputCentsPerMTok:  1000,
+    #       OutputCentsPerMTok: 5000,
     # We extract the block for this model by finding lines between the model key
     # and the closing brace.
+    #
+    # Field names are exported (Phase 63 PROV-04 relocation to
+    # internal/pricing.ModelPrice — a cross-package field must be exported),
+    # so this grep is case-sensitive on the capitalized form.
     MODEL_BLOCK=$(awk "
         /\"${MODEL}\"[[:space:]]*:/ { found=1; next }
         found && /}/ { exit }
         found { print }
     " "${PRICING_GO}")
 
-    INPUT_COMPILED=$(printf '%s' "${MODEL_BLOCK}" | grep 'inputCentsPerMTok' | grep -oE '[0-9]+' | head -1 || echo "")
-    OUTPUT_COMPILED=$(printf '%s' "${MODEL_BLOCK}" | grep 'outputCentsPerMTok' | grep -oE '[0-9]+' | head -1 || echo "")
-    CACHE_WRITE_COMPILED=$(printf '%s' "${MODEL_BLOCK}" | grep 'cacheWriteCentsPerMTok' | grep -oE '[0-9]+' | head -1 || echo "")
-    CACHE_READ_COMPILED=$(printf '%s' "${MODEL_BLOCK}" | grep 'cacheReadCentsPerMTok' | grep -oE '[0-9]+' | head -1 || echo "")
+    INPUT_COMPILED=$(printf '%s' "${MODEL_BLOCK}" | grep 'InputCentsPerMTok' | grep -oE '[0-9]+' | head -1 || echo "")
+    OUTPUT_COMPILED=$(printf '%s' "${MODEL_BLOCK}" | grep 'OutputCentsPerMTok' | grep -oE '[0-9]+' | head -1 || echo "")
+    CACHE_WRITE_COMPILED=$(printf '%s' "${MODEL_BLOCK}" | grep 'CacheWriteCentsPerMTok' | grep -oE '[0-9]+' | head -1 || echo "")
+    CACHE_READ_COMPILED=$(printf '%s' "${MODEL_BLOCK}" | grep 'CacheReadCentsPerMTok' | grep -oE '[0-9]+' | head -1 || echo "")
 
     if [ -z "${INPUT_COMPILED}" ] || [ -z "${OUTPUT_COMPILED}" ]; then
         PARSE_ERRORS="${PARSE_ERRORS}UNPARSEABLE: ${MODEL} compiled values — pricing.go parse error; file format may have changed\n"
@@ -186,8 +192,8 @@ while IFS= read -r MODEL; do
     fi
 
     # Compare cache prices when both the live column and the compiled value
-    # exist. The 5m cache write maps to cacheWriteCentsPerMTok (1.25x input);
-    # cache hits/reads map to cacheReadCentsPerMTok (0.10x input). An absent
+    # exist. The 5m cache write maps to CacheWriteCentsPerMTok (1.25x input);
+    # cache hits/reads map to CacheReadCentsPerMTok (0.10x input). An absent
     # cache column is skipped rather than failed — input/output remain the
     # load-bearing comparison.
     if [ -n "${CACHE_WRITE_DOLLARS}" ] && [ -n "${CACHE_WRITE_COMPILED}" ]; then
@@ -263,7 +269,7 @@ if [ -n "${DRIFT_LINES}" ]; then
             printf "  %-40s  %-12s  %-12s\n" "${MODEL_DIM}" "${TABLE_VAL}" "${LIVE_VAL}"
         fi
     done
-    printf "\nTo fix: update internal/subagent/anthropic/pricing.go with the values above.\n"
+    printf "\nTo fix: update internal/pricing/pricing.go with the values above.\n"
     printf "See: ./hack/check-pricing-drift.sh (D-03) and .github/workflows/pricing-drift.yaml\n"
     exit 1
 fi

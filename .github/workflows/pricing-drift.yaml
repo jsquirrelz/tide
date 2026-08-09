@@ -1,23 +1,27 @@
-# TIDE pricing drift detection workflow (D-03).
+# TIDE pricing drift detection workflow (D-03, extended to OpenAI per Phase
+# 63 PROV-04 D-15).
 #
-# Fetches the Anthropic pricing docs page weekly, diffs against the compiled
-# priceTable in internal/subagent/anthropic/pricing.go, and opens/updates a
-# deduped labeled GitHub issue on drift. No auto-PR — a human reviews billing
-# math changes (D-03 mandate: operator must verify every billing-math change
-# against the quoted diff before merging).
+# Fetches both providers' pricing docs pages weekly, diffs each against its
+# compiled table in internal/pricing/pricing.go, and opens/updates a deduped
+# labeled GitHub issue PER PROVIDER on drift (distinct title/label so a drift
+# in one provider never overwrites the other's issue). No auto-PR — a human
+# reviews billing math changes (D-03 mandate: operator must verify every
+# billing-math change against the quoted diff before merging).
 #
-# Exit codes from hack/check-pricing-drift.sh:
+# Exit codes from hack/check-pricing-drift.sh and hack/check-pricing-drift-openai.sh:
 #   0 — no drift; no issue opened/updated
 #   1 — drift detected; issue opened or updated with the diff body
-#   2 — fetch failure; no issue opened (T-14-09: do not report network errors as drift)
+#   2 — fetch failure; no issue opened (T-14-09/T-63-05-01: do not report network errors as drift)
 #
 # Security:
-#   T-14-09: diff text is passed to github-script via process.env (env: mapping),
-#            never interpolated as ${{ }} inside the JS source string. The issue
-#            body is external-origin text (fetched page content) — treat as data,
-#            never as code.
-#   T-14-10: top-level permissions: {} with job-level contents: read + issues: write
-#            only. checkout persist-credentials: false.
+#   T-14-09 / T-63-05-01: diff text is passed to github-script via process.env
+#            (env: mapping), never interpolated as ${{ }} inside the JS source
+#            string. The issue body is external-origin text (fetched page
+#            content) — treat as data, never as code. The OpenAI step reuses
+#            this hardening verbatim (Phase 63 PROV-04).
+#   T-14-10 / T-63-05-02: top-level permissions: {} with job-level contents: read
+#            + issues: write only. checkout persist-credentials: false. No new
+#            permission was added for the second provider.
 
 name: pricing-drift
 
@@ -90,8 +94,8 @@ jobs:
             const body = [
               '## Pricing table drift detected',
               '',
-              'The compiled `priceTable` in `internal/subagent/anthropic/pricing.go` ',
-              'differs from the published Anthropic pricing page.',
+              'The compiled Anthropic rows in `internal/pricing/pricing.go` ',
+              'differ from the published Anthropic pricing page.',
               '',
               '**Diff (model · dimension · compiled cents/MTok → live cents/MTok):**',
               '',
@@ -99,7 +103,7 @@ jobs:
               process.env.DRIFT_BODY,
               '```',
               '',
-              'To fix: update `internal/subagent/anthropic/pricing.go` with the values above.',
+              'To fix: update `internal/pricing/pricing.go` with the values above.',
               'Run `./hack/check-pricing-drift.sh` locally to verify before tagging.',
               '',
               '> D-03: no auto-PR — a human must review every billing-math change.',
@@ -134,4 +138,87 @@ jobs:
                 labels: [label],
               });
               console.log(`Opened drift issue #${created.data.number}`);
+            }
+
+      - name: Check OpenAI pricing drift
+        id: drift-openai
+        continue-on-error: true
+        run: |
+          # Mirrors the Anthropic step above verbatim (Phase 63 PROV-04 D-15).
+          DRIFT_EXIT=0
+          ./hack/check-pricing-drift-openai.sh > /tmp/drift-openai-output.txt 2>&1 || DRIFT_EXIT=$?
+          echo "exit_code=${DRIFT_EXIT}" >> "$GITHUB_OUTPUT"
+          EOF_MARKER="DRIFT_EOF_$(head -c16 /dev/urandom | base64 | tr -d '=+/')"
+          {
+            echo "drift_body<<${EOF_MARKER}"
+            cat /tmp/drift-openai-output.txt
+            echo "${EOF_MARKER}"
+          } >> "$GITHUB_OUTPUT"
+          exit ${DRIFT_EXIT}
+
+      - name: Open or update OpenAI drift issue
+        # Only when the exit code is exactly 1 (drift detected).
+        # Exit code 2 (fetch failure) must NOT open a drift issue (T-14-09/T-63-05-01).
+        if: steps.drift-openai.outputs.exit_code == '1'
+        uses: actions/github-script@v7
+        env:
+          # T-14-09/T-63-05-01: pass the diff text via process.env — never
+          # interpolate ${{ steps.drift-openai.outputs.drift_body }} inside
+          # the JS source string. The body contains text fetched from an
+          # external page; env-mapping ensures it is treated as data, never
+          # as executable JS.
+          DRIFT_BODY: ${{ steps.drift-openai.outputs.drift_body }}
+        with:
+          script: |
+            // Distinct label/title from the Anthropic issue above (Phase 63
+            // PROV-04 D-15) so a drift in one provider never overwrites or
+            // dedupes against the other provider's issue.
+            const label = 'pricing-drift-openai';
+            const title = 'OpenAI pricing table drift detected';
+            const body = [
+              '## OpenAI pricing table drift detected',
+              '',
+              'The compiled OpenAI rows in `internal/pricing/pricing.go` ',
+              'differ from the published OpenAI pricing page.',
+              '',
+              '**Diff (model · dimension · compiled cents/MTok → live cents/MTok):**',
+              '',
+              '```',
+              process.env.DRIFT_BODY,
+              '```',
+              '',
+              'To fix: update `internal/pricing/pricing.go` with the values above.',
+              'Run `./hack/check-pricing-drift-openai.sh` locally to verify before tagging.',
+              '',
+              '> D-15: no auto-PR — a human must review every billing-math change.',
+              `> Detected by: ${context.workflow} run [${context.runId}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
+            ].join('\n');
+
+            // Dedup: search for an existing open issue with the
+            // pricing-drift-openai label (separate from the Anthropic label).
+            const issues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: label,
+            });
+
+            if (issues.data.length > 0) {
+              const existing = issues.data[0];
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: body,
+              });
+              console.log(`Updated existing OpenAI drift issue #${existing.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: title,
+                body: body,
+                labels: [label],
+              });
+              console.log(`Opened OpenAI drift issue #${created.data.number}`);
             }
