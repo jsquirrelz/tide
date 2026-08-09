@@ -582,7 +582,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 63-08-PLAN.md — Reduce-role port to the LangGraph image: sibling-table prompt, zero-tool judge, validated winner on the wire (wave 3)
+- [x] 63-08-PLAN.md — Reduce-role port to the LangGraph image: sibling-table prompt, zero-tool judge, validated winner on the wire (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -628,4 +628,4 @@ Plans:
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete    | 2026-08-07 |
-| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 6/13 | In Progress|  |
+| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 7/13 | In Progress|  |
