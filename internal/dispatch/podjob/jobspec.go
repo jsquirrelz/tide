@@ -520,7 +520,13 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// + the subagent's cert env so the PodSpec stays valid (no mount → missing-volume API error)
 	// and coherent (no dangling SSL_CERT_FILE pointing at an empty emptyDir). The $0 stub
 	// subagent makes no provider call, so dropping the localhost base-url plumbing is harmless.
-	credproxyEnabled := opts.Project != nil && opts.Project.Spec.ProviderSecretRef != ""
+	//
+	// Phase 63 D-10: credproxy is ALSO enabled when a Project carries no singular
+	// ProviderSecretRef but at least one providers[] entry has its own SecretRef —
+	// e.g. an Anthropic-only Project migrating a second provider in via its own
+	// Secret before ever setting the (now-legacy) singular field.
+	credproxyEnabled := opts.Project != nil &&
+		(opts.Project.Spec.ProviderSecretRef != "" || anyProviderSecretRef(opts.Project.Spec.Providers))
 
 	credproxy := corev1.Container{
 		Name:  ContainerNameCredproxy,
@@ -539,21 +545,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 				return "[]"
 			}()},
 		},
-		EnvFrom: func() []corev1.EnvFromSource {
-			// Always include the signing-key secret.
-			srcs := []corev1.EnvFromSource{
-				{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "tide-signing-key"}}},
-			}
-			// Only add the provider secret when a name is set — K8s rejects empty
-			// SecretRef.Name (Required value validation).
-			// Guard against nil Project (e.g. planner Jobs created before Project resolves).
-			if opts.Project != nil && opts.Project.Spec.ProviderSecretRef != "" {
-				srcs = append(srcs, corev1.EnvFromSource{
-					SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: opts.Project.Spec.ProviderSecretRef}},
-				})
-			}
-			return srcs
-		}(),
+		EnvFrom: buildCredproxyEnvFrom(opts),
 		VolumeMounts: []corev1.VolumeMount{
 			{
 				Name:      VolumeCertShared,
@@ -1060,19 +1052,85 @@ func buildWorktreeCheckoutContainer(opts BuildOptions, kind JobKind, parentUID, 
 	}, true
 }
 
+// anyProviderSecretRef reports whether any Project.Spec.Providers entry
+// carries a non-empty SecretRef (Phase 63 D-10) — used to extend
+// credproxyEnabled beyond the singular ProviderSecretRef so a Project that
+// has migrated a second provider's key in via its own Secret, without ever
+// setting the (now-legacy) singular field, still gets credproxy injected.
+func anyProviderSecretRef(providers []tidev1alpha3.ProviderConfig) bool {
+	for _, p := range providers {
+		if p.SecretRef != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// buildCredproxyEnvFrom builds the credproxy sidecar's EnvFrom sources
+// (Phase 63 D-10): the signing-key Secret is always first, followed by the
+// Project's singular ProviderSecretRef (when set) and then every distinct
+// non-empty Providers[].SecretRef, in Providers order. Deduplicated by
+// Secret name — a per-provider SecretRef that repeats another entry's value,
+// or matches the singular ProviderSecretRef, contributes no duplicate
+// source. Extracted to its own function (mirrors buildOTLPEnv/
+// buildShadowEnv's identical extraction rationale) to keep BuildJobSpec's
+// own cyclomatic complexity down (gocyclo).
+//
+// Only ever wired onto the credproxy container — this is the D-C4 boundary:
+// the subagent container's own env/EnvFrom never references any of these
+// Secret names (TestBuildJobSpec_SubagentDoesNotReceiveProviderSecret_envFrom
+// and its Phase 63 sibling pin this as a regression test).
+func buildCredproxyEnvFrom(opts BuildOptions) []corev1.EnvFromSource {
+	srcs := []corev1.EnvFromSource{
+		{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "tide-signing-key"}}},
+	}
+	if opts.Project == nil {
+		return srcs
+	}
+	seen := make(map[string]bool, len(opts.Project.Spec.Providers)+1)
+	// K8s rejects empty SecretRef.Name (Required value validation) — only add
+	// a source when a name is actually set.
+	if ref := opts.Project.Spec.ProviderSecretRef; ref != "" {
+		srcs = append(srcs, corev1.EnvFromSource{
+			SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: ref}},
+		})
+		seen[ref] = true
+	}
+	for _, p := range opts.Project.Spec.Providers {
+		if p.SecretRef == "" || seen[p.SecretRef] {
+			continue
+		}
+		seen[p.SecretRef] = true
+		srcs = append(srcs, corev1.EnvFromSource{
+			SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: p.SecretRef}},
+		})
+	}
+	return srcs
+}
+
 // routeJSON is the wire format for a single allowlist entry serialized into
-// the TIDE_ALLOWED_ROUTES env var (Phase 04.1 P4.2). The field names must
-// match the credproxy.RouteSpec JSON tags — the two types are parallel by
-// design (import-firewall: jobspec.go may import api/v1alpha3; credproxy
-// may not).
+// the TIDE_ALLOWED_ROUTES env var (Phase 04.1 P4.2; Provider field added
+// Phase 63 D-09). The field names must match the credproxy.RouteSpec JSON
+// tags — the two types are parallel by design (import-firewall: jobspec.go
+// may import api/v1alpha3; credproxy may not).
 type routeJSON struct {
 	Method     string `json:"method"`
 	PathPrefix string `json:"pathPrefix"`
+
+	// Provider names the owning ProviderConfig.Name this route belongs to
+	// (Phase 63 D-09), so credproxy binds each Project-supplied extra route
+	// to exactly one provider's allowlist. A row whose Provider is empty is
+	// consumed as "anthropic" on the credproxy side (RouteSpec.
+	// effectiveProvider) — the legacy pre-Phase-63 shape, so an existing
+	// Project's AllowedRoutes entries keep applying to the Anthropic route
+	// unchanged without any re-authoring.
+	Provider string `json:"provider,omitempty"`
 }
 
 // marshalAllowedRoutes serializes the flattened AllowedRoutes from all
 // Project.Spec.Providers entries into a JSON array for the TIDE_ALLOWED_ROUTES
-// env var consumed by the credproxy sidecar (Phase 04.1 P4.2).
+// env var consumed by the credproxy sidecar (Phase 04.1 P4.2; provider-tagged
+// Phase 63 D-09).
 //
 // Returns "[]" on empty input — credproxy unmarshals this into an empty slice
 // and only the hardcoded baseline allowlist applies.
@@ -1080,7 +1138,7 @@ func marshalAllowedRoutes(providers []tidev1alpha3.ProviderConfig) string {
 	var routes []routeJSON
 	for _, p := range providers {
 		for _, r := range p.AllowedRoutes {
-			routes = append(routes, routeJSON{Method: r.Method, PathPrefix: r.PathPrefix})
+			routes = append(routes, routeJSON{Method: r.Method, PathPrefix: r.PathPrefix, Provider: p.Name})
 		}
 	}
 	if len(routes) == 0 {

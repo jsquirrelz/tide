@@ -2070,3 +2070,219 @@ func TestBuildJobSpec_DispatchRoleLabels_SelectedByEgressNetworkPolicy(t *testin
 		})
 	}
 }
+
+// ---- Phase 63 D-10: per-provider ProviderConfig.SecretRef ----
+
+// buildTwoProviderSecretOptions constructs executor BuildOptions for a
+// Project carrying the singular ProviderSecretRef PLUS two providers[]
+// entries with distinct SecretRef values — the base fixture Task 1's
+// dedup/multi-source behavior cases build on.
+func buildTwoProviderSecretOptions() BuildOptions {
+	opts := buildTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic", SecretRef: "anthropic-key"},
+		{Name: "anthropic", SecretRef: "openai-key"},
+	}
+	opts.Project = &project
+	return opts
+}
+
+// TestBuildJobSpec_PerProviderSecretRef_AddsCredproxyEnvFromSource verifies
+// that a single providers[] entry carrying secretRef adds an ADDITIONAL
+// credproxy EnvFrom source naming that Secret, alongside the existing
+// signing-key + singular-ProviderSecretRef sources.
+func TestBuildJobSpec_PerProviderSecretRef_AddsCredproxyEnvFromSource(t *testing.T) {
+	opts := buildTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic", SecretRef: "openai-key"},
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) < 2 {
+		t.Fatalf("expected at least 2 initContainers, got %d", len(initContainers))
+	}
+	credproxy := initContainers[1]
+
+	names := map[string]bool{}
+	for _, ef := range credproxy.EnvFrom {
+		if ef.SecretRef != nil {
+			names[ef.SecretRef.Name] = true
+		}
+	}
+	if !names["tide-signing-key"] {
+		t.Error("credproxy EnvFrom missing tide-signing-key secret ref")
+	}
+	if !names[opts.Project.Spec.ProviderSecretRef] {
+		t.Errorf("credproxy EnvFrom missing singular providerSecretRef %q", opts.Project.Spec.ProviderSecretRef)
+	}
+	if !names["openai-key"] {
+		t.Error("credproxy EnvFrom missing per-provider secretRef \"openai-key\"")
+	}
+	if len(names) != 3 {
+		t.Errorf("credproxy EnvFrom carries %d distinct secret names %v; want exactly 3", len(names), names)
+	}
+}
+
+// TestBuildJobSpec_TwoDistinctPerProviderSecretRefs_ProduceTwoDedupedSources
+// verifies that two providers[] entries with distinct secretRef values each
+// contribute their own credproxy EnvFrom source, and that repeating a value
+// (or matching the singular ProviderSecretRef) does not duplicate a source.
+func TestBuildJobSpec_TwoDistinctPerProviderSecretRefs_ProduceTwoDedupedSources(t *testing.T) {
+	opts := buildTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic", SecretRef: "openai-key"},
+		{Name: "anthropic", SecretRef: "openai-key-2"},
+		// Repeats an already-seen per-provider value — must NOT duplicate.
+		{Name: "anthropic", SecretRef: "openai-key"},
+		// Matches the singular ProviderSecretRef — must NOT duplicate.
+		{Name: "anthropic", SecretRef: opts.Project.Spec.ProviderSecretRef},
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	credproxy := job.Spec.Template.Spec.InitContainers[1]
+
+	var names []string
+	seen := map[string]int{}
+	for _, ef := range credproxy.EnvFrom {
+		if ef.SecretRef == nil {
+			continue
+		}
+		names = append(names, ef.SecretRef.Name)
+		seen[ef.SecretRef.Name]++
+	}
+	for name, count := range seen {
+		if count > 1 {
+			t.Errorf("credproxy EnvFrom carries secret %q %d times; want exactly 1 (dedup)", name, count)
+		}
+	}
+	wantNames := map[string]bool{"tide-signing-key": true, opts.Project.Spec.ProviderSecretRef: true, "openai-key": true, "openai-key-2": true}
+	if len(seen) != len(wantNames) {
+		t.Errorf("credproxy EnvFrom secret names = %v; want exactly %v", names, wantNames)
+	}
+	for want := range wantNames {
+		if seen[want] == 0 {
+			t.Errorf("credproxy EnvFrom missing expected secret %q; got %v", want, names)
+		}
+	}
+}
+
+// TestBuildJobSpec_ProviderEntryWithNoSecretRef_AddsNoSource verifies that a
+// providers[] entry with an empty SecretRef contributes no EnvFrom source
+// (K8s rejects an empty SecretRef.Name).
+func TestBuildJobSpec_ProviderEntryWithNoSecretRef_AddsNoSource(t *testing.T) {
+	opts := buildTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic"}, // SecretRef empty
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	credproxy := job.Spec.Template.Spec.InitContainers[1]
+	if len(credproxy.EnvFrom) != 2 {
+		t.Errorf("credproxy EnvFrom has %d sources; want exactly 2 (signing-key + singular providerSecretRef, no source for the secretRef-less provider entry)", len(credproxy.EnvFrom))
+	}
+}
+
+// TestBuildJobSpec_PerProviderSecretRef_NeverReachesSubagentContainer is the
+// D-C4 LOAD-BEARING security gate for Phase 63 D-10: every per-provider
+// secretRef must land on the credproxy sidecar ONLY — the subagent
+// container's EnvFrom and Env must carry no reference to any provider
+// secret name, per-provider or singular.
+func TestBuildJobSpec_PerProviderSecretRef_NeverReachesSubagentContainer(t *testing.T) {
+	opts := buildTwoProviderSecretOptions()
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+
+	forbidden := []string{opts.Project.Spec.ProviderSecretRef, "anthropic-key", "openai-key"}
+	for _, ef := range subagent.EnvFrom {
+		if ef.SecretRef == nil {
+			continue
+		}
+		for _, f := range forbidden {
+			if ef.SecretRef.Name == f {
+				t.Errorf("subagent container EnvFrom references provider secret %q; D-C4 violation — only the credproxy sidecar should reference it", f)
+			}
+		}
+	}
+	for _, e := range subagent.Env {
+		for _, f := range forbidden {
+			if e.Value == f {
+				t.Errorf("subagent container env var %s=%q carries a provider secret NAME; D-C4 violation", e.Name, e.Value)
+			}
+		}
+	}
+}
+
+// TestBuildJobSpec_CredproxyEnabled_WhenOnlyPerProviderSecretRefSet verifies
+// that credproxy is injected when a Project carries NO singular
+// ProviderSecretRef but DOES carry a providers[] entry with its own
+// SecretRef (D-10's "either" enablement condition).
+func TestBuildJobSpec_CredproxyEnabled_WhenOnlyPerProviderSecretRefSet(t *testing.T) {
+	opts := buildNoSecretTestOptions() // ProviderSecretRef == ""
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic", SecretRef: "openai-key"},
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	spec := job.Spec.Template.Spec
+	var hasCredproxy bool
+	for _, c := range spec.InitContainers {
+		if c.Name == ContainerNameCredproxy {
+			hasCredproxy = true
+		}
+	}
+	if !hasCredproxy {
+		t.Error("credproxy initContainer should be present when only a per-provider secretRef is set (no singular ProviderSecretRef)")
+	}
+	validatePodSpecVolumeMountRefs(t, spec)
+}
+
+// TestBuildJobSpec_Credproxy_AbsentWhenNoSecretRefAnywhere verifies that
+// credproxy stays absent when NEITHER the singular ProviderSecretRef NOR any
+// providers[].secretRef is set — the $0 stub path must remain unaffected by
+// the D-10 enablement extension.
+func TestBuildJobSpec_Credproxy_AbsentWhenNoSecretRefAnywhere(t *testing.T) {
+	opts := buildNoSecretTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic"}, // SecretRef empty
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	for _, c := range job.Spec.Template.Spec.InitContainers {
+		if c.Name == ContainerNameCredproxy {
+			t.Error("credproxy initContainer must stay ABSENT when no secretRef is set anywhere")
+		}
+	}
+}
+
+// ---- Phase 63 D-09: TIDE_ALLOWED_ROUTES provider tagging ----
+
+// TestMarshalAllowedRoutes_TagsProvider verifies that marshalAllowedRoutes
+// stamps the owning ProviderConfig.Name onto each serialized route row, so
+// credproxy can bind a Project-supplied extra route to exactly one
+// provider's allowlist.
+func TestMarshalAllowedRoutes_TagsProvider(t *testing.T) {
+	providers := []tidev1alpha3.ProviderConfig{
+		{
+			Name: "anthropic",
+			AllowedRoutes: []tidev1alpha3.RouteSpec{
+				{Method: "GET", PathPrefix: "/v1/files"},
+			},
+		},
+	}
+	got := marshalAllowedRoutes(providers)
+	if !strings.Contains(got, `"provider":"anthropic"`) {
+		t.Errorf("marshalAllowedRoutes(...) = %q; want it to carry \"provider\":\"anthropic\"", got)
+	}
+}

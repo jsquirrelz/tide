@@ -410,6 +410,17 @@ spec:
                         minute for this provider.
                       format: int32
                       type: integer
+                    secretRef:
+                      description: |-
+                        SecretRef is the name of a Secret in the Project's namespace whose keys
+                        are injected into the credproxy sidecar's environment for THIS
+                        provider (Phase 63 D-10). An omitted entry falls through to the
+                        Project's singular Spec.ProviderSecretRef. The Secret's key names are
+                        the provider's own env-var names (ANTHROPIC_API_KEY, OPENAI_API_KEY);
+                        the existing ANTHROPIC_API_KEY key name is a preserved compatibility
+                        contract that must never be renamed. Never injected into the subagent
+                        container — credproxy-sidecar-only (D-C4).
+                      type: string
                     tokensPerMinute:
                       description: TokensPerMinute optionally caps token throughput
                         per minute for this provider.
