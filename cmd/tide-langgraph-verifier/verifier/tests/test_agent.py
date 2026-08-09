@@ -14,7 +14,10 @@ from langgraph.errors import GraphRecursionError
 
 from verifier import __main__ as entrypoint
 from verifier import agent
+from verifier import envelope
 from verifier.childcrd import ChildCRDEmission
+from verifier.envelope import EnvelopeIn
+from verifier.params import ParamsError
 
 
 class FakeToolCallingModel(GenericFakeChatModel):
@@ -446,11 +449,14 @@ def test_main_missing_envelope_writes_envelope_missing_stub(tmp_path: Path) -> N
 
 
 def test_main_rejects_wrong_vendor(tmp_path: Path, envelope_in_dict) -> None:
-    """Phase 54 D-01/D-04: the image presents provider.vendor=="anthropic"
-    only — every other vendor, "openai" here, is refused at startup."""
+    """Phase 63 D-08/PROV-01: SUPPORTED_VENDORS is the IMAGE-CAPABILITY gate
+    ({"anthropic", "openai"} as of this plan) — a vendor outside that set
+    ("google" here; Gemini is out of scope this milestone) still fails
+    closed at the existing unsupported-vendor gate with its existing
+    message shape."""
     in_path = tmp_path / "in.json"
     in_path.write_text(
-        json.dumps(envelope_in_dict(provider={"vendor": "openai", "model": "gpt-x"}))
+        json.dumps(envelope_in_dict(provider={"vendor": "google", "model": "gemini-x"}))
     )
     stub_path = tmp_path / "termination-log"
 
@@ -514,3 +520,143 @@ def test_main_agent_failure_is_fail_closed(tmp_path: Path, envelope_in_dict) -> 
     assert exit_code != 0
     stub = json.loads(stub_path.read_text())
     assert "agent-error" in stub["reason"]
+
+
+# ---------------------------------------------------------------------------
+# _build_default_model (Phase 63 D-08/PROV-01: init_chat_model construction)
+# ---------------------------------------------------------------------------
+
+
+def _build_envelope_in(
+    *, vendor: str, model: str = "some-model", provider_params: dict[str, str] | None = None
+) -> EnvelopeIn:
+    return EnvelopeIn(
+        api_version=envelope.API_VERSION,
+        kind=envelope.KIND_IN,
+        task_uid="00000000-0000-0000-0000-000000000001",
+        role="verifier",
+        level="task",
+        prompt="",
+        provider_vendor=vendor,
+        provider_model=model,
+        provider_params=provider_params or {},
+        raw={"signedToken": "test-signed-token"},
+    )
+
+
+def test_build_default_model_anthropic_builds_anthropic_backed_model(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def _fake_init_chat_model(model_string, **kwargs):
+        captured["model_string"] = model_string
+        captured["kwargs"] = kwargs
+        return "anthropic-model-sentinel"
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+    env = _build_envelope_in(vendor="anthropic", model="claude-sonnet-4-6")
+
+    model = entrypoint._build_default_model(env)
+
+    assert model == "anthropic-model-sentinel"
+    assert captured["model_string"] == "anthropic:claude-sonnet-4-6"
+
+
+def test_build_default_model_openai_builds_openai_backed_model(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def _fake_init_chat_model(model_string, **kwargs):
+        captured["model_string"] = model_string
+        captured["kwargs"] = kwargs
+        return "openai-model-sentinel"
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+    env = _build_envelope_in(vendor="openai", model="gpt-5.4")
+
+    model = entrypoint._build_default_model(env)
+
+    assert model == "openai-model-sentinel"
+    assert captured["model_string"] == "openai:gpt-5.4"
+
+
+def test_build_default_model_uses_one_construction_call_for_either_vendor(monkeypatch) -> None:
+    """Both vendors go through the SAME function with no vendor-conditional
+    construction branch — asserted by inspecting that the construction call
+    is made exactly once per invocation, for either vendor."""
+    calls: list[str] = []
+
+    def _fake_init_chat_model(model_string, **kwargs):  # noqa: ARG001
+        calls.append(model_string)
+        return object()
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+
+    entrypoint._build_default_model(_build_envelope_in(vendor="anthropic"))
+    assert len(calls) == 1
+
+    entrypoint._build_default_model(_build_envelope_in(vendor="openai"))
+    assert len(calls) == 2
+
+
+def test_build_default_model_threads_validated_provider_params_as_kwargs(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def _fake_init_chat_model(model_string, **kwargs):  # noqa: ARG001
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+    env = _build_envelope_in(
+        vendor="anthropic", provider_params={"temperature": "0.5", "top_k": "20"}
+    )
+
+    entrypoint._build_default_model(env)
+
+    assert captured["kwargs"]["temperature"] == 0.5
+    assert captured["kwargs"]["top_k"] == 20
+
+
+def test_build_default_model_rejects_non_allowlisted_param_before_construction(monkeypatch) -> None:
+    """thinking_budget is Anthropic-only; forwarding it to openai must abort
+    BEFORE init_chat_model is ever called."""
+    calls: list[str] = []
+
+    def _fake_init_chat_model(model_string, **kwargs):  # noqa: ARG001
+        calls.append(model_string)
+        return object()
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+    env = _build_envelope_in(vendor="openai", provider_params={"thinking_budget": "1024"})
+
+    with pytest.raises(ParamsError):
+        entrypoint._build_default_model(env)
+
+    assert calls == []
+
+
+def test_main_non_allowlisted_param_fails_closed_via_agent_error(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """End-to-end through main(): a non-allowlisted param aborts before
+    construction with the params module's named error, surfacing through
+    the existing structured agent-error fail-closed path rather than
+    crashing."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                provider={
+                    "vendor": "openai",
+                    "model": "gpt-5.4",
+                    "params": {"thinking_budget": "1024"},
+                }
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path))
+
+    assert exit_code != 0
+    stub = json.loads(stub_path.read_text())
+    assert "agent-error" in stub["reason"]
+    assert "thinking_budget" in stub["reason"]

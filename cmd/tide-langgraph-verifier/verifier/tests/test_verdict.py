@@ -730,15 +730,16 @@ def test_tide_gate_command_env_set_from_canonical_gate_command_before_agent_runs
 def test_main_rejects_verify_dispatch_from_wrong_vendor(
     tmp_path: Path, envelope_in_dict
 ) -> None:
-    """Phase 54 D-01/D-04: the image refuses any vendor other than
-    "anthropic" — including "openai", a recognized-but-not-yet-enabled
-    vendor (pkg/dispatch.enabledVendors) — at startup, before any
-    gate-command work happens."""
+    """Phase 63 D-08/PROV-01: SUPPORTED_VENDORS is the IMAGE-CAPABILITY gate
+    ({"anthropic", "openai"} as of this plan) — the image refuses any vendor
+    outside that set ("google" here, a recognized-but-not-yet-enabled
+    vendor per pkg/dispatch.enabledVendors; Gemini is out of scope this
+    milestone) at startup, before any gate-command work happens."""
     in_path = tmp_path / "in.json"
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "openai", "model": "gpt-x"},
+                provider={"vendor": "google", "model": "gemini-x"},
                 verify={"gateCommand": "true", "commands": ["true"]},
             )
         )
