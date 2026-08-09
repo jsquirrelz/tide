@@ -42,7 +42,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,6 +50,7 @@ import (
 	"time"
 
 	"github.com/jsquirrelz/tide/internal/harness"
+	"github.com/jsquirrelz/tide/internal/pricing"
 	"github.com/jsquirrelz/tide/internal/subagent/common"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
@@ -93,11 +93,11 @@ type Options struct {
 	WorkspaceRoot string
 
 	// PricingOverrides is the D-02 per-instance price override map. On New(),
-	// these entries are merged over a clone of the compiled priceTable —
-	// the package-level priceTable is never mutated (T-14-02). Zero fields
-	// in an override entry derive from the existing compiled entry (if present)
-	// or from the override's non-zero fields. Cache fields are auto-derived
-	// from input when left as 0 (read=input/10, write=input*125/100).
+	// these entries are merged over a clone of internal/pricing's compiled
+	// Anthropic table — that package-level table is never mutated (T-14-02).
+	// Zero fields in an override entry derive from the existing compiled entry
+	// (if present) or from the override's non-zero fields. Cache fields are
+	// auto-derived from input when left as 0 (read=input/10, write=input*125/100).
 	PricingOverrides map[string]pkgdispatch.PriceOverride
 }
 
@@ -107,11 +107,11 @@ type Options struct {
 type Anthropic struct {
 	opts Options
 
-	// prices is the per-instance effective price table, built by New() as
-	// maps.Clone(priceTable) merged with opts.PricingOverrides. It is read-only
-	// after construction, so concurrent Run() calls are safe. The package-level
-	// priceTable is never mutated (T-14-02 / Pitfall 2).
-	prices map[string]modelPrice
+	// prices is the per-instance effective price table, built by New() from
+	// pricing.Table(vendorSentinel) merged with opts.PricingOverrides. It is
+	// read-only after construction, so concurrent Run() calls are safe.
+	// internal/pricing's compiled table is never mutated (T-14-02 / Pitfall 2).
+	prices map[string]pricing.ModelPrice
 
 	// execFunc is the indirection seam that lets tests replace
 	// exec.CommandContext with a fixture-serving fake. Production calls
@@ -123,9 +123,9 @@ type Anthropic struct {
 // New returns an *Anthropic configured with opts. Defaults: ClaudeBinary
 // resolves "claude" via PATH; WorkspaceRoot is "/workspace".
 //
-// D-02: opts.PricingOverrides are merged over a clone of the compiled priceTable
-// to build a per-instance effective table. The package-level priceTable is never
-// mutated (T-14-02 / Pitfall 2).
+// D-02: opts.PricingOverrides are merged over a clone of internal/pricing's
+// compiled Anthropic table to build a per-instance effective table. That
+// package-level table is never mutated (T-14-02 / Pitfall 2).
 func New(opts Options) *Anthropic {
 	if opts.ClaudeBinary == "" {
 		opts.ClaudeBinary = "claude"
@@ -135,31 +135,37 @@ func New(opts Options) *Anthropic {
 	}
 
 	// Build the per-instance effective price table (D-02 / T-14-02).
-	// Clone first so we never write to the package-level var.
-	effective := maps.Clone(priceTable)
+	// pricing.Table already clones — we never write to internal/pricing's
+	// package-level var.
+	effective, ok := pricing.Table(vendorSentinel)
+	if !ok {
+		// Unreachable in production: vendorSentinel is a compiled-in constant
+		// internal/pricing recognizes. Guard defensively rather than panic.
+		effective = map[string]pricing.ModelPrice{}
+	}
 	for modelID, override := range opts.PricingOverrides {
 		// Start from the existing compiled entry if available; otherwise zero.
 		base := effective[modelID]
 		if override.InputCentsPerMTok > 0 {
-			base.inputCentsPerMTok = override.InputCentsPerMTok
+			base.InputCentsPerMTok = override.InputCentsPerMTok
 		}
 		if override.OutputCentsPerMTok > 0 {
-			base.outputCentsPerMTok = override.OutputCentsPerMTok
+			base.OutputCentsPerMTok = override.OutputCentsPerMTok
 		}
 		// Cache fields: use explicit override value when > 0; otherwise derive
 		// from the (possibly just-updated) input rate.
 		if override.CacheReadCentsPerMTok > 0 {
-			base.cacheReadCentsPerMTok = override.CacheReadCentsPerMTok
+			base.CacheReadCentsPerMTok = override.CacheReadCentsPerMTok
 		} else if override.InputCentsPerMTok > 0 {
 			// Derive: cacheRead = 0.10 × input (same as Anthropic prompt-caching schedule).
-			base.cacheReadCentsPerMTok = override.InputCentsPerMTok / 10
+			base.CacheReadCentsPerMTok = override.InputCentsPerMTok / 10
 		}
 		if override.CacheWriteCentsPerMTok > 0 {
-			base.cacheWriteCentsPerMTok = override.CacheWriteCentsPerMTok
+			base.CacheWriteCentsPerMTok = override.CacheWriteCentsPerMTok
 		} else if override.InputCentsPerMTok > 0 {
 			// Derive from the D-08 single-flip multiplier (currently 1.25×) so
 			// override-derived rows track a future TTL shift with the table.
-			base.cacheWriteCentsPerMTok = override.InputCentsPerMTok * cacheWriteMultNum / cacheWriteMultDen
+			base.CacheWriteCentsPerMTok = override.InputCentsPerMTok * pricing.CacheWriteMultNum / pricing.CacheWriteMultDen
 		}
 		effective[modelID] = base
 	}
