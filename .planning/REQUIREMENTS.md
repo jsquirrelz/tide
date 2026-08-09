@@ -21,6 +21,7 @@
 - [ ] **PROV-02**: credproxy is provider-aware — per-provider upstream base URLs and billing-exhaustion classification (today: singular `UpstreamBaseURL`, Anthropic-string matcher), with the existing HMAC/token flow preserved
 - [ ] **PROV-03**: A per-provider conformance suite proves the Phase-49 golden verdict fixture and the MIG-02 child-CRD emission round-trip on every enabled provider BEFORE that provider ships — structured-output mechanisms differ (tool-forcing vs `json_schema`); fail-closed on nonconformance
 - [ ] **PROV-04**: New provider pricing rows are empirically probed (the CACHE-01/pricing-drift lesson: never assume) and covered by the drift-check mechanism before a provider can dispatch billable work
+  - **D-15 annotation (recorded operator override, Phase 63 discussion, 2026-08-08):** The requirement's "empirically probed" clause is explicitly waived by operator decision, citing the Phase 62 D-03 concept-over-letter precedent ("think concepts, not words"). The concept that IS satisfied: per-provider pricing rows exist and are covered by the drift-check mechanism BEFORE that provider dispatches billable work — OpenAI's rows are transcribed from the published pricing page (`internal/pricing/pricing.go`) and drift-watched weekly (`hack/check-pricing-drift-openai.sh`), rather than empirically probed against a billing console. Full decision text: `.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-CONTEXT.md` D-15.
 
 ### System Loop (SYS)
 
