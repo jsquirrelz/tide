@@ -115,6 +115,11 @@ None - no external service configuration required.
 
 The LangGraph image can now serve the reduce role end to end (sibling-table prompt, zero tools, validated winner on both wire channels), closing the removal prerequisite this plan's `<objective>` names. This plan's own scope is complete; the phase's other in-flight plans (per the orchestrator's scope note: a concurrent D-06 wiring gap fix in `internal/controller/dispatch_helpers.go`/`unsupported_vendor.go`) are untouched by this diff. No blockers for the phase's remaining plans (chart default flip, CLI package removal) as far as the reduce role is concerned.
 
+## Self-Check: PASSED
+
+All 8 created/modified files confirmed present on disk; all 4 commit hashes
+(`ec19bc23`, `743b2065`, `2a586e85`, `73a12b06`) confirmed in `git log`.
+
 ---
 *Phase: 63-multi-provider-endgame-cli-deprecation-decision*
 *Completed: 2026-08-08*
