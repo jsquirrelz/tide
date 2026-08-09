@@ -109,6 +109,7 @@ COPY cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/filter_evidence.py \
      cmd/tide-langgraph-verifier/verifier/executor_evidence.py \
      cmd/tide-langgraph-verifier/verifier/params.py \
+     cmd/tide-langgraph-verifier/verifier/reduce_prompt.py \
      /app/verifier/
 
 # verifier/models/ is a directory COPY — the one deliberate exception to
@@ -153,7 +154,10 @@ USER 1000
 # Extended again (Phase 63 D-08/PROV-01) for verifier.params — the
 # provider-scoped params allowlist __main__.py's init_chat_model
 # construction site now imports, same forgotten-COPY class.
-RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence, verifier.params"
+# Extended again (Phase 63 plan 08) for verifier.reduce_prompt — the
+# reduce role's compiled-in sibling-table system prompt (the successor to
+# task_reduce.tmpl), same forgotten-COPY class.
+RUN cd / && python -c "import verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence, verifier.params, verifier.reduce_prompt"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this

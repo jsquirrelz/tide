@@ -211,6 +211,7 @@ def write_envelope_out(
     child_crds: list[dict[str, Any]] | None = None,
     git: dict[str, str] | None = None,
     artifacts: list[str] | None = None,
+    reduce_winner: str = "",
 ) -> None:
     """Write an EnvelopeOut document to path (D-01 scope, extended by
     Phase 50 D-02/D-03, Phase 51 D-06, Phase 57 D-14/MIG-02).
@@ -274,6 +275,18 @@ def write_envelope_out(
     None, mirroring the same optional-field discipline every other
     parameter here follows. The CALLER owns populating the list (e.g. the
     executor's changed-file paths); this function does no derivation.
+
+    reduce_winner mirrors EnvelopeOut.Reduce.Winner (Phase 63 plan 08,
+    pkg/dispatch/envelope.go:504/512-519) — joined as a `reduce` object
+    (`{"winner": reduce_winner}`) only when reduce_winner is NON-EMPTY,
+    mirroring Go's pointer+`omitempty` tag on EnvelopeOut.Reduce: an empty
+    or unvalidated winner (agent.validate_reduce_winner's fail-closed
+    return) omits the `reduce` key ENTIRELY rather than serializing a
+    "reduce": {"winner": ""} placeholder — task_controller.go's
+    handleTidepoolJudgeCompletion treats a nil Reduce and an empty winner
+    identically (D-08/D-09), so which shape is written doesn't change
+    controller behavior, but omitting keeps this writer's optional-field
+    discipline consistent with every other parameter above.
     """
     out: dict[str, Any] = {
         "apiVersion": API_VERSION,
@@ -299,6 +312,8 @@ def write_envelope_out(
         out["git"] = git
     if artifacts is not None:
         out["artifacts"] = artifacts
+    if reduce_winner:
+        out["reduce"] = {"winner": reduce_winner}
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -443,6 +458,7 @@ def write_termination_stub(
     terminal_reason: str = "",
     changed_file_count: int = 0,
     child_count: int = 0,
+    reduce_winner: str = "",
 ) -> None:
     """Write a TerminationStub (pkg/dispatch/envelope.go:394) to path.
 
@@ -476,6 +492,14 @@ def write_termination_stub(
     This is the same producer-never-populates-a-fallback-field shape as the
     P51 verdict-relay defect — root-fixed here, not deferred to a live run
     surfacing it.
+
+    reduce_winner (Phase 63 plan 08) mirrors TerminationStub.ReduceWinner
+    (pkg/dispatch/envelope.go:781, `json:"reduceWinner,omitempty"`) — joined
+    under the Go key `reduceWinner` ONLY when non-empty, the same
+    omit-when-empty rule [write_envelope_out]'s `reduce_winner` follows
+    (unlike `childCount` above, which is unconditional). A winner is one
+    short sibling name, so this never threatens the 4 KB stub budget in
+    practice — noted rather than adding truncation machinery for it.
     """
     stub: dict[str, Any] = {
         "exitCode": exit_code,
@@ -487,6 +511,8 @@ def write_termination_stub(
         "changedFileCount": changed_file_count,
         "childCount": child_count,
     }
+    if reduce_winner:
+        stub["reduceWinner"] = reduce_winner
     data = json.dumps(stub).encode("utf-8")
 
     # Shrink until strictly under the cap (>=, matching Go's `< 4096`), never

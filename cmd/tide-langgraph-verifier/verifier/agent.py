@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import pydantic
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 from langgraph.errors import GraphRecursionError
@@ -80,6 +81,56 @@ class EmissionExhaustedError(Exception):
     recursion-limit handler."""
 
 
+class ReduceDecision(pydantic.BaseModel):
+    """The structured-output document a `reduce`-role dispatch returns
+    (Phase 63 plan 08, MIG-06's removal prerequisite) — the LangGraph
+    successor to the CLI reduce judge's file-based reduce.json contract
+    (task_reduce.tmpl, Phase 56 D-04). The reduce role carries ZERO tools
+    (Phase 56 D-06: refs, never blobs), so it cannot write a file the way
+    the CLI judge does; winner and rationale return through this
+    ToolStrategy-synthesized structured response instead — the same
+    mechanism verdict.GateDecision already proves for the read-only
+    verifier role.
+
+    Confirmed (this plan's own required grep, recorded in the SUMMARY) that
+    no Go consumer reads a reduce dispatch's EnvelopeOut.Verdict — only
+    EnvelopeOut.Reduce.Winner, via task_controller.go's
+    handleTidepoolJudgeCompletion — so swapping this role's
+    response_format model off GateDecision is not a breaking wire change.
+    """
+
+    winner: str = ""
+    rationale: str = ""
+
+
+def validate_reduce_winner(result_text: str, sibling_names: list[str]) -> str:
+    """Validate a `reduce`-role dispatch's structured winner selection
+    against the declared sibling names, fail-closed (Phase 63 plan 08) —
+    mirrors the controller's own fail-closed membership check
+    (task_controller.go's handleTidepoolJudgeCompletion, D-08/D-09):
+    returns the winner ONLY on an EXACT, verbatim match against one of
+    `sibling_names` — no case-folding, no whitespace-trimming, no
+    near-match normalization.
+
+    Returns "" (never a guessed default) when `result_text` is not a
+    parseable ReduceDecision document (including the prose fallback
+    `run_agent` returns when the model never called the synthesized
+    structured-output tool — RESEARCH.md Pitfall 1), when the parsed
+    winner is empty, or when the parsed winner is not a member of
+    `sibling_names`. An empty return here is NOT a dispatch-level failure
+    — `__main__.py`'s reduce branch still exits 0; the controller's own
+    fail-closed membership check is what fails the whole reduce group on
+    an empty/invalid winner (Phase 56 D-08/D-09), never this function.
+    """
+    try:
+        parsed = ReduceDecision.model_validate_json(result_text)
+    except (pydantic.ValidationError, ValueError, TypeError):
+        return ""
+    if parsed.winner and parsed.winner in sibling_names:
+        return parsed.winner
+    return ""
+
+
 # ROLE_REGISTRY resolves an envelope `Role` to the (tools, response_format)
 # pair a dispatch of that role receives — D-11's fail-closed authority: a
 # role not present here gets NO tools, never a default/union superset.
@@ -96,8 +147,13 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
     # alone. RESEARCH.md Open Question 1 resolves to START zero-tool;
     # extending to a bounded `children/*.json` read is a later decision.
     # Full git_read/worktree access would reopen the boundary Phase 56
-    # deliberately drew around the reducer.
-    "reduce": ([], ToolStrategy(GateDecision)),
+    # deliberately drew around the reducer. Phase 63 plan 08: response_format
+    # is now ReduceDecision (winner + rationale), not GateDecision — the
+    # winner returns as structured output because this role has no write
+    # tool to satisfy task_reduce.tmpl's CLI-only reduce.json file
+    # contract; that channel dies with the CLI (MIG-06). The zero-tool
+    # list itself is UNCHANGED.
+    "reduce": ([], ToolStrategy(ReduceDecision)),
     # Phase 60 MIG-05/D-13: the task-executor rung — the planner's authoring
     # tool set PLUS the new bounded command-execution tool (run_command),
     # which the executor needs to run its own build/test/lint commands.
@@ -145,17 +201,23 @@ def build_agent(model: BaseChatModel, *, system_prompt: str | None = None) -> An
 
 
 def run_agent(
-    model: BaseChatModel, prompt: str, role: str = "verifier", level: str = "plan"
+    model: BaseChatModel,
+    prompt: str,
+    role: str = "verifier",
+    level: str = "plan",
+    *,
+    system_prompt: str | None = None,
 ) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
 
     The happy path serializes `structured_response` (the ToolStrategy-
     validated instance of the role's response model — GateDecision for
-    verifier/reduce, ChildCRDEmission for planner) with by_alias=True —
-    byte-compatible with what each consumer parses. A run that ends without
-    calling the synthesized structured-output tool leaves structured_response
-    unset (verified at the pinned langchain==1.3.14: no retry, no raise); the
+    verifier, ReduceDecision for reduce, ChildCRDEmission for planner) with
+    by_alias=True — byte-compatible with what each consumer parses. A run
+    that ends without calling the synthesized structured-output tool leaves
+    structured_response unset (verified at the pinned langchain==1.3.14: no
+    retry, no raise); the
     prose fallback is what a fail-closed caller (verdict.classify_verdict
     today; plan 57-08 for the planner path) then classifies as unsuccessful
     — never a silent success. The executor role's response_format is None
@@ -174,17 +236,28 @@ def run_agent(
     fixture's WHAT-to-do text) still goes in as the user-turn message
     content, unchanged. The executor role (Phase 60 MIG-05) splits the same
     way using the compiled-in `render_executor_system_prompt()` (no `level`
-    branching — one contract). Every OTHER role keeps system_prompt=prompt
-    exactly as before (D-A4) — no emission contract leaks to
-    verifier/reduce.
+    branching — one contract).
+
+    The reduce role (Phase 63 plan 08) splits the same way, but this
+    function has no access to the envelope's sibling table, so it cannot
+    render the reduce prompt itself the way it renders the planner/executor
+    ones. The CALLER (verifier.__main__, which does hold the envelope)
+    renders it via `reduce_prompt.render_reduce_system_prompt` and threads
+    the result in through the keyword-only `system_prompt` parameter; when
+    role=="reduce" and a `system_prompt` is supplied, it is used verbatim.
+    A reduce call made WITHOUT a `system_prompt` — or any other role —
+    falls through to the unchanged `system_prompt=prompt` default (D-A4) —
+    no emission or reduce contract leaks to verifier/planner/executor.
     """
     if role == "planner":
-        system_prompt = render_planner_system_prompt(level)
+        resolved_system_prompt = render_planner_system_prompt(level)
     elif role == "executor":
-        system_prompt = render_executor_system_prompt()
+        resolved_system_prompt = render_executor_system_prompt()
+    elif role == "reduce" and system_prompt is not None:
+        resolved_system_prompt = system_prompt
     else:
-        system_prompt = prompt
-    compiled = build_agent_for_role(model, role, system_prompt=system_prompt)
+        resolved_system_prompt = prompt
+    compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt)
     try:
         result = compiled.invoke(
             {"messages": [{"role": "user", "content": prompt}]},
