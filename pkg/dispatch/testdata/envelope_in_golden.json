@@ -19,9 +19,30 @@
   "signedToken": "hmac-golden-token==",
   "provider": {
     "vendor": "anthropic",
-    "model": "claude-sonnet-4-6"
+    "model": "claude-sonnet-4-6",
+    "params": {
+      "temperature": "0.2",
+      "top_p": "0.9"
+    }
   },
   "dispatch": {
     "parentName": "task-golden-sibling"
+  },
+  "reduce": {
+    "minSuccess": 2,
+    "strategy": "judge",
+    "siblings": [
+      {
+        "name": "task-golden-sibling-a",
+        "branch": "tide/wt-uid-golden-sibling-a",
+        "status": "Succeeded",
+        "verdict": "APPROVED (0 finding(s))"
+      },
+      {
+        "name": "task-golden-sibling-b",
+        "branch": "tide/wt-uid-golden-sibling-b",
+        "status": "Succeeded"
+      }
+    ]
   }
 }

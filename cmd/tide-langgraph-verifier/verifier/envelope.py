@@ -66,6 +66,23 @@ class EnvelopeIn:
     field as `role`/`level` (conceptually adjacent to them), but is declared
     with the other defaulted fields below to satisfy Python dataclass field
     ordering (fields without defaults must precede fields with one).
+
+    `provider_params` mirrors the Go EnvelopeIn.Provider.Params field
+    (pkg/dispatch/provider.go, Phase 63 D-08/T-63-03-01) — a plain
+    str-to-str passthrough map of per-vendor model tuning knobs (e.g.
+    temperature/top_p). Always a dict, never None: absent or null on the
+    wire coerces to `{}` so an existing anthropic-only dispatch without a
+    `provider.params` key keeps parsing unchanged. This is the wire layer
+    only — no key validation or normalization happens here (that is plan
+    63-06's job at the single model-construction site).
+
+    `reduce` mirrors the Go EnvelopeIn.Reduce *ReduceDispatchContext field
+    (pkg/dispatch/envelope.go, Phase 63 D-08/T-63-03-01) — the sibling table
+    + shape context a tidepool judge reduce dispatch needs to select a
+    winner. `None` on every non-reduce dispatch (absent or explicit null on
+    the wire); a plain untyped dict when present, mirroring `verify`'s own
+    untyped-passthrough treatment above rather than growing a typed
+    dataclass for a single Phase-63 consumer.
     """
 
     api_version: str
@@ -78,6 +95,8 @@ class EnvelopeIn:
     provider_model: str
     rung: str = ""
     verify: dict[str, Any] | None = None
+    provider_params: dict[str, str] = field(default_factory=dict)
+    reduce: dict[str, Any] | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
     def is_repo_write_capable(self) -> bool:
@@ -172,6 +191,8 @@ def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
         provider_model=provider.get("model", ""),
         rung=raw.get("rung", ""),
         verify=verify,
+        provider_params=provider.get("params") or {},
+        reduce=raw.get("reduce") or None,
         raw=raw,
     )
 

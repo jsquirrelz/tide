@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -1595,6 +1596,12 @@ func TestIsRepoWriteCapable(t *testing.T) {
 // deliberately does NOT byte-compare a re-marshal (Go/Python serializer key
 // order is not guaranteed to match) — asserting decoded values, then proving
 // re-marshal/re-unmarshal value-equivalence, is the stable check.
+//
+// Plan 63-03 extends this same fixture (T-63-03-01) with a provider.params
+// block and a two-sibling reduce block (one entry with a verdict, one
+// without — the omitempty case) so the Go and Python sides of the wire
+// contract stay pinned to a single Go-emitted document as both fields gain
+// real consumers (63-06, 63-08).
 func TestEnvelopeIn_RungGoldenFixtureRoundTrip(t *testing.T) {
 	golden, err := os.ReadFile("testdata/envelope_in_golden.json")
 	if err != nil {
@@ -1618,6 +1625,43 @@ func TestEnvelopeIn_RungGoldenFixtureRoundTrip(t *testing.T) {
 		t.Error("IsRepoWriteCapable() = false, want true for the rung-marked golden fixture")
 	}
 
+	wantParams := map[string]string{"temperature": "0.2", "top_p": "0.9"}
+	if !reflect.DeepEqual(decoded.Provider.Params, wantParams) {
+		t.Errorf("Provider.Params = %#v, want %#v", decoded.Provider.Params, wantParams)
+	}
+
+	if decoded.Reduce == nil {
+		t.Fatal("Reduce = nil, want non-nil")
+	}
+	if decoded.Reduce.MinSuccess != 2 {
+		t.Errorf("Reduce.MinSuccess = %d, want 2", decoded.Reduce.MinSuccess)
+	}
+	if decoded.Reduce.Strategy != "judge" {
+		t.Errorf("Reduce.Strategy = %q, want %q", decoded.Reduce.Strategy, "judge")
+	}
+	if len(decoded.Reduce.Siblings) != 2 {
+		t.Fatalf("len(Reduce.Siblings) = %d, want 2", len(decoded.Reduce.Siblings))
+	}
+	wantSiblings := []ReduceSiblingSummary{
+		{
+			Name:    "task-golden-sibling-a",
+			Branch:  "tide/wt-uid-golden-sibling-a",
+			Status:  "Succeeded",
+			Verdict: "APPROVED (0 finding(s))",
+		},
+		{
+			Name:   "task-golden-sibling-b",
+			Branch: "tide/wt-uid-golden-sibling-b",
+			Status: "Succeeded",
+		},
+	}
+	if !reflect.DeepEqual(decoded.Reduce.Siblings, wantSiblings) {
+		t.Errorf("Reduce.Siblings = %#v, want %#v", decoded.Reduce.Siblings, wantSiblings)
+	}
+	if decoded.Reduce.Siblings[1].Verdict != "" {
+		t.Errorf("Reduce.Siblings[1].Verdict = %q, want empty (the omitempty case)", decoded.Reduce.Siblings[1].Verdict)
+	}
+
 	remarshaled, err := json.Marshal(decoded)
 	if err != nil {
 		t.Fatalf("re-marshal decoded EnvelopeIn: %v", err)
@@ -1628,5 +1672,11 @@ func TestEnvelopeIn_RungGoldenFixtureRoundTrip(t *testing.T) {
 	}
 	if reparsed.Rung != decoded.Rung {
 		t.Errorf("re-parsed Rung = %q, want %q", reparsed.Rung, decoded.Rung)
+	}
+	if !reflect.DeepEqual(reparsed.Provider.Params, decoded.Provider.Params) {
+		t.Errorf("re-parsed Provider.Params = %#v, want %#v", reparsed.Provider.Params, decoded.Provider.Params)
+	}
+	if !reflect.DeepEqual(reparsed.Reduce, decoded.Reduce) {
+		t.Errorf("re-parsed Reduce = %#v, want %#v", reparsed.Reduce, decoded.Reduce)
 	}
 }
