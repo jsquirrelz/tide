@@ -16,7 +16,13 @@ limitations under the License.
 
 package dispatch
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
 
 // TestVendorRegistry_Anthropic_RecognizedAndEnabled proves anthropic is the
 // one vendor enabled to dispatch today (D-05).
@@ -77,5 +83,86 @@ func TestVendorRegistry_EmptyString_NotRecognized(t *testing.T) {
 	}
 	if err := ValidateVendor(""); err == nil {
 		t.Error(`ValidateVendor("") = nil, want error`)
+	}
+}
+
+// conformanceRecordsDir resolves test/conformance/records/ relative to THIS
+// test file's own location (runtime.Caller), never relative to the test
+// binary's working directory — `go test` invocation cwd varies. pkg/dispatch
+// is import-firewalled (make verify-dispatch-imports, SUB-01): this helper
+// uses ONLY the standard library, no YAML/Markdown parser.
+func conformanceRecordsDir(t *testing.T) string {
+	t.Helper()
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller(0) failed to resolve this test file's own path")
+	}
+	// thisFile is .../pkg/dispatch/vendor_registry_test.go — repo root is
+	// two directories up.
+	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..")
+	return filepath.Join(repoRoot, "test", "conformance", "records")
+}
+
+// conformanceLegs is the three D-14-named legs every conformance record must
+// carry a RESULT: PASS line for (Phase 63 PROV-03): the Phase-49 golden
+// verdict fixture (verifier), the MIG-02 child-CRD emission round-trip
+// (planner), and the executor tool-loop + commit chokepoint (executor
+// smoke). Keys must match hack/scripts/conformance-provider.sh's own LEG
+// naming verbatim — the record format both the driver and this gate share.
+var conformanceLegs = []string{
+	"verifier-golden-verdict",
+	"planner-child-crd-roundtrip",
+	"executor-smoke",
+}
+
+// TestEnabledVendorsHaveConformanceRecord implements D-13's same-commit
+// coupling mechanically (Phase 63 PROV-03, plan 63-09): every vendor in
+// enabledVendors must have a committed test/conformance/records/<vendor>.md
+// record carrying a `RESULT: PASS` line for each of conformanceLegs. A
+// vendor added to enabledVendors with no record file fails with a message
+// naming the missing path; a record whose any leg is not PASS fails with a
+// message naming the failing leg — converting D-13's "an ungated widening is
+// structurally visible in review" from a review convention into a mechanical
+// gate. A record file for a vendor that is NOT enabled does not fail this
+// test (a record may precede enablement in the same commit's review, and a
+// later disablement must not break the build).
+func TestEnabledVendorsHaveConformanceRecord(t *testing.T) {
+	recordsDir := conformanceRecordsDir(t)
+
+	for vendor, enabled := range enabledVendors {
+		if !enabled {
+			continue
+		}
+		t.Run(vendor, func(t *testing.T) {
+			recordPath := filepath.Join(recordsDir, vendor+".md")
+			raw, err := os.ReadFile(recordPath) //nolint:gosec // vendor is a compiled map key, not user input
+			if err != nil {
+				t.Fatalf("vendor %q is enabled but has no conformance record: expected %s to exist (%v)", vendor, recordPath, err)
+			}
+
+			legResult := make(map[string]string, len(conformanceLegs))
+			var currentLeg string
+			for line := range strings.SplitSeq(string(raw), "\n") {
+				trimmed := strings.TrimSpace(line)
+				switch {
+				case strings.HasPrefix(trimmed, "LEG:"):
+					currentLeg = strings.TrimSpace(strings.TrimPrefix(trimmed, "LEG:"))
+				case strings.HasPrefix(trimmed, "RESULT:") && currentLeg != "":
+					legResult[currentLeg] = strings.TrimSpace(strings.TrimPrefix(trimmed, "RESULT:"))
+					currentLeg = ""
+				}
+			}
+
+			for _, leg := range conformanceLegs {
+				result, seen := legResult[leg]
+				if !seen {
+					t.Errorf("vendor %q record %s has no LEG: %s entry", vendor, recordPath, leg)
+					continue
+				}
+				if result != "PASS" {
+					t.Errorf("vendor %q record %s leg %q is not PASS (got %q)", vendor, recordPath, leg, result)
+				}
+			}
+		})
 	}
 }
