@@ -99,3 +99,10 @@ The recorded decision doc is the audit list every later Phase 63 removal plan ch
 ---
 *Phase: 63-multi-provider-endgame-cli-deprecation-decision*
 *Completed: 2026-08-08*
+
+## Self-Check: PASSED
+
+- FOUND: `.planning/notes/cli-deprecation-decision-2026-08.md`
+- FOUND: `.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-01-SUMMARY.md`
+- FOUND: commit `d439f900` (Task 1)
+- FOUND: commit `a1e1c748` (Task 2)
