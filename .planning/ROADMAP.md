@@ -586,7 +586,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 63-09-PLAN.md — PROV-03 conformance suite: three-leg live driver, record format, enabled-vendor coupling gate, Anthropic mechanics lap (wave 4)
+- [x] 63-09-PLAN.md — PROV-03 conformance suite: three-leg live driver, record format, enabled-vendor coupling gate, Anthropic mechanics lap (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -628,4 +628,4 @@ Plans:
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete    | 2026-08-07 |
-| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 7/13 | In Progress|  |
+| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 8/13 | In Progress|  |
