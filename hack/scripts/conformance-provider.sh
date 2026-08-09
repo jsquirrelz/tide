@@ -120,8 +120,10 @@ echo "conformance-provider: PROVIDER=${PROVIDER} MODEL=${MODEL} NAMESPACE=${NAME
 
 SECRET_NAME="tide-secrets-${PROVIDER}"
 SUBSTITUTED_HIERARCHY="$(mktemp)"
+PRE_TASK_HIERARCHY="$(mktemp)"
+TASK_ONLY_HIERARCHY="$(mktemp)"
 cleanup() {
-  rm -f "${SUBSTITUTED_HIERARCHY}"
+  rm -f "${SUBSTITUTED_HIERARCHY}" "${PRE_TASK_HIERARCHY}" "${TASK_ONLY_HIERARCHY}"
 }
 trap cleanup EXIT
 
@@ -163,28 +165,51 @@ kubectl create secret generic "${SECRET_NAME}" \
   --from-literal=GIT_PAT="" \
   -n "${NAMESPACE}" >/dev/null
 
-# --- Step 4: substitute + apply the hierarchy --------------------------------
-echo "applying hierarchy.yaml (vendor=${PROVIDER} model=${MODEL} image=${IMAGE})..."
+# --- Step 4: substitute + apply the hierarchy, WITHOUT the Task -------------
+# LIVE FINDING (plan 63-09, Task 3 first lap): a hand-authored Task dispatches
+# on wave-readiness alone (indegree==0), NOT gated on its parent Plan's
+# ValidationState — applying the Task in the SAME kubectl apply as the
+# Project races the Project's own clone Job. The dispatched executor pod
+# reads EnvelopeIn.Branch from Project.Status.Git.BranchName (pkg/dispatch/
+# envelope.go), which is still empty pre-clone (omitempty drops it from the
+# wire entirely), so the LangGraph image's worktree pre-step fails closed:
+# "worktree-setup-failed: ensure_worktree: empty branch" (verifier/commit.py)
+# — exit 1 before any real API call. Fix: split hierarchy.yaml's LAST
+# document (the Task, confirmed the sole "kind: Task" doc) out of the first
+# apply; apply it only after the Project has cloned AND the promptPath is
+# seeded. This mirrors billable-judge-fixture's own "Task deferred to a
+# separately-applied manifest to avoid the promptPath-seeding race" choice,
+# generalized to the clone race this fixture's Task ALSO exercises.
+LAST_SEP_LINE="$(grep -n '^---$' "${FIXTURE_DIR}/hierarchy.yaml" | tail -1 | cut -d: -f1)"
+if [ -z "${LAST_SEP_LINE}" ]; then
+  echo "ERROR: could not find a document separator preceding the Task in hierarchy.yaml" >&2
+  exit 1
+fi
 sed -e "s|__VENDOR__|${PROVIDER}|g" \
     -e "s|__MODEL__|${MODEL}|g" \
     -e "s|__SECRET_NAME__|${SECRET_NAME}|g" \
     -e "s|__IMAGE__|${IMAGE}|g" \
   "${FIXTURE_DIR}/hierarchy.yaml" > "${SUBSTITUTED_HIERARCHY}"
-kubectl apply -f "${SUBSTITUTED_HIERARCHY}"
+sed -n "1,$((LAST_SEP_LINE - 1))p" "${SUBSTITUTED_HIERARCHY}" > "${PRE_TASK_HIERARCHY}"
+sed -n "${LAST_SEP_LINE},\$p" "${SUBSTITUTED_HIERARCHY}" > "${TASK_ONLY_HIERARCHY}"
+
+echo "applying hierarchy.yaml minus the Task (vendor=${PROVIDER} model=${MODEL} image=${IMAGE})..."
+kubectl apply -f "${PRE_TASK_HIERARCHY}"
 
 echo "waiting for Project to clone (Running/Initialized)..."
 DEADLINE=$((SECONDS + 120))
 PROJECT_UID=""
 while [ ${SECONDS} -lt ${DEADLINE} ]; do
   PHASE="$(kubectl get project conformance-fixture-project -n "${NAMESPACE}" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
-  if [ "${PHASE}" = "Running" ] || [ "${PHASE}" = "Initialized" ]; then
+  CLONE_COMPLETE="$(kubectl get project conformance-fixture-project -n "${NAMESPACE}" -o jsonpath='{.status.git.cloneComplete}' 2>/dev/null || true)"
+  if { [ "${PHASE}" = "Running" ] || [ "${PHASE}" = "Initialized" ]; } && [ "${CLONE_COMPLETE}" = "true" ]; then
     PROJECT_UID="$(kubectl get project conformance-fixture-project -n "${NAMESPACE}" -o jsonpath='{.metadata.uid}')"
     break
   fi
   sleep 3
 done
 if [ -z "${PROJECT_UID}" ]; then
-  echo "ERROR: Project did not reach Running/Initialized within 120s" >&2
+  echo "ERROR: Project did not reach a cloned Running/Initialized state within 120s" >&2
   exit 1
 fi
 echo "Project UID: ${PROJECT_UID}"
@@ -195,28 +220,54 @@ PROMPT_JSON=$(cat <<'JSONEOF'
 {"spec":{"prompt":"You are working inside a tiny Go module (module tide-demo-fixture) whose main.go currently defines only func Greeting(name string) string, which returns the literal string \"Hello, \" + name + \"!\". Add exactly one new exported function, func Conform(name string) string, that returns the literal string \"Conformant, \" + name + \"!\", written in the same one-line style as Greeting. Update func main() to also call fmt.Println(Conform(\"world\")) on a new line immediately after the existing Greeting print. Do not modify go.mod, go.sum, or any other file, and do not add a test file. Commit only the change to main.go."}}
 JSONEOF
 )
-kubectl exec -n "${NAMESPACE}" tide-conformance-reader -- \
+# -i is REQUIRED — without it kubectl exec does not attach stdin to the
+# remote process at all, so `cat > file` inside the pod receives no input
+# and silently creates a zero-byte file (a live finding: the first version
+# of this step shipped without -i and produced an empty promptPath, which
+# the executor read as an empty prompt, causing a REAL Anthropic API 400
+# "messages.0: user messages must have non-empty content" — no tokens
+# billed on a 400, but a wasted dispatch attempt).
+kubectl exec -i -n "${NAMESPACE}" tide-conformance-reader -- \
   sh -c "mkdir -p /workspace/${PROJECT_UID}/workspace/children && cat > /workspace/${PROJECT_UID}/workspace/children/conformance-fixture-task.json" <<< "${PROMPT_JSON}"
 
-# --- Step 6: stamp Plan A Validated (arms Task dispatch) ---------------------
+# --- Step 6: stamp Plan A Validated, THEN apply the Task ---------------------
 echo "stamping conformance-fixture-verifier-task-plan Validated..."
 kubectl patch plan conformance-fixture-verifier-task-plan -n "${NAMESPACE}" \
   --subresource=status --type=merge -p '{"status":{"validationState":"Validated"}}' >/dev/null
 
+echo "applying the Task (deferred until clone + prompt seed are complete)..."
+kubectl apply -f "${TASK_ONLY_HIERARCHY}"
+
 # --- Step 7: poll both Plans to a terminal state -----------------------------
+# Leg 2's readiness signal is a materialized child Task under the
+# planner-plan, NOT Status.ValidationState alone — ValidationState is ALSO
+# stamped by admission-time DAG/cycle validation (api/v1alpha3/plan_types.go),
+# which can fire before the real planner Job ever dispatches or completes.
+# Polling for an actual Task with planRef==conformance-fixture-planner-plan
+# is the unambiguous signal the evidence-gathering step below also uses.
 echo "waiting for Task + planner Plan to reach terminal states (timeout ${TIMEOUT_SECS}s)..."
 DEADLINE=$((SECONDS + TIMEOUT_SECS))
 TASK_PHASE=""
 PLANNER_PLAN_STATE=""
+PLANNER_CHILD_SEEN=0
 while [ ${SECONDS} -lt ${DEADLINE} ]; do
   TASK_PHASE="$(kubectl get task conformance-fixture-task -n "${NAMESPACE}" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
   PLANNER_PLAN_STATE="$(kubectl get plan conformance-fixture-planner-plan -n "${NAMESPACE}" -o jsonpath='{.status.validationState}' 2>/dev/null || true)"
-  echo "  [$(( DEADLINE - SECONDS ))s left] task.phase=${TASK_PHASE:-<none>} planner-plan.validationState=${PLANNER_PLAN_STATE:-<none>}"
+  PLANNER_CHILD_COUNT="$(kubectl get tasks -n "${NAMESPACE}" -o json 2>/dev/null \
+    | grep -c "\"planRef\": *\"conformance-fixture-planner-plan\"" || true)"
+  [ "${PLANNER_CHILD_COUNT:-0}" -ge 1 ] 2>/dev/null && PLANNER_CHILD_SEEN=1
+  echo "  [$(( DEADLINE - SECONDS ))s left] task.phase=${TASK_PHASE:-<none>} planner-plan.validationState=${PLANNER_PLAN_STATE:-<none>} planner-children=${PLANNER_CHILD_COUNT:-0}"
   case "${TASK_PHASE}" in
-    Succeeded|Failed|VerifyHalted) TASK_DONE=1 ;;
+    # LIVE FINDING (plan 63-09, Task 3): AwaitingApproval is ALSO a terminal
+    # outcome — the Task loop's onExhaustion=requireApproval halt after
+    # MaxIterations REPAIRABLE verdicts (chart default: 3). The original
+    # terminal set (Succeeded|Failed|VerifyHalted) missed this, causing the
+    # poll loop to spin to TIMEOUT_SECS even though the Task had already
+    # reached a stable, evidence-bearing terminal state.
+    Succeeded|Failed|VerifyHalted|AwaitingApproval) TASK_DONE=1 ;;
     *) TASK_DONE=0 ;;
   esac
-  if [ "${TASK_DONE}" = "1" ] && [ -n "${PLANNER_PLAN_STATE}" ]; then
+  if [ "${TASK_DONE}" = "1" ] && [ "${PLANNER_CHILD_SEEN}" = "1" ]; then
     break
   fi
   sleep 10
@@ -230,24 +281,30 @@ LEG2_DETAIL=""
 LEG3_RESULT="FAIL"
 LEG3_DETAIL=""
 
-# LEG 1 — find a verifier envelope on the PVC and confirm its Verdict parses.
+# LEG 1 — the verifier's GateDecision lands at
+# /workspace/<project-uid>/workspace/envelopes/<task-uid>/findings.json (the
+# OBS-04 findings-chain producer — Phase 53), NOT a "verdict" field on
+# out.json. LIVE FINDING (plan 63-09, Task 3): the first version of this
+# check read out.json (which never carries a "verdict" key — only the
+# executor's own summary fields), always FAILing leg 1 even when a real,
+# well-formed GateDecision existed one directory entry over.
 TASK_UID="$(kubectl get task conformance-fixture-task -n "${NAMESPACE}" -o jsonpath='{.metadata.uid}' 2>/dev/null || true)"
 if [ -n "${TASK_UID}" ]; then
-  OUT_JSON="$(kubectl exec -n "${NAMESPACE}" tide-conformance-reader -- \
-    sh -c "cat /workspace/${PROJECT_UID}/workspace/envelopes/${TASK_UID}/out.json 2>/dev/null" || true)"
-  if [ -n "${OUT_JSON}" ] && printf '%s' "${OUT_JSON}" | grep -q '"verdict"'; then
-    VERDICT_VALUE="$(printf '%s' "${OUT_JSON}" | grep -o '"verdict"[^,}]*' | head -1)"
+  FINDINGS_JSON="$(kubectl exec -n "${NAMESPACE}" tide-conformance-reader -- \
+    sh -c "cat /workspace/${PROJECT_UID}/workspace/envelopes/${TASK_UID}/findings.json 2>/dev/null" || true)"
+  if [ -n "${FINDINGS_JSON}" ] && printf '%s' "${FINDINGS_JSON}" | grep -q '"verdict"'; then
+    VERDICT_VALUE="$(printf '%s' "${FINDINGS_JSON}" | grep -o '"verdict"[^,}]*' | head -1)"
     case "${VERDICT_VALUE}" in
       *APPROVED*|*REPAIRABLE*|*BLOCKED*)
         LEG1_RESULT="PASS"
-        LEG1_DETAIL="task ${TASK_UID} out.json carries a parsed GateDecision (${VERDICT_VALUE})"
+        LEG1_DETAIL="task ${TASK_UID} findings.json carries a parsed GateDecision (${VERDICT_VALUE})"
         ;;
       *)
-        LEG1_DETAIL="task ${TASK_UID} out.json verdict field did not parse to a recognized terminal: ${VERDICT_VALUE}"
+        LEG1_DETAIL="task ${TASK_UID} findings.json verdict field did not parse to a recognized terminal: ${VERDICT_VALUE}"
         ;;
     esac
   else
-    LEG1_DETAIL="no verifier envelope with a verdict field found at /workspace/${PROJECT_UID}/workspace/envelopes/${TASK_UID}/out.json"
+    LEG1_DETAIL="no verifier findings.json with a verdict field found at /workspace/${PROJECT_UID}/workspace/envelopes/${TASK_UID}/findings.json"
   fi
 else
   LEG1_DETAIL="conformance-fixture-task has no UID (never dispatched)"
