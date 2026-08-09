@@ -461,11 +461,12 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 
 	project := r.resolveProject(ctx, ph)
 
-	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
-	// building the planner envelope and park benignly (never Failed, never
-	// silent) rather than dispatch a Job the subagent image would refuse.
-	vendor := resolveVendor(project, "phase", r.Deps.HelmProviderDefaults)
-	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Recorder, ph, &ph.Status.Conditions, vendor, "phase"); gErr != nil {
+	// Phase 54 D-06 + Phase 63 PROV-01 D-06: recognized-but-not-enabled
+	// vendor gate, plus the non-default-vendor-requires-explicit-model gate
+	// — resolve BEFORE building the planner envelope and park benignly
+	// (never Failed, never silent) rather than dispatch a Job the subagent
+	// image would refuse.
+	if parked, res, gErr := vendorDispatchGate(ctx, r.Client, r.Recorder, ph, &ph.Status.Conditions, project, "phase", r.Deps.HelmProviderDefaults); gErr != nil {
 		return ctrl.Result{}, gErr
 	} else if parked {
 		return res, nil

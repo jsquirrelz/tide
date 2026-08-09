@@ -236,13 +236,13 @@ func TestVendorGateCheck_ClearPath_PersistsThroughRealPatch(t *testing.T) {
 // in place of the former resolveVendor+vendorGateCheck pair, so D-06 rides
 // every one of those five call sites by construction.
 
-// TestVendorDispatchGate_NonDefaultVendorNoModel_ParksWithD06Reason is the
+// TestUnsupportedVendor_DispatchGate_NonDefaultVendorNoModel_ParksWithD06Reason is the
 // RED-first regression for the wiring gap: a Project carrying a non-default
 // vendor override ("openai") with NO explicit model at any tier must park
 // with ConditionUnsupportedVendor carrying the DISTINCT D-06 reason
 // (VendorOverrideRequiresModel — never the D-05 UnsupportedVendor reason),
 // persisted through a real Status().Patch, and no Job may exist afterward.
-func TestVendorDispatchGate_NonDefaultVendorNoModel_ParksWithD06Reason(t *testing.T) {
+func TestUnsupportedVendor_DispatchGate_NonDefaultVendorNoModel_ParksWithD06Reason(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	task := &tideprojectv1alpha3.Task{
 		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
@@ -296,10 +296,10 @@ func TestVendorDispatchGate_NonDefaultVendorNoModel_ParksWithD06Reason(t *testin
 	}
 }
 
-// TestVendorDispatchGate_DefaultVendor_NeverTripsD06 proves the anthropic-
+// TestUnsupportedVendor_DispatchGate_DefaultVendor_NeverTripsD06 proves the anthropic-
 // default happy path is untouched: no vendor override anywhere never trips
 // D-06, regardless of whether a model is configured.
-func TestVendorDispatchGate_DefaultVendor_NeverTripsD06(t *testing.T) {
+func TestUnsupportedVendor_DispatchGate_DefaultVendor_NeverTripsD06(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	task := &tideprojectv1alpha3.Task{
 		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
@@ -322,14 +322,14 @@ func TestVendorDispatchGate_DefaultVendor_NeverTripsD06(t *testing.T) {
 	}
 }
 
-// TestVendorDispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates
+// TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates
 // proves the second happy path: a vendor override WITH an explicit level-or-
 // project model passes the D-06 gate cleanly. Dispatch then falls through to
 // the pre-existing D-05 enabled-vendor gate UNCHANGED — openai remains
 // not-enabled until Phase 65 PROV-03, so it still parks, but with the
 // ORIGINAL UnsupportedVendor reason, never the D-06 one. This is the proof
 // that wiring D-06 in did not alter D-05's own behavior or reason.
-func TestVendorDispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates(t *testing.T) {
+func TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	task := &tideprojectv1alpha3.Task{
 		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
