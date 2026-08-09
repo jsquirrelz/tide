@@ -48,6 +48,10 @@ REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FIXTURE_DIR="${REPO_ROOT}/test/integration/kind/testdata/conformance-fixture"
 NAMESPACE="${NAMESPACE:-tide-conformance-fixture}"
 TIMEOUT_SECS="${TIMEOUT_SECS:-900}"
+# D-14 "every role rides this image" — the unified LangGraph image, so the
+# planner/executor legs exercise init_chat_model, same as the verifier leg
+# always does. Overridable (e.g. a digest-pinned production build).
+IMAGE="${IMAGE:-ghcr.io/jsquirrelz/tide-langgraph-verifier:test}"
 RECORD_OUT=""
 
 for arg in "$@"; do
@@ -160,10 +164,11 @@ kubectl create secret generic "${SECRET_NAME}" \
   -n "${NAMESPACE}" >/dev/null
 
 # --- Step 4: substitute + apply the hierarchy --------------------------------
-echo "applying hierarchy.yaml (vendor=${PROVIDER} model=${MODEL})..."
+echo "applying hierarchy.yaml (vendor=${PROVIDER} model=${MODEL} image=${IMAGE})..."
 sed -e "s|__VENDOR__|${PROVIDER}|g" \
     -e "s|__MODEL__|${MODEL}|g" \
     -e "s|__SECRET_NAME__|${SECRET_NAME}|g" \
+    -e "s|__IMAGE__|${IMAGE}|g" \
   "${FIXTURE_DIR}/hierarchy.yaml" > "${SUBSTITUTED_HIERARCHY}"
 kubectl apply -f "${SUBSTITUTED_HIERARCHY}"
 

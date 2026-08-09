@@ -1,10 +1,11 @@
 # hierarchy.yaml — Project + Milestone + Phase + TWO Plans for PROV-03's
 # three-leg conformance driver (plan 63-09).
 #
-# __VENDOR__ / __MODEL__ / __SECRET_NAME__ are substituted by
+# __VENDOR__ / __MODEL__ / __SECRET_NAME__ / __IMAGE__ are substituted by
 # hack/scripts/conformance-provider.sh at apply time (D-06: no baked model
 # defaults in this committed file — the driver refuses to run without
-# vendor+model). __SECRET_NAME__ parameterizes the provider credential
+# vendor+model; __IMAGE__ defaults to the unified LangGraph :test image, see
+# Spec.Subagent.Image's own comment below). __SECRET_NAME__ parameterizes the provider credential
 # Secret name (the driver names it tide-secrets-<vendor>, e.g.
 # tide-secrets-anthropic / tide-secrets-openai) so the SAME committed fixture
 # serves both providers without ever colliding on a shared literal Secret
@@ -80,9 +81,20 @@ spec:
   # committed placeholders below are never valid vendor/model values on
   # their own, so an un-substituted apply fails CEL admission loudly rather
   # than silently dispatching against a wrong-vendor model id.
+  #
+  # D-14: "every role rides this image" — Image is ALSO pinned here
+  # (__IMAGE__, substituted by the driver, default
+  # ghcr.io/jsquirrelz/tide-langgraph-verifier:test) so the planner (leg 2)
+  # and executor (leg 3) dispatches run through the SAME unified LangGraph
+  # image the verifier (leg 1) always uses, exercising init_chat_model's
+  # provider-conditional structured-output strategy for ALL three legs.
+  # Before MIG-06's chart-default flip (a later plan in this phase), the
+  # chart's own subagent.defaults.image still resolves to the CLI image —
+  # an unpinned fixture would silently prove nothing about init_chat_model.
   subagent:
     vendor: __VENDOR__
     model: __MODEL__
+    image: __IMAGE__
 
   # Leg 2's planner prompt (outcomePromptOf, internal/controller/
   # dispatch_helpers.go) — read by the plan-level planner dispatch against
