@@ -1,11 +1,12 @@
 """Entrypoint: `python -m verifier`.
 
-Resolves in.json, strict-validates it (D-03), constructs a plain
-ChatAnthropic model (D-07 REVISED — no defensive factory, no pre-flight
-probe, no subclass override; base URL and CA trust come purely from the pod
-env), runs the agent, and writes EnvelopeOut + TerminationStub (D-01).
-Fail-closed throughout: ANY failure exits nonzero with a structured stub
-reason, never a silent success.
+Resolves in.json, strict-validates it (D-03), constructs a chat model via
+`init_chat_model` (Phase 63 D-08/PROV-01 — one provider-agnostic
+construction site for every SUPPORTED_VENDORS entry, D-07 REVISED's posture
+preserved: no defensive factory, no pre-flight probe, no subclass override;
+base URL and CA trust come purely from the pod env), runs the agent, and
+writes EnvelopeOut + TerminationStub (D-01). Fail-closed throughout: ANY
+failure exits nonzero with a structured stub reason, never a silent success.
 
 Phase 51 (D-06/T-51-02) extends this with deterministic gate-command
 dominance: when `env.verify` is present, EACH resolved pass-criterion
@@ -25,7 +26,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, shadow_evidence, tools, tracing, verdict
+from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -38,11 +39,20 @@ DEFAULT_TERMINATION_MESSAGE_PATH = "/dev/termination-log"
 # vendor — the image tag itself is what proves correct runtime routing (the
 # manager selects this image via Levels.<level>.Image / resolveImage, and
 # pkg/dispatch.SelfInstruments keys off that same image ref, not Vendor).
-# provider.vendor now carries the real LLM provider entity, matching every
-# other dispatch. "anthropic" is the sole enabled vendor until Phase 65
-# broadens SUPPORTED_VENDORS when init_chat_model lands multi-provider
-# support (mirrors pkg/dispatch.enabledVendors on the Go side).
-SUPPORTED_VENDORS = frozenset({"anthropic"})
+# provider.vendor carries the real LLM provider entity, matching every
+# other dispatch.
+#
+# Phase 63 D-08/PROV-01: this is the IMAGE-CAPABILITY gate — which vendors
+# THIS image can construct a chat model for via _build_default_model's
+# single init_chat_model call. It is deliberately NOT the same gate as
+# production SELECTABILITY: pkg/dispatch.enabledVendors plus the
+# ProviderConfig.Name CEL enum on the controller side is what actually lets
+# an operator choose a vendor for a Project, and that gate flips for
+# "openai" in plan 63-10's single conformance-record commit, not here.
+# Widening this set is what makes the conformance laps runnable at all — it
+# grants no Project the ability to select OpenAI on its own; vendorGateCheck
+# still parks any such Project before a Job is ever created.
+SUPPORTED_VENDORS = frozenset({"anthropic", "openai"})
 
 # MIG-01: promptPath is resolved against the workspace root, mirroring
 # tools._worktree_dir's test-seam override pattern (a narrower path one
@@ -401,17 +411,47 @@ def _handle_executor_result(
 
 
 def _build_default_model(env: EnvelopeIn) -> Any:
-    """Plain ChatAnthropic construction (D-07 REVISED). No defensive
-    factory, no pre-flight probe, no subclass — the pinned
-    langchain-anthropic has no client-construction hook to attach one to
-    (RESEARCH Pitfall A); the credproxy-TLS spike (plan 48-05) is the
-    measurement, not this code. Base URL / CA trust come from the pod's own
-    ANTHROPIC_BASE_URL / SSL_CERT_FILE env vars (already set by jobspec.go).
-    """
-    from langchain_anthropic import ChatAnthropic
+    """init_chat_model construction (Phase 63 D-08/PROV-01). ONE
+    provider-agnostic construction site for every SUPPORTED_VENDORS entry —
+    no vendor-conditional branch. `env.provider_vendor` already carries
+    exactly the token `init_chat_model`'s provider-prefix string form
+    expects ("anthropic", "openai"), so no vendor-name translation table is
+    introduced (63-RESEARCH.md §Anti-Patterns).
 
-    api_key = env.raw.get("signedToken") or os.environ.get("ANTHROPIC_API_KEY")
-    return ChatAnthropic(model=env.provider_model, api_key=api_key)
+    D-07 REVISED posture preserved for both vendors: no defensive factory,
+    no pre-flight probe, no client subclass. This function passes no
+    `base_url` — CA trust and upstream routing come purely from the pod's
+    own `ANTHROPIC_BASE_URL`/`OPENAI_BASE_URL` and `SSL_CERT_FILE` env vars
+    (already set by jobspec.go); both underlying SDK clients read their own
+    base-URL env var.
+
+    `env.provider_params` is validated through `params.validate_provider_params`
+    BEFORE construction; a rejection raises `params.ParamsError`, which
+    `main()`'s existing `except` around the `build_model` call converts to
+    the structured `agent-error` fail-closed exit — a model is never
+    constructed with an unvalidated param.
+
+    RESEARCH Open Question 1 (`ToolStrategy` vs `ProviderStrategy` for
+    OpenAI structured output) resolves to keep `ToolStrategy` unchanged in
+    `agent.py`'s `ROLE_REGISTRY` for both vendors this phase — it already
+    proves the requirement's spirit ("same envelope, either provider") at
+    zero risk to the Anthropic path. A provider-conditional `ProviderStrategy`
+    for OpenAI is deferred as an evidence-based follow-up if the conformance
+    laps (plan 63-10+) surface an OpenAI-specific `ToolStrategy` reliability
+    problem — not added speculatively.
+    """
+    from langchain.chat_models import init_chat_model
+
+    env_key_var = "ANTHROPIC_API_KEY" if env.provider_vendor == "anthropic" else "OPENAI_API_KEY"
+    api_key = env.raw.get("signedToken") or os.environ.get(env_key_var)
+
+    kwargs = params.validate_provider_params(env.provider_vendor, env.provider_params)
+
+    return init_chat_model(
+        f"{env.provider_vendor}:{env.provider_model}",
+        api_key=api_key,
+        **kwargs,
+    )
 
 
 def _run_commands_out_of_band(commands: list[str], worktree_dir: str) -> list[tuple[str, int]]:

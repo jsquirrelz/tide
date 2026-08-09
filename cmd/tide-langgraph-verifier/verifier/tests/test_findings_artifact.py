@@ -186,9 +186,11 @@ def test_envelope_missing_writes_no_findings(tmp_path: Path) -> None:
 
 def test_unsupported_vendor_writes_no_findings(tmp_path: Path, envelope_in_dict) -> None:
     """_fail's unsupported-vendor arm (exit 1, no verdict ever assembled):
-    same absence-is-correct reasoning as envelope-missing."""
+    same absence-is-correct reasoning as envelope-missing. "google" is
+    outside SUPPORTED_VENDORS ({"anthropic", "openai"} as of Phase 63
+    D-08/PROV-01; Gemini is out of scope this milestone)."""
     in_path = tmp_path / "in.json"
-    in_path.write_text(json.dumps(envelope_in_dict(provider={"vendor": "openai", "model": "gpt-x"})))
+    in_path.write_text(json.dumps(envelope_in_dict(provider={"vendor": "google", "model": "gemini-x"})))
     stub_path = tmp_path / "termination-log"
 
     exit_code = entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path))

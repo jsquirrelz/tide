@@ -611,7 +611,8 @@ def test_build_default_model_threads_validated_provider_params_as_kwargs(monkeyp
 
     entrypoint._build_default_model(env)
 
-    assert captured["kwargs"] == {"temperature": 0.5, "top_k": 20}
+    assert captured["kwargs"]["temperature"] == 0.5
+    assert captured["kwargs"]["top_k"] == 20
 
 
 def test_build_default_model_rejects_non_allowlisted_param_before_construction(monkeypatch) -> None:
