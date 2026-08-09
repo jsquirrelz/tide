@@ -116,13 +116,34 @@ var openaiRoute = providerRoute{
 // kept stable for readability.
 var providerRoutes = []providerRoute{anthropicRoute, openaiRoute}
 
+// ProviderRouteInfo is the minimal per-route information an entrypoint (e.g.
+// cmd/credproxy) needs to resolve keys and report startup status, without
+// reaching into the unexported route table directly. Exists so the set of
+// provider routes stays a single source of truth in this file — an
+// entrypoint iterates ProviderRoutesInfo() instead of hardcoding provider
+// names/env-var strings a second time (Phase 63 D-09).
+type ProviderRouteInfo struct {
+	Prefix    string
+	KeyEnvVar string
+}
+
+// ProviderRoutesInfo returns Prefix+KeyEnvVar for every compiled provider
+// route, in table order.
+func ProviderRoutesInfo() []ProviderRouteInfo {
+	infos := make([]ProviderRouteInfo, len(providerRoutes))
+	for i, r := range providerRoutes {
+		infos[i] = ProviderRouteInfo{Prefix: r.Prefix, KeyEnvVar: r.KeyEnvVar}
+	}
+	return infos
+}
+
 // firstPathSegment returns the first "/"-delimited segment of path, with no
 // leading or trailing slash. "/anthropic/v1/messages" -> "anthropic";
 // "/v1/messages" -> "v1"; "/" or "" -> "".
 func firstPathSegment(path string) string {
 	trimmed := strings.TrimPrefix(path, "/")
-	if idx := strings.Index(trimmed, "/"); idx >= 0 {
-		return trimmed[:idx]
+	if seg, _, found := strings.Cut(trimmed, "/"); found {
+		return seg
 	}
 	return trimmed
 }
