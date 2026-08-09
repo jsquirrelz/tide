@@ -431,6 +431,109 @@ func TestResolveProvider_VendorResolvesThroughChain(t *testing.T) {
 	}
 }
 
+// ---------- checkVendorOverrideRequiresModel tests (Phase 63 D-06) ----------
+
+// TestCheckVendorOverrideRequiresModel_DefaultVendor_NoViolation: the
+// compiled default vendor ("anthropic") never violates D-06, regardless of
+// whether a model is set anywhere — the chart's own per-level model
+// defaults cover it.
+func TestCheckVendorOverrideRequiresModel_DefaultVendor_NoViolation(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{}
+	ok, msg := checkVendorOverrideRequiresModel(project, "task", ProviderDefaults{})
+	if !ok {
+		t.Errorf("expected ok=true for the compiled default vendor with no model set anywhere; got ok=false, msg=%q", msg)
+	}
+}
+
+// TestCheckVendorOverrideRequiresModel_NonDefaultVendor_ExplicitLevelModel_NoViolation:
+// a non-default vendor with an explicit LEVEL model reports no violation.
+// Exercised at level "plan" (rather than "task", varied deliberately across
+// this table so the level parameter is not a golangci-lint unparam
+// always-same-value false positive — this checker is a genuinely
+// level-generic resolution-time gate).
+func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_ExplicitLevelModel_NoViolation(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Levels: tideprojectv1alpha3.LevelOverrides{
+					Plan: &tideprojectv1alpha3.LevelConfig{Vendor: "openai", Model: "o1-mini"},
+				},
+			},
+		},
+	}
+	ok, msg := checkVendorOverrideRequiresModel(project, "plan", ProviderDefaults{})
+	if !ok {
+		t.Errorf("expected ok=true when the level carries both a non-default vendor and an explicit model; got ok=false, msg=%q", msg)
+	}
+}
+
+// TestCheckVendorOverrideRequiresModel_NonDefaultVendor_ExplicitProjectModel_NoViolation:
+// a non-default vendor with an explicit PROJECT-tier model (no level
+// override) reports no violation. Exercised at level "milestone".
+func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_ExplicitProjectModel_NoViolation(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Vendor: "openai",
+				Model:  "o1-mini",
+			},
+		},
+	}
+	ok, msg := checkVendorOverrideRequiresModel(project, "milestone", ProviderDefaults{})
+	if !ok {
+		t.Errorf("expected ok=true when the project-tier model is explicit; got ok=false, msg=%q", msg)
+	}
+}
+
+// TestCheckVendorOverrideRequiresModel_NonDefaultVendor_NoModelAnywhere_Violates:
+// a non-default vendor with an EMPTY resolved model reports a violation
+// naming the level and vendor. Exercised at level "phase".
+func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_NoModelAnywhere_Violates(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Vendor: "openai",
+			},
+		},
+	}
+	ok, msg := checkVendorOverrideRequiresModel(project, "phase", ProviderDefaults{})
+	if ok {
+		t.Fatal("expected ok=false (violation) for a non-default vendor with no explicit model anywhere")
+	}
+	if !strings.Contains(msg, "phase") || !strings.Contains(msg, "openai") {
+		t.Errorf("violation message %q must name the level and vendor", msg)
+	}
+}
+
+// TestCheckVendorOverrideRequiresModel_NonDefaultVendor_OnlyChartDefaultModel_Violates
+// is the subtle case: the vendor is non-default, and the ONLY model that
+// would resolve for this level comes from the chart's baked Anthropic
+// per-level default — an Anthropic model id silently reaching an OpenAI
+// dispatch is exactly the misconfiguration D-06 exists to reject, even
+// though ResolveProvider itself happily returns that chart model.
+func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_OnlyChartDefaultModel_Violates(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{
+				Vendor: "openai",
+			},
+		},
+	}
+	defaults := ProviderDefaults{Models: map[string]string{"task": "claude-haiku-4-5"}}
+	// Sanity: ResolveProvider itself DOES resolve a (wrong-vendor) model from
+	// the chart tier — proving the violation is about TIER, not emptiness.
+	if spec := ResolveProvider(project, "task", defaults); spec.Model == "" {
+		t.Fatal("test fixture invariant broken: expected ResolveProvider to resolve the chart-tier model")
+	}
+	ok, msg := checkVendorOverrideRequiresModel(project, "task", defaults)
+	if ok {
+		t.Fatal("expected ok=false (violation): the only model in the chain is the chart's Anthropic per-level default")
+	}
+	if !strings.Contains(msg, "task") || !strings.Contains(msg, "openai") {
+		t.Errorf("violation message %q must name the level and vendor", msg)
+	}
+}
+
 // ---------- BuildPlannerEnvelope tests ----------
 
 // Test 4b: BuildPlannerEnvelope threads the supplied prompt into

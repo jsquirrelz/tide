@@ -386,6 +386,78 @@ func TestSetBillingHalt_UnparseableAnnotation_FailClosed(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Phase 63 D-11 — provider-neutral BillingHalt: any provider's billing
+// exhaustion sets the SAME single project-wide condition, never a
+// per-provider-scoped variant.
+// ---------------------------------------------------------------------------
+
+// TestSetBillingHalt_OpenAIOriginReason_SetsSameProjectWideCondition asserts
+// that a billing-exhaustion reason originating from an OpenAI-routed
+// dispatch (credproxy's shared latch logs "billing-halt: /openai
+// billing/quota exhaustion detected...", see internal/credproxy/server.go)
+// stamps the byte-identical ConditionBillingHalt type + Reason as an
+// Anthropic-origin reason — D-11 keeps BillingHalt project-wide regardless
+// of which provider dried out; no provider-scoped condition type exists.
+func TestSetBillingHalt_OpenAIOriginReason_SetsSameProjectWideCondition(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	anthropicProject := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "anthropic-origin-project", Namespace: "default"},
+		Spec:       tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.com/repo.git"},
+	}
+	openaiProject := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "openai-origin-project", Namespace: "default"},
+		Spec:       tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.com/repo.git"},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(anthropicProject, openaiProject).
+		WithStatusSubresource(anthropicProject, openaiProject).
+		Build()
+
+	anthropicReason := "claude exit 1: API Error: 400 Your credit balance is too low to access the Anthropic API."
+	// The credproxy shared-latch log line's own vocabulary (server.go's
+	// ModifyResponse: "billing-halt: %s billing/quota exhaustion detected at
+	// credproxy") carries the sentinel prefix isBillingFailureReason already
+	// classifies — reused here as the OpenAI-routed dispatch's reason string.
+	openaiReason := "billing-halt: /openai billing/quota exhaustion detected at credproxy (status=429)"
+	if !isBillingFailureReason(openaiReason) {
+		t.Fatal("test fixture invariant broken: expected the OpenAI-origin reason to classify as a billing failure")
+	}
+
+	if err := setBillingHaltIfNeeded(context.Background(), c, anthropicProject, anthropicReason, time.Time{}); err != nil {
+		t.Fatalf("setBillingHaltIfNeeded (anthropic-origin): %v", err)
+	}
+	if err := setBillingHaltIfNeeded(context.Background(), c, openaiProject, openaiReason, time.Time{}); err != nil {
+		t.Fatalf("setBillingHaltIfNeeded (openai-origin): %v", err)
+	}
+
+	var gotAnthropic, gotOpenAI tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "anthropic-origin-project"}, &gotAnthropic); err != nil {
+		t.Fatalf("get anthropic-origin project: %v", err)
+	}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "openai-origin-project"}, &gotOpenAI); err != nil {
+		t.Fatalf("get openai-origin project: %v", err)
+	}
+
+	condAnthropic := meta.FindStatusCondition(gotAnthropic.Status.Conditions, tideprojectv1alpha3.ConditionBillingHalt)
+	condOpenAI := meta.FindStatusCondition(gotOpenAI.Status.Conditions, tideprojectv1alpha3.ConditionBillingHalt)
+	if condAnthropic == nil || condAnthropic.Status != metav1.ConditionTrue {
+		t.Fatalf("expected Anthropic-origin BillingHalt=True; got %v", condAnthropic)
+	}
+	if condOpenAI == nil || condOpenAI.Status != metav1.ConditionTrue {
+		t.Fatalf("expected OpenAI-origin BillingHalt=True; got %v", condOpenAI)
+	}
+	if condOpenAI.Type != condAnthropic.Type {
+		t.Errorf("OpenAI-origin condition Type = %q; want byte-identical to the Anthropic-origin Type %q (D-11: one project-wide condition, never per-provider)", condOpenAI.Type, condAnthropic.Type)
+	}
+	if condOpenAI.Reason != condAnthropic.Reason {
+		t.Errorf("OpenAI-origin condition Reason = %q; want byte-identical to the Anthropic-origin Reason %q (D-11: one project-wide condition, never per-provider)", condOpenAI.Reason, condAnthropic.Reason)
+	}
+	if condAnthropic.Type != tideprojectv1alpha3.ConditionBillingHalt {
+		t.Errorf("condition Type = %q; want the single %q constant", condAnthropic.Type, tideprojectv1alpha3.ConditionBillingHalt)
+	}
+}
+
 // containsStr is a helper so billing_halt_test.go doesn't need to import strings.
 func containsStr(s, sub string) bool {
 	return len(s) >= len(sub) && (s == sub || len(sub) == 0 ||

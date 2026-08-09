@@ -555,6 +555,66 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 	}
 }
 
+// checkVendorOverrideRequiresModel implements the D-06 resolution-time
+// fail-closed check (Phase 63 PROV-01): selecting a NON-default vendor at a
+// level with no explicit model anywhere in the chain must park the object
+// loudly instead of dispatching against a wrong-vendor model id.
+//
+// Distinguishing "the resolved model came from the chart's Anthropic
+// per-level default" from "the operator set an explicit model" requires
+// knowing WHICH tier the model came from — a single-object CEL rule cannot
+// see the Project-level Spec.Subagent.Model fallback tier (63-RESEARCH Open
+// Question 2), so this check walks the SAME tiers ResolveProvider walks and
+// treats only the tiers ABOVE the chart default (level model, then project
+// model) as satisfying the requirement when the vendor is non-default. The
+// chart-default tier NEVER counts here, even though ResolveProvider itself
+// happily falls through to it for dispatch purposes — an Anthropic model id
+// silently reaching an OpenAI dispatch is precisely the misconfiguration
+// D-06 exists to reject.
+//
+// ok=true means no D-06 violation (dispatch may proceed unmodified). This is
+// also the answer whenever the resolved vendor is the compiled default
+// ("anthropic"): the chart's own per-level Anthropic default model covers
+// that case by construction, so no explicit-model requirement applies.
+// ok=false means a violation: message names the offending level and vendor,
+// mirroring vendorGateCheck's park-not-fail message shape
+// (unsupported_vendor.go) for a caller to wire into
+// ConditionUnsupportedVendor with a distinct, D-06-naming reason string —
+// this function itself does not set any condition.
+func checkVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) (ok bool, message string) {
+	vendor := resolveVendor(project, level, helmDefaults)
+	if vendor == "anthropic" {
+		return true, ""
+	}
+
+	key := levelOverrideKey(level)
+	var levelCfg *tideprojectv1alpha3.LevelConfig
+	if project != nil {
+		switch key {
+		case "milestone":
+			levelCfg = project.Spec.Subagent.Levels.Milestone
+		case "phase":
+			levelCfg = project.Spec.Subagent.Levels.Phase
+		case "plan":
+			levelCfg = project.Spec.Subagent.Levels.Plan
+		case "task":
+			levelCfg = project.Spec.Subagent.Levels.Task
+		}
+	}
+
+	hasExplicitModel := (levelCfg != nil && levelCfg.Model != "") ||
+		(project != nil && project.Spec.Subagent.Model != "")
+	if hasExplicitModel {
+		return true, ""
+	}
+
+	return false, fmt.Sprintf(
+		"level %q resolved vendor %q with no explicit model set at the level or project tier (D-06); "+
+			"a non-default vendor requires an explicit model — set Levels.%s.Model or Spec.Subagent.Model",
+		level, vendor, key,
+	)
+}
+
 // TidepoolRails carries the resolved fan-out/reduce (tidepool) cost/OOM
 // rails for a single dispatch level (Phase 56 FAN-02) — the ONE resolved-
 // rails source every tidepool materialization and dispatch-admission site

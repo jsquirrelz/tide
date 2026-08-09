@@ -104,6 +104,17 @@ type ProviderConfig struct {
 	// +kubebuilder:validation:Enum=anthropic
 	Name string `json:"name"`
 
+	// SecretRef is the name of a Secret in the Project's namespace whose keys
+	// are injected into the credproxy sidecar's environment for THIS
+	// provider (Phase 63 D-10). An omitted entry falls through to the
+	// Project's singular Spec.ProviderSecretRef. The Secret's key names are
+	// the provider's own env-var names (ANTHROPIC_API_KEY, OPENAI_API_KEY);
+	// the existing ANTHROPIC_API_KEY key name is a preserved compatibility
+	// contract that must never be renamed. Never injected into the subagent
+	// container — credproxy-sidecar-only (D-C4).
+	// +optional
+	SecretRef string `json:"secretRef,omitempty"`
+
 	// RequestsPerMinute optionally caps API requests per minute for this provider.
 	// +optional
 	RequestsPerMinute *int32 `json:"requestsPerMinute,omitempty"`
