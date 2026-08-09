@@ -561,10 +561,48 @@ Plans:
   1. The authoring image resolves its model via `init_chat_model`, dispatching the same envelope through both Anthropic and OpenAI.
   2. credproxy classifies billing-exhaustion and routes upstream per-provider — no longer a singular hardcoded Anthropic matcher/URL.
   3. Each enabled provider passes a conformance suite (golden verdict fixture + child-CRD round-trip) before it can be selected anywhere, failing closed on nonconformance.
-  4. A new provider's pricing rows are empirically probed and covered by the drift-check mechanism before that provider dispatches billable work.
-  5. A recorded decision doc (parity table per role, cost deltas, incident list) resolves deprecate/retain-as-fallback/retain for the CLI runtime, wired into chart defaults.
+  4. A new provider's pricing rows are empirically probed and covered by the drift-check mechanism before that provider dispatches billable work. *(Recorded operator override, CONTEXT D-15: the "empirically probed" clause is waived — OpenAI rows are transcribed from the published pricing page and extended into the weekly drift check; no console-verified replay. The satisfied concept is rows-exist-and-are-drift-watched before billable dispatch.)*
+  5. A recorded decision doc (parity table per role, cost deltas, incident list) resolves deprecate/retain-as-fallback/retain for the CLI runtime, wired into chart defaults. *(Posture pre-decided at the phase discussion, CONTEXT D-01/D-02: DEPRECATE with immediate code removal — the phase records the decision and executes the removal rather than parking for it.)*
 
-**Plans**: TBD
+**Plans**: 13 plans in 8 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 63-01-PLAN.md — MIG-06 recorded CLI-deprecation decision doc: parity table, cost deltas, incident list, removal scope + survivor set (wave 1)
+- [ ] 63-02-PLAN.md — Operator-funded OpenAI key checkpoint + live authentication pre-flight (wave 1, checkpoint)
+- [ ] 63-03-PLAN.md — EnvelopeIn wire extension: provider.params + judge reduce context, Go↔Python golden co-bump (wave 1)
+- [ ] 63-04-PLAN.md — credproxy provider-prefixed route table + OpenAI quota-exhaustion matcher + per-provider key wiring (wave 1)
+- [ ] 63-05-PLAN.md — Pricing relocation to internal/pricing with OpenAI rows + two-provider drift check + PROV-04 D-15 annotation (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 63-06-PLAN.md — init_chat_model construction + langchain-openai pin + provider-scoped params allowlist (wave 2)
+- [ ] 63-07-PLAN.md — Per-provider secretRef + both base-URL envs + D-06 vendor-requires-model fail-closed + D-11 halt coverage (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 63-08-PLAN.md — Reduce-role port to the LangGraph image: sibling-table prompt, zero-tool judge, validated winner on the wire (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 63-09-PLAN.md — PROV-03 conformance suite: three-leg live driver, record format, enabled-vendor coupling gate, Anthropic mechanics lap (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 63-10-PLAN.md — OpenAI TLS/credproxy smoke + three-leg billable conformance laps + D-13 gate flip in the record commit (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 63-11-PLAN.md — Live tidepool reduce proof on the LangGraph image, then the chart + manager default image flip (wave 6)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 63-12-PLAN.md — CLI runtime removal: packages, binary, spike, image, build/release/chart surface (wave 7)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
+- [ ] 63-13-PLAN.md — Samples/fixtures/CI/docs repoint + full phase gate sweep including the ci-only gates (wave 8)
 
 ## Progress
 
