@@ -25,6 +25,7 @@ import (
 	"context"
 	"testing"
 
+	batchv1 "k8s.io/api/batch/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -222,5 +223,136 @@ func TestVendorGateCheck_ClearPath_PersistsThroughRealPatch(t *testing.T) {
 	}
 	if cond.Reason != tideprojectv1alpha3.ReasonVendorEnabled {
 		t.Errorf("expected Reason=%q; got %q", tideprojectv1alpha3.ReasonVendorEnabled, cond.Reason)
+	}
+}
+
+// ---------- vendorDispatchGate D-06 wiring (Phase 63 PROV-01 gap-closure) ----------
+//
+// checkVendorOverrideRequiresModel (dispatch_helpers.go) was implemented and
+// unit-tested in plan 63-07 but had ZERO call sites outside its own tests —
+// a vendor override with no explicit model dispatched unchecked. These three
+// tests drive vendorDispatchGate, the shared chokepoint every one of the
+// five primary dispatch sites (Milestone/Phase/Plan/Task/Project) now calls
+// in place of the former resolveVendor+vendorGateCheck pair, so D-06 rides
+// every one of those five call sites by construction.
+
+// TestUnsupportedVendor_DispatchGate_NonDefaultVendorNoModel_ParksWithD06Reason is the
+// RED-first regression for the wiring gap: a Project carrying a non-default
+// vendor override ("openai") with NO explicit model at any tier must park
+// with ConditionUnsupportedVendor carrying the DISTINCT D-06 reason
+// (VendorOverrideRequiresModel — never the D-05 UnsupportedVendor reason),
+// persisted through a real Status().Patch, and no Job may exist afterward.
+func TestUnsupportedVendor_DispatchGate_NonDefaultVendorNoModel_ParksWithD06Reason(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{Vendor: "openai"}, // no Model set anywhere
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+
+	parked, res, err := vendorDispatchGate(context.Background(), c, nil, task, &task.Status.Conditions, project, "task", ProviderDefaults{})
+	if err != nil {
+		t.Fatalf("vendorDispatchGate: %v", err)
+	}
+	if !parked {
+		t.Fatal("expected parked=true for a non-default vendor override with no explicit model (D-06)")
+	}
+	if res.RequeueAfter <= 0 {
+		t.Errorf("expected a benign RequeueAfter (park-not-fail), never a hard fail; got %+v", res)
+	}
+
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "my-task"}, &got); err != nil {
+		t.Fatalf("get task: %v", err)
+	}
+	cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+	if cond == nil {
+		t.Fatal("expected UnsupportedVendor condition to be set")
+	}
+	if cond.Status != metav1.ConditionTrue {
+		t.Errorf("expected UnsupportedVendor=True; got %q", cond.Status)
+	}
+	if cond.Reason != tideprojectv1alpha3.ReasonVendorOverrideRequiresModel {
+		t.Errorf("expected the DISTINCT D-06 reason %q, not the D-05 UnsupportedVendor reason; got %q",
+			tideprojectv1alpha3.ReasonVendorOverrideRequiresModel, cond.Reason)
+	}
+	if !containsStr(cond.Message, "task") || !containsStr(cond.Message, "openai") {
+		t.Errorf("expected condition Message to name the level and vendor; got %q", cond.Message)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	if len(jobs.Items) != 0 {
+		t.Errorf("expected no Job to be created when D-06 parks the dispatch; got %d", len(jobs.Items))
+	}
+}
+
+// TestUnsupportedVendor_DispatchGate_DefaultVendor_NeverTripsD06 proves the anthropic-
+// default happy path is untouched: no vendor override anywhere never trips
+// D-06, regardless of whether a model is configured.
+func TestUnsupportedVendor_DispatchGate_DefaultVendor_NeverTripsD06(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+
+	parked, _, err := vendorDispatchGate(context.Background(), c, nil, task, &task.Status.Conditions, nil, "task", ProviderDefaults{})
+	if err != nil {
+		t.Fatalf("vendorDispatchGate: %v", err)
+	}
+	if parked {
+		t.Fatal("expected parked=false for the compiled-default anthropic vendor with no override")
+	}
+	cond := meta.FindStatusCondition(task.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+	if cond != nil && cond.Status == metav1.ConditionTrue {
+		t.Errorf("expected no UnsupportedVendor condition for the default vendor; got %+v", cond)
+	}
+}
+
+// TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates
+// proves the second happy path: a vendor override WITH an explicit level-or-
+// project model passes the D-06 gate cleanly. Dispatch then falls through to
+// the pre-existing D-05 enabled-vendor gate UNCHANGED — openai remains
+// not-enabled until Phase 65 PROV-03, so it still parks, but with the
+// ORIGINAL UnsupportedVendor reason, never the D-06 one. This is the proof
+// that wiring D-06 in did not alter D-05's own behavior or reason.
+func TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{Vendor: "openai", Model: "o1-mini"},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+
+	parked, _, err := vendorDispatchGate(context.Background(), c, nil, task, &task.Status.Conditions, project, "task", ProviderDefaults{})
+	if err != nil {
+		t.Fatalf("vendorDispatchGate: %v", err)
+	}
+	if !parked {
+		t.Fatal("expected parked=true (D-05 still gates openai until Phase 65) even though D-06 passes cleanly")
+	}
+	cond := meta.FindStatusCondition(task.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+	if cond == nil || cond.Reason != tideprojectv1alpha3.ReasonUnsupportedVendor {
+		t.Errorf("expected the ORIGINAL D-05 UnsupportedVendor reason (D-06 passed cleanly); got %+v", cond)
 	}
 }

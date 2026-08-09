@@ -459,6 +459,17 @@ const (
 	// enabled set); the condition is cleared to False by
 	// clearUnsupportedVendorCondition.
 	ReasonVendorEnabled = "VendorEnabled"
+
+	// ReasonVendorOverrideRequiresModel — the resolved vendor is a
+	// NON-default override (D-06, Phase 63 PROV-01) with no explicit model
+	// set at the level or project tier; the chart's own per-level model
+	// default never counts for a non-default vendor (it would silently
+	// send an Anthropic model id to a different vendor's dispatch). Set by
+	// vendorDispatchGate's D-06 check, which runs before the D-05
+	// enabled-vendor check — same ConditionUnsupportedVendor type as
+	// ReasonUnsupportedVendor, a DISTINCT reason so an operator can tell
+	// "vendor not enabled yet" apart from "vendor override needs a model."
+	ReasonVendorOverrideRequiresModel = "VendorOverrideRequiresModel"
 )
 
 // Phase 56 condition + reason vocabulary — tidepool fan-out rails (FAN-02

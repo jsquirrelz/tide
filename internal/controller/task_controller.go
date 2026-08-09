@@ -1246,12 +1246,13 @@ func (r *TaskReconciler) checkReadinessGates(ctx context.Context, task *tideproj
 		}
 	}
 
-	// Phase 54 D-06: recognized-but-not-enabled vendor gate — the LAST gate
-	// before dispatch proceeds to prepareDispatch/createDispatchJob, so no
-	// attempt counter increments or Job/envelope is built for a dispatch
-	// that would park. Park benignly (never Failed, never silent).
-	vendor := resolveVendor(project, "task", r.Deps.HelmProviderDefaults)
-	if parked, res, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+	// Phase 54 D-06 + Phase 63 PROV-01 D-06: recognized-but-not-enabled
+	// vendor gate, plus the non-default-vendor-requires-explicit-model gate
+	// — the LAST gate before dispatch proceeds to
+	// prepareDispatch/createDispatchJob, so no attempt counter increments
+	// or Job/envelope is built for a dispatch that would park. Park
+	// benignly (never Failed, never silent).
+	if parked, res, gErr := vendorDispatchGate(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, project, "task", r.Deps.HelmProviderDefaults); gErr != nil {
 		return taskGateResult{}, gErr
 	} else if parked {
 		return taskGateResult{shouldHalt: true, result: res}, nil

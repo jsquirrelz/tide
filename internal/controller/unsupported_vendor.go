@@ -80,7 +80,16 @@ func unsupportedVendorMessage(vendor, level string) string {
 // slice pointer from &obj.Status.Conditions).
 func setUnsupportedVendorCondition(conditions *[]metav1.Condition, vendor, level string) bool {
 	existing := meta.FindStatusCondition(*conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
-	if existing != nil && existing.Status == metav1.ConditionTrue {
+	// Reason-aware idempotency (Phase 63 PROV-01 gap-closure): a prior True
+	// condition may carry the DISTINCT D-06 reason (vendorDispatchGate's
+	// ReasonVendorOverrideRequiresModel) from an earlier reconcile where the
+	// model was missing but the vendor was otherwise fine. That reason must
+	// not be mistaken for "already correctly UnsupportedVendor" — without
+	// the Reason comparison, a Project that fixes its model but remains on
+	// a not-yet-enabled vendor would get stuck showing the stale D-06
+	// message forever (setStatusCondition's own patch never fires because
+	// this no-op treated Status==True as sufficient).
+	if existing != nil && existing.Status == metav1.ConditionTrue && existing.Reason == tideprojectv1alpha3.ReasonUnsupportedVendor {
 		return false // idempotent
 	}
 	meta.SetStatusCondition(conditions, metav1.Condition{
@@ -164,4 +173,87 @@ func vendorGateCheck(
 		}
 	}
 	return false, ctrl.Result{}, nil
+}
+
+// setVendorOverrideRequiresModelCondition stamps ConditionUnsupportedVendor=
+// True with the DISTINCT D-06 reason (ReasonVendorOverrideRequiresModel) —
+// the SAME condition type vendorGateCheck's D-05 check uses, never a second
+// condition type (63-07-PLAN.md's explicit instruction). Idempotent on the
+// (Status, Reason) pair, mirroring setUnsupportedVendorCondition's own
+// reason-aware idempotency: returns false when already True with this exact
+// reason, true when a NEW True transition (or a reason CHANGE from D-05's
+// ReasonUnsupportedVendor) occurred, signalling the caller should
+// Status().Patch and emit a Warning event.
+func setVendorOverrideRequiresModelCondition(conditions *[]metav1.Condition, message string) bool {
+	existing := meta.FindStatusCondition(*conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+	if existing != nil && existing.Status == metav1.ConditionTrue && existing.Reason == tideprojectv1alpha3.ReasonVendorOverrideRequiresModel {
+		return false // idempotent
+	}
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:               tideprojectv1alpha3.ConditionUnsupportedVendor,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonVendorOverrideRequiresModel,
+		Message:            message,
+		LastTransitionTime: metav1.Now(),
+	})
+	return true
+}
+
+// vendorDispatchGate is the shared D-06+D-05 chokepoint every PRIMARY
+// dispatch site (Milestone/Phase/Plan/Task/Project — resolveVendor's five
+// direct callers, Phase 63 PROV-01 gap-closure) calls in place of the
+// former two-step `vendor := resolveVendor(...); vendorGateCheck(...)`
+// pattern, so checkVendorOverrideRequiresModel (dispatch_helpers.go) rides
+// every one of those five call sites BY CONSTRUCTION — a caller adopting
+// this gate cannot dispatch while skipping the explicit-model check the way
+// the pre-gap-closure code did (checkVendorOverrideRequiresModel existed,
+// tested, with zero call sites outside its own tests).
+//
+// Order: checkVendorOverrideRequiresModel (D-06) runs FIRST; resolveVendor +
+// vendorGateCheck (D-05) runs second, only when D-06 passes. D-06 always
+// passes for the compiled-default vendor ("anthropic") by its own
+// construction (dispatch_helpers.go), so this ordering is behavior-
+// preserving for every existing default-vendor dispatch, and for every
+// existing recognized-but-not-enabled-vendor park with an explicit model
+// (D-05's own ReasonUnsupportedVendor reason and message are byte-identical
+// to before when D-06 passes cleanly) — it only adds a NEW park, with a NEW
+// distinct reason, for the previously-uncaught case: a non-default vendor
+// with no explicit model anywhere in the chain.
+//
+// Verifier/tournament-seat dispatch (resolveVerifierVendor,
+// distinctSeatVendors — task_controller.go, plan_controller.go,
+// level_verify.go, tournament.go) calls vendorGateCheck DIRECTLY, not this
+// wrapper: those resolve vendor through DIFFERENT chains than
+// resolveVendor/ResolveProvider, so re-deriving via
+// checkVendorOverrideRequiresModel here would check the wrong resolution
+// against the wrong vendor. Out of this gap-closure's scope.
+func vendorDispatchGate(
+	ctx context.Context,
+	c client.Client,
+	recorder record.EventRecorder,
+	obj client.Object,
+	conditions *[]metav1.Condition,
+	project *tideprojectv1alpha3.Project,
+	level string,
+	helmDefaults ProviderDefaults,
+) (parked bool, res ctrl.Result, err error) {
+	if ok, message := checkVendorOverrideRequiresModel(project, level, helmDefaults); !ok {
+		before, castOK := obj.DeepCopyObject().(client.Object)
+		if !castOK {
+			return true, ctrl.Result{}, fmt.Errorf("vendorDispatchGate: %T does not implement client.Object", obj)
+		}
+		patch := client.MergeFrom(before)
+		if setVendorOverrideRequiresModelCondition(conditions, message) {
+			if pErr := c.Status().Patch(ctx, obj, patch); pErr != nil {
+				return true, ctrl.Result{}, fmt.Errorf("patch UnsupportedVendor condition (D-06): %w", pErr)
+			}
+			if recorder != nil {
+				recorder.Event(obj, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonVendorOverrideRequiresModel, message)
+			}
+		}
+		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+
+	vendor := resolveVendor(project, level, helmDefaults)
+	return vendorGateCheck(ctx, c, recorder, obj, conditions, vendor, level)
 }
