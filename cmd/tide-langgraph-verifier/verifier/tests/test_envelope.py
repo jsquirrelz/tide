@@ -117,12 +117,100 @@ def test_envelope_in_rung_golden_fixture_parity() -> None:
     pkg/dispatch/testdata/envelope_in_golden.json a Go test
     (TestEnvelopeIn_RungGoldenFixtureRoundTrip) also reads — the
     cross-language parity proof that the "rung" wire key cannot drift by a
-    rename on either side without turning the other side red."""
+    rename on either side without turning the other side red.
+
+    Plan 63-03 (T-63-03-01) extends this same parity proof to the
+    provider.params and reduce blocks the fixture now also carries — the
+    second sibling entry deliberately omits "verdict" (the omitempty case)
+    and must parse without raising."""
     env = envelope.read_envelope_in(ENVELOPE_IN_GOLDEN_FIXTURE)
 
     assert env.rung == "plan"
     assert env.role == "planner"
     assert env.level == "plan"
+    assert env.provider_params == {"temperature": "0.2", "top_p": "0.9"}
+    assert env.reduce is not None
+    assert env.reduce["minSuccess"] == 2
+    assert env.reduce["strategy"] == "judge"
+    assert len(env.reduce["siblings"]) == 2
+    assert "verdict" not in env.reduce["siblings"][1]
+
+
+def test_read_envelope_in_provider_params_defaults_to_empty_dict(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """Phase 63 D-08/T-63-03-01: an envelope with no provider.params key
+    (every existing anthropic-only dispatch) yields provider_params == {},
+    never None — the never-KeyError, never-None default matching `rung`'s
+    own absent-key contract."""
+    payload = envelope_in_dict()
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(payload))
+
+    env = envelope.read_envelope_in(in_path)
+
+    assert env.provider_params == {}
+
+
+def test_read_envelope_in_provider_params_populated(tmp_path: Path, envelope_in_dict) -> None:
+    payload = envelope_in_dict(
+        provider={"vendor": "anthropic", "model": "claude-sonnet-4-6", "params": {"temperature": "0.2"}}
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(payload))
+
+    env = envelope.read_envelope_in(in_path)
+
+    assert env.provider_params == {"temperature": "0.2"}
+
+
+def test_read_envelope_in_reduce_defaults_to_none(tmp_path: Path, envelope_in_dict) -> None:
+    """Phase 63 D-08/T-63-03-01: an envelope with no top-level reduce key
+    (every non-judge dispatch) yields reduce is None."""
+    payload = envelope_in_dict()
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(payload))
+
+    env = envelope.read_envelope_in(in_path)
+
+    assert env.reduce is None
+
+
+def test_read_envelope_in_reduce_null_value_coerces_to_none(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """An explicit JSON null for the top-level "reduce" key must coerce to
+    None, never raise or leak the null through."""
+    payload = envelope_in_dict(reduce=None)
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(payload))
+
+    env = envelope.read_envelope_in(in_path)
+
+    assert env.reduce is None
+
+
+def test_read_envelope_in_reduce_sibling_missing_verdict_parses(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """A sibling entry lacking "verdict" (the D-14.1 stub-image
+    ceiling-prong compatibility case) parses without raising."""
+    payload = envelope_in_dict(
+        reduce={
+            "minSuccess": 1,
+            "strategy": "judge",
+            "siblings": [
+                {"name": "task-a", "branch": "tide/wt-uid-a", "status": "Succeeded"}
+            ],
+        }
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(payload))
+
+    env = envelope.read_envelope_in(in_path)
+
+    assert env.reduce is not None
+    assert "verdict" not in env.reduce["siblings"][0]
 
 
 def _make_envelope_in(*, role: str, rung: str = "") -> envelope.EnvelopeIn:
