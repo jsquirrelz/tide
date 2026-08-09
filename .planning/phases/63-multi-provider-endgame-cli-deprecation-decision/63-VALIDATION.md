@@ -1,9 +1,9 @@
 ---
 phase: 63
 slug: multi-provider-endgame-cli-deprecation-decision
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: ready
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-08-08
 ---
 
@@ -36,13 +36,7 @@ created: 2026-08-08
 
 ## Per-Task Verification Map
 
-*Populated by the planner — one row per task. Filled during planning; statuses updated during execution.*
-
-| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
-|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| — | — | — | PROV-01..04, MIG-06 | — | — | — | — | — | ⬜ pending |
-
-*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+**Superseded by the plans themselves.** Every task in plans 63-01..63-13 carries a concrete `<automated>` verify command in its PLAN.md (gsd-plan-checker re-derived Nyquist compliance directly from the 13 plans: all tasks automated, zero MISSING Wave-0 references, no watch-mode flags, sampling continuity satisfied). The per-task map is not duplicated here — the PLAN.md `<verify>` blocks are the source of truth; statuses land in each plan's SUMMARY.md during execution.
 
 ---
 
