@@ -1163,6 +1163,22 @@ func writeWorktreeFile(t *testing.T, workspace, uid, rel string, content []byte)
 	}
 }
 
+// writePlanningArtifactFile mirrors writeWorktreeFile but under
+// workspace/planning/<uid>/ — the third stage-envelopes fallback location
+// (63-14 relap gap-closure) internal/reporter.WritePlanningArtifact writes
+// an ordinary LangGraph planner's model-authored PlanningArtifact content
+// to, since that dispatch shape has no worktree at all.
+func writePlanningArtifactFile(t *testing.T, workspace, uid, rel string, content []byte) {
+	t.Helper()
+	full := filepath.Join(workspace, "planning", uid, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatalf("MkdirAll %s: %v", filepath.Dir(full), err)
+	}
+	if err := os.WriteFile(full, content, 0o644); err != nil {
+		t.Fatalf("WriteFile %s: %v", full, err)
+	}
+}
+
 // treePathsUnder returns the sorted set of tree paths on the bare branch whose
 // name starts with prefix.
 func treePathsUnder(t *testing.T, bareSrc, branch, prefix string) []string {
@@ -1489,6 +1505,76 @@ func TestStageEnvelopesFallsBackToWorktreeForWriteCapableCandidate(t *testing.T)
 	sort.Strings(want)
 	if len(got) != len(want) {
 		t.Fatalf("under .tide/ got %v, want %v (main.go must never stage)", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf(".tide path[%d] = %q, want %q (full got=%v)", i, got[i], want[i], got)
+		}
+	}
+}
+
+// TestStageEnvelopesFallsBackToPlanningArtifactDirForOrdinaryPlanner (63-14
+// relap gap-closure, RESULT.md at .planning/phases/63-multi-provider-
+// endgame-cli-deprecation-decision/63-14-relap/RESULT.md): an ordinary
+// (non-rung) LangGraph planner has no file-write tool at all (D-A4) — unlike
+// the write-capable rung candidate TestStageEnvelopesFallsBackToWorktreeFor
+// WriteCapableCandidate covers, it never populates EITHER envelopes/<uid>/
+// OR worktrees/<uid>/ with a *.md. Confirmed live (project-level and
+// plan-level dispatches both): the envelope dir carries only the standard
+// trio (in.json/out.json/children/*.json) and no worktree exists at all.
+// Before the fix this hard-fails identically to TestStageEnvelopesEmptyDir
+// FailsLoud — reproducing "planner-completed level must have at least one"
+// deterministically without a live cluster. Root fix (internal/reporter.
+// WritePlanningArtifact, called by cmd/tide-reporter at materialization):
+// the trusted in-namespace reporter writes the planner's model-authored
+// EnvelopeOut.PlanningArtifact content to a THIRD candidate location,
+// workspace/planning/<uid>/, which this test simulates directly via
+// writePlanningArtifactFile.
+func TestStageEnvelopesFallsBackToPlanningArtifactDirForOrdinaryPlanner(t *testing.T) {
+	base := t.TempDir()
+	bareSrc, _ := seedBareRepo(t, base)
+	branch := perRunBranch(t, "stage-planning-fallback")
+	ws := setupWorkspace(t, bareSrc, branch)
+
+	// Envelope dir exists (the dispatch ran) but carries only the standard
+	// envelope trio — no *.md, no children/ subdir with any *.md sibling —
+	// exactly what an ordinary (non-rung) LangGraph planner's envelope dir
+	// looks like. Deliberately NO worktrees/<uid>/ dir at all: an ordinary
+	// planner never materializes one (RESULT.md's root-cause finding).
+	writeEnvelopeFile(t, ws, "plan1", "in.json", []byte(`{"role":"planner"}`))
+	writeEnvelopeFile(t, ws, "plan1", "out.json", []byte(`{"reason":""}`))
+	writeEnvelopeFile(t, ws, "plan1", "children/task-01.json", []byte(`{"kind":"Task","name":"task-01"}`))
+
+	// The reporter-authored artifact: the model's inline PlanningArtifact
+	// content, written by the trusted in-namespace reporter to a fresh
+	// workspace-root-level dir it owns outright (mirrors WithChildPromptDir's
+	// prompts/<uid>/ precedent — same cross-uid PVC-permission rationale).
+	writePlanningArtifactFile(t, ws, "plan1", "PLAN.md", []byte("# ordinary planner plan\n"))
+
+	cfg := pushConfig{
+		Mode:           "push",
+		Branch:         branch,
+		CommitMessage:  "tide: stage ordinary planner from its planning-artifact dir",
+		StageEnvelopes: "plan1:plan/plan-x",
+		Workspace:      ws,
+		ProjectUID:     "p-stage-planning-fallback",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+	if exit != 0 {
+		t.Fatalf("exit=%d, want 0 (planning-artifact-dir fallback must find the ordinary planner's PLAN.md); stderr=%s", exit, stderr)
+	}
+
+	got := treePathsUnder(t, bareSrc, branch, ".tide/")
+	want := []string{
+		".tide/planning/plan/plan-x/PLAN.md",
+		".tide/planning/plan/plan-x/children/task-01.json",
+	}
+	sort.Strings(want)
+	if len(got) != len(want) {
+		t.Fatalf("under .tide/ got %v, want %v", got, want)
 	}
 	for i := range want {
 		if got[i] != want[i] {
