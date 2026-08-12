@@ -126,6 +126,43 @@ fixed).
   `test/conformance/records/anthropic.md`'s LEG 3 entry and
   `.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-14-relap/RESULT.md`.
 
+## From plan 63-12
+
+- **Pre-existing, unrelated to this plan's diff.** `.github/workflows/release.yaml`'s
+  own prose ("Gate 4 — build and push all 8 component images", "8 matrix
+  jobs" — three occurrences) has been stale since `tide-import`,
+  `tide-langgraph-verifier`, and `tide-egress-proxy` were added to the
+  `build-images` matrix without updating the count. The real count was 10
+  before this plan (matching the decision doc's Removal Scope), and is 9
+  after this plan's `tide-claude-subagent` removal — not 8. This plan's own
+  two touched comments (the QEMU-rationale ones) were corrected to no
+  longer cite the removed image by name; the pre-existing "8" miscount in
+  the surrounding job-header comments is separate, unrelated drift, left
+  untouched.
+- **Pre-existing, cosmetic, unrelated to this plan's diff.**
+  `api/v1alpha3/project_types.go:209`'s `SubagentConfig.Image` doc comment
+  still cites `Example: "ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0"`.
+  Purely an illustrative doc-comment string (not a functional default; the
+  real default is `subagent.defaults.image`, already flipped to the
+  LangGraph image in plan 63-11), not in this plan's `files_modified`, and
+  not caught by this plan's own `.go`-file acceptance grep (which targets
+  the `subagent/anthropic` package-path substring, not the
+  `tide-claude-subagent` image-name substring). Left for a future
+  doc-polish pass.
+- **Pre-existing, unrelated to this plan's diff.**
+  `test/integration/kind/testdata/{verify-panel-fixture,billable-judge-fixture}/*.yaml`
+  (4 files) and `hack/check-pricing-drift.sh` still name
+  `internal/subagent/anthropic/subagent.go:readPromptArtifact` in comments
+  describing a pattern now implemented by the LangGraph image instead —
+  accurate in spirit, stale in the specific file citation. Not `.go` files,
+  not in `files_modified`, left untouched.
+- **Pre-existing, unrelated to this plan's diff.**
+  `examples/projects/{large,dogfood}/*.yaml` (5 files) contain
+  historical/example `outcomePrompt` text instructing a past or example run
+  to mirror `internal/subagent/anthropic/`'s layering for a hypothetical
+  Codex/OpenAI subagent. Point-in-time example artifacts, not live specs,
+  not `.go` files, not in `files_modified`, left untouched.
+
 ## From the 63-14-relap-2 gap closure (this plan)
 
 - **Not a defect — resolved by the standard build flow.** A bare `go build
