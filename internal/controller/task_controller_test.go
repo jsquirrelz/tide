@@ -1129,6 +1129,68 @@ func TestBuildEnvelopeInExecutorIgnoresSharedContext(t *testing.T) {
 	}
 }
 
+// TestBuildReduceEnvelopeInNonEmptyPrompt reproduces plan 63-11's live-proof
+// incident: a tidepool reduce judge dispatched against the REAL LangGraph
+// image failed every attempt with the provider's own 400
+// "messages.0: user messages must have non-empty content" (confirmed live,
+// RESULT.md). buildReduceEnvelopeIn never set EnvelopeIn.Prompt (no
+// omitempty on that field, pkg/dispatch/envelope.go), so agent.run_agent's
+// unconditional `{"messages": [{"role": "user", "content": prompt}]}` sent
+// an empty user turn for EVERY reduce dispatch — the entire judging
+// contract lives in the reduce role's SYSTEM prompt
+// (reduce_prompt.render_reduce_system_prompt), which is correct and
+// unaffected, but the model still requires a non-empty user-turn kickoff
+// message to begin the turn at all. This test would have caught the defect
+// before it ever reached a live model call.
+func TestBuildReduceEnvelopeInNonEmptyPrompt(t *testing.T) {
+	r := &TaskReconciler{
+		Deps: TaskReconcilerDeps{
+			HelmProviderDefaults: ProviderDefaults{},
+		},
+	}
+
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			UID:  types.UID("reduce-task-uid"),
+			Name: "reduce-fixture-reduce",
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+				N: 2,
+				Reduce: &tideprojectv1alpha3.ReduceSpec{
+					Strategy:   "judge",
+					MinSuccess: 2,
+				},
+			},
+		},
+	}
+	siblings := []tideprojectv1alpha3.Task{
+		{
+			ObjectMeta: metav1.ObjectMeta{UID: types.UID("s0-uid"), Name: "reduce-fixture-reduce-s0"},
+			Status:     tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+		},
+		{
+			ObjectMeta: metav1.ObjectMeta{UID: types.UID("s1-uid"), Name: "reduce-fixture-reduce-s1"},
+			Status:     tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+		},
+	}
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "default"},
+	}
+
+	envIn, envBytes, err := r.buildReduceEnvelopeIn(task, siblings, project, 1, "signed-token")
+	if err != nil {
+		t.Fatalf("buildReduceEnvelopeIn: %v", err)
+	}
+
+	if envIn.Prompt == "" {
+		t.Error("buildReduceEnvelopeIn: EnvelopeIn.Prompt is empty — the LangGraph reduce role's user-turn kickoff message would be empty, which the provider's API rejects (plan 63-11 live-proof incident)")
+	}
+	if !containsBytes(envBytes, `"prompt":`) {
+		t.Errorf("reduce envelope JSON missing \"prompt\" key entirely: %s", envBytes)
+	}
+}
+
 // containsBytes reports whether b contains the UTF-8 encoding of sub.
 func containsBytes(b []byte, sub string) bool {
 	s := string(b)
