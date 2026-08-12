@@ -447,6 +447,32 @@ def write_findings(path: str | os.PathLike[str], *, verdict: dict[str, Any]) -> 
     os.chmod(target, 0o644)
 
 
+def write_gate_output(path: str | os.PathLike[str], *, entries: list[dict[str, Any]]) -> None:
+    """Write the FULL gate-command output artifact beside out.json/
+    findings.json (Phase 63 plan 63-14) — a JSON document listing one entry
+    per command, each carrying its command string, exit code, and captured
+    output.
+
+    Mirrors [write_findings]'s writer idiom exactly (mkdir-parents,
+    write_bytes, chmod 0o644) and the SAME size×locality reasoning: PVC +
+    run-branch destined, NEVER etcd. This artifact exists because 63-09's
+    root-cause investigation stalled precisely because a failing gate
+    command's own captured stdout/stderr was not persisted anywhere
+    retrievable beyond the one-line findings.json evidence string — the
+    bounded projection stays in the Finding's evidence tail and the
+    TerminationStub; this is the unbounded (redacted-but-not-tail-truncated
+    beyond redact_truncate's own per-message ceiling) full record. The
+    caller (`__main__._run_commands_out_of_band`) owns redacting each
+    entry's output BEFORE it ever reaches this function — this function
+    performs no redaction of its own, mirroring write_findings taking its
+    verdict dict verbatim.
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(json.dumps({"commands": entries}).encode("utf-8"))
+    os.chmod(target, 0o644)
+
+
 def write_termination_stub(
     path: str | os.PathLike[str],
     *,

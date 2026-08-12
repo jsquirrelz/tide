@@ -471,9 +471,36 @@ func runWithClient(
 	// happen. WithPromptWriter is a no-op for every child that is not a
 	// generate-and-filter round (ExpandTidepool's own PromptPath-prefix
 	// gate), so every pre-59-13 materialization is byte-identical.
+	//
+	// Phase 63 plan 63-14: WithChildPromptDir is a WORKSPACE-ROOT-LEVEL
+	// `prompts/<dispatching-planner-taskUID>/` directory — deliberately NOT
+	// nested under `envelopes/<cfg.TaskUID>/` (LIVE FINDING, Task 4's
+	// conformance re-lap): the planner subagent pod runs RunAsUser=1000 and
+	// creates `envelopes/<uid>/` itself as it writes children/*.json and
+	// out.json, with mode 0755 (owner rwx, group r-x, other r-x — group
+	// WITHOUT write, despite FSGroup=1000 nominally making this reporter
+	// Job's uid 65532 a supplemental member of that group). A reporter
+	// Job's `mkdir envelopes/<uid>/prompts` therefore fails EACCES: it is
+	// neither the owning uid (1000) nor covered by the group/other bits.
+	// The workspace ROOT itself (`cfg.Workspace`) is world-writable
+	// (mode 0777, confirmed live) — mirroring how `generate-filter/<round>/`
+	// and `tournament/<round>/` are ALSO fresh top-level directories this
+	// reporter Job creates and OWNS outright (uid 65532), sidestepping the
+	// cross-uid nested-directory-creation conflict entirely, rather than
+	// depending on FSGroup's write propagation (which does not retroactively
+	// widen a directory's own mode bits once created). Distinct from
+	// `children/` — the image already uses that name for its own
+	// validated-emission serialization (D-14: those files stay a
+	// serialization of validated output, never a parse source). A Task
+	// child with no inline Prompt never reads this option at all
+	// (MaterializeChildCRDs' Task branch only consults it when
+	// child.Prompt is non-empty), so every non-inline-prompt materialization
+	// stays byte-identical.
 	reporter.MaxShapeCeilingTask = resolveFanoutMaxShapeTask()
+	childPromptDir := "prompts/" + cfg.TaskUID
 	if err := reporter.MaterializeChildCRDs(ctx, c, scheme, parent, envOut.ChildCRDs,
-		reporter.WithPromptWriter(reporter.FilesystemPromptWriter(cfg.Workspace))); err != nil {
+		reporter.WithPromptWriter(reporter.FilesystemPromptWriter(cfg.Workspace)),
+		reporter.WithChildPromptDir(childPromptDir)); err != nil {
 		var shapeErr *reporter.TidepoolShapeRejectedError
 		if errors.As(err, &shapeErr) {
 			// D-10 leg 1: relay the rejection onto the parent CR BEFORE

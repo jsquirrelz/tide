@@ -73,4 +73,22 @@ type ChildCRDSpec struct {
 	// is copied into Task.Spec.PromptPath. omitempty so child JSON stays small
 	// when the parent planner emits no SharedContext.
 	SharedContext string `json:"sharedContext,omitempty"`
+
+	// Prompt is the ONLY model-authored field beyond Kind/Name/Spec (Phase 63
+	// plan 63-14). It carries a Task child's complete executor instruction
+	// INLINE on the envelope, because TaskSpec has no prompt field of its own
+	// (the prompt lives at .spec.prompt inside a PVC-resident artifact file,
+	// never inline on the CRD) and the LangGraph image's generated Pydantic
+	// spec models drop any key they do not recognize — an ordinary
+	// (non-rung) plan-level planner has no worktree/file-write tool and so
+	// cannot populate SourcePath the way a rung-marked write-capable sibling
+	// or the CLI subagent can. The orchestrator (internal/reporter, never the
+	// model) decides WHERE this content lands on disk and writes it there;
+	// Prompt itself never reaches etcd — only the resulting PromptPath does.
+	// Task-scoped only: a non-Task child carrying a non-empty Prompt is
+	// rejected by MaterializeChildCRDs' pre-flight (T-63-14-04), and a Task
+	// carrying BOTH SourcePath and Prompt is rejected as an ambiguous-origin
+	// poisoned envelope (T-63-14-04) — neither shipped producer emits both.
+	// omitempty so child JSON stays small for every non-inline-prompt child.
+	Prompt string `json:"prompt,omitempty"`
 }

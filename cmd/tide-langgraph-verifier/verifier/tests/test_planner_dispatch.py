@@ -207,6 +207,137 @@ def test_prompt_path_resolution_reads_referenced_file(
     assert captured["prompt"] == prompt_text
 
 
+def test_prompt_path_promptartifact_shape_resolves_to_inner_prompt(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """Phase 63 plan 63-14: a promptPath file written in the promptArtifact
+    shape ({"spec":{"prompt":...}}) — the SAME shape
+    internal/reporter/materialize.go now writes for a Task child carrying an
+    inline ChildCRDSpec.Prompt, and WriteRoundPrompt already writes for
+    every generate-filter/tournament round — resolves to its inner
+    .spec.prompt text, not the literal JSON wrapper."""
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir()
+    prompt_file = workspace_root / "envelopes" / "planner-uid" / "prompts" / "task-01.json"
+    prompt_file.parent.mkdir(parents=True)
+    inner_prompt = "the real executor instruction, not the JSON wrapper"
+    prompt_file.write_text(json.dumps({"spec": {"prompt": inner_prompt}}))
+
+    monkeypatch.setenv("TIDE_WORKSPACE_ROOT", str(workspace_root))
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="task",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                prompt="",
+                promptPath="envelopes/planner-uid/prompts/task-01.json",
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    captured: dict = {}
+
+    def _capture_run_agent(model, prompt):  # noqa: ARG001
+        captured["prompt"] = prompt
+        return "the gate command passed"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_capture_run_agent,
+    )
+
+    assert exit_code == 0
+    assert captured["prompt"] == inner_prompt
+
+
+def test_prompt_path_promptartifact_with_empty_inner_prompt_fails_closed(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """A promptArtifact whose .spec.prompt is empty fails closed — mirrors
+    the CLI's readPromptArtifact's own empty-.spec.prompt guard — never a
+    silent empty-prompt dispatch."""
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir()
+    prompt_file = workspace_root / "envelopes" / "planner-uid" / "prompts" / "task-02.json"
+    prompt_file.parent.mkdir(parents=True)
+    prompt_file.write_text(json.dumps({"spec": {"prompt": ""}}))
+
+    monkeypatch.setenv("TIDE_WORKSPACE_ROOT", str(workspace_root))
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="task",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                prompt="",
+                promptPath="envelopes/planner-uid/prompts/task-02.json",
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path))
+
+    assert exit_code != 0
+    stub = json.loads(stub_path.read_text())
+    assert "prompt-unresolved" in stub["reason"]
+
+
+def test_prompt_path_non_json_file_still_resolves_to_raw_text_unchanged(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """A non-JSON promptPath file (a hand-seeded fixture or any legacy raw
+    prompt file) still resolves to its raw text unchanged — the pre-63-14
+    behavior test_prompt_path_resolution_reads_referenced_file already pins,
+    restated here explicitly against the promptArtifact-detection branch."""
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir()
+    prompt_file = workspace_root / "envelopes" / "parent-uid" / "children" / "task-03.json"
+    prompt_file.parent.mkdir(parents=True)
+    raw_text = "not JSON at all — a hand-seeded legacy fixture prompt"
+    prompt_file.write_text(raw_text)
+
+    monkeypatch.setenv("TIDE_WORKSPACE_ROOT", str(workspace_root))
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="task",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                prompt="",
+                promptPath="envelopes/parent-uid/children/task-03.json",
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    captured: dict = {}
+
+    def _capture_run_agent(model, prompt):  # noqa: ARG001
+        captured["prompt"] = prompt
+        return "the gate command passed"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_capture_run_agent,
+    )
+
+    assert exit_code == 0
+    assert captured["prompt"] == raw_text
+
+
 def test_prompt_path_escape_fails_closed(tmp_path: Path, monkeypatch, envelope_in_dict) -> None:
     workspace_root = tmp_path / "workspace"
     workspace_root.mkdir()

@@ -95,6 +95,14 @@ def render_planner_system_prompt(level: str = DEFAULT_LEVEL) -> str:
             "overwrites promptPath with the real durable path at "
             "materialization, so any non-empty placeholder satisfies the "
             "schema here.\n"
+            "\n"
+            "In addition, every Task child you emit MUST ALSO set the "
+            'TOP-LEVEL "prompt" field — a sibling of "kind"/"name"/"spec", '
+            "NOT a key inside spec — to the complete executor instruction "
+            "for that Task: what it must implement, which files it touches, "
+            "and what done looks like. This applies to every Task child you "
+            "emit, not just the first. A Task emitted with an empty "
+            "top-level prompt cannot be materialized.\n"
         )
     else:
         parent_noun = {"Plan": "phase", "Phase": "milestone", "Milestone": "project"}[child_kind]

@@ -41,6 +41,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	apimachineryvalidation "k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -327,6 +328,32 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 			return fmt.Errorf("MaterializeChildCRDs: child %q SharedContext size %d bytes exceeds maxSharedContextBytes (%d); refusing to create — T-20-03-01 etcd DoS guard", child.Name, len(child.SharedContext), maxSharedContextBytes)
 		}
 
+		// Phase 63 plan 63-14 (T-63-14-02/T-63-14-04/T-63-14-05): the same
+		// batch-poisoning posture as the Kind allowlist and tidepool shape
+		// checks above, applied to the new model-authored inline Prompt
+		// field. Every check here aborts the WHOLE batch before any Create.
+		if child.Prompt != "" {
+			// T-63-14-04 (Spoofing): a non-Task Kind has nowhere to stamp an
+			// inline prompt — TaskSpec is the only spec type with a
+			// PromptPath destination.
+			if child.Kind != "Task" {
+				return fmt.Errorf("MaterializeChildCRDs: child %q kind %q carries a non-empty Prompt; inline prompts are Task-scoped only", child.Name, child.Kind)
+			}
+			// T-63-14-04 (Spoofing): a Task carrying BOTH SourcePath and
+			// Prompt has an ambiguous origin — neither shipped producer
+			// (the CLI subagent's SourcePath-stamping PVC read, or the
+			// LangGraph planner's inline Prompt emission) emits both, so any
+			// such envelope is poisoned by construction.
+			if child.SourcePath != "" {
+				return fmt.Errorf("MaterializeChildCRDs: child %q carries BOTH SourcePath and Prompt — ambiguous origin, refusing the whole batch", child.Name)
+			}
+			// T-63-14-02 (Denial of Service): same 64 KiB ceiling as
+			// SharedContext above, enforced on UTF-8 bytes.
+			if len(child.Prompt) > maxSharedContextBytes {
+				return fmt.Errorf("MaterializeChildCRDs: child %q Prompt size %d bytes exceeds maxSharedContextBytes (%d); refusing to create — T-63-14-02 etcd DoS guard", child.Name, len(child.Prompt), maxSharedContextBytes)
+			}
+		}
+
 		// Phase 56 FAN-01/FAN-02 (D-10 leg 1): a tidepool block is Task-scoped
 		// only (T-56-03-02) and must carry a Reduce and a shape within
 		// MaxShapeCeilingTask. Probe generically first — Milestone/Phase/Plan/
@@ -497,18 +524,69 @@ func buildChildMembers(child pkgdispatch.ChildCRDSpec, opts ...ExpandTidepoolOpt
 		if err := json.Unmarshal(child.Spec.Raw, &tk.Spec); err != nil {
 			return nil, fmt.Errorf("MaterializeChildCRDs: unmarshal Task %q spec: %w", child.Name, err)
 		}
-		// Wire the executor instruction artifact (defect #10b): the prompt is
-		// NOT inline on the Task spec — it lives at .spec.prompt inside the
-		// originating children/<name>.json on the PVC. The subagent stamped
-		// that file's workspace-relative path onto child.SourcePath; copy it to
-		// PromptPath so the controller reads the prompt fresh at each dispatch.
-		// PromptPath is required (MinLength=1) at the API boundary, so a missing
-		// SourcePath fails Create with a clear validation error rather than
-		// silently dispatching an empty-prompt executor (the #4 class).
-		tk.Spec.PromptPath = child.SourcePath
+		if child.Prompt != "" {
+			// Phase 63 plan 63-14: an ordinary (non-rung) plan-level
+			// LangGraph planner has no worktree/file-write tool, so it
+			// cannot populate SourcePath the way the CLI subagent (a PVC
+			// file read) or a rung-marked write-capable sibling can. It
+			// instead carries its Task child's complete executor
+			// instruction INLINE on the envelope (child.Prompt); the
+			// orchestrator — never the model — decides where that content
+			// lands on disk and writes it BEFORE this Task is ever Created,
+			// so a Task never exists pointing at a file that does not.
+			//
+			// T-63-14-01 (Tampering): child.Name becomes a filesystem path
+			// segment below — validate it as a DNS-1123 subdomain (the same
+			// character class Kubernetes itself requires of the name) and
+			// refuse anything else BEFORE composing the path.
+			// FilesystemPromptWriter's own empty/absolute/".."-escape
+			// rejection and under-root resolution check stay as the second
+			// line of defense.
+			if errs := apimachineryvalidation.IsDNS1123Subdomain(child.Name); len(errs) > 0 {
+				return nil, fmt.Errorf("MaterializeChildCRDs: child %q name is not a safe DNS-1123 subdomain for an inline-prompt artifact path segment: %s", child.Name, strings.Join(errs, "; "))
+			}
+			cfg := &expandTidepoolConfig{}
+			for _, opt := range opts {
+				opt(cfg)
+			}
+			// T-63-14-05 (Denial of Service): a caller with no PVC access
+			// (the Manager) supplies no promptWriter/childPromptDir at all —
+			// fail closed here rather than silently materializing a Task
+			// whose PromptPath was never written (the empty-PromptPath
+			// class defect #10b already guards against for the SourcePath
+			// shape).
+			if cfg.promptWriter == nil || cfg.childPromptDir == "" {
+				return nil, fmt.Errorf("MaterializeChildCRDs: child %q carries an inline Prompt but no promptWriter/childPromptDir is configured — refusing to create a Task pointing at an unwritten prompt artifact", child.Name)
+			}
+			artifactPath := fmt.Sprintf("%s/%s.json", strings.TrimSuffix(cfg.childPromptDir, "/"), child.Name)
+			content, mErr := json.Marshal(promptArtifactFile{Spec: promptArtifactSpec{Prompt: child.Prompt}})
+			if mErr != nil {
+				return nil, fmt.Errorf("MaterializeChildCRDs: marshal inline prompt artifact for child %q: %w", child.Name, mErr)
+			}
+			// The write happens BEFORE SetName/Create below so a Task never
+			// exists pointing at a file that does not. Content is
+			// deterministic from child.Prompt, so a retry rewrites
+			// identical bytes — mirroring PromptWriter's own idempotency
+			// note; a concurrent reconcile losing the create race just
+			// re-writes the same artifact harmlessly.
+			if wErr := cfg.promptWriter(artifactPath, string(content)); wErr != nil {
+				return nil, fmt.Errorf("MaterializeChildCRDs: write inline prompt artifact for child %q to %q: %w", child.Name, artifactPath, wErr)
+			}
+			tk.Spec.PromptPath = artifactPath
+		} else {
+			// Wire the executor instruction artifact (defect #10b): the prompt is
+			// NOT inline on the Task spec — it lives at .spec.prompt inside the
+			// originating children/<name>.json on the PVC. The subagent stamped
+			// that file's workspace-relative path onto child.SourcePath; copy it to
+			// PromptPath so the controller reads the prompt fresh at each dispatch.
+			// PromptPath is required (MinLength=1) at the API boundary, so a missing
+			// SourcePath fails Create with a clear validation error rather than
+			// silently dispatching an empty-prompt executor (the #4 class).
+			tk.Spec.PromptPath = child.SourcePath
+		}
 		// D-05/D-07: stamp SharedContext byte-identically onto the Task spec
-		// (mirrors the PromptPath = child.SourcePath stamp above; CACHE-02
-		// lock is enforced at dispatch time by buildEnvelopeIn which omits it).
+		// (mirrors the PromptPath stamp above; CACHE-02 lock is enforced at
+		// dispatch time by buildEnvelopeIn which omits it).
 		tk.Spec.SharedContext = child.SharedContext
 		if tk.Spec.Tidepool != nil {
 			return ExpandTidepool(child.Name, tk, opts...)
@@ -666,18 +744,24 @@ func isRoundPromptPath(path string) bool {
 	return strings.HasPrefix(path, generateFilterPromptPathPrefix) || strings.HasPrefix(path, tournamentPromptPathPrefix)
 }
 
-// generateFilterPromptSpec/generateFilterPromptFile mirror the promptArtifact
-// shape internal/subagent/anthropic/subagent.go's readPromptArtifact decodes
+// promptArtifactSpec/promptArtifactFile mirror the promptArtifact shape
+// internal/subagent/anthropic/subagent.go's readPromptArtifact decodes
 // ({"spec":{"prompt":"..."}}) — the SAME shape an ordinary planner-authored
 // children/<name>.json carries, so a generate-and-filter candidate's in-pod
 // prompt read is byte-identical to any other Task's, regardless of who
-// produced the file.
-type generateFilterPromptSpec struct {
+// produced the file. Phase 63 plan 63-14 renamed this from the original
+// generateFilterPromptSpec/generateFilterPromptFile names (Plan 59-13) to a
+// neutral promptArtifact-family name once it grew a SECOND write site
+// (buildChildMembers' Task branch, for a planner-authored inline
+// ChildCRDSpec.Prompt) beyond WriteRoundPrompt's generate-filter/tournament
+// round seeds — the generate-filter name would mislead readers of the newer
+// call site.
+type promptArtifactSpec struct {
 	Prompt string `json:"prompt"`
 }
 
-type generateFilterPromptFile struct {
-	Spec generateFilterPromptSpec `json:"spec"`
+type promptArtifactFile struct {
+	Spec promptArtifactSpec `json:"spec"`
 }
 
 // WriteRoundPrompt writes base's own inline candidate prompt
@@ -720,7 +804,7 @@ func WriteRoundPrompt(base *tideprojectv1alpha3.Task, w PromptWriter) (bool, err
 		return false, fmt.Errorf("WriteRoundPrompt: SharedContext size %d bytes exceeds maxSharedContextBytes (%d); refusing to write %q — T-59-14-01/T-20-03-01 etcd DoS guard",
 			len(base.Spec.SharedContext), maxSharedContextBytes, base.Spec.PromptPath)
 	}
-	content, mErr := json.Marshal(generateFilterPromptFile{Spec: generateFilterPromptSpec{Prompt: base.Spec.SharedContext}})
+	content, mErr := json.Marshal(promptArtifactFile{Spec: promptArtifactSpec{Prompt: base.Spec.SharedContext}})
 	if mErr != nil {
 		return false, fmt.Errorf("WriteRoundPrompt: marshal inline prompt for %q: %w", base.Spec.PromptPath, mErr)
 	}
@@ -730,14 +814,20 @@ func WriteRoundPrompt(base *tideprojectv1alpha3.Task, w PromptWriter) (bool, err
 	return true, nil
 }
 
-// ExpandTidepoolOption configures ExpandTidepool's optional inline-prompt
-// write (Phase 59 Plan 13). Functional-options so every pre-59-13 call site
-// (internal/controller's manager-side expandConfigDeclaredTidepool included)
-// compiles and behaves byte-identically with zero opts.
+// ExpandTidepoolOption configures the optional inline-prompt-write
+// capability MaterializeChildCRDs' Task branch and ExpandTidepool both share
+// (Phase 59 Plan 13; widened Phase 63 plan 63-14 to cover a Task child's own
+// planner-authored inline ChildCRDSpec.Prompt, not just a tidepool round
+// seed). The option set now covers materialization-wide concerns, not
+// tidepool expansion alone — the name is kept for backward compatibility
+// with every existing call site. Functional-options so every pre-59-13 call
+// site (internal/controller's manager-side expandConfigDeclaredTidepool
+// included) compiles and behaves byte-identically with zero opts.
 type ExpandTidepoolOption func(*expandTidepoolConfig)
 
 type expandTidepoolConfig struct {
-	promptWriter PromptWriter
+	promptWriter   PromptWriter
+	childPromptDir string
 }
 
 // PromptWriter writes content to a workspace-relative path. Implementations
@@ -754,6 +844,20 @@ type PromptWriter func(path, content string) error
 // caller with no such access (the Manager) supplies no option at all.
 func WithPromptWriter(w PromptWriter) ExpandTidepoolOption {
 	return func(c *expandTidepoolConfig) { c.promptWriter = w }
+}
+
+// WithChildPromptDir supplies the workspace-relative directory
+// MaterializeChildCRDs' Task branch composes a deterministic per-child
+// artifact path under (dir joined with the child's name plus a ".json"
+// suffix) when a Task child carries a planner-authored inline
+// ChildCRDSpec.Prompt (Phase 63 plan 63-14). A caller with no PVC access
+// (the Manager) supplies no option at all, mirroring WithPromptWriter's own
+// zero-opts no-op discipline — an inline-prompt Task child then fails
+// closed (a configured writer with no directory, or vice versa, is treated
+// identically to neither being configured) rather than silently
+// materializing a Task with an empty PromptPath.
+func WithChildPromptDir(dir string) ExpandTidepoolOption {
+	return func(c *expandTidepoolConfig) { c.childPromptDir = dir }
 }
 
 // FilesystemPromptWriter returns a PromptWriter rooted at workspaceRoot —

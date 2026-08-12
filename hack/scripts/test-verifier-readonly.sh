@@ -206,6 +206,74 @@ else
 fi
 echo
 
+
+# ── Probe (f): TASK-LOOP VERIFIER gate shape — cwd INSIDE the read-only mount ──
+# Phase 63 plan 63-14 (T-63-14 root cause): reproduces the Task-loop
+# verifier's gate-command shape BEFORE this plan's fix — the SAME read-only
+# rootfs, writable exec-capable /scratch, HOME/TMPDIR redirected there, the
+# `package main` fixture mounted READ-ONLY, but the gate command run with
+# cwd DIRECTLY INSIDE that read-only mount (unlike probe (d)'s staged-copy
+# shape). This is the environmental fact 63-09's live conformance lap hit
+# and could not root-cause (no persisted gate-command output existed to
+# inspect) — this probe pins it permanently and is NOT expected to flip:
+# running a cwd-writing gate command directly against a read-only mount
+# must always fail EROFS, staged copy or not.
+echo "--- Probe (f): go build gate command with cwd INSIDE the read-only TASK-LOOP verifier mount (environmental fact, pins permanently) ---"
+OUT_F="$(docker run --rm --read-only \
+  --tmpfs /scratch:rw,exec,nosuid,nodev \
+  -v "${FIXTURE_DIR}:/workspace/worktrees/task-uid-f:ro" \
+  -e HOME=/scratch \
+  -e TMPDIR=/scratch \
+  --user 1000:1000 \
+  --entrypoint sh "${IMG}" \
+  -c 'cd /workspace/worktrees/task-uid-f && go build ./...' 2>&1)" && RC_F=0 || RC_F=$?
+echo "${OUT_F}"
+if [ "${RC_F}" -eq 0 ]; then
+  echo "FAIL (f): go build succeeded with cwd INSIDE the read-only mount — expected EROFS; this probe pins the environmental fact and must never flip." >&2
+  fail=1
+elif ! printf '%s' "${OUT_F}" | grep -qiE 'read-only file system'; then
+  echo "FAIL (f): go build failed (exit ${RC_F}) but NOT with read-only-filesystem evidence — evidence does not match the mount layer:" >&2
+  echo "${OUT_F}" >&2
+  fail=1
+else
+  echo "PASS (f): go build failed with read-only-filesystem evidence when cwd is directly inside the read-only mount (exit ${RC_F}) — pins the Task-loop verifier's pre-fix environmental fact."
+fi
+echo
+
+# ── Probe (g): the image's OWN gate path (verifier.tools.run_gate_command) ──
+# Phase 63 plan 63-14 (the FIX): drives the image's real
+# `verifier.tools.run_gate_command` tool — the SAME code path
+# __main__._run_commands_out_of_band and the Task-loop verifier's model-
+# facing tool both use — with TIDE_GATE_COMMAND set to the fixture's own
+# gate command and TIDE_WORKTREE_DIR pointed at the SAME read-only fixture
+# mount probe (f) just proved fails when run directly. This probe is RED
+# before the fix (tools.run_gate_command ran cwd=worktree_dir directly,
+# reproducing probe (f)'s exact EROFS failure) and GREEN after (it stages a
+# writable copy under /scratch via tools.run_command_in_staged_copy, the
+# SAME shared implementation Phase 60 WR-01 originated for
+# executor_evidence._run_gate_command_against_sibling and this plan
+# generalizes to every gate-running call site).
+echo "--- Probe (g): the image's OWN gate path (verifier.tools.run_gate_command) inside the read-only TASK-LOOP verifier pod contract ---"
+OUT_G="$(docker run --rm --read-only \
+  --tmpfs /scratch:rw,exec,nosuid,nodev \
+  -v "${FIXTURE_DIR}:/workspace/worktrees/task-uid-g:ro" \
+  -e HOME=/scratch \
+  -e TMPDIR=/scratch \
+  -e TIDE_GATE_COMMAND="go build ./..." \
+  -e TIDE_WORKTREE_DIR=/workspace/worktrees/task-uid-g \
+  --user 1000:1000 \
+  --entrypoint python "${IMG}" \
+  -c 'from verifier import tools; print(tools.run_gate_command.invoke({}))' 2>&1)" && RC_G=0 || RC_G=$?
+echo "${OUT_G}"
+if ! printf '%s' "${OUT_G}" | grep -qE '^exit_code=0$'; then
+  echo "FAIL (g): the image's own gate path did not return exit_code=0 inside the read-only TASK-LOOP verifier pod contract:" >&2
+  echo "${OUT_G}" >&2
+  fail=1
+else
+  echo "PASS (g): the image's own gate path (verifier.tools.run_gate_command) returned exit_code=0 inside the read-only TASK-LOOP verifier pod contract — the staged-copy fix holds."
+fi
+echo
+
 if [ "${fail}" -ne 0 ]; then
   echo "=== D-09b adversarial probes: FAILED — see FAIL lines above ===" >&2
   exit 1

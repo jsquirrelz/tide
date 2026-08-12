@@ -792,6 +792,297 @@ func TestMaterializeChildCRDsTaskPromptPathNoRegression(t *testing.T) {
 	}
 }
 
+// ---------- Phase 63 plan 63-14: inline ChildCRDSpec.Prompt tests ----------
+
+// memPromptWriter returns a PromptWriter backed by an in-memory map (rather
+// than FilesystemPromptWriter's disk root) so tests can assert exact written
+// content and call counts without touching the filesystem.
+func memPromptWriter(store map[string]string) PromptWriter {
+	return func(path, content string) error {
+		store[path] = content
+		return nil
+	}
+}
+
+func inlinePromptTaskSpec(t *testing.T, planRef string) []byte {
+	t.Helper()
+	spec := tideprojectv1alpha3.TaskSpec{
+		PlanRef:             planRef,
+		FilesTouched:        []string{"main.go"},
+		DeclaredOutputPaths: []string{"main.go"},
+	}
+	return mustJSON(t, spec)
+}
+
+// TestMaterializeChildCRDsInlinePromptWritesArtifactAndStampsPath covers the
+// core Phase 63-14 fix: a Task ChildCRDSpec with an EMPTY SourcePath and a
+// NON-EMPTY inline Prompt, materialized with a prompt writer and a child-
+// prompt directory configured, produces a Task whose Spec.PromptPath is the
+// deterministic artifact path (childPromptDir/child.Name + ".json") and
+// whose content at that path is readable as the promptArtifact shape
+// ({"spec":{"prompt":...}}).
+func TestMaterializeChildCRDsInlinePromptWritesArtifactAndStampsPath(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{UID: types.UID("plan-uid-inline-prompt"), Name: "parent-plan-inline-prompt", Namespace: "default"},
+	}
+	const wantPrompt = "implement the salute function exactly as described"
+	children := []pkgdispatch.ChildCRDSpec{
+		{
+			Kind:   "Task",
+			Name:   "task-inline-prompt",
+			Spec:   runtime.RawExtension{Raw: inlinePromptTaskSpec(t, "parent-plan-inline-prompt")},
+			Prompt: wantPrompt,
+		},
+	}
+	store := map[string]string{}
+
+	if err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children,
+		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("prompts/planner-uid")); err != nil {
+		t.Fatalf("MaterializeChildCRDs: %v", err)
+	}
+
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: "task-inline-prompt"}, &got); err != nil {
+		t.Fatalf("Get task: %v", err)
+	}
+	const wantPath = "prompts/planner-uid/task-inline-prompt.json"
+	if got.Spec.PromptPath != wantPath {
+		t.Errorf("Task.Spec.PromptPath = %q, want %q (deterministic artifact path)", got.Spec.PromptPath, wantPath)
+	}
+
+	written, ok := store[wantPath]
+	if !ok {
+		t.Fatalf("no artifact written at %q; wrote to: %v", wantPath, store)
+	}
+	var artifact promptArtifactFile
+	if err := json.Unmarshal([]byte(written), &artifact); err != nil {
+		t.Fatalf("unmarshal written artifact %q: %v", written, err)
+	}
+	if artifact.Spec.Prompt != wantPrompt {
+		t.Errorf("written .spec.prompt = %q, want %q", artifact.Spec.Prompt, wantPrompt)
+	}
+}
+
+// TestMaterializeChildCRDsInlinePromptAndSourcePathBothSetRejected covers
+// T-63-14-04: a Task carrying BOTH SourcePath and Prompt has an ambiguous
+// origin (neither shipped producer emits both) and is rejected by the
+// pre-flight, before any Create.
+func TestMaterializeChildCRDsInlinePromptAndSourcePathBothSetRejected(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{UID: types.UID("plan-uid-both-origin"), Name: "parent-plan-both-origin", Namespace: "default"},
+	}
+	children := []pkgdispatch.ChildCRDSpec{
+		{
+			Kind:       "Task",
+			Name:       "task-both-origin",
+			Spec:       runtime.RawExtension{Raw: inlinePromptTaskSpec(t, "parent-plan-both-origin")},
+			SourcePath: "envelopes/planner-uid/children/task-both-origin.json",
+			Prompt:     "an inline prompt that should never coexist with SourcePath",
+		},
+	}
+	store := map[string]string{}
+
+	err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children,
+		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("prompts/planner-uid"))
+	if err == nil {
+		t.Fatal("MaterializeChildCRDs accepted a Task with BOTH SourcePath and Prompt set; expected rejection")
+	}
+	if !strings.Contains(err.Error(), "SourcePath") || !strings.Contains(err.Error(), "Prompt") {
+		t.Errorf("error %q should name both SourcePath and Prompt as the ambiguous-origin cause", err.Error())
+	}
+	if len(store) != 0 {
+		t.Errorf("promptWriter was invoked (%d artifacts) despite pre-flight rejection", len(store))
+	}
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("List tasks: %v", err)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("materialized %d Task CRs after ambiguous-origin rejection, want 0", len(tasks.Items))
+	}
+}
+
+// TestMaterializeChildCRDsInlinePromptNoWriterConfiguredRejected covers
+// T-63-14-05: a Task carrying an inline Prompt but no configured
+// writer/directory returns an error — never a Task created with an empty
+// PromptPath and never a silently dropped prompt.
+func TestMaterializeChildCRDsInlinePromptNoWriterConfiguredRejected(t *testing.T) {
+	tests := []struct {
+		name string
+		opts []ExpandTidepoolOption
+	}{
+		{name: "no opts at all"},
+		{name: "writer but no directory", opts: []ExpandTidepoolOption{WithPromptWriter(memPromptWriter(map[string]string{}))}},
+		{name: "directory but no writer", opts: []ExpandTidepoolOption{WithChildPromptDir("prompts/planner-uid")}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fakeClientForTest(t)
+			scheme := runtime.NewScheme()
+			if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+				t.Fatalf("AddToScheme: %v", err)
+			}
+			plan := &tideprojectv1alpha3.Plan{
+				ObjectMeta: metav1.ObjectMeta{UID: types.UID("plan-uid-no-writer"), Name: "parent-plan-no-writer", Namespace: "default"},
+			}
+			children := []pkgdispatch.ChildCRDSpec{
+				{
+					Kind:   "Task",
+					Name:   "task-no-writer",
+					Spec:   runtime.RawExtension{Raw: inlinePromptTaskSpec(t, "parent-plan-no-writer")},
+					Prompt: "a prompt with nowhere configured to land",
+				},
+			}
+
+			err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children, tc.opts...)
+			if err == nil {
+				t.Fatal("MaterializeChildCRDs accepted an inline Prompt with no writer/directory configured; expected rejection")
+			}
+
+			var tk tideprojectv1alpha3.Task
+			getErr := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: "task-no-writer"}, &tk)
+			if getErr == nil {
+				t.Error("a Task was created despite the unwritten-prompt rejection (fail-closed violated)")
+			}
+		})
+	}
+}
+
+// TestMaterializeChildCRDsInlinePromptUnsafeNameRejected covers T-63-14-01:
+// a Task carrying an inline Prompt whose child Name is not a safe DNS-1123
+// subdomain (a "../" traversal attempt and an absolute-path attempt) is
+// rejected before any write.
+func TestMaterializeChildCRDsInlinePromptUnsafeNameRejected(t *testing.T) {
+	tests := []struct {
+		name      string
+		childName string
+	}{
+		{name: "traversal attempt", childName: "../../etc/passwd"},
+		{name: "absolute path attempt", childName: "/etc/passwd"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fakeClientForTest(t)
+			scheme := runtime.NewScheme()
+			if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+				t.Fatalf("AddToScheme: %v", err)
+			}
+			plan := &tideprojectv1alpha3.Plan{
+				ObjectMeta: metav1.ObjectMeta{UID: types.UID("plan-uid-unsafe-name"), Name: "parent-plan-unsafe-name", Namespace: "default"},
+			}
+			children := []pkgdispatch.ChildCRDSpec{
+				{
+					Kind:   "Task",
+					Name:   tc.childName,
+					Spec:   runtime.RawExtension{Raw: inlinePromptTaskSpec(t, "parent-plan-unsafe-name")},
+					Prompt: "a prompt on an unsafe child name",
+				},
+			}
+			store := map[string]string{}
+
+			err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children,
+				WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("prompts/planner-uid"))
+			if err == nil {
+				t.Fatalf("MaterializeChildCRDs accepted unsafe child name %q for an inline-prompt Task; expected rejection", tc.childName)
+			}
+			if len(store) != 0 {
+				t.Errorf("promptWriter was invoked (%d artifacts) despite the unsafe-name rejection", len(store))
+			}
+		})
+	}
+}
+
+// TestMaterializeChildCRDsInlinePromptNonTaskKindRejected covers
+// T-63-14-04: a non-Task Kind carrying a non-empty inline Prompt is rejected
+// by the pre-flight (mirrors the existing tidepool-on-non-Task rejection).
+func TestMaterializeChildCRDsInlinePromptNonTaskKindRejected(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+	milestone := &tideprojectv1alpha3.Milestone{
+		ObjectMeta: metav1.ObjectMeta{UID: types.UID("ms-uid-prompt-nontask"), Name: "parent-milestone-prompt-nontask", Namespace: "default"},
+	}
+	rawSpec := []byte(`{"milestoneRef":"parent-milestone-prompt-nontask"}`)
+	children := []pkgdispatch.ChildCRDSpec{
+		{Kind: "Phase", Name: "phase-with-prompt", Spec: runtime.RawExtension{Raw: rawSpec}, Prompt: "a prompt on a non-Task kind"},
+	}
+
+	err := MaterializeChildCRDs(context.Background(), c, scheme, milestone, children)
+	if err == nil {
+		t.Fatal("MaterializeChildCRDs accepted a non-empty Prompt on Kind=Phase; expected rejection")
+	}
+	if !strings.Contains(err.Error(), "Prompt") {
+		t.Errorf("error %q should mention Prompt rejection", err.Error())
+	}
+	var phases tideprojectv1alpha3.PhaseList
+	if err := c.List(context.Background(), &phases, client.InNamespace("default")); err != nil {
+		t.Fatalf("List phases: %v", err)
+	}
+	if len(phases.Items) != 0 {
+		t.Errorf("materialized %d Phase CRs after non-Task Prompt rejection, want 0", len(phases.Items))
+	}
+}
+
+// TestMaterializeChildCRDsInlinePromptOverByteCeilingRejected covers
+// T-63-14-02: an inline Prompt exceeding the byte ceiling is rejected
+// before any write or Create.
+func TestMaterializeChildCRDsInlinePromptOverByteCeilingRejected(t *testing.T) {
+	c := fakeClientForTest(t)
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{UID: types.UID("plan-uid-prompt-oversized"), Name: "parent-plan-prompt-oversized", Namespace: "default"},
+	}
+	oversized := make([]byte, maxSharedContextBytes+1)
+	for i := range oversized {
+		oversized[i] = 'x'
+	}
+	children := []pkgdispatch.ChildCRDSpec{
+		{
+			Kind:   "Task",
+			Name:   "task-oversized-prompt",
+			Spec:   runtime.RawExtension{Raw: inlinePromptTaskSpec(t, "parent-plan-prompt-oversized")},
+			Prompt: string(oversized),
+		},
+	}
+	store := map[string]string{}
+
+	err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children,
+		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("prompts/planner-uid"))
+	if err == nil {
+		t.Fatal("MaterializeChildCRDs accepted an oversized inline Prompt; expected rejection")
+	}
+	if !strings.Contains(err.Error(), "Prompt") {
+		t.Errorf("error %q should mention Prompt size/exceeds cap", err.Error())
+	}
+	if len(store) != 0 {
+		t.Errorf("promptWriter was invoked (%d artifacts) despite the oversized-Prompt rejection", len(store))
+	}
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace("default")); err != nil {
+		t.Fatalf("List tasks: %v", err)
+	}
+	if len(tasks.Items) != 0 {
+		t.Errorf("materialized %d Task CRs after oversized-Prompt rejection, want 0", len(tasks.Items))
+	}
+}
+
 // ---------- Phase 56 FAN-01/FAN-02: tidepool pre-flight + expansion tests ----------
 
 // tidepoolTaskSpec builds a raw-JSON Task spec carrying a tidepool block with
@@ -1242,7 +1533,7 @@ func TestExpandTidepool(t *testing.T) {
 		if rErr != nil {
 			t.Fatalf("read written prompt file: %v", rErr)
 		}
-		var got generateFilterPromptFile
+		var got promptArtifactFile
 		if uErr := json.Unmarshal(written, &got); uErr != nil {
 			t.Fatalf("unmarshal written prompt file %q: %v", written, uErr)
 		}
@@ -1351,7 +1642,7 @@ func TestWriteRoundPrompt(t *testing.T) {
 		if rErr != nil {
 			t.Fatalf("read written prompt file: %v", rErr)
 		}
-		var got generateFilterPromptFile
+		var got promptArtifactFile
 		if uErr := json.Unmarshal(written, &got); uErr != nil {
 			t.Fatalf("unmarshal written prompt file %q: %v", written, uErr)
 		}
@@ -1383,7 +1674,7 @@ func TestWriteRoundPrompt(t *testing.T) {
 		if rErr != nil {
 			t.Fatalf("read written prompt file: %v", rErr)
 		}
-		var got generateFilterPromptFile
+		var got promptArtifactFile
 		if uErr := json.Unmarshal(written, &got); uErr != nil {
 			t.Fatalf("unmarshal written prompt file %q: %v", written, uErr)
 		}

@@ -132,3 +132,28 @@ def test_hierarchy_levels_still_direct_structured_emission(level: str) -> None:
 
 def test_unrecognized_level_falls_back_to_plan() -> None:
     assert render_planner_system_prompt("bogus-level") == render_planner_system_prompt("plan")
+
+
+def test_plan_level_names_the_top_level_prompt_field() -> None:
+    """Phase 63 plan 63-14: the plan-level (Task-emitting) contract must
+    direct the model to set a TOP-LEVEL "prompt" field — a sibling of
+    kind/name/spec, not a key inside spec — so an ordinary planner's Task
+    children can materialize (the LangGraph image has no worktree/file-write
+    tool to populate sourcePath the way the CLI subagent does)."""
+    prompt = render_planner_system_prompt("plan")
+
+    assert '"prompt"' in prompt
+    assert "TOP-LEVEL" in prompt
+    assert "every Task child you emit" in prompt
+
+
+@pytest.mark.parametrize("level", ["phase", "milestone", "project"])
+def test_hierarchy_levels_never_mention_the_top_level_prompt_field(level: str) -> None:
+    """The phase/milestone/project levels emit Plan/Phase/Milestone
+    children, none of which have a prompt destination — asking them to
+    author a top-level "prompt" field would ask for something materialize.go
+    never reads for those Kinds."""
+    prompt = render_planner_system_prompt(level)
+
+    assert "TOP-LEVEL" not in prompt
+    assert "every Task child you emit" not in prompt
