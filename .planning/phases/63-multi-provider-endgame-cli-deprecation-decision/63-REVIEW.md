@@ -50,6 +50,12 @@ findings:
   info: 5
   total: 9
 status: issues_found
+fix_status: all_fixed
+fixed_at: 2026-08-12T23:59:00Z
+fix:
+  fixed: 8
+  tracked_no_code_change: 1
+  skipped: 0
 ---
 
 # Phase 63: Code Review Report
@@ -273,6 +279,42 @@ edit that reintroduces an empty-token dispatch path would silently break only Op
 again. A one-line comment at jobspec.go:600-611 pinning that invariant would harden it.
 
 ---
+
+## Fix Status (2026-08-12, gsd-code-fixer)
+
+All 9 findings dispositioned; every touched-package test, `make lint`, and
+`make verify-chart-reproducible` green after fixes.
+
+- **WR-01 FIXED** (`0bf81150`, RED-first): `verifierVendorDispatchGate` /
+  `verifierSeatVendorGate` extend D-06 to all six verifier-chain dispatch
+  sites (single verifier, verify panel, filter verifier, tournament panel,
+  plan-check, level-verify) — a chart `TIDE_VERIFIER_VENDOR=openai` with no
+  verifier model now parks with `ReasonVendorOverrideRequiresModel`.
+- **WR-02 FIXED** (`038c351c`, RED-first): `validate_provider_params`
+  translates `thinking_budget` to ChatAnthropic's
+  `thinking={"type":"enabled","budget_tokens":N}` object; new constructor
+  contract tests (both vendors, warnings-as-errors, empty-`model_kwargs`
+  assert) pin the splat against the pinned langchain constructors.
+- **WR-03 FIXED** (`b012fb28`, RED-first, fix shape (a)): the chart-tier
+  model satisfies D-06 when it is a known model of the resolved vendor's
+  compiled price table (`internal/pricing` exact/dated-alias hit,
+  fail-closed on unknown ids); values.yaml documents the pairing rule.
+- **WR-04 TRACKED, no code change** (`b5f81e8a`): restates the recorded
+  D-12/D-15 accepted residuals; calibration follow-up now tracked in
+  `deferred-items.md` (widen `openAIQuotaExhaustionCodes` + replay-verify
+  price rows on first live incident; weekly drift job is standing guard).
+- **IN-01 FIXED** (`ae3bde5f` + `cde007cc`): dead `allowedRoutes`/
+  `isAllowedRoute` deleted; tests repointed at `isAllowedForRoute`
+  (anthropicRoute); `/v1/messages` hoisted to `anthropicMessagesPath`.
+- **IN-02 FIXED** (`ae3bde5f`): billing-latch comments now state the latch
+  is per-credproxy-process; the project-wide condition is the controller's.
+- **IN-03 FIXED** (`fbbf966f`): `pkg/dispatch/testdata/README.md` documents
+  the parity-only role of `envelope_out_golden.json`.
+- **IN-04 CONSCIOUS CARRY** (`b5f81e8a`): dormant `tracesynth.go` retention
+  recorded in `deferred-items.md` (intentional ADAPT-01 adapter contract).
+- **IN-05 FIXED** (`fbbf966f`): jobspec.go comment pins the
+  anthropic-only-env-fallback invariant (OpenAI hard-depends on a non-empty
+  envelope `signedToken`).
 
 _Reviewed: 2026-08-12T22:22:14Z_
 _Reviewer: Claude (gsd-code-reviewer)_
