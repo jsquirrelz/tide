@@ -414,6 +414,13 @@ ENV3_BLOCK = """        - name: TIDE_PUSH_IMAGE
         # Tag- or digest-qualified values (containing \":\" after last \"/\" or \"@sha256:\")
         # pass through verbatim. Bare refs get \":<appVersion>\" appended automatically.
         # Digest pinning passes through unchanged — recommended for production.
+        #
+        # NAME IS HISTORICAL (Phase 63 plan 11, MIG-06): this env var name
+        # predates the LangGraph image becoming the default and is NOT
+        # CLI-specific — it carries subagent.defaults.image's value regardless
+        # of which runtime that image selects (CLI or LangGraph, via the
+        # envelope's Role). Renaming it would break every operator's existing
+        # override for no functional gain (values.yaml is a FIXED contract).
         - name: CLAUDE_SUBAGENT_IMAGE
           {{- $img := required \"subagent.defaults.image must be a non-empty image ref (e.g. ghcr.io/jsquirrelz/tide-stub-subagent:latest)\" .Values.subagent.defaults.image }}
           {{- if or (regexMatch \":[^/]+$\" $img) (contains \"@\" $img) }}
