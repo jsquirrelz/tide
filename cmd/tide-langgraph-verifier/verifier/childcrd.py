@@ -53,6 +53,13 @@ _SPEC_MODEL_BY_KIND: dict[str, type[pydantic.BaseModel]] = {
 # Per-shape tidepool ceilings remain enforced controller-side (Phase 56).
 MAX_EMITTED_CHILDREN = 200
 
+# T-63-14-02 (Denial of Service): the per-child inline-Prompt byte ceiling,
+# matching internal/reporter/materialize.go's maxSharedContextBytes exactly
+# (both languages must agree). Enforced on UTF-8 ENCODED byte length, not
+# Python's character count — a multi-byte-character prompt must not slip
+# past the Go side's byte-length check.
+MAX_PROMPT_BYTES = 64 * 1024
+
 
 class EmissionError(ValueError):
     """Raised by [parse_emission] on any parse/validation failure. Callers
@@ -62,14 +69,25 @@ class EmissionError(ValueError):
 
 
 class ChildCRDSpec(pydantic.BaseModel):
-    """One child CRD declaration a planner emits. Mirrors
-    pkg/dispatch.ChildCRDSpec's MODEL-AUTHORED fields exactly: Kind/Name/
-    Spec only. `SourcePath` and `SharedContext` MUST NOT appear on this
-    model — both are subagent/orchestrator-stamped at materialization, never
-    model-authored (the author-vs-orchestrator field split is settled, not
-    re-decided this phase). `extra="forbid"` makes that a structural
-    guarantee, not a convention: any attempt to smuggle either field (or any
-    other unrecognized key) through this schema fails validation.
+    """One child CRD declaration a planner emits. The model-authored field
+    split is now THREE-WAY (Phase 63 plan 63-14): `kind`/`name`/`spec` — the
+    original three — PLUS `prompt`, a Task-scoped inline executor
+    instruction. `sourcePath` and `sharedContext` remain
+    subagent/orchestrator-stamped at materialization and still MUST NOT
+    appear on this model (the author-vs-orchestrator split for those two
+    fields is settled, not re-decided this phase). `extra="forbid"` makes
+    that a structural guarantee, not a convention: any attempt to smuggle
+    either field (or any other unrecognized key) through this schema fails
+    validation.
+
+    `prompt` exists because an ordinary (non-rung) plan-level LangGraph
+    planner has no worktree/file-write tool (D-A4: it stays structurally
+    read-only of the repo) and so cannot populate `sourcePath` the way the
+    CLI subagent's PVC file read or a rung-marked write-capable sibling can.
+    TaskSpec itself has no `prompt` destination field — the executor
+    instruction lives at `.spec.prompt` inside a PVC-resident artifact file
+    the orchestrator (never the model) writes. `prompt` never reaches etcd;
+    only the resulting `promptPath` the orchestrator stamps does.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid")
@@ -77,6 +95,15 @@ class ChildCRDSpec(pydantic.BaseModel):
     kind: ChildKind
     name: str = pydantic.Field(min_length=1)
     spec: dict[str, Any]
+    prompt: str = pydantic.Field(
+        default="",
+        description=(
+            "The child Task's complete executor instruction, carried inline "
+            "because TaskSpec has no prompt field of its own. Task-scoped "
+            "only — a non-Task kind carrying a non-empty prompt fails "
+            "validation. Bounded to MAX_PROMPT_BYTES UTF-8 bytes."
+        ),
+    )
 
     @pydantic.model_validator(mode="after")
     def _validate_spec_against_kind(self) -> "ChildCRDSpec":
@@ -96,6 +123,27 @@ class ChildCRDSpec(pydantic.BaseModel):
         self.spec = validated.model_dump(mode="json", by_alias=True, exclude_none=True)
         return self
 
+    @pydantic.model_validator(mode="after")
+    def _validate_prompt(self) -> "ChildCRDSpec":
+        """T-63-14-04/T-63-14-02: fail-closed sibling to
+        `_validate_spec_against_kind` — a non-empty `prompt` on a non-Task
+        kind, or a `prompt` exceeding MAX_PROMPT_BYTES UTF-8 bytes, both
+        raise here rather than reaching serialize_children/out.json."""
+        if not self.prompt:
+            return self
+        if self.kind != "Task":
+            raise ValueError(
+                f"child {self.name!r} kind {self.kind!r} carries a non-empty prompt; "
+                "inline prompts are Task-scoped only"
+            )
+        prompt_bytes = len(self.prompt.encode("utf-8"))
+        if prompt_bytes > MAX_PROMPT_BYTES:
+            raise ValueError(
+                f"child {self.name!r} prompt size {prompt_bytes} bytes exceeds "
+                f"MAX_PROMPT_BYTES ({MAX_PROMPT_BYTES}); refusing — T-63-14-02 etcd DoS guard"
+            )
+        return self
+
 
 class ChildCRDEmission(pydantic.BaseModel):
     """The structured-output document a write-capable planner's
@@ -113,8 +161,20 @@ def serialize_children(emission: ChildCRDEmission) -> list[dict]:
     `children/<name>.json` each consume (D-14) — structurally enforces "the
     files are a serialization of validated output, never a parse source"
     rather than leaving that a convention two call sites could drift apart
-    on."""
-    return [child.model_dump(by_alias=True, exclude_none=True) for child in emission.children]
+    on.
+
+    An empty `prompt` (the default for every child that does not carry an
+    inline prompt) is dropped from the dumped dict entirely — mirroring
+    pkg/dispatch.ChildCRDSpec's `prompt,omitempty` JSON tag on the Go side,
+    so a child with no inline prompt still serializes to exactly
+    `{kind, name, spec}`, byte-identical to every pre-63-14 emission."""
+    dumped = []
+    for child in emission.children:
+        entry = child.model_dump(by_alias=True, exclude_none=True)
+        if not entry.get("prompt"):
+            entry.pop("prompt", None)
+        dumped.append(entry)
+    return dumped
 
 
 def parse_emission(raw: str | dict) -> ChildCRDEmission:

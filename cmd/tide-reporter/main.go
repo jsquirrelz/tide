@@ -471,9 +471,21 @@ func runWithClient(
 	// happen. WithPromptWriter is a no-op for every child that is not a
 	// generate-and-filter round (ExpandTidepool's own PromptPath-prefix
 	// gate), so every pre-59-13 materialization is byte-identical.
+	//
+	// Phase 63 plan 63-14: WithChildPromptDir supplies the SAME
+	// per-dispatch envelope directory as WithPromptWriter, under a distinct
+	// `prompts/` sibling — NOT `children/`, which the image already uses for
+	// its own validated-emission serialization (D-14: those files stay a
+	// serialization of validated output, never a parse source). A Task
+	// child with no inline Prompt never reads this option at all
+	// (MaterializeChildCRDs' Task branch only consults it when
+	// child.Prompt is non-empty), so every non-inline-prompt materialization
+	// stays byte-identical.
 	reporter.MaxShapeCeilingTask = resolveFanoutMaxShapeTask()
+	childPromptDir := "envelopes/" + cfg.TaskUID + "/prompts"
 	if err := reporter.MaterializeChildCRDs(ctx, c, scheme, parent, envOut.ChildCRDs,
-		reporter.WithPromptWriter(reporter.FilesystemPromptWriter(cfg.Workspace))); err != nil {
+		reporter.WithPromptWriter(reporter.FilesystemPromptWriter(cfg.Workspace)),
+		reporter.WithChildPromptDir(childPromptDir)); err != nil {
 		var shapeErr *reporter.TidepoolShapeRejectedError
 		if errors.As(err, &shapeErr) {
 			// D-10 leg 1: relay the rejection onto the parent CR BEFORE

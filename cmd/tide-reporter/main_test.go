@@ -150,6 +150,97 @@ func TestRunHappyPath(t *testing.T) {
 	}
 }
 
+// inlinePromptTaskSpec returns a raw JSON-encoded TaskSpec with the given
+// planRef and NO promptPath — the shape an ordinary (non-rung) LangGraph
+// planner's inline-Prompt Task child carries (Phase 63 plan 63-14).
+func inlinePromptTaskSpec(t *testing.T, planRef string) runtime.RawExtension {
+	t.Helper()
+	raw, err := json.Marshal(tidev1alpha3.TaskSpec{
+		PlanRef:             planRef,
+		FilesTouched:        []string{"main.go"},
+		DeclaredOutputPaths: []string{"main.go"},
+	})
+	if err != nil {
+		t.Fatalf("marshal TaskSpec: %v", err)
+	}
+	return runtime.RawExtension{Raw: raw}
+}
+
+// TestRunInlinePromptWritesArtifactAndMaterializesTask is the Phase 63
+// plan 63-14 full-pass proof: runWithClient over an out.json whose
+// childCRDs carry an inline-prompt Task child exits 0, creates the Task
+// with its PromptPath stamped to the deterministic artifact path, and
+// leaves the promptArtifact file on the workspace the config names — the
+// SAME write site (step 8) every other materialization dispatch uses, not
+// a parallel path.
+func TestRunInlinePromptWritesArtifactAndMaterializesTask(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-uid-inline-prompt"
+	parentName := "parent-plan-inline-prompt"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      parentName,
+			Namespace: parentNS,
+			UID:       types.UID("plan-uid-inline-prompt"),
+		},
+	}
+
+	const wantPrompt = "implement the salute function exactly as described"
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{
+				Kind:   "Task",
+				Name:   "task-inline-prompt-child",
+				Spec:   inlinePromptTaskSpec(t, parentName),
+				Prompt: wantPrompt,
+			},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace:       workspace,
+		TaskUID:         taskUID,
+		ParentName:      parentName,
+		ParentNamespace: parentNS,
+		ParentKind:      "Plan",
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, stderr=%q, want 0", code, stderr.String())
+	}
+
+	var task tidev1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "task-inline-prompt-child"}, &task); err != nil {
+		t.Fatalf("Get Task: %v", err)
+	}
+	wantPath := "envelopes/" + taskUID + "/prompts/task-inline-prompt-child.json"
+	if task.Spec.PromptPath != wantPath {
+		t.Errorf("Task.Spec.PromptPath = %q, want %q", task.Spec.PromptPath, wantPath)
+	}
+
+	written, err := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(wantPath)))
+	if err != nil {
+		t.Fatalf("read written prompt artifact: %v", err)
+	}
+	var artifact struct {
+		Spec struct {
+			Prompt string `json:"prompt"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(written, &artifact); err != nil {
+		t.Fatalf("unmarshal written artifact %q: %v", written, err)
+	}
+	if artifact.Spec.Prompt != wantPrompt {
+		t.Errorf("written .spec.prompt = %q, want %q", artifact.Spec.Prompt, wantPrompt)
+	}
+}
+
 // Test 2: idempotent re-run — ChildrenAlreadyMaterialized short-circuits; no
 // duplicate children created.
 func TestRunIdempotent(t *testing.T) {

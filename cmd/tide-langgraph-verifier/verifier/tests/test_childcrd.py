@@ -154,6 +154,85 @@ def test_source_path_and_shared_context_cannot_be_authored_on_the_model() -> Non
         )
 
 
+def test_task_child_with_non_empty_prompt_validates() -> None:
+    """Phase 63 plan 63-14: a Task child carrying a non-empty inline prompt
+    is the ONLY model-authored field beyond kind/name/spec."""
+    payload = {
+        "children": [
+            {"kind": "Task", "name": "task-01", "spec": VALID_TASK_SPEC, "prompt": "implement exactly this"}
+        ]
+    }
+
+    emission = childcrd.parse_emission(payload)
+
+    assert emission.children[0].prompt == "implement exactly this"
+
+
+def test_non_task_child_with_non_empty_prompt_raises_emission_error() -> None:
+    payload = {
+        "children": [
+            {"kind": "Plan", "name": "plan-01", "spec": VALID_PLAN_SPEC, "prompt": "a prompt on a non-Task kind"}
+        ]
+    }
+
+    with pytest.raises(childcrd.EmissionError):
+        childcrd.parse_emission(payload)
+
+
+def test_prompt_over_byte_ceiling_raises_emission_error() -> None:
+    oversized = "x" * (childcrd.MAX_PROMPT_BYTES + 1)
+    payload = {"children": [{"kind": "Task", "name": "task-01", "spec": VALID_TASK_SPEC, "prompt": oversized}]}
+
+    with pytest.raises(childcrd.EmissionError):
+        childcrd.parse_emission(payload)
+
+
+def test_prompt_at_byte_ceiling_is_accepted() -> None:
+    """Boundary check: exactly MAX_PROMPT_BYTES is the allowed ceiling, not
+    an off-by-one-too-few rejection."""
+    at_ceiling = "x" * childcrd.MAX_PROMPT_BYTES
+    payload = {"children": [{"kind": "Task", "name": "task-01", "spec": VALID_TASK_SPEC, "prompt": at_ceiling}]}
+
+    emission = childcrd.parse_emission(payload)
+
+    assert len(emission.children[0].prompt.encode("utf-8")) == childcrd.MAX_PROMPT_BYTES
+
+
+def test_serialize_children_round_trips_prompt_verbatim() -> None:
+    payload = {
+        "children": [
+            {"kind": "Task", "name": "task-01", "spec": VALID_TASK_SPEC, "prompt": "the exact executor instruction"}
+        ]
+    }
+    emission = childcrd.parse_emission(payload)
+
+    dumped = childcrd.serialize_children(emission)
+
+    assert dumped[0]["prompt"] == "the exact executor instruction"
+
+
+def test_serialize_children_omits_prompt_key_when_empty() -> None:
+    """Mirrors pkg/dispatch.ChildCRDSpec's `prompt,omitempty` JSON tag — a
+    child with no inline prompt serializes to exactly {kind, name, spec},
+    byte-identical to every pre-63-14 emission."""
+    emission = childcrd.parse_emission(_two_child_emission())
+
+    dumped = childcrd.serialize_children(emission)
+
+    for child in dumped:
+        assert "prompt" not in child
+
+
+def test_empty_prompt_does_not_require_task_kind() -> None:
+    """The default empty prompt must never trip the Task-scoped-only
+    rejection for a non-Task child that simply never authored one."""
+    payload = {"children": [{"kind": "Wave", "name": "wave-01", "spec": {"projectRef": "p", "waveIndex": 1}}]}
+
+    emission = childcrd.parse_emission(payload)
+
+    assert emission.children[0].prompt == ""
+
+
 def test_serialize_children_output_is_json_serializable_and_identical_for_both_consumers() -> None:
     """D-14: one serializer feeds both out.json's childCRDs array and
     children/<name>.json — call it once, assert both consumers would

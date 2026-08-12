@@ -90,6 +90,21 @@ func TestEnvelopeOut_GoldenFixtureRoundTrip(t *testing.T) {
 		t.Error("RunEvidence.RuntimeVersion is empty, want non-empty")
 	}
 
+	// Phase 63 plan 63-14: the golden fixture carries one Task childCRD with
+	// a non-empty inline Prompt — the wire-contract parity anchor for
+	// ChildCRDSpec.Prompt, read by this Go test and by
+	// test_envelope_out_golden_fixture_parity on the Python side.
+	if len(decoded.ChildCRDs) != 1 {
+		t.Fatalf("ChildCRDs has %d entries, want 1", len(decoded.ChildCRDs))
+	}
+	childCRD := decoded.ChildCRDs[0]
+	if childCRD.Kind != "Task" {
+		t.Errorf("ChildCRDs[0].Kind = %q, want %q", childCRD.Kind, "Task")
+	}
+	if childCRD.Prompt == "" {
+		t.Error("ChildCRDs[0].Prompt is empty, want non-empty")
+	}
+
 	// Re-marshal and re-unmarshal to prove value-equivalence — never a byte
 	// compare (Go/Python serializer key order is not guaranteed to match).
 	remarshaled, err := json.Marshal(decoded)
