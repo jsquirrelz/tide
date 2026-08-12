@@ -105,6 +105,15 @@ func TestEnvelopeOut_GoldenFixtureRoundTrip(t *testing.T) {
 		t.Error("ChildCRDs[0].Prompt is empty, want non-empty")
 	}
 
+	// 63-14 relap gap-closure: the golden fixture carries a non-empty
+	// PlanningArtifact — the wire-contract parity anchor for
+	// EnvelopeOut.PlanningArtifact, read by this Go test and by
+	// test_envelope_out_golden_fixture_carries_planning_artifact on the
+	// Python side.
+	if decoded.PlanningArtifact == "" {
+		t.Error("PlanningArtifact is empty, want non-empty")
+	}
+
 	// Re-marshal and re-unmarshal to prove value-equivalence — never a byte
 	// compare (Go/Python serializer key order is not guaranteed to match).
 	remarshaled, err := json.Marshal(decoded)
@@ -123,6 +132,9 @@ func TestEnvelopeOut_GoldenFixtureRoundTrip(t *testing.T) {
 	}
 	if !reflect.DeepEqual(reparsed.RunEvidence, decoded.RunEvidence) {
 		t.Errorf("re-parsed RunEvidence = %+v, want %+v", reparsed.RunEvidence, decoded.RunEvidence)
+	}
+	if reparsed.PlanningArtifact != decoded.PlanningArtifact {
+		t.Errorf("re-parsed PlanningArtifact = %q, want %q", reparsed.PlanningArtifact, decoded.PlanningArtifact)
 	}
 }
 

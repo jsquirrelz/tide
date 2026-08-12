@@ -325,6 +325,30 @@ def test_run_agent_planner_role_threads_level_to_emission_contract(monkeypatch) 
     assert '"Task"' not in captured["system_prompt"]
 
 
+def test_run_agent_planner_role_threads_rung_to_emission_contract(monkeypatch) -> None:
+    """63-14 relap gap-closure: run_agent's `rung` param must reach
+    render_planner_system_prompt unchanged, so a rung-marked write-capable
+    planner sibling's system prompt omits the ordinary-planner-only
+    planning_markdown instruction."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    agent.run_agent(_fake_model(["unused"]), "decompose this plan", role="planner", level="plan", rung="plan")
+
+    assert captured["system_prompt"] == agent.render_planner_system_prompt("plan", "plan")
+    assert captured["system_prompt"] != agent.render_planner_system_prompt("plan")
+    assert "planning_markdown" not in captured["system_prompt"]
+
+
 def test_run_agent_non_planner_role_keeps_raw_prompt_as_system_prompt(monkeypatch) -> None:
     """D-A4 non-leak: the emission contract must never reach verifier/reduce
     — every non-planner role keeps system_prompt == the raw prompt exactly

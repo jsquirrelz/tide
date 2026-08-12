@@ -686,6 +686,30 @@ def test_envelope_out_golden_fixture_child_crds_carry_inline_prompt(tmp_path: Pa
     assert reread["childCount"] == len(child_crds)
 
 
+def test_envelope_out_golden_fixture_carries_planning_artifact(tmp_path: Path) -> None:
+    """63-14 relap gap-closure: the golden fixture's planningArtifact is
+    non-empty — the wire-contract parity anchor for
+    pkg/dispatch.EnvelopeOut.PlanningArtifact /
+    envelope.write_envelope_out's planning_artifact parameter, read by BOTH
+    pkg/dispatch/terminal_reason_test.go (Go) and this test (Python) from
+    the SAME Go-emitted golden — never two independently-typed literals."""
+    golden = json.loads(ENVELOPE_OUT_GOLDEN_FIXTURE.read_bytes())
+
+    assert golden["planningArtifact"], "the golden fixture's planningArtifact must be non-empty"
+
+    # Round-trip through the SAME write_envelope_out writer.
+    out_path_3 = tmp_path / "out.json"
+    envelope.write_envelope_out(
+        out_path_3,
+        exit_code=golden["exitCode"],
+        result=golden["result"],
+        terminal_reason=golden["terminalReason"],
+        planning_artifact=golden["planningArtifact"],
+    )
+    reread = json.loads(out_path_3.read_text())
+    assert reread["planningArtifact"] == golden["planningArtifact"]
+
+
 # ---------------------------------------------------------------------------
 # write_gate_output (Phase 63 plan 63-14) — the gate-command output artifact.
 # ---------------------------------------------------------------------------

@@ -860,6 +860,95 @@ func WithChildPromptDir(dir string) ExpandTidepoolOption {
 	return func(c *expandTidepoolConfig) { c.childPromptDir = dir }
 }
 
+// maxPlanningArtifactBytes bounds a LangGraph ordinary planner's inline
+// EnvelopeOut.PlanningArtifact content (63-14 relap gap-closure). Mirrors
+// maxSharedContextBytes's ceiling exactly — the artifact is PVC/run-branch
+// destined, never etcd (Phase 49 size×locality rule), but is still bounded
+// against a runaway model response, the same "bound the field; never
+// unbounded" discipline every other model-authored field (SharedContext,
+// ChildCRDSpec.Prompt) already carries. Defense in depth: the LangGraph
+// image's own emission validator (verifier.childcrd.ChildCRDEmission) is the
+// PRIMARY gate that keeps an oversized artifact out of out.json in the first
+// place, mirroring how MaterializeChildCRDs' Prompt DoS guard re-checks
+// verifier.childcrd.ChildCRDSpec's own MAX_PROMPT_BYTES bound.
+const maxPlanningArtifactBytes = 64 * 1024
+
+// planningArtifactDirPrefix is the workspace-root-level directory
+// WritePlanningArtifact creates and owns outright, mirroring
+// WithChildPromptDir's prompts/<uid>/ precedent (Phase 63 plan 63-14) —
+// see that option's own doc comment for the cross-uid PVC-permission
+// rationale reused byte-for-byte here: envelopes/<uid>/ and worktrees/<uid>/
+// are both created by a uid=1000 subagent pod with mode 0755 (no
+// group-write), so the reporter Job (uid 65532, only a SUPPLEMENTAL member
+// of group 1000) cannot add a new file to either. A fresh top-level
+// directory the reporter itself creates under the world-writable workspace
+// root sidesteps the conflict entirely. cmd/tide-push/main.go's
+// stageEnvelopeArtifacts checks this as its third *.md fallback candidate,
+// after envelopes/<uid>/ and worktrees/<uid>/.
+const planningArtifactDirPrefix = "planning"
+
+// planningArtifactFilenames maps a planner-completed level's ParentKind to
+// the CLI-planner-convention filename its LangGraph counterpart's inline
+// PlanningArtifact content is written under — mirrors each *_planner.tmpl's
+// own "Author ___.md" instruction (internal/subagent/common/templates/):
+// milestone_planner.tmpl authors "MILESTONE.md describing the milestone's
+// outcome scope"; phase_planner.tmpl authors "the phase brief" (referenced
+// by name, PHASE-BRIEF.md, in plan_planner.tmpl); plan_planner.tmpl authors
+// "PLAN.md: the executable plan"; project_planner.tmpl documents "one
+// MILESTONE.md per milestone (or a combined MILESTONES.md)" — a project's
+// OWN single planning document (this is a project-level ordinary planner's
+// artifact, decomposing into Milestones) uses that documented combined-file
+// name.
+var planningArtifactFilenames = map[string]string{
+	"Project":   "MILESTONES.md",
+	"Milestone": "MILESTONE.md",
+	"Phase":     "PHASE-BRIEF.md",
+	"Plan":      "PLAN.md",
+}
+
+// WritePlanningArtifact writes a LangGraph ordinary (non-rung) planner's
+// model-authored EnvelopeOut.PlanningArtifact content to the shared PVC at a
+// location cmd/tide-push's stageEnvelopeArtifacts can find, closing the
+// plannerMaterialized/stage-envelopes gap the 63-14 relap surfaced live
+// (.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/
+// 63-14-relap/RESULT.md): an ordinary LangGraph planner has no file-write
+// tool (D-A4) and so never produces the *.md envelope
+// internal/controller/artifact_push.go's plannerMaterialized invariant
+// requires.
+//
+// The model AUTHORS the content; the orchestrator (never the model) decides
+// WHERE it lands and performs the write — the same author/write split
+// ChildCRDSpec.Prompt already established (Phase 63 plan 63-14). content =="
+// "" or w == nil is a pure no-op (nothing to write, or no PVC access
+// configured — mirrors WriteRoundPrompt's own zero-opts no-op): a
+// CLI-dispatched planner (which already writes its own *.md directly via
+// its worktree) and a rung-marked write-capable planner sibling (same) never
+// populate PlanningArtifact, so this is byte-for-byte inert for every
+// pre-this-fix dispatch.
+//
+// parentKind must be one of "Project"|"Milestone"|"Phase"|"Plan" (the same
+// four Kinds cmd/tide-reporter/main.go's resolveParent already restricts to
+// before this is ever called) — any other value fails closed rather than
+// guessing a filename.
+func WritePlanningArtifact(taskUID, parentKind, content string, w PromptWriter) error {
+	if content == "" || w == nil {
+		return nil
+	}
+	if len(content) > maxPlanningArtifactBytes {
+		return fmt.Errorf("WritePlanningArtifact: content size %d bytes exceeds maxPlanningArtifactBytes (%d); refusing to write — PVC DoS guard mirrors ChildCRDSpec.Prompt's own ceiling",
+			len(content), maxPlanningArtifactBytes)
+	}
+	filename, ok := planningArtifactFilenames[parentKind]
+	if !ok {
+		return fmt.Errorf("WritePlanningArtifact: unrecognized parentKind %q (want Project|Milestone|Phase|Plan)", parentKind)
+	}
+	path := fmt.Sprintf("%s/%s/%s", planningArtifactDirPrefix, taskUID, filename)
+	if err := w(path, content); err != nil {
+		return fmt.Errorf("WritePlanningArtifact: write %q: %w", path, err)
+	}
+	return nil
+}
+
 // FilesystemPromptWriter returns a PromptWriter rooted at workspaceRoot —
 // the reporter Job's own PVC mount point (cmd/tide-reporter's --workspace
 // flag). Mirrors readPromptArtifact's (internal/subagent/anthropic/

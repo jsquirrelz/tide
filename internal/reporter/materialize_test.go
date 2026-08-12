@@ -1083,6 +1083,105 @@ func TestMaterializeChildCRDsInlinePromptOverByteCeilingRejected(t *testing.T) {
 	}
 }
 
+// ---------- 63-14 relap gap-closure: WritePlanningArtifact ----------
+
+// TestWritePlanningArtifactWritesPerKindFilename proves the level->filename
+// mapping (mirrors each *_planner.tmpl's own "Author ___.md" convention) and
+// the workspace-root-level planning/<uid>/ destination
+// cmd/tide-push/main.go's stageEnvelopeArtifacts checks as its third
+// fallback.
+func TestWritePlanningArtifactWritesPerKindFilename(t *testing.T) {
+	tests := []struct {
+		parentKind   string
+		wantFilename string
+	}{
+		{"Project", "MILESTONES.md"},
+		{"Milestone", "MILESTONE.md"},
+		{"Phase", "PHASE-BRIEF.md"},
+		{"Plan", "PLAN.md"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.parentKind, func(t *testing.T) {
+			store := map[string]string{}
+			const content = "# authored inline by an ordinary LangGraph planner\n"
+			if err := WritePlanningArtifact("uid-1", tt.parentKind, content, memPromptWriter(store)); err != nil {
+				t.Fatalf("WritePlanningArtifact: %v", err)
+			}
+			wantPath := "planning/uid-1/" + tt.wantFilename
+			got, ok := store[wantPath]
+			if !ok {
+				t.Fatalf("no artifact written at %q; wrote to: %v", wantPath, store)
+			}
+			if got != content {
+				t.Errorf("written content = %q, want %q", got, content)
+			}
+		})
+	}
+}
+
+// TestWritePlanningArtifactEmptyContentNoOp covers the CLI-dispatched
+// planner and rung-marked write-capable sibling shapes, both of which never
+// populate EnvelopeOut.PlanningArtifact — this must stay a pure no-op so
+// their out.json documents (and this write step) are byte-for-byte
+// unaffected by the 63-14 relap fix.
+func TestWritePlanningArtifactEmptyContentNoOp(t *testing.T) {
+	store := map[string]string{}
+	if err := WritePlanningArtifact("uid-1", "Plan", "", memPromptWriter(store)); err != nil {
+		t.Fatalf("WritePlanningArtifact: %v", err)
+	}
+	if len(store) != 0 {
+		t.Errorf("promptWriter was invoked (%d artifacts) for empty content, want none", len(store))
+	}
+}
+
+// TestWritePlanningArtifactNilWriterNoOp covers a caller with no PVC access
+// (mirrors WriteRoundPrompt's own zero-opts no-op) — never a panic, never an
+// error.
+func TestWritePlanningArtifactNilWriterNoOp(t *testing.T) {
+	if err := WritePlanningArtifact("uid-1", "Plan", "# content\n", nil); err != nil {
+		t.Fatalf("WritePlanningArtifact with nil writer: %v", err)
+	}
+}
+
+// TestWritePlanningArtifactOverByteCeilingRejected mirrors
+// TestMaterializeChildCRDsInlinePromptOverByteCeilingRejected's shape: an
+// oversized planning artifact is rejected loud, before any write is
+// attempted — the same "bound the field; never unbounded" discipline.
+func TestWritePlanningArtifactOverByteCeilingRejected(t *testing.T) {
+	oversized := make([]byte, maxPlanningArtifactBytes+1)
+	for i := range oversized {
+		oversized[i] = 'x'
+	}
+	store := map[string]string{}
+	err := WritePlanningArtifact("uid-1", "Plan", string(oversized), memPromptWriter(store))
+	if err == nil {
+		t.Fatal("WritePlanningArtifact accepted oversized content; expected rejection")
+	}
+	if !strings.Contains(err.Error(), "maxPlanningArtifactBytes") {
+		t.Errorf("error %q should mention maxPlanningArtifactBytes", err.Error())
+	}
+	if len(store) != 0 {
+		t.Errorf("promptWriter was invoked (%d artifacts) despite the oversized-content rejection", len(store))
+	}
+}
+
+// TestWritePlanningArtifactUnknownParentKindRejected fails closed rather
+// than guessing a filename for a Kind outside the four
+// cmd/tide-reporter/main.go's resolveParent supports.
+func TestWritePlanningArtifactUnknownParentKindRejected(t *testing.T) {
+	store := map[string]string{}
+	err := WritePlanningArtifact("uid-1", "Task", "# content\n", memPromptWriter(store))
+	if err == nil {
+		t.Fatal("WritePlanningArtifact accepted parentKind \"Task\"; expected rejection")
+	}
+	if !strings.Contains(err.Error(), "parentKind") {
+		t.Errorf("error %q should mention parentKind", err.Error())
+	}
+	if len(store) != 0 {
+		t.Errorf("promptWriter was invoked (%d artifacts) despite the unrecognized-parentKind rejection", len(store))
+	}
+}
+
 // ---------- Phase 56 FAN-01/FAN-02: tidepool pre-flight + expansion tests ----------
 
 // tidepoolTaskSpec builds a raw-JSON Task spec carrying a tidepool block with

@@ -502,6 +502,29 @@ type EnvelopeOut struct {
 	// a guessed default). Pointer + omitempty so non-judge dispatches don't
 	// serialize a "reduce: null" placeholder.
 	Reduce *ReduceOutcome `json:"reduce,omitempty"`
+
+	// PlanningArtifact is the model-authored planning-artifact Markdown
+	// content (the MILESTONE.md/phase-brief/PLAN.md-equivalent document
+	// ChildCRDSpec's own doc comment already calls "the human-review
+	// surface") an ORDINARY (non-rung) LangGraph planner emits inline on its
+	// envelope (63-14 relap gap-closure — see .planning/phases/
+	// 63-multi-provider-endgame-cli-deprecation-decision/63-14-relap/
+	// RESULT.md). That dispatch shape has no file-write tool at all (D-A4:
+	// structurally read-only of the repo), so unlike the CLI-dispatched
+	// planner (which authors its *.md directly via a real worktree) it has
+	// no other channel to satisfy internal/controller/artifact_push.go's
+	// plannerMaterialized invariant. The SAME author/write split
+	// ChildCRDSpec.Prompt already established (Phase 63 plan 63-14) applies
+	// here: the model AUTHORS the content; the orchestrator (never the
+	// model) decides WHERE it lands on disk and performs the write
+	// (internal/reporter.WritePlanningArtifact, called by cmd/tide-reporter
+	// at materialization). Empty for every executor/verifier dispatch, for a
+	// rung-marked write-capable planner sibling (which already writes its
+	// own *.md via its worktree), and for the CLI-dispatched planner
+	// (unaffected — this field would duplicate, never substitute, its
+	// existing file write). omitempty so non-planner and CLI-planner
+	// out.json documents stay byte-identical.
+	PlanningArtifact string `json:"planningArtifact,omitempty"`
 }
 
 // ReduceOutcome carries a judge reduce dispatch's winner selection (Phase 56

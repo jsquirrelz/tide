@@ -136,3 +136,139 @@ the cap, no billing halt fired.
 rebuild needed, since only test-fixture YAML/shell files changed). Torn
 down after this run (`kind delete cluster --name tide-test`); `kind get
 clusters` returns none.
+
+---
+
+# Second relap (63-14-relap-2 gap closure) — 2026-08-12
+
+## Outcome
+
+**The specific architectural gap this document recorded above (`plannerMaterialized`/stage-envelopes) is CLOSED and confirmed live.** A SEPARATE,
+pre-existing driver-script limitation (confirmed via git archaeology, NOT a
+regression from this round) now blocks LEG 3's acceptance check alone —
+recorded honestly per this round's own "no manufactured greens" instruction.
+`TestEnabledVendorsHaveConformanceRecord` for anthropic remains RED on that
+one leg. Full evidence: `test/conformance/records/anthropic.md`.
+
+## Fix implemented (LOCKED shape, operator decision 2026-08-12)
+
+The same author/write split `ChildCRDSpec.Prompt` established (plan 63-14):
+the model authors the planning-artifact CONTENT; the orchestrator (never the
+model) decides WHERE it lands and writes it.
+
+- `pkg/dispatch.EnvelopeOut.PlanningArtifact` (new, `omitempty`) — the
+  model-authored planning Markdown, bounded to 64 KiB. Golden fixture
+  (`pkg/dispatch/testdata/envelope_out_golden.json`) co-bumped same commit
+  with the Go (`terminal_reason_test.go`) and Python
+  (`test_envelope.py::test_envelope_out_golden_fixture_carries_planning_artifact`)
+  cross-language parity tests.
+- `verifier.childcrd.ChildCRDEmission.planning_markdown` (new, level-scoped
+  sibling of `children`, bounded, fail-closed on oversize) — the LangGraph
+  wire-side counterpart.
+- `render_planner_system_prompt(level, rung)` (new `rung` parameter) directs
+  an ORDINARY planner (`rung==""`) to author `planning_markdown` at every
+  level; a rung-marked write-capable sibling (`rung!=""`, already writes its
+  own real `*.md` via its worktree) is exempt — the instruction is omitted
+  entirely for that shape, avoiding wasted output.
+- `__main__._handle_planner_result` fails closed
+  (`terminalReason=invalid_output`) when an ordinary planner's emission
+  carries children but no `planning_markdown` — mirroring the existing
+  empty-children fail-closed check, so the LangGraph path can never
+  materialize a level without ALSO having produced its planning artifact.
+- `internal/reporter.WritePlanningArtifact` (new) writes the content to
+  `workspace/planning/<uid>/<filename>.md` — a FRESH workspace-root-level
+  directory the reporter creates and owns outright, mirroring
+  `WithChildPromptDir`'s `prompts/<uid>/` precedent (plan 63-14): both
+  `envelopes/<uid>/` and `worktrees/<uid>/` are created by the uid=1000
+  subagent pod with mode 0755 (no group-write), so the uid=65532 reporter
+  Job cannot add a new file to either — a fresh top-level directory under
+  the world-writable workspace root sidesteps the conflict entirely.
+  Filename chosen per `ParentKind` (`Project`->`MILESTONES.md`,
+  `Milestone`->`MILESTONE.md`, `Phase`->`PHASE-BRIEF.md`,
+  `Plan`->`PLAN.md`), mirroring each CLI `*_planner.tmpl`'s own "Author
+  ___.md" convention.
+- `cmd/tide-push/main.go`'s `stageEnvelopeArtifacts` gained
+  `workspace/planning/<uid>/` as a THIRD `*.md` fallback candidate (after
+  `envelopes/<uid>/` and `worktrees/<uid>/`) — `children/*.json` continues
+  to resolve from the ORIGINAL envelope dir in this new fallback branch
+  (only the `*.md` moves; an ordinary planner's `write_children_dir` call
+  always targets `envelopes/<uid>/children/`). The `plannerMaterialized`
+  invariant itself is UNCHANGED — never relaxed, never deleted.
+
+RED-first regression (mandatory per this round's TDD instruction):
+`TestStageEnvelopesFallsBackToPlanningArtifactDirForOrdinaryPlanner`
+(`cmd/tide-push/main_test.go`) reproduced "envelope dir has children/out.json
+but no `*.md`, no worktree dir at all" — the exact ordinary-planner shape —
+and confirmed FAIL before any fix code landed, then GREEN after.
+
+## Live re-lap evidence
+
+Re-ran `make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5`
+on a fresh `kind-tide-test` cluster, images built from HEAD `c1e12e6d`.
+
+**The project-level boundary push succeeded with ZERO retries — the FIRST
+time in this fixture's history** (`Project.Status.boundaryPush` empty;
+condition `BoundaryPushed=True`, message: `Run branch
+"tide/run-conformance-fixture-project-1786552303" pushed to remote`).
+
+Direct inspection of the pushed run branch (cloned from the in-cluster
+git-http-server remote) confirmed:
+
+- `.tide/planning/plan/conformance-fixture-planner-plan/PLAN.md` — the
+  ordinary plan-level planner's real, coherent, LLM-authored Markdown
+  ("Plan Decomposition: Create salute.go", with an Objective/Strategy/
+  Deliverables structure).
+- `.tide/planning/project/conformance-fixture-project/MILESTONES.md` — a
+  rogue project-level planner dispatch's own planning Markdown (the SAME
+  `Project.Spec.OutcomePrompt` rogue-dispatch class 63-09/63-14 already
+  documented), equally real and coherent.
+- `conform.go` and `salute.go` both present with the exact instructed
+  content; `main.go` untouched by either — the 63-14-relap disjoint-file fix
+  still holds.
+- `git log` on the run branch shows both individual task commits merged in
+  cleanly via `IntegrateTaskBranches` (`tide: integrate tide/wt-cbf28ed8-...`,
+  `tide: integrate tide/wt-cb91a79f-...`) plus TWO `tide: stage planning
+  artifacts (project)` commits — this fix's own artifact-stage commits
+  landing for real.
+
+LEG 1 (verifier) PASS, LEG 2 (planner) PASS. LEG 3 (executor-smoke) FAIL —
+but root-caused as a driver-script limitation, not a regression: git
+archaeology (`git log --oneline -- test/conformance/records/anthropic.md`)
+confirms the same `git ls-remote <remote> tide/wt-<task-uid>` check has
+never once passed on this fixture, across all three prior live runs
+(`2d9cf383` plan 63-09: "this branch was NEVER pushed to the
+git-http-server remote... recorded FAIL, not weakened"; `2b4b8080` 63-14-relap: confirmed the same commit content via
+direct PVC inspection, "bypassing the driver's remote-only check"). Root
+cause: `tide/wt-<uid>` is a branch local to the shared bare repo by design
+(created by `git worktree add -b`, merged in-place by
+`pkg/git.IntegrateTaskBranches` — `cmd/tide-push/main.go:944-945` — entirely
+within the local `bareRepoPath`); only the merged RUN branch is ever pushed
+to origin. The per-task branch is never intended to reach the remote.
+
+## Follow-up recommendation
+
+A dedicated follow-up plan (fix-shape decision, not a `/gsd-quick`/
+`/gsd-debug` — this redefines what LEG 3 asserts "conformant" means) should
+change LEG 3's evidence-gathering in `hack/scripts/conformance-provider.sh`
+to verify the pushed RUN branch's tree contains the Task's declared output
+files with the right content (the same check this round performed by hand),
+rather than checking for a remote ref (`tide/wt-<uid>`) the product never
+creates by design. Once fixed, re-run the SAME live lap to reach a
+genuinely all-PASS anthropic record; plan 63-10's OpenAI lap can then reuse
+this SAME driver/fixture unmodified.
+
+## Spend
+
+3 planner-role dispatches (project, phase, plan — project/phase are the
+already-documented rogue-dispatch class) + 1 real plan-level planner
+dispatch (leg 2) + 2 executor attempts (leg 3, both Tasks) + 1 independent
+verifier dispatch (leg 1), all cheap-tier `claude-haiku-4-5`
+(`estimated-cost:100` cents per Job label), well within the fixture's
+500-cent `absoluteCapCents`. No billing halt fired.
+
+## Cluster (second relap)
+
+`kind-tide-test` created fresh for this run (cert-manager v1.20.2 +
+CRDs + chart installed from `:test` images built at HEAD `c1e12e6d`). Torn
+down after this run (`kind delete cluster --name tide-test`); `kind get
+clusters` returns none.

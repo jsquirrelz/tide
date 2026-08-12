@@ -256,6 +256,24 @@ def _handle_planner_result(
             "empty children list)",
         )
 
+    # 63-14 relap gap-closure: an ORDINARY planner (env.rung=="") has no
+    # file-write tool at all (D-A4) and so no other way to satisfy
+    # internal/controller/artifact_push.go's plannerMaterialized invariant —
+    # its emission MUST also carry a non-empty planning_markdown, or this
+    # dispatch's planning artifact would never exist anywhere on the PVC. A
+    # rung-marked write-capable planner sibling (env.rung != "") already
+    # writes its own real *.md via its worktree and is exempt (mirrors
+    # planner_prompt.render_planner_system_prompt's own rung-gated
+    # instruction — the two must stay in lockstep).
+    if not env.rung and not emission.planning_markdown:
+        return _fail_emission_miss(
+            in_path,
+            stub_path,
+            f"{EMISSION_MISS_REASON}: no planning_markdown in the structured "
+            "emission (an ordinary planner must author its own planning "
+            "artifact inline — see render_planner_system_prompt)",
+        )
+
     children = childcrd.serialize_children(emission)
 
     # Between serialization and the envelope write: the ONE non-agentic
@@ -286,6 +304,7 @@ def _handle_planner_result(
         result=_one_line(result_text),
         terminal_reason="completed",
         child_crds=children,
+        planning_artifact=emission.planning_markdown,
     )
     envelope.write_termination_stub(
         stub_path,
@@ -877,7 +896,7 @@ def main(
         # takes precedence over any broader catch; any OTHER planner
         # agent-loop exception still falls through to agent-error, unchanged.
         try:
-            result_text = run_agent_fn(model, prompt, role=role, level=env.level)
+            result_text = run_agent_fn(model, prompt, role=role, level=env.level, rung=env.rung)
         except agent.EmissionExhaustedError as exc:
             return _fail_emission_miss(
                 resolved_in_path,

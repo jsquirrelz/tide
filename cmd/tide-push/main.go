@@ -1399,6 +1399,15 @@ func stageEnvelopeArtifacts(
 			})
 		} else {
 			mdSrcDir := srcDir
+			// childrenSrcDir tracks where children/*.json is read from,
+			// independently of mdSrcDir (the *.md source) — the two dirs
+			// diverge for the 63-14-relap planning-artifact-dir fallback
+			// below: an ordinary planner's children/*.json always stays in
+			// the envelope dir (srcDir) even though its *.md moves to the
+			// reporter-owned planning/<uid>/ dir. The worktree fallback, by
+			// contrast, co-locates both (a rung candidate's own worktree),
+			// so that branch still reassigns childrenSrcDir too.
+			childrenSrcDir := srcDir
 			mdMatches, gerr := filepath.Glob(filepath.Join(mdSrcDir, "*.md"))
 			if gerr != nil {
 				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
@@ -1423,22 +1432,63 @@ func stageEnvelopeArtifacts(
 					return exitGenericFail
 				}
 				if len(wtMatches) == 0 {
-					// A planner-completed level always emits at least one planning
-					// *.md somewhere (envelope dir OR its worktree); finding neither
-					// means the envelope is genuinely incomplete — fail loudly (D-03).
-					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-					fmt.Fprintf(stderr,
-						"tide-push: stage-envelopes: no *.md under %s or %s (a planner-completed level must have at least one)\n",
-						mdSrcDir, wtSrcDir)
-					return exitGenericFail
+					// 63-14 relap gap-closure (RESULT.md at .planning/phases/
+					// 63-multi-provider-endgame-cli-deprecation-decision/
+					// 63-14-relap/): an ORDINARY (non-rung) LangGraph planner has
+					// no file-write tool at all (D-A4) — it populates neither the
+					// envelope dir NOR a worktree, unlike the write-capable rung
+					// candidate the fallback above covers. The trusted
+					// in-namespace reporter (internal/reporter.
+					// WritePlanningArtifact) writes the planner's model-authored
+					// planning-artifact content to a THIRD candidate location it
+					// creates and owns outright, sidestepping the same cross-uid
+					// PVC-permission conflict WithChildPromptDir's prompts/<uid>/
+					// precedent already worked around: envelopes/<uid>/ and
+					// worktrees/<uid>/ are both writable only by the uid=1000
+					// subagent pod that created them (mode 0755, no group-write),
+					// so the reporter Job (uid 65532) cannot add a new file to
+					// either. Fall back here before failing loud; a rung
+					// candidate (which already satisfied the check above) and
+					// every pre-63-14-relap dispatch shape never reach this
+					// branch, so this is a pure no-op for them.
+					plSrcDir := filepath.Join(cfg.Workspace, "planning", es.UID)
+					plMatches, pgerr := filepath.Glob(filepath.Join(plSrcDir, "*.md"))
+					if pgerr != nil {
+						writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+						fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob *.md in %s: %v\n", plSrcDir, pgerr)
+						return exitGenericFail
+					}
+					if len(plMatches) == 0 {
+						// A planner-completed level always emits at least one planning
+						// *.md somewhere (envelope dir, its worktree, or the reporter-
+						// written planning-artifact dir); finding none of the three
+						// means the envelope is genuinely incomplete — fail loudly (D-03).
+						writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+						fmt.Fprintf(stderr,
+							"tide-push: stage-envelopes: no *.md under %s, %s, or %s (a planner-completed level must have at least one)\n",
+							mdSrcDir, wtSrcDir, plSrcDir)
+						return exitGenericFail
+					}
+					// The reporter writes ONLY the *.md to planning/<uid>/ —
+					// children/*.json stays put in the envelope dir (an
+					// ordinary planner's write_children_dir call always
+					// targets envelopes/<uid>/children/, file-write-tool
+					// access notwithstanding — see verifier/__main__.py's
+					// _handle_planner_result). childrenSrcDir is
+					// deliberately left as srcDir here, unlike the worktree
+					// fallback below. mdSrcDir itself is not read again past
+					// this point (only mdMatches and childrenSrcDir are), so
+					// it is not reassigned here.
+					mdMatches = plMatches
+				} else {
+					mdMatches = wtMatches
+					childrenSrcDir = wtSrcDir
 				}
-				mdSrcDir = wtSrcDir
-				mdMatches = wtMatches
 			}
-			childMatches, gerr := filepath.Glob(filepath.Join(mdSrcDir, "children", "*.json"))
+			childMatches, gerr := filepath.Glob(filepath.Join(childrenSrcDir, "children", "*.json"))
 			if gerr != nil {
 				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob children/*.json in %s: %v\n", mdSrcDir, gerr)
+				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob children/*.json in %s: %v\n", childrenSrcDir, gerr)
 				return exitGenericFail
 			}
 

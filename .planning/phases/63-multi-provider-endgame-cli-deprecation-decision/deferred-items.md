@@ -125,3 +125,15 @@ fixed).
   contract to author a minimal one. Full evidence in
   `test/conformance/records/anthropic.md`'s LEG 3 entry and
   `.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-14-relap/RESULT.md`.
+
+## From the 63-14-relap-2 gap closure (this plan)
+
+- **Not a defect — resolved by the standard build flow.** A bare `go build
+  ./...` fails on `cmd/tide-demo-init/main.go:112:12: pattern all:fixture:
+  no matching files found` in a fresh worktree checkout: `//go:embed
+  all:fixture` needs `cmd/tide-demo-init/fixture/` materialized first via
+  `make demo-fixture` (`go generate ./cmd/tide-demo-init/...`), which the
+  gitignored source-of-truth lock never checks in. `make lint`/`make vet`
+  both depend on `demo-fixture` and run clean. Noted here only because it
+  briefly looked like a regression before `make lint`'s dependency chain
+  resolved it — zero diff from this plan touches `cmd/tide-demo-init/`.

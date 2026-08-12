@@ -424,6 +424,21 @@ func runWithClient(
 		return exitInvariant
 	}
 
+	// 5c. 63-14 relap gap-closure: write an ordinary LangGraph planner's
+	// inline PlanningArtifact content to the shared PVC BEFORE the
+	// idempotency check (step 7) so a prior partial completion (children
+	// materialized, this write not yet attempted) self-heals on retry — the
+	// write itself is idempotent (deterministic content, mirrors
+	// ExpandTidepool's own WriteRoundPrompt precedent). A no-op when the
+	// envelope carries no PlanningArtifact — every CLI-dispatched planner
+	// and every rung-marked write-capable planner sibling, both of which
+	// already write their own *.md directly via a worktree.
+	if err := reporter.WritePlanningArtifact(cfg.TaskUID, cfg.ParentKind, envOut.PlanningArtifact,
+		reporter.FilesystemPromptWriter(cfg.Workspace)); err != nil {
+		fmt.Fprintf(stderr, "tide-reporter: write planning artifact: %v\n", err)
+		return exitInvariant
+	}
+
 	// 6. Resolve the parent CR by name to obtain its live UID (needed for ownerRef).
 	parent, exitCode := resolveParent(ctx, c, cfg, stderr)
 	if exitCode != exitSuccess {

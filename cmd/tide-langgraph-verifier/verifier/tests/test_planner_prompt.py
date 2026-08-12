@@ -157,3 +157,40 @@ def test_hierarchy_levels_never_mention_the_top_level_prompt_field(level: str) -
 
     assert "TOP-LEVEL" not in prompt
     assert "every Task child you emit" not in prompt
+
+
+# ---------------------------------------------------------------------------
+# 63-14 relap gap-closure: the rung-gated planning_markdown instruction.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("level", ["plan", "phase", "milestone", "project"])
+def test_ordinary_planner_every_level_directs_planning_markdown(level: str) -> None:
+    """rung=="" (the default — an ordinary hierarchy planner) must be
+    directed to author the level-independent top-level planning_markdown
+    field, at every level, because only an ordinary planner has no
+    file-write tool of its own to otherwise satisfy plannerMaterialized."""
+    prompt = render_planner_system_prompt(level)
+
+    assert '"planning_markdown"' in prompt
+    assert "SIBLING FIELD" in prompt
+    assert "children" in prompt
+    assert "planning_markdown cannot be materialized" in prompt
+
+
+@pytest.mark.parametrize("level", ["plan", "phase", "milestone", "project"])
+@pytest.mark.parametrize("rung", ["plan", "phase", "milestone", "project"])
+def test_rung_planner_never_mentions_planning_markdown(level: str, rung: str) -> None:
+    """A rung-marked write-capable planner sibling already writes its own
+    real *.md via its worktree (plan_planner.tmpl's {{if .Rung}} block) —
+    directing it to ALSO author planning_markdown would waste output
+    re-authoring the same content inline."""
+    prompt = render_planner_system_prompt(level, rung)
+
+    assert "planning_markdown" not in prompt
+
+
+def test_rung_default_is_empty_string_ordinary_planner_byte_identical() -> None:
+    """Backward-compat guard: every pre-63-14-relap caller omitted `rung`
+    entirely — the default must stay the ordinary-planner contract exactly."""
+    assert render_planner_system_prompt("plan") == render_planner_system_prompt("plan", "")
