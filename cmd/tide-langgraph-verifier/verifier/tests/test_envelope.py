@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from verifier import envelope
+from verifier import envelope, redact
 from verifier.tests.conftest import ENVELOPE_IN_GOLDEN_FIXTURE, ENVELOPE_OUT_GOLDEN_FIXTURE
 
 
@@ -654,3 +654,86 @@ def test_envelope_out_golden_fixture_parity(tmp_path: Path) -> None:
     assert reread["loopRunID"] == golden["loopRunID"]
     assert reread["attemptID"] == golden["attemptID"]
     assert reread["runEvidence"] == golden["runEvidence"]
+
+
+def test_envelope_out_golden_fixture_child_crds_carry_inline_prompt(tmp_path: Path) -> None:
+    """Phase 63 plan 63-14: the golden fixture's one childCRDs entry carries
+    a non-empty inline `prompt` — the wire-contract parity anchor for
+    pkg/dispatch.ChildCRDSpec.Prompt / verifier.childcrd.ChildCRDSpec.prompt,
+    read by BOTH pkg/dispatch/terminal_reason_test.go (Go) and this test
+    (Python) from the SAME Go-emitted golden — never two independently-typed
+    literals."""
+    golden = json.loads(ENVELOPE_OUT_GOLDEN_FIXTURE.read_bytes())
+
+    child_crds = golden["childCRDs"]
+    assert len(child_crds) == 1
+    assert child_crds[0]["kind"] == "Task"
+    assert child_crds[0]["prompt"], "the golden fixture's childCRDs[0].prompt must be non-empty"
+
+    # Round-trip through the SAME write_envelope_out writer, proving the
+    # Python side can carry childCRDs (including the inline prompt) all the
+    # way to a persisted out.json unchanged.
+    out_path_2 = tmp_path / "out.json"
+    envelope.write_envelope_out(
+        out_path_2,
+        exit_code=golden["exitCode"],
+        result=golden["result"],
+        terminal_reason=golden["terminalReason"],
+        child_crds=child_crds,
+    )
+    reread = json.loads(out_path_2.read_text())
+    assert reread["childCRDs"] == child_crds
+    assert reread["childCount"] == len(child_crds)
+
+
+# ---------------------------------------------------------------------------
+# write_gate_output (Phase 63 plan 63-14) — the gate-command output artifact.
+# ---------------------------------------------------------------------------
+
+
+def test_write_gate_output_writes_one_entry_per_command(tmp_path: Path) -> None:
+    """write_gate_output writes a JSON document listing one entry per
+    command, each carrying its command string, exit code, and captured
+    output — mirroring write_findings' writer idiom (mkdir-parents,
+    write_bytes, chmod 0o644)."""
+    target = tmp_path / "gate_output.json"
+    entries = [
+        {"command": "go build ./...", "exitCode": 0, "output": "exit_code=0\nstdout:\n\nstderr:\n"},
+        {"command": "go test ./...", "exitCode": 1, "output": "exit_code=1\nstdout:\n\nstderr:\nFAIL"},
+    ]
+
+    envelope.write_gate_output(target, entries=entries)
+
+    assert target.exists()
+    written = json.loads(target.read_text())
+    assert written == {"commands": entries}
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+
+
+def test_write_gate_output_creates_parent_directories(tmp_path: Path) -> None:
+    target = tmp_path / "nested" / "envelope-dir" / "gate_output.json"
+
+    envelope.write_gate_output(target, entries=[{"command": "true", "exitCode": 0, "output": "exit_code=0"}])
+
+    assert target.exists()
+
+
+def test_write_gate_output_content_is_redacted_before_persistence(tmp_path: Path) -> None:
+    """A synthetic secret matching one of redact.SECRET_PATTERNS planted in
+    a captured command's output does NOT appear in the written artifact
+    (this test's caller — mirroring __main__._run_commands_out_of_band's own
+    call-site discipline — redacts BEFORE persistence, never after); the
+    redaction marker "[REDACTED]" does."""
+    secret = "sk-ant-api03-" + "a" * 40
+    raw_output = f"exit_code=1\nstdout:\nleaked key: {secret}\nstderr:\n"
+    redacted_output = redact.redact_truncate(raw_output)
+    assert secret not in redacted_output
+    assert "[REDACTED]" in redacted_output
+
+    target = tmp_path / "gate_output.json"
+    envelope.write_gate_output(
+        target, entries=[{"command": "leak-secret", "exitCode": 1, "output": redacted_output}]
+    )
+    written_bytes = target.read_bytes()
+    assert secret.encode() not in written_bytes
+    assert b"[REDACTED]" in written_bytes
