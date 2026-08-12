@@ -219,7 +219,7 @@ minikube image load ghcr.io/jsquirrelz/tide-git-http-server:1.0.0
 ```
 
 Apply the same pattern for `tide-push`, `tide-demo-init`, and
-`tide-claude-subagent` if you rebuild those images.
+`tide-langgraph-verifier` if you rebuild those images.
 
 ### tide-projects PVC prewarm on kind (local-path provisioner)
 

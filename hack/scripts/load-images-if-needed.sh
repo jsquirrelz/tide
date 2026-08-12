@@ -33,7 +33,7 @@ IMAGES=(
   "ghcr.io/jsquirrelz/tide-stub-subagent"
   "ghcr.io/jsquirrelz/tide-credproxy"
   "ghcr.io/jsquirrelz/tide-push"
-  "ghcr.io/jsquirrelz/tide-claude-subagent"
+  "ghcr.io/jsquirrelz/tide-langgraph-verifier"
   "ghcr.io/jsquirrelz/tide-reporter"
 )
 
@@ -43,7 +43,7 @@ DOCKERFILES=(
   "images/stub-subagent/Dockerfile"
   "images/credproxy/Dockerfile"
   "images/tide-push/Dockerfile"
-  "images/claude-subagent/Dockerfile"
+  "cmd/tide-langgraph-verifier/Dockerfile"
   "images/tide-reporter/Dockerfile"
 )
 

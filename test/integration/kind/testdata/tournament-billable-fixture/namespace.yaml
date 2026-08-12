@@ -27,12 +27,13 @@
 #     latitude). request.n:2 deliberately DIFFERS from the shared chart
 #     default n:3, proving the request-override resolution.
 #
-# Both legs run REAL candidate/merge planner dispatch (ghcr.io/jsquirrelz/
-# tide-claude-subagent, the real CLI subagent) and a REAL K=2 verifier panel
-# (ghcr.io/jsquirrelz/tide-langgraph-verifier, built from this worktree's
-# HEAD) — the panel-seat naming fix (tournamentPanelSeatJobName, 61-07) and
-# the whole tournament reduce->panel->rank->merge->winner-carry->salvage/
-# prune chain are exercised against real dispatch for the first time.
+# Both legs run REAL candidate/merge planner dispatch AND a REAL K=2 verifier
+# panel on the SAME unified image (ghcr.io/jsquirrelz/tide-langgraph-verifier,
+# built from this worktree's HEAD, Role-gated per envelope — the CLI-backed
+# candidate/merge planner image this fixture originally exercised was removed
+# in Phase 63 D-02) — the panel-seat naming fix (tournamentPanelSeatJobName,
+# 61-07) and the whole tournament reduce->panel->rank->merge->winner-carry->
+# salvage/prune chain are exercised against real dispatch for the first time.
 #
 # Scope decision (mirrors 56-10/59-12's own "scope the real image to the
 # level under test" precedent): subagent.levels.task.image stays pinned to
@@ -76,9 +77,8 @@
 #   0. Pre-flight (before ANY spend): rebuild the affected images from HEAD
 #      on a FRESH kind cluster (controller, tide-reporter, tide-push,
 #      tide-langgraph-verifier, credproxy — via `make test-int-kind-prep`),
-#      pull+kind-load the real tide-claude-subagent image, confirm digests
-#      changed from any prior lap. Install the chart with a real
-#      ANTHROPIC_API_KEY-backed provider secret and this fixture's
+#      confirm digests changed from any prior lap. Install the chart with a
+#      real ANTHROPIC_API_KEY-backed provider secret and this fixture's
 #      overrides (see config-declared.yaml for the tournament gate values;
 #      layer them onto the baseline `helm upgrade --install` via `-f`).
 #      Confirm a pre-flight 200 on /v1/messages with the real key.

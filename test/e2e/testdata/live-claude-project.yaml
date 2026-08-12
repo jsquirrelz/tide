@@ -11,7 +11,9 @@
 #     use "$1.00 / usdCap=1.00" framing; this YAML uses the schema-correct
 #     cents field per Phase 2 D-D2.
 #   - Project.Spec.git is the per-project push target (Phase 3 D-B6).
-#   - Project.Spec.subagent.image pins the real claude-subagent image (D-C2).
+#   - Project.Spec.subagent.image pins the real LangGraph subagent image
+#     (D-C2; the CLI image this field used to pin was removed in Phase 63
+#     D-02).
 #   - llmCredsSecretRef => providerSecretRef (Phase 2 D-C1..C4 credproxy reads).
 ---
 apiVersion: v1
@@ -79,11 +81,12 @@ spec:
   budget:
     absoluteCapCents: 100
 
-  # Phase 3 D-C2: pin the real Claude image (NOT the stub). Override the
+  # Phase 3 D-C2: pin the real LangGraph subagent image (NOT the stub;
+  # Phase 63 D-02 removed the CLI image this used to pin). Override the
   # Helm-chart default opus model with haiku for cost discipline — milestone
   # planning on a <500 LOC fixture stays well under $1.00.
   subagent:
-    image: ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0-dev
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:v0.1.0-dev
     model: claude-haiku-4-5
     levels:
       milestone:

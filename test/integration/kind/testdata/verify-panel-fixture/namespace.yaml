@@ -54,8 +54,8 @@
 #        kubectl apply -f config/crd/bases/
 #        helm upgrade --install tide charts/tide -n tide-system --create-namespace \
 #          --set controllerManager.manager.image.{repository=controller,tag=test,pullPolicy=IfNotPresent} \
-#          --set images.{claudeSubagent,credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test \
-#          --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-claude-subagent:test \
+#          --set images.{credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test \
+#          --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-langgraph-verifier:test \
 #          --set subagent.verify.model=claude-sonnet-4-6 \
 #          --set-json subagent.verify.levels.task='{
 #            "enabled": true,

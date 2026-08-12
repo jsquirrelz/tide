@@ -1,5 +1,14 @@
 # shadow-pair-task-rung — the task-rung shadow-pair fixture
 
+**HISTORICAL (Phase 63 D-02):** the CLI-backed subagent image this fixture
+shadow-paired against the LangGraph candidate was removed once every rung
+promoted (the task rung — the ladder's last — cleared its floor 2026-08-04,
+per the decision doc's Parity Table). The apply sequence below can no longer
+run end-to-end as written — the sibling-image substitution instructs an
+image that no longer builds from source. The directory is preserved as the
+historical record of the task rung's promotion evidence, not as a
+currently-runnable fixture.
+
 Plan 60-06, Task 1. The fifth and final rung fixture in the Phase 57/57.1/60
 ladder: a Project scoped to the existing `examples/projects/medium`
 in-cluster git remote, an N=2 tidepool Task carrying group-level `rung: task`
@@ -46,12 +55,15 @@ already-shipped, permanent in-cluster git remote (namespace
    found` for every object in that file — found live, plan 60-06 Task 2):
 
    ```sh
-   CLI_IMAGE=ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+   CLI_IMAGE=<the removed CLI-backed subagent image; see git history>
    LANGGRAPH_IMAGE=ghcr.io/jsquirrelz/tide-langgraph-verifier:test
    sed "s|__CLI_IMAGE__|${CLI_IMAGE}|" project.yaml | kubectl apply -f -
    ```
 
-   Note: the CLI subagent image itself needs NO Phase-60 code changes (the
+   (HISTORICAL — see the note at the top of this file; `CLI_IMAGE` no longer
+   resolves to a buildable image post-Phase-63-D-02.)
+
+   Note: the CLI subagent image itself needed NO Phase-60 code changes (the
    Pattern 1/2 fixes live in the manager binary, `internal/controller/`);
    only `controller`/`tide-reporter` (manager+reporter) and
    `tide-langgraph-verifier` need a fresh `:test` build from HEAD for this
