@@ -564,7 +564,7 @@ Plans:
   4. A new provider's pricing rows are empirically probed and covered by the drift-check mechanism before that provider dispatches billable work. *(Recorded operator override, CONTEXT D-15: the "empirically probed" clause is waived — OpenAI rows are transcribed from the published pricing page and extended into the weekly drift check; no console-verified replay. The satisfied concept is rows-exist-and-are-drift-watched before billable dispatch.)*
   5. A recorded decision doc (parity table per role, cost deltas, incident list) resolves deprecate/retain-as-fallback/retain for the CLI runtime, wired into chart defaults. *(Posture pre-decided at the phase discussion, CONTEXT D-01/D-02: DEPRECATE with immediate code removal — the phase records the decision and executes the removal rather than parking for it.)*
 
-**Plans**: 13 plans in 8 waves
+**Plans**: 14 plans in 8 waves
 
 Plans:
 **Wave 1**
@@ -591,6 +591,7 @@ Plans:
 **Wave 5** *(blocked on Wave 4 completion)*
 
 - [ ] 63-10-PLAN.md — OpenAI TLS/credproxy smoke + three-leg billable conformance laps + D-13 gate flip in the record commit (wave 5)
+- [ ] 63-14-PLAN.md — Gap closure: ordinary-planner Task-child emission via inline prompt + reporter write site, gate-command output persistence, read-only-sandbox gate root-fix, Anthropic all-PASS re-lap (wave 5, gap closure)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
