@@ -241,6 +241,101 @@ func TestRunInlinePromptWritesArtifactAndMaterializesTask(t *testing.T) {
 	}
 }
 
+// TestRunPlanningArtifactWrittenToDisk is the 63-14 relap gap-closure full-
+// pass proof: runWithClient over an out.json whose PlanningArtifact carries
+// model-authored content exits 0 and leaves the content on the workspace at
+// the deterministic planning/<uid>/<filename>.md path
+// internal/reporter.WritePlanningArtifact composes — the SAME materialize
+// step (5c) that runs regardless of whether the envelope also carries
+// ChildCRDs.
+func TestRunPlanningArtifactWrittenToDisk(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-uid-planning-artifact"
+	parentName := "parent-plan-planning-artifact"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      parentName,
+			Namespace: parentNS,
+			UID:       types.UID("plan-uid-planning-artifact"),
+		},
+	}
+
+	const wantContent = "# ordinary planner plan\n\nDecomposed into one Task.\n"
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "task-child", Spec: inlinePromptTaskSpec(t, parentName), Prompt: "do the thing"},
+		},
+		PlanningArtifact: wantContent,
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace:       workspace,
+		TaskUID:         taskUID,
+		ParentName:      parentName,
+		ParentNamespace: parentNS,
+		ParentKind:      "Plan",
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, stderr=%q, want 0", code, stderr.String())
+	}
+
+	wantPath := filepath.Join(workspace, "planning", taskUID, "PLAN.md")
+	got, err := os.ReadFile(wantPath)
+	if err != nil {
+		t.Fatalf("read written planning artifact %q: %v", wantPath, err)
+	}
+	if string(got) != wantContent {
+		t.Errorf("written planning artifact = %q, want %q", got, wantContent)
+	}
+}
+
+// TestRunPlanningArtifactOversizedFailsInvariant proves an oversized
+// PlanningArtifact fails closed (exitInvariant) rather than silently
+// truncating or materializing children while dropping the artifact.
+func TestRunPlanningArtifactOversizedFailsInvariant(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-uid-planning-artifact-oversized"
+	parentName := "parent-plan-planning-artifact-oversized"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      parentName,
+			Namespace: parentNS,
+			UID:       types.UID("plan-uid-planning-artifact-oversized"),
+		},
+	}
+
+	oversized := strings.Repeat("x", 64*1024+1)
+	envOut := pkgdispatch.EnvelopeOut{PlanningArtifact: oversized}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace:       workspace,
+		TaskUID:         taskUID,
+		ParentName:      parentName,
+		ParentNamespace: parentNS,
+		ParentKind:      "Plan",
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitInvariant {
+		t.Fatalf("runWithClient exit=%d, want %d (exitInvariant); stderr=%q", code, exitInvariant, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "planning artifact") {
+		t.Errorf("stderr = %q, want it to mention the planning artifact failure", stderr.String())
+	}
+}
+
 // Test 2: idempotent re-run — ChildrenAlreadyMaterialized short-circuits; no
 // duplicate children created.
 func TestRunIdempotent(t *testing.T) {
