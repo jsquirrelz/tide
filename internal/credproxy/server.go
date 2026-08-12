@@ -147,47 +147,6 @@ func isCreditExhaustion(body []byte) bool {
 	return strings.Contains(strings.ToLower(string(body)), "credit balance")
 }
 
-// allowedRoutes is the defense-in-depth allowlist of (method, path-prefix)
-// tuples that the proxy forwards to the upstream (CR-04). Any request whose
-// (method, path) is not in this set is rejected with 403, preventing a
-// compromised subagent from reaching arbitrary Anthropic API endpoints
-// (e.g. /v1/files/*, admin/billing surfaces) using the real org-level key.
-//
-// Keep this list narrow: only the SDK surface the subagent legitimately
-// uses (currently the Messages API surface). Phase 3+ may expand this if
-// the executor SDK genuinely requires more endpoints.
-var allowedRoutes = []struct {
-	method string
-	prefix string
-}{
-	{http.MethodPost, "/v1/messages"},
-	{http.MethodPost, "/v1/messages/count_tokens"},
-}
-
-// isAllowedRoute returns true iff (method, path) matches the hardcoded
-// baseline allowlist or any ExtraAllowedRoutes entry on the Proxy.
-//
-// The baseline is checked first and is always enforced — operator
-// ExtraAllowedRoutes are additive extensions, not replacements (P4.2).
-func (p *Proxy) isAllowedRoute(method, path string) bool {
-	// Hardcoded baseline (CR-04 — preserved verbatim, cannot be removed).
-	for _, route := range allowedRoutes {
-		if method != route.method {
-			continue
-		}
-		if path == route.prefix || strings.HasPrefix(path, route.prefix+"/") {
-			return true
-		}
-	}
-	// Per-Project extensions injected via TIDE_ALLOWED_ROUTES (Phase 04.1 P4.2).
-	for _, r := range p.ExtraAllowedRoutes {
-		if method == r.Method && (path == r.PathPrefix || strings.HasPrefix(path, r.PathPrefix+"/")) {
-			return true
-		}
-	}
-	return false
-}
-
 // isAllowedForRoute returns true iff (method, path) is permitted for route
 // (Phase 63 D-09) — the per-provider dispatch mechanism Handler uses. path is
 // expected to already be prefix-stripped.
@@ -304,13 +263,19 @@ func (p *Proxy) Handler() (http.Handler, error) {
 
 		// Phase 13 D-04, generalized by Phase 63 D-09/D-11/D-12: ModifyResponse
 		// inspects error responses (>=400) using THIS route's own billing
-		// classifier. On detection, it sets the SHARED billingHalted latch —
-		// D-11 keeps BillingHalt project-wide regardless of which provider
-		// tripped it — so subsequent requests to ANY route short-circuit
-		// without contacting their upstream. The body is passed through
-		// byte-identical to the subagent (RESEARCH Pitfall 5: always restore
-		// resp.Body after io.ReadAll, even on error paths). Success responses
-		// (< 400) are never read, so streaming completions are untouched.
+		// classifier. On detection, it sets the billingHalted latch shared by
+		// every route in THIS credproxy process (one sidecar per Task pod —
+		// the latch's short-circuit is per-pod, never cross-pod), so this
+		// pod's subsequent requests to ANY route short-circuit without
+		// contacting their upstream, regardless of which provider tripped it
+		// (D-11's cross-route half). The genuinely PROJECT-wide behavior is a
+		// separate mechanism: the CONTROLLER sets the BillingHalt Project
+		// condition after reading the halt evidence from the dispatch
+		// (billing_halt.go) — no latch state propagates between pods. The
+		// body is passed through byte-identical to the subagent (RESEARCH
+		// Pitfall 5: always restore resp.Body after io.ReadAll, even on error
+		// paths). Success responses (< 400) are never read, so streaming
+		// completions are untouched.
 		rp.ModifyResponse = func(resp *http.Response) error {
 			if resp.StatusCode < 400 {
 				return nil
@@ -382,10 +347,13 @@ func (p *Proxy) Handler() (http.Handler, error) {
 
 		// Phase 13 D-04, D-11: fail-fast latch. After the first
 		// billing/quota-exhaustion response from EITHER provider, short-circuit
-		// every subsequent request — to ANY route — locally without contacting
-		// the upstream. BillingHalt is project-wide (D-11): a stop-and-look
-		// event for the one operator paying both bills, not a per-provider
-		// scoped condition.
+		// every subsequent request from THIS pod — to ANY route — locally
+		// without contacting the upstream. The latch is per-credproxy-process
+		// (one sidecar per Task pod): D-11's contract here is cross-ROUTE,
+		// not cross-pod — the project-wide stop-and-look for the one operator
+		// paying both bills is the BillingHalt Project condition the
+		// CONTROLLER stamps after reading the halt evidence (billing_halt.go),
+		// never this latch propagating between pods.
 		//
 		// WR-03 (Plan 13-05): the body is DELIBERATELY non-matching for
 		// isBillingFailureReason (no "credit balance" substring). The reconciler

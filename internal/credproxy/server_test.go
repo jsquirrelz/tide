@@ -239,45 +239,52 @@ func TestProxyHandler_RejectsUnlistedRouteWith403(t *testing.T) {
 	}
 }
 
-// TestProxy_IsAllowedRoute_BaselineUnchanged asserts that the hardcoded
-// baseline routes are always allowed, even when ExtraAllowedRoutes is empty.
-func TestProxy_IsAllowedRoute_BaselineUnchanged(t *testing.T) {
+// TestProxy_IsAllowedForRoute_AnthropicBaselineUnchanged asserts that the
+// anthropic route's own baseline allowlist is always allowed, even when
+// ExtraAllowedRoutes is empty. (IN-01, Phase 63 code review: these three
+// tests drove the legacy package-level allowedRoutes/isAllowedRoute pair —
+// a dead-in-production duplicate of anthropicRoute.Allowlist that Handler
+// no longer consulted; they now exercise the ONE production path,
+// isAllowedForRoute against anthropicRoute, so the allowlist cannot drift
+// across two copies.)
+func TestProxy_IsAllowedForRoute_AnthropicBaselineUnchanged(t *testing.T) {
 	p := &Proxy{}
-	if !p.isAllowedRoute("POST", "/v1/messages") {
+	if !p.isAllowedForRoute(anthropicRoute, "POST", "/v1/messages") {
 		t.Error("baseline POST /v1/messages should be allowed")
 	}
-	if !p.isAllowedRoute("POST", "/v1/messages/count_tokens") {
+	if !p.isAllowedForRoute(anthropicRoute, "POST", "/v1/messages/count_tokens") {
 		t.Error("baseline POST /v1/messages/count_tokens should be allowed")
 	}
 }
 
-// TestProxy_IsAllowedRoute_ExtraAllowed asserts that ExtraAllowedRoutes
-// extends the allowlist additively (Phase 04.1 P4.2).
-func TestProxy_IsAllowedRoute_ExtraAllowed(t *testing.T) {
+// TestProxy_IsAllowedForRoute_ExtraAllowed asserts that ExtraAllowedRoutes
+// extends the allowlist additively (Phase 04.1 P4.2) — a Provider-less
+// RouteSpec binds to "anthropic" (effectiveProvider's legacy default).
+func TestProxy_IsAllowedForRoute_ExtraAllowed(t *testing.T) {
 	p := &Proxy{ExtraAllowedRoutes: []RouteSpec{{Method: "POST", PathPrefix: "/v1/files"}}}
-	if !p.isAllowedRoute("POST", "/v1/files") {
+	if !p.isAllowedForRoute(anthropicRoute, "POST", "/v1/files") {
 		t.Error("extra route /v1/files should be allowed")
 	}
-	if !p.isAllowedRoute("POST", "/v1/files/abc") {
+	if !p.isAllowedForRoute(anthropicRoute, "POST", "/v1/files/abc") {
 		t.Error("path-prefix match /v1/files/abc should be allowed")
 	}
 	// Baseline still applies when extras are set.
-	if !p.isAllowedRoute("POST", "/v1/messages") {
+	if !p.isAllowedForRoute(anthropicRoute, "POST", "/v1/messages") {
 		t.Error("baseline /v1/messages should still be allowed with extra routes present")
 	}
 }
 
-// TestProxy_IsAllowedRoute_RejectsUnlisted asserts that a method or path
-// not in the baseline or ExtraAllowedRoutes is rejected.
-func TestProxy_IsAllowedRoute_RejectsUnlisted(t *testing.T) {
+// TestProxy_IsAllowedForRoute_RejectsUnlisted asserts that a method or path
+// not in the route's baseline or its ExtraAllowedRoutes is rejected.
+func TestProxy_IsAllowedForRoute_RejectsUnlisted(t *testing.T) {
 	p := &Proxy{ExtraAllowedRoutes: []RouteSpec{{Method: "POST", PathPrefix: "/v1/files"}}}
-	if p.isAllowedRoute("DELETE", "/v1/files") {
+	if p.isAllowedForRoute(anthropicRoute, "DELETE", "/v1/files") {
 		t.Error("non-allowed method DELETE should be rejected")
 	}
-	if p.isAllowedRoute("POST", "/v1/admin/users") {
+	if p.isAllowedForRoute(anthropicRoute, "POST", "/v1/admin/users") {
 		t.Error("unlisted path /v1/admin should be rejected (also webhook-denied but proxy is defense-in-depth)")
 	}
-	if p.isAllowedRoute("GET", "/v1/messages") {
+	if p.isAllowedForRoute(anthropicRoute, "GET", "/v1/messages") {
 		t.Error("GET on POST-only baseline route should be rejected")
 	}
 }
