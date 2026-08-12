@@ -163,10 +163,12 @@ pricing:
 # dropped). Subagent image default now flows via subagent.defaults.image →
 # CLAUDE_SUBAGENT_IMAGE env var on the manager Deployment.
 #
-# Phase 3 plan 03-09 additions: claudeSubagent (D-C2 real-Claude image, swaps
-# in alongside stubSubagent; both images stay buildable so chaos-resume and
-# kind smoke tests keep working with the stub) and tidePush (D-B1 dedicated
-# push-Job image — orchestrator-side gitleaks + go-git push-with-lease).
+# Phase 3 plan 03-09 additions: a real-Claude CLI-backed subagent image (D-C2,
+# swapped in alongside stubSubagent so chaos-resume and kind smoke tests kept
+# working with the stub) — that image and its `images.claudeSubagent` chart
+# key were removed in Phase 63 D-02 (see the Phase 63 plan 12 comment below) —
+# and tidePush (D-B1 dedicated push-Job image — orchestrator-side gitleaks +
+# go-git push-with-lease).
 #
 # Production reproducibility: tags are mutable in the OCI spec; pin by
 # `@sha256:<digest>` in production overrides (`--set images.tidePush.tag=...`
@@ -191,16 +193,18 @@ images:
     repository: ghcr.io/jsquirrelz/tide-push
     tag: ""
     pullPolicy: IfNotPresent
-  # Phase 3 plan 03-09 (D-C2 swap-in): real Claude-Code-backed subagent image.
-  # Used as the default fallback when Project.Spec.subagent.image is empty;
-  # individual Projects can pin a different vendor image per Project (D-C2).
-  # Wired to controller via CLAUDE_SUBAGENT_IMAGE env var on manager Deployment.
-  # In production, prefer pinning by @sha256 digest — tag-based pulls of mutable tags
-  # are not reproducible across pulls.
-  claudeSubagent:
-    repository: ghcr.io/jsquirrelz/tide-claude-subagent
-    tag: ""
-    pullPolicy: IfNotPresent
+  # Phase 63 plan 12 (MIG-06 D-02): the `claudeSubagent` key (the real
+  # Claude-Code-CLI-backed subagent image added in Phase 3 plan 03-09, D-C2)
+  # is REMOVED here — a deliberate, recorded exception to this chart's
+  # normally FIXED, additive-only contract. The CLI runtime it referenced no
+  # longer builds from source or ships in the release manifest (see
+  # .planning/notes/cli-deprecation-decision-2026-08.md's Removal Scope and
+  # Chart-Contract Exception sections). Same precedent class as the Phase 13
+  # D-01 `--subagent-image` flag drop (above): a stale key that would either
+  # trip verify-chart-images-published or point at an unbuilt image is worse
+  # than the deliberate removal. subagent.defaults.image (below) is the
+  # chart's sole subagent-image default now — the LangGraph authoring/executor
+  # image, ghcr.io/jsquirrelz/tide-langgraph-verifier.
   # Phase 09 plan 09-06 (REQ-09-01): in-namespace reporter image. The reader Job
   # runs in the project namespace as tide-reporter SA, reads out.json from the PVC,
   # and materializes child CRDs via the K8s API (Option C architecture).
@@ -272,11 +276,12 @@ images:
 # authoring/executor image (ghcr.io/jsquirrelz/tide-langgraph-verifier — same
 # repository as images.tideLanggraph above; one canonical spelling of that
 # image, selected via its envelope Role rather than a separate binary). The
-# CLI-backed subagent (ghcr.io/jsquirrelz/tide-claude-subagent) is DEPRECATED
-# and its removal is in progress — see .planning/notes/cli-deprecation-decision-2026-08.md
-# for the decision record. This flip is gated on a live tidepool reduce proof
+# former CLI-backed subagent image was DEPRECATED and its code, image, and
+# chart key REMOVED in Phase 63 D-02 — see
+# .planning/notes/cli-deprecation-decision-2026-08.md for the decision record.
+# The flip above was gated on a live tidepool reduce proof
 # (.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-11-reduce-live-proof/RESULT.md)
-# proving the ported reduce path works on this image before every install's
+# proving the ported reduce path worked on this image before every install's
 # dispatch runtime moved onto it. The stub opt-in mechanism is UNCHANGED — it
 # remains explicit opt-in for tests/CI only, never injected implicitly:
 #   --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:<tag>

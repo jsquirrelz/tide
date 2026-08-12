@@ -18,10 +18,10 @@ package pricing
 
 import "testing"
 
-// TestCost_Anthropic ports internal/subagent/anthropic/pricing_test.go's
-// TestEstimatedCostCents assertions that are NOT PricingOverrides-specific
-// (override-merge stays covered in the anthropic package's own test file,
-// which exercises the delegating methods until that package is deleted).
+// TestCost_Anthropic ports the anthropic-CLI package's own pricing_test.go
+// TestEstimatedCostCents assertions (that package, and its delegating-method
+// test coverage, were removed in Phase 63 D-02 — this port is now the sole
+// coverage for these assertions).
 func TestCost_Anthropic(t *testing.T) {
 	tbl, ok := Table(VendorAnthropic)
 	if !ok {
@@ -177,8 +177,9 @@ func TestEstimatedCostCents_Sonnet5Row(t *testing.T) {
 	}
 }
 
-// TestCacheSavings_Anthropic ports internal/subagent/anthropic/pricing_test.go's
-// TestCacheSavingsCents assertions.
+// TestCacheSavings_Anthropic ports the anthropic-CLI package's own
+// pricing_test.go TestCacheSavingsCents assertions (that package was removed
+// in Phase 63 D-02).
 func TestCacheSavings_Anthropic(t *testing.T) {
 	tbl, _ := Table(VendorAnthropic)
 
@@ -226,8 +227,9 @@ func TestCacheSavings_Anthropic(t *testing.T) {
 	})
 }
 
-// TestLookupNormalizer_Anthropic ports internal/subagent/anthropic/pricing_test.go's
-// TestLookupPriceNormalizer non-override assertions: exact lookup first, then
+// TestLookupNormalizer_Anthropic ports the anthropic-CLI package's own
+// pricing_test.go TestLookupPriceNormalizer non-override assertions (that
+// package was removed in Phase 63 D-02): exact lookup first, then
 // exactly one trailing -YYYYMMDD strip retry, then the conservative tier. NO
 // family prefix-matching — a genuinely unknown model must never inherit an
 // old cheaper family rate.

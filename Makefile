@@ -286,23 +286,6 @@ eval: ## count_tokens pre-flight (online, requires TIDE_PROXY_ENDPOINT + TIDE_SI
 		-token "$(TIDE_SIGNED_TOKEN)" \
 		-model "$(or $(EVAL_MODEL),claude-sonnet-4-6)"
 
-.PHONY: spike
-spike: ## cross-pod cache prefix spike (online, requires TIDE_PROXY_ENDPOINT + TIDE_SIGNED_TOKEN; dispatches two real claude -p --bare calls with distinct --add-dir paths and reports a PASS/FAIL cache hit verdict).
-	@if [ -z "$$TIDE_PROXY_ENDPOINT" ]; then \
-		echo "ERROR: TIDE_PROXY_ENDPOINT env not set — refusing to run spike"; \
-		echo "       Start a credproxy on kind-tide-dogfood and export TIDE_PROXY_ENDPOINT=https://127.0.0.1:8443"; \
-		exit 1; \
-	fi
-	@if [ -z "$$TIDE_SIGNED_TOKEN" ]; then \
-		echo "ERROR: TIDE_SIGNED_TOKEN env not set — refusing to run spike"; \
-		echo "       Mint and export a valid HMAC signed token for the running credproxy"; \
-		exit 1; \
-	fi
-	go run -tags spike ./cmd/tide-spike/ \
-		-proxy "$(TIDE_PROXY_ENDPOINT)" \
-		-token "$(TIDE_SIGNED_TOKEN)" \
-		-model "$(or $(EVAL_MODEL),claude-sonnet-4-6)"
-
 .PHONY: spike-langgraph-tls
 spike-langgraph-tls: ## Phase 48 D-06/EVAL-02 — live credproxy-TLS spike (requires ~/.tide/anthropic.key; ~fractions of a cent). Stands up real credproxy + mints a throwaway token + runs one max_tokens=1 ChatAnthropic.invoke() through tide-langgraph-verifier trusting SSL_CERT_FILE alone. RE-RUN THIS on any of the 7 D-10 runtime pins bumping — the SSL_CERT_FILE-alone answer is a durable regression signal, not a one-time throwaway.
 	@bash hack/scripts/spike-langgraph-tls.sh
@@ -411,8 +394,8 @@ docker-buildx: ## Build and push docker image for the manager for cross-platform
 	rm Dockerfile.cross
 
 .PHONY: docker-buildx-snapshot
-docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of all 9 component images (no push; IMAGE_TAG=$(IMAGE_TAG)).
-	@echo "Building all 9 component images for linux/amd64,linux/arm64 (no push; tag=$(IMAGE_TAG))..."
+docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of all 8 component images (no push; IMAGE_TAG=$(IMAGE_TAG)).
+	@echo "Building all 8 component images for linux/amd64,linux/arm64 (no push; tag=$(IMAGE_TAG))..."
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-controller:$(IMAGE_TAG) -f ./Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
@@ -425,8 +408,6 @@ docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of
 		-t ghcr.io/jsquirrelz/tide-push:$(IMAGE_TAG) -f images/tide-push/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-reporter:$(IMAGE_TAG) -f images/tide-reporter/Dockerfile .
-	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
-		-t ghcr.io/jsquirrelz/tide-claude-subagent:$(IMAGE_TAG) -f images/claude-subagent/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-langgraph-verifier:$(IMAGE_TAG) -f cmd/tide-langgraph-verifier/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \

@@ -37,9 +37,9 @@ limitations under the License.
 // Provider-firewall note: this file classifies at the envelope level
 // (Usage.PricingFallbackModel is provider-neutral) with no SDK import. The
 // per-vendor price-table lookup that SETS the flag lives in
-// internal/pricing/pricing.go (Phase 63 PROV-04 relocation out of the dying
-// internal/subagent/anthropic CLI package); this helper is legal in package
-// controller.
+// internal/pricing/pricing.go (Phase 63 PROV-04 relocation out of the
+// anthropic-CLI package, removed in the same phase's D-02); this helper is
+// legal in package controller.
 package controller
 
 import (

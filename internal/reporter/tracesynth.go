@@ -19,12 +19,21 @@ limitations under the License.
 // call-1 prompt) and emits one redacted, size-bounded OpenInference LLM-kind
 // span per API call (D-01).
 //
-// This is specifically the anthropic-CLI runtime's trace adapter behind the
-// Phase 45 ADAPT-01 seam: it parses that runtime's events.jsonl stream
-// format and nothing else. pkg/dispatch.SelfInstruments is the routing
-// datum the manager consults to decide whether a dispatch's reporter Job
-// should invoke this parser at all — see cmd/tide-reporter/main.go's
-// synthesizeSpans skip guard, which is the sole point that honors it.
+// This is the Phase 45 ADAPT-01 seam's adapter for any non-self-instrumenting
+// runtime: it parses the events.jsonl stream-json format a subagent
+// implementation tees its own stdout through and nothing else.
+// pkg/dispatch.SelfInstruments is the routing datum the manager consults to
+// decide whether a dispatch's reporter Job should invoke this parser at all —
+// see cmd/tide-reporter/main.go's synthesizeSpans skip guard, which is the
+// sole point that honors it. The anthropic-CLI runtime that originally wrote
+// events.jsonl in this format was removed in Phase 63 D-02; no in-tree
+// runtime writes it today (the LangGraph image self-instruments and skips
+// this path via SelfInstruments; the stub-subagent image emits no
+// events.jsonl at all), so this parser is currently dormant — kept as the
+// adapter contract for any future non-self-instrumenting Subagent
+// implementation. cmd/tide-reporter/main.go's synthesizeSpans call site is
+// best-effort and tolerates a missing events.jsonl (an empty calls slice),
+// so this dormancy is silent, not an error.
 //
 // Like materialize.go, this file is intentionally import-safe from cmd
 // binaries: its only dependencies are the standard library,
@@ -157,9 +166,10 @@ type rawContentBlock struct {
 	Content json.RawMessage `json:"content,omitempty"`
 }
 
-// promptArtifact is the shape read at .promptPath — mirrors
-// internal/subagent/anthropic/subagent.go's promptArtifact exactly (the same
-// children/task-NN.json convention).
+// promptArtifact is the shape read at .promptPath — mirrors a runtime's own
+// in-pod promptArtifact decoder exactly (the same children/task-NN.json
+// convention; the anthropic-CLI runtime's own decoder was removed in
+// Phase 63 D-02).
 type promptArtifact struct {
 	Spec struct {
 		Prompt string `json:"prompt"`

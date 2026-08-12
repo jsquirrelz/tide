@@ -24,8 +24,10 @@ limitations under the License.
 // are lifted verbatim from internal/controller/dispatch_helpers.go (plan
 // 09-04) to position the spec-parent-ref idempotency guard (cascade-9/10/11
 // Pitfall 3) at the create-site — the reader Job IS the create-site under
-// Option C. The runner-side mirror of ChildKindAllowlist in
-// internal/subagent/anthropic/subagent.go stays as defense-in-depth.
+// Option C. A runner-side mirror of ChildKindAllowlist stays as
+// defense-in-depth wherever a runtime reads its own child-CRD handoff files —
+// today that is cmd/tide-langgraph-verifier/verifier/childcrd.py (the
+// anthropic-CLI runtime's own Go-side mirror was removed in Phase 63 D-02).
 package reporter
 
 import (
@@ -744,10 +746,11 @@ func isRoundPromptPath(path string) bool {
 	return strings.HasPrefix(path, generateFilterPromptPathPrefix) || strings.HasPrefix(path, tournamentPromptPathPrefix)
 }
 
-// promptArtifactSpec/promptArtifactFile mirror the promptArtifact shape
-// internal/subagent/anthropic/subagent.go's readPromptArtifact decodes
-// ({"spec":{"prompt":"..."}}) — the SAME shape an ordinary planner-authored
-// children/<name>.json carries, so a generate-and-filter candidate's in-pod
+// promptArtifactSpec/promptArtifactFile mirror the promptArtifact shape a
+// runtime's own in-pod readPromptArtifact decodes ({"spec":{"prompt":"..."}}) —
+// today cmd/tide-langgraph-verifier/verifier/__main__.py's readPromptArtifact
+// (the anthropic-CLI runtime's own decoder was removed in Phase 63 D-02) —
+// the SAME shape an ordinary planner-authored children/<name>.json carries, so a generate-and-filter candidate's in-pod
 // prompt read is byte-identical to any other Task's, regardless of who
 // produced the file. Phase 63 plan 63-14 renamed this from the original
 // generateFilterPromptSpec/generateFilterPromptFile names (Plan 59-13) to a
@@ -951,11 +954,12 @@ func WritePlanningArtifact(taskUID, parentKind, content string, w PromptWriter) 
 
 // FilesystemPromptWriter returns a PromptWriter rooted at workspaceRoot —
 // the reporter Job's own PVC mount point (cmd/tide-reporter's --workspace
-// flag). Mirrors readPromptArtifact's (internal/subagent/anthropic/
-// subagent.go) traversal defense exactly, so a write and its later in-pod
-// read agree on the same path-safety contract: empty/absolute paths and
-// ".."-escapes are rejected before any OS call; the resolved path must stay
-// under workspaceRoot.
+// flag). Mirrors a runtime's own readPromptArtifact traversal defense
+// exactly (today cmd/tide-langgraph-verifier/verifier/__main__.py's; the
+// anthropic-CLI runtime's own decoder was removed in Phase 63 D-02), so a
+// write and its later in-pod read agree on the same path-safety contract:
+// empty/absolute paths and ".."-escapes are rejected before any OS call; the
+// resolved path must stay under workspaceRoot.
 func FilesystemPromptWriter(workspaceRoot string) PromptWriter {
 	return func(path, content string) error {
 		if path == "" {

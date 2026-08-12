@@ -26,8 +26,9 @@ import (
 // (a synthetic pkg/controller importing github.com/anthropics/anthropic-sdk-go)
 // and stays silent on:
 //   - the valid fixture (pkg/dispatch with only stdlib imports)
-//   - the allowed fixture (internal/subagent/anthropic — the harness-adapter
-//     site that is explicitly out of scope for the firewall by construction).
+//   - the allowed fixture (internal/subagent/exampleprovider — the
+//     harness-adapter tree that is explicitly out of scope for the firewall
+//     by construction).
 //
 // Fixtures live under testdata/src/{valid,violation}/... so analysistest's
 // GOPATH-style resolver picks them up. The stub anthropic-sdk-go package lives
@@ -41,7 +42,7 @@ func TestProviderFirewall(t *testing.T) {
 	// Violation fixture: pkg/controller importing the Anthropic SDK — diagnostic expected
 	// per the `// want` comment in the fixture file.
 	analysistest.Run(t, testdata, Analyzer, "violation/pkg/controller")
-	// Allowed fixture: internal/subagent/anthropic — the harness-adapter site is
-	// out-of-scope; same SDK import must NOT trigger a diagnostic here.
-	analysistest.Run(t, testdata, Analyzer, "valid/internal/subagent/anthropic")
+	// Allowed fixture: internal/subagent/exampleprovider — the harness-adapter
+	// tree is out-of-scope; same SDK import must NOT trigger a diagnostic here.
+	analysistest.Run(t, testdata, Analyzer, "valid/internal/subagent/exampleprovider")
 }
