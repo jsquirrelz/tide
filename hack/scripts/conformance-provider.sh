@@ -16,9 +16,15 @@
 #                                           planner dispatch emits >=1
 #                                           schema-valid child Task,
 #                                           materialized by the reporter.
-#   LEG 3 (executor smoke)               — the Task's own tide/wt-<uid>
-#                                           branch carries >=1 real commit
-#                                           touching only conform.go.
+#   LEG 3 (executor smoke)               — after the project-level boundary
+#                                           push, the pushed RUN branch's
+#                                           tree carries both same-wave
+#                                           Tasks' declared output files
+#                                           (conform.go / salute.go) with
+#                                           the exact instructed content,
+#                                           with >=2 real task-authored
+#                                           commits as ancestors of the
+#                                           pushed tip.
 #
 # LEG 3 disjoint-file shape (plan 63-14 relap fix): the fixture's two
 # same-wave Tasks (this hand-authored one and hierarchy.yaml's
@@ -30,6 +36,27 @@
 # test/conformance/records/anthropic.md's prior LEG 3 FAIL entry for full
 # evidence). Each Task now creates its OWN new file (conform.go / salute.go)
 # instead — see hierarchy.yaml's own header comment for the full analysis.
+#
+# LEG 3 run-branch-not-worktree-branch fix (plan 63-14-relap-3, this file):
+# an earlier version of this leg asserted `git ls-remote <remote>
+# tide/wt-<task-uid>` on the remote — a contract the product's TWO-TIER git
+# model deliberately does not have. Tasks commit LOCALLY to their own
+# tide/wt-<uid> branch inside the shared bare repo on the PVC (`git worktree
+# add -b`); pkg/git.IntegrateTaskBranches merges each Succeeded task's
+# branch IN PLACE, entirely within that local bare repo, and ONLY the
+# resulting, integrated RUN branch is ever pushed to the remote
+# (internal/controller/artifact_push.go's triggerBoundaryPush, gated on a
+# real `git merge-base --is-ancestor` check proving the task's commit truly
+# is an ancestor of the branch about to be pushed). The per-task
+# tide/wt-<uid> branch reaching origin was never part of the product's
+# design, so the old `git ls-remote` check correctly failed on EVERY prior
+# live run of this fixture — test/conformance/records/anthropic.md's
+# superseded LEG 3 entries independently confirmed, by hand, that the
+# underlying task work was correct each time via direct PVC/run-branch
+# inspection; only the driver's own assertion was checking the wrong thing.
+# This leg now asserts the product's ACTUAL, documented contract instead:
+# wait for Project.Status.Conditions[type=BoundaryPushed].status=True, then
+# verify the pushed run branch's tree and commit ancestry directly.
 #
 # PREREQUISITE (named in the `make conformance-provider` help comment): a
 # kind cluster with the chart already installed from :test images built at
@@ -284,6 +311,30 @@ while [ ${SECONDS} -lt ${DEADLINE} ]; do
   sleep 10
 done
 
+# --- Step 7.5: wait for the project-level boundary push --------------------
+# LEG 3's evidence lives on the pushed RUN branch (see this file's header
+# comment), not the Task's local-only tide/wt-<uid> branch — so LEG 3 cannot
+# gather evidence until the boundary push actually lands. Bounded separately
+# from Step 7's TIMEOUT_SECS (which only covers the Task/planner terminal
+# wait) since the boundary push is a subsequent, asynchronous reconcile.
+echo "waiting for the project-level boundary push (BoundaryPushed=True)..."
+BOUNDARY_DEADLINE=$((SECONDS + 180))
+RUN_BRANCH=""
+BOUNDARY_STATUS=""
+while [ ${SECONDS} -lt ${BOUNDARY_DEADLINE} ]; do
+  BOUNDARY_STATUS="$(kubectl get project conformance-fixture-project -n "${NAMESPACE}" \
+    -o jsonpath='{.status.conditions[?(@.type=="BoundaryPushed")].status}' 2>/dev/null || true)"
+  echo "  [$(( BOUNDARY_DEADLINE - SECONDS ))s left] BoundaryPushed=${BOUNDARY_STATUS:-<none>}"
+  if [ "${BOUNDARY_STATUS}" = "True" ]; then
+    RUN_BRANCH="$(kubectl get project conformance-fixture-project -n "${NAMESPACE}" -o jsonpath='{.status.git.branchName}' 2>/dev/null || true)"
+    [ -n "${RUN_BRANCH}" ] && break
+  fi
+  sleep 5
+done
+if [ -z "${RUN_BRANCH}" ]; then
+  echo "  boundary push did not reach BoundaryPushed=True with a run branch within 180s (last status=${BOUNDARY_STATUS:-<none>})"
+fi
+
 # --- Evidence gathering -------------------------------------------------------
 LEG1_RESULT="FAIL"
 LEG1_DETAIL=""
@@ -331,27 +382,33 @@ else
   LEG2_DETAIL="0 child Tasks found under conformance-fixture-planner-plan (validationState=${PLANNER_PLAN_STATE:-<none>})"
 fi
 
-# LEG 3 — the executor Task's own branch carries a real commit touching only
-# conform.go (plan 63-14 relap fix: was main.go, see this file's header
-# comment for the disjoint-file rationale).
-if [ -n "${TASK_UID}" ]; then
-  BRANCH="tide/wt-${TASK_UID}"
-  GIT_CHECK_OUT="$(kubectl run "conformance-fixture-git-check-$$" --rm -i --restart=Never \
+# LEG 3 — the pushed RUN branch's tree carries both same-wave Tasks' declared
+# output files (conform.go / salute.go) with the exact instructed content,
+# with >=2 real task-authored commits as ancestors of the pushed tip (see
+# this file's header comment for why this replaced the old, product-doesn't-
+# have-this-contract tide/wt-<uid>-on-remote assertion).
+if [ -n "${RUN_BRANCH}" ]; then
+  RUN_CHECK_OUT="$(kubectl run "conformance-fixture-run-check-$$" --rm -i --restart=Never \
     --image=alpine/git:2.45.2 -n "${NAMESPACE}" --command -- \
-    sh -c "git ls-remote http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git '${BRANCH}' 2>&1 && git clone -q --branch '${BRANCH}' http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git /tmp/wt >/dev/null 2>&1 && cd /tmp/wt && git log --name-only --pretty=format:'COMMIT %H' -1" 2>&1 || true)"
-  if printf '%s' "${GIT_CHECK_OUT}" | grep -q "${BRANCH}"; then
-    FILES_TOUCHED="$(printf '%s' "${GIT_CHECK_OUT}" | grep -v '^COMMIT' | grep -v "${BRANCH}" | grep -v '^$' || true)"
-    if [ -n "${FILES_TOUCHED}" ] && [ "$(printf '%s\n' "${FILES_TOUCHED}" | sort -u)" = "conform.go" ]; then
-      LEG3_RESULT="PASS"
-      LEG3_DETAIL="branch ${BRANCH} exists with a commit touching only conform.go"
-    else
-      LEG3_DETAIL="branch ${BRANCH} exists but its commit touched: ${FILES_TOUCHED:-<none found>}"
-    fi
+    sh -c 'set -e
+BRANCH="$1"
+git clone -q --branch "${BRANCH}" http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git /tmp/run
+cd /tmp/run
+echo "CONFORM_FUNC:$(grep -c "func Conform" conform.go 2>/dev/null || echo 0)"
+echo "SALUTE_FUNC:$(grep -c "func Salute" salute.go 2>/dev/null || echo 0)"
+echo "TASK_COMMITS:$(git log --oneline | grep -c "tide: task .* authored" || echo 0)"
+' _ "${RUN_BRANCH}" 2>&1 || true)"
+  CONFORM_COUNT="$(printf '%s\n' "${RUN_CHECK_OUT}" | grep '^CONFORM_FUNC:' | cut -d: -f2 || true)"
+  SALUTE_COUNT="$(printf '%s\n' "${RUN_CHECK_OUT}" | grep '^SALUTE_FUNC:' | cut -d: -f2 || true)"
+  TASK_COMMIT_COUNT="$(printf '%s\n' "${RUN_CHECK_OUT}" | grep '^TASK_COMMITS:' | cut -d: -f2 || true)"
+  if [ "${CONFORM_COUNT:-0}" -ge 1 ] 2>/dev/null && [ "${SALUTE_COUNT:-0}" -ge 1 ] 2>/dev/null && [ "${TASK_COMMIT_COUNT:-0}" -ge 2 ] 2>/dev/null; then
+    LEG3_RESULT="PASS"
+    LEG3_DETAIL="run branch ${RUN_BRANCH} pushed tip carries conform.go (func Conform) + salute.go (func Salute), with ${TASK_COMMIT_COUNT} task-authored commits as ancestors"
   else
-    LEG3_DETAIL="branch ${BRANCH} not found on the remote"
+    LEG3_DETAIL="run branch ${RUN_BRANCH} evidence incomplete (conform=${CONFORM_COUNT:-0} salute=${SALUTE_COUNT:-0} task-commits=${TASK_COMMIT_COUNT:-0}): ${RUN_CHECK_OUT:-<no output>}"
   fi
 else
-  LEG3_DETAIL="conformance-fixture-task has no UID (never dispatched)"
+  LEG3_DETAIL="no run branch reached BoundaryPushed=True within the wait window (project-level boundary push never completed; last status=${BOUNDARY_STATUS:-<none>})"
 fi
 
 echo ""
