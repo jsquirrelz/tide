@@ -62,7 +62,7 @@ _LEVEL_CONTRACT: dict[str, tuple[str, str]] = {
 }
 
 
-def render_planner_system_prompt(level: str = DEFAULT_LEVEL) -> str:
+def render_planner_system_prompt(level: str = DEFAULT_LEVEL, rung: str = "") -> str:
     """Return the LangGraph `planner` role's emission-contract system
     prompt for `level` (env.level — "plan"|"phase"|"milestone"|"project";
     an unrecognized value falls back to "plan", the byte-preserved
@@ -78,6 +78,17 @@ def render_planner_system_prompt(level: str = DEFAULT_LEVEL) -> str:
     field; a prompt claiming otherwise would ask the model to author a
     field the schema silently drops). Every level directs emission through
     the structured `ChildCRDEmission` response, never the Write tool.
+
+    `rung` (63-14 relap gap-closure, env.rung — empty for an ORDINARY
+    hierarchy planner, non-empty for a Phase-57 shadow-pair write-capable
+    sibling) gates a SECOND, level-independent instruction: only an
+    ordinary planner (`rung == ""`) is directed to author the top-level
+    `planning_markdown` field, because only an ordinary planner has no
+    file-write tool of its own and so no other way to satisfy
+    `plannerMaterialized`'s *.md invariant — a rung-marked sibling already
+    writes its own real *.md via its worktree (plan_planner.tmpl's
+    `{{if .Rung}}` block) and would waste output re-authoring the same
+    content inline.
     """
     child_kind, parent_ref_field = _LEVEL_CONTRACT.get(level, _LEVEL_CONTRACT[DEFAULT_LEVEL])
 
@@ -113,6 +124,27 @@ def render_planner_system_prompt(level: str = DEFAULT_LEVEL) -> str:
             f"{parent_noun.capitalize()} you were assigned to decompose.\n"
         )
 
+    # 63-14 relap gap-closure: an ORDINARY planner (rung=="") has no
+    # file-write tool at all and so no other way to produce the planning
+    # *.md plannerMaterialized requires — direct it to author the
+    # level-independent top-level planning_markdown field. A rung-marked
+    # write-capable sibling already writes its own real *.md via its
+    # worktree and gets no such instruction.
+    planning_markdown_contract = (
+        "" if rung else (
+            "\n"
+            "In addition to your children, you MUST ALSO set the "
+            '"planning_markdown" field — a SIBLING FIELD of "children" '
+            "in your structured response, NOT a key inside any child's "
+            f"spec — to the complete planning document for THIS "
+            f"{parent_noun}'s own decomposition: what you decided, why, "
+            "and what each child covers. Write it as a real Markdown "
+            "document (the human-review artifact for this decomposition), "
+            "not a placeholder. A dispatch with an empty planning_markdown "
+            "cannot be materialized.\n"
+        )
+    )
+
     return (
         "You are TIDE's write-capable "
         f"{parent_noun} planner, running as a LangGraph agent. Your job is "
@@ -128,6 +160,7 @@ def render_planner_system_prompt(level: str = DEFAULT_LEVEL) -> str:
         f"{child_kind} names forming the declared DAG. Waves are derived "
         "from dependsOn, never declared directly — do not emit a wave "
         "field.\n"
+        f"{planning_markdown_contract}"
         "\n"
         "You MUST return your child "
         f"{child_kind} CRDs through the structured ChildCRDEmission "

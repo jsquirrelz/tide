@@ -28,17 +28,24 @@ def _task_child(name: str = "child-task", *, tidepool_n: int | None = None) -> d
     return {"kind": "Task", "name": name, "spec": spec}
 
 
-def _emission_json(children: list[dict]) -> str:
-    return json.dumps({"children": children})
+def _emission_json(children: list[dict], planning_markdown: str = "# planning notes\n") -> str:
+    """planning_markdown defaults to a non-empty placeholder (63-14 relap
+    gap-closure): __main__._handle_planner_result fail-closes an ordinary
+    planner (env.rung=="") whose emission carries no planning_markdown, so
+    every EXISTING ordinary-planner fixture needs one to keep exercising
+    what it originally tested. Pass planning_markdown="" explicitly to
+    reach that new fail-closed path."""
+    return json.dumps({"children": children, "planning_markdown": planning_markdown})
 
 
 def _fake_run_agent(text: str):
     """Build a run_agent_fn double accepting both call conventions main()
     uses: `(model, prompt)` for non-planner roles and `(model, prompt,
-    role=..., level=...)` for the planner branch (Phase 57.1 plan 03
-    generalized the planner branch's call to also pass `level`)."""
+    role=..., level=..., rung=...)` for the planner branch (Phase 57.1
+    plan 03 generalized the planner branch's call to also pass `level`;
+    63-14 relap gap-closure added `rung`)."""
 
-    def _fn(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+    def _fn(model, prompt, role: str = "verifier", level: str = "plan", rung: str = ""):  # noqa: ARG001
         return text
 
     return _fn
@@ -111,7 +118,9 @@ def test_main_threads_envelope_level_to_run_agent_fn(
 
     captured: dict = {}
 
-    def _capture_level_run_agent(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+    def _capture_level_run_agent(
+        model, prompt, role: str = "verifier", level: str = "plan", rung: str = ""
+    ):  # noqa: ARG001
         captured["level"] = level
         return _emission_json([_plan_child()])
 
@@ -470,6 +479,64 @@ def test_emission_miss_empty_children_list_fails_closed(
     assert not (tmp_path / "children").exists()
 
 
+def test_emission_miss_missing_planning_markdown_on_ordinary_planner_fails_closed(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """63-14 relap gap-closure: an ORDINARY planner (env.rung=="", the
+    default _planner_envelope shape) whose emission carries children but NO
+    planning_markdown fails closed exactly like the zero-children case —
+    the deterministic regression for the class of defect RESULT.md
+    recorded live (a planner-completed level with no planning *.md
+    anywhere)."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    emission = _emission_json([_plan_child()], planning_markdown="")
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(emission),
+    )
+
+    assert exit_code == 1
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["terminalReason"] == "invalid_output"
+    assert "childCRDs" not in out
+    assert "planning_markdown" in out["reason"]
+    assert not (tmp_path / "children").exists()
+
+
+def test_rung_planner_with_no_planning_markdown_still_succeeds(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """A rung-marked write-capable planner sibling (env.rung != "") already
+    writes its own real *.md via its worktree — the 63-14 relap
+    planning_markdown requirement is scoped to ordinary planners only and
+    must NOT regress this shape."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict, rung="plan")))
+    stub_path = tmp_path / "termination-log"
+
+    emission = _emission_json([_plan_child()], planning_markdown="")
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent(emission),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 0
+    assert "planningArtifact" not in out
+
+
 def test_emission_exhausted_recursion_limit_fails_closed(
     tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
 ) -> None:
@@ -483,7 +550,9 @@ def test_emission_exhausted_recursion_limit_fails_closed(
     in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
     stub_path = tmp_path / "termination-log"
 
-    def _raising_run_agent(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+    def _raising_run_agent(
+        model, prompt, role: str = "verifier", level: str = "plan", rung: str = ""
+    ):  # noqa: ARG001
         raise agent.EmissionExhaustedError(
             "Recursion limit of 100 reached without hitting a stop condition."
         )
@@ -649,7 +718,8 @@ def test_ordinary_planner_no_rung_needs_no_worktree(
     in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
     stub_path = tmp_path / "termination-log"
 
-    emission = _emission_json([_plan_child(), _task_child()])
+    const_planning_markdown = "# ordinary planner plan\n\nDecomposed into two children.\n"
+    emission = _emission_json([_plan_child(), _task_child()], planning_markdown=const_planning_markdown)
 
     exit_code = entrypoint.main(
         in_path=str(in_path),
@@ -662,6 +732,10 @@ def test_ordinary_planner_no_rung_needs_no_worktree(
     out = json.loads((tmp_path / "out.json").read_text())
     assert out["exitCode"] == 0
     assert len(out["childCRDs"]) == 2
+    # 63-14 relap gap-closure: an ordinary planner's inline planning_markdown
+    # rides the envelope as planningArtifact — the trusted in-namespace
+    # reporter (not this pod) writes it to the shared PVC at materialization.
+    assert out["planningArtifact"] == const_planning_markdown
     # The envelope is the ONLY hand-off channel: children/*.json written,
     # worktree never created.
     assert (tmp_path / "children").exists()

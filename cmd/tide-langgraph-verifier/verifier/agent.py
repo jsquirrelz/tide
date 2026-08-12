@@ -205,6 +205,7 @@ def run_agent(
     prompt: str,
     role: str = "verifier",
     level: str = "plan",
+    rung: str = "",
     *,
     system_prompt: str | None = None,
 ) -> str:
@@ -229,14 +230,16 @@ def run_agent(
     invoke time — never rely on create_agent's framework default.
 
     The planner role splits the HOW from the WHAT (plan 57-20 ROOT fix):
-    its system_prompt is the compiled-in `render_planner_system_prompt(level)`
-    emission contract (Phase 57.1 plan 03 generalized this to every rung —
-    `level` selects the child Kind + required parent-ref field, defaulting
-    to "plan"/Task for callers that omit it), while the raw `prompt` (the
-    fixture's WHAT-to-do text) still goes in as the user-turn message
-    content, unchanged. The executor role (Phase 60 MIG-05) splits the same
-    way using the compiled-in `render_executor_system_prompt()` (no `level`
-    branching — one contract).
+    its system_prompt is the compiled-in
+    `render_planner_system_prompt(level, rung)` emission contract (Phase
+    57.1 plan 03 generalized this to every rung — `level` selects the child
+    Kind + required parent-ref field, defaulting to "plan"/Task for callers
+    that omit it; 63-14 relap gap-closure added `rung`, which gates the
+    ordinary-planner-only planning_markdown instruction), while the raw
+    `prompt` (the fixture's WHAT-to-do text) still goes in as the user-turn
+    message content, unchanged. The executor role (Phase 60 MIG-05) splits
+    the same way using the compiled-in `render_executor_system_prompt()` (no
+    `level`/`rung` branching — one contract).
 
     The reduce role (Phase 63 plan 08) splits the same way, but this
     function has no access to the envelope's sibling table, so it cannot
@@ -250,7 +253,7 @@ def run_agent(
     no emission or reduce contract leaks to verifier/planner/executor.
     """
     if role == "planner":
-        resolved_system_prompt = render_planner_system_prompt(level)
+        resolved_system_prompt = render_planner_system_prompt(level, rung)
     elif role == "executor":
         resolved_system_prompt = render_executor_system_prompt()
     elif role == "reduce" and system_prompt is not None:

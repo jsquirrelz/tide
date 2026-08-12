@@ -212,6 +212,7 @@ def write_envelope_out(
     git: dict[str, str] | None = None,
     artifacts: list[str] | None = None,
     reduce_winner: str = "",
+    planning_artifact: str = "",
 ) -> None:
     """Write an EnvelopeOut document to path (D-01 scope, extended by
     Phase 50 D-02/D-03, Phase 51 D-06, Phase 57 D-14/MIG-02).
@@ -287,6 +288,13 @@ def write_envelope_out(
     identically (D-08/D-09), so which shape is written doesn't change
     controller behavior, but omitting keeps this writer's optional-field
     discipline consistent with every other parameter above.
+
+    planning_artifact mirrors EnvelopeOut.PlanningArtifact (63-14 relap
+    gap-closure, pkg/dispatch/envelope.go) — joined as `planningArtifact`
+    only when non-empty, mirroring Go's `omitempty` tag. Populated only by
+    an ordinary (non-rung) planner dispatch (__main__._handle_planner_result
+    passes `emission.planning_markdown`); every other dispatch shape passes
+    the default "" and never serializes the key.
     """
     out: dict[str, Any] = {
         "apiVersion": API_VERSION,
@@ -314,6 +322,8 @@ def write_envelope_out(
         out["artifacts"] = artifacts
     if reduce_winner:
         out["reduce"] = {"winner": reduce_winner}
+    if planning_artifact:
+        out["planningArtifact"] = planning_artifact
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)

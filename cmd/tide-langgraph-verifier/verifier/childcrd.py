@@ -60,6 +60,13 @@ MAX_EMITTED_CHILDREN = 200
 # past the Go side's byte-length check.
 MAX_PROMPT_BYTES = 64 * 1024
 
+# 63-14 relap gap-closure: the level-scoped inline planning-artifact byte
+# ceiling, matching internal/reporter/materialize.go's
+# maxPlanningArtifactBytes exactly (both languages must agree, same
+# discipline as MAX_PROMPT_BYTES above). Enforced on UTF-8 ENCODED byte
+# length.
+MAX_PLANNING_ARTIFACT_BYTES = 64 * 1024
+
 
 class EmissionError(ValueError):
     """Raised by [parse_emission] on any parse/validation failure. Callers
@@ -149,11 +156,50 @@ class ChildCRDEmission(pydantic.BaseModel):
     """The structured-output document a write-capable planner's
     `ToolStrategy` call produces — the exact list-field shape
     `verdict.GateDecision.findings` already proves works with `ToolStrategy`
-    (D-02)."""
+    (D-02).
+
+    `planning_markdown` (63-14 relap gap-closure) is a level-scoped sibling
+    of `children` — the complete planning document for THIS dispatch's own
+    decomposition (the MILESTONE.md/phase-brief/PLAN.md-equivalent content),
+    not a per-child field. An ORDINARY (non-rung) planner has no file-write
+    tool at all (D-A4) and so has no other channel to satisfy
+    `internal/controller/artifact_push.go`'s `plannerMaterialized` invariant
+    — see that field's own doc comment on
+    `pkg/dispatch.EnvelopeOut.PlanningArtifact` for the full rationale. A
+    rung-marked write-capable planner sibling already writes its own *.md
+    via its worktree and is not required to populate this (see
+    `planner_prompt.render_planner_system_prompt`'s `rung`-gated
+    instruction)."""
 
     children: list[ChildCRDSpec] = pydantic.Field(
         default_factory=list, max_length=MAX_EMITTED_CHILDREN
     )
+    planning_markdown: str = pydantic.Field(
+        default="",
+        description=(
+            "The complete planning document for THIS dispatch's own "
+            "decomposition (MILESTONE.md/phase-brief/PLAN.md-equivalent "
+            "content) — a sibling of children, not a per-child field. "
+            "Bounded to MAX_PLANNING_ARTIFACT_BYTES UTF-8 bytes."
+        ),
+    )
+
+    @pydantic.model_validator(mode="after")
+    def _validate_planning_markdown(self) -> "ChildCRDEmission":
+        """63-14 relap gap-closure: fail-closed sibling to
+        `ChildCRDSpec._validate_prompt` — a `planning_markdown` exceeding
+        MAX_PLANNING_ARTIFACT_BYTES UTF-8 bytes raises here rather than
+        reaching out.json."""
+        if not self.planning_markdown:
+            return self
+        content_bytes = len(self.planning_markdown.encode("utf-8"))
+        if content_bytes > MAX_PLANNING_ARTIFACT_BYTES:
+            raise ValueError(
+                f"planning_markdown size {content_bytes} bytes exceeds "
+                f"MAX_PLANNING_ARTIFACT_BYTES ({MAX_PLANNING_ARTIFACT_BYTES}); "
+                "refusing — 63-14 relap PVC DoS guard"
+            )
+        return self
 
 
 def serialize_children(emission: ChildCRDEmission) -> list[dict]:
