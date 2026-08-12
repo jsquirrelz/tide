@@ -599,7 +599,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 63-12-PLAN.md — CLI runtime removal: packages, binary, spike, image, build/release/chart surface (wave 7)
+- [x] 63-12-PLAN.md — CLI runtime removal: packages, binary, spike, image, build/release/chart surface (wave 7)
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
@@ -629,4 +629,4 @@ Plans:
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete    | 2026-08-07 |
-| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 12/14 | In Progress|  |
+| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 13/14 | In Progress|  |
