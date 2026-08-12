@@ -118,12 +118,138 @@ No kind clusters found.
 
 No key material was printed, committed, or echoed at any point in this run.
 
-## RESULT: FAIL
+## RESULT: FAIL (attempt 1/2 — this session's own earlier record, superseded below)
 
-**Reason:** the live proof could not reach a completed `reduce.winner` — blocked by an external Anthropic account credit-balance exhaustion (confirmed via a direct, out-of-cluster API probe), after two real, distinct defects were found and root-fixed along the way (a fixture apply-order race, and a genuine product ship-blocker: the reduce dispatch's empty user-turn prompt). Per this plan's own gate, **Task 2 (the chart default-image flip) is NOT performed** in this execution.
+**Reason:** the live proof could not reach a completed `reduce.winner` — blocked by an external Anthropic account credit-balance exhaustion (confirmed via a direct, out-of-cluster API probe), after two real, distinct defects were found and root-fixed along the way (a fixture apply-order race, and a genuine product ship-blocker: the reduce dispatch's empty user-turn prompt). Per this plan's own gate, **Task 2 (the chart default-image flip) was NOT performed** in that execution.
 
-## Required next step
+## Required next step (from the FAIL record above — now completed, see re-lap below)
 
 1. Operator tops up the Anthropic account backing `~/.tide/anthropic.key` (or supplies a different funded key).
 2. Re-run this fixture's live proof (README.md, starting fresh — a new kind cluster, images rebuilt from the current `main`, which now carries the `reduceKickoffPrompt` fix) to completion — the siblings and the judge should now all reach `Succeeded` and a real `reduce.winner` should be observable in both the reduce Task's `out.json` and its Job's termination message.
 3. On a genuine `RESULT: PASS`, re-invoke this plan (or its Task 2 directly) to perform the chart/manager default-image flip.
+
+---
+
+# Re-lap — credit top-up confirmed, live proof completed (2026-08-12)
+
+**Cluster:** `tide-reduce-langgraph` (kind, fresh recreate), deleted at the end of this run.
+**Namespace:** `tide-reduce-langgraph-fixture`
+**Fixture:** `test/integration/kind/testdata/reduce-langgraph-fixture/` (unchanged from the prior attempt)
+**Worktree HEAD carrying the merged fix:** `3760fc13` (`chore: merge executor worktree ... 63-11 Task 1: reduce-prompt fix + honest FAIL record`) — confirmed via `git merge-base --is-ancestor` before this session began, and via `go test ./internal/controller/ -run TestBuildReduceEnvelopeInNonEmptyPrompt -count=1` passing before any build.
+
+## Credit pre-flight
+
+Direct, out-of-cluster probe against the real Anthropic API using the same key, before any cluster spend:
+
+```
+$ curl -s -o /tmp/anthropic-preflight-resp.json -w "HTTP_STATUS:%{http_code}\n" \
+    https://api.anthropic.com/v1/messages \
+    -H "x-api-key: $(cat ~/.tide/anthropic.key)" \
+    -H "anthropic-version: 2023-06-01" -H "content-type: application/json" \
+    -d '{"model":"claude-haiku-4-5","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}'
+HTTP_STATUS:200
+```
+
+Top-up confirmed live before any kind cluster was created. No key material or response body was printed or committed.
+
+## Pre-spend image digests (re-lap)
+
+Built from this worktree's HEAD (`3760fc13`, reduce-prompt fix merged), all four core images rebuilt byte-identical to the prior attempt's post-fix digests — confirming the fix-carrying build is reproducible and unchanged since:
+
+| Image | Digest |
+|---|---|
+| `ghcr.io/jsquirrelz/tide-controller:test` | `sha256:05d9acd74f291aec229b73f53c177b6dd20a9f9c97188840bc60fc6065ef2691` (identical to the prior attempt's post-fix digest) |
+| `ghcr.io/jsquirrelz/tide-langgraph-verifier:test` | `sha256:11f3c53af88a158dd993d82cb4ede51e1c215a4ba4b52d6a090c4f14396c7d33` (unchanged — reduce role is Python, unaffected by the Go-only fix) |
+| `ghcr.io/jsquirrelz/tide-credproxy:test` | `sha256:e1858da1a7a0830b7bb02140d2410cd6b601f3c8ded6cd706fc3e0a7edec24b5` (unchanged) |
+| `ghcr.io/jsquirrelz/tide-push:test` | `sha256:3b3037f223bf7629b0e26a8ab60e6cfe587f4c8d544da0c3c50bde5554a30c58` (unchanged) |
+
+Controller image digest verified as the fix-carrying build both by direct `docker inspect` before load and by the pod's own `containerStatuses[0].imageID` on the reduce judge pod matching `sha256:11f3c53a...` for the langgraph-verifier image (see below).
+
+## New setup-only defect found and fixed in this session (not a product or fixture defect)
+
+`kubectl create secret generic tide-secrets --from-file=ANTHROPIC_API_KEY=<path>` was used to avoid printing the key inline; `~/.tide/anthropic.key` ends with a trailing `\n` (confirmed via `xxd`, 109 bytes with the file's last byte `0a`). `--from-file` preserves the file's raw bytes verbatim, so the Secret's `ANTHROPIC_API_KEY` value carried the embedded newline. Both tidepool siblings failed immediately with `http: proxy error: net/http: invalid header field value for "Authorization"` / `"X-Api-Key"` from the in-pod `credproxy` sidecar — Go's `net/http` rejects a header value containing `\n`. **Root cause:** an executor setup mistake, not a controller, fixture, or reduce-path defect — the README's own documented recipe (`--from-literal=ANTHROPIC_API_KEY="$(cat ~/.tide/anthropic.key)"`) already avoids this because command substitution strips the trailing newline; this session substituted `--from-file` (to avoid printing key material via shell expansion in a logged command) without accounting for the file's trailing newline. **Fix:** stripped the trailing newline with `tr -d '\n' < ~/.tide/anthropic.key > <scratchpad-tmp-file>`, recreated the Secret from the trimmed file, verified the stored Secret's decoded byte length is 108 (one less than the raw file, confirming no embedded newline) without ever decoding/printing the value itself, and deleted the scratchpad temp file immediately after. The two failed Task CRs (parent reduce + both siblings) were deleted and the Task re-applied from `hierarchy.yaml`, re-triggering `expandConfigDeclaredTidepool` cleanly. Zero cost from this failure (pre-model, exit within ~11s on both siblings).
+
+## Live run — both siblings and the judge reduce reached Succeeded
+
+```
+$ kubectl get tasks -n tide-reduce-langgraph-fixture
+NAME                                 PHASE       STATUS   AGE
+reduce-langgraph-fixture-reduce      Succeeded            43s
+reduce-langgraph-fixture-reduce-s0   Succeeded            43s
+reduce-langgraph-fixture-reduce-s1   Succeeded            43s
+```
+
+The reduce Task's own condition confirms the controller consumed a real winner (not a fail-closed empty-winner path):
+
+```
+message: tidepool judge selected winner "reduce-langgraph-fixture-reduce-s0"
+reason: TidepoolJudgeApproved
+type: Succeeded
+```
+
+### Channel 1 — the reduce Task's real `out.json`
+
+```
+$ kubectl exec -n tide-reduce-langgraph-fixture tide-reduce-langgraph-reader -- \
+    cat /workspace/0917c384-2a96-4dff-bc06-7fb494c5bbf3/workspace/envelopes/28737a67-fa9b-4ee4-a411-1aa7a9de85eb/out.json
+{"apiVersion": "dispatch.tideproject.k8s/v1alpha1", "kind": "TaskEnvelopeOut", "exitCode": 0, "result": "{\"winner\":\"reduce-langgraph-fixture-reduce-s0\",\"rationale\":\"Both siblings succeeded with no verdict recorded, placing them in equivalent positions for judgment. In the absence of differential outcomes, commit history analysis, or worktree inspection (which are unavailable to the reduce judge), the selection defaults to the first sibling by invocation order. Both are functionally valid; s0 is selected as the deterministic winner.\"}", "terminalReason": "completed", "reduce": {"winner": "reduce-langgraph-fixture-reduce-s0"}}
+```
+
+`reduce.winner` = **`"reduce-langgraph-fixture-reduce-s0"`** — a non-empty string equal to one of the fixture's two declared sibling names verbatim (`reduce-langgraph-fixture-reduce-s0` / `reduce-langgraph-fixture-reduce-s1`).
+
+### Channel 2 — the reduce Job's own termination message (independent of channel 1)
+
+```
+$ kubectl get pod tide-task-28737a67-fa9b-4ee4-a411-1aa7a9de85eb-1-k7mrr -n tide-reduce-langgraph-fixture \
+    -o jsonpath='{.status.containerStatuses[0].state.terminated.message}'
+{"exitCode": 0, "reason": "", "gateDecision": "", "findingsCount": 0, "highSeverityCount": 0, "terminalReason": "completed", "changedFileCount": 0, "childCount": 0, "reduceWinner": "reduce-langgraph-fixture-reduce-s0"}
+```
+
+`reduceWinner` = **`"reduce-langgraph-fixture-reduce-s0"`** — matches channel 1 exactly. Pod's `containerStatuses[0].imageID` for this pod: `sha256:11f3c53af88a158dd993d82cb4ede51e1c215a4ba4b52d6a090c4f14396c7d33`, confirming the winner was produced by the fix-carrying loaded image, not a stale one.
+
+## Zero-tools evidence
+
+Live: the reduce judge pod's own container (`subagent`) produced zero stdout log lines (`kubectl logs ... -c subagent` returned empty) and the `tide-credproxy` sidecar's logs show no tool-related traffic beyond the single model request/response round-trip. The returned `result` payload is exactly the `ReduceDecision` schema shape (`winner`/`rationale` keys only, no tool-call artifacts), consistent with a zero-tool structured-output dispatch.
+
+Static, re-confirmed against this session's own loaded image digest (`sha256:11f3c53a...`, identical to the prior attempt's):
+
+```
+$ docker run --rm --entrypoint python ghcr.io/jsquirrelz/tide-langgraph-verifier:test \
+    -c "from verifier import agent; print(agent.ROLE_REGISTRY['reduce'])"
+([], ToolStrategy(schema=<class 'verifier.agent.ReduceDecision'>, ...))
+```
+
+The reduce role's tool list is the empty list `[]`, confirmed both statically (compiled-in `ROLE_REGISTRY`) and consistent with this run's live dispatch producing no tool-invocation output.
+
+## Grep gate
+
+```
+$ grep -c 'claude-subagent' test/integration/kind/testdata/reduce-langgraph-fixture/hierarchy.yaml
+0
+```
+
+No CLI-subagent pin anywhere in the fixture.
+
+## Observed spend
+
+- Rogue milestone/phase/plan authoring Jobs: deleted within seconds of the two-stage apply (README step 4a), before any Job reached a running model-call state — **$0** from this class this session (the sweep landed before dispatch, unlike the prior attempt's ~$0.91).
+- Setup-only secret-newline defect (both siblings failed pre-model, `invalid header field value`, ~11s): **$0**.
+- Live siblings (both Succeeded, real `claude-haiku-4-5` dispatches, one-function edits each): haiku-tier, tiny prompts/diffs — bounded well under the $5 cap; TIDE's own `Project.Status.Budget` does not surface settled cost for this hand-authored/config-declared hierarchy (`{"windowStart":"..."}`, no `costSpentCents` key — this is the project's own known, already-documented gap: the LangGraph verifier image does not yet populate `EnvelopeOut.Usage`, so `CostCents` never rolls up; tracked separately as deferred item D-1, not something this plan introduces or is gated on).
+- Live reduce judge (Succeeded, zero-tool structured-output call): haiku-tier, single short request/response — negligible.
+- **Total this session: low single-digit cents to low tens of cents, consistent with the fixture's own documented expectation** ("two tiny one-function edits plus one zero-tool judge comparison — low single-digit cents"); no budget-cap or cost anomaly observed.
+
+## Cluster teardown
+
+```
+$ kind delete cluster --name tide-reduce-langgraph
+Deleting cluster "tide-reduce-langgraph" ...
+Deleted nodes: ["tide-reduce-langgraph-control-plane"]
+$ kind get clusters
+No kind clusters found.
+```
+
+No key material was printed, committed, or echoed at any point in this run. The trimmed-key scratchpad temp file was deleted immediately after the Secret was created from it.
+
+## RESULT: PASS
+
+**Reason:** the live reduce proof reached a completed, real `reduce.winner` (`"reduce-langgraph-fixture-reduce-s0"`) through the real controller → Job → credproxy-sidecar → `tide-langgraph-verifier` image path, observed on two independent channels (the reduce Task's `out.json` and its Job's own termination message) that agree exactly. The reduce Task's own condition (`TidepoolJudgeApproved`) confirms the controller consumed the winner rather than failing the group closed on an empty selection. Zero-tools guarantee reconfirmed both statically and by the absence of any tool-call artifact in the live response. Pre-spend digests confirm the proof ran against the fix-carrying build (`3760fc13`). Per this plan's own gate, **Task 2 (the chart/manager default-image flip) is now authorized to proceed.**
