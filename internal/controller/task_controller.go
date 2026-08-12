@@ -3667,6 +3667,13 @@ func applyLoopStatus(task *tideprojectv1alpha3.Task, out pkgdispatch.EnvelopeOut
 	task.Status.LoopStatus.LastEvaluation = &summary
 }
 
+// reduceKickoffPrompt is the reduce role's EnvelopeIn.Prompt value — see
+// buildReduceEnvelopeIn's own Prompt field comment for why a non-empty
+// value is required at all. Deliberately generic: the actual judging
+// contract (siblings, minSuccess/strategy, TaskUID) lives entirely in the
+// SYSTEM prompt (reduce_prompt.render_reduce_system_prompt), never here.
+const reduceKickoffPrompt = "Select the tidepool reduce winner per your system instructions."
+
 // buildReduceEnvelopeIn constructs and marshals the EnvelopeIn for a tidepool
 // judge reduce dispatch (Phase 56 FAN-01 D-04's LLM execution class).
 // Role=="reduce" — deliberately never "executor": cmd/claude-subagent's
@@ -3700,14 +3707,28 @@ func (r *TaskReconciler) buildReduceEnvelopeIn(task *tideprojectv1alpha3.Task, s
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 
 	envIn := pkgdispatch.EnvelopeIn{
-		APIVersion:    pkgdispatch.APIVersionV1Alpha1,
-		Kind:          pkgdispatch.KindTaskEnvelopeIn,
-		TaskUID:       string(task.UID),
-		Role:          "reduce",
-		Level:         "task",
-		LoopRunID:     string(task.UID),
-		AttemptID:     fmt.Sprintf("%s-%d", task.UID, attempt),
-		Provider:      ResolveProvider(project, "task", r.Deps.HelmProviderDefaults),
+		APIVersion: pkgdispatch.APIVersionV1Alpha1,
+		Kind:       pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:    string(task.UID),
+		Role:       "reduce",
+		Level:      "task",
+		LoopRunID:  string(task.UID),
+		AttemptID:  fmt.Sprintf("%s-%d", task.UID, attempt),
+		Provider:   ResolveProvider(project, "task", r.Deps.HelmProviderDefaults),
+		// Prompt: the reduce role has no user-authored WHAT-to-do text (its
+		// entire judging contract is the sibling table below, rendered
+		// SYSTEM-side by reduce_prompt.render_reduce_system_prompt — see
+		// agent.run_agent's own doc comment). But EnvelopeIn.Prompt has no
+		// omitempty (pkg/dispatch/envelope.go), and agent.run_agent
+		// unconditionally sends it as the model's user-turn message
+		// (`{"messages": [{"role": "user", "content": prompt}]}`) — an
+		// empty string there is a real, empty user turn, which the
+		// provider's API rejects outright (confirmed live, plan 63-11
+		// RESULT.md: "messages.0: user messages must have non-empty
+		// content"). A short, deterministic kickoff line satisfies the
+		// API's non-empty-turn requirement without adding any judging
+		// content outside the system prompt.
+		Prompt:        reduceKickoffPrompt,
 		ProxyEndpoint: credproxyEndpoint,
 		SignedToken:   token,
 		Reduce: &pkgdispatch.ReduceDispatchContext{
