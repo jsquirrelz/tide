@@ -193,6 +193,35 @@ fixed).
   rows, reconciling the "6"/"7" counts against the real 9) is a separate,
   larger INSTALL.md-freshness pass, not a CLI-removal repoint.
 
+## From the Phase 63 code review (WR-04 — tracked, not code-fixed)
+
+- **OpenAI billing-halt classifier + price rows await first-live-incident
+  calibration (accepted residual of the recorded D-12/D-15 operator
+  decisions).** `internal/credproxy/billing_openai.go`'s
+  `isOpenAIQuotaExhaustion` matches only HTTP 429 +
+  `error.type == "insufficient_quota"` or the four documented `error.code`
+  values, and every `internal/pricing/pricing.go` OpenAI row is
+  docs-transcribed 2026-08-08 with no console-verified replay — both
+  deliberately fail-closed, both unverified against a real incident/invoice.
+  Follow-up, first time a real OpenAI 429/403 quota body or invoice is
+  captured live: widen `openAIQuotaExhaustionCodes`/the status check to
+  match the observed shape (mirror how the Anthropic "credit balance"
+  string earned its match), and replay-verify the price rows against the
+  console actuals (the D-15 posture the Anthropic table earned in Phase 18).
+  Until then the weekly `hack/check-pricing-drift-openai.sh` job is the
+  standing guard — keep it scheduled and monitored.
+
+## From the Phase 63 code review (IN-04 — conscious carry)
+
+- **`internal/reporter/tracesynth.go` is fully dormant post-CLI-removal**
+  (no in-tree subagent image emits the events.jsonl stream-json format it
+  parses; LangGraph self-instruments via `SelfInstruments`, the stub emits
+  none). Retention is intentional — it is the ADAPT-01 adapter contract for
+  a future non-self-instrumenting Subagent implementation, and
+  `synthesizeSpans` tolerates the missing file silently. Carried
+  consciously: if no such adapter materializes by the next cleanup pass,
+  this file is a removal candidate.
+
 ## From the 63-14-relap-2 gap closure (this plan)
 
 - **Not a defect — resolved by the standard build flow.** A bare `go build
