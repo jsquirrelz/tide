@@ -570,7 +570,7 @@ Plans:
 **Wave 1**
 
 - [x] 63-01-PLAN.md — MIG-06 recorded CLI-deprecation decision doc: parity table, cost deltas, incident list, removal scope + survivor set (wave 1)
-- [ ] 63-02-PLAN.md — Operator-funded OpenAI key checkpoint + live authentication pre-flight (wave 1, checkpoint)
+- [x] 63-02-PLAN.md — Operator-funded OpenAI key checkpoint + live authentication pre-flight (wave 1, checkpoint)
 - [x] 63-03-PLAN.md — EnvelopeIn wire extension: provider.params + judge reduce context, Go↔Python golden co-bump (wave 1)
 - [x] 63-04-PLAN.md — credproxy provider-prefixed route table + OpenAI quota-exhaustion matcher + per-provider key wiring (wave 1)
 - [x] 63-05-PLAN.md — Pricing relocation to internal/pricing with OpenAI rows + two-provider drift check + PROV-04 D-15 annotation (wave 1)
@@ -628,4 +628,4 @@ Plans:
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete    | 2026-08-07 |
-| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 8/13 | In Progress|  |
+| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 9/13 | In Progress|  |
