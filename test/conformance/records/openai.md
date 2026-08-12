@@ -132,3 +132,12 @@ EVIDENCE: 1 child Task(s) materialized under conformance-fixture-planner-plan
 LEG: executor-smoke
 RESULT: PASS
 EVIDENCE: run branch tide/run-conformance-fixture-project-1786558101 pushed tip carries conform.go (func Conform) + salute.go (func Salute), with 2 task-authored commits as ancestors
+
+## D-13 gate flip
+
+`pkg/dispatch/vendor_registry.go`'s `enabledVendors["openai"] = true` and
+`api/v1alpha3/project_types.go`'s `ProviderConfig.Name` CEL enum widening to
+`anthropic;openai` (plus the regenerated CRD manifests and the commented
+`charts/tide/values.yaml` D-06 example) land in THIS SAME commit as this
+record — the same-commit coupling `TestEnabledVendorsHaveConformanceRecord`
+enforces mechanically.

@@ -100,8 +100,10 @@ type RouteSpec struct {
 
 // ProviderConfig configures one LLM provider (Phase 2+).
 type ProviderConfig struct {
-	// Name is the provider identifier (only "anthropic" is supported in v1).
-	// +kubebuilder:validation:Enum=anthropic
+	// Name is the provider identifier ("anthropic" or "openai" — Phase 63
+	// PROV-03; "amazon"/"google"/"xai" remain unsupported pending their own
+	// conformance record, D-13).
+	// +kubebuilder:validation:Enum=anthropic;openai
 	Name string `json:"name"`
 
 	// SecretRef is the name of a Secret in the Project's namespace whose keys

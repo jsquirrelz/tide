@@ -398,10 +398,13 @@ spec:
                         type: object
                       type: array
                     name:
-                      description: Name is the provider identifier (only "anthropic"
-                        is supported in v1).
+                      description: |-
+                        Name is the provider identifier ("anthropic" or "openai" — Phase 63
+                        PROV-03; "amazon"/"google"/"xai" remain unsupported pending their own
+                        conformance record, D-13).
                       enum:
                       - anthropic
+                      - openai
                       type: string
                     requestsPerMinute:
                       description: RequestsPerMinute optionally caps API requests

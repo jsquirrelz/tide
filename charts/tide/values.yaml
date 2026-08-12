@@ -290,10 +290,12 @@ images:
 # google, xai, …) — NOT a framework; the subagent/verifier IMAGE is the
 # framework selector (resolveImage, D-03), never this field. "Recognized"
 # (CRD CEL enum + chart-startup validation, broad) is distinct from "enabled"
-# (the compiled dispatch-time registry gating real dispatch, anthropic-only
-# until Phase 65 PROV-03) — a recognized-but-not-yet-enabled vendor value
-# parks the dispatching CR with an UnsupportedVendor condition rather than
-# silently dispatching or hard-failing (D-06).
+# (the compiled dispatch-time registry gating real dispatch -- "anthropic"
+# and "openai" as of Phase 63 PROV-03; "amazon"/"google"/"xai" remain
+# recognized but not enabled, pending their own conformance record) -- a
+# recognized-but-not-yet-enabled vendor value parks the dispatching CR with
+# an UnsupportedVendor condition rather than silently dispatching or
+# hard-failing (D-06).
 subagent:
   defaults:
     image: ghcr.io/jsquirrelz/tide-claude-subagent
@@ -308,6 +310,16 @@ subagent:
       model: claude-sonnet-4-6
     task:
       model: claude-haiku-4-5
+    # Phase 63 D-06 example (commented -- no baked OpenAI model default: a
+    # baked default would go stale and decouple the model id from the
+    # pricing table). Selecting a non-default vendor at a level REQUIRES an
+    # explicit model id at that SAME level (or the project default) --
+    # omitting one parks the dispatching CR rather than silently dispatching
+    # a Claude model id against an OpenAI-vendor dispatch
+    # (checkVendorOverrideRequiresModel, plan 63-07).
+    # task:
+    #   vendor: openai
+    #   model: gpt-5.4-mini
   # Phase 53 (CFG-01/CFG-02/D-01/D-02/D-04/D-05): verify-tier (the Task loop's
   # independent-evaluator dispatch) chart config. Resolution chains (D-02/D-04,
   # applied at the shared verificationEnabledForLevel/resolveImage-style

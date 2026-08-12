@@ -132,27 +132,30 @@ func TestUnsupportedVendor_NilSafe(t *testing.T) {
 // TestUnsupportedVendor_DispatchPath_RecognizedNotEnabledVendor_ParksBenignly
 // ties resolveVendor (dispatch_helpers.go) and vendorGate together the way a
 // real dispatch chokepoint does: a Project configured with a
-// recognized-but-not-enabled vendor ("openai") resolves to that vendor,
+// recognized-but-not-enabled vendor ("amazon") resolves to that vendor,
 // vendorGate reports it not enabled, and the resulting message names both
-// the vendor and the level for operator remediation.
+// the vendor and the level for operator remediation. (Phase 63 PROV-03
+// enabled "openai" — this test's own subject is the recognized-but-not-
+// enabled park, so it moved to a vendor that remains unenabled rather than
+// proving nothing.)
 func TestUnsupportedVendor_DispatchPath_RecognizedNotEnabledVendor_ParksBenignly(t *testing.T) {
 	project := &tideprojectv1alpha3.Project{
 		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			Subagent: tideprojectv1alpha3.SubagentConfig{Vendor: "openai"},
+			Subagent: tideprojectv1alpha3.SubagentConfig{Vendor: "amazon"},
 		},
 	}
 
 	vendor := resolveVendor(project, "task", ProviderDefaults{})
-	if vendor != "openai" {
-		t.Fatalf("resolveVendor = %q, want %q", vendor, "openai")
+	if vendor != "amazon" {
+		t.Fatalf("resolveVendor = %q, want %q", vendor, "amazon")
 	}
 	if vendorGate(vendor) {
-		t.Error("vendorGate(openai) = true, want false (recognized but not enabled until Phase 65 PROV-03)")
+		t.Error("vendorGate(amazon) = true, want false (recognized but not enabled — no conformance record)")
 	}
 
 	msg := unsupportedVendorMessage(vendor, "task")
-	if !containsStr(msg, "openai") {
-		t.Errorf("unsupportedVendorMessage = %q, want it to name the vendor (openai)", msg)
+	if !containsStr(msg, "amazon") {
+		t.Errorf("unsupportedVendorMessage = %q, want it to name the vendor (amazon)", msg)
 	}
 	if !containsStr(msg, "task") {
 		t.Errorf("unsupportedVendorMessage = %q, want it to name the level (task)", msg)
@@ -325,10 +328,13 @@ func TestUnsupportedVendor_DispatchGate_DefaultVendor_NeverTripsD06(t *testing.T
 // TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates
 // proves the second happy path: a vendor override WITH an explicit level-or-
 // project model passes the D-06 gate cleanly. Dispatch then falls through to
-// the pre-existing D-05 enabled-vendor gate UNCHANGED — openai remains
-// not-enabled until Phase 65 PROV-03, so it still parks, but with the
+// the pre-existing D-05 enabled-vendor gate UNCHANGED — amazon remains
+// not-enabled (no conformance record), so it still parks, but with the
 // ORIGINAL UnsupportedVendor reason, never the D-06 one. This is the proof
-// that wiring D-06 in did not alter D-05's own behavior or reason.
+// that wiring D-06 in did not alter D-05's own behavior or reason. (Phase 63
+// PROV-03 enabled "openai" — this test's own subject is D-05 still gating
+// AFTER D-06 passes, so it moved to a vendor that remains unenabled rather
+// than proving nothing.)
 func TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	task := &tideprojectv1alpha3.Task{
@@ -336,7 +342,7 @@ func TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD
 	}
 	project := &tideprojectv1alpha3.Project{
 		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			Subagent: tideprojectv1alpha3.SubagentConfig{Vendor: "openai", Model: "o1-mini"},
+			Subagent: tideprojectv1alpha3.SubagentConfig{Vendor: "amazon", Model: "claude-3-via-bedrock"},
 		},
 	}
 	c := fake.NewClientBuilder().WithScheme(s).
@@ -349,7 +355,7 @@ func TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD
 		t.Fatalf("vendorDispatchGate: %v", err)
 	}
 	if !parked {
-		t.Fatal("expected parked=true (D-05 still gates openai until Phase 65) even though D-06 passes cleanly")
+		t.Fatal("expected parked=true (D-05 still gates amazon — no conformance record) even though D-06 passes cleanly")
 	}
 	cond := meta.FindStatusCondition(task.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
 	if cond == nil || cond.Reason != tideprojectv1alpha3.ReasonUnsupportedVendor {

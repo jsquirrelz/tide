@@ -38,11 +38,27 @@ func TestVendorRegistry_Anthropic_RecognizedAndEnabled(t *testing.T) {
 	}
 }
 
-// TestVendorRegistry_RecognizedNotEnabled proves openai/amazon/google/xai are
-// recognized (admission-valid, D-06) but not yet enabled to dispatch
-// (Phase 65 PROV-03 grows this set).
+// TestVendorRegistry_OpenAI_RecognizedAndEnabled proves openai is the
+// second vendor enabled to dispatch (Phase 63 PROV-03: its conformance
+// suite passed live, test/conformance/records/openai.md, landed in the same
+// commit as this flip per D-13).
+func TestVendorRegistry_OpenAI_RecognizedAndEnabled(t *testing.T) {
+	if !IsRecognizedVendor("openai") {
+		t.Error("IsRecognizedVendor(openai) = false, want true")
+	}
+	if !IsEnabledVendor("openai") {
+		t.Error("IsEnabledVendor(openai) = false, want true")
+	}
+	if err := ValidateVendor("openai"); err != nil {
+		t.Errorf("ValidateVendor(openai) = %v, want nil", err)
+	}
+}
+
+// TestVendorRegistry_RecognizedNotEnabled proves amazon/google/xai are
+// recognized (admission-valid, D-06) but not yet enabled to dispatch —
+// each needs its own conformance record before its own registry edit.
 func TestVendorRegistry_RecognizedNotEnabled(t *testing.T) {
-	for _, v := range []string{"openai", "amazon", "google", "xai"} {
+	for _, v := range []string{"amazon", "google", "xai"} {
 		if !IsRecognizedVendor(v) {
 			t.Errorf("IsRecognizedVendor(%q) = false, want true", v)
 		}

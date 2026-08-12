@@ -156,9 +156,14 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 	}
 
 	// makeMaterializedMilestone creates a Milestone child of the Project and patches
-	// its Status.Phase so collectStageEnvelopes counts it as planner-materialized —
-	// this is what makes the cumulative map grow past what an early artifact push
-	// stamped. Returns the created Milestone's UID for building the expected
+	// its Status.Phase (AND MilestoneReporterSpawnedUID — plan 63-10's
+	// collectStageEnvelopes fix requires both; the reporter-spawned marker
+	// is the durable proof a real planner materialization actually happened,
+	// distinguishing it from a level that merely reached a
+	// materialized-looking phase some other way) so collectStageEnvelopes
+	// counts it as planner-materialized — this is what makes the cumulative
+	// map grow past what an early artifact push stamped. Returns the
+	// created Milestone's UID for building the expected
 	// <uid>:milestone/<name> stage-envelope entry.
 	makeMaterializedMilestone := func(name, projectName, phase string) types.UID {
 		ms := &tideprojectv1alpha3.Milestone{
@@ -172,6 +177,7 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &got)).To(Succeed())
 		patch := client.MergeFrom(got.DeepCopy())
 		got.Status.Phase = phase
+		got.Status.MilestoneReporterSpawnedUID = string(got.UID)
 		Expect(k8sClient.Status().Patch(ctx, &got, patch)).To(Succeed())
 		return got.UID
 	}
