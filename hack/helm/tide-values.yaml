@@ -325,11 +325,18 @@ subagent:
       model: claude-haiku-4-5
     # Phase 63 D-06 example (commented -- no baked OpenAI model default: a
     # baked default would go stale and decouple the model id from the
-    # pricing table). Selecting a non-default vendor at a level REQUIRES an
-    # explicit model id at that SAME level (or the project default) --
-    # omitting one parks the dispatching CR rather than silently dispatching
-    # a Claude model id against an OpenAI-vendor dispatch
-    # (checkVendorOverrideRequiresModel, plan 63-07).
+    # pricing table). Selecting a non-default vendor at a level requires a
+    # model TIDE can attribute to that vendor: an explicit model id at that
+    # SAME level (as below), the project default, or -- WR-03, Phase 63 code
+    # review -- a chart-level model that is one of TIDE's compiled models
+    # for that vendor (internal/pricing price-table membership; dated
+    # -YYYYMMDD aliases resolve, prefix guessing never does). Omitting the
+    # model, or pairing the vendor with an unknown model id, parks the
+    # dispatching CR rather than silently dispatching a Claude model id
+    # against an OpenAI-vendor dispatch (checkVendorOverrideRequiresModel).
+    # NOTE: setting ONLY defaults.vendor: openai parks every level -- the
+    # per-level model defaults above stay Claude; pair vendor+model per
+    # level, as this example does.
     # task:
     #   vendor: openai
     #   model: gpt-5.4-mini

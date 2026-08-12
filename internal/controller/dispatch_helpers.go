@@ -60,6 +60,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/owner"
+	tidepricing "github.com/jsquirrelz/tide/internal/pricing"
 	"github.com/jsquirrelz/tide/internal/reporter"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
@@ -565,12 +566,17 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 // knowing WHICH tier the model came from — a single-object CEL rule cannot
 // see the Project-level Spec.Subagent.Model fallback tier (63-RESEARCH Open
 // Question 2), so this check walks the SAME tiers ResolveProvider walks and
-// treats only the tiers ABOVE the chart default (level model, then project
+// treats the tiers ABOVE the chart default (level model, then project
 // model) as satisfying the requirement when the vendor is non-default. The
-// chart-default tier NEVER counts here, even though ResolveProvider itself
-// happily falls through to it for dispatch purposes — an Anthropic model id
-// silently reaching an OpenAI dispatch is precisely the misconfiguration
-// D-06 exists to reject.
+// chart-default model tier counts ONLY when it forms a provably coherent
+// pair with the resolved vendor — the chart model is a known model of that
+// vendor's compiled price table (WR-03, Phase 63 code review: a
+// self-consistent chart-level vendor+model default like
+// subagent.levels.task {vendor: openai, model: gpt-5.4-mini} must dispatch,
+// not park permanently). An UNKNOWN or wrong-family chart model still never
+// counts, even though ResolveProvider itself happily falls through to it
+// for dispatch purposes — an Anthropic model id silently reaching an OpenAI
+// dispatch is precisely the misconfiguration D-06 exists to reject.
 //
 // ok=true means no D-06 violation (dispatch may proceed unmodified). This is
 // also the answer whenever the resolved vendor is the compiled default
@@ -587,14 +593,15 @@ func checkVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, leve
 		return true, ""
 	}
 
-	if vendorOverrideModelSatisfied(project, level, helmDefaults) {
+	if vendorOverrideModelSatisfied(project, level, vendor, helmDefaults) {
 		return true, ""
 	}
 
 	key := levelOverrideKey(level)
 	return false, fmt.Sprintf(
-		"level %q resolved vendor %q with no explicit model set at the level or project tier (D-06); "+
-			"a non-default vendor requires an explicit model — set Levels.%s.Model or Spec.Subagent.Model",
+		"level %q resolved vendor %q with no explicit model set at the level or project tier, "+
+			"and no chart-tier model known to belong to that vendor (D-06); a non-default vendor "+
+			"requires an explicit model — set Levels.%s.Model or Spec.Subagent.Model",
 		level, vendor, key,
 	)
 }
@@ -603,11 +610,12 @@ func checkVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, leve
 // behind checkVendorOverrideRequiresModel (primary dispatch sites) and
 // checkVerifierSeatVendorRequiresModel (the verifier chain, Phase 63 code
 // review WR-01): true iff a model was authored at a tier that counts as
-// EXPLICIT operator intent for a non-default vendor — the level-config model
-// or the project-tier model. The chart-default tier deliberately never
-// counts (see checkVendorOverrideRequiresModel's doc comment).
-func vendorOverrideModelSatisfied(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) bool {
-	_ = helmDefaults // reserved for the chart-tier pair admission (WR-03)
+// EXPLICIT operator intent for the resolved non-default vendor — the
+// level-config model, the project-tier model, or (WR-03) a chart-tier model
+// that forms a provably coherent pair with vendor (see
+// chartModelAgreesWithVendor). The chart's baked Anthropic per-level model
+// under a non-default vendor still never counts.
+func vendorOverrideModelSatisfied(project *tideprojectv1alpha3.Project, level, vendor string, helmDefaults ProviderDefaults) bool {
 	key := levelOverrideKey(level)
 	var levelCfg *tideprojectv1alpha3.LevelConfig
 	if project != nil {
@@ -623,8 +631,42 @@ func vendorOverrideModelSatisfied(project *tideprojectv1alpha3.Project, level st
 		}
 	}
 
-	return (levelCfg != nil && levelCfg.Model != "") ||
-		(project != nil && project.Spec.Subagent.Model != "")
+	if (levelCfg != nil && levelCfg.Model != "") ||
+		(project != nil && project.Spec.Subagent.Model != "") {
+		return true
+	}
+
+	// WR-03 (Phase 63 code review): the chart-tier model counts when it
+	// forms a coherent pair with the resolved vendor, so a self-consistent
+	// chart-level vendor+model default (subagent.levels.<level>: {vendor:
+	// openai, model: gpt-5.4-mini} → TIDE_DEFAULT_VENDOR_<LEVEL> +
+	// TIDE_DEFAULT_MODEL_<LEVEL>) dispatches instead of parking every
+	// object permanently. The incoherent split this walk was built for — a
+	// non-default vendor riding the chart's baked Anthropic model — still
+	// parks, because claude-* rows never live in another vendor's table.
+	if helmDefaults.Models != nil {
+		if chartModel := helmDefaults.Models[key]; chartModel != "" && chartModelAgreesWithVendor(vendor, chartModel) {
+			return true
+		}
+	}
+	return false
+}
+
+// chartModelAgreesWithVendor reports whether model is a KNOWN model of
+// vendor's compiled price table (internal/pricing — TIDE's one compiled
+// model↔vendor source of truth), resolved the same way billing resolves it:
+// exact hit first, then one -YYYYMMDD dated-alias strip, NEVER prefix or
+// family guessing (pricing.Lookup's own documented posture). A miss returns
+// false — fail-closed: D-06 never admits a chart pair it cannot positively
+// attribute to the vendor, and the park message's remediation (an explicit
+// CR-tier model) always works regardless of table membership.
+func chartModelAgreesWithVendor(vendor, model string) bool {
+	table, ok := tidepricing.Table(vendor)
+	if !ok {
+		return false
+	}
+	_, hit := tidepricing.Lookup(table, vendor, model)
+	return hit
 }
 
 // checkVerifierVendorOverrideRequiresModel is the D-06 explicit-model check
@@ -667,7 +709,7 @@ func checkVerifierSeatVendorRequiresModel(project *tideprojectv1alpha3.Project, 
 	if chartDefaults.Model != "" {
 		return true, ""
 	}
-	if vendorOverrideModelSatisfied(project, level, helmDefaults) {
+	if vendorOverrideModelSatisfied(project, level, vendor, helmDefaults) {
 		return true, ""
 	}
 

@@ -534,6 +534,59 @@ func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_OnlyChartDefaultModel
 	}
 }
 
+// TestCheckVendorOverrideRequiresModel_ChartCoherentVendorModelPair_NoViolation
+// is the WR-03 (Phase 63 code review) RED-first regression: an operator who
+// configures a non-default vendor ENTIRELY at the chart tier, with a chart
+// model that genuinely belongs to that vendor (subagent.levels.task:
+// {vendor: openai, model: gpt-5.4-mini} → TIDE_DEFAULT_VENDOR_TASK +
+// TIDE_DEFAULT_MODEL_TASK), has a self-consistent configuration that must
+// dispatch — it used to park EVERY dispatch permanently because the chart
+// model tier never counted, making OpenAI unusable as a pure chart default.
+func TestCheckVendorOverrideRequiresModel_ChartCoherentVendorModelPair_NoViolation(t *testing.T) {
+	defaults := ProviderDefaults{
+		PerLevelVendors: map[string]string{"task": "openai"},
+		Models:          map[string]string{"task": "gpt-5.4-mini"},
+	}
+	ok, msg := checkVendorOverrideRequiresModel(nil, "task", defaults)
+	if !ok {
+		t.Errorf("expected ok=true for a coherent chart-tier vendor+model pair (the model is a known openai model); got ok=false, msg=%q", msg)
+	}
+}
+
+// TestCheckVendorOverrideRequiresModel_ChartCoherentPair_DatedAlias_NoViolation
+// proves the coherence check resolves dated model aliases the same way the
+// pricing table does (exact hit, then one -YYYYMMDD strip) — never prefix or
+// family guessing.
+func TestCheckVendorOverrideRequiresModel_ChartCoherentPair_DatedAlias_NoViolation(t *testing.T) {
+	defaults := ProviderDefaults{
+		PerLevelVendors: map[string]string{"task": "openai"},
+		Models:          map[string]string{"task": "gpt-5.4-mini-20260801"},
+	}
+	ok, msg := checkVendorOverrideRequiresModel(nil, "task", defaults)
+	if !ok {
+		t.Errorf("expected ok=true for a dated alias of a known openai model; got ok=false, msg=%q", msg)
+	}
+}
+
+// TestCheckVendorOverrideRequiresModel_ChartVendorUnknownChartModel_Violates
+// pins WR-03's fail-closed edge: a chart model the resolved vendor's
+// compiled price table does not know is NOT a provable pair — it still
+// parks, and the operator's remediation is an explicit CR-tier model (which
+// always satisfies D-06 regardless of table membership).
+func TestCheckVendorOverrideRequiresModel_ChartVendorUnknownChartModel_Violates(t *testing.T) {
+	defaults := ProviderDefaults{
+		PerLevelVendors: map[string]string{"task": "openai"},
+		Models:          map[string]string{"task": "gpt-nonexistent-99"},
+	}
+	ok, msg := checkVendorOverrideRequiresModel(nil, "task", defaults)
+	if ok {
+		t.Fatal("expected ok=false (violation): an unknown chart model cannot prove a coherent vendor pair (fail-closed)")
+	}
+	if !strings.Contains(msg, "task") || !strings.Contains(msg, "openai") {
+		t.Errorf("violation message %q must name the level and vendor", msg)
+	}
+}
+
 // ---------- BuildPlannerEnvelope tests ----------
 
 // Test 4b: BuildPlannerEnvelope threads the supplied prompt into
