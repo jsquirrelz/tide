@@ -388,7 +388,20 @@ fi
 # this file's header comment for why this replaced the old, product-doesn't-
 # have-this-contract tide/wt-<uid>-on-remote assertion).
 if [ -n "${RUN_BRANCH}" ]; then
-  RUN_CHECK_OUT="$(kubectl run "conformance-fixture-run-check-$$" --rm -i --restart=Never \
+  # LIVE FINDING (plan 63-14-relap-3): `kubectl run --rm -i` streaming attach
+  # is unreliable for capturing this multi-line script's real stdout — a
+  # live run observed kubectl's own "commands are being logged" attach
+  # banner in place of the container's actual echo output, with ZERO of the
+  # expected CONFORM_FUNC/SALUTE_FUNC/TASK_COMMITS lines, even though direct
+  # `kubectl exec` against the same clone and a standalone re-run of the
+  # identical command both produced the correct output immediately after.
+  # Root cause: `-i --rm`'s interactive attach can race/drop initial output;
+  # `kubectl logs` after the pod reaches a terminal phase does not have this
+  # failure mode. Create without -i/--rm, poll .status.phase to a terminal
+  # state, then fetch logs — the same reliable pattern LEG 1/LEG 2 already
+  # use via kubectl exec against a long-lived pod.
+  RUN_CHECK_POD="conformance-fixture-run-check-$$"
+  kubectl run "${RUN_CHECK_POD}" --restart=Never \
     --image=alpine/git:2.45.2 -n "${NAMESPACE}" --command -- \
     sh -c 'set -e
 BRANCH="$1"
@@ -397,7 +410,18 @@ cd /tmp/run
 echo "CONFORM_FUNC:$(grep -c "func Conform" conform.go 2>/dev/null || echo 0)"
 echo "SALUTE_FUNC:$(grep -c "func Salute" salute.go 2>/dev/null || echo 0)"
 echo "TASK_COMMITS:$(git log --oneline | grep -c "tide: task .* authored" || echo 0)"
-' _ "${RUN_BRANCH}" 2>&1 || true)"
+' _ "${RUN_BRANCH}" >/dev/null 2>&1 || true
+  RUN_CHECK_DEADLINE=$((SECONDS + 60))
+  RUN_CHECK_PHASE=""
+  while [ ${SECONDS} -lt ${RUN_CHECK_DEADLINE} ]; do
+    RUN_CHECK_PHASE="$(kubectl get pod "${RUN_CHECK_POD}" -n "${NAMESPACE}" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+    case "${RUN_CHECK_PHASE}" in
+      Succeeded|Failed) break ;;
+    esac
+    sleep 2
+  done
+  RUN_CHECK_OUT="$(kubectl logs "${RUN_CHECK_POD}" -n "${NAMESPACE}" 2>&1 || true)"
+  kubectl delete pod "${RUN_CHECK_POD}" -n "${NAMESPACE}" --ignore-not-found --wait=false >/dev/null 2>&1 || true
   CONFORM_COUNT="$(printf '%s\n' "${RUN_CHECK_OUT}" | grep '^CONFORM_FUNC:' | cut -d: -f2 || true)"
   SALUTE_COUNT="$(printf '%s\n' "${RUN_CHECK_OUT}" | grep '^SALUTE_FUNC:' | cut -d: -f2 || true)"
   TASK_COMMIT_COUNT="$(printf '%s\n' "${RUN_CHECK_OUT}" | grep '^TASK_COMMITS:' | cut -d: -f2 || true)"
