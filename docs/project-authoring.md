@@ -44,9 +44,11 @@ file wins — file a doc-drift issue.
 | `secretRefs.anthropicAPIKey` | `string` (Secret name) | optional | (none)                        | Name of the same-namespace `Secret` carrying `ANTHROPIC_API_KEY`. Read by the credproxy sidecar — the controller pod itself never sees the key (Phase 2 D-C1..C4).                              |
 | `secretRefs.gitCredentials` | `string` (Secret name) | optional | (none)                        | Name of the same-namespace `Secret` carrying `GIT_PAT` for HTTPS+PAT push. Mounted as `envFrom` on the push Job pod; never read by the controller.                                              |
 | `providerSecretRef`         | `string` (Secret name) | optional | (none)                        | Convenience alias for `secretRefs.anthropicAPIKey` (Phase 2+ credproxy contract). Set this if you prefer one Secret name per provider rather than the per-axis `secretRefs` block.              |
-| `subagent.image`            | `string` (image ref)  | optional | Helm chart default            | Default subagent container image for all four levels. Picks the **vendor** (Claude, OpenAI stub, etc.) via the bundled `Subagent` impl. Example: `ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0`. |
-| `subagent.model`            | `string`              | optional | Helm chart default            | Default model identifier passed to the vendor's CLI/SDK. Example: `claude-sonnet-4-6` (anthropic) or `o1-mini` (openai). Vendor + model are orthogonal axes (Phase 3 D-C2).                      |
+| `subagent.image`            | `string` (image ref)  | optional | Helm chart default            | Default subagent container image for all four levels. Picks the **framework/runtime** (e.g. the LangGraph authoring/executor image vs. the stub) via the bundled `Subagent` impl — NOT the vendor (Phase 54 D-03). Example: `ghcr.io/jsquirrelz/tide-langgraph-verifier:v0.1.0`. |
+| `subagent.vendor`           | `string` (enum: `anthropic\|openai\|amazon\|google\|xai`) | optional | Helm chart default (`anthropic`) | Default LLM provider **entity** for all four levels (Phase 63 PROV-01, `init_chat_model`). Orthogonal to `subagent.image`: the image selects the framework, `vendor` selects who serves the model. "Recognized" (admits at `kubectl apply`) is distinct from "enabled" (actually dispatches) — `anthropic` and `openai` are enabled as of Phase 63's conformance suite (PROV-03); `amazon`/`google`/`xai` are recognized but not yet enabled and park the dispatching CR with an `UnsupportedVendor` condition. **D-06:** selecting a non-default vendor at any level requires an explicit model ID at that same level — there is no baked cross-vendor model default. |
+| `subagent.model`            | `string`              | optional | Helm chart default            | Default model identifier passed to the resolved vendor. Example: `claude-sonnet-4-6` (anthropic) or `o1-mini` (openai). Vendor and model are orthogonal axes (Phase 3 D-C2); vendor and image are a second, separate orthogonal pair (Phase 54 D-03).                      |
 | `subagent.levels.{milestone,phase,plan,task}.model` | `string` | optional | falls back to `subagent.model` | Per-level model override. Each key names the **artifact the dispatch produces** (D-02 artifact-first rename, v1alpha3): `milestone` → the dispatch that authors MILESTONE.md, `phase` → authors phase briefs, `plan` → authors PLAN.md **and** the task DAG (two dispatches share this one slot), `task` → task execution (diffs). Use a cheap model (e.g., `claude-haiku-4-5`) for `milestone`/`phase` and a stronger model (e.g., `claude-sonnet-4-6`) for `plan`/`task`. See [`docs/migration/v1alpha2-to-v1alpha3.md`](migration/v1alpha2-to-v1alpha3.md) for the old-vs-new meaning remap if you're carrying forward a v1alpha2 Project. |
+| `subagent.levels.{milestone,phase,plan,task}.vendor` | `string` (same enum as `subagent.vendor`) | optional | falls back to `subagent.vendor` | Per-level vendor override (Phase 63 PROV-01) — same precedence shape as the per-level `model` override above, and the same D-06 explicit-model-on-override rule: overriding `vendor` at a level without also setting `model` at that level is rejected fail-closed. Mixed fleets are deliberately possible (e.g. planners on Anthropic, the task executor on OpenAI). |
 | `git.repoURL`               | `string` (URL)        | optional | (none)                        | The per-Project push target. CEL pattern requires `http(s)://`. Required for any Project whose lifecycle reaches push; optional for purely transient/test Projects (Phase 3 D-B6).              |
 | `git.credsSecretRef`        | `string` (Secret name) | optional | (none)                        | Same-namespace Secret carrying `GIT_PAT`. Cross-namespace refs are NOT permitted in v1.0. Read only by the push Job (`tide-push` ServiceAccount), never by the controller.                       |
 | `git.leaksConfigRef`        | `string` (ConfigMap)   | optional | embedded gitleaks defaults    | ConfigMap with gitleaks rule overrides per-Project. When empty, the push image's embedded ruleset applies.                                                                                       |
@@ -61,7 +63,7 @@ file wins — file a doc-drift issue.
 | `gates.plan`                | `auto \| approve \| pause` | optional | `auto`                       | Per-level gate policy at the plan boundary. Use for plans that need extra human scrutiny.                                                                                                        |
 | `gates.task`                | `auto \| approve \| pause` | optional | `auto`                       | Per-level gate policy at the task boundary. Rare — most operators use `auto` and gate at higher levels.                                                                                          |
 | `gates.pauseBetweenWaves`   | `bool`                | optional | `false`                       | When `true`, the plan reconciler halts between consecutive waves until `tide resume` annotates the Project. Useful for human inspection of wave-N artifacts before dispatching wave-N+1.         |
-| `providers[].name`          | `string` (enum)       | yes (within `providers`) | (none)               | Provider identifier. Only `anthropic` is supported in v1.0; the multi-vendor matrix is v1.x scope (the acceptance test authors the `internal/subagent/openai/` skeleton; it doesn't ship as a sample). |
+| `providers[].name`          | `string` (enum: `anthropic\|openai`) | yes (within `providers`) | (none)               | Provider identifier for a per-provider credproxy routing/rate-limit/secret entry (Phase 63 PROV-02). Both `anthropic` and `openai` are enabled as of Phase 63's conformance suite (PROV-03); see `subagent.vendor` above for the axis that actually selects which provider a given dispatch uses. |
 | `providers[].requestsPerMinute` | `*int32`          | optional | (no cap)                      | Optional per-provider rate limit. Saturating this triggers backoff in the dispatcher; the eventual `Task.Status` reason is `RateLimitHit`.                                                       |
 | `providers[].tokensPerMinute` | `*int32`            | optional | (no cap)                      | Optional per-provider TPM cap; same semantics as `requestsPerMinute`.                                                                                                                            |
 | `providers[].allowedRoutes` | `[]RouteSpec` (`{method, pathPrefix}`) | optional | hardcoded `POST /v1/messages` + `POST /v1/messages/count_tokens` | Additive (not restrictive) extensions to the credproxy upstream allowlist. Use for newly-released LLM endpoints (Files API, prompt caching) without rebuilding credproxy.                       |
@@ -182,8 +184,9 @@ No API key required, no external network calls.
 
 ### medium — ~$5 mini Claude (local-only git remote)
 
-The medium sample uses a **real Claude image** (`tide-claude-subagent`) with
-`claude-haiku-4-5` as the per-level model — bounded under $5 by the
+The medium sample uses the **real (non-stub) LangGraph subagent image**
+(`tide-langgraph-verifier`) with `claude-haiku-4-5` as the per-level model —
+bounded under $5 by the
 `absoluteCapCents: 500` cap. The novel mechanic: the medium sample targets a
 **local-only git remote** scaffolded from [`examples/tide-demo-fixture/`](../examples/tide-demo-fixture/)
 (a tiny MIT-licensed Go scaffold: 1 README + 1 Go file + 1 unit test). No
@@ -236,7 +239,7 @@ spec:
     credsSecretRef: tide-secrets
 
   subagent:
-    image: ghcr.io/jsquirrelz/tide-claude-subagent:v1.0.0
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:v1.0.0
     model: claude-haiku-4-5              # cheap, fast — bounds spend
     levels:
       milestone:
@@ -384,7 +387,7 @@ spec:
     credsSecretRef: tide-secrets
 
   subagent:
-    image: ghcr.io/jsquirrelz/tide-claude-subagent:v1.0.0
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:v1.0.0
     model: claude-sonnet-4-6              # planner needs sonnet to bound task count
     levels:
       milestone:
@@ -575,11 +578,14 @@ Common patterns:
 | Strong planners, cheap executors      | `subagent.model: claude-haiku-4-5`; `subagent.levels.{milestone,phase,plan}.model: claude-sonnet-4-6`            |
 | Maximum quality (expensive)           | `subagent.model: claude-opus-4-1` (set per-level if you want haiku for milestone to save cost on level fan-out) |
 
-Vendor + model are **orthogonal axes**: the `subagent.image` picks the vendor
-(via the container image's bundled `Subagent` impl); `subagent.model` picks the
-model identifier passed to that vendor's CLI/SDK. The v1.0 ship vendor is
-Anthropic; the acceptance test authors the OpenAI scaffold but the v1.0
-chart's default `subagent.image` stays Anthropic.
+Vendor, image, and model are three **orthogonal axes** (Phase 54 D-03, Phase
+63 PROV-01): `subagent.image` picks the framework/runtime (the LangGraph
+authoring/executor image vs. the stub); `subagent.vendor` picks the LLM
+provider entity (`anthropic`, `openai`, ...) via that image's `init_chat_model`
+integration; `subagent.model` picks the model identifier passed to the
+resolved vendor. The chart's default vendor is `anthropic`; selecting a
+non-default vendor at any level requires an explicit model at that level
+(D-06) — see the `subagent.vendor` field-table row above.
 
 ### Git host configuration
 

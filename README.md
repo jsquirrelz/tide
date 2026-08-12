@@ -125,7 +125,7 @@ spec:
     rollingWindowDuration: 24h
 
   subagent:
-    image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.3
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:1.0.9
     model: claude-sonnet-4-6
     levels:
       task:
