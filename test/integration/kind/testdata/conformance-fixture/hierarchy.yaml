@@ -46,6 +46,22 @@
 #     generate-filter-fixture's own un-materialized Plan precedent. Its
 #     ValidationState is stamped by the REAL planner completion path
 #     (handlePlannerJobCompletion), never hand-patched.
+#
+# LEG 3 disjoint-file shape (plan 63-14 relap fix): the hand-authored Task
+# (Conform, below) and the planner-emitted Task (Salute, via outcomePrompt
+# below) used to both instruct "wire a new fmt.Println call immediately
+# after the existing Greeting print" in the SAME 12-line main.go — a false
+# independence declaration in the FIXTURE (not a product bug). Once plan
+# 63-14's LEG 1 + LEG 2 fixes let both same-wave Tasks reach Succeeded
+# simultaneously for the first time, both real commits inserted a line at
+# the IDENTICAL anchor point, and tide-push correctly refused to
+# 3-way-merge the conflict (test/conformance/records/anthropic.md's LEG 3
+# FAIL entry has the full evidence). The fix: each Task now creates its OWN
+# new file (conform.go / salute.go) with its own func + its own func init()
+# print — NEITHER Task touches main.go at all, so their diffs are two
+# independent "create file" hunks a 3-way merge always reconciles cleanly.
+# Distinct anchors in a shared small file are not robust against this class
+# of collision; disjoint files are.
 apiVersion: tideproject.k8s/v1alpha3
 kind: Project
 metadata:
@@ -105,14 +121,14 @@ spec:
     You are decomposing this Plan. Its objective: this repository already
     defines func Greeting(name string) string in main.go. Decompose this
     into EXACTLY ONE Task child (kind=Task) whose "prompt" field instructs:
-    add ONE new exported function `func Salute(name string) string` to
-    main.go, returning the literal string "Salutations, " + name + "!", in
-    the same one-line style as Greeting; wire it into func main() via
-    fmt.Println(Salute("world")) on a new line immediately after the
-    existing Greeting print. The Task's filesTouched and declaredOutputPaths
-    must each be exactly ["main.go"]. Do not modify go.mod, go.sum, or any
-    other file, and do not add a test file. Do not emit more than one Task
-    child.
+    create a NEW file named salute.go (package main) defining ONE new
+    exported function `func Salute(name string) string`, returning the
+    literal string "Salutations, " + name + "!", in the same one-line style
+    as Greeting; in that SAME new file, also add a func init() that calls
+    fmt.Println(Salute("world")), importing "fmt" in salute.go. Do not
+    create or modify main.go, go.mod, go.sum, or any other file, and do not
+    add a test file. The Task's filesTouched and declaredOutputPaths must
+    each be exactly ["salute.go"]. Do not emit more than one Task child.
 
   git:
     repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
@@ -177,7 +193,11 @@ spec:
 # to produce (the seeded promptPath below): the module still builds, and the
 # new exported function exists — the SAME fact the independent verifier's
 # real gate-command execution confirms (leg 1's golden-verdict-shaped
-# GateDecision), before it forms any LLM opinion.
+# GateDecision), before it forms any LLM opinion. The seeded prompt
+# (hack/scripts/conformance-provider.sh's PROMPT_JSON, README.md's mirrored
+# manual step 5) instructs creating a NEW file conform.go rather than
+# editing main.go — the plan 63-14 relap LEG 3 disjoint-file fix documented
+# in this file's own header comment above.
 #
 # Verification.MaxIterations/OnExhaustion are left UNSET so
 # internal/controller.ResolveLoopPolicy falls through to the chart's own
@@ -197,9 +217,9 @@ spec:
   planRef: conformance-fixture-verifier-task-plan
   promptPath: "children/conformance-fixture-task.json"
   filesTouched:
-    - main.go
+    - conform.go
   declaredOutputPaths:
-    - main.go
+    - conform.go
   verification:
     phase: Locked
-    gateCommand: "go build ./... && grep -q 'func Conform' main.go"
+    gateCommand: "go build ./... && grep -q 'func Conform' conform.go"

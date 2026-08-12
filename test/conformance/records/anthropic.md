@@ -4,164 +4,137 @@ This is the D-13 same-commit evidence record `pkg/dispatch.TestEnabledVendorsHav
 reads. Format: one `LEG:`/`RESULT:` pair per D-14 leg, each with a one-line
 evidence pointer, plus the run's vendor/model/date/cluster/spend.
 
-**Provenance (plan 63-14 — supersedes plan 63-09's incomplete-run record):**
-this record is populated from a REAL live re-lap driven directly through
-`hack/scripts/conformance-provider.sh` against the `tide-conformance-fixture`
-on a fresh, throwaway kind cluster (`kind-tide-test`, torn down after this
-run — `kind get clusters` returns none). Two real defects plan 63-09
-root-caused but did not fix are closed in this plan and directly confirmed
-live here:
-
-1. **LEG 2 (planner-child-crd-roundtrip), CLOSED.** 63-09 found the
-   ordinary (non-rung) plan-level LangGraph planner had no way to populate
-   the required `Task.Spec.PromptPath` — it has no worktree/file-write
-   tool. Plan 63-14 added a model-authored inline `ChildCRDSpec.Prompt`
-   field, written to the PVC by the trusted in-namespace reporter before
-   Create. Confirmed live below: the planner emitted a schema-valid Task
-   child, the reporter wrote its prompt artifact, and the Task materialized
-   with a real, stamped `PromptPath`.
-2. **LEG 1 (verifier-golden-verdict) sandbox gate, CLOSED.** 63-09 found the
-   verifier's gate command (`go build ./...`) failed inside the read-only
-   evaluator pod's mount with a `read-only file system` error, even though
-   the identical code built cleanly outside the sandbox. Plan 63-14
-   root-caused this to `cwd=worktree_dir` running directly inside the
-   pod's read-only `/workspace` mount, and generalized Phase 60 WR-01's
-   staged-writable-copy fix (previously scoped to ONE call site) to all
-   three gate-running call sites. Confirmed live below: the verifier's real
-   gate command now returns exit 0 and the Task's independent verifier
-   dispatch produces a genuine `APPROVED` verdict.
-
-**A THIRD, previously-unseen defect surfaced live during this re-lap** (see
-LEG 3 below) — a genuine git merge conflict between this fixture's own two
-Tasks, exposed for the first time because both fixes above let BOTH Tasks
-reach `Succeeded` simultaneously in the same run (63-09 never got either
-Task that far). Root-caused, NOT fixed — see LEG 3's evidence and
-`63-14-SUMMARY.md`'s Deviations section for the full analysis and why no
-in-scope fix was applied. Per this plan's own explicit instruction: a
-failing leg is recorded as FAIL, never weakened or relaxed to reach a PASS.
-**This record therefore stands at 2 of 3 legs PASS** — a real, confirmed
-improvement over 63-09's 1 of 3, but `TestEnabledVendorsHaveConformanceRecord`
-remains correctly RED pending a follow-up fix to the fixture's prompt design
-(not this plan's declared file scope).
+**Provenance (plan 63-14-relap — supersedes plan 63-14's 2/3 record):**
+plan 63-14 closed LEG 1 (verifier sandbox) and LEG 2 (planner child-CRD
+round-trip) live, and root-caused LEG 3 as a git merge conflict between the
+fixture's own two same-wave Tasks (`hierarchy.yaml`'s `outcomePrompt` and
+`hack/scripts/conformance-provider.sh`'s seeded prompt both independently
+said "wire a new Println immediately after the existing Greeting print" in
+the SAME 12-line `main.go` — a false independence declaration in the
+FIXTURE, not a TIDE product bug). This relap closed that specific defect by
+making the two Tasks' targets structurally disjoint (each creates its OWN
+new file — `conform.go` / `salute.go` — instead of sharing an anchor point
+in `main.go`), then re-ran the live lap on a fresh kind cluster
+(`kind-tide-test`, torn down after this run). The disjoint-file fix is
+CONFIRMED live below: the two Task branches merged locally with ZERO
+conflict for the first time in this fixture's history. A SECOND,
+previously-invisible defect then surfaced — see LEG 3 below — root-caused
+but explicitly NOT fixed, per this relap's own "record honestly, root-cause,
+and STOP — do not iterate the fixture toward a manufactured green"
+instruction. **This record therefore still stands at 2 of 3 legs PASS.**
 
 vendor: anthropic
 model: claude-haiku-4-5
 date: 2026-08-12
 cluster: kind-tide-test (torn down post-run)
-image digests (all :test tags built from HEAD after plan 63-14's Tasks 1-3
-landed; confirmed identical before AND after the live spend below — no
-image rebuild happened mid-run):
+image digests (all :test tags built from HEAD `20869cac` — the SAME commit
+plan 63-14 built from; only `test/integration/kind/testdata/conformance-fixture/`
+and `hack/scripts/conformance-provider.sh` changed this relap, neither of
+which is baked into any image, so no image rebuild was needed or performed):
   - controller: sha256:9e0c0f70cd52dc71d01e9023cbb0843b6dd3ecc691c97c4f43eafa54bf938fd2
   - credproxy: sha256:e1858da1a7a0830b7bb02140d2410cd6b601f3c8ded6cd706fc3e0a7edec24b5
   - tide-reporter: sha256:4a7d02558f2470d331a8eb922a72c1ce11ad590aac6d4a97bf521ffe5377cc3e
-    (rebuilt ONE time, live-during-lap, to fix a live-discovered directory-
-    permission defect between the mechanics lap and the final proof lap —
-    see 63-14-SUMMARY.md item 7; this is the digest the FINAL, recorded lap
-    ran against)
+  - tide-push: sha256:59b9ed6a92ef7ddcc948df25894fb806c4b08831a1eba2e6783f83553de7cb67
   - tide-langgraph-verifier (subagent image for all 3 legs, per D-14):
     sha256:0a7f10d79bf199916a9db2beeb65d42c0b9107df987d00deaf5e60041d4a1c8e
-spend: 2 executor attempts (conformance-fixture-task + add-salute-function)
-  + 1 verifier attempt on claude-haiku-4-5 (small fixture, single-function
-  diffs) + 2 rogue-dispatch attempts (see note below) — no individual
-  dispatch exceeded the fixture's 500-cent absoluteCapCents; exact
-  aggregate cost was not surfaced on the Project/Milestone CRD status at
-  the time of inspection (small, well within the cap; no billing halt
-  fired).
+spend: 1 project-level rogue planner dispatch + 1 plan-level rogue planner
+  dispatch (Plan A) + 1 real plan-level planner dispatch (Plan B, leg 2) +
+  1 executor attempt (conformance-fixture-task, leg 3) + 1 independent
+  verifier dispatch (leg 1) on claude-haiku-4-5 — all cheap-tier, tiny
+  single/zero-function fixture; no individual dispatch exceeded the
+  fixture's 500-cent absoluteCapCents. The boundary-push failure below is a
+  git operation (5 retries, no LLM calls) — zero added LLM spend from the
+  retries. Exact aggregate cost was not surfaced on the Project CRD status
+  at the time of inspection (small, well within the cap; no billing halt
+  fired) — same limitation plan 63-14 recorded.
 
 LEG: verifier-golden-verdict
 RESULT: PASS
-EVIDENCE: task conformance-fixture-task (uid 095c7699-66b5-4764-ac0d-4c61aeebead4)'s
-real Anthropic-backed verifier dispatch produced a parsed GateDecision at
-/workspace/<project-uid>/workspace/envelopes/095c7699-.../findings.json:
-`{"verdict": "APPROVED", "summary": "{\"verdict\":\"APPROVED\",\"summary\":\"Gate
-command passed (exit 0) with all required artifacts present: Conform
-function implemented in main.go, builds successfully, and function is
-grep-detectable.\",\"findings\":[]}", "findings": []}`. This is the FIRST
-time in this fixture's history the verifier's real `go build ./... &&
-grep -q 'func Conform' main.go` gate command has ever returned exit 0
-inside the pod's read-only mount — plan 63-14's staged-copy fix confirmed
-live, closing 63-09's sandbox defect.
+EVIDENCE: task b0a45f15-7cda-48b2-aecd-20511e85d0a6's real Anthropic-backed
+verifier dispatch produced a parsed GateDecision at
+/workspace/<project-uid>/workspace/envelopes/b0a45f15-.../findings.json:
+`"verdict": "APPROVED"`. Confirms plan 63-14's staged-copy sandbox fix
+still holds live on this relap's fresh cluster.
 
 LEG: planner-child-crd-roundtrip
 RESULT: PASS
 EVIDENCE: the ordinary (non-rung) plan-level LangGraph planner dispatch
-(Job tide-plan-d3b53a43-744c-4fda-b305-9097529d2889-1, against
-conformance-fixture-planner-plan) emitted one schema-valid Task child
-(kind=Task, name=add-salute-function) carrying a non-empty top-level
-`prompt` field. The reporter Job (tide-reporter-d3b53a43-...) materialized
-it successfully — Task/add-salute-function was created with
-`spec.promptPath` stamped verbatim to:
-  `prompts/d3b53a43-744c-4fda-b305-9097529d2889/add-salute-function.json`
-Reading that exact path back off the live PVC (via the reader Pod)
-confirms the promptArtifact file plan 63-14's reporter fix wrote:
-  `{"spec":{"prompt":"Add a new exported function to main.go:\n\n1. Create
-  func Salute(name string) string that returns the literal string
-  \"Salutations, \" + name + \"!\" in the same one-line style as the
-  existing Greeting function.\n\n2. Wire the Salute function into func
-  main() by adding a new line immediately after the existing Greeting
-  print statement. The new line must be: fmt.Println(Salute(\"world\"))\n\n
-  3. Only modify main.go. Do not modify go.mod, go.sum, or any other
-  files. Do not add a test file.\n\n4. The final main.go should have both
-  the Greeting function and the new Salute function defined, and main()
-  should print both Greeting(\"world\") and Salute(\"world\") on
-  consecutive lines."}}`
-Both independent channels (the live `spec.promptPath` value AND the real
-file content at that path) confirm plan 63-14's Task 1 fix works live —
-this is the first time an ordinary LangGraph plan-level planner's Task-child
-emission has ever materialized successfully in this project's history.
-The materialized Task's own dispatch (Job
-tide-task-0e88acf6-7d1b-4825-9a3c-f2301fc654ef-1) then ran to real
-`Succeeded` completion, committing a correct, single-file diff (see LEG 3's
-evidence for the full commit content) — proving the wired prompt was read
-correctly at dispatch, not merely written correctly at materialization.
+against conformance-fixture-planner-plan (UID 2ddb22df-0e4b-440d-8012-204e620de663)
+emitted one schema-valid Task child (kind=Task, name=create-salute-function)
+carrying a non-empty top-level `prompt` field instructing creation of a NEW
+file salute.go (the relap's disjoint-file wording, read verbatim off
+/workspace/<project-uid>/workspace/envelopes/2ddb22df-.../out.json). The
+reporter materialized it as Task/create-salute-function with a real
+spec.promptPath; the materialized Task reached Succeeded and its real
+commit is confirmed under LEG 3's evidence below (salute.go, no other file
+touched). Confirms plan 63-14's inline-child-prompt fix still holds live.
 
 LEG: executor-smoke
 RESULT: FAIL
-EVIDENCE: conformance-fixture-task's own worktree (verified by direct
-PVC/bare-repo inspection) carries a real, correct commit — `3730b50 "tide:
-task 095c7699-... authored"` on branch
-`tide/wt-095c7699-66b5-4764-ac0d-4c61aeebead4`, diffing ONLY `main.go`,
-adding `func Conform(name string) string` and its `main()` wiring exactly
-as instructed (5 insertions, 0 deletions — `git show --stat` confirmed).
-The Task reached `Succeeded` (the FIRST time ever for this fixture — plan
-63-14's LEG 1 fix was the blocker). However, this branch was NEVER pushed
-to the git-http-server remote (`git ls-remote` returns only `master` at
-its original, unmodified content) — `git ls-remote` against ALL branches
-shows the boundary-push AND both per-Plan wave-push Jobs
-(tide-push-<project-uid>, tide-push-wave-5c280261-..., tide-push-wave-
-d3b53a43-...) ALL failed identically: `tide-push: merge conflict
-integrating tide/wt-095c7699-66b5-4764-ac0d-4c61aeebead4 into
-tide/run-conformance-fixture-project-1786547712`.
-ROOT CAUSE (code-verified via direct bare-repo inspection, not just
-live-observed): a genuine git content conflict between conformance-fixture-
-task's commit (adds `func Conform`, inserts `fmt.Println(Conform("world"))`
-immediately after the existing Greeting print) and add-salute-function's
-own commit (adds `func Salute`, inserts `fmt.Println(Salute("world"))` at
-the IDENTICAL anchor point — both prompts independently specify "immediately
-after the existing Greeting print"). Both diverge from the same 12-line
-base `main.go`; a 3-way merge cannot reconcile two insertions at the exact
-same line without a real conflict. This is NOT a regression in TIDE's
-push/integration mechanism — `tide-push` correctly detected the conflict
-and failed LOUDLY rather than silently corrupting the run branch or
-force-overwriting either commit, which is the intended fail-closed
-behavior. It is a FIXTURE-CONTENT collision between this fixture's own two
-Tasks, exposed for the FIRST TIME by this plan's fixes (63-09 never
-observed it because neither Task ever reached `Succeeded` before).
-This is vendor-independent (a fixture-design property, not an Anthropic-
-model conformance issue) but is the reason this leg cannot be recorded PASS
-without either editing the fixture's prompts (out of this plan's declared
-file scope — `test/conformance/records/anthropic.md` only — and explicitly
-prohibited by this plan's own instruction not to adjust the fixture to
-manufacture a green) or accepting the FAIL honestly, as recorded here — see
-63-14-SUMMARY.md for the full analysis and the recommended follow-up fix
-shape.
+EVIDENCE: **The disjoint-file fix is CONFIRMED — the specific defect this
+relap targeted is CLOSED.** conformance-fixture-task's commit (branch
+tide/wt-b0a45f15-7cda-48b2-aecd-20511e85d0a6) creates ONLY conform.go
+(func Conform + its own func init()); create-salute-function's commit
+(branch tide/wt-00fd8407-f46d-4b1a-a7f6-84ab1a79807a) creates ONLY
+salute.go (func Salute + its own func init()). Both diverge from the same
+base main.go and NEITHER touches it. Direct inspection of the locally
+integrated run-branch worktree
+(/workspace/<project-uid>/workspace/worktrees/run-tide/run-conformance-fixture-project-1786549303/)
+confirms conform.go AND salute.go both present, byte-correct, and main.go
+UNCHANGED from the fixture's base content — a clean 3-way merge with ZERO
+conflict, for the first time in this fixture's history. The per-Plan wave
+push Jobs confirm this mechanically: both
+`tide-push-wave-2ddb22df-0e4b-440d-8012-204e620de663-1` and
+`tide-push-wave-7ad0de26-f943-4661-9078-c007089baa46-1` printed
+`tide-push: integration-only run — merged 2 task branch(es) into
+tide/run-conformance-fixture-project-1786549303 locally; skipping
+commit/push` (exit 0, no conflict).
 
-Note on rogue dispatches (matches this project's established "Levels.plan
-resolves for ANY plan-level dispatch" / "Project.Spec.OutcomePrompt set
-triggers the Project's own dispatch" class, first documented in plan
-63-09): this lap also triggered a plan-level rogue dispatch against
-conformance-fixture-verifier-task-plan (Job tide-plan-5c280261-..., 17s,
-haiku-tier) and a project-level rogue dispatch against the Project itself
-(Job tide-project-34ca575e-...-1, 17s, haiku-tier). Both completed cheaply
-and neither invalidated any of the three leg assertions above — same
-operational, cost-only class 63-09 already logged, not a new finding.
+**A SECOND, previously-invisible defect blocks this leg from reaching PASS
+— root-caused, NOT fixed (out of this relap's declared scope: fixture
+file-collision only).** The project-level boundary push
+(`tide-push-cc395714-d9af-4fdd-ac0f-93fb3899305c`, the Job that actually
+commits+pushes the run branch to the remote) fails at an EARLIER step than
+the merge — `stage-envelopes` — before ever reaching git-merge logic:
+`tide-push: stage-envelopes: no *.md under
+/workspace/envelopes/cc395714-d9af-4fdd-ac0f-93fb3899305c or
+/workspace/worktrees/cc395714-d9af-4fdd-ac0f-93fb3899305c (a
+planner-completed level must have at least one)`. All 5 retry attempts
+(`Project.Status.boundaryPush.attempts=5`, `lastError=artifact-stage-failed`,
+`Condition BoundaryPushed=False reason=PushFailed`) failed identically —
+deterministic, not a transient/timing flake. ROOT CAUSE (code-verified):
+`internal/controller/artifact_push.go`'s `plannerMaterialized` predicate
+carries an explicit invariant in its own doc comment — "a level's planner
+has completed and its planning *.md envelope is GUARANTEED present on the
+shared PVC" — that was TRUE for the pre-MIG-06 CLI-dispatched planner
+(which authors a real PLAN.md via file-write tools in a real worktree) but
+is now FALSE for the LangGraph-dispatched ordinary planner Phase 63's
+MIG-06 migrated ordinary (non-rung) planners to: `render_planner_system_prompt`
+(`cmd/tide-langgraph-verifier/verifier/planner_prompt.py`) explicitly
+instructs the model "Do NOT author the child CRDs as files with the Write
+tool (write_file); that mechanism belongs to a different dispatch path and
+will not be read here. The structured ChildCRDEmission call is your ONLY
+way to terminate successfully" — by design, an ordinary LangGraph planner
+NEVER writes any file, markdown or otherwise. Direct inspection of BOTH
+`envelopes/2ddb22df-.../` (Plan B's real planner) and
+`envelopes/cc395714-.../` (a rogue project-level planner dispatch,
+matching 63-09/63-14's already-documented "Project.Spec.OutcomePrompt set
+triggers the Project's own dispatch" class) confirms: `in.json`, `out.json`,
+`children/*.json` — no `*.md` in either. This is a genuine, deterministic,
+PRE-EXISTING product-level contract mismatch between the MIG-06 planner
+migration and `cmd/tide-push`'s stage-envelopes staging contract, exposed
+live for the FIRST time only because plan 63-14's LEG 1+LEG 2 fixes plus
+this relap's disjoint-file fix are what first let an ordinary
+LangGraph-dispatched planner materialize AND have that materialization
+survive long enough for a boundary push to actually attempt staging its
+envelope. This is vendor-independent (a controller/tide-push/planner-prompt
+contract issue, not an Anthropic-model conformance issue) and is
+ARCHITECTURAL in nature (candidate fix shapes: relax the *.md requirement
+for LangGraph-dispatched ordinary planners in `cmd/tide-push`'s
+stage-envelopes, have the reporter synthesize a placeholder planning *.md
+at materialization time, or extend the planner's tool/prompt contract to
+author one) — out of this relap's declared scope (fixture-content
+collision only) and requires a real design decision, not a fixture edit.
+See `63-14-SUMMARY.md`'s Next Phase Readiness and
+`.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-14-relap/RESULT.md`
+for the full analysis and recommended follow-up.
