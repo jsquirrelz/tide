@@ -16,11 +16,18 @@ Per-vendor scoping matters because these knobs are not vendor-neutral:
 budget) with no OpenAI equivalent, so forwarding it to an OpenAI constructor
 is a hard error here, not a silently-ignored no-op.
 
-This module validates which KEYS may cross into a constructor and coerces
-each wire-string value to the type the constructor expects. It deliberately
-does NOT validate value RANGES (e.g. clamping temperature to 0..1) — that
-semantics differs per vendor and per model and belongs to the provider SDK's
-own constructor, not this allowlist.
+This module validates which KEYS may cross into a constructor, coerces
+each wire-string value to the type the constructor expects, and — where the
+constructor's own surface differs from the operator-facing wire key —
+translates the validated value into the exact kwarg shape the pinned
+constructor accepts (WR-02, Phase 63 code review: `thinking_budget` becomes
+ChatAnthropic's `thinking={"type": "enabled", "budget_tokens": N}` object;
+a scalar `thinking_budget` kwarg is not a ChatAnthropic field and would be
+shunted into `model_kwargs`, reaching the API as an unknown top-level
+request field it rejects with a 400). It deliberately does NOT validate
+value RANGES (e.g. clamping temperature to 0..1) — that semantics differs
+per vendor and per model and belongs to the provider SDK's own constructor,
+not this allowlist.
 """
 
 from __future__ import annotations
@@ -60,6 +67,14 @@ def validate_provider_params(vendor: str, raw_params: dict[str, str]) -> dict[st
     mapping) against `vendor`'s allowlist and return a kwargs mapping ready
     to splat into the vendor's chat-model constructor.
 
+    "Ready to splat" includes kwarg-shape translation (WR-02): the
+    operator-facing `thinking_budget` wire key (Anthropic-only) returns as
+    ChatAnthropic's `thinking={"type": "enabled", "budget_tokens": N}`
+    constructor object — the returned mapping never carries a scalar
+    `thinking_budget` key, which is not a constructor field and would be
+    silently shunted into `model_kwargs` (test_params.py's constructor
+    contract tests pin this against the pinned langchain constructors).
+
     An empty `raw_params` mapping always validates successfully and returns
     `{}`, regardless of vendor — there is nothing to check.
 
@@ -95,5 +110,12 @@ def validate_provider_params(vendor: str, raw_params: dict[str, str]) -> dict[st
                 f"param {key!r} value {raw_value!r} could not be coerced "
                 f"for vendor {vendor!r}: {exc}"
             ) from exc
+
+    # WR-02 kwarg-shape translation. Only ever present under "anthropic" —
+    # the openai table has no thinking_budget entry, so an openai mapping
+    # carrying it already raised above (the per-vendor scoping is the
+    # rejection path; this is purely the accepted-key's constructor shape).
+    if "thinking_budget" in kwargs:
+        kwargs["thinking"] = {"type": "enabled", "budget_tokens": kwargs.pop("thinking_budget")}
 
     return kwargs
