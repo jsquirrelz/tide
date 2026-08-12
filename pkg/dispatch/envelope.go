@@ -301,9 +301,9 @@ type EnvelopeIn struct {
 // (buildFilterVerifierEnvelopeIn/buildTournamentVerifierEnvelopeIn), never
 // to grant write capability, so a real verifier dispatch against a
 // rung-carrying candidate incorrectly evaluated true here — the Go-side
-// call sites (internal/harness.EnsureWorktree,
-// internal/subagent/anthropic) never actually hit this with Role=="verifier"
-// (only the CLI subagent binary calls them, and it never dispatches as
+// call site (internal/harness.EnsureWorktree; the anthropic-CLI runtime's
+// own gate, removed in Phase 63 D-02, was the other) never actually hit this
+// with Role=="verifier" (the CLI subagent binary never dispatched as
 // "verifier"), but the byte-for-byte Python mirror
 // (verifier/envelope.py's is_repo_write_capable) DOES run for every real
 // verifier dispatch, and its own worktree pre-step
@@ -313,10 +313,9 @@ type EnvelopeIn struct {
 // without touching the executor or ordinary-planner branches.
 //
 // This is the SINGLE definition of write-capability: internal/harness's
-// EnsureWorktree and internal/subagent/anthropic both gate on this one
-// predicate, so a future write-capable dispatch class is added by editing
-// THIS method, nowhere else — that is what stops the two gates from
-// drifting apart.
+// EnsureWorktree gates on this one predicate, so a future write-capable
+// dispatch class is added by editing THIS method, nowhere else — that is
+// what stops the Go-side gate and the Python mirror from drifting apart.
 func (in EnvelopeIn) IsRepoWriteCapable() bool {
 	return in.Role == "executor" || (in.Role == "planner" && in.Rung != "")
 }

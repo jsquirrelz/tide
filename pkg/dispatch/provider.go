@@ -22,11 +22,10 @@ package dispatch
 // orchestrator's point of view: the dispatching reconciler resolves
 // Project.Spec.subagent.levels.{level}.{vendor,model,params} → Project-level
 // defaults → Helm-chart defaults and stamps the resolved triple here. The
-// provider-side Subagent implementation (e.g. internal/subagent/anthropic)
-// reads Provider.Model to drive its CLI invocation and rejects an envelope
-// whose Provider.Vendor does not match the image's compiled-in sentinel —
-// fail-fast defense against config drift between image tag and envelope
-// content.
+// provider-side Subagent implementation reads Provider.Model to drive its
+// dispatch and rejects an envelope whose Provider.Vendor does not match the
+// image's compiled-in sentinel — fail-fast defense against config drift
+// between image tag and envelope content.
 //
 // Params is intentionally a string→string map (not a typed struct) so future
 // per-vendor knobs (Anthropic thinking-budget, OpenAI temperature, Google

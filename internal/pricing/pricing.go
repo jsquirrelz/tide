@@ -16,13 +16,13 @@ limitations under the License.
 
 // Package pricing holds the compiled per-vendor LLM price tables and the
 // vendor+model lookup/cost machinery shared by every provider implementation
-// (Phase 63 PROV-04 relocation out of internal/subagent/anthropic, which dies
-// with the CLI-runtime package it lived in).
+// (Phase 63 PROV-04 relocation out of the anthropic-CLI runtime package,
+// which was itself removed in the same phase's D-02).
 //
 // This package has NO imports outside the standard library — it must stay
-// importable from any current or future provider implementation (currently
-// internal/subagent/anthropic) without becoming an LLM-SDK import site itself,
-// which would reintroduce a provider-firewall violation (SUB-05 / Pitfall 14,
+// importable from any current or future provider implementation without
+// becoming an LLM-SDK import site itself, which would reintroduce a
+// provider-firewall violation (SUB-05 / Pitfall 14,
 // tools/analyzers/providerfirewall). Token-usage plumbing (pkg/dispatch.Usage)
 // stays out of this package for the same reason: [Cost] and [CacheSavings]
 // take raw int64 token counts, not the pkg/dispatch type, so a caller unpacks
@@ -116,9 +116,9 @@ type ModelPrice struct {
 // places in EnvelopeIn.Provider.Model when Provider.Vendor == "anthropic".
 // Key strings must match the values in examples/projects/medium/project.yaml
 // (subagent.model) and charts/tide/values.yaml (subagent per-level model
-// defaults). Relocated verbatim from internal/subagent/anthropic/pricing.go —
-// every cents/MTok value is unchanged (a changed number here would be a
-// billing-math regression).
+// defaults). Relocated verbatim from the anthropic-CLI package's own
+// pricing.go (removed in Phase 63 D-02) — every cents/MTok value is
+// unchanged (a changed number here would be a billing-math regression).
 var anthropicTable = map[string]ModelPrice{
 	// Most expensive Anthropic tier — serves as this vendor's conservative
 	// fallback. $10/M input, $50/M output.

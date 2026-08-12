@@ -25,10 +25,11 @@ import (
 // PriceOverride is a provider-agnostic per-model price correction in US cents
 // per million tokens. Zero cache fields derive from input (read=0.10x, write=1.25x).
 //
-// This type lives in pkg/dispatch (the provider-agnostic dispatch contract package,
-// already imported by both cmd/manager and internal/subagent/anthropic) so the
-// manager can validate the JSON at startup (Plan 14-05) WITHOUT importing the
-// anthropic package — the provider firewall stays intact (D-C1).
+// This type lives in pkg/dispatch (the provider-agnostic dispatch contract
+// package, imported by both cmd/manager and every concrete Subagent
+// implementation) so the manager can validate the JSON at startup (Plan
+// 14-05) WITHOUT importing any vendor-specific package — the provider
+// firewall stays intact (D-C1).
 type PriceOverride struct {
 	InputCentsPerMTok      int64 `json:"inputCentsPerMTok"`
 	OutputCentsPerMTok     int64 `json:"outputCentsPerMTok"`

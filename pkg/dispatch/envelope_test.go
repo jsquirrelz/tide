@@ -1532,9 +1532,9 @@ func TestEnvelopeIn_Rung_OmittedWhenEmpty(t *testing.T) {
 	}
 }
 
-// TestIsRepoWriteCapable is the D-G1 truth table: the single predicate both
-// internal/harness.EnsureWorktree and internal/subagent/anthropic gate
-// write-capability on.
+// TestIsRepoWriteCapable is the D-G1 truth table: the single predicate
+// internal/harness.EnsureWorktree gates write-capability on (mirrored
+// byte-for-byte by verifier/envelope.py's is_repo_write_capable).
 func TestIsRepoWriteCapable(t *testing.T) {
 	cases := []struct {
 		name string
