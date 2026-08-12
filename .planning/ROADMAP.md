@@ -595,7 +595,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 63-11-PLAN.md — Live tidepool reduce proof on the LangGraph image, then the chart + manager default image flip (wave 6)
+- [x] 63-11-PLAN.md — Live tidepool reduce proof on the LangGraph image, then the chart + manager default image flip (wave 6)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
@@ -629,4 +629,4 @@ Plans:
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete    | 2026-08-07 |
-| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 11/14 | In Progress|  |
+| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 12/14 | In Progress|  |
