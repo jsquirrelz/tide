@@ -4,6 +4,7 @@ run_gate_command, D-02) plus the Phase-57 D-08 authoring tools
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -188,6 +189,11 @@ def test_git_read_pins_cwd_and_timeout(monkeypatch, fixture_worktree: Path) -> N
 
 
 def test_run_gate_command_pins_cwd_and_timeout(monkeypatch, fixture_worktree: Path) -> None:
+    """Phase 63 plan 63-14: run_gate_command now runs against a WRITABLE
+    STAGED COPY of the worktree (tools.run_command_in_staged_copy), never
+    the worktree itself — cwd must be a real, existing directory that is
+    NOT fixture_worktree, and it must contain the staged copy of the
+    worktree's own committed content."""
     monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
     captured: dict = {}
 
@@ -201,7 +207,15 @@ def test_run_gate_command_pins_cwd_and_timeout(monkeypatch, fixture_worktree: Pa
     tools.run_gate_command.invoke({})
 
     assert captured["command"] == "true"
-    assert captured["kwargs"]["cwd"] == str(fixture_worktree)
+    staged_cwd = captured["kwargs"]["cwd"]
+    assert staged_cwd != str(fixture_worktree), "must run against a staged copy, never the worktree itself"
+    # The staged copy is removed in run_command_in_staged_copy's own
+    # `finally` (already ran by the time this mock returns), so assert on
+    # the path SHAPE (tools.run_command_in_staged_copy's own
+    # tempfile.mkdtemp(prefix="tide-gate-") convention) rather than
+    # existence.
+    assert os.path.basename(os.path.dirname(staged_cwd)).startswith("tide-gate-")
+    assert os.path.basename(staged_cwd) == "staged"
     assert captured["kwargs"]["timeout"] == tools.GATE_COMMAND_TIMEOUT_SECONDS
     assert captured["kwargs"]["shell"] is True
 

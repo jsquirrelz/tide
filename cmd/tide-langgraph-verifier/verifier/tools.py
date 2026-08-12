@@ -28,7 +28,10 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import shutil
+import stat
 import subprocess
+import tempfile
 import time
 
 from langchain_core.tools import tool
@@ -344,10 +347,119 @@ def git_read(git_args: str) -> str:
     return result.stdout or result.stderr
 
 
+def _ensure_owner_writable(root: str) -> None:
+    """Add owner-write to every directory and regular file under root — a
+    staged gate-command copy must be genuinely writable regardless of the
+    mode bits shutil.copytree preserved from a read-only-mounted source.
+    Symlinks are skipped: chmod would follow them, and a link's TARGET may
+    live outside the staged copy.
+
+    Phase 63 plan 63-14: moved here from executor_evidence.py, its original
+    sole call site, so ALL THREE gate-running call sites (this module's own
+    run_gate_command below, executor_evidence._run_gate_command_against_
+    sibling, and __main__._run_commands_out_of_band) share ONE
+    implementation rather than three independently-drifting copies of the
+    same staging discipline.
+    """
+    for dirpath, _dirnames, filenames in os.walk(root):
+        os.chmod(dirpath, os.stat(dirpath).st_mode | stat.S_IWUSR)
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if os.path.islink(path):
+                continue
+            os.chmod(path, os.stat(path).st_mode | stat.S_IWUSR)
+
+
+# Phase 63 plan 63-14 (T-63-14 root cause, hack/scripts/test-verifier-
+# readonly.sh probes (f)/(g)): the Task-loop verifier's gate-command path
+# (this module's run_gate_command below and __main__._run_commands_out_of_
+# band) ran the orchestrator's gate command with cwd INSIDE the pod's
+# read-only /workspace mount. Phase 60 WR-01 already fixed exactly this
+# defect class for the executor-floor evaluation path
+# (executor_evidence._run_gate_command_against_sibling) but never
+# generalized it — a single-main-package `go build ./...` writes its output
+# binary into cwd, which fails EROFS under jobspec.go's opts.ReadOnly
+# variant. STAGING_FAILED_EXIT_CODE is a deliberate out-of-band sentinel
+# (never a real process exit code, which is always 0-255) so a caller can
+# distinguish "the command ran and failed" from "the command never ran at
+# all because staging itself failed" while still returning ONE shape.
+STAGING_FAILED_EXIT_CODE = -1
+
+
+def run_command_in_staged_copy(command: str, source_dir: str, timeout: float) -> tuple[int, str]:
+    """Stage a WRITABLE copy of source_dir under TMPDIR (/scratch in the
+    real evaluator pod, the sole writable path under
+    ReadOnlyRootFilesystem), run `command` there with shell=True and cwd
+    inside the copy, and return (exit_code, labelled_output).
+
+    `labelled_output` is the SAME `exit_code=N\\nstdout:\\n...\\nstderr:\\n
+    ...` shape this module's run_gate_command has always returned to the
+    model, so a reader sees one format regardless of which of the three
+    call sites (this function's own two direct callers here plus
+    executor_evidence.py) produced it.
+
+    Never raises (T-60-05-05's DoS mitigation, extended to every caller): a
+    missing source_dir, a failed staging copy (OSError/shutil.Error), or a
+    subprocess timeout all fold into a returned STAGING_FAILED_EXIT_CODE/124
+    with a diagnostic labelled_output string rather than propagating.
+
+    The staged copy is removed in a `finally`; source_dir itself is NEVER
+    the subprocess cwd and is never written — copying (rather than a
+    command-specific `-o /scratch` flag) keeps the fix command-agnostic:
+    ANY cwd-writing gate command class works. hack/scripts/test-verifier-
+    readonly.sh probes (d)/(g) mirror exactly this copy-then-run shape.
+    """
+    if not os.path.isdir(source_dir):
+        return (
+            STAGING_FAILED_EXIT_CODE,
+            f"exit_code={STAGING_FAILED_EXIT_CODE}\nstdout:\nstderr:\n"
+            f"no directory to stage a writable copy from: {source_dir!r}",
+        )
+
+    staged_root: str | None = None
+    try:
+        staged_root = tempfile.mkdtemp(prefix="tide-gate-")
+        staged_copy = os.path.join(staged_root, "staged")
+        # symlinks=True copies links as links rather than following them —
+        # a link pointing outside source_dir must not pull external content
+        # into the staged copy.
+        shutil.copytree(source_dir, staged_copy, symlinks=True)
+        # copytree preserves mode bits, so read-only modes on the source
+        # would yield a read-only STAGED copy — defeating the whole point
+        # of staging (production read-only-ness is mount-level, but
+        # file-mode read-only-ness must not matter either).
+        _ensure_owner_writable(staged_copy)
+        result = subprocess.run(  # noqa: S602 — command is the caller-verified orchestrator-resolved gate command (TIDE_GATE_COMMAND or a CEL-immutable VerificationSpec pass-criterion), never model-supplied
+            command,
+            shell=True,
+            cwd=staged_copy,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return (
+            result.returncode,
+            f"exit_code={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+    except subprocess.TimeoutExpired:
+        return 124, f"exit_code=124\nstdout:\nstderr:\ncommand timed out after {timeout}s"
+    except (OSError, shutil.Error) as exc:
+        return (
+            STAGING_FAILED_EXIT_CODE,
+            f"exit_code={STAGING_FAILED_EXIT_CODE}\nstdout:\nstderr:\n"
+            f"could not stage/run a writable copy of {source_dir!r}: {exc}",
+        )
+    finally:
+        if staged_root is not None:
+            shutil.rmtree(staged_root, ignore_errors=True)
+
+
 @tool
 def run_gate_command(command: str | None = None) -> str:
-    """Run the orchestrator-declared gate command in the Task worktree and
-    return its exit code plus combined stdout/stderr.
+    """Run the orchestrator-declared gate command against a WRITABLE staged
+    copy of the Task worktree and return its exit code plus combined
+    stdout/stderr.
 
     SECURITY INVARIANT (T-48-05 / ASVS V5): the command actually executed
     is read ONLY from the orchestrator-set TIDE_GATE_COMMAND environment
@@ -366,6 +478,12 @@ def run_gate_command(command: str | None = None) -> str:
 
     Fails closed: if TIDE_GATE_COMMAND is unset or empty, no subprocess is
     spawned and an exit_code=1 result is returned.
+
+    Phase 63 plan 63-14: runs via run_command_in_staged_copy (T-63-14 root
+    cause) — the Task worktree itself is never the subprocess cwd, so a
+    cwd-writing gate command (e.g. `go build ./...` against a single-main-
+    package module) no longer fails EROFS under the read-only evaluator
+    pod's mount.
     """
     del command  # SECURITY: model-supplied value, always discarded — never executed
 
@@ -383,28 +501,8 @@ def run_gate_command(command: str | None = None) -> str:
     if not os.path.isdir(worktree_dir):
         return f"exit_code=1\nstdout:\nstderr:\n{_worktree_unavailable_message()}"
 
-    try:
-        result = subprocess.run(  # noqa: S602 — gate_command is read from the orchestrator-set TIDE_GATE_COMMAND env var, never a model-supplied tool argument
-            gate_command,
-            shell=True,
-            cwd=worktree_dir,
-            capture_output=True,
-            text=True,
-            timeout=GATE_COMMAND_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        # See git_read's identical handler: TimeoutExpired is not an
-        # OSError and must never escape the tool layer. exit_code=124
-        # mirrors _run_commands_out_of_band's timeout convention
-        # (__main__.py, ME-03).
-        return (
-            "exit_code=124\nstdout:\nstderr:\n"
-            f"gate command timed out after {GATE_COMMAND_TIMEOUT_SECONDS}s"
-        )
-    except OSError as exc:
-        return f"exit_code=1\nstdout:\nstderr:\ncould not run gate command in {worktree_dir!r}: {exc}"
-    return f"exit_code={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+    _exit_code, output = run_command_in_staged_copy(gate_command, worktree_dir, GATE_COMMAND_TIMEOUT_SECONDS)
+    return output
 
 
 # Phase 60 D-15 (plan 60-08, closes the tool_loop_observability floor

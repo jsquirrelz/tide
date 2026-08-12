@@ -19,14 +19,14 @@ deterministic failure always dominates a probabilistic judge's approval.
 
 from __future__ import annotations
 
+import json
 import os
 import posixpath
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, reduce_prompt, shadow_evidence, tools, tracing, verdict
+from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -90,6 +90,21 @@ def _default_termination_message_path() -> str:
 
 FINDINGS_FILENAME = "findings.json"
 
+# Phase 63 plan 63-14: the gate-command output artifact, a sibling of
+# findings.json/out.json in the SAME envelope directory (all three resolve
+# through one idiom below). Exists because 63-09's root-cause investigation
+# stalled precisely because a failing gate command's own captured stdout/
+# stderr was never persisted anywhere retrievable beyond the one-line
+# findings.json evidence string.
+GATE_OUTPUT_FILENAME = "gate_output.json"
+
+# T-63-14-06: bounds the output tail _assemble_verdict appends to a failing
+# command's Finding evidence — a named constant rather than relying on
+# redact's 32 KiB message ceiling, because this string travels into the
+# repair loop's own feedback prompt (a much tighter budget than the full
+# persisted artifact).
+GATE_FINDING_OUTPUT_TAIL_BYTES = 2048
+
 
 def _out_path_for(in_path: str | os.PathLike[str]) -> Path:
     return Path(in_path).parent / "out.json"
@@ -97,6 +112,10 @@ def _out_path_for(in_path: str | os.PathLike[str]) -> Path:
 
 def _findings_path_for(in_path: str | os.PathLike[str]) -> Path:
     return Path(in_path).parent / FINDINGS_FILENAME
+
+
+def _gate_output_path_for(in_path: str | os.PathLike[str]) -> Path:
+    return Path(in_path).parent / GATE_OUTPUT_FILENAME
 
 
 def _one_line(text: str) -> str:
@@ -126,6 +145,44 @@ def _resolve_prompt_path(prompt_path: str) -> str | None:
     if candidate == root or candidate.startswith(root + os.sep):
         return candidate
     return None
+
+
+def _resolve_prompt_artifact_content(raw_content: str) -> tuple[str | None, bool]:
+    """Interpret the content read from a resolved promptPath (Phase 63 plan
+    63-14).
+
+    internal/reporter/materialize.go now writes an inline-Prompt Task
+    child's artifact in the SAME promptArtifact shape
+    (`{"spec":{"prompt":"..."}}`) WriteRoundPrompt already produces for
+    every generate-filter/tournament round prompt, and the shape the CLI's
+    readPromptArtifact (internal/subagent/anthropic/subagent.go) strictly
+    decodes. Before this fix, this module read promptPath as raw text
+    unconditionally — which would feed the model a literal JSON wrapper
+    instead of the executor instruction inside it.
+
+    Returns (text, is_artifact):
+      - When raw_content parses as a JSON object carrying a dict-valued
+        `spec` key, is_artifact=True and text is `spec.get("prompt")`
+        (None when `.spec.prompt` is missing/empty — the caller fails
+        closed on this, mirroring readPromptArtifact's own empty-`.spec.
+        prompt` guard).
+      - Otherwise (not JSON, not an object, no dict `spec`), is_artifact=
+        False and text is raw_content UNCHANGED — hand-seeded fixtures and
+        any legacy raw prompt file keep working exactly as before.
+    """
+    try:
+        parsed = json.loads(raw_content)
+    except (json.JSONDecodeError, ValueError):
+        return raw_content, False
+    if not isinstance(parsed, dict):
+        return raw_content, False
+    spec = parsed.get("spec")
+    if not isinstance(spec, dict):
+        return raw_content, False
+    prompt_value = spec.get("prompt")
+    if not prompt_value:
+        return None, True
+    return prompt_value, True
 
 
 def _fail_emission_miss(in_path: str, stub_path: str, detail: str) -> int:
@@ -494,44 +551,65 @@ def _build_default_model(env: EnvelopeIn) -> Any:
     )
 
 
-def _run_commands_out_of_band(commands: list[str], worktree_dir: str) -> list[tuple[str, int]]:
-    """Run EACH resolved pass-criterion command deterministically, pinned to
-    the worktree, capturing its exit code independently of the LLM's own
-    tool narration (T-51-02 — the milestone's raison d'être: a red gate can
-    NEVER be overridden by an LLM APPROVED). Mirrors tools.py's
-    _worktree_dir/timeout discipline rather than duplicating it; commands
-    are the orchestrator-resolved, CEL-immutable-once-Locked
-    VerificationSpec pass-criteria, never model-supplied.
+def _run_commands_out_of_band(commands: list[str], worktree_dir: str) -> list[tuple[str, int, str]]:
+    """Run EACH resolved pass-criterion command deterministically, capturing
+    its exit code independently of the LLM's own tool narration (T-51-02 —
+    the milestone's raison d'être: a red gate can NEVER be overridden by an
+    LLM APPROVED). commands are the orchestrator-resolved, CEL-immutable-
+    once-Locked VerificationSpec pass-criteria, never model-supplied.
+
+    Phase 63 plan 63-14 (T-63-14 root cause, hack/scripts/test-verifier-
+    readonly.sh probes (f)/(g)): runs via tools.run_command_in_staged_copy
+    rather than directly against worktree_dir — this pod's /workspace mount
+    is read-only under the Task-loop verifier's opts.ReadOnly variant
+    (internal/dispatch/podjob/jobspec.go), and a cwd-writing gate command
+    (e.g. `go build ./...` against a single-main-package module) used to
+    fail EROFS with worktree_dir as cwd. tools.run_command_in_staged_copy is
+    the SAME shared implementation Phase 60 WR-01 originated for
+    executor_evidence._run_gate_command_against_sibling and this plan
+    generalizes to this call site too.
+
+    The return element is a three-tuple (command, exit_code, output) — the
+    captured stdout/stderr, in the SAME labelled shape
+    `tools.run_gate_command` already returns to the model
+    (`exit_code=N\\nstdout:\\n...\\nstderr:\\n...`), so a reader sees one
+    format regardless of which path produced it. `redact.redact_truncate` is
+    applied HERE, at the point of capture — D-09's locked ordering (redact
+    THEN truncate), never reversed, and never a raw subprocess buffer
+    persisted anywhere. This exists because 63-09's root-cause investigation
+    stalled precisely because a failing gate command's own captured stdout/
+    stderr was not retrievable anywhere beyond the one-line findings.json
+    evidence string.
+
+    tools.run_command_in_staged_copy never raises (T-60-05-05's DoS
+    mitigation): a timeout records exit_code=124 with an explicit timeout
+    marker (never empty), matching this function's prior TimeoutExpired
+    handling exactly; a staging failure records
+    tools.STAGING_FAILED_EXIT_CODE (also != 0, so it still dominates
+    _assemble_verdict's verdict the same way any other failure does).
     """
-    results: list[tuple[str, int]] = []
+    results: list[tuple[str, int, str]] = []
     for command in commands:
-        try:
-            proc = subprocess.run(  # noqa: S602 — command is an orchestrator-resolved, CEL-immutable-once-Locked VerificationSpec pass-criterion, never a model-supplied value
-                command,
-                shell=True,
-                cwd=worktree_dir,
-                capture_output=True,
-                text=True,
-                timeout=tools.GATE_COMMAND_TIMEOUT_SECONDS,
-                check=False,
-            )
-            results.append((command, proc.returncode))
-        except subprocess.TimeoutExpired:
-            # ME-03: a hung/deadlocked gate command (a flaky/deadlocked test —
-            # common) is semantically a FAILING gate, not an unstructured crash.
-            # The call site is OUTSIDE main()'s try/except, so an uncaught
-            # TimeoutExpired would abort main() with a traceback before
-            # write_envelope_out/write_termination_stub run — losing the
-            # deterministic gate-command finding entirely. Record it as a
-            # non-zero (124, the conventional timeout exit code) so
-            # _assemble_verdict emits the gate-command blocker finding and forces
-            # REPAIRABLE/BLOCKED, preserving the structured verdict + stub.
-            results.append((command, 124))
+        exit_code, output = tools.run_command_in_staged_copy(command, worktree_dir, tools.GATE_COMMAND_TIMEOUT_SECONDS)
+        results.append((command, exit_code, redact.redact_truncate(output)))
     return results
 
 
+def _bounded_output_tail(output: str) -> str:
+    """Bound `output` to the last GATE_FINDING_OUTPUT_TAIL_BYTES UTF-8
+    bytes, prefixed with a newline separator so the Finding evidence prefix
+    (`command {cmd!r} exited with exit_code={n}`) stays byte-identical when
+    concatenated. Returns the empty string for empty output — no separator
+    is appended when there is nothing to append."""
+    if not output:
+        return ""
+    data = output.encode("utf-8", errors="surrogateescape")
+    tail = data[-GATE_FINDING_OUTPUT_TAIL_BYTES:] if len(data) > GATE_FINDING_OUTPUT_TAIL_BYTES else data
+    return "\n" + tail.decode("utf-8", errors="surrogateescape")
+
+
 def _assemble_verdict(
-    llm_result_text: str, command_results: list[tuple[str, int]]
+    llm_result_text: str, command_results: list[tuple[str, int, str]]
 ) -> verdict.GateDecision:
     """Assemble the final GateDecision (D-06/T-51-02).
 
@@ -541,9 +619,13 @@ def _assemble_verdict(
     REPAIRABLE (or BLOCKED if the LLM itself already said BLOCKED) —
     dominance only ever pulls a verdict DOWN, never up, and a red gate-command
     Finding (dimension="gate-command", severity="blocker") carries exit_code=N
-    for each failing command. An empty command_results list (no authored
-    pass-criteria at all — nothing ran) also stays fail-closed: never
-    APPROVED, mirroring tools.py's fail-closed-if-empty discipline.
+    for each failing command, followed by a GATE_FINDING_OUTPUT_TAIL_BYTES-
+    bounded tail of the captured output (Phase 63 plan 63-14) — this string
+    travels into the repair loop's own feedback prompt, so it is bounded
+    tighter than the full persisted gate-output artifact. An empty
+    command_results list (no authored pass-criteria at all — nothing ran)
+    also stays fail-closed: never APPROVED, mirroring tools.py's
+    fail-closed-if-empty discipline.
     """
     llm_verdict = verdict.classify_verdict(llm_result_text)
 
@@ -551,9 +633,9 @@ def _assemble_verdict(
         verdict.Finding(
             dimension="gate-command",
             severity="blocker",
-            evidence=f"command {command!r} exited with exit_code={exit_code}",
+            evidence=f"command {command!r} exited with exit_code={exit_code}{_bounded_output_tail(output)}",
         )
-        for command, exit_code in command_results
+        for command, exit_code, output in command_results
         if exit_code != 0
     ]
 
@@ -726,9 +808,16 @@ def main(
         if resolved_prompt_path is None:
             return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}")
         try:
-            prompt = Path(resolved_prompt_path).read_text(encoding="utf-8")
+            raw_prompt_content = Path(resolved_prompt_path).read_text(encoding="utf-8")
         except OSError as exc:
             return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: {exc}")
+        # Phase 63 plan 63-14: a promptPath file in the promptArtifact shape
+        # ({"spec":{"prompt":...}}) resolves to its inner .spec.prompt text;
+        # a non-JSON promptPath file resolves to its raw text unchanged (see
+        # _resolve_prompt_artifact_content's docstring for the full shape).
+        prompt, is_artifact = _resolve_prompt_artifact_content(raw_prompt_content)
+        if is_artifact and not prompt:
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: empty .spec.prompt in promptArtifact")
 
     # Quick task 260729-lge2: a deterministic, non-agentic pre-step —
     # substitutes __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__
@@ -767,7 +856,7 @@ def main(
     # the agent runs, so the LLM's run_gate_command tool still functions —
     # advisory narration only, never the authoritative result (that's the
     # out-of-band capture below).
-    command_results: list[tuple[str, int]] | None = None
+    command_results: list[tuple[str, int, str]] | None = None
     if env.verify is not None:
         gate_command = env.verify.get("gateCommand", "")
         if gate_command:
@@ -931,6 +1020,26 @@ def main(
             envelope.write_findings(_findings_path_for(resolved_in_path), verdict=verdict_out)
         except OSError as exc:
             print(f"findings.json write failed: {exc}", file=sys.stderr)
+
+        # Phase 63 plan 63-14: write the gate-command output artifact at the
+        # SAME site, under the SAME fail-soft posture as findings.json above
+        # — the artifact is evidence, and losing evidence must not turn a
+        # real verdict into a crash. Gated on command_results (not just
+        # verdict_out) so a System-loop dispatch with no out-of-band command
+        # at all (command_results stays None; verdict_out is set via the
+        # LLM-trusted-baseline branch instead) writes no artifact — mirrors
+        # this function's other "no gate command at all" no-op guarantees.
+        if command_results is not None:
+            try:
+                envelope.write_gate_output(
+                    _gate_output_path_for(resolved_in_path),
+                    entries=[
+                        {"command": command, "exitCode": exit_code, "output": output}
+                        for command, exit_code, output in command_results
+                    ],
+                )
+            except OSError as exc:
+                print(f"{GATE_OUTPUT_FILENAME} write failed: {exc}", file=sys.stderr)
 
     envelope.write_envelope_out(
         _out_path_for(resolved_in_path),

@@ -45,13 +45,16 @@ half — the deterministic check the floor template tells the judge
 "dominates") is run pod-side against a WRITABLE staged copy of EACH
 sibling's own committed worktree (WR-01, 60-REVIEW.md: the worktrees are
 mounted read-only in this pod, and a cwd-writing gate command like `go
-build ./...` on a main-package fixture would otherwise FAIL on EROFS),
-generalizing __main__.py's `_run_commands_out_of_band` shape
-(this module cannot import from __main__, which imports this module) —
-bounded by tools.GATE_COMMAND_TIMEOUT_SECONDS, exit 0 = PASS, non-zero or a
-timeout (124) = FAIL, a missing command or unreachable worktree = a VISIBLE
-"unavailable" placeholder. Fail-closed throughout: a red or unreachable
-gate NEVER renders as PASS.
+build ./...` on a main-package fixture would otherwise FAIL on EROFS) via
+tools.run_command_in_staged_copy (Phase 63 plan 63-14 — the ONE shared
+staging implementation this call site's own Phase 60 WR-01 fix originated,
+now also used by tools.run_gate_command and
+__main__._run_commands_out_of_band; this module cannot import from
+__main__, which imports this module) — bounded by
+tools.GATE_COMMAND_TIMEOUT_SECONDS, exit 0 = PASS, non-zero or a timeout
+(124) = FAIL, a missing command, unreachable worktree, or failed staging
+copy = a VISIBLE "unavailable" placeholder. Fail-closed throughout: a red
+or unreachable gate NEVER renders as PASS.
 """
 
 from __future__ import annotations
@@ -59,10 +62,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
-import shutil
-import stat
 import subprocess
-import tempfile
 
 from verifier import redact, tools
 
@@ -294,15 +294,16 @@ def _run_gate_command_against_sibling(workspace_root: str, sibling_uid: str, gat
     real fixture's gate command (`go build ./...` against a single-main-
     package module) writes its output binary into cwd, which fails EROFS on
     the read-only mount, mis-rendering a functionally correct candidate as
-    FAIL on an environmental artifact. The copy is staged under TMPDIR
-    (/scratch in the evaluator pod, the sole writable path) via
-    tempfile.mkdtemp + shutil.copytree, the command runs with cwd inside the
-    copy, and the copy is removed afterward — the sibling's worktree itself
-    is never the subprocess cwd and is never written. Copying (rather than
-    a go-specific `-o /scratch` flag) keeps the fix command-agnostic: ANY
-    cwd-writing gate command class works. hack/scripts/test-verifier-
-    readonly.sh probe (d) mirrors exactly this copy-then-run shape against
-    a representative `package main` fixture.
+    FAIL on an environmental artifact.
+
+    Phase 63 plan 63-14: the staging-copy-run-cleanup body that used to live
+    HERE (this was its original sole call site, Phase 60 WR-01) now lives
+    once in tools.run_command_in_staged_copy, shared by this function, the
+    Task-loop verifier's run_gate_command tool, and
+    __main__._run_commands_out_of_band — Phase 60 WR-01 fixed exactly this
+    defect class for THIS call site and never generalized it, which is
+    exactly what plan 63-14 closes. hack/scripts/test-verifier-readonly.sh
+    probes (d)/(g) mirror this copy-then-run shape.
 
     Fail-closed: a missing command, an unreachable worktree, a failed
     staging copy, a timeout, or a non-zero exit ALL render something OTHER
@@ -317,53 +318,16 @@ def _run_gate_command_against_sibling(workspace_root: str, sibling_uid: str, gat
     if not os.path.isdir(worktree_dir):
         return f"unavailable — no worktree materialized at {worktree_dir!r} for this sibling"
 
-    staged_root: str | None = None
-    try:
-        staged_root = tempfile.mkdtemp(prefix="tide-gate-")
-        staged_worktree = os.path.join(staged_root, "worktree")
-        # symlinks=True copies links as links rather than following them —
-        # a link pointing outside the worktree must not pull external
-        # content into the staged copy.
-        shutil.copytree(worktree_dir, staged_worktree, symlinks=True)
-        # copytree preserves mode bits, so read-only modes on the source
-        # would yield a read-only STAGED copy — defeating the whole point
-        # of staging (production read-only-ness is mount-level, but
-        # file-mode read-only-ness must not matter either).
-        _ensure_owner_writable(staged_worktree)
-        result = subprocess.run(  # noqa: S602 — gate_command is the fixture's orchestrator-resolved, CEL-immutable-once-Locked VerificationSpec.gateCommand, never model-supplied (same CR-01 posture as tools.run_gate_command)
-            gate_command,
-            shell=True,
-            cwd=staged_worktree,
-            capture_output=True,
-            text=True,
-            timeout=tools.GATE_COMMAND_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
+    exit_code, output = tools.run_command_in_staged_copy(
+        gate_command, worktree_dir, tools.GATE_COMMAND_TIMEOUT_SECONDS
+    )
+    if exit_code == tools.STAGING_FAILED_EXIT_CODE:
+        return f"unavailable — could not run gate command against a writable copy of {worktree_dir!r}: {output}"
+    if exit_code == 124:
         return f"FAIL (exit_code=124, timed out after {tools.GATE_COMMAND_TIMEOUT_SECONDS}s)"
-    except (OSError, shutil.Error) as exc:
-        return f"unavailable — could not run gate command against a writable copy of {worktree_dir!r}: {exc}"
-    finally:
-        if staged_root is not None:
-            shutil.rmtree(staged_root, ignore_errors=True)
-    if result.returncode == 0:
+    if exit_code == 0:
         return "PASS"
-    return f"FAIL (exit_code={result.returncode})"
-
-
-def _ensure_owner_writable(root: str) -> None:
-    """Add owner-write to every directory and regular file under root — the
-    staged gate-command copy must be genuinely writable regardless of the
-    mode bits shutil.copytree preserved from the (read-only-mounted) source
-    worktree. Symlinks are skipped: chmod would follow them, and a link's
-    TARGET may live outside the staged copy."""
-    for dirpath, _dirnames, filenames in os.walk(root):
-        os.chmod(dirpath, os.stat(dirpath).st_mode | stat.S_IWUSR)
-        for name in filenames:
-            path = os.path.join(dirpath, name)
-            if os.path.islink(path):
-                continue
-            os.chmod(path, os.stat(path).st_mode | stat.S_IWUSR)
+    return f"FAIL (exit_code={exit_code})"
 
 
 def _read_sibling_run_evidence(workspace_root: str, sibling_uid: str) -> str:

@@ -39,18 +39,26 @@ fixed).
   removal (the CLI is currently the ONLY runtime that correctly emits Task
   children for an ordinary planner) and `TestEnabledVendorsHaveConformanceRecord`
   (now correctly RED — the D-13 gate's intended behavior).
-- **Open question (not root-caused, no fix attempted):** the verifier's
-  `run_gate_command` (`cmd/tide-langgraph-verifier/verifier/tools.py`) ran
-  `go build ./... && grep -q 'func Conform' main.go` against the executor's
-  real committed worktree and got `exit_code=1` on all 3 repair attempts,
-  despite the identical source building cleanly (`go build ./...` exit 0)
-  outside the sandbox. Ruled out: the code itself (confirmed correct
-  locally), an empty `go.sum` (zero external deps, so no network/checksum
-  fetch should be needed), and the GOCACHE/HOME-under-read-only-root wiring
-  (the `/scratch` emptyDir + `HOME=/scratch`/`TMPDIR=/scratch` env override
-  appear present in `internal/dispatch/podjob/jobspec.go` for the
-  `opts.ReadOnly` verifier variant). Not isolated further — no access to the
-  gate command's own captured stdout/stderr beyond the one-line evidence
-  string. This kept the Task loop from ever reaching `Succeeded`, which is
-  why LEG 3's branch (real, confirmed via direct PVC/bare-repo inspection)
-  was never pushed to the remote.
+- **RESOLVED by gap-closure plan 63-14 (2026-08-12).** Root-caused with
+  captured evidence (hack/scripts/test-verifier-readonly.sh probes (f)/(g)):
+  `__main__._run_commands_out_of_band` and `tools.run_gate_command` both ran
+  the gate command with `cwd=worktree_dir` DIRECTLY inside the pod's
+  read-only `/workspace` mount (`internal/dispatch/podjob/jobspec.go`'s
+  `opts.ReadOnly` variant). For the conformance fixture's single-`package
+  main` module, `go build ./...` writes its output binary into cwd, which
+  fails `EROFS`: `open <module>: read-only file system` — CONFIRMED the
+  original read-only-cwd hypothesis exactly, live, via probe (g) against the
+  pre-fix image (`exit_code=1`, the identical error probe (f) reproduces
+  directly). Phase 60 WR-01 had already fixed this exact defect class for
+  ONE call site (`executor_evidence._run_gate_command_against_sibling`, the
+  executor-floor evaluation path) but never generalized it to the Task-loop
+  verifier's own gate path — this plan closes that gap. Fix: the
+  staged-copy-run-cleanup body is now ONE shared implementation
+  (`tools.run_command_in_staged_copy` + `tools._ensure_owner_writable`),
+  used by all three gate-running call sites
+  (`executor_evidence._run_gate_command_against_sibling`,
+  `tools.run_gate_command`, `__main__._run_commands_out_of_band`). Probe (g)
+  now returns `exit_code=0` against the same read-only mount. This was the
+  cause of LEG 3's branch (real, confirmed via direct PVC/bare-repo
+  inspection) never being pushed to the remote — the Task loop never
+  reached `Succeeded`.

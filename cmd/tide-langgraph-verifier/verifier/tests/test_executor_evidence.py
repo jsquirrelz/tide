@@ -276,6 +276,11 @@ def test_gate_command_that_writes_into_cwd_passes_against_a_read_only_worktree(
 def test_gate_command_staging_failure_degrades_to_visible_unavailable_never_pass(
     tmp_path: Path, monkeypatch
 ) -> None:
+    """Phase 63 plan 63-14: the staging implementation moved to
+    tools.run_command_in_staged_copy (this function's original sole call
+    site) — patch shutil.copytree via the `tools` module's binding, the
+    SAME global shutil module object executor_evidence's own call
+    ultimately runs through."""
     _set_shadow_env(monkeypatch, reference_uid=None)
     monkeypatch.setenv(tools.GATE_COMMAND_ENV, "true")
     _write_sibling_worktree(tmp_path, "candidate-uid")
@@ -283,7 +288,7 @@ def test_gate_command_staging_failure_degrades_to_visible_unavailable_never_pass
     def _boom(*args, **kwargs):
         raise OSError("simulated copy failure")
 
-    monkeypatch.setattr(executor_evidence.shutil, "copytree", _boom)
+    monkeypatch.setattr(tools.shutil, "copytree", _boom)
 
     out, gate_evidence = executor_evidence.substitute_executor_evidence(_executor_prompt(), str(tmp_path))
 
