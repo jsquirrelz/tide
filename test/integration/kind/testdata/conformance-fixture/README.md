@@ -112,7 +112,7 @@ CR-level `Spec.Subagent.Vendor`/`.Model` override covers all three legs.
    ```sh
    PROJECT_UID=$(kubectl get project conformance-fixture-project \
      -n tide-conformance-fixture -o jsonpath='{.metadata.uid}')
-   PROMPT_JSON=$(jq -n '{"spec":{"prompt":"You are working inside a tiny Go module (module tide-demo-fixture) whose main.go currently defines only func Greeting(name string) string, which returns the literal string \"Hello, \" + name + \"!\". Add exactly one new exported function, func Conform(name string) string, that returns the literal string \"Conformant, \" + name + \"!\", written in the same one-line style as Greeting. Update func main() to also call fmt.Println(Conform(\"world\")) on a new line immediately after the existing Greeting print. Do not modify go.mod, go.sum, or any other file, and do not add a test file. Commit only the change to main.go."}}')
+   PROMPT_JSON=$(jq -n '{"spec":{"prompt":"You are working inside a tiny Go module (module tide-demo-fixture) whose main.go currently defines only func Greeting(name string) string, which returns the literal string \"Hello, \" + name + \"!\". Create a NEW file named conform.go (package main) defining exactly one new exported function, func Conform(name string) string, that returns the literal string \"Conformant, \" + name + \"!\", written in the same one-line style as Greeting. In that SAME new file, also add a func init() that calls fmt.Println(Conform(\"world\")), importing \"fmt\" in conform.go. Do not create or modify main.go, go.mod, go.sum, or any other file, and do not add a test file. Commit only the new conform.go file."}}')
    kubectl exec -n tide-conformance-fixture tide-conformance-reader -- \
      sh -c "mkdir -p /workspace/${PROJECT_UID}/workspace/children && cat > /workspace/${PROJECT_UID}/workspace/children/conformance-fixture-task.json" <<< "${PROMPT_JSON}"
    ```
@@ -149,8 +149,10 @@ CR-level `Spec.Subagent.Vendor`/`.Model` override covers all three legs.
      `kubectl exec -n tide-conformance-fixture tide-conformance-reader -- \
      find /workspace/${PROJECT_UID}/workspace/envelopes -name out.json`. The Task's own
      `tide/wt-<uid>` branch (`pkg/git.TaskBranchName`) carries >=1 real
-     commit touching only `main.go` — clone or `kubectl exec` a `git`-capable
-     pod against the same PVC/remote, or inspect the pushed run branch.
+     commit touching only `conform.go` (plan 63-14 relap fix — was `main.go`,
+     see `hierarchy.yaml`'s header comment for the disjoint-file rationale)
+     — clone or `kubectl exec` a `git`-capable pod against the same
+     PVC/remote, or inspect the pushed run branch.
 
    - **Leg 2 (planner):**
      `kubectl get tasks -n tide-conformance-fixture -l tideproject.k8s/project=conformance-fixture-project`

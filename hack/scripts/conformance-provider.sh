@@ -18,7 +18,18 @@
 #                                           materialized by the reporter.
 #   LEG 3 (executor smoke)               — the Task's own tide/wt-<uid>
 #                                           branch carries >=1 real commit
-#                                           touching only main.go.
+#                                           touching only conform.go.
+#
+# LEG 3 disjoint-file shape (plan 63-14 relap fix): the fixture's two
+# same-wave Tasks (this hand-authored one and hierarchy.yaml's
+# outcomePrompt-driven planner child) used to both instruct wiring a new
+# fmt.Println line at the identical anchor point in the SAME 12-line
+# main.go — a false independence declaration in the fixture that produced a
+# genuine git merge conflict once both fixes upstream of this one let both
+# Tasks reach Succeeded simultaneously for the first time (see
+# test/conformance/records/anthropic.md's prior LEG 3 FAIL entry for full
+# evidence). Each Task now creates its OWN new file (conform.go / salute.go)
+# instead — see hierarchy.yaml's own header comment for the full analysis.
 #
 # PREREQUISITE (named in the `make conformance-provider` help comment): a
 # kind cluster with the chart already installed from :test images built at
@@ -217,7 +228,7 @@ echo "Project UID: ${PROJECT_UID}"
 # --- Step 5: seed the executor Task's promptPath -----------------------------
 echo "seeding conformance-fixture-task's prompt onto the PVC..."
 PROMPT_JSON=$(cat <<'JSONEOF'
-{"spec":{"prompt":"You are working inside a tiny Go module (module tide-demo-fixture) whose main.go currently defines only func Greeting(name string) string, which returns the literal string \"Hello, \" + name + \"!\". Add exactly one new exported function, func Conform(name string) string, that returns the literal string \"Conformant, \" + name + \"!\", written in the same one-line style as Greeting. Update func main() to also call fmt.Println(Conform(\"world\")) on a new line immediately after the existing Greeting print. Do not modify go.mod, go.sum, or any other file, and do not add a test file. Commit only the change to main.go."}}
+{"spec":{"prompt":"You are working inside a tiny Go module (module tide-demo-fixture) whose main.go currently defines only func Greeting(name string) string, which returns the literal string \"Hello, \" + name + \"!\". Create a NEW file named conform.go (package main) defining exactly one new exported function, func Conform(name string) string, that returns the literal string \"Conformant, \" + name + \"!\", written in the same one-line style as Greeting. In that SAME new file, also add a func init() that calls fmt.Println(Conform(\"world\")), importing \"fmt\" in conform.go. Do not create or modify main.go, go.mod, go.sum, or any other file, and do not add a test file. Commit only the new conform.go file."}}
 JSONEOF
 )
 # -i is REQUIRED — without it kubectl exec does not attach stdin to the
@@ -320,7 +331,9 @@ else
   LEG2_DETAIL="0 child Tasks found under conformance-fixture-planner-plan (validationState=${PLANNER_PLAN_STATE:-<none>})"
 fi
 
-# LEG 3 — the executor Task's own branch carries a real commit touching only main.go.
+# LEG 3 — the executor Task's own branch carries a real commit touching only
+# conform.go (plan 63-14 relap fix: was main.go, see this file's header
+# comment for the disjoint-file rationale).
 if [ -n "${TASK_UID}" ]; then
   BRANCH="tide/wt-${TASK_UID}"
   GIT_CHECK_OUT="$(kubectl run "conformance-fixture-git-check-$$" --rm -i --restart=Never \
@@ -328,9 +341,9 @@ if [ -n "${TASK_UID}" ]; then
     sh -c "git ls-remote http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git '${BRANCH}' 2>&1 && git clone -q --branch '${BRANCH}' http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git /tmp/wt >/dev/null 2>&1 && cd /tmp/wt && git log --name-only --pretty=format:'COMMIT %H' -1" 2>&1 || true)"
   if printf '%s' "${GIT_CHECK_OUT}" | grep -q "${BRANCH}"; then
     FILES_TOUCHED="$(printf '%s' "${GIT_CHECK_OUT}" | grep -v '^COMMIT' | grep -v "${BRANCH}" | grep -v '^$' || true)"
-    if [ -n "${FILES_TOUCHED}" ] && [ "$(printf '%s\n' "${FILES_TOUCHED}" | sort -u)" = "main.go" ]; then
+    if [ -n "${FILES_TOUCHED}" ] && [ "$(printf '%s\n' "${FILES_TOUCHED}" | sort -u)" = "conform.go" ]; then
       LEG3_RESULT="PASS"
-      LEG3_DETAIL="branch ${BRANCH} exists with a commit touching only main.go"
+      LEG3_DETAIL="branch ${BRANCH} exists with a commit touching only conform.go"
     else
       LEG3_DETAIL="branch ${BRANCH} exists but its commit touched: ${FILES_TOUCHED:-<none found>}"
     fi
