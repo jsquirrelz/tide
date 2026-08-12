@@ -67,39 +67,61 @@ fixed).
 
 ## From plan 63-14
 
-- **NEW, root-caused, NOT fixed (out of Task 4's declared file scope —
-  `test/conformance/records/anthropic.md` only — and explicitly prohibited
-  by the plan's own "do not adjust the fixture ... to manufacture a green"
-  instruction).** Once plan 63-14's Tasks 1-3 fixes let BOTH of the
-  conformance fixture's Tasks (`conformance-fixture-task` and the
-  materialized `add-salute-function`) reach `Succeeded` in the SAME run for
-  the first time, the boundary-push AND both per-Plan wave-push Jobs all
-  failed identically: `tide-push: merge conflict integrating
-  tide/wt-<uid> into tide/run-conformance-fixture-project-<n>`.
-  Root-caused via direct bare-repo inspection
-  (`git show --stat`/`git show <sha> -- main.go` against
-  `envelopes/.../repo.git` through a throwaway debug Pod mounting the
-  fixture's own PVC): both Tasks' commits independently add a NEW function
-  immediately after `Greeting` AND insert a NEW `fmt.Println` line at the
-  EXACT SAME anchor point in `func main()` — `conformance-fixture-task`'s
-  seeded prompt (`hack/scripts/conformance-provider.sh` Step 5) and the
-  planner's `outcomePrompt` (`hierarchy.yaml`) both independently say
-  "immediately after the existing Greeting print". A 3-way git merge cannot
-  reconcile two insertions at the identical line without a real conflict.
-  This is NOT a regression in TIDE's push/integration mechanism —
-  `tide-push` correctly detected the conflict and failed loudly rather than
-  silently corrupting the run branch or force-overwriting either commit
-  (the intended fail-closed behavior). It is a fixture-content collision,
-  invisible until now because neither Task had ever reached `Succeeded`
-  simultaneously before this plan's fixes. Blocks: LEG 3
-  (executor-smoke) reaching PASS, and therefore
-  `TestEnabledVendorsHaveConformanceRecord` reaching green for anthropic.
-  **Recommended fix** (for a dedicated follow-up plan, NOT this one): adjust
-  either prompt's insertion instruction to target a non-colliding location
-  (e.g. append the new `Println` line at the END of `func main()` rather
-  than "immediately after the existing Greeting print"), OR declare an
-  explicit Task-level `dependsOn` in `hierarchy.yaml` serializing the two
-  Tasks so their commits never race for the same base. Full evidence
-  (commit SHAs, diffs, exact conflict messages) in
+- **RESOLVED by gap-closure relap 63-14-relap (2026-08-12), confirmed LIVE.**
+  Once plan 63-14's Tasks 1-3 fixes let BOTH of the conformance fixture's
+  Tasks (`conformance-fixture-task` and the materialized
+  `add-salute-function`) reach `Succeeded` in the SAME run for the first
+  time, the boundary-push AND both per-Plan wave-push Jobs all failed
+  identically: `tide-push: merge conflict integrating tide/wt-<uid> into
+  tide/run-conformance-fixture-project-<n>`. Root-caused via direct
+  bare-repo inspection: both Tasks' commits independently add a NEW
+  function immediately after `Greeting` AND insert a NEW `fmt.Println` line
+  at the EXACT SAME anchor point in `func main()` — a false independence
+  declaration in the FIXTURE, not a TIDE product bug. Fixed by making both
+  Tasks' targets structurally disjoint (each creates its OWN new file —
+  `conform.go` / `salute.go`, each with its own `func init()` print —
+  instead of sharing an anchor point in `main.go`). Confirmed live: both
+  Task branches merged locally with ZERO conflict for the first time in
+  this fixture's history (`main.go` byte-identical to base; both new files
+  present and correct; both per-Plan wave-push Jobs printed `merged 2 task
+  branch(es) ... locally`, exit 0). Full evidence in
+  `test/conformance/records/anthropic.md`'s LEG 3 entry,
+  `.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-14-relap/RESULT.md`,
+  and `63-14-SUMMARY.md`'s Next Phase Readiness.
+
+## From plan 63-14-relap
+
+- **NEW, root-caused, NOT fixed (architectural — out of this relap's
+  declared scope, which was the fixture-content collision above).** Once
+  the disjoint-file fix let `conformance-fixture-planner-plan`'s real
+  LangGraph planner materialize a child AND survive long enough for a
+  boundary push to attempt staging its envelope, the project-level boundary
+  push (`tide-push-<project-uid>`) failed deterministically on all 5 retry
+  attempts (`Project.Status.boundaryPush.attempts=5`,
+  `lastError=artifact-stage-failed`): `tide-push: stage-envelopes: no *.md
+  under /workspace/envelopes/<project-uid> or
+  /workspace/worktrees/<project-uid> (a planner-completed level must have
+  at least one)`. Root cause (code-verified): `internal/controller/artifact_push.go`'s
+  `plannerMaterialized` predicate's own doc comment asserts an invariant —
+  "a level's planner has completed and its planning *.md envelope is
+  GUARANTEED present on the shared PVC" — that Phase 63's MIG-06 migration
+  broke for ordinary (non-rung) planners: `render_planner_system_prompt`
+  (`cmd/tide-langgraph-verifier/verifier/planner_prompt.py`) explicitly
+  instructs the LangGraph planner role to terminate ONLY via structured
+  `ChildCRDEmission`, never via `write_file` — so an ordinary LangGraph
+  planner never writes any file, markdown or otherwise. Direct PVC
+  inspection confirmed both the real Plan-level planner's envelope and a
+  rogue project-level planner dispatch's envelope (matching 63-09/63-14's
+  already-documented `Project.Spec.OutcomePrompt` rogue-dispatch class)
+  carry `in.json`/`out.json`/`children/*.json` but no `*.md`. Vendor-
+  independent; blocks LEG 3 (executor-smoke) from PASS and therefore
+  `TestEnabledVendorsHaveConformanceRecord` from green for anthropic, even
+  though the original fixture-collision defect is now fixed. **Recommended
+  fix** (dedicated follow-up plan, NOT a `/gsd-quick`/`/gsd-debug` — this is
+  an architectural decision): pick one of (1) relax `cmd/tide-push`'s
+  stage-envelopes `*.md` requirement for LangGraph-dispatched ordinary
+  planner levels, (2) have the reporter synthesize a placeholder planning
+  `*.md` at materialization time, or (3) extend the planner's tool/prompt
+  contract to author a minimal one. Full evidence in
   `test/conformance/records/anthropic.md`'s LEG 3 entry and
-  `63-14-SUMMARY.md`.
+  `.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-14-relap/RESULT.md`.
