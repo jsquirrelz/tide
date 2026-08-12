@@ -590,7 +590,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 63-10-PLAN.md — OpenAI TLS/credproxy smoke + three-leg billable conformance laps + D-13 gate flip in the record commit (wave 5)
+- [x] 63-10-PLAN.md — OpenAI TLS/credproxy smoke + three-leg billable conformance laps + D-13 gate flip in the record commit (wave 5)
 - [x] 63-14-PLAN.md — Gap closure: ordinary-planner Task-child emission via inline prompt + reporter write site, gate-command output persistence, read-only-sandbox gate root-fix, Anthropic all-PASS re-lap (wave 5, gap closure)
 
 **Wave 6** *(blocked on Wave 5 completion)*
@@ -629,4 +629,4 @@ Plans:
 | 60. Executor Rung Migration | v1.0.10 | 12/12 | Complete    | 2026-08-04 |
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete    | 2026-08-07 |
-| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 10/14 | In Progress|  |
+| 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 11/14 | In Progress|  |
