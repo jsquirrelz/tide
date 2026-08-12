@@ -1476,11 +1476,11 @@ func stageEnvelopeArtifacts(
 					// access notwithstanding — see verifier/__main__.py's
 					// _handle_planner_result). childrenSrcDir is
 					// deliberately left as srcDir here, unlike the worktree
-					// fallback below.
-					mdSrcDir = plSrcDir
+					// fallback below. mdSrcDir itself is not read again past
+					// this point (only mdMatches and childrenSrcDir are), so
+					// it is not reassigned here.
 					mdMatches = plMatches
 				} else {
-					mdSrcDir = wtSrcDir
 					mdMatches = wtMatches
 					childrenSrcDir = wtSrcDir
 				}
