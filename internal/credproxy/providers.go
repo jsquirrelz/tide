@@ -76,17 +76,22 @@ func (r providerRoute) isAllowed(method, path string) bool {
 	return false
 }
 
+// anthropicMessagesPath is the bare Messages-API path — the anthropic
+// route's primary allowlist entry AND the CACHE-01 tee-body trigger path
+// (server.go), so the two sites can never drift.
+const anthropicMessagesPath = "/v1/messages"
+
 // anthropicRoute is the /anthropic provider route. Its allowlist and billing
 // classifier are byte-identical in effect to the pre-Phase-63 single-upstream
-// baseline (allowedRoutes + isCreditExhaustion, guarded to HTTP 400) — this
-// route generalizes that baseline, it does not change it.
+// baseline (the legacy allowedRoutes pair + isCreditExhaustion, guarded to
+// HTTP 400) — this route generalizes that baseline, it does not change it.
 var anthropicRoute = providerRoute{
 	Prefix:    "/anthropic",
 	Upstream:  "https://api.anthropic.com",
 	KeyEnvVar: "ANTHROPIC_API_KEY",
 	Allowlist: []RouteSpec{
-		{Method: http.MethodPost, PathPrefix: "/v1/messages"},
-		{Method: http.MethodPost, PathPrefix: "/v1/messages/count_tokens"},
+		{Method: http.MethodPost, PathPrefix: anthropicMessagesPath},
+		{Method: http.MethodPost, PathPrefix: anthropicMessagesPath + "/count_tokens"},
 	},
 	IsBillingExhaustion: func(statusCode int, body []byte) bool {
 		// Anthropic signals credit exhaustion via HTTP 400 + a "credit

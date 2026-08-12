@@ -332,7 +332,7 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		// This branch only runs for the bare /v1/messages endpoint (the spike
 		// target route) — checked against strippedPath so it fires
 		// identically whether the request arrived prefixed or unprefixed.
-		if p.TeeBodyDir != "" && strippedPath == "/v1/messages" && r.Body != nil {
+		if p.TeeBodyDir != "" && strippedPath == anthropicMessagesPath && r.Body != nil {
 			raw, readErr := io.ReadAll(io.LimitReader(r.Body, teeBodyMaxSize+1))
 			_ = r.Body.Close()
 			if readErr == nil {
