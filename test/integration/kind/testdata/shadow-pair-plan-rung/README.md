@@ -1,5 +1,13 @@
 # shadow-pair-plan-rung — the plan-rung shadow-pair fixture
 
+**HISTORICAL (Phase 63 D-02):** the CLI-backed subagent image this fixture
+shadow-paired against the LangGraph candidate was removed once every rung
+promoted (the plan rung cleared its floor 2026-07-30, per the decision doc's
+Parity Table). The apply sequence below can no longer run end-to-end as
+written — Step 3's substitution instructs an image that no longer builds
+from source. The directory is preserved as the historical record of the
+plan rung's promotion evidence, not as a currently-runnable fixture.
+
 Plan 57-14, Task 1. The reusable rung fixture: a Project scoped to the
 existing `examples/projects/medium` in-cluster git remote, an N=2 tidepool
 Task carrying group-level `rung: plan` plus `siblingOverrides` (index 0 =
@@ -55,10 +63,12 @@ already-shipped, permanent in-cluster git remote (namespace
    with `serviceaccount "tide-subagent"/"tide-reporter" not found`
    (found live, Task 2, DEFECTS.md #3).
 
-3. Substitute the sibling images and apply the hierarchy:
+3. Substitute the sibling images and apply the hierarchy (HISTORICAL — see
+   the note at the top of this file; `CLI_IMAGE` no longer resolves to a
+   buildable image post-Phase-63-D-02):
 
    ```sh
-   CLI_IMAGE=ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+   CLI_IMAGE=<the removed CLI-backed subagent image; see git history>
    LANGGRAPH_IMAGE=ghcr.io/jsquirrelz/tide-langgraph-verifier:test
    sed "s|__CLI_IMAGE__|${CLI_IMAGE}|" project.yaml | kubectl apply -f -
    ```

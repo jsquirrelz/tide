@@ -45,8 +45,9 @@
 # BEFORE the two losers' branches are pruned.
 #
 # UNLIKE 59-11's stub-image prong, the round's candidates here run the REAL
-# `tide-claude-subagent` image — a "plan" rung sibling IS write-capable
-# (IsRepoWriteCapable(): Role=="executor" || Rung!=""), so this fixture's
+# `tide-langgraph-verifier` image (the CLI-backed candidate image this
+# fixture originally exercised was removed in Phase 63 D-02) — a "plan" rung
+# sibling IS write-capable (IsRepoWriteCapable(): Role=="executor" || Rung!=""), so this fixture's
 # "non-winner branches pruned" assertion is REAL branch deletion, not just
 # the prune Job dispatching (59-11's own documented caveat for planner-role
 # candidates that never touch a worktree does NOT apply to the plan rung).
@@ -91,18 +92,20 @@
 #
 #   0. Pre-flight (before ANY spend): rebuild the affected images from HEAD
 #      on a FRESH throwaway kind cluster (never a persistent named cluster):
-#        controller, tide-claude-subagent, tide-stub-subagent, credproxy,
+#        controller, tide-stub-subagent, credproxy,
 #        tide-reporter, tide-push, tide-langgraph-verifier (carries the
 #        59-03 filter-evidence step + the 59-09 phase_planner.tmpl emission
-#        directive — confirm its tag/digest actually changed).
+#        directive — confirm its tag/digest actually changed; this same
+#        image now also serves the write-capable candidate/merge role the
+#        removed CLI-backed subagent image used to cover, Phase 63 D-02).
 #      Then install the chart with a real ANTHROPIC_API_KEY-backed provider
 #      secret and this fixture's overrides:
 #
 #        kubectl apply -f config/crd/bases/
 #        helm upgrade --install tide charts/tide -n tide-system --create-namespace \
 #          --set controllerManager.manager.image.{repository=controller,tag=test,pullPolicy=IfNotPresent} \
-#          --set images.{claudeSubagent,stubSubagent,credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test \
-#          --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-claude-subagent:test \
+#          --set images.{stubSubagent,credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test \
+#          --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-langgraph-verifier:test \
 #          --set subagent.levels.task.image=ghcr.io/jsquirrelz/tide-stub-subagent:test \
 #          --set subagent.generateFilter.levels.plan.enabled=true \
 #          --set subagent.verify.posture=disabled \

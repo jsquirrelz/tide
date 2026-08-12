@@ -101,11 +101,13 @@ spec:
     # Default would be 24h when unset; explicit per Pitfall 7.
     rollingWindowDuration: 24h
 
-  # Phase 3 D-C2: pin the real Claude image + opus model for the v1
-  # acceptance test (haiku/sonnet are for cost-discipline samples like medium;
-  # opus is the model the acceptance run deserves).
+  # Phase 3 D-C2: pin the real (non-stub) subagent image + opus model for the
+  # v1 acceptance test (haiku/sonnet are for cost-discipline samples like
+  # medium; opus is the model the acceptance run deserves). The real image is
+  # the LangGraph authoring/executor image since Phase 63 D-02 (the CLI
+  # image this comment used to name was removed).
   subagent:
-    image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:1.0.9
     model: claude-opus-4-7
 
   # Phase 3 D-B6 per-project git target. TIDE pushes per-Phase / per-Plan /

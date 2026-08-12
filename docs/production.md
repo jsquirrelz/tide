@@ -74,8 +74,11 @@ and [docs/cli.md](cli.md)). Loosen gates once you trust the pipeline.
 ## Known limitations at v1.0
 
 - **Git transport:** HTTPS + PAT only. SSH deferred to v1.x; `file://` unsupported (CEL-rejected).
-- **Provider:** the `Subagent` interface is pluggable, but v1.0 ships one concrete impl
-  (Claude-backed). No OpenAI/other concrete subagent in-tree yet.
+- **Provider:** the `Subagent` interface is pluggable; the shipped LangGraph
+  authoring/executor image supports Anthropic and OpenAI via `init_chat_model`
+  (`subagent.vendor` / `subagent.levels.<level>.vendor`, Phase 63 PROV-01).
+  Selecting a non-default vendor requires an explicit model ID at that level
+  (D-06) — see [docs/project-authoring.md](project-authoring.md).
 - **Workspace storage:** concurrency requires an RWX StorageClass.
 - **One namespace per Project** is the supported multi-tenant pattern; cross-namespace Secret
   refs are not permitted.
@@ -87,7 +90,7 @@ and [docs/cli.md](cli.md)). Loosen gates once you trust the pipeline.
 - [ ] RWX StorageClass available for the `tide-projects` PVC.
 - [ ] `ANTHROPIC_API_KEY` Secret in the Project namespace, referenced by `providerSecretRef`.
 - [ ] Push-scoped `GIT_PAT` Secret, referenced by `git.credsSecretRef`.
-- [ ] `subagent.image` = the claude-subagent image (or rely on the chart's claude fallback — **not** the stub) and per-level models set.
+- [ ] `subagent.image` = the LangGraph authoring/executor image (or rely on the chart default — **not** the stub) and per-level models set.
 - [ ] `budget.absoluteCapCents` set to a real, non-zero value.
 - [ ] `targetRepo` is a sandbox/non-critical repo for the first run.
 - [ ] Milestone gate set to `approve` for the first run; dashboard open to watch.

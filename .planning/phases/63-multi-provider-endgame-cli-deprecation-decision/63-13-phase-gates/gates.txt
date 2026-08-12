@@ -1,0 +1,128 @@
+Phase 63 Plan 13 Task 3 — full phase gate sweep
+Run from a clean worktree HEAD (after Task 1 + Task 2 + the goconst fixup commits), 2026-08-12.
+Constrained-VM recipe honored for the heavy gate: fresh `tide-test` kind cluster created by
+`test-int-kind-prep`, ONE heavy run, torn down immediately after (`kind delete cluster --name tide-test`).
+No other tide-* cluster was up at any point during this sweep (checked before and after).
+
+=== ci.yaml cross-check ===
+Read .github/workflows/ci.yaml in full (3 jobs: test, helm-lint, langgraph-verifier). Cross-checked
+every step's `make`/shell command against the plan's declared 16-gate minimum list. Result: most
+ci.yaml steps are already transitively covered by the declared 16 (verify-dag-imports/
+verify-dispatch-imports/verify-import-firewall run as `make lint` prerequisites; the helm-lint job's
+"Regenerate charts via helmify" + reproducibility diff is exactly what `make verify-chart-reproducible`
+does; `helm template charts/tide --dry-run` + `helm lint charts/tide` are inside `make helm-lint-validate`).
+Two gaps found and added to this sweep:
+  1. `helm lint charts/tide-crds` — ci.yaml's helm-lint job lints BOTH charts; `make helm-lint-validate`
+     only lints charts/tide (confirmed by reading the Makefile target body, Makefile:741-744).
+  2. `helm template ci-test charts/tide-crds --dry-run` — the CRD-subchart half of ci.yaml's own
+     "helm template render (smoke test)" step, not exercised by any of the declared 16 targets.
+  Also ran directly (not gated behind a single `make` target in the declared 16, but named explicitly
+  by ci.yaml's `test` job and CLAUDE.md's own TEST-01 citation): `make test` (unit tier) and `go vet ./...`
+  — both present in ci.yaml but absent from the plan's declared 16-gate list.
+Additionally cross-checked against the langgraph-verifier job (already 3/3 in the declared 16 list) —
+no gap there.
+
+=== Gate results ===
+
+GATE: make fmt-check EXIT: 0
+GATE: make tidy-check EXIT: 0
+GATE: make lint EXIT: 2   (FIRST RUN — see fix below; re-run after fix EXIT: 0)
+GATE: make lint (re-run after .golangci.yml fix, commit efbab7bd) EXIT: 0
+GATE: make verify-no-aggregates EXIT: 0
+GATE: make verify-no-legacy-api-refs EXIT: 0
+GATE: make verify-no-sqlite-dep EXIT: 0
+GATE: make verify-no-rbac-wildcards EXIT: 0
+GATE: make verify-rbac-marker-discipline EXIT: 0
+GATE: make verify-no-blocking EXIT: 0
+GATE: make tide-lint EXIT: 0
+GATE: go vet ./... EXIT: 0
+GATE: make verify-version-consistency EXIT: 0   (OK: all 4 version files agree on 1.0.9)
+GATE: make verify-chart-images-published EXIT: 0   (OK: all 9 chart-referenced ghcr.io/jsquirrelz images are built by the release matrix)
+GATE: make verify-dashboard-freshness EXIT: 0   (396/396 dashboard tests passed; embed matches fresh SPA build; telemetry marker present)
+GATE: make verify-chart-reproducible EXIT: 0   (OK: charts/ tree is reproducible from hack/helm/ source)
+GATE: make helm-lint-validate EXIT: 0   (charts/tide only — see cross-check note above)
+GATE: helm lint charts/tide-crds EXIT: 0   (cross-check addition #1)
+GATE: helm template ci-test charts/tide --dry-run EXIT: 0
+GATE: helm template ci-test charts/tide-crds --dry-run EXIT: 0   (cross-check addition #2)
+GATE: make helm-assert EXIT: 0   (9/9 render-gate permutations: RBAC, PROM_ENDPOINT, PHOENIX_BASE_URL, OTEL_EXPORTER_OTLP_HEADERS, retentionTime, NOTES.txt warnings, OTEL_TRACES_SAMPLER_ARG)
+GATE: make verify-docs EXIT: 0   (docs/README.md index complete + all 12 doc files present, --strict)
+GATE: make verify-license EXIT: 0
+GATE: make verify-langgraph-pins EXIT: 0
+GATE: make test EXIT: 0   (unit tier / TEST-01; ci.yaml gap-fill; all ~45 packages green)
+GATE: make test-int-fast EXIT: 0   (Layer A envtest 58/58 Specs SUCCESS; Layer A2 heavy controller envtest green)
+GATE: make test-langgraph-verifier EXIT: 0   (387 passed)
+GATE: make docker-build-langgraph-verifier EXIT: 0
+GATE: make test-verifier-readonly EXIT: 0   (7/7 D-09b adversarial probes PASS — mount/credential/rootfs layers hold structurally)
+GATE: make test-int EXIT: 0   (see three-part record below — required MAKE_EXIT + FAIL-grep + Ginkgo-summary form)
+
+=== make test-int — required three-part record (CLAUDE.md "Verify Before Claiming") ===
+
+Full log: /tmp/g-test-int-full.log (7,163 lines; not committed — ephemeral local artifact).
+
+1. MAKE_EXIT (verbatim tail of the log):
+   PASS
+   ok  	github.com/jsquirrelz/tide/test/integration/kind	2630.343s
+   MAKE_EXIT=0
+
+2. grep -nE '^--- FAIL|^FAIL\s' /tmp/g-test-int-full.log:
+   (zero output — no matches)
+
+3. Ginkgo summary lines (both tiers of Layer B running inside `test-int`, plus Layer A/A2 above):
+   Layer A (envtest):        "Ran 58 of 58 Specs in 62.128 seconds" / "SUCCESS! -- 58 Passed | 0 Failed | 0 Pending | 0 Skipped"
+   Layer B (kind, Ginkgo):   "Ran 37 of 37 Specs in 2138.214 seconds" / "SUCCESS! -- 37 Passed | 0 Failed | 0 Pending | 0 Skipped"
+   Layer B (kind, plain go-tests bundled in the same package, incl. the widened
+   TestExamplesSubagentImagePinsMatchChartAppVersion): 32 "--- PASS:" lines, 0 "--- FAIL:" lines,
+   package-level "ok" (not a false-green — MAKE_EXIT=0 AND zero FAIL-grep hits AND the package printed
+   "ok", all three agree; this is the exact three-way check CLAUDE.md's "make test-int exit != Ginkgo
+   green" warning exists to force).
+
+No flake fired. The two known pre-existing flake classes were explicitly checked against, not assumed
+clear:
+  - `test/integration/kind` import_resume Tier b `ImportComplete` timeout (import_resume_test.go):
+    the spec RAN (log lines 7034-7132 show its "(4d) Waiting for ImportComplete" and "Waiting for
+    Project ImportComplete condition" steps executing to completion) and is counted inside the 37/37
+    SUCCESS! tally — it did not time out this run. This phase (63-13) touches zero import/
+    project-controller files, so a recurrence would have been provably environmental, not diff-caused;
+    moot here since it didn't recur.
+  - `.planning/todos/pending/2026-08-07-boundary-push-test9-flake.md` (debug #13b, `internal/
+    controller/project_boundary_push_test.go`, load-sensitive under full-suite contention): that spec
+    lives in the Layer A2 heavy-controller-envtest tier, which ran clean both standalone
+    (`make test-int-fast`, this sweep, PASS) and inside `make test-int`'s own Layer A2 step (`ok
+    github.com/jsquirrelz/tide/internal/controller 60.413s`, no FAIL). Did not fire. This phase
+    (63-13) touches zero `internal/controller` files, so a recurrence would also have been provably
+    environmental — moot here since it didn't recur either.
+
+=== Non-zero result and its fix (documented per Task 3's own instruction) ===
+
+`make lint` FIRST run (before any Task 3 fix) exited 2:
+  pkg/dispatch/envelope.go:320:46: string `planner` has 3 occurrences, make it a constant (goconst)
+  1 issues: * goconst: 1
+
+Git-archaeology: `git log --oneline -5 -- pkg/dispatch/envelope.go pkg/dispatch/envelope_test.go`
+shows the last commit touching either file is `5ea9f338` (feat(63-12): delete the CLI subagent
+runtime and reconcile every consumer) — the SAME phase, the prior plan. `.golangci.yml` was last
+touched by an unrelated pre-Phase-63 commit (`ead6b2ee`). Neither file was touched by this plan's
+Task 1 or Task 2 (both scoped to examples/, test/e2e, test/integration/kind/testdata, hack/, .github/,
+docs/, README.md — zero pkg/dispatch/ files). 63-12's own SUMMARY explicitly claimed "make lint (0
+issues)" on its final committed state, which is byte-identical to this plan's starting HEAD for these
+two files — so the claim was unverified/wrong, not a later regression. Per Task 3's own instruction
+("this phase deleted a runtime and rewired a dispatch surface, so a failure is far more likely to be
+real than environmental" + "fix it at the root"), this was fixed at the root: extended
+`.golangci.yml`'s existing `goconst.ignore-string-values` allowlist with the Role vocabulary
+(planner/executor/verifier) — the same bare-literal-domain-vocabulary class already covering Level
+names (milestone/phase/plan/task/wave) and the `anthropic` vendor fallback, following the established
+fix shape for this exact recurring goconst class (4 prior commits — `ead6b2ee`, `2dcdba44`,
+`ba2acbd5`, `1b67b9e3` — each added one newly-triggering domain-vocabulary token to this same regex).
+Committed separately as `efbab7bd` (fix(63-13): allowlist planner/executor/verifier Role literals for
+goconst) before continuing the sweep. Re-run: `make lint` EXIT 0, "0 issues."
+
+=== Summary ===
+
+29 distinct gate invocations (30 counting the pre-fix `make lint` failure and its re-run as two rows),
+all exiting 0 on the final state. Zero non-zero results remain unresolved. `make test-int` recorded in
+the required MAKE_EXIT + FAIL-grep + Ginkgo-summary three-part form, all three agreeing green. Two
+CI-only gates this project has twice discovered late at release pre-flight — `make lint` and `make
+verify-dashboard-freshness` — both ran and are recorded above (`make lint` needed a real root-fix;
+`make verify-dashboard-freshness` was clean on first run). `kind get clusters` returns empty both
+before and after this sweep; `tide-test` was created fresh by `test-int-kind-prep` and deleted
+immediately after the heavy run completed (`kind delete cluster --name tide-test`).

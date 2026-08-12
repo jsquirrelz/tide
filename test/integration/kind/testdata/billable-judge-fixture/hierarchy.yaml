@@ -81,7 +81,7 @@ spec:
     # an image actually loaded into the cluster, IfNotPresent).
     levels:
       task:
-        image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+        image: ghcr.io/jsquirrelz/tide-langgraph-verifier:1.0.9
 
   # Phase 3 D-B6 per-project git target — pushes the run branch to the SAME
   # in-cluster remote. GIT_PAT="" (empty, anonymous http:// push) lives on

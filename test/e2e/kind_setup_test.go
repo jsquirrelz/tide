@@ -418,7 +418,8 @@ func kindApplyChart() {
 		// Phase 13 D-01/D-02: the planner/executor subagent image flows from
 		// subagent.defaults.image → CLAUDE_SUBAGENT_IMAGE (the old --subagent-image
 		// flag was dropped). Without this override the chart default resolves to
-		// claude-subagent:<appVersion>, which the fresh kind node cannot pull —
+		// langgraph-verifier:<appVersion> (Phase 63 D-02 flip; the env var name
+		// carries its pre-flip history), which the fresh kind node cannot pull —
 		// the gate_flow milestone planner ErrImagePulls and the Milestone never
 		// reaches AwaitingApproval. Point it at the kind-loaded stub, mirroring
 		// helmControllerArgs() in the integration suite (suite_test.go).

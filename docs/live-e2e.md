@@ -16,7 +16,7 @@
 
 ## Overview
 
-`TEST-03` (see `.planning/REQUIREMENTS.md`) requires a live nightly E2E that exercises TIDE's full Phase 3 integration with the real `tide-claude-subagent` image (Phase 3 plan 03-07) against the real Anthropic API. The test is the ONLY Phase 3 code surface that calls a paid LLM endpoint; every other test (`test`, `test-int`, `test-e2e`) uses the stub-subagent or envtest-only fakes and is cost-free.
+`TEST-03` (see `.planning/REQUIREMENTS.md`) requires a live nightly E2E that exercises TIDE's full dispatch integration with the real `tide-langgraph-verifier` image (Phase 3 plan 03-07 originally shipped this against a CLI-backed image; that image was removed and the production default flipped to the LangGraph authoring/executor image in Phase 63 D-02) against the real Anthropic API. The test is the ONLY code surface in this suite that calls a paid LLM endpoint; every other test (`test`, `test-int`, `test-e2e`) uses the stub-subagent or envtest-only fakes and is cost-free.
 
 The design rationale is captured in `.planning/phases/03-up-stack-reconcilers-git-integration-real-subagent-resumptio/03-CONTEXT.md` `<specifics>` #5:
 
@@ -133,7 +133,7 @@ Why $1.00 and not $10 or $0.10?
 
 ## Related Plans
 
-- **Phase 3 plan 03-07** (`.planning/phases/03-…/03-07-PLAN.md`) — ships the real `tide-claude-subagent` image (`internal/subagent/anthropic/subagent.go`). The live spec consumes this image as `Project.Spec.subagent.image`.
+- **Phase 3 plan 03-07** (`.planning/phases/03-…/03-07-PLAN.md`) — originally shipped the real CLI-backed image (`internal/subagent/anthropic/subagent.go`, removed and replaced by `tide-langgraph-verifier` in Phase 63 D-02 — `.planning/notes/cli-deprecation-decision-2026-08.md`). The live spec consumes the current image as `Project.Spec.subagent.image`.
 - **Phase 3 plan 03-10** (`03-10-PLAN.md`) — sibling Layer B specs (chaos-resume / push-lease / up-stack-dispatch) that are cost-free (stub-subagent). Two distinct CI cadences: `test-int` = every PR; `test-e2e-live` = nightly cron only.
 - **Phase 3 plan 03-08** (`03-08-PLAN.md`) — `ProjectReconciler` push flow that emits the D-B2 `tide: milestone <name> authored` commit shape the live spec asserts.
 - **Phase 3 plan 03-09** (`03-09-PLAN.md`) — Helm chart values + `docs/git-hosts.md` (the sibling ART-02 doc this file mirrors structurally).

@@ -13,14 +13,14 @@
 - [x] **MIG-03**: Per-rung runtime selection resolves through the existing config chain — `ResolveProvider` generalizes past hardcoded `"anthropic"` so `LevelConfig`/chart defaults can select vendor per level, replacing the three hand-rolled inline `Vendor: "langgraph"` sites
 - [x] **MIG-04**: Each planner rung promotes only on evidence plus human approval — a shadow-pair comparison (both runtimes dispatch the same fixture; comparative judge on the Phase-49 verdict schema) gated through the System loop's promotion machinery (SYS-02), the promotion decision parked at the SYS-01 approval gate for the human, with per-rung rollback to the CLI runtime
 - [x] **MIG-05**: The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions (tool-loop behavior, commit protocol fidelity) added to the harness BEFORE the rung is judged — the research-flagged build gap, closed not skipped — and promotes only via the SYS-01 evidence-plus-human-approval park
-- [ ] **MIG-06**: The CLI-deprecation decision is a recorded artifact — a decision doc driven by the accumulated rung evidence (parity table per role, cost deltas, incident list), with the chosen posture (deprecate / retain-as-fallback / retain) wired into chart defaults
+- [x] **MIG-06**: The CLI-deprecation decision is a recorded artifact — a decision doc driven by the accumulated rung evidence (parity table per role, cost deltas, incident list), with the chosen posture (deprecate / retain-as-fallback / retain) wired into chart defaults
 
 ### Multi-Provider Endgame (PROV)
 
-- [ ] **PROV-01**: The authoring image resolves its model via `init_chat_model` so provider selection is config, not code — Anthropic + OpenAI (`langchain-openai`, native `ProviderStrategy` structured output) both dispatchable through the same envelope
-- [ ] **PROV-02**: credproxy is provider-aware — per-provider upstream base URLs and billing-exhaustion classification (today: singular `UpstreamBaseURL`, Anthropic-string matcher), with the existing HMAC/token flow preserved
-- [ ] **PROV-03**: A per-provider conformance suite proves the Phase-49 golden verdict fixture and the MIG-02 child-CRD emission round-trip on every enabled provider BEFORE that provider ships — structured-output mechanisms differ (tool-forcing vs `json_schema`); fail-closed on nonconformance
-- [ ] **PROV-04**: New provider pricing rows are empirically probed (the CACHE-01/pricing-drift lesson: never assume) and covered by the drift-check mechanism before a provider can dispatch billable work
+- [x] **PROV-01**: The authoring image resolves its model via `init_chat_model` so provider selection is config, not code — Anthropic + OpenAI (`langchain-openai`, native `ProviderStrategy` structured output) both dispatchable through the same envelope
+- [x] **PROV-02**: credproxy is provider-aware — per-provider upstream base URLs and billing-exhaustion classification (today: singular `UpstreamBaseURL`, Anthropic-string matcher), with the existing HMAC/token flow preserved
+- [x] **PROV-03**: A per-provider conformance suite proves the Phase-49 golden verdict fixture and the MIG-02 child-CRD emission round-trip on every enabled provider BEFORE that provider ships — structured-output mechanisms differ (tool-forcing vs `json_schema`); fail-closed on nonconformance
+- [x] **PROV-04**: New provider pricing rows are empirically probed (the CACHE-01/pricing-drift lesson: never assume) and covered by the drift-check mechanism before a provider can dispatch billable work
   - **D-15 annotation (recorded operator override, Phase 63 discussion, 2026-08-08):** The requirement's "empirically probed" clause is explicitly waived by operator decision, citing the Phase 62 D-03 concept-over-letter precedent ("think concepts, not words"). The concept that IS satisfied: per-provider pricing rows exist and are covered by the drift-check mechanism BEFORE that provider dispatches billable work — OpenAI's rows are transcribed from the published pricing page (`internal/pricing/pricing.go`) and drift-watched weekly (`hack/check-pricing-drift-openai.sh`), rather than empirically probed against a billing console. Full decision text: `.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-CONTEXT.md` D-15.
 
 ### System Loop (SYS)
@@ -89,11 +89,11 @@ Deferred to later milestones:
 | MIG-03 | Phase 54 | Complete |
 | MIG-04 | Phase 57 | Complete |
 | MIG-05 | Phase 60 | Complete |
-| MIG-06 | Phase 63 | Pending |
-| PROV-01 | Phase 63 | Pending |
-| PROV-02 | Phase 63 | Pending |
-| PROV-03 | Phase 63 | Pending |
-| PROV-04 | Phase 63 | Pending |
+| MIG-06 | Phase 63 | Complete |
+| PROV-01 | Phase 63 | Complete |
+| PROV-02 | Phase 63 | Complete |
+| PROV-03 | Phase 63 | Complete |
+| PROV-04 | Phase 63 | Complete |
 | SYS-01 | Phase 55 | Complete |
 | SYS-02 | Phase 57 | Complete |
 | SYS-03 | Phase 55 | Complete |

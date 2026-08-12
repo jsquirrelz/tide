@@ -27,16 +27,21 @@ import (
 )
 
 // subagentImagePinRE matches versioned subagent image references in the
-// shipped sample Projects and their docs, capturing the tag. Both subagent
-// images embed pkg/dispatch, whose envelope apiVersion validation is strict
-// equality (D-08) — a sample pinning any tag other than the chart appVersion
+// shipped sample Projects and their docs, capturing the tag: the stub image
+// (tide-stub-subagent), the LangGraph authoring/executor image
+// (tide-langgraph-verifier, the production default since Phase 63 D-02), and
+// the historical CLI-backed image (published as "claude-subagent", removed
+// in Phase 63 D-02 but retained in the pattern so a stray live pin still
+// fails this test rather than silently escaping the regex). All three embed
+// pkg/dispatch, whose envelope apiVersion validation is strict equality
+// (D-08) — a sample pinning any tag other than the chart appVersion
 // dispatches a subagent that rejects every envelope the same-release manager
 // writes (exit 2 at loadEnvelope), and the Project never leaves the
 // pre-Milestone state. The v1.0.7-rc.1 release gate failed exactly this way:
 // examples/projects/small/project.yaml still pinned stub-subagent:1.0.0
 // (unbumped since Phase 5) against a 1.0.7 manager.
 var subagentImagePinRE = regexp.MustCompile(
-	`ghcr\.io/jsquirrelz/tide-(?:stub|claude)-subagent:([A-Za-z0-9][A-Za-z0-9._-]*)`)
+	`ghcr\.io/jsquirrelz/tide-(?:stub-subagent|claude-subagent|langgraph-verifier):([A-Za-z0-9][A-Za-z0-9._-]*)`)
 
 // TestExamplesSubagentImagePinsMatchChartAppVersion locks every versioned
 // subagent image reference under examples/projects/ (YAML pins and README
