@@ -272,3 +272,111 @@ verifier dispatch (leg 1), all cheap-tier `claude-haiku-4-5`
 CRDs + chart installed from `:test` images built at HEAD `c1e12e6d`). Torn
 down after this run (`kind delete cluster --name tide-test`); `kind get
 clusters` returns none.
+
+---
+
+# Third relap (63-14-relap-3 — LEG 3 driver fix + final lap) — 2026-08-12
+
+## Outcome
+
+**ALL-PASS, confirmed live.** `go test ./pkg/dispatch/ -run
+TestEnabledVendorsHaveConformanceRecord -count=1` is GREEN for anthropic —
+the first time this fixture has ever reached a genuine 3/3 record.
+
+## Root cause + fix (LEG 3's own assertion was wrong, not the product)
+
+The second relap's own root cause (above) held: `hack/scripts/
+conformance-provider.sh`'s LEG 3 asserted `git ls-remote <remote>
+tide/wt-<task-uid>` — a contract TIDE's two-tier git model never provides.
+Tasks commit LOCALLY to their own `tide/wt-<uid>` branch inside the shared
+bare repo on the PVC (`git worktree add -b`); `pkg/git.IntegrateTaskBranches`
+merges each Succeeded task's branch IN PLACE, entirely within that local
+bare repo, and ONLY the resulting, integrated RUN branch is ever pushed to
+the remote (`internal/controller/artifact_push.go`'s `triggerBoundaryPush`,
+gated on a real `git merge-base --is-ancestor` check). Git archaeology
+across all three prior live runs (`2d9cf383`, `2b4b8080`, and this round's
+own immediate predecessor) confirmed the underlying task work was correct
+every single time — only the driver's own assertion was checking the wrong
+branch.
+
+**Fix implemented:** rewrote LEG 3 to wait for
+`Project.Status.Conditions[type=BoundaryPushed].status=True`, read
+`Project.Status.Git.BranchName`, then assert the product's ACTUAL contract
+against the pushed run branch: both same-wave Tasks' declared output files
+(`conform.go`/`salute.go`) present with the exact instructed content, plus
+>=2 real `tide: task <uid> authored` commits as ancestors of the pushed
+tip. A comment block was added to the script recording why the old
+worktree-branch-on-remote assertion was wrong (two-tier git model), and the
+fixture README's manual-reproduction steps were mirrored to match (same
+parity discipline the second relap already established for that file).
+
+## A second, narrower bug surfaced live during THIS round's own first attempt
+
+The first live attempt under the new run-branch assertion still recorded
+LEG 3 FAIL (`conform=0 salute=0 task-commits=0`) — but this was NOT the
+same defect class. Direct `kubectl exec` against the same clone (run
+manually, cluster still up) and a standalone re-run of the identical
+`kubectl run` invocation both produced the correct output (`conform=1
+salute=1 task-commits=2`) within seconds, proving the underlying assertion
+logic and the product's actual state were both correct. Root cause:
+`kubectl run --rm -i`'s interactive streaming attach dropped the
+container's real stdout and returned only kubectl's own "commands are
+being logged" banner text instead — a reliability defect in the
+evidence-capture mechanism itself, not the assertion or the product.
+
+**Fix:** switched to the same reliable pattern LEG 1/LEG 2 already use —
+create the pod without `-i`/`--rm`, poll `.status.phase` to a terminal
+state, fetch output via `kubectl logs`, then delete explicitly. Re-verified
+live against the still-up cluster's existing run branch before re-running
+the full lap (confirmed `conform=1 salute=1 task-commits=2`, "LEG3 WOULD
+PASS") — no wasted LLM spend, since this bug was purely in post-hoc
+evidence gathering after the real dispatches had already completed.
+
+## Live re-lap evidence (the genuinely all-PASS run)
+
+Deleted and re-applied only the `tide-conformance-fixture` namespace (not
+the whole cluster) between the two attempts, then re-ran
+`make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5
+RECORD_OUT=test/conformance/records/anthropic.md` on the same fresh
+`kind-tide-test` cluster:
+
+- LEG 1 (verifier-golden-verdict): PASS — task `2924aec6-...` findings.json
+  carries a parsed `GateDecision` (`"verdict": "APPROVED"`).
+- LEG 2 (planner-child-crd-roundtrip): PASS — 1 child Task
+  (`create-salute-file`) materialized under `conformance-fixture-planner-plan`.
+- LEG 3 (executor-smoke): PASS — run branch
+  `tide/run-conformance-fixture-project-1786554049` pushed tip carries
+  `conform.go` (`func Conform`) + `salute.go` (`func Salute`), with 2
+  task-authored commits as ancestors.
+
+`make conformance-provider` exited 0. `go test ./pkg/dispatch/ -run
+TestEnabledVendorsHaveConformanceRecord -count=1` confirmed GREEN for
+anthropic.
+
+## Follow-up recommendation
+
+None outstanding for this fixture — plan 63-10's OpenAI conformance lap
+can now reuse this SAME driver/fixture unmodified, targeting a genuinely
+all-PASS OpenAI record the same way.
+
+## Spend (third relap)
+
+Same 3 dispatches as the second relap's per-attempt cost (1 real
+plan-level planner dispatch + 1 executor attempt + 1 independent verifier
+dispatch, all cheap-tier `claude-haiku-4-5`, `estimated-cost:100` cents per
+Job label), well within the fixture's 500-cent `absoluteCapCents`. The
+LEG-3-evidence-capture-bug attempt spent identically to the corrected
+attempt — the bug was purely in the driver's post-hoc evidence gathering,
+not the dispatched work itself, so no LLM spend was wasted on the retry
+(the retry's cost was namespace-recreate + 2 image-cached, cache-warm
+`make test-int-kind-prep` builds only). No billing halt fired on either
+attempt.
+
+## Cluster (third relap)
+
+`kind-tide-test` created fresh for this run (cert-manager v1.20.2 + CRDs +
+chart installed from `:test` images built at HEAD `f36063fe`/`96af0c04` —
+image digests unchanged from the second relap's build since no Go/Python
+source was touched this round, only `hack/scripts/conformance-provider.sh`
++ docs). Torn down after this run (`kind delete cluster --name tide-test`);
+`kind get clusters` returns none.
