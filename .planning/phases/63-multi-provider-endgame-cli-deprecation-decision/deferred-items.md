@@ -163,6 +163,36 @@ fixed).
   Codex/OpenAI subagent. Point-in-time example artifacts, not live specs,
   not `.go` files, not in `files_modified`, left untouched.
 
+## From plan 63-13
+
+- **Pre-existing, architectural, out of this plan's declared repoint scope.**
+  `examples/projects/large/project.yaml`'s `outcomePrompt` (and its
+  duplicate in `docs/project-authoring.md`'s large-sample walkthrough
+  snippet) instructs TIDE to author `internal/subagent/openai/` "mirroring
+  the existing `internal/subagent/anthropic/` layout" — a directory this
+  same phase's plan 63-12 deleted. This plan's Task 1/Task 2 scope was
+  narrowly the `subagent.image` pin and its immediately-adjacent comment
+  (per the plan's own `read_first`/`action` text); it did not extend to
+  the outcomePrompt's content, because "what should the acceptance/large
+  sample author now that its mirror target is gone" is a genuine design
+  decision (a new scaffold target, a different multi-provider
+  demonstration, or a rewritten outcome entirely), not a mechanical
+  repoint. Left for a future doc/sample-content plan.
+- **Pre-existing, larger than this plan's declared scope.**
+  `docs/INSTALL.md`'s "Maintainer: image-publish pipeline" image-to-
+  Dockerfile table and its surrounding prose ("The 6 TIDE component
+  images...", "for each of the 6 images", "for each of the 7 images") were
+  already internally inconsistent and stale before this plan — the table
+  never listed `tide-reporter`, `tide-import`, `tide-langgraph-verifier`,
+  or `tide-egress-proxy` even though all four are real, chart-referenced,
+  release-matrix images (confirmed by this plan's own `make
+  verify-chart-images-published` gate: 9 images). This plan's Task 1
+  action was narrowly "remove the row for the deleted image and confirm
+  every remaining row's Dockerfile path exists" — done, and the 5
+  remaining rows all resolve. Completing the table (adding the 4 missing
+  rows, reconciling the "6"/"7" counts against the real 9) is a separate,
+  larger INSTALL.md-freshness pass, not a CLI-removal repoint.
+
 ## From the 63-14-relap-2 gap closure (this plan)
 
 - **Not a defect — resolved by the standard build flow.** A bare `go build
