@@ -307,6 +307,10 @@ spike: ## cross-pod cache prefix spike (online, requires TIDE_PROXY_ENDPOINT + T
 spike-langgraph-tls: ## Phase 48 D-06/EVAL-02 — live credproxy-TLS spike (requires ~/.tide/anthropic.key; ~fractions of a cent). Stands up real credproxy + mints a throwaway token + runs one max_tokens=1 ChatAnthropic.invoke() through tide-langgraph-verifier trusting SSL_CERT_FILE alone. RE-RUN THIS on any of the 7 D-10 runtime pins bumping — the SSL_CERT_FILE-alone answer is a durable regression signal, not a one-time throwaway.
 	@bash hack/scripts/spike-langgraph-tls.sh
 
+.PHONY: spike-openai-tls
+spike-openai-tls: ## Phase 63 plan 63-10 — live credproxy-TLS spike for OpenAI (requires ~/.tide/openai.key; ~fractions of a cent). Stands up real credproxy + mints a throwaway token + runs one max_tokens=1 init_chat_model("openai:...").invoke() through tide-langgraph-verifier's /openai route trusting SSL_CERT_FILE alone (RESEARCH Assumption A2). RE-RUN THIS on any langchain-openai/openai SDK pin bump — the SSL_CERT_FILE-alone answer is a durable regression signal, not a one-time throwaway.
+	@bash hack/scripts/spike-openai-tls.sh
+
 .PHONY: conformance-provider
 conformance-provider: ## Phase 63 PROV-03 — live three-leg conformance suite (verifier golden verdict, planner child-CRD round-trip, executor smoke) against a named PROVIDER+MODEL, through the real credproxy path. REQUIRES an already-running kind cluster with the chart installed from :test images (see test/integration/kind/testdata/conformance-fixture/README.md) and a real ~/.tide/<PROVIDER>.key. LIVE-COST WARNING: dispatches real billable Jobs against PROVIDER's API — developer-invoked only, never wired into CI/lint/test targets. Usage: make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5 [RECORD_OUT=test/conformance/records/anthropic.md]
 	@if [ -z "$(PROVIDER)" ] || [ -z "$(MODEL)" ]; then \
