@@ -282,9 +282,14 @@ func main() {
 	sharedPVCName := envOrDefault("TIDE_WORKSPACES_PVC_NAME", "tide-projects")
 
 	// PROD_OVERRIDE_REQUIRED: dev default; production deployments must override
-	// via Helm values.claudeSubagentImage (which sets CLAUDE_SUBAGENT_IMAGE on the
-	// controller env). The :v0.1.0-dev tag tracks main and is NOT a release-stable placeholder.
-	claudeSubagentImage := envOrDefault("CLAUDE_SUBAGENT_IMAGE", "ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0-dev")
+	// via Helm subagent.defaults.image (which sets CLAUDE_SUBAGENT_IMAGE on the
+	// controller env — the env var name is historical, see the chart template's
+	// own comment; it is not CLI-specific). The :v0.1.0-dev tag tracks main and
+	// is NOT a release-stable placeholder. Phase 63 plan 11 (MIG-06): the
+	// compiled fallback now names the LangGraph image, matching the chart's
+	// own default flip — the CLI image is deprecated (see
+	// .planning/notes/cli-deprecation-decision-2026-08.md).
+	claudeSubagentImage := envOrDefault("CLAUDE_SUBAGENT_IMAGE", "ghcr.io/jsquirrelz/tide-langgraph-verifier:v0.1.0-dev")
 	helmProviderDefaults := tideHelmProviderDefaults(claudeSubagentImage)
 	// Phase 56 FAN-02: chart-supplied fan-out/reduce (tidepool) cost/OOM
 	// rails, constructed ONCE and assigned onto BOTH plannerDeps and
