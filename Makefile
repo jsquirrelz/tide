@@ -308,7 +308,7 @@ spike-langgraph-tls: ## Phase 48 D-06/EVAL-02 — live credproxy-TLS spike (requ
 	@bash hack/scripts/spike-langgraph-tls.sh
 
 .PHONY: spike-openai-tls
-spike-openai-tls: ## Phase 63 plan 63-10 — live credproxy-TLS spike for OpenAI (requires ~/.tide/openai.key; ~fractions of a cent). Stands up real credproxy + mints a throwaway token + runs one max_tokens=1 init_chat_model("openai:...").invoke() through tide-langgraph-verifier's /openai route trusting SSL_CERT_FILE alone (RESEARCH Assumption A2). RE-RUN THIS on any langchain-openai/openai SDK pin bump — the SSL_CERT_FILE-alone answer is a durable regression signal, not a one-time throwaway.
+spike-openai-tls: ## Phase 63 plan 63-10 — live credproxy-TLS spike for OpenAI (requires ~/.tide/openai.key; ~fractions of a cent). Stands up real credproxy + mints a throwaway token + runs one max_tokens=16 init_chat_model("openai:...").invoke() through tide-langgraph-verifier's /openai route trusting SSL_CERT_FILE alone (RESEARCH Assumption A2; 16 not 1 — gpt-5.4-mini's hidden reasoning tokens 400 at max_tokens=1). RE-RUN THIS on any langchain-openai/openai SDK pin bump — the SSL_CERT_FILE-alone answer is a durable regression signal, not a one-time throwaway.
 	@bash hack/scripts/spike-openai-tls.sh
 
 .PHONY: conformance-provider

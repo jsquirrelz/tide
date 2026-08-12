@@ -1817,10 +1817,25 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		plannerCaps.Iterations = defaultPlannerIterations
 	}
 
-	// Step 5: Build planner envelope.
-	// For ProjectReconciler: level="project", parent=project, project=project (same object).
+	// Step 5: Mint the signed token BEFORE building the envelope (plan 63-10
+	// live finding, Rule 1 root fix — mirrors plan_controller.go's identical
+	// fix): the prior ordering built+marshaled envIn with an empty token
+	// placeholder and minted the real token only afterward for
+	// opts.SignedToken (the LEGACY CLI ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN
+	// env-var path, jobspec.go), so EnvelopeIn's own SignedToken field — the
+	// ONLY credential the LangGraph image's init_chat_model construction
+	// reads — was ALWAYS empty for every project-level dispatch. Anthropic
+	// masked this via the legacy env-var fallback; openai has none and
+	// failed closed with "Missing credentials" (live-observed).
 	attempt := 1
-	envIn, envInJSON, err := BuildPlannerEnvelope("project", project, project, attempt, "", project.Spec.OutcomePrompt, pkgdispatch.Caps{
+	token, err := credproxy.Sign(r.Deps.SigningKey, string(project.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("mint project planner signed token: %w", err)
+	}
+
+	// Step 6: Build planner envelope.
+	// For ProjectReconciler: level="project", parent=project, project=project (same object).
+	envIn, envInJSON, err := BuildPlannerEnvelope("project", project, project, attempt, token, project.Spec.OutcomePrompt, pkgdispatch.Caps{
 		WallClockSeconds: int(plannerCaps.WallClockSeconds),
 		Iterations:       int(plannerCaps.Iterations),
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, "" /* project is the root; no parent SharedContext */)
@@ -1854,12 +1869,6 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		if err != nil {
 			return ctrl.Result{}, fmt.Errorf("marshal project planner envelope with tournament ceiling: %w", err)
 		}
-	}
-
-	// Step 6: Mint signed token for the credproxy sidecar.
-	token, err := credproxy.Sign(r.Deps.SigningKey, string(project.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("mint project planner signed token: %w", err)
 	}
 
 	// Step 7: Resolve secretUID from ProviderSecretRef.

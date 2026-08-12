@@ -53,19 +53,34 @@ func newRescopeMilestone(name, projectRef string) *tideprojectv1alpha3.Milestone
 	}
 }
 
+// newRescopePhase builds a genuinely planner-materialized Phase (Status.Phase
+// reached Succeeded through normal reconciliation, so PhaseReporterSpawnedUID
+// is set too — plan 63-10's collectStageEnvelopes fix requires both before
+// staging a level's planning artifact; this file's rescope/cull scenarios
+// all model ordinary planner-decomposed levels, never the hand-authored
+// edge case).
 func newRescopePhase(name, msRef string) *tideprojectv1alpha3.Phase {
+	uid := "uid-" + name
 	return &tideprojectv1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID("uid-" + name)},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(uid)},
 		Spec:       tideprojectv1alpha3.PhaseSpec{MilestoneRef: msRef},
-		Status:     tideprojectv1alpha3.PhaseStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+		Status: tideprojectv1alpha3.PhaseStatus{
+			Phase:                   tideprojectv1alpha3.LevelPhaseSucceeded,
+			PhaseReporterSpawnedUID: uid,
+		},
 	}
 }
 
+// newRescopePlan mirrors newRescopePhase's reporter-spawned-marker discipline.
 func newRescopePlan(name, phaseRef string) *tideprojectv1alpha3.Plan {
+	uid := "uid-" + name
 	return &tideprojectv1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID("uid-" + name)},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(uid)},
 		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: phaseRef},
-		Status:     tideprojectv1alpha3.PlanStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+		Status: tideprojectv1alpha3.PlanStatus{
+			Phase:                  tideprojectv1alpha3.LevelPhaseSucceeded,
+			PlanReporterSpawnedUID: uid,
+		},
 	}
 }
 

@@ -216,7 +216,7 @@ func collectStageEnvelopes(ctx context.Context, c client.Client, project *tidepr
 	}
 	for i := range msList.Items {
 		m := &msList.Items[i]
-		if plannerMaterialized(m.Status.Phase) {
+		if plannerMaterialized(m.Status.Phase) && m.Status.MilestoneReporterSpawnedUID != "" {
 			entries = append(entries, entry{"milestone", m.Name, string(m.UID)})
 		}
 	}
@@ -227,18 +227,47 @@ func collectStageEnvelopes(ctx context.Context, c client.Client, project *tidepr
 	}
 	for i := range phList.Items {
 		p := &phList.Items[i]
-		if plannerMaterialized(p.Status.Phase) {
+		if plannerMaterialized(p.Status.Phase) && p.Status.PhaseReporterSpawnedUID != "" {
 			entries = append(entries, entry{"phase", p.Name, string(p.UID)})
 		}
 	}
 
+	// Plan 63-10 live finding (Rule 1 root fix): plannerMaterialized alone is
+	// an UNSOUND signal for a Plan that skips planner decomposition entirely
+	// — the conformance fixture's own directly-applied, hand-authored Plan
+	// (a real, supported pattern: a Plan admitted with a pre-existing owned
+	// Task, ValidationState stamped without ever dispatching a planner)
+	// reaches Status.Phase=Succeeded via its OWNED TASK'S OWN ChildCount-
+	// gated succession — a state transition entirely independent of planner
+	// completion — yet plannerMaterialized(Status.Phase) alone can't tell
+	// the two apart, since BOTH a genuinely-decomposed Plan and a hand-
+	// authored one converge on the identical terminal phase. The result: a
+	// hand-authored Plan gets swept into collectStageEnvelopes even though
+	// NO planning *.md was ever written for it (handlePlannerJobCompletion
+	// never spawns a reporter for it — confirmed live: a stray/rogue
+	// plan-level dispatch CAN still fire against an already-Locked Plan
+	// under "Levels.plan resolves for ANY plan-level dispatch", but its
+	// completion is redundant once the Plan's real Task already drove it to
+	// a terminal Phase, so no reporter Job is ever created), and
+	// tide-push's fail-closed stage-envelopes check (T-37-02) correctly
+	// refuses the ENTIRE cumulative push — silently blocking real code
+	// integration too, since a single failed envelope poisons the whole
+	// Job. PlanReporterSpawnedUID is the EXISTING durable marker
+	// (plan_controller.go) stamped if-and-only-if a reporter Job was
+	// actually spawned for this Plan — set only on a GENUINE planner
+	// materialization, proving an artifact exists; sticky once set (never
+	// cleared), so a legitimately re-planned Plan's earlier-attempt marker
+	// still qualifies it. Requiring it here closes the false-positive
+	// without touching the reporter-spawn gate itself (Rule 1: the spawn
+	// logic's "don't re-materialize an already-childed Plan" behavior is
+	// correct; the staging predicate trusting Status.Phase alone was the bug).
 	var planList tideprojectv1alpha3.PlanList
 	if err := c.List(ctx, &planList, inNS); err != nil {
 		return nil, fmt.Errorf("list plans: %w", err)
 	}
 	for i := range planList.Items {
 		p := &planList.Items[i]
-		if plannerMaterialized(p.Status.Phase) {
+		if plannerMaterialized(p.Status.Phase) && p.Status.PlanReporterSpawnedUID != "" {
 			entries = append(entries, entry{"plan", p.Name, string(p.UID)})
 		}
 	}
