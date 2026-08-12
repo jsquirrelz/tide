@@ -600,6 +600,15 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	subagentEnv := []corev1.EnvVar{
 		{Name: "TIDE_TASK_UID", Value: envelopeUID},
 		// D-C1: signed token replaces the real API key in the subagent process.
+		// INVARIANT (Phase 63 code review IN-05): these token env fallbacks
+		// exist for ANTHROPIC ONLY — no OPENAI_API_KEY is set here,
+		// deliberately. The OpenAI path hard-depends on a non-empty envelope
+		// signedToken (env.raw["signedToken"] in the LangGraph image — the
+		// plan-63-10 token-ordering fix). This asymmetry is load-bearing: an
+		// empty-token dispatch path keeps working for anthropic (these vars
+		// mask it) but breaks ONLY OpenAI, invisibly, so never reintroduce
+		// one — and never "fix" the asymmetry by adding an OPENAI_API_KEY
+		// fallback that would paper over a broken signedToken instead.
 		{Name: "ANTHROPIC_API_KEY", Value: opts.SignedToken},
 		{Name: "ANTHROPIC_AUTH_TOKEN", Value: opts.SignedToken},
 		// SIGN-01 / D-03: stamp the resolved agent identity so the in-Job harness
