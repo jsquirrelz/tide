@@ -1107,13 +1107,16 @@ var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, 
 		})
 		defer cleanupTask(taskName)
 
-		// openai is recognized but NOT enabled (pkg/dispatch.enabledVendors)
+		// amazon is recognized but NOT enabled (pkg/dispatch.enabledVendors)
 		// — the same D-06 gate every other dispatch chokepoint enforces.
+		// (Phase 63 PROV-03 enabled "openai" too — this test's own subject is
+		// the unsupported-vendor park, so it moved to a vendor that remains
+		// unsupported rather than proving nothing.)
 		unsupportedPanel := &pkgdispatch.VerifyPanel{
 			K: 2,
 			Seats: []pkgdispatch.VerifyPanelSeat{
 				{}, // falls through to the base (anthropic) vendor
-				{Vendor: "openai", Model: "gpt-5"},
+				{Vendor: "amazon", Model: "claude-3-via-bedrock"},
 			},
 			Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
 		}

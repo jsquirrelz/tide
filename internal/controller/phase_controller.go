@@ -513,8 +513,24 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 	if plannerCaps.Iterations <= 0 {
 		plannerCaps.Iterations = defaultPlannerIterations
 	}
+
+	// Mint the signed token BEFORE building the envelope (plan 63-10 live
+	// finding, Rule 1 root fix — mirrors plan_controller.go's identical fix):
+	// the prior ordering built+marshaled envIn with an empty token
+	// placeholder and minted the real token only afterward for
+	// opts.SignedToken (the LEGACY CLI ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN
+	// env-var path, jobspec.go), so EnvelopeIn's own SignedToken field — the
+	// ONLY credential the LangGraph image's init_chat_model construction
+	// reads — was ALWAYS empty for every phase-level dispatch. Anthropic
+	// masked this via the legacy env-var fallback; openai has none and
+	// failed closed with "Missing credentials" (live-observed).
+	token, err := credproxy.Sign(r.Deps.SigningKey, string(ph.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("mint planner signed token: %w", err)
+	}
+
 	plannerPrompt := outcomePromptOf(project)
-	envIn, envInJSON, err := BuildPlannerEnvelope("phase", ph, project, attempt, "", plannerPrompt, pkgdispatch.Caps{
+	envIn, envInJSON, err := BuildPlannerEnvelope("phase", ph, project, attempt, token, plannerPrompt, pkgdispatch.Caps{
 		WallClockSeconds: int(plannerCaps.WallClockSeconds),
 		Iterations:       int(plannerCaps.Iterations),
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, ph.Spec.SharedContext)
@@ -548,12 +564,6 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		if err != nil {
 			return ctrl.Result{}, fmt.Errorf("marshal planner envelope with tournament ceiling: %w", err)
 		}
-	}
-
-	// Mint a signed token for the credproxy sidecar.
-	token, err := credproxy.Sign(r.Deps.SigningKey, string(ph.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("mint planner signed token: %w", err)
 	}
 
 	var secretUID string

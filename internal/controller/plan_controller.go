@@ -533,8 +533,31 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	if plannerCaps.Iterations <= 0 {
 		plannerCaps.Iterations = defaultPlannerIterations
 	}
+
+	// Mint the signed token BEFORE building the envelope (plan 63-10 live
+	// finding, Rule 1 root fix): credproxy.Sign only depends on
+	// r.Deps.SigningKey/plan.UID/plannerCaps.WallClockSeconds — all already
+	// available here — so there is no reason to defer minting past
+	// BuildPlannerEnvelope's own call. The prior ordering built+marshaled
+	// envIn with an empty token placeholder and minted the real token only
+	// AFTERWARD for opts.SignedToken (the LEGACY CLI ANTHROPIC_API_KEY/
+	// ANTHROPIC_AUTH_TOKEN env-var path, jobspec.go) — so EnvelopeIn's own
+	// SignedToken field, the ONLY credential the LangGraph image's
+	// init_chat_model construction reads (env.raw.get("signedToken")), was
+	// ALWAYS empty for every plan-level dispatch. This was invisible for
+	// anthropic because _build_default_model falls back to
+	// os.environ.get("ANTHROPIC_API_KEY"), which DOES carry the real token
+	// via the legacy path — openai has no such fallback (no
+	// OPENAI_API_KEY-from-signedToken env var exists), so every openai
+	// plan-level dispatch failed closed with "Missing credentials" before
+	// ever reaching the network (live-observed, plan 63-10 Task 2).
+	token, err := credproxy.Sign(r.Deps.SigningKey, string(plan.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if err != nil {
+		return ctrl.Result{}, true, fmt.Errorf("mint planner signed token: %w", err)
+	}
+
 	plannerPrompt := outcomePromptOf(project)
-	envIn, _, err := BuildPlannerEnvelope("plan", plan, project, attempt, "", plannerPrompt, pkgdispatch.Caps{
+	envIn, _, err := BuildPlannerEnvelope("plan", plan, project, attempt, token, plannerPrompt, pkgdispatch.Caps{
 		WallClockSeconds: int(plannerCaps.WallClockSeconds),
 		Iterations:       int(plannerCaps.Iterations),
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, plan.Spec.SharedContext)
@@ -569,12 +592,6 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	envInJSON, err := json.Marshal(envIn)
 	if err != nil {
 		return ctrl.Result{}, true, fmt.Errorf("marshal planner envelope with fan-out ceiling: %w", err)
-	}
-
-	// Mint a signed token for the credproxy sidecar.
-	token, err := credproxy.Sign(r.Deps.SigningKey, string(plan.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
-	if err != nil {
-		return ctrl.Result{}, true, fmt.Errorf("mint planner signed token: %w", err)
 	}
 
 	var secretUID string

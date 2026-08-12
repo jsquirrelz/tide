@@ -53,7 +53,25 @@ func artifactTestProject() *tideprojectv1alpha3.Project {
 	return p
 }
 
+// milestone builds a GENUINELY planner-materialized Milestone fixture: both
+// Status.Phase and the MilestoneReporterSpawnedUID durable marker are set,
+// matching the real invariant a reporter Job only exists once actual planner
+// materialization occurred (plan_controller.go's mirrored pattern; plan
+// 63-10's collectStageEnvelopes fix requires both). Use
+// milestoneNotMaterialized for the negative case (phase reached without ever
+// spawning a reporter).
 func milestone(name, uid, phase string) *tideprojectv1alpha3.Milestone {
+	m := milestoneNotMaterialized(name, uid, phase)
+	m.Status.MilestoneReporterSpawnedUID = uid
+	return m
+}
+
+// milestoneNotMaterialized builds a Milestone whose Status.Phase reached a
+// plannerMaterialized-true value WITHOUT ever spawning a reporter Job — the
+// plan 63-10 live-finding shape (a hand-authored/rogue-completion level whose
+// phase transitioned via an independent path, never through real planner
+// materialization) collectStageEnvelopes must now exclude.
+func milestoneNotMaterialized(name, uid, phase string) *tideprojectv1alpha3.Milestone {
 	m := &tideprojectv1alpha3.Milestone{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(uid)},
 	}
@@ -61,11 +79,44 @@ func milestone(name, uid, phase string) *tideprojectv1alpha3.Milestone {
 	return m
 }
 
+// phaseCR builds a GENUINELY planner-materialized Phase fixture — mirrors
+// milestone's own reporter-spawned-marker discipline. Use
+// phaseCRNotMaterialized for the negative case.
 func phaseCR(name, uid, phase string) *tideprojectv1alpha3.Phase {
+	p := phaseCRNotMaterialized(name, uid, phase)
+	p.Status.PhaseReporterSpawnedUID = uid
+	return p
+}
+
+// phaseCRNotMaterialized mirrors milestoneNotMaterialized for Phase.
+func phaseCRNotMaterialized(name, uid, phase string) *tideprojectv1alpha3.Phase {
 	p := &tideprojectv1alpha3.Phase{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(uid)},
 	}
 	p.Status.Phase = phase
+	return p
+}
+
+// planCRNotMaterialized builds a Plan whose Status.Phase reached a
+// plannerMaterialized-true value WITHOUT ever spawning a reporter Job — the
+// exact shape of plan 63-10's live finding (the conformance fixture's
+// directly-applied, hand-authored Plan, admitted with a pre-existing owned
+// Task; its OWN Task's ChildCount-gated succession drives Status.Phase to
+// Succeeded, entirely independent of planner completion, so
+// PlanReporterSpawnedUID never gets stamped).
+func planCRNotMaterialized(name, uid, phase string) *tideprojectv1alpha3.Plan {
+	p := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(uid)},
+	}
+	p.Status.Phase = phase
+	return p
+}
+
+// planCR builds a GENUINELY planner-materialized Plan fixture — mirrors
+// milestone/phaseCR's reporter-spawned-marker discipline.
+func planCR(name, uid, phase string) *tideprojectv1alpha3.Plan {
+	p := planCRNotMaterialized(name, uid, phase)
+	p.Status.PlanReporterSpawnedUID = uid
 	return p
 }
 
@@ -99,6 +150,8 @@ func TestArtifactPush_CollectStageEnvelopes_CumulativeAndDeterministic(t *testin
 		// 1 planner-completed Phase + 1 still-planning Phase (excluded).
 		phaseCR("ph-done", "uid-pd", "Succeeded"),
 		phaseCR("ph-planning", "uid-pp", "Running"),
+		// 1 genuinely planner-materialized Plan.
+		planCR("pl-done", "uid-pld", "Succeeded"),
 	}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).Build()
 
@@ -107,12 +160,13 @@ func TestArtifactPush_CollectStageEnvelopes_CumulativeAndDeterministic(t *testin
 		t.Fatalf("collectStageEnvelopes: %v", err)
 	}
 
-	// Expect exactly 4: 2 milestones + 1 phase + the project (has child milestones).
-	// still-planning phase excluded. Order = kind then name.
+	// Expect exactly 5: 2 milestones + 1 phase + 1 plan + the project (has
+	// child milestones). still-planning phase excluded. Order = kind then name.
 	want := []string{
 		"uid-ma:milestone/m-alpha",
 		"uid-mb:milestone/m-beta",
 		"uid-pd:phase/ph-done",
+		"uid-pld:plan/pl-done",
 		"proj-uid:project/proj",
 	}
 	if len(got) != len(want) {
@@ -122,6 +176,58 @@ func TestArtifactPush_CollectStageEnvelopes_CumulativeAndDeterministic(t *testin
 		if got[i] != want[i] {
 			t.Fatalf("entry[%d] = %q, want %q (full=%v)", i, got[i], want[i], got)
 		}
+	}
+}
+
+// TestArtifactPush_CollectStageEnvelopes_ExcludesNonMaterializedLevels pins
+// plan 63-10's live-discovered fix: a level whose Status.Phase reached a
+// plannerMaterialized-true value WITHOUT ever spawning a reporter Job (the
+// conformance fixture's directly-applied, hand-authored Plan shape — a real,
+// supported pattern where a Plan is admitted with a pre-existing owned Task
+// and its OWN Task's ChildCount-gated succession drives Status.Phase to
+// Succeeded, entirely independent of planner completion) must be EXCLUDED
+// from staging. Before the fix, plannerMaterialized(Status.Phase) alone
+// swept such a level into the cumulative map even though no *.md was ever
+// written for it, and tide-push's fail-closed stage-envelopes check refused
+// the ENTIRE cumulative push (poisoning real code integration too — a single
+// bad envelope fails the whole Job).
+func TestArtifactPush_CollectStageEnvelopes_ExcludesNonMaterializedLevels(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := artifactTestProject()
+
+	objs := []client.Object{
+		project,
+		// Genuinely materialized: staged.
+		milestone("m-real", "uid-mreal", "Succeeded"),
+		// Reached a materialized-looking phase WITHOUT a reporter spawn:
+		// excluded at all three levels.
+		milestoneNotMaterialized("m-rogue", "uid-mrogue", "Succeeded"),
+		phaseCRNotMaterialized("ph-rogue", "uid-phrogue", "AwaitingApproval"),
+		planCRNotMaterialized("pl-rogue", "uid-plrogue", "Succeeded"),
+	}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).Build()
+
+	got, err := collectStageEnvelopes(context.Background(), c, project)
+	if err != nil {
+		t.Fatalf("collectStageEnvelopes: %v", err)
+	}
+
+	for _, uid := range []string{"uid-mrogue", "uid-phrogue", "uid-plrogue"} {
+		for _, e := range got {
+			if strings.HasPrefix(e, uid+":") {
+				t.Errorf("non-materialized level %q staged (entries=%v); want excluded (no ReporterSpawnedUID marker)", uid, got)
+			}
+		}
+	}
+
+	foundReal := false
+	for _, e := range got {
+		if e == "uid-mreal:milestone/m-real" {
+			foundReal = true
+		}
+	}
+	if !foundReal {
+		t.Errorf("genuinely materialized milestone excluded; entries=%v", got)
 	}
 }
 

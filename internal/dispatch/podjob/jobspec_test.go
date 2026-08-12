@@ -2274,7 +2274,13 @@ func TestBuildJobSpec_Credproxy_AbsentWhenNoSecretRefAnywhere(t *testing.T) {
 
 // TestBuildJobSpec_OpenAIBaseURL_PresentWithOpenAIPrefix verifies that a
 // credproxy-enabled dispatch carries OPENAI_BASE_URL pointing at the
-// loopback credproxy listener's /openai route prefix.
+// loopback credproxy listener's /openai route prefix, WITH the trailing /v1
+// the OpenAI SDK's own base_url convention requires (plan 63-10 Task 1, live
+// finding: the OpenAI SDK's resource paths are bare ("/chat/completions")
+// and expect /v1 to already be part of base_url, unlike Anthropic's SDK
+// whose resource paths embed "/v1/messages" in full — omitting it here means
+// every real request 403s at credproxy's own allowlist before ever reaching
+// OpenAI).
 func TestBuildJobSpec_OpenAIBaseURL_PresentWithOpenAIPrefix(t *testing.T) {
 	opts := buildTestOptions() // has ProviderSecretRef set, credproxy enabled
 	job := BuildJobSpec(opts)
@@ -2283,12 +2289,12 @@ func TestBuildJobSpec_OpenAIBaseURL_PresentWithOpenAIPrefix(t *testing.T) {
 	if !found {
 		t.Fatal("subagent container is missing OPENAI_BASE_URL env var")
 	}
-	want := "https://127.0.0.1:8443/openai"
+	want := "https://127.0.0.1:8443/openai/v1"
 	if val != want {
 		t.Errorf("OPENAI_BASE_URL = %q; want %q", val, want)
 	}
-	if !strings.HasSuffix(val, "/openai") {
-		t.Errorf("OPENAI_BASE_URL = %q; want a value ending with the /openai route prefix", val)
+	if !strings.HasSuffix(val, "/openai/v1") {
+		t.Errorf("OPENAI_BASE_URL = %q; want a value ending with the /openai/v1 route prefix", val)
 	}
 }
 

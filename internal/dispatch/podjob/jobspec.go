@@ -715,8 +715,23 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			// route credproxy's own back-compat leg (lookupRoute) still resolves
 			// unprefixed — a pod built from an older image, or a Project pinned to
 			// an older manager, keeps working unmodified against that leg.
+			//
+			// OPENAI_BASE_URL carries a trailing /v1 (plan 63-10 Task 1, live
+			// finding): unlike the Anthropic Python SDK, whose resource paths
+			// already embed "/v1/messages" in full, the OpenAI SDK's resource
+			// paths are bare ("/chat/completions") and expect /v1 to already be
+			// part of base_url (its own un-overridden default is
+			// "https://api.openai.com/v1" — see openai/openai-python
+			// _client.py). Without this suffix, a real request lands on
+			// credproxy as "/openai/chat/completions", which credproxy's
+			// hardcoded allowlist ("/v1/chat/completions") correctly refuses
+			// with 403 "forbidden: route not allowed" (confirmed live via
+			// hack/scripts/spike-openai-tls.sh before this fix landed) — never
+			// reaching OpenAI at all. This is an OpenAI-SDK-specific base_url
+			// convention, not a credproxy allowlist gap; the allowlist stays
+			// "/v1/..."-prefixed to match the real upstream API shape.
 			corev1.EnvVar{Name: "ANTHROPIC_BASE_URL", Value: "https://127.0.0.1:8443/anthropic"},
-			corev1.EnvVar{Name: "OPENAI_BASE_URL", Value: "https://127.0.0.1:8443/openai"},
+			corev1.EnvVar{Name: "OPENAI_BASE_URL", Value: "https://127.0.0.1:8443/openai/v1"},
 			// Trust the sidecar's self-signed cert for both Node.js and Go runtimes.
 			corev1.EnvVar{Name: "SSL_CERT_FILE", Value: "/etc/tide/proxy/ca.crt"},
 			corev1.EnvVar{Name: "NODE_EXTRA_CA_CERTS", Value: "/etc/tide/proxy/ca.crt"},
