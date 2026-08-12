@@ -219,7 +219,7 @@ func TestRunInlinePromptWritesArtifactAndMaterializesTask(t *testing.T) {
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "task-inline-prompt-child"}, &task); err != nil {
 		t.Fatalf("Get Task: %v", err)
 	}
-	wantPath := "envelopes/" + taskUID + "/prompts/task-inline-prompt-child.json"
+	wantPath := "prompts/" + taskUID + "/task-inline-prompt-child.json"
 	if task.Spec.PromptPath != wantPath {
 		t.Errorf("Task.Spec.PromptPath = %q, want %q", task.Spec.PromptPath, wantPath)
 	}

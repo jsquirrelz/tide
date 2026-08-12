@@ -843,7 +843,7 @@ func TestMaterializeChildCRDsInlinePromptWritesArtifactAndStampsPath(t *testing.
 	store := map[string]string{}
 
 	if err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children,
-		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("envelopes/planner-uid/prompts")); err != nil {
+		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("prompts/planner-uid")); err != nil {
 		t.Fatalf("MaterializeChildCRDs: %v", err)
 	}
 
@@ -851,7 +851,7 @@ func TestMaterializeChildCRDsInlinePromptWritesArtifactAndStampsPath(t *testing.
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: "task-inline-prompt"}, &got); err != nil {
 		t.Fatalf("Get task: %v", err)
 	}
-	const wantPath = "envelopes/planner-uid/prompts/task-inline-prompt.json"
+	const wantPath = "prompts/planner-uid/task-inline-prompt.json"
 	if got.Spec.PromptPath != wantPath {
 		t.Errorf("Task.Spec.PromptPath = %q, want %q (deterministic artifact path)", got.Spec.PromptPath, wantPath)
 	}
@@ -895,7 +895,7 @@ func TestMaterializeChildCRDsInlinePromptAndSourcePathBothSetRejected(t *testing
 	store := map[string]string{}
 
 	err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children,
-		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("envelopes/planner-uid/prompts"))
+		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("prompts/planner-uid"))
 	if err == nil {
 		t.Fatal("MaterializeChildCRDs accepted a Task with BOTH SourcePath and Prompt set; expected rejection")
 	}
@@ -925,7 +925,7 @@ func TestMaterializeChildCRDsInlinePromptNoWriterConfiguredRejected(t *testing.T
 	}{
 		{name: "no opts at all"},
 		{name: "writer but no directory", opts: []ExpandTidepoolOption{WithPromptWriter(memPromptWriter(map[string]string{}))}},
-		{name: "directory but no writer", opts: []ExpandTidepoolOption{WithChildPromptDir("envelopes/planner-uid/prompts")}},
+		{name: "directory but no writer", opts: []ExpandTidepoolOption{WithChildPromptDir("prompts/planner-uid")}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -993,7 +993,7 @@ func TestMaterializeChildCRDsInlinePromptUnsafeNameRejected(t *testing.T) {
 			store := map[string]string{}
 
 			err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children,
-				WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("envelopes/planner-uid/prompts"))
+				WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("prompts/planner-uid"))
 			if err == nil {
 				t.Fatalf("MaterializeChildCRDs accepted unsafe child name %q for an inline-prompt Task; expected rejection", tc.childName)
 			}
@@ -1064,7 +1064,7 @@ func TestMaterializeChildCRDsInlinePromptOverByteCeilingRejected(t *testing.T) {
 	store := map[string]string{}
 
 	err := MaterializeChildCRDs(context.Background(), c, scheme, plan, children,
-		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("envelopes/planner-uid/prompts"))
+		WithPromptWriter(memPromptWriter(store)), WithChildPromptDir("prompts/planner-uid"))
 	if err == nil {
 		t.Fatal("MaterializeChildCRDs accepted an oversized inline Prompt; expected rejection")
 	}

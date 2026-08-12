@@ -253,12 +253,12 @@ var _ = Describe("Phase 9 — reporter materialize (envtest)", Label("envtest", 
 
 			Expect(reporter.MaterializeChildCRDs(ctx, k8sClient, mgrClient.Scheme(), plan, children,
 				reporter.WithPromptWriter(reporter.FilesystemPromptWriter(workspace)),
-				reporter.WithChildPromptDir("envelopes/rm-tc4-planner-uid/prompts"),
+				reporter.WithChildPromptDir("prompts/rm-tc4-planner-uid"),
 			)).To(Succeed())
 
 			var task tideprojectv1alpha3.Task
 			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: reporterNS, Name: "rm-task-tc4-inline-prompt"}, &task)).To(Succeed())
-			wantPath := "envelopes/rm-tc4-planner-uid/prompts/rm-task-tc4-inline-prompt.json"
+			wantPath := "prompts/rm-tc4-planner-uid/rm-task-tc4-inline-prompt.json"
 			Expect(task.Spec.PromptPath).To(Equal(wantPath), "PromptPath must be the deterministic artifact path")
 
 			written, rErr := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(wantPath)))

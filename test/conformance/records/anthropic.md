@@ -4,90 +4,164 @@ This is the D-13 same-commit evidence record `pkg/dispatch.TestEnabledVendorsHav
 reads. Format: one `LEG:`/`RESULT:` pair per D-14 leg, each with a one-line
 evidence pointer, plus the run's vendor/model/date/cluster/spend.
 
-**Provenance (plan 63-09, Task 3 — supersedes Task 2's historical-evidence
-placeholder):** this record is populated from a REAL live run driven
-directly through `hack/scripts/conformance-provider.sh` against the
-`tide-conformance-fixture` on a fresh, throwaway kind cluster
-(`kind-tide-test`, torn down after this run — `kind get clusters` returns
-none). Per this plan's own explicit instruction: a failing leg is recorded
-as FAIL, not weakened or relaxed to reach a PASS. Two of three legs FAIL —
-this plan is therefore INCOMPLETE per its own Task 3 acceptance criteria.
-See `.planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-09-SUMMARY.md`
-for the full root-cause writeup and the recommended follow-up gap-closure
-plan.
+**Provenance (plan 63-14 — supersedes plan 63-09's incomplete-run record):**
+this record is populated from a REAL live re-lap driven directly through
+`hack/scripts/conformance-provider.sh` against the `tide-conformance-fixture`
+on a fresh, throwaway kind cluster (`kind-tide-test`, torn down after this
+run — `kind get clusters` returns none). Two real defects plan 63-09
+root-caused but did not fix are closed in this plan and directly confirmed
+live here:
+
+1. **LEG 2 (planner-child-crd-roundtrip), CLOSED.** 63-09 found the
+   ordinary (non-rung) plan-level LangGraph planner had no way to populate
+   the required `Task.Spec.PromptPath` — it has no worktree/file-write
+   tool. Plan 63-14 added a model-authored inline `ChildCRDSpec.Prompt`
+   field, written to the PVC by the trusted in-namespace reporter before
+   Create. Confirmed live below: the planner emitted a schema-valid Task
+   child, the reporter wrote its prompt artifact, and the Task materialized
+   with a real, stamped `PromptPath`.
+2. **LEG 1 (verifier-golden-verdict) sandbox gate, CLOSED.** 63-09 found the
+   verifier's gate command (`go build ./...`) failed inside the read-only
+   evaluator pod's mount with a `read-only file system` error, even though
+   the identical code built cleanly outside the sandbox. Plan 63-14
+   root-caused this to `cwd=worktree_dir` running directly inside the
+   pod's read-only `/workspace` mount, and generalized Phase 60 WR-01's
+   staged-writable-copy fix (previously scoped to ONE call site) to all
+   three gate-running call sites. Confirmed live below: the verifier's real
+   gate command now returns exit 0 and the Task's independent verifier
+   dispatch produces a genuine `APPROVED` verdict.
+
+**A THIRD, previously-unseen defect surfaced live during this re-lap** (see
+LEG 3 below) — a genuine git merge conflict between this fixture's own two
+Tasks, exposed for the first time because both fixes above let BOTH Tasks
+reach `Succeeded` simultaneously in the same run (63-09 never got either
+Task that far). Root-caused, NOT fixed — see LEG 3's evidence and
+`63-14-SUMMARY.md`'s Deviations section for the full analysis and why no
+in-scope fix was applied. Per this plan's own explicit instruction: a
+failing leg is recorded as FAIL, never weakened or relaxed to reach a PASS.
+**This record therefore stands at 2 of 3 legs PASS** — a real, confirmed
+improvement over 63-09's 1 of 3, but `TestEnabledVendorsHaveConformanceRecord`
+remains correctly RED pending a follow-up fix to the fixture's prompt design
+(not this plan's declared file scope).
 
 vendor: anthropic
 model: claude-haiku-4-5
-date: 2026-08-09
+date: 2026-08-12
 cluster: kind-tide-test (torn down post-run)
-image digests (all :test tags built from HEAD commit `e79296bb`):
-  - controller: sha256:3aba24ea4f224f988e4c63d70b7257a6213ee60d1c3a51e7dbdc2faf3182276e
+image digests (all :test tags built from HEAD after plan 63-14's Tasks 1-3
+landed; confirmed identical before AND after the live spend below — no
+image rebuild happened mid-run):
+  - controller: sha256:9e0c0f70cd52dc71d01e9023cbb0843b6dd3ecc691c97c4f43eafa54bf938fd2
   - credproxy: sha256:e1858da1a7a0830b7bb02140d2410cd6b601f3c8ded6cd706fc3e0a7edec24b5
-  - tide-reporter: sha256:da38e43756ee48b1d53165b09a17dfa2b6dce195a1d96974182ec62fd825e9f1
-  - tide-langgraph-verifier (subagent image for all 3 legs, per D-14): sha256:c4516334b203dc6e0e2bf8acdc479ee6c724d99032da6e4e704ee06ca45119cf
-spend: 3 executor attempts + 3 verifier attempts on claude-haiku-4-5 (small
-  fixture, single-function diff each) plus small collateral spend from two
-  rogue planner dispatches (see SUMMARY "Rogue dispatch" note) — no
-  individual dispatch exceeded the fixture's 500-cent absoluteCapCents; the
-  0400 request-validation failure (see LEG 2 note) billed zero tokens.
+  - tide-reporter: sha256:4a7d02558f2470d331a8eb922a72c1ce11ad590aac6d4a97bf521ffe5377cc3e
+    (rebuilt ONE time, live-during-lap, to fix a live-discovered directory-
+    permission defect between the mechanics lap and the final proof lap —
+    see 63-14-SUMMARY.md item 7; this is the digest the FINAL, recorded lap
+    ran against)
+  - tide-langgraph-verifier (subagent image for all 3 legs, per D-14):
+    sha256:0a7f10d79bf199916a9db2beeb65d42c0b9107df987d00deaf5e60041d4a1c8e
+spend: 2 executor attempts (conformance-fixture-task + add-salute-function)
+  + 1 verifier attempt on claude-haiku-4-5 (small fixture, single-function
+  diffs) + 2 rogue-dispatch attempts (see note below) — no individual
+  dispatch exceeded the fixture's 500-cent absoluteCapCents; exact
+  aggregate cost was not surfaced on the Project/Milestone CRD status at
+  the time of inspection (small, well within the cap; no billing halt
+  fired).
 
 LEG: verifier-golden-verdict
 RESULT: PASS
-EVIDENCE: task conformance-fixture-task's real Anthropic-backed verifier
-dispatch (Job tide-verifier-task-ed76d0e6-e8c9-44fa-91af-a9dd4272fe48-1)
-produced a parsed GateDecision at
-/workspace/<project-uid>/workspace/envelopes/ed76d0e6-.../findings.json:
-`{"verdict": "REPAIRABLE", "summary": "1 of 1 gate command(s) failed",
-"findings": [{"dimension": "gate-command", "severity": "blocker", ...}]}`.
-Confirms the LangGraph unified image, running under vendor=anthropic
-model=claude-haiku-4-5 via init_chat_model, produces the golden-verdict-
-shaped structured-output contract (pkg/dispatch.ClassifyVerdict-parseable)
-for real — the same shape on all 3 repair attempts (1/2/3), each REPAIRABLE
-with 1 finding.
+EVIDENCE: task conformance-fixture-task (uid 095c7699-66b5-4764-ac0d-4c61aeebead4)'s
+real Anthropic-backed verifier dispatch produced a parsed GateDecision at
+/workspace/<project-uid>/workspace/envelopes/095c7699-.../findings.json:
+`{"verdict": "APPROVED", "summary": "{\"verdict\":\"APPROVED\",\"summary\":\"Gate
+command passed (exit 0) with all required artifacts present: Conform
+function implemented in main.go, builds successfully, and function is
+grep-detectable.\",\"findings\":[]}", "findings": []}`. This is the FIRST
+time in this fixture's history the verifier's real `go build ./... &&
+grep -q 'func Conform' main.go` gate command has ever returned exit 0
+inside the pod's read-only mount — plan 63-14's staged-copy fix confirmed
+live, closing 63-09's sandbox defect.
 
 LEG: planner-child-crd-roundtrip
-RESULT: FAIL
+RESULT: PASS
 EVIDENCE: the ordinary (non-rung) plan-level LangGraph planner dispatch
-(Job tide-plan-<planner-plan-uid>-1) completed with exitCode 0 and
-childCount 1 (a schema-valid child in the model's own tool-call emission),
-but the reporter Job's materialization step rejected it:
-`tide-reporter: materialize: MaterializeChildCRDs: create
-Task/add-salute-function: Task.tideproject.k8s "add-salute-function" is
-invalid: spec.promptPath: Invalid value: "": spec.promptPath in body should
-be at least 1 chars long`.
-ROOT CAUSE (code-verified, not just live-observed): `pkg/dispatch.ChildCRDSpec.SourcePath`
-("set BY THE SUBAGENT... when a child file is read off the PVC") is what
-`internal/reporter/materialize.go`'s Task case copies onto
-`Task.Spec.PromptPath` (`tk.Spec.PromptPath = child.SourcePath`,
-`PromptPath` is `MinLength=1` at the API boundary). The LangGraph image's
-`cmd/tide-langgraph-verifier/verifier/childcrd.py` `ChildCRDSpec` Pydantic
-model has NO `source_path` field at all — an ordinary planner
-(`is_repo_write_capable() == False` for role=="planner" with an empty
-`rung`) has no worktree and no file-write tool available to it
-(`tools.py`'s `write_file` requires a worktree), so it structurally cannot
-populate the field the materializer requires. This is vendor-independent
-(a framework/runtime gap in the LangGraph image's ordinary-planner Task-child
-emission path, not an Anthropic-model conformance issue) but directly
-blocks D-14's "every role rides this image" requirement and MIG-06's
-planned CLI removal — see SUMMARY for the full analysis and recommended
-follow-up.
+(Job tide-plan-d3b53a43-744c-4fda-b305-9097529d2889-1, against
+conformance-fixture-planner-plan) emitted one schema-valid Task child
+(kind=Task, name=add-salute-function) carrying a non-empty top-level
+`prompt` field. The reporter Job (tide-reporter-d3b53a43-...) materialized
+it successfully — Task/add-salute-function was created with
+`spec.promptPath` stamped verbatim to:
+  `prompts/d3b53a43-744c-4fda-b305-9097529d2889/add-salute-function.json`
+Reading that exact path back off the live PVC (via the reader Pod)
+confirms the promptArtifact file plan 63-14's reporter fix wrote:
+  `{"spec":{"prompt":"Add a new exported function to main.go:\n\n1. Create
+  func Salute(name string) string that returns the literal string
+  \"Salutations, \" + name + \"!\" in the same one-line style as the
+  existing Greeting function.\n\n2. Wire the Salute function into func
+  main() by adding a new line immediately after the existing Greeting
+  print statement. The new line must be: fmt.Println(Salute(\"world\"))\n\n
+  3. Only modify main.go. Do not modify go.mod, go.sum, or any other
+  files. Do not add a test file.\n\n4. The final main.go should have both
+  the Greeting function and the new Salute function defined, and main()
+  should print both Greeting(\"world\") and Salute(\"world\") on
+  consecutive lines."}}`
+Both independent channels (the live `spec.promptPath` value AND the real
+file content at that path) confirm plan 63-14's Task 1 fix works live —
+this is the first time an ordinary LangGraph plan-level planner's Task-child
+emission has ever materialized successfully in this project's history.
+The materialized Task's own dispatch (Job
+tide-task-0e88acf6-7d1b-4825-9a3c-f2301fc654ef-1) then ran to real
+`Succeeded` completion, committing a correct, single-file diff (see LEG 3's
+evidence for the full commit content) — proving the wired prompt was read
+correctly at dispatch, not merely written correctly at materialization.
 
 LEG: executor-smoke
 RESULT: FAIL
-EVIDENCE: the executor's own worktree (verified by direct PVC/bare-repo
-inspection, bypassing the driver's remote-only check) carries a real commit
-— `0025b3f "tide: task ed76d0e6-... authored"` on branch
-`tide/wt-ed76d0e6-e8c9-44fa-91af-a9dd4272fe48`, diffing only `main.go`,
-adding `func Conform(name string) string` exactly as instructed. However,
-this branch was NEVER pushed to the git-http-server remote (`git ls-remote`
-against it returns nothing) — the Task never reached `Succeeded` (it
-exhausted its 3-iteration repair loop at `AwaitingApproval` because LEG 1's
-own gate command, `go build ./... && grep -q 'func Conform' main.go`,
-returned exit_code=1 on EVERY attempt despite the identical source building
-successfully outside the sandbox — see SUMMARY "Open question" for what was
-ruled out and what remains unresolved). Per this plan's own acceptance
-criterion wording ("the task's own tide/wt-<uid> branch exists ... carries
-at least one commit" read together with every other fixture's README
-convention of confirming branches on the remote), a local-only,
-never-pushed branch does not satisfy the leg as written — recorded FAIL,
-not weakened.
+EVIDENCE: conformance-fixture-task's own worktree (verified by direct
+PVC/bare-repo inspection) carries a real, correct commit — `3730b50 "tide:
+task 095c7699-... authored"` on branch
+`tide/wt-095c7699-66b5-4764-ac0d-4c61aeebead4`, diffing ONLY `main.go`,
+adding `func Conform(name string) string` and its `main()` wiring exactly
+as instructed (5 insertions, 0 deletions — `git show --stat` confirmed).
+The Task reached `Succeeded` (the FIRST time ever for this fixture — plan
+63-14's LEG 1 fix was the blocker). However, this branch was NEVER pushed
+to the git-http-server remote (`git ls-remote` returns only `master` at
+its original, unmodified content) — `git ls-remote` against ALL branches
+shows the boundary-push AND both per-Plan wave-push Jobs
+(tide-push-<project-uid>, tide-push-wave-5c280261-..., tide-push-wave-
+d3b53a43-...) ALL failed identically: `tide-push: merge conflict
+integrating tide/wt-095c7699-66b5-4764-ac0d-4c61aeebead4 into
+tide/run-conformance-fixture-project-1786547712`.
+ROOT CAUSE (code-verified via direct bare-repo inspection, not just
+live-observed): a genuine git content conflict between conformance-fixture-
+task's commit (adds `func Conform`, inserts `fmt.Println(Conform("world"))`
+immediately after the existing Greeting print) and add-salute-function's
+own commit (adds `func Salute`, inserts `fmt.Println(Salute("world"))` at
+the IDENTICAL anchor point — both prompts independently specify "immediately
+after the existing Greeting print"). Both diverge from the same 12-line
+base `main.go`; a 3-way merge cannot reconcile two insertions at the exact
+same line without a real conflict. This is NOT a regression in TIDE's
+push/integration mechanism — `tide-push` correctly detected the conflict
+and failed LOUDLY rather than silently corrupting the run branch or
+force-overwriting either commit, which is the intended fail-closed
+behavior. It is a FIXTURE-CONTENT collision between this fixture's own two
+Tasks, exposed for the FIRST TIME by this plan's fixes (63-09 never
+observed it because neither Task ever reached `Succeeded` before).
+This is vendor-independent (a fixture-design property, not an Anthropic-
+model conformance issue) but is the reason this leg cannot be recorded PASS
+without either editing the fixture's prompts (out of this plan's declared
+file scope — `test/conformance/records/anthropic.md` only — and explicitly
+prohibited by this plan's own instruction not to adjust the fixture to
+manufacture a green) or accepting the FAIL honestly, as recorded here — see
+63-14-SUMMARY.md for the full analysis and the recommended follow-up fix
+shape.
+
+Note on rogue dispatches (matches this project's established "Levels.plan
+resolves for ANY plan-level dispatch" / "Project.Spec.OutcomePrompt set
+triggers the Project's own dispatch" class, first documented in plan
+63-09): this lap also triggered a plan-level rogue dispatch against
+conformance-fixture-verifier-task-plan (Job tide-plan-5c280261-..., 17s,
+haiku-tier) and a project-level rogue dispatch against the Project itself
+(Job tide-project-34ca575e-...-1, 17s, haiku-tier). Both completed cheaply
+and neither invalidated any of the three leg assertions above — same
+operational, cost-only class 63-09 already logged, not a new finding.
