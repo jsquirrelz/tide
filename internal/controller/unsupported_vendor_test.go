@@ -325,6 +325,215 @@ func TestUnsupportedVendor_DispatchGate_DefaultVendor_NeverTripsD06(t *testing.T
 	}
 }
 
+// ---------- verifierVendorDispatchGate D-06 wiring (Phase 63 code review WR-01) ----------
+//
+// The five PRIMARY dispatch sites ride vendorDispatchGate (above), but every
+// verifier-tier dispatch (dispatchVerifier, dispatchVerifyPanel,
+// dispatchOneFilterVerifier, dispatchTournamentPanel, plan-check,
+// level-verify) resolves its vendor through the DIFFERENT
+// resolveVerifierVendor/resolveVerifierModel chains and called bare
+// vendorGateCheck (D-05 only) — so a chart TIDE_VERIFIER_VENDOR=openai with
+// no verifier model dispatched the doomed openai:claude-<executor-borrow>
+// pair instead of parking. These tests drive verifierVendorDispatchGate /
+// verifierSeatVendorGate, the verifier-chain siblings of vendorDispatchGate.
+
+// TestUnsupportedVendor_VerifierGate_ChartVerifierVendorNoModel_ParksWithD06Reason
+// is the WR-01 RED-first regression: TIDE_VERIFIER_VENDOR=openai (chart tier)
+// with NO verifier model anywhere — resolveVerifierModel would borrow the
+// level executor's chart-default Claude model — must park with the SAME
+// distinct D-06 reason the primary sites use, persisted through a real
+// Status().Patch, and no Job may exist afterward. It must NEVER dispatch
+// openai:claude-*.
+func TestUnsupportedVendor_VerifierGate_ChartVerifierVendorNoModel_ParksWithD06Reason(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+
+	verifyDefaults := VerifyDefaults{Vendor: "openai"} // no Model — the exact WR-01 hole
+	helmDefaults := ProviderDefaults{Models: map[string]string{"task": "claude-haiku-4-5"}}
+
+	// Fixture invariant: the pre-fix chain really would have dispatched the
+	// doomed cross-vendor pair — proving the park below is load-bearing.
+	if v := resolveVerifierVendor(nil, "task", verifyDefaults, helmDefaults); v != "openai" {
+		t.Fatalf("fixture invariant: resolveVerifierVendor = %q, want openai", v)
+	}
+	if m := resolveVerifierModel(nil, "task", verifyDefaults, helmDefaults); m != "claude-haiku-4-5" {
+		t.Fatalf("fixture invariant: resolveVerifierModel = %q, want the borrowed executor Claude model", m)
+	}
+
+	parked, res, err := verifierVendorDispatchGate(context.Background(), c, nil, task, &task.Status.Conditions, nil, "task", verifyDefaults, helmDefaults)
+	if err != nil {
+		t.Fatalf("verifierVendorDispatchGate: %v", err)
+	}
+	if !parked {
+		t.Fatal("expected parked=true: a non-default verifier vendor with no explicit verifier model must park (D-06), never dispatch openai:claude-*")
+	}
+	if res.RequeueAfter <= 0 {
+		t.Errorf("expected a benign RequeueAfter (park-not-fail); got %+v", res)
+	}
+
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "my-task"}, &got); err != nil {
+		t.Fatalf("get task: %v", err)
+	}
+	cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+	if cond == nil {
+		t.Fatal("expected UnsupportedVendor condition to be set")
+	}
+	if cond.Status != metav1.ConditionTrue {
+		t.Errorf("expected UnsupportedVendor=True; got %q", cond.Status)
+	}
+	if cond.Reason != tideprojectv1alpha3.ReasonVendorOverrideRequiresModel {
+		t.Errorf("expected the DISTINCT D-06 reason %q; got %q",
+			tideprojectv1alpha3.ReasonVendorOverrideRequiresModel, cond.Reason)
+	}
+	if !containsStr(cond.Message, "task") || !containsStr(cond.Message, "openai") {
+		t.Errorf("expected condition Message to name the level and vendor; got %q", cond.Message)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	if len(jobs.Items) != 0 {
+		t.Errorf("expected no Job when D-06 parks the verifier dispatch; got %d", len(jobs.Items))
+	}
+}
+
+// TestUnsupportedVendor_VerifierGate_ChartVerifierVendorWithVerifierModel_PassesD06
+// proves the happy pair: TIDE_VERIFIER_VENDOR=openai WITH TIDE_VERIFIER_MODEL
+// set (the D-08 verify-tier knobs configured together) passes D-06 and D-05
+// cleanly — the self-consistent verify-tier pair dispatches.
+func TestUnsupportedVendor_VerifierGate_ChartVerifierVendorWithVerifierModel_PassesD06(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+
+	verifyDefaults := VerifyDefaults{Vendor: "openai", Model: "gpt-5.4-mini"}
+	helmDefaults := ProviderDefaults{Models: map[string]string{"task": "claude-haiku-4-5"}}
+
+	parked, _, err := verifierVendorDispatchGate(context.Background(), c, nil, task, &task.Status.Conditions, nil, "task", verifyDefaults, helmDefaults)
+	if err != nil {
+		t.Fatalf("verifierVendorDispatchGate: %v", err)
+	}
+	if parked {
+		t.Fatal("expected parked=false: verify-tier vendor+model configured together is a valid explicit pair")
+	}
+	cond := meta.FindStatusCondition(task.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+	if cond != nil && cond.Status == metav1.ConditionTrue {
+		t.Errorf("expected no UnsupportedVendor condition; got %+v", cond)
+	}
+}
+
+// TestUnsupportedVendor_VerifierGate_DefaultVendor_NeverTripsD06 proves the
+// untouched happy path: no verifier vendor override anywhere resolves to the
+// borrowed anthropic default and never trips D-06.
+func TestUnsupportedVendor_VerifierGate_DefaultVendor_NeverTripsD06(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+
+	parked, _, err := verifierVendorDispatchGate(context.Background(), c, nil, task, &task.Status.Conditions, nil, "task", VerifyDefaults{}, ProviderDefaults{})
+	if err != nil {
+		t.Fatalf("verifierVendorDispatchGate: %v", err)
+	}
+	if parked {
+		t.Fatal("expected parked=false for the borrowed anthropic default verifier vendor")
+	}
+}
+
+// TestUnsupportedVendor_VerifierGate_ExplicitProjectModel_PassesD06 proves the
+// executor-tier explicit model satisfies the verifier chain's D-06 too —
+// mirroring the primary gate's own tier semantics (an explicit CR-tier model
+// is operator intent, never the borrowed chart Claude default).
+func TestUnsupportedVendor_VerifierGate_ExplicitProjectModel_PassesD06(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	project := &tideprojectv1alpha3.Project{
+		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+			Subagent: tideprojectv1alpha3.SubagentConfig{Model: "o1-mini"},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+
+	parked, _, err := verifierVendorDispatchGate(context.Background(), c, nil, task, &task.Status.Conditions, project, "task", VerifyDefaults{Vendor: "openai"}, ProviderDefaults{})
+	if err != nil {
+		t.Fatalf("verifierVendorDispatchGate: %v", err)
+	}
+	if parked {
+		t.Fatal("expected parked=false: an explicit project-tier model satisfies D-06 for the verifier chain")
+	}
+}
+
+// TestUnsupportedVendor_VerifierSeatGate_BorrowedModelSeat_ParksWithD06Reason
+// covers the panel/tournament seat surface: a seat carrying a non-default
+// vendor override whose model is the BORROWED fallback (seatExplicitModel="")
+// must park with the D-06 reason; a seat with its own configured model is an
+// explicit pair and passes.
+func TestUnsupportedVendor_VerifierSeatGate_BorrowedModelSeat_ParksWithD06Reason(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+	helmDefaults := ProviderDefaults{Models: map[string]string{"task": "claude-haiku-4-5"}}
+
+	parked, _, err := verifierSeatVendorGate(context.Background(), c, nil, task, &task.Status.Conditions, nil, "task", "openai", "", VerifyDefaults{}, helmDefaults)
+	if err != nil {
+		t.Fatalf("verifierSeatVendorGate: %v", err)
+	}
+	if !parked {
+		t.Fatal("expected parked=true: a seat vendor override riding the borrowed executor Claude model must park (D-06)")
+	}
+	cond := meta.FindStatusCondition(task.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+	if cond == nil || cond.Reason != tideprojectv1alpha3.ReasonVendorOverrideRequiresModel {
+		t.Errorf("expected the DISTINCT D-06 reason; got %+v", cond)
+	}
+}
+
+func TestUnsupportedVendor_VerifierSeatGate_ExplicitSeatModel_PassesD06(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "my-task", Namespace: "default"},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(task).
+		WithStatusSubresource(task).
+		Build()
+	helmDefaults := ProviderDefaults{Models: map[string]string{"task": "claude-haiku-4-5"}}
+
+	parked, _, err := verifierSeatVendorGate(context.Background(), c, nil, task, &task.Status.Conditions, nil, "task", "openai", "gpt-5.4-mini", VerifyDefaults{}, helmDefaults)
+	if err != nil {
+		t.Fatalf("verifierSeatVendorGate: %v", err)
+	}
+	if parked {
+		t.Fatal("expected parked=false: a seat's own configured model is an explicit vendor+model pair")
+	}
+}
+
 // TestUnsupportedVendor_DispatchGate_NonDefaultVendorExplicitModel_D06PassesD05StillGates
 // proves the second happy path: a vendor override WITH an explicit level-or-
 // project model passes the D-06 gate cleanly. Dispatch then falls through to

@@ -3032,12 +3032,13 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, false, nil
 	}
 
-	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
-	// building the verifier envelope (buildVerifierEnvelopeIn resolves the
-	// SAME vendor via resolveVerifierVendor) and park benignly rather than
-	// dispatch a Job the subagent image would refuse.
-	vendor := resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
-	if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+	// Phase 54 D-06 + Phase 63 WR-01: D-06 explicit-model + D-05
+	// enabled-vendor gate for the verifier chain — resolve BEFORE building
+	// the verifier envelope (buildVerifierEnvelopeIn resolves the SAME
+	// vendor via resolveVerifierVendor) and park benignly rather than
+	// dispatch a Job the subagent image would refuse (or a doomed
+	// cross-vendor openai:claude-* pair init_chat_model rejects).
+	if parked, gateRes, gErr := verifierVendorDispatchGate(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults); gErr != nil {
 		return ctrl.Result{}, false, gErr
 	} else if parked {
 		return gateRes, false, nil
@@ -3189,17 +3190,26 @@ func (r *TaskReconciler) dispatchVerifyPanel(
 	logger := logf.FromContext(ctx)
 	k := len(seats)
 
-	// Phase 54 D-06, generalized per-seat by WR-03 (Phase 58 code review):
-	// gate EVERY distinct seat vendor before reserving/dispatching, not
-	// only the panel's base resolved vendor — a per-seat vendor override
-	// (the diversity axis the chart schema, D-08, and this phase's own
-	// tests advertise) is a real dispatch surface the Python verifier's own
+	// Phase 54 D-06, generalized per-seat by WR-03 (Phase 58 code review),
+	// extended with the D-06 explicit-model half by WR-01 (Phase 63 code
+	// review): gate EVERY seat before reserving/dispatching, not only the
+	// panel's base resolved vendor — a per-seat vendor override (the
+	// diversity axis the chart schema, D-08, and this phase's own tests
+	// advertise) is a real dispatch surface the Python verifier's own
 	// SUPPORTED_VENDORS gate hard-rejects; an unsupported override must
 	// park (UnsupportedVendor) BEFORE any seat Job is created, exactly like
 	// every other D-06 chokepoint, never become a permanent crashed-judge
-	// BLOCKED vote burning real spend on the healthy seats.
-	for _, v := range distinctSeatVendors(seats) {
-		if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, v, "task"); gErr != nil {
+	// BLOCKED vote burning real spend on the healthy seats. A seat whose
+	// model is the BORROWED fallback (seat.Model == fallbackModel) passes
+	// seatExplicitModel="" so a non-default seat vendor riding the borrowed
+	// executor Claude model parks too (WR-01).
+	seatFallbackModel := resolveVerifierModel(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	for _, seat := range seats {
+		seatModel := seat.Model
+		if seatModel == seatFallbackModel {
+			seatModel = ""
+		}
+		if parked, gateRes, gErr := verifierSeatVendorGate(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, project, "task", seat.Vendor, seatModel, r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults); gErr != nil {
 			return ctrl.Result{}, false, gErr
 		} else if parked {
 			return gateRes, false, nil
@@ -4176,8 +4186,9 @@ func (r *TaskReconciler) parkTidepoolFilterPending(ctx context.Context, task *ti
 // than writing a second reservation call site"); extending that total is
 // tidepool_rails.go's own concern, out of this plan's declared file scope.
 func (r *TaskReconciler) dispatchOneFilterVerifier(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, sibling *tideprojectv1alpha3.Task, jobName string) error {
-	vendor := resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
-	if parked, _, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, vendor, "task"); gErr != nil {
+	// Phase 63 WR-01: D-06 explicit-model + D-05 enabled-vendor gate for the
+	// filter-verifier's own resolveVerifierVendor chain.
+	if parked, _, gErr := verifierVendorDispatchGate(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults); gErr != nil {
 		return gErr
 	} else if parked {
 		// The gate already patched task's own UnsupportedVendor condition;

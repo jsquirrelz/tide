@@ -220,13 +220,13 @@ func setVendorOverrideRequiresModelCondition(conditions *[]metav1.Condition, mes
 // distinct reason, for the previously-uncaught case: a non-default vendor
 // with no explicit model anywhere in the chain.
 //
-// Verifier/tournament-seat dispatch (resolveVerifierVendor,
+// The verifier/tournament-seat chain (resolveVerifierVendor,
 // distinctSeatVendors — task_controller.go, plan_controller.go,
-// level_verify.go, tournament.go) calls vendorGateCheck DIRECTLY, not this
-// wrapper: those resolve vendor through DIFFERENT chains than
-// resolveVendor/ResolveProvider, so re-deriving via
+// level_verify.go, tournament.go) resolves vendor through DIFFERENT chains
+// than resolveVendor/ResolveProvider, so re-deriving via
 // checkVendorOverrideRequiresModel here would check the wrong resolution
-// against the wrong vendor. Out of this gap-closure's scope.
+// against the wrong vendor — those sites ride verifierVendorDispatchGate /
+// verifierSeatVendorGate (below, Phase 63 code review WR-01) instead.
 func vendorDispatchGate(
 	ctx context.Context,
 	c client.Client,
@@ -238,22 +238,102 @@ func vendorDispatchGate(
 	helmDefaults ProviderDefaults,
 ) (parked bool, res ctrl.Result, err error) {
 	if ok, message := checkVendorOverrideRequiresModel(project, level, helmDefaults); !ok {
-		before, castOK := obj.DeepCopyObject().(client.Object)
-		if !castOK {
-			return true, ctrl.Result{}, fmt.Errorf("vendorDispatchGate: %T does not implement client.Object", obj)
-		}
-		patch := client.MergeFrom(before)
-		if setVendorOverrideRequiresModelCondition(conditions, message) {
-			if pErr := c.Status().Patch(ctx, obj, patch); pErr != nil {
-				return true, ctrl.Result{}, fmt.Errorf("patch UnsupportedVendor condition (D-06): %w", pErr)
-			}
-			if recorder != nil {
-				recorder.Event(obj, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonVendorOverrideRequiresModel, message)
-			}
-		}
-		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		res, err = parkVendorOverrideRequiresModel(ctx, c, recorder, obj, conditions, message)
+		return true, res, err
 	}
 
 	vendor := resolveVendor(project, level, helmDefaults)
 	return vendorGateCheck(ctx, c, recorder, obj, conditions, vendor, level)
+}
+
+// parkVendorOverrideRequiresModel applies the shared D-06 park: stamp
+// ConditionUnsupportedVendor=True with the distinct
+// ReasonVendorOverrideRequiresModel reason (persisted via Status().Patch),
+// emit the Warning event when a recorder is available, and hand back the
+// benign 30s requeue every D-06 park uses. Extracted verbatim from
+// vendorDispatchGate's own park branch so the verifier-chain gates (WR-01)
+// park byte-identically to the five primary sites.
+func parkVendorOverrideRequiresModel(
+	ctx context.Context,
+	c client.Client,
+	recorder record.EventRecorder,
+	obj client.Object,
+	conditions *[]metav1.Condition,
+	message string,
+) (res ctrl.Result, err error) {
+	before, castOK := obj.DeepCopyObject().(client.Object)
+	if !castOK {
+		return ctrl.Result{}, fmt.Errorf("parkVendorOverrideRequiresModel: %T does not implement client.Object", obj)
+	}
+	patch := client.MergeFrom(before)
+	if setVendorOverrideRequiresModelCondition(conditions, message) {
+		if pErr := c.Status().Patch(ctx, obj, patch); pErr != nil {
+			return ctrl.Result{}, fmt.Errorf("patch UnsupportedVendor condition (D-06): %w", pErr)
+		}
+		if recorder != nil {
+			recorder.Event(obj, corev1.EventTypeWarning, tideprojectv1alpha3.ReasonVendorOverrideRequiresModel, message)
+		}
+	}
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}
+
+// verifierVendorDispatchGate is the verifier-chain sibling of
+// vendorDispatchGate (Phase 63 code review WR-01): the shared D-06+D-05
+// chokepoint every SINGLE-verifier dispatch site (dispatchVerifier,
+// dispatchOneFilterVerifier, plan-check, level-verify) calls in place of the
+// former bare `vendor := resolveVerifierVendor(...); vendorGateCheck(...)`
+// two-step. Without the D-06 half, a chart TIDE_VERIFIER_VENDOR=openai with
+// no verifier model resolved openai + the borrowed executor Claude model and
+// burned doomed verifier Jobs to VerifyHalted instead of parking — the exact
+// failure class the primary sites' vendorDispatchGate was built to prevent.
+//
+// Order mirrors vendorDispatchGate exactly: D-06
+// (checkVerifierVendorOverrideRequiresModel) first, D-05 (vendorGateCheck on
+// the resolved verifier vendor) second — behavior-preserving for every
+// existing default-vendor verifier dispatch, since D-06 always passes for
+// "anthropic" by construction.
+func verifierVendorDispatchGate(
+	ctx context.Context,
+	c client.Client,
+	recorder record.EventRecorder,
+	obj client.Object,
+	conditions *[]metav1.Condition,
+	project *tideprojectv1alpha3.Project,
+	level string,
+	chartDefaults VerifyDefaults,
+	helmDefaults ProviderDefaults,
+) (parked bool, res ctrl.Result, err error) {
+	if ok, message := checkVerifierVendorOverrideRequiresModel(project, level, chartDefaults, helmDefaults); !ok {
+		res, err = parkVendorOverrideRequiresModel(ctx, c, recorder, obj, conditions, message)
+		return true, res, err
+	}
+
+	vendor := resolveVerifierVendor(project, level, chartDefaults, helmDefaults)
+	return vendorGateCheck(ctx, c, recorder, obj, conditions, vendor, level)
+}
+
+// verifierSeatVendorGate gates ONE resolved panel/tournament seat (Phase 63
+// code review WR-01): D-06 first (checkVerifierSeatVendorRequiresModel with
+// the seat's own vendor and explicit-model provenance), D-05 second.
+// seatExplicitModel is "" when the seat rides the shared fallback model —
+// callers compare the resolved seat model against the fallback and pass ""
+// on equality, because a borrowed executor Claude model under a non-default
+// seat vendor is the doomed pair D-06 rejects (a configured model equal to
+// the borrowed one is just as doomed, so the conflation is strictly safe).
+func verifierSeatVendorGate(
+	ctx context.Context,
+	c client.Client,
+	recorder record.EventRecorder,
+	obj client.Object,
+	conditions *[]metav1.Condition,
+	project *tideprojectv1alpha3.Project,
+	level, seatVendor, seatExplicitModel string,
+	chartDefaults VerifyDefaults,
+	helmDefaults ProviderDefaults,
+) (parked bool, res ctrl.Result, err error) {
+	if ok, message := checkVerifierSeatVendorRequiresModel(project, level, seatVendor, seatExplicitModel, chartDefaults, helmDefaults); !ok {
+		res, err = parkVendorOverrideRequiresModel(ctx, c, recorder, obj, conditions, message)
+		return true, res, err
+	}
+	return vendorGateCheck(ctx, c, recorder, obj, conditions, seatVendor, level)
 }

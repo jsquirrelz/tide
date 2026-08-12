@@ -1402,12 +1402,12 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, false, nil
 	}
 
-	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
-	// building the plan-check verifier envelope (buildPlanVerifierEnvelopeIn
-	// resolves the SAME vendor via resolveVerifierVendor) and park benignly
-	// rather than dispatch a Job the subagent image would refuse.
-	vendor := resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
-	if parked, gateRes, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, vendor, "plan"); gErr != nil {
+	// Phase 54 D-06 + Phase 63 WR-01: D-06 explicit-model + D-05
+	// enabled-vendor gate — resolve BEFORE building the plan-check verifier
+	// envelope (buildPlanVerifierEnvelopeIn resolves the SAME vendor via
+	// resolveVerifierVendor) and park benignly rather than dispatch a Job
+	// the subagent image would refuse.
+	if parked, gateRes, gErr := verifierVendorDispatchGate(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults); gErr != nil {
 		return ctrl.Result{}, false, gErr
 	} else if parked {
 		return gateRes, false, nil

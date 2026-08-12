@@ -773,12 +773,20 @@ func (r *TaskReconciler) dispatchTournamentPanel(ctx context.Context, task *tide
 		return false, nil
 	}
 
-	// WR-03 (Phase 58 code review, generalized): gate EVERY distinct seat
-	// vendor before reserving/dispatching, not only the panel's base
-	// resolved vendor — an unsupported per-seat override must park BEFORE
-	// any seat Job is created.
-	for _, v := range distinctSeatVendors(seats) {
-		if parked, _, gErr := vendorGateCheck(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, v, task.Spec.Tidepool.Rung); gErr != nil {
+	// WR-03 (Phase 58 code review, generalized), extended with the D-06
+	// explicit-model half by WR-01 (Phase 63 code review): gate EVERY seat
+	// before reserving/dispatching, not only the panel's base resolved
+	// vendor — an unsupported per-seat override, or a non-default seat
+	// vendor riding the BORROWED fallback model (seat.Model equal to the
+	// shared resolveVerifierModel fallback → seatExplicitModel=""), must
+	// park BEFORE any seat Job is created.
+	seatFallbackModel := resolveVerifierModel(project, task.Spec.Tidepool.Rung, r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	for _, seat := range seats {
+		seatModel := seat.Model
+		if seatModel == seatFallbackModel {
+			seatModel = ""
+		}
+		if parked, _, gErr := verifierSeatVendorGate(ctx, r.Client, r.Deps.Recorder, task, &task.Status.Conditions, project, task.Spec.Tidepool.Rung, seat.Vendor, seatModel, r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults); gErr != nil {
 			return false, gErr
 		} else if parked {
 			return false, nil

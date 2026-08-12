@@ -587,6 +587,27 @@ func checkVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, leve
 		return true, ""
 	}
 
+	if vendorOverrideModelSatisfied(project, level, helmDefaults) {
+		return true, ""
+	}
+
+	key := levelOverrideKey(level)
+	return false, fmt.Sprintf(
+		"level %q resolved vendor %q with no explicit model set at the level or project tier (D-06); "+
+			"a non-default vendor requires an explicit model — set Levels.%s.Model or Spec.Subagent.Model",
+		level, vendor, key,
+	)
+}
+
+// vendorOverrideModelSatisfied is the shared D-06 explicit-model tier walk
+// behind checkVendorOverrideRequiresModel (primary dispatch sites) and
+// checkVerifierSeatVendorRequiresModel (the verifier chain, Phase 63 code
+// review WR-01): true iff a model was authored at a tier that counts as
+// EXPLICIT operator intent for a non-default vendor — the level-config model
+// or the project-tier model. The chart-default tier deliberately never
+// counts (see checkVendorOverrideRequiresModel's doc comment).
+func vendorOverrideModelSatisfied(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) bool {
+	_ = helmDefaults // reserved for the chart-tier pair admission (WR-03)
 	key := levelOverrideKey(level)
 	var levelCfg *tideprojectv1alpha3.LevelConfig
 	if project != nil {
@@ -602,15 +623,59 @@ func checkVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, leve
 		}
 	}
 
-	hasExplicitModel := (levelCfg != nil && levelCfg.Model != "") ||
+	return (levelCfg != nil && levelCfg.Model != "") ||
 		(project != nil && project.Spec.Subagent.Model != "")
-	if hasExplicitModel {
+}
+
+// checkVerifierVendorOverrideRequiresModel is the D-06 explicit-model check
+// for the VERIFIER dispatch chain (Phase 63 code review WR-01):
+// resolveVerifierVendor/resolveVerifierModel resolve through DIFFERENT tiers
+// than resolveVendor/ResolveProvider, so checkVendorOverrideRequiresModel
+// cannot cover them — it would test the wrong vendor against the wrong
+// resolution. Without this check, TIDE_VERIFIER_VENDOR=openai (chart tier)
+// with no TIDE_VERIFIER_MODEL borrowed the level executor's chart-default
+// Claude model id and dispatched openai:claude-* — a doomed Job the LangGraph
+// image's init_chat_model rejects, looping fail-closed BLOCKED verdicts to
+// VerifyHalted instead of parking loudly.
+//
+// The verify tier's own chart model (subagent.verify.model /
+// TIDE_VERIFIER_MODEL) counts as explicit here — it is the verify tier's own
+// knob, set alongside subagent.verify.vendor (D-08's pair) — and the
+// executor-chain explicit tiers (level/project model) count exactly as they
+// do for the primary sites.
+func checkVerifierVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) (ok bool, message string) {
+	vendor := resolveVerifierVendor(project, level, chartDefaults, helmDefaults)
+	return checkVerifierSeatVendorRequiresModel(project, level, vendor, "", chartDefaults, helmDefaults)
+}
+
+// checkVerifierSeatVendorRequiresModel is the seat-generic core behind
+// checkVerifierVendorOverrideRequiresModel: vendor is the seat's (or the
+// single verifier's) already-resolved vendor, and seatExplicitModel is the
+// seat's OWN configured model ("" when the seat rides the shared fallback —
+// callers pass "" for a resolved seat model that equals the fallback, since
+// a borrowed model is exactly what D-06 exists to reject). Panel/tournament
+// seat loops call this directly (via verifierSeatVendorGate) because a
+// per-seat vendor override with no per-seat model is the same doomed
+// cross-vendor pair at seat granularity.
+func checkVerifierSeatVendorRequiresModel(project *tideprojectv1alpha3.Project, level, vendor, seatExplicitModel string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) (ok bool, message string) {
+	if vendor == "anthropic" {
+		return true, ""
+	}
+	if seatExplicitModel != "" {
+		return true, ""
+	}
+	if chartDefaults.Model != "" {
+		return true, ""
+	}
+	if vendorOverrideModelSatisfied(project, level, helmDefaults) {
 		return true, ""
 	}
 
+	key := levelOverrideKey(level)
 	return false, fmt.Sprintf(
-		"level %q resolved vendor %q with no explicit model set at the level or project tier (D-06); "+
-			"a non-default vendor requires an explicit model — set Levels.%s.Model or Spec.Subagent.Model",
+		"verifier at level %q resolved vendor %q with no explicit verifier or executor model (D-06); "+
+			"a non-default verifier vendor requires an explicit model — set subagent.verify.model "+
+			"(TIDE_VERIFIER_MODEL), a per-seat model, Levels.%s.Model, or Spec.Subagent.Model",
 		level, vendor, key,
 	)
 }

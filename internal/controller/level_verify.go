@@ -273,12 +273,12 @@ func dispatchLevelVerifier(
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 
-	// Phase 54 D-06: recognized-but-not-enabled vendor gate — resolve BEFORE
-	// building the level-verifier envelope (buildLevelVerifierEnvelopeIn
-	// resolves the SAME vendor via resolveVerifierVendor) and park benignly
-	// rather than dispatch a Job the subagent image would refuse.
-	vendor := resolveVerifierVendor(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults)
-	if parked, gateRes, gErr := vendorGateCheck(ctx, c, deps.Recorder, target.Obj, target.Conditions, vendor, target.Level); gErr != nil {
+	// Phase 54 D-06 + Phase 63 WR-01: D-06 explicit-model + D-05
+	// enabled-vendor gate — resolve BEFORE building the level-verifier
+	// envelope (buildLevelVerifierEnvelopeIn resolves the SAME vendor via
+	// resolveVerifierVendor) and park benignly rather than dispatch a Job
+	// the subagent image would refuse.
+	if parked, gateRes, gErr := verifierVendorDispatchGate(ctx, c, deps.Recorder, target.Obj, target.Conditions, project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults); gErr != nil {
 		return ctrl.Result{}, gErr
 	} else if parked {
 		return gateRes, nil
