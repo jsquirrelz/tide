@@ -138,7 +138,7 @@ CR-level `Spec.Subagent.Vendor`/`.Model` override covers all three legs.
 
 7. Drive both Plans to a terminal state and capture evidence:
 
-   - **Leg 1 (verifier) + leg 3 (executor):**
+   - **Leg 1 (verifier):**
      `kubectl get task conformance-fixture-task -n tide-conformance-fixture`
      reaches `Succeeded` (or a terminal halt); its independent verifier Job
      (`kubectl get jobs -l tideproject.k8s/role=verifier -n tide-conformance-fixture`)
@@ -147,12 +147,20 @@ CR-level `Spec.Subagent.Vendor`/`.Model` override covers all three legs.
      `/workspace/<project-uid>/workspace/envelopes/<task-uid>/out.json`,
      `internal/dispatch/podjob/backend.go`):
      `kubectl exec -n tide-conformance-fixture tide-conformance-reader -- \
-     find /workspace/${PROJECT_UID}/workspace/envelopes -name out.json`. The Task's own
-     `tide/wt-<uid>` branch (`pkg/git.TaskBranchName`) carries >=1 real
-     commit touching only `conform.go` (plan 63-14 relap fix — was `main.go`,
-     see `hierarchy.yaml`'s header comment for the disjoint-file rationale)
-     — clone or `kubectl exec` a `git`-capable pod against the same
-     PVC/remote, or inspect the pushed run branch.
+     find /workspace/${PROJECT_UID}/workspace/envelopes -name out.json`.
+
+   - **Leg 3 (executor):** TIDE's two-tier git model never pushes a task's
+     own `tide/wt-<uid>` branch (`pkg/git.TaskBranchName`) to the remote —
+     it is local to the shared bare repo on the PVC, merged in place by
+     `pkg/git.IntegrateTaskBranches`. Only the resulting, integrated run
+     branch is ever pushed (`internal/controller/artifact_push.go`'s
+     `triggerBoundaryPush`, gated on a real `git merge-base --is-ancestor`
+     check). Wait for `Project.Status.Conditions[type=BoundaryPushed].status`
+     to reach `True`, read `Project.Status.Git.BranchName`, then clone that
+     branch from the remote and confirm both `conform.go` (`func Conform`)
+     and `salute.go` (`func Salute`) are present with the exact instructed
+     content and that `git log --oneline` on that branch's tip shows >=2
+     `tide: task <uid> authored` commits as ancestors.
 
    - **Leg 2 (planner):**
      `kubectl get tasks -n tide-conformance-fixture -l tideproject.k8s/project=conformance-fixture-project`
