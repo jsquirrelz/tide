@@ -49,7 +49,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 61: Tournament Selection (Cost-Gated Opt-In)** - Bracket tournament available as an explicit, budget-precomputed opt-in — never a default posture (completed 2026-08-05)
 - [x] **Phase 62: Oversight Command Surface + Full-Loop Observability Provenance** - Cull/rescope/budget verbs as declarative spec edits (evidence informs, the human decides); every shipped loop/fan-out shape Phoenix-queryable (completed 2026-08-07)
 - [x] **Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision** - `init_chat_model` multi-provider dispatch, provider-aware credproxy, and the recorded CLI-deprecation decision (completed 2026-08-12)
-- [ ] **Phase 64: Address tech debt: usage population + integration seams (D-1, F1, F2, F3)** - Not planned yet
+- [x] **Phase 64: Address tech debt: usage population + integration seams (D-1, F1, F2, F3)** - Not planned yet (completed 2026-08-13)
 
 ## Phase Details
 
@@ -663,4 +663,4 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 64-07-PLAN.md — D-1 live billable proof on a fresh kind cluster + operator sign-off (wave 3, checkpoint)
+- [x] 64-07-PLAN.md — D-1 live billable proof on a fresh kind cluster + operator sign-off (wave 3, checkpoint)
