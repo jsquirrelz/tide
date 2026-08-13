@@ -659,7 +659,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 64-06-PLAN.md — D-1 threading: one cost-assembly site + `usage` on all 14 terminal writes, success and failure paths (wave 2)
+- [x] 64-06-PLAN.md — D-1 threading: one cost-assembly site + `usage` on all 14 terminal writes, success and failure paths (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
