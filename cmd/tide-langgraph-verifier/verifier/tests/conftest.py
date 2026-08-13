@@ -57,6 +57,15 @@ MESSAGE_REDACTION_GOLDEN_FIXTURE = (
     _repo_root() / "pkg" / "dispatch" / "testdata" / "message_redaction_golden.json"
 )
 
+# Phase 64 D-1: the shared Go-emitted price-table golden — the Go side is
+# internal/pricing/pricing_test.go's TestPricingTableGolden_MatchesCompiledTables,
+# regenerated via `go test ./internal/pricing/... -run TestPricingTableGolden
+# -update`. A price-row edit on either side of the language boundary turns
+# the other side red.
+PRICING_TABLE_GOLDEN_FIXTURE = (
+    _repo_root() / "internal" / "pricing" / "testdata" / "pricing_table_golden.json"
+)
+
 
 def _run_git(args: list[str], cwd: Path) -> None:
     subprocess.run(
