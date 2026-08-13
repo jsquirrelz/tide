@@ -237,10 +237,11 @@ func TestTaskFindingsPush_DualName_CarriedFromArtifactClassJob(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := findingsPushTestProject()
 	task := taskCR("t-halted", "uid-halted-task", tideprojectv1alpha3.LevelPhaseVerifyHalted, true)
+	artifactJobName := artifactPushJobFor(project)
 	artifactJob := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        artifactPushJobName(project.UID),
-			Namespace:   project.Namespace,
+			Name:        artifactJobName.Name,
+			Namespace:   artifactJobName.Namespace,
 			Annotations: map[string]string{stagedEnvelopesAnnotation: "uid-halted-task:task/t-halted"},
 		},
 	}
@@ -253,6 +254,11 @@ func TestTaskFindingsPush_DualName_CarriedFromArtifactClassJob(t *testing.T) {
 	}
 	if outcome != findingsPushCarried {
 		t.Errorf("outcome=%d want findingsPushCarried when the artifact-class Job already carries the entry", outcome)
+	}
+
+	var confirmJob batchv1.Job
+	if err := c.Get(context.Background(), artifactJobName, &confirmJob); err != nil {
+		t.Fatalf("expected the pre-seeded artifact-class Job to still exist at artifactPushJobFor: %v", err)
 	}
 
 	var jobs batchv1.JobList
@@ -272,10 +278,11 @@ func TestTaskFindingsPush_DualName_BusyArtifactClassJobRetriesWithoutSecondDispa
 	s := fakeSchemeWithAll(t)
 	project := findingsPushTestProject()
 	task := taskCR("t-halted", "uid-halted-task", tideprojectv1alpha3.LevelPhaseVerifyHalted, true)
+	artifactJobName := artifactPushJobFor(project)
 	artifactJob := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        artifactPushJobName(project.UID),
-			Namespace:   project.Namespace,
+			Name:        artifactJobName.Name,
+			Namespace:   artifactJobName.Namespace,
 			Annotations: map[string]string{stagedEnvelopesAnnotation: "uid-other:milestone/m-other"},
 		},
 	}
