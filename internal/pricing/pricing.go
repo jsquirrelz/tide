@@ -78,6 +78,7 @@ package pricing
 import (
 	"maps"
 	"regexp"
+	"slices"
 )
 
 // CacheWriteMultNum / CacheWriteMultDen encode Anthropic's prompt-cache write
@@ -282,6 +283,18 @@ var globalConservativeTier = conservativeTiers[VendorOpenAI]
 // (e.g. "claude-sonnet-5-20260514" -> strip "-20260514"). Anchored at end so
 // only one dated alias per row is ever implied.
 var dateSuffixRe = regexp.MustCompile(`-\d{8}$`)
+
+// Vendors returns the compiled vendor keys in sorted order. It is the
+// authoritative enumeration of every vendor this package compiles a table
+// for — the golden emitter (internal/pricing/pricing_test.go) and the
+// drift test build the fixture's vendor set FROM this function rather than
+// a hand-listed pair, so a future third vendor cannot ship a compiled table
+// without also appearing in the cross-language golden.
+func Vendors() []string {
+	vendors := slices.Collect(maps.Keys(tables))
+	slices.Sort(vendors)
+	return vendors
+}
 
 // Table returns a fresh clone of vendor's compiled price table, or (nil,
 // false) if vendor is not one of the compiled vendors. Callers that need a

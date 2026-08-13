@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "cacheWriteMultNum": 125,
+  "cacheWriteMultDen": 100,
+  "globalConservativeTier": {
+    "inputCentsPerMTok": 3000,
+    "outputCentsPerMTok": 18000,
+    "cacheReadCentsPerMTok": 3000,
+    "cacheWriteCentsPerMTok": 0
+  },
+  "vendors": {
+    "anthropic": {
+      "conservativeTier": {
+        "inputCentsPerMTok": 1000,
+        "outputCentsPerMTok": 5000,
+        "cacheReadCentsPerMTok": 100,
+        "cacheWriteCentsPerMTok": 1250
+      },
+      "models": {
+        "claude-fable-5": {
+          "inputCentsPerMTok": 1000,
+          "outputCentsPerMTok": 5000,
+          "cacheReadCentsPerMTok": 100,
+          "cacheWriteCentsPerMTok": 1250
+        },
+        "claude-haiku-4-5": {
+          "inputCentsPerMTok": 100,
+          "outputCentsPerMTok": 500,
+          "cacheReadCentsPerMTok": 10,
+          "cacheWriteCentsPerMTok": 125
+        },
+        "claude-opus-4-6": {
+          "inputCentsPerMTok": 500,
+          "outputCentsPerMTok": 2500,
+          "cacheReadCentsPerMTok": 50,
+          "cacheWriteCentsPerMTok": 625
+        },
+        "claude-opus-4-7": {
+          "inputCentsPerMTok": 500,
+          "outputCentsPerMTok": 2500,
+          "cacheReadCentsPerMTok": 50,
+          "cacheWriteCentsPerMTok": 625
+        },
+        "claude-opus-4-8": {
+          "inputCentsPerMTok": 500,
+          "outputCentsPerMTok": 2500,
+          "cacheReadCentsPerMTok": 50,
+          "cacheWriteCentsPerMTok": 625
+        },
+        "claude-sonnet-4-6": {
+          "inputCentsPerMTok": 300,
+          "outputCentsPerMTok": 1500,
+          "cacheReadCentsPerMTok": 30,
+          "cacheWriteCentsPerMTok": 375
+        },
+        "claude-sonnet-5": {
+          "inputCentsPerMTok": 200,
+          "outputCentsPerMTok": 1000,
+          "cacheReadCentsPerMTok": 20,
+          "cacheWriteCentsPerMTok": 250
+        }
+      }
+    },
+    "openai": {
+      "conservativeTier": {
+        "inputCentsPerMTok": 3000,
+        "outputCentsPerMTok": 18000,
+        "cacheReadCentsPerMTok": 3000,
+        "cacheWriteCentsPerMTok": 0
+      },
+      "models": {
+        "gpt-5.4": {
+          "inputCentsPerMTok": 250,
+          "outputCentsPerMTok": 1500,
+          "cacheReadCentsPerMTok": 25,
+          "cacheWriteCentsPerMTok": 0
+        },
+        "gpt-5.4-mini": {
+          "inputCentsPerMTok": 75,
+          "outputCentsPerMTok": 450,
+          "cacheReadCentsPerMTok": 8,
+          "cacheWriteCentsPerMTok": 0
+        },
+        "gpt-5.4-nano": {
+          "inputCentsPerMTok": 20,
+          "outputCentsPerMTok": 125,
+          "cacheReadCentsPerMTok": 2,
+          "cacheWriteCentsPerMTok": 0
+        },
+        "gpt-5.5": {
+          "inputCentsPerMTok": 500,
+          "outputCentsPerMTok": 3000,
+          "cacheReadCentsPerMTok": 50,
+          "cacheWriteCentsPerMTok": 0
+        },
+        "gpt-5.5-pro": {
+          "inputCentsPerMTok": 3000,
+          "outputCentsPerMTok": 18000,
+          "cacheReadCentsPerMTok": 3000,
+          "cacheWriteCentsPerMTok": 0
+        },
+        "gpt-5.6-luna": {
+          "inputCentsPerMTok": 20,
+          "outputCentsPerMTok": 120,
+          "cacheReadCentsPerMTok": 2,
+          "cacheWriteCentsPerMTok": 0
+        },
+        "gpt-5.6-sol": {
+          "inputCentsPerMTok": 500,
+          "outputCentsPerMTok": 3000,
+          "cacheReadCentsPerMTok": 50,
+          "cacheWriteCentsPerMTok": 0
+        },
+        "gpt-5.6-terra": {
+          "inputCentsPerMTok": 200,
+          "outputCentsPerMTok": 1200,
+          "cacheReadCentsPerMTok": 20,
+          "cacheWriteCentsPerMTok": 0
+        }
+      }
+    }
+  }
+}

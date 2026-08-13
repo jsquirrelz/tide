@@ -16,7 +16,196 @@ limitations under the License.
 
 package pricing
 
-import "testing"
+import (
+	"encoding/json"
+	"flag"
+	"os"
+	"reflect"
+	"testing"
+)
+
+// updateGolden regenerates internal/pricing/testdata/pricing_table_golden.json
+// from the compiled tables. Usage:
+//
+//	go test ./internal/pricing/... -run TestPricingTableGolden -update
+//
+// The regenerated golden must be committed alongside the price-table change
+// that produced it, and cmd/tide-langgraph-verifier/verifier/pricing.py
+// (the hand-ported Python mirror) must be updated in the SAME commit — see
+// internal/pricing/testdata/README.md.
+var updateGolden = flag.Bool("update", false, "regenerate internal/pricing/testdata/pricing_table_golden.json from the compiled tables")
+
+const pricingGoldenPath = "testdata/pricing_table_golden.json"
+
+// goldenPrice is the tagged, lowerCamelCase JSON mirror of ModelPrice used
+// ONLY by the golden fixture — kept separate from ModelPrice (which
+// deliberately carries no json tags) so the wire shape is independent of the
+// Go struct's internal field names. Field order/types match ModelPrice
+// exactly so a plain conversion (goldenPrice(p)) is legal.
+type goldenPrice struct {
+	InputCentsPerMTok      int64 `json:"inputCentsPerMTok"`
+	OutputCentsPerMTok     int64 `json:"outputCentsPerMTok"`
+	CacheReadCentsPerMTok  int64 `json:"cacheReadCentsPerMTok"`
+	CacheWriteCentsPerMTok int64 `json:"cacheWriteCentsPerMTok"`
+}
+
+type goldenVendor struct {
+	ConservativeTier goldenPrice            `json:"conservativeTier"`
+	Models           map[string]goldenPrice `json:"models"`
+}
+
+type goldenTable struct {
+	SchemaVersion          int                     `json:"schemaVersion"`
+	CacheWriteMultNum      int64                   `json:"cacheWriteMultNum"`
+	CacheWriteMultDen      int64                   `json:"cacheWriteMultDen"`
+	GlobalConservativeTier goldenPrice             `json:"globalConservativeTier"`
+	Vendors                map[string]goldenVendor `json:"vendors"`
+}
+
+// buildGoldenTable assembles the golden shape straight from the compiled
+// tables via [Vendors], [Table], and [ConservativeTier] — never a
+// hand-listed vendor pair — so the fixture can never silently omit a
+// compiled vendor.
+func buildGoldenTable() goldenTable {
+	vendors := make(map[string]goldenVendor, len(Vendors()))
+	for _, v := range Vendors() {
+		tbl, _ := Table(v)
+		models := make(map[string]goldenPrice, len(tbl))
+		for model, p := range tbl {
+			models[model] = goldenPrice(p)
+		}
+		vendors[v] = goldenVendor{
+			ConservativeTier: goldenPrice(ConservativeTier(v)),
+			Models:           models,
+		}
+	}
+	return goldenTable{
+		SchemaVersion:          1,
+		CacheWriteMultNum:      CacheWriteMultNum,
+		CacheWriteMultDen:      CacheWriteMultDen,
+		GlobalConservativeTier: goldenPrice(globalConservativeTier),
+		Vendors:                vendors,
+	}
+}
+
+// TestPricingTableGolden_MatchesCompiledTables serializes every compiled
+// vendor table, each vendor's conservative tier, the global conservative
+// tier, and the cache-write multiplier pair, then compares against
+// internal/pricing/testdata/pricing_table_golden.json. A price-row edit
+// without a golden regeneration fails this test with a message naming the
+// drifted vendor and model.
+func TestPricingTableGolden_MatchesCompiledTables(t *testing.T) {
+	got := buildGoldenTable()
+
+	if *updateGolden {
+		data, err := json.MarshalIndent(got, "", "  ")
+		if err != nil {
+			t.Fatalf("marshal golden: %v", err)
+		}
+		data = append(data, '\n')
+		if err := os.WriteFile(pricingGoldenPath, data, 0o644); err != nil {
+			t.Fatalf("write golden %s: %v", pricingGoldenPath, err)
+		}
+		return
+	}
+
+	raw, err := os.ReadFile(pricingGoldenPath)
+	if err != nil {
+		t.Fatalf("read golden %s: %v — regenerate with: go test ./internal/pricing/... -run TestPricingTableGolden -update (then update cmd/tide-langgraph-verifier/verifier/pricing.py in the SAME commit)", pricingGoldenPath, err)
+	}
+
+	var want goldenTable
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatalf("unmarshal golden %s: %v", pricingGoldenPath, err)
+	}
+
+	if reflect.DeepEqual(got, want) {
+		return
+	}
+
+	const regen = "regenerate with: go test ./internal/pricing/... -run TestPricingTableGolden -update (then update cmd/tide-langgraph-verifier/verifier/pricing.py in the SAME commit)"
+
+	if got.CacheWriteMultNum != want.CacheWriteMultNum || got.CacheWriteMultDen != want.CacheWriteMultDen {
+		t.Fatalf("golden drift: cacheWriteMult compiled=%d/%d golden=%d/%d — %s",
+			got.CacheWriteMultNum, got.CacheWriteMultDen, want.CacheWriteMultNum, want.CacheWriteMultDen, regen)
+	}
+	if got.GlobalConservativeTier != want.GlobalConservativeTier {
+		t.Fatalf("golden drift: globalConservativeTier compiled=%+v golden=%+v — %s", got.GlobalConservativeTier, want.GlobalConservativeTier, regen)
+	}
+	for vendor, gv := range got.Vendors {
+		wv, ok := want.Vendors[vendor]
+		if !ok {
+			t.Fatalf("golden drift: vendor %q is compiled but absent from the golden — %s", vendor, regen)
+		}
+		if gv.ConservativeTier != wv.ConservativeTier {
+			t.Fatalf("golden drift: vendor %q conservativeTier compiled=%+v golden=%+v — %s", vendor, gv.ConservativeTier, wv.ConservativeTier, regen)
+		}
+		for model, p := range gv.Models {
+			wp, ok := wv.Models[model]
+			if !ok {
+				t.Fatalf("golden drift: vendor %q model %q is compiled but absent from the golden — %s", vendor, model, regen)
+			}
+			if p != wp {
+				t.Fatalf("golden drift: vendor %q model %q compiled=%+v golden=%+v — %s", vendor, model, p, wp, regen)
+			}
+		}
+		for model := range wv.Models {
+			if _, ok := gv.Models[model]; !ok {
+				t.Fatalf("golden drift: vendor %q model %q is in the golden but no longer compiled — %s", vendor, model, regen)
+			}
+		}
+	}
+	for vendor := range want.Vendors {
+		if _, ok := got.Vendors[vendor]; !ok {
+			t.Fatalf("golden drift: vendor %q is in the golden but no longer compiled — %s", vendor, regen)
+		}
+	}
+	t.Fatalf("golden drift detected between the compiled tables and %s — %s", pricingGoldenPath, regen)
+}
+
+// TestVendors_CoversEveryCompiledTable asserts Vendors() enumerates exactly
+// the vendors that have a compiled table (Table succeeds, ConservativeTier
+// is non-zero), and that the golden's vendors object carries exactly the
+// same key set — so a future third vendor cannot ship without appearing in
+// both.
+func TestVendors_CoversEveryCompiledTable(t *testing.T) {
+	vendors := Vendors()
+	if len(vendors) == 0 {
+		t.Fatalf("Vendors() returned no vendors")
+	}
+
+	seen := make(map[string]bool, len(vendors))
+	for _, v := range vendors {
+		seen[v] = true
+		if _, ok := Table(v); !ok {
+			t.Errorf("Vendors() includes %q but Table(%q) reports it unrecognized", v, v)
+		}
+		tier := ConservativeTier(v)
+		if tier.InputCentsPerMTok <= 0 || tier.OutputCentsPerMTok <= 0 {
+			t.Errorf("ConservativeTier(%q) is zero-value: %+v", v, tier)
+		}
+	}
+
+	raw, err := os.ReadFile(pricingGoldenPath)
+	if err != nil {
+		t.Fatalf("read golden %s: %v", pricingGoldenPath, err)
+	}
+	var golden goldenTable
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatalf("unmarshal golden %s: %v", pricingGoldenPath, err)
+	}
+
+	for v := range golden.Vendors {
+		if !seen[v] {
+			t.Errorf("golden vendor %q not present in Vendors()", v)
+		}
+	}
+	for v := range seen {
+		if _, ok := golden.Vendors[v]; !ok {
+			t.Errorf("Vendors() vendor %q not present in the golden's vendors object", v)
+		}
+	}
+}
 
 // TestCost_Anthropic ports the anthropic-CLI package's own pricing_test.go
 // TestEstimatedCostCents assertions (that package, and its delegating-method
