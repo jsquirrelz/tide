@@ -30,6 +30,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -242,6 +243,16 @@ func reconcileRescope(
 	// since a rescope's whole point is the freshly edited text.
 	if level != "project" {
 		if apErr := triggerArtifactPush(ctx, c, scheme, project, level, deps.TidePushImage, sharedPVCName, deps.HelmProviderDefaults); apErr != nil {
+			// errGitWriterBusy is normal serialization (Pitfall 7), not a
+			// failure: another run-branch writer (boundary or wave-integration
+			// push) is in flight and the D-02 gate deferred this one. Honor
+			// the sentinel's contract with a short requeue — no Warning Event,
+			// no reconcile error, no rate-limiter backoff. The IN-04a
+			// escalation below is reserved for genuine push failures.
+			if errors.Is(apErr, errGitWriterBusy) {
+				logger.V(1).Info("rescope artifact push deferred: git-writer busy", "level", level, "node", node.GetName())
+				return true, ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+			}
 			// IN-04a: surface and back off. This used to log at Info and
 			// requeue a flat 5s FOREVER — a persistently failing push (a wedged
 			// git-writer, bad credentials) spun silently at 12 retries/minute
