@@ -34,6 +34,8 @@ import (
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	tidemetrics "github.com/jsquirrelz/tide/internal/metrics"
+	"github.com/jsquirrelz/tide/internal/owner"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
 )
 
 // Debug defect #13b — boundary-push observability + bounded controller-driven
@@ -123,14 +125,23 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 	// test file stays self-contained and independently compilable against the
 	// pre-fix controller (Task 2 introduces the matching stagedEnvelopesAnnotation
 	// const in push_helpers.go).
-	makeStampedPushJob := func(name, projectName string, uid types.UID, staged []string) {
+	//
+	// Phase 64.1 D-02: integrated stamps the tideproject.k8s/integrated-branches
+	// annotation when non-nil (nil means "no stamp" — unknown provenance, the same
+	// distinction integratedBranchesAnnotation's own doc comment describes). Every
+	// pre-existing call site (Tests 8/9) passes nil, preserving byte-exact behavior.
+	makeStampedPushJob := func(name, projectName string, uid types.UID, staged []string, integrated []string) {
+		annotations := map[string]string{
+			"tideproject.k8s/staged-envelopes": strings.Join(staged, ","),
+		}
+		if integrated != nil {
+			annotations["tideproject.k8s/integrated-branches"] = strings.Join(integrated, ",")
+		}
 		job := &batchv1.Job{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:      name,
-				Namespace: "default",
-				Annotations: map[string]string{
-					"tideproject.k8s/staged-envelopes": strings.Join(staged, ","),
-				},
+				Name:        name,
+				Namespace:   "default",
+				Annotations: annotations,
 				OwnerReferences: []metav1.OwnerReference{{
 					APIVersion:         tideprojectv1alpha3.GroupVersion.String(),
 					Kind:               "Project",
@@ -153,6 +164,45 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 			},
 		}
 		Expect(k8sClient.Create(ctx, job)).To(Succeed())
+	}
+
+	// makeSucceededTaskForIntegration creates a Task labeled to the given project
+	// and patches Status.Phase to Succeeded (no LoopStatus.LastEvaluation, so it
+	// never qualifies for collectStageEnvelopes' own "task" entry — Test 10 needs
+	// the current cumulative envelope map to stay exactly the project-only set so
+	// isStaleArtifactPush cannot fire and the integration check is the sole cause).
+	// Returns its UID so the caller can build the expected
+	// pkggit.TaskBranchName(string(taskUID)) branch name.
+	makeSucceededTaskForIntegration := func(name, projectName string) types.UID {
+		tsk := &tideprojectv1alpha3.Task{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: "default",
+				Labels:    map[string]string{owner.LabelProject: projectName},
+			},
+			Spec: tideprojectv1alpha3.TaskSpec{
+				PlanRef:             "bp13b-integration-plan",
+				FilesTouched:        []string{"file.go"},
+				PromptPath:          "envelopes/x/children/task-01.json",
+				DeclaredOutputPaths: []string{"file.go"},
+			},
+		}
+		Expect(k8sClient.Create(ctx, tsk)).To(Succeed())
+		waitForCacheSync(name, "default", &tideprojectv1alpha3.Task{})
+
+		var got tideprojectv1alpha3.Task
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &got)).To(Succeed())
+		patch := client.MergeFrom(got.DeepCopy())
+		got.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
+		Expect(k8sClient.Status().Patch(ctx, &got, patch)).To(Succeed())
+		Eventually(func() string {
+			var g tideprojectv1alpha3.Task
+			if err := k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &g); err != nil {
+				return ""
+			}
+			return g.Status.Phase
+		}, 5*time.Second, 50*time.Millisecond).Should(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		return got.UID
 	}
 
 	// makeMaterializedMilestone creates a Milestone child of the Project and patches
@@ -613,7 +663,7 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 			jn := pushJobName(proj.UID)
 			// The early artifact-push winner stamped ONLY the project entry.
 			makeStampedPushJob(jn, proj.Name, proj.UID,
-				[]string{fmt.Sprintf("%s:project/%s", proj.UID, proj.Name)})
+				[]string{fmt.Sprintf("%s:project/%s", proj.UID, proj.Name)}, nil)
 			// Its headSHA is perfectly readable — the ONLY reason it must not go
 			// terminal is the stale (subset) staged map.
 			fakePushPodSuccess(jn, landedSHA)
@@ -673,7 +723,7 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 			makeStampedPushJob(jn, proj.Name, proj.UID, []string{
 				fmt.Sprintf("%s:milestone/%s", msUID, msName),
 				fmt.Sprintf("%s:project/%s", proj.UID, proj.Name),
-			})
+			}, nil)
 			fakePushPodSuccess(jn, landedSHA)
 			markJobSucceeded(jn)
 
@@ -701,6 +751,118 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 				}
 			}
 			Expect(count).To(Equal(1), "no new push Job when the stamped map already covers the current full map")
+		})
+	})
+
+	// Test 10 (Phase 64.1 D-02): the same partial-set supersede that Test 8 proves
+	// for the staged-artifact map applies to the integrated-branch set — a
+	// succeeded push Job that integrated FEWER branches than are now Succeeded
+	// must not latch BoundaryPushed=True.
+	Describe("Test 10: succeeded Job that integrated a SUBSET of the currently Succeeded task branches → supersede, not terminal", func() {
+		const name = "bp13b-staleintegration"
+		const taskName = "bp13b-staleintegration-task"
+		AfterEach(func() {
+			cleanupTask(taskName)
+			cleanup(name)
+		})
+
+		It("supersedes the stale partial-integration push with a fresh owned push carrying the missing branch", func() {
+			const landedSHA = "2222333344445555666677778888999900001111"
+			proj := makeComplete(name, 0)
+			jn := pushJobName(proj.UID)
+			// The terminal push carries the FULL current envelope map (project-only,
+			// since no Milestone/Phase/Plan exists) so isStaleArtifactPush cannot fire
+			// — the integration check is the sole cause of the supersede. Its
+			// integrated-branches stamp is an EMPTY non-nil slice, distinct from "no
+			// stamp at all": this push genuinely integrated zero branches.
+			makeStampedPushJob(jn, proj.Name, proj.UID,
+				[]string{fmt.Sprintf("%s:project/%s", proj.UID, proj.Name)}, []string{})
+			// Its headSHA is perfectly readable — the ONLY reason it must not go
+			// terminal is the stale (subset) integrated set.
+			fakePushPodSuccess(jn, landedSHA)
+			markJobSucceeded(jn)
+			// A Task reaches Succeeded AFTER the stale Job snapshotted its (empty)
+			// integrated set, so the current cumulative branch set is now strictly
+			// larger.
+			taskUID := makeSucceededTaskForIntegration(taskName, proj.Name)
+
+			r := newReconciler("tide-projects-bp13b-10")
+			reconcileN(r, name, 4) // delete-stale + re-dispatch convergence
+
+			Eventually(func(g Gomega) {
+				got := getProject(name)
+				g.Expect(got.Status.Git.LastPushedSHA).To(BeEmpty(),
+					"a strict-subset integrated set must not be accepted as the terminal boundary push")
+				c := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionBoundaryPushed)
+				g.Expect(c).NotTo(BeNil())
+				g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
+				g.Expect(c.Reason).To(Equal(tideprojectv1alpha3.ReasonPushing))
+				g.Expect(got.Status.BoundaryPush.Attempts).To(BeNumerically(">=", 1),
+					"the stale partial-integration Job must be superseded by a fresh owned dispatch")
+				// A push Job exists again (re-dispatched, not left as the stale one)...
+				var job batchv1.Job
+				g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jn, Namespace: "default"}, &job)).To(Succeed())
+				// ...and — the decisive D-02 signal — the superseding push carries the
+				// Succeeded Task's branch the stale (empty) integrated set omitted.
+				g.Expect(job.Annotations["tideproject.k8s/integrated-branches"]).
+					To(ContainSubstring(pkggit.TaskBranchName(string(taskUID))),
+						"the superseding push must integrate the Succeeded Task's branch the stale set omitted")
+			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+		})
+	})
+
+	// Test 10 sibling guard (fail-open contract): a succeeded Job carrying NO
+	// integrated-branches annotation at all — unknown provenance, the pre-64.1 Job
+	// shape — must go terminal exactly as before D-02, even with a Succeeded Task
+	// present (a non-empty current branch set). isStaleIntegrationPush must never
+	// second-guess a Job it has no stamp to compare against.
+	Describe("Test 10b: succeeded Job with NO integrated-branches stamp + a Succeeded task → terminal success (fail-open on unknown provenance)", func() {
+		const name = "bp13b-unstampedintegration"
+		const taskName = "bp13b-unstampedintegration-task"
+		AfterEach(func() {
+			cleanupTask(taskName)
+			cleanup(name)
+		})
+
+		It("goes terminal with no re-dispatch when the integration stamp is absent", func() {
+			const landedSHA = "3333444455556666777788889999000011112222"
+			proj := makeComplete(name, 0)
+			jn := pushJobName(proj.UID)
+			// FULL current envelope map (project-only) so isStaleArtifactPush cannot
+			// fire either — the ONLY variable under test is the absent integration
+			// stamp. integrated=nil means no annotation at all (unknown provenance).
+			makeStampedPushJob(jn, proj.Name, proj.UID,
+				[]string{fmt.Sprintf("%s:project/%s", proj.UID, proj.Name)}, nil)
+			fakePushPodSuccess(jn, landedSHA)
+			markJobSucceeded(jn)
+			// A Succeeded Task exists (the current branch set is non-empty), but with
+			// no stamp to compare against, isStaleIntegrationPush must return false.
+			makeSucceededTaskForIntegration(taskName, proj.Name)
+
+			r := newReconciler("tide-projects-bp13b-10b")
+			reconcileN(r, name, 3)
+
+			Eventually(func(g Gomega) {
+				got := getProject(name)
+				c := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionBoundaryPushed)
+				g.Expect(c).NotTo(BeNil())
+				g.Expect(c.Status).To(Equal(metav1.ConditionTrue))
+				g.Expect(c.Reason).To(Equal(tideprojectv1alpha3.ReasonPushed))
+				g.Expect(got.Status.Git.LastPushedSHA).To(Equal(landedSHA),
+					"an unstamped (pre-64.1) push must go terminal and advance the lease anchor, never second-guessed on integration")
+			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
+			// No SECOND push Job — nothing to supersede when the stamp is simply
+			// absent (unknown provenance, never stale).
+			var jobs batchv1.JobList
+			Expect(k8sClient.List(ctx, &jobs, client.InNamespace("default"))).To(Succeed())
+			count := 0
+			for i := range jobs.Items {
+				if jobs.Items[i].Name == jn {
+					count++
+				}
+			}
+			Expect(count).To(Equal(1), "no new push Job when the integration stamp is simply absent (unknown provenance)")
 		})
 	})
 })

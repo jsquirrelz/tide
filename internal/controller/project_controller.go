@@ -841,6 +841,12 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 	// the full map. On a stale subset, reopen the condition and fall through so the
 	// supersede re-dispatches a fresh full-map push whose landing re-captures
 	// LastPushedSHA (idempotent clean-tree skip; bounded by maxBoundaryPushAttempts).
+	//
+	// Phase 64.1 D-02 widens this the same way: a terminal push that integrated only
+	// a strict SUBSET of the branches currently Succeeded (an early boundary push
+	// that landed before a Task reached Succeeded) is superseded too — the exact
+	// same latch-on-partial-data class, reached via the integration set instead of
+	// the staged-artifact map.
 	if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionBoundaryPushed); c != nil &&
 		c.Status == metav1.ConditionTrue {
 		pushJobName := boundaryPushJobName(project.UID)
@@ -852,15 +858,23 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			return ctrl.Result{}, gErr
 		}
 		current, seErr := collectStageEnvelopes(ctx, r.Client, project)
-		if seErr != nil || !isStaleArtifactPush(&terminalPush, current) {
+		staleArtifact := seErr == nil && isStaleArtifactPush(&terminalPush, current)
+		// A collection error degrades exactly like collectStageEnvelopes' own seErr
+		// above — leave the arm terminal (return early), never wedge the Project.
+		branches, bErr := succeededTaskBranches(ctx, r.Client, project.Namespace, project.Name)
+		staleIntegration := bErr == nil && isStaleIntegrationPush(&terminalPush, branches)
+		if !staleArtifact && !staleIntegration {
 			return ctrl.Result{}, nil
 		}
+		msg := "terminal push staged a subset of the cumulative artifact map; superseding with the full map"
+		if staleIntegration && !staleArtifact {
+			msg = "terminal push integrated a subset of the currently Succeeded task branches; superseding with the full set"
+		}
 		if err := r.setBoundaryPushedCondition(ctx, project, metav1.ConditionFalse,
-			tidev1alpha3.ReasonPushing,
-			"terminal push staged a subset of the cumulative artifact map; superseding with the full map"); err != nil {
+			tidev1alpha3.ReasonPushing, msg); err != nil {
 			return ctrl.Result{}, err
 		}
-		// fall through to the stale-artifact supersede below.
+		// fall through to the stale-artifact/stale-integration supersede below.
 	}
 
 	// Operator-recovery halt arms (leak / lease / merge-conflict). These are
@@ -958,6 +972,16 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			"job", pushJobName)
 		current = nil
 	}
+	// Phase 64.1 D-02: compute the cumulative Succeeded-task branch set ONCE
+	// alongside current, reused by the succeeded arm's isStaleIntegrationPush
+	// check below. Same degrade discipline as collectStageEnvelopes above — a
+	// list error must not wedge the push.
+	branches, bErr := succeededTaskBranches(ctx, r.Client, project.Namespace, project.Name)
+	if bErr != nil {
+		logger.Error(bErr, "succeededTaskBranches failed during boundary push; proceeding without an integration set",
+			"job", pushJobName)
+		branches = nil
+	}
 
 	// No push Job yet — create the first attempt, but ONLY if this call site
 	// is allowed to initiate a push (Phase 34 D-14/OQ2 option b): the
@@ -1006,13 +1030,25 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		// restage is idempotent (37-02 clean-tree skip) and bounded by
 		// maxBoundaryPushAttempts. This MUST run before the terminal patch so a
 		// stale-map success never sets BoundaryPushed=True.
-		if isStaleArtifactPush(&existingPush, current) {
+		//
+		// Phase 64.1 D-02: the same supersede fires when the succeeded Job integrated
+		// only a STRICT SUBSET of the branches currently Succeeded — a push that
+		// landed before a Task reached Succeeded must not latch BoundaryPushed=True
+		// and freeze that Task's branch off the run branch forever.
+		staleArtifact := isStaleArtifactPush(&existingPush, current)
+		staleIntegration := isStaleIntegrationPush(&existingPush, branches)
+		if staleArtifact || staleIntegration {
 			if delErr := r.deleteFailedPushJob(ctx, &existingPush); delErr != nil {
 				return ctrl.Result{}, delErr
 			}
-			logger.Info("boundary push Job succeeded but staged a partial (subset) map; superseding with a fresh owned push carrying the full cumulative map",
-				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts, "cap", maxBoundaryPushAttempts)
-			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, "stale-artifact-map", current)
+			lastErr := "stale-artifact-map"
+			if staleIntegration && !staleArtifact {
+				lastErr = "stale-integration-set"
+			}
+			logger.Info("boundary push Job succeeded but staged/integrated a partial (subset) set; superseding with a fresh owned push carrying the full cumulative set",
+				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts, "cap", maxBoundaryPushAttempts,
+				"staleArtifact", staleArtifact, "staleIntegration", staleIntegration)
+			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, lastErr, current)
 		}
 
 		patch := client.MergeFrom(project.DeepCopy())
@@ -1030,7 +1066,7 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		}
 		if err := r.setBoundaryPushedCondition(ctx, project, metav1.ConditionTrue,
 			tidev1alpha3.ReasonPushed,
-			fmt.Sprintf("Run branch %q pushed to remote (job %s)", project.Status.Git.BranchName, pushJobName)); err != nil {
+			boundaryPushedTerminalMessage(project, pushJobName, &existingPush)); err != nil {
 			return ctrl.Result{}, err
 		}
 		tidemetrics.PushJobsTotal.WithLabelValues(project.Name, "success").Inc()
@@ -2595,6 +2631,31 @@ func isStaleIntegrationPush(job *batchv1.Job, current []string) bool {
 		}
 	}
 	return true
+}
+
+// boundaryPushedTerminalMessage builds the ReasonPushed condition message for
+// a succeeded boundary push (Phase 64.1 D-02 — the "explicit, not implicit
+// structural fallout" half): states the count of task branches the landing
+// push integrated, read from the Job's integratedBranchesAnnotation, so an
+// operator reading BoundaryPushed=True can tell integration happened without
+// cross-referencing git.
+//   - Absent stamp (pre-64.1 provenance) → the message says the integration
+//     provenance is unrecorded, never claims zero — an absent stamp is
+//     unknown, not empty.
+//   - Present stamp, empty value → "integrating 0 task branch(es)" (a
+//     genuine, recorded zero).
+//   - Present stamp, non-empty CSV → "integrating N task branch(es)".
+func boundaryPushedTerminalMessage(project *tidev1alpha3.Project, pushJobName string, job *batchv1.Job) string {
+	base := fmt.Sprintf("Run branch %q pushed to remote (job %s)", project.Status.Git.BranchName, pushJobName)
+	raw, ok := job.Annotations[integratedBranchesAnnotation]
+	if !ok {
+		return base + "; task-branch integration provenance unrecorded"
+	}
+	count := 0
+	if raw != "" {
+		count = len(strings.Split(raw, ","))
+	}
+	return fmt.Sprintf("%s, integrating %d task branch(es)", base, count)
 }
 
 // ---------------------------------------------------------------------------
