@@ -47,6 +47,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/owner"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // ============================================================
@@ -846,6 +847,129 @@ func TestEnsureTidepoolGroupReservation_Filter_NoReinflationAfterCandidateSettle
 	// s1's two slots stay held; the reduce holds 0.
 	if got := reservations.TotalReserved(); got != 300 {
 		t.Errorf("TotalReserved after re-entrant admission = %d, want 300 (s0 verifier 100 + s1 planner 100 + s1 verifier 100)", got)
+	}
+}
+
+// TestEnsureTidepoolGroupReservation_Culled_NoReinflationOfBareOrDerivedKeys
+// is F2's T-64-29 RED-first regression: a culled sibling's bare AND derived
+// (filter-verifier) reservation keys must not be re-added by a co-sibling's
+// admission reconcile after the cull refund releases them — pre-fix,
+// `!terminal` (Culled failed the Succeeded||Failed check) re-adds the bare
+// key, and `phase != LevelPhaseFailed` (true for Culled) re-adds the filter
+// key, silently reversing plan 64-03's refundSeed release on the very next
+// co-sibling reconcile.
+func TestEnsureTidepoolGroupReservation_Culled_NoReinflationOfBareOrDerivedKeys(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	reduce := newReduceTaskForReservation("reduce-culled-filter", "filter")
+	sib0 := tidepoolSibling("reduce-culled-filter-s0", "reduce-culled-filter", "", "")
+	sib0.UID = types.UID("cf-sib0-uid")
+	sib1 := tidepoolSibling("reduce-culled-filter-s1", "reduce-culled-filter", "", "")
+	sib1.UID = types.UID("cf-sib1-uid")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1).
+		WithStatusSubresource(sib0, sib1).Build()
+
+	reservations := budget.NewReservationStore()
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil); err != nil {
+		t.Fatalf("first admission: %v", err)
+	}
+	if got := reservations.TotalReserved(); got != 400 {
+		t.Fatalf("TotalReserved after first admission = %d, want 400 (2N=4 slots)", got)
+	}
+
+	// s1 is culled; the cull refund's release runs (simulated directly here —
+	// refundSeed itself is exercised by cull_refund_test.go).
+	var s1Latest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "reduce-culled-filter-s1", Namespace: "default"}, &s1Latest); err != nil {
+		t.Fatalf("get s1: %v", err)
+	}
+	base := s1Latest.DeepCopy()
+	s1Latest.Status.Phase = tideprojectv1alpha3.LevelPhaseCulled
+	if err := c.Status().Patch(context.Background(), &s1Latest, client.MergeFrom(base)); err != nil {
+		t.Fatalf("patch s1 Culled: %v", err)
+	}
+	reservations.Release("cf-sib1-uid")
+	reservations.Release("cf-sib1-uid-filter")
+	if got := reservations.TotalReserved(); got != 200 {
+		t.Fatalf("TotalReserved after cull refund's release = %d, want 200 (s0 planner 100 + s0 filter 100)", got)
+	}
+
+	// The still-Pending sibling s0 re-runs the idempotent admission.
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, nil); err != nil {
+		t.Fatalf("re-entrant admission: %v", err)
+	}
+
+	if got := reservations.ReservedFor("cf-sib1-uid"); got != 0 {
+		t.Errorf("culled s1's released bare key re-inflated to %d, want 0 (T-64-29: a co-sibling's admission must never re-add it)", got)
+	}
+	if got := reservations.ReservedFor("cf-sib1-uid-filter"); got != 0 {
+		t.Errorf("culled s1's released filter-verifier key re-inflated to %d, want 0 (T-64-29: never verified, must stay released)", got)
+	}
+	if got := reservations.TotalReserved(); got != 200 {
+		t.Errorf("TotalReserved after re-entrant admission = %d, want unchanged 200 (the cull refund's release must hold)", got)
+	}
+}
+
+// TestEnsureTidepoolGroupReservation_Culled_NoReinflationOfTournamentSeats is
+// the tournament-strategy sibling of the test above: a culled candidate's K
+// panel-seat reservation keys must not be re-added either. reduceIsFilter is
+// false on a tournament reduce, so there is no bare "<uid>-filter" key here —
+// only the seat keys.
+func TestEnsureTidepoolGroupReservation_Culled_NoReinflationOfTournamentSeats(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	reduce := newReduceTaskForReservation("reduce-culled-tournament", "tournament")
+	reduce.Spec.Tidepool.Rung = "plan"
+	sib0 := tidepoolSibling("reduce-culled-tournament-s0", "reduce-culled-tournament", "", "")
+	sib0.UID = types.UID("ct-sib0-uid")
+	sib1 := tidepoolSibling("reduce-culled-tournament-s1", "reduce-culled-tournament", "", "")
+	sib1.UID = types.UID("ct-sib1-uid")
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(reduce, sib0, sib1).
+		WithStatusSubresource(sib0, sib1).Build()
+
+	tournamentDefaults := map[string]pkgdispatch.TournamentLevelDefault{
+		"plan": {Enabled: true, N: 2, Panel: &pkgdispatch.VerifyPanel{K: 2}},
+	}
+
+	reservations := budget.NewReservationStore()
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, tournamentDefaults); err != nil {
+		t.Fatalf("first admission: %v", err)
+	}
+	// N*(1+K)+1 = 2*(1+2)+1 = 7 slots x 100 = 700 -- proves resolvedK
+	// genuinely resolved to 2, not the defensive fallback of 1.
+	if got := reservations.TotalReserved(); got != 700 {
+		t.Fatalf("TotalReserved after first admission = %d, want 700 (N*(1+K)+1=7 slots at 100 cents, K=2)", got)
+	}
+
+	var s1Latest tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "reduce-culled-tournament-s1", Namespace: "default"}, &s1Latest); err != nil {
+		t.Fatalf("get s1: %v", err)
+	}
+	base := s1Latest.DeepCopy()
+	s1Latest.Status.Phase = tideprojectv1alpha3.LevelPhaseCulled
+	if err := c.Status().Patch(context.Background(), &s1Latest, client.MergeFrom(base)); err != nil {
+		t.Fatalf("patch s1 Culled: %v", err)
+	}
+	reservations.Release("ct-sib1-uid")
+	reservations.Release("ct-sib1-uid-filter-seat0")
+	reservations.Release("ct-sib1-uid-filter-seat1")
+	if got := reservations.TotalReserved(); got != 400 {
+		t.Fatalf("TotalReserved after cull refund's release = %d, want 400 (s0 planner 100 + s0 seat0 100 + s0 seat1 100 + reduce merge slot 100)", got)
+	}
+
+	if _, err := ensureTidepoolGroupReservation(context.Background(), c, reservations, nil, sib0, 100, tournamentDefaults); err != nil {
+		t.Fatalf("re-entrant admission: %v", err)
+	}
+
+	if got := reservations.ReservedFor("ct-sib1-uid"); got != 0 {
+		t.Errorf("culled s1's released bare key re-inflated to %d, want 0", got)
+	}
+	if got := reservations.ReservedFor("ct-sib1-uid-filter-seat0"); got != 0 {
+		t.Errorf("culled s1's released seat0 key re-inflated to %d, want 0", got)
+	}
+	if got := reservations.ReservedFor("ct-sib1-uid-filter-seat1"); got != 0 {
+		t.Errorf("culled s1's released seat1 key re-inflated to %d, want 0", got)
+	}
+	if got := reservations.TotalReserved(); got != 400 {
+		t.Errorf("TotalReserved after re-entrant admission = %d, want unchanged 400 (the cull refund's release must hold)", got)
 	}
 }
 
