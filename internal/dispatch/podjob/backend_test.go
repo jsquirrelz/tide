@@ -961,6 +961,80 @@ func TestReadVerifierPanelOut_TransportFailure_WrapsErrPanelSeatsUnreadable(t *t
 	})
 }
 
+// Audit item F1: ReadVerifierPanelOut must never raw-cast a seat's
+// stub.GateDecision string into pkgdispatch.Verdict — a corrupted, crashed,
+// or adversarial verifier seat that writes a non-canonical gateDecision
+// string (e.g. lowercase "approved") must classify BLOCKED, never pass
+// through as the literal non-canonical value (which the downstream fold's
+// == VerdictBlocked / == VerdictRepairable comparisons would silently treat
+// as approved-equivalent). Every seat's verdict must be one of the three
+// canonical values.
+func TestReadVerifierPanelOut_NonCanonicalGateDecision_ClassifiesBlocked(t *testing.T) {
+	taskUID := "task-uid-panel-noncanonical"
+	// Seat 0's gateDecision is lowercase "approved" — non-canonical, distinct
+	// from pkgdispatch.VerdictApproved ("APPROVED"). Distinguishing Usage lets
+	// the test identify this seat's result even though ReadVerifierPanelOut's
+	// return order is not guaranteed (map iteration).
+	lowercaseStub, err := json.Marshal(pkgdispatch.TerminationStub{
+		GateDecision: "approved",
+		Usage:        pkgdispatch.Usage{InputTokens: 111},
+	})
+	if err != nil {
+		t.Fatalf("marshal seat-0 (lowercase) stub: %v", err)
+	}
+	canonicalStub, err := json.Marshal(pkgdispatch.TerminationStub{
+		GateDecision: "APPROVED",
+		Usage:        pkgdispatch.Usage{InputTokens: 222},
+	})
+	if err != nil {
+		t.Fatalf("marshal seat-1 (canonical) stub: %v", err)
+	}
+
+	reader := &PodStatusEnvelopeReader{
+		Client: fake.NewClientBuilder().
+			WithScheme(testScheme(t)).
+			WithObjects(
+				terminatedPod("verifier-seat-0", taskUID, string(lowercaseStub),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "0"}),
+				terminatedPod("verifier-seat-1", taskUID, string(canonicalStub),
+					map[string]string{"tideproject.k8s/role": "verifier", owner.LabelVerifySeat: "1"}),
+			).
+			Build(),
+	}
+
+	got, err := reader.ReadVerifierPanelOut(context.Background(), "project-uid", taskUID, 2)
+	if err != nil {
+		t.Fatalf("ReadVerifierPanelOut() error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ReadVerifierPanelOut() returned %d decisions, want 2", len(got))
+	}
+
+	canonical := map[pkgdispatch.Verdict]bool{
+		pkgdispatch.VerdictApproved:   true,
+		pkgdispatch.VerdictRepairable: true,
+		pkgdispatch.VerdictBlocked:    true,
+	}
+	var lowercaseSeatVerdict pkgdispatch.Verdict
+	foundLowercaseSeat := false
+	for _, d := range got {
+		if !canonical[d.Decision.Verdict] {
+			t.Errorf("ReadVerifierPanelOut() returned non-canonical verdict %q — every seat verdict must be re-derived through pkgdispatch.ClassifyVerdict", d.Decision.Verdict)
+		}
+		if d.Usage.InputTokens == 111 {
+			lowercaseSeatVerdict = d.Decision.Verdict
+			foundLowercaseSeat = true
+		}
+	}
+	if !foundLowercaseSeat {
+		t.Fatalf("could not locate the lowercase-stub seat's result by its distinguishing Usage.InputTokens")
+	}
+	if lowercaseSeatVerdict != pkgdispatch.VerdictBlocked {
+		t.Fatalf("lowercase gateDecision %q classified as %q, want %q (fail-closed BLOCKED — the raw non-canonical string must never pass through as approved-equivalent)",
+			"approved", lowercaseSeatVerdict, pkgdispatch.VerdictBlocked)
+	}
+}
+
 func TestPodJobBackend_Run_CreatesJob(t *testing.T) {
 	s := testScheme(t)
 	task := testTask("default", "task-alpha", "uid-alpha")
