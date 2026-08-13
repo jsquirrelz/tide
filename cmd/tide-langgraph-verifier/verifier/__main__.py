@@ -190,7 +190,9 @@ def _resolve_prompt_artifact_content(raw_content: str) -> tuple[str | None, bool
     return prompt_value, True
 
 
-def _fail_emission_miss(in_path: str, stub_path: str, detail: str) -> int:
+def _fail_emission_miss(
+    in_path: str, stub_path: str, detail: str, *, usage: dict[str, Any] | None = None
+) -> int:
     """Fail-closed helper for BOTH structured-output-miss classes
     (T-57-08-02): the model never called the emission tool at all
     (`structured_response` stays unset, no exception — RESEARCH.md
@@ -218,9 +220,15 @@ def _fail_emission_miss(in_path: str, stub_path: str, detail: str) -> int:
     `ToolStrategy(handle_errors=...)` is not yet configured on the planner
     entry (agent.py, plan 57-06's scope, not this plan's) — noted as a
     candidate improvement in the SUMMARY rather than added here.
+
+    usage (D-1, plan 64-06): every call site of this helper is reached
+    AFTER the model already ran (a schema-miss or recursion-exhausted
+    planner still burned real tokens), so the caller always has a real
+    assembled usage dict to pass — threaded onto BOTH terminal writes
+    below.
     """
     envelope.write_termination_stub(
-        stub_path, exit_code=1, reason=detail, terminal_reason="invalid_output"
+        stub_path, exit_code=1, reason=detail, terminal_reason="invalid_output", usage=usage
     )
     try:
         envelope.write_envelope_out(
@@ -229,6 +237,7 @@ def _fail_emission_miss(in_path: str, stub_path: str, detail: str) -> int:
             result="",
             reason=detail,
             terminal_reason="invalid_output",
+            usage=usage,
         )
     except OSError:
         pass  # mirrors _fail: in.json's own directory may not exist at all
@@ -259,7 +268,7 @@ def _handle_planner_result(
         emission = childcrd.parse_emission(result_text)
     except childcrd.EmissionError as exc:
         return _fail_emission_miss(
-            in_path, stub_path, f"{EMISSION_MISS_REASON}: validation failed: {exc}"
+            in_path, stub_path, f"{EMISSION_MISS_REASON}: validation failed: {exc}", usage=usage
         )
 
     if not emission.children:
@@ -269,6 +278,7 @@ def _handle_planner_result(
             f"{EMISSION_MISS_REASON}: no children in the structured emission "
             "(the model never called the emission tool, or called it with an "
             "empty children list)",
+            usage=usage,
         )
 
     # 63-14 relap gap-closure: an ORDINARY planner (env.rung=="") has no
@@ -287,6 +297,7 @@ def _handle_planner_result(
             f"{EMISSION_MISS_REASON}: no planning_markdown in the structured "
             "emission (an ordinary planner must author its own planning "
             "artifact inline — see render_planner_system_prompt)",
+            usage=usage,
         )
 
     children = childcrd.serialize_children(emission)
@@ -304,7 +315,7 @@ def _handle_planner_result(
         try:
             _, is_empty = commit.commit_worktree(tools._worktree_dir(), env.task_uid)
         except commit.CommitError as exc:
-            return _fail(in_path, stub_path, f"commit-failed: {exc}")
+            return _fail(in_path, stub_path, f"commit-failed: {exc}", usage=usage)
         if is_empty:
             print(
                 "planner worktree diff is empty; continuing without a commit "
@@ -353,17 +364,24 @@ def _path_in_declared_scope(path: str, declared_output_paths: list[str]) -> bool
     return False
 
 
-def _empty_diff_blocked(in_path: str, stub_path: str) -> int:
+def _empty_diff_blocked(
+    in_path: str, stub_path: str, *, usage: dict[str, Any] | None = None
+) -> int:
     """Fail-closed helper for an executor dispatch whose worktree carries no
     changes to commit — mirrors cmd/claude-subagent/main.go:177-181's exact
     wire shape (ExitCode=1, Result="empty-diff", TerminalReason=blocked) so
     both dispatch runtimes report an unproductive executor attempt
     identically. An empty diff is a FAILURE here, never a soft-continue —
     unlike an ordinary planner's optional commit, an executor's only
-    product IS its worktree diff."""
+    product IS its worktree diff.
+
+    usage (D-1, plan 64-06): every call site of this helper is reached
+    AFTER the model already ran — an executor whose loop produced no
+    committable diff still burned real tokens — threaded onto BOTH
+    terminal writes below."""
     reason = "executor produced no changes in worktree"
     envelope.write_termination_stub(
-        stub_path, exit_code=1, reason=reason, terminal_reason="blocked"
+        stub_path, exit_code=1, reason=reason, terminal_reason="blocked", usage=usage
     )
     try:
         envelope.write_envelope_out(
@@ -372,6 +390,7 @@ def _empty_diff_blocked(in_path: str, stub_path: str) -> int:
             result="empty-diff",
             reason=reason,
             terminal_reason="blocked",
+            usage=usage,
         )
     except OSError:
         pass  # mirrors _fail: in.json's own directory may not exist at all
@@ -427,12 +446,16 @@ def _handle_executor_result(
         uncommitted_paths = commit.worktree_diff_paths(worktree_dir)
     except commit.CommitError as exc:
         return _fail(
-            in_path, stub_path, f"scope-base-unresolved: {exc}", terminal_reason="tool_failure"
+            in_path,
+            stub_path,
+            f"scope-base-unresolved: {exc}",
+            terminal_reason="tool_failure",
+            usage=usage,
         )
 
     diff_paths = list(dict.fromkeys(committed_paths + uncommitted_paths))
     if not diff_paths:
-        return _empty_diff_blocked(in_path, stub_path)
+        return _empty_diff_blocked(in_path, stub_path, usage=usage)
 
     declared_output_paths = env.raw.get("declaredOutputPaths") or []
     violations = [p for p in diff_paths if not _path_in_declared_scope(p, declared_output_paths)]
@@ -451,7 +474,7 @@ def _handle_executor_result(
                 smuggled = []
             if smuggled:
                 detail += f"; agent-created commit(s): {', '.join(smuggled)}"
-        return _fail(in_path, stub_path, detail, terminal_reason="blocked")
+        return _fail(in_path, stub_path, detail, terminal_reason="blocked", usage=usage)
 
     # WR-04 (60-REVIEW.md): collapse any agent-created commits back to the
     # checkout base BEFORE the deterministic commit, so the branch carries
@@ -464,13 +487,19 @@ def _handle_executor_result(
             commit.reset_to_base(worktree_dir, base_sha)
         except commit.CommitError as exc:
             return _fail(
-                in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure"
+                in_path,
+                stub_path,
+                f"commit-failed: {exc}",
+                terminal_reason="tool_failure",
+                usage=usage,
             )
 
     try:
         head_sha, is_empty = commit.commit_worktree(worktree_dir, env.task_uid)
     except commit.CommitError as exc:
-        return _fail(in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure")
+        return _fail(
+            in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure", usage=usage
+        )
 
     if is_empty:
         # The diff check above found changes, but none remained by commit
@@ -478,7 +507,7 @@ def _handle_executor_result(
         # dispatch (there is no legitimate way for a deterministic,
         # single-writer post-loop step to see this). Treat identically to
         # the true empty-diff case rather than silently succeeding.
-        return _empty_diff_blocked(in_path, stub_path)
+        return _empty_diff_blocked(in_path, stub_path, usage=usage)
 
     changed_files, changed_file_total = commit.changed_file_manifest(worktree_dir)
     artifacts = [path for _status, path in changed_files]
@@ -824,6 +853,11 @@ def main(
     resolved_in_path = in_path or _default_envelope_path()
     stub_path = termination_message_path or _default_termination_message_path()
 
+    # D-1 (plan 64-06): every _fail(...) call between here and the
+    # build_model try/except below is a PRE-MODEL failure — the dispatch
+    # never reached a provider, so none of them pass usage= (defaults to
+    # None). Do not "fix" this by threading a fabricated zero; see
+    # [_assemble_usage]'s docstring and T-64-22.
     try:
         env = envelope.read_envelope_in(resolved_in_path)
     except envelope.EnvelopeMissingError:
@@ -950,6 +984,10 @@ def main(
     try:
         model = (build_model or _build_default_model)(env)
     except Exception as exc:  # noqa: BLE001 — fail-closed: a build_model failure is a structured, nonzero exit
+        # D-1 (plan 64-06): NO usage — the model was never successfully
+        # constructed, so no dispatch to a provider ever happened. Passing
+        # nothing (rather than a fabricated zero) keeps this genuinely
+        # never-attempted case distinguishable from a real zero-cost run.
         return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
 
     # D-1 (plan 64-06): ONE raw usage-aggregation sink for this dispatch.
@@ -971,13 +1009,19 @@ def main(
                 model, prompt, role=role, level=env.level, rung=env.rung, usage_sink=raw_usage
             )
         except agent.EmissionExhaustedError as exc:
+            # D-1 (plan 64-06): the model ran (and burned real tokens)
+            # before exhausting the recursion limit without a schema-valid
+            # emission — assemble and report usage on this failure too.
             return _fail_emission_miss(
                 resolved_in_path,
                 stub_path,
                 f"{EMISSION_MISS_REASON}: recursion limit reached without a schema-valid emission: {exc}",
+                usage=_assemble_usage(env, raw_usage),
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
-            return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
+            return _fail(
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+            )
         return _handle_planner_result(
             resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
         )
@@ -997,7 +1041,9 @@ def main(
         try:
             result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage)
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
-            return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
+            return _fail(
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+            )
         return _handle_executor_result(
             resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
         )
@@ -1025,6 +1071,9 @@ def main(
         reduce_context = env.reduce
         reduce_siblings = (reduce_context or {}).get("siblings") or []
         if not reduce_context or not reduce_siblings:
+            # D-1 (plan 64-06): NO usage — this check fires BEFORE
+            # run_agent_fn is ever called for this dispatch, so no tokens
+            # were burned (a caller bug, not a judged-but-invalid run).
             return _fail(
                 resolved_in_path,
                 stub_path,
@@ -1045,7 +1094,9 @@ def main(
                 usage_sink=raw_usage,
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any reduce agent-loop failure is a structured, nonzero exit
-            return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
+            return _fail(
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+            )
         return _handle_reduce_result(
             resolved_in_path, stub_path, sibling_names, result_text, usage=_assemble_usage(env, raw_usage)
         )
@@ -1053,7 +1104,9 @@ def main(
     try:
         result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
-        return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
+        return _fail(
+            resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+        )
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
     # command-dominance verdict assembly and the Phase 55 System-loop
@@ -1165,7 +1218,14 @@ def main(
     return 0
 
 
-def _fail(in_path: str, stub_path: str, reason: str, *, terminal_reason: str = "") -> int:
+def _fail(
+    in_path: str,
+    stub_path: str,
+    reason: str,
+    *,
+    terminal_reason: str = "",
+    usage: dict[str, Any] | None = None,
+) -> int:
     """Write a structured failure TerminationStub and (best-effort)
     EnvelopeOut, then return exit code 1 — fail-closed, never a silent
     success.
@@ -1176,9 +1236,19 @@ def _fail(in_path: str, stub_path: str, reason: str, *, terminal_reason: str = "
     DeclaredOutputPaths violation, "tool_failure" for a commit failure) so
     a failure this specific gets classified precisely rather than left in
     the generic unset bucket.
+
+    usage (D-1, plan 64-06) defaults to None, preserving every pre-D-1 call
+    site's byte-identical stub/envelope shape: a caller passes the
+    assembled usage dict ONLY when the model actually ran before this
+    failure (main()'s dispatch-branch except arms, and the _handle_*
+    helpers' post-dispatch commit failures) — every PRE-model failure site
+    (envelope-missing, unsupported-vendor, unknown-role, worktree-setup,
+    prompt-unresolved, build_model itself, reduce-context-missing) passes
+    nothing, so a genuine zero-cost run and a never-attempted one stay
+    distinguishable on the wire (T-64-22).
     """
     envelope.write_termination_stub(
-        stub_path, exit_code=1, reason=reason, terminal_reason=terminal_reason
+        stub_path, exit_code=1, reason=reason, terminal_reason=terminal_reason, usage=usage
     )
     try:
         envelope.write_envelope_out(
@@ -1187,6 +1257,7 @@ def _fail(in_path: str, stub_path: str, reason: str, *, terminal_reason: str = "
             result="",
             reason=reason,
             terminal_reason=terminal_reason,
+            usage=usage,
         )
     except OSError:
         pass  # in.json's own directory may not exist at all (envelope-missing)

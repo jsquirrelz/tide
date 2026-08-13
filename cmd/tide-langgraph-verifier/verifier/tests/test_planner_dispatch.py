@@ -685,6 +685,58 @@ def test_emission_exhausted_recursion_limit_fails_closed(
     assert not (tmp_path / "children").exists()
 
 
+def test_emission_exhausted_recursion_limit_carries_burned_token_usage(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """T-64-21 (D-1, plan 64-06): a recursion-exhausted planner still
+    burned real tokens before exhausting — the fail-closed invalid_output
+    path carries a non-zero usage block on BOTH documents, never a silent
+    zero."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    def _raising_run_agent_with_usage(
+        model,
+        prompt,
+        role: str = "verifier",
+        level: str = "plan",
+        rung: str = "",
+        *,
+        usage_sink: dict | None = None,
+    ):  # noqa: ARG001
+        if usage_sink is not None:
+            usage_sink.update(
+                {
+                    "input_tokens": 500_000,
+                    "output_tokens": 100_000,
+                    "cache_read_tokens": 0,
+                    "cache_creation_tokens": 0,
+                    "iterations": 100,
+                }
+            )
+        raise agent.EmissionExhaustedError(
+            "Recursion limit of 100 reached without hitting a stop condition."
+        )
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_raising_run_agent_with_usage,
+    )
+
+    assert exit_code == 1
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["terminalReason"] == "invalid_output"
+    assert out["usage"]["inputTokens"] == 500_000
+    assert out["usage"]["inputTokens"] > 0
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["usage"]["inputTokens"] == 500_000
+
+
 # ---------------------------------------------------------------------------
 # Commit: dirty worktree commits exactly once under the compiled agent
 # identity; a clean worktree still exits 0 with no commit.

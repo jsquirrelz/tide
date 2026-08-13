@@ -650,6 +650,91 @@ def test_main_agent_failure_is_fail_closed(tmp_path: Path, envelope_in_dict) -> 
 
 
 # ---------------------------------------------------------------------------
+# D-1 (plan 64-06): failure-path usage reporting (Task 2) — a dispatch that
+# burned real tokens and then failed still reports its spend; a dispatch
+# that never reached a provider reports NO usage key at all, never a
+# fabricated zero.
+# ---------------------------------------------------------------------------
+
+
+def test_main_build_model_failure_writes_no_usage_key(tmp_path: Path, envelope_in_dict) -> None:
+    """T-64-22: a build_model failure never reached a provider — no tokens
+    were burned — so out.json and the stub carry NO usage key at all
+    (never a fabricated zero), keeping a genuine zero-cost run
+    distinguishable from a never-attempted one. Strict key-absence
+    assertion, not a falsy check."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    def _raising_build_model(env):  # noqa: ARG001
+        raise RuntimeError("credproxy unreachable")
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=_raising_build_model,
+    )
+
+    assert exit_code != 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert "usage" not in out
+
+    stub = json.loads(stub_path.read_text())
+    assert "usage" not in stub
+
+
+def test_main_agent_error_with_oversized_reason_and_usage_stays_under_stub_cap(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """T-64-21/T-64-18: the failure path where `reason` is longest — an
+    agent-loop exception with a huge message, combined with a real usage
+    block from tokens the model burned before raising — still serializes
+    strictly under the 4096-byte termination-stub cap, with every usage
+    field intact. Reuses test_envelope.py's own oversized-reason-stays-
+    small assertion style rather than re-deriving the size math here."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    burned_usage = {
+        "input_tokens": 154_000,
+        "output_tokens": 8_200,
+        "cache_read_tokens": 12_000,
+        "cache_creation_tokens": 4_000,
+        "iterations": 50,
+    }
+
+    def _raising_run_agent_with_usage(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
+        if usage_sink is not None:
+            usage_sink.update(burned_usage)
+        raise RuntimeError("x" * 10_000)
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_raising_run_agent_with_usage,
+    )
+
+    assert exit_code != 0
+    data = stub_path.read_bytes()
+    assert len(data) < envelope.TERMINATION_STUB_MAX_BYTES
+    stub = json.loads(data)
+    assert "agent-error" in stub["reason"]
+    assert stub["usage"]["inputTokens"] == burned_usage["input_tokens"]
+    assert stub["usage"]["outputTokens"] == burned_usage["output_tokens"]
+    assert stub["usage"]["cacheReadTokens"] == burned_usage["cache_read_tokens"]
+    assert stub["usage"]["cacheCreationTokens"] == burned_usage["cache_creation_tokens"]
+    assert stub["usage"]["iterations"] == burned_usage["iterations"]
+    assert stub["usage"]["estimatedCostCents"] > 0
+
+
+# ---------------------------------------------------------------------------
 # D-1 (plan 64-06): the generic verifier/system tail's terminal writes carry
 # a real, priced usage block — plus the shared assembly site's pricing-
 # fallback and TIDE_PRICING_OVERRIDES_JSON behavior, neither of which is
