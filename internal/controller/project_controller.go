@@ -960,7 +960,7 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
 			return r.declareBoundaryPushExhausted(ctx, project)
 		}
-		return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, project.Status.BoundaryPush.LastError, current)
+		return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, project.Status.BoundaryPush.LastError, current, nil)
 	}
 
 	// Push Job Complete — terminal success, but ONLY once the landed headSHA is
@@ -994,7 +994,7 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			}
 			logger.Info("boundary push Job succeeded but headSHA is unreadable; re-dispatching a fresh owned push to capture the lease anchor",
 				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts, "cap", maxBoundaryPushAttempts)
-			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, "headsha-unreadable", current)
+			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, "headsha-unreadable", current, &existingPush)
 		}
 
 		// Defect E / DASH-02: the succeeded Job's headSHA is readable, but if it
@@ -1029,7 +1029,7 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			logger.Info("boundary push Job succeeded but staged/integrated a partial (subset) set; superseding with a fresh owned push carrying the full cumulative set",
 				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts, "cap", maxBoundaryPushAttempts,
 				"staleArtifact", staleArtifact, "staleIntegration", staleIntegration)
-			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, lastErr, current)
+			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, lastErr, current, &existingPush)
 		}
 
 		patch := client.MergeFrom(project.DeepCopy())
@@ -1171,7 +1171,7 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			logger.Info("boundary push attempt failed; retrying",
 				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts,
 				"cap", maxBoundaryPushAttempts, "lastError", lastErr)
-			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, lastErr, current)
+			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, lastErr, current, &existingPush)
 		}
 	}
 
@@ -1300,7 +1300,16 @@ func (r *ProjectReconciler) formatMissingBranchesMessage(ctx context.Context, pr
 // requeues with capped exponential backoff. The Job pushes the already-
 // integrated run-branch HEAD (idempotent per #13), so a re-create after a
 // terminal failure converges.
-func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *tidev1alpha3.Project, pvcName, pushJobName, lastErr string, stageEnvelopes []string) (ctrl.Result, error) {
+//
+// replaces is the observed terminal Job this dispatch supersedes/retries (nil
+// on the first-attempt IsNotFound arm, which is Complete-fast-path-only).
+// Phase 64.1 WR-05: on a Complete project the D-B2 project shape is the right
+// boundary message, but a MID-RUN re-dispatch (the Phase 34 observation arm)
+// replaces a push some level trigger created — its replacement must carry the
+// SUPERSEDED Job's own boundary message, or run-branch history gains a
+// "tide: project complete" commit mid-run, violating the four-fixed-shapes
+// contract.
+func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *tidev1alpha3.Project, pvcName, pushJobName, lastErr string, stageEnvelopes []string, replaces *batchv1.Job) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
 	// D-02 single-flight gate: do not create a new git-writer Job while
@@ -1316,9 +1325,19 @@ func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *t
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 
-	msg, mErr := buildCommitMessage("project", "")
-	if mErr != nil {
-		return ctrl.Result{}, fmt.Errorf("build commit message: %w", mErr)
+	// WR-05: mid-run, reuse the replaced Job's own D-B2 message; the project
+	// shape is correct only at Complete (or as the defensive fallback when the
+	// replaced Job's arg is unrecoverable — a Job built outside buildPushJob).
+	msg := ""
+	if project.Status.Phase != tidev1alpha3.PhaseComplete {
+		msg = pushJobCommitMessage(replaces)
+	}
+	if msg == "" {
+		m, mErr := buildCommitMessage("project", "")
+		if mErr != nil {
+			return ctrl.Result{}, fmt.Errorf("build commit message: %w", mErr)
+		}
+		msg = m
 	}
 	// D-03/D-07: cumulative Succeeded-branch set, recomputed via a live List
 	// — the project-level nil-branch site RESEARCH flagged.

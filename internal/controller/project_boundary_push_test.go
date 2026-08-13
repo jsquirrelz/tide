@@ -1092,6 +1092,99 @@ var _ = Describe("ProjectReconciler — LastPushedSHA stamp + mid-run observatio
 		})
 	})
 
+	// Test 3b (Phase 64.1 WR-05): the mid-run observation arm superseding a
+	// stale (subset-integration) push re-dispatches through
+	// dispatchBoundaryPush — the replacement Job must carry the SUPERSEDED
+	// Job's own D-B2 boundary message, not the hardcoded project-complete
+	// shape: a "tide: project complete" commit landing mid-run violates the
+	// four-fixed-shapes contract in run-branch history.
+	Describe("Test 3b: mid-run supersede re-dispatch keeps the superseded Job's commit message", func() {
+		const name = "sha-supersede"
+		const planMsg = "tide: plan sha-supersede-plan authored + executed"
+		AfterEach(func() { cleanupSHA(name) })
+
+		It("re-dispatches with the original boundary message, never 'tide: project complete' mid-run", func() {
+			proj := makeProjectAt(name, tideprojectv1alpha3.PhaseRunning)
+			jn := pushJobName(proj.UID)
+
+			// A Task that reached Succeeded AFTER the boundary Job below was
+			// created — its branch makes the Job's (empty) integration stamp
+			// a strict subset, arming isStaleIntegrationPush.
+			tsk := &tideprojectv1alpha3.Task{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "sha-supersede-task",
+					Namespace: "default",
+					Labels:    map[string]string{owner.LabelProject: name},
+				},
+				Spec: tideprojectv1alpha3.TaskSpec{
+					PlanRef:             "sha-supersede-plan",
+					FilesTouched:        []string{"f.go"},
+					PromptPath:          "envelopes/x/children/task-01.json",
+					DeclaredOutputPaths: []string{"f.go"},
+				},
+			}
+			Expect(k8sClient.Create(ctx, tsk)).To(Succeed())
+			DeferCleanup(func() { cleanupTask("sha-supersede-task") })
+			waitForCacheSync("sha-supersede-task", "default", &tideprojectv1alpha3.Task{})
+			var gotTask tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "sha-supersede-task", Namespace: "default"}, &gotTask)).To(Succeed())
+			tp := client.MergeFrom(gotTask.DeepCopy())
+			gotTask.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
+			Expect(k8sClient.Status().Patch(ctx, &gotTask, tp)).To(Succeed())
+
+			// The superseded Job: a plan-boundary push that integrated ZERO
+			// branches (empty — present — stamp) and carries the plan's D-B2
+			// message in its args; its headSHA is perfectly readable, so the
+			// integration staleness is the sole supersede cause.
+			job := &batchv1.Job{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        jn,
+					Namespace:   "default",
+					Annotations: map[string]string{integratedBranchesAnnotation: ""},
+					OwnerReferences: []metav1.OwnerReference{{
+						APIVersion:         tideprojectv1alpha3.GroupVersion.String(),
+						Kind:               "Project",
+						Name:               proj.Name,
+						UID:                proj.UID,
+						Controller:         new(true),
+						BlockOwnerDeletion: new(true),
+					}},
+				},
+				Spec: batchv1.JobSpec{
+					Template: corev1.PodTemplateSpec{
+						Spec: corev1.PodSpec{
+							RestartPolicy: corev1.RestartPolicyNever,
+							Containers: []corev1.Container{{
+								Name:  pushContainerName,
+								Image: "ghcr.io/jsquirrelz/tide-push:test",
+								Args:  []string{"--mode=push", "--commit-message=" + planMsg},
+							}},
+						},
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, job)).To(Succeed())
+			markSucceeded(jn)
+			attachEnvelopePod(jn, "supersede-sha-123")
+
+			r := newReconcilerSHA("tide-projects-sha-supersede")
+			reconcileN(r, name, 4)
+
+			Eventually(func(g Gomega) {
+				got := getProject(name)
+				g.Expect(got.Status.BoundaryPush.Attempts).To(BeNumerically(">=", 1),
+					"the stale-integration push must be superseded by a fresh owned dispatch")
+				var fresh batchv1.Job
+				g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jn, Namespace: "default"}, &fresh)).To(Succeed())
+				args := fresh.Spec.Template.Spec.Containers[0].Args
+				g.Expect(args).To(ContainElement("--commit-message="+planMsg),
+					"the supersede re-dispatch must keep the superseded Job's own D-B2 message (WR-05)")
+				g.Expect(args).NotTo(ContainElement("--commit-message=tide: project complete"),
+					"a pre-Complete supersede must never label its commit 'tide: project complete'")
+			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+		})
+	})
+
 	Describe("Test 4: a later success auto-clears a sticky IntegrationIncomplete condition", func() {
 		const name = "sha-autoclear"
 		AfterEach(func() { cleanupSHA(name) })

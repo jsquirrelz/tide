@@ -566,6 +566,25 @@ func buildCloneJob(project *tideprojectv1alpha3.Project, pvcName string, opts Cl
 	return job
 }
 
+// pushJobCommitMessage extracts the --commit-message value a push Job was
+// created with (buildPushJob renders it as a single "--commit-message=<msg>"
+// arg on the sole container). Empty when the Job is nil, has no containers,
+// or carries no such arg — callers treat empty as "unrecoverable" and fall
+// back to their own D-B2 shape. Phase 64.1 WR-05: dispatchBoundaryPush uses
+// this to keep a superseded/retried mid-run push's original boundary message
+// on the replacement Job instead of mislabeling it "tide: project complete".
+func pushJobCommitMessage(job *batchv1.Job) string {
+	if job == nil || len(job.Spec.Template.Spec.Containers) == 0 {
+		return ""
+	}
+	for _, arg := range job.Spec.Template.Spec.Containers[0].Args {
+		if msg, ok := strings.CutPrefix(arg, "--commit-message="); ok {
+			return msg
+		}
+	}
+	return ""
+}
+
 // buildCommitMessage returns the W11 / D-B2 boundary commit-message
 // string for the given level boundary. Plan 03-08 locks in the four
 // shapes:
