@@ -518,8 +518,20 @@ func refundSeed(ctx context.Context, c client.Client, store *budget.ReservationS
 	// Release every culled Task's reservation — including when this seed
 	// carries no envelope at all (T-62-07-04). Idempotent: Release on a
 	// missing key is a no-op, so a resumed pass may safely repeat it.
+	//
+	// F2: also sweep each UID's DERIVED reservation keys (the tidepool
+	// filter/tournament-seat slots — <uid>-filter, <uid>-filter-seat<i>) via
+	// ReleaseDerived, so a culled tidepool sibling's verifier-slot headroom
+	// returns immediately instead of stranding in the store until manager
+	// restart (T-64-09). The sweep is idempotent — ReleaseDerived on an
+	// already-swept UID is a no-op — so a resumed pass may safely repeat it
+	// alongside the bare-key Release above. The derived key suffixes
+	// themselves stay owned by internal/controller/tidepool_rails.go
+	// (filterVerifierReservationKey and its "-seat<i>" extension); this loop
+	// only sweeps taskUID's own key namespace, never re-derives a suffix.
 	for _, uid := range culledTaskUIDs {
 		store.Release(uid)
+		store.ReleaseDerived(uid)
 	}
 
 	moved := plan.MovedCents
@@ -573,13 +585,20 @@ func cullSeedSpanReason(res *cullCascadeResult, seed cullSeed) string {
 // targets. Committed is measured BEFORE any reservation is released
 // (T-62-07-02) — releasing first would inflate the refund by the in-flight
 // amount.
+//
+// F2: uses budget.SubtreeCommittedCentsIncludingDerived, not the exact-match
+// SubtreeCommittedCents — committed now includes the subtree's derived
+// tidepool filter/tournament-seat reservations, so the refund never hands an
+// ancestor envelope headroom that a live filter or tournament round still
+// holds (T-64-10). This measurement must agree with what refundSeed's
+// ReleaseDerived sweep above is about to release, or the two would drift.
 func buildCullRefundPlan(
 	ctx context.Context, c client.Client, store *budget.ReservationStore,
 	ns string, seed cullSeed, node *refundNode,
 ) (cullRefundPlan, error) {
 	var plan cullRefundPlan
 
-	settled, reserved, err := budget.SubtreeCommittedCents(ctx, c, store, ns, seed.Kind, seed.Name)
+	settled, reserved, err := budget.SubtreeCommittedCentsIncludingDerived(ctx, c, store, ns, seed.Kind, seed.Name)
 	if err != nil {
 		return plan, err
 	}
