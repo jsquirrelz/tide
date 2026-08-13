@@ -43,9 +43,57 @@ def _fake_run_agent(text: str):
     uses: `(model, prompt)` for non-planner roles and `(model, prompt,
     role=..., level=..., rung=...)` for the planner branch (Phase 57.1
     plan 03 generalized the planner branch's call to also pass `level`;
-    63-14 relap gap-closure added `rung`)."""
+    63-14 relap gap-closure added `rung`). Accepts (and ignores) the D-1
+    `usage_sink` keyword every main() call site now passes (plan 64-06) —
+    this double reports no usage."""
 
-    def _fn(model, prompt, role: str = "verifier", level: str = "plan", rung: str = ""):  # noqa: ARG001
+    def _fn(
+        model,
+        prompt,
+        role: str = "verifier",
+        level: str = "plan",
+        rung: str = "",
+        *,
+        usage_sink: dict | None = None,
+    ):  # noqa: ARG001
+        return text
+
+    return _fn
+
+
+def _fake_run_agent_with_usage(
+    text: str,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cache_read_tokens: int = 0,
+    cache_creation_tokens: int = 0,
+    iterations: int = 1,
+):
+    """D-1 (plan 64-06): a run_agent_fn double that populates usage_sink
+    with fixed integers — proving the planner branch's terminal writes
+    carry a real, caller-supplied usage block through to both out.json and
+    the termination stub."""
+
+    def _fn(
+        model,
+        prompt,
+        role: str = "verifier",
+        level: str = "plan",
+        rung: str = "",
+        *,
+        usage_sink: dict | None = None,
+    ):  # noqa: ARG001
+        if usage_sink is not None:
+            usage_sink.update(
+                {
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens,
+                    "cache_read_tokens": cache_read_tokens,
+                    "cache_creation_tokens": cache_creation_tokens,
+                    "iterations": iterations,
+                }
+            )
         return text
 
     return _fn
@@ -103,6 +151,52 @@ def test_happy_path_writes_children_and_stamps_expanded_stub(
     assert stub["childCount"] == 2
 
 
+# ---------------------------------------------------------------------------
+# D-1 (plan 64-06): the planner branch's success terminal writes carry a
+# real, priced usage block on BOTH out.json and the termination stub.
+# ---------------------------------------------------------------------------
+
+
+def test_planner_dispatch_writes_priced_usage_on_out_and_stub(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_planner_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    emission = _emission_json([_plan_child()])
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_with_usage(
+            emission, input_tokens=1_000_000, output_tokens=200_000, iterations=3
+        ),
+    )
+
+    assert exit_code == 0
+    # Hand-computed from claude-sonnet-4-6's compiled rates (300/1500 cents
+    # per MTok input/output): (1_000_000*300 + 200_000*1500) / 1_000_000 =
+    # (300_000_000 + 300_000_000) / 1_000_000 = 600, exact — no ceiling
+    # rounding to second-guess.
+    expected_usage = {
+        "inputTokens": 1_000_000,
+        "outputTokens": 200_000,
+        "estimatedCostCents": 600,
+        "iterations": 3,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+    }
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["usage"] == expected_usage
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["usage"] == expected_usage
+
+
 def test_main_threads_envelope_level_to_run_agent_fn(
     tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
 ) -> None:
@@ -119,7 +213,13 @@ def test_main_threads_envelope_level_to_run_agent_fn(
     captured: dict = {}
 
     def _capture_level_run_agent(
-        model, prompt, role: str = "verifier", level: str = "plan", rung: str = ""
+        model,
+        prompt,
+        role: str = "verifier",
+        level: str = "plan",
+        rung: str = "",
+        *,
+        usage_sink: dict | None = None,
     ):  # noqa: ARG001
         captured["level"] = level
         return _emission_json([_plan_child()])
@@ -201,7 +301,7 @@ def test_prompt_path_resolution_reads_referenced_file(
 
     captured: dict = {}
 
-    def _capture_run_agent(model, prompt):  # noqa: ARG001
+    def _capture_run_agent(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
         captured["prompt"] = prompt
         return "the gate command passed"
 
@@ -250,7 +350,7 @@ def test_prompt_path_promptartifact_shape_resolves_to_inner_prompt(
 
     captured: dict = {}
 
-    def _capture_run_agent(model, prompt):  # noqa: ARG001
+    def _capture_run_agent(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
         captured["prompt"] = prompt
         return "the gate command passed"
 
@@ -332,7 +432,7 @@ def test_prompt_path_non_json_file_still_resolves_to_raw_text_unchanged(
 
     captured: dict = {}
 
-    def _capture_run_agent(model, prompt):  # noqa: ARG001
+    def _capture_run_agent(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
         captured["prompt"] = prompt
         return "the gate command passed"
 
@@ -551,7 +651,13 @@ def test_emission_exhausted_recursion_limit_fails_closed(
     stub_path = tmp_path / "termination-log"
 
     def _raising_run_agent(
-        model, prompt, role: str = "verifier", level: str = "plan", rung: str = ""
+        model,
+        prompt,
+        role: str = "verifier",
+        level: str = "plan",
+        rung: str = "",
+        *,
+        usage_sink: dict | None = None,
     ):  # noqa: ARG001
         raise agent.EmissionExhaustedError(
             "Recursion limit of 100 reached without hitting a stop condition."

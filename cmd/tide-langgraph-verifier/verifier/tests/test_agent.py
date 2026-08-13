@@ -634,7 +634,7 @@ def test_main_agent_failure_is_fail_closed(tmp_path: Path, envelope_in_dict) -> 
     )
     stub_path = tmp_path / "termination-log"
 
-    def _raising_run_agent(model, prompt):  # noqa: ARG001
+    def _raising_run_agent(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
         raise RuntimeError("boom")
 
     exit_code = entrypoint.main(
@@ -647,6 +647,153 @@ def test_main_agent_failure_is_fail_closed(tmp_path: Path, envelope_in_dict) -> 
     assert exit_code != 0
     stub = json.loads(stub_path.read_text())
     assert "agent-error" in stub["reason"]
+
+
+# ---------------------------------------------------------------------------
+# D-1 (plan 64-06): the generic verifier/system tail's terminal writes carry
+# a real, priced usage block — plus the shared assembly site's pricing-
+# fallback and TIDE_PRICING_OVERRIDES_JSON behavior, neither of which is
+# role-specific.
+# ---------------------------------------------------------------------------
+
+
+def _fake_run_agent_with_usage(
+    text: str,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cache_read_tokens: int = 0,
+    cache_creation_tokens: int = 0,
+    iterations: int = 1,
+):
+    """D-1 (plan 64-06): a run_agent_fn double that populates usage_sink
+    with fixed integers — proving the generic verifier/system tail's
+    terminal writes carry a real, caller-supplied usage block through to
+    both out.json and the termination stub."""
+
+    def _fn(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
+        if usage_sink is not None:
+            usage_sink.update(
+                {
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens,
+                    "cache_read_tokens": cache_read_tokens,
+                    "cache_creation_tokens": cache_creation_tokens,
+                    "iterations": iterations,
+                }
+            )
+        return text
+
+    return _fn
+
+
+def test_main_generic_tail_writes_priced_usage_on_out_and_stub(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_with_usage(
+            "the gate command passed", input_tokens=100_000, output_tokens=20_000, iterations=1
+        ),
+    )
+
+    assert exit_code == 0
+    # Hand-computed from claude-sonnet-4-6's compiled rates (300/1500 cents
+    # per MTok input/output): (100_000*300 + 20_000*1500) / 1_000_000 =
+    # (30_000_000 + 30_000_000) / 1_000_000 = 60, exact.
+    expected_usage = {
+        "inputTokens": 100_000,
+        "outputTokens": 20_000,
+        "estimatedCostCents": 60,
+        "iterations": 1,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+    }
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["usage"] == expected_usage
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["usage"] == expected_usage
+
+
+def test_main_writes_pricing_fallback_usage_for_unmatched_model(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """A model absent from the compiled price table prices at vendor's
+    conservative tier (never 0) and names itself via pricingFallbackModel —
+    never a silent zero-cost fabrication for real, non-zero token spend."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-does-not-exist-9000"})
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_with_usage(
+            "the gate command passed", input_tokens=100_000, output_tokens=10_000, iterations=1
+        ),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    # Conservative tier for anthropic is claude-fable-5's rate (1000/5000
+    # cents per MTok input/output): (100_000*1000 + 10_000*5000) /
+    # 1_000_000 = (100_000_000 + 50_000_000) / 1_000_000 = 150.
+    assert out["usage"]["estimatedCostCents"] == 150
+    assert out["usage"]["estimatedCostCents"] != 0
+    assert out["usage"]["pricingFallbackModel"] == "claude-does-not-exist-9000"
+
+
+def test_main_honors_pricing_overrides_json_env(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """TIDE_PRICING_OVERRIDES_JSON, present in the pod env, is merged onto
+    the compiled table at the single assembly site — the written
+    estimatedCostCents reflects the override, not the compiled rate."""
+    monkeypatch.setenv(
+        "TIDE_PRICING_OVERRIDES_JSON",
+        json.dumps(
+            {"claude-sonnet-4-6": {"inputCentsPerMTok": 10000, "outputCentsPerMTok": 20000}}
+        ),
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_with_usage(
+            "the gate command passed", input_tokens=100_000, output_tokens=10_000, iterations=1
+        ),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    # Overridden: (100_000*10000 + 10_000*20000) / 1_000_000 =
+    # (1_000_000_000 + 200_000_000) / 1_000_000 = 1200.
+    # Compiled-rate (unoverridden) would have been (100_000*300 +
+    # 10_000*1500) / 1_000_000 = 45 — computed by hand here too, to prove
+    # the two diverge.
+    assert out["usage"]["estimatedCostCents"] == 1200
+    assert out["usage"]["estimatedCostCents"] != 45
 
 
 # ---------------------------------------------------------------------------

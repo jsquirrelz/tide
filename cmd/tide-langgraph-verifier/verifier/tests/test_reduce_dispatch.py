@@ -209,7 +209,54 @@ def _reduce_envelope(envelope_in_dict, **overrides):
 
 
 def _fake_reduce_run_agent(winner: str, rationale: str = "chosen"):
-    def _fn(model, prompt, role: str = "verifier", level: str = "plan", system_prompt=None):  # noqa: ARG001
+    def _fn(
+        model,
+        prompt,
+        role: str = "verifier",
+        level: str = "plan",
+        system_prompt=None,
+        *,
+        usage_sink: dict | None = None,
+    ):  # noqa: ARG001
+        return agent.ReduceDecision(winner=winner, rationale=rationale).model_dump_json()
+
+    return _fn
+
+
+def _fake_reduce_run_agent_with_usage(
+    winner: str,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cache_read_tokens: int = 0,
+    cache_creation_tokens: int = 0,
+    iterations: int = 1,
+    rationale: str = "chosen",
+):
+    """D-1 (plan 64-06): a run_agent_fn double that populates usage_sink
+    with fixed integers — proving the reduce branch's terminal writes
+    carry a real, caller-supplied usage block through to both out.json and
+    the termination stub, regardless of winner validity."""
+
+    def _fn(
+        model,
+        prompt,
+        role: str = "verifier",
+        level: str = "plan",
+        system_prompt=None,
+        *,
+        usage_sink: dict | None = None,
+    ):  # noqa: ARG001
+        if usage_sink is not None:
+            usage_sink.update(
+                {
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens,
+                    "cache_read_tokens": cache_read_tokens,
+                    "cache_creation_tokens": cache_creation_tokens,
+                    "iterations": iterations,
+                }
+            )
         return agent.ReduceDecision(winner=winner, rationale=rationale).model_dump_json()
 
     return _fn
@@ -224,7 +271,9 @@ def test_reduce_dispatch_renders_sibling_table_prompt_and_invokes_reduce_role(
 
     captured: dict = {}
 
-    def _capture_run_agent(model, prompt, role="verifier", level="plan", system_prompt=None):  # noqa: ARG001
+    def _capture_run_agent(
+        model, prompt, role="verifier", level="plan", system_prompt=None, *, usage_sink: dict | None = None
+    ):  # noqa: ARG001
         captured["role"] = role
         captured["system_prompt"] = system_prompt
         return agent.ReduceDecision(winner="group-s0", rationale="chosen").model_dump_json()
@@ -262,6 +311,48 @@ def test_reduce_dispatch_writes_validated_winner_on_out_json_and_stub(
 
     stub = json.loads(stub_path.read_text())
     assert stub["reduceWinner"] == "group-s1"
+
+
+# ---------------------------------------------------------------------------
+# D-1 (plan 64-06): the reduce branch's terminal writes carry a real,
+# priced usage block on BOTH out.json and the termination stub.
+# ---------------------------------------------------------------------------
+
+
+def test_reduce_dispatch_writes_priced_usage_on_out_and_stub(
+    tmp_path, envelope_in_dict
+) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_reduce_envelope(envelope_in_dict)))
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_reduce_run_agent_with_usage(
+            "group-s1", input_tokens=200_000, output_tokens=50_000, iterations=1
+        ),
+    )
+
+    assert exit_code == 0
+    # Hand-computed from claude-sonnet-4-6's compiled rates (300/1500 cents
+    # per MTok input/output): (200_000*300 + 50_000*1500) / 1_000_000 =
+    # (60_000_000 + 75_000_000) / 1_000_000 = 135, exact.
+    expected_usage = {
+        "inputTokens": 200_000,
+        "outputTokens": 50_000,
+        "estimatedCostCents": 135,
+        "iterations": 1,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+    }
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["usage"] == expected_usage
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["usage"] == expected_usage
 
 
 def test_reduce_dispatch_no_valid_winner_omits_reduce_key_but_exits_zero(
@@ -356,7 +447,7 @@ def test_verifier_dispatch_out_json_has_no_reduce_key(
     )
     stub_path = tmp_path / "termination-log"
 
-    def _fake_verifier_run_agent(model, prompt):  # noqa: ARG001
+    def _fake_verifier_run_agent(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
         return json.dumps({"verdict": "APPROVED", "summary": "ok", "findings": []})
 
     exit_code = entrypoint.main(
@@ -386,7 +477,9 @@ def test_reduce_dispatch_never_falls_through_to_verifier_registry(
 
     captured: dict = {}
 
-    def _capture_role_run_agent(model, prompt, role="verifier", level="plan", system_prompt=None):  # noqa: ARG001
+    def _capture_role_run_agent(
+        model, prompt, role="verifier", level="plan", system_prompt=None, *, usage_sink: dict | None = None
+    ):  # noqa: ARG001
         captured["role"] = role
         return agent.ReduceDecision(winner="group-s0", rationale="chosen").model_dump_json()
 

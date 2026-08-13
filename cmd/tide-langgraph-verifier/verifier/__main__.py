@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
+from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -34,6 +34,11 @@ ENVELOPE_PATH_ENV = "TIDE_ENVELOPE_PATH"
 TASK_UID_ENV = "TIDE_TASK_UID"
 TERMINATION_MESSAGE_PATH_ENV = "TIDE_TERMINATION_MESSAGE_PATH"
 DEFAULT_TERMINATION_MESSAGE_PATH = "/dev/termination-log"
+
+# D-1 (plan 64-06): the SAME env var name podjob/jobspec.go stamps on every
+# dispatch pod (present only when the operator configured overrides), read
+# ONCE at the single cost-assembly site ([_assemble_usage]).
+PRICING_OVERRIDES_ENV = "TIDE_PRICING_OVERRIDES_JSON"
 
 # Phase 54 D-01/D-04: langgraph is the FRAMEWORK this image embeds, never a
 # vendor — the image tag itself is what proves correct runtime routing (the
@@ -231,7 +236,12 @@ def _fail_emission_miss(in_path: str, stub_path: str, detail: str) -> int:
 
 
 def _handle_planner_result(
-    in_path: str, stub_path: str, env: EnvelopeIn, result_text: str
+    in_path: str,
+    stub_path: str,
+    env: EnvelopeIn,
+    result_text: str,
+    *,
+    usage: dict[str, Any] | None = None,
 ) -> int:
     """The planner branch (MIG-01/MIG-02, D-13's pod-side half): validate the
     agent's structured child-CRD emission, persist it to BOTH out.json and
@@ -239,6 +249,11 @@ def _handle_planner_result(
     deterministically, and stamp the tidepool-expanded childCount onto the
     termination stub (T-57-08-07) — or fail closed via [_fail_emission_miss]
     when the model never emitted.
+
+    usage (D-1, plan 64-06): the caller's already-assembled usage dict
+    (see [_assemble_usage]), threaded onto BOTH terminal writes below —
+    None on this success path only if the caller passed None, which never
+    happens from main()'s own call site.
     """
     try:
         emission = childcrd.parse_emission(result_text)
@@ -305,12 +320,14 @@ def _handle_planner_result(
         terminal_reason="completed",
         child_crds=children,
         planning_artifact=emission.planning_markdown,
+        usage=usage,
     )
     envelope.write_termination_stub(
         stub_path,
         exit_code=0,
         terminal_reason="completed",
         child_count=envelope.expanded_child_count(children),
+        usage=usage,
     )
     return 0
 
@@ -362,7 +379,12 @@ def _empty_diff_blocked(in_path: str, stub_path: str) -> int:
 
 
 def _handle_executor_result(
-    in_path: str, stub_path: str, env: EnvelopeIn, result_text: str
+    in_path: str,
+    stub_path: str,
+    env: EnvelopeIn,
+    result_text: str,
+    *,
+    usage: dict[str, Any] | None = None,
 ) -> int:
     """The executor branch (Phase 60 MIG-05, D-11/D-12/D-13's pod-side
     half): enforce the DeclaredOutputPaths commit chokepoint fail-closed
@@ -376,6 +398,10 @@ def _handle_executor_result(
     for an ordinary hierarchy planner), an executor's commit is ALWAYS
     attempted: an executor dispatch is unconditionally write-capable
     (env.is_repo_write_capable()), and its diff IS the product of record.
+
+    usage (D-1, plan 64-06): the caller's already-assembled usage dict
+    (see [_assemble_usage]), threaded onto the valid-commit terminal write
+    below.
     """
     worktree_dir = tools._worktree_dir()
 
@@ -476,18 +502,25 @@ def _handle_executor_result(
         git={"headSHA": head_sha},
         artifacts=artifacts,
         run_evidence=run_evidence,
+        usage=usage,
     )
     envelope.write_termination_stub(
         stub_path,
         exit_code=0,
         terminal_reason="completed",
         changed_file_count=changed_file_total,
+        usage=usage,
     )
     return 0
 
 
 def _handle_reduce_result(
-    in_path: str, stub_path: str, sibling_names: list[str], result_text: str
+    in_path: str,
+    stub_path: str,
+    sibling_names: list[str],
+    result_text: str,
+    *,
+    usage: dict[str, Any] | None = None,
 ) -> int:
     """The reduce branch's post-agent step (Phase 63 plan 08, MIG-06's
     removal prerequisite): validate the judge's structured winner selection
@@ -508,6 +541,11 @@ def _handle_reduce_result(
     the stub) entirely, mirroring [envelope.write_envelope_out]'s
     omit-when-empty discipline, rather than writing a
     `"reduce": {"winner": ""}` placeholder.
+
+    usage (D-1, plan 64-06): the caller's already-assembled usage dict
+    (see [_assemble_usage]), threaded onto both writes below regardless of
+    winner validity — a reduce dispatch that judged but picked an invalid
+    winner still burned real tokens.
     """
     winner = agent.validate_reduce_winner(result_text, sibling_names)
     envelope.write_envelope_out(
@@ -516,12 +554,14 @@ def _handle_reduce_result(
         result=_one_line(result_text),
         terminal_reason="completed",
         reduce_winner=winner,
+        usage=usage,
     )
     envelope.write_termination_stub(
         stub_path,
         exit_code=0,
         terminal_reason="completed",
         reduce_winner=winner,
+        usage=usage,
     )
     return 0
 
@@ -743,6 +783,30 @@ def _apply_executor_floor_gate_dominance(
     return verdict.GateDecision(verdict=final, summary=annotated_summary, findings=[*decision.findings, dominance_finding])
 
 
+def _assemble_usage(env: EnvelopeIn, raw_usage: dict[str, Any]) -> dict[str, Any]:
+    """The SINGLE site in this image where a dispatch's raw token usage is
+    priced into the EnvelopeOut/TerminationStub `usage` block (D-1, plan
+    64-06 — completing the wiring plan 64-04's pricing.build_usage and plan
+    64-05's agent.run_agent usage_sink each delivered independently).
+
+    Resolves env.provider_vendor's effective price table — the compiled
+    table plus any TIDE_PRICING_OVERRIDES_JSON override, re-validated
+    pod-side by pricing.effective_table — then prices `raw_usage` (the
+    flattened sink agent.run_agent populated in place, or an empty dict
+    when the caller has no aggregation to report) against it via
+    pricing.build_usage. Never raises: both pricing.effective_table and
+    pricing.build_usage are total over their inputs.
+
+    Called once per dispatch that reached the model (all four run_agent_fn
+    call sites in main(), and their except arms per plan 64-06 Task 2) —
+    never for a pre-model failure, which passes no usage at all so a
+    genuine zero-cost run and an unreported one stay distinguishable on the
+    wire (see main()'s pre-model failure sites)."""
+    overrides_json = os.environ.get(PRICING_OVERRIDES_ENV, "")
+    price_table = pricing.effective_table(env.provider_vendor, overrides_json)
+    return pricing.build_usage(env.provider_vendor, env.provider_model, raw_usage, price_table)
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -888,6 +952,13 @@ def main(
     except Exception as exc:  # noqa: BLE001 — fail-closed: a build_model failure is a structured, nonzero exit
         return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
 
+    # D-1 (plan 64-06): ONE raw usage-aggregation sink for this dispatch.
+    # agent.run_agent populates it in place (plan 64-05's usage_sink
+    # contract) regardless of which role branch below runs, and even on the
+    # exception path (try/finally inside run_agent) — priced exactly once
+    # via _assemble_usage immediately before each terminal write.
+    raw_usage: dict[str, Any] = {}
+
     if role == "planner":
         # HARDENING (c): a planner run that exhausts RECURSION_LIMIT without
         # a schema-valid emission converts to agent.EmissionExhaustedError
@@ -896,7 +967,9 @@ def main(
         # takes precedence over any broader catch; any OTHER planner
         # agent-loop exception still falls through to agent-error, unchanged.
         try:
-            result_text = run_agent_fn(model, prompt, role=role, level=env.level, rung=env.rung)
+            result_text = run_agent_fn(
+                model, prompt, role=role, level=env.level, rung=env.rung, usage_sink=raw_usage
+            )
         except agent.EmissionExhaustedError as exc:
             return _fail_emission_miss(
                 resolved_in_path,
@@ -905,7 +978,9 @@ def main(
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
             return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
-        return _handle_planner_result(resolved_in_path, stub_path, env, result_text)
+        return _handle_planner_result(
+            resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
+        )
 
     if role == "executor":
         # An executor's recursion exhaustion is a different failure shape
@@ -920,10 +995,12 @@ def main(
         # pytest and any future warm-pod reuse alike).
         tools.reset_command_trace()
         try:
-            result_text = run_agent_fn(model, prompt, role=role, level=env.level)
+            result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage)
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
             return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
-        return _handle_executor_result(resolved_in_path, stub_path, env, result_text)
+        return _handle_executor_result(
+            resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
+        )
 
     if role == "reduce":
         # Phase 63 plan 08 (MIG-06's removal prerequisite): fail closed
@@ -960,14 +1037,21 @@ def main(
         )
         try:
             result_text = run_agent_fn(
-                model, prompt, role=role, level=env.level, system_prompt=reduce_system_prompt
+                model,
+                prompt,
+                role=role,
+                level=env.level,
+                system_prompt=reduce_system_prompt,
+                usage_sink=raw_usage,
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any reduce agent-loop failure is a structured, nonzero exit
             return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
-        return _handle_reduce_result(resolved_in_path, stub_path, sibling_names, result_text)
+        return _handle_reduce_result(
+            resolved_in_path, stub_path, sibling_names, result_text, usage=_assemble_usage(env, raw_usage)
+        )
 
     try:
-        result_text = run_agent_fn(model, prompt)
+        result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
         return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
 
@@ -1060,11 +1144,13 @@ def main(
             except OSError as exc:
                 print(f"{GATE_OUTPUT_FILENAME} write failed: {exc}", file=sys.stderr)
 
+    usage = _assemble_usage(env, raw_usage)
     envelope.write_envelope_out(
         _out_path_for(resolved_in_path),
         exit_code=0,
         result=_one_line(result_text),
         verdict=verdict_out,
+        usage=usage,
     )
     envelope.write_termination_stub(
         stub_path,
@@ -1074,6 +1160,7 @@ def main(
         high_severity_count=(
             sum(1 for f in verdict_out["findings"] if f["severity"] == "blocker") if verdict_out else 0
         ),
+        usage=usage,
     )
     return 0
 

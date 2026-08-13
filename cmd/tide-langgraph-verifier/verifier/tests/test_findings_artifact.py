@@ -56,7 +56,7 @@ def test_verdict_path_writes_findings_beside_out(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0
@@ -92,7 +92,7 @@ def test_dominance_rewrite_writes_findings_too(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0
@@ -127,7 +127,7 @@ def test_empty_commands_blocked_arm_writes_findings_too(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result("nothing to check"),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("nothing to check"),
     )
 
     assert exit_code == 0
@@ -162,7 +162,7 @@ def test_no_verify_context_writes_no_findings(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: "the gate command passed",
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: "the gate command passed",
     )
 
     assert exit_code == 0
@@ -210,7 +210,7 @@ def test_agent_error_writes_no_findings(tmp_path: Path, envelope_in_dict) -> Non
     )
     stub_path = tmp_path / "termination-log"
 
-    def _raising_run_agent(model, prompt):  # noqa: ARG001
+    def _raising_run_agent(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
         raise RuntimeError("boom")
 
     exit_code = entrypoint.main(
@@ -262,7 +262,7 @@ def test_findings_write_oserror_never_masks_the_relay(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0
@@ -304,7 +304,7 @@ def test_gate_output_artifact_persists_beside_findings(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0
@@ -349,7 +349,7 @@ def test_gate_output_artifact_absent_when_no_verify_context(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: "the gate command passed",
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: "the gate command passed",
     )
 
     assert exit_code == 0
@@ -386,7 +386,7 @@ def test_gate_output_write_oserror_never_masks_the_relay(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0

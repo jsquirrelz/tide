@@ -303,7 +303,7 @@ def test_gate_command_dominance_forces_non_approved_on_red_command(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0  # the verifier process itself ran to completion
@@ -342,7 +342,7 @@ def test_gate_command_all_green_plus_llm_approved_stays_approved(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result("all clear"),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("all clear"),
     )
 
     assert exit_code == 0
@@ -378,7 +378,7 @@ def test_empty_commands_list_stays_fail_closed_never_approved(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result("nothing to check"),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("nothing to check"),
     )
 
     assert exit_code == 0
@@ -414,7 +414,7 @@ def test_system_level_dispatch_with_no_verify_writes_llm_verdict_directly(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result("candidate meets baseline"),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("candidate meets baseline"),
     )
 
     assert exit_code == 0
@@ -449,7 +449,7 @@ def test_system_level_dispatch_stays_fail_closed_on_unparseable_llm_output(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: "I think this looks fine.",
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: "I think this looks fine.",
     )
 
     assert exit_code == 0
@@ -504,7 +504,7 @@ def test_executor_floor_gate_dominance_forces_non_approved_on_red_candidate_gate
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(
             "diff correctly implements the task with passing gate result"
         ),
     )
@@ -563,7 +563,7 @@ def test_executor_floor_gate_dominance_never_pulls_blocked_back_up(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: blocked_llm_result,
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: blocked_llm_result,
     )
 
     assert exit_code == 0
@@ -609,7 +609,7 @@ def test_executor_floor_gate_dominance_preserves_genuine_pass_approved(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result("candidate meets baseline"),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("candidate meets baseline"),
     )
 
     assert exit_code == 0
@@ -687,7 +687,7 @@ def test_timed_out_gate_command_writes_structured_verdict_not_crash(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0  # the verifier process ran to completion, no traceback
@@ -723,7 +723,7 @@ def test_tide_gate_command_env_set_from_canonical_gate_command_before_agent_runs
     stub_path = tmp_path / "termination-log"
     seen: dict[str, str] = {}
 
-    def _spy_run_agent(model, prompt) -> str:  # noqa: ARG001
+    def _spy_run_agent(model, prompt, *, usage_sink: dict | None = None) -> str:  # noqa: ARG001
         seen["gate_command_env"] = os.environ.get("TIDE_GATE_COMMAND", "")
         return _approved_llm_result()
 
