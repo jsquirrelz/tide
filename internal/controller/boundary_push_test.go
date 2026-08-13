@@ -666,6 +666,33 @@ var _ = Describe("triggerBoundaryPush — cumulative set + D-02 gate (Phase 34)"
 		Expect(apierrors.IsNotFound(getErr)).To(BeTrue(), "push Job must not be created while busy")
 	})
 
+	// Phase 64.1 D-02 (WR-06): the empty-vs-absent stamp distinction hangs on
+	// succeededTaskBranches returning a NON-NIL slice with zero Succeeded
+	// Tasks — this drives the full production chain (trigger → buildPushJob)
+	// and pins the Job-side outcome: the integrated-branches annotation is
+	// PRESENT with an EMPTY value, meaning "this boundary push integrated
+	// zero branches". Without it, an early boundary push would carry no stamp
+	// (unknown provenance), isStaleIntegrationPush could never fire, and
+	// BoundaryPushed=True would latch on the subset — the live-incident shape
+	// this phase closes.
+	It("stamps a PRESENT empty-value integrated-branches annotation when zero Tasks have Succeeded", func() {
+		const projectName = "tbp-empty-stamp"
+		proj := makeProjectTBP(projectName)
+		pushJobName := fmt.Sprintf("tide-push-%s", proj.UID)
+		defer cleanup(projectName, nil, []string{pushJobName})
+
+		parent := &tideprojectv1alpha3.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "tbp-empty-parent"}}
+		Expect(triggerBoundaryPush(ctx, k8sClient, k8sClient.Scheme(), parent, proj, "milestone",
+			"ghcr.io/jsquirrelz/tide-push:test", defaultSharedPVCName, ProviderDefaults{})).To(Succeed())
+
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: "default"}, &job)).To(Succeed())
+		val, ok := job.Annotations[integratedBranchesAnnotation]
+		Expect(ok).To(BeTrue(),
+			"a boundary push with zero Succeeded Tasks must still carry the integrated-branches stamp — absence reads as unknown provenance and disarms isStaleIntegrationPush")
+		Expect(val).To(Equal(""), "the zero-Succeeded stamp value is the empty string")
+	})
+
 	It("is idempotent when only its own deterministic Job pre-exists", func() {
 		const projectName = "tbp-idempotent"
 		proj := makeProjectTBP(projectName)

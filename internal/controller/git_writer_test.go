@@ -103,11 +103,18 @@ var _ = Describe("git-writer shared helpers (Phase 34 D-02/D-03/D-07)", Label("e
 			Expect(branches).To(Equal(want))
 		})
 
-		It("returns an empty slice when no Task has Succeeded", func() {
+		It("returns an empty NON-NIL slice when no Task has Succeeded", func() {
 			makeTask("gw-t1", projectName, "Running")
 			branches, err := succeededTaskBranches(ctx, k8sClient, "default", projectName)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(branches).To(BeEmpty())
+			// Phase 64.1 D-02 load-bearing invariant: BeEmpty matches nil AND
+			// empty, so it alone would let `var branches []string` regress the
+			// non-nil return — collapsing buildPushJob's empty-vs-absent
+			// integrated-branches stamp distinction and reopening the
+			// unknown-provenance hole isStaleIntegrationPush exists to close.
+			Expect(branches).NotTo(BeNil(),
+				"succeededTaskBranches must return a non-nil slice in the zero-Succeeded case")
 		})
 
 		It("excludes Succeeded branches of a plan holding at a wave-pause boundary", func() {
