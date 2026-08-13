@@ -375,3 +375,28 @@ Both clusters (attempt 1's and attempt 2's, both named `kind-tide-test`, never
 run concurrently) were deleted via `kind delete cluster --name tide-test`
 immediately after their respective evidence was captured. `kind get clusters`
 after attempt 2's teardown confirms no cluster remains.
+
+## Operator sign-off
+
+**Decision: approved.**
+
+The operator reviewed this evidence file and confirmed:
+- Non-zero settled cost at both the Task and Project level on both attempts,
+  with plausible spend for three cheap-tier `claude-haiku-4-5` dispatches.
+- The quoted usage blocks (executor, verifier, project-level planner) carry
+  non-zero `inputTokens`/`outputTokens`/`estimatedCostCents`, with
+  `cacheReadTokens`/`cacheCreationTokens` present.
+- No unexpected `PricingFallbackActive` condition on either attempt.
+- Both kind clusters were torn down.
+
+**Disposition on the LEG 3 / boundary-push starvation finding:** the operator
+did NOT accept "deferred item only" as sufficient disposition for this finding.
+Rather than leaving it solely as a `deferred-items.md` entry for some future,
+unscheduled pickup, the operator directed that a **dedicated fix phase (64.1)
+be inserted** immediately after this phase closes, specifically to resolve the
+`triggerArtifactPush`/`triggerBoundaryPush` single-flight Job-name collision in
+`internal/controller/{artifact_push,boundary_push}.go`. The `deferred-items.md`
+entry for this finding stays as written (it is the root-cause record the new
+phase will start from); this line is the authoritative disposition record: the
+finding is **routed to inserted Phase 64.1**, not merely deferred-and-parked.
+The orchestrator creates Phase 64.1 after this plan's phase closes.
