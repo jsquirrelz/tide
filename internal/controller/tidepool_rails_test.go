@@ -277,6 +277,37 @@ func TestTidepoolWaveCapCheck_UnderCap_Clears(t *testing.T) {
 	}
 }
 
+// TestTidepoolWaveCapCheck_OtherGroupCulledSibling_DoesNotHoldCapacity is
+// F2's RED-first regression: a Culled sibling in ANOTHER group must not
+// occupy wave capacity, same as Succeeded/Failed. Before the fix, Culled
+// fails the otherNonTerminal skip's `== Succeeded || == Failed` check, so
+// it counts as live occupancy and starves an unrelated group.
+func TestTidepoolWaveCapCheck_OtherGroupCulledSibling_DoesNotHoldCapacity(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	sibA0 := tidepoolSibling("reduce-a3-s0", "reduce-a3", "proj-z", "")
+	sibA1 := tidepoolSibling("reduce-a3-s1", "reduce-a3", "proj-z", "")
+	sibB0 := tidepoolSibling("reduce-b3-s0", "reduce-b3", "proj-z", tideprojectv1alpha3.LevelPhaseCulled)
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(sibA0, sibA1, sibB0).WithStatusSubresource(sibA0).Build()
+
+	// groupN=2 (reduce-a3's own 2 siblings) + otherNonTerminal=0 (reduce-b3's
+	// Culled sibling is terminal) = 2, not > AggregateCap=2 -> held=false.
+	held, _, err := tidepoolWaveCapCheck(context.Background(), c, sibA0, &sibA0.Status.Conditions, TidepoolRails{AggregateCap: 2})
+	if err != nil {
+		t.Fatalf("tidepoolWaveCapCheck: %v", err)
+	}
+	if held {
+		t.Fatal("expected held=false: a Culled sibling in another group must not occupy wave capacity")
+	}
+
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "reduce-a3-s0", Namespace: "default"}, &got); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionTidepoolWaveCapHeld); cond != nil && cond.Status == metav1.ConditionTrue {
+		t.Fatalf("expected no persisted TidepoolWaveCapHeld=True; got %+v", cond)
+	}
+}
+
 // tournamentMergeMemberSibling builds a Task matching
 // createTournamentMergeMember's real output shape (tournament_merge.go:
 // 351-383): labels carry ONLY owner.LabelProject and
@@ -358,6 +389,29 @@ func TestTidepoolWaveCapCheck_GroupLessMergeMembers_TerminalNeverConsumeCapacity
 	}
 	if cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionTidepoolWaveCapHeld); cond != nil && cond.Status == metav1.ConditionTrue {
 		t.Fatalf("expected no persisted TidepoolWaveCapHeld=True on the fresh merge member; got %+v", cond)
+	}
+}
+
+// TestTidepoolWaveCapCheck_GroupLessCulledMember_TerminalNeverConsumesCapacity
+// is F2's group-less-branch RED-first regression: the groupID=="" partition
+// (61-17's own bucket) must skip a Culled member the same way it already
+// skips Succeeded/Failed, or a culled group-less sibling wedges capacity
+// forever exactly like the pre-fix Succeeded case did.
+func TestTidepoolWaveCapCheck_GroupLessCulledMember_TerminalNeverConsumesCapacity(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	const projectName = "tourn-cap-culled-proj"
+
+	culled := tournamentMergeMemberSibling("merge-culled-0", projectName, tideprojectv1alpha3.LevelPhaseCulled)
+	fresh := tournamentMergeMemberSibling("merge-culled-fresh", projectName, "")
+
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(culled, fresh).WithStatusSubresource(fresh).Build()
+
+	held, _, err := tidepoolWaveCapCheck(context.Background(), c, fresh, &fresh.Status.Conditions, TidepoolRails{AggregateCap: 1})
+	if err != nil {
+		t.Fatalf("tidepoolWaveCapCheck: %v", err)
+	}
+	if held {
+		t.Fatal("expected held=false: a Culled group-less sibling must not occupy wave capacity")
 	}
 }
 

@@ -215,6 +215,21 @@ func clearTidepoolWaveCapHeldCondition(conditions *[]metav1.Condition) bool {
 	return true
 }
 
+// isTerminalSiblingPhase reports whether a tidepool sibling's Status.Phase
+// (a plain string) has reached a terminal state for OCCUPANCY purposes:
+// Succeeded, Failed, or Culled. F2: a culled sibling is a human-decided
+// terminal (OVR-01) and must not hold wave capacity for a group that will
+// never run — the same reason a Succeeded/Failed sibling already stops
+// counting. File-scoped (not nested inside tidepoolWaveCapCheck) so
+// ensureTidepoolGroupReservation's own terminal computation can share it
+// too, keeping one predicate rather than repeating this three-phase
+// comparison at every sibling-phase-check site in this file.
+func isTerminalSiblingPhase(phase string) bool {
+	return phase == tideprojectv1alpha3.LevelPhaseSucceeded ||
+		phase == tideprojectv1alpha3.LevelPhaseFailed ||
+		phase == tideprojectv1alpha3.LevelPhaseCulled
+}
+
 // tidepoolWaveCapCheck is the D-12 whole-group hold gate: it lists every
 // sibling-role Task in task's namespace (scoped additionally by
 // owner.LabelProject when present on task, keeping distinct projects
@@ -269,13 +284,13 @@ func tidepoolWaveCapCheck(
 	for i := range siblings.Items {
 		s := &siblings.Items[i]
 		if s.Labels[owner.LabelTidepoolGroup] == groupID {
-			if groupID == "" && (s.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || s.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed) {
+			if groupID == "" && isTerminalSiblingPhase(s.Status.Phase) {
 				continue // terminal group-less sibling — no longer occupies wave capacity (61-17)
 			}
 			groupN++
 			continue
 		}
-		if s.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || s.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+		if isTerminalSiblingPhase(s.Status.Phase) {
 			continue // terminal — no longer occupies wave capacity
 		}
 		otherNonTerminal++
