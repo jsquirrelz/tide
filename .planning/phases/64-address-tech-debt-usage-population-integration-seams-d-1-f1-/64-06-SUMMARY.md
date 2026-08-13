@@ -119,3 +119,16 @@ D-1 (usage population) is now fully closed end to end: plan 64-04 delivered the 
 ---
 *Phase: 64-address-tech-debt-usage-population-integration-seams-d-1-f1-*
 *Completed: 2026-08-13*
+
+## Self-Check: PASSED
+
+- FOUND: cmd/tide-langgraph-verifier/verifier/__main__.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/tests/test_agent.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/tests/test_executor_dispatch.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/tests/test_planner_dispatch.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/tests/test_reduce_dispatch.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/tests/test_findings_artifact.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/tests/test_verdict.py
+- FOUND commit: 416befce (Task 1)
+- FOUND commit: f43eb4f8 (Task 2)
+- FOUND commit: ca4f45cf (SUMMARY.md)
