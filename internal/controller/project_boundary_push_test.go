@@ -437,6 +437,15 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 				// A push Job exists again (recreated, not left deleted).
 				var job batchv1.Job
 				g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jn, Namespace: "default"}, &job)).To(Succeed())
+				// SIGN-01 / D-03: the re-dispatched Job must carry the RESOLVED
+				// agent identity like every trigger-path push — empty Env values
+				// would make its merge/boundary commits fall back to the in-pod
+				// compiled default, diverging from the trigger-path pushes on
+				// the same run branch.
+				g.Expect(job.Spec.Template.Spec.Containers[0].Env).To(ContainElement(
+					corev1.EnvVar{Name: pkggit.EnvAgentName, Value: pkggit.DefaultAgentName}))
+				g.Expect(job.Spec.Template.Spec.Containers[0].Env).To(ContainElement(
+					corev1.EnvVar{Name: pkggit.EnvAgentEmail, Value: pkggit.DefaultAgentEmail}))
 			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 		})
 	})

@@ -1281,6 +1281,11 @@ func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *t
 	if bErr != nil {
 		return ctrl.Result{}, fmt.Errorf("compute cumulative succeeded-task branches: %w", bErr)
 	}
+	// SIGN-01 / D-03: resolve the agent identity like every other push-Job
+	// builder site — this dispatcher covers the project-Complete boundary push
+	// AND every supersede/retry re-dispatch, whose merge + boundary commits
+	// must carry the operator-configured identity, not the compiled default.
+	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	pushOpts := PushOptions{
 		TidePushImage:         r.Deps.TidePushImage,
 		Branch:                project.Status.Git.BranchName,
@@ -1288,6 +1293,8 @@ func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *t
 		CommitMessage:         msg,
 		LeaksConfigMap:        project.Spec.Git.LeaksConfigRef,
 		IntegrateTaskBranches: branches,
+		AgentName:             agentName,
+		AgentEmail:            agentEmail,
 		// Defect E / DASH-02: thread the freshest cumulative staging map so the
 		// project-Complete boundary push stages every planner-materialized level
 		// (closing the latent gap where this dispatch carried no map at all).
