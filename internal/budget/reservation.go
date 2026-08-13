@@ -20,6 +20,7 @@ package budget
 import (
 	"context"
 	"strconv"
+	"strings"
 	"sync"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -92,6 +93,17 @@ func ReservedCostJobSelector() labels.Selector {
 // loops. This is by design — the overshoot is bounded to one session's estimate
 // per concurrent reconcile and is considered acceptable for v1 (RESEARCH §Security
 // Domain). The store itself is goroutine-safe via sync.Map.
+//
+// Derived-key contract (F2): a task's tidepool filter/tournament dispatches
+// hold DERIVED reservation keys alongside its bare task-UID key — always
+// <taskUID> + "-" + <suffix>, where the suffix is owned by
+// internal/controller (filterVerifierReservationKey and its "-seat<i>"
+// extension in tidepool_rails.go; this package never re-derives it). A K8s
+// UUID is never a prefix of another UUID, so "keys beginning with
+// <taskUID>-" is EXACTLY that task's own derived reservations — no other
+// task's keys can match. ReleaseDerived and TotalReservedForIncludingDerived
+// below are prefix SWEEPS over a task's own key namespace, not a second copy
+// of the key-derivation formula.
 type ReservationStore struct {
 	// m maps taskUID (string) → int64 estimated cents.
 	// sync.Map is safe for concurrent use without external locking.
@@ -213,6 +225,96 @@ func (s *ReservationStore) TotalReservedFor(taskUIDs []string) int64 {
 		}
 		seen[uid] = struct{}{}
 		total += s.ReservedFor(uid)
+	}
+	return total
+}
+
+// ReleaseDerived deletes every DERIVED reservation key held under taskUID's
+// own key namespace (<taskUID>-<suffix> — see the ReservationStore type
+// comment for the exact-prefix contract) without touching the bare taskUID
+// key itself: the caller's existing Release(taskUID) owns that, and keeping
+// the two separate preserves the existing call site's readability. This is
+// the cull-path counterpart (F2) to the general Release/Settle pair — a
+// culled tidepool sibling's filter/tournament-seat reservations would
+// otherwise strand in the store until manager restart, permanently
+// shrinking headroom.
+//
+// A no-op (returns 0) when taskUID holds no derived keys — safe to repeat on
+// a resumed cull pass. Returns the count of keys released so a caller can
+// log or assert. Nil-receiver safe (returns 0), matching every other
+// method.
+func (s *ReservationStore) ReleaseDerived(taskUID string) int {
+	if s == nil {
+		return 0
+	}
+	prefix := taskUID + "-"
+	var keys []string
+	s.m.Range(func(k, _ any) bool {
+		key := k.(string) //nolint:forcetypeassert // only string keys written to the map
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+		return true
+	})
+	for _, key := range keys {
+		s.m.Delete(key)
+	}
+	return len(keys)
+}
+
+// derivedReservedFor sums every DERIVED reservation key held under uid's own
+// key namespace (<uid>-<suffix>) — the read-side counterpart to
+// ReleaseDerived's sweep. Not exported: TotalReservedForIncludingDerived is
+// the only sanctioned caller.
+func (s *ReservationStore) derivedReservedFor(uid string) int64 {
+	if s == nil {
+		return 0
+	}
+	prefix := uid + "-"
+	var total int64
+	s.m.Range(func(k, v any) bool {
+		key := k.(string) //nolint:forcetypeassert // only string keys written to the map
+		if strings.HasPrefix(key, prefix) {
+			total += v.(int64) //nolint:forcetypeassert // only int64 written to the map
+		}
+		return true
+	})
+	return total
+}
+
+// TotalReservedForIncludingDerived is the derived-key-aware sibling of
+// TotalReservedFor: it sums each taskUID's bare key PLUS every derived key
+// in that UID's own namespace (<uid>-<suffix> — see the ReservationStore
+// type comment for the exact-prefix contract). This is a prefix SWEEP over
+// each UID's own key namespace, not a second copy of the key-derivation
+// formula; the derivation stays sole-sourced in
+// internal/controller/tidepool_rails.go.
+//
+// Used ONLY by the cull-path committed measurement (F2,
+// SubtreeCommittedCentsIncludingDerived) — the cull refund must measure
+// exactly what ReleaseDerived is about to release, or the refund would be
+// computed against an undercount and over-refund the ancestor envelope.
+// General-purpose subtree accounting keeps using the exact-match
+// TotalReservedFor on purpose (RESEARCH Open Question 2 — generalizing
+// derived-key awareness to every OVR-03 budget envelope is a separate
+// decision, deferred).
+//
+// Duplicate UIDs in taskUIDs are collapsed before summing, matching
+// TotalReservedFor's own dedup discipline. Returns 0 for a nil receiver or a
+// nil/empty taskUIDs.
+func (s *ReservationStore) TotalReservedForIncludingDerived(taskUIDs []string) int64 {
+	if s == nil {
+		return 0
+	}
+	seen := make(map[string]struct{}, len(taskUIDs))
+	var total int64
+	for _, uid := range taskUIDs {
+		if _, dup := seen[uid]; dup {
+			continue
+		}
+		seen[uid] = struct{}{}
+		total += s.ReservedFor(uid)
+		total += s.derivedReservedFor(uid)
 	}
 	return total
 }
