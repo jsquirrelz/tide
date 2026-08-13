@@ -106,3 +106,13 @@ None - no external service configuration required.
 ---
 *Phase: 64-address-tech-debt-usage-population-integration-seams-d-1-f1*
 *Completed: 2026-08-13*
+
+## Self-Check: PASSED
+
+All 8 created/modified files confirmed present on disk (internal/pricing/pricing.go,
+internal/pricing/pricing_test.go, internal/pricing/testdata/pricing_table_golden.json,
+internal/pricing/testdata/README.md, cmd/tide-langgraph-verifier/verifier/pricing.py,
+cmd/tide-langgraph-verifier/verifier/tests/test_pricing.py,
+cmd/tide-langgraph-verifier/verifier/tests/conftest.py, cmd/tide-langgraph-verifier/Dockerfile).
+All 4 commits (`599efabc`, `6eca76e5`, `bc04751b`, `a70247b4`) confirmed present via
+`git log --oneline --all`.
