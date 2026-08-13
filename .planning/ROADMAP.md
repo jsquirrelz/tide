@@ -667,10 +667,29 @@ Plans:
 
 ### Phase 64.1: Fix tide-push Job-name collision: artifact push starves boundary push, run branch can silently miss approved task commits (INSERTED)
 
-**Goal:** [Urgent work - to be planned]
-**Requirements**: TBD
+**Goal:** `triggerArtifactPush` and `triggerBoundaryPush` no longer share a Job name, so an artifact-stage push can never starve a boundary push, and `BoundaryPushed=True` means task branches integrated AND run branch pushed.
+
+**Success Criteria** (what must be TRUE):
+
+  1. The artifact-stage push and the boundary push for one Project carry different deterministic Job names, and every production site computing either name resolves through one shared helper (D-01).
+  2. `triggerArtifactPush` defers with `errGitWriterBusy` while another git-writer Job is in flight, symmetric with `triggerBoundaryPush`'s existing D-02 gate (D-01).
+  3. `maybeTriggerTaskFindingsPush` still suppresses a redundant dispatch when EITHER push class already carries the Task's entry — the cross-class piggyback survives the split (D-01).
+  4. A deterministic fake-client regression test forces the collision ordering and fails RED at HEAD before the fix lands; no live kind lap is required (D-03).
+  5. A succeeded boundary push whose integrated-branch set is a strict subset of the currently Succeeded task branches is superseded, not latched as terminal; unstamped pre-64.1 Jobs still go terminal unchanged (D-02).
+
+**Requirements**: no REQ-IDs mapped (inserted defect phase) — acceptance is CONTEXT.md decisions D-01, D-02, D-03
 **Depends on:** Phase 64
-**Plans:** 0 plans
+**Plans:** 3 plans in 3 waves
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 64.1 to break down)
+**Wave 1**
+
+- [ ] 64.1-01-PLAN.md — D-01 prerequisite: one shared helper owns every tide-push Job name; findings-push piggyback becomes name-class-aware (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 64.1-02-PLAN.md — D-01/D-03 the fix: RED-first collision regression, artifact push onto its own name, symmetric git-writer busy gate, fixtures re-pointed (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 64.1-03-PLAN.md — D-02 semantics: integrated-branch provenance stamp, `isStaleIntegrationPush` supersede, honest `BoundaryPushed` condition message (wave 3)
