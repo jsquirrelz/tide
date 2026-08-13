@@ -201,6 +201,24 @@ func SubtreeSettledCents(ctx context.Context, c client.Client, ns, kind, name st
 	return settledCentsForUIDs(ctx, c, ns, uids)
 }
 
+// subtreeSettledAndUIDs resolves the named node's descendant Task UIDs and
+// their settled spend in one call — the shared traversal both
+// SubtreeCommittedCents and SubtreeCommittedCentsIncludingDerived reuse so
+// the two committed-measurement variants can never drift in how they
+// resolve descendants or settled spend; they differ ONLY in how they read
+// reserved.
+func subtreeSettledAndUIDs(ctx context.Context, c client.Client, ns, kind, name string) (settled int64, uids []string, err error) {
+	uids, err = DescendantTaskUIDs(ctx, c, ns, kind, name)
+	if err != nil {
+		return 0, nil, err
+	}
+	settled, err = settledCentsForUIDs(ctx, c, ns, uids)
+	if err != nil {
+		return 0, nil, err
+	}
+	return settled, uids, nil
+}
+
 // SubtreeCommittedCents returns (settled, reserved) for the named node's
 // subtree — settled from the same derivation as SubtreeSettledCents,
 // reserved from the live in-process ReservationStore (D-10, the manager's
@@ -209,16 +227,46 @@ func SubtreeSettledCents(ctx context.Context, c client.Client, ns, kind, name st
 // process is up; SubtreeReservedFromJobs is the out-of-process (dashboard)
 // equivalent reading the SAME source RederiveReservations itself rebuilds
 // the store from on restart (D-62-07e) — never a second ledger.
+//
+// EXACT-MATCH BY DESIGN (F2): reserved is computed via TotalReservedFor,
+// which does exact-match lookups against bare Task UIDs and does not see a
+// tidepool sibling's derived filter/tournament-seat reservation keys. This
+// is deliberate — every OVR-03 per-node budget envelope and `tide
+// describe-budget` keep their current headroom behavior; generalizing
+// derived-key awareness to all subtree accounting is a separate decision
+// (RESEARCH Open Question 2, deferred). ONLY the cull refund — which must
+// measure exactly what it is about to release — uses
+// SubtreeCommittedCentsIncludingDerived below.
 func SubtreeCommittedCents(ctx context.Context, c client.Client, store *ReservationStore, ns, kind, name string) (settled, reserved int64, err error) {
-	uids, err := DescendantTaskUIDs(ctx, c, ns, kind, name)
-	if err != nil {
-		return 0, 0, err
-	}
-	settled, err = settledCentsForUIDs(ctx, c, ns, uids)
+	settled, uids, err := subtreeSettledAndUIDs(ctx, c, ns, kind, name)
 	if err != nil {
 		return 0, 0, err
 	}
 	reserved = store.TotalReservedFor(uids)
+	return settled, reserved, nil
+}
+
+// SubtreeCommittedCentsIncludingDerived is the CULL-PATH variant (F2) of
+// SubtreeCommittedCents: identical settled derivation (shared via
+// subtreeSettledAndUIDs, so the two can never drift on descendant
+// resolution or settled spend), but reserved additionally includes the
+// subtree's derived verifier-slot reservation keys via
+// store.TotalReservedForIncludingDerived.
+//
+// Only the cull refund calls this — cullRefund's buildCullRefundPlan must
+// measure committed spend against exactly what refundSeed is about to
+// release with ReleaseDerived, or the refund arithmetic under-counts
+// committed spend and over-refunds the ancestor envelope. Every other
+// consumer of subtree accounting (OVR-03 envelopes, `tide describe-budget`,
+// the dashboard) keeps using the exact-match SubtreeCommittedCents on
+// purpose — see that function's own doc comment for why generalizing this
+// is deferred (RESEARCH Open Question 2).
+func SubtreeCommittedCentsIncludingDerived(ctx context.Context, c client.Client, store *ReservationStore, ns, kind, name string) (settled, reserved int64, err error) {
+	settled, uids, err := subtreeSettledAndUIDs(ctx, c, ns, kind, name)
+	if err != nil {
+		return 0, 0, err
+	}
+	reserved = store.TotalReservedForIncludingDerived(uids)
 	return settled, reserved, nil
 }
 
