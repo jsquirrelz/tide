@@ -177,6 +177,51 @@ def test_run_agent_usage_sink_missing_metadata_is_zero(monkeypatch, fixture_work
     }
 
 
+def test_run_agent_usage_sink_clamps_negative_metadata(monkeypatch, fixture_worktree: Path) -> None:
+    """WR-01: a provider/integration reporting an anomalous NEGATIVE
+    usage_metadata value — the exact anomaly class the defensive shim
+    exists to absorb — must contribute 0 per value, never flow through to
+    a negative estimatedCostCents that would SUBTRACT from the manager's
+    recorded budget spend. Positive values in the same aggregation still
+    count."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+    model = _fake_model(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "run_gate_command", "args": {}, "id": "call-1"}],
+                usage_metadata={
+                    "input_tokens": -1_000_000,
+                    "output_tokens": 10,
+                    "total_tokens": 10,
+                    "input_token_details": {"cache_read": -5, "cache_creation": 2},
+                },
+            ),
+            AIMessage(
+                content="gate passed",
+                usage_metadata={
+                    "input_tokens": 250,
+                    "output_tokens": -40,
+                    "total_tokens": 250,
+                },
+            ),
+        ]
+    )
+    usage_sink: dict[str, Any] = {}
+
+    result_text = agent.run_agent(model, "run the gate command", usage_sink=usage_sink)
+
+    assert result_text == "gate passed"
+    # Hand-written expectations: each negative contributes 0, each
+    # non-negative sums as usual.
+    assert usage_sink["input_tokens"] == 250
+    assert usage_sink["output_tokens"] == 10
+    assert usage_sink["cache_read_tokens"] == 0
+    assert usage_sink["cache_creation_tokens"] == 2
+    assert usage_sink["iterations"] == 2
+
+
 def test_run_agent_ignores_model_supplied_gate_command(monkeypatch, fixture_worktree: Path) -> None:
     """CR-01 regression: even through the full tool-calling loop, a
     model-emitted `command` tool-call argument (e.g. a prompt-injection
