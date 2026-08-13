@@ -17,9 +17,13 @@ def _fake_run_agent(text: str):
     """Build a run_agent_fn double accepting both call conventions main()
     uses: `(model, prompt)` for non-planner/non-executor roles and
     `(model, prompt, role=..., level=...)` for the planner/executor
-    branches."""
+    branches. Accepts (and ignores) the D-1 `usage_sink` keyword every
+    main() call site now passes (plan 64-06) — this double reports no
+    usage."""
 
-    def _fn(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+    def _fn(
+        model, prompt, role: str = "verifier", level: str = "plan", *, usage_sink: dict | None = None
+    ):  # noqa: ARG001
         return text
 
     return _fn
@@ -32,9 +36,43 @@ def _fake_run_agent_that_runs_commands(text: str, commands: list[str]):
     the resulting envelope's RunEvidence.Commands can be asserted against a
     real, redacted, bounded trace rather than a hand-built dict."""
 
-    def _fn(model, prompt, role: str = "verifier", level: str = "plan"):  # noqa: ARG001
+    def _fn(
+        model, prompt, role: str = "verifier", level: str = "plan", *, usage_sink: dict | None = None
+    ):  # noqa: ARG001
         for command in commands:
             tools.run_command.invoke({"command": command})
+        return text
+
+    return _fn
+
+
+def _fake_run_agent_with_usage(
+    text: str,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cache_read_tokens: int = 0,
+    cache_creation_tokens: int = 0,
+    iterations: int = 1,
+):
+    """D-1 (plan 64-06): a run_agent_fn double that populates usage_sink
+    with fixed integers — proving the executor branch's valid-commit
+    terminal write carries a real, caller-supplied usage block through to
+    both out.json and the termination stub."""
+
+    def _fn(
+        model, prompt, role: str = "verifier", level: str = "plan", *, usage_sink: dict | None = None
+    ):  # noqa: ARG001
+        if usage_sink is not None:
+            usage_sink.update(
+                {
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens,
+                    "cache_read_tokens": cache_read_tokens,
+                    "cache_creation_tokens": cache_creation_tokens,
+                    "iterations": iterations,
+                }
+            )
         return text
 
     return _fn
@@ -283,7 +321,9 @@ def test_self_committed_out_of_scope_file_is_caught_by_the_chokepoint(
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     assert _commit_count(fixture_worktree) == 1
 
-    def _agent(model, prompt, role: str = "executor", level: str = "task"):  # noqa: ARG001
+    def _agent(
+        model, prompt, role: str = "executor", level: str = "task", *, usage_sink: dict | None = None
+    ):  # noqa: ARG001
         _smuggle_commit(
             fixture_worktree, "OUT_OF_SCOPE.txt", "rogue content\n", "smuggled mid-loop commit"
         )
@@ -329,7 +369,9 @@ def test_in_scope_agent_commits_are_collapsed_into_one_tide_identity_commit(
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     assert _commit_count(fixture_worktree) == 1
 
-    def _agent(model, prompt, role: str = "executor", level: str = "task"):  # noqa: ARG001
+    def _agent(
+        model, prompt, role: str = "executor", level: str = "task", *, usage_sink: dict | None = None
+    ):  # noqa: ARG001
         (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").mkdir()
         (fixture_worktree / "EXECUTOR_WROTE_THIS.txt" / "committed.txt").write_text("mid-loop\n")
         subprocess.run(
@@ -582,6 +624,54 @@ def test_valid_commit_stamps_git_artifacts_and_run_evidence(
     assert stub["exitCode"] == 0
     assert stub["terminalReason"] == "completed"
     assert stub["changedFileCount"] == 1
+
+
+# ---------------------------------------------------------------------------
+# D-1 (plan 64-06): the executor branch's valid-commit terminal write
+# carries a real, priced usage block on BOTH out.json and the termination
+# stub.
+# ---------------------------------------------------------------------------
+
+
+def test_valid_commit_writes_priced_usage_on_out_and_stub(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("authored content\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(_executor_envelope(envelope_in_dict, taskUID="usage-commit-test-uid"))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_with_usage(
+            "wrote the declared file", input_tokens=500_000, output_tokens=100_000, iterations=2
+        ),
+    )
+
+    assert exit_code == 0
+    # Hand-computed from claude-sonnet-4-6's compiled rates (300/1500 cents
+    # per MTok input/output): (500_000*300 + 100_000*1500) / 1_000_000 =
+    # (150_000_000 + 150_000_000) / 1_000_000 = 300, exact.
+    expected_usage = {
+        "inputTokens": 500_000,
+        "outputTokens": 100_000,
+        "estimatedCostCents": 300,
+        "iterations": 2,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+    }
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["usage"] == expected_usage
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["usage"] == expected_usage
 
 
 # ---------------------------------------------------------------------------
