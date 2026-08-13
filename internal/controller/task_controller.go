@@ -1092,7 +1092,14 @@ func (r *TaskReconciler) handleVerifyHaltedTerminal(ctx context.Context, task *t
 	if project, pErr := r.resolveProject(ctx, task); pErr == nil && project != nil {
 		outcome, pushErr := r.maybeTriggerTaskFindingsPush(ctx, task, project)
 		if pushErr != nil {
-			logf.FromContext(ctx).Error(pushErr, "verdict-final findings push trigger failed at VerifyHalted terminal (non-fatal)", "task", task.Name)
+			// errGitWriterBusy is routine serialization (Pitfall 7) — another
+			// run-branch writer is in flight, and the 30s requeue below retries.
+			// Only a genuine trigger failure is a controller error.
+			if errors.Is(pushErr, errGitWriterBusy) {
+				logf.FromContext(ctx).V(1).Info("verdict-final findings push deferred at VerifyHalted terminal: git-writer busy", "task", task.Name)
+			} else {
+				logf.FromContext(ctx).Error(pushErr, "verdict-final findings push trigger failed at VerifyHalted terminal (non-fatal)", "task", task.Name)
+			}
 		}
 		if pushErr != nil || outcome == findingsPushRetryable {
 			result = ctrl.Result{RequeueAfter: 30 * time.Second}
@@ -4844,7 +4851,14 @@ func (r *TaskReconciler) haltVerify(ctx context.Context, task *tideprojectv1alph
 	// Never gated by dispatch holds (this is a git write, not dispatch); never
 	// fails the verdict-final patch already applied above.
 	if _, pushErr := r.maybeTriggerTaskFindingsPush(ctx, task, project); pushErr != nil {
-		logf.FromContext(ctx).Error(pushErr, "verdict-final findings push trigger failed (non-fatal)", "task", task.Name)
+		// errGitWriterBusy is routine serialization (Pitfall 7); the entry
+		// rides the next boundary-push piggyback. Only a genuine trigger
+		// failure is a controller error.
+		if errors.Is(pushErr, errGitWriterBusy) {
+			logf.FromContext(ctx).V(1).Info("verdict-final findings push deferred: git-writer busy", "task", task.Name)
+		} else {
+			logf.FromContext(ctx).Error(pushErr, "verdict-final findings push trigger failed (non-fatal)", "task", task.Name)
+		}
 	}
 
 	r.settleVerifierSpend(ctx, task, project, out)
@@ -4888,7 +4902,14 @@ func (r *TaskReconciler) markVerifiedSucceeded(ctx context.Context, task *tidepr
 	// approved verdict-final — no waiting for the next boundary push. Never
 	// gated by dispatch holds; never fails the Status patch already applied.
 	if _, pushErr := r.maybeTriggerTaskFindingsPush(ctx, task, project); pushErr != nil {
-		logf.FromContext(ctx).Error(pushErr, "verdict-final findings push trigger failed (non-fatal)", "task", task.Name)
+		// errGitWriterBusy is routine serialization (Pitfall 7); the entry
+		// rides the next boundary-push piggyback. Only a genuine trigger
+		// failure is a controller error.
+		if errors.Is(pushErr, errGitWriterBusy) {
+			logf.FromContext(ctx).V(1).Info("verdict-final findings push deferred: git-writer busy", "task", task.Name)
+		} else {
+			logf.FromContext(ctx).Error(pushErr, "verdict-final findings push trigger failed (non-fatal)", "task", task.Name)
+		}
 	}
 
 	r.settleVerifierSpend(ctx, task, project, out)
