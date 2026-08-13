@@ -664,3 +664,13 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 
 - [x] 64-07-PLAN.md — D-1 live billable proof on a fresh kind cluster + operator sign-off (wave 3, checkpoint)
+
+### Phase 64.1: Fix tide-push Job-name collision: artifact push starves boundary push, run branch can silently miss approved task commits (INSERTED)
+
+**Goal:** [Urgent work - to be planned]
+**Requirements**: TBD
+**Depends on:** Phase 64
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 64.1 to break down)

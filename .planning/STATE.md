@@ -2,13 +2,13 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: milestone_complete
-stopped_at: Milestone complete (Phase 64 was final phase)
-last_updated: 2026-08-13T16:07:03.942Z
-last_activity: 2026-08-13 -- Phase 64 execution started
+status: completed
+stopped_at: Phase 63 context gathered
+last_updated: "2026-08-13T16:08:41.354Z"
+last_activity: 2026-08-13
 progress:
-  total_phases: 12
-  completed_phases: 11
+  total_phases: 13
+  completed_phases: 12
   total_plans: 145
   completed_plans: 145
   percent: 92
@@ -193,6 +193,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 - v1.0.9 roadmap (for reference): Phases 48–53, 28 requirements, 100% mapped, strict chain 48→49→50→51→52→53.
 - v1.0.8 roadmap (for reference): Phases 42–47, 19 requirements, 100% mapped, strict chain 42→43→44→45→46→47.
 - Phase 64 added: Address tech debt: usage population + integration seams (D-1, F1, F2, F3)
+- Phase 64.1 inserted after Phase 64: Fix tide-push Job-name collision: artifact push starves boundary push (run branch can silently miss approved task commits) (URGENT)
 
 ## Deferred Items
 
