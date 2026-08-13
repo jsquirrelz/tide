@@ -209,6 +209,44 @@ class TestBuildUsage:
         assert usage["iterations"] == 0
         assert usage["estimatedCostCents"] == 0
 
+    def test_present_but_non_int_raw_usage_values_coerce_to_zero(self) -> None:
+        """WR-02: build_usage must be total over a type-anomalous sink — a
+        key present with a non-int value (None, str, float, bool) coerces
+        to 0 instead of raising TypeError. Several _assemble_usage call
+        sites sit inside except arms on the terminal write path; an escape
+        there loses the termination stub AND out.json entirely."""
+        tbl = pricing.table(pricing.VENDOR_ANTHROPIC)
+        raw_usage = {
+            "input_tokens": None,
+            "output_tokens": "8200",
+            "cache_read_tokens": 3.5,
+            "cache_creation_tokens": True,
+            "iterations": [1],
+        }
+        usage = pricing.build_usage(pricing.VENDOR_ANTHROPIC, "claude-haiku-4-5", raw_usage, tbl)
+        assert usage["inputTokens"] == 0
+        assert usage["outputTokens"] == 0
+        assert usage["cacheReadTokens"] == 0
+        assert usage["cacheCreationTokens"] == 0
+        assert usage["iterations"] == 0
+        assert usage["estimatedCostCents"] == 0
+        assert "cacheSavingsCents" not in usage
+
+    def test_negative_raw_usage_values_clamp_to_zero(self) -> None:
+        """WR-01 (pricing-layer defense in depth): a negative sink count
+        must never price to a negative estimatedCostCents — the manager's
+        CostSpentCents accumulator would SUBTRACT it from recorded spend,
+        loosening the budget cap."""
+        tbl = pricing.table(pricing.VENDOR_ANTHROPIC)
+        usage = pricing.build_usage(
+            pricing.VENDOR_ANTHROPIC,
+            "claude-haiku-4-5",
+            {"input_tokens": -1_000_000, "output_tokens": 0},
+            tbl,
+        )
+        assert usage["inputTokens"] == 0
+        assert usage["estimatedCostCents"] == 0
+
     def test_matches_golden_envelope_out_usage_key_set(self) -> None:
         """The keys build_usage always emits (never the optional two) must
         equal the golden EnvelopeOut usage fixture's key set exactly —
