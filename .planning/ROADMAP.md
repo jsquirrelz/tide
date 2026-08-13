@@ -651,11 +651,11 @@ Plans:
 Plans:
 **Wave 1**
 
-- [ ] 64-01-PLAN.md — F1 panel-seat verdict re-derivation through ClassifyVerdict + fold invariant test; F3 stale CRD image example + `make manifests` (wave 1)
-- [ ] 64-02-PLAN.md — F2 readiness half: Culled as a terminal phase in tidepool readiness, terminal-count, and wave-capacity accounting (wave 1)
-- [ ] 64-03-PLAN.md — F2 reservation half: derived-key release + cull-scoped committed measurement + first cull×tidepool regression test (wave 1)
-- [ ] 64-04-PLAN.md — D-1 pricing port: Go-emitted price-table golden, `verifier/pricing.py`, in-pod `TIDE_PRICING_OVERRIDES_JSON` merge (wave 1)
-- [ ] 64-05-PLAN.md — D-1 producer primitives: agent-loop usage aggregation + `usage` keyword on both wire writers, pinned by the shared golden (wave 1)
+- [x] 64-01-PLAN.md — F1 panel-seat verdict re-derivation through ClassifyVerdict + fold invariant test; F3 stale CRD image example + `make manifests` (wave 1)
+- [x] 64-02-PLAN.md — F2 readiness half: Culled as a terminal phase in tidepool readiness, terminal-count, and wave-capacity accounting (wave 1)
+- [x] 64-03-PLAN.md — F2 reservation half: derived-key release + cull-scoped committed measurement + first cull×tidepool regression test (wave 1)
+- [x] 64-04-PLAN.md — D-1 pricing port: Go-emitted price-table golden, `verifier/pricing.py`, in-pod `TIDE_PRICING_OVERRIDES_JSON` merge (wave 1)
+- [x] 64-05-PLAN.md — D-1 producer primitives: agent-loop usage aggregation + `usage` keyword on both wire writers, pinned by the shared golden (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
