@@ -215,6 +215,38 @@ func clearTidepoolWaveCapHeldCondition(conditions *[]metav1.Condition) bool {
 	return true
 }
 
+// isTerminalSiblingPhase and isNeverVerifiedSiblingPhase deliberately answer
+// two DIFFERENT questions about a tidepool sibling's Status.Phase (a plain
+// string), both file-scoped so every sibling-phase-check site in this file
+// shares one definition each rather than repeating the comparisons.
+// Succeeded is the phase that separates them: it is terminal (occupancy
+// purposes) but IS verified (a Succeeded candidate's filter/tournament
+// verifier slot legitimately stays held). Culled belongs in BOTH answers —
+// a culled candidate (OVR-01, a human-decided terminal) is terminal AND
+// will never be verified — see F2 (audit items, T-64-06/T-64-29).
+
+// isTerminalSiblingPhase reports whether phase has reached a terminal state
+// for OCCUPANCY purposes: Succeeded, Failed, or Culled. A culled sibling
+// must not hold wave capacity for a group that will never run, and must not
+// block a tidepool reduce's readiness decision — the same reason a
+// Succeeded/Failed sibling already stops counting.
+func isTerminalSiblingPhase(phase string) bool {
+	return phase == tideprojectv1alpha3.LevelPhaseSucceeded ||
+		phase == tideprojectv1alpha3.LevelPhaseFailed ||
+		phase == tideprojectv1alpha3.LevelPhaseCulled
+}
+
+// isNeverVerifiedSiblingPhase reports whether phase means "this candidate
+// will never be verified", so its derived filter-verifier/tournament-seat
+// reservation slots must be dropped: Failed or Culled. A culled sibling's
+// derived slots must never be re-added by a co-sibling's admission
+// reconcile — that would silently undo the cull refund's release
+// (refundSeed, plan 64-03) on the very next reconcile (T-64-29).
+func isNeverVerifiedSiblingPhase(phase string) bool {
+	return phase == tideprojectv1alpha3.LevelPhaseFailed ||
+		phase == tideprojectv1alpha3.LevelPhaseCulled
+}
+
 // tidepoolWaveCapCheck is the D-12 whole-group hold gate: it lists every
 // sibling-role Task in task's namespace (scoped additionally by
 // owner.LabelProject when present on task, keeping distinct projects
@@ -269,13 +301,13 @@ func tidepoolWaveCapCheck(
 	for i := range siblings.Items {
 		s := &siblings.Items[i]
 		if s.Labels[owner.LabelTidepoolGroup] == groupID {
-			if groupID == "" && (s.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || s.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed) {
+			if groupID == "" && isTerminalSiblingPhase(s.Status.Phase) {
 				continue // terminal group-less sibling — no longer occupies wave capacity (61-17)
 			}
 			groupN++
 			continue
 		}
-		if s.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || s.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+		if isTerminalSiblingPhase(s.Status.Phase) {
 			continue // terminal — no longer occupies wave capacity
 		}
 		otherNonTerminal++
@@ -426,22 +458,36 @@ func ensureTidepoolGroupReservation(
 	// only after ALL siblings are terminal (checkTidepoolReduceReadiness's
 	// ready gate), so a still-owed verifier slot can never be dropped by a
 	// racing admission.
+	//
+	// F2 (T-64-29): isTerminalSiblingPhase and isNeverVerifiedSiblingPhase
+	// deliberately answer two DIFFERENT questions — terminal-for-occupancy
+	// vs never-verified-so-drop-the-slot. Succeeded is the phase that
+	// separates them: it is terminal (drops the bare planner slot once
+	// settled) but IS verified (its filter/tournament slot legitimately
+	// stays held — TestEnsureTidepoolGroupReservation_Filter_
+	// VerifierSlotSurvivesCandidateSettle pins this). Culled belongs in
+	// BOTH answers: a culled candidate is terminal AND never verified, so
+	// it drops its planner slot AND its derived verifier slots. Before this
+	// fix, a Culled sibling was !terminal (only Succeeded/Failed were
+	// recognized) and its derived-slot guard only excluded Failed, so a
+	// culled sibling's bare AND derived reservation keys were re-added by
+	// EVERY co-sibling's admission reconcile — silently reversing the cull
+	// refund's release (plan 64-03's refundSeed) on the very next reconcile.
 	estimates := make(map[string]int64, 2*len(siblings.Items)+1)
 	for i := range siblings.Items {
 		s := &siblings.Items[i]
 		phase := s.Status.Phase
-		terminal := phase == tideprojectv1alpha3.LevelPhaseSucceeded || phase == tideprojectv1alpha3.LevelPhaseFailed
-		if !terminal {
+		if !isTerminalSiblingPhase(phase) {
 			estimates[string(s.UID)] = reserveEstimateCents
 		}
-		if reduceIsFilter && phase != tideprojectv1alpha3.LevelPhaseFailed {
+		if reduceIsFilter && !isNeverVerifiedSiblingPhase(phase) {
 			estimates[filterVerifierReservationKey(string(s.UID))] = reserveEstimateCents
 		}
 		// Phase 61 D-13: K slots per candidate instead of filter's single
-		// slot — a Failed candidate drops its K verify slots (never
-		// verified), same per-slot lifecycle discipline as the filter slot
-		// above.
-		if reduceIsTournament && phase != tideprojectv1alpha3.LevelPhaseFailed {
+		// slot — a Failed or Culled candidate drops its K verify slots
+		// (never verified), same per-slot lifecycle discipline as the
+		// filter slot above.
+		if reduceIsTournament && !isNeverVerifiedSiblingPhase(phase) {
 			for seat := 0; seat < resolvedK; seat++ {
 				estimates[filterVerifierReservationKey(string(s.UID))+"-seat"+strconv.Itoa(seat)] = reserveEstimateCents
 			}
