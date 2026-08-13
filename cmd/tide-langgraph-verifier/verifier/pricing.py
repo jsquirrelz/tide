@@ -206,6 +206,18 @@ def cache_savings(
     return savings // million
 
 
+def _as_count(value: Any) -> int:
+    """Coerce a raw sink value to a non-negative token/iteration count:
+    a plain non-negative int passes through, anything else — missing
+    (None), non-int (str/float), bool (an int subclass, never a valid
+    count), or negative — contributes 0. Mirrors agent._safe_int's
+    corrected form so build_usage's totality claim is enforced HERE,
+    locally, not two layers away in the sink producer — never raises."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return 0
+
+
 def build_usage(
     vendor: str, model: str, raw_usage: dict[str, Any], price_table: dict[str, Price]
 ) -> dict[str, Any]:
@@ -214,18 +226,20 @@ def build_usage(
     cache_read_tokens, cache_creation_tokens, iterations — see this plan's
     <interfaces> block), pricing the result against price_table.
 
-    Missing raw_usage keys default to 0 so a partial aggregation can never
-    raise inside the terminal write path. Emits the golden EnvelopeOut
-    usage keys (inputTokens, outputTokens, estimatedCostCents, iterations,
-    cacheReadTokens, cacheCreationTokens) always; cacheSavingsCents only
-    when nonzero, and pricingFallbackModel only when lookup missed —
-    mirroring write_envelope_out's existing omit-when-absent discipline for
-    optional fields."""
-    input_tokens = raw_usage.get("input_tokens", 0)
-    output_tokens = raw_usage.get("output_tokens", 0)
-    cache_read_tokens = raw_usage.get("cache_read_tokens", 0)
-    cache_creation_tokens = raw_usage.get("cache_creation_tokens", 0)
-    iterations = raw_usage.get("iterations", 0)
+    Missing, non-int, or negative raw_usage values coerce to 0 through
+    _as_count so a partial or type-anomalous aggregation can never raise
+    inside the terminal write path — several call sites sit inside except
+    arms where an escape would lose the envelope. Emits the golden
+    EnvelopeOut usage keys (inputTokens, outputTokens, estimatedCostCents,
+    iterations, cacheReadTokens, cacheCreationTokens) always;
+    cacheSavingsCents only when nonzero, and pricingFallbackModel only
+    when lookup missed — mirroring write_envelope_out's existing
+    omit-when-absent discipline for optional fields."""
+    input_tokens = _as_count(raw_usage.get("input_tokens"))
+    output_tokens = _as_count(raw_usage.get("output_tokens"))
+    cache_read_tokens = _as_count(raw_usage.get("cache_read_tokens"))
+    cache_creation_tokens = _as_count(raw_usage.get("cache_creation_tokens"))
+    iterations = _as_count(raw_usage.get("iterations"))
 
     cents, ok = cost(
         price_table, vendor, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens
