@@ -683,6 +683,53 @@ var _ = Describe("triggerBoundaryPush — cumulative set + D-02 gate (Phase 34)"
 			"ghcr.io/jsquirrelz/tide-push:test", defaultSharedPVCName, ProviderDefaults{})
 		Expect(err).NotTo(HaveOccurred())
 	})
+
+	It("creates its own boundary Job carrying --integrate-task-branches even when an artifact-stage push Job already exists", func() {
+		const projectName = "tbp-artifact-collision"
+		proj := makeProjectTBP(projectName)
+		t1 := makeTaskTBP("tbp-ac-t1", projectName, "Succeeded")
+		boundaryJobName := fmt.Sprintf("tide-push-%s", proj.UID)
+		artifactJobName := artifactPushJobName(proj.UID)
+		defer cleanup(projectName, []string{"tbp-ac-t1"}, []string{boundaryJobName, artifactJobName})
+
+		// A TERMINAL artifact-stage push Job already exists (Status
+		// JobComplete=True, so the D-02 in-flight gate does not count it) —
+		// this is Phase 64.1 D-01's collision fixture: an artifact-only push
+		// must never make the boundary push think its own work is covered.
+		artifactJob := &batchv1.Job{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      artifactJobName,
+				Namespace: "default",
+				Labels: map[string]string{
+					gitWriterRoleLabelKey:     gitWriterRoleLabelValue,
+					"tideproject.k8s/project": projectName,
+				},
+			},
+			Spec: batchv1.JobSpec{
+				Template: batchv1PodTemplateWithContainer(),
+			},
+		}
+		Expect(k8sClient.Create(ctx, artifactJob)).To(Succeed())
+		now := metav1.Now()
+		artifactJob.Status.StartTime = &now
+		artifactJob.Status.Succeeded = 1
+		artifactJob.Status.CompletionTime = &now
+		artifactJob.Status.Conditions = []batchv1.JobCondition{
+			{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: now, Reason: "CompletionsReached"},
+			{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: now, Reason: "CompletionsReached"},
+		}
+		Expect(k8sClient.Status().Update(ctx, artifactJob)).To(Succeed())
+
+		parent := &tideprojectv1alpha3.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "tbp-ac-parent"}}
+		err := triggerBoundaryPush(ctx, k8sClient, k8sClient.Scheme(), parent, proj, "milestone",
+			"ghcr.io/jsquirrelz/tide-push:test", defaultSharedPVCName, ProviderDefaults{})
+		Expect(err).NotTo(HaveOccurred())
+
+		var boundaryJob batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: boundaryJobName, Namespace: "default"}, &boundaryJob)).To(Succeed())
+		wantArg := "--integrate-task-branches=" + pkggit.TaskBranchName(string(t1.UID))
+		Expect(boundaryJob.Spec.Template.Spec.Containers[0].Args).To(ContainElement(wantArg))
+	})
 })
 
 // batch1PodTemplateWithContainer returns a minimal valid PodTemplateSpec for

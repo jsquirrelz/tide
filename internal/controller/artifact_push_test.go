@@ -15,6 +15,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -450,7 +451,7 @@ func TestArtifactPush_TriggerCreatesJobWithStageEnvelopes(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("expected push Job created: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -471,7 +472,7 @@ func TestArtifactPush_SingleFlightNoOp(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := artifactTestProject()
 	existing := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: "tide-push-proj-uid", Namespace: "default"},
+		ObjectMeta: metav1.ObjectMeta{Name: artifactPushJobName("proj-uid"), Namespace: "default"},
 	}
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(project, milestone("m-alpha", "uid-ma", "Succeeded"), existing).
@@ -483,7 +484,7 @@ func TestArtifactPush_SingleFlightNoOp(t *testing.T) {
 
 	// The pre-existing Job must be untouched — no args mutated (it had none).
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("get existing job: %v", err)
 	}
 	if len(job.Spec.Template.Spec.Containers) != 0 {
@@ -511,7 +512,7 @@ func TestArtifactPush_GuardChainSkips(t *testing.T) {
 			t.Errorf("git-less project should skip without error: %v", err)
 		}
 		var job batchv1.Job
-		if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err == nil {
+		if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err == nil {
 			t.Error("git-less project must not create a push Job")
 		}
 	})
@@ -523,7 +524,7 @@ func TestArtifactPush_GuardChainSkips(t *testing.T) {
 			t.Errorf("empty image should skip without error: %v", err)
 		}
 		var job batchv1.Job
-		if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err == nil {
+		if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err == nil {
 			t.Error("empty image must not create a push Job")
 		}
 	})
@@ -536,7 +537,7 @@ func TestArtifactPush_GuardChainSkips(t *testing.T) {
 			t.Errorf("no run branch should skip without error: %v", err)
 		}
 		var job batchv1.Job
-		if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err == nil {
+		if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err == nil {
 			t.Error("no run branch must not create a push Job (parked-arm requeue retries)")
 		}
 	})
@@ -551,7 +552,7 @@ func TestArtifactPush_GuardChainSkips(t *testing.T) {
 			t.Errorf("empty map should skip without error: %v", err)
 		}
 		var job batchv1.Job
-		if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err == nil {
+		if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err == nil {
 			t.Error("empty map must not create a push Job")
 		}
 	})
@@ -588,7 +589,7 @@ func TestArtifactPush_ParkedMilestoneTriggersAndRequeues(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("parked milestone must trigger the artifact push: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -618,7 +619,7 @@ func TestArtifactPush_EnsureEntryUnion_AddsMissingTaskEntry(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("expected push Job created: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -641,7 +642,7 @@ func TestArtifactPush_EnsureEntryUnion_DedupsAgainstListedEntry(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("expected push Job created: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -666,7 +667,7 @@ func TestArtifactPush_EnsureEntryUnion_NoEnsureArgsUnaffected(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("expected push Job created: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -774,7 +775,7 @@ func TestArtifactPush_ParkedMilestoneRequeuesWhileBusy(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := artifactTestProject()
 	ms := parkedMilestone()
-	busy := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "tide-push-proj-uid", Namespace: "default"}}
+	busy := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: artifactPushJobName("proj-uid"), Namespace: "default"}}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(project, ms, busy).Build()
 
 	r := &MilestoneReconciler{Client: c, Scheme: s, Deps: PlannerReconcilerDeps{TidePushImage: "tide-push:latest"}}
@@ -788,10 +789,47 @@ func TestArtifactPush_ParkedMilestoneRequeuesWhileBusy(t *testing.T) {
 
 	// Single-flight: the pre-existing busy Job is untouched (no containers written).
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("get busy job: %v", err)
 	}
 	if len(job.Spec.Template.Spec.Containers) != 0 {
 		t.Errorf("single-flight must not overwrite the in-flight Job; containers=%d", len(job.Spec.Template.Spec.Containers))
+	}
+}
+
+// ---------- Phase 64.1 D-01/D-02: fake-client-tier busy-gate counterpart ----------
+
+// TestArtifactPush_DefersWhileGitWriterBusy is the fake-client-tier
+// counterpart of the envtest spec at boundary_push_test.go:639 ("returns
+// errGitWriterBusy and creates nothing when another git-writer Job is in
+// flight"): a non-terminal git-writer Job under an UNRELATED name (not
+// either push class's own deterministic name) must still make
+// triggerArtifactPush defer via the D-02 gate rather than create its own Job.
+func TestArtifactPush_DefersWhileGitWriterBusy(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := artifactTestProject()
+	otherWriter := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "tide-push-wave-some-plan-uid-0",
+			Namespace: "default",
+			Labels: map[string]string{
+				gitWriterRoleLabelKey: gitWriterRoleLabelValue,
+				owner.LabelProject:    project.Name,
+			},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, milestone("m-alpha", "uid-ma", "Succeeded"), otherWriter).
+		Build()
+
+	err := triggerArtifactPush(context.Background(), c, s, project, "milestone", "tide-push:latest", defaultSharedPVCName, ProviderDefaults{})
+	if !errors.Is(err, errGitWriterBusy) {
+		t.Fatalf("triggerArtifactPush while another git-writer Job is in flight = %v, want errGitWriterBusy", err)
+	}
+
+	var job batchv1.Job
+	getErr := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName(project.UID), Namespace: "default"}, &job)
+	if getErr == nil {
+		t.Error("artifact push Job must not be created while another git-writer Job is busy")
 	}
 }

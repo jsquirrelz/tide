@@ -520,7 +520,7 @@ func TestReconcileRescope_ArtifactPushedBeforeDispatch_NonProjectLevel(t *testin
 		t.Fatal("expected held=true")
 	}
 
-	pushJobName := "tide-push-" + string(project.UID)
+	pushJobName := artifactPushJobName(project.UID)
 	var pushJob batchv1.Job
 	if err := c.Get(ctx, client.ObjectKey{Namespace: "default", Name: pushJobName}, &pushJob); err != nil {
 		t.Errorf("expected the artifact-stage push Job %q to exist for a non-Project rescope: %v", pushJobName, err)
@@ -557,7 +557,7 @@ func TestReconcileRescope_ProjectLevelSkipsArtifactStaging(t *testing.T) {
 		t.Fatal("expected held=true")
 	}
 
-	pushJobName := "tide-push-" + string(project.UID)
+	pushJobName := artifactPushJobName(project.UID)
 	var pushJob batchv1.Job
 	getErr := c.Get(ctx, client.ObjectKey{Namespace: "default", Name: pushJobName}, &pushJob)
 	if getErr == nil {

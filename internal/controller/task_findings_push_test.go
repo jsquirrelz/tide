@@ -76,18 +76,28 @@ func findingsTaskReconciler(c client.Client, s *runtime.Scheme) *TaskReconciler 
 	}
 }
 
-// pushJobFor returns the deterministic BOUNDARY push Job's NamespacedName
-// for project. Named for the pre-Phase-64.1 shared name; kept pointing at
-// the boundary name (Plan 02 flips this file's own push Jobs, not this
-// plan's).
+// pushJobFor returns the deterministic push Job's NamespacedName that
+// maybeTriggerTaskFindingsPush actually CREATES when neither push-class Job
+// exists yet — the artifact class (triggerArtifactPush), per Phase 64.1
+// Plan 02's split. Named for this file's pre-Phase-64.1 shared name; every
+// call site below is reading back a Job maybeTriggerTaskFindingsPush itself
+// dispatched, so it must follow triggerArtifactPush's own name.
 func pushJobFor(project *tideprojectv1alpha3.Project) types.NamespacedName {
-	return types.NamespacedName{Name: "tide-push-" + string(project.UID), Namespace: project.Namespace}
+	return artifactPushJobFor(project)
 }
 
 // artifactPushJobFor returns the deterministic ARTIFACT-class push Job's
 // NamespacedName for project (Phase 64.1 D-01's dual-name piggyback check).
 func artifactPushJobFor(project *tideprojectv1alpha3.Project) types.NamespacedName {
 	return types.NamespacedName{Name: artifactPushJobName(project.UID), Namespace: project.Namespace}
+}
+
+// boundaryPushJobFor returns the deterministic BOUNDARY-class push Job's
+// NamespacedName for project — used only by the two cross-class piggyback
+// fixtures (RESEARCH Pitfall 1) that seed an in-flight BOUNDARY push and
+// assert maybeTriggerTaskFindingsPush's dual-name check still recognizes it.
+func boundaryPushJobFor(project *tideprojectv1alpha3.Project) types.NamespacedName {
+	return types.NamespacedName{Name: boundaryPushJobName(project.UID), Namespace: project.Namespace}
 }
 
 // ---------- (a) THE BLOCKER PROOF ----------
@@ -180,10 +190,11 @@ func TestTaskFindingsPush_BusyRace_RetriesThenCarries(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := findingsPushTestProject()
 	task := taskCR("t-halted", "uid-halted-task", tideprojectv1alpha3.LevelPhaseVerifyHalted, true)
+	busyName := boundaryPushJobFor(project)
 	busy := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "tide-push-" + string(project.UID),
-			Namespace:   project.Namespace,
+			Name:        busyName.Name,
+			Namespace:   busyName.Namespace,
 			Annotations: map[string]string{stagedEnvelopesAnnotation: "uid-other:milestone/m-other"},
 		},
 	}
@@ -428,10 +439,11 @@ func TestVerifyHaltedTerminal_RequeueBounded(t *testing.T) {
 	t.Run("busy push Job not carrying the entry: 30s cadence", func(t *testing.T) {
 		project := findingsPushTestProject()
 		task := labeledTaskCR("t-busy", "uid-busy", tideprojectv1alpha3.LevelPhaseVerifyHalted, true, project)
+		busyName := boundaryPushJobFor(project)
 		busy := &batchv1.Job{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:        "tide-push-" + string(project.UID),
-				Namespace:   project.Namespace,
+				Name:        busyName.Name,
+				Namespace:   busyName.Namespace,
 				Annotations: map[string]string{stagedEnvelopesAnnotation: "uid-other:milestone/m-other"},
 			},
 		}
