@@ -66,6 +66,7 @@ Two warnings concern the new D-1 usage pipeline's incomplete defensive typing �
 
 ### WR-01: `_safe_int` passes negative values through — negative provider usage becomes a negative `estimatedCostCents` that reduces recorded budget spend
 
+**Status:** FIXED — RED-first regression test `test_run_agent_usage_sink_clamps_negative_metadata` (`53e6f2a8`), root fix clamping `_safe_int` to non-negative at the contract declaration (`aa127245`); pricing-layer defense in depth landed with WR-02's `_as_count` (`c416f8cb`, pins `estimatedCostCents == 0` on the negative repro). Manager-side `budget.RollUpUsage` sign guard remains noted for a future phase.
 **File:** `cmd/tide-langgraph-verifier/verifier/agent.py:205-211` (with downstream exposure in `cmd/tide-langgraph-verifier/verifier/pricing.py:224-247` and, out of this phase's file scope, `internal/budget/tally.go:70-71`)
 **Issue:** `_safe_int`'s docstring promises "a non-negative-by-construction int", but the implementation returns any non-bool `int` — including negatives — unclamped:
 
@@ -96,6 +97,7 @@ Optionally also floor `estimatedCostCents` at 0 in `build_usage` as defense-in-d
 
 ### WR-02: `pricing.build_usage` is not total over type-anomalous sink values — a non-int in `raw_usage` raises inside the terminal-write path and loses the envelope
 
+**Status:** FIXED — RED-first regression tests `test_present_but_non_int_raw_usage_values_coerce_to_zero` + `test_negative_raw_usage_values_clamp_to_zero` (`eae5a01f`), fix adds `_as_count` (mirroring `_safe_int`'s corrected form) applied to all five `raw_usage` reads so the totality claim is enforced locally (`c416f8cb`). Full verifier suite 438/438 green after both fixes.
 **File:** `cmd/tide-langgraph-verifier/verifier/pricing.py:224-233` (call sites: `cmd/tide-langgraph-verifier/verifier/__main__.py:815-836, 1019-1026, 1044-1048, 1097-1101, 1200`)
 **Issue:** `_assemble_usage`'s docstring claims "Never raises: both pricing.effective_table and pricing.build_usage are total over their inputs", and `build_usage`'s claims "a partial aggregation can never raise inside the terminal write path." Neither is true for a present-but-non-int value: `raw_usage.get("input_tokens", 0)` returns `None` (or a str) when the key exists with a wrong-typed value, and `input_tokens * price["inputCentsPerMTok"]` in `cost()` then raises `TypeError`. Several `_assemble_usage` call sites sit **inside `except` arms** (`__main__.py:1021-1024, 1044-1046, 1097-1099`) — an exception there escapes `main()` entirely, so neither the termination stub nor `out.json` is ever written: exactly the silent-envelope-loss class the fail-closed D-01 architecture exists to prevent. Today the only production writer of the sink is `_aggregate_usage` (which guarantees ints), so the guarantee holds transitively — but it is enforced two layers away from where it is claimed, and any injected/future `run_agent_fn` or sink producer with a `None` value crashes the one code path that must never crash.
 **Fix:** Coerce inside `build_usage` so the claimed totality is local:
