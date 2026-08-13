@@ -127,3 +127,8 @@ None - no external service configuration required.
 ---
 *Phase: 64-address-tech-debt-usage-population-integration-seams-d-1-f1*
 *Completed: 2026-08-13*
+
+## Self-Check: PASSED
+
+- All 9 claimed files verified present on disk (5 Go source/test files, 2 shipped CRD YAMLs, this SUMMARY.md, deferred-items.md).
+- All 6 claimed commit hashes (`e4bee094`, `f5cd550d`, `fea7d986`, `ed8db1a7`, `ee75de7f`, `90599d9c`) verified present in `git log --oneline --all`.
