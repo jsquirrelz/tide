@@ -340,6 +340,141 @@ func TestReservationStore_TotalReservedFor_OverEveryUIDEqualsTotalReserved(t *te
 	}
 }
 
+// ---------- ReleaseDerived (F2: cull path derived-key sweep) ----------
+
+// TestReservationStore_ReleaseDerived proves the sweep deletes every derived
+// key in uid-a's own namespace, leaves the bare uid-a key untouched (the
+// caller's existing Release owns that), leaves an unrelated sibling's bare
+// and derived keys untouched, and reports the count released.
+func TestReservationStore_ReleaseDerived(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 500)
+	s.Reserve("uid-a-filter", 100)
+	s.Reserve("uid-a-filter-seat0", 50)
+	s.Reserve("uid-a-filter-seat1", 50)
+	s.Reserve("uid-b", 200)
+	s.Reserve("uid-b-filter", 75)
+
+	got := s.ReleaseDerived("uid-a")
+	if got != 3 {
+		t.Errorf("ReleaseDerived(uid-a) returned %d; want 3 (filter + 2 seats)", got)
+	}
+
+	if got := s.ReservedFor("uid-a"); got != 500 {
+		t.Errorf("uid-a bare key = %d after ReleaseDerived; want 500 (untouched — Release owns the bare key)", got)
+	}
+	for _, key := range []string{"uid-a-filter", "uid-a-filter-seat0", "uid-a-filter-seat1"} {
+		if got := s.ReservedFor(key); got != 0 {
+			t.Errorf("%s = %d after ReleaseDerived(uid-a); want 0 (released)", key, got)
+		}
+	}
+	// Non-target sibling untouched.
+	if got := s.ReservedFor("uid-b"); got != 200 {
+		t.Errorf("uid-b = %d after ReleaseDerived(uid-a); want 200 (untouched — different UID's own namespace)", got)
+	}
+	if got := s.ReservedFor("uid-b-filter"); got != 75 {
+		t.Errorf("uid-b-filter = %d after ReleaseDerived(uid-a); want 75 (untouched — different UID's own namespace)", got)
+	}
+}
+
+// TestReservationStore_ReleaseDerived_NoDerivedKeysIsNoOp proves the sweep is
+// idempotent — safe to repeat on a resumed cull pass that already swept.
+func TestReservationStore_ReleaseDerived_NoDerivedKeysIsNoOp(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 500)
+
+	got := s.ReleaseDerived("uid-a")
+	if got != 0 {
+		t.Errorf("ReleaseDerived(uid-a) with no derived keys returned %d; want 0", got)
+	}
+	if got := s.ReservedFor("uid-a"); got != 500 {
+		t.Errorf("uid-a = %d after no-op ReleaseDerived; want 500 (untouched)", got)
+	}
+
+	// Repeating the sweep must still be a no-op.
+	got = s.ReleaseDerived("uid-a")
+	if got != 0 {
+		t.Errorf("second ReleaseDerived(uid-a) returned %d; want 0 (idempotent)", got)
+	}
+}
+
+func TestReservationStore_ReleaseDerived_NilReceiver(t *testing.T) {
+	var s *ReservationStore
+	got := s.ReleaseDerived("uid-a") // must not panic
+	if got != 0 {
+		t.Errorf("nil receiver ReleaseDerived: want 0, got %d", got)
+	}
+}
+
+// ---------- TotalReservedForIncludingDerived (F2: cull-path committed measurement) ----------
+
+// TestReservationStore_TotalReservedForIncludingDerived proves the
+// derived-inclusive sum adds uid-a's bare key plus every "uid-a-" prefixed
+// key exactly once, and does not pull in an unrelated sibling's keys.
+func TestReservationStore_TotalReservedForIncludingDerived(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 300)
+	s.Reserve("uid-a-filter", 100)
+	s.Reserve("uid-b", 200)
+	s.Reserve("uid-b-filter", 50)
+
+	got := s.TotalReservedForIncludingDerived([]string{"uid-a"})
+	want := int64(400) // 300 (bare) + 100 (derived) — uid-b's keys excluded
+	if got != want {
+		t.Errorf("TotalReservedForIncludingDerived([uid-a]) = %d, want %d", got, want)
+	}
+}
+
+func TestReservationStore_TotalReservedForIncludingDerived_DeduplicatesUIDs(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 300)
+	s.Reserve("uid-a-filter", 100)
+
+	got := s.TotalReservedForIncludingDerived([]string{"uid-a", "uid-a", "uid-a"})
+	want := int64(400)
+	if got != want {
+		t.Errorf("TotalReservedForIncludingDerived(duplicated uid-a) = %d, want %d (never double-count)", got, want)
+	}
+}
+
+func TestReservationStore_TotalReservedForIncludingDerived_NilReceiverAndEmpty(t *testing.T) {
+	var s *ReservationStore
+	if got := s.TotalReservedForIncludingDerived([]string{"uid-a"}); got != 0 {
+		t.Errorf("nil receiver TotalReservedForIncludingDerived: want 0, got %d", got)
+	}
+
+	active := NewReservationStore()
+	active.Reserve("uid-a", 100)
+	if got := active.TotalReservedForIncludingDerived(nil); got != 0 {
+		t.Errorf("TotalReservedForIncludingDerived(nil): want 0, got %d", got)
+	}
+	if got := active.TotalReservedForIncludingDerived([]string{}); got != 0 {
+		t.Errorf("TotalReservedForIncludingDerived(empty): want 0, got %d", got)
+	}
+}
+
+// ---------- TotalReserved: no-cap-bypass property (T-64-12) ----------
+
+// TestReservationStore_TotalReserved_IncludesDerivedKeys locks in the
+// property that keeps a stranded derived reservation counting against the
+// project-wide cap even before ReleaseDerived sweeps it: TotalReserved sums
+// the WHOLE map, derived keys included, so the pre-fix bug (which never
+// released a derived key) erred conservative — it shrank headroom, it never
+// created a cap bypass. A future refactor must not silently narrow
+// TotalReserved to bare keys only, which would reopen a cap bypass.
+func TestReservationStore_TotalReserved_IncludesDerivedKeys(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 300)
+	s.Reserve("uid-a-filter", 100)
+	s.Reserve("uid-a-filter-seat0", 50)
+
+	got := s.TotalReserved()
+	want := int64(450)
+	if got != want {
+		t.Errorf("TotalReserved() = %d, want %d (no-cap-bypass property: derived keys must count against the project-wide cap, T-64-12)", got, want)
+	}
+}
+
 // ---------- Nil-receiver safety ----------
 
 func TestReservationStore_NilReceiver(t *testing.T) {
