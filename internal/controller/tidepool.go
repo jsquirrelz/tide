@@ -91,14 +91,15 @@ func listTidepoolSiblings(ctx context.Context, c client.Client, reduce *tideproj
 }
 
 // tidepoolTerminalCount returns how many of siblings have reached a terminal
-// phase (Succeeded or Failed) — used only for the D-15 log-line vocabulary;
-// computeTidepoolReadiness recomputes its own terminal/succeeded counts
-// independently so the two never share mutable state.
+// phase (Succeeded, Failed, or Culled) — used only for the D-15 log-line
+// vocabulary; computeTidepoolReadiness recomputes its own terminal/succeeded
+// counts independently so the two never share mutable state (do not refactor
+// one to call the other).
 func tidepoolTerminalCount(siblings []tideprojectv1alpha3.Task) int {
 	n := 0
 	for i := range siblings {
 		switch siblings[i].Status.Phase {
-		case tideprojectv1alpha3.LevelPhaseSucceeded, tideprojectv1alpha3.LevelPhaseFailed:
+		case tideprojectv1alpha3.LevelPhaseSucceeded, tideprojectv1alpha3.LevelPhaseFailed, tideprojectv1alpha3.LevelPhaseCulled:
 			n++
 		}
 	}
@@ -110,7 +111,7 @@ func tidepoolTerminalCount(siblings []tideprojectv1alpha3.Task) int {
 // the group did not clear reduce.minSuccess, that the group has failed
 // (groupFailed).
 //
-// D-08's edge class: ALL siblings terminal (Succeeded or Failed) AND
+// D-08's edge class: ALL siblings terminal (Succeeded, Failed, or Culled) AND
 // succeeded >= minSuccess. This is why the function is structurally separate
 // from computeGlobalIndegree (task_controller.go:2155) — see this file's
 // header comment for the deadlock signature reusing that resolver would
@@ -133,6 +134,15 @@ func (r *TaskReconciler) computeTidepoolReadiness(siblings []tideprojectv1alpha3
 			terminal++
 			succeeded++
 		case tideprojectv1alpha3.LevelPhaseFailed:
+			terminal++
+		case tideprojectv1alpha3.LevelPhaseCulled:
+			// F2: a culled sibling is a human-decided terminal (OVR-01) —
+			// it is deliberately kept as its own case rather than merged
+			// into LevelPhaseFailed's arm so a reader sees Culled is
+			// explicitly recognized. It counts toward terminal so the
+			// group's reduce can reach a decision instead of requeueing
+			// forever, but never toward succeeded — a culled candidate
+			// must never satisfy reduce.minSuccess.
 			terminal++
 		}
 	}

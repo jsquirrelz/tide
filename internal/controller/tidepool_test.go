@@ -126,6 +126,45 @@ func TestComputeTidepoolReadiness_EmptySiblings_ChildlessContract(t *testing.T) 
 	}
 }
 
+func TestComputeTidepoolReadiness_Culled_CountsAsTerminal_NeverSucceeded(t *testing.T) {
+	r := &TaskReconciler{}
+	// F2: a culled sibling (OVR-01 human-decided terminal) must count toward
+	// terminal so the group's reduce CR reaches a decision instead of
+	// requeueing on the ordinary 10s park forever — but never toward
+	// succeeded, since the operator explicitly stopped that candidate.
+	siblings := []tideprojectv1alpha3.Task{
+		tidepoolSiblingPhase(tideprojectv1alpha3.LevelPhaseSucceeded),
+		tidepoolSiblingPhase(tideprojectv1alpha3.LevelPhaseSucceeded),
+		tidepoolSiblingPhase(tideprojectv1alpha3.LevelPhaseCulled),
+	}
+	if got := tidepoolTerminalCount(siblings); got != 3 {
+		t.Errorf("expected tidepoolTerminalCount=3 (Culled counts as terminal for the D-15 log line); got %d", got)
+	}
+	ready, groupFailed := r.computeTidepoolReadiness(siblings, 2)
+	if !ready {
+		t.Error("expected ready=true: 2 succeeded >= minSuccess=2, the Culled sibling is terminal and tolerated")
+	}
+	if groupFailed {
+		t.Error("expected groupFailed=false")
+	}
+}
+
+func TestComputeTidepoolReadiness_CulledBelowMinSuccess_GroupFailed(t *testing.T) {
+	r := &TaskReconciler{}
+	siblings := []tideprojectv1alpha3.Task{
+		tidepoolSiblingPhase(tideprojectv1alpha3.LevelPhaseSucceeded),
+		tidepoolSiblingPhase(tideprojectv1alpha3.LevelPhaseCulled),
+		tidepoolSiblingPhase(tideprojectv1alpha3.LevelPhaseCulled),
+	}
+	ready, groupFailed := r.computeTidepoolReadiness(siblings, 2)
+	if ready {
+		t.Error("expected ready=false: 1 succeeded < minSuccess=2")
+	}
+	if !groupFailed {
+		t.Error("expected groupFailed=true: a culled sibling is terminal but never satisfies minSuccess, so the group fails cleanly instead of spinning")
+	}
+}
+
 // ---------- countQuorumApprovals (Task 2, D-05) ----------
 
 func TestCountQuorumApprovals_NoRecordedVerdict_CountsAsApproval(t *testing.T) {
