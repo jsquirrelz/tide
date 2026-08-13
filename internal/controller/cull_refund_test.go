@@ -35,6 +35,7 @@ import (
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/owner"
 )
 
 var cullRefundFixedRequestedAt = metav1.NewTime(time.Date(2026, 8, 6, 10, 0, 0, 0, time.UTC))
@@ -441,6 +442,137 @@ func TestCullRefund_EmitsOversightSpanWithMovedAmount(t *testing.T) {
 	reason, ok := attrValue(span.Attributes, "tide.oversight.reason")
 	if !ok || reason.AsString() != tideprojectv1alpha3.ReasonCulledByOperator {
 		t.Errorf("tide.oversight.reason = %v (found=%v); want %q", reason, ok, tideprojectv1alpha3.ReasonCulledByOperator)
+	}
+}
+
+// newCullTidepoolSibling builds a newCullTask fixture additionally labeled
+// as a tidepool sibling (owner.LabelTidepoolGroup/LabelTidepoolRole) — the
+// first test in the repo intersecting the cull cascade with tidepool
+// reservation keys. Nothing here exercises a real reduce dispatch; the
+// labels only need to be present for realism.
+func newCullTidepoolSibling(name, planRef, groupName string) *tideprojectv1alpha3.Task {
+	task := newCullTask(name, planRef)
+	task.Labels[owner.LabelTidepoolGroup] = groupName
+	task.Labels[owner.LabelTidepoolRole] = "sibling"
+	return task
+}
+
+// TestCullRefund_TidepoolDerivedKeys_ReleasedAndMeasured is F2's core
+// regression: a culled Phase whose Plan owns two tidepool siblings. t1 is
+// terminal/settled at 1200; t2 is still in-flight, holding a bare
+// reservation of 300 PLUS derived filter/tournament-seat reservations of 100
+// and 50 (the literal key strings are used directly here — not the
+// filterVerifierReservationKey helper — so this test pins the wire-visible
+// key shape rather than importing the derivation helper, which stays
+// sole-sourced in tidepool_rails.go).
+//
+// After cullRefund: every one of t2's three keys must report ReservedFor ==
+// 0 (T-64-09 — the derived sweep), and the moved amount must equal the phase
+// envelope minus (settled + bare + derived) — proving the derived
+// reservations were counted as COMMITTED before release, never refunded
+// away (T-64-10).
+func TestCullRefund_TidepoolDerivedKeys_ReleasedAndMeasured(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	ms.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 2000}
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTidepoolSibling("t1", "pl", "reduce-x")
+	t1.Status.LoopStatus.CostCents = 1200 // terminal — already settled
+	t2 := newCullTidepoolSibling("t2", "pl", "reduce-x")
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1, t2)
+	store := budget.NewReservationStore()
+	t2UID := string(t2.UID)
+	store.Reserve(t2UID, 300)
+	store.Reserve(t2UID+"-filter", 100)
+	store.Reserve(t2UID+"-filter-seat0", 50)
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID), t2UID},
+	}
+	refundFn := cullRefund(store)
+
+	moved, err := refundFn(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("cullRefund: %v", err)
+	}
+	// committed = settled(1200) + bare(300) + derived(100+50) = 1650;
+	// refund = 5000 - 1650 = 3350.
+	if moved != 3350 {
+		t.Errorf("moved = %d; want 3350 (derived reservations counted as committed, not refunded away)", moved)
+	}
+	for _, key := range []string{t2UID, t2UID + "-filter", t2UID + "-filter-seat0"} {
+		if got := store.ReservedFor(key); got != 0 {
+			t.Errorf("%s = %d after cullRefund; want 0 (released — T-64-09)", key, got)
+		}
+	}
+
+	var gotMS tideprojectv1alpha3.Milestone
+	if err := c.Get(ctx, cullObjKey("ms"), &gotMS); err != nil {
+		t.Fatalf("get ms: %v", err)
+	}
+	if gotMS.Spec.Budget.AllocatedCents != 5350 {
+		t.Errorf("ms.Spec.Budget.AllocatedCents = %d; want 5350 (2000 + 3350 refund)", gotMS.Spec.Budget.AllocatedCents)
+	}
+
+	// Idempotence: a resumed/repeated pass must no-op, including the derived
+	// sweep on an already-swept store (releases nothing, errors on nothing).
+	secondMoved, err := refundFn(ctx, c, project, res)
+	if err != nil {
+		t.Fatalf("second cullRefund: %v", err)
+	}
+	if secondMoved != 0 {
+		t.Errorf("second run moved = %d; want 0 (CullRefundKey already matches — no-op)", secondMoved)
+	}
+	for _, key := range []string{t2UID, t2UID + "-filter", t2UID + "-filter-seat0"} {
+		if got := store.ReservedFor(key); got != 0 {
+			t.Errorf("%s = %d after second cullRefund; want 0 (repeated sweep stays idempotent)", key, got)
+		}
+	}
+}
+
+// TestCullRefund_NonCulledSiblingDerivedKeysSurvive proves a sibling NOT
+// named in CulledTaskUIDs keeps both its bare and derived reservations after
+// cullRefund — the ReleaseDerived sweep is bounded to exactly the culled
+// UIDs' own key namespaces (T-64-11).
+func TestCullRefund_NonCulledSiblingDerivedKeysSurvive(t *testing.T) {
+	ctx := context.Background()
+	project := newCullProject("proj")
+	ms := newCullMilestone("ms")
+	ph := newCullPhase("ph", "ms")
+	ph.Spec.Budget = &tideprojectv1alpha3.BudgetEnvelope{AllocatedCents: 5000}
+	ph.Spec.Culled = &tideprojectv1alpha3.CullMarker{RequestedAt: cullRefundFixedRequestedAt}
+	pl := newCullPlan("pl", "ph")
+	t1 := newCullTidepoolSibling("t1", "pl", "reduce-x")
+	t1.Status.LoopStatus.CostCents = 1200
+	// t3 belongs to a different, NON-culled group and is deliberately left
+	// out of res.CulledTaskUIDs below.
+	t3 := newCullTidepoolSibling("t3", "pl", "reduce-y")
+
+	c := newCullFakeClient(t, project, ms, ph, pl, t1, t3)
+	store := budget.NewReservationStore()
+	t3UID := string(t3.UID)
+	store.Reserve(t3UID, 200)
+	store.Reserve(t3UID+"-filter", 80)
+
+	res := &cullCascadeResult{
+		Seeds:          []cullSeed{{Kind: "Phase", Name: "ph", UID: ph.UID}},
+		CulledTaskUIDs: []string{string(t1.UID)}, // t3 NOT included
+	}
+	if _, err := cullRefund(store)(ctx, c, project, res); err != nil {
+		t.Fatalf("cullRefund: %v", err)
+	}
+
+	if got := store.ReservedFor(t3UID); got != 200 {
+		t.Errorf("t3 bare reservation = %d after cullRefund; want 200 (untouched — not a culled UID)", got)
+	}
+	if got := store.ReservedFor(t3UID + "-filter"); got != 80 {
+		t.Errorf("t3 derived reservation = %d after cullRefund; want 80 (untouched — not a culled UID)", got)
 	}
 }
 
