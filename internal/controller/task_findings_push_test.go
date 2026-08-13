@@ -76,9 +76,18 @@ func findingsTaskReconciler(c client.Client, s *runtime.Scheme) *TaskReconciler 
 	}
 }
 
-// pushJobFor returns the deterministic push Job's NamespacedName for project.
+// pushJobFor returns the deterministic BOUNDARY push Job's NamespacedName
+// for project. Named for the pre-Phase-64.1 shared name; kept pointing at
+// the boundary name (Plan 02 flips this file's own push Jobs, not this
+// plan's).
 func pushJobFor(project *tideprojectv1alpha3.Project) types.NamespacedName {
 	return types.NamespacedName{Name: "tide-push-" + string(project.UID), Namespace: project.Namespace}
+}
+
+// artifactPushJobFor returns the deterministic ARTIFACT-class push Job's
+// NamespacedName for project (Phase 64.1 D-01's dual-name piggyback check).
+func artifactPushJobFor(project *tideprojectv1alpha3.Project) types.NamespacedName {
+	return types.NamespacedName{Name: artifactPushJobName(project.UID), Namespace: project.Namespace}
 }
 
 // ---------- (a) THE BLOCKER PROOF ----------
@@ -213,6 +222,87 @@ func TestTaskFindingsPush_BusyRace_RetriesThenCarries(t *testing.T) {
 	staged := job.Annotations[stagedEnvelopesAnnotation]
 	if !strings.Contains(staged, "uid-halted-task:task/t-halted") {
 		t.Errorf("staged-envelopes annotation = %q, want to contain the task entry", staged)
+	}
+}
+
+// ---------- (c2) Dual-name piggyback: Phase 64.1 D-01 ----------
+
+// TestTaskFindingsPush_DualName_CarriedFromArtifactClassJob seeds a Job at
+// the ARTIFACT-class name (never the boundary name) whose
+// stagedEnvelopesAnnotation already carries the task's entry — the trigger
+// must report findingsPushCarried without creating a second Job, proving
+// the dual-name check reads the artifact-class identity, not just the
+// boundary one.
+func TestTaskFindingsPush_DualName_CarriedFromArtifactClassJob(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := findingsPushTestProject()
+	task := taskCR("t-halted", "uid-halted-task", tideprojectv1alpha3.LevelPhaseVerifyHalted, true)
+	artifactJobName := artifactPushJobFor(project)
+	artifactJob := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        artifactJobName.Name,
+			Namespace:   artifactJobName.Namespace,
+			Annotations: map[string]string{stagedEnvelopesAnnotation: "uid-halted-task:task/t-halted"},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(project, task, artifactJob).Build()
+	r := findingsTaskReconciler(c, s)
+
+	outcome, err := r.maybeTriggerTaskFindingsPush(context.Background(), task, project)
+	if err != nil {
+		t.Fatalf("maybeTriggerTaskFindingsPush: %v", err)
+	}
+	if outcome != findingsPushCarried {
+		t.Errorf("outcome=%d want findingsPushCarried when the artifact-class Job already carries the entry", outcome)
+	}
+
+	var confirmJob batchv1.Job
+	if err := c.Get(context.Background(), artifactJobName, &confirmJob); err != nil {
+		t.Fatalf("expected the pre-seeded artifact-class Job to still exist at artifactPushJobFor: %v", err)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	if len(jobs.Items) != 1 {
+		t.Errorf("expected exactly 1 Job (the pre-seeded artifact-class one, no redundant dispatch); got %d", len(jobs.Items))
+	}
+}
+
+// TestTaskFindingsPush_DualName_BusyArtifactClassJobRetriesWithoutSecondDispatch
+// seeds a Job at the ARTIFACT-class name whose annotation LACKS the task's
+// entry — the trigger must report findingsPushRetryable and must NOT
+// dispatch a second (redundant) artifact push while that Job is in flight.
+func TestTaskFindingsPush_DualName_BusyArtifactClassJobRetriesWithoutSecondDispatch(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := findingsPushTestProject()
+	task := taskCR("t-halted", "uid-halted-task", tideprojectv1alpha3.LevelPhaseVerifyHalted, true)
+	artifactJobName := artifactPushJobFor(project)
+	artifactJob := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        artifactJobName.Name,
+			Namespace:   artifactJobName.Namespace,
+			Annotations: map[string]string{stagedEnvelopesAnnotation: "uid-other:milestone/m-other"},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(project, task, artifactJob).Build()
+	r := findingsTaskReconciler(c, s)
+
+	outcome, err := r.maybeTriggerTaskFindingsPush(context.Background(), task, project)
+	if err != nil {
+		t.Fatalf("maybeTriggerTaskFindingsPush: %v", err)
+	}
+	if outcome != findingsPushRetryable {
+		t.Errorf("outcome=%d want findingsPushRetryable while the busy artifact-class Job's annotation lacks this Task's entry", outcome)
+	}
+
+	var jobs batchv1.JobList
+	if err := c.List(context.Background(), &jobs); err != nil {
+		t.Fatalf("list jobs: %v", err)
+	}
+	if len(jobs.Items) != 1 {
+		t.Errorf("busy artifact-class Job must not trigger a second (redundant) dispatch; got %d Jobs", len(jobs.Items))
 	}
 }
 

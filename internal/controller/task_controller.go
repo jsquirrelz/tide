@@ -4662,17 +4662,30 @@ const (
 // image-not-configured Info log every cadence tick for a state that cannot
 // change without a config edit — which re-enqueues through the watch).
 //
-// Edge-gated on stagedEnvelopesAnnotation (Defect E / DASH-02): once a push
-// Job's carried-entry set includes this Task's own <uid>:task/<name> entry,
-// findingsPushCarried — callers stop retrying (T-53-23 no-churn). While a
-// push Job exists but has not YET carried the entry (a race with an
-// in-flight push snapshotted before this Task's status patch landed),
-// returns findingsPushRetryable, err=nil — the ProjectReconciler's
+// Edge-gated on stagedEnvelopesAnnotation (Defect E / DASH-02), now checked
+// across BOTH push-class Job identities (Phase 64.1 D-01): once EITHER the
+// boundary-push Job (boundaryPushJobName) or the artifact-push Job
+// (artifactPushJobName) carries this Task's own <uid>:task/<name> entry,
+// findingsPushCarried — callers stop retrying (T-53-23 no-churn). The
+// cross-class piggyback is deliberate (RESEARCH Pitfall 1): a boundary
+// push's own collectStageEnvelopes call carries the same task entry as a
+// byproduct, so this trigger must recognize that carry and not dispatch a
+// redundant artifact push while a boundary push is already in flight.
+//
+// While a push Job exists on either name but has not YET carried the entry
+// (a race with an in-flight push snapshotted before this Task's status
+// patch landed), returns findingsPushRetryable, err=nil. The heal differs by
+// class post-Phase-64.1: for the BOUNDARY-name Job, the ProjectReconciler's
 // isStaleArtifactPush supersede path independently heals this once the
-// in-flight Job completes. While no push Job exists, dispatches a fresh one
-// via triggerArtifactPush, passing this Task as the ensure-entry so the
-// just-patched Task rides the push even though the informer cache backing
-// collectStageEnvelopes' List may not yet have observed the patch.
+// in-flight Job completes; the ARTIFACT-name Job has no such supersede
+// path — its heal is re-dispatch, i.e. the artifact Job's 300s TTL expires,
+// the next level trigger recomputes the full cumulative map, and the
+// restage lands as an idempotent clean-tree skip if nothing changed.
+//
+// While NEITHER Job exists, dispatches a fresh one via triggerArtifactPush,
+// passing this Task as the ensure-entry so the just-patched Task rides the
+// push even though the informer cache backing collectStageEnvelopes' List
+// may not yet have observed the patch.
 //
 // Errors ARE returned to the caller (never swallowed here), but every call
 // site treats them as non-fatal — logged and continued, never failing the
@@ -4708,30 +4721,56 @@ func (r *TaskReconciler) maybeTriggerTaskFindingsPush(ctx context.Context, task 
 		return findingsPushRetryable, nil
 	}
 
-	pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
 	entry := stageEntry("task", task.Name, string(task.UID))
 
-	var existing batchv1.Job
-	getErr := r.Get(ctx, client.ObjectKey{Name: pushJobName, Namespace: project.Namespace}, &existing)
-	switch {
-	case getErr == nil:
-		for e := range strings.SplitSeq(existing.Annotations[stagedEnvelopesAnnotation], ",") {
-			if e == entry {
-				return findingsPushCarried, nil
-			}
-		}
-		// Busy but not yet carrying this Task's entry: isStaleArtifactPush
-		// (project_controller.go) independently heals this once the
-		// in-flight Job completes — nothing more to do here.
-		return findingsPushRetryable, nil
-	case apierrors.IsNotFound(getErr):
-		if tErr := triggerArtifactPush(ctx, r.Client, r.Scheme, project, "task", r.Deps.TidePushImage, r.sharedPVCName(), r.Deps.HelmProviderDefaults, task); tErr != nil {
-			return findingsPushRetryable, tErr
-		}
-		return findingsPushRetryable, nil
-	default:
-		return findingsPushRetryable, getErr
+	var boundaryJob batchv1.Job
+	boundaryErr := r.Get(ctx, client.ObjectKey{Name: boundaryPushJobName(project.UID), Namespace: project.Namespace}, &boundaryJob)
+	if boundaryErr != nil && !apierrors.IsNotFound(boundaryErr) {
+		return findingsPushRetryable, boundaryErr
 	}
+	boundaryFound := boundaryErr == nil
+
+	var artifactJob batchv1.Job
+	artifactErr := r.Get(ctx, client.ObjectKey{Name: artifactPushJobName(project.UID), Namespace: project.Namespace}, &artifactJob)
+	if artifactErr != nil && !apierrors.IsNotFound(artifactErr) {
+		return findingsPushRetryable, artifactErr
+	}
+	artifactFound := artifactErr == nil
+
+	if (boundaryFound && stagedEnvelopeCarries(&boundaryJob, entry)) ||
+		(artifactFound && stagedEnvelopeCarries(&artifactJob, entry)) {
+		return findingsPushCarried, nil
+	}
+	if boundaryFound || artifactFound {
+		// Busy on at least one push-class Job but neither carries this
+		// Task's entry yet: the boundary-name Job self-heals via
+		// isStaleArtifactPush (project_controller.go); the artifact-name
+		// Job self-heals via TTL-bounded re-dispatch (see this function's
+		// own doc comment) — nothing more to do here.
+		return findingsPushRetryable, nil
+	}
+
+	if tErr := triggerArtifactPush(ctx, r.Client, r.Scheme, project, "task", r.Deps.TidePushImage, r.sharedPVCName(), r.Deps.HelmProviderDefaults, task); tErr != nil {
+		return findingsPushRetryable, tErr
+	}
+	return findingsPushRetryable, nil
+}
+
+// stagedEnvelopeCarries reports whether job's stagedEnvelopesAnnotation CSV
+// contains entry. nil-safe: a nil job reports false. Shared by
+// maybeTriggerTaskFindingsPush's dual push-class check (Phase 64.1 D-01) so
+// the CSV membership test is written once, applied to both the
+// boundary-push and artifact-push Job identities.
+func stagedEnvelopeCarries(job *batchv1.Job, entry string) bool {
+	if job == nil {
+		return false
+	}
+	for e := range strings.SplitSeq(job.Annotations[stagedEnvelopesAnnotation], ",") {
+		if e == entry {
+			return true
+		}
+	}
+	return false
 }
 
 // haltVerify handles the fail-closed non-APPROVED exit of the verify loop —

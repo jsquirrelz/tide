@@ -572,7 +572,7 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 	// Complete; a mid-run SUCCESS must also stamp LastPushedSHA (D-14)
 	// immediately rather than going stale until Complete.
 	if project.Spec.Git != nil && project.Spec.Git.RepoURL != "" {
-		midRunPushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+		midRunPushJobName := boundaryPushJobName(project.UID)
 		var midRunPush batchv1.Job
 		midRunErr := r.Get(ctx, types.NamespacedName{Name: midRunPushJobName, Namespace: project.Namespace}, &midRunPush)
 		switch {
@@ -843,7 +843,7 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 	// LastPushedSHA (idempotent clean-tree skip; bounded by maxBoundaryPushAttempts).
 	if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionBoundaryPushed); c != nil &&
 		c.Status == metav1.ConditionTrue {
-		pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+		pushJobName := boundaryPushJobName(project.UID)
 		var terminalPush batchv1.Job
 		switch gErr := r.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: project.Namespace}, &terminalPush); {
 		case apierrors.IsNotFound(gErr):
@@ -939,7 +939,7 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 	}
 
 	pvcName := r.sharedPVCName()
-	pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+	pushJobName := boundaryPushJobName(project.UID)
 	var existingPush batchv1.Job
 	pErr := r.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: project.Namespace}, &existingPush)
 	if pErr != nil && !apierrors.IsNotFound(pErr) {
@@ -1379,7 +1379,7 @@ func (r *ProjectReconciler) consumeBypassPushLeaseAnnotation(ctx context.Context
 	// Dispose of the classified terminal-failed push Job so neither the
 	// mid-run arm nor the Complete fast-path re-classifies the bypassed
 	// failure. Terminal-only: never delete a fresh in-flight push.
-	pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+	pushJobName := boundaryPushJobName(project.UID)
 	var pushJob batchv1.Job
 	getErr := r.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: project.Namespace}, &pushJob)
 	switch {
