@@ -18,6 +18,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
@@ -162,14 +163,44 @@ const pushWorkspaceVolume = "project-workspace"
 // before.
 const stagedEnvelopesAnnotation = "tideproject.k8s/staged-envelopes"
 
+// boundaryPushJobName returns the deterministic Job name for a Project's
+// boundary push — the push class that carries --integrate-task-branches
+// (triggerBoundaryPush / dispatchBoundaryPush). This is the ONLY place this
+// format literal may appear; every other production site MUST call this
+// function rather than recompute the raw literal independently (Phase 64.1
+// D-01 — a partial rename reintroduces the collision this helper exists to
+// close). The value is unchanged from the pre-Phase-64.1 shared name, so
+// this name can never collide with
+// artifactPushJobName's `tide-push-artifact-<project.UID>`,
+// `tide-push-wave-<plan.UID>-<i>` (triggerWaveIntegrationJob),
+// `tide-push-genfilter-stage-<reduceUID>` /
+// `tide-push-genfilter-prune-<reduceUID>` (generate_filter_salvage.go), or
+// any tournament-stage variant of the same.
+func boundaryPushJobName(projectUID types.UID) string {
+	return fmt.Sprintf("tide-push-%s", projectUID)
+}
+
+// artifactPushJobName returns the deterministic Job name for a Project's
+// artifact-stage push — the push class that stages planner artifacts
+// (collectStageEnvelopes) but never carries --integrate-task-branches.
+// Reserved here by Phase 64.1 Plan 01; triggerArtifactPush adopts it in
+// Plan 02, splitting the artifact-stage push off boundaryPushJobName's name
+// so the two push classes can never again be mistaken for one another via a
+// shared Job-existence check. Never collides with boundaryPushJobName's
+// `tide-push-<project.UID>` or any of the other names boundaryPushJobName's
+// own doc comment enumerates.
+func artifactPushJobName(projectUID types.UID) string {
+	return fmt.Sprintf("tide-push-artifact-%s", projectUID)
+}
+
 // buildPushJob constructs the K8s batchv1.Job that drives a single
 // level-boundary push for a Project.
 //
 // The Job's identity:
 //
-//   - Name: fmt.Sprintf("tide-push-%s", project.UID) — D-B5 serialization
-//     key. Two concurrent push attempts for the same Project collide on
-//     this name; the second hits K8s API AlreadyExists and the calling
+//   - Name: boundaryPushJobName(project.UID) — D-B5 serialization key.
+//     Two concurrent push attempts for the same Project collide on this
+//     name; the second hits K8s API AlreadyExists and the calling
 //     reconciler requeues. Per-Project push serialization is enforced by
 //     the K8s API server (no in-controller mutex needed).
 //
@@ -282,7 +313,7 @@ func buildPushJob(project *tideprojectv1alpha3.Project, pvcName string, opts Pus
 
 	job := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      fmt.Sprintf("tide-push-%s", project.UID),
+			Name:      boundaryPushJobName(project.UID),
 			Namespace: project.Namespace,
 			// Phase 34 D-02: every Job that merges into or pushes the run
 			// branch carries these two labels so gitWriterInFlightCount can

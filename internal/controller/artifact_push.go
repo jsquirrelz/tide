@@ -427,9 +427,22 @@ func buildArtifactStageMessage(level string) string {
 // cumulative planner-artifact staging map (37-06 / DASH-02).
 //
 // It mirrors triggerBoundaryPush's guard chain and single-flight semantics
-// EXACTLY — same deterministic Job name `tide-push-<project.UID>`, so the Phase 34
-// single-flight gate serializes boundary and artifact pushes into ONE writer
-// class (R-05). No new push mechanism, no second force-with-lease anchor path.
+// closely — same deterministic push Job builder (buildPushJob), same
+// git-writer labels, same PushOptions shape. Historically this trigger also
+// shared triggerBoundaryPush's exact Job name (`tide-push-<project.UID>`),
+// which the Phase 34 comment above described as serializing boundary and
+// artifact pushes into ONE writer class (R-05) — that framing is SUPERSEDED
+// by Phase 64.1 D-01: sharing one name let an artifact-only push (this
+// function; no --integrate-task-branches) satisfy a later boundary-push
+// trigger's single-flight existence check, silently starving the boundary
+// push and letting a terminal push land with approved task commits missing
+// from the run branch. Plan 02 splits this trigger onto its own
+// artifactPushJobName (`tide-push-artifact-<project.UID>`, reserved now in
+// push_helpers.go) so the two push classes can no longer be mistaken for one
+// another via a shared Job-existence check. The git-level write itself
+// remains serialized regardless — cmd/tide-push's own flock on
+// tide-integrate.lock (not this K8s-level Job-name check) is what actually
+// prevents two concurrent pushes from racing on the bare repo.
 //
 // Contract:
 //   - nil / git-less project → silent skip (nil).

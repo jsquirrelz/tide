@@ -124,7 +124,7 @@ func triggerBoundaryPush(
 		return nil
 	}
 
-	pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+	pushJobName := boundaryPushJobName(project.UID)
 
 	// Check existence first — idempotent dispatch (D-B5).
 	var existing batchv1.Job
