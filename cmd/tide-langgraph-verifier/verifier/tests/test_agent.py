@@ -74,6 +74,109 @@ def test_run_agent_one_tool_call_then_final_answer(monkeypatch, fixture_worktree
     assert result_text == "gate passed"
 
 
+def test_run_agent_sums_usage_across_rounds(monkeypatch, fixture_worktree: Path) -> None:
+    """D-1: a multi-round tool-calling loop must SUM usage_metadata across
+    every AIMessage, not sample only the last one — the same two-message
+    tool-call-then-answer shape as test_run_agent_one_tool_call_then_final_answer,
+    each message now carrying usage_metadata."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+    model = _fake_model(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "run_gate_command", "args": {}, "id": "call-1"}],
+                usage_metadata={
+                    "input_tokens": 100,
+                    "output_tokens": 10,
+                    "total_tokens": 110,
+                    "input_token_details": {"cache_read": 5, "cache_creation": 2},
+                },
+            ),
+            AIMessage(
+                content="gate passed",
+                usage_metadata={
+                    "input_tokens": 250,
+                    "output_tokens": 40,
+                    "total_tokens": 290,
+                },
+            ),
+        ]
+    )
+    usage_sink: dict[str, Any] = {}
+
+    result_text = agent.run_agent(model, "run the gate command", usage_sink=usage_sink)
+
+    assert result_text == "gate passed"
+    # Hand-written sums, not recomputed from the implementation.
+    assert usage_sink["input_tokens"] == 350
+    assert usage_sink["output_tokens"] == 50
+    assert usage_sink["cache_read_tokens"] == 5
+    assert usage_sink["cache_creation_tokens"] == 2
+    assert usage_sink["iterations"] == 2
+
+
+def test_run_agent_usage_sink_optional(monkeypatch, fixture_worktree: Path) -> None:
+    """DEC-2: omitting usage_sink behaves exactly as before D-1 — same
+    return value, no exception."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+    model = _fake_model(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "run_gate_command", "args": {}, "id": "call-1"}],
+            ),
+            AIMessage(content="gate passed"),
+        ]
+    )
+
+    result_text = agent.run_agent(model, "run the gate command")
+
+    assert result_text == "gate passed"
+
+
+def test_run_agent_usage_sink_populated_on_recursion_exhaustion(monkeypatch) -> None:
+    """T-64-17: a recursion-exhausted planner still burned tokens — the sink
+    is left with all five contract keys present as integers on the failure
+    path too (try/finally around the invoke), never partially written."""
+
+    class _RecursionLimitCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            raise GraphRecursionError("Recursion limit of 100 reached without hitting a stop condition.")
+
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _RecursionLimitCompiledGraph()
+    )
+    usage_sink: dict[str, Any] = {}
+
+    with pytest.raises(agent.EmissionExhaustedError):
+        agent.run_agent(_fake_model(["unused"]), "go", role="planner", usage_sink=usage_sink)
+
+    for key in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "iterations"):
+        assert key in usage_sink
+        assert isinstance(usage_sink[key], int)
+
+
+def test_run_agent_usage_sink_missing_metadata_is_zero(monkeypatch, fixture_worktree: Path) -> None:
+    """A model that reports no usage_metadata at all must never crash the
+    dispatch — the sink still populates, all five keys at 0."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    model = _fake_model([AIMessage(content="looks fine to me")])
+    usage_sink: dict[str, Any] = {}
+
+    result_text = agent.run_agent(model, "verify the candidate", usage_sink=usage_sink)
+
+    assert result_text == "looks fine to me"
+    assert usage_sink == {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "iterations": 1,
+    }
+
+
 def test_run_agent_ignores_model_supplied_gate_command(monkeypatch, fixture_worktree: Path) -> None:
     """CR-01 regression: even through the full tool-calling loop, a
     model-emitted `command` tool-call argument (e.g. a prompt-injection

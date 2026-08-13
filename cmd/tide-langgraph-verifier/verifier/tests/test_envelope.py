@@ -423,6 +423,87 @@ def test_write_termination_stub_with_loop_fields_stays_small(tmp_path: Path) -> 
     assert len(parsed["reason"]) < 10_000
 
 
+def test_write_envelope_out_usage_none_omits_key(tmp_path: Path) -> None:
+    """D-1: a caller that passes no usage produces a document byte-identical
+    to the pre-D-1 shape — proven in a test, not by inspection."""
+    baseline_path = tmp_path / "baseline.json"
+    explicit_path = tmp_path / "explicit.json"
+
+    envelope.write_envelope_out(baseline_path, exit_code=0, result="ran the gate command")
+    envelope.write_envelope_out(
+        explicit_path, exit_code=0, result="ran the gate command", usage=None
+    )
+
+    assert baseline_path.read_bytes() == explicit_path.read_bytes()
+    data = json.loads(explicit_path.read_text())
+    assert "usage" not in data
+
+
+def test_write_termination_stub_usage_none_is_byte_identical(tmp_path: Path) -> None:
+    """D-1: a caller that passes no usage produces a stub byte-identical to
+    the pre-D-1 shape — proven in a test, not by inspection."""
+    baseline_path = tmp_path / "baseline"
+    explicit_path = tmp_path / "explicit"
+
+    envelope.write_termination_stub(baseline_path, exit_code=0)
+    envelope.write_termination_stub(explicit_path, exit_code=0, usage=None)
+
+    assert baseline_path.read_bytes() == explicit_path.read_bytes()
+    data = json.loads(explicit_path.read_text())
+    assert "usage" not in data
+
+
+def test_write_termination_stub_joins_usage(tmp_path: Path) -> None:
+    stub_path = tmp_path / "termination-log"
+    usage = {
+        "inputTokens": 154000,
+        "outputTokens": 8200,
+        "estimatedCostCents": 42,
+        "iterations": 50,
+        "cacheReadTokens": 12000,
+        "cacheCreationTokens": 4000,
+    }
+
+    envelope.write_termination_stub(stub_path, exit_code=0, usage=usage)
+
+    data = json.loads(stub_path.read_text())
+    assert data["usage"] == usage
+
+
+def test_write_termination_stub_with_usage_and_oversized_reason_stays_small(
+    tmp_path: Path,
+) -> None:
+    """T-64-18: usage joins BEFORE the reason-truncation loop, so the
+    strictly-under-4096-byte invariant accounts for it — a full usage block
+    survives alongside a 10KB reason, intact and untruncated (usage is
+    bounded by construction, never a truncation-loop shrink target)."""
+    stub_path = tmp_path / "termination-log"
+    usage = {
+        "inputTokens": 154000,
+        "outputTokens": 8200,
+        "estimatedCostCents": 42,
+        "iterations": 50,
+        "cacheReadTokens": 12000,
+        "cacheCreationTokens": 4000,
+    }
+
+    returned = _write_stub_with_timeout(
+        path=stub_path,
+        exit_code=1,
+        reason="x" * 10_000,
+        terminal_reason="cap_exceeded",
+        usage=usage,
+    )
+
+    assert returned, "write_termination_stub hung (WR-01 infinite truncation loop)"
+    data = stub_path.read_bytes()
+    assert len(data) < envelope.TERMINATION_STUB_MAX_BYTES
+    parsed = json.loads(data)
+    assert parsed["usage"] == usage
+    # The 10KB reason must have actually been truncated (never left intact).
+    assert len(parsed["reason"]) < 10_000
+
+
 def test_write_envelope_out_child_crds_none_matches_trivial_shape(tmp_path: Path) -> None:
     """child_crds=None (the default, and the explicit value) must produce a
     document byte-identical to the pre-Phase-57 no-children shape — neither
@@ -648,12 +729,14 @@ def test_envelope_out_golden_fixture_parity(tmp_path: Path) -> None:
         loop_run_id=golden["loopRunID"],
         attempt_id=golden["attemptID"],
         run_evidence=run_evidence,
+        usage=golden["usage"],
     )
     reread = json.loads(out_path.read_text())
     assert reread["terminalReason"] == golden["terminalReason"]
     assert reread["loopRunID"] == golden["loopRunID"]
     assert reread["attemptID"] == golden["attemptID"]
     assert reread["runEvidence"] == golden["runEvidence"]
+    assert reread["usage"] == golden["usage"]
 
 
 def test_envelope_out_golden_fixture_child_crds_carry_inline_prompt(tmp_path: Path) -> None:

@@ -114,6 +114,39 @@ func TestEnvelopeOut_GoldenFixtureRoundTrip(t *testing.T) {
 		t.Error("PlanningArtifact is empty, want non-empty")
 	}
 
+	// D-1 (plan 64-05): the golden fixture's usage block is the pinned
+	// shape verifier/envelope.py's write_envelope_out/write_termination_stub
+	// must round-trip verbatim — the wire-contract parity anchor for
+	// pkg/dispatch.Usage, read by this Go test and by
+	// test_envelope_out_golden_fixture_parity on the Python side.
+	usage := decoded.Usage
+	if usage.InputTokens != 154000 {
+		t.Errorf("Usage.InputTokens = %d, want 154000", usage.InputTokens)
+	}
+	if usage.OutputTokens != 8200 {
+		t.Errorf("Usage.OutputTokens = %d, want 8200", usage.OutputTokens)
+	}
+	if usage.EstimatedCostCents != 42 {
+		t.Errorf("Usage.EstimatedCostCents = %d, want 42", usage.EstimatedCostCents)
+	}
+	if usage.Iterations != 50 {
+		t.Errorf("Usage.Iterations = %d, want 50", usage.Iterations)
+	}
+	if usage.CacheReadTokens != 12000 {
+		t.Errorf("Usage.CacheReadTokens = %d, want 12000", usage.CacheReadTokens)
+	}
+	if usage.CacheCreationTokens != 4000 {
+		t.Errorf("Usage.CacheCreationTokens = %d, want 4000", usage.CacheCreationTokens)
+	}
+	// The golden fixture's usage block omits these two omitempty fields —
+	// both must decode to their Go zero value, never a stray nonzero.
+	if usage.CacheSavingsCents != 0 {
+		t.Errorf("Usage.CacheSavingsCents = %d, want 0 (omitted from golden)", usage.CacheSavingsCents)
+	}
+	if usage.PricingFallbackModel != "" {
+		t.Errorf("Usage.PricingFallbackModel = %q, want \"\" (omitted from golden)", usage.PricingFallbackModel)
+	}
+
 	// Re-marshal and re-unmarshal to prove value-equivalence — never a byte
 	// compare (Go/Python serializer key order is not guaranteed to match).
 	remarshaled, err := json.Marshal(decoded)
@@ -135,6 +168,9 @@ func TestEnvelopeOut_GoldenFixtureRoundTrip(t *testing.T) {
 	}
 	if reparsed.PlanningArtifact != decoded.PlanningArtifact {
 		t.Errorf("re-parsed PlanningArtifact = %q, want %q", reparsed.PlanningArtifact, decoded.PlanningArtifact)
+	}
+	if reparsed.Usage != decoded.Usage {
+		t.Errorf("re-parsed Usage = %+v, want %+v", reparsed.Usage, decoded.Usage)
 	}
 }
 

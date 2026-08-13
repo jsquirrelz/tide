@@ -213,6 +213,7 @@ def write_envelope_out(
     artifacts: list[str] | None = None,
     reduce_winner: str = "",
     planning_artifact: str = "",
+    usage: dict[str, Any] | None = None,
 ) -> None:
     """Write an EnvelopeOut document to path (D-01 scope, extended by
     Phase 50 D-02/D-03, Phase 51 D-06, Phase 57 D-14/MIG-02).
@@ -295,6 +296,22 @@ def write_envelope_out(
     an ordinary (non-rung) planner dispatch (__main__._handle_planner_result
     passes `emission.planning_markdown`); every other dispatch shape passes
     the default "" and never serializes the key.
+
+    usage mirrors EnvelopeOut.Usage (D-1, plan 64-05, pkg/dispatch.Usage) —
+    joined as `usage` only when not None, the same optional-dict discipline
+    run_evidence/verdict/git/artifacts already follow. The six always-present
+    keys are `inputTokens`/`outputTokens`/`estimatedCostCents`/`iterations`/
+    `cacheReadTokens`/`cacheCreationTokens`; `cacheSavingsCents` and
+    `pricingFallbackModel` are `omitempty` on the Go side and absent from the
+    shared golden's usage block, so the CALLER omits them too when zero/empty
+    rather than this writer stripping them. The CALLER assembles the dict
+    (verifier.pricing.build_usage, plan 64-04) — this function passes it
+    through VERBATIM, no computation here, exactly like every other
+    structured-field parameter above. Shape pinned by the shared golden:
+    pkg/dispatch/testdata/envelope_out_golden.json's `usage` block, read by
+    both `go test` (pkg/dispatch/terminal_reason_test.go) and this module's
+    own test_envelope_out_golden_fixture_parity — never a second,
+    independently-typed fixture.
     """
     out: dict[str, Any] = {
         "apiVersion": API_VERSION,
@@ -324,6 +341,8 @@ def write_envelope_out(
         out["reduce"] = {"winner": reduce_winner}
     if planning_artifact:
         out["planningArtifact"] = planning_artifact
+    if usage is not None:
+        out["usage"] = usage
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -495,6 +514,7 @@ def write_termination_stub(
     changed_file_count: int = 0,
     child_count: int = 0,
     reduce_winner: str = "",
+    usage: dict[str, Any] | None = None,
 ) -> None:
     """Write a TerminationStub (pkg/dispatch/envelope.go:394) to path.
 
@@ -536,6 +556,21 @@ def write_termination_stub(
     (unlike `childCount` above, which is unconditional). A winner is one
     short sibling name, so this never threatens the 4 KB stub budget in
     practice — noted rather than adding truncation machinery for it.
+
+    usage (D-1, plan 64-05) mirrors TerminationStub.Usage
+    (pkg/dispatch/envelope.go:758, `json:"usage"` — note: NO `omitempty` tag
+    on the Go struct field). Joined under the Go key `usage` ONLY when not
+    None — unlike the Go field's own unconditional tag, this writer omits
+    the key entirely when the caller passes nothing, because a MISSING
+    `usage` key unmarshals to the same Go zero-value `Usage{}` a present-
+    but-empty-object key would, so the two are wire-equivalent; omitting
+    keeps this writer's optional-field discipline consistent with every
+    other structured parameter and leaves every pre-D-1 caller's stub
+    byte-identical to today. Joined BEFORE the reason-truncation loop below
+    begins, so the loop's size accounting includes it. `usage` is bounded by
+    construction — six integers plus at most one short model-ID string (see
+    [write_envelope_out]'s docstring for the exact key shape) — so it never
+    enters the truncation loop as a shrink target; only `reason` shrinks.
     """
     stub: dict[str, Any] = {
         "exitCode": exit_code,
@@ -549,6 +584,8 @@ def write_termination_stub(
     }
     if reduce_winner:
         stub["reduceWinner"] = reduce_winner
+    if usage is not None:
+        stub["usage"] = usage
     data = json.dumps(stub).encode("utf-8")
 
     # Shrink until strictly under the cap (>=, matching Go's `< 4096`), never

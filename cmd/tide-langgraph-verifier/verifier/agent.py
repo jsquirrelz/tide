@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING, Any
 import pydantic
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
+from langchain_core.callbacks import get_usage_metadata_callback
+from langchain_core.messages import AIMessage
 from langgraph.errors import GraphRecursionError
 
 from verifier.childcrd import ChildCRDEmission
@@ -200,6 +202,80 @@ def build_agent(model: BaseChatModel, *, system_prompt: str | None = None) -> An
     return build_agent_for_role(model, "verifier", system_prompt=system_prompt)
 
 
+def _safe_int(value: Any) -> int:
+    """Coerce `value` to a non-negative-by-construction int, contributing 0
+    for anything that is not a plain int (including bool, which is a Python
+    int subclass but never a valid token count here) — never raises."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return 0
+
+
+def _add_usage_entry(totals: dict[str, int], entry: Any) -> None:
+    """Fold one UsageMetadata-shaped mapping into `totals` in place. Total:
+    a non-dict entry, a missing key, a missing/non-dict `input_token_details`,
+    or an unexpected value type contributes 0 for that piece rather than
+    raising (T-64-17) — this runs inside the path that must still write a
+    terminal envelope even when the agent loop itself failed."""
+    if not isinstance(entry, dict):
+        return
+    totals["input_tokens"] += _safe_int(entry.get("input_tokens"))
+    totals["output_tokens"] += _safe_int(entry.get("output_tokens"))
+    details = entry.get("input_token_details")
+    if isinstance(details, dict):
+        # Anthropic populates both cache_read and cache_creation; OpenAI
+        # populates cache_read only (it publishes no cache-write fee), so
+        # cache_creation_tokens stays 0 for OpenAI dispatches by
+        # construction here, never by vendor branching.
+        totals["cache_read_tokens"] += _safe_int(details.get("cache_read"))
+        totals["cache_creation_tokens"] += _safe_int(details.get("cache_creation"))
+
+
+def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int]:
+    """Total, provider-agnostic summation over every LLM invocation of one
+    `run_agent` call (DEC-2b) — the flattened raw-usage contract
+    `{input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+    iterations}` plan 64-04's pricing consumer expects.
+
+    Prefers `get_usage_metadata_callback()`'s capture (`cb.usage_metadata`,
+    a dict keyed by model name): summed over `.values()` rather than a
+    hardcoded model name, since this image builds exactly one model per pod
+    (normally exactly one entry). Falls back to summing `usage_metadata`
+    across the `AIMessage` entries of `result["messages"]` ONLY when the
+    callback captured nothing (an empty dict — e.g. a fake/test model that
+    never routes through LangChain's real callback-manager plumbing) —
+    never takes only the LAST message, which would under-count every
+    multi-round dispatch.
+
+    `iterations` (DEC-3) is the count of `AIMessage` instances in
+    `result["messages"]`, or 0 when `result` is None because the invoke
+    raised before producing one.
+
+    Never raises: every lookup is defensively typed so a missing key, a
+    None mapping, or an unexpected shape contributes 0 rather than crashing
+    the terminal-envelope write path (T-64-17)."""
+    totals = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+    }
+    if isinstance(usage_metadata_by_model, dict) and usage_metadata_by_model:
+        for entry in usage_metadata_by_model.values():
+            _add_usage_entry(totals, entry)
+    elif isinstance(result, dict):
+        for message in result.get("messages") or []:
+            _add_usage_entry(totals, getattr(message, "usage_metadata", None))
+
+    iterations = 0
+    if isinstance(result, dict):
+        messages = result.get("messages")
+        if isinstance(messages, list):
+            iterations = sum(1 for message in messages if isinstance(message, AIMessage))
+
+    return {**totals, "iterations": iterations}
+
+
 def run_agent(
     model: BaseChatModel,
     prompt: str,
@@ -208,6 +284,7 @@ def run_agent(
     rung: str = "",
     *,
     system_prompt: str | None = None,
+    usage_sink: dict[str, Any] | None = None,
 ) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
@@ -251,6 +328,26 @@ def run_agent(
     A reduce call made WITHOUT a `system_prompt` — or any other role —
     falls through to the unchanged `system_prompt=prompt` default (D-A4) —
     no emission or reduce contract leaks to verifier/planner/executor.
+
+    usage_sink (D-1, plan 64-05): an optional keyword-only dict this
+    function populates IN PLACE with the flattened raw-usage contract
+    `{input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+    iterations}` — never returned, so the return type/contract stays `-> str`
+    unchanged (DEC-2: changing the return type to a tuple would break
+    `main()`'s injected `run_agent_fn: Callable[..., str]` seam and roughly
+    ten test doubles across four test files for no contract gain). Summed
+    across EVERY LLM invocation of this call via
+    `get_usage_metadata_callback()` (DEC-2b) — never sampled from only the
+    last message, which would under-count any multi-round tool-calling
+    dispatch. Populated via try/finally around the invoke, so a
+    GraphRecursionError (a recursion-exhausted planner still burned tokens)
+    still leaves the sink fully populated before re-raising — never
+    partially written, never a KeyError for a downstream reader. `iterations`
+    (DEC-3) counts LLM invocations, i.e. the number of `AIMessage` instances
+    in the returned message list — matching what "iterations" meant for the
+    removed CLI runtime (one stream turn per iteration); it is informational
+    only, no cap or gate reads it. When `usage_sink` is None (the default),
+    this function behaves exactly as before D-1.
     """
     if role == "planner":
         resolved_system_prompt = render_planner_system_prompt(level, rung)
@@ -261,21 +358,28 @@ def run_agent(
     else:
         resolved_system_prompt = prompt
     compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt)
-    try:
-        result = compiled.invoke(
-            {"messages": [{"role": "user", "content": prompt}]},
-            config={"recursion_limit": RECURSION_LIMIT},
-        )
-    except GraphRecursionError as exc:
-        if role == "planner":
-            # HARDENING (c): a schema-blind/non-converging planner loop
-            # must fail CLOSED as a structured emission miss, never crash
-            # as an opaque agent-error — see EmissionExhaustedError. An
-            # executor's recursion exhaustion is a DIFFERENT failure shape
-            # (no child-emission contract to miss) and falls through to the
-            # bare `raise` below, unchanged.
-            raise EmissionExhaustedError(str(exc)) from exc
-        raise
+    result: dict[str, Any] | None = None
+    with get_usage_metadata_callback() as usage_callback:
+        try:
+            try:
+                result = compiled.invoke(
+                    {"messages": [{"role": "user", "content": prompt}]},
+                    config={"recursion_limit": RECURSION_LIMIT},
+                )
+            except GraphRecursionError as exc:
+                if role == "planner":
+                    # HARDENING (c): a schema-blind/non-converging planner
+                    # loop must fail CLOSED as a structured emission miss,
+                    # never crash as an opaque agent-error — see
+                    # EmissionExhaustedError. An executor's recursion
+                    # exhaustion is a DIFFERENT failure shape (no
+                    # child-emission contract to miss) and falls through to
+                    # the bare `raise` below, unchanged.
+                    raise EmissionExhaustedError(str(exc)) from exc
+                raise
+        finally:
+            if usage_sink is not None:
+                usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
     _, response_format = ROLE_REGISTRY[role]
     if response_format is not None:
         expected_type = response_format.schema
