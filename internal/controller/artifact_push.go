@@ -426,23 +426,37 @@ func buildArtifactStageMessage(level string) string {
 // triggerArtifactPush dispatches the deterministic tide-push Job carrying the
 // cumulative planner-artifact staging map (37-06 / DASH-02).
 //
-// It mirrors triggerBoundaryPush's guard chain and single-flight semantics
-// closely — same deterministic push Job builder (buildPushJob), same
-// git-writer labels, same PushOptions shape. Historically this trigger also
-// shared triggerBoundaryPush's exact Job name (`tide-push-<project.UID>`),
-// which the Phase 34 comment above described as serializing boundary and
-// artifact pushes into ONE writer class (R-05) — that framing is SUPERSEDED
-// by Phase 64.1 D-01: sharing one name let an artifact-only push (this
-// function; no --integrate-task-branches) satisfy a later boundary-push
-// trigger's single-flight existence check, silently starving the boundary
-// push and letting a terminal push land with approved task commits missing
-// from the run branch. Plan 02 splits this trigger onto its own
-// artifactPushJobName (`tide-push-artifact-<project.UID>`, reserved now in
-// push_helpers.go) so the two push classes can no longer be mistaken for one
-// another via a shared Job-existence check. The git-level write itself
-// remains serialized regardless — cmd/tide-push's own flock on
-// tide-integrate.lock (not this K8s-level Job-name check) is what actually
-// prevents two concurrent pushes from racing on the bare repo.
+// It mirrors triggerBoundaryPush's guard chain closely — same push Job
+// builder (buildPushJob), same git-writer labels, same PushOptions shape.
+// Historically this trigger also shared triggerBoundaryPush's exact Job name
+// (`tide-push-<project.UID>`), which the Phase 34 comment above described as
+// serializing boundary and artifact pushes into ONE writer class (R-05) —
+// that framing is SUPERSEDED by Phase 64.1 D-01: sharing one name let an
+// artifact-only push (this function; no --integrate-task-branches) satisfy a
+// later boundary-push trigger's single-flight existence check, silently
+// starving the boundary push and letting a terminal push land with approved
+// task commits missing from the run branch. As of Phase 64.1 Plan 02, this
+// trigger owns its own name, artifactPushJobName (`tide-push-artifact-<project.UID>`),
+// so the two push classes can no longer be mistaken for one another via a
+// shared Job-existence check. Single-flight is now WITHIN the artifact class
+// only; cross-class serialization against an in-flight boundary (or
+// wave-integration) push is the D-02 in-flight-writer gate below, which
+// returns errGitWriterBusy for the caller to requeue — mirroring
+// triggerBoundaryPush's own gate exactly. The git-level write itself remains
+// serialized regardless of either K8s-level gate — cmd/tide-push's own flock
+// on tide-integrate.lock is what actually prevents two concurrent pushes from
+// racing on the bare repo.
+//
+// Deliberate consequence, not a gap to "fix": artifact-class push Jobs are
+// not observed by reconcileBoundaryPush's mid-run/terminal arms (those read
+// exclusively through boundaryPushJobName), so an artifact push's landed
+// headSHA no longer refreshes Status.Git.LastPushedSHA. This is safe and
+// already-precedented — the wave-integration and genfilter/tournament push
+// classes have always been unobserved the same way — and cmd/tide-push's own
+// deriveEffectiveLease (main.go) refreshes a stale --force-with-lease anchor
+// whenever the observed remote tip is already-integrated local history,
+// failing closed only on genuine external divergence. Do not add mid-run
+// observation of the artifact Job.
 //
 // Contract:
 //   - nil / git-less project → silent skip (nil).
@@ -451,8 +465,12 @@ func buildArtifactStageMessage(level string) string {
 //   - empty Status.Git.BranchName → skip (Open Q4): no run branch to push onto
 //     yet; the parked-arm requeue (Task 2) retries until EnsureRunBranch stamps it.
 //   - empty cumulative map → skip: nothing planner-completed yet.
-//   - deterministic push Job already exists → no-op nil (single-flight; the
-//     cumulative map self-heals on the next push).
+//   - deterministic artifact-class push Job already exists → no-op nil
+//     (single-flight within the artifact class; the cumulative map self-heals
+//     on the next push).
+//   - another git-writer Job (boundary or wave-integration) in flight →
+//     errGitWriterBusy (D-02; requeue-not-skip, never races a second writer
+//     onto the run branch).
 //
 // pvcName follows the triggerBoundaryPush contract: the caller's configured
 // shared-PVC name (r.sharedPVCName()), empty falling back to
@@ -504,16 +522,30 @@ func triggerArtifactPush(
 		return nil
 	}
 
-	pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+	pushJobName := artifactPushJobName(project.UID)
 	var existing batchv1.Job
 	getErr := c.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: project.Namespace}, &existing)
 	if getErr == nil {
-		// Single-flight: a push is already in flight. The cumulative map self-heals
-		// on the next push — nothing is lost.
+		// Single-flight within the artifact class: an artifact push is
+		// already in flight. The cumulative map self-heals on the next
+		// push — nothing is lost.
 		return nil
 	}
 	if !apierrors.IsNotFound(getErr) {
 		return fmt.Errorf("get push job %s: %w", pushJobName, getErr)
+	}
+
+	// D-02 single-flight gate: exclude pushJobName itself (it does not exist
+	// yet per the Get above, so this is belt-and-braces against a concurrent
+	// create) and defer to any OTHER in-flight git-writer Job (boundary push
+	// or wave-integration) rather than racing it onto the run branch.
+	// Mirrors triggerBoundaryPush's own gate (boundary_push.go) exactly.
+	inFlight, gwErr := gitWriterInFlightCount(ctx, c, project.Namespace, project.Name, pushJobName)
+	if gwErr != nil {
+		return fmt.Errorf("check git-writer in-flight count: %w", gwErr)
+	}
+	if inFlight > 0 {
+		return errGitWriterBusy
 	}
 
 	agentName, agentEmail := resolveAgentIdentity(project, helmDefaults)
@@ -531,6 +563,11 @@ func triggerArtifactPush(
 		pvcName = defaultSharedPVCName
 	}
 	pushJob := buildPushJob(project, pvcName, pushOpts, scheme)
+	// Override the deterministic name: buildPushJob bakes in
+	// boundaryPushJobName, so the artifact-stage push must override it to
+	// its own artifactPushJobName — the collision this trigger must never
+	// again reintroduce (Phase 64.1 D-01).
+	pushJob.Name = pushJobName
 	if cErr := c.Create(ctx, pushJob); cErr != nil {
 		if !apierrors.IsAlreadyExists(cErr) {
 			return fmt.Errorf("create artifact push job: %w", cErr)
