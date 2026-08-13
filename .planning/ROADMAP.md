@@ -679,7 +679,7 @@ Plans:
 
 **Requirements**: no REQ-IDs mapped (inserted defect phase) — acceptance is CONTEXT.md decisions D-01, D-02, D-03
 **Depends on:** Phase 64
-**Plans:** 1/3 plans executed
+**Plans:** 2/3 plans executed
 
 Plans:
 **Wave 1**
@@ -688,7 +688,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 64.1-02-PLAN.md — D-01/D-03 the fix: RED-first collision regression, artifact push onto its own name, symmetric git-writer busy gate, fixtures re-pointed (wave 2)
+- [x] 64.1-02-PLAN.md — D-01/D-03 the fix: RED-first collision regression, artifact push onto its own name, symmetric git-writer busy gate, fixtures re-pointed (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
