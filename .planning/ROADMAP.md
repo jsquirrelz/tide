@@ -34,7 +34,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 
 </details>
 
-### 🚧 v1.0.10 King Tide (Phases 54–63) — SCOPING
+### 🚧 v1.0.10 King Tide (Phases 54–64) — SCOPING
 
 **Milestone Goal:** TIDE's authoring stack completes the evidence-gated migration to the LangGraph runtime, the System loop and the human's Oversight command surface run live alongside the Execution and Task loops (evidence informs, the human decides), and the three dynamic-workflow patterns operate behind a shared fan-out primitive.
 
@@ -49,6 +49,7 @@ Full phase details: [milestones/v1.0.9-ROADMAP.md](milestones/v1.0.9-ROADMAP.md)
 - [x] **Phase 61: Tournament Selection (Cost-Gated Opt-In)** - Bracket tournament available as an explicit, budget-precomputed opt-in — never a default posture (completed 2026-08-05)
 - [x] **Phase 62: Oversight Command Surface + Full-Loop Observability Provenance** - Cull/rescope/budget verbs as declarative spec edits (evidence informs, the human decides); every shipped loop/fan-out shape Phoenix-queryable (completed 2026-08-07)
 - [x] **Phase 63: Multi-Provider Endgame + CLI-Deprecation Decision** - `init_chat_model` multi-provider dispatch, provider-aware credproxy, and the recorded CLI-deprecation decision (completed 2026-08-12)
+- [ ] **Phase 64: Address tech debt: usage population + integration seams (D-1, F1, F2, F3)** - Not planned yet
 
 ## Phase Details
 
@@ -630,3 +631,36 @@ Plans:
 | 61. Tournament Selection (Cost-Gated Opt-In) | v1.0.10 | 20/20 | Complete    | 2026-08-06 |
 | 62. Oversight Command Surface + Full-Loop Provenance | v1.0.10 | 18/18 | Complete    | 2026-08-07 |
 | 63. Multi-Provider Endgame + CLI-Deprecation Decision | v1.0.10 | 14/14 | Complete    | 2026-08-12 |
+
+### Phase 64: Address tech debt: usage population + integration seams (D-1, F1, F2, F3)
+
+**Goal:** The four v1.0.10 milestone-audit tech-debt items are closed at the root: real token usage and cost settle on the wire from every dispatch (D-1), the last raw-cast verdict chokepoint fails closed (F1), the cull cascade and tidepool machinery agree on what "terminal" and "released" mean (F2), and no shipped CRD artifact names a removed image (F3).
+**Requirements**: none in REQUIREMENTS.md — scope contract is the audit item set {D-1, F1, F2, F3} (`.planning/v1.0.10-MILESTONE-AUDIT.md` frontmatter `tech_debt` + §6)
+**Depends on:** Phase 63
+**Success Criteria** (what must be TRUE):
+
+  1. A verify-panel seat's non-canonical `gateDecision` string classifies BLOCKED instead of behaving as approved-equivalent inside the dominance/quorum/worst fold (F1).
+  2. A culled tidepool sibling counts as terminal for reduce readiness and wave capacity, and never counts toward `reduce.minSuccess` (F2).
+  3. Culling a sibling mid-round releases its derived `<uid>-filter` / `<uid>-filter-seat<i>` reservations, and the cull refund measures those same reservations before releasing them (F2).
+  4. Every dispatch through the LangGraph image writes a populated `usage` block — summed across the agent loop, priced in-pod against a golden-pinned table honoring `TIDE_PRICING_OVERRIDES_JSON` — on both `out.json` and the termination stub, including the failure paths (D-1).
+  5. A live cheap-tier billable lap shows non-zero `Task.status.loopStatus.costCents` and non-zero `Project.status.budget.costSpentCents`, operator-approved (D-1).
+  6. Neither shipped CRD YAML references `tide-claude-subagent` (F3).
+
+**Plans**: 7 plans in 3 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 64-01-PLAN.md — F1 panel-seat verdict re-derivation through ClassifyVerdict + fold invariant test; F3 stale CRD image example + `make manifests` (wave 1)
+- [ ] 64-02-PLAN.md — F2 readiness half: Culled as a terminal phase in tidepool readiness, terminal-count, and wave-capacity accounting (wave 1)
+- [ ] 64-03-PLAN.md — F2 reservation half: derived-key release + cull-scoped committed measurement + first cull×tidepool regression test (wave 1)
+- [ ] 64-04-PLAN.md — D-1 pricing port: Go-emitted price-table golden, `verifier/pricing.py`, in-pod `TIDE_PRICING_OVERRIDES_JSON` merge (wave 1)
+- [ ] 64-05-PLAN.md — D-1 producer primitives: agent-loop usage aggregation + `usage` keyword on both wire writers, pinned by the shared golden (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 64-06-PLAN.md — D-1 threading: one cost-assembly site + `usage` on all 14 terminal writes, success and failure paths (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 64-07-PLAN.md — D-1 live billable proof on a fresh kind cluster + operator sign-off (wave 3, checkpoint)
