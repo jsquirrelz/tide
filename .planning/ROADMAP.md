@@ -679,12 +679,12 @@ Plans:
 
 **Requirements**: no REQ-IDs mapped (inserted defect phase) — acceptance is CONTEXT.md decisions D-01, D-02, D-03
 **Depends on:** Phase 64
-**Plans:** 3 plans in 3 waves
+**Plans:** 1/3 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 64.1-01-PLAN.md — D-01 prerequisite: one shared helper owns every tide-push Job name; findings-push piggyback becomes name-class-aware (wave 1)
+- [x] 64.1-01-PLAN.md — D-01 prerequisite: one shared helper owns every tide-push Job name; findings-push piggyback becomes name-class-aware (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 

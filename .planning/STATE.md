@@ -4,8 +4,8 @@ milestone: v1.0.10
 milestone_name: King Tide
 status: executing
 stopped_at: Phase 63 context gathered
-last_updated: "2026-08-13T19:58:24.165Z"
-last_activity: 2026-08-13 -- Phase 64.1 planning complete
+last_updated: "2026-08-13T19:59:50.047Z"
+last_activity: 2026-08-13 -- Phase 64.1 execution started
 progress:
   total_phases: 13
   completed_phases: 12
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-21)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** Phase 64.1: fix tide-push Job-name collision before milestone close
+**Current focus:** Phase 64.1 — fix-tide-push-job-name-collision-artifact-push-starves-bound
 
 ## Current Position
 
-Phase: 64.1
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-08-13 -- Phase 64.1 planning complete
+Phase: 64.1 (fix-tide-push-job-name-collision-artifact-push-starves-bound) — EXECUTING
+Plan: 1 of 3
+Status: Executing Phase 64.1
+Last activity: 2026-08-13 -- Phase 64.1 execution started
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
 locked at the plan-phase checkpoint:
