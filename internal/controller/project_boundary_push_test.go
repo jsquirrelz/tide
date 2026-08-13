@@ -523,6 +523,42 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 		})
 	})
 
+	// Test 3c (Phase 64.1 WR-04): the attempts cap bounds RE-DISPATCH, never
+	// observation. dispatchBoundaryPush increments Attempts at create, so the
+	// final (cap-th) attempt's Job is observed with Attempts already == cap —
+	// an early cap arm would declare PushFailed ("run branch not on remote")
+	// on a push that LANDED, and never capture its headSHA into the lease
+	// anchor. Each stale-artifact/stale-integration supersede of a healthy
+	// push burns an attempt, so a fast auto-approve cascade makes this shape
+	// reachable in practice, not just at the retry-exhaustion edge.
+	Describe("Test 3c: a landed FINAL attempt at cap → classified success, not PushFailed", func() {
+		const name = "bp13b-cap-landed"
+		AfterEach(func() { cleanup(name) })
+
+		It("classifies the final attempt's success and stamps LastPushedSHA instead of declaring exhaustion", func() {
+			const landedSHA = "fedcba9876543210fedcba9876543210fedcba98"
+			proj := makeComplete(name, maxBoundaryPushAttempts) // final attempt already dispatched
+			jn := pushJobName(proj.UID)
+			makePushJob(jn, proj.Name, proj.UID)
+			fakePushPodSuccess(jn, landedSHA)
+			markJobSucceeded(jn)
+
+			r := newReconciler("tide-projects-bp13b-3c")
+			reconcileN(r, name, 3)
+
+			Eventually(func(g Gomega) {
+				got := getProject(name)
+				c := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionBoundaryPushed)
+				g.Expect(c).NotTo(BeNil())
+				g.Expect(c.Status).To(Equal(metav1.ConditionTrue),
+					"a landed final attempt must be observed as success before the cap arm may declare PushFailed (WR-04)")
+				g.Expect(c.Reason).To(Equal(tideprojectv1alpha3.ReasonPushed))
+				g.Expect(got.Status.Git.LastPushedSHA).To(Equal(landedSHA),
+					"the lease anchor must capture the landed headSHA even at the attempts cap")
+			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+		})
+	})
+
 	Describe("Test 4: Complete is never blocked by push state (succession independent of push)", func() {
 		const name = "bp13b-complete"
 		AfterEach(func() { cleanup(name) })
@@ -1296,6 +1332,21 @@ var _ = Describe("ProjectReconciler — integration-miss + merge-conflict failur
 			attachMissEnvelope(jn, []string{"tide/wt-uid-missing"}, 1)
 
 			r := newReconcilerIM("tide-projects-im-2")
+			// Classification pass: delete the failed Job, re-dispatch the FINAL
+			// attempt (Attempts → cap).
+			reconcileN(r, name, 4)
+
+			// WR-04: exhaustion is declared only once the FINAL attempt's
+			// outcome is observed — a still-running final Job holds at
+			// Pushing. Fail it; the prior attempt's miss-envelope pod still
+			// carries the classification (same job-name label).
+			Eventually(func(g Gomega) {
+				got := getProject(name)
+				g.Expect(got.Status.BoundaryPush.Attempts).To(Equal(int32(maxBoundaryPushAttempts)))
+				var j batchv1.Job
+				g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jn, Namespace: "default"}, &j)).To(Succeed())
+			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+			markFailedIM(jn)
 			reconcileN(r, name, 4)
 
 			Eventually(func(g Gomega) {
@@ -1403,8 +1454,18 @@ var _ = Describe("ProjectReconciler — integration-miss + merge-conflict failur
 			rec := record.NewFakeRecorder(20)
 			r.Recorder = rec
 
-			// Classification pass takes Attempts to the cap, then several
-			// parked passes — the Warning must not repeat per pass.
+			// Classification pass takes Attempts to the cap (re-dispatching
+			// the FINAL attempt), then — per WR-04 — the exhaustion Warning
+			// fires only once that final attempt is observed terminal-failed,
+			// and must not repeat across the subsequent parked passes.
+			reconcileN(r, name, 6)
+			Eventually(func(g Gomega) {
+				got := getProject(name)
+				g.Expect(got.Status.BoundaryPush.Attempts).To(Equal(int32(maxBoundaryPushAttempts)))
+				var j batchv1.Job
+				g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: jn, Namespace: "default"}, &j)).To(Succeed())
+			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+			markFailedIM(jn)
 			reconcileN(r, name, 6)
 
 			Eventually(func(g Gomega) {

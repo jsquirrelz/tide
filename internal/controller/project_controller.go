@@ -799,9 +799,11 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 // State machine (boundary reached; project is Complete):
 //
 //   - Push Job Complete                → BoundaryPushed=True/Pushed, clear retry
-//     state, STOP. The run branch is on the remote.
-//   - Attempts >= cap                  → BoundaryPushed=False/PushFailed, emit a
-//     Warning Event, STOP. Bounded — no push-loop.
+//     state, STOP. The run branch is on the remote — even when Attempts sits
+//     at the cap (WR-04: the cap bounds re-dispatch, never observation; a
+//     landed final attempt is a success, not an exhaustion).
+//   - Attempts >= cap at a re-dispatch → BoundaryPushed=False/PushFailed, emit a
+//     Warning Event, STOP (declareBoundaryPushExhausted). Bounded — no push-loop.
 //   - Push Job leak-detected (exit 10) → PhasePushLeakBlocked (operator recovery
 //     path, unchanged from Phase 4 W-1); no auto-retry (a secret must be removed
 //     by hand). Mirrored into the BoundaryPushed=False condition.
@@ -908,49 +910,13 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		return ctrl.Result{}, nil
 	}
 
-	// Bounded-retry exhaustion arm. Re-derived from .status so the cap survives a
-	// controller restart (no in-memory counter). Only declare terminal once —
-	// guard on the existing condition reason so we don't re-emit the Event.
-	if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
-		if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionBoundaryPushed); c == nil ||
-			c.Reason != tidev1alpha3.ReasonPushFailed {
-			// D-08: an integration-completeness miss parks with the sticky
-			// IntegrationIncomplete condition (D-12 named detail) rather than
-			// the generic PushFailed reason — the detail message was
-			// captured at classification time into LastError (Job/pod may
-			// be TTL'd by the time the cap is reached).
-			if detail, ok := strings.CutPrefix(project.Status.BoundaryPush.LastError, integrationIncompleteLastErrorPrefix); ok {
-				changed, err := r.setIntegrationIncompleteCondition(ctx, project, tidev1alpha3.ReasonIntegrationIncomplete, detail)
-				if err != nil {
-					return ctrl.Result{}, err
-				}
-				// Event only on the actual transition: this arm re-runs on
-				// every reconcile of the parked project (BoundaryPushed keeps
-				// Reason=Pushing here, so the outer once-only guard never
-				// closes for the miss path).
-				if changed && r.Recorder != nil {
-					r.Recorder.Eventf(project, corev1.EventTypeWarning, tidev1alpha3.ReasonIntegrationIncomplete,
-						"Boundary push exhausted %d/%d attempts on an integration-completeness miss: %s",
-						project.Status.BoundaryPush.Attempts, maxBoundaryPushAttempts, detail)
-				}
-				return ctrl.Result{}, nil
-			}
-			if err := r.setBoundaryPushedCondition(ctx, project, metav1.ConditionFalse,
-				tidev1alpha3.ReasonPushFailed,
-				fmt.Sprintf("Boundary push did not land after %d attempts; last error: %q",
-					project.Status.BoundaryPush.Attempts, project.Status.BoundaryPush.LastError)); err != nil {
-				return ctrl.Result{}, err
-			}
-			if r.Recorder != nil {
-				r.Recorder.Eventf(project, corev1.EventTypeWarning, tidev1alpha3.ReasonPushFailed,
-					"Boundary push exhausted %d/%d attempts; run branch %q not on remote (last error: %q)",
-					project.Status.BoundaryPush.Attempts, maxBoundaryPushAttempts,
-					project.Status.Git.BranchName, project.Status.BoundaryPush.LastError)
-			}
-			tidemetrics.PushJobsTotal.WithLabelValues(project.Name, "exhausted").Inc()
-		}
-		return ctrl.Result{}, nil
-	}
+	// Bounded-retry exhaustion (Attempts >= maxBoundaryPushAttempts) is
+	// declared by declareBoundaryPushExhausted at each RE-DISPATCH point
+	// below, never up front (Phase 64.1 WR-04): dispatchBoundaryPush
+	// increments Attempts at create, so the final attempt's Job is observed
+	// with Attempts already at the cap — an early cap arm would declare
+	// PushFailed on a push that LANDED and never capture its headSHA into
+	// the lease anchor. The cap bounds dispatch, not observation.
 
 	pvcName := r.sharedPVCName()
 	pushJobName := boundaryPushJobName(project.UID)
@@ -991,6 +957,9 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		if !dispatchIfMissing {
 			return ctrl.Result{}, nil
 		}
+		if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
+			return r.declareBoundaryPushExhausted(ctx, project)
+		}
 		return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, project.Status.BoundaryPush.LastError, current)
 	}
 
@@ -1013,6 +982,13 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			// the next observation. The re-push is idempotent — a re-push of the
 			// already-landed run-branch HEAD is a no-op fast-forward — and bounded by
 			// maxBoundaryPushAttempts (dispatchBoundaryPush increments the tally).
+			//
+			// WR-04: at the cap this success cannot be VERIFIED (no readable
+			// headSHA to capture) and no further re-dispatch is allowed —
+			// declare exhaustion rather than burn an attempt past the bound.
+			if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
+				return r.declareBoundaryPushExhausted(ctx, project)
+			}
 			if delErr := r.deleteFailedPushJob(ctx, &existingPush); delErr != nil {
 				return ctrl.Result{}, delErr
 			}
@@ -1038,6 +1014,11 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		staleArtifact := isStaleArtifactPush(&existingPush, current)
 		staleIntegration := isStaleIntegrationPush(&existingPush, branches)
 		if staleArtifact || staleIntegration {
+			// WR-04: a stale (subset) success at the cap cannot be superseded
+			// — the supersede is a re-dispatch and the bound is spent.
+			if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
+				return r.declareBoundaryPushExhausted(ctx, project)
+			}
 			if delErr := r.deleteFailedPushJob(ctx, &existingPush); delErr != nil {
 				return ctrl.Result{}, delErr
 			}
@@ -1150,26 +1131,40 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			// the loop; an integration-incomplete miss parks sticky (D-08)
 			// at the cap instead of the generic PushFailed reason.
 			lastErr := reason
+			outcome := "transient"
 			switch {
 			case !haveEnv:
 				lastErr = "envelope-unreadable"
-				tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, "transient").Inc()
 			case lastErr == "integration-incomplete":
 				// D-12: capture the named detail NOW — the Job/pod may be
 				// TTL'd (300s) by the time the cap arm needs to render the
 				// sticky condition message.
 				lastErr = integrationIncompleteLastErrorPrefix + r.formatMissingBranchesMessage(ctx, project, env.MissingBranches, env.MissingTotal)
-				tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, "miss").Inc()
+				outcome = "miss"
 			case lastErr == "":
 				// Terminal failure with no specific reason — the
 				// BackoffLimitExceeded #13b class (e.g. empty commit / transient
 				// remote). Record a generic marker so the operator-visible
 				// LastError is never blank on a real failure.
 				lastErr = "push-failed"
-				tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, "transient").Inc()
-			default:
-				tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, "transient").Inc()
 			}
+			if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
+				// WR-04/D-12: the FINAL attempt's classification lands in
+				// LastError before exhaustion is declared, so the sticky
+				// condition names the final failure, not the previous
+				// attempt's. Equality-guarded — this arm re-runs while the
+				// failed Job lingers (300s TTL) and must not churn Status
+				// or the outcome metric per pass.
+				if project.Status.BoundaryPush.LastError != lastErr {
+					patch := client.MergeFrom(project.DeepCopy())
+					project.Status.BoundaryPush.LastError = lastErr
+					if err := r.Status().Patch(ctx, project, patch); err != nil {
+						return ctrl.Result{}, err
+					}
+				}
+				return r.declareBoundaryPushExhausted(ctx, project)
+			}
+			tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, outcome).Inc()
 			if delErr := r.deleteFailedPushJob(ctx, &existingPush); delErr != nil {
 				return ctrl.Result{}, delErr
 			}
@@ -1189,6 +1184,56 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{RequeueAfter: boundaryPushRequeue(project.Status.BoundaryPush.Attempts)}, nil
+}
+
+// declareBoundaryPushExhausted latches the bounded-retry exhaustion terminal
+// (Attempts >= maxBoundaryPushAttempts). Extracted from reconcileBoundaryPush's
+// former up-front cap arm (Phase 64.1 WR-04): exhaustion is declared only at
+// the points where a re-dispatch would otherwise fire — never before a
+// terminal Job's outcome has been observed, so a landed final attempt
+// classifies as success instead of PushFailed. Re-derived from .status so the
+// cap survives a controller restart (no in-memory counter). Only declares
+// terminal once — guarded on the existing condition reason so the Event does
+// not re-emit per reconcile.
+func (r *ProjectReconciler) declareBoundaryPushExhausted(ctx context.Context, project *tidev1alpha3.Project) (ctrl.Result, error) {
+	if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionBoundaryPushed); c == nil ||
+		c.Reason != tidev1alpha3.ReasonPushFailed {
+		// D-08: an integration-completeness miss parks with the sticky
+		// IntegrationIncomplete condition (D-12 named detail) rather than
+		// the generic PushFailed reason — the detail message was
+		// captured at classification time into LastError (Job/pod may
+		// be TTL'd by the time the cap is reached).
+		if detail, ok := strings.CutPrefix(project.Status.BoundaryPush.LastError, integrationIncompleteLastErrorPrefix); ok {
+			changed, err := r.setIntegrationIncompleteCondition(ctx, project, tidev1alpha3.ReasonIntegrationIncomplete, detail)
+			if err != nil {
+				return ctrl.Result{}, err
+			}
+			// Event only on the actual transition: this arm re-runs on
+			// every reconcile of the parked project (BoundaryPushed keeps
+			// Reason=Pushing here, so the outer once-only guard never
+			// closes for the miss path).
+			if changed && r.Recorder != nil {
+				r.Recorder.Eventf(project, corev1.EventTypeWarning, tidev1alpha3.ReasonIntegrationIncomplete,
+					"Boundary push exhausted %d/%d attempts on an integration-completeness miss: %s",
+					project.Status.BoundaryPush.Attempts, maxBoundaryPushAttempts, detail)
+			}
+			return ctrl.Result{}, nil
+		}
+		if err := r.setBoundaryPushedCondition(ctx, project, metav1.ConditionFalse,
+			tidev1alpha3.ReasonPushFailed,
+			fmt.Sprintf("Boundary push did not land after %d attempts; last error: %q",
+				project.Status.BoundaryPush.Attempts, project.Status.BoundaryPush.LastError)); err != nil {
+			return ctrl.Result{}, err
+		}
+		if r.Recorder != nil {
+			r.Recorder.Eventf(project, corev1.EventTypeWarning, tidev1alpha3.ReasonPushFailed,
+				"Boundary push exhausted %d/%d attempts; run branch %q not on remote (last error: %q)",
+				project.Status.BoundaryPush.Attempts, maxBoundaryPushAttempts,
+				project.Status.Git.BranchName, project.Status.BoundaryPush.LastError)
+		}
+		tidemetrics.PushJobsTotal.WithLabelValues(project.Name, "exhausted").Inc()
+	}
+	return ctrl.Result{}, nil
 }
 
 // integrationIncompleteLastErrorPrefix marks BoundaryPush.LastError as
