@@ -306,6 +306,69 @@ func TestSubtreeCommittedCents_ReturnsSettledAndReservedSeparately(t *testing.T)
 	}
 }
 
+// TestSubtreeCommittedCentsIncludingDerived_IncludesDerivedReserved proves
+// the cull-path variant (F2) reports a reserved total that additionally
+// includes the subtree's derived verifier-slot keys, while
+// SubtreeCommittedCents keeps its original exact-match reserved total
+// unchanged — the two must never drift on settled, only on reserved.
+func TestSubtreeCommittedCentsIncludingDerived_IncludesDerivedReserved(t *testing.T) {
+	ms := makeMilestoneForSubtreeTest("ms1")
+	ph := makePhaseForSubtreeTest("ph1", "ms1")
+	pl := makePlanForSubtreeTest("pl1", "ph1")
+	t1 := makeTaskForSubtreeTest("t1", "pl1", "uid-t1", 500) // settled
+	t2 := makeTaskForSubtreeTest("t2", "pl1", "uid-t2", 0)   // still in-flight
+	c := newSubtreeFakeClient(t, ms, ph, pl, t1, t2)
+
+	store := NewReservationStore()
+	store.Reserve("uid-t2", 300)
+	store.Reserve("uid-t2-filter", 100)
+
+	exactSettled, exactReserved, err := SubtreeCommittedCents(context.Background(), c, store, "default", "Milestone", "ms1")
+	if err != nil {
+		t.Fatalf("SubtreeCommittedCents: %v", err)
+	}
+	if exactSettled != 500 || exactReserved != 300 {
+		t.Fatalf("SubtreeCommittedCents: settled=%d reserved=%d; want 500/300 (derived key excluded)", exactSettled, exactReserved)
+	}
+
+	derivedSettled, derivedReserved, err := SubtreeCommittedCentsIncludingDerived(context.Background(), c, store, "default", "Milestone", "ms1")
+	if err != nil {
+		t.Fatalf("SubtreeCommittedCentsIncludingDerived: %v", err)
+	}
+	if derivedSettled != 500 {
+		t.Errorf("SubtreeCommittedCentsIncludingDerived: settled=%d; want 500 (same settled derivation as SubtreeCommittedCents)", derivedSettled)
+	}
+	if derivedReserved != 400 {
+		t.Errorf("SubtreeCommittedCentsIncludingDerived: reserved=%d; want 400 (300 bare + 100 derived)", derivedReserved)
+	}
+}
+
+// TestSubtreeCommittedCentsIncludingDerived_AgreesWhenNoDerivedKeys proves
+// the two functions return identical values when the store holds no derived
+// keys — the derived-inclusive form must be a no-op in the common case.
+func TestSubtreeCommittedCentsIncludingDerived_AgreesWhenNoDerivedKeys(t *testing.T) {
+	ms := makeMilestoneForSubtreeTest("ms1")
+	ph := makePhaseForSubtreeTest("ph1", "ms1")
+	pl := makePlanForSubtreeTest("pl1", "ph1")
+	t1 := makeTaskForSubtreeTest("t1", "pl1", "uid-t1", 1200)
+	c := newSubtreeFakeClient(t, ms, ph, pl, t1)
+
+	store := NewReservationStore() // no reservations at all — the common terminal-task case
+
+	exactSettled, exactReserved, err := SubtreeCommittedCents(context.Background(), c, store, "default", "Milestone", "ms1")
+	if err != nil {
+		t.Fatalf("SubtreeCommittedCents: %v", err)
+	}
+	derivedSettled, derivedReserved, err := SubtreeCommittedCentsIncludingDerived(context.Background(), c, store, "default", "Milestone", "ms1")
+	if err != nil {
+		t.Fatalf("SubtreeCommittedCentsIncludingDerived: %v", err)
+	}
+	if exactSettled != derivedSettled || exactReserved != derivedReserved {
+		t.Errorf("SubtreeCommittedCents(%d,%d) != SubtreeCommittedCentsIncludingDerived(%d,%d); want equal when no derived keys exist",
+			exactSettled, exactReserved, derivedSettled, derivedReserved)
+	}
+}
+
 // makeReservedJob builds a batchv1.Job carrying the reservedCostLabel/
 // taskUIDLabel/levelLabel labels SubtreeReservedFromJobs and
 // RederiveReservations both read.
