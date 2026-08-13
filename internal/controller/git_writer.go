@@ -79,6 +79,15 @@ const (
 // judgment, not as work destined for the run branch. An ordinary
 // (non-rung) executor winner (Rung=="") is unaffected: its non-empty
 // branch is still the carrier, exactly as before Phase 57.
+//
+// Phase 64.1 D-02 invariant: the returned slice is ALWAYS non-nil, even when
+// zero Tasks have Succeeded. This is load-bearing for buildPushJob's
+// integratedBranchesAnnotation stamp — a caller passing this result as
+// PushOptions.IntegrateTaskBranches must be able to distinguish "this push
+// computed a branch set and it was empty" (non-nil, len 0) from "this push
+// never computed a branch set at all" (nil, artifact-class/genfilter-class
+// pushes). A nil result here would collapse that distinction and reopen the
+// unknown-provenance hole isStaleIntegrationPush exists to close.
 func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName string) ([]string, error) {
 	var tasks tideprojectv1alpha3.TaskList
 	if err := c.List(ctx, &tasks,
@@ -102,7 +111,7 @@ func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName
 			pausedPlans[tasks.Items[i].Spec.PlanRef] = true
 		}
 	}
-	var branches []string
+	branches := []string{}
 	for i := range tasks.Items {
 		t := &tasks.Items[i]
 		if t.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded || pausedPlans[t.Spec.PlanRef] {

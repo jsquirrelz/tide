@@ -2550,6 +2550,53 @@ func isStaleArtifactPush(job *batchv1.Job, current []string) bool {
 	return true
 }
 
+// isStaleIntegrationPush reports whether a succeeded push Job integrated a
+// STRICT SUBSET of the branches succeededTaskBranches now returns (Phase 64.1
+// D-02). Such a Job landed before every currently-Succeeded Task's work was
+// available; accepting it as the terminal boundary push would leave the
+// missing Tasks' branches off the run branch forever, and BoundaryPushed=True
+// would then be a false signal — the exact concern D-02 pulls in from the
+// Phase 64 milestone audit.
+//
+// Mirrors isStaleArtifactPush exactly, reading integratedBranchesAnnotation
+// instead of stagedEnvelopesAnnotation:
+//   - No stamp → unknown provenance (a pre-64.1 / bare Job, or an
+//     artifact-class push that never computes a branch set); return false so
+//     Tests 8/9's nil-stamped fixtures — and any pre-64.1 Job — go terminal
+//     exactly as before.
+//   - Stamp present but current is not strictly larger → false (nothing new
+//     Succeeded; monotonic set has not grown).
+//   - Stamp present, current strictly larger, and EVERY stamped branch still
+//     appears in current → true (a genuine stale subset to supersede).
+//   - Any stamped branch MISSING from current (an unexpected divergence —
+//     e.g. a Task CR was deleted) → false; never second-guess an
+//     already-succeeded push.
+func isStaleIntegrationPush(job *batchv1.Job, current []string) bool {
+	raw, ok := job.Annotations[integratedBranchesAnnotation]
+	if !ok {
+		return false
+	}
+	stamped := map[string]struct{}{}
+	if raw != "" {
+		for e := range strings.SplitSeq(raw, ",") {
+			stamped[e] = struct{}{}
+		}
+	}
+	if len(current) <= len(stamped) {
+		return false
+	}
+	currentSet := make(map[string]struct{}, len(current))
+	for _, e := range current {
+		currentSet[e] = struct{}{}
+	}
+	for e := range stamped {
+		if _, present := currentSet[e]; !present {
+			return false
+		}
+	}
+	return true
+}
+
 // ---------------------------------------------------------------------------
 // Version-crank fail-closed guard (D-04 / Phase 40 Plan 40-03 — generalized
 // from the Phase 23 Plan 23-03 SCHEMA-03/D-09 guard)

@@ -163,6 +163,26 @@ const pushWorkspaceVolume = "project-workspace"
 // before.
 const stagedEnvelopesAnnotation = "tideproject.k8s/staged-envelopes"
 
+// integratedBranchesAnnotation stamps the CSV of task branches this push Job
+// merged into the run branch at create time (Phase 64.1 D-02). A later
+// boundary reconcile compares it against a fresh succeededTaskBranches call
+// via isStaleIntegrationPush: if the current Succeeded-task branch set is a
+// STRICT SUPERSET of what this Job integrated, the Job landed before every
+// currently-Succeeded Task's work was available and must be superseded
+// rather than accepted as terminal — the same silent-data-loss class
+// stagedEnvelopesAnnotation closes for planner artifacts, reached by a
+// different path (a boundary push that ran while fewer Tasks had Succeeded).
+//
+// The stamp is gated on opts.IntegrateTaskBranches != nil, not len(...) > 0
+// — deliberately asymmetric with stagedEnvelopesAnnotation. An ABSENT stamp
+// is unknown provenance (a pre-64.1 Job, or an artifact-class/genfilter-class
+// push that never computes a branch set at all) and must NEVER be
+// second-guessed. An EMPTY stamp (opts.IntegrateTaskBranches non-nil but
+// zero-length) is meaningful and means "this boundary push integrated zero
+// branches" — a fact the supersede check needs to compare against a current
+// set that has since grown past zero.
+const integratedBranchesAnnotation = "tideproject.k8s/integrated-branches"
+
 // boundaryPushJobName returns the deterministic Job name for a Project's
 // boundary push — the push class that carries --integrate-task-branches
 // (triggerBoundaryPush / dispatchBoundaryPush). This is the ONLY place this
@@ -392,16 +412,28 @@ func buildPushJob(project *tideprojectv1alpha3.Project, pvcName string, opts Pus
 		},
 	}
 
-	// Defect E / DASH-02: stamp the cumulative staged-envelope set onto the Job so
-	// a later boundary reconcile can detect a stale (subset) artifact push and
-	// supersede it. Gated on the SAME condition as the --stage-envelopes arg above
-	// so the annotation and the arg are always stamped together or not at all — a
-	// Job with no arg has no map to compare, and an absent stamp reads as unknown
-	// provenance (never stale) in isStaleArtifactPush.
+	// Defect E / DASH-02 + Phase 64.1 D-02: stamp provenance annotations onto the
+	// Job so a later boundary reconcile can detect a stale (subset) push and
+	// supersede it. The two annotations gate independently and coexist on the
+	// same Job — initialize the map once, then set each key under its own guard,
+	// so neither stamp clobbers the other.
+	annotations := map[string]string{}
 	if len(opts.StageEnvelopes) > 0 {
-		job.Annotations = map[string]string{
-			stagedEnvelopesAnnotation: strings.Join(opts.StageEnvelopes, ","),
-		}
+		// Gated on the SAME condition as the --stage-envelopes arg above so the
+		// annotation and the arg are always stamped together or not at all — a
+		// Job with no arg has no map to compare, and an absent stamp reads as
+		// unknown provenance (never stale) in isStaleArtifactPush.
+		annotations[stagedEnvelopesAnnotation] = strings.Join(opts.StageEnvelopes, ",")
+	}
+	if opts.IntegrateTaskBranches != nil {
+		// Gated on non-nil, NOT len(...) > 0 (deliberate asymmetry with the
+		// staged-envelopes stamp above): the empty case carries information
+		// isStaleIntegrationPush needs — "this push integrated zero branches" is
+		// distinct from "this push never computed a branch set at all".
+		annotations[integratedBranchesAnnotation] = strings.Join(opts.IntegrateTaskBranches, ",")
+	}
+	if len(annotations) > 0 {
+		job.Annotations = annotations
 	}
 
 	// Owner ref: Project → Job. internal/owner.EnsureOwnerRef enforces
