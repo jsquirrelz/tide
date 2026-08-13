@@ -53,6 +53,7 @@ limitations under the License.
 package controller
 
 import (
+	"encoding/json"
 	"fmt"
 
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
@@ -86,11 +87,30 @@ func reduceGateDecisions(decisions []pkgdispatch.GateDecision, strategy string, 
 		}
 	}
 
+	// F1 (second instance, code review 2026-08-13): re-derive every
+	// decision's Verdict through the canonical fail-closed ClassifyVerdict
+	// before folding. Without this, a non-canonical wire string (matching
+	// neither == VerdictBlocked nor == VerdictRepairable) falls through
+	// dominanceVerdict's and worstVerdict's exhaustive-elimination
+	// comparisons as an implicit approved-equivalent default — laundering it
+	// into APPROVED. Classifying once, here, at the fold's entry closes both
+	// paths at the source instead of special-casing the string in each fold.
+	canonicalDecisions := make([]pkgdispatch.GateDecision, len(decisions))
+	for i, d := range decisions {
+		raw, err := json.Marshal(d)
+		if err != nil {
+			d.Verdict = pkgdispatch.VerdictBlocked
+		} else {
+			d.Verdict = pkgdispatch.ClassifyVerdict(raw)
+		}
+		canonicalDecisions[i] = d
+	}
+
 	switch strategy {
 	case pkgdispatch.ReducePanelStrategyDominance:
-		return mergePanel(dominanceVerdict(decisions), strategy, decisions)
+		return mergePanel(dominanceVerdict(canonicalDecisions), strategy, canonicalDecisions)
 	case pkgdispatch.ReducePanelStrategyQuorum:
-		return mergePanel(quorumVerdict(decisions, minSuccess), strategy, decisions)
+		return mergePanel(quorumVerdict(canonicalDecisions, minSuccess), strategy, canonicalDecisions)
 	default:
 		return pkgdispatch.GateDecision{
 			Verdict: pkgdispatch.VerdictBlocked,

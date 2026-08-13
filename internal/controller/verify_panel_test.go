@@ -163,6 +163,44 @@ func TestReduceGateDecisions_EmptyDecisions_Blocked(t *testing.T) {
 	}
 }
 
+// TestReduceGateDecisions_NonCanonicalVerdict_NeverApproved is audit item
+// F1's defense-in-depth fold invariant: a decision carrying a non-canonical
+// Verdict string (pkgdispatch.Verdict("approved"), lowercase — distinct
+// from the canonical VerdictApproved constant "APPROVED") must never fold
+// to APPROVED under either strategy reduceGateDecisions actually dispatches
+// on. Both dominanceVerdict and worstVerdict compare only against
+// VerdictBlocked/VerdictRepairable, so a value matching neither previously
+// fell through as an implicit approved-equivalent default — this pins that
+// it no longer does, for either fold path.
+//
+// "worst" is NOT a third selectable strategy: worstVerdict is an internal
+// helper reachable only through quorumVerdict's below-threshold branch. It
+// is covered here via a minSuccess greater than the number of
+// canonically-APPROVED decisions present, not by naming a "worst" strategy
+// string (which the switch would route to its unknown-strategy default and
+// prove nothing about worstVerdict).
+func TestReduceGateDecisions_NonCanonicalVerdict_NeverApproved(t *testing.T) {
+	nonCanonical := pkgdispatch.GateDecision{Verdict: pkgdispatch.Verdict("approved")}
+	decisions := []pkgdispatch.GateDecision{nonCanonical, approvedDecision()}
+
+	t.Run("dominance", func(t *testing.T) {
+		got := reduceGateDecisions(decisions, pkgdispatch.ReducePanelStrategyDominance, 1)
+		if got.Verdict == pkgdispatch.VerdictApproved {
+			t.Fatalf("dominance Verdict = APPROVED, want the non-canonical seat to never launder into an approved fold")
+		}
+	})
+
+	t.Run("quorum below threshold exercises worstVerdict", func(t *testing.T) {
+		// Only 1 of the 2 decisions is canonically APPROVED; minSuccess=2 is
+		// higher, so quorumVerdict falls through to its below-threshold
+		// worstVerdict branch.
+		got := reduceGateDecisions(decisions, pkgdispatch.ReducePanelStrategyQuorum, 2)
+		if got.Verdict == pkgdispatch.VerdictApproved {
+			t.Fatalf("quorum (below threshold) Verdict = APPROVED, want the non-canonical seat to never launder into an approved fold via worstVerdict")
+		}
+	})
+}
+
 // ---------- Phase 58 code review WR-02: panel seat Usage roll-up + ----------
 // ---------- representative-Job failure-classification zeroing ----------
 

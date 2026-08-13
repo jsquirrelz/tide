@@ -206,7 +206,7 @@ type PlanAdmissionConfig struct {
 // docs/migration/v1alpha2-to-v1alpha3.md.
 type SubagentConfig struct {
 	// Image is the default subagent image reference for all levels.
-	// Example: "ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0".
+	// Example: "ghcr.io/jsquirrelz/tide-langgraph-verifier:v1.0.9".
 	// +optional
 	Image string `json:"image,omitempty"`
 
