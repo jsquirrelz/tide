@@ -9,7 +9,7 @@
 ### Authoring Migration (MIG) — the evidence-gated ladder
 
 - [x] **MIG-01**: A write-capable LangGraph authoring image exists behind the unchanged `pkg/dispatch.Subagent` envelope seam — verifier pin set reused, hand-authored `@tool` functions (no deepagents), commit-in-pod via the existing two-tier git model (agent identity in pod; `tide-push` keeps remote creds)
-- [ ] **MIG-02**: Child-CRD emission from the LangGraph image is schema-constrained structured output (the verifier's `ToolStrategy` pattern pointed at `ChildCRDSpec`) — replacing prompt-and-parse for LangGraph-authored levels; the reporter path stays byte-identical for CLI-authored levels (mixed fleets)
+- [x] **MIG-02**: Child-CRD emission from the LangGraph image is schema-constrained structured output (the verifier's `ToolStrategy` pattern pointed at `ChildCRDSpec`) — replacing prompt-and-parse for LangGraph-authored levels; the reporter path stays byte-identical for CLI-authored levels (mixed fleets)
 - [x] **MIG-03**: Per-rung runtime selection resolves through the existing config chain — `ResolveProvider` generalizes past hardcoded `"anthropic"` so `LevelConfig`/chart defaults can select vendor per level, replacing the three hand-rolled inline `Vendor: "langgraph"` sites
 - [x] **MIG-04**: Each planner rung promotes only on evidence plus human approval — a shadow-pair comparison (both runtimes dispatch the same fixture; comparative judge on the Phase-49 verdict schema) gated through the System loop's promotion machinery (SYS-02), the promotion decision parked at the SYS-01 approval gate for the human, with per-rung rollback to the CLI runtime
 - [x] **MIG-05**: The task-executor rung migrates last, gated on new agent-loop-quality eval dimensions (tool-loop behavior, commit protocol fidelity) added to the harness BEFORE the rung is judged — the research-flagged build gap, closed not skipped — and promotes only via the SYS-01 evidence-plus-human-approval park
@@ -42,8 +42,8 @@ Rewritten 2026-07-22: the prior OVR-01..06 (adaptive gate policy + classifier co
 
 ### Dynamic Workflows (FAN)
 
-- [ ] **FAN-01**: A shared N-way fan-out + reduce primitive exists — one logical node dispatches N sibling Jobs with a reduce/aggregation step, generalizing the existing `ChildCount` succession-gating; waves stay derived, no runtime DAG mutation; the MIG-04 shadow-pair is its degenerate N=2 consumer
-- [ ] **FAN-02**: Cost/OOM rails land in the SAME phase as the first fan-out shape — per-shape `maxShape` bounds + a per-wave aggregate cap + reservation accounting for every fanned Job, proven under load on kind (run-2b OOM precedent) before any second shape ships
+- [x] **FAN-01**: A shared N-way fan-out + reduce primitive exists — one logical node dispatches N sibling Jobs with a reduce/aggregation step, generalizing the existing `ChildCount` succession-gating; waves stay derived, no runtime DAG mutation; the MIG-04 shadow-pair is its degenerate N=2 consumer
+- [x] **FAN-02**: Cost/OOM rails land in the SAME phase as the first fan-out shape — per-shape `maxShape` bounds + a per-wave aggregate cap + reservation accounting for every fanned Job, proven under load on kind (run-2b OOM precedent) before any second shape ships
 - [x] **FAN-03**: Adversarial verification runs at verify seams — N independent refuter-evaluators with a deterministic reduce policy (quorum/dominance rules recorded in config), diversity-aware (distinct prompts/lenses), riding the existing verdict schema
 - [x] **FAN-04**: Generate-and-filter runs at planner seams — N candidate artifacts generated in parallel, judged on the shared verdict schema, winner proceeds (with runner-up salvage recorded), bounded by FAN-02 rails
 - [x] **FAN-05**: Tournament selection is available as an explicit cost-gated opt-in — bracket (O(n)) not round-robin, budget precomputed from the `N·(1+K)+1` shape and reserved up front, never a default posture
@@ -85,7 +85,7 @@ Deferred to later milestones:
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | MIG-01 | Phase 57 | Complete |
-| MIG-02 | Phase 57 | Pending |
+| MIG-02 | Phase 57 | Complete |
 | MIG-03 | Phase 54 | Complete |
 | MIG-04 | Phase 57 | Complete |
 | MIG-05 | Phase 60 | Complete |
@@ -103,8 +103,8 @@ Deferred to later milestones:
 | OVR-03 | Phase 62 | Complete |
 | OVR-04 | Phase 62 | Complete |
 | OVR-05 | Phase 62 | Complete |
-| FAN-01 | Phase 56 | Pending |
-| FAN-02 | Phase 56 | Pending |
+| FAN-01 | Phase 56 | Complete |
+| FAN-02 | Phase 56 | Complete |
 | FAN-03 | Phase 58 | Complete |
 | FAN-04 | Phase 59 | Complete |
 | FAN-05 | Phase 61 | Complete |
