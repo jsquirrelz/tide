@@ -99,3 +99,15 @@ Plan 64-06 (threading `usage_sink`/`usage` through every dispatch branch in `__m
 ---
 *Phase: 64-address-tech-debt-usage-population-integration-seams-d-1-f1-*
 *Completed: 2026-08-13*
+
+## Self-Check: PASSED
+
+- FOUND: cmd/tide-langgraph-verifier/verifier/agent.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/tests/test_agent.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/envelope.py
+- FOUND: cmd/tide-langgraph-verifier/verifier/tests/test_envelope.py
+- FOUND: pkg/dispatch/terminal_reason_test.go
+- FOUND: .planning/phases/64-address-tech-debt-usage-population-integration-seams-d-1-f1-/64-05-SUMMARY.md
+- FOUND commit: bd832de6 (Task 1)
+- FOUND commit: 34d0e86a (Task 2)
+- FOUND commit: 17a6c644 (SUMMARY.md)
