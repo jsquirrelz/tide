@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -637,5 +638,140 @@ func TestBuildInitJobEnvelopesChmodTolerant(t *testing.T) {
 	if !strings.Contains(joined, "|| true") {
 		t.Errorf("buildInitJob: envelopes chmod must be fault-tolerant ('|| true') for the "+
 			"resume-from-import flow where envelopes is owned by uid 65532; got: %s", joined)
+	}
+}
+
+// TestBuildPushJob_IntegratedBranchesAnnotation (Phase 64.1 D-02) pins
+// buildPushJob's stamping contract for integratedBranchesAnnotation: absent
+// on a nil IntegrateTaskBranches (artifact-class/genfilter-class pushes never
+// compute a branch set), present-with-empty-value on a non-nil empty slice
+// (a boundary push that integrated zero branches — meaningful, not the same
+// as "never computed"), and present-with-CSV on a populated slice. A final
+// case proves the staged-envelopes and integrated-branches stamps coexist on
+// one Job without either clobbering the other (the restructured single-map
+// block in buildPushJob).
+func TestBuildPushJob_IntegratedBranchesAnnotation(t *testing.T) {
+	tests := []struct {
+		name                  string
+		integrateTaskBranches []string
+		stageEnvelopes        []string
+		wantKeyPresent        bool
+		wantValue             string
+	}{
+		{
+			name:                  "nil slice: annotation key absent",
+			integrateTaskBranches: nil,
+			wantKeyPresent:        false,
+		},
+		{
+			name:                  "empty non-nil slice: key present with empty value",
+			integrateTaskBranches: []string{},
+			wantKeyPresent:        true,
+			wantValue:             "",
+		},
+		{
+			name:                  "two branches: key present with comma-joined CSV",
+			integrateTaskBranches: []string{"tide/wt-a", "tide/wt-b"},
+			wantKeyPresent:        true,
+			wantValue:             "tide/wt-a,tide/wt-b",
+		},
+		{
+			name:                  "both StageEnvelopes and IntegrateTaskBranches set: both keys present (no clobber)",
+			integrateTaskBranches: []string{"tide/wt-c"},
+			stageEnvelopes:        []string{"uid-1:project/demo"},
+			wantKeyPresent:        true,
+			wantValue:             "tide/wt-c",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			project := fixtureProject()
+			scheme := schemeForTest(t)
+			opts := PushOptions{
+				TidePushImage:         "ghcr.io/jsquirrelz/tide-push:test",
+				Branch:                "tide/run-demo-1747200000",
+				IntegrateTaskBranches: tc.integrateTaskBranches,
+				StageEnvelopes:        tc.stageEnvelopes,
+			}
+			job := buildPushJob(project, "tide-projects", opts, scheme)
+
+			got, present := job.Annotations[integratedBranchesAnnotation]
+			if present != tc.wantKeyPresent {
+				t.Fatalf("buildPushJob: Annotations[%q] present = %v, want %v (annotations: %v)",
+					integratedBranchesAnnotation, present, tc.wantKeyPresent, job.Annotations)
+			}
+			if tc.wantKeyPresent && got != tc.wantValue {
+				t.Errorf("buildPushJob: Annotations[%q] = %q, want %q", integratedBranchesAnnotation, got, tc.wantValue)
+			}
+			if len(tc.stageEnvelopes) > 0 {
+				if sv, ok := job.Annotations[stagedEnvelopesAnnotation]; !ok {
+					t.Errorf("buildPushJob: Annotations[%q] absent when StageEnvelopes was set — the integrated-branches stamp clobbered it (annotations: %v)",
+						stagedEnvelopesAnnotation, job.Annotations)
+				} else if sv != strings.Join(tc.stageEnvelopes, ",") {
+					t.Errorf("buildPushJob: Annotations[%q] = %q, want %q", stagedEnvelopesAnnotation, sv, strings.Join(tc.stageEnvelopes, ","))
+				}
+			}
+		})
+	}
+}
+
+// TestIsStaleIntegrationPush (Phase 64.1 D-02) pins isStaleIntegrationPush's
+// fail-open-on-unknown-provenance contract, mirroring TestIsStaleArtifactPush's
+// shape (if present) / isStaleArtifactPush's own doc-comment cases.
+func TestIsStaleIntegrationPush(t *testing.T) {
+	jobWithStamp := func(raw string, hasStamp bool) *batchv1.Job {
+		job := &batchv1.Job{}
+		if hasStamp {
+			job.Annotations = map[string]string{integratedBranchesAnnotation: raw}
+		}
+		return job
+	}
+
+	tests := []struct {
+		name      string
+		job       *batchv1.Job
+		current   []string
+		wantStale bool
+	}{
+		{
+			name:      "no annotation: unknown provenance, never stale",
+			job:       jobWithStamp("", false),
+			current:   []string{"a", "b"},
+			wantStale: false,
+		},
+		{
+			name:      "stamped {a,b} + current {a,b}: not strictly larger, not stale",
+			job:       jobWithStamp("a,b", true),
+			current:   []string{"a", "b"},
+			wantStale: false,
+		},
+		{
+			name:      "stamped {a,b} + current {a,b,c}: strict subset, stale",
+			job:       jobWithStamp("a,b", true),
+			current:   []string{"a", "b", "c"},
+			wantStale: true,
+		},
+		{
+			name:      "stamped empty + current {a}: stamped-empty case, stale",
+			job:       jobWithStamp("", true),
+			current:   []string{"a"},
+			wantStale: true,
+		},
+		{
+			name:      "stamped {a,z} + current {a,b,c}: divergence (z vanished), not stale",
+			job:       jobWithStamp("a,z", true),
+			current:   []string{"a", "b", "c"},
+			wantStale: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := isStaleIntegrationPush(tc.job, tc.current)
+			if got != tc.wantStale {
+				t.Errorf("isStaleIntegrationPush() = %v, want %v", got, tc.wantStale)
+			}
+		})
 	}
 }
