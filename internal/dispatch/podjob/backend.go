@@ -415,6 +415,12 @@ type PanelSeatResult struct {
 //     bounds the electorate to the current panel config so a stale seat
 //     from a pre-shrink, larger-K chart config (or a malformed/non-numeric
 //     label) can never vote.
+//   - Every seat's verdict is re-derived through pkgdispatch.ClassifyVerdict
+//     before it reaches the results (audit item F1): a non-canonical wire
+//     string (e.g. a corrupted, crashed, or adversarial seat's lowercase
+//     "approved") is a BLOCKED vote, never an approved-equivalent one that
+//     could launder past the fold's == VerdictBlocked / == VerdictRepairable
+//     comparisons.
 func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, projectUID, taskUID string, expectedSeats int) ([]PanelSeatResult, error) {
 	_ = projectUID // selection is label-driven; kept for interface symmetry with ReadVerifierOut
 	if r.Client == nil {
@@ -499,6 +505,22 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 				Verdict: pkgdispatch.VerdictBlocked,
 				Summary: fmt.Sprintf("verify-panel seat %q carried no readable verdict (fail-closed BLOCKED)", seat),
 			}
+		}
+
+		// F1: re-derive this seat's verdict through the canonical fail-closed
+		// ClassifyVerdict rather than trusting the raw cast above — mirrors
+		// collectFilterDecisions (task_controller.go) and
+		// handleVerifierCompletion's own identical re-derivation. A
+		// non-canonical wire string never reaches the fold as an
+		// approved-equivalent value.
+		raw, mErr := json.Marshal(out.Verdict)
+		if mErr != nil {
+			out.Verdict = &pkgdispatch.GateDecision{
+				Verdict: pkgdispatch.VerdictBlocked,
+				Summary: fmt.Sprintf("verify-panel seat %q verdict marshal failed (fail-closed BLOCKED)", seat),
+			}
+		} else {
+			out.Verdict.Verdict = pkgdispatch.ClassifyVerdict(raw)
 		}
 		results = append(results, PanelSeatResult{Decision: *out.Verdict, Usage: out.Usage})
 	}
