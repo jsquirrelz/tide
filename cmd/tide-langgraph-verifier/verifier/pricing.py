@@ -25,7 +25,9 @@ division for cost, truncating division for cache savings).
 
 from __future__ import annotations
 
+import json
 import re
+import sys
 from typing import Any
 
 # Price is a plain dict with the same four lowerCamelCase keys the Go-emitted
@@ -243,3 +245,106 @@ def build_usage(
     if not ok:
         usage["pricingFallbackModel"] = model
     return usage
+
+
+def _is_valid_rate(value: object) -> bool:
+    """True for a JSON-decoded value that is a plain int (never a bool —
+    JSON true/false decode to Python bool, an int subclass — and never a
+    float, matching pkg/dispatch.PriceOverride's int64-typed JSON fields,
+    which Go's json.Unmarshal rejects a float literal against)."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _merge_overrides(base: dict[str, Price], overrides_json: str) -> dict[str, Price]:
+    """Parse and validate overrides_json against the same rules
+    pkg/dispatch.ParsePricingOverrides enforces (Input and Output MUST be >
+    0; cache fields MUST be >= 0; well-formed JSON object of objects), then
+    merge onto base. Validation runs over the WHOLE document before any
+    merge happens, so a single bad entry rejects every entry — never a
+    partial application. Raises on any violation; effective_table is the
+    only caller and always catches."""
+    raw = json.loads(overrides_json)
+    if not isinstance(raw, dict):
+        raise ValueError("overrides document must be a JSON object")
+
+    for model_id, override in raw.items():
+        if not isinstance(override, dict):
+            raise ValueError(f"model {model_id!r} override must be a JSON object")
+
+        input_rate = override.get("inputCentsPerMTok")
+        if not _is_valid_rate(input_rate) or input_rate <= 0:
+            raise ValueError(
+                f"model {model_id!r} has invalid inputCentsPerMTok {input_rate!r} (must be > 0)"
+            )
+        output_rate = override.get("outputCentsPerMTok")
+        if not _is_valid_rate(output_rate) or output_rate <= 0:
+            raise ValueError(
+                f"model {model_id!r} has invalid outputCentsPerMTok {output_rate!r} (must be > 0)"
+            )
+        cache_read = override.get("cacheReadCentsPerMTok", 0)
+        if not _is_valid_rate(cache_read) or cache_read < 0:
+            raise ValueError(
+                f"model {model_id!r} has negative cacheReadCentsPerMTok {cache_read!r} (must be >= 0)"
+            )
+        cache_write = override.get("cacheWriteCentsPerMTok", 0)
+        if not _is_valid_rate(cache_write) or cache_write < 0:
+            raise ValueError(
+                f"model {model_id!r} has negative cacheWriteCentsPerMTok {cache_write!r} (must be >= 0)"
+            )
+
+    # Second pass: every entry validated, now merge. Start from a copy of
+    # base (never base itself) so the module-level compiled table is never
+    # touched; each overridden row is a BRAND NEW Price dict (never an
+    # in-place mutation of an existing one), matching the Go merge's own
+    # "start from a CLONE, never mutate the package-level table" contract.
+    merged = dict(base)
+    for model_id, override in raw.items():
+        existing = merged.get(model_id, _price(0, 0, 0, 0))
+
+        input_rate = override.get("inputCentsPerMTok", 0)
+        new_input = input_rate if input_rate > 0 else existing["inputCentsPerMTok"]
+
+        output_rate = override.get("outputCentsPerMTok", 0)
+        new_output = output_rate if output_rate > 0 else existing["outputCentsPerMTok"]
+
+        cache_read = override.get("cacheReadCentsPerMTok", 0)
+        new_cache_read = cache_read if cache_read > 0 else new_input // 10
+
+        cache_write = override.get("cacheWriteCentsPerMTok", 0)
+        new_cache_write = (
+            cache_write if cache_write > 0 else new_input * CACHE_WRITE_MULT_NUM // CACHE_WRITE_MULT_DEN
+        )
+
+        merged[model_id] = _price(new_input, new_output, new_cache_read, new_cache_write)
+
+    return merged
+
+
+def effective_table(vendor: str, overrides_json: str) -> dict[str, Price]:
+    """Return vendor's compiled table with TIDE_PRICING_OVERRIDES_JSON
+    merged on top (re-validated pod-side, defense in depth against
+    pkg/dispatch.ParsePricingOverrides' manager-side validation — the same
+    trust-boundary crossing pattern applied here). An empty or absent
+    overrides_json returns the compiled table unchanged.
+
+    Never raises: this runs inside the terminal write path, where an
+    exception would cost the dispatch its envelope. Any malformed or
+    invalid overrides document is REJECTED IN FULL — the whole document
+    falls back to the compiled table, never a partial application — with
+    the reason (naming the offending model where applicable) printed to
+    stderr in an operator-visible warning, so a mis-typed override is
+    loud, never a silent mis-price."""
+    base = table(vendor)
+
+    if not overrides_json or overrides_json.strip() in ("", "{}"):
+        return base
+
+    try:
+        return _merge_overrides(base, overrides_json)
+    except Exception as exc:  # fail-closed: never raise in the terminal write path
+        print(
+            f"WARNING: TIDE_PRICING_OVERRIDES_JSON invalid for vendor {vendor!r}, "
+            f"falling back to compiled pricing: {exc}",
+            file=sys.stderr,
+        )
+        return base

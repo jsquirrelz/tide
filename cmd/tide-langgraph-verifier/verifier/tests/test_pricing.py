@@ -231,3 +231,124 @@ class TestBuildUsage:
             "cacheCreationTokens",
         }
         assert want_keys <= set(usage.keys())
+
+
+class TestEffectiveTableOverrides:
+    """effective_table(vendor, overrides_json) — TIDE_PRICING_OVERRIDES_JSON
+    merge semantics (Phase 64 Task 3). Derived cache rates are asserted
+    against literal hand-computed integers, never by re-running
+    effective_table's own expression."""
+
+    def test_empty_string_returns_compiled_table_unchanged(self) -> None:
+        base = pricing.table(pricing.VENDOR_ANTHROPIC)
+        got = pricing.effective_table(pricing.VENDOR_ANTHROPIC, "")
+        assert got == base
+
+    def test_empty_object_returns_compiled_table_unchanged(self) -> None:
+        base = pricing.table(pricing.VENDOR_ANTHROPIC)
+        got = pricing.effective_table(pricing.VENDOR_ANTHROPIC, "{}")
+        assert got == base
+
+    def test_existing_model_override_replaces_input_and_output_derives_cache(self) -> None:
+        overrides = json.dumps(
+            {"claude-haiku-4-5": {"inputCentsPerMTok": 200, "outputCentsPerMTok": 1000}}
+        )
+        got = pricing.effective_table(pricing.VENDOR_ANTHROPIC, overrides)
+        row = got["claude-haiku-4-5"]
+        assert row["inputCentsPerMTok"] == 200
+        assert row["outputCentsPerMTok"] == 1000
+        # No explicit cache fields given: cacheRead = input // 10 = 20;
+        # cacheWrite = input * 125 // 100 = 250 (hand-computed literals).
+        assert row["cacheReadCentsPerMTok"] == 20
+        assert row["cacheWriteCentsPerMTok"] == 250
+
+    def test_explicit_cache_fields_honored_over_derived(self) -> None:
+        overrides = json.dumps(
+            {
+                "claude-haiku-4-5": {
+                    "inputCentsPerMTok": 200,
+                    "outputCentsPerMTok": 1000,
+                    "cacheReadCentsPerMTok": 5,
+                    "cacheWriteCentsPerMTok": 300,
+                }
+            }
+        )
+        got = pricing.effective_table(pricing.VENDOR_ANTHROPIC, overrides)
+        row = got["claude-haiku-4-5"]
+        assert row["cacheReadCentsPerMTok"] == 5
+        assert row["cacheWriteCentsPerMTok"] == 300
+
+    def test_new_model_override_adds_row_built_from_zero(self) -> None:
+        overrides = json.dumps(
+            {"claude-new-model": {"inputCentsPerMTok": 400, "outputCentsPerMTok": 2000}}
+        )
+        got = pricing.effective_table(pricing.VENDOR_ANTHROPIC, overrides)
+        row = got["claude-new-model"]
+        assert row["inputCentsPerMTok"] == 400
+        assert row["outputCentsPerMTok"] == 2000
+        # cacheRead = 400 // 10 = 40; cacheWrite = 400 * 125 // 100 = 500.
+        assert row["cacheReadCentsPerMTok"] == 40
+        assert row["cacheWriteCentsPerMTok"] == 500
+
+    def test_module_level_table_never_mutated_across_two_different_calls(self) -> None:
+        pristine = pricing.table(pricing.VENDOR_ANTHROPIC)
+
+        overrides_a = json.dumps(
+            {"claude-haiku-4-5": {"inputCentsPerMTok": 111, "outputCentsPerMTok": 222}}
+        )
+        overrides_b = json.dumps(
+            {"claude-haiku-4-5": {"inputCentsPerMTok": 333, "outputCentsPerMTok": 444}}
+        )
+
+        result_a = pricing.effective_table(pricing.VENDOR_ANTHROPIC, overrides_a)
+        result_b = pricing.effective_table(pricing.VENDOR_ANTHROPIC, overrides_b)
+
+        assert result_a["claude-haiku-4-5"]["inputCentsPerMTok"] == 111
+        assert result_b["claude-haiku-4-5"]["inputCentsPerMTok"] == 333
+        assert result_a != result_b
+
+        fresh = pricing.table(pricing.VENDOR_ANTHROPIC)
+        assert fresh == pristine
+        assert fresh["claude-haiku-4-5"]["inputCentsPerMTok"] == 100
+
+    def test_invalid_json_falls_back_and_warns_on_stderr(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = pricing.table(pricing.VENDOR_ANTHROPIC)
+        got = pricing.effective_table(pricing.VENDOR_ANTHROPIC, "{not valid json")
+        assert got == base
+        captured = capsys.readouterr()
+        assert "TIDE_PRICING_OVERRIDES_JSON" in captured.err
+
+    def test_non_positive_input_rate_rejects_whole_document(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = pricing.table(pricing.VENDOR_ANTHROPIC)
+        overrides = json.dumps(
+            {
+                "claude-haiku-4-5": {"inputCentsPerMTok": 0, "outputCentsPerMTok": 1000},
+                "claude-sonnet-4-6": {"inputCentsPerMTok": 400, "outputCentsPerMTok": 2000},
+            }
+        )
+        got = pricing.effective_table(pricing.VENDOR_ANTHROPIC, overrides)
+        assert got == base  # the WHOLE document is rejected, including the valid sonnet row
+        captured = capsys.readouterr()
+        assert "claude-haiku-4-5" in captured.err
+
+    def test_negative_cache_field_rejects_whole_document(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = pricing.table(pricing.VENDOR_ANTHROPIC)
+        overrides = json.dumps(
+            {
+                "claude-haiku-4-5": {
+                    "inputCentsPerMTok": 200,
+                    "outputCentsPerMTok": 1000,
+                    "cacheReadCentsPerMTok": -1,
+                }
+            }
+        )
+        got = pricing.effective_table(pricing.VENDOR_ANTHROPIC, overrides)
+        assert got == base
+        captured = capsys.readouterr()
+        assert "claude-haiku-4-5" in captured.err
