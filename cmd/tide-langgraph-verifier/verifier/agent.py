@@ -205,8 +205,12 @@ def build_agent(model: BaseChatModel, *, system_prompt: str | None = None) -> An
 def _safe_int(value: Any) -> int:
     """Coerce `value` to a non-negative-by-construction int, contributing 0
     for anything that is not a plain int (including bool, which is a Python
-    int subclass but never a valid token count here) — never raises."""
-    if isinstance(value, int) and not isinstance(value, bool):
+    int subclass but never a valid token count here) AND for a negative int
+    (an anomalous provider report must never subtract from aggregated
+    usage, which would ride the sink into a negative estimatedCostCents
+    the manager's budget accumulator deducts from recorded spend) — never
+    raises."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
     return 0
 
