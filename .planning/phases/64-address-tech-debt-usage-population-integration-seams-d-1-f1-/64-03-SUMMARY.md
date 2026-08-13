@@ -116,3 +116,10 @@ None - no external service configuration required.
 ---
 *Phase: 64-address-tech-debt-usage-population-integration-seams-d-1-f1-*
 *Completed: 2026-08-13*
+
+## Self-Check: PASSED
+
+All 6 modified source/test files and this SUMMARY.md confirmed present via
+`git show --stat` on their respective commits; all 7 commit hashes
+(`aeb45d6d`, `72c4297e`, `ccd9595e`, `10264248`, `99fbf460`, `a616a3c0`,
+`237290f4`) confirmed to exist as valid commit objects via `git cat-file -t`.
