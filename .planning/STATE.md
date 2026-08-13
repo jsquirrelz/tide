@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: completed
+status: Phase 64.1 inserted (URGENT) — not planned yet
 stopped_at: Phase 63 context gathered
-last_updated: "2026-08-13T16:08:41.354Z"
+last_updated: "2026-08-13T16:09:01.307Z"
 last_activity: 2026-08-13
 progress:
   total_phases: 13
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-21)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** Milestone complete
+**Current focus:** Phase 64.1: fix tide-push Job-name collision before milestone close
 
 ## Current Position
 
-Phase: 64
+Phase: 64.1
 Plan: Not started
-Status: Milestone complete
+Status: Phase 64.1 inserted (URGENT) — not planned yet
 Last activity: 2026-08-13
 
 **Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
