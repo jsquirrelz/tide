@@ -1,5 +1,5 @@
 ---
-status: investigating
+status: resolved
 trigger: "Root-fix two Layer A envtest flakes from PR #9 CI (branch phase-38-small-independents). Policy: no retry-on-red; deterministic root fixes only."
 created: 2026-07-11T00:00:00Z
 updated: 2026-07-11T00:00:00Z
@@ -119,3 +119,7 @@ verification: |
 files_changed:
   - test/integration/envtest/gates_test.go
   - test/integration/envtest/global_wave_derivation_test.go
+
+## Closure (2026-08-13, v1.0.10 milestone-close triage)
+
+Fix verified landed at HEAD: Root cause A: SigningKey now set in test/integration/envtest/gates_test.go:565,782 with comment citing this defect. Root cause B: ensureLiveProject create-or-wait in global_wave_derivation_test.go BeforeEach with comment citing this exact CI flake.

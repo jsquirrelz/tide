@@ -1,3 +1,10 @@
+---
+status: resolved
+slug: credproxy-loopback-bind-readiness-probe-unreachable-61-08
+created: 2026-08-04
+updated: 2026-08-13
+---
+
 # Debug session: credproxy sidecar readiness/startup race — loopback-only bind vs TCPSocketAction
 
 **Session:** Phase 61 plan 08 Task 1 (live billable tournament proof), 2026-08-04/05.
@@ -123,3 +130,7 @@ to confirm the race is actually closed, not just theoretically addressed.
   successful bind followed by clean shutdown; pod events showing the Unhealthy/Killing
   sequence. Full lap-by-lap detail in
   `.planning/phases/61-tournament-selection-cost-gated-opt-in/61-08-billable-proof/RESULT.md`.
+
+## Closure (2026-08-13, v1.0.10 milestone-close triage)
+
+Fix verified landed at HEAD: readiness and startup probes are now exec `credproxy -check-ready` (internal/dispatch/podjob/jobspec.go:561,581), which dials --listen-addr in-container — the root fix for the TCPSocketAction-on-pod-IP vs loopback-only-bind race this session diagnosed.

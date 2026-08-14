@@ -1,5 +1,5 @@
 ---
-status: resolved
+status: complete
 phase: 62-oversight-command-surface-full-loop-observability-provenance
 source: [62-VERIFICATION.md]
 started: 2026-08-07T14:30:00Z

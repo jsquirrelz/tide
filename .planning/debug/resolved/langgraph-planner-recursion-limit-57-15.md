@@ -1,5 +1,5 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "Plan 57-15 live billable plan-rung shadow-pair: LangGraph candidate sibling (role=planner, claude-sonnet-4-6, tide-langgraph-verifier:test) crashed with 'agent-error: Recursion limit of 100 reached without hitting a stop condition', 0 children/0 commits. CLI sibling succeeded. Confirm/refute the code-derived hypothesis that the planner never calls the ChildCRDEmission structured-output tool by observing the actual tool-call sequence."
 created: 2026-07-28
 updated: 2026-07-28
@@ -107,3 +107,7 @@ verification: |
   raw prompt; (3) a differential run where a schema-aware, emission-tool-directed prompt
   converges cleanly in 1 round. Fix itself is unverified (belongs to gap-closure plan 57-20).
 files_changed: []
+
+## Closure (2026-08-13, v1.0.10 milestone-close triage)
+
+Fix verified landed at HEAD: cmd/tide-langgraph-verifier/verifier/planner_prompt.py — compiled-in emission-contract system prompt whose module docstring cites this exact defect (raw promptPath JSON, no emission instructions); Phase 57/63 planner-rung arc.

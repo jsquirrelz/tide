@@ -1,5 +1,5 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "Plan 57-22 Task 2's kind full-path test (shadow_winner_carry_test.go),
   run AFTER both DEFECT 1 (floor-evidence) and DEFECT 2 (reporter Job-name
   collision) were fixed and independently verified GREEN: the quorum reduce
@@ -247,3 +247,7 @@ verification: |
   now attributable entirely to this defect (not DEFECT 1 or DEFECT 2,
   both independently confirmed fixed).
 files_changed: []
+
+## Closure (2026-08-13, v1.0.10 milestone-close triage)
+
+Fix verified landed at HEAD: internal/controller/winner_carry_collision_test.go — Plan 57-22 DEFECT 2 controller unit; require-children materialization path fixed in Phase 57-22.

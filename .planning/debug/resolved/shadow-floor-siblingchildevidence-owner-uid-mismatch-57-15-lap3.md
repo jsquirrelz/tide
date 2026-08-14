@@ -1,5 +1,5 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "Plan 57-15 Task 1, 3rd re-lap: the floor-semantics evaluator
   scored the LangGraph candidate's emission as \"completely empty (child
   count: 0)\" and issued a BLOCKED verdict on all four criteria, while the
@@ -253,3 +253,7 @@ verification: |
   the same structurally-guaranteed-BLOCKED verdict regardless of real
   candidate quality.
 files_changed: []
+
+## Closure (2026-08-13, v1.0.10 milestone-close triage)
+
+Fix verified landed at HEAD: siblingChildEvidence no longer exists at HEAD; child channel unified at the source by quick task 260729-lge (worktree-lift fallback gated on IsRepoWriteCapable(), internal/subagent/anthropic/subagent.go — Shape B per its SUMMARY); CLI path itself removed in Phase 63.

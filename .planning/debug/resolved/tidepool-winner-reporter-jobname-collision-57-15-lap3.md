@@ -1,5 +1,5 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "Plan 57-15 Task 1, 3rd re-lap (post-57-20/57-21): the quorum
   reduce (shadow-pair-plan-rung-reduce) converged straight to Succeeded
   with message \"tidepool quorum reduce reached reduce.minSuccess
@@ -225,3 +225,7 @@ verification: |
   trace-only reporter. Fix itself is unverified — belongs to a future
   gap-closure plan.
 files_changed: []
+
+## Closure (2026-08-13, v1.0.10 milestone-close triage)
+
+Fix verified landed at HEAD: WinnerCarryReporterJobNameFor (internal/controller/reporter_jobspec.go:245) — purpose-discriminated reporter Job name, Phase 57-22; cited as naming precedent by Phase 64.1 research.

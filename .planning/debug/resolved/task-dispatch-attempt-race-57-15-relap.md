@@ -1,5 +1,5 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "Plan 57-15 Task 1 re-lap (post-57-20): the LangGraph sibling Task
   (shadow-pair-plan-rung-reduce-s1) was stamped phase=Failed,
   reason=ExceededAttempts, message=\"Exceeded max attempts 1\" within ~1s of
@@ -183,3 +183,7 @@ verification: |
   (3) elimination of 57-19/57-20 and of duplicate-Job-creation as causes.
   Fix itself is unverified — belongs to a future gap-closure plan.
 files_changed: []
+
+## Closure (2026-08-13, v1.0.10 milestone-close triage)
+
+Fix verified landed at HEAD: internal/controller/task_dispatch_attempt_race_test.go — the project's canonical RED-first regression (cited in CLAUDE.md) plus the root fix in prepareDispatch.
