@@ -18,10 +18,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-07-21)
+See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** Milestone complete
+**Current focus:** v1.0.10 closed — next milestone scoping (/gsd-new-milestone); v1.0.10 release tag pending (rc-gated recipe, appVersion bump first)
 
 ## Current Position
 
