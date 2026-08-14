@@ -106,7 +106,7 @@ spec:
   # function-addition outcome prompt above. Acceptance test uses Opus
   # (large sample); medium uses Haiku.
   subagent:
-    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:1.0.10
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:0.0.11
     model: claude-haiku-4-5
 
   # Phase 3 D-B6 per-project git target. TIDE pushes per-Phase / per-Plan /
