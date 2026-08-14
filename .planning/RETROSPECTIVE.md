@@ -184,6 +184,50 @@ The first real feedback loop: independent verification (read-only LangGraph eval
 - Live-proof spend deliberately bounded: Phase 51/52 billable proofs < $1 combined; Phase 53's kind proofs were $0 (stub subagents).
 - Three full kind-suite runs in one phase (53-09) was the wall-clock long pole (~33 min each).
 
+## Milestone: v1.0.10 — King Tide: Five Loops, One Successor Runtime, Dynamic Workflows
+
+**Shipped:** 2026-08-13 (milestone complete; release tag pending rc-gated pipeline)
+**Phases:** 13 (54–64.1, incl. inserted 57.1 and 64.1) | **Plans:** 148 | **Tasks:** 347 | **Timeline:** ~24 days | **Commits:** ~1,324, +102k/−6.9k LOC
+
+### What Was Built
+
+The authoring stack completed the evidence-gated migration to the LangGraph runtime (all four planner rungs + the executor rung; CLI runtime deprecated and DELETED); multi-provider dispatch via `init_chat_model` with per-provider live conformance gating (Anthropic + OpenAI, fail-closed CEL enum); the System loop (eval-gated promotion, park-at-approval, exact rollback) and the Oversight command surface (`cull`/`rescope`/`budget` as declarative spec edits); three dynamic-workflow patterns behind the shared fan-out + reduce primitive with cost/OOM rails landed in the same phase; the cost loop closed end-to-end (D-1); the tide-push Job-name collision root-fixed (inserted 64.1).
+
+### What Worked
+
+- **Evidence-gated rung promotions.** Every ladder rung promoted on live billable shadow-pair evidence plus explicit operator approval; zero rollbacks needed. The migration's riskiest work shipped with the strongest gate.
+- **Live billable proofs kept catching what $0 proofs structurally cannot.** Phase 56's $1.06 judge proof caught the group-reservation double-count and the winner-relay drop; Phase 64's $0.40 laps closed D-1 and surfaced the latent push collision. The "every new loop-closing path gets ONE live proof" rule is earning its cost.
+- **Review→fix→verify ordering, institutionalized.** After Phase 61's round-3 delta review caught Criticals in the fixes themselves, later phases (64, 64.1) root-fixed all review warnings RED-first BEFORE the verifier ran — the verifier then independently re-confirmed rather than co-signing.
+- **The conformance-lap arc as a defect peeler.** Phase 63's anthropic arc took 4 deliberate laps, each surfacing a previously-invisible defect on the shipped path — slower than one heroic lap, and the only honest way through.
+- **Urgent phase insertion end-to-end in one day.** 64.1 went research → fix-shape checkpoint → 3 plans → execution → review-fix → verification in a single auto-advance chain, with the operator consulted exactly at the fix-shape fork.
+- **Parallel security audits at close.** A 4-agent workflow fan-out verified 242 plan-time threats across phases 62/63/64/64.1 in ~12 minutes, each CLOSED with file:line evidence.
+
+### What Was Inefficient
+
+- **Gap rounds that breed their own defects.** Phase 61 needed 3 gap rounds because each round's fixes introduced new Criticals; the delta-review-per-round pattern contained it but the cadence was expensive.
+- **Our own evidence machinery, not candidates, caused every Phase 60 lap failure** (6 laps, ~$1.76) — toolchain, fixture fidelity, gitignore semantics, cache-vs-readonly-rootfs. Environment parity for evaluator images needs to be a first-class checklist, not rediscovered per lap.
+- **Worktree cleanup hit macOS permission-denied on every wave** (`git worktree remove --force`); merge always landed but each wave needed a manual `chmod -R u+w` + `rm -rf` tail.
+- **The v1.0.9 carry-forward backlog (31 artifacts) rode along until this close** — triaged to 3 real todos in one pass. Root cause identified: the native `audit-open` scanner expects a bare `SUMMARY.md` while the quick workflow writes `<id>-SUMMARY.md` (the fallback scanner was fixed; the native SDK handler lags it).
+
+### Patterns Established
+
+- Evidence informs, the human decides — promotion, cull, rescope, budget, and every SYS-01 gate park for explicit approval; autonomy derives from gates, never stored.
+- Reporter-writes-the-file: when an in-pod agent can't durably produce an artifact, the trusted reporter materializes it — applied at two levels (child CRDs, planning artifacts).
+- Per-purpose deterministic Job names (`<purpose>-<uid>`): the 64.1 collision was the codebase's fourth instance of the shared-name defect class, fixed with the same idiom as the prior three — now with all name computation behind shared helpers.
+- Defect fixes land RED-first with the verifier independently re-running the regression at the pre-fix commit.
+
+### Key Lessons
+
+- "Wired but never ran the shipped path" stayed the top defect class all milestone — live conformance laps per provider (not per feature) are the systemic antidote.
+- A milestone audit's tech debt can be closed by inserted phases (64, 64.1) without reopening the milestone — cheaper and more honest than carrying "accepted" debt into the next scope.
+- Triage bookkeeping debt AT close rather than acknowledging it forward — 31 carried artifacts turned out to be 28 scanner false-positives/finished work and 3 real todos.
+
+### Cost Observations
+
+- Model mix: fable (orchestrator), opus (planners/verifiers), sonnet (executors/researchers/checkers).
+- Live-proof spend bounded per phase: $1.06 (56 judge), ~$1.76 (60's 6-lap arc), $8.53 (61 tournament SC4), $0.40 (64 D-1 laps), $0 additional for 64.1 (deterministic tests only, by decision).
+- The dominant wall-clock cost was full kind-suite laps and the Phase 63 conformance arc, not token spend.
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -194,11 +238,14 @@ The first real feedback loop: independent verification (read-only LangGraph eval
 | v1.0.1 | 6 (12–17) | 38 | Trustworthiness pass driven by dogfood run-1 findings; findings-as-regression-tests; audit→closure-phase loop |
 | v1.0.6 | 3 (31–33) | 8 | Corrective-patch cadence (~2 days); adversarial code review as standard post-verify gate |
 | v1.0.7 | 8 (34–41) | 51 | Audit-as-working-session (inline gap closure + quick fixes); NO-FLAKE-TOLERANCE doctrine proven; full-suite-on-final-tree evidence rule |
+| v1.0.8 | 6 (42–47) | 32 | Observability milestone (OpenInference → self-hosted Phoenix); live 392-span proof as the acceptance bar |
+| v1.0.9 | 6 (48–53) | 46 | First real feedback loop; live kind proofs as phase gates; fail-closed doctrine |
+| v1.0.10 | 13 (54–64.1) | 148 | Evidence-gated runtime migration ladder; review→fix→verify ordering; inserted-phase urgent fixes (57.1, 64.1); close-time backlog triage |
 
 ### Recurring Friction (verify whether next milestone fixes it)
 
 1. Executor leaves SUMMARY `requirements_completed` empty → manual coverage cross-check at audit (v1.0.0, v1.0.1, and again v1.0.7 — all null; VERIFICATION.md tables used as fallback source).
-2. Administrative quick-task status fields never flipped → carried as deferred items at every close (11 at v1.0.0, 15 at v1.0.1, 20 at v1.0.6, 24 at v1.0.7).
+2. Administrative quick-task status fields never flipped → carried as deferred items at every close (11 at v1.0.0, 15 at v1.0.1, 20 at v1.0.6, 24 at v1.0.7). **RESOLVED at v1.0.10 close:** all 25 verified-complete quick tasks archived to `milestones/quick-archive/`; root cause was the native `audit-open` scanner expecting bare `SUMMARY.md` vs the workflow's `<id>-SUMMARY.md` (fallback scanner already fixed upstream — native SDK handler still lags).
 3. Phase closes without its VERIFICATION.md unless the phase chain runs the verifier — backfilled at audit for Phase 37 (v1.0.7); consider making verify a hard phase-closeout step.
 
 ### Top Lessons (Verified Across Milestones)

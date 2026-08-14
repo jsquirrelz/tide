@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: milestone_complete
-stopped_at: Milestone complete (Phase 64.1 was final phase)
-last_updated: 2026-08-13T22:06:19.310Z
-last_activity: 2026-08-13 -- Phase 64.1 execution started
+status: Awaiting next milestone
+stopped_at: Phase 63 context gathered
+last_updated: "2026-08-14T02:42:50.497Z"
+last_activity: 2026-08-14 — Milestone v1.0.10 completed and archived
 progress:
   total_phases: 13
-  completed_phases: 12
+  completed_phases: 13
   total_plans: 148
   completed_plans: 148
-  percent: 92
+  percent: 100
 ---
 
 # Project State
@@ -25,79 +25,10 @@ See: .planning/PROJECT.md (updated 2026-07-21)
 
 ## Current Position
 
-Phase: 64.1
-Plan: Not started
-Status: Milestone complete
-Last activity: 2026-08-13
-
-**Gap closure PLANNED 2026-07-27** (`ddca140f`, `9c33b45e`). Two operator decisions
-locked at the plan-phase checkpoint:
-
-- **D-G1 — discriminator = plumb the EXISTING `Rung` into `EnvelopeIn`.** DEFECTS.md
-  framed this as needing a new discriminator; it does not. `TaskSpec.Rung` already
-  exists (`api/v1alpha3/task_types.go:402`, materialized by `ExpandTidepool`) and is
-  already mirrored in `verifier/models/task_spec.py:253`. Only the envelope hop was
-  missing. All three fix sites gate on `Role=="executor" || Rung != ""`, so an ordinary
-  hierarchy planner (`Rung==""`) keeps the D-A4 zero-repo-write invariant — asserted,
-  not assumed. REJECTED: a new `WriteCapable` bool (second source of truth, can drift);
-  redefining `Role=="planner"` write-capable system-wide (breaks D-A4 everywhere).
-
-- **D-G2 — proof tier = cheap-tier live re-lap on kind** (57-18), asserting two distinct
-  `tide/wt-<uid>` branches with ≥1 commit each, before 57-15 spends billable budget.
-
-- **`cmd.Dir` scope:** operator signed off on the ROOT fix — set for all write-capable
-  dispatches incl. executors, guarded on worktree-dir existence (degrade, not fail).
-  Real regression surface on the shipped executor path; carried as a required
-  green-suite acceptance criterion (MAKE_EXIT + `^--- FAIL|^FAIL\s`, not Ginkgo SUCCESS).
-
-**✓ `gsd-plan-checker` gate CLEARED 2026-07-27** (`d2f321e5`). The verification loop
-that context exhaustion cut short has run to completion: iteration 1 returned 1 BLOCKER
-
-+ 5 warnings, the planner revised, iteration 2 returned `VERIFICATION PASSED`. Waves and
-
-`depends_on` were preserved across the revision (57-14→16→17→18→15 at 7/8/9/10).
-
-The BLOCKER was a live D-02 hazard the gap plans would have *created*: `system-experiment.yaml`
-ships `spec.baseline.ref: "__CLI_SIBLING_BRANCH__"`, and both `README.md` step 5 and the
-yaml header instructed `kubectl get task ... -o jsonpath='{.status.branchName}'` — a field
-that does not exist (`grep -rn branchName api/v1alpha3/` returns only
-`Project.Status.Git.BranchName`). The documented run-branch fallback is correct ONLY while
-DEFECTS.md #2 is open; once 57-16/17/18 land, the CLI sibling's commit moves to its own
-`tide/wt-<uid>` and the run branch goes empty of it — so 57-15's billable lap would have
-recorded a **vacuous baseline**. Fix: both instruction sites now carry the deterministic
-`tide/wt-$(kubectl get task <s0> -o jsonpath='{.metadata.uid}')` derivation
-(`pkg/git/worktree.go:31`); 57-18 emits a `baseline-ref.txt` handoff; 57-15 Task 1
-re-resolves against **its own** run's sibling UID, substitutes, applies, and reads the ref
-back off the live object into a 4-line `baseline-ref-applied.txt` asserted to be neither
-the placeholder nor a `tide/run-` ref.
-
-Four warnings also closed: 57-16 gained a plan-level `make test-int` gate in
-`MAKE_EXIT` + `^--- FAIL|^FAIL\s` form (it edits `task_controller.go`); 57-16 gained
-`pkg/dispatch/testdata/envelope_in_golden.json`, a Go-emitted golden both a Go and a
-Python test read, so the `rung` wire key can no longer drift by rename; 57-15 Task 3
-gained `check_promotion.py` machine-verifying the image flip and the exact `PreviousValue`
-rollback (nil-vs-empty distinguished); `57-VALIDATION.md` went to revision 2.
-
-**Original blocker (operator decision 2026-07-26 — gap-close before billable), now
-addressed by 57-16..57-18:** plan
-57-14's cheap-tier mechanics lap root-caused but did NOT fix defect #2 — the CLI
-(REFERENCE) sibling commits to the shared run branch instead of its own
-`tide/wt-<uid>` branch. Three-part root cause: `harness.EnsureWorktree`
-short-circuits on the CLI Role gate; `internal/subagent/anthropic/subagent.go`'s
-`Run()` never sets `cmd.Dir`; and `plan_planner.tmpl` (the template BOTH
-shadow-pair siblings render) carries no worktree instruction that
-`task_executor.tmpl` has. The proper fix needs a design decision — no
-`EnvelopeIn` field today distinguishes a read-only hierarchy planner from a
-write-capable rung sibling — so it is Rule-4/architectural, not a same-file patch.
-
-This blocks plan 57-15: its acceptance criterion requires `sibling-branches.txt`
-to show two distinct branches with ≥1 commit each, and its `baseline.ref` (D-02)
-IS the CLI sibling's own branch. Do NOT spend billable budget on 57-15 until a
-gap-closure plan root-fixes this. Every Phase 57.1 rung reuses the same fixture,
-so the gap is paid down once. Full writeup:
-`.planning/phases/57-.../57-14-rung1-mechanics/DEFECTS.md` #2.
-
-Progress: [██████████] 100%
+Phase: Milestone v1.0.10 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-08-14 — Milestone v1.0.10 completed and archived
 
 ## Performance Metrics
 
@@ -197,15 +128,13 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 ## Deferred Items
 
-Items acknowledged and deferred at v1.0.9 close (2026-07-21) — 31 open artifacts, none blocking, carried forward unchanged into v1.0.10.
+Items acknowledged and deferred at v1.0.10 close (2026-08-13) — 3 open todos, none blocking. The v1.0.9 carry-forward backlog (31 artifacts) was TRIAGED TO ZERO at this close: 25 completed quick tasks archived to `milestones/quick-archive/`, 8 debug sessions closed with landed-fix evidence (commit citations in each file under `debug/resolved/`), 62-HUMAN-UAT completed.
 
-| Category | Count | Notes |
-|----------|-------|-------|
-| quick_tasks | 24 | SUMMARY frontmatter `status:` field missing/unknown — audit-scanner bookkeeping only; the work itself shipped (same class carried since v1.0.7) |
-| todos | 2 | signed-commits-verified-badge (GPG scope, Future Requirements) · cache-f1-direct-sdk-cross-pod-caching (vNext+). The two W-2 dispatch-gate todos were FOLDED and closed in Phase 51 (D-09). |
-| debug_sessions | 2 | knowledge-base.md (a KB file, not a session) · layer-a-envtest-flakes-pr9 [investigating] — CI-side Layer A envtest flakes; local envtest runs green |
-| uat_gaps | 2 | 51-HUMAN-UAT.md + 53-HUMAN-UAT.md — both phases' live proofs were operator-approved; files stay `partial` until `/gsd:verify-work` formally records results |
-| verification_gaps | 1 | 53-VERIFICATION.md `human_needed` — the approved live-render item's bookkeeping trail |
+| Category | Item | Status |
+|----------|------|--------|
+| todos | 2026-07-03-signed-commits-verified-badge | pending (GPG scope, Future Requirements) |
+| todos | 2026-08-07-boundary-push-test9-flake | pending (structural fix shape recorded in the todo) |
+| todos | cache-f1-direct-sdk-cross-pod-caching | pending (vNext+ optimization seed) |
 
 Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRef` are dead schema scheduled for REMOVAL in Phase 62 (OVR-04 — zero consumers / carried-never-resolved; Go↔Python envelope golden co-bump), `level_verify_dispatch_test.go:682` Eventually-wrap advisory, no SECURITY.md for Phases 52/53 (`/gsd:secure-phase` recommended), W-4 agentName/agentEmail CRD pattern locks not re-established post-crank, Phase 36 residual 'bot' vocabulary (7 comment/fixture refs), 37-REVIEW advisory warnings (secrets RBAC blast radius, gitfetch timeouts, settings-match determinism, Job-name coupling) + GIT_PAT fetch-path allowance.
 | Phase 57 P14 | ~4h | 2 tasks | 9 files |
@@ -219,30 +148,4 @@ Resume file: .planning/phases/63-multi-provider-endgame-cli-deprecation-decision
 
 ## Operator Next Steps
 
-- **Phase 57.1 (Planner Rung Ladder Completion) is CLOSED — Plan 57.1-08 (the FINAL
-  plan) COMPLETE.** The project-rung billable shadow-pair (Task 1, re-run after the
-  operator resolved an external Anthropic credit-balance blocker) cleared the floor
-  `APPROVED, 0 findings`; the operator approved at the SYS-01 checkpoint (Task 2);
-  `tide approve --system` applied the promotion live — `Levels.milestone.image`
-  flipped to the LangGraph ref, a genuine CLI->LangGraph transition, proven by a real
-  post-promotion PROJECT-level dispatch and an exact nil-vs-empty rollback (Task 3).
-  **D-05's all-four-rungs condition is CLOSED: all four planner rungs (plan, phase,
-  milestone, project) now run on LangGraph** — `all-four-rungs.txt` cross-references
-  this plan's own live proof with plans 57-15/57.1-06's own already-committed
-  Levels.plan/Levels.phase evidence. $1.20 total spend. Cluster `tide-test` torn down.
-  Full evidence + SUMMARY:
-  `.planning/phases/57.1-planner-rung-ladder-completion-phase-milestone-project/57.1-08-project-rung-billable-proof/RESULT.md`
-  and `57.1-08-SUMMARY.md` (commits `0b10a168`/`c86ff74a`/`2a1ab4d2`). **Next: this
-  milestone's roadmap sequences the executor rung (MIG-05/Phase 60) after this ladder
-  — /gsd:plan-phase or the next scheduled phase.**
-
-- **Gap plan 57-20 EXECUTED + verified on `main` 2026-07-28** (commits `8513e5a4`/`77b762cb`/`d2fb84f3`/`1e3795bb`) — closes the confirmed 57-15 root cause. `render_planner_system_prompt()` (`verifier/planner_prompt.py`, drift-guarded against `TaskSpec.model_fields`) gives the LangGraph planner an emission contract naming the four required fields + directing structured `ChildCRDEmission`; `EmissionExhaustedError` (planner-scoped `GraphRecursionError`→`invalid_output`, `agent.py:173-178`) makes a non-converging run fail CLOSED instead of an opaque recursion crash — and its `terminalReason="invalid_output"` feeds plan 57-10's D-13 controller-side bounded re-emit loop. CLI path + verifier/reduce roles byte-unchanged (D-A4 non-leak tests). Verified: orchestrator independently ran `make test-langgraph-verifier` → **180 passed** (up from 177), `make lint` exit 0, README renumber check `OK-README [1..9]`. Python-only; no billable run (its live proof is the 57-15 re-lap).
-- **57-15 re-lap (Lap 2) RAN 2026-07-28 — 57-20 FIX CONFIRMED LIVE, but a NEW controller race blocked the floor verdict. 57-15 still INCOMPLETE. $0.19.** GOOD: the LangGraph candidate's real Job **succeeded — `exitCode 0`, `childCount 2`, schema-valid emission, NO recursion crash** (57-20's emission-contract fix works at production scale). BAD: a **separate, pre-existing controller race** corrupted the Task record before the verdict could be captured — `nextAttempt` (`task_controller.go:2286`) recomputes attempt from a fresh Job `List` every reconcile with no memory of the Job THIS dispatch just created; a routine post-Job-creation status-patch conflict (`"object has been modified"`) requeued → re-counted the just-created Job → `attempt(1) > maxAttemptsPerTask(1)` → stamped `Failed`/`ExceededAttempts` via an **UNLOCKED** `client.MergeFrom` patch (`:1112`, vs step-10's `MergeFromWithOptimisticLock` at `:1209`), discarding the live success. VERIFIED in code + live (`relap2-task-s1-final.yaml` Failed vs `relap2-job-s1-final.yaml` Complete). Affects EVERY Task on its final permitted attempt (intermittent, narrow timing window; fired harmlessly in Lap 1 too). Executor correctly did NOT run the floor evaluator against the corrupted record (no faked verdict), did NOT approve. Debug session: `.planning/debug/task-dispatch-attempt-race-57-15-relap.md`. Also fixed inline: `a0e1027f` — 57-20 forgot to add `planner_prompt.py` to the LangGraph Dockerfile COPY/import-guard, so the image never built from HEAD (local `make test-langgraph-verifier` can't catch an image-build break — the recurring "GSD verification skips ci-only gates" class). Cluster `tide-test` left up.
-- **NOT caused by 57-19/57-20** — neither touched `task_controller.go`'s attempt-counting. A latent shared-path concurrency bug the billable dogfood surfaced. **ROOT-FIXED in gap plan 57-21, EXECUTED + verified on `main` 2026-07-28** (commits `8263537b`/`113aec76`/`9b47178e`): new `resolveDispatchAttempt` (`task_controller.go:2313`) short-circuits to `Status.Attempt` (committed under the step-10 optimistic lock before Job-create) when a non-failed Job exists at that attempt — so a requeue never re-counts the dispatch's own just-created Job; the `:1112` `ExceededAttempts` patch is now optimistic-locked (defense-in-depth). RED-first regression (`task_dispatch_attempt_race_test.go`, 4 tests incl. the incident reproduction `TestDispatch_PostJobCreationConflictDoesNotExhaust`); genuinely-exhausted + fresh-Task paths still reach `ExceededAttempts`. Verified: orchestrator independently ran all 6 targeted tests → PASS (exit 0), diff scoped to `task_controller.go` + the new test only. `make lint`/`go build`/`go vet` clean. `make test-int` = 29/30 kind specs; the 1 failure (Import resume E2E Tier b `ImportComplete` timeout) is a pre-existing env flake in `ImportReconciler`/`ProjectController` — confirmed structurally impossible for 57-21's diff to have caused (touches zero import/project-controller files), logged to `deferred-items.md`.
-- **57-15 Lap 3 RAN 2026-07-29 — BOTH prior fixes HOLD under real load, but the reduce→floor path (first-ever real run) exposed TWO MORE defects. 57-15 still INCOMPLETE. $0.23. Evidence `08a0a418`.** CONFIRMED live: 57-20's candidate `Succeeded` (`childCount 2`, no crash) + 57-21's dispatch is clean (`attempt: 1`, no `ExceededAttempts`). NEW defects (both root-caused + code-verified by orchestrator; debug files in `.planning/debug/`):
-  1. **SEVERE — floor evaluator has NEVER seen real children** (`shadow-floor-siblingchildevidence-owner-uid-mismatch-...`). `siblingChildEvidence` (`experiment_controller.go:801`) counts children owned by the SIBLING TASK's UID (`ref.UID == siblingUID && ref.Controller`), but the ONLY materialization path (`ensureRungWinnerCarried`→`BuildReporterJob(&parentPlan,...)`→`EnsureOwnerRef(obj, parent)`, tidepool.go:526) owns children by the PLAN — never the sibling. It also never reads the envelope (LangGraph children) or git branch (CLI children). So the filter can NEVER match → floor verdict structurally BLOCKED at "0 children" regardless of real quality. Lap 1's "0 children" was coincidentally true (candidate had crashed), which hid this until a candidate finally succeeded. SYS-02/57-13 (evaluator) and 57-19 (materialization) were built a phase apart and never reconciled. VERIFIED in code. Fix (recommended, debug option a): make `siblingChildEvidence` read each sibling's REAL product from the channel it used — `EnvelopeOut.ChildCRDs` at `/workspace/envelopes/<siblingUID>/out.json` (envelope runtimes) OR the sibling's `tide/wt-<uid>` branch diff (worktree runtimes) — sidesteps ownership + doesn't need materialization to have run + is strictly earlier/cheaper than reduce. Needs an envtest seeding a sibling's envelope payload asserting a real count.
-  2. **Reporter Job-name collision** (`tidepool-winner-reporter-jobname-collision-...`). `ensureRungWinnerCarried`'s materializing reporter Job name (`ReporterJobNameFor(planUID, attempt=0)`) collides with the fixture's rogue ordinary-planner Job's trace-only reporter (already Succeeded) → the winner-carry check finds the stale Job → false `carryDone` → zero children materialized under the Plan → README step-9 winner-materialization fails. Blocks the promotion carrying real children. (Priority 2; the severe one is priority 1 — even a fixed collision leaves the floor verdict wrong.)
-- **PATTERN (systems-thinking):** defects surfaced serially because the reduce→winner-carry→floor-eval path was NEVER exercised end-to-end by any deterministic test (57-13 evaluator + 57-19 winner-carry both shipped with unit tests that FAKED the integration points — the real reporter binary against a real Rung="plan" winner never ran until now).
-- **Gap plan 57-22 EXECUTED + verified on `main` 2026-07-29** (commits `ae60fe47`/`9d4c833e`/`6bccb4ed`/`fbfbe0a2`/`b967d677`/`dd2ef592`). **DEFECT 1 FIXED** — `siblingChildEvidence` now reads each sibling's REAL `EnvelopeOut.ChildCRDs` from its `out.json` via a fresh `Deps.SiblingOut` `FilesystemEnvelopeReader` (unified channel for BOTH CLI+LangGraph; fail-open so a genuinely-empty candidate still scores empty; wired in `main.go` + asserted in `wiring_test.go`). **DEFECT 2 FIXED** — winner-carry reporter Job renamed `tide-reporter-winner-<winnerSiblingUID>` (`WinnerCarryReporterJobNameFor`), can't collide with an ancestor planner's `tide-reporter-<planUID>`. Both independently verified GREEN (orchestrator ran `internal/systemloop` + `internal/controller` tests → ok; artifacts + diff scoped to the two fixes + tests + the kind full-path test). **The deterministic full-path kind test (`shadow_winner_carry_test.go`) PAID OFF — it surfaced a 3rd/6th defect for FREE** (no billable lap): **DEFECT 3** — `reporter.ChildrenAlreadyMaterialized` (Phase-09 idempotency primitive) FALSE-POSITIVES on a Rung="plan" winner-carry target Plan, because that Plan ALWAYS already hosts the tidepool's own reduce+sibling Tasks (all with `Spec.PlanRef==thePlan`), so the reporter idempotent-skips → winner's decomposition never materializes → false `carryDone` (same shape as DEFECT 2, different mechanism; DEFECT 2 masked it). VERIFIED in code (`materialize.go:198-206` returns true on first `PlanRef==name` Task). Root-caused + documented (`.planning/debug/tidepool-winner-carry-childrenalreadymaterialized-false-positive-57-22.md`), NOT fixed (Rule 4 — the primitive is shared by all 4 parent-kind hierarchy completions). `make lint` clean; `make test-int` MAKE_EXIT=1 = exactly 2 Ginkgo FAILs: the new kind spec (RED, correctly proving DEFECT 3) + `import_resume` Tier b (pre-existing flake, git-archaeologied, untouched by the diff). **57-19's winner-carrier leg has NEVER succeeded end-to-end against a real reporter — DEFECT 3 is why.**
-- **Gap plan 57-23 EXECUTED + verified on `main` 2026-07-29** (commits `bae0348b`/`0f8d50d8`; SUMMARY committed). **DEFECT 3 FIXED** — `--winner-carry` reporter flag skips `ChildrenAlreadyMaterialized` on the winner-carry path only (relies on `MaterializeChildCRDs`'s per-child `AlreadyExists` idempotency); `BuildReporterJob` emits it under the same `WinnerCarrySiblingUID != ""` predicate as the Job name; ordinary hierarchy pre-check preserved (flag set at exactly one call site, `ensureRungWinnerCarried`; flag-off guard test). VERIFIED: **57-22's `shadow_winner_carry_test.go` (kind, REAL reporter binary) now PASSES** — "winner's child materialized under the Plan, reduce converged Succeeded" — the FIRST time 57-19's winner-carrier leg has succeeded end-to-end against a real reporter. Layer A 56/56. `make test-int` MAKE_EXIT!=0 ONLY on the pre-existing `import_resume_test.go:355` flake (diff-untouched: 57-23 edits only `cmd/tide-reporter/` + `reporter_jobspec.go`). `make lint` clean.
-- **ALL SIX defects of the 57-15 cascade are now fixed** (false-green→57-19, emission crash→57-20, dispatch race→57-21, floor-evidence→57-22, reporter collision→57-22, winner-carry idempotency→57-23) AND the whole reduce→winner-carry→floor-eval path is covered by deterministic non-billable tests. **57-15 (the final billable plan-rung lap) is the SOLE remaining plan of phase 57.** Next: the final billable 57-15 lap 4 — rebuild `controller:test` (57-21/22/23) + `tide-langgraph-verifier:test` (57-20) from HEAD, clean cluster, run the capped billable Task 1 → Task 2 operator approval → Task 3 promotion/rollback → phase-57 verification + completion. GATED on operator go-ahead for billable spend. **Recommend a FRESH session for the final lap** (this session is context-heavy after the 6-defect corrective arc).
+- Start the next milestone with /gsd-new-milestone
