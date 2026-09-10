@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: bounded MCP client verified; gateway argument and quota enforcement blocked
-stopped_at: Qualify independent gateway argument enforcement and shared dispatch quotas; M0–M1 remain open
-last_updated: "2026-09-10T05:44:00Z"
-last_activity: 2026-09-10 — bounded MCP client and actual executor verified; gateway enabling gates blocked
+status: enforcement component spike complete; external adapter and trusted registration pending
+stopped_at: Implement ExtMCP adapter and trusted durable dispatch-grant registration; M0–M1 remain open
+last_updated: "2026-09-10T09:57:51Z"
+last_activity: 2026-09-10 — adopted enforcement evaluation and SQL primitive verified; production remains blocked
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** close independent gateway argument-validation and shared dispatch-quota gaps before production MCP qualification. The bounded official SDK/LangChain client now runs in the actual executor Job and uses a gateway result to produce a committed declared output. Production-issued JWTs passed scoped identity/network/replica tests, but invalid arguments and excess raw calls still reached the upstream. The final local experiment completed with 81 passing records and three failed enabling-gate observations; production remains BLOCKED. Next evaluate adopted `mcpGuardrails`/quota enforcement, then real third-party and full manager admission evidence, independent memory M2, and M3/live inference gates. Historical milestone percentages below do not describe completion of these capabilities.
+**Current focus:** implement the narrow external ExtMCP adapter and manager-only immutable-grant registration described in the enforcement decision. The adopted-component evaluation is complete: OPA's ExtMCP/schema compatibility and shared rate-window semantics do not meet the contract; the PostgreSQL conditional-debit primitive passed concurrency/crash/missing-state checks. The policy service remains unimplemented and production remains BLOCKED. The bounded client and actual executor fixture were verified previously. Next prove independent gateway enforcement, then full manager/third-party M0–M1, independent memory M2, and workload/live inference M3. Historical milestone percentages below do not describe completion of these capabilities.
 
-Latest quick task: [260910-1mj](quick/260910-1mj-implement-bounded-mcp-client-and-qualify/260910-1mj-SUMMARY.md). See [bounded MCP client](../docs/mcp-client.md), [MCP grants](../docs/mcp-grants.md), [gateway adoption](../docs/mcp-gateway-spike.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway and memory retain separate lifecycles.
+Latest quick task: [260910-7sc](quick/260910-7sc-evaluate-adopted-mcp-argument-guardrails/260910-7sc-SUMMARY.md). See [enforcement decision](../docs/mcp-enforcement-spike.md), [bounded MCP client](../docs/mcp-client.md), [MCP grants](../docs/mcp-grants.md), [gateway adoption](../docs/mcp-gateway-spike.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Bounded MCP client and executor fixtures verified; independent gateway enforcement and M0–M3 remain open
-Last activity: 2026-09-10 — MCP client verification complete; production gateway qualification BLOCKED
+Status: Enforcement spike complete; external policy/registration implementation and M0–M3 remain open
+Last activity: 2026-09-10 — 27 component observations and 15 SQL checks complete; production gateway qualification BLOCKED
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 260910-7sc | Evaluate adopted MCP guardrails/quotas and durable SQL debit | 2026-09-10 | 3050a3f2 | [260910-7sc](quick/260910-7sc-evaluate-adopted-mcp-argument-guardrails/) |
 | 260910-1mj | Implement bounded MCP client and qualify production gateway claims/executor Job | 2026-09-10 | 6ce90e74, 44feedd3 | [260910-1mj](quick/260910-1mj-implement-bounded-mcp-client-and-qualify/) |
 | 260910-0t6 | Implement MCP grant resolution and dedicated dispatch credential issuance | 2026-09-10 | db02bb63, 82f34a23 | [260910-0t6](quick/260910-0t6-implement-mcp-binding-resolution-and-sco/) |
 | 260909-x5v | Evaluate adopted MCP gateway with authentication, Cilium boundaries and lifecycle fixtures | 2026-09-10 | 2ee90579 | [260909-x5v](quick/260909-x5v-spike-adopted-mcp-gateway-authentication/) |
@@ -117,8 +118,8 @@ Decisions are logged in PROJECT.md Key Decisions table.
 | 260909-tp5 | Clarify third-party MCP cluster gateway and separate memory lifecycle | 2026-09-10 | 5c090281 | [260909-tp5](quick/260909-tp5-clarify-third-party-mcp-integration-thro/) |
 | 260909-srx | Fix endpoint/egress prerequisites, add probes, design MCP/memory and assimilate research | 2026-09-10 | d9ce780a, ddb2896d, 2cb11545 | [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/) |
 | 260909-sd1 | Align release docs, fix two test races, consolidate CI | 2026-09-10 | 48ff1142, 65dbc2f0, 9a99d1be | [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/) |
-| 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
-| 260729-lge2 | Pod-side shadow-floor evidence read (evaluator PVC pre-step; manager cross-ns read removed) | 2026-07-30 | 9b45abb1 | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
+| 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](milestones/quick-archive/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
+| 260729-lge2 | Pod-side shadow-floor evidence read (evaluator PVC pre-step; manager cross-ns read removed) | 2026-07-30 | 9b45abb1 | [260729-lge-fix-winner-carrier-cli-child-channel-so-](milestones/quick-archive/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
 | 260729-lge3 | D-G1 rung gate on LangGraph planner worktree steps (ordinary planner runs worktree-free) | 2026-07-30 | 5c45630a | (inline fix, same arc) |
 | Phase 57.1 P04 | 3h10m | 3 tasks | 33 files |
 | Phase 57.1 P06 | 3h40m | 3 tasks | 34 files |
@@ -153,9 +154,9 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Bounded client implemented; independent gateway arguments/quotas block production qualification
-Resume file: .planning/quick/260910-1mj-implement-bounded-mcp-client-and-qualify/260910-1mj-SUMMARY.md
+Stopped at: Enforcement spike complete; implement external ExtMCP adapter and trusted grant registration
+Resume file: .planning/quick/260910-7sc-evaluate-adopted-mcp-argument-guardrails/260910-7sc-SUMMARY.md
 
 ## Operator Next Steps
 
-- Evaluate adopted gateway guardrail and shared-quota enforcement, then real third-party/full-manager-admission M0–M1 evidence. Preserve the five-minute credential lifetime, scoped permissions and mandatory sandbox. The client is implemented; failed gateway gates must not be treated as optional. Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration outside the public repository.
+- Implement the proposed ExtMCP adapter with manager-only registration, existing Go schema validation and a durable finite dispatch ledger; prove independent enforcement before real third-party/full-manager-admission M0–M1 evidence. Preserve the five-minute credential lifetime, scoped permissions and mandatory sandbox. The client is implemented; failed gateway gates must not be treated as optional. Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration outside the public repository.

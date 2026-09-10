@@ -78,7 +78,7 @@ Combine time validation with the approved namespace/Project UID/role, route-spec
 Still required before enabling the shipped runtime:
 
 1. Qualify the [implemented bounded SDK client](mcp-client.md) against the approved third-party schema and deployment network. Its finite-response, text-only schema subset is narrower than the entire MCP specification.
-2. Independent gateway argument-schema and quota enforcement. Production-issued claim tests now exist; they confirm these two controls are missing in the tested gateway configuration.
+2. Independent gateway argument-schema and quota enforcement. Production-issued claim tests confirm these two controls are missing. The [component evaluation](mcp-enforcement-spike.md) recommends manager-only registration of the immutable snapshot before token issuance, then a narrow ExtMCP adapter and durable debit; neither registration nor that service is implemented yet.
 3. Actual executor Job evidence through the gateway, Cilium and forward-proxy allow/deny proof, and one approved real read-only third-party server.
 4. Measured revocation/rotation and lifecycle behavior, then the independent memory M2 and workload M3 gates.
 
