@@ -17,12 +17,26 @@ confirmed write. Failed/uncertain resets return an error from the controller
 gate. Completion markers and the cumulative unknown-cost diagnostic survive
 window expiration. Focused tests, `make lint-fix` and `make test` passed.
 
-The F-63 source audit now covers all 13 production additive rollup sites, not
-only the three child planners. Some paths charge before marking completion;
-others mark before charging or release reservations after a swallowed write
-failure. See [settlement notes](260910-jvl-SETTLEMENT-NOTES.md). Those source
-observations still need handler-level fault injection. A bounded Project pending
-transaction is a candidate, not an implemented or qualified protocol.
+F-63's child-planner correction is committed as `4f7680ea`. Nine handler cases
+reproduced a ten-cent dispatch charged twice across Milestone/Phase/Plan. They
+now commit the Project tally with one bounded pending record, acknowledge the
+source and clear the record. Conditional API writes validate cached source and
+Project snapshots. Project reconciliation uses an API reader for deleted-source
+recovery, and a pending-record watch triggers recovery without a spec change.
+
+Tests pass for all six write boundaries before/after commit, stale source and
+Project cache reads, source deletion/replacement, prior attempts, spec changes,
+concurrent duplicate/distinct completions and rolling-window reset. Go's race
+detector, the real API fencing/deletion cases, the three existing child-planner
+envtest cases, required lint and the full Go unit/envtest tier passed. API types,
+CRDs, deepcopy and Helm CRD output are synchronized; the chart reproducibility
+hook passed.
+
+Ten additive rollup sites remain in executor, verifier and reduce paths. They
+still need handler-level fault injection and migration. See
+[settlement notes](260910-jvl-SETTLEMENT-NOTES.md), including an unconfirmed
+attribution risk when mutable ancestor references change after dispatch.
+The bounded protocol does not reconstruct ambiguous historical billing.
 
 The requested turbovec assessment is recorded in the memory design. It is an
 optional future compressed retrieval index behind the independent memory
@@ -32,11 +46,11 @@ not expanded.
 
 ## Remaining work
 
-1. Complete Task 1's child-planner stale/uncertain-write reproductions and expand
-   fault injection to executor, verifier and reduce families.
-2. Specify and implement bounded cross-object settlement (Task 2), accounting for
-   authoritative reads, stale attempts, UID replacement, terminal transitions,
-   leaf cost, reservations and recovery after every write boundary.
+1. Expand Task 1's fault injection to executor, verifier and reduce families.
+2. Extend the bounded protocol to those ten remaining sites, accounting for
+   terminal transitions, leaf cost, reservations, stable Project attribution
+   and recovery after every write boundary. The initial source kinds/markers
+   deliberately cover only the three child planners.
 3. Rebuild the manager and rerun affected combined accounting/recovery cases in
    an owned Kind/Cilium cluster (Task 3); continue 260910-hvk's negative/recovery,
    trust, resource and approved third-party matrix afterward.
