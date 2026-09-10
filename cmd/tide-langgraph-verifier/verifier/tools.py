@@ -18,7 +18,7 @@ a separate, non-agentic post-loop step — see verifier/commit.py).
 run_command (D-10) is the ONE exception to "no commit/push tool"'s spirit of
 tight tool-layer confinement: it is the SOLE surface in this image where the
 model's own tool-call argument is what executes, bounded structurally
-(worktree cwd, a dedicated timeout, the existing deny-all-except egress
+(a filesystem/PID sandbox, a dedicated timeout, the existing deny-all-except egress
 NetworkPolicy, no ambient provider credentials) rather than by an allowlist
 — see its own docstring for the full security invariant.
 """
@@ -36,7 +36,7 @@ import time
 
 from langchain_core.tools import tool
 
-from verifier import redact
+from verifier import redact, sandbox
 
 # Read-only git subcommand allowlist. Anything not in this set — including
 # "commit", "push", "worktree" (never "worktree add"; RESEARCH Pitfall D),
@@ -156,15 +156,43 @@ def _resolve_in_worktree(rel_path: str) -> str | None:
     root = os.path.realpath(_worktree_dir())
     candidate = os.path.realpath(os.path.join(root, rel_path))
     if candidate == root or candidate.startswith(root + os.sep):
+        if ".git" in os.path.relpath(candidate, root).split(os.sep):
+            return None
         return candidate
     return None
 
 
 def _write_worktree_file(abs_path: str, content: str) -> None:
-    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-    with open(abs_path, "w", encoding="utf-8") as fh:
-        fh.write(content)
-    os.chmod(abs_path, 0o644)
+    # Walk with directory FDs: a concurrent tool cannot swap a parent for a
+    # symlink between validation and writing. Atomic replacement also avoids
+    # modifying the target of a hard link planted inside the worktree.
+    import secrets
+
+    root = os.path.realpath(_worktree_dir())
+    parts = os.path.relpath(abs_path, root).split(os.sep)
+    if any(part in ("", ".", "..", ".git") for part in parts):
+        raise OSError("refusing a reserved worktree path")
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    temporary = ".tide-write-" + secrets.token_hex(12)
+    try:
+        for part in parts[:-1]:
+            try:
+                os.mkdir(part, dir_fd=directory)
+            except FileExistsError:
+                pass
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=directory)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+        os.replace(temporary, parts[-1], src_dir_fd=directory, dst_dir_fd=directory)
+    finally:
+        try:
+            os.unlink(temporary, dir_fd=directory)
+        except FileNotFoundError:
+            pass
+        os.close(directory)
 
 
 @tool
@@ -329,7 +357,7 @@ def git_read(git_args: str) -> str:
 
     try:
         result = subprocess.run(  # noqa: S603 — fixed argv, no shell, allowlisted subcommand
-            ["git", *tokens],
+            sandbox.wrap(["git", *tokens], worktree_dir, writable=False),
             cwd=worktree_dir,
             capture_output=True,
             text=True,
@@ -429,9 +457,9 @@ def run_command_in_staged_copy(command: str, source_dir: str, timeout: float) ->
         # of staging (production read-only-ness is mount-level, but
         # file-mode read-only-ness must not matter either).
         _ensure_owner_writable(staged_copy)
-        result = subprocess.run(  # noqa: S602 — command is the caller-verified orchestrator-resolved gate command (TIDE_GATE_COMMAND or a CEL-immutable VerificationSpec pass-criterion), never model-supplied
-            command,
-            shell=True,
+        result = subprocess.run(  # noqa: S603 — repository gate command executes inside the required sandbox
+            sandbox.wrap(["/bin/sh", "-c", command], staged_copy),
+            shell=False,
             cwd=staged_copy,
             capture_output=True,
             text=True,
@@ -562,8 +590,8 @@ def run_command(command: str) -> str:
     executor role needs to run its own build/test/lint commands) and the
     bounds are STRUCTURAL — plus the one narrow git-state-mutation denial
     below (CR-01/WR-04, 60-REVIEW.md) — never a command allowlist:
-      - confinement to the already-materialized Task worktree via
-        subprocess `cwd=` (identical to every other tool in this module);
+      - kernel-enforced write confinement through Bubblewrap, with private
+        processes and read-only Git metadata;
       - a dedicated RUN_COMMAND_TIMEOUT_SECONDS, independently tunable from
         GATE_COMMAND_TIMEOUT_SECONDS;
       - the existing deny-all-except egress NetworkPolicy, which selects
@@ -576,7 +604,7 @@ def run_command(command: str) -> str:
         that selector matches;
       - no ambient provider credentials (credproxy-only, same as every
         other dispatch).
-    This tool-layer confinement (worktree cwd, timeout) is defense-in-depth
+    The sandbox and timeout provide defense-in-depth
     ON TOP OF those structural layers, never the sole one — the same
     discipline git_read/run_gate_command already establish above.
 
@@ -627,9 +655,9 @@ def run_command(command: str) -> str:
         )
     started_at = time.monotonic()
     try:
-        result = subprocess.run(  # noqa: S602 — D-10: the model's own command IS what executes here, by design
-            command,
-            shell=True,
+        result = subprocess.run(  # noqa: S603 — model command executes only inside the required sandbox
+            sandbox.wrap(["/bin/sh", "-c", command], worktree_dir),
+            shell=False,
             cwd=worktree_dir,
             capture_output=True,
             text=True,

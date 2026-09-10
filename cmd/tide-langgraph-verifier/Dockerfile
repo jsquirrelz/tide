@@ -32,7 +32,7 @@ FROM golang:1.26-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df9399
 FROM python:3.13-slim-bookworm@sha256:9d7f287598e1a5a978c015ee176d8216435aaf335ed69ac3c38dd1bbb10e8d64
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git \
+    && apt-get install -y --no-install-recommends git bubblewrap \
     && rm -rf /var/lib/apt/lists/* \
     # git 2.35+ refuses to operate inside a repo it doesn't consider itself the
     # owner of ("detected dubious ownership") the moment container uid mapping
@@ -93,7 +93,8 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 # context has it available; this explicit per-file COPY (not a blanket
 # `verifier/`) is what actually keeps the dev lockfile and test suite out of
 # the shipped image layers.
-COPY cmd/tide-langgraph-verifier/verifier/__init__.py \
+COPY cmd/tide-langgraph-verifier/verifier/sandbox.py \
+     cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/__main__.py \
      cmd/tide-langgraph-verifier/verifier/envelope.py \
      cmd/tide-langgraph-verifier/verifier/tools.py \

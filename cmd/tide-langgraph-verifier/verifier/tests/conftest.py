@@ -14,6 +14,19 @@ from typing import Any, Callable
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def command_sandbox_unit_seam(monkeypatch, request):
+    """Portable unit tests exercise tool semantics; Linux isolation has its own
+    real-container probe. This test-only seam is never shipped in the image.
+    Sandbox-specific tests opt out and exercise the production wrapper.
+    """
+    if request.node.path.name == "test_sandbox.py":
+        return
+    from verifier import sandbox
+    monkeypatch.setattr(sandbox, "wrap", lambda argv, cwd, **kwargs: argv)
+    monkeypatch.setattr(sandbox, "check", lambda: None)
+
 # Wire-contract constants (48-RESEARCH.md <interfaces>; pkg/dispatch/envelope.go).
 # The verbatim discriminator values a TaskEnvelopeIn document must carry.
 API_VERSION = "dispatch.tideproject.k8s/v1alpha1"

@@ -235,8 +235,8 @@ def test_run_agent_ignores_model_supplied_gate_command(monkeypatch, fixture_work
     real_run = verifier_tools.subprocess.run
 
     def _spy_run(command, **kwargs):
-        if kwargs.get("shell"):
-            captured["command"] = command
+        if isinstance(command, list) and command[:2] == ["/bin/sh", "-c"]:
+            captured["command"] = command[2]
         return real_run(command, **kwargs)
 
     monkeypatch.setattr(verifier_tools.subprocess, "run", _spy_run)

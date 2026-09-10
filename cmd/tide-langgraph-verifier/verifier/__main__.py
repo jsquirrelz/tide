@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
+from verifier import agent, sandbox, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -911,6 +911,11 @@ def main(
             commit.ensure_worktree(env.task_uid, env.raw.get("branch", ""), tools._worktree_dir())
         except commit.CommitError as exc:
             return _fail(resolved_in_path, stub_path, f"worktree-setup-failed: {exc}")
+
+    try:
+        sandbox.check()
+    except OSError as exc:
+        return _fail(resolved_in_path, stub_path, str(exc))
 
     # MIG-01: read the prompt from promptPath when the envelope carries no
     # inline prompt. promptPath is manager-authored, never model-authored,

@@ -168,7 +168,7 @@ def test_run_gate_command_ignores_model_supplied_command(monkeypatch) -> None:
 
     tools.run_gate_command.invoke({"command": "printenv ANTHROPIC_API_KEY"})
 
-    assert captured["command"] == "true"
+    assert captured["command"] == ["/bin/sh", "-c", "true"]
     assert captured["command"] != "printenv ANTHROPIC_API_KEY"
 
 
@@ -206,7 +206,7 @@ def test_run_gate_command_pins_cwd_and_timeout(monkeypatch, fixture_worktree: Pa
 
     tools.run_gate_command.invoke({})
 
-    assert captured["command"] == "true"
+    assert captured["command"] == ["/bin/sh", "-c", "true"]
     staged_cwd = captured["kwargs"]["cwd"]
     assert staged_cwd != str(fixture_worktree), "must run against a staged copy, never the worktree itself"
     # The staged copy is removed in run_command_in_staged_copy's own
@@ -217,7 +217,7 @@ def test_run_gate_command_pins_cwd_and_timeout(monkeypatch, fixture_worktree: Pa
     assert os.path.basename(os.path.dirname(staged_cwd)).startswith("tide-gate-")
     assert os.path.basename(staged_cwd) == "staged"
     assert captured["kwargs"]["timeout"] == tools.GATE_COMMAND_TIMEOUT_SECONDS
-    assert captured["kwargs"]["shell"] is True
+    assert captured["kwargs"]["shell"] is False
 
 
 def test_git_read_returns_error_string_when_no_worktree_exists(
@@ -522,11 +522,11 @@ def test_run_command_pins_cwd_and_dedicated_timeout(monkeypatch, fixture_worktre
 
     tools.run_command.invoke({"command": "echo hi"})
 
-    assert captured["command"] == "echo hi"
+    assert captured["command"] == ["/bin/sh", "-c", "echo hi"]
     assert captured["kwargs"]["cwd"] == str(fixture_worktree)
     assert captured["kwargs"]["timeout"] == tools.RUN_COMMAND_TIMEOUT_SECONDS
     assert tools.RUN_COMMAND_TIMEOUT_SECONDS != tools.GATE_COMMAND_TIMEOUT_SECONDS
-    assert captured["kwargs"]["shell"] is True
+    assert captured["kwargs"]["shell"] is False
 
 
 # CR-01/WR-04 (60-REVIEW.md): run_command refuses git state mutation before
