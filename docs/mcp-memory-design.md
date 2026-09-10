@@ -1,26 +1,44 @@
-# MCP and memory for TIDE
+# Third-party MCP integration and memory for TIDE
 
 Status: proposed design, researched 2026-09-10 UTC against source release 0.0.11. MCP and durable recall are **not implemented** by this change. The compatibility experiment below is narrower than production conformance. All deployment examples and requirements are anonymous.
 
 ## Recommendation
 
-Add one optional **context service**, outside dispatch pods, with two small modules: an MCP gateway and a project memory store. Keep the current controllers, Jobs, role registry, envelopes, verification loops, and approval gates. Start with read-only remote tools and bounded, evidence-linked memory. Use ordinary records and deterministic retrieval before introducing embeddings, knowledge graphs, or autonomous prompt editing.
+**TIDE is an MCP client. Its Jobs consume third-party MCP servers through a shared, private gateway for the cluster.** Adopt an existing MCP gateway, with agentgateway the leading candidate for a compatibility spike. TIDE owns Project/role grants and its LangChain client bridge; the gateway owns upstream routing, authentication and enforcement. Exposing TIDE's orchestration APIs as MCP tools is outside this design.
 
-This gives short-lived Jobs access to durable context while keeping upstream credentials and accepted memory out of their writable filesystem. It also provides one place to enforce scope, quotas, deletion, and audit receipts. The service is optional: a Project with no context binding retains its existing behavior.
+Keep memory as a separate optional capability with its own private store and lifecycle. It does not need to be an MCP server, and gateway availability must not depend on a single memory writer or its PVC. Retain the existing controllers, Jobs, role registry, envelopes, verification loops and approval gates. Start with explicitly granted remote tools and bounded, evidence-linked recall.
 
 ```mermaid
 flowchart LR
     P[Operator catalog and Project grants] --> C[TIDE controllers]
     C -->|resolved capabilities and digests| J[LangGraph dispatch Job]
-    J -->|scoped tools and retrieval| G[Context service]
-    G -->|server-specific credentials| M[Approved remote MCP servers]
-    G --> S[Separate private memory PVC]
-    J -->|untrusted proposals| G
-    V[Trusted completion and verification evidence] -->|bounded ingest| G
-    G -->|candidate evidence| E[Existing System experiment and approval]
+    J -->|MCP client over Streamable HTTP| G[Shared cluster MCP gateway]
+    G -->|server-specific credentials| M[Third-party remote MCP servers]
+    G --> L[Third-party servers hosted in separate cluster pods]
+    J -->|scoped recall and proposals| S[Independent project memory service]
+    S --> D[Private memory PVC]
+    V[Trusted completion and verification evidence] -->|bounded ingest| S
+    S -->|candidate evidence| E[Existing System experiment and approval]
 ```
 
-The diagram describes two trust boundaries, not two new orchestration systems. The LLM credential proxy continues to handle inference separately. MCP credentials must not travel through its provider routes.
+The LLM credential proxy continues to handle inference separately. MCP credentials must not travel through its provider routes. This revision replaces the earlier combined context-service recommendation following the user's scope clarification.
+
+### Gateway selection and cluster ownership
+
+| Candidate | Evidence and fit | Decision |
+| --- | --- | --- |
+| agentgateway | Open-source MCP federation and transports with Kubernetes deployment support; Kubernetes policies can authorize by validated JWT claims and MCP tool names. [Project](https://github.com/agentgateway/agentgateway), [authorization](https://agentgateway.dev/docs/kubernetes/latest/documentation/security/authorization/). | Leading candidate for the in-cluster data plane. Pin a release and prove TIDE's identity, filtering, auth and protocol requirements before adoption; documentation is not conformance evidence. |
+| ContextForge | Its Kubernetes chart documents a gateway stack with PostgreSQL and Redis. [Chart](https://github.com/IBM/mcp-context-forge/blob/main/charts/README.md). | Consider if a persistent registry/admin workflow becomes necessary; greater operational footprint for the initial routing requirement. |
+| Docker MCP Gateway | Manages server lifecycle, credentials and routing around Docker containers and profiles. [Gateway](https://docs.docker.com/ai/mcp-catalog-and-toolkit/mcp-gateway/). | Useful local-development option; avoid introducing a Docker daemon dependency into the cluster solely for MCP. |
+| AWS AgentCore Gateway | Supports third-party MCP server targets. [MCP targets](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html). | Managed alternative behind the same client contract if later chosen; not a prerequisite for a portable cluster gateway. No account inspection or provisioning. |
+
+Platform operators install and upgrade the gateway independently of the TIDE chart, in a dedicated namespace behind a private ClusterIP service. Start by connecting TIDE to an existing operator-managed gateway binding. TIDE must not silently install cluster-wide Gateway API CRDs, own unrelated routes or embed a new gateway control plane in its reconcilers. Pin the selected gateway image, chart and API versions together; validate any new cluster CRDs during the isolated spike.
+
+The platform catalog registers external HTTPS MCP endpoints and, where necessary, separately deployed third-party server containers. A namespace-local TIDE grant references an approved gateway route and upstream aliases. Operators provision upstream credentials in the gateway's trust boundary; a Project cannot name arbitrary Secrets in that namespace. A shared endpoint must produce an authorization-filtered catalog for each caller and enforce the same grants on calls, resource reads and prompt retrieval. Trusted identity claims or an authenticated authorization service determine scope; worker-supplied Project headers do not.
+
+Gateway replicas scale independently of memory. Separate routes or virtual catalogs by permission and failure domain so an unrelated upstream outage does not invalidate every Project's tool list. Prove connection draining, rate limits across replicas and legacy session affinity before claiming HA. agentgateway's API documents stateful session routing and a fail-closed target failure mode by default; configure these deliberately for the selected protocol/server rather than assuming stateless behavior. [Backend API](https://agentgateway.dev/docs/kubernetes/latest/reference/api/).
+
+The gateway spike must verify both client→gateway and gateway→third-party authentication. A successful client login says nothing about whether upstream OAuth/service credentials work. Choose upstreams that support unattended credentials for the first release; interactive consent and refresh need a separate brokered lifecycle where required.
 
 ## Fit with the current repository
 
@@ -30,7 +48,7 @@ The diagram describes two trust boundaries, not two new orchestration systems. T
 | `verifier/agent.py`: `ROLE_REGISTRY`, fail-closed role tool selection | Construct the base role once, then attach only the resolved intersection of approved context capabilities. Reducer stays tool-free; verifier starts without external tools. |
 | `internal/dispatch/podjob/jobspec.go`: per-dispatch Job, Project workspace mounts | Add a narrowly scoped context credential and service destination. Do not mount the memory store or MCP upstream Secrets here. |
 | `internal/systemloop/`: candidates, experiments, human promotion | Evaluate changes to retrieval policy, prompts and procedural lessons through the existing experiment contract. Memory must not self-approve policy changes. |
-| Go controllers and Kubernetes status | Remain authoritative for execution state. Network discovery, retrieval and consolidation run in the context service or Jobs, never inside `Reconcile`. |
+| Go controllers and Kubernetes status | Remain authoritative for execution state. MCP discovery/routing runs through the gateway; memory retrieval/consolidation runs in its service or Jobs. No remote calls inside `Reconcile`. |
 
 Paths under `verifier/` above are relative to `cmd/tide-langgraph-verifier/`.
 
@@ -42,7 +60,7 @@ One source-level prerequisite is easy to miss: `run_command` uses `shell=True` w
 
 | Option / evidence | Decision for TIDE |
 | --- | --- |
-| Official MCP Python SDK | Use the SDK for wire protocol, validation and version negotiation; implement only TIDE policy and a small LangChain tool bridge. Avoid a custom MCP protocol implementation. |
+| Official MCP Python SDK | Use as TIDE's client to the gateway, with a small LangChain tool bridge. The selected gateway supplies its own server and upstream-client implementation. TIDE does not build that data plane. |
 | LangChain MCP adapter | Revisit on a planned runtime upgrade. Current documentation requires `langchain[mcp]>=1.4.0` and labels the namespace beta; TIDE pins 1.3.14. Copying current examples into this release would fail. [Adapter documentation](https://docs.langchain.com/oss/python/langchain/mcp). |
 | Direct MCP clients in every worker | Fewest deployment objects, but repeats discovery/auth and exposes server credentials to coding processes. Suitable only for public, read-only prototypes; not the default production boundary. |
 | AWS AgentCore Gateway / Memory | Optional future backends when managed identity integration, operations or scale justify them. Gateway offers MCP routing/auth; Memory offers managed event and long-term memory functions. Preserve a portable core and compare service cost, retention, tenancy and protocol compatibility before adopting. [Gateway](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html), [Memory](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory.html). |
@@ -59,7 +77,7 @@ Use Streamable HTTP first. Require a tested protocol range per catalog entry; ca
 
 The official SDK documents v2 as stable and supporting previous revisions. A temporary environment resolved **mcp 2.2.0** alongside the existing direct pins **langchain 1.3.14, langchain-core 1.4.9, langgraph 1.2.9, pydantic 2.13.4**. An in-process MCP server's `add` tool was discovered, converted to `StructuredTool` using its input schema, and invoked through the SDK; the result was checked. [SDK](https://github.com/modelcontextprotocol/python-sdk).
 
-That proves a small bridge can work without upgrading those direct pins. It does **not** prove the existing transitive lockfile remains unchanged, HTTP transport, OAuth, older protocol revisions, cancellation, container compatibility, or the full agent loop. No MCP dependency was added to the production lockfiles. Implementation must pin and hash the full new dependency set and run the normal runtime suite and transport matrix.
+That server is only a client test fixture, not a proposed TIDE product server. The experiment proves a small bridge can work without upgrading those direct pins. It does **not** prove the existing transitive lockfile remains unchanged, a gateway round trip, HTTP transport, OAuth, older protocol revisions, cancellation, container compatibility, or the full agent loop. No MCP dependency was added to the production lockfiles. Implementation must pin and hash the full new dependency set and run the normal runtime suite and transport matrix.
 
 The [in-process probe](../cmd/tide-langgraph-verifier/spike/mcp_bridge_probe.py) preserves the experiment. To repeat in an isolated temporary environment from the repository root:
 
@@ -76,21 +94,21 @@ This resolves transient dependencies afresh and makes no model or remote MCP cal
 
 ### Two configuration owners, one resolver
 
-Use an operator-owned, namespace-local catalog ConfigMap plus Secret references, and a small additive `Project.spec.context` binding. These are proposed fields, not YAML accepted by the current CRD:
+Use a platform-owned gateway/catalog and a namespace-local approved gateway binding, plus independent Project MCP and memory settings. These are proposed fields, not YAML accepted by the current CRD:
 
 ```yaml
 # Illustrative future Project fragment; not installable in 0.0.11.
 spec:
-  context:
-    catalogRef: context-catalog
-    tools:
+  mcp:
+    gatewayRef: shared-tools
+    servers:
       - server: documentation
         roles: [executor]
         allow: [search, read]
-    memory:
-      mode: project
-      recall: optional
-      maxPromptTokens: 1500
+  memory:
+    mode: project
+    recall: optional
+    maxPromptTokens: 1500
 ```
 
 The catalog owns canonical HTTPS origins, protocol ranges, authentication bindings, allowed tools/resources, schema digests, server concurrency and timeouts. Project authors can narrow grants, not introduce arbitrary URLs or Secrets. Resolve once into an immutable dispatch snapshot. Catalog updates apply to new dispatches; revocation overrides snapshots immediately within the documented revocation bound.
@@ -101,7 +119,7 @@ Use one resolver, parallel to provider resolution, rather than adding fallback c
 
 1. Discover and validate outside the prompt. Bound pagination, schema depth/bytes, reference resolution and tool count; disable remote JSON Schema reference fetching. Build stable tool names from a validated server alias plus tool name, rejecting collisions after normalization.
 2. Begin with a small explicit tool allowlist. If a Project later needs a large catalog, expose scoped `search_tools` / `call_tool` tools with a bounded schema response; the gateway revalidates every invocation. Never let discovery expand authority.
-3. Validate arguments against the approved schema, authorize again at execution time, acquire the server concurrency slot, then call through the SDK with a deadline. Treat server tool annotations as hints, not proof that a tool is read-only.
+3. The TIDE client validates arguments against its approved schema and calls the gateway with a deadline. The gateway independently authorizes the call, validates the upstream schema and enforces concurrency before forwarding. Treat server tool annotations as hints, not proof that a tool is read-only.
 4. Normalize tool results into content plus an artifact reference and receipt. Enforce response byte limits before parsing; permit bounded text/JSON first. Do not fetch arbitrary embedded links or load binaries into the prompt automatically. `isError`, malformed content and unsupported continuation requests remain failures, not successful empty results.
 5. Record server alias, tool/schema digest, duration, result class and usage—not credentials or raw private arguments in ordinary logs. Keep detailed receipts in the scoped private artifact store. Model-visible descriptions, prompts and returned text are untrusted context and never override operator policy.
 
@@ -111,11 +129,13 @@ For stdio-only integrations, later add an operator-pinned server image behind a 
 
 ### Authentication, network access and side effects
 
-Use a short-lived, audience-bound context capability containing namespace, Project UID, dispatch UID, role, allowed operations and configuration digest. Obtain it outside the writable repository, validate signature/expiry/audience on every request, and check revocation. The capability is accessible to the worker process: safety depends on its narrow authority, not hiding it from the agent. Never reuse the LLM proxy token as an upstream MCP token.
+Use a short-lived gateway credential whose trusted identity maps to namespace, Project UID, dispatch UID, role and approved operations/configuration. Prefer the gateway's supported JWT/workload-identity mechanism; prove how TIDE-specific grants are enforced rather than inventing a parallel token protocol. A Kubernetes service-account token does not automatically contain these Project/role claims: bind its authenticated workload identity to an operator-controlled grant. Obtain credentials outside the writable repository, validate signature/expiry/audience on every request, and check revocation. The credential is accessible to the worker process: safety depends on its narrow authority, not hiding it from the agent. Never reuse the LLM proxy token as an upstream MCP token. Memory uses its own audience/grants.
 
 The gateway holds per-server credentials and exchanges them only for the server's intended resource/audience. Initial private servers may use operator-provisioned service credentials; headless OAuth client credentials require server support. Interactive user delegation is a later brokered flow. Issuer/resource checks and least privilege are mandatory; no token passthrough and no automatic scope expansion after a 403. [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
 
-Catalog validation and outbound transport must reject unexpected redirects and destinations, including metadata endpoints, loopback and link-local addresses. A deliberate internal service allowlist is separate from public hosts. Validate resolved destinations at connection time, including DNS changes; validate OAuth discovery URLs too. NetworkPolicy is an additional boundary, not an SSRF validator. Dispatch pods can reach only the context service and their existing approved paths; the context service has its own upstream policy. Prove both allow and deny behavior on an enforcing CNI.
+Catalog validation and outbound transport must reject unexpected redirects and destinations, including metadata endpoints, loopback and link-local addresses. A deliberate internal service allowlist is separate from public hosts. Validate resolved destinations at connection time, including DNS changes; validate OAuth discovery URLs too. NetworkPolicy is an additional boundary, not an SSRF validator. Dispatch pods reach MCP servers only through the gateway; memory has a separate permitted destination when enabled. Block direct upstream access through both raw egress and the existing forward proxy. The gateway has its own upstream policy. Prove both allow and deny behavior on an enforcing CNI.
+
+A hostname allowlist cannot distinguish MCP paths from other HTTPS APIs on the same host. Where that host is also needed for ordinary work, use separate destinations or an application-aware policy boundary and test the exact bypass case; do not claim path isolation from NetworkPolicy or CONNECT host filtering. Upstream credential omission remains an independent boundary.
 
 External mutations are a later capability. Before enabling one, require an approved operation class, argument restrictions, durable intent/result receipt and server-supported idempotency where available. Retries of safe reads may be bounded. A write timeout produces **unknown outcome** until reconciled; never blindly retry it or advertise exactly-once execution. Cancellation means a request to stop, not evidence a remote action was undone. Operators can disable a server or revoke a Project without waiting for running Jobs to exit.
 
@@ -166,9 +186,9 @@ Procedural improvement follows: hypothesis → baseline → one change class →
 
 ### Storage, scaling and deletion
 
-First backend: a separate private PVC, accessed only by one context-service writer, with immutable record files, an atomic generation manifest and a rebuildable lexical index. Write and fsync content before publishing its manifest; use generation preconditions, safe path handling and crash recovery tests. Use a single replica and a `Recreate` rollout; this backend does not claim multi-writer HA. Backups include records, tombstones and manifest. An index is a cache and can be rebuilt.
+First memory backend: a separate private PVC, accessed only by one memory-service writer, with immutable record files, an atomic generation manifest and a rebuildable lexical index. Write and fsync content before publishing its manifest; use generation preconditions, safe path handling and crash recovery tests. Use a single replica and a `Recreate` rollout for this writer only; the gateway has its own deployment and scaling. This memory backend does not claim multi-writer HA. Backups include records, tombstones and manifest. An index is a cache and can be rebuilt.
 
-This preserves TIDE's PVC-based footprint and avoids a mandatory database. More replicas pointed at the same directory are **not** a scaling strategy. When measured queue time, recovery objectives or corpus size require it, keep the API and move to a transactional backend, or separate stateless MCP replicas from the memory writer. A PostgreSQL adapter is a candidate for concurrent writers; an object-store adapter needs conditional manifest updates, not just object uploads. These are later explicit architecture decisions.
+This preserves TIDE's PVC-based memory footprint and avoids a mandatory memory database. More writers pointed at the same directory are **not** a scaling strategy. When measured queue time, recovery objectives or corpus size require it, keep the memory API and move to a transactional backend. A PostgreSQL adapter is a candidate for concurrent writers; an object-store adapter needs conditional manifest updates, not just object uploads. These decisions do not constrain gateway replicas.
 
 Use per-Project storage/record quotas, expiration and tombstones. Expired or superseded records disappear from normal retrieval immediately; deletion invalidates indexes and caches and prevents old ingest jobs from resurrecting content. Define physical purge and backup-retention deadlines. Already-issued context snapshots need revocation checks or Job termination for urgent erasure; do not promise immediate deletion from running model contexts or external providers.
 
@@ -178,8 +198,8 @@ Memory is private by default and is never automatically committed to the target 
 
 | Slice | Deliverable | Acceptance required before enabling |
 | --- | --- | --- |
-| M0: boundaries | Resolve catalog grants once; scoped credentials; separate storage and service networking; protect evidence from wider workspace writes | Cross-Project/namespace/role denial, revoked capability, no raw credential or content leakage; isolated enforcing-CNI allow/deny test. |
-| M1: read-only MCP | Official SDK bridge; one approved HTTP server; deterministic schemas and bounded results | Actual executor Job calls a tool and uses the result; malformed schema, tool rename, timeout, 401/403, server restart, oversized output and protocol-version fixtures. Verify no extra base-role tools. |
+| M0: gateway and boundaries | Select/pin an existing gateway; resolve Project grants; verify both authentication legs, service networking and evidence isolation | Two upstream fixtures with overlapping tool names and different credentials; cross-Project/namespace/role denial; deny direct calls through raw egress and forward proxy; restart/replica policy tests. |
+| M1: third-party MCP | Official SDK client bridge; one real approved third-party HTTP MCP server through the gateway; deterministic schemas and bounded results | Actual executor Job discovers and calls a permitted third-party tool and uses the result. Test filtered discovery, denied calls/resources/prompts, malformed schema, tool rename, timeout, 401/403, upstream/gateway restart and oversized output. In-process fixture alone cannot pass this gate. |
 | M2: handoff and recall | Deterministic handoff, private file backend, scoped search/get/propose/ingest/forget | Kill/restart Job and service; recover exact accepted record generation; deduplicate ingest; reject poisoning and sibling-artifact tampering; isolate namespaces; prove expiration and deletion after index rebuild. |
 | M3: workload evidence | Read-only MCP plus memory on representative coding work, through actual inference and egress paths | Baseline/no-memory comparison at fixed model/repo/prompt versions; independent test receipts; quality and cost gates below; bounded live proof before production promotion. |
 | Later: richer integrations | OAuth delegation, side-effect tools, stdio adapters, checkpoint resume, embeddings, managed backends | Each feature earns its own compatibility, tenancy, cost and failure evidence; none is implied by passing M1. |
