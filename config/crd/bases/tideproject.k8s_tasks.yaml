@@ -617,6 +617,13 @@ spec:
                   settled for the current cull marker — prevents double-refunding on
                   re-reconcile (Phase 62 OVR-01/OVR-03).
                 type: string
+              executorRolledUpUID:
+                description: |-
+                  ExecutorRolledUpUID is the deterministic executor Job name whose usage
+                  was acknowledged with this Task's cumulative cost. One marker per lane
+                  keeps executor and independent verifier retries separate and bounded.
+                maxLength: 253
+                type: string
               exitCode:
                 type: integer
               lastAttemptEvidence:
@@ -1053,6 +1060,12 @@ spec:
                   panel. Only ever set on a tidepool tournament reduce CR
                   (Spec.Tidepool.Reduce.Strategy == "tournament"), never on an ordinary
                   Task.
+                type: string
+              verifierRolledUpUID:
+                description: |-
+                  VerifierRolledUpUID identifies the last acknowledged verifier Job (or
+                  panel prefix) for this Task attempt. The panel settles its summed usage.
+                maxLength: 253
                 type: string
             type: object
         required:

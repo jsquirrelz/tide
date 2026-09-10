@@ -521,15 +521,25 @@ type BudgetStatus struct {
 // status patch as the tally. The source lives in this Project's namespace.
 // Only the manager acknowledges or clears this record; clearing never refunds.
 type PendingUsageSettlement struct {
-	// +kubebuilder:validation:Enum=Milestone;Phase;Plan
+	// +kubebuilder:validation:Enum=Milestone;Phase;Plan;Task
 	SourceKind string `json:"sourceKind"`
+	// Lane selects a finite source marker. Omitted means a child planner,
+	// preserving recovery of transactions written before Task settlement.
+	// +kubebuilder:validation:Enum=executor;verifier
+	// +optional
+	Lane string `json:"lane,omitempty"`
+	// SourceCostCents is committed with the Task acknowledgement. Recovery
+	// does not depend on the completed Job or its envelope still existing.
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	SourceCostCents int64 `json:"sourceCostCents,omitempty"`
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253
 	SourceName string `json:"sourceName"`
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128
 	SourceUID string `json:"sourceUID"`
-	// DispatchID is the deterministic planner Job name for this attempt.
+	// DispatchID is the deterministic Job name (or verifier panel prefix).
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253
 	DispatchID string `json:"dispatchID"`

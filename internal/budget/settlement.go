@@ -45,11 +45,28 @@ import (
 // error and retry from the current source; they must not advance an attempt or
 // release its reservation while settlement is incomplete.
 func RollUpPlannerUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, source client.Object, usage pkgdispatch.Usage, dispatchID string) error {
+	return rollUpSourceUsage(ctx, c, project, source, usage, dispatchID, "")
+}
+
+// RollUpExecutorUsage settles an ordinary Task executor before its terminal or
+// Verifying transition. The Task acknowledgement also records cumulative cost.
+func RollUpExecutorUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, task *tidev1alpha3.Task, usage pkgdispatch.Usage, dispatchID string) error {
+	return rollUpSourceUsage(ctx, c, project, task, usage, dispatchID, "executor")
+}
+
+// RollUpTaskVerifierUsage settles a Task verifier (or summed panel) before any
+// verdict, repair dispatch or reservation release. Its marker is independent
+// of the executor marker for the same attempt.
+func RollUpTaskVerifierUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, task *tidev1alpha3.Task, usage pkgdispatch.Usage, dispatchID string) error {
+	return rollUpSourceUsage(ctx, c, project, task, usage, dispatchID, "verifier")
+}
+
+func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, source client.Object, usage pkgdispatch.Usage, dispatchID, lane string) error {
 	if project == nil || source == nil || project.UID == "" || source.GetUID() == "" ||
 		project.Namespace != source.GetNamespace() || dispatchID == "" {
-		return fmt.Errorf("budget: planner settlement requires scoped Project, source and dispatch identities")
+		return fmt.Errorf("budget: settlement requires scoped Project, source and dispatch identities")
 	}
-	kind, _, _, err := plannerSettlementSource(source)
+	kind, _, _, err := settlementSource(source, lane)
 	if err != nil {
 		return err
 	}
@@ -69,7 +86,7 @@ func RollUpPlannerUsage(ctx context.Context, c client.Client, project *tidev1alp
 				}
 				continue
 			}
-			current, err := newPlannerSettlementSource(kind)
+			current, err := newSettlementSource(kind)
 			if err != nil {
 				return err
 			}
@@ -79,14 +96,14 @@ func RollUpPlannerUsage(ctx context.Context, c client.Client, project *tidev1alp
 			if current.GetUID() != source.GetUID() {
 				return fmt.Errorf("source identity changed")
 			}
-			_, marker, expected, err := plannerSettlementSource(current)
+			_, marker, expected, err := settlementSource(current, lane)
 			if err != nil {
 				return err
 			}
 			if dispatchID != expected {
 				return fmt.Errorf("source dispatch changed; retry current completion")
 			}
-			if *marker != dispatchID && !apiequality.Semantic.DeepEqual(plannerSettlementSpec(current), plannerSettlementSpec(source)) {
+			if *marker != dispatchID && !apiequality.Semantic.DeepEqual(settlementSpec(current), settlementSpec(source)) {
 				return fmt.Errorf("source spec changed; retry current completion")
 			}
 			// Even an apparent no-op must validate the cached marker/attempt.
@@ -94,7 +111,7 @@ func RollUpPlannerUsage(ctx context.Context, c client.Client, project *tidev1alp
 			if err := c.Status().Patch(ctx, current, fence); err != nil {
 				return err
 			}
-			_, marker, _, _ = plannerSettlementSource(current)
+			_, marker, _, _ = settlementSource(current, lane)
 			if *marker == dispatchID {
 				// The source marker can be newer than our cached Project read.
 				// Validate that read too before returning its tally to cap checks.
@@ -103,13 +120,16 @@ func RollUpPlannerUsage(ctx context.Context, c client.Client, project *tidev1alp
 					return err
 				}
 				project.Status.Budget = latest.Status.Budget
-				copyPlannerSettlementSource(current, source)
+				copySettlementSource(current, source)
 				return nil
 			}
 			patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
 			latest.Status.Budget.PendingUsage = &tidev1alpha3.PendingUsageSettlement{
 				SourceKind: kind, SourceName: source.GetName(), SourceUID: string(source.GetUID()),
-				DispatchID: dispatchID, PreviousDispatchID: *marker,
+				DispatchID: dispatchID, PreviousDispatchID: *marker, Lane: lane,
+			}
+			if _, ok := source.(*tidev1alpha3.Task); ok {
+				latest.Status.Budget.PendingUsage.SourceCostCents = usage.EstimatedCostCents
 			}
 			if usage.CostUnknown {
 				latest.Status.Budget.UnknownCostDispatches++
@@ -132,7 +152,7 @@ func RollUpPlannerUsage(ctx context.Context, c client.Client, project *tidev1alp
 		return fmt.Errorf("settlement contention; retry current completion")
 	})
 	if err != nil {
-		return fmt.Errorf("budget: planner settlement: %w", err)
+		return fmt.Errorf("budget: source settlement: %w", err)
 	}
 	return nil
 }
@@ -164,7 +184,7 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 	if pending == nil {
 		return nil
 	}
-	source, err := newPlannerSettlementSource(pending.SourceKind)
+	source, err := newSettlementSource(pending.SourceKind)
 	if err != nil {
 		return err
 	}
@@ -180,7 +200,7 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 	// A deleted/recreated source cannot acknowledge its predecessor. Retain
 	// the already committed charge and clear only this Project transaction.
 	if err == nil && string(source.GetUID()) == pending.SourceUID {
-		_, marker, _, err := plannerSettlementSource(source)
+		_, marker, _, err := settlementSource(source, pending.Lane)
 		if err != nil {
 			return err
 		}
@@ -190,6 +210,9 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 			}
 			patch := client.MergeFromWithOptions(source.DeepCopyObject().(client.Object), client.MergeFromWithOptimisticLock{})
 			*marker = pending.DispatchID
+			if task, ok := source.(*tidev1alpha3.Task); ok {
+				task.Status.LoopStatus.CostCents += pending.SourceCostCents
+			}
 			if err := c.Status().Patch(ctx, source, patch); err != nil {
 				return err
 			}
@@ -205,8 +228,10 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 	return nil
 }
 
-func newPlannerSettlementSource(kind string) (client.Object, error) {
+func newSettlementSource(kind string) (client.Object, error) {
 	switch kind {
+	case "Task":
+		return &tidev1alpha3.Task{}, nil
 	case "Milestone":
 		return &tidev1alpha3.Milestone{}, nil
 	case "Phase":
@@ -218,7 +243,18 @@ func newPlannerSettlementSource(kind string) (client.Object, error) {
 	}
 }
 
-func plannerSettlementSource(source client.Object) (kind string, marker *string, dispatchID string, err error) {
+func settlementSource(source client.Object, lane string) (kind string, marker *string, dispatchID string, err error) {
+	if v, ok := source.(*tidev1alpha3.Task); ok {
+		switch lane {
+		case "executor":
+			return "Task", &v.Status.ExecutorRolledUpUID, fmt.Sprintf("tide-task-%s-%d", v.UID, v.Status.Attempt), nil
+		case "verifier":
+			return "Task", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-task-%s-%d", v.UID, v.Status.Attempt), nil
+		}
+	}
+	if lane != "" {
+		return "", nil, "", fmt.Errorf("budget: unsupported settlement lane %q for %T", lane, source)
+	}
 	switch v := source.(type) {
 	case *tidev1alpha3.Milestone:
 		return "Milestone", &v.Status.MilestoneRolledUpUID, fmt.Sprintf("tide-milestone-%s-1", v.UID), nil
@@ -231,8 +267,10 @@ func plannerSettlementSource(source client.Object) (kind string, marker *string,
 	}
 }
 
-func copyPlannerSettlementSource(from, to client.Object) {
+func copySettlementSource(from, to client.Object) {
 	switch v := from.(type) {
+	case *tidev1alpha3.Task:
+		v.DeepCopyInto(to.(*tidev1alpha3.Task))
 	case *tidev1alpha3.Milestone:
 		v.DeepCopyInto(to.(*tidev1alpha3.Milestone))
 	case *tidev1alpha3.Phase:
@@ -242,8 +280,10 @@ func copyPlannerSettlementSource(from, to client.Object) {
 	}
 }
 
-func plannerSettlementSpec(source client.Object) any {
+func settlementSpec(source client.Object) any {
 	switch v := source.(type) {
+	case *tidev1alpha3.Task:
+		return v.Spec
 	case *tidev1alpha3.Milestone:
 		return v.Spec
 	case *tidev1alpha3.Phase:

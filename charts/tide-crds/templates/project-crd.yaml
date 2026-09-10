@@ -1402,10 +1402,18 @@ spec:
                       source acknowledgement. It is bounded recovery state, not a dispatch log.
                     properties:
                       dispatchID:
-                        description: DispatchID is the deterministic planner Job name
-                          for this attempt.
+                        description: DispatchID is the deterministic Job name (or verifier
+                          panel prefix).
                         maxLength: 253
                         minLength: 1
+                        type: string
+                      lane:
+                        description: |-
+                          Lane selects a finite source marker. Omitted means a child planner,
+                          preserving recovery of transactions written before Task settlement.
+                        enum:
+                        - executor
+                        - verifier
                         type: string
                       previousDispatchID:
                         description: |-
@@ -1413,11 +1421,19 @@ spec:
                           a different settlement. Empty means this source has never settled.
                         maxLength: 253
                         type: string
+                      sourceCostCents:
+                        description: |-
+                          SourceCostCents is committed with the Task acknowledgement. Recovery
+                          does not depend on the completed Job or its envelope still existing.
+                        format: int64
+                        minimum: 0
+                        type: integer
                       sourceKind:
                         enum:
                         - Milestone
                         - Phase
                         - Plan
+                        - Task
                         type: string
                       sourceName:
                         maxLength: 253

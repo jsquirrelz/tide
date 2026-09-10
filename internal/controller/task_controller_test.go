@@ -957,8 +957,14 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(10)),
 				"first terminal envelope must set LoopStatus.CostCents")
 
-			// Second terminal envelope — simulates a repair iteration's fresh
-			// attempt settling on the same once-only commit point.
+			// A repair is a distinct persisted attempt, never a second envelope
+			// charged against the same completed dispatch identity.
+			attemptPatch := client.MergeFrom(task.DeepCopy())
+			task.Status.Attempt++
+			task.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
+			Expect(k8sClient.Status().Patch(ctx, &task, attemptPatch)).To(Succeed())
+			waitForChildRollupVersion(ctx, &task)
+			job.Name = podjob.JobName(task.UID, task.Status.Attempt)
 			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
 				TaskUID:     string(task.UID),
 				ExitCode:    0,

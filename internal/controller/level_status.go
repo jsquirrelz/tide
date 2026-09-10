@@ -157,8 +157,9 @@ func consumeApproveAndResume(
 }
 
 // exhaustVerifyLoop is the phase's centerpiece D-08 branch point: the
-// exhaustion/escalation path fed by ResolveLoopPolicy — all five levels
-// route here; per-value differentiation lives here and ONLY here (D-08).
+// exhaustion/escalation path fed by ResolveLoopPolicy. All five levels use
+// verifyExhaustionState for the shared policy decision (D-08). Task completion
+// applies that decision with its verdict metadata in one atomic status patch.
 // Callers (haltVerify today; the Plan/Phase/Milestone/Project level-verify
 // equivalents land in later plans) invoke this to decide what happens once
 // a verification loop reaches a terminal, non-APPROVED outcome (BLOCKED,
@@ -174,8 +175,9 @@ func consumeApproveAndResume(
 // diff base via obj.DeepCopyObject() at call time, so an in-memory mutation
 // made before this call is already "baked into" that base and never reaches
 // the eventual JSON merge patch. A caller needing to ALSO stamp other fields
-// does so in a SEPARATE, subsequent patch (see haltVerify for the two-step
-// shape).
+// must capture its patch base before those mutations. Task uses the shared
+// verifyExhaustionState decision directly to commit all terminal fields together;
+// the remaining higher-level callers still have separate metadata writes.
 //
 // policy.EscalationPolicy differentiates:
 //   - EscalationRequireApproval: parks obj at LevelPhaseAwaitingApproval
@@ -203,32 +205,33 @@ func exhaustVerifyLoop(
 	completedAt time.Time,
 	message string,
 ) (ctrl.Result, error) {
-	if policy.EscalationPolicy == tideprojectv1alpha3.EscalationRequireApproval {
-		return patchLevelStatus(ctx, c, obj, conditions, phasePtr, tideprojectv1alpha3.LevelPhaseAwaitingApproval, false, ctrl.Result{},
-			metav1.Condition{
-				Type:    tideprojectv1alpha3.ConditionWaveOrLevelPaused,
-				Status:  metav1.ConditionTrue,
-				Reason:  tideprojectv1alpha3.ReasonVerifyExhausted,
-				Message: message,
-			},
-		)
-	}
-
-	result, err := patchLevelStatus(ctx, c, obj, conditions, phasePtr, tideprojectv1alpha3.LevelPhaseVerifyHalted, false, ctrl.Result{},
-		metav1.Condition{
-			Type:    tideprojectv1alpha3.ConditionFailed,
-			Status:  metav1.ConditionTrue,
-			Reason:  tideprojectv1alpha3.ReasonVerifyExhausted,
-			Message: message,
-		},
-	)
+	phase, condition := verifyExhaustionState(policy, message)
+	result, err := patchLevelStatus(ctx, c, obj, conditions, phasePtr, phase, false, ctrl.Result{}, condition)
 	if err != nil {
 		return ctrl.Result{}, err
+	}
+	if phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+		return result, nil
 	}
 	if hErr := setVerifyHaltIfNeeded(ctx, c, project, completedAt); hErr != nil {
 		logf.FromContext(ctx).Error(hErr, "setVerifyHaltIfNeeded failed (non-fatal)", "level", level)
 	}
 	return result, nil
+}
+
+// verifyExhaustionState is the common policy decision. Keeping it separate
+// from persistence lets Task commit the phase, reason and loop summary together.
+func verifyExhaustionState(policy tideprojectv1alpha3.LoopPolicy, message string) (string, metav1.Condition) {
+	if policy.EscalationPolicy == tideprojectv1alpha3.EscalationRequireApproval {
+		return tideprojectv1alpha3.LevelPhaseAwaitingApproval, metav1.Condition{
+			Type: tideprojectv1alpha3.ConditionWaveOrLevelPaused, Status: metav1.ConditionTrue,
+			Reason: tideprojectv1alpha3.ReasonVerifyExhausted, Message: message,
+		}
+	}
+	return tideprojectv1alpha3.LevelPhaseVerifyHalted, metav1.Condition{
+		Type: tideprojectv1alpha3.ConditionFailed, Status: metav1.ConditionTrue,
+		Reason: tideprojectv1alpha3.ReasonVerifyExhausted, Message: message,
+	}
 }
 
 // countChildren returns the number of objects in list (after a

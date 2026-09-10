@@ -2,19 +2,22 @@
 
 This is an active implementation audit, not completed recovery qualification.
 The root planner uses an atomic Project patch (F-61). The three child planners
-now use the bounded protocol below, committed as `4f7680ea` with required checks passed. Executor, verifier
-and reduce migration remains outstanding.
+now use the bounded protocol below, committed as `4f7680ea` with required checks
+passed. Task executor/verifier migration is implemented in this slice; focused
+faults, race checks, required lint/unit-envtest and Helm generation passed.
+Higher-level verifier and reduce migration remains outstanding.
 
 ## Production call inventory
 
 The original inventory contained 13 additive sites. Three child-planner sites
-now call `RollUpPlannerUsage`; ten additive sites remain:
+now call `RollUpPlannerUsage`. Task executor/verifier migration passed required
+verification; eight additive sites remain in higher-level verifiers and reduce:
 
 | Family | Source | Current ordering / risk to test |
 | --- | --- | --- |
 | Milestone, Phase, Plan planners | corresponding controllers | Migrated to one pending Project record and source acknowledgement. Nine handler cases reproduced double charges before the change and pass afterward. |
-| Ordinary executor | `TaskReconciler.handleJobCompletion` | Task terminal/verifying state and loop cost precede the Project tally; failure is logged and swallowed. The comment promising leaf/Project agreement is stronger than the transaction. |
-| Task verifier | `settleVerifierSpend` | Additive rollup failure is swallowed and the reservation released; inspect every verdict/repair caller's status ordering. |
+| Ordinary executor | `TaskReconciler.handleJobCompletion` | Migrated to an executor lane before terminal/verifying status; acknowledgement commits the Task cumulative cost. Failed settlement retains the reservation. |
+| Task verifier | `settleVerifierSpend` | Migrated at envelope consumption, before verdict/repair progression and reservation release. Its independent lane includes summed panel usage in the Task cumulative cost. |
 | Plan-check verifier | `settlePlanVerifierSpend` | Same non-fatal rollup/reservation behavior, with multiple callers. |
 | Upper-level verifier | `settleLevelVerifierSpend` | Same behavior through shared target callbacks; source includes Project itself. |
 | Tidepool judge | two branches in `handleTidepoolJudgeCompletion` | Durable winner-settled marker precedes tally; interruption can lose the charge. |
@@ -71,6 +74,23 @@ qualification still must be recorded before any broader claim.
 
 ## Remaining design and migration constraints
 
+Task migration extends the same single pending slot with a closed
+executor/verifier lane and a leaf-cost delta. Each Task has two finite last-Job
+markers. The source acknowledgement commits the selected marker and cumulative
+Task cost together, so Project recovery needs no surviving envelope to finish
+the leaf debit. An omitted lane retains the existing planner interpretation.
+Settle at the executor/verifier envelope-consumption boundary before any verdict
+or repair transition; the downstream anti-gaming and operator-approval paths
+must not invent a second verifier charge. Do not release an executor reservation
+on a failed settlement. The separate reduce paths still require migration.
+Thirty handler fault cases pass for stale snapshots, failed/lost tally responses
+and failed/lost terminal writes, including approval parking and anti-gaming.
+Both lanes pass all six helper write boundaries before/after commit, independent
+attempts and recovery without the envelope. The real handler handoff test proves
+failed settlement stops repair admission and stale completion cannot release the
+new reservation. Required Go checks and Helm generation passed. No combined
+Kind/Cilium runtime proof was rerun for this slice.
+
 - Retain authoritative validation for cross-object decisions. A cached marker
   can lag after a cleared Project transaction; a Get plus a Project-only lock
   is insufficient. Removing the source conditional write requires an explicit
@@ -101,9 +121,37 @@ qualification still must be recorded before any broader claim.
 - Keep finite lane schemas and bounded payloads; arbitrary patch paths,
   unbounded Project history and another mandatory database are not justified.
 
-The initial source kinds are deliberately limited to Milestone/Phase/Plan
-planners. Extend finite lanes and acknowledgement behavior with reproducing
-tests for each remaining family; do not route unrelated dispatches through a
-planner marker. Previously ambiguous accounting from the old protocol cannot
+The supported source kinds now cover Milestone/Phase/Plan planners and Task
+executor/verifier lanes. Extend finite lanes and acknowledgement behavior with
+reproducing tests for each remaining family; do not route unrelated dispatches
+through a planner marker. Previously ambiguous accounting from the old protocol cannot
 be reconstructed from a marker alone. No gateway or memory release gate is
 cleared by this design note.
+
+## Additional recovery defects found during Task migration
+
+- Task halt used two status writes: phase first, loop exit/verdict metadata
+  second. Losing the first response left a terminal Task without its exit
+  reason. Two deterministic handler cases reproduced this. Task now commits
+  the policy-selected phase, condition, loop summary and completion time in
+  one optimistic patch. The shared policy decision remains common to levels.
+- `RederiveReservations` skips every Job with `status.active <= 0`. Its existing
+  “terminated” fixture sets no terminal condition at all. This also drops newly
+  admitted/queued Jobs and completed Jobs awaiting settlement at restart.
+  Confirmed source/test behavior; complete manager restart reproduction and
+  correction remain required (F-67).
+- An unreadable executor envelope becomes a terminal failure, releases the
+  reservation and records no usage. Synthetic verifier envelopes carry zero
+  usage too. A readable runtime unknown-cost report has a conservative debit,
+  but envelope loss does not use that protocol. Confirmed source behavior;
+  missing-envelope conservative settlement and restart provenance need repair
+  before qualification (F-68).
+- Project-wide VerifyHalt propagation follows the Task terminal patch. Losing
+  that Task response prevented the Project halt, and the terminal handler used
+  to retry findings publication only. Two more handler regressions reproduced
+  the missing Project condition. Terminal reconciliation now retries the halt,
+  with a timed requeue on a failed write, and uses the stored completion time
+  for the existing operator-resume fence. The tests prove recovery followed by
+  a later resume without re-halting. This is eventual cross-object recovery,
+  not an atomic Task/Project condition transaction; broader concurrent resume
+  and stale-manager fencing remain in combined qualification.

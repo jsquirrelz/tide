@@ -636,6 +636,19 @@ type TournamentPanelUsage struct {
 // TaskStatus defines the observed state of Task.
 // Stays small per PERSIST-02 / Pitfall 4.
 type TaskStatus struct {
+	// ExecutorRolledUpUID is the deterministic executor Job name whose usage
+	// was acknowledged with this Task's cumulative cost. One marker per lane
+	// keeps executor and independent verifier retries separate and bounded.
+	// +kubebuilder:validation:MaxLength=253
+	// +optional
+	ExecutorRolledUpUID string `json:"executorRolledUpUID,omitempty"`
+
+	// VerifierRolledUpUID identifies the last acknowledged verifier Job (or
+	// panel prefix) for this Task attempt. The panel settles its summed usage.
+	// +kubebuilder:validation:MaxLength=253
+	// +optional
+	VerifierRolledUpUID string `json:"verifierRolledUpUID,omitempty"`
+
 	// +optional
 	Phase string `json:"phase,omitempty"`
 

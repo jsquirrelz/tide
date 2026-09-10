@@ -1090,6 +1090,17 @@ func (r *TaskReconciler) tournamentMergeMemberSiblingPromptGate(ctx context.Cont
 func (r *TaskReconciler) handleVerifyHaltedTerminal(ctx context.Context, task *tideprojectv1alpha3.Task) taskGateResult {
 	result := ctrl.Result{}
 	if project, pErr := r.resolveProject(ctx, task); pErr == nil && project != nil {
+		// The Task terminal patch can commit while its response or the later
+		// Project halt write fails. Recover the latter here, using the original
+		// completion time so an operator resume is not undone by a stale Task.
+		var completedAt time.Time
+		if task.Status.CompletedAt != nil {
+			completedAt = task.Status.CompletedAt.Time
+		}
+		if hErr := setVerifyHaltIfNeeded(ctx, r.Client, project, completedAt); hErr != nil {
+			logf.FromContext(ctx).Error(hErr, "verification halt recovery failed; retrying", "task", task.Name)
+			result.RequeueAfter = 30 * time.Second
+		}
 		outcome, pushErr := r.maybeTriggerTaskFindingsPush(ctx, task, project)
 		if pushErr != nil {
 			// errGitWriterBusy is routine serialization (Pitfall 7) — another
@@ -2058,25 +2069,10 @@ func synthesizeNoEnvelopeOut(task *tideprojectv1alpha3.Task, completedJob *batch
 func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, completedJob *batchv1.Job) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
-	// D-05: settle the reservation when this handler returns — i.e. AFTER
-	// budget.RollUpUsage has landed the actual cost in CostSpentCents. Settling
-	// before roll-up opened a window (spanning several API round-trips) where
-	// TotalReserved had already dropped while CostSpentCents had not yet risen,
-	// letting concurrent HasHeadroom checks dispatch past the cap. The defer
-	// still covers every early-return Failed branch below. Settle is a no-op
-	// when Reservations is nil or the UID is not in the store (idempotent —
-	// safe on reconcile replay).
-	//
-	// Phase 51: settleExecutorReservation is flipped false ONLY when this
-	// completion transitions a contract-bearing Task to Verifying and
-	// dispatchVerifier successfully reserves a fresh BudgetCents entry for
-	// task.UID below — settling here would otherwise immediately delete that
-	// entry (both reservations share the same ReservationStore key; no
-	// dedicated per-dispatch-kind key exists). Every other terminal path
-	// (Failed, Succeeded-no-contract, EnvelopeReadFailed above, a cap-hit
-	// deferred verifier dispatch that never reserved) settles exactly as
-	// before.
-	settleExecutorReservation := true
+	// Keep the executor reservation until durable settlement succeeds. The
+	// verifier uses the same store key, so never clear a newer verifier's
+	// reservation when a stale executor snapshot re-enters this handler.
+	settleExecutorReservation := false
 	defer func() {
 		if settleExecutorReservation {
 			r.Deps.Reservations.Settle(string(task.UID))
@@ -2123,6 +2119,7 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 		if patchErr := r.Status().Patch(ctx, task, patch); patchErr != nil {
 			return ctrl.Result{}, patchErr
 		}
+		settleExecutorReservation = true
 		// Deliberate exclusion: EnvelopeReadFailed performs no budget.RollUpUsage
 		// and no emitTaskMetrics — task counters keep strict parity with the D-12
 		// budget-rollup commit points (seams 1 and 2 only, per CR-02 scope). Widening
@@ -2146,8 +2143,22 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 	// reduce.json itself as an undeclared write and wrongly fail every judge
 	// dispatch.
 	if task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil && task.Spec.Tidepool.Reduce.Strategy == reduceStrategyJudge {
+		// Reduce settlement is a separate migration; retain its existing
+		// reservation handoff until it adopts a dedicated accounting lane.
+		settleExecutorReservation = true
 		return r.handleTidepoolJudgeCompletion(ctx, task, project, out)
 	}
+
+	if err := budget.RollUpExecutorUsage(ctx, r.Client, project, task, out.Usage, podjob.JobName(task.UID, task.Status.Attempt)); err != nil {
+		return ctrl.Result{}, err
+	}
+	// Settlement refreshes the source. A cached Running snapshot can now be
+	// Verifying or terminal; its transition already happened. In particular,
+	// do not erase the verifier reservation or redispatch a consumed verifier.
+	if task.Status.Phase != tideprojectv1alpha3.LevelPhaseRunning && task.Status.Phase != "" {
+		return ctrl.Result{}, nil
+	}
+	settleExecutorReservation = true
 
 	// Declared-output enforcement belongs to the runtime's complete Task Git
 	// delta check before commit. A controller mtime scan of the Project PVC
@@ -2155,7 +2166,7 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 	// whether the manager can mount that namespace's volume. Honor the runtime
 	// failure below; sandbox and protected-evidence checks remain independent.
 	// Standard result interpretation.
-	patch := client.MergeFrom(task.DeepCopy())
+	patch := client.MergeFromWithOptions(task.DeepCopy(), client.MergeFromWithOptimisticLock{})
 	//nolint:goconst // "cap-hit" is a well-known EnvelopeOut.Result value shared across
 	// internal/harness, pkg/otelai, and this package's test fixtures; a constant here
 	// wouldn't reduce the raw-literal count package-wide and would need to span packages.
@@ -2172,7 +2183,7 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 		// Phase 13 D-04 layer 2: backstop — classify the envelope's failure Reason
 		// against the billing signature; if matched, stamp BillingHalt=True on the
 		// owning Project. Non-fatal: the task's own terminal patch proceeds regardless
-		// (pattern: budget.RollUpUsage error handling below).
+		// (informational halt backstop; usage is already durably settled).
 		var jobStart time.Time
 		if completedJob != nil {
 			jobStart = completedJob.CreationTimestamp.Time
@@ -2202,9 +2213,8 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 		// alike), closing the hole where a *successful* gaming attempt (gate
 		// goes green -> APPROVED) reached markVerifiedSucceeded with no
 		// anti-gaming check at all. `out` here is the executor envelope, so
-		// escalateSystem's terminal bookkeeping rolls up the executor's real
-		// spend exactly once — this function's own roll-up/metrics below are
-		// not reached (early return).
+		// the executor usage has already settled above. The halt only records
+		// the verdict and terminal metrics; it must not invent verifier spend.
 		if out.RunEvidence != nil && intersectsProtected(out.RunEvidence.ChangedFiles, protectedPathsFor(task)) {
 			return r.escalateSystem(ctx, task, project, out)
 		}
@@ -2258,34 +2268,19 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 	// Patch CompletedAt from the envelope.
 	completedAt := metav1.NewTime(out.CompletedAt)
 	task.Status.CompletedAt = &completedAt
-	// Phase 62 OVR-03 (D-62-07b): leaf settled cost lives in the SAME status
-	// patch as the terminal Phase transition above (Failed/Verifying/
-	// Succeeded, whichever branch ran) — commits at the once-only point that
-	// precedes budget.RollUpUsage's own write of this same envelope's cost
-	// into Project.Status.Budget below, so the leaf and the project roll-up
-	// can never diverge (Phase-16 D-12 rule, third consumer). A repair
-	// iteration re-enters this whole function on its own fresh Job
-	// completion, so += correctly accumulates across iterations per
-	// LoopStatus.CostCents' declared "cumulative across all iterations"
-	// contract, rather than overwriting.
-	task.Status.LoopStatus.CostCents += out.Usage.EstimatedCostCents
+	// Cumulative cost committed with the accounting acknowledgement above.
+	// This transition can retry without charging either object again.
 	if err := r.Status().Patch(ctx, task, patch); err != nil {
 		return ctrl.Result{}, err
 	}
 
-	// Roll up budget usage into Project.Status.Budget (D-D2).
-	if err := budget.RollUpUsage(ctx, r.Client, project, out.Usage); err != nil {
-		// Log but do not fail the reconcile — the task is already in terminal state.
-		logger.Error(err, "failed to roll up budget usage", "task", task.Name)
-	}
 	// Phase 38 COST-02: surface an unknown-model pricing fallback carried on
 	// the envelope — condition + metric. Non-fatal: informational only.
 	if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
 		logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 	}
-	// Emit the six locked spend metrics at the same once-only commit point as
-	// budget.RollUpUsage — guarantees Prometheus cost totals never diverge from
-	// Budget accounting (Phase 16 D-12). Non-fatal.
+	// Metrics follow the durable transition. Their delivery is independent of
+	// Kubernetes settlement; an interrupted process can lose an emission.
 	// Compute the bounded metric reason from the envelope result; "" = Succeeded.
 	// ME-01: a contract-bearing Task moving to Verifying is NOT terminal — record
 	// its executor spend but defer the completion/failure counter to
@@ -4501,24 +4496,21 @@ func (r *TaskReconciler) emitEvaluatorSpanForVerifier(ctx context.Context, task 
 	synthesizeEvaluatorSpan(ctx, "task", task.Name, project, r.Deps.HelmProviderDefaults, r.Deps.VerifyDefaults, verifierJob, out, envReadOK, evaluatorVersion, parentSpanID)
 }
 
-// settleVerifierSpend rolls the verifier's own real token spend into
-// Project.Status.budget (mirrors handleJobCompletion's identical roll-up,
-// D-D2) and settles the BudgetCents reservation dispatchVerifier made at
-// verify-dispatch time (Plan 06) — nothing has settled it until this call
-// (51-06-SUMMARY.md's own "Next Phase Readiness" note). Called exactly once
-// per verifier completion regardless of verdict outcome: the verifier ran
-// and spent real tokens either way. A subsequent Reserve (dispatchRepairAttempt's
-// fresh attempt, or a later verify-dispatch) safely overwrites the same
-// ReservationStore key after this Settle — no leak, no premature-clear race.
-func (r *TaskReconciler) settleVerifierSpend(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut) {
-	logger := logf.FromContext(ctx)
-	if err := budget.RollUpUsage(ctx, r.Client, project, out.Usage); err != nil {
-		logger.Error(err, "failed to roll up verifier budget usage", "task", task.Name)
+// settleVerifierSpend records the verifier's own usage before any verdict or
+// repair transition. Its independent marker also covers a summed verifier panel.
+// On error, retain the reservation and leave the completion retryable.
+func (r *TaskReconciler) settleVerifierSpend(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut) error {
+	if err := budget.RollUpTaskVerifierUsage(ctx, r.Client, project, task, out.Usage,
+		podjob.VerifierJobName("task", string(task.UID), task.Status.Attempt)); err != nil {
+		return err
+	}
+	if task.Status.Phase == tideprojectv1alpha3.LevelPhaseVerifying {
+		r.Deps.Reservations.Settle(string(task.UID))
 	}
 	if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
-		logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
+		logf.FromContext(ctx).Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 	}
-	r.Deps.Reservations.Settle(string(task.UID))
+	return nil
 }
 
 // finishVerifierTerminal performs the terminal-only bookkeeping (Task-level
@@ -4706,8 +4698,8 @@ func stagedEnvelopeCarries(job *batchv1.Job, entry string) bool {
 // exhaustion leg) stays grep-distinguishable from ExitEscalated (BLOCKED /
 // unreadable / anti-gaming).
 //
-// The terminal patch itself delegates to exhaustVerifyLoop (level_status.go)
-// — Phase 52 D-08's ONE branch point: onExhaustion differentiates
+// The terminal decision uses verifyExhaustionState (level_status.go), the
+// shared Phase 52 D-08 policy branch: onExhaustion differentiates
 // requireApproval (park at AwaitingApproval through the existing gate
 // machinery, ESC-02) from escalate (Task's default — the unchanged Phase 51
 // Failed-stamp/VerifyHalted + project-wide ConditionVerifyHalt behavior via
@@ -4725,34 +4717,18 @@ func (r *TaskReconciler) haltVerify(ctx context.Context, task *tideprojectv1alph
 		completedAt = out.CompletedAt
 	}
 
-	// exhaustVerifyLoop performs its own mutate-then-patch cycle and MUST run
-	// before this function's own Status mutations below — see its doc
-	// comment for why an earlier mutation would be silently dropped by its
-	// DeepCopy-based patch base.
+	// Phase and verdict metadata share one optimistic patch. If its response
+	// is lost, the next terminal reconcile still sees the loop exit and
+	// findings needed for approval/resume; no second status write is required.
 	policy := ResolveLoopPolicy(project, nil, task, "task", r.Deps.VerifyDefaults)
-	result, err := exhaustVerifyLoop(ctx, r.Client, project, task, &task.Status.Conditions, &task.Status.Phase, "task", policy, completedAt, message)
-	if err != nil {
-		return ctrl.Result{}, err
+	patch := client.MergeFromWithOptions(task.DeepCopy(), client.MergeFromWithOptimisticLock{})
+	phase, condition := verifyExhaustionState(policy, message)
+	task.Status.Phase = phase
+	if phase == tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		condition.Reason = conditionReason
 	}
-
-	// The caller-specific ConditionFailed reason (AntiGamingDetected,
-	// VerifyIterationsExhausted, VerifyBlocked, ...) + LoopStatus/ExitReason
-	// + CompletedAt — a second, focused patch (mirrors
-	// consumeApproveAndResume's own two-step shape in level_status.go).
-	// Skipped on the requireApproval leg: exhaustVerifyLoop already parked
-	// the Task with its own WaveOrLevelPaused/ReasonVerifyExhausted
-	// condition, and stamping ConditionFailed=True on a merely-parked (not
-	// failed) Task would contradict that state.
-	patch := client.MergeFrom(task.DeepCopy())
-	if policy.EscalationPolicy != tideprojectv1alpha3.EscalationRequireApproval {
-		meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
-			Type:               tideprojectv1alpha3.ConditionFailed,
-			Status:             metav1.ConditionTrue,
-			Reason:             conditionReason,
-			Message:            message,
-			LastTransitionTime: metav1.Now(),
-		})
-	}
+	condition.LastTransitionTime = metav1.Now()
+	meta.SetStatusCondition(&task.Status.Conditions, condition)
 	applyLoopStatus(task, out, exitReason)
 	if !completedAt.IsZero() {
 		ct := metav1.NewTime(completedAt)
@@ -4760,6 +4736,12 @@ func (r *TaskReconciler) haltVerify(ctx context.Context, task *tideprojectv1alph
 	}
 	if pErr := r.Status().Patch(ctx, task, patch); pErr != nil {
 		return ctrl.Result{}, pErr
+	}
+
+	if phase == tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		if hErr := setVerifyHaltIfNeeded(ctx, r.Client, project, completedAt); hErr != nil {
+			logf.FromContext(ctx).Error(hErr, "setVerifyHaltIfNeeded failed (non-fatal)", "level", "task")
+		}
 	}
 
 	// Plan 53-10: stage + push this Task's findings at the verdict-final seam —
@@ -4779,7 +4761,6 @@ func (r *TaskReconciler) haltVerify(ctx context.Context, task *tideprojectv1alph
 		}
 	}
 
-	r.settleVerifierSpend(ctx, task, project, out)
 	// finishVerifierTerminal emits the Task-level completion/failure metric
 	// counter — deliberately skipped on the requireApproval leg: the Task
 	// hasn't reached its REAL terminal yet (it is parked, not done), and the
@@ -4789,7 +4770,7 @@ func (r *TaskReconciler) haltVerify(ctx context.Context, task *tideprojectv1alph
 	if policy.EscalationPolicy != tideprojectv1alpha3.EscalationRequireApproval {
 		r.finishVerifierTerminal(ctx, task, project, out, "verify-halt")
 	}
-	return result, nil
+	return ctrl.Result{}, nil
 }
 
 // markVerifiedSucceeded is the sole path that stamps a contract-bearing
@@ -4798,7 +4779,7 @@ func (r *TaskReconciler) haltVerify(ctx context.Context, task *tideprojectv1alph
 // — the Execution (in-Job) loop itself never marks a contract-bearing Task
 // correct.
 func (r *TaskReconciler) markVerifiedSucceeded(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut) (ctrl.Result, error) {
-	patch := client.MergeFrom(task.DeepCopy())
+	patch := client.MergeFromWithOptions(task.DeepCopy(), client.MergeFromWithOptimisticLock{})
 	task.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
 	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
 		Type:               tideprojectv1alpha3.ConditionSucceeded,
@@ -4830,7 +4811,6 @@ func (r *TaskReconciler) markVerifiedSucceeded(ctx context.Context, task *tidepr
 		}
 	}
 
-	r.settleVerifierSpend(ctx, task, project, out)
 	r.finishVerifierTerminal(ctx, task, project, out, "")
 	return ctrl.Result{}, nil
 }
@@ -5061,12 +5041,8 @@ func (r *TaskReconciler) dispatchRepairAttempt(ctx context.Context, task *tidepr
 		return ctrl.Result{}, pErr
 	}
 
-	// Settle the verifier's own outstanding reservation BEFORE this fresh
-	// attempt's own Reserve below re-keys the same ReservationStore entry
-	// (Reserve overwrites, never adds) — a clean one-reservation-at-a-time
-	// handoff, mirroring handleJobCompletion's settleExecutorReservation
-	// suppression pattern from Plan 06.
-	r.settleVerifierSpend(ctx, task, project, out)
+	// handleVerifierCompletion settled the old verifier before entering the
+	// repair path. Only the admitted fresh attempt receives this reservation.
 
 	if r.Deps.ReserveEstimateCents > 0 {
 		r.Deps.Reservations.Reserve(string(task.UID), r.Deps.ReserveEstimateCents)
@@ -5221,6 +5197,12 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 			}
 			synthOut := synthesizeNoEnvelopeOut(task, verifierJob)
 			r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, synthOut, false)
+			if err := r.settleVerifierSpend(ctx, task, project, synthOut); err != nil {
+				return ctrl.Result{}, err
+			}
+			if task.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifying {
+				return ctrl.Result{}, nil
+			}
 			return r.haltVerify(ctx, task, project, synthOut, pErr.Error(), "VerifierEnvelopeUnreadable", tideprojectv1alpha3.ExitEscalated)
 		}
 		decisions := make([]pkgdispatch.GateDecision, len(results))
@@ -5245,11 +5227,23 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 			// buildVerifierEnvelopeIn stamped at dispatch time).
 			synthOut := synthesizeNoEnvelopeOut(task, verifierJob)
 			r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, synthOut, false)
+			if err := r.settleVerifierSpend(ctx, task, project, synthOut); err != nil {
+				return ctrl.Result{}, err
+			}
+			if task.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifying {
+				return ctrl.Result{}, nil
+			}
 			return r.haltVerify(ctx, task, project, synthOut, err.Error(), "VerifierEnvelopeUnreadable", tideprojectv1alpha3.ExitEscalated)
 		}
 	}
 
-	// ---- EVERYTHING BELOW THIS LINE IS THE ORIGINAL nil-guard + marshal + ClassifyVerdict switch, UNCHANGED ----
+	if err := r.settleVerifierSpend(ctx, task, project, out); err != nil {
+		return ctrl.Result{}, err
+	}
+	if task.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifying {
+		return ctrl.Result{}, nil
+	}
+
 	if out.Verdict == nil {
 		r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, out, true)
 		return r.haltVerify(ctx, task, project, out, "verifier envelope carried no verdict (fail-closed BLOCKED)", "VerifierVerdictMissing", tideprojectv1alpha3.ExitEscalated)
