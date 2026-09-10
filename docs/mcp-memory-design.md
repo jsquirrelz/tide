@@ -54,7 +54,13 @@ Paths under `verifier/` above are relative to `cmd/tide-langgraph-verifier/`.
 
 The [June harness/memory proposal](superpowers/specs/2026-06-28-harness-and-memory-model-design.md) is explicitly deferred after a complexity review. Retain its principle of persisting irreducible observations and matching structural keys. This design does not revive its recursive harness grammar. Its historical claims about missing verification and CLI runtimes are not descriptions of today's implementation. Memory content belongs on a separate PVC, with small current references in status; a per-record size below etcd's limit does not make an accumulating status history safe.
 
-One source-level prerequisite is easy to miss: `run_command` uses `shell=True` with a worktree `cwd`; the pod mounts a wider Project workspace. A working directory is not filesystem confinement. An executor can potentially access sibling artifacts within that mount. Separate memory storage protects accepted records, but trusted test receipts and handoffs also need protection from workspace tampering. Track this as [F-12](development-findings.md), not as an already demonstrated cross-Project exploit.
+The initial [F-12](development-findings.md) review found that a worktree `cwd`
+did not prevent command writes to sibling artifacts. The prerequisite is now
+hardened with a filesystem/PID sandbox and safe file-writing tools, verified in
+a dedicated Kind pod; see [command isolation](command-isolation.md). Accepted
+memory must still live in a separate store, and test receipts require independent
+verification. Command write isolation does not implement gateway grants,
+within-Project confidentiality or the memory service's authorization boundary.
 
 ## Research and build-versus-adopt choices
 

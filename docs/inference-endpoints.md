@@ -14,7 +14,7 @@ The current vendor registry and proxy routes couple several of these choices. Wi
 4. Add usage provenance and reservations before production selection. Unknown usage is unknown; self-hosting consumes paid capacity even if token price is zero.
 5. Exercise actual planner/executor/verifier Jobs and only then promote a role's endpoint configuration through the existing evidence/approval mechanism.
 
-Two prerequisites are fixed in this change: malformed upstream overrides now fail closed, and the credential sidecar receives the configured forward-proxy environment. Its upstream traffic leaves the pod, so it needs the same enforced egress path. Loopback is excluded from proxying; internal inference Services are not accidentally excluded by a broad `.svc` bypass. Existing host allowlists remain explicit. Local transport/pod tests pass; TLS CONNECT and enforcing-CNI proof remain required.
+Two prerequisites are fixed in this change: malformed upstream overrides now fail closed, and the credential sidecar receives the configured forward-proxy environment. Its upstream traffic leaves the pod, so it needs the same enforced egress path. Loopback is excluded from proxying; internal inference Services are not accidentally excluded by a broad `.svc` bypass. Existing host allowlists remain explicit. Local transport/pod tests and TLS CONNECT allow/deny tests pass. A dedicated Cilium/Kind probe also passed the actual sidecar → Squid → fake TLS upstream path, denied an unapproved host and blocked direct upstream access. Real model/endpoint conformance remains required.
 
 ## A runnable, opt-in protocol probe
 
@@ -79,7 +79,7 @@ Avoid counting the same reservation and settled usage twice. Track token counts 
 | Configuration and local protocol fixture | No silent endpoint fallback; exact route/path, tools/result IDs, stream and usage; malformed input rejected | Implemented and locally tested for the preparation code. |
 | Named endpoint dispatch | Resolver/envelope/Job/SDK/accounting agree on one profile; no unapproved route or key | Design only; API and runtime integration pending. |
 | Real protocol and container path | Chosen model, tool parser, structured verdicts, TLS, 401/429/5xx, timeouts, stream interruption, usage reconciliation | Pending; a local fake server does not clear this. |
-| Enforced networking | Actual dispatch → credential proxy → egress proxy → chosen upstream; permitted host works and forbidden host fails | Sidecar wiring fixed; enforcing-CNI and TLS CONNECT proof pending. |
+| Enforced networking | Actual dispatch → credential proxy → egress proxy → chosen upstream; permitted host works and forbidden host fails | TLS CONNECT and dedicated Cilium/Kind fake-upstream allow/deny proof passed; actual model endpoint conformance remains pending. |
 | Coding quality | Fixed held-out tasks, independent tests, no false success, paired comparison at fixed memory/tool configuration | Pending; no paid/live model run performed. |
 | Capacity and economics | Concurrency/queue/OOM bounds, p95 time, idle cost and cost per verified Task | Pending measurements. |
 | MCP/memory and promotion | Scoped read-only tools, durable recall/recovery/deletion, no workspace trust bypass, exact rollback | Follow [MCP/memory M0–M3](mcp-memory-design.md); not yet implemented. |

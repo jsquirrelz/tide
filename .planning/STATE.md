@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Third-party MCP gateway design clarified
-stopped_at: Adopted gateway compatibility and TIDE client integration next
-last_updated: "2026-09-10T01:28:43Z"
-last_activity: 2026-09-10 — MCP client/gateway scope corrected; memory lifecycle separated
+status: Hardening verified
+stopped_at: Named inference endpoint implementation next
+last_updated: "2026-09-10T02:27:15Z"
+last_activity: 2026-09-10 — hardening and zero-cost acceptance verified
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** implement named inference endpoints and TIDE client access to third-party MCP servers through an adopted cluster gateway; memory is independent. Run gateway compatibility, isolated network and live workload validation. Release baseline cleanup and endpoint preparation are verified. Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified. The historical milestone percentages below do not describe completion of these new capabilities.
+**Current focus:** implement named inference endpoints and TIDE client access to third-party MCP servers through an adopted cluster gateway; memory is independent. Run gateway compatibility, isolated network and live workload validation. Release baseline cleanup, command/file write hardening, credential admission, local TLS/Cilium proof and zero-cost acceptance are verified. Unbounded command-output capture remains a tracked resource-control follow-up (F-20). Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified. The historical milestone percentages below do not describe completion of these new capabilities.
 
-Latest completed quick task: [260909-tp5](quick/260909-tp5-clarify-third-party-mcp-integration-thro/260909-tp5-SUMMARY.md). Implementation gates: [third-party MCP gateway/memory](../docs/mcp-memory-design.md) and [inference endpoints](../docs/inference-endpoints.md). The combined context-service recommendation from 260909-srx is superseded.
+Latest completed quick task: [260909-uc4](quick/260909-uc4-harden-workspace-evidence-isolation-cred/260909-uc4-SUMMARY.md). Implementation gates remain [third-party MCP gateway/memory](../docs/mcp-memory-design.md) and [inference endpoints](../docs/inference-endpoints.md); the gateway and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Preparation/design complete; implementation and live evidence pending
-Last activity: 2026-09-10 — MCP client/gateway scope corrected; memory lifecycle separated
+Status: Hardening complete; endpoint/gateway/memory implementation and real-model evidence pending
+Last activity: 2026-09-10 — hardening and zero-cost acceptance verified
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 260909-uc4 | Harden command/file writes, credential admission and acceptance; verify TLS/Cilium and zero-cost smoke | 2026-09-10 | e3ed8dcb, 99a15bc7, 3923e120, 355eaf48 | [260909-uc4](quick/260909-uc4-harden-workspace-evidence-isolation-cred/) |
 | 260909-tp5 | Clarify third-party MCP cluster gateway and separate memory lifecycle | 2026-09-10 | 5c090281 | [260909-tp5](quick/260909-tp5-clarify-third-party-mcp-integration-thro/) |
 | 260909-srx | Fix endpoint/egress prerequisites, add probes, design MCP/memory and assimilate research | 2026-09-10 | d9ce780a, ddb2896d, 2cb11545 | [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/) |
 | 260909-sd1 | Align release docs, fix two test races, consolidate CI | 2026-09-10 | 48ff1142, 65dbc2f0, 9a99d1be | [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/) |
@@ -148,8 +149,8 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Adopted gateway compatibility and TIDE client integration next
-Resume file: .planning/quick/260909-tp5-clarify-third-party-mcp-integration-thro/260909-tp5-SUMMARY.md
+Stopped at: Named inference endpoint implementation next
+Resume file: .planning/quick/260909-uc4-harden-workspace-evidence-isolation-cred/260909-uc4-SUMMARY.md
 
 ## Operator Next Steps
 
