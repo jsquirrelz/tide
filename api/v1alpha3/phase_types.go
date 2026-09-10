@@ -95,6 +95,12 @@ type PhaseSpec struct {
 // PhaseStatus defines the observed state of Phase.
 // PERSIST-02 enforced: NO aggregate fields.
 type PhaseStatus struct {
+	// VerifierRolledUpUID identifies the last verifier Job whose usage was
+	// durably charged. It is independent of planner and outcome markers.
+	// +kubebuilder:validation:MaxLength=253
+	// +optional
+	VerifierRolledUpUID string `json:"verifierRolledUpUID,omitempty"`
+
 	// +optional
 	Phase string `json:"phase,omitempty"`
 

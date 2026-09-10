@@ -5,21 +5,21 @@ The root planner uses an atomic Project patch (F-61). The three child planners
 now use the bounded protocol below, committed as `4f7680ea` with required checks
 passed. Task executor/verifier migration is implemented in this slice; focused
 faults, race checks, required lint/unit-envtest and Helm generation passed.
-Higher-level verifier and reduce migration remains outstanding.
+Higher-level verifier migration is also verified; six additive reduce sites remain.
 
 ## Production call inventory
 
 The original inventory contained 13 additive sites. Three child-planner sites
 now call `RollUpPlannerUsage`. Task executor/verifier migration passed required
-verification; eight additive sites remain in higher-level verifiers and reduce:
+verification. Higher-level verifiers now use independent acknowledgements; six additive sites remain in reduce paths:
 
 | Family | Source | Current ordering / risk to test |
 | --- | --- | --- |
 | Milestone, Phase, Plan planners | corresponding controllers | Migrated to one pending Project record and source acknowledgement. Nine handler cases reproduced double charges before the change and pass afterward. |
 | Ordinary executor | `TaskReconciler.handleJobCompletion` | Migrated to an executor lane before terminal/verifying status; acknowledgement commits the Task cumulative cost. Failed settlement retains the reservation. |
 | Task verifier | `settleVerifierSpend` | Migrated at envelope consumption, before verdict/repair progression and reservation release. Its independent lane includes summed panel usage in the Task cumulative cost. |
-| Plan-check verifier | `settlePlanVerifierSpend` | Same non-fatal rollup/reservation behavior, with multiple callers. |
-| Upper-level verifier | `settleLevelVerifierSpend` | Same behavior through shared target callbacks; source includes Project itself. |
+| Plan-check verifier | `settlePlanVerifierSpend` | Migrated before verdict processing, child deletion and iteration changes. Independent verifier lane; errors retry before progression. |
+| Upper-level verifier | `settleLevelVerifierSpend` | Phase/Milestone use the pending protocol. Project commits tally and its own verifier marker together, without a self-referencing pending record. |
 | Tidepool judge | two branches in `handleTidepoolJudgeCompletion` | Durable winner-settled marker precedes tally; interruption can lose the charge. |
 | Generate/filter | two branches in `handleTidepoolFilterCompletion` | Marker precedes tally; then reservations release and winner/zero-clear routing proceeds. |
 | Tournament | two branches in `dispatchTournamentReduce` | Panel evidence is durable, but the settled marker still precedes the Project tally. Routing retry does not itself repair settlement. |
@@ -250,3 +250,30 @@ Project cap also couples headroom across Projects (source-level finding; a
 dedicated regression is pending). The remaining verifier/reduce migrations are
 needed to provide reliable acknowledgement markers for every lane. Historical
 missing estimates and receipt retention across Job TTL remain open boundaries.
+
+## Higher-level verifier qualification
+
+Restart classification needs acknowledgements for every charge family. This
+migration is therefore a prerequisite to the shared F-67 classifier, not a
+replacement for it. Four optional finite verifier markers extend existing
+statuses; there is no dispatch history or additional database. The root marker
+lives directly on Project status and survives rolling-window resets.
+
+Settlement happens before outcome mutations. Reservation release follows
+acknowledgement, matching Task verification: retaining it until a later outcome
+patch succeeds can leak an already charged reservation when that patch's
+response is lost. An intermediate implementation reproduced this gap in 32
+cases; the final handlers release acknowledged usage before outcome processing.
+Plan attempt fences reject an old completion after repair advances the attempt.
+
+Confirmed missing verifier receipts use the original terminal Job through the
+API reader and the existing pinned-endpoint estimate normalizer. Replaced Jobs,
+wrong source/Project labels, nonterminal Jobs and API failures cannot authorize
+the fallback. Transport failures remain retryable. Available single receipts
+still use the old reader selection and remain an F-68 qualification gap. Absent
+legacy estimates remain explicitly unknown; they do not establish free usage.
+
+Higher-level exhaustion still uses separate terminal/loop/halt writes. Charging
+now precedes those writes, but their full recovery behavior is not qualified by
+this settlement change. Historical attribution and Job/receipt retention remain
+open alongside the six reduce sites and the shared obligation classifier.

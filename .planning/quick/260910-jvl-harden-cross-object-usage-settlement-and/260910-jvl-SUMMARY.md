@@ -58,7 +58,8 @@ values were unchanged. The first full run exposed a new fixture that authored
 OnExhaustion without GateCommand; it was corrected to use a real contract,
 and focused plus full checks passed afterward.
 
-Eight additive rollup sites remain in higher-level verifiers and reduce paths.
+At that checkpoint, eight additive rollup sites remained. Higher-level verifiers
+are now migrated below; six judge/filter/tournament sites remain.
 Startup reservation recovery (F-67) remains open: queued and completed-but-
 unsettled Jobs are excluded, and the startup Runnable does not block controllers.
 Task missing-receipt settlement (F-68) was committed in `16d4b2a7` with 36 focused
@@ -112,16 +113,34 @@ service. Stable-ID filtering, empty-set behavior and single-writer limits need
 adapter tests. No dependency was installed and the memory/deployment gates were
 not expanded.
 
+## Higher-level verifier settlement
+
+Plan, Phase, Milestone and Project verifiers now acknowledge usage before any
+verdict, child deletion or Plan repair transition. Child levels reuse bounded
+pending settlement; Project commits its own tally and verifier marker together.
+Acknowledged usage releases its reservation before later outcome processing.
+Missing receipts retain unknown usage from an uncached original terminal Job;
+transport failures retry without charging or advancing status.
+
+The initial 57-case handler regression reproduced duplicate charges, swallowed
+charge failures and missing acknowledgement. The final matrix has 92 cases,
+including missing receipts and lost outcome responses; 38 write-boundary cases
+and seven receipt identity cases also pass. Required lint reported zero issues;
+`make test` passed (controller 100.371s), race checks passed (6.239s), and CRD/Helm
+generation completed. The first full run exposed a fixture reading the previous
+Plan attempt through its cache: its next explicit reconcile now waits for the
+recorded attempt transition, while the production stale-attempt fence remains.
+
 ## Remaining work
 
 1. Finish F-67's outstanding-obligation classification across startup, endpoint
-   admission and subtree readers; startup gating is now implemented. Finish F-68 across higher-level/reduce fallback, Job receipt retention
+   admission and subtree readers; startup gating is now implemented. Finish F-68 across remaining planner/reduce fallback, Job receipt retention
    and binding the remaining readers to their dispatches. Qualify historical
    missing estimates and panel configuration changes without inventing provider charges.
-2. Extend the bounded protocol to the eight higher-level verifier/reduce sites,
-   with handler fault injection, terminal/leaf/reservation ordering, stable
-   Project attribution and recovery after every write boundary. Plan/Phase/
-   Milestone/Project verifiers and all reduce families remain unmigrated.
+2. Extend the bounded protocol to the six additive judge/filter/tournament
+   sites, with handler fault injection, terminal/leaf/reservation ordering,
+   stable Project attribution and recovery after every write boundary. Qualify
+   the remaining higher-level terminal/loop/halt recovery separately.
 3. Rebuild the manager and rerun affected combined accounting/recovery cases in
    an owned Kind/Cilium cluster (Task 3); continue 260910-hvk's negative/recovery,
    trust, resource and approved third-party matrix afterward.

@@ -137,6 +137,12 @@ type WaveIntegrationStatus struct {
 // map — see `make verify-no-aggregates` for the enforced field-name denylist.
 // Phase 2 adds ValidationState + CycleEdges fields. Phase 1 stays minimal.
 type PlanStatus struct {
+	// VerifierRolledUpUID identifies the last verifier Job whose usage was
+	// durably charged. It is independent of planner and outcome markers.
+	// +kubebuilder:validation:MaxLength=253
+	// +optional
+	VerifierRolledUpUID string `json:"verifierRolledUpUID,omitempty"`
+
 	// +optional
 	Phase string `json:"phase,omitempty"`
 

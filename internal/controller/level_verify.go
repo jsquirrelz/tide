@@ -483,9 +483,22 @@ func handleLevelVerifierCompletion(
 	verifierJob *batchv1.Job,
 ) (handled bool, res ctrl.Result, err error) {
 	uid := string(target.Obj.GetUID())
-	out, rErr := readVerifierEnvelope(ctx, deps.EnvReader, string(project.UID), uid)
+	out, rErr, readErr := readHigherVerifierCompletion(ctx, c, deps, project, target.Obj, verifierJob)
+	if readErr != nil {
+		return true, ctrl.Result{}, readErr
+	}
+	dispatchID := podjob.VerifierJobName(target.Level, uid, 1)
+	if verifierJob != nil {
+		dispatchID = verifierJob.Name
+	}
+	if sErr := settleLevelVerifierSpend(ctx, c, project, target.Obj, out, dispatchID); sErr != nil {
+		return true, ctrl.Result{}, sErr
+	}
+	if *target.PhasePtr == tideprojectv1alpha3.LevelPhaseVerifying {
+		deps.Reservations.Settle(uid)
+	}
 	if rErr != nil {
-		synthOut := synthesizeNoLevelVerifyEnvelopeOut(target.Obj, verifierJob)
+		synthOut := out
 		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, deps.VerifyDefaults, verifierJob, synthOut, false)
 		result, hErr := exhaustLevelVerify(ctx, c, deps, project, target, synthOut, rErr.Error(), "VerifierEnvelopeUnreadable")
 		return true, result, hErr
@@ -526,7 +539,6 @@ func handleLevelVerifierCompletion(
 		if pErr := c.Status().Patch(ctx, target.Obj, client.MergeFrom(base)); pErr != nil {
 			return true, ctrl.Result{}, pErr
 		}
-		settleLevelVerifierSpend(ctx, c, deps, project, uid, out)
 		// handled=false: the caller's own pre-Succeeded seam proceeds to
 		// patch{Level}Succeeded in THIS same reconcile — the ExitReason just
 		// persisted above makes any LATER re-entry a no-op via the
@@ -603,7 +615,6 @@ func exhaustLevelVerify(
 		return ctrl.Result{}, pErr
 	}
 
-	settleLevelVerifierSpend(ctx, c, deps, project, string(target.Obj.GetUID()), out)
 	return result, nil
 }
 
@@ -662,21 +673,16 @@ func applyLevelLoopStatus(ls *tideprojectv1alpha3.LoopStatus, out pkgdispatch.En
 	applyGateDecisionLoopStatus(ls, out.Verdict, out.LoopRunID, out.CompletedAt, exitReason)
 }
 
-// settleLevelVerifierSpend rolls the level verifier's real token spend into
-// Project.Status.budget and settles the BudgetCents reservation
-// dispatchLevelVerifier made at dispatch time. Mirrors settleVerifierSpend
-// (task_controller.go:2553-2562) — called exactly once per level-verify
-// completion regardless of verdict outcome, since the verifier ran and spent
-// real tokens either way.
-func settleLevelVerifierSpend(ctx context.Context, c client.Client, deps PlannerReconcilerDeps, project *tideprojectv1alpha3.Project, uid string, out pkgdispatch.EnvelopeOut) {
-	logger := logf.FromContext(ctx)
-	if err := budget.RollUpUsage(ctx, c, project, out.Usage); err != nil {
-		logger.Error(err, "failed to roll up level verifier budget usage", "uid", uid)
+// settleLevelVerifierSpend commits usage before any terminal verdict changes.
+// The caller releases the reservation once acknowledgement succeeds.
+func settleLevelVerifierSpend(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, source client.Object, out pkgdispatch.EnvelopeOut, dispatchID string) error {
+	if err := budget.RollUpVerifierUsage(ctx, c, project, source, out.Usage, dispatchID); err != nil {
+		return err
 	}
-	if fbErr := setPricingFallbackIfNeeded(ctx, c, project, out.Usage.PricingFallbackModel); fbErr != nil {
-		logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "uid", uid)
+	if err := setPricingFallbackIfNeeded(ctx, c, project, out.Usage.PricingFallbackModel); err != nil {
+		logf.FromContext(ctx).Error(err, "setPricingFallbackIfNeeded failed (non-fatal)", "uid", source.GetUID())
 	}
-	deps.Reservations.Settle(uid)
+	return nil
 }
 
 // emitLevelEvaluatorSpan resolves the evaluator version off RunEvidence (when

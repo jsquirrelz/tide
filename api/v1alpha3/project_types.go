@@ -767,6 +767,12 @@ const (
 // ProjectStatus defines the observed state of Project.
 // PERSIST-02 / Pitfall 4: NO aggregate schedule fields here.
 type ProjectStatus struct {
+	// VerifierRolledUpUID identifies the last verifier Job whose usage was
+	// durably charged. It is independent of planner and outcome markers.
+	// +kubebuilder:validation:MaxLength=253
+	// +optional
+	VerifierRolledUpUID string `json:"verifierRolledUpUID,omitempty"`
+
 	// Phase is a high-level state label ("Pending", "Running", "Complete", "Failed").
 	// +optional
 	Phase string `json:"phase,omitempty"`

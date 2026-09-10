@@ -26,6 +26,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -630,6 +631,11 @@ func TestLevelVerifyMaybeRun_AlreadyVerifying_UnreadableEnvelope(t *testing.T) {
 	}
 
 	handled, _, err := maybeRunLevelVerify(context.Background(), c, nil, deps, project, target)
+	if err == nil || !handled || phaseObj.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifying || project.Status.Budget.UnknownCostDispatches != 0 {
+		t.Fatalf("transport failure must retain Verifying without charge: handled=%v err=%v", handled, err)
+	}
+	deps.EnvReader = &fakeLevelVerifierEnvReader{err: fmt.Errorf("fixture receipt absent")}
+	handled, _, err = maybeRunLevelVerify(context.Background(), c, nil, deps, project, target)
 	if err != nil {
 		t.Fatalf("maybeRunLevelVerify() error = %v", err)
 	}

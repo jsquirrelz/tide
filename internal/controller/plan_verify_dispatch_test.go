@@ -292,6 +292,17 @@ func driveThroughPlanRepairCycle(ctx context.Context, r *PlanReconciler, envRead
 
 	nextAttempt := attempt + 1
 
+	// The real manager retries a stale cached completion. This fixture drives
+	// exact reconcile steps, so wait for the source attempt transition as well
+	// as the child index before driving the next dispatch.
+	EventuallyWithOffset(1, func() bool {
+		var current tideprojectv1alpha3.Plan
+		if err := mgrClient.Get(ctx, name, &current); err != nil {
+			return false
+		}
+		return current.Status.LoopStatus.Iteration == int32(attempt) && current.Status.Phase == ""
+	}, 5*time.Second, 50*time.Millisecond).Should(BeTrue(), "cache must observe the repaired Plan attempt before the next fixture step")
+
 	// dispatchPlanRepair's Delete calls land synchronously within the
 	// reconcile above, but the .spec.planRef field indexer backing this List
 	// can lag the primary object-store sync by a beat (52-07's identical

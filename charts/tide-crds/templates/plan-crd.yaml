@@ -643,6 +643,12 @@ spec:
                 - CycleDetected
                 - FileTouchMismatch
                 type: string
+              verifierRolledUpUID:
+                description: |-
+                  VerifierRolledUpUID identifies the last verifier Job whose usage was
+                  durably charged. It is independent of planner and outcome markers.
+                maxLength: 253
+                type: string
               waveIntegration:
                 description: |-
                   WaveIntegration records the bounded auto-retry state of the current

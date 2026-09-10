@@ -280,6 +280,9 @@ type VerifyDefaults struct {
 // Pitfall 2: leaving it out would repeat exactly the "forgotten Dispatcher
 // field" bug class (cascade-8) this carrier exists to prevent.
 type PlannerReconcilerDeps struct {
+	// CompletionReader authoritatively binds missing-receipt estimates to Jobs.
+	// Production uses the API reader; isolated fixtures may use the client.
+	CompletionReader  client.Reader
 	EndpointAdmission *podjob.EndpointAdmission
 
 	Dispatcher dispatch.Dispatcher

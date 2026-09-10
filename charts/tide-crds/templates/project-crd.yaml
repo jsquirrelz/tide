@@ -1775,6 +1775,12 @@ spec:
                   double-superseding the same revision.
                 format: int64
                 type: integer
+              verifierRolledUpUID:
+                description: |-
+                  VerifierRolledUpUID identifies the last verifier Job whose usage was
+                  durably charged. It is independent of planner and outcome markers.
+                maxLength: 253
+                type: string
             type: object
         required:
         - spec

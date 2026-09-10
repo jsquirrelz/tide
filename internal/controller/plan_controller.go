@@ -1636,20 +1636,17 @@ func (r *PlanReconciler) emitPlanEvaluatorSpan(ctx context.Context, plan *tidepr
 	synthesizeEvaluatorSpan(ctx, "plan", plan.Name, project, r.Deps.HelmProviderDefaults, r.Deps.VerifyDefaults, verifierJob, out, envReadOK, evaluatorVersion, parentSpanID)
 }
 
-// settlePlanVerifierSpend rolls the plan-check verifier's real token spend
-// into Project.Status.budget and settles the BudgetCents reservation
-// dispatchPlanVerifier made at dispatch time. Mirrors Task's
-// settleVerifierSpend (task_controller.go) one level up. Called exactly once
-// per plan-check verifier completion regardless of verdict outcome.
-func (r *PlanReconciler) settlePlanVerifierSpend(ctx context.Context, plan *tideprojectv1alpha3.Plan, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut) {
-	logger := logf.FromContext(ctx)
-	if err := budget.RollUpUsage(ctx, r.Client, project, out.Usage); err != nil {
-		logger.Error(err, "failed to roll up plan-check verifier budget usage", "plan", plan.Name)
+// settlePlanVerifierSpend must succeed before verdict processing, child deletion
+// or an attempt change. The caller releases the reservation after durable
+// acknowledgement; later outcome failures cannot lose the charge.
+func (r *PlanReconciler) settlePlanVerifierSpend(ctx context.Context, plan *tideprojectv1alpha3.Plan, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut, dispatchID string) error {
+	if err := budget.RollUpVerifierUsage(ctx, r.Client, project, plan, out.Usage, dispatchID); err != nil {
+		return err
 	}
-	if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
-		logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "plan", plan.Name)
+	if err := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); err != nil {
+		logf.FromContext(ctx).Error(err, "setPricingFallbackIfNeeded failed (non-fatal)", "plan", plan.Name)
 	}
-	r.Deps.Reservations.Settle(string(plan.UID))
+	return nil
 }
 
 // applyPlanLoopStatus updates plan.Status.LoopStatus with the current
@@ -1713,7 +1710,7 @@ func planVerifyResolvedByOperator(plan *tideprojectv1alpha3.Plan) bool {
 // handlePlannerJobCompletion — so the existing wave-materialization path
 // takes over and child Task dispatch unblocks via checkParentApproval's
 // now-satisfied OR-clause.
-func (r *PlanReconciler) markPlanVerifiedApproved(ctx context.Context, plan *tideprojectv1alpha3.Plan, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut) (ctrl.Result, error) {
+func (r *PlanReconciler) markPlanVerifiedApproved(ctx context.Context, plan *tideprojectv1alpha3.Plan, out pkgdispatch.EnvelopeOut) (ctrl.Result, error) {
 	patch := client.MergeFrom(plan.DeepCopy())
 	plan.Status.Phase = ""
 	meta.SetStatusCondition(&plan.Status.Conditions, metav1.Condition{
@@ -1727,7 +1724,6 @@ func (r *PlanReconciler) markPlanVerifiedApproved(ctx context.Context, plan *tid
 	if err := r.Status().Patch(ctx, plan, patch); err != nil {
 		return ctrl.Result{}, err
 	}
-	r.settlePlanVerifierSpend(ctx, plan, project, out)
 	return ctrl.Result{}, nil
 }
 
@@ -1780,7 +1776,6 @@ func (r *PlanReconciler) exhaustPlanVerifyLoop(ctx context.Context, plan *tidepr
 		return ctrl.Result{}, pErr
 	}
 
-	r.settlePlanVerifierSpend(ctx, plan, project, out)
 	return result, nil
 }
 
@@ -2041,7 +2036,7 @@ func (r *PlanReconciler) repairOrHaltPlan(ctx context.Context, plan *tideproject
 		return r.exhaustPlanVerifyLoop(ctx, plan, project, out,
 			fmt.Sprintf("plan-check iterations exhausted MaxIterations=%d without an APPROVED verdict", policy.MaxIterations))
 	}
-	return r.dispatchPlanRepair(ctx, plan, project, out)
+	return r.dispatchPlanRepair(ctx, plan, out)
 }
 
 // dispatchPlanRepair implements D-04's re-plan: the delete-then-recreate
@@ -2069,7 +2064,7 @@ func (r *PlanReconciler) repairOrHaltPlan(ctx context.Context, plan *tideproject
 //     no-contract path already uses in handlePlannerJobCompletion — so
 //     reconcilePlannerDispatch's dispatch tail re-engages on a LATER
 //     reconcile once the child-Task List above observes zero items.
-func (r *PlanReconciler) dispatchPlanRepair(ctx context.Context, plan *tideprojectv1alpha3.Plan, project *tideprojectv1alpha3.Project, out pkgdispatch.EnvelopeOut) (ctrl.Result, error) {
+func (r *PlanReconciler) dispatchPlanRepair(ctx context.Context, plan *tideprojectv1alpha3.Plan, out pkgdispatch.EnvelopeOut) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
 	if aErr := r.setReplanFindingsAnnotation(ctx, plan, out); aErr != nil {
@@ -2110,7 +2105,6 @@ func (r *PlanReconciler) dispatchPlanRepair(ctx context.Context, plan *tideproje
 		return ctrl.Result{}, pErr
 	}
 
-	r.settlePlanVerifierSpend(ctx, plan, project, out)
 	return ctrl.Result{Requeue: true}, nil
 }
 
@@ -2125,11 +2119,24 @@ func (r *PlanReconciler) dispatchPlanRepair(ctx context.Context, plan *tideproje
 // findings-seeded re-plan with severity-weighted stall detection); BLOCKED
 // (and ClassifyVerdict's own fail-closed default) -> the exhaustion path.
 func (r *PlanReconciler) handlePlanVerifierCompletion(ctx context.Context, plan *tideprojectv1alpha3.Plan, project *tideprojectv1alpha3.Project, verifierJob *batchv1.Job) (ctrl.Result, error) {
-	out, err := readVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(plan.UID))
+	out, err, readErr := readHigherVerifierCompletion(ctx, r.Client, r.Deps, project, plan, verifierJob)
+	if readErr != nil {
+		return ctrl.Result{}, readErr
+	}
+	dispatchID := podjob.VerifierJobName("plan", string(plan.UID), int(plan.Status.LoopStatus.Iteration)+1)
+	if verifierJob != nil {
+		dispatchID = verifierJob.Name
+	}
+	if sErr := r.settlePlanVerifierSpend(ctx, plan, project, out, dispatchID); sErr != nil {
+		return ctrl.Result{}, sErr
+	}
+	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseVerifying {
+		r.Deps.Reservations.Settle(string(plan.UID))
+	}
 	if err != nil {
 		// Fail-closed (mirrors handleVerifierCompletion's identical guard): a
 		// Plan whose plan-check envelope cannot be read is never approved.
-		synthOut := synthesizeNoPlanEnvelopeOut(plan, verifierJob)
+		synthOut := out
 		r.emitPlanEvaluatorSpan(ctx, plan, project, verifierJob, synthOut, false)
 		return r.exhaustPlanVerifyLoop(ctx, plan, project, synthOut, err.Error())
 	}
@@ -2159,7 +2166,7 @@ func (r *PlanReconciler) handlePlanVerifierCompletion(ctx context.Context, plan 
 			// through the SAME re-plan decision tree as REPAIRABLE.
 			return r.repairOrHaltPlan(ctx, plan, project, out)
 		}
-		return r.markPlanVerifiedApproved(ctx, plan, project, out)
+		return r.markPlanVerifiedApproved(ctx, plan, out)
 	case pkgdispatch.VerdictRepairable:
 		return r.repairOrHaltPlan(ctx, plan, project, out)
 	default: // pkgdispatch.VerdictBlocked, and ClassifyVerdict's own fail-closed default.

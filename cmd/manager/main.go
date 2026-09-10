@@ -620,6 +620,7 @@ func main() {
 	// cascade-8 class (never-assigned Dispatcher field; see
 	// .planning/debug/credproxy-backoff-suppression.md) this closes.
 	plannerDeps := controller.PlannerReconcilerDeps{
+		CompletionReader:     mgr.GetAPIReader(),
 		EndpointAdmission:    endpointAdmission,
 		Dispatcher:           dispatcher,
 		EnvReader:            envReader,

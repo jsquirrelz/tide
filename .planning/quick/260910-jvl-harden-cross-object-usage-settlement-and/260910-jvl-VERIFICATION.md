@@ -155,3 +155,37 @@ manager wiring line; it was wrapped before final lint/full checks passed.
 No API markers/types or generated output changed. The startup gate's manager
 wiring is source-checked and compiled; actual manager restart under Cilium is
 still an independent open acceptance requirement.
+
+## Higher-level verifier settlement — verified slice
+
+| Evidence | Observed result |
+| --- | --- |
+| Original shipped-handler RED | 57 cases failed; replay doubled ten-cent usage, and tally failure advanced status/released the reservation. |
+| Final handler matrix | 92 cases pass across four levels, approved/blocked/repairable/missing receipts, stale snapshots and failed/lost writes. |
+| API write-boundary matrix | 38 cases pass: before/after each of six child transaction writes and the root's atomic write, with pending recovery and repeated replay. These are client fault-injection tests, not a combined cluster restart. |
+| Missing-receipt identity | Seven cases pass; uncached estimate wins over stale input, changed source/Project labels, replacement, nonterminal Jobs and API/transport failures cannot produce a consumable fallback. |
+| Reservation cleanup review | Intermediate implementation held 25 cents after acknowledgement when outcome writes failed; 32 RED cases pass after moving release directly after acknowledgement. |
+| Required Go checks | Final lint: zero issues. Full `make test`: exit 0, controller 100.371s. |
+| Race checks | Task and higher-level verifier settlement tests pass (6.239s). |
+| Generation | `make manifests generate` and `make helm` pass; four status schemas generated in raw and Helm CRDs. |
+
+Logs: `/tmp/tide-jvl-higher-verifier-red.log`,
+`/tmp/tide-jvl-higher-verifier-release-red.log`,
+`/tmp/tide-jvl-higher-verifier-focused-5.log`,
+`/tmp/tide-jvl-higher-verifier-lint-3.log`,
+`/tmp/tide-jvl-higher-verifier-full-2.log`,
+`/tmp/tide-jvl-higher-verifier-race.log`.
+
+An intermediate fixture had nonexistent label constants/imports; those compile
+errors are not behavioral RED evidence. Missing receipts correctly report zero
+known tokens, so their test expectation was corrected. The first full Go run
+rejected an old Plan attempt read from the fixture's cache; the fixture now
+waits for the persisted repair transition before driving the next exact step.
+The dispatch fence was retained. Final tests include actual controller/envtest
+flows and do not constitute manager restart under Cilium.
+
+Six additive reduce sites, the shared F-67 obligation classifier, remaining
+receipt binding/retention, historical attribution and higher-level halt recovery
+remain open. Combined runtime, actual third-party, M2 and M3 gates remain open;
+production is BLOCKED. No cloud/account operations, paid inference or cluster
+operations occurred in this slice.

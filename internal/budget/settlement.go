@@ -61,6 +61,58 @@ func RollUpTaskVerifierUsage(ctx context.Context, c client.Client, project *tide
 	return rollUpSourceUsage(ctx, c, project, task, usage, dispatchID, "verifier")
 }
 
+// RollUpVerifierUsage acknowledges higher-level verifier usage before outcomes
+// or repair can advance. Child levels use the shared pending transaction; the
+// root Project commits its tally and acknowledgement together on one object.
+func RollUpVerifierUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, source client.Object, usage pkgdispatch.Usage, dispatchID string) error {
+	if root, ok := source.(*tidev1alpha3.Project); ok {
+		return rollUpProjectVerifierUsage(ctx, c, project, root, usage, dispatchID)
+	}
+	return rollUpSourceUsage(ctx, c, project, source, usage, dispatchID, "verifier")
+}
+
+func rollUpProjectVerifierUsage(ctx context.Context, c client.Client, project, source *tidev1alpha3.Project, usage pkgdispatch.Usage, dispatchID string) error {
+	if project == nil || source == nil || project.UID == "" || source.UID != project.UID ||
+		client.ObjectKeyFromObject(project) != client.ObjectKeyFromObject(source) ||
+		dispatchID != fmt.Sprintf("tide-verifier-project-%s-1", source.UID) {
+		return fmt.Errorf("budget: project verifier settlement requires matching scoped dispatch identities")
+	}
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		latest := &tidev1alpha3.Project{}
+		if err := c.Get(ctx, client.ObjectKeyFromObject(project), latest); err != nil {
+			return err
+		}
+		if latest.UID != source.UID {
+			return fmt.Errorf("budget: project identity changed")
+		}
+		patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		if latest.Status.VerifierRolledUpUID != dispatchID {
+			if !apiequality.Semantic.DeepEqual(latest.Spec, source.Spec) {
+				return fmt.Errorf("budget: source spec changed; retry current completion")
+			}
+			latest.Status.VerifierRolledUpUID = dispatchID
+			latest.Status.Budget.CostSpentCents += usage.EstimatedCostCents
+			latest.Status.Budget.TokensSpent += usage.InputTokens + usage.OutputTokens
+			if usage.CostUnknown {
+				latest.Status.Budget.UnknownCostDispatches++
+			}
+			if latest.Status.Budget.WindowStart == nil {
+				now := metav1.Now()
+				latest.Status.Budget.WindowStart = &now
+			}
+		}
+		// Even an acknowledged cached read must pass a resourceVersion fence.
+		if err := c.Status().Patch(ctx, latest, patch); err != nil {
+			return err
+		}
+		latest.DeepCopyInto(project)
+		if source != project {
+			latest.DeepCopyInto(source)
+		}
+		return nil
+	})
+}
+
 func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, source client.Object, usage pkgdispatch.Usage, dispatchID, lane string) error {
 	if project == nil || source == nil || project.UID == "" || source.GetUID() == "" ||
 		project.Namespace != source.GetNamespace() || dispatchID == "" {
@@ -244,6 +296,16 @@ func newSettlementSource(kind string) (client.Object, error) {
 }
 
 func settlementSource(source client.Object, lane string) (kind string, marker *string, dispatchID string, err error) {
+	if lane == "verifier" {
+		switch v := source.(type) {
+		case *tidev1alpha3.Plan:
+			return "Plan", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-plan-%s-%d", v.UID, int64(v.Status.LoopStatus.Iteration)+1), nil
+		case *tidev1alpha3.Phase:
+			return "Phase", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-phase-%s-1", v.UID), nil
+		case *tidev1alpha3.Milestone:
+			return "Milestone", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-milestone-%s-1", v.UID), nil
+		}
+	}
 	if v, ok := source.(*tidev1alpha3.Task); ok {
 		switch lane {
 		case "executor":
