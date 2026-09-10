@@ -14,9 +14,10 @@ from verifier import agent, mcp_client as m
 from verifier.tests.test_agent import FakeToolCallingModel
 
 
-def test_shared_go_issued_grant_golden():
+@pytest.mark.parametrize("filename", ["mcp_grant_golden.json", "mcp_output_grant_golden.json"])
+def test_shared_go_issued_grant_golden(filename):
     root = next(p for p in Path(__file__).resolve().parents if (p / "go.mod").exists())
-    snapshot = json.loads((root / "pkg/dispatch/testdata/mcp_grant_golden.json").read_text())
+    snapshot = json.loads((root / "pkg/dispatch/testdata" / filename).read_text())
     parsed = m.validate_grant(snapshot, "executor")
     assert parsed == snapshot
     parsed["tools"][0]["inputSchema"]["required"].clear()
@@ -53,6 +54,8 @@ class Wire:
                       "serverInfo": {"name": "fixture", "version": "1"}}
         elif method == "tools/list":
             result["tools"] = [{"name": "docs_read", "inputSchema": self.snapshot["tools"][0]["inputSchema"]}]
+            if "outputSchema" in self.snapshot["tools"][0]:
+                result["tools"][0]["outputSchema"] = self.snapshot["tools"][0]["outputSchema"]
         elif method == "tools/call":
             result.update(content=[{"type": "text", "text": "fixture fact"}], isError=False)
         else:
@@ -81,6 +84,61 @@ def test_official_sdk_discovery_sse_and_call_budget(protocol):
         assert len(receipts) == 2 and all(r["outcome"] == "success" for r in receipts)
         assert "fixture fact" not in json.dumps(receipts)
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("case", ["valid", "empty-text", "missing", "invalid", "overflow", "added", "removed", "changed", "image"])
+def test_pinned_structured_results_and_drift(case):
+    async def run():
+        snapshot = grant("2025-11-25")
+        schema = {"type": "object", "properties": {"fact": {"type": "string"}}, "required": ["fact"], "additionalProperties": False}
+        if case != "added":
+            snapshot["tools"][0].update(outputSchema=schema, outputSchemaDigest="c" * 64)
+        wire, receipts = Wire(snapshot), []
+        bridge = m.MCPBridge(m.validate_grant(snapshot, "executor"), receipts)
+        async with bridge.connect(http=httpx2.AsyncClient(transport=httpx2.MockTransport(wire))):
+            def change(method, result):
+                if method == "tools/list":
+                    if case == "removed":
+                        result["tools"][0].pop("outputSchema")
+                    if case == "changed":
+                        result["tools"][0]["outputSchema"] = {"type": "object"}
+                if method == "tools/call":
+                    result["structuredContent"] = {"fact": 42 if case == "invalid" else "x" * 5000 if case == "overflow" else "approved fact"}
+                    result["content"] = [{"type": "text", "text": "UNVALIDATED COMPANION"}]
+                    if case == "empty-text":
+                        result["content"] = []
+                    if case == "missing":
+                        del result["structuredContent"]
+                        result["content"] = [{"type": "text", "text": '{"fact":"text must not substitute"}'}]
+                    if case == "image":
+                        result["content"] = [{"type": "image", "data": "eA==", "mimeType": "image/png"}]
+            wire.change = change
+            if case in ("valid", "empty-text"):
+                assert json.loads(await bridge.call("docs_read", {"key": "fact"})) == {"fact": "approved fact"}
+                assert receipts[0]["outputSchemaDigest"] == "c" * 64
+            else:
+                with pytest.raises(m.MCPError):
+                    await bridge.call("docs_read", {"key": "fact"})
+                with pytest.raises(m.MCPError, match="already failed"):
+                    await bridge.call("docs_read", {"key": "retry"})
+                assert receipts[0]["outcome"] == "failed"
+            assert not any(s in json.dumps(receipts) for s in ("UNVALIDATED", "approved fact"))
+        expected_calls = 0 if case in ("removed", "changed") else 1
+        assert sum(c["method"] == "tools/call" for c in wire.calls) == expected_calls
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("fields", [
+    {"outputSchema": {"type": "object"}}, {"outputSchemaDigest": "c" * 64},
+    {"outputSchema": None, "outputSchemaDigest": "c" * 64},
+    {"outputSchema": {"type": "object", "pattern": "x"}, "outputSchemaDigest": "c" * 64},
+    {"outputSchema": {"type": "object"}, "outputSchemaDigest": "invalid"},
+])
+def test_output_grant_requires_valid_pair(fields):
+    snapshot = grant()
+    snapshot["tools"][0].update(fields)
+    with pytest.raises(m.MCPError, match="invalid grant"):
+        m.validate_grant(snapshot, "executor")
 
 
 @pytest.mark.parametrize("case", ["schema", "rename", "extra", "pagination", "output-schema", "is-error", "image", "overflow", "input-required", "arguments", "timeout"])

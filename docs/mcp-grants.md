@@ -27,7 +27,7 @@ The operator catalog is a JSON array of bindings. Each binding requires:
 | `protocol` | Exactly `2025-11-25` or `2026-07-28`; the future client must verify negotiation. |
 | `caSecretName` | Namespace-local Secret containing `ca.crt`; only that key is mounted in the worker. |
 | `runtimeImages` | Explicitly qualified image references pinned by SHA-256 digest. A tag is insufficient. |
-| `tools` | Entries containing `server`, `name`, `readOnly: true`, `inputSchema`, and `schemaDigest`. Read-only is an operator attestation, not a server annotation. |
+| `tools` | Entries containing `server`, `name`, `readOnly: true`, `inputSchema`, and `schemaDigest`, with an optional paired `outputSchema` and `outputSchemaDigest`. Read-only is an operator attestation, not a server annotation. |
 | `permissions` | Exact `namespace`, `projectUID`, `role`, and gateway-visible `tools` such as `documentation_read`. No wildcard identities. |
 | `limits` | `maxCalls` (1–64), `maxResultBytes` (1–1,048,576), `timeoutSeconds` (1–60). The client enforces these limits; independent gateway enforcement remains an enabling gate. |
 
@@ -35,7 +35,7 @@ Use one route/catalog per intended permission and failure domain. Combining unre
 
 Catalog size is limited to 1 MiB, 16 bindings, 32 tools per binding, 128 permission entries per binding and 16 runtime images. Requests allow eight servers, three roles and sixteen tools per server, with at most 32 tools selected per dispatch. Server aliases cannot contain underscores; tool names preserve their approved spelling and the gateway-visible name is `server + "_" + name`. Duplicates and ambiguous JSON keys fail.
 
-Schemas are at most 16 KiB, with bounded nesting. They must be object schemas valid under JSON Schema 2020-12. Reference-bearing schemas and custom dialects are unsupported; external schema loading is explicitly disabled. `internal/mcp.SchemaDigest` computes SHA-256 over the decoded schema serialized by Go's JSON encoder (sorted object keys, original numeric representations). Use that function to produce catalog digests; this is not an RFC 8785 canonicalization claim. Admission checks both schema validity and digest equality. It does not validate future tool invocation arguments or live server schema drift.
+Schemas are at most 16 KiB, with bounded nesting. They must be object schemas valid under JSON Schema 2020-12. Reference-bearing schemas, custom dialects, regex keywords and `x-mcp-header` annotations are unsupported; external schema loading is explicitly disabled. `internal/mcp.SchemaDigest` computes SHA-256 over the decoded schema serialized by Go's JSON encoder (sorted object keys, original numeric representations). Use that function to produce catalog digests; this is not an RFC 8785 canonicalization claim. Admission checks both schemas for validity and digest equality. Output schema bytes participate in the immutable grant digest; absence remains compatible with existing text-only tools. It does not validate future tool invocation arguments or live server schema drift.
 
 ## Manager configuration
 

@@ -1,0 +1,50 @@
+{
+  "gateway": "tools",
+  "url": "https://gateway.tools.svc.cluster.local:8443/mcp",
+  "revision": "revision-1",
+  "protocol": "2025-11-25",
+  "caSecretName": "gateway-ca",
+  "namespace": "test",
+  "projectUID": "project-uid",
+  "role": "executor",
+  "dispatchID": "dispatch-1",
+  "tools": [
+    {
+      "readOnly": true,
+      "server": "docs",
+      "name": "read",
+      "schemaDigest": "673957d8495ab1abc9fe59e5c14179fdb14e45af68f636ff52db653221562195",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchemaDigest": "365c9152a4fe5a9803ab1857dc7c660f87a99bf16a618a9c8e76919a11bc3121",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fact": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "limits": {
+    "maxCalls": 4,
+    "maxResultBytes": 65536,
+    "timeoutSeconds": 10
+  },
+  "digest": "517bce54dfbd3c7bc864c436b63aca9e2497ff7d39e924c1f32b82a5e7e11cba"
+}

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -145,5 +146,62 @@ func TestSchemaBoundsAndDigest(t *testing.T) {
 	b, _ := SchemaDigest([]byte(`{ "properties": {}, "type":"object" }`))
 	if a == "" || a != b {
 		t.Fatal("schema fingerprint depends on whitespace/key order")
+	}
+}
+
+func TestSchemaRejectsClientUnsupportedKeywords(t *testing.T) {
+	for _, keyword := range []string{"pattern", "patternProperties", "x-mcp-header"} {
+		t.Run(keyword, func(t *testing.T) {
+			schema := map[string]any{"type": "object", "properties": map[string]any{"key": map[string]any{"type": "string", keyword: "x"}}}
+			if keyword == "patternProperties" {
+				schema = map[string]any{"type": "object", keyword: map[string]any{"x": map[string]any{"type": "string"}}}
+			}
+			raw, _ := json.Marshal(schema)
+			if _, err := SchemaDigest(raw); err == nil {
+				t.Fatal("manager admitted a schema the bounded client cannot use")
+			}
+		})
+	}
+}
+
+func TestOutputSchemaPinningAndGolden(t *testing.T) {
+	b := testBinding(t)
+	b.Tools[0].OutputSchema = json.RawMessage(`{"type":"object","properties":{"fact":{"type":"string"}},"required":["fact"],"additionalProperties":false}`)
+	b.Tools[0].OutputSchemaDigest, _ = SchemaDigest(b.Tools[0].OutputSchema)
+	catalog := parseBinding(t, b)
+	g, err := catalog.Resolve(testRequest(), "test", "project-uid", "executor", "dispatch-1", b.RuntimeImages[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "../../pkg/dispatch/testdata/mcp_output_grant_golden.json"
+	encoded, _ := json.MarshalIndent(g, "", "  ")
+	encoded = append(encoded, '\n')
+	if os.Getenv("UPDATE_MCP_GOLDEN") == "1" {
+		if err := os.WriteFile(path, encoded, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil || string(want) != string(encoded) {
+		t.Fatal("Go-issued output grant golden changed; regenerate with UPDATE_MCP_GOLDEN=1")
+	}
+	first := g.Digest
+	g.Tools[0].OutputSchema[0] = 'x'
+	again, err := catalog.Resolve(testRequest(), "test", "project-uid", "executor", "dispatch-1", b.RuntimeImages[0])
+	if err != nil || again.Digest != first || g.WithDigest().Digest == first {
+		t.Fatal("output schema is not isolated and digest-bound")
+	}
+	for _, change := range []func(*dispatch.MCPTool){
+		func(t *dispatch.MCPTool) { t.OutputSchema = nil },
+		func(t *dispatch.MCPTool) { t.OutputSchemaDigest = "" },
+		func(t *dispatch.MCPTool) { t.OutputSchema = json.RawMessage(`null`) },
+		func(t *dispatch.MCPTool) { t.OutputSchema = json.RawMessage(`{"type":"object"}`) },
+		func(t *dispatch.MCPTool) { t.OutputSchemaDigest = strings.Repeat("c", 64) },
+	} {
+		tool := b.Tools[0]
+		change(&tool)
+		if _, err := validateTools([]dispatch.MCPTool{tool}); err == nil {
+			t.Fatal("incomplete or stale output schema accepted")
+		}
 	}
 }

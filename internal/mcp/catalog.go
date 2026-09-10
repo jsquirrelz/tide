@@ -147,6 +147,12 @@ func validateTools(ts []dispatch.MCPTool) (map[string]bool, error) {
 		if err != nil || !digestPattern.MatchString(t.SchemaDigest) || digest != t.SchemaDigest {
 			return nil, errors.New("invalid or stale MCP schema")
 		}
+		if len(t.OutputSchema) != 0 || t.OutputSchemaDigest != "" {
+			digest, err := SchemaDigest(t.OutputSchema)
+			if err != nil || !digestPattern.MatchString(t.OutputSchemaDigest) || digest != t.OutputSchemaDigest {
+				return nil, errors.New("invalid or stale MCP output schema")
+			}
+		}
 		names[n] = true
 	}
 	return names, nil
@@ -208,7 +214,7 @@ func boundedSchema(v any, depth int) bool {
 	switch x := v.(type) {
 	case map[string]any:
 		for k, item := range x {
-			if strings.HasPrefix(k, "$") && k != "$schema" {
+			if (strings.HasPrefix(k, "$") && k != "$schema") || k == "pattern" || k == "patternProperties" || k == "x-mcp-header" {
 				return false
 			}
 			if !boundedSchema(item, depth+1) {
@@ -317,6 +323,7 @@ func resolveTools(req *tidev1.MCPRequest, b Binding, ns, uid, role string) ([]di
 				names[n] = true
 				if r == role {
 					t.InputSchema = bytes.Clone(t.InputSchema)
+					t.OutputSchema = bytes.Clone(t.OutputSchema)
 					selected = append(selected, t)
 				}
 			}

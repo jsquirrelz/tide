@@ -125,7 +125,8 @@ def validate_grant(raw, role):
             raise MCPError("mcp invalid tool count")
         seen = set()
         for tool in grant["tools"]:
-            _keys(tool, "readOnly server name schemaDigest inputSchema")
+            output = "outputSchema" in tool or "outputSchemaDigest" in tool
+            _keys(tool, "readOnly server name schemaDigest inputSchema" + (" outputSchema outputSchemaDigest" if output else ""))
             _match(NAME, tool["server"])
             _match(TOOL, tool["name"])
             _match(HEX, tool["schemaDigest"])
@@ -134,6 +135,9 @@ def validate_grant(raw, role):
                 raise MCPError("mcp invalid tool authority")
             seen.add(name)
             schema_check(tool["inputSchema"])
+            if output:
+                _match(HEX, tool["outputSchemaDigest"])
+                schema_check(tool["outputSchema"])
         if len(_json(grant)) > MAX_WIRE_BYTES:
             raise MCPError("mcp grant too large")
         return grant
@@ -281,9 +285,11 @@ class MCPBridge:
                 schema_check(tool.input_schema)
                 if _json(tool.input_schema, sort_keys=True) != _json(self.tools[tool.name]["inputSchema"], sort_keys=True):
                     raise MCPError("mcp live schema changed")
-                # Output schemas are not pinned by the current grant contract.
+                pinned_output = self.tools[tool.name].get("outputSchema")
                 if tool.output_schema is not None:
-                    raise MCPError("mcp unpinned output schema")
+                    schema_check(tool.output_schema)
+                if _json(tool.output_schema, sort_keys=True) != _json(pinned_output, sort_keys=True):
+                    raise MCPError("mcp live output schema changed")
             cursor = page.next_cursor
             if cursor is None:
                 if names != set(self.tools):
@@ -322,11 +328,24 @@ class MCPBridge:
                     # No stale discovery cache, including after a gateway restart.
                     await self.discover()
                     result = await self.client.session.call_tool(name, arguments)
-                    if result.is_error or not result.content:
-                        raise MCPError("mcp tool returned failure or empty content")
+                    if result.is_error:
+                        raise MCPError("mcp tool returned failure")
                     if any(part.type != "text" for part in result.content):
                         raise MCPError("mcp unsupported result content")
-                    value = "\n".join(part.text for part in result.content)
+                    output_schema = self.tools[name].get("outputSchema")
+                    if output_schema is not None:
+                        structured = result.structured_content
+                        if (type(structured) is not dict
+                                or len(_json(structured)) > self.grant["limits"]["maxResultBytes"]
+                                or not Draft202012Validator(output_schema).is_valid(structured)):
+                            raise MCPError("mcp structured result invalid")
+                        # Use only validated data, not a conflicting unvalidated
+                        # text companion. No text-to-JSON fallback is permitted.
+                        value = _json(structured).decode()
+                    else:
+                        if result.structured_content is not None or not result.content:
+                            raise MCPError("mcp unpinned or empty result")
+                        value = "\n".join(part.text for part in result.content)
                     raw = value.encode()
                     if len(raw) > self.grant["limits"]["maxResultBytes"]:
                         raise MCPError("mcp result overflow")
@@ -338,6 +357,7 @@ class MCPBridge:
             finally:
                 self.receipts.append({"dispatch": self.grant["dispatchID"], "grant": self.grant["digest"],
                     "tool": name, "schemaDigest": self.tools[name]["schemaDigest"], "outcome": outcome,
+                    **({"outputSchemaDigest": self.tools[name]["outputSchemaDigest"]} if "outputSchemaDigest" in self.tools[name] else {}),
                     "durationMs": round((time.monotonic() - started) * 1000)})
 
 

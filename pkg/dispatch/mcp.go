@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 )
 
-// MCPTool pins a gateway-visible name and approved input schema. Tool names
+// MCPTool pins a gateway-visible name and approved schemas. Tool names
 // are server + "_" + name; server aliases cannot contain underscores.
 type MCPTool struct {
 	// ReadOnly is an operator attestation, never inferred from server annotations.
@@ -15,9 +15,14 @@ type MCPTool struct {
 	Name         string          `json:"name"`
 	SchemaDigest string          `json:"schemaDigest"`
 	InputSchema  json.RawMessage `json:"inputSchema"`
+	// OutputSchema and OutputSchemaDigest must both be present or both absent.
+	OutputSchemaDigest string          `json:"outputSchemaDigest,omitempty"`
+	OutputSchema       json.RawMessage `json:"outputSchema,omitempty"`
 }
 
-// MCPLimits are upper bounds for the bounded client and gateway, not hints.
+// MCPLimits bound the client. MaxCalls also bounds independent ledger admissions;
+// bytes, deadlines and active requests need separately qualified gateway route
+// limits. A request-only policy adapter cannot enforce response bounds.
 type MCPLimits struct {
 	MaxCalls       int `json:"maxCalls"`
 	MaxResultBytes int `json:"maxResultBytes"`
