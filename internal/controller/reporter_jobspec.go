@@ -600,6 +600,7 @@ func BuildReporterJob(
 					// primary and volume group as dispatch Jobs so its trusted
 					// planning/prompt writes work on the shared 2775 workspace.
 					SecurityContext: &corev1.PodSecurityContext{
+						RunAsUser:  new(int64(65532)),
 						RunAsGroup: new(int64(1000)),
 						FSGroup:    new(int64(1000)),
 					},

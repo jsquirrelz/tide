@@ -682,6 +682,9 @@ func TestBuildReporterJob_SecurityContext(t *testing.T) {
 		podSC.FSGroup == nil || *podSC.FSGroup != 1000 {
 		t.Error("reporter must use workspace primary group and fsGroup 1000")
 	}
+	if podSC != nil && podSC.RunAsGroup != nil && (podSC.RunAsUser == nil || *podSC.RunAsUser != 65532) {
+		t.Error("Pod primary group requires the explicit non-root reporter user for sandbox creation")
+	}
 	if sc.Capabilities == nil {
 		t.Fatal("expected Capabilities to be set")
 	}
