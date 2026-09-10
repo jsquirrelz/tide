@@ -172,6 +172,9 @@ const (
 type ProjectReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
+	// SettlementReader bypasses the cache when recovering an already charged
+	// source that may have been deleted or replaced. Set by SetupWithManager.
+	SettlementReader client.Reader
 
 	// MaxConcurrentReconciles is the per-Kind reconcile parallelism budget (CTRL-04).
 	MaxConcurrentReconciles int
@@ -227,6 +230,12 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 				logger.Info("project cleanup", "name", project.Name)
 				return nil
 			}, finalizerCleanupTimeout)
+	}
+
+	if project.Status.Budget.PendingUsage != nil {
+		if err := budget.FinishPendingUsage(ctx, r.Client, r.SettlementReader, &project); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 
 	// 3. Ensure finalizer is set on create.
@@ -3134,6 +3143,7 @@ func (r *ProjectReconciler) taskToProject(_ context.Context, obj client.Object) 
 // annotation-change predicate for bypass annotations (D-D4), and a
 // namespace-filter predicate per AUTH-02.
 func (r *ProjectReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	r.SettlementReader = mgr.GetAPIReader()
 	if r.Recorder == nil {
 		//nolint:staticcheck // SA1019: GetEventRecorderFor returns record.EventRecorder (the Recorder field's type);
 		// GetEventRecorder returns the incompatible events/v1 type — migrating is out of scope for lint hygiene.
@@ -3150,6 +3160,12 @@ func (r *ProjectReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			builder.WithPredicates(predicate.Or(
 				predicate.GenerationChangedPredicate{},
 				predicate.AnnotationChangedPredicate{},
+				// Pending settlement must recover even when its source disappears
+				// and no child completion remains available to retry it.
+				predicate.NewPredicateFuncs(func(obj client.Object) bool {
+					project, ok := obj.(*tidev1alpha3.Project)
+					return ok && project.Status.Budget.PendingUsage != nil
+				}),
 			)),
 		).
 		Owns(&batchv1.Job{}).

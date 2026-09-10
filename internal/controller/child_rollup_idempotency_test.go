@@ -30,18 +30,198 @@ package controller
 import (
 	"context"
 	"fmt"
+	"testing"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
+
+func TestChildPlannerRollupRecovery(t *testing.T) {
+	for _, level := range []string{"milestone", "phase", "plan"} {
+		for _, failure := range []string{"stale_snapshot", "project_response_lost", "child_marker_failed"} {
+			t.Run(level+"/"+failure, func(t *testing.T) {
+				ctx := context.Background()
+				scheme := runtime.NewScheme()
+				if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+					t.Fatal(err)
+				}
+				project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "fixture", UID: "project-uid"}}
+				ms := &tideprojectv1alpha3.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "milestone", Namespace: "fixture", UID: "milestone-uid"},
+					Spec: tideprojectv1alpha3.MilestoneSpec{ProjectRef: project.Name}}
+				ph := &tideprojectv1alpha3.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase", Namespace: "fixture", UID: "phase-uid"},
+					Spec: tideprojectv1alpha3.PhaseSpec{MilestoneRef: ms.Name}}
+				plan := &tideprojectv1alpha3.Plan{ObjectMeta: metav1.ObjectMeta{Name: "plan", Namespace: "fixture", UID: "plan-uid"},
+					Spec: tideprojectv1alpha3.PlanSpec{PhaseRef: ph.Name}}
+				base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, ms, ph, plan).
+					WithStatusSubresource(project, ms, ph, plan).
+					WithIndex(&tideprojectv1alpha3.Task{}, taskPlanRefIndexKey, func(obj client.Object) []string {
+						return []string{obj.(*tideprojectv1alpha3.Task).Spec.PlanRef}
+					}).Build()
+				source := map[string]client.Object{"milestone": ms, "phase": ph, "plan": plan}[level]
+				if err := base.Get(ctx, client.ObjectKeyFromObject(source), source); err != nil {
+					t.Fatal(err)
+				}
+				stale := source.DeepCopyObject().(client.Object)
+				injected := false
+				c := interceptor.NewClient(base, interceptor.Funcs{
+					SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+						if !injected && failure == "project_response_lost" {
+							if p, ok := obj.(*tideprojectv1alpha3.Project); ok && p.Status.Budget.CostSpentCents == 10 {
+								injected = true
+								if err := cl.SubResource(sub).Patch(ctx, obj, patch, opts...); err != nil {
+									return err
+								}
+								return fmt.Errorf("fixture lost tally response")
+							}
+						}
+						if !injected && failure == "child_marker_failed" && obj.GetUID() == source.GetUID() && childPlannerMarker(obj) != "" {
+							injected = true
+							return fmt.Errorf("fixture marker write unavailable")
+						}
+						return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+					},
+				})
+				reader := newMapEnvReader()
+				reader.SetOut(string(source.GetUID()), pkgdispatch.EnvelopeOut{TaskUID: string(source.GetUID()),
+					Usage: pkgdispatch.Usage{InputTokens: 8, OutputTokens: 2, EstimatedCostCents: 10, CostUnknown: true}})
+				deps := PlannerReconcilerDeps{EnvReader: reader}
+				complete := func(obj client.Object) error {
+					switch v := obj.(type) {
+					case *tideprojectv1alpha3.Milestone:
+						r := &MilestoneReconciler{Client: c, Scheme: scheme, Deps: deps}
+						_, err := r.handleJobCompletion(ctx, v, nil)
+						return err
+					case *tideprojectv1alpha3.Phase:
+						r := &PhaseReconciler{Client: c, Scheme: scheme, Deps: deps}
+						_, err := r.handleJobCompletion(ctx, v, nil)
+						return err
+					default:
+						r := &PlanReconciler{Client: c, Scheme: scheme, Deps: deps}
+						_, err := r.handlePlannerJobCompletion(ctx, obj.(*tideprojectv1alpha3.Plan), nil)
+						return err
+					}
+				}
+				err := complete(source)
+				if failure == "stale_snapshot" && err != nil {
+					t.Fatal(err)
+				}
+				if failure != "stale_snapshot" && (err == nil || !injected) {
+					t.Errorf("interrupted settlement must retry: injected=%v err=%v", injected, err)
+				}
+				if failure != "stale_snapshot" {
+					if err := base.Get(ctx, client.ObjectKeyFromObject(source), stale); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := complete(stale); err != nil {
+					t.Fatal(err)
+				}
+				if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+					t.Fatal(err)
+				}
+				if b := project.Status.Budget; b.PendingUsage != nil || b.CostSpentCents != 10 || b.TokensSpent != 10 || b.UnknownCostDispatches != 1 {
+					t.Fatalf("one dispatch did not settle exactly once: %+v", b)
+				}
+				if err := base.Get(ctx, client.ObjectKeyFromObject(source), source); err != nil {
+					t.Fatal(err)
+				}
+				if childPlannerMarker(source) != fmt.Sprintf("tide-%s-%s-1", level, source.GetUID()) {
+					t.Fatalf("source acknowledgement missing: %s", childPlannerMarker(source))
+				}
+			})
+		}
+	}
+}
+
+func childPlannerMarker(obj client.Object) string {
+	switch v := obj.(type) {
+	case *tideprojectv1alpha3.Milestone:
+		return v.Status.MilestoneRolledUpUID
+	case *tideprojectv1alpha3.Phase:
+		return v.Status.PhaseRolledUpUID
+	case *tideprojectv1alpha3.Plan:
+		return v.Status.PlanRolledUpUID
+	default:
+		return ""
+	}
+}
+
+var _ = Describe("Planner settlement API fencing", Label("envtest"), func() {
+	It("rejects a cached pre-ack marker after the Project pending record was cleared", func() {
+		ctx := context.Background()
+		project := childRollupProject(ctx, "settlement-api-fence")
+		DeferCleanup(func() { cleanupChildRollupProject(ctx, project.Name) })
+		source := &tideprojectv1alpha3.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "settlement-api-source", Namespace: "default"},
+			Spec: tideprojectv1alpha3.MilestoneSpec{ProjectRef: project.Name}}
+		Expect(k8sClient.Create(ctx, source)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, source))).To(Succeed()) })
+		stale := source.DeepCopy()
+		id := fmt.Sprintf("tide-milestone-%s-1", source.UID)
+		usage := pkgdispatch.Usage{EstimatedCostCents: 10}
+		Expect(budget.RollUpPlannerUsage(ctx, k8sClient, project, source, usage, id)).To(Succeed())
+		apiClient, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		cached := interceptor.NewClient(apiClient, interceptor.Funcs{
+			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if ms, ok := obj.(*tideprojectv1alpha3.Milestone); ok {
+					stale.DeepCopyInto(ms)
+					return nil
+				}
+				return cl.Get(ctx, key, obj, opts...)
+			},
+		})
+		err = budget.RollUpPlannerUsage(ctx, cached, project, stale, usage, id)
+		Expect(apierrors.IsConflict(err)).To(BeTrue(), "the real API server must reject the stale conditional source write: %v", err)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(10)))
+		Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	})
+
+	It("recovers an interrupted charge after source deletion through Project reconciliation", func() {
+		ctx := context.Background()
+		project := childRollupProject(ctx, "settlement-api-recovery")
+		DeferCleanup(func() { cleanupChildRollupProject(ctx, project.Name) })
+		source := &tideprojectv1alpha3.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "settlement-api-deleted", Namespace: "default"},
+			Spec: tideprojectv1alpha3.MilestoneSpec{ProjectRef: project.Name}}
+		Expect(k8sClient.Create(ctx, source)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, source))).To(Succeed()) })
+		apiClient, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		interrupted := interceptor.NewClient(apiClient, interceptor.Funcs{
+			SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+				if ms, ok := obj.(*tideprojectv1alpha3.Milestone); ok && ms.Status.MilestoneRolledUpUID != "" {
+					return fmt.Errorf("fixture interrupted source acknowledgement")
+				}
+				return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+			},
+		})
+		id := fmt.Sprintf("tide-milestone-%s-1", source.UID)
+		Expect(budget.RollUpPlannerUsage(ctx, interrupted, project, source, pkgdispatch.Usage{EstimatedCostCents: 10}, id)).NotTo(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.PendingUsage).NotTo(BeNil())
+		Expect(k8sClient.Delete(ctx, source)).To(Succeed())
+		r := &ProjectReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), SettlementReader: apiClient}
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(project)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(10)))
+		Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	})
+})
 
 // childRollupProject creates a minimal auto-gated Project, waits for cache, and returns it.
 func childRollupProject(ctx context.Context, name string) *tideprojectv1alpha3.Project {
@@ -74,6 +254,17 @@ func refetchProject(ctx context.Context, name string) *tideprojectv1alpha3.Proje
 	p := &tideprojectv1alpha3.Project{}
 	Expect(mgrClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, p)).To(Succeed())
 	return p
+}
+
+// A direct status write is not immediately visible through the manager cache.
+// Preserve the server-returned version instead of overwriting it with an older
+// cached snapshot before the first completion call.
+func waitForChildRollupVersion(ctx context.Context, obj client.Object) {
+	version := obj.GetResourceVersion()
+	Eventually(func(g Gomega) {
+		g.Expect(mgrClient.Get(ctx, client.ObjectKeyFromObject(obj), obj)).To(Succeed())
+		g.Expect(obj.GetResourceVersion()).To(Equal(version))
+	}, 5*time.Second, 10*time.Millisecond).Should(Succeed())
 }
 
 // ─── Milestone level ─────────────────────────────────────────────────────────
@@ -117,7 +308,7 @@ var _ = Describe("ChildRollupIdempotency — Milestone level (ADOPT-02 + ADOPT-0
 		statusPatch := client.MergeFrom(ms.DeepCopy())
 		ms.Status.Phase = "Running"
 		Expect(k8sClient.Status().Patch(ctx, ms, statusPatch)).To(Succeed())
-		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: crMSName, Namespace: "default"}, ms)).To(Succeed())
+		waitForChildRollupVersion(ctx, ms)
 
 		const costCents = int64(37)
 		const inputTokens = int64(1500)
@@ -245,7 +436,7 @@ var _ = Describe("ChildRollupIdempotency — Phase level (ADOPT-02 + ADOPT-04)",
 		statusPatch := client.MergeFrom(ph.DeepCopy())
 		ph.Status.Phase = "Running"
 		Expect(k8sClient.Status().Patch(ctx, ph, statusPatch)).To(Succeed())
-		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: crPHName, Namespace: "default"}, ph)).To(Succeed())
+		waitForChildRollupVersion(ctx, ph)
 
 		const costCents = int64(53)
 		const inputTokens = int64(2200)
@@ -386,7 +577,7 @@ var _ = Describe("ChildRollupIdempotency — Plan level ADOPT-02+04 (D-03a new m
 		statusPatch := client.MergeFrom(plan.DeepCopy())
 		plan.Status.Phase = "Running"
 		Expect(k8sClient.Status().Patch(ctx, plan, statusPatch)).To(Succeed())
-		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: crPlanName, Namespace: "default"}, plan)).To(Succeed())
+		waitForChildRollupVersion(ctx, plan)
 
 		const costCents = int64(71)
 		const inputTokens = int64(3100)

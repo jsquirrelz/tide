@@ -846,50 +846,15 @@ func (r *PhaseReconciler) handleJobCompletion(ctx context.Context, ph *tideproje
 		}
 	}
 
-	// Plan 09-08 Defect C: roll up planner-level Usage once per planner Job completion.
-	//
-	// Phase 31 D-03 / T-31-07: isFirstCompletion flips true again after the reporter
-	// Job's 300s TTL-GC window, causing double-count on halt→resume. Gate on the
-	// durable PhaseRolledUpUID marker (lives in CRD .status, survives restart)
-	// to guarantee exactly-once rollup regardless of TTL-GC (ADOPT-04).
-	//
-	// Phase 47 WR-01: the rollup is decoupled from isFirstCompletion — after the
-	// CR-01 re-fix, isFirstCompletion is true only on the single reconcile that
-	// spawns, so a transient RollUpUsage failure there would never be retried and
-	// the spend would be silently lost. The durable PhaseRolledUpUID marker is the
-	// sole exactly-once guard (mirrors the *SpanEmittedUID idiom): every later
-	// reconcile retries until RollUpUsage succeeds, then latches.
+	// A child marker and the Project tally are different API objects. The
+	// bounded settlement helper charges and records recovery state together,
+	// then acknowledges the source before allowing completion to advance.
 	if envReadOK && project != nil {
-		if ph.Status.PhaseRolledUpUID != phaseJobName {
-			if rollErr := budget.RollUpUsage(ctx, r.Client, project, out.Usage); rollErr != nil {
-				logger.Error(rollErr, "phase planner budget rollup failed (non-fatal)", "phase", ph.Name)
-			} else {
-				// Stamp the durable marker only after a successful rollup (Pitfall-2 ordering).
-				// WR-02: re-fetch + RetryOnConflict + MergeFromWithOptimisticLock mirrors RollUpUsage,
-				// making the stamp durable against concurrent status writes on this level object.
-				// WR-03: on retry-budget exhaustion, return the error to requeue rather than swallow —
-				// the marker must be durably set before the reporter Job's TTL-GC window reopens rollup.
-				if mErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-					latest := &tideprojectv1alpha3.Phase{}
-					if err := r.Get(ctx, client.ObjectKeyFromObject(ph), latest); err != nil {
-						return err
-					}
-					if latest.Status.PhaseRolledUpUID == phaseJobName {
-						return nil // already set by a concurrent reconcile — idempotent
-					}
-					markerPatch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
-					latest.Status.PhaseRolledUpUID = phaseJobName
-					return r.Status().Patch(ctx, latest, markerPatch)
-				}); mErr != nil {
-					return ctrl.Result{}, fmt.Errorf("patch PhaseRolledUpUID: %w", mErr)
-				}
-			}
-			// Phase 38 COST-02: surface an unknown-model pricing fallback carried
-			// on the envelope — condition + metric, bounded by the same
-			// exactly-once rollup guards. Non-fatal: informational only.
-			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
-				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "phase", ph.Name)
-			}
+		if err := budget.RollUpPlannerUsage(ctx, r.Client, project, ph, out.Usage, phaseJobName); err != nil {
+			return ctrl.Result{}, err
+		}
+		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
+			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "phase", ph.Name)
 		}
 	}
 

@@ -75,7 +75,9 @@ Every named profile requires positive `reserveCents`. Admission compares Project
 - `usageMode: "fixed"`: also require integer `inputCentsPerMillion` and `outputCentsPerMillion`. Complete SDK usage yields an upward-rounded configured token estimate with `costSource: "endpoint-fixed-rate"`. Cached tokens are included once at the stated input rate. Explicit zero rates can yield known zero **token** cost; they say nothing about infrastructure/fees.
 - Missing/partial usage, a runtime failure or a lost termination receipt retains unknown settlement and the positive reserve. Project `status.budget.unknownCostDispatches` counts unknown usage rollups (a combined panel is one rollup). This diagnostic is cumulative across budget-window resets; expiration of a spend window does not establish a previously unknown cost. Panel persistence retains endpoint/cost provenance.
 
-There is no automatic settlement repair or GPU idle-cost collector yet. Named endpoints never inherit public vendor prices. Existing default-provider accounting was also corrected to avoid pricing SDK-normalized cached input twice.
+Root-planner usage and its marker commit in one Project patch. Child planners use one bounded `status.budget.pendingUsage` record: tally plus pending record commit together, then the controller acknowledges the source before clearing it. This record represents an already charged dispatch; manually clearing it before acknowledgement discards deduplication evidence. Project reconciliation can recover an interrupted acknowledgement or a deleted source without refunding its charge. Executor, verifier and reduce settlement remain open under F-63; the new protocol cannot reconstruct ambiguous historical charges from old markers alone.
+
+Automatic provider-bill reconciliation and a GPU idle-cost collector remain absent. Named endpoints never inherit public vendor prices. Existing default-provider accounting was also corrected to avoid pricing SDK-normalized cached input twice.
 
 ## Deterministic integration evidence
 

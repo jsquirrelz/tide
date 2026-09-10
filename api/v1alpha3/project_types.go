@@ -482,6 +482,11 @@ type GitStatus struct {
 // apply to this struct — it carries only spend counters (tokensSpent,
 // costSpentCents, windowStart), not a derived execution plan.
 type BudgetStatus struct {
+	// PendingUsage is one already-charged cross-object settlement awaiting its
+	// source acknowledgement. It is bounded recovery state, not a dispatch log.
+	// +optional
+	PendingUsage *PendingUsageSettlement `json:"pendingUsage,omitempty"`
+
 	// UnknownCostDispatches counts reports with unknown monetary settlement.
 	// Their conservative reservation debit remains in CostSpentCents.
 	// +optional
@@ -510,6 +515,29 @@ type BudgetStatus struct {
 	// acknowledged baseline, preventing instant re-halt on cap-raise (BYPASS-04 / Phase 27).
 	// +optional
 	BypassBaselineCents int64 `json:"bypassBaselineCents,omitempty"`
+}
+
+// PendingUsageSettlement identifies a charge committed in the same Project
+// status patch as the tally. The source lives in this Project's namespace.
+// Only the manager acknowledges or clears this record; clearing never refunds.
+type PendingUsageSettlement struct {
+	// +kubebuilder:validation:Enum=Milestone;Phase;Plan
+	SourceKind string `json:"sourceKind"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	SourceName string `json:"sourceName"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	SourceUID string `json:"sourceUID"`
+	// DispatchID is the deterministic planner Job name for this attempt.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	DispatchID string `json:"dispatchID"`
+	// PreviousDispatchID fences the source acknowledgement against overwriting
+	// a different settlement. Empty means this source has never settled.
+	// +kubebuilder:validation:MaxLength=253
+	// +optional
+	PreviousDispatchID string `json:"previousDispatchID,omitempty"`
 }
 
 // BoundaryPushStatus records the bounded auto-retry state of the project-level

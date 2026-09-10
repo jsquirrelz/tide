@@ -1396,6 +1396,43 @@ spec:
                       since WindowStart.
                     format: int64
                     type: integer
+                  pendingUsage:
+                    description: |-
+                      PendingUsage is one already-charged cross-object settlement awaiting its
+                      source acknowledgement. It is bounded recovery state, not a dispatch log.
+                    properties:
+                      dispatchID:
+                        description: DispatchID is the deterministic planner Job name
+                          for this attempt.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      previousDispatchID:
+                        description: |-
+                          PreviousDispatchID fences the source acknowledgement against overwriting
+                          a different settlement. Empty means this source has never settled.
+                        maxLength: 253
+                        type: string
+                      sourceKind:
+                        enum:
+                        - Milestone
+                        - Phase
+                        - Plan
+                        type: string
+                      sourceName:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - dispatchID
+                    - sourceKind
+                    - sourceName
+                    - sourceUID
+                    type: object
                   plannerRolledUpUID:
                     description: |-
                       PlannerRolledUpUID is the name of the most recent planner Job whose Usage

@@ -28,8 +28,11 @@ import (
 	"time"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -53,7 +56,7 @@ func newTallyFakeClient(t *testing.T, objs ...client.Object) client.WithWatch {
 	return fake.NewClientBuilder().
 		WithScheme(s).
 		WithObjects(objs...).
-		WithStatusSubresource(&tidev1alpha3.Project{}).
+		WithStatusSubresource(&tidev1alpha3.Project{}, &tidev1alpha3.Milestone{}, &tidev1alpha3.Phase{}, &tidev1alpha3.Plan{}).
 		Build()
 }
 
@@ -506,4 +509,358 @@ func expiredWindowProject(now time.Time) *tidev1alpha3.Project {
 		WindowStart: &start, BypassBaselineCents: 50, PlannerRolledUpUID: "old-window-planner",
 	}
 	return project
+}
+
+func newPlannerSettlementFixture(t *testing.T) (client.WithWatch, *tidev1alpha3.Project, *tidev1alpha3.Plan) {
+	t.Helper()
+	project := makeProject("settlement-project")
+	project.UID = "settlement-project-uid"
+	source := &tidev1alpha3.Plan{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: project.Namespace, UID: "source-uid"}}
+	base := newTallyFakeClient(t, project, source)
+	if err := base.Get(context.Background(), client.ObjectKeyFromObject(source), source); err != nil {
+		t.Fatal(err)
+	}
+	return base, project, source
+}
+
+func TestPlannerSettlementEveryWriteBoundary(t *testing.T) {
+	// Source fence, Project charge, source ack, Project clear, then final
+	// source and Project read-validation fences before returning snapshots.
+	for boundary := 1; boundary <= 6; boundary++ {
+		for _, persisted := range []bool{false, true} {
+			t.Run(fmt.Sprintf("boundary=%d/persisted=%v", boundary, persisted), func(t *testing.T) {
+				ctx := context.Background()
+				base, project, source := newPlannerSettlementFixture(t)
+				writes := 0
+				c := interceptor.NewClient(base, interceptor.Funcs{
+					SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+						writes++
+						if writes == boundary {
+							if persisted {
+								if err := cl.SubResource(sub).Patch(ctx, obj, patch, opts...); err != nil {
+									return err
+								}
+							}
+							return fmt.Errorf("fixture interrupted write %d", boundary)
+						}
+						return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+					},
+				})
+				usage := pkgdispatch.Usage{InputTokens: 8, OutputTokens: 2, EstimatedCostCents: 10, CostUnknown: true}
+				id := "tide-plan-source-uid-1"
+				if err := RollUpPlannerUsage(ctx, c, project, source, usage, id); err == nil || writes != boundary {
+					t.Fatalf("boundary not exercised: writes=%d err=%v", writes, err)
+				}
+				for range 3 {
+					if err := base.Get(ctx, client.ObjectKeyFromObject(source), source); err != nil {
+						t.Fatal(err)
+					}
+					if err := RollUpPlannerUsage(ctx, base, project, source, usage, id); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if b := project.Status.Budget; b.PendingUsage != nil || b.CostSpentCents != 10 || b.TokensSpent != 10 || b.UnknownCostDispatches != 1 {
+					t.Fatalf("interrupted dispatch did not settle once: %+v", b)
+				}
+				if source.Status.PlanRolledUpUID != id {
+					t.Fatalf("source was not acknowledged: %+v", source.Status)
+				}
+			})
+		}
+	}
+}
+
+func TestPlannerSettlementRejectsCachedMarkerAfterClear(t *testing.T) {
+	ctx := context.Background()
+	base, project, source := newPlannerSettlementFixture(t)
+	stale := source.DeepCopy()
+	usage := pkgdispatch.Usage{EstimatedCostCents: 10}
+	id := "tide-plan-source-uid-1"
+	if err := RollUpPlannerUsage(ctx, base, project, source, usage, id); err != nil {
+		t.Fatal(err)
+	}
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if plan, ok := obj.(*tidev1alpha3.Plan); ok {
+				stale.DeepCopyInto(plan)
+				return nil
+			}
+			return cl.Get(ctx, key, obj, opts...)
+		},
+	})
+	if err := RollUpPlannerUsage(ctx, c, project, stale, usage, id); !apierrors.IsConflict(err) {
+		t.Fatalf("stale source must fail its API fence: %v", err)
+	}
+	if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+		t.Fatal(err)
+	}
+	if project.Status.Budget.CostSpentCents != 10 || project.Status.Budget.PendingUsage != nil {
+		t.Fatalf("stale marker authorized another charge: %+v", project.Status.Budget)
+	}
+}
+
+func TestPlannerSettlementRejectsCachedProjectAfterClear(t *testing.T) {
+	ctx := context.Background()
+	base, project, source := newPlannerSettlementFixture(t)
+	if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+		t.Fatal(err)
+	}
+	stale := project.DeepCopy()
+	usage := pkgdispatch.Usage{EstimatedCostCents: 10}
+	id := "tide-plan-source-uid-1"
+	if err := RollUpPlannerUsage(ctx, base, project, source, usage, id); err != nil {
+		t.Fatal(err)
+	}
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if p, ok := obj.(*tidev1alpha3.Project); ok {
+				stale.DeepCopyInto(p)
+				return nil
+			}
+			return cl.Get(ctx, key, obj, opts...)
+		},
+	})
+	if err := RollUpPlannerUsage(ctx, c, project, source, usage, id); !apierrors.IsConflict(err) {
+		t.Fatalf("stale Project must not replace caller's settled tally: budget=%+v err=%v", project.Status.Budget, err)
+	}
+	if project.Status.Budget.CostSpentCents != 10 {
+		t.Fatalf("failed read-validation changed caller budget: %+v", project.Status.Budget)
+	}
+}
+
+func interruptPlannerAcknowledgement(t *testing.T, base client.WithWatch, project *tidev1alpha3.Project, source *tidev1alpha3.Plan) {
+	t.Helper()
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+			if p, ok := obj.(*tidev1alpha3.Plan); ok && p.Status.PlanRolledUpUID != "" {
+				return fmt.Errorf("fixture source acknowledgement unavailable")
+			}
+			return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+		},
+	})
+	if err := RollUpPlannerUsage(context.Background(), c, project, source, pkgdispatch.Usage{EstimatedCostCents: 10}, "tide-plan-source-uid-1"); err == nil {
+		t.Fatal("expected acknowledgement failure")
+	}
+	if err := base.Get(context.Background(), client.ObjectKeyFromObject(project), project); err != nil {
+		t.Fatal(err)
+	}
+	if project.Status.Budget.PendingUsage == nil || project.Status.Budget.CostSpentCents != 10 {
+		t.Fatalf("charge lacks recovery evidence: %+v", project.Status.Budget)
+	}
+}
+
+func TestPlannerSettlementCachedAbsenceCannotClearPending(t *testing.T) {
+	ctx := context.Background()
+	base, project, source := newPlannerSettlementFixture(t)
+	interruptPlannerAcknowledgement(t, base, project, source)
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*tidev1alpha3.Plan); ok {
+				return apierrors.NewNotFound(schema.GroupResource{Group: "tideproject.k8s", Resource: "plans"}, key.Name)
+			}
+			return cl.Get(ctx, key, obj, opts...)
+		},
+	})
+	if err := RollUpPlannerUsage(ctx, c, project, source, pkgdispatch.Usage{EstimatedCostCents: 10}, "tide-plan-source-uid-1"); err == nil {
+		t.Fatal("cached absence must retain pending recovery")
+	}
+	if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+		t.Fatal(err)
+	}
+	if project.Status.Budget.PendingUsage == nil {
+		t.Fatal("cached absence discarded unacknowledged charge")
+	}
+	if err := FinishPendingUsage(ctx, c, base, project); err != nil {
+		t.Fatal(err)
+	}
+	if err := base.Get(ctx, client.ObjectKeyFromObject(source), source); err != nil {
+		t.Fatal(err)
+	}
+	if source.Status.PlanRolledUpUID != "tide-plan-source-uid-1" || project.Status.Budget.PendingUsage != nil || project.Status.Budget.CostSpentCents != 10 {
+		t.Fatalf("authoritative recovery failed: source=%+v budget=%+v", source.Status, project.Status.Budget)
+	}
+}
+
+func TestPlannerSettlementSourceDeletionAndReplacement(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		t.Run(fmt.Sprintf("replacement=%v", replace), func(t *testing.T) {
+			ctx := context.Background()
+			base, project, source := newPlannerSettlementFixture(t)
+			interruptPlannerAcknowledgement(t, base, project, source)
+			if err := base.Delete(ctx, source); err != nil {
+				t.Fatal(err)
+			}
+			if replace {
+				replacement := source.DeepCopy()
+				replacement.UID = "replacement-uid"
+				replacement.ResourceVersion = ""
+				if err := base.Create(ctx, replacement); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := FinishPendingUsage(ctx, base, base, project); err != nil {
+				t.Fatal(err)
+			}
+			if project.Status.Budget.PendingUsage != nil || project.Status.Budget.CostSpentCents != 10 {
+				t.Fatalf("deleted source charge lost: %+v", project.Status.Budget)
+			}
+			if err := RollUpPlannerUsage(ctx, base, project, source, pkgdispatch.Usage{EstimatedCostCents: 10}, "tide-plan-source-uid-1"); err == nil {
+				t.Fatal("deleted source authorized another charge")
+			}
+			if replace {
+				var replacement tidev1alpha3.Plan
+				if err := base.Get(ctx, client.ObjectKeyFromObject(source), &replacement); err != nil {
+					t.Fatal(err)
+				}
+				if replacement.Status.PlanRolledUpUID != "" {
+					t.Fatal("replacement source acknowledged predecessor's usage")
+				}
+			}
+		})
+	}
+}
+
+func TestPlannerSettlementRejectsEarlierAttempt(t *testing.T) {
+	ctx := context.Background()
+	base, project, source := newPlannerSettlementFixture(t)
+	stale := source.DeepCopy()
+	usage := pkgdispatch.Usage{EstimatedCostCents: 10}
+	if err := RollUpPlannerUsage(ctx, base, project, source, usage, "tide-plan-source-uid-1"); err != nil {
+		t.Fatal(err)
+	}
+	source.Status.LoopStatus.Iteration = 1
+	if err := base.Status().Update(ctx, source); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollUpPlannerUsage(ctx, base, project, source, usage, "tide-plan-source-uid-2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollUpPlannerUsage(ctx, base, project, stale, usage, "tide-plan-source-uid-1"); err == nil {
+		t.Fatal("earlier attempt re-entered after next settlement")
+	}
+	if project.Status.Budget.CostSpentCents != 20 {
+		t.Fatalf("incorrect two-attempt tally: %+v", project.Status.Budget)
+	}
+}
+
+func TestPlannerSettlementDistinguishesSpecFromBookkeeping(t *testing.T) {
+	for _, specChanged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("spec-changed=%v", specChanged), func(t *testing.T) {
+			ctx := context.Background()
+			base, project, source := newPlannerSettlementFixture(t)
+			current := source.DeepCopy()
+			if specChanged {
+				current.Spec.PhaseRef = "different-parent"
+				if err := base.Update(ctx, current); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				current.Status.Phase = "Running"
+				if err := base.Status().Update(ctx, current); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := RollUpPlannerUsage(ctx, base, project, source, pkgdispatch.Usage{EstimatedCostCents: 10}, "tide-plan-source-uid-1")
+			if (err != nil) != specChanged {
+				t.Fatalf("spec change must stop settlement; bookkeeping must not: %v", err)
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+				t.Fatal(err)
+			}
+			want := int64(10)
+			if specChanged {
+				want = 0
+			} else if source.Status.Phase != "Running" {
+				t.Fatalf("caller lost independent status update: %+v", source.Status)
+			}
+			if project.Status.Budget.CostSpentCents != want || project.Status.Budget.PendingUsage != nil {
+				t.Fatalf("incorrect spec-fenced accounting: %+v", project.Status.Budget)
+			}
+		})
+	}
+}
+
+func TestPlannerSettlementRecoveryAcrossWindowReset(t *testing.T) {
+	ctx := context.Background()
+	base, project, source := newPlannerSettlementFixture(t)
+	project.Spec.Budget.RollingWindowCapCents = 100
+	if err := base.Update(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+	interruptPlannerAcknowledgement(t, base, project, source)
+	now := project.Status.Budget.WindowStart.Add(48 * time.Hour)
+	if reset, err := MaybeResetWindow(ctx, base, project, now); err != nil || !reset {
+		t.Fatalf("reset=%v err=%v", reset, err)
+	}
+	if project.Status.Budget.PendingUsage == nil {
+		t.Fatal("window reset discarded pending acknowledgement")
+	}
+	if err := FinishPendingUsage(ctx, base, base, project); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollUpPlannerUsage(ctx, base, project, source, pkgdispatch.Usage{EstimatedCostCents: 10}, "tide-plan-source-uid-1"); err != nil {
+		t.Fatal(err)
+	}
+	if project.Status.Budget.CostSpentCents != 0 || project.Status.Budget.PendingUsage != nil {
+		t.Fatalf("old-window settlement recharged in new window: %+v", project.Status.Budget)
+	}
+}
+
+func TestPlannerSettlementConcurrentCompletions(t *testing.T) {
+	for _, sameSource := range []bool{false, true} {
+		t.Run(fmt.Sprintf("same-source=%v", sameSource), func(t *testing.T) {
+			ctx := context.Background()
+			base, project, source := newPlannerSettlementFixture(t)
+			const completions = 4
+			sources := make([]*tidev1alpha3.Plan, completions)
+			for i := range completions {
+				sources[i] = source.DeepCopy()
+				if !sameSource && i > 0 {
+					sources[i].Name = fmt.Sprintf("source-%d", i)
+					sources[i].UID = types.UID(fmt.Sprintf("source-uid-%d", i))
+					sources[i].ResourceVersion = ""
+					if err := base.Create(ctx, sources[i]); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			start := make(chan struct{})
+			results := make(chan error, completions)
+			for _, input := range sources {
+				go func() {
+					<-start
+					var err error
+					for range 10 {
+						if err = base.Get(ctx, client.ObjectKeyFromObject(input), input); err != nil {
+							break
+						}
+						p := project.DeepCopy()
+						err = RollUpPlannerUsage(ctx, base, p, input, pkgdispatch.Usage{
+							InputTokens: 8, OutputTokens: 2, EstimatedCostCents: 10, CostUnknown: true,
+						}, fmt.Sprintf("tide-plan-%s-1", input.UID))
+						if err == nil {
+							break
+						}
+					}
+					results <- err
+				}()
+			}
+			close(start)
+			for range completions {
+				if err := <-results; err != nil {
+					t.Error(err)
+				}
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+				t.Fatal(err)
+			}
+			want := int64(completions)
+			if sameSource {
+				want = 1
+			}
+			if b := project.Status.Budget; b.CostSpentCents != 10*want || b.TokensSpent != 10*want || b.UnknownCostDispatches != want || b.PendingUsage != nil {
+				t.Fatalf("concurrent completions lost or duplicated usage: %+v", b)
+			}
+		})
+	}
 }

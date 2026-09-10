@@ -896,55 +896,15 @@ func (r *MilestoneReconciler) handleJobCompletion(ctx context.Context, ms *tidep
 		}
 	}
 
-	// Plan 09-08 Defect C: roll up planner-level Usage to Project.Status.Budget
-	// exactly once per planner Job completion (guarded by the durable
-	// MilestoneRolledUpUID marker). Task executors already roll up in
-	// task_controller.go; this adds the planner's own token/cost spend so
-	// Project.Status.Budget reflects the full planning cost.
-	//
-	// Phase 31 D-03 / T-31-07: isFirstCompletion flips true again after the reporter
-	// Job's 300s TTL-GC window, causing double-count on halt→resume. Gate on the
-	// durable MilestoneRolledUpUID marker (lives in CRD .status, survives restart)
-	// to guarantee exactly-once rollup regardless of TTL-GC (ADOPT-04).
-	//
-	// Phase 47 WR-01: the rollup is decoupled from isFirstCompletion — after the
-	// CR-01 re-fix, isFirstCompletion is true only on the single reconcile that
-	// spawns, so a transient RollUpUsage failure there would never be retried and
-	// the spend would be silently lost. The durable MilestoneRolledUpUID marker is
-	// the sole exactly-once guard (mirrors the *SpanEmittedUID idiom): every later
-	// reconcile retries until RollUpUsage succeeds, then latches.
+	// A child marker and the Project tally are different API objects. The
+	// bounded settlement helper charges and records recovery state together,
+	// then acknowledges the source before allowing completion to advance.
 	if envReadOK && project != nil {
-		if ms.Status.MilestoneRolledUpUID != milestoneJobName {
-			if rollErr := budget.RollUpUsage(ctx, r.Client, project, out.Usage); rollErr != nil {
-				logger.Error(rollErr, "milestone planner budget rollup failed (non-fatal)", "milestone", ms.Name)
-			} else {
-				// Stamp the durable marker only after a successful rollup (mirrors project-level
-				// Pitfall-2 ordering: leaving the marker unset on error lets the next reconcile retry).
-				// WR-02: re-fetch + RetryOnConflict + MergeFromWithOptimisticLock mirrors RollUpUsage,
-				// making the stamp durable against concurrent status writes on this level object.
-				// WR-03: on retry-budget exhaustion, return the error to requeue rather than swallow —
-				// the marker must be durably set before the reporter Job's TTL-GC window reopens rollup.
-				if mErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-					latest := &tideprojectv1alpha3.Milestone{}
-					if err := r.Get(ctx, client.ObjectKeyFromObject(ms), latest); err != nil {
-						return err
-					}
-					if latest.Status.MilestoneRolledUpUID == milestoneJobName {
-						return nil // already set by a concurrent reconcile — idempotent
-					}
-					markerPatch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
-					latest.Status.MilestoneRolledUpUID = milestoneJobName
-					return r.Status().Patch(ctx, latest, markerPatch)
-				}); mErr != nil {
-					return ctrl.Result{}, fmt.Errorf("patch MilestoneRolledUpUID: %w", mErr)
-				}
-			}
-			// Phase 38 COST-02: surface an unknown-model pricing fallback carried
-			// on the envelope — condition + metric, bounded by the same
-			// exactly-once rollup guards. Non-fatal: informational only.
-			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
-				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "milestone", ms.Name)
-			}
+		if err := budget.RollUpPlannerUsage(ctx, r.Client, project, ms, out.Usage, milestoneJobName); err != nil {
+			return ctrl.Result{}, err
+		}
+		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
+			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "milestone", ms.Name)
 		}
 	}
 
