@@ -1,0 +1,1 @@
+{"exitCode": 1, "reason": "declared-output-paths-violation: tide-demo-fixture not in DeclaredOutputPaths ['main.go', 'main_test.go']", "gateDecision": "", "findingsCount": 0, "highSeverityCount": 0, "terminalReason": "blocked", "changedFileCount": 0, "childCount": 0}

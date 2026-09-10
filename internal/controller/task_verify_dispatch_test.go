@@ -29,6 +29,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -48,7 +49,9 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/gates"
+	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	"github.com/jsquirrelz/tide/pkg/otelai"
 )
 
 // ---------- verifierInFlightCount tests (ESC-04 concurrency cap — plain Go, fake client) ----------
@@ -161,6 +164,138 @@ func TestVerifierInFlightCount(t *testing.T) {
 				t.Errorf("verifierInFlightCount = %d, want %d", count, tc.wantCount)
 			}
 		})
+	}
+}
+
+// ---------- resolveVerifyPanelSeats + panelAdmissionInFlight (Phase 58 FAN-03 plan 58-03 Task 1) ----------
+
+// TestResolveVerifyPanelSeats_Degenerate_OneSeatNoOverride pins Assumption
+// A3: no chart panel configured (nil) or an explicit k=1 panel both resolve
+// to exactly one seat with NO overrides — the caller's len(seats)<=1 check
+// is then "today's single-verifier path," not a special case duplicated
+// inside the resolver.
+func TestResolveVerifyPanelSeats_Degenerate_OneSeatNoOverride(t *testing.T) {
+	cases := []struct {
+		name  string
+		panel *pkgdispatch.VerifyPanel
+	}{
+		{name: "nil panel (no chart config)", panel: nil},
+		{name: "explicit k=1 panel", panel: &pkgdispatch.VerifyPanel{
+			K:      1,
+			Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			chartDefaults := VerifyDefaults{
+				Vendor: "anthropic",
+				Model:  "claude-sonnet-5",
+				Levels: map[string]pkgdispatch.LevelVerifyDefault{
+					"task": {Enabled: true, Panel: tc.panel},
+				},
+			}
+			seats := resolveVerifyPanelSeats(nil, "task", chartDefaults, ProviderDefaults{})
+			if len(seats) != 1 {
+				t.Fatalf("resolveVerifyPanelSeats returned %d seats, want 1 (degenerate)", len(seats))
+			}
+			if seats[0] != (pkgdispatch.VerifyPanelSeat{}) {
+				t.Errorf("degenerate seat = %+v, want the zero value (no overrides — caller never reads it on the k<=1 path)", seats[0])
+			}
+		})
+	}
+}
+
+// TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens
+// pins the K>1 two-tier precedence: a seat's empty Vendor/Model falls
+// through to resolveVerifierVendor/resolveVerifierModel's existing
+// chart-then-borrow resolution, a fully-overridden seat wins outright, and
+// Lens always carries through verbatim regardless of vendor/model source.
+func TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens(t *testing.T) {
+	panel := &pkgdispatch.VerifyPanel{
+		K: 3,
+		Seats: []pkgdispatch.VerifyPanelSeat{
+			{Lens: "security-focused"},
+			{Vendor: "openai", Model: "gpt-5", Lens: "adversarial"},
+			{Lens: "spec-fidelity"},
+		},
+		Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+	}
+	chartDefaults := VerifyDefaults{
+		Vendor: "anthropic",
+		Model:  "claude-sonnet-5",
+		Levels: map[string]pkgdispatch.LevelVerifyDefault{
+			"task": {Enabled: true, Panel: panel},
+		},
+	}
+	seats := resolveVerifyPanelSeats(nil, "task", chartDefaults, ProviderDefaults{})
+	if len(seats) != 3 {
+		t.Fatalf("resolveVerifyPanelSeats returned %d seats, want 3", len(seats))
+	}
+	want := []pkgdispatch.VerifyPanelSeat{
+		{Vendor: "anthropic", Model: "claude-sonnet-5", Lens: "security-focused"},
+		{Vendor: "openai", Model: "gpt-5", Lens: "adversarial"},
+		{Vendor: "anthropic", Model: "claude-sonnet-5", Lens: "spec-fidelity"},
+	}
+	for i, w := range want {
+		if seats[i] != w {
+			t.Errorf("seat[%d] = %+v, want %+v", i, seats[i], w)
+		}
+	}
+}
+
+// TestPanelAdmission_LonePanelAlwaysAdmitted pins Pitfall 1's baseline: a
+// panel with no other verifier Jobs in flight is ALWAYS admitted, since
+// 0 + k <= max(cap, k) == k for any k.
+func TestPanelAdmission_LonePanelAlwaysAdmitted(t *testing.T) {
+	c := newFakeClientForController(t)
+	sharedPrefix := "tide-verifier-task-lone-uid-1"
+
+	inFlight, err := panelAdmissionInFlight(context.Background(), c, "default", "proj-a", sharedPrefix)
+	if err != nil {
+		t.Fatalf("panelAdmissionInFlight: %v", err)
+	}
+	if inFlight != 0 {
+		t.Fatalf("panelAdmissionInFlight = %d, want 0 (no other verifier jobs)", inFlight)
+	}
+
+	k := 3
+	admissionCap := effectiveVerifierConcurrencyCap(k)
+	if otherInFlight := inFlight; otherInFlight+k > admissionCap {
+		t.Errorf("lone k=%d panel not admitted: otherInFlight=%d cap=%d", k, otherInFlight, admissionCap)
+	}
+}
+
+// TestPanelAdmission_SecondPanelHeldUnderCap pins Pitfall 1's hold case: a
+// second task's panel is HELD (not partially dispatched) while another
+// panel's own seats already occupy the whole-panel cap — panelAdmissionInFlight
+// excludes the CALLING panel's own (sharedPrefix-matching) seats but counts
+// every other panel's seats as ordinary in-flight verifier Jobs.
+func TestPanelAdmission_SecondPanelHeldUnderCap(t *testing.T) {
+	objs := []client.Object{
+		// Panel A's own seats — must be excluded from panel A's own count.
+		makeVerifierJob("tide-verifier-task-panel-a-1-seat0", "default", "proj-a", false),
+		makeVerifierJob("tide-verifier-task-panel-a-1-seat1", "default", "proj-a", false),
+		makeVerifierJob("tide-verifier-task-panel-a-1-seat2", "default", "proj-a", false),
+		// Panel B's seats — a DIFFERENT panel's in-flight Jobs, must count
+		// against panel A's admission.
+		makeVerifierJob("tide-verifier-task-panel-b-1-seat0", "default", "proj-a", false),
+		makeVerifierJob("tide-verifier-task-panel-b-1-seat1", "default", "proj-a", false),
+	}
+	c := newFakeClientForController(t, objs...)
+	sharedPrefix := "tide-verifier-task-panel-a-1"
+
+	inFlight, err := panelAdmissionInFlight(context.Background(), c, "default", "proj-a", sharedPrefix)
+	if err != nil {
+		t.Fatalf("panelAdmissionInFlight: %v", err)
+	}
+	if inFlight != 2 {
+		t.Fatalf("panelAdmissionInFlight = %d, want 2 (panel B's 2 seats only; panel A's own 3 seats excluded)", inFlight)
+	}
+
+	k := 3
+	admissionCap := effectiveVerifierConcurrencyCap(k) // max(2, 3) = 3
+	if inFlight+k <= admissionCap {
+		t.Errorf("expected panel A to be HELD (otherInFlight=%d + k=%d > cap=%d), but admission math allowed dispatch", inFlight, k, admissionCap)
 	}
 }
 
@@ -322,7 +457,7 @@ func decodeEnvelopeIn(job *batchv1.Job) pkgdispatch.EnvelopeIn {
 var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispatch)", Label("envtest", "phase51", "verifier-dispatch"), func() {
 	ctx := context.Background()
 
-	It("dispatches an independent verifier Job with the locked contract, langgraph vendor, and lockedSHA stamped", func() {
+	It("dispatches an independent verifier Job with the locked contract, resolved vendor, and lockedSHA stamped", func() {
 		const projName = "vd-proj-contract"
 		const planRef = "vd-plan-contract"
 		const taskName = "vd-task-contract"
@@ -352,7 +487,6 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 			GateCommand:       "make test-verify",
 			Commands:          []string{"make lint"},
 			RequiredArtifacts: []string{"pkg/foo/foo.go"},
-			Evaluator:         "default-evaluator",
 			MaxIterations:     3,
 			OnExhaustion:      "requireApproval",
 		})
@@ -394,13 +528,17 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 
 		envIn := decodeEnvelopeIn(&verifierJob)
 		Expect(envIn.Role).To(Equal("verifier"))
-		Expect(envIn.Provider.Vendor).To(Equal("langgraph"))
+		// Phase 54 D-01/D-07: the verifier envelope now carries the REAL
+		// resolved provider entity (resolveVerifierVendor), never the
+		// "langgraph" framework literal — the Project here has no
+		// Subagent.Vendor configured, so resolution falls through to the
+		// compiled "anthropic" default (resolveVendor's D-02 fallback).
+		Expect(envIn.Provider.Vendor).To(Equal("anthropic"))
 		Expect(envIn.Verify).NotTo(BeNil())
 		Expect(envIn.Verify.GateCommand).To(Equal("make test-verify"))
 		Expect(envIn.Verify.Commands).To(Equal([]string{"make test-verify", "make lint"}),
 			"Commands must be the resolved ordered union [gateCommand]++spec.Commands")
 		Expect(envIn.Verify.RequiredArtifacts).To(Equal([]string{"pkg/foo/foo.go"}))
-		Expect(envIn.Verify.EvaluatorRef).To(Equal("default-evaluator"))
 		Expect(envIn.Prompt).To(ContainSubstring("make test-verify"),
 			"the prompt must be rendered controller-side via task_verifier.tmpl")
 		// ME-02/EVAL-04: the "Original task instruction" section must carry the
@@ -409,6 +547,103 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 		Expect(task.Spec.PromptPath).NotTo(BeEmpty())
 		Expect(envIn.Prompt).To(ContainSubstring(task.Spec.PromptPath),
 			"the rendered verifier prompt must carry the executor's original task-instruction path")
+	})
+
+	// 54-05 SC3 live-proof regression (see task_dispatch_traceparent_test.go
+	// for the executor-dispatch analog this mirrors): the live proof found
+	// dispatchVerifier's BuildOptions never stamped TraceParent, so a
+	// self-instrumenting verifier's native OpenInference spans exported as
+	// orphan trace roots instead of parenting under Plan's persisted span —
+	// the same parent emitEvaluatorSpanForVerifier already uses for the
+	// coarse evaluator span, which is what makes native spans and the coarse
+	// span land as siblings rather than nested or double-parented.
+	It("stamps the verifier Job's TRACEPARENT from the parent Plan's persisted span ID (54-05 fix)", func() {
+		const projName = "vd-proj-traceparent"
+		const planName = "vd-plan-traceparent"
+		const taskName = "vd-task-traceparent"
+
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		makePlan(planName, "nonexistent-phase", "Validated")
+		defer func() {
+			plan := &tideprojectv1alpha3.Plan{}
+			if err := k8sClient.Get(ctx, types.NamespacedName{Name: planName, Namespace: "default"}, plan); err == nil {
+				plan.Finalizers = nil
+				_ = k8sClient.Update(ctx, plan)
+				_ = k8sClient.Delete(ctx, plan)
+			}
+		}()
+
+		// Seed the Plan's own persisted span ID — the parent value
+		// dispatchVerifier must read via traceparentForLevel (mirrors
+		// task_dispatch_traceparent_test.go's identical setup for the
+		// executor-dispatch hop).
+		var plan tideprojectv1alpha3.Plan
+		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: planName, Namespace: "default"}, &plan)).To(Succeed())
+		planPatch := client.MergeFrom(plan.DeepCopy())
+		plan.Status.PlanTraceSpanID = seededParentSpanIDHex
+		Expect(k8sClient.Status().Patch(ctx, &plan, planPatch)).To(Succeed())
+		Eventually(func(g Gomega) {
+			var synced tideprojectv1alpha3.Plan
+			g.Expect(mgrClient.Get(ctx, types.NamespacedName{Name: planName, Namespace: "default"}, &synced)).To(Succeed())
+			g.Expect(synced.Status.PlanTraceSpanID).To(Equal(seededParentSpanIDHex))
+		}, 5*time.Second, 50*time.Millisecond).Should(Succeed())
+
+		task := makeVerifyTask(taskName, planName, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase:         "Locked",
+			Version:       1,
+			GateCommand:   "make test-verify",
+			MaxIterations: 1,
+			OnExhaustion:  "requireApproval",
+		})
+		defer cleanupTask(taskName)
+
+		envReader := newMapEnvReader()
+		r := newVerifyDispatchTaskReconciler(envReader)
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID:     string(task.UID),
+			ExitCode:    0,
+			Result:      "success",
+			CompletedAt: time.Now(),
+			Usage:       pkgdispatch.Usage{InputTokens: 100, OutputTokens: 50, EstimatedCostCents: 10},
+		})
+
+		attempt := completeExecutorJob(ctx, task)
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
+			"a contract-bearing Task must transition to Verifying before the verifier Job dispatches")
+
+		var proj tideprojectv1alpha3.Project
+		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: "default"}, &proj)).To(Succeed())
+		expectedTID, tErr := otelai.TraceIDFromUID(string(proj.UID))
+		Expect(tErr).NotTo(HaveOccurred())
+		expectedTraceParent := fmt.Sprintf("00-%s-%s-01", expectedTID.String(), seededParentSpanIDHex)
+
+		verifierJobName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		var verifierJob batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)).To(Succeed())
+		Expect(verifierJob.Spec.Template.Spec.Containers).NotTo(BeEmpty())
+		subagent := verifierJob.Spec.Template.Spec.Containers[0]
+		var gotVal string
+		var found bool
+		for _, e := range subagent.Env {
+			if e.Name == "TRACEPARENT" {
+				found = true
+				gotVal = e.Value
+			}
+		}
+		Expect(found).To(BeTrue(), "verifier subagent container missing TRACEPARENT env var")
+		Expect(gotVal).To(Equal(expectedTraceParent),
+			"the verifier Job's TRACEPARENT must derive from the SAME parent Plan span emitEvaluatorSpanForVerifier uses for the coarse evaluator span, so native and coarse spans land as siblings, not orphan roots")
 	})
 
 	It("preserves the legacy exit-0 -> Succeeded path for a Task with no verification contract (OQ2)", func() {
@@ -550,21 +785,367 @@ var _ = Describe("Task loop: verifier dispatch (Phase 51 Plan 06, VerifierDispat
 
 		attempt := completeExecutorJob(ctx, task)
 
-		result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(Equal(10*time.Second),
-			"a cap-hit verifier dispatch must defer via requeue, never error or block")
+		// Same cache-race class as the filler-Job Eventually above (and the
+		// level_verify_dispatch_test.go:682 advisory): the suite manager's own
+		// TaskReconciler can interleave with this direct Reconcile call around
+		// the executor-Job completion edge, yielding a transient zero-requeue
+		// pass. Re-reconcile until the cap deferral is observed — a REAL cap
+		// leak still fails below on the Job-existence assertion, which
+		// tolerates no verifier Job at any point.
+		Eventually(func(g Gomega) {
+			result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(result.RequeueAfter).To(Equal(10*time.Second),
+				"a cap-hit verifier dispatch must defer via requeue, never error or block")
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 
 		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
 		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying))
 
 		verifierJobName := podjob.VerifierJobName("task", string(task.UID), attempt)
 		var verifierJob batchv1.Job
-		err = k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "no verifier Job may be created while the ESC-04 cap is saturated")
 
 		Expect(r.Deps.Reservations.TotalReserved()).To(Equal(int64(0)),
 			"the executor's own reservation must settle (not leak) when the verifier dispatch defers on the cap, per Pitfall 6")
+	})
+})
+
+// panelK3TestConfig is a K=3 panel with distinct lenses; two seats leave
+// vendor/model empty (must fall through to the chart-then-borrow
+// resolver) and one seat overrides Model — proves the override tier
+// dispatches correctly, not just the chart-fallback tier.
+//
+// Phase 58 code review WR-03: every panel seat vendor must pass the SAME
+// D-06 enabled-vendor gate as every other dispatch chokepoint
+// (pkg/dispatch.enabledVendors — "anthropic" only today); an unsupported
+// override now parks the WHOLE panel before any seat Job is created
+// (dispatchVerifyPanel), so this shared fixture — consumed by every live
+// K3 dispatch spec in this file and task_verify_loop_test.go — can no
+// longer carry an unsupported "openai" seat without every consuming spec
+// parking instead of dispatching. Cross-vendor two-tier resolution
+// correctness is independently pinned at the pure-function level by
+// TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens
+// (never reaches the dispatch-time gate); WR-03's own gate-park behavior
+// is proven by TestVerifyPanelDispatch_UnsupportedSeatVendor_ParksBeforeAnySeatDispatches.
+func panelK3TestConfig() *pkgdispatch.VerifyPanel {
+	return &pkgdispatch.VerifyPanel{
+		K: 3,
+		Seats: []pkgdispatch.VerifyPanelSeat{
+			{Lens: "security-focused"},
+			{Model: "claude-opus-5", Lens: "adversarial"},
+			{Lens: "spec-fidelity"},
+		},
+		Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+	}
+}
+
+// newVerifyPanelDispatchTaskReconciler mirrors newVerifyDispatchTaskReconciler
+// but configures the Task-level chart Panel (Phase 58 FAN-03 plan 58-03).
+func newVerifyPanelDispatchTaskReconciler(envReader podjob.EnvelopeReader, panel *pkgdispatch.VerifyPanel) *TaskReconciler {
+	r := newVerifyDispatchTaskReconciler(envReader)
+	r.Deps.VerifyDefaults.Levels["task"] = pkgdispatch.LevelVerifyDefault{
+		Enabled: true,
+		Panel:   panel,
+	}
+	return r
+}
+
+var _ = Describe("Task loop: verify panel dispatch (Phase 58 FAN-03 plan 58-03, VerifyPanelDispatch)", Label("envtest", "phase58", "verify-panel-dispatch"), func() {
+	ctx := context.Background()
+
+	// dispatchK3Panel creates a fresh project+task, drives the reconciler
+	// through executor-success -> Verifying -> panel dispatch, and returns
+	// the task, dispatch attempt, the three seat Jobs (index-aligned with
+	// panelK3TestConfig's own Seats order), the reconciler (so a caller can
+	// drive a second Reconcile against the SAME Reservations store), and a
+	// cleanup func.
+	dispatchK3Panel := func(projName, planRef, taskName string) (*tideprojectv1alpha3.Task, int, [3]batchv1.Job, *TaskReconciler, func()) {
+		makeProjectForTask(projName)
+		task := makeVerifyTask(taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase:       "Locked",
+			Version:     1,
+			GateCommand: "make test-verify",
+		})
+		cleanup := func() {
+			cleanupTask(taskName)
+			cleanupProject(projName)
+		}
+
+		envReader := newMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig())
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		ExpectWithOffset(1, reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		ExpectWithOffset(1, k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "success", CompletedAt: time.Now(),
+		})
+		attempt := completeExecutorJob(ctx, task)
+
+		// Same documented cache-race class as the k<=1 concurrency-cap spec
+		// above (Pitfall 6) and level_verify_dispatch_test.go:682 — the
+		// suite manager's own background TaskReconciler can interleave
+		// around the executor-Job completion edge, yielding a transient
+		// pass that hasn't yet observed completion. Re-reconcile until the
+		// panel dispatch is observed; a REAL dispatch failure still fails
+		// below on the seat-Job-existence assertion.
+		EventuallyWithOffset(1, func(g Gomega) {
+			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+			g.Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
+				"a K>1 panel Task must transition to Verifying exactly like the k<=1 path")
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
+		baseName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		var seatJobs [3]batchv1.Job
+		for i := range 3 {
+			seatName := fmt.Sprintf("%s-seat%d", baseName, i)
+			ExpectWithOffset(1, k8sClient.Get(ctx, types.NamespacedName{Name: seatName, Namespace: "default"}, &seatJobs[i])).To(Succeed(),
+				"seat %d Job %q must exist", i, seatName)
+		}
+		return task, attempt, seatJobs, r, cleanup
+	}
+
+	It("K3 creates three distinct seat Jobs: distinct verify-seat labels, distinct rendered prompts, distinct provider", func() {
+		task, attempt, seatJobs, _, cleanup := dispatchK3Panel("vpd-proj-k3", "vpd-plan-k3", "vpd-task-k3")
+		defer cleanup()
+
+		for i := range 3 {
+			Expect(seatJobs[i].Labels[owner.LabelVerifySeat]).To(Equal(strconv.Itoa(i)))
+			Expect(seatJobs[i].Labels["tideproject.k8s/role"]).To(Equal("verifier"))
+			Expect(seatJobs[i].Labels[owner.LabelProject]).To(Equal("vpd-proj-k3"))
+		}
+
+		// A K>1 panel must never ALSO create the plain (non-seat) Job name.
+		baseName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		var plain batchv1.Job
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: baseName, Namespace: "default"}, &plain)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "a K>1 panel must never ALSO create the plain (non-seat) Job name")
+
+		wantLens := []string{"security-focused", "adversarial", "spec-fidelity"}
+		// WR-03 (Phase 58 code review): every seat's resolved vendor must be
+		// D-06-enabled, so this fixture's every seat resolves to "anthropic"
+		// today (see panelK3TestConfig's doc comment) — the distinct-provider
+		// two-tier resolution proof lives at the pure-function level in
+		// TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens.
+		wantVendor := []string{"anthropic", "anthropic", "anthropic"}
+		var prompts [3]string
+		for i := range 3 {
+			envIn := decodeEnvelopeIn(&seatJobs[i])
+			Expect(envIn.Verify).NotTo(BeNil())
+			Expect(envIn.Verify.Lens).To(Equal(wantLens[i]), "seat %d Lens", i)
+			Expect(envIn.Provider.Vendor).To(Equal(wantVendor[i]), "seat %d Vendor", i)
+			Expect(envIn.Prompt).To(ContainSubstring(wantLens[i]), "seat %d rendered prompt must carry its own Lens text", i)
+			prompts[i] = envIn.Prompt
+		}
+		Expect(prompts[1]).NotTo(Equal(prompts[0]), "distinct seats must render distinct prompts")
+		Expect(prompts[1]).NotTo(Equal(prompts[2]), "distinct seats must render distinct prompts")
+		Expect(decodeEnvelopeIn(&seatJobs[1]).Provider.Model).To(Equal("claude-opus-5"), "seat 1's Model override must dispatch even when Vendor is not overridden")
+	})
+
+	It("all seats are ReadOnly: root filesystem read-only and the primary workspace mount read-only, identical to seat 0", func() {
+		_, _, seatJobs, _, cleanup := dispatchK3Panel("vpd-proj-readonly", "vpd-plan-readonly", "vpd-task-readonly")
+		defer cleanup()
+
+		for i := range 3 {
+			subagent := seatJobs[i].Spec.Template.Spec.Containers[0]
+			Expect(subagent.SecurityContext).NotTo(BeNil(), "seat %d", i)
+			Expect(subagent.SecurityContext.ReadOnlyRootFilesystem).NotTo(BeNil(), "seat %d", i)
+			Expect(*subagent.SecurityContext.ReadOnlyRootFilesystem).To(BeTrue(), "seat %d must have ReadOnlyRootFilesystem", i)
+
+			var primaryMount *corev1.VolumeMount
+			for j := range subagent.VolumeMounts {
+				if subagent.VolumeMounts[j].MountPath == "/workspace" {
+					primaryMount = &subagent.VolumeMounts[j]
+				}
+			}
+			Expect(primaryMount).NotTo(BeNil(), "seat %d missing primary /workspace mount", i)
+			Expect(primaryMount.ReadOnly).To(BeTrue(), "seat %d primary /workspace mount must be ReadOnly", i)
+		}
+	})
+
+	It("atomic admission: a second panel is held (no partial dispatch) while another panel's seats occupy the whole-panel cap", func() {
+		const projName = "vpd-proj-atomic"
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		// Saturate the whole-panel cap (max(defaultVerifierConcurrencyCap, 3) == 3)
+		// with 3 filler verifier Jobs unrelated to the panel's own name prefix.
+		fillerJobs := make([]*batchv1.Job, 0, 3)
+		for i := range 3 {
+			filler := makeVerifierJob(fmt.Sprintf("vpd-verifier-filler-%d", i), "default", projName, false)
+			Expect(k8sClient.Create(ctx, filler)).To(Succeed())
+			fillerJobs = append(fillerJobs, filler)
+		}
+		defer func() {
+			for _, j := range fillerJobs {
+				_ = k8sClient.Delete(ctx, j)
+			}
+		}()
+		Eventually(func() int {
+			var jobs batchv1.JobList
+			if err := mgrClient.List(ctx, &jobs, client.InNamespace("default"),
+				client.MatchingLabels{"tideproject.k8s/role": "verifier", "tideproject.k8s/project": projName}); err != nil {
+				return -1
+			}
+			return len(jobs.Items)
+		}, 5*time.Second, 50*time.Millisecond).Should(Equal(3))
+
+		const planRef = "vpd-plan-atomic"
+		const taskName = "vpd-task-atomic"
+		task := makeVerifyTask(taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make test-verify",
+		})
+		defer cleanupTask(taskName)
+
+		envReader := newMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, panelK3TestConfig())
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "success", CompletedAt: time.Now(),
+		})
+		attempt := completeExecutorJob(ctx, task)
+
+		Eventually(func(g Gomega) {
+			result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(result.RequeueAfter).To(Equal(10*time.Second),
+				"a cap-hit panel dispatch must defer via requeue, never error, never a partial dispatch")
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
+		baseName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		for i := range 3 {
+			var seatJob batchv1.Job
+			err := k8sClient.Get(ctx, types.NamespacedName{Name: fmt.Sprintf("%s-seat%d", baseName, i), Namespace: "default"}, &seatJob)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "no seat Job (including seat %d) may exist while the whole-panel cap is saturated — no partial dispatch", i)
+		}
+	})
+
+	It("reservation is incremental: a second reconcile does not grow ReservedFor(task.UID) beyond k*estimate", func() {
+		task, _, _, r, cleanup := dispatchK3Panel("vpd-proj-reserve", "vpd-plan-reserve", "vpd-task-reserve")
+		defer cleanup()
+
+		wantTotal := int64(3) * r.Deps.ReserveEstimateCents
+		Expect(r.Deps.Reservations.ReservedFor(string(task.UID))).To(Equal(wantTotal),
+			"first dispatch must reserve exactly k*estimate")
+
+		name := types.NamespacedName{Name: task.Name, Namespace: "default"}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(r.Deps.Reservations.ReservedFor(string(task.UID))).To(Equal(wantTotal),
+			"a re-reconcile of an already-dispatched panel must not grow the reservation past k*estimate (D-13 incremental idempotent pattern)")
+	})
+
+	It("no panel: k<=1 dispatch is byte-identical — single Job name has no -seat suffix and no verify-seat label", func() {
+		const projName = "vpd-proj-nopanel"
+		const planRef = "vpd-plan-nopanel"
+		const taskName = "vpd-task-nopanel"
+
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		task := makeVerifyTask(taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make test-verify",
+		})
+		defer cleanupTask(taskName)
+
+		envReader := newMapEnvReader()
+		r := newVerifyDispatchTaskReconciler(envReader) // no panel config — the plain reconciler
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "success", CompletedAt: time.Now(),
+		})
+		attempt := completeExecutorJob(ctx, task)
+
+		verifierJobName := podjob.VerifierJobName("task", string(task.UID), attempt)
+		var verifierJob batchv1.Job
+		// Same documented cache-race class as the K3 setup helper above
+		// (Pitfall 6 / level_verify_dispatch_test.go:682) — re-reconcile
+		// until the verifier Job is observed.
+		Eventually(func(g Gomega) {
+			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName, Namespace: "default"}, &verifierJob)).To(Succeed())
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
+		Expect(verifierJob.Labels).NotTo(HaveKey(owner.LabelVerifySeat),
+			"a k<=1 dispatch must carry NO verify-seat label — byte-identical to pre-Phase-58 behavior")
+
+		var seat0 batchv1.Job
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: verifierJobName + "-seat0", Namespace: "default"}, &seat0)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "k<=1 must never create a -seat0 suffixed Job")
+	})
+
+	// Phase 58 code review WR-03: dispatchVerifyPanel gated only the panel's
+	// BASE resolved vendor — a seat's own Vendor override (the diversity
+	// axis the chart schema, D-08, and this phase's own tests advertise)
+	// was never checked against the D-06 enabled-vendor set, so an
+	// unsupported seat vendor dispatched every time and crashed inside the
+	// Python verifier's own SUPPORTED_VENDORS gate — a permanent BLOCKED
+	// vote burning real, billable dispatch attempts instead of the benign,
+	// operator-visible UnsupportedVendor park every other chokepoint gets.
+	It("unsupported per-seat vendor override parks the whole panel before any seat dispatches", func() {
+		const projName, planRef, taskName = "vpd-proj-vendor-gate", "vpd-plan-vendor-gate", "vpd-task-vendor-gate"
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		task := makeVerifyTask(taskName, planRef, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make test-verify",
+		})
+		defer cleanupTask(taskName)
+
+		// amazon is recognized but NOT enabled (pkg/dispatch.enabledVendors)
+		// — the same D-06 gate every other dispatch chokepoint enforces.
+		// (Phase 63 PROV-03 enabled "openai" too — this test's own subject is
+		// the unsupported-vendor park, so it moved to a vendor that remains
+		// unsupported rather than proving nothing.)
+		unsupportedPanel := &pkgdispatch.VerifyPanel{
+			K: 2,
+			Seats: []pkgdispatch.VerifyPanelSeat{
+				{}, // falls through to the base (anthropic) vendor
+				{Vendor: "amazon", Model: "claude-3-via-bedrock"},
+			},
+			Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+		}
+		envReader := newMapEnvReader()
+		r := newVerifyPanelDispatchTaskReconciler(envReader, unsupportedPanel)
+		name := types.NamespacedName{Name: taskName, Namespace: "default"}
+
+		Expect(reconcileWithRetry(r.Reconcile, name, 4)).To(Succeed())
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+
+		envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+			TaskUID: string(task.UID), ExitCode: 0, Result: "success", CompletedAt: time.Now(),
+		})
+		completeExecutorJob(ctx, task)
+
+		Eventually(func(g Gomega) {
+			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+			cond := meta.FindStatusCondition(task.Status.Conditions, tideprojectv1alpha3.ConditionUnsupportedVendor)
+			g.Expect(cond).NotTo(BeNil(), "an unsupported seat vendor must set ConditionUnsupportedVendor")
+			g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
+		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+
+		baseName := podjob.VerifierJobName("task", string(task.UID), task.Status.Attempt)
+		var seat0 batchv1.Job
+		err := k8sClient.Get(ctx, types.NamespacedName{Name: baseName + "-seat0", Namespace: "default"}, &seat0)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(),
+			"an unsupported per-seat vendor must park BEFORE any seat Job is created — never a partial dispatch that burns real spend on the healthy seats")
 	})
 })
 

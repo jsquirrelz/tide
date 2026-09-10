@@ -1,0 +1,25 @@
+== reduce Task conditions ==
+Running=True (Dispatched): tidepool judge Job tide-task-f4123190-c0a9-44dc-8e04-f7cce01f0aef-1 dispatched (attempt 1)
+Succeeded=True (TidepoolJudgeApproved): tidepool judge selected winner "judge-fixture-reduce-s0"
+
+== succession state (bar = Plan Succeeded) ==
+KIND        NAME                      PHASE
+Project     judge-fixture-project     Running
+Milestone   judge-fixture-milestone   <none>
+Phase       judge-fixture-phase       <none>
+Plan        judge-fixture-plan        Succeeded
+Task        judge-fixture-reduce      Succeeded
+
+== final budget ==
+{
+    "costSpentCents": 106,
+    "plannerRolledUpUID": "tide-project-5ce4bf45-ca44-4589-95a8-18225549fd27-1",
+    "tokensSpent": 111331,
+    "windowStart": "2026-07-24T16:11:17Z"
+}
+
+== sibling winner labels ==
+NAME                      PHASE       WINNER
+judge-fixture-reduce-s0   Succeeded   true
+judge-fixture-reduce-s1   Succeeded   <none>
+judge-fixture-reduce-s2   Succeeded   <none>

@@ -34,31 +34,42 @@ var addWorktreeFunc = pkggit.AddWorktree
 // PVC before the subagent's Run() executes its prompt (which assumes a
 // `cd /workspace/worktrees/<task-uid>/` step succeeds).
 //
-// Role-based dispatch (D-A4 / D-B4):
+// Write-capability-based dispatch (D-A4 / D-B4 / Phase 57 D-G1):
 //
-//   - Planner Tasks (Role != "executor") emit artifacts to
-//     /workspace/artifacts/... only; they never touch the working repo, so
-//     they do NOT need a worktree. EnsureWorktree short-circuits returning
-//     nil for these — preserving the Phase 2 D-A4 invariant that planners
-//     have zero K8s verbs and zero repo-write surface.
-//   - Executor Tasks (Role == "executor") get an isolated working tree at
-//     <workspaceRoot>/worktrees/<TaskUID>/ via pkggit.AddWorktree (D-B4),
-//     so two executors in the same wave can commit concurrently without
-//     racing on a shared .git/index.
+//   - A REPO-WRITE-CAPABLE dispatch — an executor Task (Role=="executor",
+//     D-B4) or a Phase 57 rung-marked shadow-pair sibling
+//     (EnvelopeIn.Rung != "", D-G1) — gets an isolated working tree at
+//     <workspaceRoot>/worktrees/<TaskUID>/ via pkggit.AddWorktree, so two
+//     write-capable dispatches in the same wave can commit concurrently
+//     without racing on a shared .git/index. [pkgdispatch.EnvelopeIn]'s own
+//     write-capability predicate is the single gate this decision reads —
+//     see its doc comment before adding a new write-capable dispatch class.
+//   - An ordinary hierarchy planner (Role=="planner", Rung=="") emits
+//     artifacts to /workspace/artifacts/... only; it never touches the
+//     working repo, so it does NOT need a worktree. EnsureWorktree
+//     short-circuits returning nil for this case — preserving the Phase 2
+//     D-A4 invariant that an ordinary planner has zero K8s verbs and zero
+//     repo-write surface. This is the UNCHANGED D-A4 invariant from plan
+//     03-07, not a relaxation of it: DEFECTS.md #2 (Phase 57) was that the
+//     rung-sibling case above was wrongly routed through this same
+//     short-circuit before the write-capability predicate existed —
+//     widening the gate closes that defect without touching the
+//     ordinary-planner case.
 //
 // EnsureWorktree is idempotent: a re-call for a TaskUID that already has a
 // valid .git in its worktree directory returns nil without re-cloning. This
 // keeps the shim's pre-Run hook safe to invoke from a re-spawned subagent
 // Pod after a chaos-resume restart.
 //
-// On the executor path, EnsureWorktree fails fast if <workspaceRoot>/repo.git
-// is missing — the shared bare clone is a precondition that the Project
-// reconciler establishes before any Task Job dispatches; its absence is a
-// surface-able error (D-B6 first-push or initial-clone failure).
+// On the write-capable path, EnsureWorktree fails fast if
+// <workspaceRoot>/repo.git is missing — the shared bare clone is a
+// precondition that the Project reconciler establishes before any Task Job
+// dispatches; its absence is a surface-able error (D-B6 first-push or
+// initial-clone failure).
 func EnsureWorktree(in pkgdispatch.EnvelopeIn, workspaceRoot, branch string) error {
-	// D-A4 planner short-circuit. Anything not Role=="executor" (planner,
-	// hypothetical reviewer, etc.) returns immediately.
-	if in.Role != "executor" {
+	// D-A4 non-write-capable short-circuit. An ordinary hierarchy planner
+	// (Role=="planner", Rung=="") or a verifier returns immediately.
+	if !in.IsRepoWriteCapable() {
 		return nil
 	}
 

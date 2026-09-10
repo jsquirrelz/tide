@@ -117,6 +117,7 @@ func (r *PlanReconciler) sharedPVCName() string {
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=plans/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=plans/finalizers,verbs=update
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=phases,verbs=get;list;watch
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=milestones,verbs=get;list;watch
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;delete
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=waves,verbs=get;list;watch;create;update;patch;delete
@@ -190,6 +191,18 @@ func (r *PlanReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		}
 	}
 
+	// 4c. Phase 62 OVR-02: hold/kill/re-plan a rescoped Plan before any
+	// dispatch logic below runs. Tasks are not rescopable (D-05); this hook
+	// is intentionally absent from TaskReconciler.
+	if plan.Spec.Rescope != nil {
+		rescopeProject := r.resolveProjectForPlan(ctx, &plan)
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, rescopeProject, &plan, "plan", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
 	// 5. Dispatcher seam (REQ-SUB-01). Phase 3 splits this:
 	// 5a. Planner dispatch — fires when Plan has no Tasks yet (D-A2).
 	// 5b. Wave materialization — Phase 2 logic; runs once Tasks exist and
@@ -246,6 +259,15 @@ func (r *PlanReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 //
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tideprojectv1alpha3.Plan) (ctrl.Result, bool, error) {
+	// Phase 59 FAN-04 T-59-07-02: a scratch Plan synthesized by
+	// ensureRungHostingChain (hosting_chain.go) for a phase/milestone/
+	// project-rung generate-and-filter round is a materialization anchor
+	// only — it must NEVER itself be dispatched as a planner. Checked FIRST,
+	// before any other state-transition logic.
+	if plan.Labels[owner.LabelGenerateFilterHost] == "true" {
+		return ctrl.Result{}, true, nil
+	}
+
 	// Phase 12 CR-02 / CR-01 fix: AwaitingApproval early-return placed at the VERY
 	// TOP — BEFORE the tasks-exist List — because a parked Plan with
 	// reporter-materialized Tasks would otherwise take the tasks-exist exit to
@@ -255,6 +277,16 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	// bool, error) signature: dispatched=true suppresses reconcileWaveMaterialization.
 	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
 		if gates.CheckApprove(plan, "plan") {
+			// Phase 62 OVR-02/D-01: when this approval is superseding a
+			// rescope-parked re-plan, cull the old subtree through the SAME
+			// cascade cull uses BEFORE ever consuming the approve annotation
+			// or resuming — self-guards to done=true (no-op) when no rescope
+			// is pending, so ordinary approvals are unaffected.
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.Deps.Reservations, r.resolveProjectForPlan(ctx, plan), plan, "plan"); sErr != nil {
+				return ctrl.Result{}, true, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, true, nil
+			}
 			// Consume annotation + return to Running + record ApprovedByUser (D-04).
 			// Requeue immediately — the Running branch (below) calls
 			// handlePlannerJobCompletion which owns ChildCount-gated succession (D-03).
@@ -288,6 +320,18 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return ctrl.Result{}, true, nil
 	}
 
+	// Culled short-circuit — ABOVE the tasks-exist check, unlike the
+	// Succeeded/Failed guard below. Culled is a human-decided terminal
+	// (D-06): a culled Plan usually still owns its (culled) Tasks, so the
+	// activeTaskCount>0 exit below would return handled=false and let the
+	// caller run reconcileWaveMaterialization, where BoundaryDetected
+	// (all-Culled satisfies the boundary, WR-09) re-stamps the Plan
+	// Succeeded — the status fight the Phase 62 oversight kind specs
+	// caught live.
+	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
+		return ctrl.Result{}, true, nil
+	}
+
 	// If Tasks already exist for this Plan, skip planner dispatch — the
 	// Phase 2 Wave path runs.
 	var taskList tideprojectv1alpha3.TaskList
@@ -297,11 +341,21 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	); err != nil {
 		return ctrl.Result{}, false, fmt.Errorf("list tasks for plan %s: %w", plan.Name, err)
 	}
-	if len(taskList.Items) > 0 {
+	// Phase 62 D-01: an old, rescope-superseded Task stays held (visible,
+	// inert) but must not block a fresh re-plan dispatch — only count Tasks
+	// NOT carrying the supersede label.
+	activeTaskCount := 0
+	for i := range taskList.Items {
+		if !rescopeChildExcluded(&taskList.Items[i]) {
+			activeTaskCount++
+		}
+	}
+	if activeTaskCount > 0 {
 		return ctrl.Result{}, false, nil
 	}
 
-	// Terminal short-circuit.
+	// Terminal short-circuit (Culled is handled earlier, above the
+	// tasks-exist check — see the D-06 guard).
 	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || plan.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
 		return ctrl.Result{}, true, nil
 	}
@@ -366,6 +420,15 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		if held, res := checkDispatchHolds(ctx, earlyProject, "plan", plan.Name); held {
 			return res, true, nil
 		}
+		// Phase 62 OVR-01/02/03: the node-scoped sibling hold chain (culled ->
+		// rescope-held -> budget-exhausted) — see checkOversightHolds in
+		// oversight_holds.go. Called immediately AFTER checkDispatchHolds
+		// (D-62-10c: two readable concepts, never folded into one).
+		if held, res, oErr := checkOversightHolds(ctx, r.Client, earlyProject, "plan", plan.Name, plan); oErr != nil {
+			return ctrl.Result{}, true, oErr
+		} else if held {
+			return res, true, nil
+		}
 	}
 
 	// D3 in-flight cap gate — BEFORE pool Acquire (D-03: no slot leak).
@@ -414,6 +477,48 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return ctrl.Result{RequeueAfter: 1 * time.Second}, false, nil
 	}
 
+	// Phase 54 D-06 + Phase 63 PROV-01 D-06: recognized-but-not-enabled
+	// vendor gate, plus the non-default-vendor-requires-explicit-model gate
+	// — resolve BEFORE building the planner envelope and park benignly
+	// (never Failed, never silent) rather than dispatch a Job the subagent
+	// image would refuse.
+	if parked, res, gErr := vendorDispatchGate(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, project, "plan", r.Deps.HelmProviderDefaults); gErr != nil {
+		return ctrl.Result{}, true, gErr
+	} else if parked {
+		return res, true, nil
+	}
+
+	// Phase 61 FAN-05 D-12: mutual-exclusion check — BEFORE either round
+	// trigger below. Both level-wide gates open, or this Plan authoring
+	// both request fields, parks loudly rather than silently picking one.
+	if conflicted, res, cErr := checkTournamentGenerateFilterConflict(ctx, r.Client, r.Deps.Recorder, r.Deps, plan, &plan.Status.Conditions, "plan", plan.Spec.GenerateFilter != nil, plan.Spec.Tournament != nil); cErr != nil {
+		return ctrl.Result{}, true, cErr
+	} else if conflicted {
+		return res, true, nil
+	}
+
+	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared/planner-emitted
+	// generate-and-filter round trigger — inserted BEFORE the single-planner
+	// dispatch tail below. Config gate CLOSED at "plan" -> triggered=false,
+	// this function falls through byte-identical (D-15). Config gate OPEN
+	// -> a rails-bounded filter round materializes (or PARKS over-ceiling)
+	// and this function returns immediately.
+	if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Deps.Recorder, r.Deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.GenerateFilter); tErr != nil {
+		return ctrl.Result{}, true, tErr
+	} else if triggered {
+		return res, true, nil
+	}
+
+	// Phase 61 FAN-05 D-09/D-10: config-declared/planner-emitted tournament
+	// round trigger — mirrors the generate-and-filter trigger immediately
+	// above. Config gate CLOSED at "plan" -> triggered=false, this function
+	// falls through byte-identical.
+	if triggered, res, tErr := triggerTournamentRound(ctx, r.Client, r.Scheme, r.Deps.Recorder, r.Deps, plan, &plan.Status.Conditions, project, "plan", plan.Spec.Tournament); tErr != nil {
+		return ctrl.Result{}, true, tErr
+	} else if triggered {
+		return res, true, nil
+	}
+
 	// Phase 04.1 P1.2 fix: planner Jobs now share the full Phase 2 dispatch
 	// contract via podjob.BuildJobSpec(Kind=JobKindPlanner).
 	// Phase 52 D-04/OQ3: no longer single-shot — a REPAIRABLE plan-check
@@ -428,8 +533,31 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 	if plannerCaps.Iterations <= 0 {
 		plannerCaps.Iterations = defaultPlannerIterations
 	}
+
+	// Mint the signed token BEFORE building the envelope (plan 63-10 live
+	// finding, Rule 1 root fix): credproxy.Sign only depends on
+	// r.Deps.SigningKey/plan.UID/plannerCaps.WallClockSeconds — all already
+	// available here — so there is no reason to defer minting past
+	// BuildPlannerEnvelope's own call. The prior ordering built+marshaled
+	// envIn with an empty token placeholder and minted the real token only
+	// AFTERWARD for opts.SignedToken (the LEGACY CLI ANTHROPIC_API_KEY/
+	// ANTHROPIC_AUTH_TOKEN env-var path, jobspec.go) — so EnvelopeIn's own
+	// SignedToken field, the ONLY credential the LangGraph image's
+	// init_chat_model construction reads (env.raw.get("signedToken")), was
+	// ALWAYS empty for every plan-level dispatch. This was invisible for
+	// anthropic because _build_default_model falls back to
+	// os.environ.get("ANTHROPIC_API_KEY"), which DOES carry the real token
+	// via the legacy path — openai has no such fallback (no
+	// OPENAI_API_KEY-from-signedToken env var exists), so every openai
+	// plan-level dispatch failed closed with "Missing credentials" before
+	// ever reaching the network (live-observed, plan 63-10 Task 2).
+	token, err := credproxy.Sign(r.Deps.SigningKey, string(plan.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if err != nil {
+		return ctrl.Result{}, true, fmt.Errorf("mint planner signed token: %w", err)
+	}
+
 	plannerPrompt := outcomePromptOf(project)
-	envIn, envInJSON, err := BuildPlannerEnvelope("plan", plan, project, attempt, "", plannerPrompt, pkgdispatch.Caps{
+	envIn, _, err := BuildPlannerEnvelope("plan", plan, project, attempt, token, plannerPrompt, pkgdispatch.Caps{
 		WallClockSeconds: int(plannerCaps.WallClockSeconds),
 		Iterations:       int(plannerCaps.Iterations),
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, plan.Spec.SharedContext)
@@ -437,23 +565,33 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		return ctrl.Result{}, true, fmt.Errorf("build planner envelope: %w", err)
 	}
 
+	// Phase 56 D-11: tell the planner the per-shape fan-out ceiling BEFORE
+	// any fan-out block is authored — resolved through the SAME
+	// resolveTaskFanoutMaxShape/ResolveTidepoolRails chokepoint
+	// (dispatch_helpers.go) that stamps the reporter's
+	// TIDE_FANOUT_MAXSHAPE_TASK enforcement env below, in
+	// handlePlannerJobCompletion's reporter-Job build (T-56-04-03: one
+	// resolution point, prompt-promise and reporter-enforcement can never
+	// drift). "task" is hardcoded inside the resolver — the plan level is
+	// the only planner tier that emits Task children, the only Kind a
+	// tidepool block can appear on this phase (OQ-2).
+	envIn.FanoutMaxShape = resolveTaskFanoutMaxShape(project, r.Deps.FanoutDefaults)
+
 	// Phase 52 D-04: a re-plan attempt's bounded findings block — staged by
 	// dispatchPlanRepair onto replanFindingsAnnotation — seeds this fresh
 	// planner's prompt via the 52-03-pinned EnvelopeIn.RepairFindings field.
-	// Re-marshal only when present: the common (non-re-plan) case leaves
-	// envInJSON byte-identical to today's output.
 	if repairFindings := decodeReplanFindings(plan); len(repairFindings) > 0 {
 		envIn.RepairFindings = repairFindings
-		envInJSON, err = json.Marshal(envIn)
-		if err != nil {
-			return ctrl.Result{}, true, fmt.Errorf("marshal planner envelope with repair findings: %w", err)
-		}
 	}
 
-	// Mint a signed token for the credproxy sidecar.
-	token, err := credproxy.Sign(r.Deps.SigningKey, string(plan.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	// Phase 56: ResolveTidepoolRails' compiled floor is 5 (never zero), so
+	// FanoutMaxShape (above) is non-zero on every plan-level dispatch —
+	// BuildPlannerEnvelope's own marshal (discarded above) never carried
+	// this field, so this remarshal is unconditional now, not the rare
+	// re-plan-only case Phase 52 D-04 originally scoped it to.
+	envInJSON, err := json.Marshal(envIn)
 	if err != nil {
-		return ctrl.Result{}, true, fmt.Errorf("mint planner signed token: %w", err)
+		return ctrl.Result{}, true, fmt.Errorf("marshal planner envelope with fan-out ceiling: %w", err)
 	}
 
 	var secretUID string
@@ -508,6 +646,7 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		ProjectUID:           projectUID,
 		Caps:                 plannerCaps,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		// D-02/Phase 46: literal true — cross-reconcile dispatch-time site;
 		// the parent's sampled bit is not persisted (RESEARCH Pitfall 3's
 		// rejected schema change; see docs/observability.md).
@@ -580,6 +719,42 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 		return r.patchPlanRejected(ctx, plan, gates.RejectedReason(project))
 	}
 
+	// Phase 56 D-10 leg 1: a tidepool-shape rejection is stamped by the
+	// reporter Job (cmd/tide-reporter's annotateTidepoolShapeRejection, Plan
+	// 56-03) directly onto THIS Plan's own annotations — never surfaced
+	// through the planner Job's own envelope out.json — so this check must
+	// run BEFORE the envelope read and the generic ChildCount-gated
+	// succession logic below. A rejected shape's MaterializeChildCRDs call
+	// aborted the WHOLE BATCH before any Create (reject-before-create), so
+	// out.ChildCount's expected Task children will NEVER materialize:
+	// without this early check the Plan would requeue every 5s forever
+	// waiting for children that do not exist. The rejection drives the SAME
+	// plan-level re-plan loop a real plan-check REPAIRABLE verdict drives —
+	// sharing its LoopStatus.Iteration counter (OQ-3), never a second,
+	// parallel counter. The artifact stays planner-authored: this
+	// synthesizes a Finding FROM the rejection detail, it never rewrites the
+	// emitted tidepool spec.
+	if rejection, rejected := decodeTidepoolShapeRejection(plan); rejected {
+		if cErr := r.clearTidepoolShapeRejectionAnnotation(ctx, plan); cErr != nil {
+			logger.Error(cErr, "clear tidepool-shape-rejected annotation failed (non-fatal)", "plan", plan.Name)
+		}
+		syntheticOut := pkgdispatch.EnvelopeOut{
+			CompletedAt: time.Now(),
+			Verdict: &pkgdispatch.GateDecision{
+				Verdict: pkgdispatch.VerdictRepairable,
+				Summary: fmt.Sprintf("fan-out shape rejected: %q requested n=%d, ceiling is %d", rejection.Child, rejection.RequestedN, rejection.Ceiling),
+				Findings: []pkgdispatch.Finding{{
+					Dimension:    "fanOutShape",
+					Severity:     gateCommandFindingSeverity,
+					Confidence:   "high",
+					Evidence:     fmt.Sprintf("fan-out requested n=%d, ceiling is %d — re-emit within bounds", rejection.RequestedN, rejection.Ceiling),
+					SuggestedFix: fmt.Sprintf("Re-emit the %q tidepool block with n <= %d.", rejection.Child, rejection.Ceiling),
+				}},
+			},
+		}
+		return r.repairOrHaltPlan(ctx, plan, project, syntheticOut)
+	}
+
 	// Read tiny status from the dispatch Job's termination message for budget
 	// rollup and failure classification. ChildCRDs are NOT used here —
 	// materialization has moved to the reporter Job (REQ-09-01).
@@ -612,6 +787,64 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 		logger.Error(readErr, "plan planner envelope tiny-status read failed (non-fatal); deferring to children-based succession", "plan", plan.Name)
 	} else {
 		envReadOK = true
+	}
+
+	// 57-11 D-13: a LangGraph planner's structured-output miss (plan 57-08's
+	// _fail_emission_miss: exitCode!=0, zero children, terminalReason=
+	// invalid_output) is re-emittable, not terminally failed — route it
+	// through the SAME plan-level re-plan loop the tidepool-shape-rejection
+	// branch above drives, sharing its LoopStatus.Iteration counter (OQ-3:
+	// one shared counter, never a second parallel one). Checked immediately
+	// after the envelope read resolves (envReadOK/out are required inputs to
+	// isEmissionMiss, unlike the annotation-sourced tidepool rejection above)
+	// and BEFORE the ChildCount-gated succession further down. The artifact
+	// stays planner-authored: this synthesizes a Finding FROM the miss
+	// detail, it never fabricates children.
+	if isEmissionMiss(out, envReadOK) {
+		syntheticOut := pkgdispatch.EnvelopeOut{
+			CompletedAt: time.Now(),
+			Verdict: &pkgdispatch.GateDecision{
+				Verdict: pkgdispatch.VerdictRepairable,
+				Summary: fmt.Sprintf("child emission miss: %s", out.Reason),
+				Findings: []pkgdispatch.Finding{{
+					Dimension:  "childEmission",
+					Severity:   gateCommandFindingSeverity,
+					Confidence: "high",
+					Evidence:   out.Reason,
+					SuggestedFix: "Emit the decomposition by calling the structured emission tool " +
+						"(the planner's structured child-CRD output), with every child's kind drawn " +
+						"from the five allowlisted Kinds: Milestone, Phase, Plan, Task, Wave.",
+				}},
+			},
+		}
+		res, rErr := r.repairOrHaltPlan(ctx, plan, project, syntheticOut)
+		if rErr != nil {
+			return res, rErr
+		}
+		// Phase 33 PLANFAIL-02/03: repairOrHaltPlan's exhaustion leg
+		// (exhaustPlanVerifyLoop -> exhaustVerifyLoop) parks the Plan at
+		// VerifyHalted (or, under an EscalationRequireApproval policy,
+		// AwaitingApproval) by default — the correct outcome for a genuine
+		// plan-check REPAIRABLE verdict, where real children already exist
+		// and can proceed once the park lifts. An emission miss NEVER
+		// produced any children (isEmissionMiss requires ChildCount==0), so
+		// letting IT exhaust into the same benign park would hide
+		// planning-DAG corruption — exactly what isPlannerFailure's
+		// false-leaf guard exists to prevent (33-CONTEXT.md D-02). Detect
+		// exhaustion via the Phase patchLevelStatus just stamped in-memory
+		// (dispatchPlanRepair is the ONLY leg that clears Phase back to ""
+		// to continue the loop) and override to terminally Failed. Guarded
+		// on isPlannerFailure(out, envReadOK) — always true whenever
+		// isEmissionMiss(out, envReadOK) is true, since isEmissionMiss's
+		// ExitCode/ChildCount shape is a strict subset of isPlannerFailure's
+		// — kept explicit so this override's intent (and its dependency on
+		// the shared Phase-33 predicate) survives an independent edit to
+		// either predicate.
+		if plan.Status.Phase != "" && isPlannerFailure(out, envReadOK) {
+			return r.patchPlanFailed(ctx, plan, "EmissionMissExhausted",
+				fmt.Sprintf("bounded re-emit exhausted without a valid child-CRD emission: %s", out.Reason))
+		}
+		return res, nil
 	}
 
 	// Phase 42 D-01/D-02/D-04: synthesize at most one retroactive AGENT span
@@ -746,7 +979,7 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 			if !apierrors.IsNotFound(gErr) {
 				return ctrl.Result{}, fmt.Errorf("get reporter job %s: %w", reporterJobName, gErr)
 			}
-			skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "plan", r.Deps.HelmProviderDefaults).Vendor)
+			skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "plan", r.Deps.HelmProviderDefaults))
 			// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME
 			// inputs this level's AGENT span used above, so the reporter's LLM
 			// spans carry byte-identical session.id/metadata/tags.
@@ -762,6 +995,13 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 					MetadataJSON:      enrichmentMD,
 					Tags:              enrichmentTags,
 					Attempt:           attempt,
+					// Phase 56 D-11/T-56-04-03: the SAME resolved ceiling
+					// stamped into this Plan's own planner prompt above
+					// (reconcilePlannerDispatch's envIn.FanoutMaxShape) —
+					// one resolution point, so the plan's Task children can
+					// never see a prompt promise the reporter doesn't
+					// enforce identically.
+					FanoutMaxShapeTask: resolveTaskFanoutMaxShape(project, r.Deps.FanoutDefaults),
 				}, r.Scheme)
 			if cErr := r.Create(ctx, reporterJob); cErr != nil {
 				if !apierrors.IsAlreadyExists(cErr) {
@@ -881,6 +1121,12 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 	// moment approval lands. Mirrors milestone_controller.go:510-553.
 	if project != nil {
 		policy := gates.EvaluatePolicy(project.Spec.Gates, "plan")
+		// Phase 62 OVR-02/D-62-08c: a re-planned artifact always crosses the
+		// human gate before its subtree supersedes the old one, regardless
+		// of gate config. gates.EvaluatePolicy itself stays untouched.
+		if rescopeForcesApprovalPark(plan) {
+			policy = gates.PolicyApprove
+		}
 		if policy == gates.PolicyApprove || policy == gates.PolicyPause {
 			// Check if this level was already approved (permanent ApprovedByUser or
 			// ResumedByUser condition with Status=False means the park was lifted).
@@ -948,6 +1194,25 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 		// may have ChildCount>0 (children still materializing). Requeue; don't auto-succeed.
 		logger.V(1).Info("boundary push deferred: env reader present but unreadable, waiting (fallback)", "plan", plan.Name)
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
+
+	// 57-11 T-57-11-02: a genuine planner failure (isPlannerFailure — envelope
+	// readable, ExitCode!=0, zero children) that reaches this point is NOT a
+	// re-emittable emission miss: the isEmissionMiss branch above already
+	// returned for TerminalReason==invalid_output, so any isPlannerFailure
+	// match remaining here is tool_failure, blocked, cap_exceeded, or an
+	// UNSET terminal reason. Below this point the function's only remaining
+	// behavior is the boundary-push trigger and the verify-engagement/clear-
+	// to-"" tail — the SAME tail a genuine zero-Task SUCCESS (ExitCode==0)
+	// takes. Falling through would treat a crashed/blocked/cap-exceeded
+	// planner identically to a successful empty leaf, silently parking the
+	// Plan at Phase="" forever with no terminal signal — telemetry (the
+	// AGENT span above), budget rollup, and billing-halt classification have
+	// already run by this point, so this check runs last, after every other
+	// side effect a genuine failure must still produce.
+	if isPlannerFailure(out, envReadOK) {
+		return r.patchPlanFailed(ctx, plan, "PlannerFailed",
+			fmt.Sprintf("planner exited nonzero with no children: %s", out.Reason))
 	}
 
 	// Plan 04-06 W-2: boundary push trigger AFTER gate, BEFORE clearing
@@ -1137,6 +1402,17 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, false, nil
 	}
 
+	// Phase 54 D-06 + Phase 63 WR-01: D-06 explicit-model + D-05
+	// enabled-vendor gate — resolve BEFORE building the plan-check verifier
+	// envelope (buildPlanVerifierEnvelopeIn resolves the SAME vendor via
+	// resolveVerifierVendor) and park benignly rather than dispatch a Job
+	// the subagent image would refuse.
+	if parked, gateRes, gErr := verifierVendorDispatchGate(ctx, r.Client, r.Deps.Recorder, plan, &plan.Status.Conditions, project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults); gErr != nil {
+		return ctrl.Result{}, false, gErr
+	} else if parked {
+		return gateRes, false, nil
+	}
+
 	if r.Deps.ReserveEstimateCents > 0 {
 		r.Deps.Reservations.Reserve(string(plan.UID), r.Deps.ReserveEstimateCents)
 		reserved = true
@@ -1172,10 +1448,23 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		}
 	}
 	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	// 54-05 SC3 live-proof fix: mirrors task_controller.go's dispatchVerifier
+	// fix — the plan-check verifier Job's TRACEPARENT was never stamped, so
+	// native spans exported as orphan roots instead of parenting under the
+	// SAME span emitPlanEvaluatorSpan already uses for the coarse evaluator
+	// span (Plan's own immediate parent, Phase's persisted span ID).
+	var verifierParentPhaseSpanHex string
+	if plan.Spec.PhaseRef != "" {
+		var parentPh tideprojectv1alpha3.Phase
+		if err := r.Get(ctx, client.ObjectKey{Namespace: plan.Namespace, Name: plan.Spec.PhaseRef}, &parentPh); err == nil {
+			verifierParentPhaseSpanHex = parentPh.Status.PhaseTraceSpanID
+		}
+	}
 	job := podjob.BuildJobSpec(podjob.BuildOptions{
 		Kind:                  podjob.JobKindVerifier,
 		ParentObj:             plan,
 		Level:                 "plan",
+		TraceParent:           traceparentForLevel(project, verifierParentPhaseSpanHex, true),
 		Project:               project,
 		Attempt:               attempt,
 		SignedToken:           token,
@@ -1192,6 +1481,12 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		EstimatedCostCents:    r.Deps.ReserveEstimateCents,
 		WorktreeCheckoutImage: r.Deps.TidePushImage,
 		WorktreeBranch:        project.Status.Git.BranchName,
+		// D-11 (Plan 54-04): forward the manager's own OTLP endpoint/headers
+		// onto the verifier Job so 54-02's LangGraph instrumentation can
+		// actually export — mirrors the reporter Job's identical forwarding.
+		OTLPEndpoint:        r.Deps.OTLPEndpoint,
+		OTLPHeadersSecret:   r.Deps.OTLPHeadersSecret,
+		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + level +
 	// <level>-uid but not the project label — mirrors dispatchVerifier's own
@@ -1228,8 +1523,9 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 // buildPlanVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
 // plan-check verifier dispatch (Phase 52 D-01/D-03/D-09). Mirrors Task's
 // buildVerifierEnvelopeIn (task_controller.go): Role="verifier",
-// Provider.Vendor="langgraph" (the verifier is logically independent from
-// the planner that authored the plan). VerifyContext.GateCommand carries the
+// Provider.Vendor resolves via resolveVerifierVendor (Phase 54 D-07/D-08 —
+// the verifier is logically independent from the planner that authored the
+// plan). VerifyContext.GateCommand carries the
 // canonical single primary command from the resolved contract; Commands
 // carries the resolved ordered union [GateCommand] ++ commands — the full
 // pass-criteria list the verifier executes out-of-band (D-01). Branch is
@@ -1268,7 +1564,7 @@ func (r *PlanReconciler) buildPlanVerifierEnvelopeIn(ctx context.Context, plan *
 		LoopRunID:  string(plan.UID),
 		AttemptID:  fmt.Sprintf("%s-%d", plan.UID, attempt),
 		Provider: pkgdispatch.ProviderSpec{
-			Vendor: "langgraph",
+			Vendor: resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 			Model:  resolveVerifierModel(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
 		},
 		ProxyEndpoint: credproxyEndpoint,
@@ -1277,7 +1573,6 @@ func (r *PlanReconciler) buildPlanVerifierEnvelopeIn(ctx context.Context, plan *
 			GateCommand:       verification.GateCommand,
 			Commands:          commands,
 			RequiredArtifacts: verification.RequiredArtifacts,
-			EvaluatorRef:      verification.Evaluator,
 		},
 	}
 
@@ -1368,7 +1663,7 @@ func (r *PlanReconciler) emitPlanEvaluatorSpan(ctx context.Context, plan *tidepr
 	if out.RunEvidence != nil && len(out.RunEvidence.EvaluatorVersions) > 0 {
 		evaluatorVersion = out.RunEvidence.EvaluatorVersions[0]
 	}
-	synthesizeEvaluatorSpan(ctx, "plan", plan.Name, project, r.Deps.HelmProviderDefaults, verifierJob, out, envReadOK, evaluatorVersion, parentSpanID)
+	synthesizeEvaluatorSpan(ctx, "plan", plan.Name, project, r.Deps.HelmProviderDefaults, r.Deps.VerifyDefaults, verifierJob, out, envReadOK, evaluatorVersion, parentSpanID)
 }
 
 // settlePlanVerifierSpend rolls the plan-check verifier's real token spend
@@ -1528,6 +1823,67 @@ func (r *PlanReconciler) exhaustPlanVerifyLoop(ctx context.Context, plan *tidepr
 // the gates-annotation precedent, mirroring the approve/reject annotations'
 // own one-shot shape).
 const replanFindingsAnnotation = "tideproject.k8s/replan-findings"
+
+// tidepoolShapeRejectedAnnotation is the parent-CR annotation key
+// cmd/tide-reporter/main.go stamps when MaterializeChildCRDs rejects a
+// planner-emitted tidepool shape (Phase 56 D-10 leg 1, Plan 56-03's
+// annotateTidepoolShapeRejection). Duplicated here byte-identically rather
+// than imported — cmd/tide-reporter is a main package, and the annotation
+// key is a plain string wire contract, the same duplication discipline this
+// file already applies to replanFindingsAnnotation above and the gates
+// package's own annotation constants.
+const tidepoolShapeRejectedAnnotation = "tideproject.k8s/tidepool-shape-rejected"
+
+// tidepoolShapeRejection mirrors cmd/tide-reporter/main.go's
+// identically-named private struct — the small JSON object marshaled as
+// tidepoolShapeRejectedAnnotation's value. Field names/tags MUST stay
+// byte-identical to the reporter's struct: this is a cross-binary wire
+// contract with no shared Go type (pkg/dispatch stays import-clean of
+// api/v1alpha3, and cmd/tide-reporter is a main package neither side can
+// import).
+type tidepoolShapeRejection struct {
+	Child      string `json:"child"`
+	RequestedN int32  `json:"requestedN"`
+	Ceiling    int32  `json:"ceiling"`
+}
+
+// decodeTidepoolShapeRejection reads tidepoolShapeRejectedAnnotation back
+// into its structured shape. Fail-soft (mirrors decodeReplanFindings): a
+// missing annotation returns (zero, false); malformed JSON ALSO returns
+// (zero, false) rather than panicking or blocking the reconcile — per the
+// threat model, the annotation VALUE is derived from untrusted LLM output
+// and must be decoded defensively, while the reporter's exitInvariant(2)
+// exit code remains the authoritative rejection signal regardless of
+// whether this decode succeeds.
+func decodeTidepoolShapeRejection(plan *tideprojectv1alpha3.Plan) (tidepoolShapeRejection, bool) {
+	raw, ok := plan.Annotations[tidepoolShapeRejectedAnnotation]
+	if !ok || raw == "" {
+		return tidepoolShapeRejection{}, false
+	}
+	var rejection tidepoolShapeRejection
+	if err := json.Unmarshal([]byte(raw), &rejection); err != nil {
+		return tidepoolShapeRejection{}, false
+	}
+	return rejection, true
+}
+
+// clearTidepoolShapeRejectionAnnotation removes
+// tidepoolShapeRejectedAnnotation once consumed — mirrors
+// clearReplanFindingsAnnotation's "consume once acted on" idiom. A stale
+// annotation must never re-trigger the synthetic re-plan on a later,
+// unrelated reconcile. A no-op (zero API calls) when the annotation is
+// already absent — true for every ordinary (non-rejected) completion.
+func (r *PlanReconciler) clearTidepoolShapeRejectionAnnotation(ctx context.Context, plan *tideprojectv1alpha3.Plan) error {
+	if _, ok := plan.Annotations[tidepoolShapeRejectedAnnotation]; !ok {
+		return nil
+	}
+	annoPatch := client.MergeFrom(plan.DeepCopy())
+	newAnno := make(map[string]string, len(plan.Annotations))
+	maps.Copy(newAnno, plan.Annotations)
+	delete(newAnno, tidepoolShapeRejectedAnnotation)
+	plan.SetAnnotations(newAnno)
+	return r.Patch(ctx, plan, annoPatch)
+}
 
 // T-52-29 DoS mitigation: an unbounded findings block must never accumulate
 // on the Plan object. replanFindingsMaxCount caps the finding count;
@@ -1943,6 +2299,15 @@ func (r *PlanReconciler) patchPlanAwaitingApproval(ctx context.Context, plan *ti
 	if policy == gates.PolicyPause {
 		reason = tideprojectv1alpha3.ReasonPausedAtBoundary
 		message = "Plan paused at boundary; requires explicit resume"
+	}
+	// Phase 62 OVR-02/D-01: when a rescope hold is active, the park is
+	// warning the operator that approving supersedes (culls) the old
+	// subtree. Reads the hold condition directly (the gate-policy override
+	// above is the sole park-decision call site per file) — the two signals
+	// are equivalent in this window (Task 1 sets the hold in the same pass
+	// it stamps RescopeAppliedRevision).
+	if checkRescopeHold(plan) {
+		message = rescopeParkMessage
 	}
 	// Optimistic lock: a stale-snapshot re-park must not blind-merge over a
 	// concurrent approve's Running+ApprovedByUser write — that clobber consumes

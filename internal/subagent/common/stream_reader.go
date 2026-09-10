@@ -15,13 +15,14 @@ limitations under the License.
 */
 
 // Package common houses provider-agnostic primitives shared across every
-// subagent backend (Anthropic Claude Code today; OpenAI/Google/xAI/opencode
-// tomorrow). Per D-C1 the contract is: anthropic-specific code lives in
-// internal/subagent/anthropic/; provider-neutral plumbing (JSONL line
-// reading, compiled-in prompt templates) lives here. The package must NOT
-// import the CRD types package (CRD-agnostic by design) and must NOT mention
-// any vendor by name — that asymmetry is what lets a future
-// internal/subagent/openai/ reuse this code unchanged.
+// subagent backend. Per D-C1 the contract is: vendor-specific code lives in
+// its own internal/subagent/<vendor>/ package (the anthropic-CLI runtime that
+// originally occupied one such package was removed in Phase 63 D-02);
+// provider-neutral plumbing (JSONL line reading, compiled-in prompt
+// templates) lives here. The package must NOT import the CRD types package
+// (CRD-agnostic by design) and must NOT mention any vendor by name — that
+// asymmetry is what lets a future internal/subagent/openai/ reuse this code
+// unchanged.
 package common
 
 import (

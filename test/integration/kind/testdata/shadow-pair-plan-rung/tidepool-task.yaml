@@ -1,0 +1,65 @@
+# tidepool-task.yaml — the single config-declared reduce-shaped Task that
+# drives the plan-rung shadow pair (Phase 57 D-01, plan 57-14). Apply LAST
+# (README.md apply-order step 4), after project.yaml's hierarchy exists, the
+# owning Plan is stamped Validated, and this Task's promptPath artifact has
+# been seeded onto the real per-Project PVC subpath.
+#
+# Spec.Tidepool.Reduce != nil with no existing group-membership label is the
+# CONFIG-DECLARED discriminator (task_controller.go Reconcile step 5): the
+# controller's expandConfigDeclaredTidepool auto-expands this ONE Task into 2
+# sibling Tasks (shadow-pair-plan-rung-reduce-s0/-s1, each an identical
+# deep-copy of this Spec with Tidepool nil'd) and patches THIS Task in place
+# into the group's reduce CR. No sibling YAML to hand-author.
+#
+# spec.tidepool.rung = project makes BOTH siblings dispatch as PLANNERS at
+# the project rung (Role="planner", Level="project") instead of ordinary
+# task executors — the shipped planner path this whole shadow-pair proves out.
+# Phase 57.1 plan 07: re-pointed in place from the milestone rung. project is
+# the ONE rung where the config key does NOT match the rung name: per
+# levelOverrideKey (internal/controller/dispatch_helpers.go), a project-rung
+# dispatch resolves through Levels.milestone (the level-offset — a
+# project-scoped dispatch authors MILESTONE.md, so the artifact-naming
+# convention offsets by one level). See system-candidate.yaml and
+# system-experiment.yaml's own header comments for the same offset.
+# siblingOverrides[0] (index 0, REFERENCE) carries the CLI image;
+# siblingOverrides[1] (index 1, CANDIDATE) carries the LangGraph image — the
+# ordering contract from plan 57-13. Do NOT put "rung" inside a
+# siblingOverrides entry: the field does not exist there (TidepoolSpec.Rung
+# is declared once, at the group level, deliberately — see task_types.go's
+# doc comment on Rung).
+#
+# strategy: quorum is a DETERMINISTIC reduce (D-08) — no billable Job at the
+# reduce step. The floor judgment happens separately, at the
+# SystemExperiment evaluator (system-experiment.yaml), where SYS-01's
+# evidence lives.
+#
+# __CLI_IMAGE__ / __LANGGRAPH_IMAGE__ are substituted at apply time — see
+# README.md's apply-order step 4 for the sed invocation and default values.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  name: shadow-pair-plan-rung-reduce
+  namespace: tide-shadow-pair-plan-rung
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+    tideproject.k8s/wave-index: "0"
+spec:
+  planRef: shadow-pair-plan-rung-plan
+  promptPath: "children/shadow-pair-plan-rung-task.json"
+  filesTouched:
+    - PLAN.md
+  declaredOutputPaths:
+    - PLAN.md
+  tidepool:
+    # "n" is quoted: kubectl's YAML 1.1 parser coerces the bare key n:
+    # (like y:/no:/off:) to the boolean false, which then strict-decodes as
+    # the unknown field spec.tidepool.false. Quoting forces the literal
+    # key "n".
+    "n": 2
+    rung: project
+    siblingOverrides:
+      - image: __CLI_IMAGE__
+      - image: __LANGGRAPH_IMAGE__
+    reduce:
+      strategy: quorum
+      minSuccess: 2

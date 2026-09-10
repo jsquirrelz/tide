@@ -66,6 +66,18 @@ spec:
           - --verify-levels-json={{ .Values.subagent.verify.levels | toJson }}
           {{- end }}
           # phase53-verify-args-injected
+          {{- if .Values.subagent.generateFilter }}
+          {{- if .Values.subagent.generateFilter.levels }}
+          - --generate-filter-levels-json={{ .Values.subagent.generateFilter.levels | toJson }}
+          {{- end }}
+          {{- end }}
+          # phase59-generate-filter-args-injected
+          {{- if .Values.subagent.tournament }}
+          {{- if .Values.subagent.tournament.levels }}
+          - --tournament-levels-json={{ .Values.subagent.tournament.levels | toJson }}
+          {{- end }}
+          {{- end }}
+          # phase61-tournament-args-injected
         command:
         - /manager
         env:
@@ -90,6 +102,13 @@ spec:
         # Tag- or digest-qualified values (containing ":" after last "/" or "@sha256:")
         # pass through verbatim. Bare refs get ":<appVersion>" appended automatically.
         # Digest pinning passes through unchanged — recommended for production.
+        #
+        # NAME IS HISTORICAL (Phase 63 plan 11, MIG-06): this env var name
+        # predates the LangGraph image becoming the default and is NOT
+        # CLI-specific — it carries subagent.defaults.image's value regardless
+        # of which runtime that image selects (CLI or LangGraph, via the
+        # envelope's Role). Renaming it would break every operator's existing
+        # override for no functional gain (values.yaml is a FIXED contract).
         - name: CLAUDE_SUBAGENT_IMAGE
           {{- $img := required "subagent.defaults.image must be a non-empty image ref (e.g. ghcr.io/jsquirrelz/tide-stub-subagent:latest)" .Values.subagent.defaults.image }}
           {{- if or (regexMatch ":[^/]+$" $img) (contains "@" $img) }}
@@ -112,6 +131,15 @@ spec:
         - name: TIDE_LEADER_RETRY_SECONDS
           value: "{{ .Values.leaderElection.retryPeriodSeconds | default 2 }}"
         # phase3-env-injected
+        - name: TIDE_DEFAULT_VENDOR_MILESTONE
+          value: "{{ .Values.subagent.levels.milestone.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
+        - name: TIDE_DEFAULT_VENDOR_PHASE
+          value: "{{ .Values.subagent.levels.phase.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
+        - name: TIDE_DEFAULT_VENDOR_PLAN
+          value: "{{ .Values.subagent.levels.plan.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
+        - name: TIDE_DEFAULT_VENDOR_TASK
+          value: "{{ .Values.subagent.levels.task.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
+        # phase54-vendor-env-injected
         # Phase 4 plan 04-14 (D-O3): OTel env vars read by internal/otelinit.
         # Empty OTEL_EXPORTER_OTLP_ENDPOINT → no-op TracerProvider (zero
         # overhead, default posture for plain clusters). Sampler is env-driven
@@ -138,11 +166,26 @@ spec:
         - name: TIDE_VERIFIER_IMAGE
           value: "{{ .Values.images.tideLanggraphVerifier.repository }}:{{ .Values.images.tideLanggraphVerifier.tag | default .Chart.AppVersion }}"
         # phase53-verifier-image-env-injected
+        {{- if .Values.subagent.egress.enabled }}
+        - name: TIDE_EGRESS_PROXY_ENDPOINT
+          value: "http://{{ include "tide.fullname" . }}-egress-proxy.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.subagent.egress.proxy.port | default 3128 }}"
+        {{- end }}
+        # phase57-egress-proxy-endpoint-injected
         {{- if .Values.subagent.verify.model }}
         - name: TIDE_VERIFIER_MODEL
           value: {{ .Values.subagent.verify.model | quote }}
         {{- end }}
         # phase53-verify-model-env-injected
+        {{- if .Values.subagent.verify.vendor }}
+        - name: TIDE_VERIFIER_VENDOR
+          value: {{ .Values.subagent.verify.vendor | quote }}
+        {{- end }}
+        # phase54-verify-vendor-env-injected
+        - name: TIDE_FANOUT_MAXSHAPE_TASK
+          value: "{{ .Values.fanout.levels.task.maxShape | default .Values.fanout.defaults.maxShape | default 5 }}"
+        - name: TIDE_FANOUT_AGGREGATE_CAP
+          value: "{{ .Values.fanout.defaults.aggregateCap | default 10 }}"
+        # phase56-fanout-env-injected
         - name: TIDE_REPORTER_IMAGE
           value: "{{ .Values.images.tideReporter.repository }}:{{ .Values.images.tideReporter.tag | default .Chart.AppVersion }}"
         # phase9-reporter-env-injected

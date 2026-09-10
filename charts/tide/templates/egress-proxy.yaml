@@ -1,0 +1,208 @@
+{{- /* egress-proxy.yaml — the default subagent.egress.backend="proxy" renderer
+(Phase 57 D-10). ConfigMap + Deployment + Service in one file so the augment
+script needs only one new copy line and the shared enabled/backend guard
+lives in exactly one place.
+
+Scope fence (T-57-09 threat register): this proxy is the sanctioned path for
+the write-capable authoring image's bash/gate-command SUBPROCESS network
+traffic ONLY. LLM API traffic already terminates at the localhost credproxy
+sidecar (a K8s 1.33 native sidecar in the SAME pod) and never reaches this
+proxy — never add an allow rule for an LLM provider host here; that traffic
+never leaves the pod, so such a rule is always a no-op and a tell the
+credproxy topology was misread.
+
+Cross-plan contract: this Service's rendered name,
+"{{ include "tide.fullname" . }}-egress-proxy", reachable cluster-wide as
+"<name>.{{ .Release.Namespace }}.svc.cluster.local:<port>", is what plan
+57-10 threads into every dispatch pod's HTTPS_PROXY/HTTP_PROXY env (via the
+manager's new TIDE_EGRESS_PROXY_ENDPOINT env var — the ONE new manager env
+var this phase's egress work adds; wired in plan 57-10, not here). Read this
+file's SUMMARY for the exact name/port plan 57-10 depends on. */ -}}
+{{- if .Values.subagent.egress.enabled }}
+{{- $backend := .Values.subagent.egress.backend | default "proxy" }}
+{{- if ne $backend "proxy" }}
+{{- fail (printf "subagent.egress.backend %q is not implemented — \"proxy\" is the only backend this phase ships (Phase 57 D-10, T-57-09-03). An \"istio\" renderer (ServiceEntry + outboundTrafficPolicy: REGISTRY_ONLY) is documented as a future alternative in values.yaml's subagent.egress.backend comment; it does not exist yet. Refusing to silently render no enforcement — pick backend: proxy or build the renderer." $backend) }}
+{{- end }}
+{{- $classes := .Values.subagent.egress.classes }}
+{{- /* Curated, illustrative package-manager registry hosts (Claude's
+Discretion — no locked list exists upstream). Rendered as DATA below, never
+as proxy-side logic, so a class with packageManagers: true has its implied
+hosts fully visible via `kubectl get cm -o yaml` rather than hidden behind a
+boolean the proxy image interprets itself. */ -}}
+{{- $pkgHosts := list "registry.npmjs.org" "pypi.org" "files.pythonhosted.org" "proxy.golang.org" "sum.golang.org" "index.crates.io" "static.crates.io" }}
+{{- $allHosts := list }}
+{{- $aclByClass := dict }}
+{{- range $className, $class := $classes }}
+{{- $hosts := $class.allowedHosts | default list }}
+{{- $allHosts = concat $allHosts $hosts }}
+{{- $entry := dict "allowedHosts" $hosts "packageManagers" ($class.packageManagers | default false) }}
+{{- if $class.packageManagers }}
+{{- $allHosts = concat $allHosts $pkgHosts }}
+{{- $entry = set $entry "packageManagerHosts" $pkgHosts }}
+{{- end }}
+{{- $aclByClass = set $aclByClass $className $entry }}
+{{- end }}
+{{- $allHosts = $allHosts | uniq | sortAlpha }}
+---
+# Egress-proxy ACL ConfigMap (Phase 57 D-10).
+#
+# allowed-hosts.txt is the flattened, deduplicated hostname allowlist the
+# proxy image (images/tide-egress-proxy/entrypoint.sh) actually enforces via
+# TIDE_EGRESS_ALLOWED_HOSTS_FILE — the UNION across every declared dispatch
+# class below. This phase ships ONE shared proxy Service for all classes
+# (the default backend's scope, subagent.egress.classes' own comment in
+# values.yaml); per-class routing/enforcement to a distinct proxy per class
+# is a future extension, not this release's contract. An empty union (no
+# class declares allowedHosts, no class sets packageManagers) renders an
+# EMPTY allowed-hosts.txt — the entrypoint script's own fail-closed
+# behavior (T-57-05-02) then denies all egress, never allows-all.
+#
+# acl-by-class.yaml is NOT read by the proxy — it exists purely so the
+# effective ACL stays auditable per-class via `kubectl get cm -o yaml`
+# (which class contributed which host, including package-manager-implied
+# hosts rendered as data rather than opaque proxy-side logic).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tide.fullname" . }}-egress-proxy-acl
+  labels:
+    {{- include "tide.labels" . | nindent 4 }}
+    app.kubernetes.io/component: egress-proxy
+data:
+  allowed-hosts.txt: |
+    {{- range $allHosts }}
+    {{ . }}
+    {{- end }}
+  acl-by-class.yaml: |
+    {{- toYaml $aclByClass | nindent 4 }}
+---
+# Egress-proxy Deployment (Phase 57 D-10). Mirrors dashboard-deployment.yaml's
+# Deployment idiom: .enabled guard (folded into the shared enabled+backend
+# guard above), tide.fullname/tide.labels helpers, image + tag-default
+# rendering, and the chart's non-negotiable security floor with NO
+# exceptions for this Pod despite it terminating untrusted-repo-adjacent
+# subprocess traffic — the floor is exactly why a compromised proxy process
+# still cannot escalate.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tide.fullname" . }}-egress-proxy
+  labels:
+    control-plane: egress-proxy
+    {{- include "tide.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.subagent.egress.proxy.replicas | default 1 }}
+  # Live-cluster-caught bug (plan 57-12's egress_policy_test.go): a YAML
+  # mapping tolerates duplicate keys and silently keeps only the LAST one —
+  # tide.selectorLabels ALSO sets app.kubernetes.io/name (to the generic
+  # chart name "tide"), so with the include ordered first, the literal
+  # app.kubernetes.io/name: tide-egress-proxy below wins the duplicate-key
+  # collapse and is what pods/Service/Deployment actually carry. Reversing
+  # this order (include last) silently reverts every dispatch-egress
+  # NetworkPolicy's podSelector to matching zero real pods — a rendered-YAML
+  # assertion cannot see this; only a live selector-to-pod match can.
+  selector:
+    matchLabels:
+      {{- include "tide.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/name: tide-egress-proxy
+      control-plane: egress-proxy
+  template:
+    metadata:
+      labels:
+        {{- include "tide.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/name: tide-egress-proxy
+        control-plane: egress-proxy
+      annotations:
+        kubectl.kubernetes.io/default-container: egress-proxy
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: egress-proxy
+        image: "{{ .Values.subagent.egress.proxy.image.repository }}:{{ .Values.subagent.egress.proxy.image.tag | default .Chart.AppVersion }}"
+        imagePullPolicy: {{ .Values.subagent.egress.proxy.image.pullPolicy | default "IfNotPresent" }}
+        env:
+        # Read by images/tide-egress-proxy/entrypoint.sh at container start
+        # (Phase 57 plan 57-05). File-sourced (not TIDE_EGRESS_ALLOWED_HOSTS
+        # directly) so the ACL survives a config change without an image
+        # rebuild — only a ConfigMap update + Pod restart.
+        - name: TIDE_EGRESS_ALLOWED_HOSTS_FILE
+          value: /etc/tide-egress-proxy/allowed-hosts.txt
+        - name: TIDE_EGRESS_PROXY_PORT
+          value: "{{ .Values.subagent.egress.proxy.port | default 3128 }}"
+        ports:
+        - containerPort: {{ .Values.subagent.egress.proxy.port | default 3128 }}
+          name: proxy
+          protocol: TCP
+        # Readiness gates the NetworkPolicy's only permitted destination
+        # being genuinely up before dispatch pods depend on it (T-57-09-05
+        # adjacent: a not-yet-ready proxy would otherwise silently black-hole
+        # every dispatch pod's subprocess network calls).
+        readinessProbe:
+          tcpSocket:
+            port: proxy
+          initialDelaySeconds: 3
+          periodSeconds: 5
+        livenessProbe:
+          tcpSocket:
+            port: proxy
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        volumeMounts:
+        - name: acl
+          mountPath: /etc/tide-egress-proxy
+          readOnly: true
+        # images/tide-egress-proxy/Dockerfile: /var/cache/squid is the ONE
+        # writable path in this image (rendered runtime config AND squid's
+        # deny-all cache dir both live there) — mount an emptyDir over it so
+        # readOnlyRootFilesystem: true below stays satisfiable everywhere
+        # else. A proxy that cannot start under this floor is a plan 57-05
+        # bug to fix there, never a reason to relax the floor here.
+        - name: cache
+          mountPath: /var/cache/squid
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+      volumes:
+      - name: acl
+        configMap:
+          name: {{ include "tide.fullname" . }}-egress-proxy-acl
+      - name: cache
+        emptyDir: {}
+      terminationGracePeriodSeconds: 10
+---
+# Egress-proxy Service (Phase 57 D-10). ClusterIP only — no NodePort/
+# LoadBalancer; this Service is an internal choke point for dispatch pods,
+# never operator-facing. Reachable cluster-wide (any project namespace) at
+# "{{ include "tide.fullname" . }}-egress-proxy.{{ .Release.Namespace }}.svc.cluster.local:<port>"
+# — plan 57-10 threads that FQDN into every dispatch pod's HTTPS_PROXY env,
+# which is why this Service's name/port is a recorded cross-plan contract
+# (see this file's header comment and the plan's SUMMARY).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tide.fullname" . }}-egress-proxy
+  labels:
+    control-plane: egress-proxy
+    {{- include "tide.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  # Same duplicate-key ordering as the Deployment above — the include must
+  # come first so the literal app.kubernetes.io/name: tide-egress-proxy
+  # wins the collapse and this selector matches the pod template's real
+  # labels (and the NetworkPolicy's own literal podSelector value).
+  selector:
+    {{- include "tide.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/name: tide-egress-proxy
+    control-plane: egress-proxy
+  ports:
+  - name: proxy
+    port: {{ .Values.subagent.egress.proxy.port | default 3128 }}
+    protocol: TCP
+    targetPort: proxy
+{{- end }}

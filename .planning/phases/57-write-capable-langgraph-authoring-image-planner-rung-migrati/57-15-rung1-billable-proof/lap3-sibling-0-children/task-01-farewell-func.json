@@ -1,0 +1,11 @@
+{
+  "kind": "Task",
+  "name": "task-01-farewell-func",
+  "spec": {
+    "planRef": "shadow-pair-plan-rung",
+    "dependsOn": [],
+    "filesTouched": ["main.go"],
+    "declaredOutputPaths": ["main.go"],
+    "prompt": "You are working in the repository root. The file main.go currently contains:\n\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"fmt\"\n\n// Greeting returns a deterministic greeting for name.\nfunc Greeting(name string) string {\n\treturn \"Hello, \" + name + \"!\"\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n}\n\nYour job: add the function `func Farewell(name string) string` to main.go, immediately after the Greeting function and before func main(). The function must:\n- Have a doc comment: `// Farewell returns a deterministic farewell for name.`\n- Return the literal expression `\"Goodbye, \" + name + \"!\"` using the identical one-line body style as Greeting.\n- Be written as a single-line body: `return \"Goodbye, \" + name + \"!\"`\n\nDo NOT modify func main(), go.mod, go.sum, or any other file. Only add the Farewell function to main.go.\n\nThe resulting main.go must look exactly like this (preserve all existing content, add only the new function):\n\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"fmt\"\n\n// Greeting returns a deterministic greeting for name. The TIDE medium-sample\n// outcome prompt operates on this function — TIDE plans a modification,\n// commits the change to the local-only git remote, and pushes back.\nfunc Greeting(name string) string {\n\treturn \"Hello, \" + name + \"!\"\n}\n\n// Farewell returns a deterministic farewell for name.\nfunc Farewell(name string) string {\n\treturn \"Goodbye, \" + name + \"!\"\n}\n\nfunc main() {\n\tfmt.Println(Greeting(\"world\"))\n}\n\nAcceptance criterion: main.go on disk contains `func Farewell(name string) string` with body `return \"Goodbye, \" + name + \"!\"` and the file is otherwise identical to the original."
+  }
+}

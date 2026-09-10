@@ -1,0 +1,124 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Project","metadata":{"annotations":{},"labels":{"app.kubernetes.io/managed-by":"tide-fixture","app.kubernetes.io/name":"tide","tideproject.k8s/fixture":"shadow-pair-plan-rung"},"name":"shadow-pair-plan-rung-project","namespace":"tide-shadow-pair-plan-rung"},"spec":{"budget":{"absoluteCapCents":500,"evalCapCents":200},"gates":{"milestone":"auto","pauseBetweenWaves":false,"phase":"auto","plan":"auto","task":"auto"},"git":{"credsSecretRef":"tide-provider-secret","repoURL":"http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git"},"maxAttemptsPerTask":1,"providerSecretRef":"tide-provider-secret","schemaRevision":"v1alpha3","subagent":{"levels":{"plan":{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:260729-lift"}}},"targetRepo":"http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git"}}
+  creationTimestamp: "2026-07-30T03:45:03Z"
+  finalizers:
+  - tideproject.k8s/project-cleanup
+  generation: 5
+  labels:
+    app.kubernetes.io/managed-by: tide-fixture
+    app.kubernetes.io/name: tide
+    tideproject.k8s/fixture: shadow-pair-plan-rung
+  name: shadow-pair-plan-rung-project
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "132699"
+  uid: c0393bb4-1b97-4649-ad96-1a23d3f0d121
+spec:
+  budget:
+    absoluteCapCents: 500
+    evalCapCents: 200
+  failureProfile: strict
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+  git:
+    credsSecretRef: tide-provider-secret
+    repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  maxAttemptsPerTask: 1
+  outcomePrompt: |
+    <!--
+    fixture-prompt.md — the plan-level decomposition prompt BOTH shadow-pair
+    siblings receive verbatim (via tidepool-task.yaml's promptPath artifact,
+    rendered into plan_planner.tmpl's "Original prompt:" section — see
+    internal/subagent/common/templates/plan_planner.tmpl). Reused unchanged by
+    plan 57-15's promotion lap and, with only the rung value changed elsewhere
+    in this directory, by Phase 57.1's remaining three rungs (this file itself
+    only changes if a rung needs a different artifact shape — see README.md).
+
+    Deliberately small and bounded: cheap-tier-completable, cheaply judged by
+    the floor evaluator, and small enough that the billable lap in plan 57-15
+    costs single digits of dollars. Targets the demo-remote fixture module
+    (examples/tide-demo-fixture, cloned via examples/projects/medium's in-cluster
+    remote — see project.yaml) whose main.go currently defines only
+    `func Greeting(name string) string`.
+    -->
+
+    Decompose this plan into Tasks that add a small, symmetrical `Farewell`
+    feature to this repository's `main.go`, mirroring the style already
+    established by the existing `Greeting` function. The task DAG must cover
+    exactly these three named deliverables:
+
+    1. Add `func Farewell(name string) string` to `main.go`, returning the
+       literal string `"Goodbye, " + name + "!"`, written in the same one-line
+       style as `Greeting`.
+    2. Update `func main()` to also call `fmt.Println(Farewell("world"))` on a
+       new line immediately after the existing `Greeting` print.
+    3. Add a table-driven test for `Farewell` in `main_test.go`, mirroring the
+       existing `Greeting` test's structure and naming conventions.
+
+    Constraints:
+
+    - Do not modify `go.mod`, `go.sum`, or any file other than `main.go` and
+      `main_test.go`.
+    - Respect the file-touch rule: any two tasks that both declare `main.go` in
+      `filesTouched` must be sequenced via `dependsOn`, not left as parallel
+      siblings in the same wave.
+    - Keep the decomposition to 2-3 tasks total. Do not add scope beyond the
+      three deliverables above — this is a bounded comparison fixture, not an
+      invitation to expand the feature.
+  planAdmission: {}
+  providerSecretRef: tide-provider-secret
+  schemaRevision: v1alpha3
+  secretRefs: {}
+  subagent:
+    levels:
+      plan:
+        image: ghcr.io/jsquirrelz/tide-claude-subagent:260729-lift
+  targetRepo: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  verification: {}
+status:
+  boundaryPush:
+    attempts: 5
+    lastAttemptTime: "2026-07-30T03:53:33Z"
+    lastError: artifact-stage-failed
+  budget:
+    costSpentCents: 29
+    plannerRolledUpUID: tide-project-c0393bb4-1b97-4649-ad96-1a23d3f0d121-1
+    tokensSpent: 10553
+    windowStart: "2026-07-30T03:45:49Z"
+  conditions:
+  - lastTransitionTime: "2026-07-30T03:45:43Z"
+    message: Init Job tide-init-c0393bb4-1b97-4649-ad96-1a23d3f0d121 completed successfully
+    reason: Initialized
+    status: "True"
+    type: Ready
+  - lastTransitionTime: "2026-07-30T03:45:43Z"
+    message: Planner Job tide-project-c0393bb4-1b97-4649-ad96-1a23d3f0d121-1 dispatched
+    reason: PlannerDispatched
+    status: "True"
+    type: AuthoringPlanner
+  - lastTransitionTime: "2026-07-30T03:45:54Z"
+    message: Clone Job succeeded; run branch provisioned.
+    observedGeneration: 2
+    reason: CloneSucceeded
+    status: "False"
+    type: CloneFailed
+  - lastTransitionTime: "2026-07-30T03:50:43Z"
+    message: 'Boundary push did not land after 5 attempts; last error: "artifact-stage-failed"'
+    reason: PushFailed
+    status: "False"
+    type: BoundaryPushed
+  git:
+    baseSHA: f54097fb84e5bf07b959158e80dbbae890c4ec48
+    branchName: tide/run-shadow-pair-plan-rung-project-1785383143
+    cloneComplete: true
+    lastPushedSHA: b9d5800db89f14ed132f15c3c917e446e30e167e
+  loopStatus: {}
+  phase: Running
+  plannerSpanEmittedUID: 72e608ef-42aa-467e-a410-317167607304
+  projectReporterSpawnedUID: 72e608ef-42aa-467e-a410-317167607304

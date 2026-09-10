@@ -20,6 +20,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.culled) || (has(self.culled) && self.culled == oldSelf.culled)",message="cull marker is immutable once set (D-06: culled is terminal; rescope the parent to recover)"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision >= oldSelf.rescope.revision)",message="rescope revision must not move backwards"
+
 // PlanSpec defines the desired state of Plan.
 type PlanSpec struct {
 	// PhaseRef is the name of the owning Phase (same namespace).
@@ -55,6 +58,47 @@ type PlanSpec struct {
 	// plan-check stage is off.
 	// +optional
 	Verification VerificationSpec `json:"verification,omitempty"`
+
+	// GenerateFilter is a generate-and-filter round request (Phase 59
+	// FAN-04/D-04) this Plan's parent planner may attach when emitting this
+	// child. Presence alone does not fire a round — the chart-config gate
+	// (subagent.generateFilter.levels.plan.enabled) plus rails resolution at
+	// dispatch admission decide whether it fires, exactly as tidepool.n does
+	// not self-admit. Mutually exclusive with Tournament (61-CONTEXT.md
+	// D-12) — authoring both on the same child is a config error parked at
+	// admission, never a silent precedence pick.
+	// +optional
+	GenerateFilter *GenerateFilterRequest `json:"generateFilter,omitempty"`
+
+	// Tournament is a tournament-round request (Phase 61 FAN-05/D-10) this
+	// Plan's parent planner may attach when emitting this child. Presence
+	// alone does not fire a round — the chart-config gate
+	// (subagent.tournament.levels.plan.enabled) plus rails resolution at
+	// dispatch admission decide whether it fires, exactly as tidepool.n
+	// does not self-admit. Mutually exclusive with GenerateFilter
+	// (61-CONTEXT.md D-12) — authoring both on the same child is a config
+	// error parked at admission, never a silent precedence pick.
+	// +optional
+	Tournament *TournamentRequest `json:"tournament,omitempty"`
+
+	// --- Oversight command surface (Phase 62 OVR-01/OVR-02/OVR-03) ---
+	// Declarative spec fields; `tide cull`/`tide rescope`/`tide budget` are
+	// CLI patch-sugar over them, never a separate command queue. Plan has
+	// no Budget field — envelopes are Milestone/Phase-scoped only; a Plan's
+	// dispatch resolves against the nearest set ancestor's envelope.
+
+	// Culled declares that a human has permanently ended this Plan's
+	// subtree (OVR-01). See CullMarker's doc comment for the irreversible-
+	// once-set contract (D-06) the CEL rule above enforces.
+	// +optional
+	Culled *CullMarker `json:"culled,omitempty"`
+
+	// Rescope declares that a human has revised the goal governing this
+	// Plan's subtree (OVR-02). The addressed node IS the blast radius
+	// (D-62-01a); the edited goal text itself lives in PLAN.md, not here
+	// (D-03). The CEL rule above enforces monotonic revisions.
+	// +optional
+	Rescope *RescopeMarker `json:"rescope,omitempty"`
 }
 
 // WaveIntegrationStatus records the bounded auto-retry state of a single
@@ -175,6 +219,36 @@ type PlanStatus struct {
 	// accumulating history — see TestLoopStatus_NoForbiddenFields.
 	// +optional
 	LoopStatus LoopStatus `json:"loopStatus,omitempty"`
+
+	// CullCascadeKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+	// Plan's own cull-cascade side effect (kill in-flight pods, mark
+	// transitive dependents Culled) has fired for the current cull marker —
+	// prevents re-firing the cascade on every reconcile (Phase 62 OVR-01),
+	// mirroring PlanRolledUpUID's double-counting-prevention pattern.
+	// +optional
+	CullCascadeKey string `json:"cullCascadeKey,omitempty"`
+
+	// CullRefundKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+	// Plan's allocated-minus-spent refund to the parent envelope has
+	// settled for the current cull marker — prevents double-refunding on
+	// re-reconcile (Phase 62 OVR-01/OVR-03).
+	// +optional
+	CullRefundKey string `json:"cullRefundKey,omitempty"`
+
+	// RescopeAppliedRevision is the last spec.rescope.revision whose
+	// hold-and-re-plan side effect (dispatch hold, in-flight kill, planner
+	// re-run on the edited artifact) has already fired — prevents
+	// re-triggering the hold on every reconcile of the same revision
+	// (Phase 62 OVR-02).
+	// +optional
+	RescopeAppliedRevision int64 `json:"rescopeAppliedRevision,omitempty"`
+
+	// RescopeSupersededRevision is the last spec.rescope.revision whose
+	// supersede-on-approval side effect (old subtree atomically culled, new
+	// children materialized, D-01) has already fired — prevents
+	// double-superseding the same revision.
+	// +optional
+	RescopeSupersededRevision int64 `json:"rescopeSupersededRevision,omitempty"`
 }
 
 // +kubebuilder:object:root=true

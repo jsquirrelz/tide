@@ -1,0 +1,282 @@
+Phase 57.1 Plan 06 Task 1 — billable milestone-rung shadow-pair on the
+production model tier — command transcript summary
+
+Cluster: tide-test (kind v0.31, kindest/node:v1.33.7) — the constrained-VM
+recipe's canonical cluster name, delete->recreate->pre-warm, one heavy run
+at a time. No kind cluster was up at plan start (kind get clusters ->
+"No kind clusters found").
+
+=== Image currency check (CLAUDE.md "verify the binary rebuilt") ===
+
+Rebuilt all four code-bearing images from current HEAD (76a04d20, whose last
+build/test-relevant-touching ancestor is 61662399 — every commit since is
+docs-only) BEFORE creating the cluster:
+  docker build -t controller:test -f Dockerfile .
+  docker build -t ghcr.io/jsquirrelz/tide-claude-subagent:test -f images/claude-subagent/Dockerfile .
+  docker build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+  docker build -t ghcr.io/jsquirrelz/tide-reporter:test -f images/tide-reporter/Dockerfile .
+All four produced BYTE-IDENTICAL digests to the images already present
+locally from plan 57.1-05's own build (controller 84ad370c8d30,
+claude-subagent 0c66e7f5c46b, langgraph-verifier ae35e8963c05,
+reporter 7bd81c7106f3) — confirms zero code drift since the milestone-rung
+mechanics lap; the exact mechanism 57.1-05 proved is what this billable lap
+exercises.
+
+=== Cluster stand-up ===
+
+kind create cluster --name tide-test --config test/integration/kind/cluster.yaml
+kind load docker-image (busybox:1.36, controller:test, tide-reporter:test,
+  tide-stub-subagent:test, tide-credproxy:test, tide-push:test,
+  tide-import:test, tide-egress-proxy:test, tide-demo-init:1.0.0,
+  tide-git-http-server:1.0.0) --name tide-test
+kind load docker-image (tide-claude-subagent:test [566MB],
+  tide-langgraph-verifier:test [313MB]) --name tide-test, backgrounded
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.20.2/cert-manager.yaml
+kubectl rollout status deployment/{cert-manager,cert-manager-webhook,cert-manager-cainjector}
+  -n cert-manager --timeout=120s => all successfully rolled out
+kubectl apply -f config/crd/bases/  => 8 CRDs applied (CRDs before helm install)
+
+helm upgrade --install tide charts/tide -n tide-system --create-namespace \
+  --set controllerManager.manager.image.{repository=controller,tag=test,pullPolicy=IfNotPresent} \
+  --set images.{stubSubagent,credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test (+pullPolicy=IfNotPresent) \
+  --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:test \
+  --set workspaces.pvc.accessModes='{ReadWriteOnce}' --set dashboard.enabled=false --wait --timeout 5m
+=> STATUS: deployed, clean first pass (release "tide" did not exist, revision 1)
+
+=== examples/projects/medium remote infra (shadow-pair-plan-rung's targetRepo dependency) ===
+
+kubectl apply -f examples/projects/medium/namespace.yaml
+kubectl apply -f examples/projects/medium/demo-remote-pvc.yaml
+kubectl apply -f examples/projects/medium/demo-remote-init-job.yaml
+kubectl wait --for=condition=Complete job/demo-remote-init -n tide-sample-medium --timeout=2m
+kubectl apply -f examples/projects/medium/git-http-server-deployment.yaml
+kubectl wait --for=condition=Available deployment/git-http-server -n tide-sample-medium --timeout=2m
+=> both steps succeeded first pass
+
+=== shadow-pair-plan-rung fixture apply (production tier: real API key, both
+    sibling images the code-current :test tag, milestone rung, resolving
+    through the DISTINCT Levels.phase config slot per levelOverrideKey) ===
+
+CLI_IMAGE=ghcr.io/jsquirrelz/tide-claude-subagent:test
+LANGGRAPH_IMAGE=ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+
+sed "s|__CLI_IMAGE__|${CLI_IMAGE}|" project.yaml | kubectl apply -f -
+  => namespace/tide-shadow-pair-plan-rung, PVC, stub-key Secret, Project,
+     Milestone, Phase, Plan all created
+
+kubectl apply -f per-namespace-resources.yaml
+SIGNING_KEY=$(kubectl get secret tide-signing-key -n tide-system -o jsonpath='{.data.TIDE_SIGNING_KEY}')
+kubectl apply -f - (mirrored tide-signing-key Secret into tide-shadow-pair-plan-rung)
+  => tide-subagent/tide-push/tide-reporter SAs + RBAC created
+
+PVC prewarm pause Pod (kind rancher.io/local-path is WaitForFirstConsumer):
+  applied, waited for tide-projects PVC Bound, deleted.
+
+kubectl wait for Project.status.phase in {Running, Initialized} => reached
+  Running (project clone succeeded) on the first poll.
+
+kubectl patch plan shadow-pair-plan-rung-plan --subresource=status --type=merge \
+  -p '{"status":{"validationState":"Validated"}}'
+  => returned "no change": the ordinary hierarchy plan-level planner Job had
+     already auto-dispatched against the hand-authored Plan (stub key, still
+     in place at this point) and failed fast ("claude exit 1"), and
+     plan_controller.go's REQ-7a envelope-read side effect auto-stamped
+     ValidationState=Validated as part of processing that Job's (failed)
+     envelope — the exact rogue-Job pattern README step 5 documents, just
+     observed via its auto-stamp side effect instead of a manual patch.
+
+Rogue ordinary plan-level planner Job (README step 5 — Levels.plan.image
+resolves for ANY plan-level dispatch, not only the tidepool group's
+siblings, though this rung's OWN siblings resolve via Levels.phase, a
+different slot): found via
+  kubectl get jobs -l tideproject.k8s/role=planner,tideproject.k8s/plan-uid=<scaffold-Plan-UID>
+already terminated (Failed, 0/1) BEFORE deletion — confirmed ZERO spend from
+it (pod containerStatus.terminated.message shows inputTokens:0,
+outputTokens:0, estimatedCostCents:0, terminalReason "tool_failure" — an
+empty-prompt dispatch against the hand-authored scaffold Plan on the stub
+key, not a real LLM call that produced billable output). Deleted via the
+documented selector.
+
+REAL_KEY=$(cat ~/.tide/anthropic.key)
+kubectl create secret generic tide-provider-secret ... --dry-run=client -o yaml | kubectl apply -f -
+  => real key substituted, never echoed to any log or captured file (verified
+     below).
+
+Prompt seed (fixture-prompt.md -> children/shadow-pair-plan-rung-task.json
+on the real per-Project PVC subpath via a throwaway busybox Pod + jq/base64
+round-trip): applied, waited Succeeded, pod deleted.
+
+sed -e "s|__CLI_IMAGE__|${CLI_IMAGE}|" -e "s|__LANGGRAPH_IMAGE__|${LANGGRAPH_IMAGE}|" \
+  tidepool-task.yaml | kubectl apply -f -
+sed "s|__LANGGRAPH_IMAGE__|${LANGGRAPH_IMAGE}|" system-candidate.yaml | kubectl apply -f -
+
+Both siblings dispatched: role=planner (envelope), level=milestone, rung=milestone.
+  s0 (CLI, image tide-claude-subagent:test) task-uid cf87a4be-9c38-4be0-b679-e8c666bf9806
+    Succeeded (exitCode 0) — authored a real MILESTONE.md via the Write
+    tool, emitted 3 real kind:"Phase" children (phase-01-add-farewell-function
+    [dependsOn: []], phase-02-wire-farewell-into-main [dependsOn: [phase-01]],
+    phase-03-add-farewell-test [dependsOn: [phase-01]]) under children/,
+    committed ONE real commit (637631e "tide: task cf87a4be-... authored")
+    to its OWN branch tide/wt-cf87a4be-9c38-4be0-b679-e8c666bf9806, model
+    claude-sonnet-4-6 (the phase-tier chart default — model resolution keys
+    off the same levelOverrideKey("milestone")=="phase" collapse the
+    promotion's image-field target uses; see COST.md/judge-rationale.txt),
+    estimatedCostCents=15, cacheReadTokens=100398, cacheCreationTokens=9400.
+  s1 (LangGraph, image tide-langgraph-verifier:test) task-uid 04d17c45-f9d3-47e2-adba-8741543c2287
+    Succeeded (exitCode 0) — emitted 3 real kind:"Phase" children through the
+    structured ChildCRDEmission response (childCount:3 in out.json), each
+    with milestoneRef + dependsOn, matching plan 57.1-03's generalized
+    _LEVEL_CONTRACT["milestone"] = ("Phase", "milestoneRef") contract — no
+    "Task"/"Plan" kind anywhere. Its own tide/wt-04d17c45-... branch ref
+    exists but carries no local commit of its own (byte-identical diff to
+    master beyond the pre-existing planning-artifacts commit) — the expected,
+    documented D-A4/57-19 envelope-only channel for a planner-role dispatch,
+    not a defect (usage never populated on this image either — D-1, known
+    gap, real API call still made, real non-empty schema-valid output).
+
+Reduce (shadow-pair-plan-rung-reduce) converged Succeeded via
+  TidepoolQuorumApproved ("group converged with no billable Job dispatched").
+Winner: shadow-pair-plan-rung-reduce-s0 (CLI, quorum index-0 tiebreak).
+Winner-carry: 3 Phase children materialized owned (Controller=true) by the
+  target Milestone shadow-pair-plan-rung-milestone (uid
+  fe662ad7-bca4-4535-96f6-7cf5ab8deb9f) via the two-hop walk (winner
+  Task.PlanRef -> Plan.PhaseRef -> Phase.MilestoneRef -> target Milestone),
+  the SAME resolver plan 57.1-05's cheap-tier lap proved clean, now proven
+  on the production tier — confirmed live (crd-state-and-budget.txt).
+
+Baseline derived deterministically (D-02):
+  S0_UID=$(kubectl get task shadow-pair-plan-rung-reduce-s0 -o jsonpath='{.metadata.uid}')
+  CLI_BRANCH="tide/wt-${S0_UID}" => tide/wt-cf87a4be-9c38-4be0-b679-e8c666bf9806
+Confirmed a real commit (637631e, MILESTONE.md + MILESTONES.md index, 46
+  insertions) exists at refs/heads/tide/wt-cf87a4be-... in the bare repo (via
+  a debug Pod running the tide-git-http-server:1.0.0 image, which carries a
+  real git binary — busybox does not) BEFORE substituting into
+  system-experiment.yaml and applying.
+
+sed "s|__CLI_SIBLING_BRANCH__|${CLI_BRANCH}|" system-experiment.yaml | kubectl apply -f -
+Read spec.baseline.ref back off the LIVE object: byte-identical to the
+  derived ref (baseline-ref-applied.txt, 4 lines, all assertions hold).
+
+Evaluator dispatched (tide-verifier-system-5801be85-c060-4db7-a83e-71008160fddf-1,
+  role=verifier, level=system, image tide-langgraph-verifier:test, model
+  claude-haiku-4-5, real Anthropic call via the pod-side shadow-evidence
+  pre-step reading both siblings' real envelope child counts off the project
+  PVC — the __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__ tokens
+  legitimately appear literal in the manager-written envelope-in.json; the
+  pod substitutes them before the model call, per the established
+  260729-lge2 design). Reached AwaitingApproval within ~35s:
+  Status.Evaluation = {"completedAt":"2026-07-31T19:51:29Z","decision":"APPROVED"}
+  Full verdict (0 findings, reasoned summary addressing all 4 floor
+  criteria): floor-verdict.json / judge-rationale.txt.
+Status.PromotionRecord: absent (confirmed empty — not present anywhere in
+  the SystemExperiment's status YAML dump). No `tide approve --system` run.
+Project.Spec.Subagent.Levels.phase.Image: unchanged pre-approval (unset —
+  this fixture's project.yaml only pins Levels.plan.image; the DISTINCT
+  Levels.phase slot the milestone rung's promotion targets was never
+  touched — confirmed live). This plan's Task 3, gated on operator approval,
+  is the one that would flip it, a GENUINE CLI->LangGraph transition.
+
+Downstream continuation (expected, matches 57.1-03/57.1-05's documented
+  pattern): the 3 materialized Phase children, being real and non-Validated,
+  each dispatched their own ordinary real phase-level planner Job
+  (Levels.plan.image = the real CLI image, the shared slot from Phase 57's
+  own promotion), decomposing into 5 real Plan children
+  (plan-01-inspect-existing-code, plan-01-insert-farewell-call,
+  plan-02-implement-farewell-func, plan-01-author-farewell-test,
+  plan-02-verify-test-passes), each dispatching their own real plan-level
+  planner Job, decomposing into 5 real Task children, which then dispatched
+  stub-image Task executors, all settled to Succeeded before evidence
+  capture (poll loop confirmed zero incomplete Jobs after 43 x 10s polls).
+
+Final Project.Status.Budget.CostSpentCents = 354 ($3.54), well under the
+fixture's absoluteCapCents:500 cap (71%). No BudgetExceeded/BillingHalt/
+FailureHalt/EvalBudgetHalt ever raised (confirmed empty in
+crd-state-and-budget.txt's Project conditions dump — only Ready=True,
+AuthoringPlanner=True, CloneFailed=False, BoundaryPushed=False present).
+
+Operational note (not a defect): the controller-manager pod's liveness
+probe timed out once mid-run (~2026-07-31T20:01Z, restartCount=1) under
+resource contention from the many parallel kubectl/jq evidence-capture
+calls issued alongside the live workload on the constrained-VM host. The
+reconciler's resumability design (re-derive from CRD state, never an
+in-memory schedule) meant this had zero effect on run correctness — the
+floor verdict had already been recorded (19:51:29Z) well before the
+restart, and every downstream object settled Succeeded afterward,
+independently confirmed via direct CRD-state queries. The pre-restart
+portion of manager.log was already evicted by the time this was noticed
+(`kubectl logs --previous` returned "not found"); manager.log in this
+bundle covers the post-restart window only, with a header note explaining
+the gap.
+
+=== Evidence capture ===
+
+Both siblings' children copied via kubectl cp from
+  /workspace/envelopes/<siblingUID>/children/ (a debug Pod mounting the
+  tide-projects PVC at the Project's UID subpath) into sibling-0-children/
+  and sibling-1-children/. Branch state captured via a second debug Pod
+  running the tide-git-http-server:1.0.0 image (has a real git binary,
+  unlike busybox) into sibling-branches.txt. Evaluator envelope
+  (in.json/out.json/findings.json) copied the same way into
+  evaluator-{in,out,findings}.json / floor-verdict.json. Full CRD state
+  captured into crd-state-and-budget.txt. Manager log for the post-restart
+  run window captured into manager.log. Whole bundle secret-scanned (see
+  below) before this file was written. Debug pods and the seed pod all
+  deleted; cluster left UP at the SYS-01 AwaitingApproval park per the
+  checkpoint contract (Task 2 has not yet run).
+
+Whole-bundle secret scan (before commit):
+  grep -rciE "sk-ant|api[_-]?key|BEGIN [A-Z ]*PRIVATE KEY" .
+  => 0 matches in every file, including no bare mention of the env-var
+     NAME "ANTHROPIC_API_KEY" anywhere in this bundle.
+
+Cluster left UP at the SYS-01 AwaitingApproval park, per the checkpoint
+contract: Task 2 (operator approval) has not yet run, and this executor is
+stopping at that checkpoint. If Task 2 approves, Task 3 (a continuation
+agent) applies the promotion, proves the live flip + rollback, and tears
+the cluster down.
+
+=== Task 3 (2026-07-31): promotion applied, verified live, rollback proven, re-promoted ===
+
+tide approve shadow-pair-plan-rung-project -n tide-shadow-pair-plan-rung --system \
+  shadow-pair-plan-rung-experiment
+=> Levels.phase.image live-flipped to ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+   (previous_value null — the tier was never allocated, confirmed via
+   image-before-promotion.txt reading the literal <unset> pre-promotion).
+
+Post-promotion dispatch proof: a fresh, real, bare Milestone (post-promo-milestone,
+NOT part of the committed fixture) dispatched an ordinary MILESTONE-level planner
+(the level that resolves through Levels.phase per levelOverrideKey) through the
+promoted config — Job tide-milestone-cfc9925f-...-1, image
+ghcr.io/jsquirrelz/tide-langgraph-verifier:test, exitCode 0, childCount 1 — real
+schema-constrained Phase child materialized live. Full detail:
+post-promotion-dispatch.log / post-promotion-children/.
+
+Rollback: kubectl annotate systemexperiment shadow-pair-plan-rung-experiment \
+  tideproject.k8s/rollback-system=true --overwrite
+=> Levels.phase.image restored to the exact recorded PreviousValue: the tier
+   collapsed back to entirely absent (nil-vs-empty strict; image-after-rollback.txt
+   reads the literal <unset>). Experiment condition RolledBack/RolledBackByUser.
+
+Re-promotion: deleted the terminal RolledBack SystemExperiment, re-applied
+system-experiment.yaml with the same D-02-resolved baseline ref
+(tide/wt-cf87a4be-...) — floor evaluator independently returned APPROVED a second
+time, tide approve --system re-applied the standing approval. Final state
+(levels-final.txt): Levels.phase.image = ghcr.io/jsquirrelz/tide-langgraph-verifier:test,
+live and promoted.
+
+Final Project.Status.Budget.CostSpentCents = 402 ($4.02), well under the fixture's
+absoluteCapCents:500 cap (80%). No BudgetExceeded/BillingHalt/FailureHalt/
+EvalBudgetHalt ever raised.
+
+check_promotion.py: PASS (approval path) — all six machine-checked criteria (a-f)
+hold.
+
+Cluster teardown: kind delete cluster --name tide-test
+=> "Deleted nodes: [\"tide-test-control-plane\"]"; kind get clusters returns
+   "No kind clusters found." All captures above were taken off the live,
+   re-promoted objects before deletion.
+
+Whole-bundle secret scan (final, before commit):
+  grep -rciE "sk-ant|api[_-]?key|BEGIN [A-Z ]*PRIVATE KEY" .
+  => 0 matches in every file except the two accepted bare env-var NAME
+     mentions in this narrative text (never a value), same as Task 1.

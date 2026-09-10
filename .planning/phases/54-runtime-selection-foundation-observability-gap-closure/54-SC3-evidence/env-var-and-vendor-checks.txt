@@ -1,0 +1,26 @@
+=== Pitfall 5 check: OTEL_EXPORTER_OTLP_ENDPOINT landed on the verifier subagent container BEFORE any span-side debugging ===
+
+--- RUN 2 (proof-task-green-2, task 84aa32b8...) ---
+    - name: TRACEPARENT
+      value: 00-5da7208961164ec6857973d103523168-a1b2c3d4e5f6a7b8-01
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: tide-phoenix-svc.phoenix.svc.cluster.local:4317
+
+--- RUN 3 (proof-task-green-3, task 67417d90...) ---
+    - name: TRACEPARENT
+      value: 00-5da7208961164ec6857973d103523168-a1b2c3d4e5f6a7b8-01
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: tide-phoenix-svc.phoenix.svc.cluster.local:4317
+
+=== Pitfall 1 check: zero unsupported-vendor stub failures across all 3 verifier dispatches ===
+tide-verifier-task-74c6623f-9e3e-473e-8b25-132e15ff151b-1-k66n5: unsupported-vendor matches = 0
+tide-verifier-task-84aa32b8-9548-433f-a347-eb1fca59f39c-1-545n8: unsupported-vendor matches = 0
+tide-verifier-task-67417d90-5bf2-4fd0-812a-0988e9d98c57-1-h6l4s: unsupported-vendor matches = 0
+
+=== Verifier termination stubs (real, non-stub gate_decision verdicts) ===
+tide-verifier-task-74c6623f-9e3e-473e-8b25-132e15ff151b-1-k66n5:
+{"exitCode": 0, "reason": "", "gateDecision": "APPROVED", "findingsCount": 0, "highSeverityCount": 0, "terminalReason": "", "changedFileCount": 0}
+tide-verifier-task-84aa32b8-9548-433f-a347-eb1fca59f39c-1-545n8:
+{"exitCode": 0, "reason": "", "gateDecision": "APPROVED", "findingsCount": 0, "highSeverityCount": 0, "terminalReason": "", "changedFileCount": 0}
+tide-verifier-task-67417d90-5bf2-4fd0-812a-0988e9d98c57-1-h6l4s:
+{"exitCode": 0, "reason": "", "gateDecision": "APPROVED", "findingsCount": 0, "highSeverityCount": 0, "terminalReason": "", "changedFileCount": 0}

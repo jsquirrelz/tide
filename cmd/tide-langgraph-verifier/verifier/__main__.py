@@ -1,11 +1,12 @@
 """Entrypoint: `python -m verifier`.
 
-Resolves in.json, strict-validates it (D-03), constructs a plain
-ChatAnthropic model (D-07 REVISED — no defensive factory, no pre-flight
-probe, no subclass override; base URL and CA trust come purely from the pod
-env), runs the agent, and writes EnvelopeOut + TerminationStub (D-01).
-Fail-closed throughout: ANY failure exits nonzero with a structured stub
-reason, never a silent success.
+Resolves in.json, strict-validates it (D-03), constructs a chat model via
+`init_chat_model` (Phase 63 D-08/PROV-01 — one provider-agnostic
+construction site for every SUPPORTED_VENDORS entry, D-07 REVISED's posture
+preserved: no defensive factory, no pre-flight probe, no subclass override;
+base URL and CA trust come purely from the pod env), runs the agent, and
+writes EnvelopeOut + TerminationStub (D-01). Fail-closed throughout: ANY
+failure exits nonzero with a structured stub reason, never a silent success.
 
 Phase 51 (D-06/T-51-02) extends this with deterministic gate-command
 dominance: when `env.verify` is present, EACH resolved pass-criterion
@@ -18,13 +19,14 @@ deterministic failure always dominates a probabilistic judge's approval.
 
 from __future__ import annotations
 
+import json
 import os
-import subprocess
+import posixpath
 import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import envelope, tools, verdict
+from verifier import agent, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -33,11 +35,49 @@ TASK_UID_ENV = "TIDE_TASK_UID"
 TERMINATION_MESSAGE_PATH_ENV = "TIDE_TERMINATION_MESSAGE_PATH"
 DEFAULT_TERMINATION_MESSAGE_PATH = "/dev/termination-log"
 
-# D-02: this image now presents provider.vendor == "langgraph" only — the
-# first (and so far only) self-instrumenting vendor (pkg/dispatch.
-# SelfInstruments). "anthropic" (this phase's prior sentinel) is refused
-# like every other vendor.
-SUPPORTED_VENDOR = "langgraph"
+# D-1 (plan 64-06): the SAME env var name podjob/jobspec.go stamps on every
+# dispatch pod (present only when the operator configured overrides), read
+# ONCE at the single cost-assembly site ([_assemble_usage]).
+PRICING_OVERRIDES_ENV = "TIDE_PRICING_OVERRIDES_JSON"
+
+# Phase 54 D-01/D-04: langgraph is the FRAMEWORK this image embeds, never a
+# vendor — the image tag itself is what proves correct runtime routing (the
+# manager selects this image via Levels.<level>.Image / resolveImage, and
+# pkg/dispatch.SelfInstruments keys off that same image ref, not Vendor).
+# provider.vendor carries the real LLM provider entity, matching every
+# other dispatch.
+#
+# Phase 63 D-08/PROV-01: this is the IMAGE-CAPABILITY gate — which vendors
+# THIS image can construct a chat model for via _build_default_model's
+# single init_chat_model call. It is deliberately NOT the same gate as
+# production SELECTABILITY: pkg/dispatch.enabledVendors plus the
+# ProviderConfig.Name CEL enum on the controller side is what actually lets
+# an operator choose a vendor for a Project, and that gate flips for
+# "openai" in plan 63-10's single conformance-record commit, not here.
+# Widening this set is what makes the conformance laps runnable at all — it
+# grants no Project the ability to select OpenAI on its own; vendorGateCheck
+# still parks any such Project before a Job is ever created.
+SUPPORTED_VENDORS = frozenset({"anthropic", "openai"})
+
+# MIG-01: promptPath is resolved against the workspace root, mirroring
+# tools._worktree_dir's test-seam override pattern (a narrower path one
+# level down). Production default is the pod's PVC mount root (matches
+# cmd/claude-subagent/main.go's --workspace-root default); tests may
+# redirect it via TIDE_WORKSPACE_ROOT the same way TIDE_WORKTREE_DIR
+# redirects the narrower worktree path.
+WORKSPACE_ROOT_ENV = "TIDE_WORKSPACE_ROOT"
+DEFAULT_WORKSPACE_ROOT = "/workspace"
+
+# T-57-08-02: the ONE reason string both structured-output-miss classes route
+# through (RESEARCH.md Pitfall 1) — a run that never calls the emission tool
+# at all (structured_response stays unset, no exception raised) and a run
+# whose call validates to zero children are indistinguishable from a
+# refusal, and both must fail closed identically rather than reading as a
+# legitimate (if childless) leaf planner. `detail` strings passed to
+# [_fail_emission_miss] are prefixed with this constant so the evaluator
+# feedback plan 57-10's bounded re-emit loop shows the next attempt is
+# machine-greppable back to this exact failure class.
+EMISSION_MISS_REASON = "emission-miss"
 
 
 def _default_envelope_path() -> str:
@@ -55,6 +95,21 @@ def _default_termination_message_path() -> str:
 
 FINDINGS_FILENAME = "findings.json"
 
+# Phase 63 plan 63-14: the gate-command output artifact, a sibling of
+# findings.json/out.json in the SAME envelope directory (all three resolve
+# through one idiom below). Exists because 63-09's root-cause investigation
+# stalled precisely because a failing gate command's own captured stdout/
+# stderr was never persisted anywhere retrievable beyond the one-line
+# findings.json evidence string.
+GATE_OUTPUT_FILENAME = "gate_output.json"
+
+# T-63-14-06: bounds the output tail _assemble_verdict appends to a failing
+# command's Finding evidence — a named constant rather than relying on
+# redact's 32 KiB message ceiling, because this string travels into the
+# repair loop's own feedback prompt (a much tighter budget than the full
+# persisted artifact).
+GATE_FINDING_OUTPUT_TAIL_BYTES = 2048
+
 
 def _out_path_for(in_path: str | os.PathLike[str]) -> Path:
     return Path(in_path).parent / "out.json"
@@ -64,63 +119,585 @@ def _findings_path_for(in_path: str | os.PathLike[str]) -> Path:
     return Path(in_path).parent / FINDINGS_FILENAME
 
 
+def _gate_output_path_for(in_path: str | os.PathLike[str]) -> Path:
+    return Path(in_path).parent / GATE_OUTPUT_FILENAME
+
+
 def _one_line(text: str) -> str:
     """Collapse the agent's final message into a single-line D-01 result."""
     return " ".join(text.split())
 
 
-def _build_default_model(env: EnvelopeIn) -> Any:
-    """Plain ChatAnthropic construction (D-07 REVISED). No defensive
-    factory, no pre-flight probe, no subclass — the pinned
-    langchain-anthropic has no client-construction hook to attach one to
-    (RESEARCH Pitfall A); the credproxy-TLS spike (plan 48-05) is the
-    measurement, not this code. Base URL / CA trust come from the pod's own
-    ANTHROPIC_BASE_URL / SSL_CERT_FILE env vars (already set by jobspec.go).
+def _children_dir_for(in_path: str | os.PathLike[str]) -> Path:
+    return Path(in_path).parent / "children"
+
+
+def _workspace_root() -> str:
+    return os.environ.get(WORKSPACE_ROOT_ENV, DEFAULT_WORKSPACE_ROOT)
+
+
+def _resolve_prompt_path(prompt_path: str) -> str | None:
+    """Resolve a manager-authored, workspace-relative promptPath against the
+    workspace root, confined the same way tools._resolve_in_worktree
+    confines worktree paths (T-57-08-01): realpath both the root and the
+    candidate so neither a ".."-segment nor a symlink can smuggle an escape
+    past a plain string check. Returns None on escape (or an unresolvable
+    root); the caller fails closed rather than falling back to an
+    unconfined or empty-prompt read.
     """
-    from langchain_anthropic import ChatAnthropic
+    root = os.path.realpath(_workspace_root())
+    candidate = os.path.realpath(os.path.join(root, prompt_path))
+    if candidate == root or candidate.startswith(root + os.sep):
+        return candidate
+    return None
 
-    api_key = env.raw.get("signedToken") or os.environ.get("ANTHROPIC_API_KEY")
-    return ChatAnthropic(model=env.provider_model, api_key=api_key)
 
+def _resolve_prompt_artifact_content(raw_content: str) -> tuple[str | None, bool]:
+    """Interpret the content read from a resolved promptPath (Phase 63 plan
+    63-14).
 
-def _run_commands_out_of_band(commands: list[str], worktree_dir: str) -> list[tuple[str, int]]:
-    """Run EACH resolved pass-criterion command deterministically, pinned to
-    the worktree, capturing its exit code independently of the LLM's own
-    tool narration (T-51-02 — the milestone's raison d'être: a red gate can
-    NEVER be overridden by an LLM APPROVED). Mirrors tools.py's
-    _worktree_dir/timeout discipline rather than duplicating it; commands
-    are the orchestrator-resolved, CEL-immutable-once-Locked
-    VerificationSpec pass-criteria, never model-supplied.
+    internal/reporter/materialize.go now writes an inline-Prompt Task
+    child's artifact in the SAME promptArtifact shape
+    (`{"spec":{"prompt":"..."}}`) WriteRoundPrompt already produces for
+    every generate-filter/tournament round prompt, and the shape the CLI's
+    readPromptArtifact (internal/subagent/anthropic/subagent.go) strictly
+    decodes. Before this fix, this module read promptPath as raw text
+    unconditionally — which would feed the model a literal JSON wrapper
+    instead of the executor instruction inside it.
+
+    Returns (text, is_artifact):
+      - When raw_content parses as a JSON object carrying a dict-valued
+        `spec` key, is_artifact=True and text is `spec.get("prompt")`
+        (None when `.spec.prompt` is missing/empty — the caller fails
+        closed on this, mirroring readPromptArtifact's own empty-`.spec.
+        prompt` guard).
+      - Otherwise (not JSON, not an object, no dict `spec`), is_artifact=
+        False and text is raw_content UNCHANGED — hand-seeded fixtures and
+        any legacy raw prompt file keep working exactly as before.
     """
-    results: list[tuple[str, int]] = []
-    for command in commands:
+    try:
+        parsed = json.loads(raw_content)
+    except (json.JSONDecodeError, ValueError):
+        return raw_content, False
+    if not isinstance(parsed, dict):
+        return raw_content, False
+    spec = parsed.get("spec")
+    if not isinstance(spec, dict):
+        return raw_content, False
+    prompt_value = spec.get("prompt")
+    if not prompt_value:
+        return None, True
+    return prompt_value, True
+
+
+def _fail_emission_miss(
+    in_path: str, stub_path: str, detail: str, *, usage: dict[str, Any] | None = None
+) -> int:
+    """Fail-closed helper for BOTH structured-output-miss classes
+    (T-57-08-02): the model never called the emission tool at all
+    (`structured_response` stays unset, no exception — RESEARCH.md
+    Pitfall 1) and a `ToolStrategy` validation failure (`childcrd.
+    EmissionError`). Both route here identically — a run that never calls
+    the tool is indistinguishable from a refusal, and a silent
+    zero-children "success" could read as a legitimate leaf planner.
+
+    Writes exitCode=1 + terminalReason="invalid_output" to BOTH out.json
+    and the termination stub — the exact closed-enum value
+    (pkg/dispatch.TerminalReason) plan 57-10's bounded re-emit routes on —
+    and writes NO children/ files and NO childCRDs array: a partial
+    emission is a poisoned batch, matching MaterializeChildCRDs' own
+    reject-the-whole-batch posture (T-57-08-03).
+
+    `detail` is a bounded, actionable string beginning with
+    EMISSION_MISS_REASON naming what to fix (absent vs invalid, and for a
+    validation failure the first pydantic error) — this becomes the
+    evaluator feedback the re-emit loop shows the next attempt.
+
+    Two-layer split (RESEARCH.md Pitfall 1): `ToolStrategy(handle_errors=...)`
+    is the right layer for malformed tool-call ARGUMENTS (cheap, in-graph,
+    same invocation); this path is specifically for "never called the
+    tool" and for domain-level violations JSON Schema cannot express.
+    `ToolStrategy(handle_errors=...)` is not yet configured on the planner
+    entry (agent.py, plan 57-06's scope, not this plan's) — noted as a
+    candidate improvement in the SUMMARY rather than added here.
+
+    usage (D-1, plan 64-06): every call site of this helper is reached
+    AFTER the model already ran (a schema-miss or recursion-exhausted
+    planner still burned real tokens), so the caller always has a real
+    assembled usage dict to pass — threaded onto BOTH terminal writes
+    below.
+    """
+    envelope.write_termination_stub(
+        stub_path, exit_code=1, reason=detail, terminal_reason="invalid_output", usage=usage
+    )
+    try:
+        envelope.write_envelope_out(
+            _out_path_for(in_path),
+            exit_code=1,
+            result="",
+            reason=detail,
+            terminal_reason="invalid_output",
+            usage=usage,
+        )
+    except OSError:
+        pass  # mirrors _fail: in.json's own directory may not exist at all
+    return 1
+
+
+def _handle_planner_result(
+    in_path: str,
+    stub_path: str,
+    env: EnvelopeIn,
+    result_text: str,
+    *,
+    usage: dict[str, Any] | None = None,
+) -> int:
+    """The planner branch (MIG-01/MIG-02, D-13's pod-side half): validate the
+    agent's structured child-CRD emission, persist it to BOTH out.json and
+    children/*.json from ONE serialization (D-14), commit the worktree
+    deterministically, and stamp the tidepool-expanded childCount onto the
+    termination stub (T-57-08-07) — or fail closed via [_fail_emission_miss]
+    when the model never emitted.
+
+    usage (D-1, plan 64-06): the caller's already-assembled usage dict
+    (see [_assemble_usage]), threaded onto BOTH terminal writes below —
+    None on this success path only if the caller passed None, which never
+    happens from main()'s own call site.
+    """
+    try:
+        emission = childcrd.parse_emission(result_text)
+    except childcrd.EmissionError as exc:
+        return _fail_emission_miss(
+            in_path, stub_path, f"{EMISSION_MISS_REASON}: validation failed: {exc}", usage=usage
+        )
+
+    if not emission.children:
+        return _fail_emission_miss(
+            in_path,
+            stub_path,
+            f"{EMISSION_MISS_REASON}: no children in the structured emission "
+            "(the model never called the emission tool, or called it with an "
+            "empty children list)",
+            usage=usage,
+        )
+
+    # 63-14 relap gap-closure: an ORDINARY planner (env.rung=="") has no
+    # file-write tool at all (D-A4) and so no other way to satisfy
+    # internal/controller/artifact_push.go's plannerMaterialized invariant —
+    # its emission MUST also carry a non-empty planning_markdown, or this
+    # dispatch's planning artifact would never exist anywhere on the PVC. A
+    # rung-marked write-capable planner sibling (env.rung != "") already
+    # writes its own real *.md via its worktree and is exempt (mirrors
+    # planner_prompt.render_planner_system_prompt's own rung-gated
+    # instruction — the two must stay in lockstep).
+    if not env.rung and not emission.planning_markdown:
+        return _fail_emission_miss(
+            in_path,
+            stub_path,
+            f"{EMISSION_MISS_REASON}: no planning_markdown in the structured "
+            "emission (an ordinary planner must author its own planning "
+            "artifact inline — see render_planner_system_prompt)",
+            usage=usage,
+        )
+
+    children = childcrd.serialize_children(emission)
+
+    # Between serialization and the envelope write: the ONE non-agentic
+    # post-loop commit (verifier/commit.py) — an empty diff is not a failure
+    # for a planner whose only output is the children directory, but a
+    # CommitError is. Gated on env.rung (D-G1's write-capability
+    # discriminant, matching the ensure_worktree gate in main()): an
+    # ORDINARY hierarchy planner (rung=="") never materialized a worktree,
+    # is read-only-of-repo (D-A4), and hands its children off via the
+    # envelope below — committing would fail on the missing worktree (found
+    # live: the 57-15 post-promotion dispatch).
+    if env.rung:
         try:
-            proc = subprocess.run(  # noqa: S602 — command is an orchestrator-resolved, CEL-immutable-once-Locked VerificationSpec pass-criterion, never a model-supplied value
-                command,
-                shell=True,
-                cwd=worktree_dir,
-                capture_output=True,
-                text=True,
-                timeout=tools.GATE_COMMAND_TIMEOUT_SECONDS,
-                check=False,
+            _, is_empty = commit.commit_worktree(tools._worktree_dir(), env.task_uid)
+        except commit.CommitError as exc:
+            return _fail(in_path, stub_path, f"commit-failed: {exc}", usage=usage)
+        if is_empty:
+            print(
+                "planner worktree diff is empty; continuing without a commit "
+                "(the only output was the children directory)",
+                file=sys.stderr,
             )
-            results.append((command, proc.returncode))
-        except subprocess.TimeoutExpired:
-            # ME-03: a hung/deadlocked gate command (a flaky/deadlocked test —
-            # common) is semantically a FAILING gate, not an unstructured crash.
-            # The call site is OUTSIDE main()'s try/except, so an uncaught
-            # TimeoutExpired would abort main() with a traceback before
-            # write_envelope_out/write_termination_stub run — losing the
-            # deterministic gate-command finding entirely. Record it as a
-            # non-zero (124, the conventional timeout exit code) so
-            # _assemble_verdict emits the gate-command blocker finding and forces
-            # REPAIRABLE/BLOCKED, preserving the structured verdict + stub.
-            results.append((command, 124))
+
+    envelope.write_children_dir(_children_dir_for(in_path), children=children)
+    envelope.write_envelope_out(
+        _out_path_for(in_path),
+        exit_code=0,
+        result=_one_line(result_text),
+        terminal_reason="completed",
+        child_crds=children,
+        planning_artifact=emission.planning_markdown,
+        usage=usage,
+    )
+    envelope.write_termination_stub(
+        stub_path,
+        exit_code=0,
+        terminal_reason="completed",
+        child_count=envelope.expanded_child_count(children),
+        usage=usage,
+    )
+    return 0
+
+
+def _path_in_declared_scope(path: str, declared_output_paths: list[str]) -> bool:
+    """True when `path` (a worktree-relative diff path from
+    commit.worktree_diff_paths or commit.committed_delta_paths) is exactly
+    one declared path or a descendant of one, for at least one entry in
+    declared_output_paths — the D-11 commit-chokepoint containment check.
+
+    Plain posixpath prefix comparison: repo-relative git paths are always
+    POSIX-style regardless of host OS, and both operands here come from
+    git's own diff output / the manager-authored envelope, never a raw
+    filesystem walk or a model-supplied string — the realpath/symlink
+    double-check `tools._resolve_in_worktree` needs for a live filesystem
+    path does not apply to this comparison.
+    """
+    normalized = posixpath.normpath(path)
+    for declared in declared_output_paths:
+        declared_norm = posixpath.normpath(declared)
+        if normalized == declared_norm or normalized.startswith(declared_norm + "/"):
+            return True
+    return False
+
+
+def _empty_diff_blocked(
+    in_path: str, stub_path: str, *, usage: dict[str, Any] | None = None
+) -> int:
+    """Fail-closed helper for an executor dispatch whose worktree carries no
+    changes to commit — mirrors cmd/claude-subagent/main.go:177-181's exact
+    wire shape (ExitCode=1, Result="empty-diff", TerminalReason=blocked) so
+    both dispatch runtimes report an unproductive executor attempt
+    identically. An empty diff is a FAILURE here, never a soft-continue —
+    unlike an ordinary planner's optional commit, an executor's only
+    product IS its worktree diff.
+
+    usage (D-1, plan 64-06): every call site of this helper is reached
+    AFTER the model already ran — an executor whose loop produced no
+    committable diff still burned real tokens — threaded onto BOTH
+    terminal writes below."""
+    reason = "executor produced no changes in worktree"
+    envelope.write_termination_stub(
+        stub_path, exit_code=1, reason=reason, terminal_reason="blocked", usage=usage
+    )
+    try:
+        envelope.write_envelope_out(
+            _out_path_for(in_path),
+            exit_code=1,
+            result="empty-diff",
+            reason=reason,
+            terminal_reason="blocked",
+            usage=usage,
+        )
+    except OSError:
+        pass  # mirrors _fail: in.json's own directory may not exist at all
+    return 1
+
+
+def _handle_executor_result(
+    in_path: str,
+    stub_path: str,
+    env: EnvelopeIn,
+    result_text: str,
+    *,
+    usage: dict[str, Any] | None = None,
+) -> int:
+    """The executor branch (Phase 60 MIG-05, D-11/D-12/D-13's pod-side
+    half): enforce the DeclaredOutputPaths commit chokepoint fail-closed
+    BEFORE any commit lands, commit the worktree deterministically (never
+    model-invoked, D-12), fail an empty diff as blocked (wire-parity with
+    the CLI executor), and on a valid non-empty commit stamp
+    git.headSHA/artifacts/runEvidence — never child_crds (an executor's
+    product is a git diff, not child CRDs).
+
+    Unlike [_handle_planner_result]'s commit (gated on env.rung, optional
+    for an ordinary hierarchy planner), an executor's commit is ALWAYS
+    attempted: an executor dispatch is unconditionally write-capable
+    (env.is_repo_write_capable()), and its diff IS the product of record.
+
+    usage (D-1, plan 64-06): the caller's already-assembled usage dict
+    (see [_assemble_usage]), threaded onto the valid-commit terminal write
+    below.
+    """
+    worktree_dir = tools._worktree_dir()
+
+    # D-11 (CR-01 root fix, 60-REVIEW.md): validate the COMPLETE branch
+    # state — the paths of any commits the agent created during the loop
+    # (base..HEAD, where base is the merge-base with the envelope's branch)
+    # UNIONED with the uncommitted working-tree diff — so the check below
+    # can reject fail-closed BEFORE the deterministic commit lands. `git
+    # status --porcelain` alone sees only uncommitted changes: a
+    # model-driven `git commit` routed through run_command (or any smuggled
+    # shell) would hide its paths from that check entirely — the exact
+    # bypass CR-01 reproduced. Bash writes routed around the tool-layer
+    # confinement (write_file/edit_file) cannot escape this chokepoint
+    # whether the agent leaves them uncommitted OR commits them itself.
+    # Gitignored files remain non-writes (plan 60-10): neither `git status`
+    # nor a base..HEAD tree diff reports an ignored, uncommitted file — but
+    # force-committing one makes it part of the branch delta, and it is
+    # then scope-checked like any other write.
+    try:
+        base_sha = commit.worktree_base_sha(worktree_dir, env.raw.get("branch", ""))
+        head_sha_before = commit.worktree_head_sha(worktree_dir)
+        committed_paths = commit.committed_delta_paths(worktree_dir, base_sha)
+        uncommitted_paths = commit.worktree_diff_paths(worktree_dir)
+    except commit.CommitError as exc:
+        return _fail(
+            in_path,
+            stub_path,
+            f"scope-base-unresolved: {exc}",
+            terminal_reason="tool_failure",
+            usage=usage,
+        )
+
+    diff_paths = list(dict.fromkeys(committed_paths + uncommitted_paths))
+    if not diff_paths:
+        return _empty_diff_blocked(in_path, stub_path, usage=usage)
+
+    declared_output_paths = env.raw.get("declaredOutputPaths") or []
+    violations = [p for p in diff_paths if not _path_in_declared_scope(p, declared_output_paths)]
+    if violations:
+        detail = (
+            "declared-output-paths-violation: "
+            f"{'; '.join(violations)} not in DeclaredOutputPaths {declared_output_paths!r}"
+        )
+        if head_sha_before != base_sha:
+            # Surface WHICH agent-created commit(s) carried the violation
+            # onto the branch — best-effort: the fail-closed verdict above
+            # never depends on this annotation succeeding.
+            try:
+                smuggled = commit.agent_commits(worktree_dir, base_sha)
+            except commit.CommitError:
+                smuggled = []
+            if smuggled:
+                detail += f"; agent-created commit(s): {', '.join(smuggled)}"
+        return _fail(in_path, stub_path, detail, terminal_reason="blocked", usage=usage)
+
+    # WR-04 (60-REVIEW.md): collapse any agent-created commits back to the
+    # checkout base BEFORE the deterministic commit, so the branch carries
+    # exactly ONE TIDE-identity commit whose tree is the full dispatch
+    # delta — a model-self-attributed commit never survives, and
+    # changed_file_manifest (`git show HEAD`) below therefore reports the
+    # COMPLETE delta rather than the final fragment only (IN-01).
+    if head_sha_before != base_sha:
+        try:
+            commit.reset_to_base(worktree_dir, base_sha)
+        except commit.CommitError as exc:
+            return _fail(
+                in_path,
+                stub_path,
+                f"commit-failed: {exc}",
+                terminal_reason="tool_failure",
+                usage=usage,
+            )
+
+    try:
+        head_sha, is_empty = commit.commit_worktree(worktree_dir, env.task_uid)
+    except commit.CommitError as exc:
+        return _fail(
+            in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure", usage=usage
+        )
+
+    if is_empty:
+        # The diff check above found changes, but none remained by commit
+        # time — only plausible under concurrent worktree mutation mid-
+        # dispatch (there is no legitimate way for a deterministic,
+        # single-writer post-loop step to see this). Treat identically to
+        # the true empty-diff case rather than silently succeeding.
+        return _empty_diff_blocked(in_path, stub_path, usage=usage)
+
+    changed_files, changed_file_total = commit.changed_file_manifest(worktree_dir)
+    artifacts = [path for _status, path in changed_files]
+    run_evidence: dict[str, Any] = {
+        "changedFiles": [{"path": path, "status": status} for status, path in changed_files],
+        "changedFileTotal": changed_file_total,
+    }
+    # Phase 60 D-15 (plan 60-08): populate the previously-empty
+    # RunEvidence.Commands from the run_command trace this dispatch just
+    # accumulated. omitempty parity with the Go struct — a dispatch that
+    # ran zero commands emits no "commands" key at all, never `commands: []`.
+    commands = tools.drain_command_trace()
+    if commands:
+        run_evidence["commands"] = commands
+
+    envelope.write_envelope_out(
+        _out_path_for(in_path),
+        exit_code=0,
+        result=_one_line(result_text),
+        terminal_reason="completed",
+        git={"headSHA": head_sha},
+        artifacts=artifacts,
+        run_evidence=run_evidence,
+        usage=usage,
+    )
+    envelope.write_termination_stub(
+        stub_path,
+        exit_code=0,
+        terminal_reason="completed",
+        changed_file_count=changed_file_total,
+        usage=usage,
+    )
+    return 0
+
+
+def _handle_reduce_result(
+    in_path: str,
+    stub_path: str,
+    sibling_names: list[str],
+    result_text: str,
+    *,
+    usage: dict[str, Any] | None = None,
+) -> int:
+    """The reduce branch's post-agent step (Phase 63 plan 08, MIG-06's
+    removal prerequisite): validate the judge's structured winner selection
+    against the declared sibling names (agent.validate_reduce_winner,
+    fail-closed exact-match, D-08/D-09), then write the SAME validated
+    value onto both the out.json and termination-stub channels the
+    controller already reads (task_controller.go's
+    handleTidepoolJudgeCompletion reads out.Reduce.Winner;
+    podjob/backend.go's termination-message fallback reads
+    TerminationStub.ReduceWinner).
+
+    Exit code stays 0 regardless of whether a valid winner was found: per
+    EnvelopeIn.Reduce's own doc comment (pkg/dispatch/envelope.go), an
+    empty or invalid winner is NOT a dispatch-level error — the
+    controller's own fail-closed membership check is what fails the whole
+    reduce group (Phase 56 D-08/D-09), never this function. An empty
+    winner omits the `reduce` key from out.json (and `reduceWinner` from
+    the stub) entirely, mirroring [envelope.write_envelope_out]'s
+    omit-when-empty discipline, rather than writing a
+    `"reduce": {"winner": ""}` placeholder.
+
+    usage (D-1, plan 64-06): the caller's already-assembled usage dict
+    (see [_assemble_usage]), threaded onto both writes below regardless of
+    winner validity — a reduce dispatch that judged but picked an invalid
+    winner still burned real tokens.
+    """
+    winner = agent.validate_reduce_winner(result_text, sibling_names)
+    envelope.write_envelope_out(
+        _out_path_for(in_path),
+        exit_code=0,
+        result=_one_line(result_text),
+        terminal_reason="completed",
+        reduce_winner=winner,
+        usage=usage,
+    )
+    envelope.write_termination_stub(
+        stub_path,
+        exit_code=0,
+        terminal_reason="completed",
+        reduce_winner=winner,
+        usage=usage,
+    )
+    return 0
+
+
+def _build_default_model(env: EnvelopeIn) -> Any:
+    """init_chat_model construction (Phase 63 D-08/PROV-01). ONE
+    provider-agnostic construction site for every SUPPORTED_VENDORS entry —
+    no vendor-conditional branch. `env.provider_vendor` already carries
+    exactly the token `init_chat_model`'s provider-prefix string form
+    expects ("anthropic", "openai"), so no vendor-name translation table is
+    introduced (63-RESEARCH.md §Anti-Patterns).
+
+    D-07 REVISED posture preserved for both vendors: no defensive factory,
+    no pre-flight probe, no client subclass. This function passes no
+    `base_url` — CA trust and upstream routing come purely from the pod's
+    own `ANTHROPIC_BASE_URL`/`OPENAI_BASE_URL` and `SSL_CERT_FILE` env vars
+    (already set by jobspec.go); both underlying SDK clients read their own
+    base-URL env var.
+
+    `env.provider_params` is validated through `params.validate_provider_params`
+    BEFORE construction; a rejection raises `params.ParamsError`, which
+    `main()`'s existing `except` around the `build_model` call converts to
+    the structured `agent-error` fail-closed exit — a model is never
+    constructed with an unvalidated param.
+
+    RESEARCH Open Question 1 (`ToolStrategy` vs `ProviderStrategy` for
+    OpenAI structured output) resolves to keep `ToolStrategy` unchanged in
+    `agent.py`'s `ROLE_REGISTRY` for both vendors this phase — it already
+    proves the requirement's spirit ("same envelope, either provider") at
+    zero risk to the Anthropic path. A provider-conditional `ProviderStrategy`
+    for OpenAI is deferred as an evidence-based follow-up if the conformance
+    laps (plan 63-10+) surface an OpenAI-specific `ToolStrategy` reliability
+    problem — not added speculatively.
+    """
+    from langchain.chat_models import init_chat_model
+
+    env_key_var = "ANTHROPIC_API_KEY" if env.provider_vendor == "anthropic" else "OPENAI_API_KEY"
+    api_key = env.raw.get("signedToken") or os.environ.get(env_key_var)
+
+    kwargs = params.validate_provider_params(env.provider_vendor, env.provider_params)
+
+    return init_chat_model(
+        f"{env.provider_vendor}:{env.provider_model}",
+        api_key=api_key,
+        **kwargs,
+    )
+
+
+def _run_commands_out_of_band(commands: list[str], worktree_dir: str) -> list[tuple[str, int, str]]:
+    """Run EACH resolved pass-criterion command deterministically, capturing
+    its exit code independently of the LLM's own tool narration (T-51-02 —
+    the milestone's raison d'être: a red gate can NEVER be overridden by an
+    LLM APPROVED). commands are the orchestrator-resolved, CEL-immutable-
+    once-Locked VerificationSpec pass-criteria, never model-supplied.
+
+    Phase 63 plan 63-14 (T-63-14 root cause, hack/scripts/test-verifier-
+    readonly.sh probes (f)/(g)): runs via tools.run_command_in_staged_copy
+    rather than directly against worktree_dir — this pod's /workspace mount
+    is read-only under the Task-loop verifier's opts.ReadOnly variant
+    (internal/dispatch/podjob/jobspec.go), and a cwd-writing gate command
+    (e.g. `go build ./...` against a single-main-package module) used to
+    fail EROFS with worktree_dir as cwd. tools.run_command_in_staged_copy is
+    the SAME shared implementation Phase 60 WR-01 originated for
+    executor_evidence._run_gate_command_against_sibling and this plan
+    generalizes to this call site too.
+
+    The return element is a three-tuple (command, exit_code, output) — the
+    captured stdout/stderr, in the SAME labelled shape
+    `tools.run_gate_command` already returns to the model
+    (`exit_code=N\\nstdout:\\n...\\nstderr:\\n...`), so a reader sees one
+    format regardless of which path produced it. `redact.redact_truncate` is
+    applied HERE, at the point of capture — D-09's locked ordering (redact
+    THEN truncate), never reversed, and never a raw subprocess buffer
+    persisted anywhere. This exists because 63-09's root-cause investigation
+    stalled precisely because a failing gate command's own captured stdout/
+    stderr was not retrievable anywhere beyond the one-line findings.json
+    evidence string.
+
+    tools.run_command_in_staged_copy never raises (T-60-05-05's DoS
+    mitigation): a timeout records exit_code=124 with an explicit timeout
+    marker (never empty), matching this function's prior TimeoutExpired
+    handling exactly; a staging failure records
+    tools.STAGING_FAILED_EXIT_CODE (also != 0, so it still dominates
+    _assemble_verdict's verdict the same way any other failure does).
+    """
+    results: list[tuple[str, int, str]] = []
+    for command in commands:
+        exit_code, output = tools.run_command_in_staged_copy(command, worktree_dir, tools.GATE_COMMAND_TIMEOUT_SECONDS)
+        results.append((command, exit_code, redact.redact_truncate(output)))
     return results
 
 
+def _bounded_output_tail(output: str) -> str:
+    """Bound `output` to the last GATE_FINDING_OUTPUT_TAIL_BYTES UTF-8
+    bytes, prefixed with a newline separator so the Finding evidence prefix
+    (`command {cmd!r} exited with exit_code={n}`) stays byte-identical when
+    concatenated. Returns the empty string for empty output — no separator
+    is appended when there is nothing to append."""
+    if not output:
+        return ""
+    data = output.encode("utf-8", errors="surrogateescape")
+    tail = data[-GATE_FINDING_OUTPUT_TAIL_BYTES:] if len(data) > GATE_FINDING_OUTPUT_TAIL_BYTES else data
+    return "\n" + tail.decode("utf-8", errors="surrogateescape")
+
+
 def _assemble_verdict(
-    llm_result_text: str, command_results: list[tuple[str, int]]
+    llm_result_text: str, command_results: list[tuple[str, int, str]]
 ) -> verdict.GateDecision:
     """Assemble the final GateDecision (D-06/T-51-02).
 
@@ -130,9 +707,13 @@ def _assemble_verdict(
     REPAIRABLE (or BLOCKED if the LLM itself already said BLOCKED) —
     dominance only ever pulls a verdict DOWN, never up, and a red gate-command
     Finding (dimension="gate-command", severity="blocker") carries exit_code=N
-    for each failing command. An empty command_results list (no authored
-    pass-criteria at all — nothing ran) also stays fail-closed: never
-    APPROVED, mirroring tools.py's fail-closed-if-empty discipline.
+    for each failing command, followed by a GATE_FINDING_OUTPUT_TAIL_BYTES-
+    bounded tail of the captured output (Phase 63 plan 63-14) — this string
+    travels into the repair loop's own feedback prompt, so it is bounded
+    tighter than the full persisted gate-output artifact. An empty
+    command_results list (no authored pass-criteria at all — nothing ran)
+    also stays fail-closed: never APPROVED, mirroring tools.py's
+    fail-closed-if-empty discipline.
     """
     llm_verdict = verdict.classify_verdict(llm_result_text)
 
@@ -140,9 +721,9 @@ def _assemble_verdict(
         verdict.Finding(
             dimension="gate-command",
             severity="blocker",
-            evidence=f"command {command!r} exited with exit_code={exit_code}",
+            evidence=f"command {command!r} exited with exit_code={exit_code}{_bounded_output_tail(output)}",
         )
-        for command, exit_code in command_results
+        for command, exit_code, output in command_results
         if exit_code != 0
     ]
 
@@ -161,13 +742,107 @@ def _assemble_verdict(
     return verdict.GateDecision(verdict=final_verdict, summary=summary, findings=gate_findings)
 
 
+def _executor_floor_gate_audit_line(gate_evidence: executor_evidence.ExecutorFloorGateEvidence | None) -> str:
+    """Bounded, human-and-grep-legible audit string for the captured
+    candidate/reference gate result (Phase 60 plan 12, T-60-12-02) — reused
+    for BOTH the floor verdict's `summary` annotation and the evaluator
+    pod's stdout audit line, so the SAME captured value is independently
+    recoverable from either artifact (relap-5's own `evaluator-pod-log.txt`
+    was 0 bytes — no captured pod-side gate value existed anywhere to
+    rehabilitate the axis). Bounded to the PASS/FAIL/unavailable SUMMARY
+    token only — never raw gate stdout, which
+    executor_evidence.substitute_executor_evidence never returns in the
+    first place."""
+    candidate = (gate_evidence.candidate_gate_result if gate_evidence else None) or "n/a"
+    reference = (gate_evidence.reference_gate_result if gate_evidence else None) or "n/a"
+    return f"[gate-command: candidate={candidate} reference={reference}]"
+
+
+def _apply_executor_floor_gate_dominance(
+    decision: verdict.GateDecision,
+    gate_evidence: executor_evidence.ExecutorFloorGateEvidence | None,
+) -> verdict.GateDecision:
+    """Structural counterpart to `_assemble_verdict`'s Task-loop command-
+    dominance (T-51-02), applied to the executor-FLOOR verdict path (Phase
+    60 plan 12, T-60-12-01/02/03). Before this, the `env.level=='system'`
+    branch trusted the LLM's own GateDecision directly with no code-level
+    cross-check against the deterministic gate result computed pod-side by
+    executor_evidence.py — the exact gap that let relap-5 narrate "passing
+    gate result" over a deterministic gate that could only have read
+    FAIL/unavailable (60-VERIFICATION.md human item 2).
+
+    `gate_evidence is None` means this system-level dispatch is NOT an
+    executor-floor evaluation — plain SYS-01 or a planner-rung shadow-pair
+    (both share the SAME TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID
+    transport env vars but never render any of the 8 executor-floor
+    tokens) — so `decision` is returned UNCHANGED, preserving the
+    T-57-08-04 mixed-fleet byte-for-byte guarantee for every non-
+    executor-floor path.
+
+    Otherwise, dominance only ever pulls the verdict DOWN, never up
+    (T-60-12-03's negative-preservation guarantee): a candidate gate result
+    of exactly "PASS" leaves `decision.verdict`/`decision.findings`
+    untouched — only the audit annotation is appended to `summary`, so a
+    genuine PASS stays independently auditable without ever being
+    over-downgraded. Any OTHER candidate gate result — FAIL, a timeout,
+    "unavailable — ...", or a defensive None/missing capture — downgrades
+    APPROVED/REPAIRABLE to REPAIRABLE (BLOCKED stays BLOCKED, mirroring
+    `_assemble_verdict`'s own never-past-BLOCKED floor) and appends an
+    explicit `dimension="gate-command"`, `severity="blocker"` Finding
+    naming the contradiction.
+    """
+    if gate_evidence is None:
+        return decision
+
+    audit = _executor_floor_gate_audit_line(gate_evidence)
+    annotated_summary = f"{decision.summary} {audit}".strip()
+
+    if gate_evidence.candidate_gate_result == "PASS":
+        return verdict.GateDecision(verdict=decision.verdict, summary=annotated_summary, findings=decision.findings)
+
+    final = verdict.Verdict.BLOCKED if decision.verdict == verdict.Verdict.BLOCKED else verdict.Verdict.REPAIRABLE
+    dominance_finding = verdict.Finding(
+        dimension="gate-command",
+        severity="blocker",
+        evidence=(
+            f"deterministic candidate gate result was {gate_evidence.candidate_gate_result!r}, not PASS — "
+            "this structurally overrides the LLM judge's own verdict narration"
+        ),
+    )
+    return verdict.GateDecision(verdict=final, summary=annotated_summary, findings=[*decision.findings, dominance_finding])
+
+
+def _assemble_usage(env: EnvelopeIn, raw_usage: dict[str, Any]) -> dict[str, Any]:
+    """The SINGLE site in this image where a dispatch's raw token usage is
+    priced into the EnvelopeOut/TerminationStub `usage` block (D-1, plan
+    64-06 — completing the wiring plan 64-04's pricing.build_usage and plan
+    64-05's agent.run_agent usage_sink each delivered independently).
+
+    Resolves env.provider_vendor's effective price table — the compiled
+    table plus any TIDE_PRICING_OVERRIDES_JSON override, re-validated
+    pod-side by pricing.effective_table — then prices `raw_usage` (the
+    flattened sink agent.run_agent populated in place, or an empty dict
+    when the caller has no aggregation to report) against it via
+    pricing.build_usage. Never raises: both pricing.effective_table and
+    pricing.build_usage are total over their inputs.
+
+    Called once per dispatch that reached the model (all four run_agent_fn
+    call sites in main(), and their except arms per plan 64-06 Task 2) —
+    never for a pre-model failure, which passes no usage at all so a
+    genuine zero-cost run and an unreported one stay distinguishable on the
+    wire (see main()'s pre-model failure sites)."""
+    overrides_json = os.environ.get(PRICING_OVERRIDES_ENV, "")
+    price_table = pricing.effective_table(env.provider_vendor, overrides_json)
+    return pricing.build_usage(env.provider_vendor, env.provider_model, raw_usage, price_table)
+
+
 def main(
     argv: list[str] | None = None,
     *,
     in_path: str | None = None,
     termination_message_path: str | None = None,
     build_model: Callable[[EnvelopeIn], Any] | None = None,
-    run_agent_fn: Callable[[Any, str], str] = _default_run_agent,
+    run_agent_fn: Callable[..., str] = _default_run_agent,
 ) -> int:
     """Entry point. `in_path`/`termination_message_path`/`build_model` are
     injectable seams so tests can drive the full flow offline with a fake
@@ -178,6 +853,11 @@ def main(
     resolved_in_path = in_path or _default_envelope_path()
     stub_path = termination_message_path or _default_termination_message_path()
 
+    # D-1 (plan 64-06): every _fail(...) call between here and the
+    # build_model try/except below is a PRE-MODEL failure — the dispatch
+    # never reached a provider, so none of them pass usage= (defaults to
+    # None). Do not "fix" this by threading a fabricated zero; see
+    # [_assemble_usage]'s docstring and T-64-22.
     try:
         env = envelope.read_envelope_in(resolved_in_path)
     except envelope.EnvelopeMissingError:
@@ -185,18 +865,115 @@ def main(
     except envelope.EnvelopeError as exc:
         return _fail(resolved_in_path, stub_path, f"envelope-invalid: {exc}")
 
-    if env.provider_vendor != SUPPORTED_VENDOR:
+    # OBS-05/D-11: register OpenInference LangChain instrumentation + a
+    # redacting OTLP exporter BEFORE build_model/run_agent so every span the
+    # agent run produces is born under the extracted TRACEPARENT context.
+    # No-ops when the pod env carries no OTLP endpoint (tracing-dark).
+    tracing.setup(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", ""))
+
+    if env.provider_vendor not in SUPPORTED_VENDORS:
         return _fail(
             resolved_in_path,
             stub_path,
-            f"unsupported-vendor: expected {SUPPORTED_VENDOR!r}, got {env.provider_vendor!r}",
+            f"unsupported-vendor: expected one of {sorted(SUPPORTED_VENDORS)!r}, got {env.provider_vendor!r}",
         )
+
+    # D-11: resolve Role EXACTLY ONCE, immediately after the vendor gate and
+    # before any model is built — mirrors agent.build_agent_for_role's own
+    # ROLE_REGISTRY lookup without constructing an agent here. A role that is
+    # not a registry key (including "" and None, the shapes a malformed or
+    # absent envelope Role produces) fails closed: the process must never
+    # reach build_model with an unresolved role.
+    role = env.role
+    if role not in agent.ROLE_REGISTRY:
+        return _fail(resolved_in_path, stub_path, f"unknown-role: {role!r}")
+
+    # T-57-14 (plan 57-14 Task 2 live-lap defect): a write-capable planner
+    # dispatch (agent.ROLE_REGISTRY grants write_file/edit_file to
+    # role="planner") needs its worktree materialized BEFORE the agent loop
+    # runs — write_file/edit_file confine to it during the loop, and
+    # commit_worktree assumes it exists afterward. See commit.ensure_worktree's
+    # docstring for why this can't be a model-invoked tool call.
+    #
+    # Gated on env.is_repo_write_capable() (Phase 60 D-G1, widened from the
+    # narrower `role == "planner" and env.rung` check plan 57-16 shipped):
+    # an ORDINARY executor dispatch (role=="executor", rung=="") is
+    # UNCONDITIONALLY write-capable, unlike a planner, which needs the rung
+    # discriminant — the narrower check would silently skip worktree
+    # materialization for every ordinary executor. An ORDINARY hierarchy
+    # planner (rung=="") stays read-only-of-repo (D-A4), carries NO branch,
+    # and emits children via the envelope — calling ensure_worktree for it
+    # fails on "empty branch" (found live: the 57-15 post-promotion
+    # dispatch, the first ordinary-planner run this image ever had on a
+    # promoted config).
+    if env.is_repo_write_capable():
+        try:
+            commit.ensure_worktree(env.task_uid, env.raw.get("branch", ""), tools._worktree_dir())
+        except commit.CommitError as exc:
+            return _fail(resolved_in_path, stub_path, f"worktree-setup-failed: {exc}")
+
+    # MIG-01: read the prompt from promptPath when the envelope carries no
+    # inline prompt. promptPath is manager-authored, never model-authored,
+    # but is still resolved+confined against the workspace root before
+    # reading — the same confinement discipline the write tools use. A
+    # missing/unreadable/escaping promptPath fails closed; it is never a
+    # fallback to an empty-prompt dispatch.
+    prompt = env.prompt
+    prompt_path = env.raw.get("promptPath") or ""
+    if not prompt and prompt_path:
+        resolved_prompt_path = _resolve_prompt_path(prompt_path)
+        if resolved_prompt_path is None:
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}")
+        try:
+            raw_prompt_content = Path(resolved_prompt_path).read_text(encoding="utf-8")
+        except OSError as exc:
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: {exc}")
+        # Phase 63 plan 63-14: a promptPath file in the promptArtifact shape
+        # ({"spec":{"prompt":...}}) resolves to its inner .spec.prompt text;
+        # a non-JSON promptPath file resolves to its raw text unchanged (see
+        # _resolve_prompt_artifact_content's docstring for the full shape).
+        prompt, is_artifact = _resolve_prompt_artifact_content(raw_prompt_content)
+        if is_artifact and not prompt:
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: empty .spec.prompt in promptArtifact")
+
+    # Quick task 260729-lge2: a deterministic, non-agentic pre-step —
+    # substitutes __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__
+    # in the resolved prompt with each shadow-pair sibling's real child
+    # evidence, read from THIS pod's own mounted project-namespace PVC
+    # (/workspace/envelopes/<uid>/out.json) rather than the manager's
+    # cross-namespace read. A single guarded call, not a role/level branch:
+    # TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID presence already
+    # gates it, so this is a true no-op (byte-identical prompt) on every
+    # dispatch shape that doesn't carry either env var — plain SYS-01
+    # included.
+    prompt = shadow_evidence.substitute_shadow_evidence(prompt, _workspace_root())
+
+    # Phase 59 FAN-04 (D-05): the generate-and-filter sibling of the same
+    # deterministic pre-step above — substitutes __CANDIDATE_CHILD_EVIDENCE__
+    # with the ONE candidate this K=1 filter-verifier is judging, read from
+    # THIS pod's own mounted project-namespace PVC. Guarded by its own env
+    # var (TIDE_FILTER_CANDIDATE_UID) so this is a true no-op — byte-identical
+    # prompt — on every dispatch shape that doesn't carry it, including plain
+    # shadow-pair and SYS-01 dispatches.
+    prompt = filter_evidence.substitute_filter_evidence(prompt, _workspace_root())
+
+    # Phase 60 MIG-05 plan 05 (D-07): the executor-rung sibling of the two
+    # deterministic pre-steps above — substitutes the 8 executor-floor
+    # evidence tokens (diff/gate-result/run-evidence/tool-loop-trace per
+    # sibling) with REAL content read from each sibling's own worktree/
+    # envelope, pod-side. Shares TIDE_SHADOW_CANDIDATE_UID/
+    # TIDE_SHADOW_REFERENCE_UID with shadow_evidence.py above (a task-rung
+    # dispatch is still a shadow-pair dispatch); executor_evidence.py's own
+    # token-presence check is what keeps this a true no-op — no subprocess
+    # runs at all — for a planner-rung shadow-pair prompt, which carries
+    # neither of the 8 tokens.
+    prompt, executor_floor_gate_evidence = executor_evidence.substitute_executor_evidence(prompt, _workspace_root())
 
     # D-06: TIDE_GATE_COMMAND is set from the canonical gateCommand BEFORE
     # the agent runs, so the LLM's run_gate_command tool still functions —
     # advisory narration only, never the authoritative result (that's the
     # out-of-band capture below).
-    command_results: list[tuple[str, int]] | None = None
+    command_results: list[tuple[str, int, str]] | None = None
     if env.verify is not None:
         gate_command = env.verify.get("gateCommand", "")
         if gate_command:
@@ -206,14 +983,184 @@ def main(
 
     try:
         model = (build_model or _build_default_model)(env)
-        result_text = run_agent_fn(model, env.prompt)
-    except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
+    except Exception as exc:  # noqa: BLE001 — fail-closed: a build_model failure is a structured, nonzero exit
+        # D-1 (plan 64-06): NO usage — the model was never successfully
+        # constructed, so no dispatch to a provider ever happened. Passing
+        # nothing (rather than a fabricated zero) keeps this genuinely
+        # never-attempted case distinguishable from a real zero-cost run.
         return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
 
+    # D-1 (plan 64-06): ONE raw usage-aggregation sink for this dispatch.
+    # agent.run_agent populates it in place (plan 64-05's usage_sink
+    # contract) regardless of which role branch below runs, and even on the
+    # exception path (try/finally inside run_agent) — priced exactly once
+    # via _assemble_usage immediately before each terminal write.
+    raw_usage: dict[str, Any] = {}
+
+    if role == "planner":
+        # HARDENING (c): a planner run that exhausts RECURSION_LIMIT without
+        # a schema-valid emission converts to agent.EmissionExhaustedError
+        # (agent.run_agent) and routes here as a structured invalid_output —
+        # NOT the generic agent-error crash path below. This except clause
+        # takes precedence over any broader catch; any OTHER planner
+        # agent-loop exception still falls through to agent-error, unchanged.
+        try:
+            result_text = run_agent_fn(
+                model, prompt, role=role, level=env.level, rung=env.rung, usage_sink=raw_usage
+            )
+        except agent.EmissionExhaustedError as exc:
+            # D-1 (plan 64-06): the model ran (and burned real tokens)
+            # before exhausting the recursion limit without a schema-valid
+            # emission — assemble and report usage on this failure too.
+            return _fail_emission_miss(
+                resolved_in_path,
+                stub_path,
+                f"{EMISSION_MISS_REASON}: recursion limit reached without a schema-valid emission: {exc}",
+                usage=_assemble_usage(env, raw_usage),
+            )
+        except Exception as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
+            return _fail(
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+            )
+        return _handle_planner_result(
+            resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
+        )
+
+    if role == "executor":
+        # An executor's recursion exhaustion is a different failure shape
+        # from the planner's (no child-emission contract to miss — see
+        # agent.run_agent's own role=="planner"-gated except clause), so it
+        # falls straight through to the generic agent-error path below,
+        # unchanged.
+        #
+        # Phase 60 D-15 (plan 60-08): reset the in-process run_command
+        # trace BEFORE the agent loop runs, so this dispatch's evidence is
+        # isolated from any prior dispatch in the same process (relevant to
+        # pytest and any future warm-pod reuse alike).
+        tools.reset_command_trace()
+        try:
+            result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage)
+        except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
+            return _fail(
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+            )
+        return _handle_executor_result(
+            resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
+        )
+
+    if role == "reduce":
+        # Phase 63 plan 08 (MIG-06's removal prerequisite): fail closed
+        # BEFORE the agent ever runs when env.reduce is absent or carries no
+        # siblings — a reduce dispatch with no sibling table is a caller bug
+        # (task_controller.go's buildReduceEnvelopeIn always populates it for
+        # a real dispatch), never a legitimate zero-candidate judge run.
+        # This is distinct from an INVALID winner (handled by
+        # _handle_reduce_result below, exit_code stays 0 — the controller's
+        # own fail-closed membership check owns that case, D-08/D-09): a
+        # missing reduce context means there is no sibling table to even
+        # attempt judging from.
+        #
+        # This also closes the latent defect the generic fall-through below
+        # carried for a reduce envelope: `run_agent_fn(model, prompt)` omits
+        # the role, so a reduce dispatch that fell through would build a
+        # VERIFIER agent with git_read/run_gate_command tools — the exact
+        # opposite of Phase 56 D-06's zero-tool reducer. This branch removes
+        # reduce from that path entirely (a defect closed, not merely a
+        # feature added — mirroring the planner-role fall-through defect
+        # T-57-14 already closed for the planner role).
+        reduce_context = env.reduce
+        reduce_siblings = (reduce_context or {}).get("siblings") or []
+        if not reduce_context or not reduce_siblings:
+            # D-1 (plan 64-06): NO usage — this check fires BEFORE
+            # run_agent_fn is ever called for this dispatch, so no tokens
+            # were burned (a caller bug, not a judged-but-invalid run).
+            return _fail(
+                resolved_in_path,
+                stub_path,
+                "reduce-context-missing: env.reduce carries no siblings",
+                terminal_reason="invalid_output",
+            )
+        sibling_names = [s.get("name", "") for s in reduce_siblings]
+        reduce_system_prompt = reduce_prompt.render_reduce_system_prompt(
+            reduce_context, env.task_uid
+        )
+        try:
+            result_text = run_agent_fn(
+                model,
+                prompt,
+                role=role,
+                level=env.level,
+                system_prompt=reduce_system_prompt,
+                usage_sink=raw_usage,
+            )
+        except Exception as exc:  # noqa: BLE001 — fail-closed: any reduce agent-loop failure is a structured, nonzero exit
+            return _fail(
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+            )
+        return _handle_reduce_result(
+            resolved_in_path, stub_path, sibling_names, result_text, usage=_assemble_usage(env, raw_usage)
+        )
+
+    try:
+        result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
+    except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
+        return _fail(
+            resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+        )
+
+    # Everything below is the verifier/system path — Phase 51's T-51-02
+    # command-dominance verdict assembly and the Phase 55 System-loop
+    # pure-judgment branch (keyed on env.level below) — and stays
+    # BYTE-UNCHANGED for any role other than "planner" (T-57-08-04's
+    # mixed-fleet guarantee).
     verdict_out: dict[str, Any] | None = None
     if command_results is not None:
         assembled = _assemble_verdict(result_text, command_results)
         verdict_out = assembled.model_dump(by_alias=True)
+    elif env.level == "system":
+        # Phase 55 System-loop pure-judgment dispatch: env.verify is never
+        # populated for this dispatch shape (a candidate-vs-baseline
+        # comparison has no out-of-band gate command to run at all — SYS-01
+        # compares declared candidate metadata against a declared baseline,
+        # never executes a shell command), so command_results above stays
+        # None and _assemble_verdict's command-dominance model (built for
+        # the Task loop, T-51-02) does not apply here. Without this branch
+        # verdict_out stays None unconditionally and NO verdict is EVER
+        # written for a System-loop dispatch, regardless of what the LLM
+        # judge decided — found live on kind during the Phase 55 SC1 proof
+        # (every dispatch fail-closed to BLOCKED with an empty gateDecision,
+        # not because the judgment was bad, but because it was never read).
+        # Trust the LLM's own structured GateDecision directly as the
+        # BASELINE — still fail-closed exactly like every other verdict
+        # path, since verdict.parse_gate_decision's enum is backed by
+        # classify_verdict.
+        #
+        # Phase 60 plan 12 (T-60-12-01/02): on an executor-FLOOR dispatch
+        # (executor_floor_gate_evidence is not None), the pod-side
+        # deterministic gate result captured by
+        # executor_evidence.substitute_executor_evidence structurally
+        # DOMINATES this baseline — mirroring _assemble_verdict's own
+        # Task-loop command-dominance, which this level=="system" branch
+        # previously never applied (the exact gap relap-5 hit live: an
+        # APPROVED narrated over a gate that could only have read
+        # FAIL/unavailable). A non-executor-floor level=="system" dispatch
+        # (plain SYS-01, or a planner-rung shadow-pair —
+        # executor_floor_gate_evidence is None for both) is unaffected:
+        # _apply_executor_floor_gate_dominance returns the baseline
+        # decision UNCHANGED.
+        baseline_decision = verdict.parse_gate_decision(result_text)
+        final_decision = _apply_executor_floor_gate_dominance(baseline_decision, executor_floor_gate_evidence)
+        # T-60-12-02: print a bounded audit line (PASS/FAIL/unavailable
+        # SUMMARY tokens only, never raw gate stdout) so the evaluator
+        # pod's own log is non-empty and the captured gate result is
+        # independently auditable outside out.json — relap-5's own
+        # evaluator-pod-log.txt was 0 bytes, so no captured pod-side gate
+        # value existed anywhere to rehabilitate the axis.
+        print(
+            f"[gate-command] executor-floor dominance check {_executor_floor_gate_audit_line(executor_floor_gate_evidence)}",
+            flush=True,
+        )
+        verdict_out = final_decision.model_dump(by_alias=True)
 
     # T-53-28: findings.json is written iff a parseable verdict was
     # assembled — the EXACT condition applyLoopStatus's LastEvaluation
@@ -230,11 +1177,33 @@ def main(
         except OSError as exc:
             print(f"findings.json write failed: {exc}", file=sys.stderr)
 
+        # Phase 63 plan 63-14: write the gate-command output artifact at the
+        # SAME site, under the SAME fail-soft posture as findings.json above
+        # — the artifact is evidence, and losing evidence must not turn a
+        # real verdict into a crash. Gated on command_results (not just
+        # verdict_out) so a System-loop dispatch with no out-of-band command
+        # at all (command_results stays None; verdict_out is set via the
+        # LLM-trusted-baseline branch instead) writes no artifact — mirrors
+        # this function's other "no gate command at all" no-op guarantees.
+        if command_results is not None:
+            try:
+                envelope.write_gate_output(
+                    _gate_output_path_for(resolved_in_path),
+                    entries=[
+                        {"command": command, "exitCode": exit_code, "output": output}
+                        for command, exit_code, output in command_results
+                    ],
+                )
+            except OSError as exc:
+                print(f"{GATE_OUTPUT_FILENAME} write failed: {exc}", file=sys.stderr)
+
+    usage = _assemble_usage(env, raw_usage)
     envelope.write_envelope_out(
         _out_path_for(resolved_in_path),
         exit_code=0,
         result=_one_line(result_text),
         verdict=verdict_out,
+        usage=usage,
     )
     envelope.write_termination_stub(
         stub_path,
@@ -244,18 +1213,51 @@ def main(
         high_severity_count=(
             sum(1 for f in verdict_out["findings"] if f["severity"] == "blocker") if verdict_out else 0
         ),
+        usage=usage,
     )
     return 0
 
 
-def _fail(in_path: str, stub_path: str, reason: str) -> int:
+def _fail(
+    in_path: str,
+    stub_path: str,
+    reason: str,
+    *,
+    terminal_reason: str = "",
+    usage: dict[str, Any] | None = None,
+) -> int:
     """Write a structured failure TerminationStub and (best-effort)
     EnvelopeOut, then return exit code 1 — fail-closed, never a silent
-    success."""
-    envelope.write_termination_stub(stub_path, exit_code=1, reason=reason)
+    success.
+
+    terminal_reason defaults to "" (unset), preserving every pre-Phase-60
+    call site's byte-identical behavior. Phase 60 MIG-05 callers pass an
+    explicit pkg/dispatch.TerminalReason value (e.g. "blocked" for a
+    DeclaredOutputPaths violation, "tool_failure" for a commit failure) so
+    a failure this specific gets classified precisely rather than left in
+    the generic unset bucket.
+
+    usage (D-1, plan 64-06) defaults to None, preserving every pre-D-1 call
+    site's byte-identical stub/envelope shape: a caller passes the
+    assembled usage dict ONLY when the model actually ran before this
+    failure (main()'s dispatch-branch except arms, and the _handle_*
+    helpers' post-dispatch commit failures) — every PRE-model failure site
+    (envelope-missing, unsupported-vendor, unknown-role, worktree-setup,
+    prompt-unresolved, build_model itself, reduce-context-missing) passes
+    nothing, so a genuine zero-cost run and a never-attempted one stay
+    distinguishable on the wire (T-64-22).
+    """
+    envelope.write_termination_stub(
+        stub_path, exit_code=1, reason=reason, terminal_reason=terminal_reason, usage=usage
+    )
     try:
         envelope.write_envelope_out(
-            _out_path_for(in_path), exit_code=1, result="", reason=reason
+            _out_path_for(in_path),
+            exit_code=1,
+            result="",
+            reason=reason,
+            terminal_reason=terminal_reason,
+            usage=usage,
         )
     except OSError:
         pass  # in.json's own directory may not exist at all (envelope-missing)

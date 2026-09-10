@@ -1,0 +1,15 @@
+Pre-flight credit-balance check (real ANTHROPIC_API_KEY from ~/.tide/anthropic.key,
+108 bytes, direct curl to https://api.anthropic.com/v1/messages from a throwaway
+pod in tide-shadow-pair-task-rung).
+
+First attempt returned HTTP_401 "invalid x-api-key" -- root-caused as a SHELL
+QUOTING BUG in the probe's own -H header construction (nested single/double quotes
+caused the literal string "$ANTHROPIC_API_KEY" to be sent unexpanded instead of the
+real env var value), NOT an invalid/expired key. Re-ran with corrected quoting
+(-H "x-api-key: $ANTHROPIC_API_KEY" inside a single double-quoted -c string):
+
+HTTP_200, real completion returned:
+{"model":"claude-haiku-4-5-20251001","...","usage":{"input_tokens":8,"output_tokens":1,...}}
+
+Confirms the real key is valid and the credit balance supports live calls before
+any billable Task dispatch.

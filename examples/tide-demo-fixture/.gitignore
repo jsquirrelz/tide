@@ -1,0 +1,6 @@
+# Go build/test artifacts for this standalone module
+# (github.com/jsquirrelz/tide-demo-fixture). `go build ./...` against a
+# single root-level main package writes the resulting binary here, named
+# after the module's last path element.
+/tide-demo-fixture
+*.test

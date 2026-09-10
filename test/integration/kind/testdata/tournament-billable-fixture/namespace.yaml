@@ -1,0 +1,179 @@
+# test/integration/kind/testdata/tournament-billable-fixture/ — the FAN-05
+# billable PLAN-SEAM tournament proof for plan 61-08 Task 1 (D-15, the
+# per-new-loop-closing-path live-billable-proof rule — v1.0.10 binding
+# constraint, STATE.md). Mechanics were already de-risked at zero/cheap spend
+# by 61-07's kind mechanics lap (config-declared + planner-emitted legs, the
+# real N*K panel dispatch shape, the real graft-merge Job dispatch, the
+# winner-carry materialization, and salvage/prune — all against the STUB
+# subagent). This fixture is the real-API confirmation + operator gate,
+# re-pointing 61-07's own tournament-fixture/ shapes at REAL images (per this
+# plan's own <interfaces> instruction), run on BOTH D-10 trigger legs:
+#
+#   LEG A (config-declared, "tourn-billa-*"): a Plan is applied directly with
+#     NO spec.tournament field — the round fires purely from the shared
+#     subagent.tournament.levels.plan chart gate (n:3, panel k:2 — D-11's own
+#     default-shape illustration, N*(1+K)+1 = 10 Jobs). Its own inline
+#     decomposition prompt rides spec.sharedContext directly on the Plan
+#     (rungSeamTournamentPrompt's fallback when no Request.Prompt exists).
+#   LEG B (planner-emitted, "tourn-billb-*"): a Plan authors
+#     spec.tournament: {n: 2, prompt: "..."} directly — D-10's "an emitted
+#     request only fires where the gate is open" trigger leg, mirroring
+#     61-07's own planner-emitted.yaml precedent (a hand-authored CR carrying
+#     the request field, which triggerTournamentRound cannot distinguish
+#     from a real planner's own emission — the controller-side mechanism
+#     under test is identical either way; a full real-phase-planner
+#     emission chain is Phase 59's own already-proven 59-09 directive, not
+#     re-litigated here, per this plan's Claude's-Discretion fixture-design
+#     latitude). request.n:2 deliberately DIFFERS from the shared chart
+#     default n:3, proving the request-override resolution.
+#
+# Both legs run REAL candidate/merge planner dispatch AND a REAL K=2 verifier
+# panel on the SAME unified image (ghcr.io/jsquirrelz/tide-langgraph-verifier,
+# built from this worktree's HEAD, Role-gated per envelope — the CLI-backed
+# candidate/merge planner image this fixture originally exercised was removed
+# in Phase 63 D-02) — the panel-seat naming fix (tournamentPanelSeatJobName,
+# 61-07) and the whole tournament reduce->panel->rank->merge->winner-carry->
+# salvage/prune chain are exercised against real dispatch for the first time.
+#
+# Scope decision (mirrors 56-10/59-12's own "scope the real image to the
+# level under test" precedent): subagent.levels.task.image stays pinned to
+# the STUB — the winner-carried Task children's own downstream executor
+# dispatch is ordinary Task-loop machinery already proven since Phase 51,
+# out of scope for THIS proof. subagent.verify.levels.task.enabled is
+# explicitly set to false (avoids an unwanted real-evaluator dispatch
+# against a stub-authored diff) and subagent.verify.levels.plan.enabled is
+# explicitly set to true — this IS in scope: D-15 assertion 5 requires the
+# merged artifact to be "re-verified by the standing verify tier" (D-06),
+# which for the plan seam is the plan-check verify loop (dispatchLevelVerifier,
+# level="plan") — a real LangGraph-evaluator judgment of the merged Plan's own
+# artifact, independent of the K panel that already judged the pre-merge
+# candidates.
+#
+# Real, distinct-namespace, in-cluster anonymous smart-HTTP git remote (same
+# mechanism as generate-filter-fixture/verify-panel-fixture/billable-judge-
+# fixture): a demo-remote-init Job (cmd/tide-demo-init) bootstraps a bare
+# repo from the embedded examples/tide-demo-fixture/ Go module onto
+# demo-remote-pvc; the git-http-server Deployment (git-http-backend CGI +
+# nginx + fcgiwrap) then serves it over http:// with anonymous push enabled.
+#
+# THIS IS A REAL-SPEND FIXTURE (T-59-12-01-class DoS/cost mitigation via a
+# hard per-leg absoluteCapCents on each leg's own Project — see
+# hierarchy.yaml). It is NOT a stub/zero-spend fixture like tournament-fixture/.
+#
+# WHY A REPORTER SA IS NEEDED (unlike billable-judge-fixture/verify-panel-
+# fixture, which hand-author their FULL hierarchy and never dispatch a real
+# planner): this fixture's whole point is real planner dispatch at the
+# candidate + merge stages — every real planner completion materializes its
+# children via the in-namespace tide-reporter Job — so per-namespace-
+# resources.yaml provisions tide-reporter SA/Role/RoleBinding.
+#
+# ============================================================================
+# APPLY ORDER — SHARED INFRASTRUCTURE (steps 0-6), then LEG A (A1-A4), then
+# LEG B (B1-B4). Both legs share ONE namespace + ONE git remote; each leg
+# owns its own disjoint Project tree so spend/evidence never cross-
+# contaminates.
+# ============================================================================
+#
+#   0. Pre-flight (before ANY spend): rebuild the affected images from HEAD
+#      on a FRESH kind cluster (controller, tide-reporter, tide-push,
+#      tide-langgraph-verifier, credproxy — via `make test-int-kind-prep`),
+#      confirm digests changed from any prior lap. Install the chart with a
+#      real ANTHROPIC_API_KEY-backed provider secret and this fixture's
+#      overrides (see config-declared.yaml for the tournament gate values;
+#      layer them onto the baseline `helm upgrade --install` via `-f`).
+#      Confirm a pre-flight 200 on /v1/messages with the real key.
+#
+#   1. kubectl apply -f namespace.yaml
+#      kubectl apply -f demo-remote-pvc.yaml
+#
+#   2. kubectl apply -f demo-remote-init-job.yaml
+#      kubectl wait --for=condition=Complete job/demo-remote-init \
+#        -n tide-tournament-fixture --timeout=2m
+#
+#   3. kubectl apply -f git-http-server-deployment.yaml
+#      kubectl wait --for=condition=Available deployment/git-http-server \
+#        -n tide-tournament-fixture --timeout=2m
+#
+#   4. kubectl apply -f per-namespace-resources.yaml
+#      kubectl wait --for=condition=Succeeded pod/tide-pvc-warmup \
+#        -n tide-tournament-fixture --timeout=60s || true
+#      kubectl delete pod tide-pvc-warmup -n tide-tournament-fixture
+#
+#   5. Mirror the cluster-unique signing-key Secret from tide-system:
+#        SIGNING_KEY=$(kubectl get secret tide-signing-key -n tide-system \
+#          -o jsonpath='{.data.TIDE_SIGNING_KEY}')
+#        kubectl create secret generic tide-signing-key \
+#          -n tide-tournament-fixture --from-literal=TIDE_SIGNING_KEY="dummy" \
+#          --dry-run=client -o yaml | \
+#          kubectl patch -f - -p "{\"data\":{\"TIDE_SIGNING_KEY\":\"$SIGNING_KEY\"}}" \
+#          --dry-run=client -o yaml --type=merge | kubectl apply -f -
+#      (or simpler: kubectl get secret tide-signing-key -n tide-system -o yaml \
+#        | sed 's/namespace: tide-system/namespace: tide-tournament-fixture/' \
+#        | kubectl apply -f -)
+#
+#   6. Deploy the REAL provider credential (D-14 key handling — NEVER commit
+#      or echo the key; source is ~/.tide/anthropic.key, outside the repo):
+#        kubectl create secret generic tide-secrets \
+#          --from-literal=ANTHROPIC_API_KEY="$(cat ~/.tide/anthropic.key)" \
+#          --from-literal=GIT_PAT="" \
+#          -n tide-tournament-fixture
+#
+# ---------------------------------------------------------------------------
+# LEG A — config-declared (A1-A4)
+# ---------------------------------------------------------------------------
+#   A1. kubectl apply -f hierarchy.yaml   (applies BOTH legs)
+#   A2. kubectl patch plan tourn-billa-plan -n tide-tournament-fixture \
+#         --subresource=status --type=merge \
+#         -p '{"status":{"validationState":"Validated"}}'
+#   A3. The round self-triggers on tourn-billa-plan's next reconcile. Drive
+#       to completion, capture D-15 assertion evidence.
+#   A4. Record LEG A's evidence into RESULT.md.
+#
+# TIMING NOTE (61-16 live-lap finding; corrected by Plan 61-20): A2/B2 are
+# still worth running promptly — the round self-triggers on apply WITHOUT
+# waiting for the ValidationState patch (a directly-authored Plan needs no
+# planner gate to fire its tournament round), so an early A2/B2 lets the
+# round reach the standing plan-check tier on its very first pass rather
+# than parking. As of Plan 61-20, driveTournamentPlanSeamVerifyReachable
+# (tournament_merge.go) is RE-ENTRANT and BOUNDED: if ValidationState==""
+# at the carryDone moment it parks the reduce on a bounded retry (visible
+# via the reduce's ConditionTournamentPlanVerifyDrivePending condition)
+# instead of finalizing past it, and drives Plan.Status.Phase->Running on a
+# later reconcile once validation lands. A genuine miss (ValidationState
+# never lands within the drive's budget) still finalizes the round — never
+# wedged — but is loud: a Warning Event on the reduce (and, best-effort, the
+# host Plan) rather than a silent skip. A2/B2 are therefore an OPTIMIZATION
+# (faster round completion), not a correctness requirement. Do NOT delete
+# the rogue project/phase-level planner Jobs
+# (57-14/61-08's own documented operational note) mid-flight either — doing
+# so before their own tiny real dispatch completes breaks the PROJECT's own
+# boundary push (stage-envelopes has nothing to stage), which starves the
+# run branch of its first push and can surface as a confusing downstream
+# Task-level "executor produced no changes in worktree" failure on the
+# winner-carried children. Their real cost is a few cents (61-10 measured
+# 3c); let them complete naturally rather than deleting them.
+#
+# ---------------------------------------------------------------------------
+# LEG B — planner-emitted (B1-B4)
+# ---------------------------------------------------------------------------
+#   B1. (hierarchy.yaml already applied in A1.)
+#   B2. kubectl patch plan tourn-billb-plan -n tide-tournament-fixture \
+#         --subresource=status --type=merge \
+#         -p '{"status":{"validationState":"Validated"}}'
+#   B3. The round self-triggers (spec.tournament.n:2 already set). Drive to
+#       completion, capture D-15 assertion evidence.
+#   B4. Record LEG B's evidence into RESULT.md.
+#
+# Then: confirm total spend within both caps, tear the cluster down, record
+# RESULT.md with the operator sign-off line.
+#
+# Grep gate (run before every commit touching this directory):
+#   grep -rn "sk-" test/integration/kind/testdata/tournament-billable-fixture/   # must be empty
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable

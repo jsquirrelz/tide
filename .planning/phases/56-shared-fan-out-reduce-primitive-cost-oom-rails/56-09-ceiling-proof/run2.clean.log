@@ -1,0 +1,107 @@
+Running Suite: Integration Kind Suite - /Users/justinsearles/Projects/tide/test/integration/kind
+================================================================================================
+Random Seed: 1784866644
+
+Will run 1 of 30 specs
+------------------------------
+[BeforeSuite] 
+/Users/justinsearles/Projects/tide/test/integration/kind/suite_test.go:147
+  STEP: Ensuring TIDE CRD types are registered in the scheme @ 07/24/26 00:17:26.153
+  STEP: Checking if kind is available @ 07/24/26 00:17:26.154
+  STEP: Checking if docker is available @ 07/24/26 00:17:26.154
+  STEP: Creating or reusing kind cluster tide-test @ 07/24/26 00:17:26.155
+  Reusing existing kind cluster: tide-test
+  STEP: Obtaining kubeconfig for kind cluster @ 07/24/26 00:17:26.347
+  STEP: Building k8s client from kind kubeconfig @ 07/24/26 00:17:27.228
+  STEP: Applying TIDE CRDs to kind cluster @ 07/24/26 00:17:27.234
+  STEP: Installing cert-manager (required by config/default webhook certs) @ 07/24/26 00:17:32.207
+  Installing cert-manager v1.20.2 from https://github.com/cert-manager/cert-manager/releases/download/v1.20.2/cert-manager.yaml
+  cert-manager ready
+  STEP: Applying TIDE controller Deployment via helm @ 07/24/26 00:17:36.776
+  helm upgrade --install completed in 30.040014235s
+  Release "tide" does not exist. Installing it now.
+  NAME: tide
+  LAST DEPLOYED: Fri Jul 24 00:17:40 2026
+  NAMESPACE: tide-system
+  STATUS: deployed
+  REVISION: 1
+  TEST SUITE: None
+  NOTES:
+  TIDE 1.0.9 installed in tide-system.
+
+  Dashboard:  kubectl -n tide-system port-forward svc/tide-dashboard 8080:80
+  Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
+
+  WARNING: run telemetry beyond the budget tally is unavailable —
+  prometheus.enabled is false.
+  Token spend over time, dispatch counts, and per-level durations will be dark.
+  Enable: see the "Enable telemetry" step in docs/INSTALL.md.
+
+  WARNING: tracing is dark — otel.exporter.endpoint is empty.
+  Run trace trees (five levels, plus redacted LLM message spans) are not
+  exported anywhere, and the dashboard's Phoenix deep links stay hidden.
+  Enable: see the "Enable tracing" step in docs/INSTALL.md.
+
+  STEP: Waiting for controller-manager Deployment to become ready @ 07/24/26 00:18:09.879
+  tide-controller-manager is ready in namespace "tide-system"
+  STEP: Mirroring tide-signing-key into kindNamespace (helm-failure-resilient) @ 07/24/26 00:18:10.726
+  Layer B kind suite ready; cluster: tide-test
+[BeforeSuite] PASSED [45.360 seconds]
+------------------------------
+SSSSSSSSSSSSSSSSSSSSSSSSSS
+------------------------------
+Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs [kind]
+/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:180
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  STEP: Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) @ 07/24/26 00:18:26.22
+  STEP: Applying the git-http-server Deployment + Service and waiting for Available @ 07/24/26 00:18:42.573
+  2026-07-24T00:18:45-04:00	INFO	plan tidepool-ceiling-test/ceiling-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  STEP: Creating group-a's config-declared tidepool (n=3, quorum minSuccess=2) @ 07/24/26 00:18:45.591
+  STEP: Waiting for group-a's 3 siblings to materialize with sibling labels @ 07/24/26 00:18:45.627
+  STEP: Waiting for group-a's 3 siblings to dispatch (Running) — occupying 3 of the 4 cap slots @ 07/24/26 00:18:48.511
+  STEP: Creating group-b's config-declared tidepool (n=2, quorum minSuccess=2) while group-a occupies the cap @ 07/24/26 00:18:50.709
+  STEP: Waiting for group-b's 2 siblings to materialize with sibling labels @ 07/24/26 00:18:50.783
+  STEP: Asserting group-b HOLDS: ConditionTidepoolWaveCapHeld=True (3 + 2 > cap 4) @ 07/24/26 00:18:51.978
+  STEP: Asserting zero Jobs exist for group-b's siblings while held (not just the end state) @ 07/24/26 00:18:52.094
+  STEP: Resolving the Project UID for the release-signal PVC subPath @ 07/24/26 00:19:07.129
+  STEP: Releasing group-a's siblings so the group goes terminal @ 07/24/26 00:19:07.148
+  STEP: Asserting group-a's quorum reduce converges Succeeded with NO reduce Job @ 07/24/26 00:19:15.4
+  STEP: Asserting group-b's hold clears once group-a is terminal, and group-b dispatches @ 07/24/26 00:19:17.449
+  STEP: Releasing group-b's siblings so its quorum reduce converges @ 07/24/26 00:19:23.559
+  STEP: Asserting group-b's quorum reduce converges Succeeded with NO reduce Job @ 07/24/26 00:20:03.962
+  STEP: Asserting each group stamped exactly one quorum winner @ 07/24/26 00:20:03.985
+  STEP: Asserting the parent Plan succeeds only once both tidepool reduces are terminal @ 07/24/26 00:20:04.045
+  [FAILED] in [It] - /Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:304 @ 07/24/26 00:21:34.052
+  namespace tidepool-ceiling-test fully deleted
+  Kind logs exported to: /var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/kind-logs-tide-test/spec-1784866914474675000
+• [FAILED] [226.208 seconds]
+Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) [It] D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs [kind]
+/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:180
+
+  [FAILED] Timed out after 90.000s.
+  ceiling-plan should succeed once both tidepool groups converge
+  Expected
+      <string>: 
+  to equal
+      <string>: Succeeded
+  In [It] at: /Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:304 @ 07/24/26 00:21:34.052
+------------------------------
+SSS
+------------------------------
+[AfterSuite] 
+/Users/justinsearles/Projects/tide/test/integration/kind/suite_test.go:207
+  STEP: Deleting kind cluster tide-test @ 07/24/26 00:21:57.734
+[AfterSuite] PASSED [21.675 seconds]
+------------------------------
+
+Summarizing 1 Failure:
+  [FAIL] Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) [It] D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs [kind]
+  /Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:304
+
+Ran 1 of 30 Specs in 293.253 seconds
+FAIL! -- 0 Passed | 1 Failed | 0 Pending | 29 Skipped
+--- FAIL: TestIntegrationKind (293.26s)
+FAIL
+FAIL	github.com/jsquirrelz/tide/test/integration/kind	298.994s
+FAIL

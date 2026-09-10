@@ -18,6 +18,9 @@ package podjob
 
 import (
 	"encoding/base64"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -292,6 +295,10 @@ func TestBuildJobSpec_FsGroup1000_RunAsUser1000_OnAllContainers(t *testing.T) {
 	}
 }
 
+// Phase 63 D-09: ANTHROPIC_BASE_URL now carries the /anthropic route prefix
+// so both providers route symmetrically through one credproxy instance —
+// credproxy's own back-compat leg (lookupRoute) still resolves an unprefixed
+// pod, so this is the forward-looking symmetric form, not a breaking change.
 func TestBuildJobSpec_SubagentEnvHasAnthropicBaseURL_Pointing_127001_8443(t *testing.T) {
 	opts := buildTestOptions()
 	job := BuildJobSpec(opts)
@@ -304,7 +311,7 @@ func TestBuildJobSpec_SubagentEnvHasAnthropicBaseURL_Pointing_127001_8443(t *tes
 	for _, e := range subagent.Env {
 		if e.Name == "ANTHROPIC_BASE_URL" {
 			found = true
-			want := "https://127.0.0.1:8443"
+			want := "https://127.0.0.1:8443/anthropic"
 			if e.Value != want {
 				t.Errorf("ANTHROPIC_BASE_URL = %q; want %q", e.Value, want)
 			}
@@ -363,6 +370,85 @@ func TestBuildJobSpec_CredproxySidecarHasEnvFromTwoSecrets(t *testing.T) {
 	}
 	if !hasProviderSecret {
 		t.Errorf("credproxy EnvFrom missing providerSecretRef %q", opts.Project.Spec.ProviderSecretRef)
+	}
+}
+
+// TestBuildJobSpec_CredproxyReadinessProbeIsExecCheckReady is the RED regression
+// for the credproxy startup race (61-08 D-15 assertions 4-5): credproxy binds
+// loopback-only (127.0.0.1:8443), so a TCPSocketAction ReadinessProbe (dialed by
+// kubelet FROM THE NODE against the Pod IP) can structurally never succeed. The
+// probe must be an ExecAction that runs inside the container's own network
+// namespace, invoking the credproxy binary's own -check-ready mode.
+func TestBuildJobSpec_CredproxyReadinessProbeIsExecCheckReady(t *testing.T) {
+	opts := buildTestOptions() // has ProviderSecretRef set, credproxy enabled
+	job := BuildJobSpec(opts)
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) < 2 {
+		t.Fatalf("expected at least 2 initContainers, got %d", len(initContainers))
+	}
+	credproxy := initContainers[1]
+	if credproxy.ReadinessProbe == nil {
+		t.Fatal("credproxy ReadinessProbe is nil")
+	}
+	if credproxy.ReadinessProbe.TCPSocket != nil {
+		t.Error("credproxy ReadinessProbe.TCPSocket is non-nil; a node-dialed TCPSocketAction can never reach the loopback-only bind")
+	}
+	if credproxy.ReadinessProbe.Exec == nil {
+		t.Fatal("credproxy ReadinessProbe.Exec is nil; want an ExecAction invoking the credproxy binary's -check-ready mode")
+	}
+	wantCmd := []string{"/usr/local/bin/credproxy", "-check-ready"}
+	if !reflect.DeepEqual(credproxy.ReadinessProbe.Exec.Command, wantCmd) {
+		t.Errorf("credproxy ReadinessProbe.Exec.Command = %v; want %v", credproxy.ReadinessProbe.Exec.Command, wantCmd)
+	}
+}
+
+// TestBuildJobSpec_CredproxyHasStartupProbeExecCheckReady is the RED regression
+// for the missing ordering gate: with no StartupProbe, the K8s 1.33 native-sidecar
+// mechanism (RestartPolicy: Always) starts the main subagent container as soon as
+// credproxy's process begins running — NOT once its TLS listener is bound — racing
+// the subagent's first HTTPS call against credproxy's cert-mint + net.Listen().
+func TestBuildJobSpec_CredproxyHasStartupProbeExecCheckReady(t *testing.T) {
+	opts := buildTestOptions()
+	job := BuildJobSpec(opts)
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) < 2 {
+		t.Fatalf("expected at least 2 initContainers, got %d", len(initContainers))
+	}
+	credproxy := initContainers[1]
+	if credproxy.StartupProbe == nil {
+		t.Fatal("credproxy StartupProbe is nil; want a StartupProbe gating the main container's start on credproxy readiness")
+	}
+	if credproxy.StartupProbe.Exec == nil {
+		t.Fatal("credproxy StartupProbe.Exec is nil; want an ExecAction invoking the credproxy binary's -check-ready mode")
+	}
+	wantCmd := []string{"/usr/local/bin/credproxy", "-check-ready"}
+	if !reflect.DeepEqual(credproxy.StartupProbe.Exec.Command, wantCmd) {
+		t.Errorf("credproxy StartupProbe.Exec.Command = %v; want %v", credproxy.StartupProbe.Exec.Command, wantCmd)
+	}
+	// The native-sidecar ordering mechanism this StartupProbe relies on: kubelet
+	// only advances past a native sidecar (RestartPolicy: Always initContainer)
+	// to start subsequent app containers once its StartupProbe succeeds.
+	if credproxy.RestartPolicy == nil || *credproxy.RestartPolicy != corev1.ContainerRestartPolicyAlways {
+		t.Error("credproxy RestartPolicy must be ContainerRestartPolicyAlways for the StartupProbe to gate the main container's start (native-sidecar semantics)")
+	}
+}
+
+// TestBuildJobSpec_CredproxyHasNoDeadProxyListenEnv is the RED regression for the
+// dead TIDE_PROXY_LISTEN=0.0.0.0:8443 env var: cmd/credproxy/main.go never reads
+// it (loopback-only bind is a deliberate security property), so leaving it in the
+// Job spec misrepresents the container's actual bind behavior.
+func TestBuildJobSpec_CredproxyHasNoDeadProxyListenEnv(t *testing.T) {
+	opts := buildTestOptions()
+	job := BuildJobSpec(opts)
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) < 2 {
+		t.Fatalf("expected at least 2 initContainers, got %d", len(initContainers))
+	}
+	credproxy := initContainers[1]
+	for _, e := range credproxy.Env {
+		if e.Name == "TIDE_PROXY_LISTEN" {
+			t.Errorf("credproxy Env contains dead TIDE_PROXY_LISTEN=%q; cmd/credproxy/main.go never reads it and the loopback-only bind must not be silently overridable", e.Value)
+		}
 	}
 }
 
@@ -1191,6 +1277,99 @@ func TestBuildJobSpec_GateCommandEnvAbsentWhenEmpty(t *testing.T) {
 	}
 }
 
+// ---- Plan 54-04 D-11: OTLP env wiring on verifier/subagent Jobs ----
+
+// TestBuildJobSpec_OTLPEndpointEnvPresentWhenSet verifies that a non-empty
+// BuildOptions.OTLPEndpoint stamps OTEL_EXPORTER_OTLP_ENDPOINT and the
+// hardcoded OTEL_BSP_MAX_EXPORT_BATCH_SIZE=6 literal on the subagent
+// container — mirrors reporter_jobspec.go:373-396's env-block shape exactly.
+func TestBuildJobSpec_OTLPEndpointEnvPresentWhenSet(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.OTLPEndpoint = "otel-collector:4317"
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	var gotEndpoint, gotBatchSize string
+	var foundEndpoint, foundBatchSize bool
+	for _, e := range subagent.Env {
+		switch e.Name {
+		case "OTEL_EXPORTER_OTLP_ENDPOINT":
+			foundEndpoint = true
+			gotEndpoint = e.Value
+		case "OTEL_BSP_MAX_EXPORT_BATCH_SIZE":
+			foundBatchSize = true
+			gotBatchSize = e.Value
+		}
+	}
+	if !foundEndpoint {
+		t.Fatal("subagent missing OTEL_EXPORTER_OTLP_ENDPOINT env var when OTLPEndpoint is set")
+	}
+	if gotEndpoint != opts.OTLPEndpoint {
+		t.Errorf("OTEL_EXPORTER_OTLP_ENDPOINT = %q; want %q", gotEndpoint, opts.OTLPEndpoint)
+	}
+	if !foundBatchSize {
+		t.Fatal("subagent missing OTEL_BSP_MAX_EXPORT_BATCH_SIZE env var when OTLPEndpoint is set")
+	}
+	if gotBatchSize != "6" {
+		t.Errorf("OTEL_BSP_MAX_EXPORT_BATCH_SIZE = %q; want %q", gotBatchSize, "6")
+	}
+}
+
+// TestBuildJobSpec_OTLPHeadersSecretEnvPresentWhenSet verifies that
+// OTLPEndpoint + OTLPHeadersSecret together stamp OTEL_EXPORTER_OTLP_HEADERS
+// sourced via secretKeyRef {name: OTLPHeadersSecret, key:
+// OTEL_EXPORTER_OTLP_HEADERS, Optional: true} — mirrors
+// reporter_jobspec.go's ReporterOTLPHeadersSecretKey contract; degrades to
+// unauthenticated export rather than blocking dispatch when the secret is
+// absent at runtime.
+func TestBuildJobSpec_OTLPHeadersSecretEnvPresentWhenSet(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.OTLPEndpoint = "otel-collector:4317"
+	opts.OTLPHeadersSecret = "tide-otlp-headers"
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	var found bool
+	for _, e := range subagent.Env {
+		if e.Name != otlpHeadersEnvVarName {
+			continue
+		}
+		found = true
+		if e.ValueFrom == nil || e.ValueFrom.SecretKeyRef == nil {
+			t.Fatalf("%s should be sourced via secretKeyRef, got plain Value=%q", otlpHeadersEnvVarName, e.Value)
+		}
+		ref := e.ValueFrom.SecretKeyRef
+		if ref.Name != opts.OTLPHeadersSecret {
+			t.Errorf("secretKeyRef.Name = %q; want %q", ref.Name, opts.OTLPHeadersSecret)
+		}
+		if ref.Key != otlpHeadersEnvVarName {
+			t.Errorf("secretKeyRef.Key = %q; want %q", ref.Key, otlpHeadersEnvVarName)
+		}
+		if ref.Optional == nil || !*ref.Optional {
+			t.Error("secretKeyRef.Optional should be true (missing secret degrades to unauthenticated export)")
+		}
+	}
+	if !found {
+		t.Fatalf("subagent missing %s env var when OTLPHeadersSecret is set", otlpHeadersEnvVarName)
+	}
+}
+
+// TestBuildJobSpec_OTLPEnvAbsentWhenEndpointEmpty verifies that an empty
+// OTLPEndpoint suppresses ALL THREE OTLP env vars — tracing-dark no-op
+// (otelinit precedent) — even when OTLPHeadersSecret is non-empty.
+func TestBuildJobSpec_OTLPEnvAbsentWhenEndpointEmpty(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.OTLPHeadersSecret = "tide-otlp-headers" // set despite empty endpoint
+	if opts.OTLPEndpoint != "" {
+		t.Fatal("test fixture invariant broken: expected empty OTLPEndpoint")
+	}
+	job := BuildJobSpec(opts)
+	for _, e := range job.Spec.Template.Spec.Containers[0].Env {
+		switch e.Name {
+		case "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_BSP_MAX_EXPORT_BATCH_SIZE", otlpHeadersEnvVarName:
+			t.Errorf("subagent should NOT carry %s when OTLPEndpoint is empty (tracing-dark)", e.Name)
+		}
+	}
+}
+
 // ---- Phase 51 TASK-04: RW envelopes/ subPath mount (out.json write-back) ----
 
 // TestBuildJobSpec_Verifier_RWEnvelopesSubPathMount verifies the jobspec.go
@@ -1252,6 +1431,124 @@ func TestBuildJobSpec_Verifier_RWEnvelopesMountAbsentWhenNotReadOnly(t *testing.
 		if vm.MountPath == wantMountPath {
 			t.Errorf("unexpected envelopes RW mount %q present when ReadOnly=false", wantMountPath)
 		}
+	}
+}
+
+// ---- Phase 58 FAN-03: EnvelopeSeatSuffix (K-panel envelope-path collision fix) ----
+
+// TestBuildJobSpec_Verifier_EnvelopeSeatSuffix_DistinctPVCPath pins the fix
+// for a K-panel envelope-path collision: without a per-seat distinguisher,
+// every seat's envelope-writer init container would write in.json to the
+// SAME /workspace/envelopes/<taskUID> PVC path (since all K seats verify
+// the SAME Task), so whichever seat's pod writes last would silently
+// overwrite every other seat's envelope — every seat's subagent would then
+// read the SAME (wrong) Lens/vendor/model instead of its own, defeating
+// the panel's diversity guarantee. A non-empty EnvelopeSeatSuffix gives the
+// envelope-writer's write target, the subagent's read-side
+// TIDE_ENVELOPE_PATH override (already honored by claude-subagent and the
+// tide-langgraph-verifier Python entrypoint), and the second (RW
+// envelopes/) VolumeMount all a DISTINCT per-seat directory — while
+// TIDE_TASK_UID (credproxy's D-C3 token-subject binding) and the
+// task-uid Job/Pod LABEL stay the real parent UID unconditionally, so a
+// panel's seats share ONE credproxy identity, never K distinct ones.
+func TestBuildJobSpec_Verifier_EnvelopeSeatSuffix_DistinctPVCPath(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.EnvelopeSeatSuffix = "-seat0"
+	job := BuildJobSpec(opts)
+
+	wantEnvelopeDir := "/workspace/envelopes/" + string(opts.Task.UID) + "-seat0"
+
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) == 0 {
+		t.Fatal("no initContainers")
+	}
+	ew := initContainers[0]
+	var gotDir, ewTaskUID string
+	for _, e := range ew.Env {
+		switch e.Name {
+		case "TIDE_ENVELOPE_DIR":
+			gotDir = e.Value
+		case "TIDE_TASK_UID":
+			ewTaskUID = e.Value
+		}
+	}
+	if gotDir != wantEnvelopeDir {
+		t.Errorf("envelope-writer TIDE_ENVELOPE_DIR = %q, want %q", gotDir, wantEnvelopeDir)
+	}
+	if ewTaskUID != string(opts.Task.UID) {
+		t.Errorf("envelope-writer TIDE_TASK_UID = %q, want the real task UID %q (D-C3 credproxy binding must not shift)", ewTaskUID, opts.Task.UID)
+	}
+
+	subagent := job.Spec.Template.Spec.Containers[0]
+	var gotPath, subagentTaskUID string
+	for _, e := range subagent.Env {
+		switch e.Name {
+		case "TIDE_ENVELOPE_PATH":
+			gotPath = e.Value
+		case "TIDE_TASK_UID":
+			subagentTaskUID = e.Value
+		}
+	}
+	wantPath := wantEnvelopeDir + "/in.json"
+	if gotPath != wantPath {
+		t.Errorf("subagent TIDE_ENVELOPE_PATH = %q, want %q", gotPath, wantPath)
+	}
+	if subagentTaskUID != string(opts.Task.UID) {
+		t.Errorf("subagent TIDE_TASK_UID = %q, want the real task UID %q", subagentTaskUID, opts.Task.UID)
+	}
+
+	var mountFound bool
+	for _, vm := range subagent.VolumeMounts {
+		if vm.Name == VolumeProjectWorkspace && vm.MountPath == wantEnvelopeDir {
+			mountFound = true
+			wantSubPath := opts.ProjectUID + "/workspace/envelopes/" + string(opts.Task.UID) + "-seat0"
+			if vm.SubPath != wantSubPath {
+				t.Errorf("seat envelopes RW mount SubPath = %q, want %q", vm.SubPath, wantSubPath)
+			}
+		}
+	}
+	if !mountFound {
+		t.Fatalf("subagent missing seat-suffixed RW envelopes/ mount at %q", wantEnvelopeDir)
+	}
+
+	validatePodSpecVolumeMountRefs(t, job.Spec.Template.Spec)
+}
+
+// TestBuildJobSpec_EnvelopeSeatSuffix_EmptyIsByteIdentical pins the
+// backward-compat guarantee: every pre-Phase-58 caller leaves
+// EnvelopeSeatSuffix empty (the zero value), so BuildJobSpec's envelope
+// directory stays EXACTLY today's /workspace/envelopes/<parentUID> literal
+// and no TIDE_ENVELOPE_PATH override is stamped anywhere.
+func TestBuildJobSpec_EnvelopeSeatSuffix_EmptyIsByteIdentical(t *testing.T) {
+	cases := map[string]BuildOptions{
+		"executor": buildTestOptions(),
+		"verifier": buildVerifierTestOptions(),
+	}
+	for name, opts := range cases {
+		t.Run(name, func(t *testing.T) {
+			if opts.EnvelopeSeatSuffix != "" {
+				t.Fatalf("%s: test fixture invariant broken: expected empty EnvelopeSeatSuffix", name)
+			}
+			job := BuildJobSpec(opts)
+			for _, c := range job.Spec.Template.Spec.Containers {
+				for _, e := range c.Env {
+					if e.Name == "TIDE_ENVELOPE_PATH" {
+						t.Errorf("%s: container %q should NOT carry TIDE_ENVELOPE_PATH when EnvelopeSeatSuffix is empty", name, c.Name)
+					}
+				}
+			}
+			ew := job.Spec.Template.Spec.InitContainers[0]
+			var gotDir string
+			for _, e := range ew.Env {
+				if e.Name == "TIDE_ENVELOPE_DIR" {
+					gotDir = e.Value
+				}
+			}
+			wantDir := "/workspace/envelopes/" + string(opts.Task.UID)
+			if gotDir != wantDir {
+				t.Errorf("%s: envelope-writer TIDE_ENVELOPE_DIR = %q, want %q (byte-identical to the pre-Phase-58 hardcoded path)", name, gotDir, wantDir)
+			}
+		})
 	}
 }
 
@@ -1428,5 +1725,626 @@ func TestBuildJobSpec_WorktreeCheckoutAbsentOnPlannerEvenIfFieldsSet(t *testing.
 		if c.Name == "worktree-checkout" {
 			t.Fatal("planner dispatch composed a worktree-checkout init container; want none (Kind must be JobKindVerifier)")
 		}
+	}
+}
+
+// ---- Phase 57 MIG-01 (plan 57-10): egress-proxy env vars ----
+
+// proxyEnvVarNames are the six env var names (both letter cases) the egress
+// block stamps when opts.EgressProxyEndpoint is set.
+var proxyEnvVarNames = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"}
+
+// findEnvVar returns the value and presence of the named env var in env.
+func findEnvVar(env []corev1.EnvVar, name string) (string, bool) {
+	for _, e := range env {
+		if e.Name == name {
+			return e.Value, true
+		}
+	}
+	return "", false
+}
+
+// TestBuildJobSpec_EgressProxyEnvAbsentWhenEndpointEmpty verifies that an
+// empty EgressProxyEndpoint appends none of the six proxy env vars, and that
+// the subagent env slice is byte-identical to what buildTestOptions()
+// already produces without ever touching EgressProxyEndpoint — so an
+// accidental reordering of the surrounding env assembly also fails this test,
+// not just a presence check.
+func TestBuildJobSpec_EgressProxyEnvAbsentWhenEndpointEmpty(t *testing.T) {
+	baseline := BuildJobSpec(buildTestOptions())
+	opts := buildTestOptions()
+	if opts.EgressProxyEndpoint != "" {
+		t.Fatal("test fixture invariant broken: expected empty EgressProxyEndpoint")
+	}
+	job := BuildJobSpec(opts)
+	gotEnv := job.Spec.Template.Spec.Containers[0].Env
+	wantEnv := baseline.Spec.Template.Spec.Containers[0].Env
+	if len(gotEnv) != len(wantEnv) {
+		t.Fatalf("subagent env length = %d; want %d (byte-identical to pre-egress baseline)", len(gotEnv), len(wantEnv))
+	}
+	for i := range wantEnv {
+		if gotEnv[i] != wantEnv[i] {
+			t.Errorf("subagent env[%d] = %+v; want %+v (byte-identical to pre-egress baseline)", i, gotEnv[i], wantEnv[i])
+		}
+	}
+	for _, name := range proxyEnvVarNames {
+		if _, found := findEnvVar(gotEnv, name); found {
+			t.Errorf("subagent carries %s env var when EgressProxyEndpoint is empty", name)
+		}
+	}
+}
+
+// TestBuildJobSpec_EgressProxyEnvPresentWhenEndpointSet verifies that a
+// non-empty EgressProxyEndpoint stamps all six proxy env vars, that the four
+// proxy variables equal the configured endpoint, and that NO_PROXY covers
+// the loopback + in-cluster DNS suffixes.
+func TestBuildJobSpec_EgressProxyEnvPresentWhenEndpointSet(t *testing.T) {
+	opts := buildTestOptions()
+	opts.EgressProxyEndpoint = "http://tide-egress-proxy.tide-system.svc.cluster.local:3128"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+
+	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"} {
+		val, found := findEnvVar(env, name)
+		if !found {
+			t.Errorf("subagent missing %s env var when EgressProxyEndpoint is set", name)
+			continue
+		}
+		if val != opts.EgressProxyEndpoint {
+			t.Errorf("%s = %q; want %q", name, val, opts.EgressProxyEndpoint)
+		}
+	}
+	for _, name := range []string{"NO_PROXY", "no_proxy"} {
+		val, found := findEnvVar(env, name)
+		if !found {
+			t.Errorf("subagent missing %s env var when EgressProxyEndpoint is set", name)
+			continue
+		}
+		for _, want := range []string{"127.0.0.1", "localhost", ".svc.cluster.local"} {
+			if !strings.Contains(val, want) {
+				t.Errorf("%s = %q; want it to contain %q", name, val, want)
+			}
+		}
+	}
+}
+
+// TestBuildJobSpec_EgressProxyExcludesCredproxyLoopback is the direct
+// regression pin for T-57-10-01 (the "credentials routed through the egress
+// proxy" failure): with both credproxy AND the egress proxy configured,
+// ANTHROPIC_BASE_URL must still point at the loopback credproxy sidecar, and
+// that URL's host (127.0.0.1) must appear in NO_PROXY.
+func TestBuildJobSpec_EgressProxyExcludesCredproxyLoopback(t *testing.T) {
+	opts := buildTestOptions() // Project.Spec.ProviderSecretRef set -> credproxyEnabled
+	opts.EgressProxyEndpoint = "http://tide-egress-proxy.tide-system.svc.cluster.local:3128"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+
+	baseURL, found := findEnvVar(env, "ANTHROPIC_BASE_URL")
+	if !found {
+		t.Fatal("subagent missing ANTHROPIC_BASE_URL env var when credproxy is enabled")
+	}
+	wantBaseURL := "https://127.0.0.1:8443/anthropic"
+	if baseURL != wantBaseURL {
+		t.Fatalf("ANTHROPIC_BASE_URL = %q; want %q", baseURL, wantBaseURL)
+	}
+
+	noProxy, found := findEnvVar(env, "NO_PROXY")
+	if !found {
+		t.Fatal("subagent missing NO_PROXY env var when EgressProxyEndpoint is set")
+	}
+	if !strings.Contains(noProxy, "127.0.0.1") {
+		t.Errorf("NO_PROXY = %q; must contain 127.0.0.1 (ANTHROPIC_BASE_URL's host) or credproxy traffic would route through the egress proxy", noProxy)
+	}
+}
+
+// TestBuildJobSpec_EgressProxyEnvPresentForEveryJobKind proves the egress
+// block is applied unconditionally for JobKindExecutor, JobKindPlanner, and
+// JobKindVerifier — a future refactor cannot quietly exempt one dispatch
+// class (T-57-10-04).
+func TestBuildJobSpec_EgressProxyEnvPresentForEveryJobKind(t *testing.T) {
+	endpoint := "http://tide-egress-proxy.tide-system.svc.cluster.local:3128"
+	cases := []struct {
+		name string
+		opts BuildOptions
+	}{
+		{"JobKindExecutor", buildTestOptions()},
+		{"JobKindPlanner", buildPlannerTestOptions()},
+		{"JobKindVerifier", buildVerifierTestOptions()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := tc.opts
+			opts.EgressProxyEndpoint = endpoint
+			job := BuildJobSpec(opts)
+			env := job.Spec.Template.Spec.Containers[0].Env
+			for _, name := range proxyEnvVarNames {
+				if _, found := findEnvVar(env, name); !found {
+					t.Errorf("subagent missing %s env var for %s when EgressProxyEndpoint is set", name, tc.name)
+				}
+			}
+		})
+	}
+}
+
+// ---- quick 260729-lge2: shadow sibling-UID transport ----
+
+// TestBuildJobSpec_ShadowUIDEnvPresentWhenSet verifies that non-empty
+// BuildOptions.ShadowCandidateUID/ShadowReferenceUID stamp
+// TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID on the subagent
+// container with the exact values (mirrors the GateCommand/TraceParent
+// conditional-append shape).
+func TestBuildJobSpec_ShadowUIDEnvPresentWhenSet(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.ShadowCandidateUID = "candidate-uid-test"
+	opts.ShadowReferenceUID = "reference-uid-test"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+
+	val, found := findEnvVar(env, "TIDE_SHADOW_CANDIDATE_UID")
+	if !found {
+		t.Fatal("subagent missing TIDE_SHADOW_CANDIDATE_UID env var when ShadowCandidateUID is set")
+	}
+	if val != opts.ShadowCandidateUID {
+		t.Errorf("TIDE_SHADOW_CANDIDATE_UID = %q; want %q", val, opts.ShadowCandidateUID)
+	}
+
+	val, found = findEnvVar(env, "TIDE_SHADOW_REFERENCE_UID")
+	if !found {
+		t.Fatal("subagent missing TIDE_SHADOW_REFERENCE_UID env var when ShadowReferenceUID is set")
+	}
+	if val != opts.ShadowReferenceUID {
+		t.Errorf("TIDE_SHADOW_REFERENCE_UID = %q; want %q", val, opts.ShadowReferenceUID)
+	}
+}
+
+// TestBuildJobSpec_ShadowUIDEnvAbsentWhenEmpty verifies that empty
+// ShadowCandidateUID/ShadowReferenceUID (every non-shadow dispatch) appends
+// neither env var, and that the subagent env slice is byte-identical to the
+// untouched baseline — a regression pin mirroring
+// TestBuildJobSpec_EgressProxyEnvAbsentWhenEndpointEmpty.
+func TestBuildJobSpec_ShadowUIDEnvAbsentWhenEmpty(t *testing.T) {
+	baseline := BuildJobSpec(buildTestOptions())
+	opts := buildTestOptions()
+	if opts.ShadowCandidateUID != "" || opts.ShadowReferenceUID != "" {
+		t.Fatal("test fixture invariant broken: expected empty ShadowCandidateUID/ShadowReferenceUID")
+	}
+	job := BuildJobSpec(opts)
+	gotEnv := job.Spec.Template.Spec.Containers[0].Env
+	wantEnv := baseline.Spec.Template.Spec.Containers[0].Env
+	if len(gotEnv) != len(wantEnv) {
+		t.Fatalf("subagent env length = %d; want %d (byte-identical to untouched baseline)", len(gotEnv), len(wantEnv))
+	}
+	for i := range wantEnv {
+		if gotEnv[i] != wantEnv[i] {
+			t.Errorf("subagent env[%d] = %+v; want %+v (byte-identical to untouched baseline)", i, gotEnv[i], wantEnv[i])
+		}
+	}
+	for _, name := range []string{"TIDE_SHADOW_CANDIDATE_UID", "TIDE_SHADOW_REFERENCE_UID"} {
+		if _, found := findEnvVar(gotEnv, name); found {
+			t.Errorf("subagent carries %s env var when ShadowCandidateUID/ShadowReferenceUID are empty", name)
+		}
+	}
+}
+
+// ---- Phase 59 FAN-04: generate-and-filter candidate-UID transport ----
+
+// TestBuildFilterEnv_EmptyProducesNoEnvVar verifies that an empty
+// BuildOptions.FilterCandidateUID (every non-filter dispatch) appends no
+// TIDE_FILTER_CANDIDATE_UID env var — empty = off, mirrors the shadow-UID
+// convention.
+func TestBuildFilterEnv_EmptyProducesNoEnvVar(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	if opts.FilterCandidateUID != "" {
+		t.Fatal("test fixture invariant broken: expected empty FilterCandidateUID")
+	}
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+	if _, found := findEnvVar(env, "TIDE_FILTER_CANDIDATE_UID"); found {
+		t.Error("subagent carries TIDE_FILTER_CANDIDATE_UID env var when FilterCandidateUID is empty")
+	}
+}
+
+// TestBuildFilterEnv_SetProducesExactlyOneEnvVar verifies that a non-empty
+// BuildOptions.FilterCandidateUID stamps exactly one TIDE_FILTER_CANDIDATE_UID
+// env var on the subagent container with the exact value.
+func TestBuildFilterEnv_SetProducesExactlyOneEnvVar(t *testing.T) {
+	opts := buildVerifierTestOptions()
+	opts.FilterCandidateUID = "filter-candidate-uid-test"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+
+	val, found := findEnvVar(env, "TIDE_FILTER_CANDIDATE_UID")
+	if !found {
+		t.Fatal("subagent missing TIDE_FILTER_CANDIDATE_UID env var when FilterCandidateUID is set")
+	}
+	if val != opts.FilterCandidateUID {
+		t.Errorf("TIDE_FILTER_CANDIDATE_UID = %q; want %q", val, opts.FilterCandidateUID)
+	}
+
+	count := 0
+	for _, e := range env {
+		if e.Name == "TIDE_FILTER_CANDIDATE_UID" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("TIDE_FILTER_CANDIDATE_UID appears %d times; want exactly 1", count)
+	}
+}
+
+// TestBuildFilterEnv_IndependentOfShadowEnv verifies that setting
+// FilterCandidateUID does not affect the shadow env vars and vice versa —
+// the two knobs are independent (Phase 59 FAN-04, D-05).
+func TestBuildFilterEnv_IndependentOfShadowEnv(t *testing.T) {
+	// FilterCandidateUID set, Shadow* left empty: no shadow env vars appear.
+	opts := buildVerifierTestOptions()
+	opts.FilterCandidateUID = "filter-candidate-uid-test"
+	job := BuildJobSpec(opts)
+	env := job.Spec.Template.Spec.Containers[0].Env
+	for _, name := range []string{"TIDE_SHADOW_CANDIDATE_UID", "TIDE_SHADOW_REFERENCE_UID"} {
+		if _, found := findEnvVar(env, name); found {
+			t.Errorf("subagent carries %s env var when only FilterCandidateUID is set", name)
+		}
+	}
+
+	// Shadow* set, FilterCandidateUID left empty: no filter env var appears.
+	opts2 := buildVerifierTestOptions()
+	opts2.ShadowCandidateUID = "candidate-uid-test"
+	opts2.ShadowReferenceUID = "reference-uid-test"
+	job2 := BuildJobSpec(opts2)
+	env2 := job2.Spec.Template.Spec.Containers[0].Env
+	if _, found := findEnvVar(env2, "TIDE_FILTER_CANDIDATE_UID"); found {
+		t.Error("subagent carries TIDE_FILTER_CANDIDATE_UID env var when only Shadow* is set")
+	}
+
+	// Both set together: all three env vars present with their own values.
+	opts3 := buildVerifierTestOptions()
+	opts3.FilterCandidateUID = "filter-candidate-uid-test"
+	opts3.ShadowCandidateUID = "candidate-uid-test"
+	opts3.ShadowReferenceUID = "reference-uid-test"
+	job3 := BuildJobSpec(opts3)
+	env3 := job3.Spec.Template.Spec.Containers[0].Env
+	if val, found := findEnvVar(env3, "TIDE_FILTER_CANDIDATE_UID"); !found || val != opts3.FilterCandidateUID {
+		t.Errorf("TIDE_FILTER_CANDIDATE_UID = %q, found=%v; want %q, found=true", val, found, opts3.FilterCandidateUID)
+	}
+	if val, found := findEnvVar(env3, "TIDE_SHADOW_CANDIDATE_UID"); !found || val != opts3.ShadowCandidateUID {
+		t.Errorf("TIDE_SHADOW_CANDIDATE_UID = %q, found=%v; want %q, found=true", val, found, opts3.ShadowCandidateUID)
+	}
+	if val, found := findEnvVar(env3, "TIDE_SHADOW_REFERENCE_UID"); !found || val != opts3.ShadowReferenceUID {
+		t.Errorf("TIDE_SHADOW_REFERENCE_UID = %q, found=%v; want %q, found=true", val, found, opts3.ShadowReferenceUID)
+	}
+}
+
+// TestBuildJobSpec_DispatchRoleLabels_SelectedByEgressNetworkPolicy pins
+// run_command's load-bearing docstring claim (60-REVIEW.md WR-03): the
+// deny-all-except-{proxy,DNS} egress NetworkPolicy
+// (charts/tide/templates/dispatch-egress-networkpolicy.yaml) selects
+// dispatch pods by tideproject.k8s/role In {planner, executor, verifier} —
+// and every dispatch pod class BuildJobSpec produces (including the
+// task-rung shadow-pair sibling, which is an ordinary JobKindExecutor
+// dispatch) carries a pod-template role label the selector matches. The
+// live egress test (test/integration/kind/egress_policy_test.go) probes
+// role=planner only and predates the executor role; this unit pin covers
+// every role so a chart-selector or label-stamping drift turns red at unit
+// speed. run_command grants the model an unrestricted shell whose SOLE
+// network containment is this NetworkPolicy — a silent selector mismatch
+// would leave that shell unconfined at the network layer.
+func TestBuildJobSpec_DispatchRoleLabels_SelectedByEgressNetworkPolicy(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "charts", "tide", "templates", "dispatch-egress-networkpolicy.yaml"))
+	if err != nil {
+		t.Fatalf("read dispatch-egress-networkpolicy.yaml: %v", err)
+	}
+	policy := string(raw)
+
+	// Isolate the podSelector's role matchExpressions values block — the
+	// selector text is static (never templated), so a plain text scan pins
+	// it without a helm render.
+	keyIdx := strings.Index(policy, "key: tideproject.k8s/role")
+	if keyIdx < 0 {
+		t.Fatal("dispatch-egress-networkpolicy.yaml no longer selects on tideproject.k8s/role — re-verify the run_command egress containment claim")
+	}
+	valuesBlock := policy[keyIdx:]
+	if end := strings.Index(valuesBlock, "policyTypes:"); end >= 0 {
+		valuesBlock = valuesBlock[:end]
+	}
+
+	cases := []struct {
+		name string
+		opts BuildOptions
+	}{
+		// The executor case is the WR-03 subject: a task-rung shadow-pair
+		// sibling dispatches as an ordinary JobKindExecutor Job.
+		{"executor", buildTestOptions()},
+		{"planner", buildPlannerTestOptions()},
+		{"verifier", buildVerifierTestOptions()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			job := BuildJobSpec(tc.opts)
+			role := job.Spec.Template.Labels["tideproject.k8s/role"]
+			if role == "" {
+				t.Fatal("pod template carries no tideproject.k8s/role label — the egress NetworkPolicy would not select this dispatch pod at all")
+			}
+			if role != tc.name {
+				t.Errorf("pod template role label = %q; want %q", role, tc.name)
+			}
+			if !strings.Contains(valuesBlock, "- "+role) {
+				t.Errorf("NetworkPolicy role matchExpressions does not include %q — the %s dispatch pod's shell egress would be UNCONFINED at the network layer:\n%s", role, tc.name, valuesBlock)
+			}
+		})
+	}
+}
+
+// ---- Phase 63 D-10: per-provider ProviderConfig.SecretRef ----
+
+// buildTwoProviderSecretOptions constructs executor BuildOptions for a
+// Project carrying the singular ProviderSecretRef PLUS two providers[]
+// entries with distinct SecretRef values — the base fixture Task 1's
+// dedup/multi-source behavior cases build on.
+func buildTwoProviderSecretOptions() BuildOptions {
+	opts := buildTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic", SecretRef: "anthropic-key"},
+		{Name: "anthropic", SecretRef: "openai-key"},
+	}
+	opts.Project = &project
+	return opts
+}
+
+// TestBuildJobSpec_PerProviderSecretRef_AddsCredproxyEnvFromSource verifies
+// that a single providers[] entry carrying secretRef adds an ADDITIONAL
+// credproxy EnvFrom source naming that Secret, alongside the existing
+// signing-key + singular-ProviderSecretRef sources.
+func TestBuildJobSpec_PerProviderSecretRef_AddsCredproxyEnvFromSource(t *testing.T) {
+	opts := buildTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic", SecretRef: "openai-key"},
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	initContainers := job.Spec.Template.Spec.InitContainers
+	if len(initContainers) < 2 {
+		t.Fatalf("expected at least 2 initContainers, got %d", len(initContainers))
+	}
+	credproxy := initContainers[1]
+
+	names := map[string]bool{}
+	for _, ef := range credproxy.EnvFrom {
+		if ef.SecretRef != nil {
+			names[ef.SecretRef.Name] = true
+		}
+	}
+	if !names["tide-signing-key"] {
+		t.Error("credproxy EnvFrom missing tide-signing-key secret ref")
+	}
+	if !names[opts.Project.Spec.ProviderSecretRef] {
+		t.Errorf("credproxy EnvFrom missing singular providerSecretRef %q", opts.Project.Spec.ProviderSecretRef)
+	}
+	if !names["openai-key"] {
+		t.Error("credproxy EnvFrom missing per-provider secretRef \"openai-key\"")
+	}
+	if len(names) != 3 {
+		t.Errorf("credproxy EnvFrom carries %d distinct secret names %v; want exactly 3", len(names), names)
+	}
+}
+
+// TestBuildJobSpec_TwoDistinctPerProviderSecretRefs_ProduceTwoDedupedSources
+// verifies that two providers[] entries with distinct secretRef values each
+// contribute their own credproxy EnvFrom source, and that repeating a value
+// (or matching the singular ProviderSecretRef) does not duplicate a source.
+func TestBuildJobSpec_TwoDistinctPerProviderSecretRefs_ProduceTwoDedupedSources(t *testing.T) {
+	opts := buildTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic", SecretRef: "openai-key"},
+		{Name: "anthropic", SecretRef: "openai-key-2"},
+		// Repeats an already-seen per-provider value — must NOT duplicate.
+		{Name: "anthropic", SecretRef: "openai-key"},
+		// Matches the singular ProviderSecretRef — must NOT duplicate.
+		{Name: "anthropic", SecretRef: opts.Project.Spec.ProviderSecretRef},
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	credproxy := job.Spec.Template.Spec.InitContainers[1]
+
+	var names []string
+	seen := map[string]int{}
+	for _, ef := range credproxy.EnvFrom {
+		if ef.SecretRef == nil {
+			continue
+		}
+		names = append(names, ef.SecretRef.Name)
+		seen[ef.SecretRef.Name]++
+	}
+	for name, count := range seen {
+		if count > 1 {
+			t.Errorf("credproxy EnvFrom carries secret %q %d times; want exactly 1 (dedup)", name, count)
+		}
+	}
+	wantNames := map[string]bool{"tide-signing-key": true, opts.Project.Spec.ProviderSecretRef: true, "openai-key": true, "openai-key-2": true}
+	if len(seen) != len(wantNames) {
+		t.Errorf("credproxy EnvFrom secret names = %v; want exactly %v", names, wantNames)
+	}
+	for want := range wantNames {
+		if seen[want] == 0 {
+			t.Errorf("credproxy EnvFrom missing expected secret %q; got %v", want, names)
+		}
+	}
+}
+
+// TestBuildJobSpec_ProviderEntryWithNoSecretRef_AddsNoSource verifies that a
+// providers[] entry with an empty SecretRef contributes no EnvFrom source
+// (K8s rejects an empty SecretRef.Name).
+func TestBuildJobSpec_ProviderEntryWithNoSecretRef_AddsNoSource(t *testing.T) {
+	opts := buildTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic"}, // SecretRef empty
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	credproxy := job.Spec.Template.Spec.InitContainers[1]
+	if len(credproxy.EnvFrom) != 2 {
+		t.Errorf("credproxy EnvFrom has %d sources; want exactly 2 (signing-key + singular providerSecretRef, no source for the secretRef-less provider entry)", len(credproxy.EnvFrom))
+	}
+}
+
+// TestBuildJobSpec_PerProviderSecretRef_NeverReachesSubagentContainer is the
+// D-C4 LOAD-BEARING security gate for Phase 63 D-10: every per-provider
+// secretRef must land on the credproxy sidecar ONLY — the subagent
+// container's EnvFrom and Env must carry no reference to any provider
+// secret name, per-provider or singular.
+func TestBuildJobSpec_PerProviderSecretRef_NeverReachesSubagentContainer(t *testing.T) {
+	opts := buildTwoProviderSecretOptions()
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+
+	forbidden := []string{opts.Project.Spec.ProviderSecretRef, "anthropic-key", "openai-key"}
+	for _, ef := range subagent.EnvFrom {
+		if ef.SecretRef == nil {
+			continue
+		}
+		for _, f := range forbidden {
+			if ef.SecretRef.Name == f {
+				t.Errorf("subagent container EnvFrom references provider secret %q; D-C4 violation — only the credproxy sidecar should reference it", f)
+			}
+		}
+	}
+	for _, e := range subagent.Env {
+		for _, f := range forbidden {
+			if e.Value == f {
+				t.Errorf("subagent container env var %s=%q carries a provider secret NAME; D-C4 violation", e.Name, e.Value)
+			}
+		}
+	}
+}
+
+// TestBuildJobSpec_CredproxyEnabled_WhenOnlyPerProviderSecretRefSet verifies
+// that credproxy is injected when a Project carries NO singular
+// ProviderSecretRef but DOES carry a providers[] entry with its own
+// SecretRef (D-10's "either" enablement condition).
+func TestBuildJobSpec_CredproxyEnabled_WhenOnlyPerProviderSecretRefSet(t *testing.T) {
+	opts := buildNoSecretTestOptions() // ProviderSecretRef == ""
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic", SecretRef: "openai-key"},
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	spec := job.Spec.Template.Spec
+	var hasCredproxy bool
+	for _, c := range spec.InitContainers {
+		if c.Name == ContainerNameCredproxy {
+			hasCredproxy = true
+		}
+	}
+	if !hasCredproxy {
+		t.Error("credproxy initContainer should be present when only a per-provider secretRef is set (no singular ProviderSecretRef)")
+	}
+	validatePodSpecVolumeMountRefs(t, spec)
+}
+
+// TestBuildJobSpec_Credproxy_AbsentWhenNoSecretRefAnywhere verifies that
+// credproxy stays absent when NEITHER the singular ProviderSecretRef NOR any
+// providers[].secretRef is set — the $0 stub path must remain unaffected by
+// the D-10 enablement extension.
+func TestBuildJobSpec_Credproxy_AbsentWhenNoSecretRefAnywhere(t *testing.T) {
+	opts := buildNoSecretTestOptions()
+	project := *opts.Project
+	project.Spec.Providers = []tidev1alpha3.ProviderConfig{
+		{Name: "anthropic"}, // SecretRef empty
+	}
+	opts.Project = &project
+
+	job := BuildJobSpec(opts)
+	for _, c := range job.Spec.Template.Spec.InitContainers {
+		if c.Name == ContainerNameCredproxy {
+			t.Error("credproxy initContainer must stay ABSENT when no secretRef is set anywhere")
+		}
+	}
+}
+
+// ---- Phase 63 D-09: OPENAI_BASE_URL alongside prefixed ANTHROPIC_BASE_URL ----
+
+// TestBuildJobSpec_OpenAIBaseURL_PresentWithOpenAIPrefix verifies that a
+// credproxy-enabled dispatch carries OPENAI_BASE_URL pointing at the
+// loopback credproxy listener's /openai route prefix, WITH the trailing /v1
+// the OpenAI SDK's own base_url convention requires (plan 63-10 Task 1, live
+// finding: the OpenAI SDK's resource paths are bare ("/chat/completions")
+// and expect /v1 to already be part of base_url, unlike Anthropic's SDK
+// whose resource paths embed "/v1/messages" in full — omitting it here means
+// every real request 403s at credproxy's own allowlist before ever reaching
+// OpenAI).
+func TestBuildJobSpec_OpenAIBaseURL_PresentWithOpenAIPrefix(t *testing.T) {
+	opts := buildTestOptions() // has ProviderSecretRef set, credproxy enabled
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	val, found := findEnvVar(subagent.Env, "OPENAI_BASE_URL")
+	if !found {
+		t.Fatal("subagent container is missing OPENAI_BASE_URL env var")
+	}
+	want := "https://127.0.0.1:8443/openai/v1"
+	if val != want {
+		t.Errorf("OPENAI_BASE_URL = %q; want %q", val, want)
+	}
+	if !strings.HasSuffix(val, "/openai/v1") {
+		t.Errorf("OPENAI_BASE_URL = %q; want a value ending with the /openai/v1 route prefix", val)
+	}
+}
+
+// TestBuildJobSpec_AnthropicBaseURL_EndsWithAnthropicPrefix is a focused
+// suffix assertion (the sibling exact-value test above already pins the
+// full string) mirroring the acceptance criterion's own phrasing.
+func TestBuildJobSpec_AnthropicBaseURL_EndsWithAnthropicPrefix(t *testing.T) {
+	opts := buildTestOptions()
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	val, found := findEnvVar(subagent.Env, "ANTHROPIC_BASE_URL")
+	if !found {
+		t.Fatal("subagent container is missing ANTHROPIC_BASE_URL env var")
+	}
+	if !strings.HasSuffix(val, "/anthropic") {
+		t.Errorf("ANTHROPIC_BASE_URL = %q; want a value ending with the /anthropic route prefix", val)
+	}
+}
+
+// TestBuildJobSpec_NeitherBaseURLEnvVar_WhenCredproxyDisabled verifies that
+// a credproxy-disabled dispatch (the $0 stub path) carries NEITHER
+// ANTHROPIC_BASE_URL NOR OPENAI_BASE_URL.
+func TestBuildJobSpec_NeitherBaseURLEnvVar_WhenCredproxyDisabled(t *testing.T) {
+	opts := buildNoSecretTestOptions()
+	job := BuildJobSpec(opts)
+	subagent := job.Spec.Template.Spec.Containers[0]
+	for _, name := range []string{"ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"} {
+		if _, found := findEnvVar(subagent.Env, name); found {
+			t.Errorf("subagent container carries %s when credproxy is disabled; want absent", name)
+		}
+	}
+}
+
+// ---- Phase 63 D-09: TIDE_ALLOWED_ROUTES provider tagging ----
+
+// TestMarshalAllowedRoutes_TagsProvider verifies that marshalAllowedRoutes
+// stamps the owning ProviderConfig.Name onto each serialized route row, so
+// credproxy can bind a Project-supplied extra route to exactly one
+// provider's allowlist.
+func TestMarshalAllowedRoutes_TagsProvider(t *testing.T) {
+	providers := []tidev1alpha3.ProviderConfig{
+		{
+			Name: "anthropic",
+			AllowedRoutes: []tidev1alpha3.RouteSpec{
+				{Method: "GET", PathPrefix: "/v1/files"},
+			},
+		},
+	}
+	got := marshalAllowedRoutes(providers)
+	if !strings.Contains(got, `"provider":"anthropic"`) {
+		t.Errorf("marshalAllowedRoutes(...) = %q; want it to carry \"provider\":\"anthropic\"", got)
 	}
 }

@@ -1,0 +1,19 @@
+plan 57-18 Task 1 — sibling Task UID map, lap 5 (2026-07-27)
+namespace: tide-shadow-pair-plan-rung   project UID: 053e2cb1-0dc4-49fe-ac7a-a4a7b295414c
+
+=== kubectl get task -n tide-shadow-pair-plan-rung -o wide ===
+NAME                              PHASE       STATUS   AGE
+shadow-pair-plan-rung-reduce      Succeeded            8m28s
+shadow-pair-plan-rung-reduce-s0   Succeeded            8m28s
+shadow-pair-plan-rung-reduce-s1   Succeeded            8m28s
+
+=== name -> uid -> image -> phase ===
+shadow-pair-plan-rung-reduce      d30b0914-965a-4e8c-9d2d-e1706794870c   Succeeded   <none>
+shadow-pair-plan-rung-reduce-s0   a6a22d07-f68d-4e5e-be90-6e9cb131bb6e   Succeeded   <none>
+shadow-pair-plan-rung-reduce-s1   f1962461-fc45-43b1-bad0-c73bc66da6a2   Succeeded   <none>
+
+=== tidepool group + siblingOverrides ===
+{"n":2,"reduce":{"minSuccess":2,"strategy":"quorum"},"rung":"plan","siblingOverrides":[{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:57-18"},{"image":"ghcr.io/jsquirrelz/tide-langgraph-verifier:57-18"}]}
+
+sibling index 0 (CLI reference)   = shadow-pair-plan-rung-reduce-s0 = a6a22d07-f68d-4e5e-be90-6e9cb131bb6e
+sibling index 1 (LangGraph cand.) = shadow-pair-plan-rung-reduce-s1 = f1962461-fc45-43b1-bad0-c73bc66da6a2

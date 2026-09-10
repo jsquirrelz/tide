@@ -50,3 +50,48 @@ import pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 func isPlannerFailure(out pkgdispatch.EnvelopeOut, envReadOK bool) bool {
 	return envReadOK && out.ExitCode != 0 && out.ChildCount == 0
 }
+
+// isEmissionMiss returns true when a completed planner Job's failure is a
+// re-emittable structured-output miss (57-11 D-13) rather than a genuine
+// planner failure: the envelope is readable, the Job exited nonzero with zero
+// children, AND the LangGraph-authoring image classified the miss with
+// TerminalReason == invalid_output (see plan 57-08's _fail_emission_miss
+// helper, which stamps this reason on both writers for exactly this class of
+// failure — an unparseable or schema-invalid structured emission).
+//
+// The terminal-reason check is what distinguishes a re-emittable miss from
+// every other planner failure that also satisfies isPlannerFailure's
+// ExitCode!=0/ChildCount==0 shape: a crashed planner, a cap-exceeded planner
+// (TerminalReasonCapExceeded), and a blocked planner (TerminalReasonBlocked)
+// all stay terminally Failed under the existing isPlannerFailure rule — only
+// invalid_output earns the bounded re-emit.
+//
+// An UNSET TerminalReason (the zero value "") is deliberately NOT an
+// emission miss. TerminalReason.Valid() and its package doc are explicit:
+// consumers MUST treat an unset or unrecognized TerminalReason as NOT
+// completed and, by the same fail-closed discipline, NOT classifiable as any
+// specific known-safe failure mode either. An unclassified failure must not
+// silently earn a free retry — it stays terminally Failed via the existing
+// isPlannerFailure predicate.
+//
+// SCOPE: only the plan level consults isEmissionMiss this phase (57-11 D-13
+// scopes the bounded re-emit to the plan-level loop). ResolveLoopPolicy
+// clamps phase/milestone/project to maxIterations: 0 (Phase 52 D-07), so an
+// emission miss at those levels has no loop to re-emit into and correctly
+// stays terminal via isPlannerFailure, escalating like any other planner
+// failure. Do not extend isEmissionMiss's call sites upward to phase,
+// milestone, or project succession — those callers must keep consulting only
+// isPlannerFailure, unchanged.
+//
+// Where isEmissionMiss and isPlannerFailure would both match (the shapes
+// overlap: emission miss is a strict subset of planner failure), the PLAN
+// completion handler's call site checks isEmissionMiss FIRST and takes that
+// branch; isPlannerFailure itself is never weakened or reordered to
+// special-case invalid_output.
+func isEmissionMiss(out pkgdispatch.EnvelopeOut, envReadOK bool) bool {
+	return envReadOK &&
+		out.ExitCode != 0 &&
+		out.ChildCount == 0 &&
+		len(out.ChildCRDs) == 0 &&
+		out.TerminalReason == pkgdispatch.TerminalReasonInvalidOutput
+}

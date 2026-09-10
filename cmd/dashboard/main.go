@@ -103,8 +103,20 @@ func main() {
 	utilruntime.Must(tidev1alpha3.AddToScheme(scheme))
 
 	// 2. Construct the controller-runtime Manager. LeaderElection: false
-	//    — the dashboard is a stateless read replica (D-D2). The
-	//    informer cache is the dashboard's only data source.
+	//    — the dashboard is a stateless read replica (D-D2). The informer
+	//    cache is the dashboard's data source for every CRD + Pod read.
+	//
+	//    Jobs are the deliberate exception (Phase 62 WR-01): the OVR-03
+	//    envelope's reserved figure (budget.SubtreeSpendIndex) Lists Jobs
+	//    through mgr.GetAPIReader() — a direct, label-filtered apiserver
+	//    LIST per detail request — NOT through this cache. A cache-backed
+	//    Jobs List would lazily start a Jobs informer, and under an RBAC
+	//    regression that informer can never sync: the cache-sync-gated
+	//    probes below would flip and crash-restart the whole dashboard.
+	//    The direct read means an RBAC regression costs the budget
+	//    figures (envelopes-omitted degrade in buildDetail), never the
+	//    surface. No code may List Jobs through mgr.GetClient() — that
+	//    would silently reinstate the lazily-started informer.
 	restCfg := ctrl.GetConfigOrDie()
 	mgr, err := ctrl.NewManager(restCfg, ctrl.Options{
 		Scheme:                 scheme,
@@ -157,9 +169,10 @@ func main() {
 	//    (RegisterRoutes in router.go) so the route table is identical
 	//    between production and TestZeroMutationRoutes.
 	router := RegisterRoutes(Dependencies{
-		Client:    mgr.GetClient(),
-		Hub:       pubsubHub,
-		Clientset: clientset,
+		Client:     mgr.GetClient(),
+		JobsReader: mgr.GetAPIReader(),
+		Hub:        pubsubHub,
+		Clientset:  clientset,
 		//nolint:logcheck // controller-runtime logr idiom; klogr LoggerWithName helper not adopted
 		Log:                setupLog.WithName("router"),
 		SPAFS:              spaFS,

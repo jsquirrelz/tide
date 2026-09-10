@@ -161,6 +161,66 @@ func TestBoundaryDetectedOneFailed(t *testing.T) {
 	}
 }
 
+// Test 4b (WR-09): one Culled + two Succeeded -> true. A Culled child is
+// SATISFIED-BY-OPERATOR-DECISION, not pending. Before this, no succession
+// path recognized LevelPhaseCulled: a Culled child is never Succeeded and
+// never Failed, so the parent of a culled node could neither succeed nor
+// fail — it idled at Running forever, and so did every ancestor up to the
+// Project. That made the verb's own documented use case ("kill the redundant
+// Plan, let the rest complete") impossible to complete without also rescoping
+// the parent, which re-plans and culls the surviving siblings too.
+func TestBoundaryDetectedCulledChildIsSatisfied(t *testing.T) {
+	c, scheme := fakeClientForGatesTest(t)
+	ms := mkMilestoneForBoundary("m4b", "default")
+	if err := c.Create(context.Background(), ms); err != nil {
+		t.Fatalf("create milestone: %v", err)
+	}
+	for _, st := range []struct{ name, phase string }{
+		{"phase-a", "Succeeded"},
+		{"phase-b", "Culled"},
+		{"phase-c", "Succeeded"},
+	} {
+		ph := mkPhaseChild(t, ms, st.name, st.phase, scheme)
+		if err := c.Create(context.Background(), ph); err != nil {
+			t.Fatalf("create %s: %v", st.name, err)
+		}
+	}
+	got, err := BoundaryDetected(context.Background(), c, ms, "Phase")
+	if err != nil {
+		t.Fatalf("BoundaryDetected: %v", err)
+	}
+	if !got {
+		t.Error("BoundaryDetected (one Culled + two Succeeded) = false; want true — a culled child must not wedge its parent at Running forever")
+	}
+}
+
+// Test 4c (WR-09): a Culled child alongside a still-Running one is still NOT
+// a boundary — the exclusion is scoped to the culled child only and must not
+// weaken the gate for its live siblings.
+func TestBoundaryDetectedCulledPlusRunningStillBlocks(t *testing.T) {
+	c, scheme := fakeClientForGatesTest(t)
+	ms := mkMilestoneForBoundary("m4c", "default")
+	if err := c.Create(context.Background(), ms); err != nil {
+		t.Fatalf("create milestone: %v", err)
+	}
+	for _, st := range []struct{ name, phase string }{
+		{"phase-a", "Culled"},
+		{"phase-b", "Running"},
+	} {
+		ph := mkPhaseChild(t, ms, st.name, st.phase, scheme)
+		if err := c.Create(context.Background(), ph); err != nil {
+			t.Fatalf("create %s: %v", st.name, err)
+		}
+	}
+	got, err := BoundaryDetected(context.Background(), c, ms, "Phase")
+	if err != nil {
+		t.Fatalf("BoundaryDetected: %v", err)
+	}
+	if got {
+		t.Error("BoundaryDetected (Culled + Running) = true; want false — a live sibling still blocks")
+	}
+}
+
 // Test 5: owner-ref filter — sibling Phase under a DIFFERENT Milestone is
 // ignored. Canonical filter is the OwnerRef IsControlledBy check (the
 // dispatch_helpers MaterializeChildCRDs uses controllerutil.SetControllerReference,

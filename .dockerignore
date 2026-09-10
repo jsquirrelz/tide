@@ -10,6 +10,14 @@
 !go.mod
 !go.sum
 
+# Re-include the tide-demo-init fixture SOT in full, including its own nested
+# go.mod/go.sum/main_test.go (Phase 60-09: the global `**/*_test.go` re-exclude
+# above and the root-anchored `!go.mod`/`!go.sum` never reached this nested
+# path, so images/tide-demo-init's COPY silently carried only main.go — the
+# seeded demo repo was not a valid, buildable Go module). Scoped to this one
+# path; every other image's context still excludes *_test.go as before.
+!examples/tide-demo-fixture/**
+
 # Re-include embedded data files needed by go:embed directives
 # (e.g. internal/gitleaks/default_rules.toml referenced by scanner.go)
 !**/*.toml
@@ -31,6 +39,10 @@
 !images/tide-git-http-server/nginx.conf
 !images/tide-git-http-server/entrypoint.sh
 
+# Re-include tide-egress-proxy entrypoint (Phase 57 D-10). squid.conf.tmpl is
+# already covered by the !**/*.tmpl re-include above; entrypoint.sh is not.
+!images/tide-egress-proxy/entrypoint.sh
+
 # Re-include dashboard/web source for the spa-builder node stage in Dockerfile.dashboard
 # (Phase 22 FIX-01: multi-stage build regenerates dist/ from source, never trusts committed dist/).
 # node_modules/ is intentionally excluded — npm ci runs inside the container and populates it there.
@@ -48,3 +60,22 @@
 # Without this, the deny-by-default `**` above silently excludes the
 # entire image's source (requirements files, pyproject.toml, verifier/).
 !cmd/tide-langgraph-verifier/**
+
+# Re-exclude harness working dirs LAST (last match wins): residual Claude Code
+# agent worktrees are full repo checkouts whose *.go/*.toml/*.tmpl files the
+# re-includes above would otherwise sweep into every image's build context
+# (observed inflating it past 190 MB across 60+ stale worktrees).
+.claude
+.claude/**
+.worktrees
+.worktrees/**
+
+# Re-exclude local Python dev artifacts swept in by !cmd/tide-langgraph-verifier/**.
+# The image's pip install runs inside the container; the 125 MB host .venv and
+# pytest caches must never ride along in the build context.
+cmd/tide-langgraph-verifier/.venv
+cmd/tide-langgraph-verifier/.venv/**
+cmd/tide-langgraph-verifier/.pytest_cache
+cmd/tide-langgraph-verifier/.pytest_cache/**
+**/__pycache__
+**/__pycache__/**

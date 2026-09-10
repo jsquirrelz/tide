@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	goErrors "errors"
 	"fmt"
 	"strings"
@@ -278,6 +279,19 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// Derive global waves and reconcile Wave CR set (EXEC-02/03/04, Plan 03).
 		if waveErr := r.deriveGlobalWaves(ctx, &v2project, globalWaves, asmTasks); waveErr != nil {
 			return ctrl.Result{}, fmt.Errorf("derive global waves for project %s: %w", v2project.Name, waveErr)
+		}
+	}
+
+	// 4b. Phase 62 OVR-02: hold/kill/re-plan a rescoped Project before any
+	// dispatch logic below runs. D-62-08e: the Project IS the widest blast
+	// radius; the goal text is Spec.OutcomePrompt itself, so no artifact
+	// staging step. Tasks are not rescopable (D-05); this hook is
+	// intentionally absent from TaskReconciler.
+	if project.Spec.Rescope != nil {
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, &project, &project, "project", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
 		}
 	}
 
@@ -558,7 +572,7 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 	// Complete; a mid-run SUCCESS must also stamp LastPushedSHA (D-14)
 	// immediately rather than going stale until Complete.
 	if project.Spec.Git != nil && project.Spec.Git.RepoURL != "" {
-		midRunPushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+		midRunPushJobName := boundaryPushJobName(project.UID)
 		var midRunPush batchv1.Job
 		midRunErr := r.Get(ctx, types.NamespacedName{Name: midRunPushJobName, Namespace: project.Namespace}, &midRunPush)
 		switch {
@@ -785,9 +799,11 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 // State machine (boundary reached; project is Complete):
 //
 //   - Push Job Complete                → BoundaryPushed=True/Pushed, clear retry
-//     state, STOP. The run branch is on the remote.
-//   - Attempts >= cap                  → BoundaryPushed=False/PushFailed, emit a
-//     Warning Event, STOP. Bounded — no push-loop.
+//     state, STOP. The run branch is on the remote — even when Attempts sits
+//     at the cap (WR-04: the cap bounds re-dispatch, never observation; a
+//     landed final attempt is a success, not an exhaustion).
+//   - Attempts >= cap at a re-dispatch → BoundaryPushed=False/PushFailed, emit a
+//     Warning Event, STOP (declareBoundaryPushExhausted). Bounded — no push-loop.
 //   - Push Job leak-detected (exit 10) → PhasePushLeakBlocked (operator recovery
 //     path, unchanged from Phase 4 W-1); no auto-retry (a secret must be removed
 //     by hand). Mirrored into the BoundaryPushed=False condition.
@@ -827,9 +843,15 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 	// the full map. On a stale subset, reopen the condition and fall through so the
 	// supersede re-dispatches a fresh full-map push whose landing re-captures
 	// LastPushedSHA (idempotent clean-tree skip; bounded by maxBoundaryPushAttempts).
+	//
+	// Phase 64.1 D-02 widens this the same way: a terminal push that integrated only
+	// a strict SUBSET of the branches currently Succeeded (an early boundary push
+	// that landed before a Task reached Succeeded) is superseded too — the exact
+	// same latch-on-partial-data class, reached via the integration set instead of
+	// the staged-artifact map.
 	if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionBoundaryPushed); c != nil &&
 		c.Status == metav1.ConditionTrue {
-		pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+		pushJobName := boundaryPushJobName(project.UID)
 		var terminalPush batchv1.Job
 		switch gErr := r.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: project.Namespace}, &terminalPush); {
 		case apierrors.IsNotFound(gErr):
@@ -838,15 +860,23 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			return ctrl.Result{}, gErr
 		}
 		current, seErr := collectStageEnvelopes(ctx, r.Client, project)
-		if seErr != nil || !isStaleArtifactPush(&terminalPush, current) {
+		staleArtifact := seErr == nil && isStaleArtifactPush(&terminalPush, current)
+		// A collection error degrades exactly like collectStageEnvelopes' own seErr
+		// above — leave the arm terminal (return early), never wedge the Project.
+		branches, bErr := succeededTaskBranches(ctx, r.Client, project.Namespace, project.Name)
+		staleIntegration := bErr == nil && isStaleIntegrationPush(&terminalPush, branches)
+		if !staleArtifact && !staleIntegration {
 			return ctrl.Result{}, nil
 		}
+		msg := "terminal push staged a subset of the cumulative artifact map; superseding with the full map"
+		if staleIntegration && !staleArtifact {
+			msg = "terminal push integrated a subset of the currently Succeeded task branches; superseding with the full set"
+		}
 		if err := r.setBoundaryPushedCondition(ctx, project, metav1.ConditionFalse,
-			tidev1alpha3.ReasonPushing,
-			"terminal push staged a subset of the cumulative artifact map; superseding with the full map"); err != nil {
+			tidev1alpha3.ReasonPushing, msg); err != nil {
 			return ctrl.Result{}, err
 		}
-		// fall through to the stale-artifact supersede below.
+		// fall through to the stale-artifact/stale-integration supersede below.
 	}
 
 	// Operator-recovery halt arms (leak / lease / merge-conflict). These are
@@ -880,52 +910,16 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		return ctrl.Result{}, nil
 	}
 
-	// Bounded-retry exhaustion arm. Re-derived from .status so the cap survives a
-	// controller restart (no in-memory counter). Only declare terminal once —
-	// guard on the existing condition reason so we don't re-emit the Event.
-	if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
-		if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionBoundaryPushed); c == nil ||
-			c.Reason != tidev1alpha3.ReasonPushFailed {
-			// D-08: an integration-completeness miss parks with the sticky
-			// IntegrationIncomplete condition (D-12 named detail) rather than
-			// the generic PushFailed reason — the detail message was
-			// captured at classification time into LastError (Job/pod may
-			// be TTL'd by the time the cap is reached).
-			if detail, ok := strings.CutPrefix(project.Status.BoundaryPush.LastError, integrationIncompleteLastErrorPrefix); ok {
-				changed, err := r.setIntegrationIncompleteCondition(ctx, project, tidev1alpha3.ReasonIntegrationIncomplete, detail)
-				if err != nil {
-					return ctrl.Result{}, err
-				}
-				// Event only on the actual transition: this arm re-runs on
-				// every reconcile of the parked project (BoundaryPushed keeps
-				// Reason=Pushing here, so the outer once-only guard never
-				// closes for the miss path).
-				if changed && r.Recorder != nil {
-					r.Recorder.Eventf(project, corev1.EventTypeWarning, tidev1alpha3.ReasonIntegrationIncomplete,
-						"Boundary push exhausted %d/%d attempts on an integration-completeness miss: %s",
-						project.Status.BoundaryPush.Attempts, maxBoundaryPushAttempts, detail)
-				}
-				return ctrl.Result{}, nil
-			}
-			if err := r.setBoundaryPushedCondition(ctx, project, metav1.ConditionFalse,
-				tidev1alpha3.ReasonPushFailed,
-				fmt.Sprintf("Boundary push did not land after %d attempts; last error: %q",
-					project.Status.BoundaryPush.Attempts, project.Status.BoundaryPush.LastError)); err != nil {
-				return ctrl.Result{}, err
-			}
-			if r.Recorder != nil {
-				r.Recorder.Eventf(project, corev1.EventTypeWarning, tidev1alpha3.ReasonPushFailed,
-					"Boundary push exhausted %d/%d attempts; run branch %q not on remote (last error: %q)",
-					project.Status.BoundaryPush.Attempts, maxBoundaryPushAttempts,
-					project.Status.Git.BranchName, project.Status.BoundaryPush.LastError)
-			}
-			tidemetrics.PushJobsTotal.WithLabelValues(project.Name, "exhausted").Inc()
-		}
-		return ctrl.Result{}, nil
-	}
+	// Bounded-retry exhaustion (Attempts >= maxBoundaryPushAttempts) is
+	// declared by declareBoundaryPushExhausted at each RE-DISPATCH point
+	// below, never up front (Phase 64.1 WR-04): dispatchBoundaryPush
+	// increments Attempts at create, so the final attempt's Job is observed
+	// with Attempts already at the cap — an early cap arm would declare
+	// PushFailed on a push that LANDED and never capture its headSHA into
+	// the lease anchor. The cap bounds dispatch, not observation.
 
 	pvcName := r.sharedPVCName()
-	pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+	pushJobName := boundaryPushJobName(project.UID)
 	var existingPush batchv1.Job
 	pErr := r.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: project.Namespace}, &existingPush)
 	if pErr != nil && !apierrors.IsNotFound(pErr) {
@@ -944,6 +938,16 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			"job", pushJobName)
 		current = nil
 	}
+	// Phase 64.1 D-02: compute the cumulative Succeeded-task branch set ONCE
+	// alongside current, reused by the succeeded arm's isStaleIntegrationPush
+	// check below. Same degrade discipline as collectStageEnvelopes above — a
+	// list error must not wedge the push.
+	branches, bErr := succeededTaskBranches(ctx, r.Client, project.Namespace, project.Name)
+	if bErr != nil {
+		logger.Error(bErr, "succeededTaskBranches failed during boundary push; proceeding without an integration set",
+			"job", pushJobName)
+		branches = nil
+	}
 
 	// No push Job yet — create the first attempt, but ONLY if this call site
 	// is allowed to initiate a push (Phase 34 D-14/OQ2 option b): the
@@ -953,7 +957,10 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		if !dispatchIfMissing {
 			return ctrl.Result{}, nil
 		}
-		return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, project.Status.BoundaryPush.LastError, current)
+		if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
+			return r.declareBoundaryPushExhausted(ctx, project)
+		}
+		return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, project.Status.BoundaryPush.LastError, current, nil)
 	}
 
 	// Push Job Complete — terminal success, but ONLY once the landed headSHA is
@@ -975,12 +982,19 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			// the next observation. The re-push is idempotent — a re-push of the
 			// already-landed run-branch HEAD is a no-op fast-forward — and bounded by
 			// maxBoundaryPushAttempts (dispatchBoundaryPush increments the tally).
+			//
+			// WR-04: at the cap this success cannot be VERIFIED (no readable
+			// headSHA to capture) and no further re-dispatch is allowed —
+			// declare exhaustion rather than burn an attempt past the bound.
+			if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
+				return r.declareBoundaryPushExhausted(ctx, project)
+			}
 			if delErr := r.deleteFailedPushJob(ctx, &existingPush); delErr != nil {
 				return ctrl.Result{}, delErr
 			}
 			logger.Info("boundary push Job succeeded but headSHA is unreadable; re-dispatching a fresh owned push to capture the lease anchor",
 				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts, "cap", maxBoundaryPushAttempts)
-			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, "headsha-unreadable", current)
+			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, "headsha-unreadable", current, &existingPush)
 		}
 
 		// Defect E / DASH-02: the succeeded Job's headSHA is readable, but if it
@@ -992,13 +1006,30 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		// restage is idempotent (37-02 clean-tree skip) and bounded by
 		// maxBoundaryPushAttempts. This MUST run before the terminal patch so a
 		// stale-map success never sets BoundaryPushed=True.
-		if isStaleArtifactPush(&existingPush, current) {
+		//
+		// Phase 64.1 D-02: the same supersede fires when the succeeded Job integrated
+		// only a STRICT SUBSET of the branches currently Succeeded — a push that
+		// landed before a Task reached Succeeded must not latch BoundaryPushed=True
+		// and freeze that Task's branch off the run branch forever.
+		staleArtifact := isStaleArtifactPush(&existingPush, current)
+		staleIntegration := isStaleIntegrationPush(&existingPush, branches)
+		if staleArtifact || staleIntegration {
+			// WR-04: a stale (subset) success at the cap cannot be superseded
+			// — the supersede is a re-dispatch and the bound is spent.
+			if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
+				return r.declareBoundaryPushExhausted(ctx, project)
+			}
 			if delErr := r.deleteFailedPushJob(ctx, &existingPush); delErr != nil {
 				return ctrl.Result{}, delErr
 			}
-			logger.Info("boundary push Job succeeded but staged a partial (subset) map; superseding with a fresh owned push carrying the full cumulative map",
-				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts, "cap", maxBoundaryPushAttempts)
-			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, "stale-artifact-map", current)
+			lastErr := "stale-artifact-map"
+			if staleIntegration && !staleArtifact {
+				lastErr = "stale-integration-set"
+			}
+			logger.Info("boundary push Job succeeded but staged/integrated a partial (subset) set; superseding with a fresh owned push carrying the full cumulative set",
+				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts, "cap", maxBoundaryPushAttempts,
+				"staleArtifact", staleArtifact, "staleIntegration", staleIntegration)
+			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, lastErr, current, &existingPush)
 		}
 
 		patch := client.MergeFrom(project.DeepCopy())
@@ -1016,7 +1047,7 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		}
 		if err := r.setBoundaryPushedCondition(ctx, project, metav1.ConditionTrue,
 			tidev1alpha3.ReasonPushed,
-			fmt.Sprintf("Run branch %q pushed to remote (job %s)", project.Status.Git.BranchName, pushJobName)); err != nil {
+			boundaryPushedTerminalMessage(project, pushJobName, &existingPush)); err != nil {
 			return ctrl.Result{}, err
 		}
 		tidemetrics.PushJobsTotal.WithLabelValues(project.Name, "success").Inc()
@@ -1100,33 +1131,47 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 			// the loop; an integration-incomplete miss parks sticky (D-08)
 			// at the cap instead of the generic PushFailed reason.
 			lastErr := reason
+			outcome := "transient"
 			switch {
 			case !haveEnv:
 				lastErr = "envelope-unreadable"
-				tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, "transient").Inc()
 			case lastErr == "integration-incomplete":
 				// D-12: capture the named detail NOW — the Job/pod may be
 				// TTL'd (300s) by the time the cap arm needs to render the
 				// sticky condition message.
 				lastErr = integrationIncompleteLastErrorPrefix + r.formatMissingBranchesMessage(ctx, project, env.MissingBranches, env.MissingTotal)
-				tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, "miss").Inc()
+				outcome = "miss"
 			case lastErr == "":
 				// Terminal failure with no specific reason — the
 				// BackoffLimitExceeded #13b class (e.g. empty commit / transient
 				// remote). Record a generic marker so the operator-visible
 				// LastError is never blank on a real failure.
 				lastErr = "push-failed"
-				tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, "transient").Inc()
-			default:
-				tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, "transient").Inc()
 			}
+			if project.Status.BoundaryPush.Attempts >= maxBoundaryPushAttempts {
+				// WR-04/D-12: the FINAL attempt's classification lands in
+				// LastError before exhaustion is declared, so the sticky
+				// condition names the final failure, not the previous
+				// attempt's. Equality-guarded — this arm re-runs while the
+				// failed Job lingers (300s TTL) and must not churn Status
+				// or the outcome metric per pass.
+				if project.Status.BoundaryPush.LastError != lastErr {
+					patch := client.MergeFrom(project.DeepCopy())
+					project.Status.BoundaryPush.LastError = lastErr
+					if err := r.Status().Patch(ctx, project, patch); err != nil {
+						return ctrl.Result{}, err
+					}
+				}
+				return r.declareBoundaryPushExhausted(ctx, project)
+			}
+			tidemetrics.IntegrationOutcomesTotal.WithLabelValues(project.Name, outcome).Inc()
 			if delErr := r.deleteFailedPushJob(ctx, &existingPush); delErr != nil {
 				return ctrl.Result{}, delErr
 			}
 			logger.Info("boundary push attempt failed; retrying",
 				"job", pushJobName, "attempt", project.Status.BoundaryPush.Attempts,
 				"cap", maxBoundaryPushAttempts, "lastError", lastErr)
-			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, lastErr, current)
+			return r.dispatchBoundaryPush(ctx, project, pvcName, pushJobName, lastErr, current, &existingPush)
 		}
 	}
 
@@ -1139,6 +1184,56 @@ func (r *ProjectReconciler) reconcileBoundaryPush(ctx context.Context, project *
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{RequeueAfter: boundaryPushRequeue(project.Status.BoundaryPush.Attempts)}, nil
+}
+
+// declareBoundaryPushExhausted latches the bounded-retry exhaustion terminal
+// (Attempts >= maxBoundaryPushAttempts). Extracted from reconcileBoundaryPush's
+// former up-front cap arm (Phase 64.1 WR-04): exhaustion is declared only at
+// the points where a re-dispatch would otherwise fire — never before a
+// terminal Job's outcome has been observed, so a landed final attempt
+// classifies as success instead of PushFailed. Re-derived from .status so the
+// cap survives a controller restart (no in-memory counter). Only declares
+// terminal once — guarded on the existing condition reason so the Event does
+// not re-emit per reconcile.
+func (r *ProjectReconciler) declareBoundaryPushExhausted(ctx context.Context, project *tidev1alpha3.Project) (ctrl.Result, error) {
+	if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionBoundaryPushed); c == nil ||
+		c.Reason != tidev1alpha3.ReasonPushFailed {
+		// D-08: an integration-completeness miss parks with the sticky
+		// IntegrationIncomplete condition (D-12 named detail) rather than
+		// the generic PushFailed reason — the detail message was
+		// captured at classification time into LastError (Job/pod may
+		// be TTL'd by the time the cap is reached).
+		if detail, ok := strings.CutPrefix(project.Status.BoundaryPush.LastError, integrationIncompleteLastErrorPrefix); ok {
+			changed, err := r.setIntegrationIncompleteCondition(ctx, project, tidev1alpha3.ReasonIntegrationIncomplete, detail)
+			if err != nil {
+				return ctrl.Result{}, err
+			}
+			// Event only on the actual transition: this arm re-runs on
+			// every reconcile of the parked project (BoundaryPushed keeps
+			// Reason=Pushing here, so the outer once-only guard never
+			// closes for the miss path).
+			if changed && r.Recorder != nil {
+				r.Recorder.Eventf(project, corev1.EventTypeWarning, tidev1alpha3.ReasonIntegrationIncomplete,
+					"Boundary push exhausted %d/%d attempts on an integration-completeness miss: %s",
+					project.Status.BoundaryPush.Attempts, maxBoundaryPushAttempts, detail)
+			}
+			return ctrl.Result{}, nil
+		}
+		if err := r.setBoundaryPushedCondition(ctx, project, metav1.ConditionFalse,
+			tidev1alpha3.ReasonPushFailed,
+			fmt.Sprintf("Boundary push did not land after %d attempts; last error: %q",
+				project.Status.BoundaryPush.Attempts, project.Status.BoundaryPush.LastError)); err != nil {
+			return ctrl.Result{}, err
+		}
+		if r.Recorder != nil {
+			r.Recorder.Eventf(project, corev1.EventTypeWarning, tidev1alpha3.ReasonPushFailed,
+				"Boundary push exhausted %d/%d attempts; run branch %q not on remote (last error: %q)",
+				project.Status.BoundaryPush.Attempts, maxBoundaryPushAttempts,
+				project.Status.Git.BranchName, project.Status.BoundaryPush.LastError)
+		}
+		tidemetrics.PushJobsTotal.WithLabelValues(project.Name, "exhausted").Inc()
+	}
+	return ctrl.Result{}, nil
 }
 
 // integrationIncompleteLastErrorPrefix marks BoundaryPush.LastError as
@@ -1205,7 +1300,16 @@ func (r *ProjectReconciler) formatMissingBranchesMessage(ctx context.Context, pr
 // requeues with capped exponential backoff. The Job pushes the already-
 // integrated run-branch HEAD (idempotent per #13), so a re-create after a
 // terminal failure converges.
-func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *tidev1alpha3.Project, pvcName, pushJobName, lastErr string, stageEnvelopes []string) (ctrl.Result, error) {
+//
+// replaces is the observed terminal Job this dispatch supersedes/retries (nil
+// on the first-attempt IsNotFound arm, which is Complete-fast-path-only).
+// Phase 64.1 WR-05: on a Complete project the D-B2 project shape is the right
+// boundary message, but a MID-RUN re-dispatch (the Phase 34 observation arm)
+// replaces a push some level trigger created — its replacement must carry the
+// SUPERSEDED Job's own boundary message, or run-branch history gains a
+// "tide: project complete" commit mid-run, violating the four-fixed-shapes
+// contract.
+func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *tidev1alpha3.Project, pvcName, pushJobName, lastErr string, stageEnvelopes []string, replaces *batchv1.Job) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
 	// D-02 single-flight gate: do not create a new git-writer Job while
@@ -1221,9 +1325,19 @@ func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *t
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 
-	msg, mErr := buildCommitMessage("project", "")
-	if mErr != nil {
-		return ctrl.Result{}, fmt.Errorf("build commit message: %w", mErr)
+	// WR-05: mid-run, reuse the replaced Job's own D-B2 message; the project
+	// shape is correct only at Complete (or as the defensive fallback when the
+	// replaced Job's arg is unrecoverable — a Job built outside buildPushJob).
+	msg := ""
+	if project.Status.Phase != tidev1alpha3.PhaseComplete {
+		msg = pushJobCommitMessage(replaces)
+	}
+	if msg == "" {
+		m, mErr := buildCommitMessage("project", "")
+		if mErr != nil {
+			return ctrl.Result{}, fmt.Errorf("build commit message: %w", mErr)
+		}
+		msg = m
 	}
 	// D-03/D-07: cumulative Succeeded-branch set, recomputed via a live List
 	// — the project-level nil-branch site RESEARCH flagged.
@@ -1231,6 +1345,11 @@ func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *t
 	if bErr != nil {
 		return ctrl.Result{}, fmt.Errorf("compute cumulative succeeded-task branches: %w", bErr)
 	}
+	// SIGN-01 / D-03: resolve the agent identity like every other push-Job
+	// builder site — this dispatcher covers the project-Complete boundary push
+	// AND every supersede/retry re-dispatch, whose merge + boundary commits
+	// must carry the operator-configured identity, not the compiled default.
+	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	pushOpts := PushOptions{
 		TidePushImage:         r.Deps.TidePushImage,
 		Branch:                project.Status.Git.BranchName,
@@ -1238,6 +1357,8 @@ func (r *ProjectReconciler) dispatchBoundaryPush(ctx context.Context, project *t
 		CommitMessage:         msg,
 		LeaksConfigMap:        project.Spec.Git.LeaksConfigRef,
 		IntegrateTaskBranches: branches,
+		AgentName:             agentName,
+		AgentEmail:            agentEmail,
 		// Defect E / DASH-02: thread the freshest cumulative staging map so the
 		// project-Complete boundary push stages every planner-materialized level
 		// (closing the latent gap where this dispatch carried no map at all).
@@ -1365,7 +1486,7 @@ func (r *ProjectReconciler) consumeBypassPushLeaseAnnotation(ctx context.Context
 	// Dispose of the classified terminal-failed push Job so neither the
 	// mid-run arm nor the Complete fast-path re-classifies the bypassed
 	// failure. Terminal-only: never delete a fresh in-flight push.
-	pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+	pushJobName := boundaryPushJobName(project.UID)
 	var pushJob batchv1.Job
 	getErr := r.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: project.Namespace}, &pushJob)
 	switch {
@@ -1414,6 +1535,24 @@ func (r *ProjectReconciler) setBoundaryPushedCondition(ctx context.Context, proj
 		LastTransitionTime: metav1.Now(),
 	})
 	return r.Status().Patch(ctx, project, patch)
+}
+
+// patchProjectRescopeAwaitingApproval parks the Project at
+// Status.Phase=AwaitingApproval (the shared LevelPhaseAwaitingApproval
+// string value — Project has no dedicated phase constant since D-02
+// otherwise leaves this level gate-free) when a pending rescope's re-plan
+// completes (Phase 62 OVR-02/D-62-08c). Optimistic-locked, mirroring every
+// other patch{Level}AwaitingApproval wrapper's race protection against a
+// concurrent approve's Running+ApprovedByUser write.
+func (r *ProjectReconciler) patchProjectRescopeAwaitingApproval(ctx context.Context, project *tidev1alpha3.Project) (ctrl.Result, error) {
+	return patchLevelStatus(ctx, r.Client, project, &project.Status.Conditions, &project.Status.Phase, tidev1alpha3.LevelPhaseAwaitingApproval, true, ctrl.Result{},
+		metav1.Condition{
+			Type:    tidev1alpha3.ConditionWaveOrLevelPaused,
+			Status:  metav1.ConditionTrue,
+			Reason:  tidev1alpha3.ReasonAwaitingApproval,
+			Message: rescopeParkMessage,
+		},
+	)
 }
 
 // boundaryPushRequeue returns the capped-exponential inter-attempt delay:
@@ -1737,16 +1876,73 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		defer r.PlannerPool.Release()
 	}
 
+	// Phase 54 D-06 + Phase 63 PROV-01 D-06: recognized-but-not-enabled
+	// vendor gate, plus the non-default-vendor-requires-explicit-model gate
+	// — resolve BEFORE building the planner envelope and park benignly
+	// (never Failed, never silent) rather than dispatch a Job the subagent
+	// image would refuse.
+	if parked, res, gErr := vendorDispatchGate(ctx, r.Client, r.Recorder, project, &project.Status.Conditions, project, "project", r.Deps.HelmProviderDefaults); gErr != nil {
+		return ctrl.Result{}, gErr
+	} else if parked {
+		return res, nil
+	}
+
+	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared round trigger — the
+	// "project" seam is config-declared ONLY (D-01: Project has no parent
+	// planner to emit a generateFilter request, so request is always nil).
+	// Inserted BEFORE the single-planner dispatch tail below. Config gate
+	// CLOSED at "project" -> triggered=false, this function falls through
+	// byte-identical (D-15).
+	// Phase 61 FAN-05 D-12: mutual-exclusion check — BEFORE either round
+	// trigger below. Project authors neither request field (D-01: no parent
+	// planner), so this only ever catches both level-wide config gates open.
+	if conflicted, res, cErr := checkTournamentGenerateFilterConflict(ctx, r.Client, r.Recorder, r.Deps, project, &project.Status.Conditions, "project", false, false); cErr != nil {
+		return ctrl.Result{}, cErr
+	} else if conflicted {
+		return res, nil
+	}
+
+	if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, project, &project.Status.Conditions, project, "project", nil); tErr != nil {
+		return ctrl.Result{}, tErr
+	} else if triggered {
+		return res, nil
+	}
+
+	// Phase 61 FAN-05 D-09/D-10: config-declared round trigger — the
+	// "project" seam is config-declared ONLY (mirrors the generate-and-filter
+	// trigger immediately above: Project has no parent planner to emit a
+	// tournament request, so request is always nil).
+	if triggered, res, tErr := triggerTournamentRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, project, &project.Status.Conditions, project, "project", nil); tErr != nil {
+		return ctrl.Result{}, tErr
+	} else if triggered {
+		return res, nil
+	}
+
 	// Step 4: Build caps.
 	plannerCaps := podjob.DefaultCaps(nil, podjob.JobKindPlanner)
 	if plannerCaps.Iterations <= 0 {
 		plannerCaps.Iterations = defaultPlannerIterations
 	}
 
-	// Step 5: Build planner envelope.
-	// For ProjectReconciler: level="project", parent=project, project=project (same object).
+	// Step 5: Mint the signed token BEFORE building the envelope (plan 63-10
+	// live finding, Rule 1 root fix — mirrors plan_controller.go's identical
+	// fix): the prior ordering built+marshaled envIn with an empty token
+	// placeholder and minted the real token only afterward for
+	// opts.SignedToken (the LEGACY CLI ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN
+	// env-var path, jobspec.go), so EnvelopeIn's own SignedToken field — the
+	// ONLY credential the LangGraph image's init_chat_model construction
+	// reads — was ALWAYS empty for every project-level dispatch. Anthropic
+	// masked this via the legacy env-var fallback; openai has none and
+	// failed closed with "Missing credentials" (live-observed).
 	attempt := 1
-	envIn, envInJSON, err := BuildPlannerEnvelope("project", project, project, attempt, "", project.Spec.OutcomePrompt, pkgdispatch.Caps{
+	token, err := credproxy.Sign(r.Deps.SigningKey, string(project.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("mint project planner signed token: %w", err)
+	}
+
+	// Step 6: Build planner envelope.
+	// For ProjectReconciler: level="project", parent=project, project=project (same object).
+	envIn, envInJSON, err := BuildPlannerEnvelope("project", project, project, attempt, token, project.Spec.OutcomePrompt, pkgdispatch.Caps{
 		WallClockSeconds: int(plannerCaps.WallClockSeconds),
 		Iterations:       int(plannerCaps.Iterations),
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, "" /* project is the root; no parent SharedContext */)
@@ -1754,10 +1950,32 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		return ctrl.Result{}, fmt.Errorf("build project planner envelope: %w", err)
 	}
 
-	// Step 6: Mint signed token for the credproxy sidecar.
-	token, err := credproxy.Sign(r.Deps.SigningKey, string(project.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("mint project planner signed token: %w", err)
+	// Phase 59 D-04/D-18 second trigger leg: tell the project planner the
+	// MILESTONE-level generate-filter ceiling ONLY when that child level's
+	// own config gate is open — a closed gate leaves GenerateFilterN unset
+	// (dark = byte-identical prompt, mirrors FanoutMaxShape's guarded
+	// injection). Resolved through the SAME ResolveTidepoolRails chokepoint
+	// triggerGenerateFilterRound checks a config-declared request against
+	// (hosting_chain.go) — one resolution point, prompt-promise and
+	// round-trigger admission can never drift.
+	if gfDefaults, gateOpen := r.Deps.GenerateFilterDefaults["milestone"]; gateOpen && gfDefaults.Enabled {
+		envIn.GenerateFilterN = ResolveTidepoolRails(project, "milestone", r.Deps.FanoutDefaults).MaxShape
+		envInJSON, err = json.Marshal(envIn)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("marshal project planner envelope with generate-filter ceiling: %w", err)
+		}
+	}
+
+	// Phase 61 FAN-05 D-09/D-10 second trigger leg: tell the project planner
+	// the MILESTONE-level tournament ceiling ONLY when that child level's
+	// own config gate is open — mirrors the GenerateFilterN injection
+	// immediately above.
+	if tDefaults, gateOpen := r.Deps.TournamentDefaults["milestone"]; gateOpen && tDefaults.Enabled {
+		envIn.TournamentN = ResolveTidepoolRails(project, "milestone", r.Deps.FanoutDefaults).MaxShape
+		envInJSON, err = json.Marshal(envIn)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("marshal project planner envelope with tournament ceiling: %w", err)
+		}
 	}
 
 	// Step 7: Resolve secretUID from ProviderSecretRef.
@@ -1794,6 +2012,7 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 		ProjectUID:           string(project.UID),
 		Caps:                 plannerCaps,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		// PROP-01/D-02: no TraceParent — Project is the trace root, its dispatch
 		// Job legitimately carries no TRACEPARENT (no parent span exists above it).
 	}
@@ -1988,7 +2207,7 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 			if !apierrors.IsNotFound(gErr) {
 				return ctrl.Result{}, fmt.Errorf("get reporter job %s: %w", reporterJobName, gErr)
 			}
-			skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "project", r.Deps.HelmProviderDefaults).Vendor)
+			skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "project", r.Deps.HelmProviderDefaults))
 			// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME
 			// inputs this level's AGENT span used above, so the reporter's LLM
 			// spans carry byte-identical session.id/metadata/tags.
@@ -2114,6 +2333,39 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 		}
 		if hErr := setBillingHaltIfNeeded(ctx, r.Client, project, out.Reason, jobStart); hErr != nil {
 			logger.Error(hErr, "setBillingHaltIfNeeded failed (non-fatal)", "project", project.Name)
+		}
+	}
+
+	// Phase 62 OVR-02/D-62-08c: a rescoped Project's re-planned artifact
+	// always crosses the human gate before its new Milestone children
+	// materialize as trusted, EVEN THOUGH D-02 otherwise leaves
+	// Project→Milestone gate-free — the override, never a change to
+	// gates.EvaluatePolicy (which has no "project" case at all). Ordinary
+	// runs (no pending rescope) fall straight through to the unconditional
+	// D-02 auto-proceed below, unaffected.
+	if rescopeForcesApprovalPark(project) {
+		alreadyApproved := false
+		if c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionWaveOrLevelPaused); c != nil {
+			if c.Status == metav1.ConditionFalse &&
+				(c.Reason == tidev1alpha3.ReasonApprovedByUser || c.Reason == tidev1alpha3.ReasonResumedByUser) {
+				alreadyApproved = true
+			}
+		}
+		if !alreadyApproved {
+			if !gates.CheckApprove(project, "project") {
+				return r.patchProjectRescopeAwaitingApproval(ctx, project)
+			}
+			// D-01: cull the old subtree through the SAME cascade cull uses
+			// BEFORE ever consuming the approve annotation or resuming.
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.Deps.Reservations, project, project, "project"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
+			if _, cErr := consumeApproveAndResume(ctx, r.Client, project, &project.Status.Conditions, &project.Status.Phase, "project", "Project rescope approved; new Milestone children will dispatch"); cErr != nil {
+				return ctrl.Result{}, cErr
+			}
+			// Fall through to ChildCount-gated succession below.
 		}
 	}
 
@@ -2403,6 +2655,78 @@ func isStaleArtifactPush(job *batchv1.Job, current []string) bool {
 		}
 	}
 	return true
+}
+
+// isStaleIntegrationPush reports whether a succeeded push Job integrated a
+// STRICT SUBSET of the branches succeededTaskBranches now returns (Phase 64.1
+// D-02). Such a Job landed before every currently-Succeeded Task's work was
+// available; accepting it as the terminal boundary push would leave the
+// missing Tasks' branches off the run branch forever, and BoundaryPushed=True
+// would then be a false signal — the exact concern D-02 pulls in from the
+// Phase 64 milestone audit.
+//
+// Mirrors isStaleArtifactPush exactly, reading integratedBranchesAnnotation
+// instead of stagedEnvelopesAnnotation:
+//   - No stamp → unknown provenance (a pre-64.1 / bare Job, or an
+//     artifact-class push that never computes a branch set); return false so
+//     Tests 8/9's nil-stamped fixtures — and any pre-64.1 Job — go terminal
+//     exactly as before.
+//   - Stamp present but current is not strictly larger → false (nothing new
+//     Succeeded; monotonic set has not grown).
+//   - Stamp present, current strictly larger, and EVERY stamped branch still
+//     appears in current → true (a genuine stale subset to supersede).
+//   - Any stamped branch MISSING from current (an unexpected divergence —
+//     e.g. a Task CR was deleted) → false; never second-guess an
+//     already-succeeded push.
+func isStaleIntegrationPush(job *batchv1.Job, current []string) bool {
+	raw, ok := job.Annotations[integratedBranchesAnnotation]
+	if !ok {
+		return false
+	}
+	stamped := map[string]struct{}{}
+	if raw != "" {
+		for e := range strings.SplitSeq(raw, ",") {
+			stamped[e] = struct{}{}
+		}
+	}
+	if len(current) <= len(stamped) {
+		return false
+	}
+	currentSet := make(map[string]struct{}, len(current))
+	for _, e := range current {
+		currentSet[e] = struct{}{}
+	}
+	for e := range stamped {
+		if _, present := currentSet[e]; !present {
+			return false
+		}
+	}
+	return true
+}
+
+// boundaryPushedTerminalMessage builds the ReasonPushed condition message for
+// a succeeded boundary push (Phase 64.1 D-02 — the "explicit, not implicit
+// structural fallout" half): states the count of task branches the landing
+// push integrated, read from the Job's integratedBranchesAnnotation, so an
+// operator reading BoundaryPushed=True can tell integration happened without
+// cross-referencing git.
+//   - Absent stamp (pre-64.1 provenance) → the message says the integration
+//     provenance is unrecorded, never claims zero — an absent stamp is
+//     unknown, not empty.
+//   - Present stamp, empty value → "integrating 0 task branch(es)" (a
+//     genuine, recorded zero).
+//   - Present stamp, non-empty CSV → "integrating N task branch(es)".
+func boundaryPushedTerminalMessage(project *tidev1alpha3.Project, pushJobName string, job *batchv1.Job) string {
+	base := fmt.Sprintf("Run branch %q pushed to remote (job %s)", project.Status.Git.BranchName, pushJobName)
+	raw, ok := job.Annotations[integratedBranchesAnnotation]
+	if !ok {
+		return base + "; task-branch integration provenance unrecorded"
+	}
+	count := 0
+	if raw != "" {
+		count = len(strings.Split(raw, ","))
+	}
+	return fmt.Sprintf("%s, integrating %d task branch(es)", base, count)
 }
 
 // ---------------------------------------------------------------------------

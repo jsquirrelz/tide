@@ -1,0 +1,141 @@
+Plan 57-15 Task 1 — live billable plan-rung shadow-pair — command transcript summary
+Cluster: tide-test (kind v0.31, kindest/node:v1.33.7), 2026-07-28
+
+=== Build + cluster prep ===
+make test-int-kind-prep
+  => builds controller:test, tide-stub-subagent:test, tide-credproxy:test,
+     tide-push:test, tide-reporter:test, tide-import:test,
+     tide-langgraph-verifier:test, tide-egress-proxy:test,
+     tide-demo-init:1.0.0, tide-git-http-server:1.0.0 (all from HEAD, which
+     includes plan 57-19's fixes); creates+preps kind cluster "tide-test";
+     loads all of the above.
+kind load docker-image ghcr.io/jsquirrelz/tide-claude-subagent:57-18 --name tide-test
+  => the real CLI sibling image (57-19 did not touch the subagent tree).
+
+=== cert-manager + CRDs ===
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.20.2/cert-manager.yaml
+kubectl wait --for=condition=Available deployment/{cert-manager,cert-manager-cainjector,cert-manager-webhook} -n cert-manager
+kubectl apply -f config/crd/bases/
+  (Deviation, Rule 3 — blocking issue: the chart install initially
+  CrashLoopBackOff'd with "no matches for kind \"Task\" in version
+  tideproject.k8s/v1alpha3" because charts/tide ships no crds/ directory —
+  CRDs are a separate apply step per test/integration/kind/suite_test.go's
+  own applyCRDs(), not bundled in the helm release. Applied config/crd/bases/
+  before retrying the chart install; the manager came up clean on retry.)
+
+=== Chart install ===
+helm upgrade --install tide ./charts/tide --create-namespace -n tide-system \
+  --set controllerManager.manager.image.{repository=controller,tag=test,pullPolicy=IfNotPresent} \
+  --set images.{stubSubagent,credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test (+pullPolicy=IfNotPresent) \
+  --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:test \
+  --set workspaces.pvc.accessModes='{ReadWriteOnce}' --set dashboard.enabled=false \
+  --wait --timeout 5m
+=> STATUS: deployed. Manager 1/1 Ready on controller:test.
+Pre-spend check 1: `docker run --rm ghcr.io/jsquirrelz/tide-reporter:test --help | grep require-children` => PASS.
+
+=== Git remote infra (examples/projects/medium, apply order step 0) ===
+kubectl apply -f examples/projects/medium/{namespace,demo-remote-pvc,demo-remote-init-job}.yaml
+kubectl wait --for=condition=Complete job/demo-remote-init -n tide-sample-medium --timeout=2m
+kubectl apply -f examples/projects/medium/git-http-server-deployment.yaml
+kubectl wait --for=condition=Available deployment/git-http-server -n tide-sample-medium --timeout=2m
+
+=== Fixture apply ===
+sed s/__CLI_IMAGE__/ghcr.io\/jsquirrelz\/tide-claude-subagent:57-18/ project.yaml | kubectl apply -f -
+kubectl apply -f per-namespace-resources.yaml
+  (README's step numbering lists 0b before step 1, but per-namespace-resources.yaml
+  targets the fixture's own namespace, which project.yaml itself creates —
+  applied project.yaml FIRST, then per-namespace-resources.yaml. Documentation
+  sequencing note, not a product defect.)
+kubectl apply -f - <<EOF   # mirror tide-signing-key from tide-system
+kubectl create secret generic tide-provider-secret --from-literal=<the real Anthropic key, sourced from ~/.tide/anthropic.key, never committed/echoed> \
+  --from-literal=GIT_PAT="" -n tide-shadow-pair-plan-rung --dry-run=client -o yaml | kubectl apply -f -
+  # length-checked only (108 bytes), never echoed to any captured artifact
+# PVC prewarm pod (kind WaitForFirstConsumer) -> Bound -> deleted
+# waited for Project phase=Running (clone succeeded)
+kubectl patch plan shadow-pair-plan-rung-plan --subresource=status --type=merge -p '{"status":{"validationState":"Validated"}}'
+# seeded fixture-prompt.md onto the per-Project PVC via base64 round-trip busybox pod
+
+Pre-spend verification gate (full, before applying the billable tidepool Task):
+  1. reporter --require-children: PASS
+  2. manager Deployment: controller:test, 1/1 Ready: PASS
+  3. both sibling images loaded on the kind node (crictl images): PASS
+  4. real provider Secret installed (108-byte key, not echoed): PASS
+  5. credproxy: no standalone Deployment — confirmed by design (native
+     per-Job sidecar container, internal/dispatch/podjob/jobspec.go)
+  6. project.yaml budget caps: absoluteCapCents=500, evalCapCents=200: PASS
+
+sed -e s/__CLI_IMAGE__/.../ -e s/__LANGGRAPH_IMAGE__/.../ tidepool-task.yaml | kubectl apply -f -
+sed s/__LANGGRAPH_IMAGE__/.../ system-candidate.yaml | kubectl apply -f -
+
+=== Rogue Job (Rule 3 — blocking issue, same shape as 57-14's documented finding) ===
+Within ~15s, `kubectl get jobs` showed an EXTRA Job
+`tide-plan-d21e8df6-0be6-4f76-9932-112d01fcd5b2-1` (role=planner, level=plan,
+task-uid == plan-uid, empty prompt) that was NOT one of the two tidepool
+siblings — an ordinary (non-rung) Plan-level planner dispatch the reconciler
+auto-fires against the hand-authored Plan (task-uid==plan-uid) because
+`Project.Spec.Subagent.Levels.plan.image` (this fixture's own pinned
+CLI/LangGraph override) resolves for ANY plan-level dispatch, not just the
+tidepool group — the exact rogue-Job shape plan 57-14's mechanics lap
+documented (run.log lines 27-38) and defused by deleting it. Its subagent
+container (image ghcr.io/jsquirrelz/tide-claude-subagent:57-18) had already
+been Running ~30s+ with an empty prompt when caught. Deleted immediately
+(`kubectl delete job tide-plan-d21e8df6-... --now`); confirmed it did NOT
+recreate over 6 checks / 30s afterward (Plan's own condition
+`AuthoringPlanner=PlannerDispatched` recorded once and not retried). No
+budget delta was attributed to it in Project.Status.Budget. See COST.md.
+
+=== Sibling dispatch (real billable run, production tier claude-sonnet-4-6) ===
+s0 (CLI, task-uid 84028ad2-f53f-476b-b02c-2ddaa7031f31, index 0, reference):
+  Succeeded. exitCode=0. Authored PLAN.md + 3 children/*.json (84 insertions),
+  committed to its own tide/wt-84028ad2-... branch (commit 3713675).
+  usage: estimatedCostCents=27, in=137, out=10547, cacheRead=164082,
+  cacheCreation=16386.
+
+s1 (LangGraph, task-uid 4f73566d-368d-453d-8eb6-3c477711fcba, index 1,
+candidate): FAILED. exitCode=1.
+  "agent-error: Recursion limit of 100 reached without hitting a stop
+  condition. You can increase the limit by setting the `recursion_limit`
+  config key. For troubleshooting, visit:
+  https://docs.langchain.com/oss/python/langgraph/errors/GRAPH_RECURSION_LIMIT"
+  childCount=0, changedFileCount=0. Its tide/wt-4f73566d-... branch is
+  byte-identical to the run branch tip (ee918675...) — confirmed via
+  `git diff --stat` returning empty and `git rev-parse` matching exactly —
+  zero commits of its own.
+
+Reduce (shadow-pair-plan-rung-reduce): FAILED.
+  "tidepool group failed: 1/2 sibling(s) succeeded, below reduce.minSuccess=2"
+  (reason=TidepoolGroupFailed). No winner ever selected/stamped
+  (LabelTidepoolWinner absent from every Task in the namespace).
+
+=== D-02 baseline resolution ===
+S0_UID=84028ad2-f53f-476b-b02c-2ddaa7031f31
+CLI_BRANCH=tide/wt-84028ad2-f53f-476b-b02c-2ddaa7031f31
+Confirmed via debug pod (git -C /workspace/repo.git log --oneline
+tide/wt-84028ad2-...) BEFORE applying system-experiment.yaml: carries commit
+3713675 "tide: task 84028ad2-... authored" — real, non-vacuous baseline.
+sed s/__CLI_SIBLING_BRANCH__/tide\/wt-84028ad2-.../ system-experiment.yaml | kubectl apply -f -
+=> SystemExperiment reached phase=AwaitingApproval in ~21s (evaluator Job
+   tide-verifier-system-05e95860-...-1, model claude-haiku-4-5, dispatched
+   and completed).
+=> status.evaluation = {"completedAt":"...","decision":"BLOCKED"}
+=> live spec.baseline.ref read back: tide/wt-84028ad2-f53f-476b-b02c-2ddaa7031f31
+   (byte-identical to the derived ref; see baseline-ref-applied.txt)
+=> Floor verdict (floor-verdict.json): BLOCKED, 4 findings, all
+   severity=blocker confidence=high, summary "Candidate emission is
+   completely empty (0 children) — this is a catastrophic regression..."
+=> No PromotionRecord. No `tide approve --system` run.
+
+=== Result ===
+FLOOR NOT CLEARED. The LangGraph candidate crashed (LangGraph recursion-limit
+exhaustion) on this real, production-tier run before producing any output —
+a genuine, reproducible-shaped product defect distinct from the 57-14
+mechanics lap's earlier successful run of the SAME fixture with the SAME
+model. Task 1's own automated verify (`assert fs,'no LangGraph children
+captured'` against sibling-1-children/*.json) cannot pass because the
+candidate emitted zero children. Per the plan's own D-05 framing this is
+written up as a specific failure for a gap-closure plan, not recorded as
+"stays CLI", and Task 2's approval checkpoint is NOT being presented as a
+routine approve/reject decision — see RESULT.md.
+
+Cluster left up (NOT torn down) per the executor's stop-contract, so the
+operator/gap-closure plan can inspect it live if desired.

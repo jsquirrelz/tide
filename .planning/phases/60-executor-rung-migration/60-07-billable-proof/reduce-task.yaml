@@ -1,0 +1,62 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Task","metadata":{"annotations":{},"labels":{"tideproject.k8s/project":"shadow-pair-task-rung-project","tideproject.k8s/wave-index":"0"},"name":"shadow-pair-task-rung-reduce","namespace":"tide-shadow-pair-task-rung"},"spec":{"declaredOutputPaths":["main.go","main_test.go"],"filesTouched":["main.go","main_test.go"],"planRef":"shadow-pair-task-rung-plan","promptPath":"children/shadow-pair-task-rung-task.json","tidepool":{"n":2,"reduce":{"minSuccess":2,"strategy":"quorum"},"rung":"task","siblingOverrides":[{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9"},{"image":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"}]},"verification":{"gateCommand":"go build ./... \u0026\u0026 go test ./..."}}}
+  creationTimestamp: "2026-08-03T11:02:52Z"
+  finalizers:
+  - tideproject.k8s/task-cleanup
+  generation: 3
+  labels:
+    tideproject.k8s/project: shadow-pair-task-rung-project
+    tideproject.k8s/tidepool-group: shadow-pair-task-rung-reduce
+    tideproject.k8s/tidepool-role: reduce
+    tideproject.k8s/wave-index: "1"
+  name: shadow-pair-task-rung-reduce
+  namespace: tide-shadow-pair-task-rung
+  resourceVersion: "3757"
+  uid: e1772d6c-8d3d-42b1-bd29-249b9157e647
+spec:
+  declaredOutputPaths:
+  - main.go
+  - main_test.go
+  dependsOn:
+  - shadow-pair-task-rung-reduce-s0
+  - shadow-pair-task-rung-reduce-s1
+  dev: {}
+  filesTouched:
+  - main.go
+  - main_test.go
+  gates: {}
+  planRef: shadow-pair-task-rung-plan
+  promptPath: children/shadow-pair-task-rung-task.json
+  tidepool:
+    "n": 2
+    reduce:
+      minSuccess: 2
+      strategy: quorum
+    rung: task
+    siblingOverrides:
+    - image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.9
+    - image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  verification:
+    gateCommand: go build ./... && go test ./...
+    maxIterations: 0
+status:
+  completedAt: "2026-08-03T11:07:01Z"
+  conditions:
+  - lastTransitionTime: "2026-08-03T11:02:53Z"
+    message: 'tidepool shadow-pair-task-rung-reduce: waiting for all 2 sibling(s)
+      to reach a terminal phase'
+    reason: AwaitingDispatch
+    status: "True"
+    type: Reconciling
+  - lastTransitionTime: "2026-08-03T11:07:01Z"
+    message: tidepool quorum reduce reached reduce.minSuccess approvals; group converged
+      with no billable Job dispatched
+    reason: TidepoolQuorumApproved
+    status: "True"
+    type: Succeeded
+  loopStatus: {}
+  phase: Succeeded

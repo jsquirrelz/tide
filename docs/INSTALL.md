@@ -295,6 +295,16 @@ Log in and confirm the projects page loads. Traces appear after your next Projec
 
 ## Provider Secret (`ANTHROPIC_API_KEY`)
 
+> **The Claude Code CLI subagent runtime was removed in this release** (Phase 63,
+> `.planning/notes/cli-deprecation-decision-2026-08.md`). New installs get the
+> LangGraph authoring/executor image (`ghcr.io/jsquirrelz/tide-langgraph-verifier`)
+> as the `subagent.image` default — set nothing to use it. Already-published
+> `ghcr.io/jsquirrelz/tide-claude-subagent` images remain pullable, so an
+> existing `Project.Spec.subagent.image` pin keeps resolving unchanged; there
+> is no forced migration for pins already in place. See
+> [docs/project-authoring.md](project-authoring.md#projectspec-field-reference)
+> for the `subagent.vendor` field this release also adds (Anthropic + OpenAI).
+
 The medium and large sample Projects drive real Claude calls and require an `ANTHROPIC_API_KEY`. The small sample uses the stub-subagent and skips this entirely.
 
 Create the Secret in the **Project's namespace** (not `tide-system`). The convention used by the bundled samples is `tide-sample-<size>`:
@@ -341,7 +351,7 @@ spec:
   targetRepo: https://github.com/my-org/my-repo.git   # CEL: http(s):// or git@ only — file:// is rejected
   providerSecretRef: tide-anthropic-creds              # top-level; carries ANTHROPIC_API_KEY
   subagent:
-    image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.0   # REAL Claude (omit → falls back to the chart's claude image, NOT the stub)
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:1.0.0   # REAL Claude (omit → falls back to the chart's LangGraph default, NOT the stub)
     model: claude-haiku-4-5                            # cheap default; override per level below
     levels:
       milestone: { model: claude-sonnet-4-6 }          # stronger model for planning bounds task count
@@ -473,7 +483,6 @@ The 6 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch
 | `ghcr.io/jsquirrelz/tide-stub-subagent` | `images/stub-subagent/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-credproxy` | `images/credproxy/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-push` | `images/tide-push/Dockerfile` |
-| `ghcr.io/jsquirrelz/tide-claude-subagent` | `images/claude-subagent/Dockerfile` |
 
 ### CI pipeline (IMG-01)
 

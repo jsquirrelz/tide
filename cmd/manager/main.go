@@ -23,6 +23,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
@@ -45,6 +46,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/controller"
 	"github.com/jsquirrelz/tide/internal/credproxy"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	"github.com/jsquirrelz/tide/internal/systemloop"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 
 	// Phase 4 D-O2: blank-import the central metric registry so its init()
@@ -148,6 +150,14 @@ func main() {
 	var budgetReservePerDispatchCents int64
 	// Phase 53 flag (CFG-01/D-01 — chart config surface for the verify tier).
 	var verifyLevelsJSON string
+	// Phase 59 flag (D-02/D-14/D-15 — chart config surface for the
+	// generate-and-filter tier). Mirrors verifyLevelsJSON's flag/parse/Deps
+	// wiring exactly.
+	var generateFilterLevelsJSON string
+	// Phase 61 flag (D-03/D-11 — chart config surface for the tournament-
+	// selection tier). Mirrors generateFilterLevelsJSON's flag/parse/Deps
+	// wiring exactly, plus the reused K-panel sub-block validation.
+	var tournamentLevelsJSON string
 
 	flag.StringVar(&configPath, "config", "/etc/tide/config.yaml", "Path to runtime config YAML")
 	flag.BoolVar(&leaderElect, "leader-elect", true, "Enable leader election (CTRL-03)")
@@ -186,6 +196,18 @@ func main() {
 	// discrete TIDE_VERIFY_* env vars.
 	flag.StringVar(&verifyLevelsJSON, "verify-levels-json", "",
 		"JSON map of level to verify posture defaults (Helm subagent.verify.levels, D-01/D-04); validated at startup")
+	// Phase 59 flag (D-02/D-14/D-15): the structured per-level generate-and-
+	// filter posture map, mirroring --verify-levels-json's flag shape exactly
+	// (one structured value, not four discrete TIDE_GENERATE_FILTER_* env vars).
+	flag.StringVar(&generateFilterLevelsJSON, "generate-filter-levels-json", "",
+		"JSON map of level to generate-and-filter posture defaults "+
+			"(Helm subagent.generateFilter.levels, D-02/D-14/D-15); validated at startup")
+	// Phase 61 flag (D-03/D-11): the structured per-level tournament-selection
+	// posture map, mirroring --generate-filter-levels-json's flag shape
+	// exactly (one structured value, incl. the reused K-panel sub-block).
+	flag.StringVar(&tournamentLevelsJSON, "tournament-levels-json", "",
+		"JSON map of level to tournament-selection posture defaults "+
+			"(Helm subagent.tournament.levels, D-03/D-11); validated at startup")
 
 	// Phase 3 plan 03-09 — Helm env-var wiring. Set by the controller Deployment
 	// env block from charts/tide/values.yaml. Helpers in cmd/manager/env.go.
@@ -231,6 +253,25 @@ func main() {
 	// subagent.verify.model supplies a dedicated verifier model default.
 	verifierModel := envOrDefault("TIDE_VERIFIER_MODEL", "")
 
+	// TIDE_VERIFIER_VENDOR → VerifyDefaults.Vendor (Phase 54 MIG-03/OBS-05
+	// D-08). Empty means "no chart default" — verification can deliberately
+	// run on a different provider than authoring (evaluator-independence
+	// doctrine); resolveVerifierVendor (plan 54-03) falls through when
+	// unset. Validated fail-closed below alongside the per-level defaults.
+	verifierVendor := envOrDefault("TIDE_VERIFIER_VENDOR", "")
+
+	// TIDE_EGRESS_PROXY_ENDPOINT → EgressProxyEndpoint field on
+	// PlannerReconcilerDeps/TaskReconcilerDeps/systemloop.ExperimentDeps
+	// (Phase 57 MIG-01, plan 57-10). The chart's default egress-proxy
+	// backend renders this as a full proxy URL (scheme + host + port,
+	// plan 57-09's Service name + subagent.egress.proxy.port); empty means
+	// egress proxying is off — mirrors the established "empty = skip"
+	// posture TIDE_VERIFIER_IMAGE/TIDE_REPORTER_IMAGE already use, never a
+	// hardcoded fallback endpoint that could point dispatch pods at a
+	// Service that may not exist. Injected by the chart's
+	// phase57-egress-proxy-endpoint-injected block. PROD_OVERRIDE_REQUIRED.
+	egressProxyEndpoint := envOrDefault("TIDE_EGRESS_PROXY_ENDPOINT", "")
+
 	// Single source for the cluster-wide workspace PVC name, read by both the
 	// ProjectReconciler and the ImportReconciler so they cannot skew. The chart
 	// exposes this as workspaces.pvc.name; the import Job mounts this PVC, so a
@@ -241,10 +282,20 @@ func main() {
 	sharedPVCName := envOrDefault("TIDE_WORKSPACES_PVC_NAME", "tide-projects")
 
 	// PROD_OVERRIDE_REQUIRED: dev default; production deployments must override
-	// via Helm values.claudeSubagentImage (which sets CLAUDE_SUBAGENT_IMAGE on the
-	// controller env). The :v0.1.0-dev tag tracks main and is NOT a release-stable placeholder.
-	claudeSubagentImage := envOrDefault("CLAUDE_SUBAGENT_IMAGE", "ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0-dev")
+	// via Helm subagent.defaults.image (which sets CLAUDE_SUBAGENT_IMAGE on the
+	// controller env — the env var name is historical, see the chart template's
+	// own comment; it is not CLI-specific). The :v0.1.0-dev tag tracks main and
+	// is NOT a release-stable placeholder. Phase 63 plan 11 (MIG-06): the
+	// compiled fallback now names the LangGraph image, matching the chart's
+	// own default flip — the CLI image is deprecated (see
+	// .planning/notes/cli-deprecation-decision-2026-08.md).
+	claudeSubagentImage := envOrDefault("CLAUDE_SUBAGENT_IMAGE", "ghcr.io/jsquirrelz/tide-langgraph-verifier:v0.1.0-dev")
 	helmProviderDefaults := tideHelmProviderDefaults(claudeSubagentImage)
+	// Phase 56 FAN-02: chart-supplied fan-out/reduce (tidepool) cost/OOM
+	// rails, constructed ONCE and assigned onto BOTH plannerDeps and
+	// TaskReconcilerDeps below — mirrors the VerifyDefaults dual-wiring
+	// comment above (one config chokepoint, never a second re-resolution).
+	fanoutDefaults := resolveFanoutDefaults()
 	leaderLease, leaderRenew, leaderRetry := resolveLeaderElectionTiming()
 
 	opts := zap.Options{Development: false}
@@ -272,6 +323,39 @@ func main() {
 		fmt.Fprintf(os.Stderr, "invalid --verify-levels-json: %v\n", err)
 		os.Exit(1)
 	}
+	// Phase 59 startup validation (T-59-02-01 / ASVS V5): identical fail-fast
+	// shape to --verify-levels-json above — the PARSED map populates
+	// plannerDeps.GenerateFilterDefaults below.
+	generateFilterLevelDefaults, err := pkgdispatch.ParseGenerateFilterLevelDefaults(generateFilterLevelsJSON)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid --generate-filter-levels-json: %v\n", err)
+		os.Exit(1)
+	}
+	// Phase 61 startup validation (T-61-06 / ASVS V5): identical fail-fast
+	// shape to --generate-filter-levels-json above — the PARSED map populates
+	// plannerDeps.TournamentDefaults below.
+	tournamentLevelDefaults, err := pkgdispatch.ParseTournamentLevelDefaults(tournamentLevelsJSON)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid --tournament-levels-json: %v\n", err)
+		os.Exit(1)
+	}
+	// Phase 54 MIG-03/OBS-05 startup validation (D-05 tier 2 / T-54-02):
+	// fail-closed on ANY chart-supplied vendor value the dispatch-time
+	// registry does not enable (mirrors the ParseVerifyLevelDefaults
+	// fail-fast shape above) — running with a broadly-misconfigured chart
+	// default is worse than refusing to start.
+	for level, v := range helmProviderDefaults.PerLevelVendors {
+		if err := pkgdispatch.ValidateVendor(v); err != nil {
+			fmt.Fprintf(os.Stderr, "invalid TIDE_DEFAULT_VENDOR_%s: %v\n", strings.ToUpper(level), err)
+			os.Exit(1)
+		}
+	}
+	if verifierVendor != "" {
+		if err := pkgdispatch.ValidateVendor(verifierVendor); err != nil {
+			fmt.Fprintf(os.Stderr, "invalid TIDE_VERIFIER_VENDOR: %v\n", err)
+			os.Exit(1)
+		}
+	}
 	// VerifyDefaults is constructed ONCE and assigned onto BOTH Deps literals
 	// below (mirrors the existing VerifierImage dual-wiring — RESEARCH
 	// Assumption A2: if only one Deps gets it, one dispatch tier silently
@@ -279,6 +363,7 @@ func main() {
 	verifyDefaults := controller.VerifyDefaults{
 		Image:  verifierImage,
 		Model:  verifierModel,
+		Vendor: verifierVendor,
 		Levels: verifyLevelDefaults,
 	}
 
@@ -434,6 +519,18 @@ func main() {
 	//    estimation. Rederived at startup from in-flight Job labels by the runnable
 	//    registered below (same pattern as budget.PreCharge for the rate-limiter).
 	reservationStore := budget.NewReservationStore()
+	//    b.3 Phase 55 SYS-04: a SECOND, wholly independent ReservationStore
+	//    for the System-loop eval-budget pool. Deliberately never handed to
+	//    any production reconciler (T-55-21 — the two pools must never
+	//    commingle) and deliberately NOT registered with RederiveReservations
+	//    below: system-evaluator Jobs carry no estimated-cost label (the
+	//    ExperimentReconciler omits the estimate at Job build) AND
+	//    RederiveReservations itself skips level=system Jobs, so a restart
+	//    can never absorb eval-pool spend into the production store. This
+	//    pool restarting at zero reserved is the PERMISSIVE direction for
+	//    its cap; the namespace-wide in-flight-1 evaluator gate bounds the
+	//    overshoot to a single dispatch estimate.
+	evalReservations := budget.NewReservationStore()
 	//    c. Rate-limit defaults from Helm values (rateLimits.defaults.* in values.yaml).
 	defaults := budget.Limits{
 		RequestsPerMinute: rateLimitDefaultRPM,
@@ -470,6 +567,17 @@ func main() {
 	//    Phase 3 plan 03-09: TidePushImage (Project) + HelmProviderDefaults
 	//    (Milestone/Phase/Plan) are wired from Helm env vars (D-C4 / D-B5).
 	//
+	// dispatchRecorder is the shared EventRecorder for dispatch chokepoints
+	// that have no reconciler-receiver of their own to lazily wire one from
+	// (PlanReconciler, TaskReconciler, and level_verify.go's shared
+	// dispatchLevelVerifier — unlike Milestone/Phase/Project, which each wire
+	// their own top-level r.Recorder in SetupWithManager). Built once here
+	// and reused everywhere so vendorGateCheck's Warning event actually
+	// fires at every dispatch chokepoint, not just the three that happen to
+	// have a top-level Recorder field (Phase 54 WR-01).
+	//nolint:staticcheck // SA1019: GetEventRecorderFor returns record.EventRecorder (the Recorder field type).
+	dispatchRecorder := mgr.GetEventRecorderFor("tide-manager")
+
 	// plannerDeps carries the dispatch-tier deps shared by the four
 	// planner-tier reconcilers (Milestone/Phase/Plan/Project), built once and
 	// assigned four times below (plan 41-06 consolidation). A forgotten
@@ -497,6 +605,29 @@ func main() {
 		// Phase 53 CFG-01/D-04: chart-supplied verify-tier defaults, mirroring
 		// the VerifierImage dual-wiring onto TaskReconcilerDeps below.
 		VerifyDefaults: verifyDefaults,
+		// Phase 59 D-02/D-14/D-15: chart-supplied generate-and-filter
+		// per-level defaults, the config trigger surface the dispatch-
+		// admission chain (59-06/59-07) reads. Planner-tier-only — no
+		// TaskReconcilerDeps twin (generate-filter is not a Task-level
+		// concept).
+		GenerateFilterDefaults: generateFilterLevelDefaults,
+		// Phase 61 D-03/D-11: chart-supplied tournament-selection per-level
+		// defaults, mirroring GenerateFilterDefaults' wiring exactly
+		// (planner-tier-only — no TaskReconcilerDeps twin, task-seam
+		// tournament is out of scope this phase).
+		TournamentDefaults: tournamentLevelDefaults,
+		// Phase 54 WR-01: powers vendorGateCheck's Warning event at the Plan
+		// planner-tier gate, the Plan plan-check verifier gate, and the
+		// shared Phase/Milestone/Project level-verify gate.
+		Recorder: dispatchRecorder,
+		// Phase 56 FAN-02: the SAME FanoutDefaults instance TaskReconcilerDeps
+		// receives below — one resolved-rails source (ResolveTidepoolRails),
+		// no re-resolution drift between the planner and executor tiers.
+		FanoutDefaults: fanoutDefaults,
+		// Phase 57 MIG-01: the SAME egressProxyEndpoint value TaskReconcilerDeps
+		// and systemloop.ExperimentDeps receive below — one config chokepoint,
+		// mirrors the VerifierImage dual-wiring precedent above.
+		EgressProxyEndpoint: egressProxyEndpoint,
 	}
 	if err := (&controller.ProjectReconciler{
 		Client:                  mgr.GetClient(),
@@ -620,6 +751,27 @@ func main() {
 			// (maybeTriggerTaskFindingsPush) reuses the identical push image —
 			// no second image source.
 			TidePushImage: tidePushImage,
+			// Phase 54 WR-01: the SAME shared recorder plannerDeps receives
+			// above, powering vendorGateCheck's Warning event at the Task
+			// executor and Task verifier dispatch gates.
+			Recorder: dispatchRecorder,
+			// Phase 56 FAN-02: the SAME FanoutDefaults instance plannerDeps
+			// receives above — one resolved-rails source, no drift between
+			// the planner and executor dispatch tiers.
+			FanoutDefaults: fanoutDefaults,
+			// Phase 57 MIG-01: the SAME egressProxyEndpoint value plannerDeps
+			// receives above — one config chokepoint, mirrors the VerifierImage
+			// dual-wiring precedent.
+			EgressProxyEndpoint: egressProxyEndpoint,
+			// Phase 61 D-13: the SAME tournamentLevelDefaults map plannerDeps
+			// receives above — unlike GenerateFilterDefaults (no
+			// TaskReconcilerDeps twin), a tournament round's K is never
+			// carried on the CRD (61-CONTEXT D-02), so the TaskReconciler
+			// itself (ensureTidepoolGroupReservation's reservation formula,
+			// dispatchTournamentReduce/dispatchTournamentPanel's panel-seat
+			// resolution) must resolve K from this map too — one config
+			// chokepoint, two dispatch tiers.
+			TournamentDefaults: tournamentLevelDefaults,
 		},
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Task")
@@ -639,6 +791,89 @@ func main() {
 		SharedPVCName:           sharedPVCName,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Import")
+		os.Exit(1)
+	}
+
+	// Phase 62 OVR-01: CullReconciler is the project-scoped owner of the
+	// cull cascade. Mirrors the WaveReconciler/SystemCandidateReconciler
+	// block's exact idiom above (Client/Scheme/WatchNamespace/
+	// MaxConcurrentReconciles + SetupWithManager + os.Exit(1) on error). No
+	// new config knob is introduced — reuses the Wave concurrency default
+	// (a pure status-cascade reconciler with no dispatch, like Wave/
+	// SystemCandidate).
+	if err := (&controller.CullReconciler{
+		Client:                  mgr.GetClient(),
+		Scheme:                  mgr.GetScheme(),
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Wave,
+		WatchNamespace:          watchNamespace,
+		// Phase 62 OVR-03: the SAME production ReservationStore
+		// TaskReconciler receives below — one ledger, no second store (D-10).
+		ReservationStore: reservationStore,
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "Cull")
+		os.Exit(1)
+	}
+
+	// Phase 55 SYS-01/SYS-04: System loop (CandidateReconciler +
+	// ExperimentReconciler) registration. Mirrors the WaveReconciler block's
+	// exact idiom above (Client/Scheme/WatchNamespace/MaxConcurrentReconciles
+	// + SetupWithManager + os.Exit(1) on error). No new config knob is
+	// introduced — CandidateReconciler reuses the Wave concurrency default
+	// (a pure identity/status reconciler with no dispatch, like Wave);
+	// ExperimentReconciler is deliberately SERIAL (MaxConcurrentReconciles
+	// 1): the System loop's stated model is exactly one evaluator dispatch
+	// in flight namespace-wide, and both its in-flight gate (a cached-
+	// informer List) and its eval-budget headroom check (TotalReserved read
+	// before Reserve) are check-then-act — N concurrent reconciles of
+	// different Pending experiments could each observe zero in-flight and
+	// collectively overshoot EvalCapCents by (N-1) estimates. Serializing
+	// the reconciler collapses both races to informer-lag only; there is no
+	// throughput argument for more (one experiment at a time is the model).
+	if err := (&systemloop.CandidateReconciler{
+		Client:                  mgr.GetClient(),
+		Scheme:                  mgr.GetScheme(),
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Wave,
+		WatchNamespace:          watchNamespace,
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "SystemCandidate")
+		os.Exit(1)
+	}
+	if err := (&systemloop.ExperimentReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+		// Serial by design — see the block comment above (WR-05).
+		MaxConcurrentReconciles: 1,
+		WatchNamespace:          watchNamespace,
+		Deps: systemloop.ExperimentDeps{
+			// SYS-04: the SECOND, wholly independent ReservationStore
+			// constructed above — never reservationStore (T-55-21).
+			EvalReservations: evalReservations,
+			// Same sources plannerDeps.ReserveEstimateCents/VerifierImage/
+			// CredproxyImage/SigningKey receive above — one config source,
+			// two consumers.
+			ReserveEstimateCents: budgetReservePerDispatchCents,
+			VerifierImage:        verifierImage,
+			CredproxyImage:       credproxyImage,
+			SigningKey:           signingKey,
+			// ResolveProvider closes over the one config chokepoint
+			// (internal/controller.ResolveProvider) plus the same Helm
+			// provider defaults every other reconciler resolves against, so
+			// internal/systemloop never imports internal/controller
+			// (RESEARCH.md Pitfall 2).
+			ResolveProvider: func(project *tidev1alpha3.Project, level string) pkgdispatch.ProviderSpec {
+				return controller.ResolveProvider(project, level, helmProviderDefaults)
+			},
+			// VerifierOut reuses the same envReader every other verifier
+			// dispatch path reads its EnvelopeOut through — envReader already
+			// implements systemloop.VerifierOutReader's ReadVerifierOut.
+			VerifierOut: envReader,
+			// Phase 57 MIG-01: the SAME egressProxyEndpoint value plannerDeps/
+			// TaskReconcilerDeps receive above — one config chokepoint, no
+			// dual-wiring miss (T-57-10-05).
+			EgressProxyEndpoint: egressProxyEndpoint,
+		},
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "SystemExperiment")
 		os.Exit(1)
 	}
 

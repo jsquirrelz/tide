@@ -1,0 +1,7 @@
+=== embedded fixture filenames in ghcr.io/jsquirrelz/tide-demo-init:1.0.0 ===
+fixture/.gitignore
+fixture/go.mod.txt
+fixture/go.sum.txt
+fixture/main_test.go
+fixture/main.go
+fixture/README.md

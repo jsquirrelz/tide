@@ -16,7 +16,10 @@ limitations under the License.
 
 package dispatch
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // APIVersionV1Alpha1 is the envelope contract version. The group
 // "dispatch.tideproject.k8s" is the dispatch-contract's OWN subdomain group,
@@ -66,6 +69,22 @@ type EnvelopeIn struct {
 	// dispatch sets Level: "project") and podjob.BuildOptions.Level's own doc
 	// comment correctly lists all five — this comment was simply stale.
 	Level string `json:"level"`
+
+	// Rung carries the shadow-pair DISPATCH level ("project" | "milestone" |
+	// "phase" | "plan"), sourced verbatim from TaskSpec.Rung (D-G1). It is
+	// empty on every ordinary hierarchy-planner, executor, verifier, and
+	// reduce dispatch — populated ONLY at the rung-sibling dispatch site in
+	// task_controller.go's buildEnvelopeIn. This is the discriminator that
+	// tells a write-capable rung sibling apart from an ordinary read-only
+	// hierarchy planner, which Role/Level alone cannot do: both dispatch
+	// shapes carry Role=="planner" and, once a rung sibling is stamped, the
+	// SAME Level value — Role/Level are byte-identical for both. D-G1's
+	// rejected alternatives (do not re-open): a separate WriteCapable bool
+	// (a second source of truth that can drift from Rung); redefining
+	// Role=="planner" as write-capable system-wide (provisions a worktree
+	// for every project/milestone/phase/plan planner dispatch and breaks
+	// D-A4 everywhere).
+	Rung string `json:"rung,omitempty"`
 
 	// Prompt is the full prompt body the subagent should act on.
 	// For executor dispatches this field is empty — the executor reads the
@@ -176,9 +195,8 @@ type EnvelopeIn struct {
 	// Role=="verifier" (a verify dispatch, D-03) OR when Role=="executor"
 	// carries a TASK-02 repair attempt's staged EvidencePacketPath (Phase 51
 	// Plan 07, controller.buildEnvelopeIn) — GateCommand/Commands/
-	// RequiredArtifacts/EvaluatorRef stay empty on the latter; only
-	// EvidencePacketPath is set. Omitted from JSON when nil, mirroring
-	// Dispatch/Dev.
+	// RequiredArtifacts stay empty on the latter; only EvidencePacketPath is
+	// set. Omitted from JSON when nil, mirroring Dispatch/Dev.
 	Verify *VerifyContext `json:"verify,omitempty"`
 
 	// SharedContext is the wave-scoped shared context string emitted by the
@@ -201,6 +219,150 @@ type EnvelopeIn struct {
 	// byte-identical to its pre-D-04 output. Omitted from JSON when empty,
 	// mirroring SharedContext/Dispatch/Dev.
 	RepairFindings []RepairFinding `json:"repairFindings,omitempty"`
+
+	// FanoutMaxShape is the resolved per-shape fan-out ceiling (Phase 56
+	// FAN-02, D-11) a "plan"-level planner dispatch is bound by when it MAY
+	// emit a Task child carrying a tidepool block — sourced from
+	// ResolveTidepoolRails(project, "task", ...).MaxShape, the SAME resolved
+	// value stamped as the reporter's TIDE_FANOUT_MAXSHAPE_TASK enforcement
+	// env at the same dispatch site (T-56-04-03: one resolution point, so
+	// the prompt's promise and the reporter's enforcement can never drift).
+	// Zero/omitted when fan-out rails are dark for this dispatch (D-11:
+	// fan-out dark means the prompt is unchanged) — plan_planner.tmpl's
+	// {{if .FanoutMaxShape}} block renders nothing. Every other dispatch
+	// (executor, non-plan planners) leaves this unset.
+	FanoutMaxShape int `json:"fanoutMaxShape,omitempty"`
+
+	// Reduce carries the sibling table + shape context a tidepool judge
+	// reduce dispatch (Phase 56 FAN-01 D-04's LLM execution class) needs to
+	// select a winner. Populated ONLY when Role=="reduce" — every other
+	// dispatch (planner/executor/verifier) leaves this nil. task_reduce.tmpl
+	// (loaded in-pod via common.LoadPromptTemplate("reduce","task"), the same
+	// mechanism every planner/executor template already uses) renders this
+	// data; the controller never renders the template itself — it resolves
+	// the DATA orchestrator-side (the sibling table, D-06: refs only, never
+	// blobs) and injects it as this field, matching the RepairFindings/
+	// FanoutMaxShape precedent above.
+	Reduce *ReduceDispatchContext `json:"reduce,omitempty"`
+
+	// GenerateFilterN is the resolved per-child-level generate-and-filter
+	// ceiling (Phase 59 D-04/D-18's SECOND trigger leg) an EMITTER planner
+	// dispatch is told it MAY request a child carry — mirrors FanoutMaxShape's
+	// guarded-injection shape exactly: zero/omitted means the emitter
+	// template's {{if .GenerateFilterN}} block renders nothing (dark = the
+	// prompt stays byte-identical). Populated ONLY when the CHILD level's own
+	// config gate is open (Deps.GenerateFilterDefaults[childLevel].Enabled,
+	// D-02's "the config gate is the authority" rule) — a closed gate leaves
+	// this unset regardless of what the emitter might otherwise author. The
+	// three emitter sites: phase_controller.go (child level "plan"),
+	// milestone_controller.go (child level "phase"), project_controller.go
+	// (child level "milestone") — plan_controller.go emits Task children,
+	// which use the tidepool block, not generateFilter, so it never sets
+	// this field. The resolved value is the SAME ResolveTidepoolRails(...).
+	// MaxShape ceiling triggerGenerateFilterRound checks a config-declared
+	// request against (hosting_chain.go) — one resolution point, so the
+	// prompt's promise and the round-trigger's admission check can never
+	// drift.
+	GenerateFilterN int `json:"generateFilterN,omitempty"`
+
+	// TournamentN is the resolved per-child-level tournament-selection
+	// ceiling (Phase 61 FAN-05 D-10's SECOND trigger leg) an EMITTER planner
+	// dispatch is told it MAY request a child carry — mirrors
+	// GenerateFilterN's guarded-injection shape exactly: zero/omitted means
+	// the emitter template's {{if .TournamentN}} block renders nothing
+	// (dark = the prompt stays byte-identical). Populated ONLY when the
+	// CHILD level's own config gate is open
+	// (Deps.TournamentDefaults[childLevel].Enabled, mirroring D-02's "the
+	// config gate is the authority" rule) — a closed gate leaves this unset
+	// regardless of what the emitter might otherwise author. The three
+	// emitter sites mirror GenerateFilterN's own: phase_controller.go
+	// (child level "plan"), milestone_controller.go (child level "phase"),
+	// project_controller.go (child level "milestone") — plan_controller.go
+	// emits Task children, which use the tidepool block, not tournament, so
+	// it never sets this field. The resolved value is the SAME
+	// ResolveTidepoolRails(...).MaxShape ceiling triggerTournamentRound
+	// checks a config-declared request against (hosting_chain.go) — one
+	// resolution point, so the prompt's promise and the round-trigger's
+	// admission check can never drift.
+	TournamentN int `json:"tournamentN,omitempty"`
+}
+
+// IsRepoWriteCapable reports whether this dispatch is entitled to a
+// materialized git worktree (D-G1): true for an executor Task
+// (Role=="executor", D-B4) and true for a Phase-57 rung-marked shadow-pair
+// PLANNER sibling (Role=="planner" && Rung != "", D-G1). False for an
+// ordinary hierarchy planner (Role=="planner", Rung=="") and for a
+// verifier dispatch — both keep the D-A4 zero-repo-write invariant.
+//
+// Phase 61 61-08 live-lap regression (fixed here): the prior predicate was
+// `Role=="executor" || Rung!=""`, which made ANY role write-capable once
+// Rung was non-empty — including "verifier". A filter/tournament-panel
+// verifier's own envelope copies its candidate sibling's Rung for tracking
+// (buildFilterVerifierEnvelopeIn/buildTournamentVerifierEnvelopeIn), never
+// to grant write capability, so a real verifier dispatch against a
+// rung-carrying candidate incorrectly evaluated true here — the Go-side
+// call site (internal/harness.EnsureWorktree; the anthropic-CLI runtime's
+// own gate, removed in Phase 63 D-02, was the other) never actually hit this
+// with Role=="verifier" (the CLI subagent binary never dispatched as
+// "verifier"), but the byte-for-byte Python mirror
+// (verifier/envelope.py's is_repo_write_capable) DOES run for every real
+// verifier dispatch, and its own worktree pre-step
+// (verifier/__main__.py's ensure_worktree call) failed closed with
+// "empty branch" on every seat. Requiring Role=="planner" alongside a
+// non-empty Rung (rather than any role) restores the documented intent
+// without touching the executor or ordinary-planner branches.
+//
+// This is the SINGLE definition of write-capability: internal/harness's
+// EnsureWorktree gates on this one predicate, so a future write-capable
+// dispatch class is added by editing THIS method, nowhere else — that is
+// what stops the Go-side gate and the Python mirror from drifting apart.
+func (in EnvelopeIn) IsRepoWriteCapable() bool {
+	return in.Role == "executor" || (in.Role == "planner" && in.Rung != "")
+}
+
+// ReduceSiblingSummary is one row of the sibling table a judge reduce
+// dispatch renders via task_reduce.tmpl (Phase 56 D-04/D-06) — refs only,
+// never blobs: Branch names a git ref the judge cites in its rationale but
+// never reads directly (D-07's winner-only integration keeps sibling diffs
+// off this wire entirely), and Verdict is a short human-readable projection
+// of the sibling's own bounded EvaluationSummary (never a re-fetched raw
+// finding array).
+type ReduceSiblingSummary struct {
+	// Name is the sibling Task's own CRD name. The judge's winner selection
+	// MUST echo one of these names verbatim — the controller's fail-closed
+	// membership check (D-08/D-09) rejects anything else.
+	Name string `json:"name"`
+
+	// Branch is the sibling's own `tide/wt-<uid>` git ref (pkg/git.TaskBranchName).
+	Branch string `json:"branch"`
+
+	// Status is the sibling's terminal Task phase ("Succeeded" or "Failed").
+	Status string `json:"status"`
+
+	// Verdict is a short human-readable summary of the sibling's recorded
+	// verifier verdict (e.g. "APPROVED (0 finding(s))"), or empty when the
+	// sibling carries no LoopStatus.LastEvaluation (the D-14.1 stub-image
+	// ceiling-prong compatibility case — mirrors countQuorumApprovals' own
+	// no-verdict tolerance in internal/controller/tidepool.go).
+	Verdict string `json:"verdict,omitempty"`
+}
+
+// ReduceDispatchContext carries the sibling table + shape context a judge
+// reduce dispatch needs to select a winner (Phase 56 D-04/D-05). See
+// EnvelopeIn.Reduce's doc comment for the population contract.
+type ReduceDispatchContext struct {
+	// Siblings is the group's sibling table, ordered deterministically by
+	// name (PROMPT-05 doctrine: no nondeterministic ordering in a template's
+	// stable prefix).
+	Siblings []ReduceSiblingSummary `json:"siblings"`
+
+	// MinSuccess mirrors the group's ReduceSpec.MinSuccess — surfaced so the
+	// judge understands the group's own success threshold.
+	MinSuccess int32 `json:"minSuccess"`
+
+	// Strategy mirrors the group's ReduceSpec.Strategy (always "judge" for a
+	// live LLM dispatch — "quorum" never reaches the envelope seam, D-04).
+	Strategy string `json:"strategy"`
 }
 
 // RepairFinding is a single finding rendered into a re-plan planner prompt's
@@ -326,6 +488,56 @@ type EnvelopeOut struct {
 	// evals/README.md contract list. Pointer + omitempty so dispatches that
 	// don't populate it don't serialize a "runEvidence: null" placeholder.
 	RunEvidence *RunEvidence `json:"runEvidence,omitempty"`
+
+	// Reduce carries a tidepool judge reduce dispatch's winner selection
+	// (Phase 56 FAN-01 D-04's LLM execution class). Populated by
+	// cmd/claude-subagent from the workspace reduce.json file the judge
+	// writes (claude-subagent parses it after the CLI run, mirroring how
+	// other output artifacts are read post-run); nil on every non-judge
+	// dispatch and on a judge attempt that never wrote the file (a
+	// missing/malformed reduce.json is NOT a dispatch-level error — the
+	// controller's fail-closed winner validation, D-08/D-09, treats a nil
+	// Reduce the same as an empty winner name: the whole group fails, never
+	// a guessed default). Pointer + omitempty so non-judge dispatches don't
+	// serialize a "reduce: null" placeholder.
+	Reduce *ReduceOutcome `json:"reduce,omitempty"`
+
+	// PlanningArtifact is the model-authored planning-artifact Markdown
+	// content (the MILESTONE.md/phase-brief/PLAN.md-equivalent document
+	// ChildCRDSpec's own doc comment already calls "the human-review
+	// surface") an ORDINARY (non-rung) LangGraph planner emits inline on its
+	// envelope (63-14 relap gap-closure — see .planning/phases/
+	// 63-multi-provider-endgame-cli-deprecation-decision/63-14-relap/
+	// RESULT.md). That dispatch shape has no file-write tool at all (D-A4:
+	// structurally read-only of the repo), so unlike the CLI-dispatched
+	// planner (which authors its *.md directly via a real worktree) it has
+	// no other channel to satisfy internal/controller/artifact_push.go's
+	// plannerMaterialized invariant. The SAME author/write split
+	// ChildCRDSpec.Prompt already established (Phase 63 plan 63-14) applies
+	// here: the model AUTHORS the content; the orchestrator (never the
+	// model) decides WHERE it lands on disk and performs the write
+	// (internal/reporter.WritePlanningArtifact, called by cmd/tide-reporter
+	// at materialization). Empty for every executor/verifier dispatch, for a
+	// rung-marked write-capable planner sibling (which already writes its
+	// own *.md via its worktree), and for the CLI-dispatched planner
+	// (unaffected — this field would duplicate, never substitute, its
+	// existing file write). omitempty so non-planner and CLI-planner
+	// out.json documents stay byte-identical.
+	PlanningArtifact string `json:"planningArtifact,omitempty"`
+}
+
+// ReduceOutcome carries a judge reduce dispatch's winner selection (Phase 56
+// D-04/D-06). By D-06 (refs, never blobs) this carries ONLY the winner's
+// NAME — the stub seam this relays through (TerminationStub.ReduceWinner)
+// stays well under the 4KB termination-message budget regardless of group
+// size.
+type ReduceOutcome struct {
+	// Winner is the name of the sibling Task the judge selected — MUST be one
+	// of the sibling names the dispatch's ReduceDispatchContext.Siblings
+	// listed verbatim. Empty when the judge produced no valid selection (the
+	// controller's fail-closed validation treats this identically to a
+	// missing reduce.json: the group fails, never a guessed winner).
+	Winner string `json:"winner"`
 }
 
 // IsEnvelopeComplete reports whether env represents a fully-completed dispatch.
@@ -465,6 +677,15 @@ type Dev struct {
 	//   "exceed-output-paths"  — writes outside declaredOutputPaths (HARN-05 test).
 	// An empty string is treated as "success" by the stub.
 	TestMode string `json:"testMode,omitempty"`
+
+	// ReduceWinner is the canned winner name the stub emits directly onto
+	// EnvelopeOut.Reduce.Winner for a Role=="reduce" dispatch (Phase 56
+	// FAN-01 D-14.1's zero-spend ceiling-load prong — a kind fixture drives a
+	// judge reduce through the stub image without any reduce.json file
+	// dance, mirroring how dispatchPlannerSuccess emits ChildCRDs directly).
+	// Empty deliberately exercises the controller's fail-closed invalid-
+	// winner path — never a guessed default.
+	ReduceWinner string `json:"reduceWinner,omitempty"`
 }
 
 // VerifyContext carries the minimal data a verifier dispatch needs (D-03).
@@ -494,15 +715,19 @@ type VerifyContext struct {
 	// exist.
 	RequiredArtifacts []string `json:"requiredArtifacts,omitempty"`
 
-	// EvaluatorRef names the evaluator config this dispatch resolves against
-	// (same-namespace name ref, plain string — not corev1.LocalObjectReference).
-	EvaluatorRef string `json:"evaluatorRef,omitempty"`
-
 	// EvidencePacketPath is the PVC-relative path to the compact evidence
 	// packet a repair attempt receives (original spec + evidence, never the
 	// prior agent's full context — TASK-02). Empty on a fresh, non-repair
 	// attempt.
 	EvidencePacketPath string `json:"evidencePacketPath,omitempty"`
+
+	// Lens carries a per-seat adversarial focus for a judge-panel dispatch
+	// (Phase 58 FAN-03): one seat might get "hunt for injection/secrets",
+	// another "hunt for race conditions", diversifying K parallel verifier
+	// reads of the SAME candidate without K separate template files — the
+	// template renders K times with a different Lens each render. Empty for
+	// a single verifier (today's behavior, byte-identical prompt output).
+	Lens string `json:"lens,omitempty"`
 }
 
 // TerminationStub is the tiny cross-namespace status carrier written to the
@@ -538,11 +763,15 @@ type TerminationStub struct {
 	// Project.Status.git.lastPushedSHA for the --force-with-lease fence.
 	HeadSHA string `json:"headSHA,omitempty"`
 
-	// ChildCount is the number of child CRDs the planner authored
-	// (len(EnvelopeOut.ChildCRDs)). Used by the four planner-level controllers
-	// as the "expected" child count for race-free succession gating: a level
-	// cannot Succeed until observed owned children >= ChildCount (plan 09-08).
-	// Zero for executor-level dispatches and genuine leaf planners.
+	// ChildCount is the count of child CRs that will exist AFTER
+	// materialization — tidepool-expanded (Phase 56 SC2) — the expected value
+	// for race-free succession gating. Used by the four planner-level
+	// controllers: a level cannot Succeed until observed owned children >=
+	// ChildCount (plan 09-08 Defect B). A tidepool Task child (a fan-out
+	// group's logical name) counts as N siblings + 1 reduce, not 1; every
+	// other child counts as 1, exactly as before Phase 56 (see
+	// NewTerminationStub). Zero for executor-level dispatches and genuine
+	// leaf planners.
 	ChildCount int `json:"childCount"`
 
 	// GateDecision is the verdict enum string only (EVAL-05 / D-05a) — NEVER
@@ -570,6 +799,14 @@ type TerminationStub struct {
 	// The full ChangedFiles array stays on the namespace-local PVC out.json;
 	// never copied here (T-50-01).
 	ChangedFileCount int `json:"changedFileCount,omitempty"`
+
+	// ReduceWinner mirrors EnvelopeOut.Reduce.Winner (Phase 56 FAN-01 D-04's
+	// judge strategy) — the tiny cross-namespace carrier of a tidepool
+	// judge's winner SELECTION, never the sibling artifacts themselves (D-06:
+	// refs, never blobs; a name stays trivially under the 4KB budget
+	// regardless of group size). Empty on any non-judge dispatch and on a
+	// judge attempt whose winner never validated (nil EnvelopeOut.Reduce).
+	ReduceWinner string `json:"reduceWinner,omitempty"`
 }
 
 // highSeverityFindingToken is the Finding.Severity value NewTerminationStub
@@ -578,14 +815,96 @@ type TerminationStub struct {
 // Phase 51's rubric work can retune it in one place.
 const highSeverityFindingToken = "blocker"
 
+// tidepoolNProbe generically decodes a ChildCRDSpec.Spec.Raw's "tidepool.n"
+// field without importing api/v1alpha3 — pkg/dispatch must stay import-clean
+// of the API package (childcrd.go's own doc: RawExtension exists precisely
+// so this package never inverts the dependency arrow). A minimal probe is
+// sufficient: expandedChildCount only needs N, never Reduce/Strategy.
+type tidepoolNProbe struct {
+	Tidepool *struct {
+		N int32 `json:"n"`
+	} `json:"tidepool,omitempty"`
+}
+
+// childExpansionCount returns the number of child CRs child will materialize
+// into: N+1 (N siblings + 1 reduce) for a Task child carrying a well-formed
+// tidepool block (N>=2 — anything else is malformed/rejected upstream by
+// internal/reporter.MaterializeChildCRDs's pre-flight, so this generically-
+// decoded probe treats N<2 as "not a real tidepool" and falls back to the
+// ordinary count), else 1 for every other child — exactly the pre-Phase-56
+// count. Malformed Spec.Raw JSON also falls back to 1: this is a best-effort
+// expected-count projection for succession gating, never a validation gate
+// (validation lives at materialization, not here).
+func childExpansionCount(child ChildCRDSpec) int {
+	if child.Kind != "Task" {
+		return 1
+	}
+	var probe tidepoolNProbe
+	if err := json.Unmarshal(child.Spec.Raw, &probe); err != nil || probe.Tidepool == nil || probe.Tidepool.N < 2 {
+		return 1
+	}
+	return int(probe.Tidepool.N) + 1
+}
+
+// expandedChildCount sums childExpansionCount over children — the
+// tidepool-expanded count of child CRs that will exist after materialization
+// (Phase 56 SC2 / D-06). Envelopes with zero tidepool blocks sum to exactly
+// len(children), the pre-Phase-56 value (regression-safe by construction).
+func expandedChildCount(children []ChildCRDSpec) int {
+	count := 0
+	for _, child := range children {
+		count += childExpansionCount(child)
+	}
+	return count
+}
+
+// generateFilterProbe generically decodes a ChildCRDSpec.Spec.Raw's
+// "generateFilter.n" field without importing api/v1alpha3 — pkg/dispatch
+// must stay import-clean of the API package (childcrd.go's own doc:
+// RawExtension exists precisely so this package never inverts the
+// dependency arrow). Mirrors tidepoolNProbe's minimal-probe shape (Phase 59
+// plan 02, D-02/D-14): hasGenerateFilterRequest only needs N, never Reduce/
+// Strategy.
+type generateFilterProbe struct {
+	GenerateFilter *struct {
+		N int32 `json:"n"`
+	} `json:"generateFilter,omitempty"`
+}
+
+// hasGenerateFilterRequest reports whether child's Spec.Raw JSON carries a
+// well-formed generate-and-filter request: the "generateFilter" key present
+// AND N >= 2 (the CEL floor). A below-floor N is treated as absent — this
+// probe never elevates a malformed request into a real one; the real
+// ceiling is rails-resolved downstream (59-06/59-07), never trusted from
+// here (T-59-02-03). Malformed or absent Spec.Raw JSON also returns
+// (false, 0), mirroring childExpansionCount's fail-closed fallback.
+func hasGenerateFilterRequest(child ChildCRDSpec) (bool, int32) {
+	var probe generateFilterProbe
+	if err := json.Unmarshal(child.Spec.Raw, &probe); err != nil ||
+		probe.GenerateFilter == nil || probe.GenerateFilter.N < 2 {
+		return false, 0
+	}
+	return true, probe.GenerateFilter.N
+}
+
 // NewTerminationStub builds a TerminationStub from a full EnvelopeOut by
 // copying the tiny-status subset: ExitCode, Reason, Usage, Git.HeadSHA,
-// ChildCount (= len(out.ChildCRDs)), and — when out.Verdict is non-nil — the
+// ChildCount (tidepool-expanded — see [expandedChildCount] and the
+// [TerminationStub.ChildCount] doc), and — when out.Verdict is non-nil — the
 // verdict enum string plus two bounded findings counts. ChildCRD payloads,
 // Result, Artifacts, and the full findings array are deliberately excluded.
 // A nil out.Git is safe and produces an empty HeadSHA. A nil or empty
 // ChildCRDs slice produces ChildCount == 0. A nil out.Verdict is safe and
-// produces an empty GateDecision + zero counts.
+// produces an empty GateDecision + zero counts. A nil out.Reduce (every
+// non-judge dispatch, or a judge attempt whose reduce.json never validated)
+// is safe and produces an empty ReduceWinner (Phase 56 D-06: a name, never a
+// blob).
+//
+// The expansion lives ONLY here, never in EnvelopeOut.ChildCount itself —
+// [IsEnvelopeComplete]'s len(ChildCRDs)==ChildCount invariant must keep
+// holding on the producer/reporter side, where the full ChildCRDs slice is
+// still present (tide-import / export tooling, verified by grep: no
+// IsEnvelopeComplete call site runs against a stub-populated envelope).
 func NewTerminationStub(out EnvelopeOut) TerminationStub {
 	headSHA := ""
 	if out.Git != nil {
@@ -596,7 +915,7 @@ func NewTerminationStub(out EnvelopeOut) TerminationStub {
 		Reason:     out.Reason,
 		Usage:      out.Usage,
 		HeadSHA:    headSHA,
-		ChildCount: len(out.ChildCRDs),
+		ChildCount: expandedChildCount(out.ChildCRDs),
 	}
 	if out.Verdict != nil {
 		stub.GateDecision = string(out.Verdict.Verdict)
@@ -610,6 +929,9 @@ func NewTerminationStub(out EnvelopeOut) TerminationStub {
 	stub.TerminalReason = string(out.TerminalReason)
 	if out.RunEvidence != nil {
 		stub.ChangedFileCount = out.RunEvidence.ChangedFileTotal
+	}
+	if out.Reduce != nil {
+		stub.ReduceWinner = out.Reduce.Winner
 	}
 	return stub
 }

@@ -105,6 +105,14 @@ const EXPECTED: Record<
     colorVar: "var(--color-status-blocked)",
     iconName: "ShieldBan",
   },
+  // 62-UI-SPEC §Status Vocabulary (OVR-01).
+  Culled: {
+    label: "Culled",
+    srDescription:
+      "Culled — superseded by operator decision. This node and its dependents will never dispatch. To rebuild this work, rescope the parent",
+    colorVar: "var(--color-status-pending)",
+    iconName: "CircleOff",
+  },
 };
 
 const ALL_STATUSES = Object.keys(EXPECTED) as StatusValue[];
@@ -214,5 +222,37 @@ describe("VerifyHalted vs Failed — distinctness contract (OBS-04)", () => {
     render(<StatusBadge status="Verifying" />);
     const badge = screen.getByTestId("status-badge-Verifying");
     expect(badge.innerHTML).toContain("animate-pulse");
+  });
+});
+
+// 62-UI-SPEC §Component Test Contract — the SC1 "distinct terminal badge"
+// criterion, executable: Culled must differ from Failed on all three axes
+// (color token, lucide glyph, label) and from Pending by glyph (shared-gray
+// family rule), never a reinterpretation of either.
+describe("Culled — distinctness contract (62-UI-SPEC SC1, OVR-01)", () => {
+  it("colorVar differs from Failed — Culled uses pending-gray, Failed uses error", () => {
+    expect(STATUS_TABLE.Culled.colorVar).toBe("var(--color-status-pending)");
+    expect(STATUS_TABLE.Culled.colorVar).not.toBe(STATUS_TABLE.Failed.colorVar);
+  });
+
+  it("iconName differs from Failed — CircleOff vs CircleX", () => {
+    expect(STATUS_TABLE.Culled.iconName).not.toBe(STATUS_TABLE.Failed.iconName);
+  });
+
+  it("label differs from Failed — 'Culled' vs 'Failed'", () => {
+    expect(STATUS_TABLE.Culled.label).not.toBe(STATUS_TABLE.Failed.label);
+  });
+
+  it("iconName differs from Pending — CircleOff vs Circle (shared-gray family rule)", () => {
+    expect(STATUS_TABLE.Culled.iconName).not.toBe(STATUS_TABLE.Pending.iconName);
+  });
+
+  it("status-badge-Culled renders with data-icon=CircleOff and no animation class", () => {
+    render(<StatusBadge status="Culled" />);
+    const badge = screen.getByTestId("status-badge-Culled");
+    const icon = badge.querySelector("[data-icon]");
+    expect(icon?.getAttribute("data-icon")).toBe("CircleOff");
+    expect(badge.innerHTML).not.toContain("animate-spin");
+    expect(badge.innerHTML).not.toContain("animate-pulse");
   });
 });

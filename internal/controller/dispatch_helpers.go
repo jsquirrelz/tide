@@ -41,6 +41,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -49,6 +50,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -58,6 +60,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/owner"
+	tidepricing "github.com/jsquirrelz/tide/internal/pricing"
 	"github.com/jsquirrelz/tide/internal/reporter"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
@@ -76,6 +79,24 @@ const (
 	// per-Kind iteration defaults; only the wall-clock floor differs by Kind
 	// via podjob.DefaultCaps).
 	defaultPlannerIterations = 20
+
+	// rolePlanner is the shared "planner" dispatch-role literal (envelope
+	// Role field, tideproject.k8s/role label value, and the span-emission
+	// AgentInvocation role — POOL-01 vocabulary). Consolidated to one
+	// constant, derived from podjob.JobKindPlanner rather than a second
+	// hand-typed literal, after `make lint`'s goconst check flagged the
+	// pre-existing 3-occurrence spread across this file, span_emission.go,
+	// and task_controller.go (Phase 57 plan 57-12 — closing the confirmed
+	// unrun `make lint` CI gap surfaced this finding for the first time).
+	rolePlanner = string(podjob.JobKindPlanner)
+
+	// roleExecutor mirrors rolePlanner immediately above — the sibling
+	// "executor" dispatch-role literal (span_emission.go's role-attribute
+	// synthesis, task_controller.go's executor EnvelopeIn.Role stamp),
+	// consolidated to one constant after Phase 61's own `make lint` gate
+	// wiring (plan 61-07) surfaced the identical 2-occurrence spread
+	// rolePlanner's own doc comment already names as a recurring class.
+	roleExecutor = string(podjob.JobKindExecutor)
 )
 
 // spawnReporterIfNeeded idempotently spawns the tide-reporter reader Job for a
@@ -155,6 +176,16 @@ type ProviderDefaults struct {
 	// that level".
 	Models map[string]string
 
+	// PerLevelVendors maps level name ("milestone"|"phase"|"plan"|"task")
+	// to the chart-default vendor identifier (Phase 54 MIG-03 D-02),
+	// filled at Manager startup from TIDE_DEFAULT_VENDOR_* env vars
+	// (cmd/manager/env.go resolvePerLevelVendors). Missing key means "no
+	// Helm default for that level" — unlike Models, resolveVendor never
+	// surfaces this as a config error: it falls through to the compiled
+	// "anthropic" literal (D-02 byte-identical resolution for existing
+	// Projects).
+	PerLevelVendors map[string]string
+
 	// AgentName is the chart-tier committer/author name (D-03 middle tier),
 	// populated at Manager startup from the TIDE_AGENT_NAME env var. Empty
 	// string means "no Helm default" — resolveAgentIdentity falls through to
@@ -167,6 +198,30 @@ type ProviderDefaults struct {
 	// populated from TIDE_AGENT_EMAIL. Same "empty = no Helm default"
 	// convention as AgentName; resolves independently of it.
 	AgentEmail string
+}
+
+// FanoutDefaults carries the Helm-chart-supplied fan-out/reduce (tidepool)
+// cost/OOM rails (Phase 56 FAN-02) used as the last-fallback tier in
+// ResolveTidepoolRails' precedence chain, mirroring ProviderDefaults' role
+// for model/vendor resolution.
+//
+// MaxShapes maps level name ("task" only this phase — grow-per-consumer,
+// OQ-2) to the chart-default per-shape ceiling. AggregateCap is the
+// project-wide chart-default per-wave aggregate cap (D-12 — a single
+// project-wide value, not per-level, since it bounds total fanned sibling
+// Jobs across ALL tidepools sharing a derived wave). Both are filled at
+// Manager startup from TIDE_FANOUT_* env vars (cmd/manager/env.go
+// resolveFanoutDefaults).
+type FanoutDefaults struct {
+	// MaxShapes maps level→per-shape ceiling. Missing key means "no Helm
+	// default for that level" — ResolveTidepoolRails falls through to the
+	// compiled default (5).
+	MaxShapes map[string]int
+
+	// AggregateCap is the chart-default per-wave aggregate cap. Zero means
+	// "no Helm default" — ResolveTidepoolRails falls through to the compiled
+	// default (10).
+	AggregateCap int
 }
 
 // VerifyDefaults carries the Helm-chart-supplied verify-tier defaults (D-01/
@@ -186,6 +241,17 @@ type VerifyDefaults struct {
 	// "no chart default" — the resolver keeps today's borrow-the-level-
 	// executor-model fallback (D-02) when this is unset.
 	Model string
+
+	// Vendor is the chart-tier verifier vendor identifier (Phase 54 OBS-05/
+	// MIG-03 D-08), populated at Manager startup from TIDE_VERIFIER_VENDOR.
+	// Empty string means "no chart default" — verification can deliberately
+	// run on a different provider than authoring (evaluator-independence
+	// doctrine + cross-provider diversity). Consumed by
+	// resolveVerifierVendor, landing in plan 54-03 alongside its call
+	// sites; this field is deliberately unconsumed by this plan (a private
+	// resolver func with no caller would fail golangci-lint's unused
+	// check).
+	Vendor string
 
 	// Levels maps level name ("task"|"plan"|"phase"|"milestone"|"project")
 	// to its chart-supplied verify posture default. Missing key means "no
@@ -269,6 +335,39 @@ type PlannerReconcilerDeps struct {
 	// one Deps gets it, one dispatch tier silently loses chart enablement).
 	VerifyDefaults VerifyDefaults
 
+	// GenerateFilterDefaults carries the Helm-chart-supplied generate-and-
+	// filter defaults (Phase 59 D-02/D-14/D-15): per-level enablement/N
+	// (candidate count), keyed by plan|phase|milestone|project — Task is
+	// deliberately never a key (the generate-filter round fans out PLANNER
+	// dispatches, not task execution), so unlike VerifyDefaults above this
+	// is planner-tier-only and has no TaskReconcilerDeps twin. Assigned at
+	// Manager startup from --generate-filter-levels-json via
+	// pkgdispatch.ParseGenerateFilterLevelDefaults (fail-closed: the
+	// manager os.Exit(1)s on a malformed value before this field is ever
+	// populated). Consumed by the dispatch-admission chain landing in
+	// plans 59-06/59-07; deliberately unconsumed within this plan (an
+	// exported struct field, not a private resolver func, so it does not
+	// trip golangci-lint's unused check — mirrors VerifyDefaults.Vendor's
+	// own precedent).
+	GenerateFilterDefaults map[string]pkgdispatch.GenerateFilterLevelDefault
+
+	// TournamentDefaults carries the Helm-chart-supplied tournament-selection
+	// defaults (Phase 61 D-03/D-11): per-level enablement/N (bracket
+	// candidate count)/Panel (K-seat diversity sub-block, reused verbatim
+	// from VerifyDefaults.Panel), keyed by plan|phase|milestone|project —
+	// Task is deliberately never a key (task-seam/executor tournament is out
+	// of scope this phase), so like GenerateFilterDefaults this is
+	// planner-tier-only and has no TaskReconcilerDeps twin. Assigned at
+	// Manager startup from --tournament-levels-json via
+	// pkgdispatch.ParseTournamentLevelDefaults (fail-closed: the manager
+	// os.Exit(1)s on a malformed value, including an enabled level with no
+	// panel, before this field is ever populated). Consumed by the
+	// tournament trigger/dispatch chain landing in later 61-* plans;
+	// deliberately unconsumed within this plan (mirrors
+	// GenerateFilterDefaults' own precedent for not tripping golangci-lint's
+	// unused check).
+	TournamentDefaults map[string]pkgdispatch.TournamentLevelDefault
+
 	// Reservations is the in-process budget pre-charge store. MUST be the
 	// SAME *budget.ReservationStore instance TaskReconciler receives — D-10/
 	// ESC-04 requires one project-wide reservation pool, never a second
@@ -281,6 +380,30 @@ type PlannerReconcilerDeps struct {
 	// verifier dispatches pre-charge against Reservations (mirrors
 	// TaskReconcilerDeps.ReserveEstimateCents). Zero means no pre-charge.
 	ReserveEstimateCents int64
+
+	// Recorder is the event recorder used by dispatch chokepoints that have
+	// no reconciler-receiver of their own (level_verify.go's shared
+	// dispatchLevelVerifier) and by PlanReconciler (which has no top-level
+	// Recorder field, unlike Milestone/Phase/Project). Nil-safe — every use
+	// is guarded by a nil check, mirroring the existing r.Recorder != nil
+	// convention on the other reconcilers (Phase 54 D-06).
+	Recorder record.EventRecorder
+
+	// FanoutDefaults carry the Helm-chart-supplied fan-out/reduce (tidepool)
+	// cost/OOM rails (Phase 56 FAN-02), the last-fallback tier in
+	// ResolveTidepoolRails. Assigned from the same construction site in
+	// main.go as TaskReconcilerDeps.FanoutDefaults — one config chokepoint,
+	// never a second re-resolution (56-04/56-05 both consume rails resolved
+	// through this same struct).
+	FanoutDefaults FanoutDefaults
+
+	// EgressProxyEndpoint is the resolved egress-proxy Service URL (Phase 57
+	// MIG-01, plan 57-10), threaded onto every planner-tier BuildJobSpec call
+	// site's EgressProxyEndpoint option. Assigned from the same construction
+	// site in main.go (TIDE_EGRESS_PROXY_ENDPOINT) as TaskReconcilerDeps'
+	// identically-named field — mirrors the VerifierImage dual-wiring
+	// precedent above. Empty = no proxy env emitted, byte-identical PodSpec.
+	EgressProxyEndpoint string
 }
 
 // levelOverrideKey maps a dispatch level (the 5-valued identity string
@@ -299,6 +422,14 @@ type PlannerReconcilerDeps struct {
 //	                                     plan's content")
 //	task      (task execution)       -> Levels.Task (unchanged -- was never
 //	                                     off-by-one)
+//	system    (System-loop evaluator, -> Levels.Task (the other verifier
+//	           Phase 55)                 tier: no Levels.system slot exists
+//	                                     and the chart wires no system-tier
+//	                                     default model, so resolving
+//	                                     "system" to itself left Model ""
+//	                                     on per-level-model installs and
+//	                                     every system dispatch failed
+//	                                     opaquely in the Python verifier)
 //
 // This is an override-key remap only -- dispatch identity (the level string
 // itself) is untouched; every call site keeps passing its existing literal.
@@ -315,16 +446,58 @@ func levelOverrideKey(level string) string {
 		return "plan"
 	case "task":
 		return "task"
+	case "system":
+		return "task"
 	default:
 		return level
 	}
 }
 
+// resolveVendor walks Project.Spec.Subagent precedence chain for the given
+// dispatch level (Phase 54 MIG-03 D-02), first mapping it to its
+// Levels.<overrideKey> slot via levelOverrideKey (D-02), and returns the
+// resolved Vendor string (the LLM provider entity):
+//
+//	Levels.<overrideKey>.Vendor → Spec.Subagent.Vendor → helmDefaults.PerLevelVendors[key] → "anthropic"
+//
+// The compiled "anthropic" literal fallback is the ONE structural divergence
+// from resolveImage's shape: an unresolved Image is a config error the
+// caller must surface, but an unresolved Vendor byte-identically preserves
+// today's behavior for every existing Project (D-02) — Vendor did not exist
+// before Phase 54, so "nothing configured" must mean exactly what it always
+// meant.
+func resolveVendor(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) string {
+	key := levelOverrideKey(level)
+	var levelCfg *tideprojectv1alpha3.LevelConfig
+	if project != nil {
+		switch key {
+		case "milestone":
+			levelCfg = project.Spec.Subagent.Levels.Milestone
+		case "phase":
+			levelCfg = project.Spec.Subagent.Levels.Phase
+		case "plan":
+			levelCfg = project.Spec.Subagent.Levels.Plan
+		case "task":
+			levelCfg = project.Spec.Subagent.Levels.Task
+		}
+	}
+	switch {
+	case levelCfg != nil && levelCfg.Vendor != "":
+		return levelCfg.Vendor
+	case project != nil && project.Spec.Subagent.Vendor != "":
+		return project.Spec.Subagent.Vendor
+	case helmDefaults.PerLevelVendors != nil && helmDefaults.PerLevelVendors[key] != "":
+		return helmDefaults.PerLevelVendors[key]
+	default:
+		return "anthropic"
+	}
+}
+
 // ResolveProvider walks Project.Spec.Subagent precedence chain for the given
 // dispatch level (D-C2), first mapping it to its Levels.<overrideKey> slot via
-// levelOverrideKey (D-02). Returns a ProviderSpec with Vendor pinned to
-// "anthropic" in v1.0 (per-vendor selection deferred -- CONTEXT.md
-// "Deferred Ideas"). Model and Params resolve via:
+// levelOverrideKey (D-02). Vendor resolves via resolveVendor (Phase 54 MIG-03
+// D-02) — the three-tier chain with a compiled "anthropic" fallback. Model
+// and Params resolve via:
 //
 //	project.Spec.Subagent.Levels.<overrideKey>.Model ->
 //	project.Spec.Subagent.Model ->
@@ -377,10 +550,280 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 	// "level wins on conflict" semantics.)
 
 	return pkgdispatch.ProviderSpec{
-		Vendor: "anthropic",
+		Vendor: resolveVendor(project, level, helmDefaults),
 		Model:  model,
 		Params: params,
 	}
+}
+
+// checkVendorOverrideRequiresModel implements the D-06 resolution-time
+// fail-closed check (Phase 63 PROV-01): selecting a NON-default vendor at a
+// level with no explicit model anywhere in the chain must park the object
+// loudly instead of dispatching against a wrong-vendor model id.
+//
+// Distinguishing "the resolved model came from the chart's Anthropic
+// per-level default" from "the operator set an explicit model" requires
+// knowing WHICH tier the model came from — a single-object CEL rule cannot
+// see the Project-level Spec.Subagent.Model fallback tier (63-RESEARCH Open
+// Question 2), so this check walks the SAME tiers ResolveProvider walks and
+// treats the tiers ABOVE the chart default (level model, then project
+// model) as satisfying the requirement when the vendor is non-default. The
+// chart-default model tier counts ONLY when it forms a provably coherent
+// pair with the resolved vendor — the chart model is a known model of that
+// vendor's compiled price table (WR-03, Phase 63 code review: a
+// self-consistent chart-level vendor+model default like
+// subagent.levels.task {vendor: openai, model: gpt-5.4-mini} must dispatch,
+// not park permanently). An UNKNOWN or wrong-family chart model still never
+// counts, even though ResolveProvider itself happily falls through to it
+// for dispatch purposes — an Anthropic model id silently reaching an OpenAI
+// dispatch is precisely the misconfiguration D-06 exists to reject.
+//
+// ok=true means no D-06 violation (dispatch may proceed unmodified). This is
+// also the answer whenever the resolved vendor is the compiled default
+// ("anthropic"): the chart's own per-level Anthropic default model covers
+// that case by construction, so no explicit-model requirement applies.
+// ok=false means a violation: message names the offending level and vendor,
+// mirroring vendorGateCheck's park-not-fail message shape
+// (unsupported_vendor.go) for a caller to wire into
+// ConditionUnsupportedVendor with a distinct, D-06-naming reason string —
+// this function itself does not set any condition.
+func checkVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) (ok bool, message string) {
+	vendor := resolveVendor(project, level, helmDefaults)
+	if vendor == "anthropic" {
+		return true, ""
+	}
+
+	if vendorOverrideModelSatisfied(project, level, vendor, helmDefaults) {
+		return true, ""
+	}
+
+	key := levelOverrideKey(level)
+	return false, fmt.Sprintf(
+		"level %q resolved vendor %q with no explicit model set at the level or project tier, "+
+			"and no chart-tier model known to belong to that vendor (D-06); a non-default vendor "+
+			"requires an explicit model — set Levels.%s.Model or Spec.Subagent.Model",
+		level, vendor, key,
+	)
+}
+
+// vendorOverrideModelSatisfied is the shared D-06 explicit-model tier walk
+// behind checkVendorOverrideRequiresModel (primary dispatch sites) and
+// checkVerifierSeatVendorRequiresModel (the verifier chain, Phase 63 code
+// review WR-01): true iff a model was authored at a tier that counts as
+// EXPLICIT operator intent for the resolved non-default vendor — the
+// level-config model, the project-tier model, or (WR-03) a chart-tier model
+// that forms a provably coherent pair with vendor (see
+// chartModelAgreesWithVendor). The chart's baked Anthropic per-level model
+// under a non-default vendor still never counts.
+func vendorOverrideModelSatisfied(project *tideprojectv1alpha3.Project, level, vendor string, helmDefaults ProviderDefaults) bool {
+	key := levelOverrideKey(level)
+	var levelCfg *tideprojectv1alpha3.LevelConfig
+	if project != nil {
+		switch key {
+		case "milestone":
+			levelCfg = project.Spec.Subagent.Levels.Milestone
+		case "phase":
+			levelCfg = project.Spec.Subagent.Levels.Phase
+		case "plan":
+			levelCfg = project.Spec.Subagent.Levels.Plan
+		case "task":
+			levelCfg = project.Spec.Subagent.Levels.Task
+		}
+	}
+
+	if (levelCfg != nil && levelCfg.Model != "") ||
+		(project != nil && project.Spec.Subagent.Model != "") {
+		return true
+	}
+
+	// WR-03 (Phase 63 code review): the chart-tier model counts when it
+	// forms a coherent pair with the resolved vendor, so a self-consistent
+	// chart-level vendor+model default (subagent.levels.<level>: {vendor:
+	// openai, model: gpt-5.4-mini} → TIDE_DEFAULT_VENDOR_<LEVEL> +
+	// TIDE_DEFAULT_MODEL_<LEVEL>) dispatches instead of parking every
+	// object permanently. The incoherent split this walk was built for — a
+	// non-default vendor riding the chart's baked Anthropic model — still
+	// parks, because claude-* rows never live in another vendor's table.
+	if helmDefaults.Models != nil {
+		if chartModel := helmDefaults.Models[key]; chartModel != "" && chartModelAgreesWithVendor(vendor, chartModel) {
+			return true
+		}
+	}
+	return false
+}
+
+// chartModelAgreesWithVendor reports whether model is a KNOWN model of
+// vendor's compiled price table (internal/pricing — TIDE's one compiled
+// model↔vendor source of truth), resolved the same way billing resolves it:
+// exact hit first, then one -YYYYMMDD dated-alias strip, NEVER prefix or
+// family guessing (pricing.Lookup's own documented posture). A miss returns
+// false — fail-closed: D-06 never admits a chart pair it cannot positively
+// attribute to the vendor, and the park message's remediation (an explicit
+// CR-tier model) always works regardless of table membership.
+func chartModelAgreesWithVendor(vendor, model string) bool {
+	table, ok := tidepricing.Table(vendor)
+	if !ok {
+		return false
+	}
+	_, hit := tidepricing.Lookup(table, vendor, model)
+	return hit
+}
+
+// checkVerifierVendorOverrideRequiresModel is the D-06 explicit-model check
+// for the VERIFIER dispatch chain (Phase 63 code review WR-01):
+// resolveVerifierVendor/resolveVerifierModel resolve through DIFFERENT tiers
+// than resolveVendor/ResolveProvider, so checkVendorOverrideRequiresModel
+// cannot cover them — it would test the wrong vendor against the wrong
+// resolution. Without this check, TIDE_VERIFIER_VENDOR=openai (chart tier)
+// with no TIDE_VERIFIER_MODEL borrowed the level executor's chart-default
+// Claude model id and dispatched openai:claude-* — a doomed Job the LangGraph
+// image's init_chat_model rejects, looping fail-closed BLOCKED verdicts to
+// VerifyHalted instead of parking loudly.
+//
+// The verify tier's own chart model (subagent.verify.model /
+// TIDE_VERIFIER_MODEL) counts as explicit here — it is the verify tier's own
+// knob, set alongside subagent.verify.vendor (D-08's pair) — and the
+// executor-chain explicit tiers (level/project model) count exactly as they
+// do for the primary sites.
+func checkVerifierVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) (ok bool, message string) {
+	vendor := resolveVerifierVendor(project, level, chartDefaults, helmDefaults)
+	return checkVerifierSeatVendorRequiresModel(project, level, vendor, "", chartDefaults, helmDefaults)
+}
+
+// checkVerifierSeatVendorRequiresModel is the seat-generic core behind
+// checkVerifierVendorOverrideRequiresModel: vendor is the seat's (or the
+// single verifier's) already-resolved vendor, and seatExplicitModel is the
+// seat's OWN configured model ("" when the seat rides the shared fallback —
+// callers pass "" for a resolved seat model that equals the fallback, since
+// a borrowed model is exactly what D-06 exists to reject). Panel/tournament
+// seat loops call this directly (via verifierSeatVendorGate) because a
+// per-seat vendor override with no per-seat model is the same doomed
+// cross-vendor pair at seat granularity.
+func checkVerifierSeatVendorRequiresModel(project *tideprojectv1alpha3.Project, level, vendor, seatExplicitModel string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) (ok bool, message string) {
+	if vendor == "anthropic" {
+		return true, ""
+	}
+	if seatExplicitModel != "" {
+		return true, ""
+	}
+	if chartDefaults.Model != "" {
+		return true, ""
+	}
+	if vendorOverrideModelSatisfied(project, level, vendor, helmDefaults) {
+		return true, ""
+	}
+
+	key := levelOverrideKey(level)
+	return false, fmt.Sprintf(
+		"verifier at level %q resolved vendor %q with no explicit verifier or executor model (D-06); "+
+			"a non-default verifier vendor requires an explicit model — set subagent.verify.model "+
+			"(TIDE_VERIFIER_MODEL), a per-seat model, Levels.%s.Model, or Spec.Subagent.Model",
+		level, vendor, key,
+	)
+}
+
+// TidepoolRails carries the resolved fan-out/reduce (tidepool) cost/OOM
+// rails for a single dispatch level (Phase 56 FAN-02) — the ONE resolved-
+// rails source every tidepool materialization and dispatch-admission site
+// consumes (56-04's planner ceiling injection, 56-05's admission rails), so
+// there is no re-resolution drift between them.
+type TidepoolRails struct {
+	// MaxShape is the per-shape ceiling: the maximum N a single tidepool at
+	// this level may declare.
+	MaxShape int
+
+	// AggregateCap is the per-wave aggregate cap (D-12) — project-wide, not
+	// per-level (it bounds total fanned sibling Jobs across ALL tidepools
+	// sharing a derived wave, regardless of which level materialized them).
+	AggregateCap int
+}
+
+// ResolveTidepoolRails walks the Project.Spec.Fanout precedence chain for the
+// given dispatch level (Phase 56 FAN-02; level-generic extension Phase 59
+// FAN-04), mirroring ResolveProvider's three-tier chain shape:
+//
+//	MaxShape:     project.Spec.Fanout.Levels.<level>.MaxShape ->
+//	              project.Spec.Fanout.MaxShape ->
+//	              helmDefaults.MaxShapes[level] ->
+//	              compiled 5
+//	AggregateCap: project.Spec.Fanout.AggregateCap ->
+//	              helmDefaults.AggregateCap ->
+//	              compiled 10
+//
+// FanoutLevelOverrides carries Task/Phase/Milestone/Project entries (Phase 56
+// shipped Task-only; Phase 59 FAN-04 extended it to the three seams a
+// generate-and-filter round dispatches at — grow-per-consumer, OQ-2). Any
+// other level string — notably "plan", which carries NO Levels entry of its
+// own (IN-01, Phase 59 code review: it does NOT share the phase entry's
+// ceiling) — resolves through the project-wide/helm/compiled tiers
+// directly, same as an unset per-level override would; a plan-level
+// generate-filter round therefore cannot be capped independently of the
+// project-wide MaxShape today (add a Plan *FanoutLevelConfig +
+// case "plan" here if that asymmetry ever bites). nil project and nil
+// project.Spec.Fanout both fall through cleanly (no panics — mirrors
+// ResolveProvider's nil-guards). This resolver is the ONE level-generic
+// entry point every dispatch-admission site (task-sibling rails, the
+// generate-filter round trigger) calls — no second per-level resolution
+// path.
+//
+// AggregateCap is deliberately project-wide, never per-level (D-12): it
+// bounds the total fanned sibling Jobs a single derived wave may contain
+// across ALL tidepools sharing that wave, not any one level's contribution.
+//
+// D-10: this resolver NEVER clamps a Project-authored value — an
+// over-ceiling shape is a REJECT/PARK/HOLD decision made by the
+// dispatch-site caller, not a silent rewrite here.
+func ResolveTidepoolRails(project *tideprojectv1alpha3.Project, level string, helmDefaults FanoutDefaults) TidepoolRails {
+	var levelCfg *tideprojectv1alpha3.FanoutLevelConfig
+	if project != nil && project.Spec.Fanout != nil && project.Spec.Fanout.Levels != nil {
+		switch level {
+		case "task":
+			levelCfg = project.Spec.Fanout.Levels.Task
+		case "phase":
+			levelCfg = project.Spec.Fanout.Levels.Phase
+		case "milestone":
+			levelCfg = project.Spec.Fanout.Levels.Milestone
+		case "project":
+			levelCfg = project.Spec.Fanout.Levels.Project
+		}
+	}
+
+	var maxShape int
+	switch {
+	case levelCfg != nil && levelCfg.MaxShape != nil:
+		maxShape = int(*levelCfg.MaxShape)
+	case project != nil && project.Spec.Fanout != nil && project.Spec.Fanout.MaxShape != nil:
+		maxShape = int(*project.Spec.Fanout.MaxShape)
+	case helmDefaults.MaxShapes != nil && helmDefaults.MaxShapes[level] > 0:
+		maxShape = helmDefaults.MaxShapes[level]
+	default:
+		maxShape = 5
+	}
+
+	var aggregateCap int
+	switch {
+	case project != nil && project.Spec.Fanout != nil && project.Spec.Fanout.AggregateCap != nil:
+		aggregateCap = int(*project.Spec.Fanout.AggregateCap)
+	case helmDefaults.AggregateCap > 0:
+		aggregateCap = helmDefaults.AggregateCap
+	default:
+		aggregateCap = 10
+	}
+
+	return TidepoolRails{MaxShape: maxShape, AggregateCap: aggregateCap}
+}
+
+// resolveTaskFanoutMaxShape resolves the per-shape fan-out ceiling that
+// governs the Task children a "plan"-level planner dispatch MAY emit
+// (Phase 56 D-11) — the SAME resolved value the reporter's
+// TIDE_FANOUT_MAXSHAPE_TASK enforcement env is stamped with at the same
+// dispatch site (T-56-04-03: one resolution point, so the planner's prompt
+// promise and the reporter's enforcement can never drift). "task" is
+// hardcoded: only Task children ever carry a tidepool block this phase
+// (OQ-2 — Task-level tidepools only), and the plan level is the only
+// planner tier that emits Task children.
+func resolveTaskFanoutMaxShape(project *tideprojectv1alpha3.Project, fanoutDefaults FanoutDefaults) int {
+	return ResolveTidepoolRails(project, "task", fanoutDefaults).MaxShape
 }
 
 // projectLevelVerificationDefault returns the Project's per-level
@@ -438,10 +881,10 @@ func resolveAuthoredVerification(project *tideprojectv1alpha3.Project, plan *tid
 // ResolveVerificationSpec is a thin exported wrapper over
 // resolveAuthoredVerification. Dispatch sites call this (not
 // ResolveLoopPolicy) when they need the raw contract fields
-// (GateCommand/Commands/RequiredArtifacts/Evaluator) to build a verifier
-// envelope — ResolveLoopPolicy's job is turning the same authored spec into
-// loop-repeat parameters (MaxIterations/EscalationPolicy), not carrying the
-// contract fields themselves.
+// (GateCommand/Commands/RequiredArtifacts) to build a verifier envelope —
+// ResolveLoopPolicy's job is turning the same authored spec into loop-repeat
+// parameters (MaxIterations/EscalationPolicy), not carrying the contract
+// fields themselves.
 func ResolveVerificationSpec(project *tideprojectv1alpha3.Project, plan *tideprojectv1alpha3.Plan, task *tideprojectv1alpha3.Task, level string) tideprojectv1alpha3.VerificationSpec {
 	return resolveAuthoredVerification(project, plan, task, level)
 }
@@ -478,13 +921,13 @@ func verificationEnabledForLevel(project *tideprojectv1alpha3.Project, level str
 //	ResolveProvider(project, level, helmDefaults).Model (today's borrow of
 //	the level executor's own resolved model)
 //
-// The FULL intended precedence, per Finding 6, is authored
-// VerificationSpec.Evaluator (a name-ref) -> chart -> compiled/borrow —
-// but Evaluator carries no registry today: it is carried onto
-// LoopPolicy.EvaluatorRef and never resolved to an image/model anywhere.
-// This phase deliberately implements only the two REAL tiers below it (a
-// registry is future work) so a future Evaluator registry slots in ABOVE
-// the chart tier without restructuring this function.
+// The FULL intended precedence, per Finding 6, would have added an authored
+// name-ref selector ABOVE the chart tier, but that selector (VerificationSpec.
+// Evaluator, carried through the loop policy's own evaluator-name-ref field)
+// carried no registry and was removed in Phase 62 (OVR-04) as dead config
+// with zero resolvers. This function deliberately implements only the two
+// REAL tiers below it (a registry is future work, and would slot in ABOVE
+// the chart tier without restructuring this function).
 //
 // When chartDefaults.Model is empty, behavior is byte-identical to every
 // pre-Phase-53 call site's inline ResolveProvider(...).Model borrow.
@@ -493,6 +936,147 @@ func resolveVerifierModel(project *tideprojectv1alpha3.Project, level string, ch
 		return chartDefaults.Model
 	}
 	return ResolveProvider(project, level, helmDefaults).Model
+}
+
+// resolveVerifierVendor resolves the vendor identifier a verifier dispatch
+// (Task/plan-check/level-verify) uses, mirroring resolveVerifierModel's
+// exact two-tier precedence (Phase 54 D-07/D-08):
+//
+//	chartDefaults.Vendor (subagent.verify.vendor, chart-tier, D-08 — the
+//	verify tier's own knob for cross-provider evaluator diversity) ->
+//	ResolveProvider(project, level, helmDefaults).Vendor (today's borrow of
+//	the level executor's own resolved vendor)
+//
+// D-08: verification can deliberately run on a different provider than
+// authoring (evaluator-independence doctrine) — chartDefaults.Vendor is the
+// escape hatch for that, exactly like resolveVerifierModel's chart-tier
+// Model override. When chartDefaults.Vendor is empty, behavior is
+// byte-identical to the level's own ResolveProvider(...).Vendor.
+func resolveVerifierVendor(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) string {
+	if chartDefaults.Vendor != "" {
+		return chartDefaults.Vendor
+	}
+	return ResolveProvider(project, level, helmDefaults).Vendor
+}
+
+// resolveVerifyPanelSeats resolves the K-seat adversarial-verification
+// judge panel (Phase 58 FAN-03) for level's chart-configured Panel
+// (chartDefaults.Levels[level].Panel), applying the SAME two-tier
+// chart-then-ResolveProvider precedence resolveVerifierVendor/
+// resolveVerifierModel already use, per seat.
+//
+// No panel configured (nil) or a configured K<=1 both resolve to exactly
+// one seat with NO overrides — the zero pkgdispatch.VerifyPanelSeat value
+// (Assumption A3). Callers gate on len(seats)<=1 to mean "run today's
+// single-verifier dispatch path unchanged" and never read this degenerate
+// seat's fields at all, so leaving them unresolved is intentional, not an
+// oversight.
+//
+// For a real K>1 panel (already validated by pkgdispatch.
+// ParseVerifyLevelDefaults/validateVerifyPanel at chart-parse time — every
+// K>1 panel carries exactly K configured seats), each seat's empty
+// Vendor/Model falls through to resolveVerifierVendor/resolveVerifierModel's
+// existing single-verifier resolution (chart tier -> ResolveProvider
+// borrow); Lens carries through verbatim regardless of vendor/model source
+// (empty Lens renders the byte-identical prompt per 58-02's
+// {{if .Verify.Lens}} block).
+func resolveVerifyPanelSeats(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) []pkgdispatch.VerifyPanelSeat {
+	panel := chartDefaults.Levels[level].Panel
+	if panel == nil || panel.K <= 1 {
+		return []pkgdispatch.VerifyPanelSeat{{}}
+	}
+
+	fallbackVendor := resolveVerifierVendor(project, level, chartDefaults, helmDefaults)
+	fallbackModel := resolveVerifierModel(project, level, chartDefaults, helmDefaults)
+
+	seats := make([]pkgdispatch.VerifyPanelSeat, panel.K)
+	for i := 0; i < panel.K; i++ {
+		var configured pkgdispatch.VerifyPanelSeat
+		if i < len(panel.Seats) {
+			configured = panel.Seats[i]
+		}
+		seat := configured
+		if seat.Vendor == "" {
+			seat.Vendor = fallbackVendor
+		}
+		if seat.Model == "" {
+			seat.Model = fallbackModel
+		}
+		seats[i] = seat
+	}
+	return seats
+}
+
+// distinctSeatVendors returns the unique, order-stable set of a panel's
+// resolved seat vendors — resolveVerifyPanelSeats has already filled every
+// seat's Vendor (the configured override, or the base fallback vendor when
+// unset), so this is the full electorate dispatchVerifyPanel is about to
+// dispatch under. WR-03 (Phase 58 code review): every distinct vendor a
+// seat could dispatch under must pass the same D-06 enabled-vendor gate
+// every other dispatch chokepoint runs, not just the panel's base resolved
+// vendor — an unsupported per-seat override must park (UnsupportedVendor)
+// before any Job is created, never burn a real, billable, permanently-BLOCKED
+// dispatch attempt.
+func distinctSeatVendors(seats []pkgdispatch.VerifyPanelSeat) []string {
+	seen := make(map[string]bool, len(seats))
+	vendors := make([]string, 0, len(seats))
+	for _, s := range seats {
+		if s.Vendor == "" || seen[s.Vendor] {
+			continue
+		}
+		seen[s.Vendor] = true
+		vendors = append(vendors, s.Vendor)
+	}
+	return vendors
+}
+
+// effectiveVerifierConcurrencyCap returns the whole-panel admission
+// ceiling — max(defaultVerifierConcurrencyCap, k) — so a K>2 panel is
+// never strangled by a cap its own K seats alone exceed (RESEARCH Pitfall
+// 1, Open Q3: raise the ceiling to the panel's own size rather than a
+// per-seat defer that would starve seat 3+ indefinitely). A k<=1
+// (non-panel) caller gets exactly defaultVerifierConcurrencyCap back,
+// byte-identical to today.
+func effectiveVerifierConcurrencyCap(k int) int {
+	if k > defaultVerifierConcurrencyCap {
+		return k
+	}
+	return defaultVerifierConcurrencyCap
+}
+
+// panelAdmissionInFlight mirrors verifierInFlightCount's exact List +
+// terminal-exclusion logic (same role/project label match, same
+// DeletionTimestamp + isJobTerminal exclusions), but excludes every Job
+// whose name carries sharedPrefix instead of a single excludeJobName —
+// Pitfall 1's whole-panel atomic admission needs "every OTHER verifier
+// Job in flight," not "every Job but one," since a K-seat panel's own
+// seats all share sharedPrefix (VerifierJobName(...)) and must never
+// count against their OWN panel's admission (idempotent re-reconcile
+// after a partial dispatch must not self-block).
+func panelAdmissionInFlight(ctx context.Context, c client.Client, ns, projectName, sharedPrefix string) (int, error) {
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs,
+		client.InNamespace(ns),
+		client.MatchingLabels{
+			"tideproject.k8s/role": "verifier",
+			owner.LabelProject:     projectName,
+		},
+	); err != nil {
+		return 0, err
+	}
+	n := 0
+	for i := range jobs.Items {
+		if strings.HasPrefix(jobs.Items[i].Name, sharedPrefix) {
+			continue
+		}
+		if jobs.Items[i].DeletionTimestamp != nil {
+			continue
+		}
+		if !isJobTerminal(&jobs.Items[i]) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // ResolveLoopPolicy is the phase's centerpiece (SC3): the ONE resolver
@@ -538,8 +1122,7 @@ func resolveVerifierModel(project *tideprojectv1alpha3.Project, level string, ch
 //
 // Level is stamped unconditionally from the level parameter (SC3's
 // "loop-level field on LoopPolicy" is exactly this stamp — the authored
-// VerificationSpec has no Level concept of its own). EvaluatorRef carries
-// through from the resolved spec's Evaluator field.
+// VerificationSpec has no Level concept of its own).
 //
 // A level with no authored contract anywhere still returns level-default
 // MaxIterations/EscalationPolicy values — callers gate dispatch on
@@ -587,7 +1170,6 @@ func ResolveLoopPolicy(project *tideprojectv1alpha3.Project, plan *tideprojectv1
 		Level:            tideprojectv1alpha3.LoopLevel(level),
 		MaxIterations:    maxIter,
 		EscalationPolicy: escalation,
-		EvaluatorRef:     spec.Evaluator,
 	}
 }
 
@@ -634,7 +1216,7 @@ func BuildPlannerEnvelope(level string, parent metav1.Object, project *tideproje
 		APIVersion:    pkgdispatch.APIVersionV1Alpha1,
 		Kind:          pkgdispatch.KindTaskEnvelopeIn,
 		TaskUID:       string(parent.GetUID()),
-		Role:          "planner",
+		Role:          rolePlanner,
 		Level:         level,
 		Prompt:        prompt,
 		Caps:          caps,
@@ -703,6 +1285,83 @@ func resolveImage(project *tideprojectv1alpha3.Project, level string, helmDefaul
 	}
 }
 
+// dispatchLevelForTask returns the dispatch level a Task's Job should
+// resolve config against: task.Spec.Rung when non-empty, else "task" (the
+// pre-Phase-57 default, byte-identical for every Task without a rung).
+//
+// The rung is read from TaskSpec.Rung ONLY — it is deliberately not a
+// DispatchOverride field (plan 57-03, operator ruling: a shadow pair
+// compares two runtimes at ONE rung, so a cross-rung pair is structurally
+// unrepresentable rather than expressible-then-rejected). Reaching through
+// DispatchOverride for a rung is the tell that this placement was misread.
+//
+// The rung value feeds levelOverrideKey (see that function's doc comment
+// for the full table), reproduced here verbatim so this call site's
+// mapping is legible without cross-referencing:
+//
+//	project   -> Levels.Milestone
+//	milestone -> Levels.Phase
+//	phase     -> Levels.Plan
+//	plan      -> Levels.Plan (D-11 collapse: same slot as "phase")
+//	task      -> Levels.Task
+//
+// A Rung: "project" dispatch therefore resolves through Levels.Milestone —
+// no project-named Levels key exists, and adding one is the tell that this
+// convention was misread.
+func dispatchLevelForTask(task *tideprojectv1alpha3.Task) string {
+	if task != nil && task.Spec.Rung != "" {
+		return task.Spec.Rung
+	}
+	return "task"
+}
+
+// resolveTaskImage is resolveImage's override-aware wrapper for a Task
+// dispatch (Phase 57 D-01). It leaves resolveImage itself untouched — every
+// existing planner call site keeps resolving byte-identically — and adds one
+// higher-precedence tier plus rung-aware level selection:
+//
+//	task.Spec.DispatchOverride.Image → Levels.<levelOverrideKey(dispatchLevel)>.Image →
+//	 Spec.Subagent.Image → helmDefaults.Image → ""
+//
+// An override with an empty Image field falls through to the normal chain —
+// a sibling that overrides only Vendor/Model must not blank out its image.
+// dispatchLevelForTask supplies the dispatch level: an unmarked Task
+// resolves at "task" exactly as before; a rung-marked sibling resolves
+// through the rung's own Levels.<key> tier.
+func resolveTaskImage(project *tideprojectv1alpha3.Project, task *tideprojectv1alpha3.Task, helmDefaults ProviderDefaults) string {
+	if task != nil && task.Spec.DispatchOverride != nil && task.Spec.DispatchOverride.Image != "" {
+		return task.Spec.DispatchOverride.Image
+	}
+	return resolveImage(project, dispatchLevelForTask(task), helmDefaults)
+}
+
+// resolveTaskProvider is ResolveProvider's override-aware wrapper for a Task
+// dispatch (Phase 57 D-01). It leaves ResolveProvider itself untouched and
+// starts from its normal rung-aware result, then overwrites Vendor and/or
+// Model from a non-nil DispatchOverride's non-empty fields:
+//
+//	task.Spec.DispatchOverride.Vendor → Levels.<levelOverrideKey(dispatchLevel)>.Vendor →
+//	 Spec.Subagent.Vendor → helmDefaults.PerLevelVendors[key] → "anthropic"
+//	task.Spec.DispatchOverride.Model → Levels.<levelOverrideKey(dispatchLevel)>.Model →
+//	 Spec.Subagent.Model → helmDefaults.Models[key] → ""
+//
+// An override that sets only Vendor (or only Model) leaves the other field
+// resolved from the normal chain — the partial-override fallthrough. Params
+// are untouched by the override; they are not part of DispatchOverride's
+// scope (Phase 57 D-01 scope fence).
+func resolveTaskProvider(project *tideprojectv1alpha3.Project, task *tideprojectv1alpha3.Task, helmDefaults ProviderDefaults) pkgdispatch.ProviderSpec {
+	provider := ResolveProvider(project, dispatchLevelForTask(task), helmDefaults)
+	if task != nil && task.Spec.DispatchOverride != nil {
+		if task.Spec.DispatchOverride.Vendor != "" {
+			provider.Vendor = task.Spec.DispatchOverride.Vendor
+		}
+		if task.Spec.DispatchOverride.Model != "" {
+			provider.Model = task.Spec.DispatchOverride.Model
+		}
+	}
+	return provider
+}
+
 // resolveAgentIdentity walks the D-03 precedence chain for the committer/author
 // identity TIDE stamps at all three commit sites (SIGN-01), returning the
 // resolved (name, email) pair. Each field resolves independently:
@@ -753,7 +1412,7 @@ func resolveAgentIdentity(project *tideprojectv1alpha3.Project, helmDefaults Pro
 func plannerInFlightCount(ctx context.Context, c client.Client, watchNamespace string) (int, error) {
 	var jobs batchv1.JobList
 	opts := []client.ListOption{
-		client.MatchingLabels{"tideproject.k8s/role": "planner"},
+		client.MatchingLabels{"tideproject.k8s/role": rolePlanner},
 	}
 	if watchNamespace != "" {
 		opts = append(opts, client.InNamespace(watchNamespace))

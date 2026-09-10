@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -192,6 +193,44 @@ func (r *MilestoneReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
+	// 4c. Phase 62 OVR-02: hold/kill/re-plan a rescoped Milestone before any
+	// dispatch logic below runs. Tasks are not rescopable (D-05); this hook
+	// is intentionally absent from TaskReconciler.
+	if milestone.Spec.Rescope != nil {
+		var rescopeProject *tideprojectv1alpha3.Project
+		if milestone.Spec.ProjectRef != "" {
+			var p tideprojectv1alpha3.Project
+			if err := r.Get(ctx, client.ObjectKey{Namespace: milestone.Namespace, Name: milestone.Spec.ProjectRef}, &p); err == nil {
+				rescopeProject = &p
+			}
+		}
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, rescopeProject, &milestone, "milestone", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
+	// 4d. Phase 62 OVR-03: evaluate this Milestone's own budget envelope (if
+	// configured) and stamp its OWN ConditionBudgetExhausted (D-62-10a — a
+	// dispatching descendant reads it via checkOversightHolds, never patches
+	// it). Non-fatal on error: a budget evaluation failure must not block
+	// the reconcile loop the way a dispatch error would.
+	if milestone.Spec.Budget != nil {
+		settled, reserved, bErr := budget.SubtreeCommittedCents(ctx, r.Client, r.Deps.Reservations, milestone.Namespace, "Milestone", milestone.Name)
+		if bErr != nil {
+			logger.Error(bErr, "budget envelope: SubtreeCommittedCents failed (non-fatal)", "milestone", milestone.Name)
+		} else if sErr := setBudgetExhaustedIfNeeded(ctx, r.Client, &milestone, settled+reserved, milestone.Spec.Budget.AllocatedCents, time.Now()); sErr != nil {
+			logger.Error(sErr, "setBudgetExhaustedIfNeeded failed (non-fatal)", "milestone", milestone.Name)
+		}
+	}
+
+	// 4e. Phase 62 Plan 16 (D-16 gap closure): mint the oversight.resume span
+	// for a completed `tide resume milestone/<name>`, if one hasn't fired
+	// yet. Gated ONLY on the resume annotation, never on Spec.Budget != nil —
+	// an envelope edited away after a park must not strand the span.
+	emitBudgetResumeSpanIfNeeded(ctx, r.Client, &milestone)
+
 	// 5. Phase 3: planner dispatch body (REQ-SUB-01, D-A2).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcilePlannerDispatch(ctx, &milestone)
@@ -236,8 +275,10 @@ func (r *MilestoneReconciler) resolveProjectNameForMilestone(ctx context.Context
 //
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *tideprojectv1alpha3.Milestone) (ctrl.Result, error) {
-	// Step 1: Terminal short-circuit.
-	if ms.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ms.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+	// Step 1: Terminal short-circuit. Culled joins the terminal set (D-06) —
+	// see plan_controller.go's terminal short-circuit for the WR-09
+	// succession-fight rationale.
+	if ms.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ms.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed || ms.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
 		return ctrl.Result{}, nil
 	}
 
@@ -287,6 +328,23 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 	// Phase 12 D-04: approve never jumps a level to Succeeded past its children.
 	if ms.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
 		if gates.CheckApprove(ms, "milestone") {
+			// Phase 62 OVR-02/D-01: when this approval is superseding a
+			// rescope-parked re-plan, cull the old subtree through the SAME
+			// cascade cull uses BEFORE ever consuming the approve annotation
+			// or resuming — self-guards to done=true (no-op) when no rescope
+			// is pending, so ordinary approvals are unaffected.
+			var rescopeProject *tideprojectv1alpha3.Project
+			if ms.Spec.ProjectRef != "" {
+				var p tideprojectv1alpha3.Project
+				if err := r.Get(ctx, client.ObjectKey{Namespace: ms.Namespace, Name: ms.Spec.ProjectRef}, &p); err == nil {
+					rescopeProject = &p
+				}
+			}
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.Deps.Reservations, rescopeProject, ms, "milestone"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
 			// Consume annotation + return to Running + record ApprovedByUser (D-04).
 			// Requeue immediately — the Running branch (below) calls handleJobCompletion
 			// which owns the ChildCount-gated succession (D-03 invariant).
@@ -345,6 +403,11 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 			return ctrl.Result{}, fmt.Errorf("idempotency: list phases: %w", lErr)
 		}
 		for i := range existingPhases.Items {
+			// Phase 62 D-01: an old, rescope-superseded child stays held
+			// (visible, inert) but must not block a fresh re-plan dispatch.
+			if rescopeChildExcluded(&existingPhases.Items[i]) {
+				continue
+			}
 			if existingPhases.Items[i].Spec.MilestoneRef == ms.Name || metav1.IsControlledBy(&existingPhases.Items[i], ms) {
 				// Milestone already has a child Phase — planner already authored; skip dispatch.
 				return ctrl.Result{}, nil
@@ -371,6 +434,15 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 		// (Billing → Failure → Budget → Import) — see checkDispatchHolds in
 		// dispatch_helpers.go for the order/requeue rationale.
 		if held, res := checkDispatchHolds(ctx, earlyProject, "milestone", ms.Name); held {
+			return res, nil
+		}
+		// Phase 62 OVR-01/02/03: the node-scoped sibling hold chain (culled ->
+		// rescope-held -> budget-exhausted) — see checkOversightHolds in
+		// oversight_holds.go. Called immediately AFTER checkDispatchHolds
+		// (D-62-10c: two readable concepts, never folded into one).
+		if held, res, oErr := checkOversightHolds(ctx, r.Client, earlyProject, "milestone", ms.Name, ms); oErr != nil {
+			return ctrl.Result{}, oErr
+		} else if held {
 			return res, nil
 		}
 	}
@@ -423,6 +495,48 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 		return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
 	}
 
+	// Phase 54 D-06 + Phase 63 PROV-01 D-06: recognized-but-not-enabled
+	// vendor gate, plus the non-default-vendor-requires-explicit-model gate
+	// — resolve BEFORE building the planner envelope and park benignly
+	// (never Failed, never silent) rather than dispatch a Job the subagent
+	// image would refuse.
+	if parked, res, gErr := vendorDispatchGate(ctx, r.Client, r.Recorder, ms, &ms.Status.Conditions, project, "milestone", r.Deps.HelmProviderDefaults); gErr != nil {
+		return ctrl.Result{}, gErr
+	} else if parked {
+		return res, nil
+	}
+
+	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared/planner-emitted
+	// generate-and-filter round trigger — inserted BEFORE the single-planner
+	// dispatch tail below. Config gate CLOSED at "milestone" -> triggered=
+	// false, this function falls through byte-identical (D-15). project is
+	// guaranteed non-nil here (the CR-01 guard above already returned on
+	// nil).
+	// Phase 61 FAN-05 D-12: mutual-exclusion check — BEFORE either round
+	// trigger below. Both level-wide gates open, or this Milestone
+	// authoring both request fields, parks loudly rather than silently
+	// picking one.
+	if conflicted, res, cErr := checkTournamentGenerateFilterConflict(ctx, r.Client, r.Recorder, r.Deps, ms, &ms.Status.Conditions, "milestone", ms.Spec.GenerateFilter != nil, ms.Spec.Tournament != nil); cErr != nil {
+		return ctrl.Result{}, cErr
+	} else if conflicted {
+		return res, nil
+	}
+
+	if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, ms, &ms.Status.Conditions, project, "milestone", ms.Spec.GenerateFilter); tErr != nil {
+		return ctrl.Result{}, tErr
+	} else if triggered {
+		return res, nil
+	}
+
+	// Phase 61 FAN-05 D-09/D-10: config-declared/planner-emitted tournament
+	// round trigger — mirrors the generate-and-filter trigger immediately
+	// above.
+	if triggered, res, tErr := triggerTournamentRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, ms, &ms.Status.Conditions, project, "milestone", ms.Spec.Tournament); tErr != nil {
+		return ctrl.Result{}, tErr
+	} else if triggered {
+		return res, nil
+	}
+
 	// Step 5: Build planner envelope.
 	// Phase 04.1 P1.2 fix: planner Jobs now share the full Phase 2 dispatch
 	// contract via podjob.BuildJobSpec(Kind=JobKindPlanner). The marshaled
@@ -441,8 +555,24 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 	if plannerCaps.Iterations <= 0 {
 		plannerCaps.Iterations = defaultPlannerIterations
 	}
+
+	// Mint the signed token BEFORE building the envelope (plan 63-10 live
+	// finding, Rule 1 root fix — mirrors plan_controller.go's identical fix):
+	// the prior ordering built+marshaled envIn with an empty token
+	// placeholder and minted the real token only afterward for
+	// opts.SignedToken (the LEGACY CLI ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN
+	// env-var path, jobspec.go), so EnvelopeIn's own SignedToken field — the
+	// ONLY credential the LangGraph image's init_chat_model construction
+	// reads — was ALWAYS empty for every milestone-level dispatch. Anthropic
+	// masked this via the legacy env-var fallback; openai has none and
+	// failed closed with "Missing credentials" (live-observed).
+	token, err := credproxy.Sign(r.Deps.SigningKey, string(ms.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("mint planner signed token: %w", err)
+	}
+
 	plannerPrompt := outcomePromptOf(project)
-	envIn, envInJSON, err := BuildPlannerEnvelope("milestone", ms, project, attempt, "", plannerPrompt, pkgdispatch.Caps{
+	envIn, envInJSON, err := BuildPlannerEnvelope("milestone", ms, project, attempt, token, plannerPrompt, pkgdispatch.Caps{
 		WallClockSeconds: int(plannerCaps.WallClockSeconds),
 		Iterations:       int(plannerCaps.Iterations),
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, ms.Spec.SharedContext)
@@ -450,10 +580,32 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 		return ctrl.Result{}, fmt.Errorf("build planner envelope: %w", err)
 	}
 
-	// Mint a signed token for the credproxy sidecar (mirrors task_controller.go Step 8).
-	token, err := credproxy.Sign(r.Deps.SigningKey, string(ms.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("mint planner signed token: %w", err)
+	// Phase 59 D-04/D-18 second trigger leg: tell the milestone planner the
+	// PHASE-level generate-filter ceiling ONLY when that child level's own
+	// config gate is open — a closed gate leaves GenerateFilterN unset (dark
+	// = byte-identical prompt, mirrors FanoutMaxShape's guarded injection).
+	// Resolved through the SAME ResolveTidepoolRails chokepoint
+	// triggerGenerateFilterRound checks a config-declared request against
+	// (hosting_chain.go) — one resolution point, prompt-promise and
+	// round-trigger admission can never drift.
+	if gfDefaults, gateOpen := r.Deps.GenerateFilterDefaults["phase"]; gateOpen && gfDefaults.Enabled {
+		envIn.GenerateFilterN = ResolveTidepoolRails(project, "phase", r.Deps.FanoutDefaults).MaxShape
+		envInJSON, err = json.Marshal(envIn)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("marshal planner envelope with generate-filter ceiling: %w", err)
+		}
+	}
+
+	// Phase 61 FAN-05 D-09/D-10 second trigger leg: tell the milestone
+	// planner the PHASE-level tournament ceiling ONLY when that child
+	// level's own config gate is open — mirrors the GenerateFilterN
+	// injection immediately above.
+	if tDefaults, gateOpen := r.Deps.TournamentDefaults["phase"]; gateOpen && tDefaults.Enabled {
+		envIn.TournamentN = ResolveTidepoolRails(project, "phase", r.Deps.FanoutDefaults).MaxShape
+		envInJSON, err = json.Marshal(envIn)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("marshal planner envelope with tournament ceiling: %w", err)
+		}
 	}
 
 	// Resolve secretUID from the Project's ProviderSecretRef (mirrors task_controller.go Step 11).
@@ -494,6 +646,7 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 		ProjectUID:           string(project.UID),
 		Caps:                 plannerCaps,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		// PROP-01: Milestone's immediate parent is Project, already resolved
 		// above — no new fetch needed. D-02/Phase 46: literal true — this is a
 		// cross-reconcile dispatch-time site (the Job env), and Project's own
@@ -697,7 +850,7 @@ func (r *MilestoneReconciler) handleJobCompletion(ctx context.Context, ms *tidep
 	alreadySpawned := ms.Status.MilestoneReporterSpawnedUID != "" &&
 		(completedJob == nil || ms.Status.MilestoneReporterSpawnedUID == spawnKey)
 	if !alreadySpawned {
-		skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "milestone", r.Deps.HelmProviderDefaults).Vendor)
+		skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "milestone", r.Deps.HelmProviderDefaults))
 		// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME inputs
 		// this level's AGENT span used above, so the reporter's LLM spans carry
 		// byte-identical session.id/metadata/tags.
@@ -829,6 +982,12 @@ func (r *MilestoneReconciler) handleJobCompletion(ctx context.Context, ms *tidep
 	// do not re-park an already-approved level.
 	if project != nil {
 		policy := gates.EvaluatePolicy(project.Spec.Gates, "milestone")
+		// Phase 62 OVR-02/D-62-08c: a re-planned artifact always crosses the
+		// human gate before its subtree supersedes the old one, regardless
+		// of gate config. gates.EvaluatePolicy itself stays untouched.
+		if rescopeForcesApprovalPark(ms) {
+			policy = gates.PolicyApprove
+		}
 		if policy == gates.PolicyApprove || policy == gates.PolicyPause {
 			// Check if this level was already approved (permanent ApprovedByUser or
 			// ResumedByUser condition with Status=False means the park was lifted).
@@ -1069,6 +1228,15 @@ func (r *MilestoneReconciler) patchMilestoneAwaitingApproval(ctx context.Context
 	if policy == gates.PolicyPause {
 		reason = tideprojectv1alpha3.ReasonPausedAtBoundary
 		message = "Milestone paused at boundary; requires explicit resume"
+	}
+	// Phase 62 OVR-02/D-01: when a rescope hold is active, the park is
+	// warning the operator that approving supersedes (culls) the old
+	// subtree. Reads the hold condition directly (the gate-policy override
+	// above is the sole park-decision call site per file) — the two signals
+	// are equivalent in this window (Task 1 sets the hold in the same pass
+	// it stamps RescopeAppliedRevision).
+	if checkRescopeHold(ms) {
+		message = rescopeParkMessage
 	}
 	// Optimistic lock (WR-02 idiom): the park overwrites ConditionWaveOrLevelPaused —
 	// the very condition whose False/ApprovedByUser value is the gate hook's only

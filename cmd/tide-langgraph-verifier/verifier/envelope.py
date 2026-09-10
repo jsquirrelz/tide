@@ -59,6 +59,30 @@ class EnvelopeIn:
     pass-criteria list, `[gateCommand] ++ commands` per Plan 06) fields
     directly off this raw dict; the field itself stays an untyped passthrough
     rather than growing a typed VerifyContext dataclass.
+
+    `rung` mirrors the Go EnvelopeIn.Rung field (Phase 57 D-G1) — the
+    shadow-pair DISPATCH level ("project"|"milestone"|"phase"|"plan"|"task"),
+    empty on every non-rung dispatch. It is the same kind of dispatch-shape
+    field as `role`/`level` (conceptually adjacent to them), but is declared
+    with the other defaulted fields below to satisfy Python dataclass field
+    ordering (fields without defaults must precede fields with one).
+
+    `provider_params` mirrors the Go EnvelopeIn.Provider.Params field
+    (pkg/dispatch/provider.go, Phase 63 D-08/T-63-03-01) — a plain
+    str-to-str passthrough map of per-vendor model tuning knobs (e.g.
+    temperature/top_p). Always a dict, never None: absent or null on the
+    wire coerces to `{}` so an existing anthropic-only dispatch without a
+    `provider.params` key keeps parsing unchanged. This is the wire layer
+    only — no key validation or normalization happens here (that is plan
+    63-06's job at the single model-construction site).
+
+    `reduce` mirrors the Go EnvelopeIn.Reduce *ReduceDispatchContext field
+    (pkg/dispatch/envelope.go, Phase 63 D-08/T-63-03-01) — the sibling table
+    + shape context a tidepool judge reduce dispatch needs to select a
+    winner. `None` on every non-reduce dispatch (absent or explicit null on
+    the wire); a plain untyped dict when present, mirroring `verify`'s own
+    untyped-passthrough treatment above rather than growing a typed
+    dataclass for a single Phase-63 consumer.
     """
 
     api_version: str
@@ -69,8 +93,41 @@ class EnvelopeIn:
     prompt: str
     provider_vendor: str
     provider_model: str
+    rung: str = ""
     verify: dict[str, Any] | None = None
+    provider_params: dict[str, str] = field(default_factory=dict)
+    reduce: dict[str, Any] | None = None
     raw: dict[str, Any] = field(default_factory=dict)
+
+    def is_repo_write_capable(self) -> bool:
+        """Byte-for-byte mirror of pkg/dispatch.EnvelopeIn.IsRepoWriteCapable
+        (envelope.go, Phase 60 D-G1, corrected Phase 61 61-08): true for an
+        executor Task (role=="executor") and true for a Phase-57 rung-marked
+        shadow-pair PLANNER sibling (role=="planner" and rung != ""). False
+        for an ordinary hierarchy planner (role=="planner", rung=="") and
+        for a verifier dispatch of any rung — all three keep the D-A4
+        zero-repo-write invariant.
+
+        Phase 61 61-08 live-lap regression (fixed here): the prior
+        `self.role == "executor" or bool(self.rung)` made ANY role
+        write-capable once rung was non-empty — including "verifier". A
+        filter/tournament-panel verifier's own envelope copies its
+        candidate sibling's rung for tracking
+        (buildFilterVerifierEnvelopeIn/buildTournamentVerifierEnvelopeIn,
+        Go side), never to grant write capability, so a real verifier
+        dispatch against a rung-carrying candidate incorrectly evaluated
+        true here and this module's own worktree pre-step
+        (commit.ensure_worktree) failed closed with "empty branch" on
+        every seat. Requiring role=="planner" alongside a non-empty rung
+        restores the documented intent.
+
+        This is the SINGLE definition of write-capability on the Python
+        side, mirroring the Go doc comment's own reasoning: every call site
+        (the __main__.py worktree pre-step gate and its commit call) should
+        read this one predicate instead of hand-spelling `self.rung`
+        truthiness independently, so the two never drift apart.
+        """
+        return self.role == "executor" or (self.role == "planner" and bool(self.rung))
 
 
 def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
@@ -132,7 +189,10 @@ def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
         prompt=raw.get("prompt", ""),
         provider_vendor=provider.get("vendor", ""),
         provider_model=provider.get("model", ""),
+        rung=raw.get("rung", ""),
         verify=verify,
+        provider_params=provider.get("params") or {},
+        reduce=raw.get("reduce") or None,
         raw=raw,
     )
 
@@ -148,15 +208,21 @@ def write_envelope_out(
     attempt_id: str = "",
     run_evidence: dict[str, Any] | None = None,
     verdict: dict[str, Any] | None = None,
+    child_crds: list[dict[str, Any]] | None = None,
+    git: dict[str, str] | None = None,
+    artifacts: list[str] | None = None,
+    reduce_winner: str = "",
+    planning_artifact: str = "",
+    usage: dict[str, Any] | None = None,
 ) -> None:
     """Write an EnvelopeOut document to path (D-01 scope, extended by
-    Phase 50 D-02/D-03, Phase 51 D-06).
+    Phase 50 D-02/D-03, Phase 51 D-06, Phase 57 D-14/MIG-02).
 
     Emits apiVersion/kind/exitCode/result/terminalReason (+reason when
-    exit_code is nonzero) — no `git`/`childCRDs` keys. Per
-    pkg/dispatch/envelope.go IsEnvelopeComplete (:254), a complete envelope
-    has ExitCode==0 AND len(ChildCRDs)==ChildCount; omitting both keys leaves
-    ChildCount implicitly 0, which is complete for an executor-level
+    exit_code is nonzero). Per pkg/dispatch/envelope.go IsEnvelopeComplete
+    (:445), a complete envelope has ExitCode==0 AND
+    len(ChildCRDs)==ChildCount; omitting both `childCRDs`/`childCount` keys
+    leaves ChildCount implicitly 0, which is complete for an executor-level
     dispatch. Written 0o644 (harness.WriteEnvelopeOut's own permission).
 
     terminal_reason mirrors pkg/dispatch.TerminalReason (D-02) — the closed
@@ -184,6 +250,68 @@ def write_envelope_out(
     Populated only by verifier dispatches (the caller's responsibility to
     assemble the dict, e.g. via `GateDecision.model_dump(by_alias=True)`);
     non-verify dispatches pass None and never serialize a "verdict" key.
+
+    child_crds mirrors EnvelopeOut.ChildCRDs (Phase 57 D-14) — when not
+    None, joins BOTH `childCRDs` (the list, verbatim) and `childCount`
+    (`len(child_crds)`, UNEXPANDED) in the same branch; both keys are
+    omitted entirely when child_crds is None, mirroring Go's `omitempty` on
+    both fields. Never emit one without the other: Go's IsEnvelopeComplete
+    requires len(ChildCRDs)==ChildCount, so a mismatch is an incomplete
+    envelope. This `childCount` is DISTINCT from
+    [write_termination_stub]'s `child_count` — this one is unexpanded
+    because the producer-side completeness check compares it against
+    len(childCRDs) on THIS document, while the stub's is tidepool-expanded
+    because the controller compares it against materialized CRs. Getting
+    these backwards is the easy mistake; see [expanded_child_count]'s
+    docstring for the full contrast.
+
+    git mirrors EnvelopeOut.Git *GitOutput{HeadSHA string} (Phase 60
+    MIG-05, pkg/dispatch/envelope.go:419-424) — joined as `git` only when
+    not None, mirroring Go's pointer+`omitempty` tag. Populated by an
+    executor dispatch after a non-empty worktree commit (the caller passes
+    `{"headSHA": <sha>}`); a dispatch whose product is child-CRD
+    materialization (an ordinary planner) never sets this.
+
+    artifacts mirrors EnvelopeOut.Artifacts []string (Phase 60 MIG-05,
+    pkg/dispatch/envelope.go:400-403) — joined as `artifacts` only when not
+    None, mirroring the same optional-field discipline every other
+    parameter here follows. The CALLER owns populating the list (e.g. the
+    executor's changed-file paths); this function does no derivation.
+
+    reduce_winner mirrors EnvelopeOut.Reduce.Winner (Phase 63 plan 08,
+    pkg/dispatch/envelope.go:504/512-519) — joined as a `reduce` object
+    (`{"winner": reduce_winner}`) only when reduce_winner is NON-EMPTY,
+    mirroring Go's pointer+`omitempty` tag on EnvelopeOut.Reduce: an empty
+    or unvalidated winner (agent.validate_reduce_winner's fail-closed
+    return) omits the `reduce` key ENTIRELY rather than serializing a
+    "reduce": {"winner": ""} placeholder — task_controller.go's
+    handleTidepoolJudgeCompletion treats a nil Reduce and an empty winner
+    identically (D-08/D-09), so which shape is written doesn't change
+    controller behavior, but omitting keeps this writer's optional-field
+    discipline consistent with every other parameter above.
+
+    planning_artifact mirrors EnvelopeOut.PlanningArtifact (63-14 relap
+    gap-closure, pkg/dispatch/envelope.go) — joined as `planningArtifact`
+    only when non-empty, mirroring Go's `omitempty` tag. Populated only by
+    an ordinary (non-rung) planner dispatch (__main__._handle_planner_result
+    passes `emission.planning_markdown`); every other dispatch shape passes
+    the default "" and never serializes the key.
+
+    usage mirrors EnvelopeOut.Usage (D-1, plan 64-05, pkg/dispatch.Usage) —
+    joined as `usage` only when not None, the same optional-dict discipline
+    run_evidence/verdict/git/artifacts already follow. The six always-present
+    keys are `inputTokens`/`outputTokens`/`estimatedCostCents`/`iterations`/
+    `cacheReadTokens`/`cacheCreationTokens`; `cacheSavingsCents` and
+    `pricingFallbackModel` are `omitempty` on the Go side and absent from the
+    shared golden's usage block, so the CALLER omits them too when zero/empty
+    rather than this writer stripping them. The CALLER assembles the dict
+    (verifier.pricing.build_usage, plan 64-04) — this function passes it
+    through VERBATIM, no computation here, exactly like every other
+    structured-field parameter above. Shape pinned by the shared golden:
+    pkg/dispatch/testdata/envelope_out_golden.json's `usage` block, read by
+    both `go test` (pkg/dispatch/terminal_reason_test.go) and this module's
+    own test_envelope_out_golden_fixture_parity — never a second,
+    independently-typed fixture.
     """
     out: dict[str, Any] = {
         "apiVersion": API_VERSION,
@@ -202,11 +330,126 @@ def write_envelope_out(
         out["runEvidence"] = run_evidence
     if verdict is not None:
         out["verdict"] = verdict
+    if child_crds is not None:
+        out["childCRDs"] = child_crds
+        out["childCount"] = len(child_crds)
+    if git is not None:
+        out["git"] = git
+    if artifacts is not None:
+        out["artifacts"] = artifacts
+    if reduce_winner:
+        out["reduce"] = {"winner": reduce_winner}
+    if planning_artifact:
+        out["planningArtifact"] = planning_artifact
+    if usage is not None:
+        out["usage"] = usage
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(json.dumps(out).encode("utf-8"))
     os.chmod(target, 0o644)
+
+
+# T-57-06-04: filename sanitization for write_children_dir. Mirrors the
+# confinement discipline verifier/tools.py's _resolve_in_worktree
+# establishes for the write tools — allowlist the character set, then
+# re-confirm containment with os.path.realpath so a symlink cannot smuggle
+# an escape past the character check.
+_SAFE_CHILD_NAME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+)
+
+
+class ChildWriteError(Exception):
+    """Raised by [write_children_dir] when a child's name is unsafe
+    (escapes dir_path or contains a disallowed character) or collides with
+    a name already written in this call."""
+
+
+def write_children_dir(
+    dir_path: str | os.PathLike[str], *, children: list[dict[str, Any]]
+) -> list[str]:
+    """Write one `<dir_path>/<sanitized-name>.json` file per child, each
+    containing that child's dict VERBATIM (Phase 57 D-14) — the same dicts
+    `serialize_children` produced for `out.json`'s `childCRDs`, never a
+    re-derivation. Mirrors [write_findings]'s writer idiom (mkdir-parents,
+    write_bytes, chmod 0o644).
+
+    These files are a SERIALIZATION of already-validated structured
+    output and are NEVER a parse source — that distinction is what
+    separates D-14 from the prompt-and-parse mechanism MIG-02 replaces.
+
+    Returns the list of paths written (as strings, workspace-relative to
+    dir_path's own path shape), in the same order `children` was given, so
+    the caller can stamp them.
+
+    Raises ChildWriteError when a child's `name` contains any character
+    outside `_SAFE_CHILD_NAME_CHARS`, when the resulting path does not
+    resolve (via os.path.realpath) inside dir_path, or when two children
+    resolve to the same filename — a planner contract violation, never
+    silently coalesced by overwriting.
+    """
+    target_dir = Path(dir_path)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    root = os.path.realpath(target_dir)
+
+    written: list[str] = []
+    seen_names: set[str] = set()
+    for child in children:
+        name = child.get("name", "")
+        if not name or any(ch not in _SAFE_CHILD_NAME_CHARS for ch in name):
+            raise ChildWriteError(f"child name {name!r} contains a disallowed character")
+
+        filename = f"{name}.json"
+        if filename in seen_names:
+            raise ChildWriteError(f"duplicate child filename {filename!r}; refusing to overwrite")
+
+        candidate = os.path.realpath(os.path.join(root, filename))
+        if candidate != root and not candidate.startswith(root + os.sep):
+            raise ChildWriteError(f"child name {name!r} escapes {dir_path!s}")
+
+        target = Path(candidate)
+        target.write_bytes(json.dumps(child).encode("utf-8"))
+        os.chmod(target, 0o644)
+        seen_names.add(filename)
+        written.append(str(target))
+
+    return written
+
+
+def expanded_child_count(children: list[dict[str, Any]]) -> int:
+    """Sum the tidepool-expanded materialization count over `children` —
+    the Python mirror of pkg/dispatch/envelope.go's `expandedChildCount`
+    (which sums `childExpansionCount` over each ChildCRDSpec).
+
+    A child whose `kind` is not `"Task"` counts 1. A `Task` child whose
+    `spec.tidepool.n` is present and an int `>= 2` counts `n + 1` (n
+    siblings + 1 reduce, Phase 56 SC2). Anything else — no `tidepool`
+    block, `n < 2`, a non-integer `n`, or a malformed `spec` — falls back
+    to 1, exactly matching childExpansionCount's malformed/N<2 fallback.
+
+    Never raises: this is a best-effort expected-count projection for
+    succession gating, never a validation gate (validation lives at
+    materialization, in internal/reporter.MaterializeChildCRDs)."""
+    count = 0
+    for child in children:
+        if not isinstance(child, dict) or child.get("kind") != "Task":
+            count += 1
+            continue
+        spec = child.get("spec")
+        if not isinstance(spec, dict):
+            count += 1
+            continue
+        tidepool = spec.get("tidepool")
+        if not isinstance(tidepool, dict):
+            count += 1
+            continue
+        n = tidepool.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or n < 2:
+            count += 1
+            continue
+        count += n + 1
+    return count
 
 
 def write_findings(path: str | os.PathLike[str], *, verdict: dict[str, Any]) -> None:
@@ -233,6 +476,32 @@ def write_findings(path: str | os.PathLike[str], *, verdict: dict[str, Any]) -> 
     os.chmod(target, 0o644)
 
 
+def write_gate_output(path: str | os.PathLike[str], *, entries: list[dict[str, Any]]) -> None:
+    """Write the FULL gate-command output artifact beside out.json/
+    findings.json (Phase 63 plan 63-14) — a JSON document listing one entry
+    per command, each carrying its command string, exit code, and captured
+    output.
+
+    Mirrors [write_findings]'s writer idiom exactly (mkdir-parents,
+    write_bytes, chmod 0o644) and the SAME size×locality reasoning: PVC +
+    run-branch destined, NEVER etcd. This artifact exists because 63-09's
+    root-cause investigation stalled precisely because a failing gate
+    command's own captured stdout/stderr was not persisted anywhere
+    retrievable beyond the one-line findings.json evidence string — the
+    bounded projection stays in the Finding's evidence tail and the
+    TerminationStub; this is the unbounded (redacted-but-not-tail-truncated
+    beyond redact_truncate's own per-message ceiling) full record. The
+    caller (`__main__._run_commands_out_of_band`) owns redacting each
+    entry's output BEFORE it ever reaches this function — this function
+    performs no redaction of its own, mirroring write_findings taking its
+    verdict dict verbatim.
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(json.dumps({"commands": entries}).encode("utf-8"))
+    os.chmod(target, 0o644)
+
+
 def write_termination_stub(
     path: str | os.PathLike[str],
     *,
@@ -243,6 +512,9 @@ def write_termination_stub(
     high_severity_count: int = 0,
     terminal_reason: str = "",
     changed_file_count: int = 0,
+    child_count: int = 0,
+    reduce_winner: str = "",
+    usage: dict[str, Any] | None = None,
 ) -> None:
     """Write a TerminationStub (pkg/dispatch/envelope.go:394) to path.
 
@@ -262,6 +534,43 @@ def write_termination_stub(
     `reason` is unbounded free text and needs the truncation loop; the loop
     terminates by emptying `reason` (never spinning) even if a caller
     mis-sizes a bounded field past the cap.
+
+    child_count (Phase 57 D-14/MIG-02) mirrors TerminationStub.ChildCount —
+    joined into the dict UNCONDITIONALLY under the Go key `childCount`,
+    matching Go's non-`omitempty` `json:"childCount"` tag (never gated,
+    never dragged into the reason-truncation loop; an int is bounded by
+    construction). The CALLER is responsible for passing the
+    tidepool-EXPANDED count (see [expanded_child_count]), never
+    `len(childCRDs)` — `plan_controller.go` reads this field as `expected`
+    when the full envelope read fails (`envReadOK=false`), so a caller that
+    passes the unexpanded count here would under-report a tidepool child's
+    materialized fan-out and let a level Succeed before its children exist.
+    This is the same producer-never-populates-a-fallback-field shape as the
+    P51 verdict-relay defect — root-fixed here, not deferred to a live run
+    surfacing it.
+
+    reduce_winner (Phase 63 plan 08) mirrors TerminationStub.ReduceWinner
+    (pkg/dispatch/envelope.go:781, `json:"reduceWinner,omitempty"`) — joined
+    under the Go key `reduceWinner` ONLY when non-empty, the same
+    omit-when-empty rule [write_envelope_out]'s `reduce_winner` follows
+    (unlike `childCount` above, which is unconditional). A winner is one
+    short sibling name, so this never threatens the 4 KB stub budget in
+    practice — noted rather than adding truncation machinery for it.
+
+    usage (D-1, plan 64-05) mirrors TerminationStub.Usage
+    (pkg/dispatch/envelope.go:758, `json:"usage"` — note: NO `omitempty` tag
+    on the Go struct field). Joined under the Go key `usage` ONLY when not
+    None — unlike the Go field's own unconditional tag, this writer omits
+    the key entirely when the caller passes nothing, because a MISSING
+    `usage` key unmarshals to the same Go zero-value `Usage{}` a present-
+    but-empty-object key would, so the two are wire-equivalent; omitting
+    keeps this writer's optional-field discipline consistent with every
+    other structured parameter and leaves every pre-D-1 caller's stub
+    byte-identical to today. Joined BEFORE the reason-truncation loop below
+    begins, so the loop's size accounting includes it. `usage` is bounded by
+    construction — six integers plus at most one short model-ID string (see
+    [write_envelope_out]'s docstring for the exact key shape) — so it never
+    enters the truncation loop as a shrink target; only `reason` shrinks.
     """
     stub: dict[str, Any] = {
         "exitCode": exit_code,
@@ -271,7 +580,12 @@ def write_termination_stub(
         "highSeverityCount": high_severity_count,
         "terminalReason": terminal_reason,
         "changedFileCount": changed_file_count,
+        "childCount": child_count,
     }
+    if reduce_winner:
+        stub["reduceWinner"] = reduce_winner
+    if usage is not None:
+        stub["usage"] = usage
     data = json.dumps(stub).encode("utf-8")
 
     # Shrink until strictly under the cap (>=, matching Go's `< 4096`), never

@@ -355,7 +355,7 @@ func execLoaderPod(
 	ns, oldUID, pvcName, pvcTgzPath string,
 	errOut io.Writer,
 ) error {
-	podName := fmt.Sprintf("tide-loader-%s", randSuffix(8))
+	podName := fmt.Sprintf("tide-loader-%s", randSuffix())
 
 	// T-29-03-02: SubPath=<oldUID>/workspace — RW mount confined to that subtree.
 	// T-29-03-01: pod command is a fixed string (no user-controlled interpolation).

@@ -1,0 +1,140 @@
+=== kubectl get project -n tide-shadow-pair-plan-rung -o yaml (status) ===
+{
+    "boundaryPush": {},
+    "budget": {
+        "costSpentCents": 46,
+        "plannerRolledUpUID": "tide-project-053e2cb1-0dc4-49fe-ac7a-a4a7b295414c-1",
+        "tokensSpent": 15450,
+        "windowStart": "2026-07-27T23:35:55Z"
+    },
+    "conditions": [
+        {
+            "lastTransitionTime": "2026-07-27T23:35:43Z",
+            "message": "Init Job tide-init-053e2cb1-0dc4-49fe-ac7a-a4a7b295414c completed successfully",
+            "reason": "Initialized",
+            "status": "True",
+            "type": "Ready"
+        },
+        {
+            "lastTransitionTime": "2026-07-27T23:35:43Z",
+            "message": "Planner Job tide-project-053e2cb1-0dc4-49fe-ac7a-a4a7b295414c-1 dispatched",
+            "reason": "PlannerDispatched",
+            "status": "True",
+            "type": "AuthoringPlanner"
+        },
+        {
+            "lastTransitionTime": "2026-07-27T23:35:51Z",
+            "message": "Clone Job succeeded; run branch provisioned.",
+            "observedGeneration": 2,
+            "reason": "CloneSucceeded",
+            "status": "False",
+            "type": "CloneFailed"
+        },
+        {
+            "lastTransitionTime": "2026-07-27T23:36:01Z",
+            "message": "Run branch \"tide/run-shadow-pair-plan-rung-project-1785195343\" pushed to remote (job tide-push-053e2cb1-0dc4-49fe-ac7a-a4a7b295414c)",
+            "reason": "Pushed",
+            "status": "True",
+            "type": "BoundaryPushed"
+        }
+    ],
+    "git": {
+        "baseSHA": "dbe55173b5f85818bafb9e91a9ade0db812a399b",
+        "branchName": "tide/run-shadow-pair-plan-rung-project-1785195343",
+        "cloneComplete": true,
+        "lastPushedSHA": "b909e3bc492d401a3c1790404cf46c9ea69d030e"
+    },
+    "loopStatus": {},
+    "phase": "Running",
+    "plannerSpanEmittedUID": "71e879a0-1e43-47dd-8d66-1c60a6891cba",
+    "projectReporterSpawnedUID": "71e879a0-1e43-47dd-8d66-1c60a6891cba"
+}
+
+=== kubectl get task -n tide-shadow-pair-plan-rung -o wide ===
+NAME                              PHASE       STATUS   AGE
+shadow-pair-plan-rung-reduce      Succeeded            8m30s
+shadow-pair-plan-rung-reduce-s0   Succeeded            8m30s
+shadow-pair-plan-rung-reduce-s1   Succeeded            8m30s
+
+=== tidepool group Task status ===
+{
+    "completedAt": "2026-07-27T23:40:37Z",
+    "conditions": [
+        {
+            "lastTransitionTime": "2026-07-27T23:36:11Z",
+            "message": "tidepool shadow-pair-plan-rung-reduce: waiting for all 2 sibling(s) to reach a terminal phase",
+            "reason": "AwaitingDispatch",
+            "status": "True",
+            "type": "Reconciling"
+        },
+        {
+            "lastTransitionTime": "2026-07-27T23:40:37Z",
+            "message": "tidepool quorum reduce reached reduce.minSuccess approvals; group converged with no billable Job dispatched",
+            "reason": "TidepoolQuorumApproved",
+            "status": "True",
+            "type": "Succeeded"
+        }
+    ],
+    "loopStatus": {},
+    "phase": "Succeeded"
+}
+
+=== SystemCandidate ===
+apiVersion: v1
+items:
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: SystemCandidate
+  metadata:
+    annotations:
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemCandidate","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-candidate","namespace":"tide-shadow-pair-plan-rung"},"spec":{"changedPaths":["cmd/tide-langgraph-verifier/","charts/tide/values.yaml"],"description":"Rung 1 (plan) shadow-pair candidate: the LangGraph write-capable authoring image as the plan-level planner runtime, compared against the CLI subagent incumbent at the SAME rung (Phase 57 MIG-04). This experiment is the cheap-tier mechanics lap (plan 57-14) — no promotion is applied from it.","identity":{"runtimeVersion":"ghcr.io/jsquirrelz/tide-langgraph-verifier:57-18"},"kind":"runtime","projectRef":"shadow-pair-plan-rung-project","target":{"field":"image","level":"plan","value":"ghcr.io/jsquirrelz/tide-langgraph-verifier:57-18"},"version":"rung1-plan-mechanics"}}
+    creationTimestamp: "2026-07-27T23:36:11Z"
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: shadow-pair-plan-rung-candidate
+    namespace: tide-shadow-pair-plan-rung
+    resourceVersion: "27215"
+    uid: 910c5c24-9dec-4138-b0ee-b8356b62b57b
+  spec:
+    changedPaths:
+    - cmd/tide-langgraph-verifier/
+    - charts/tide/values.yaml
+    description: 'Rung 1 (plan) shadow-pair candidate: the LangGraph write-capable
+      authoring image as the plan-level planner runtime, compared against the CLI
+      subagent incumbent at the SAME rung (Phase 57 MIG-04). This experiment is the
+      cheap-tier mechanics lap (plan 57-14) — no promotion is applied from it.'
+    identity:
+      runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:57-18
+    kind: runtime
+    projectRef: shadow-pair-plan-rung-project
+    target:
+      field: image
+      level: plan
+      value: ghcr.io/jsquirrelz/tide-langgraph-verifier:57-18
+    version: rung1-plan-mechanics
+  status:
+    conditions:
+    - lastTransitionTime: "2026-07-27T23:36:11Z"
+      message: SystemCandidate resolved and labeled
+      reason: Validated
+      status: "True"
+      type: Ready
+    phase: Pending
+kind: List
+metadata:
+  resourceVersion: ""
+
+=== SystemExperiment (NONE APPLIED — this plan's scope stop) ===
+No resources found in tide-shadow-pair-plan-rung namespace.
+
+=== PromotionRecord check (must be empty — no promotion in this lap) ===
+(empty above == no PromotionRecord)
+
+=== jobs ===
+NAME                                                    STATUS     COMPLETIONS   DURATION   AGE
+tide-plan-37293968-1d70-4de7-bc32-766790eade35-1        Complete   1/1           4m26s      9m36s
+tide-project-053e2cb1-0dc4-49fe-ac7a-a4a7b295414c-1     Complete   1/1           12s        8m59s
+tide-push-053e2cb1-0dc4-49fe-ac7a-a4a7b295414c          Failed     0/1           3m41s      3m41s
+tide-push-wave-37293968-1d70-4de7-bc32-766790eade35-1   Complete   1/1           4s         4m5s
+tide-task-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e-1        Complete   1/1           4m25s      8m31s
+tide-task-f1962461-fc45-43b1-bad0-c73bc66da6a2-1        Complete   1/1           2m16s      8m30s

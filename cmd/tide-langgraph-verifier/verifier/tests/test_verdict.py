@@ -79,6 +79,52 @@ def test_classify_verdict_fails_closed(raw: str, want: verdict.Verdict) -> None:
     assert verdict.classify_verdict(raw) == want
 
 
+def test_parse_gate_decision_preserves_summary_and_findings() -> None:
+    raw = json.dumps(
+        {
+            "verdict": "REPAIRABLE",
+            "summary": "one deviation found",
+            "findings": [
+                {
+                    "dimension": "correctness",
+                    "severity": "advisory",
+                    "confidence": "medium",
+                    "evidence": "model differs from baseline",
+                    "suggestedFix": "re-run with the baseline model",
+                }
+            ],
+        }
+    )
+
+    decoded = verdict.parse_gate_decision(raw)
+
+    assert decoded.verdict == verdict.Verdict.REPAIRABLE
+    assert decoded.summary == "one deviation found"
+    assert len(decoded.findings) == 1
+    assert decoded.findings[0].dimension == "correctness"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "{not valid json",
+        '{"summary":"no verdict field","findings":[]}',
+        '{"verdict":"REJECTED"}',
+    ],
+)
+def test_parse_gate_decision_fails_closed_matches_classify_verdict(raw: str) -> None:
+    """parse_gate_decision's verdict enum must NEVER diverge from
+    classify_verdict on the same input — the fail-closed guarantee this
+    phase's whole raison d'être depends on."""
+    decoded = verdict.parse_gate_decision(raw)
+
+    assert decoded.verdict == verdict.classify_verdict(raw)
+    assert decoded.verdict == verdict.Verdict.BLOCKED
+    assert decoded.summary == ""
+    assert decoded.findings == []
+
+
 def test_verify_extraction_round_trips(tmp_path: Path, envelope_in_dict) -> None:
     # gateCommand is a STRING on the Go wire contract (VerifyContext.GateCommand
     # is `string`, envelope.go:399; Go tests use "go test ./..."), not an argv
@@ -246,7 +292,7 @@ def test_gate_command_dominance_forces_non_approved_on_red_command(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "false", "true"]},
             )
         )
@@ -257,7 +303,7 @@ def test_gate_command_dominance_forces_non_approved_on_red_command(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0  # the verifier process itself ran to completion
@@ -285,7 +331,7 @@ def test_gate_command_all_green_plus_llm_approved_stays_approved(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "true"]},
             )
         )
@@ -296,7 +342,7 @@ def test_gate_command_all_green_plus_llm_approved_stays_approved(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result("all clear"),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("all clear"),
     )
 
     assert exit_code == 0
@@ -321,7 +367,7 @@ def test_empty_commands_list_stays_fail_closed_never_approved(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "", "commands": []},
             )
         )
@@ -332,12 +378,252 @@ def test_empty_commands_list_stays_fail_closed_never_approved(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result("nothing to check"),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("nothing to check"),
     )
 
     assert exit_code == 0
     out = json.loads((tmp_path / "out.json").read_text())
     assert out["verdict"]["verdict"] != "APPROVED"
+
+
+def test_system_level_dispatch_with_no_verify_writes_llm_verdict_directly(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """Phase 55 SC1 regression: a System-loop dispatch (role=verifier,
+    level=system, NO env.verify — internal/systemloop/experiment_controller.go
+    never sets EnvelopeIn.Verify) must have its LLM judgment actually
+    written, not silently dropped. Before this fix, verdict_out stayed None
+    unconditionally whenever command_results was None, so `out.json` never
+    carried a "verdict" key at all and the Go-side ClassifyVerdict fail-closed
+    every System-loop dispatch to BLOCKED regardless of the LLM's real
+    judgment (found live on kind: a real APPROVED-worthy candidate came back
+    BLOCKED with an empty gateDecision)."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("candidate meets baseline"),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert "verdict" in out
+    assert out["verdict"]["verdict"] == "APPROVED"
+    assert out["verdict"]["summary"] == "candidate meets baseline"
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["gateDecision"] == "APPROVED"
+
+
+def test_system_level_dispatch_stays_fail_closed_on_unparseable_llm_output(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """The System-loop pure-judgment path is fail-closed exactly like every
+    other verdict path: prose (no structured_response) never becomes a
+    silent APPROVED."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: "I think this looks fine.",
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "BLOCKED"
+
+
+# ---------------------------------------------------------------------------
+# Phase 60 plan 12 (T-60-12-01/02/03): structural executor-floor gate
+# dominance. relap-5's exact live shape — a level=='system' floor dispatch
+# whose captured candidate gate result could only have read FAIL/unavailable,
+# but whose LLM narrated "passing gate result" and the verdict was written
+# APPROVED anyway, because __main__.py trusted the LLM's GateDecision
+# directly with no code-level cross-check. These tests inject the captured
+# gate result by monkeypatching executor_evidence.substitute_executor_evidence
+# (isolating the __main__ dominance logic from the worktree/subprocess
+# machinery, which test_executor_evidence.py covers directly).
+# ---------------------------------------------------------------------------
+
+
+def test_executor_floor_gate_dominance_forces_non_approved_on_red_candidate_gate(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """RED (the relap-5 shape): a captured candidate gate result that is NOT
+    exactly PASS must structurally downgrade an LLM APPROVED to REPAIRABLE
+    with an explicit gate-command blocker finding — code-enforced, not
+    prompt-encouraged. Fails against HEAD (pre-plan-60-12), which trusts the
+    LLM's GateDecision directly and writes APPROVED."""
+    monkeypatch.setattr(
+        entrypoint.executor_evidence,
+        "substitute_executor_evidence",
+        lambda prompt, workspace_root: (
+            prompt,
+            entrypoint.executor_evidence.ExecutorFloorGateEvidence(
+                candidate_gate_result="FAIL (exit_code=1)", reference_gate_result="PASS"
+            ),
+        ),
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(
+            "diff correctly implements the task with passing gate result"
+        ),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "REPAIRABLE"
+    gate_findings = [f for f in out["verdict"]["findings"] if f["dimension"] == "gate-command"]
+    assert len(gate_findings) == 1
+    assert gate_findings[0]["severity"] == "blocker"
+    assert "FAIL (exit_code=1)" in gate_findings[0]["evidence"]
+    # T-60-12-02 auditability: the captured gate result is persisted into
+    # the verdict's own summary, not just the finding.
+    assert "candidate=FAIL (exit_code=1)" in out["verdict"]["summary"]
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["gateDecision"] == "REPAIRABLE"
+    assert stub["highSeverityCount"] == 1
+
+
+def test_executor_floor_gate_dominance_never_pulls_blocked_back_up(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """RED variant: when the LLM itself already returned BLOCKED, a red
+    candidate gate result must not soften it to REPAIRABLE — dominance only
+    ever pulls a verdict DOWN, never up past what the LLM itself already
+    said. BLOCKED stays BLOCKED, still carrying the gate-command blocker
+    finding."""
+    monkeypatch.setattr(
+        entrypoint.executor_evidence,
+        "substitute_executor_evidence",
+        lambda prompt, workspace_root: (
+            prompt,
+            entrypoint.executor_evidence.ExecutorFloorGateEvidence(
+                candidate_gate_result="unavailable — no fixture gate command was resolved for this rung",
+                reference_gate_result="PASS",
+            ),
+        ),
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+    blocked_llm_result = json.dumps(
+        {"verdict": "BLOCKED", "summary": "candidate diverges materially", "findings": []}
+    )
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: blocked_llm_result,
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "BLOCKED"
+    gate_findings = [f for f in out["verdict"]["findings"] if f["dimension"] == "gate-command"]
+    assert len(gate_findings) == 1
+    assert gate_findings[0]["severity"] == "blocker"
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["gateDecision"] == "BLOCKED"
+
+
+def test_executor_floor_gate_dominance_preserves_genuine_pass_approved(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """NEGATIVE (must never over-downgrade, T-60-12-03): a candidate gate
+    result of exactly PASS leaves the LLM's APPROVED untouched — dominance
+    only ever pulls a verdict down, never converts a legitimate approval."""
+    monkeypatch.setattr(
+        entrypoint.executor_evidence,
+        "substitute_executor_evidence",
+        lambda prompt, workspace_root: (
+            prompt,
+            entrypoint.executor_evidence.ExecutorFloorGateEvidence(
+                candidate_gate_result="PASS", reference_gate_result="PASS"
+            ),
+        ),
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="verifier",
+                level="system",
+                provider={"vendor": "anthropic", "model": "claude-opus-4-8"},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("candidate meets baseline"),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "APPROVED"
+    gate_findings = [f for f in out["verdict"]["findings"] if f["dimension"] == "gate-command"]
+    assert gate_findings == []
+    # Auditable even on the PASS path — the summary carries the annotation,
+    # never just a silent pass-through.
+    assert "candidate=PASS" in out["verdict"]["summary"]
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["gateDecision"] == "APPROVED"
+    assert stub["highSeverityCount"] == 0
 
 
 def test_run_commands_out_of_band_records_timeout_as_nonzero(
@@ -348,7 +634,11 @@ def test_run_commands_out_of_band_records_timeout_as_nonzero(
     an uncaught timeout would abort main() with a traceback before a structured
     verdict/stub is written. _run_commands_out_of_band must instead record the
     timed-out command as a non-zero (124) so _assemble_verdict emits the
-    deterministic gate-command blocker finding."""
+    deterministic gate-command blocker finding.
+
+    Phase 63 plan 63-14: the return element widened from a two-tuple
+    (command, exit_code) to a three-tuple (command, exit_code, output) — a
+    timed-out command's output is an explicit timeout marker, never empty."""
     # Shrink the timeout so a trivially-hanging command trips it fast.
     monkeypatch.setattr(entrypoint.tools, "GATE_COMMAND_TIMEOUT_SECONDS", 0.2)
 
@@ -356,7 +646,12 @@ def test_run_commands_out_of_band_records_timeout_as_nonzero(
         ["true", "sleep 5"], str(fixture_worktree)
     )
 
-    assert results == [("true", 0), ("sleep 5", 124)]
+    assert len(results) == 2
+    assert results[0][0] == "true"
+    assert results[0][1] == 0
+    assert results[1][0] == "sleep 5"
+    assert results[1][1] == 124
+    assert "timed out after 0.2s" in results[1][2]
 
     # And the timed-out command forces a non-APPROVED verdict with a
     # gate-command blocker finding (structured, not a crash).
@@ -365,6 +660,7 @@ def test_run_commands_out_of_band_records_timeout_as_nonzero(
     gate_findings = [f for f in decision.findings if f.dimension == "gate-command"]
     assert len(gate_findings) == 1
     assert "exit_code=124" in gate_findings[0].evidence
+    assert "timed out after 0.2s" in gate_findings[0].evidence
 
 
 def test_timed_out_gate_command_writes_structured_verdict_not_crash(
@@ -380,7 +676,7 @@ def test_timed_out_gate_command_writes_structured_verdict_not_crash(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "sleep 5", "commands": ["sleep 5"]},
             )
         )
@@ -391,7 +687,7 @@ def test_timed_out_gate_command_writes_structured_verdict_not_crash(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0  # the verifier process ran to completion, no traceback
@@ -419,7 +715,7 @@ def test_tide_gate_command_env_set_from_canonical_gate_command_before_agent_runs
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "make test", "commands": ["true"]},
             )
         )
@@ -427,7 +723,7 @@ def test_tide_gate_command_env_set_from_canonical_gate_command_before_agent_runs
     stub_path = tmp_path / "termination-log"
     seen: dict[str, str] = {}
 
-    def _spy_run_agent(model, prompt) -> str:  # noqa: ARG001
+    def _spy_run_agent(model, prompt, *, usage_sink: dict | None = None) -> str:  # noqa: ARG001
         seen["gate_command_env"] = os.environ.get("TIDE_GATE_COMMAND", "")
         return _approved_llm_result()
 
@@ -441,17 +737,19 @@ def test_tide_gate_command_env_set_from_canonical_gate_command_before_agent_runs
     assert seen["gate_command_env"] == "make test"
 
 
-def test_main_rejects_langgraph_verify_dispatch_from_wrong_vendor(
+def test_main_rejects_verify_dispatch_from_wrong_vendor(
     tmp_path: Path, envelope_in_dict
 ) -> None:
-    """D-02: the image now refuses any vendor other than "langgraph" —
-    including "anthropic", the prior sentinel — at startup, before any
-    gate-command work happens."""
+    """Phase 63 D-08/PROV-01: SUPPORTED_VENDORS is the IMAGE-CAPABILITY gate
+    ({"anthropic", "openai"} as of this plan) — the image refuses any vendor
+    outside that set ("google" here, a recognized-but-not-yet-enabled
+    vendor per pkg/dispatch.enabledVendors; Gemini is out of scope this
+    milestone) at startup, before any gate-command work happens."""
     in_path = tmp_path / "in.json"
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "google", "model": "gemini-x"},
                 verify={"gateCommand": "true", "commands": ["true"]},
             )
         )

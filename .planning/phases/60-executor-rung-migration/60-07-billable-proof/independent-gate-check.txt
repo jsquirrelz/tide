@@ -1,0 +1,4 @@
+=== s0 build/test ===
+pattern ./...: directory prefix . does not contain main module or its selected dependencies
+=== s1 build/test ===
+pattern ./...: directory prefix . does not contain main module or its selected dependencies

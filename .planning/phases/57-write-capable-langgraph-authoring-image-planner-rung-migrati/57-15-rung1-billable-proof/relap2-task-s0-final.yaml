@@ -1,0 +1,56 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  creationTimestamp: "2026-07-28T22:30:22Z"
+  finalizers:
+  - tideproject.k8s/task-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+    tideproject.k8s/tidepool-group: shadow-pair-plan-rung-reduce
+    tideproject.k8s/tidepool-index: "0"
+    tideproject.k8s/tidepool-role: sibling
+    tideproject.k8s/wave-index: "0"
+  name: shadow-pair-plan-rung-reduce-s0
+  namespace: tide-shadow-pair-plan-rung
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Plan
+    name: shadow-pair-plan-rung-plan
+    uid: 73a4a236-e46e-4602-935a-74c74d708f9a
+  resourceVersion: "18783"
+  uid: 16016364-e6e8-4cbe-a4ff-c78f124f1965
+spec:
+  declaredOutputPaths:
+  - PLAN.md
+  dev: {}
+  dispatchOverride:
+    image: ghcr.io/jsquirrelz/tide-claude-subagent:57-18
+  filesTouched:
+  - PLAN.md
+  gates: {}
+  planRef: shadow-pair-plan-rung-plan
+  promptPath: children/shadow-pair-plan-rung-task.json
+  rung: plan
+  verification:
+    maxIterations: 0
+status:
+  attempt: 1
+  conditions:
+  - lastTransitionTime: "2026-07-28T22:30:23Z"
+    message: Job tide-task-16016364-e6e8-4cbe-a4ff-c78f124f1965-1 dispatched (attempt
+      1)
+    reason: Dispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-07-28T22:32:40Z"
+    message: Task completed successfully
+    reason: JobComplete
+    status: "True"
+    type: Succeeded
+  loopStatus: {}
+  phase: Succeeded
+  startedAt: "2026-07-28T22:30:23Z"
+  taskSpanEmittedUID: ba569f24-38d0-4e23-8762-bff6ef14c801

@@ -1,0 +1,62 @@
+Winner-carry proof — phase-rung shadow-pair (Phase 57.1 plan 03)
+==================================================================
+
+Winner sibling: shadow-pair-plan-rung-reduce-s0 (CLI/Reference, index 0)
+Winner Task UID: 1350b568-06a8-4515-afe6-0fdb3452ad48
+
+kubectl get task -n tide-shadow-pair-plan-rung -l tideproject.k8s/tidepool-winner=true:
+NAME                              PHASE       STATUS   AGE
+shadow-pair-plan-rung-reduce-s0   Succeeded            9m15s
+
+Materialized Plan children owned (Controller=true) by target Phase shadow-pair-plan-rung-phase:
+plan-01-add-farewell-function
+plan-02-wire-farewell-into-main
+plan-03-add-farewell-test
+shadow-pair-plan-rung-plan
+
+--- kubectl get plan plan-01-add-farewell-function -o yaml (ownerReferences + spec) ---
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Phase
+    name: shadow-pair-plan-rung-phase
+    uid: c2808cc3-8e8c-438f-b8b8-f58217477b7a
+  resourceVersion: "4028"
+  uid: 8429326c-3e1b-4e00-b228-134a52be0458
+{"phaseRef":"shadow-pair-plan-rung-phase","verification":{"maxIterations":0}}
+
+--- kubectl get plan plan-02-wire-farewell-into-main -o yaml (ownerReferences + spec) ---
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Phase
+    name: shadow-pair-plan-rung-phase
+    uid: c2808cc3-8e8c-438f-b8b8-f58217477b7a
+  resourceVersion: "3490"
+  uid: 337f0d31-6df3-4cd5-aacc-192289e2d4d2
+{"dependsOn":["plan-01-add-farewell-function"],"phaseRef":"shadow-pair-plan-rung-phase","verification":{"maxIterations":0}}
+
+--- kubectl get plan plan-03-add-farewell-test -o yaml (ownerReferences + spec) ---
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Phase
+    name: shadow-pair-plan-rung-phase
+    uid: c2808cc3-8e8c-438f-b8b8-f58217477b7a
+  resourceVersion: "3800"
+  uid: 0f9464eb-6368-49e0-a064-0055e624a2cb
+{"dependsOn":["plan-01-add-farewell-function"],"phaseRef":"shadow-pair-plan-rung-phase","verification":{"maxIterations":0}}
+
+Target Phase UID: c2808cc3-8e8c-438f-b8b8-f58217477b7a
+
+Cross-check: names materialized under the Phase match the winner's own EnvelopeOut.ChildCRDs names
+(plan-01-add-farewell-function, plan-02-wire-farewell-into-main, plan-03-add-farewell-test) — confirmed
+by direct comparison against out-sibling-0.json's childCRDs[].name.
+
+Winner's own tide/wt-<uid> branch is NOT the integration carrier (winner-carry materializes via the
+--winner-carry --require-children reporter, not a git-merge of the winner's branch — confirmed by
+3/3 Plan children present under the Phase with reduce Succeeded via TidepoolQuorumApproved, no
+WinnerCarriedNothing failure).

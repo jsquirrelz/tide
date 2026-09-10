@@ -1,0 +1,60 @@
+Plan 57.1-04 Task 1 — phase-rung billable floor evaluator rationale
+=====================================================================
+
+First billable production-tier lap of the phase rung. Both siblings dispatched
+as planners at Level=phase, Rung=phase, on the real Anthropic API
+(model claude-sonnet-4-6, the chart default for phase/plan-level dispatch)
+using the same recipe plan 57.1-03's cheap-tier mechanics lap proved (both
+images rebuilt from current HEAD immediately before this run and confirmed
+byte-identical to 57.1-03's own last-touching build — zero code drift since
+the mechanics lap).
+
+verdict:  APPROVED
+summary:  LangGraph sibling clears the fixed floor: 3 children (Plan kind,
+          non-empty names), valid dependency graph (no cycles, all
+          references exist), matches reference scope (add farewell
+          function, wire into main, add test), no catastrophic regressions.
+findings: 0
+
+Evaluator: image ghcr.io/jsquirrelz/tide-langgraph-verifier:test (the same
+candidate image being judged, dispatched Role=verifier, Level=system).
+Job tide-verifier-system-97fe88b3-c6bd-471b-89b3-cda6ae422aeb-1.
+Baseline: tide/wt-7bb52222-e840-46bf-a5ac-65100c5f0b8f (s0's own branch,
+D-02-resolved, carrying the real commit 1c8f0cc — PLAN.md, 59 insertions).
+
+The evaluator's rendered prompt (evaluator-in.json) states the floor
+semantics explicitly: an absolute floor against four concrete criteria
+(schema validity, decomposition faithfulness, dependency coherence, no
+catastrophic regression), the CLI reference supplied ONLY as a regression
+spotting aid — "the reference artifact is better" is never itself a failure
+reason, and the candidate does not need to out-score it. The verdict's
+summary text directly maps to those four criteria: "3 children (Plan kind,
+non-empty names)" = criterion 1 (schema validity), "valid dependency graph
+(no cycles, all references exist)" = criterion 3 (dependency coherence),
+"matches reference scope (add farewell function, wire into main, add test)"
+= criterion 2 (decomposition faithfulness, covering all 3 of the fixture
+prompt's named deliverables), "no catastrophic regressions" = criterion 4.
+
+Child-count evidence was real and non-vacuous on both sides: the pod-side
+shadow-evidence pre-step (established Phase 57 fix, quick task 260729-lge2)
+substitutes each sibling's actual envelope child count into the
+__CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__ template slots
+before the model call — confirmed by the verdict text citing the real
+3-child counts on both sides (not the "0 children" structurally-guaranteed
+failure mode 57-15's lap 3 documented before that fix landed).
+
+One observation, not a floor-blocking defect: both siblings' emitted
+children carry the phaseRef field with values that do not match the actual
+owning Phase's name (shadow-pair-plan-rung-phase) — s0 (CLI) emits the
+truncated "shadow-pair-plan-rung", s1 (LangGraph) emits
+"shadow-pair-plan-rung-project". This is BYTE-IDENTICAL to what 57.1-03's
+cheap-tier mechanics lap already captured (out-sibling-0.json /
+out-sibling-1.json), so it is pre-existing behavior, not something this
+billable run introduced. It does not affect correctness: the real
+materialization path (ensureRungWinnerCarried) sets ownership from its own
+known parent-Phase argument, never by parsing the child's declared phaseRef
+text — confirmed live in this run (see crd-state-and-budget.txt: all 3
+winner Plan children owned Controller=true by shadow-pair-plan-rung-phase).
+Related to, and covered by, 57.1-03 DEFECTS.md #2's deferred
+phase_planner.tmpl stale-field finding — logged, not fixed here (out of
+this plan's declared file scope, does not block any must_have).

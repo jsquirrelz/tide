@@ -1,0 +1,43 @@
+# tidepool-task.yaml — the single config-declared reduce-shaped Task that
+# drives the whole D-14.2 billable proof. Apply LAST (namespace.yaml
+# apply-order step 9), after hierarchy.yaml has cloned successfully and
+# seed-prompt-job.yaml has written this Task's promptPath file onto the
+# real per-Project PVC subpath.
+#
+# Spec.Tidepool.Reduce != nil with no existing group-membership label is
+# the CONFIG-DECLARED discriminator (task_controller.go Reconcile step 5):
+# the controller's expandConfigDeclaredTidepool auto-expands this ONE Task
+# into 3 sibling Tasks (judge-fixture-reduce-s0/-s1/-s2, each an identical
+# deep-copy of this Spec with Tidepool nil'd — internal/reporter/materialize.go
+# ExpandTidepool) and patches THIS Task in place into the group's reduce CR
+# (group/role labels + dependsOn extended over the 3 siblings). No sibling
+# YAML to hand-author — this is the whole point of the config-declared path
+# (Phase 56 FAN-02 D-01).
+#
+# strategy: judge dispatches a REAL billable LLM Job through the normal
+# envelope seam (dispatchTidepoolJudge, Phase 56 Plan 07) once all 3
+# siblings reach a terminal phase and minSuccess is met — the D-14.2
+# "billable prong" this whole fixture exists to prove.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  name: judge-fixture-reduce
+  namespace: tide-billable-judge-fixture
+  labels:
+    tideproject.k8s/project: judge-fixture-project
+    tideproject.k8s/wave-index: "0"
+spec:
+  planRef: judge-fixture-plan
+  promptPath: "children/judge-fixture-task.json"
+  filesTouched:
+    - main.go
+  declaredOutputPaths:
+    - main.go
+  tidepool:
+    # "n" is quoted: kubectl's YAML 1.1 parser coerces the bare key n: (like
+    # y:/no:/off:) to the boolean false, which then strict-decodes as the
+    # unknown field spec.tidepool.false. Quoting forces the literal key "n".
+    "n": 3
+    reduce:
+      strategy: judge
+      minSuccess: 2

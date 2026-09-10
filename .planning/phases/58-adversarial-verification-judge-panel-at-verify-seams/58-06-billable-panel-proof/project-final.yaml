@@ -1,0 +1,79 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Project","metadata":{"annotations":{},"labels":{"app.kubernetes.io/managed-by":"tide-fixture","app.kubernetes.io/name":"tide","tideproject.k8s/fixture":"verify-panel-k3"},"name":"verify-panel-fixture-project","namespace":"tide-verify-panel-fixture"},"spec":{"budget":{"absoluteCapCents":600},"gates":{"milestone":"auto","pauseBetweenWaves":false,"phase":"auto","plan":"auto","task":"auto"},"git":{"credsSecretRef":"tide-secrets","repoURL":"http://git-http-server.tide-verify-panel-fixture.svc.cluster.local/demo-remote.git"},"maxAttemptsPerTask":3,"providerSecretRef":"tide-secrets","schemaRevision":"v1alpha3","targetRepo":"http://git-http-server.tide-verify-panel-fixture.svc.cluster.local/demo-remote.git"}}
+  creationTimestamp: "2026-08-01T20:22:27Z"
+  finalizers:
+  - tideproject.k8s/project-cleanup
+  generation: 2
+  labels:
+    app.kubernetes.io/managed-by: tide-fixture
+    app.kubernetes.io/name: tide
+    tideproject.k8s/fixture: verify-panel-k3
+  name: verify-panel-fixture-project
+  namespace: tide-verify-panel-fixture
+  resourceVersion: "4172"
+  uid: 4eb4267e-2e46-4e61-b817-8d3af0183124
+spec:
+  budget:
+    absoluteCapCents: 600
+  failureProfile: strict
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+  git:
+    credsSecretRef: tide-secrets
+    repoURL: http://git-http-server.tide-verify-panel-fixture.svc.cluster.local/demo-remote.git
+  maxAttemptsPerTask: 3
+  planAdmission: {}
+  providerSecretRef: tide-secrets
+  schemaRevision: v1alpha3
+  secretRefs: {}
+  subagent:
+    levels: {}
+  targetRepo: http://git-http-server.tide-verify-panel-fixture.svc.cluster.local/demo-remote.git
+  verification: {}
+status:
+  boundaryPush:
+    attempts: 5
+    lastAttemptTime: "2026-08-01T20:31:32Z"
+    lastError: artifact-stage-failed
+  budget:
+    costSpentCents: 49
+    plannerRolledUpUID: tide-project-4eb4267e-2e46-4e61-b817-8d3af0183124-1
+    tokensSpent: 11707
+    windowStart: "2026-08-01T20:22:40Z"
+  conditions:
+  - lastTransitionTime: "2026-08-01T20:22:34Z"
+    message: Init Job tide-init-4eb4267e-2e46-4e61-b817-8d3af0183124 completed successfully
+    reason: Initialized
+    status: "True"
+    type: Ready
+  - lastTransitionTime: "2026-08-01T20:22:34Z"
+    message: Planner Job tide-project-4eb4267e-2e46-4e61-b817-8d3af0183124-1 dispatched
+    reason: PlannerDispatched
+    status: "True"
+    type: AuthoringPlanner
+  - lastTransitionTime: "2026-08-01T20:22:41Z"
+    message: Clone Job succeeded; run branch provisioned.
+    observedGeneration: 2
+    reason: CloneSucceeded
+    status: "False"
+    type: CloneFailed
+  - lastTransitionTime: "2026-08-01T20:26:22Z"
+    message: 'Boundary push did not land after 5 attempts; last error: "artifact-stage-failed"'
+    reason: PushFailed
+    status: "False"
+    type: BoundaryPushed
+  git:
+    baseSHA: d43cc3ee9e702084fd88097a2a47388053f09a55
+    branchName: tide/run-verify-panel-fixture-project-1785615754
+    cloneComplete: true
+  loopStatus: {}
+  phase: Running
+  plannerSpanEmittedUID: 580da8ea-950c-4c8e-b70a-755f64f5432a
+  projectReporterSpawnedUID: 580da8ea-950c-4c8e-b70a-755f64f5432a

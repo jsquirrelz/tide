@@ -1,0 +1,18 @@
+* master
++ tide/run-shadow-pair-plan-rung-project-1785383143
++ tide/wt-12895da7-8b29-4964-bbaf-10477aa3339c
++ tide/wt-43e2e397-cd85-406d-8707-e3ec8bf375ad
++ tide/wt-57b44acc-2096-4d44-9d81-663ceb638976
++ tide/wt-a448c244-7caa-44b6-a4bc-3bd3d8993efb
+  remotes/origin/master
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785350424
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785383143
+--- s0 ---
+17708fa tide: task 57b44acc-2096-4d44-9d81-663ceb638976 authored
+ PLAN.md                             | 50 +++++++++++++++++++++++++++++++++++++
+ children/task-01-farewell-impl.json | 11 ++++++++
+ children/task-02-farewell-test.json | 11 ++++++++
+ 3 files changed, 72 insertions(+)
+--- s1 (envelope-emitting; branch legitimately at base) ---
+b9d5800 tide: stage planning artifacts (project)
+f54097f Initial fixture content (Phase 5 D-B3)

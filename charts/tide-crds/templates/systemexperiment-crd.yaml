@@ -1,0 +1,372 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: systemexperiments.tideproject.k8s
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.20.1
+    helm.sh/resource-policy: keep
+  labels:
+  {{- include "tide-crds.labels" . | nindent 4 }}
+spec:
+  group: tideproject.k8s
+  names:
+    kind: SystemExperiment
+    listKind: SystemExperimentList
+    plural: systemexperiments
+    singular: systemexperiment
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.candidateRef
+      name: Candidate
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha3
+    schema:
+      openAPIV3Schema:
+        description: SystemExperiment is the Schema for the systemexperiments API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec defines the desired state of SystemExperiment
+            properties:
+              baseline:
+                description: |-
+                  Baseline declares the trailing baseline this experiment compares the
+                  candidate against. Stays REQUIRED and keeps its meaning even for a
+                  shadow-pair experiment: Baseline.Ref is the CLI sibling's committed
+                  branch (D-02), which satisfies Phase 55's declared-baseline contract —
+                  a git-committed ref plus prose, deliberately never a rolling
+                  telemetry query.
+                properties:
+                  ref:
+                    description: |-
+                      Ref is the git-committed baseline identifier this experiment compares
+                      its candidate against (e.g. a tag, SHA, or ratchet-file version).
+                    minLength: 1
+                    type: string
+                  summary:
+                    description: |-
+                      Summary is bounded prose describing the baseline's behavior/metrics,
+                      given to the evaluator as comparison context.
+                    maxLength: 4096
+                    type: string
+                required:
+                - ref
+                type: object
+              candidateRef:
+                description: |-
+                  CandidateRef is the name of the SystemCandidate (same namespace) this
+                  experiment evaluates.
+                minLength: 1
+                type: string
+              projectRef:
+                description: ProjectRef is the name of the owning Project (same namespace).
+                minLength: 1
+                type: string
+              shadowPair:
+                description: |-
+                  ShadowPair, when set, marks this experiment as a Phase-57 shadow-pair
+                  rung judgment: it renders the floor-semantics evaluator prompt
+                  (RenderShadowFloorPrompt / templates/system_shadow.tmpl) instead of
+                  the comparative candidate-vs-baseline one (D-03/D-04 — the gate is an
+                  absolute floor, never a contest; the incumbent CLI runtime is
+                  disqualified on structural grounds a quality judge cannot measure).
+                  When unset, behavior is byte-identical to today.
+                properties:
+                  rung:
+                    description: |-
+                      Rung is the DISPATCH level under judgment — the envelope Level value
+                      a rung-marked sibling actually dispatched as (TidepoolSpec.Rung),
+                      NOT a PromotionTarget.Level config key. For the four planner rungs
+                      the two intentionally differ: internal/controller/dispatch_helpers.go's
+                      levelOverrideKey maps a "project" rung's dispatch to the
+                      Levels.Milestone config tier (level keys name the artifact each
+                      dispatch PRODUCES: project authors MILESTONE.md, so
+                      levelOverrideKey("project") == "milestone"), while this field always
+                      names the DISPATCH level itself. The "task" rung (Phase 60) has no
+                      such divergence — it resolves through Levels.Task like an ordinary
+                      executor dispatch.
+                    enum:
+                    - project
+                    - milestone
+                    - phase
+                    - plan
+                    - task
+                    minLength: 1
+                    type: string
+                  tidepoolGroup:
+                    description: |-
+                      TidepoolGroup is the name of the tidepool group (the reduce Task's own
+                      name, which is the group ID stamped as owner.LabelTidepoolGroup on
+                      every sibling — internal/owner's D-15 vocabulary) whose N=2 siblings
+                      this experiment judges.
+                    minLength: 1
+                    type: string
+                required:
+                - rung
+                - tidepoolGroup
+                type: object
+            required:
+            - baseline
+            - candidateRef
+            - projectRef
+            type: object
+          status:
+            description: status defines the observed state of SystemExperiment
+            properties:
+              candidateIdentity:
+                description: |-
+                  CandidateIdentity echoes the candidate's recorded identity at dispatch
+                  time — SYS-01's recorded identity requirement.
+                properties:
+                  model:
+                    description: |-
+                      Model is the model identifier this candidate runs under, mirroring
+                      pkg/dispatch.RunEvidence.Model.
+                    type: string
+                  promptVersion:
+                    description: |-
+                      PromptVersion is the compiled-in prompt-template version this candidate
+                      renders, mirroring pkg/dispatch.RunEvidence.PromptVersion.
+                    type: string
+                  runtimeVersion:
+                    description: |-
+                      RuntimeVersion is the executor runtime (CLI/image) version this
+                      candidate runs under, mirroring pkg/dispatch.RunEvidence.RuntimeVersion.
+                    type: string
+                type: object
+              candidateKind:
+                description: |-
+                  CandidateKind echoes SystemCandidate.Spec.Kind at dispatch time.
+                  Together with CandidateTarget it snapshots the exact promotable
+                  surface the evidence covers: promotion applies THIS snapshot, never a
+                  re-read of the live SystemCandidate at approval time — a candidate
+                  mutated between the AwaitingApproval park and the human approve
+                  (bait-and-switch on Target.Value) can no longer ride through the gate
+                  on evidence that never covered it.
+                type: string
+              candidateTarget:
+                description: |-
+                  CandidateTarget echoes SystemCandidate.Spec.Target at dispatch time
+                  (nil for template/prompt kinds, which have no live toggle). See
+                  CandidateKind for the snapshot-promotion rationale.
+                properties:
+                  field:
+                    description: Field names which LevelConfig field a promoted candidate
+                      patches.
+                    enum:
+                    - model
+                    - vendor
+                    - image
+                    type: string
+                  level:
+                    description: Level names which Levels.<level> tier a promoted candidate
+                      patches.
+                    enum:
+                    - milestone
+                    - phase
+                    - plan
+                    - task
+                    type: string
+                  value:
+                    description: |-
+                      Value is the candidate's proposed value for Field at Level, applied on
+                      promotion approval.
+                    minLength: 1
+                    type: string
+                required:
+                - field
+                - level
+                - value
+                type: object
+              candidateVersion:
+                description: CandidateVersion echoes SystemCandidate.Spec.Version at
+                  dispatch time.
+                type: string
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              costCents:
+                description: |-
+                  CostCents is the settled actual evaluator cost for this experiment —
+                  the derived eval-pool input (SYS-04): the pool spend is DERIVED by
+                  summing SystemExperiment.Status.CostCents across experiments, never
+                  cached elsewhere.
+                format: int64
+                minimum: 0
+                type: integer
+              evaluation:
+                description: |-
+                  Evaluation embeds the existing Phase-49 EvaluationSummary contract
+                  verbatim — never a parallel verdict schema. The candidate-vs-baseline
+                  judgment produces the same shape every other TIDE evaluator does.
+                properties:
+                  completedAt:
+                    description: CompletedAt is when the evaluator produced this verdict.
+                    format: date-time
+                    type: string
+                  decision:
+                    description: |-
+                      Decision is the locally-scoped verdict string ("APPROVED",
+                      "REPAIRABLE", or "BLOCKED") — never the imported pkg/dispatch.GateDecision
+                      type, per the two-homes design note above.
+                    enum:
+                    - APPROVED
+                    - REPAIRABLE
+                    - BLOCKED
+                    type: string
+                  findingsCount:
+                    description: |-
+                      FindingsCount is the total number of findings the evaluator reported,
+                      without the findings[] array itself.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  highSeverityCount:
+                    description: |-
+                      HighSeverityCount is the number of findings at the highest severity
+                      tier the evaluator reported.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                type: object
+              exitReason:
+                description: |-
+                  ExitReason records why this experiment stopped (mirrors the loop
+                  ExitReason vocabulary conceptually; free-form here since the System
+                  loop's exit vocabulary is not yet consumed by ResolveLoopPolicy).
+                type: string
+              phase:
+                type: string
+              promotion:
+                description: |-
+                  Promotion is written AT promotion time so a rollback is a lookup, not
+                  a re-derivation.
+                properties:
+                  appliedAt:
+                    description: AppliedAt is when the promotion was applied.
+                    format: date-time
+                    type: string
+                  field:
+                    description: Field echoes the promoted PromotionTarget.Field.
+                    type: string
+                  level:
+                    description: Level echoes the promoted PromotionTarget.Level.
+                    type: string
+                  mechanism:
+                    description: |-
+                      Mechanism names how the promotion was applied — a live Levels.<level>
+                      config patch (config/runtime-kind candidates) or a git-mediated
+                      revert/redeploy (template/prompt-kind candidates, RESEARCH.md Pitfall 3).
+                    enum:
+                    - levelsPatch
+                    - git
+                    type: string
+                  previousValue:
+                    description: |-
+                      PreviousValue is the pre-promotion value of Level.Field, recorded so a
+                      rollback can restore it exactly. A nil pointer means the field was
+                      unset before promotion; a pointer to "" means it was explicitly empty.
+                    type: string
+                  value:
+                    description: Value echoes the promoted PromotionTarget.Value.
+                    type: string
+                type: object
+              rolledBackAt:
+                description: |-
+                  RolledBackAt is when this experiment's promotion was rolled back, if
+                  ever.
+                format: date-time
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: []
+  storedVersions: []

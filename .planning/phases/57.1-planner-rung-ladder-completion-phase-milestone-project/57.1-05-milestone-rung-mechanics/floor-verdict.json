@@ -1,0 +1,34 @@
+{
+    "verdict": "REPAIRABLE",
+    "summary": "Candidate emits three valid phases with coherent dependencies, but milestoneRef differs from reference\u2014fixable by alignment with trailing baseline naming convention.",
+    "findings": [
+        {
+            "dimension": "schema-validity",
+            "severity": "advisory",
+            "confidence": "high",
+            "evidence": "All three emitted children carry Kind=Phase, non-empty names (phase-01-add-farewell-function, phase-02-wire-farewell-into-main, phase-03-add-farewell-test), and milestoneRef attributes are present. Children are correctly formed CRD-like objects with the required metadata fields.",
+            "suggestedFix": ""
+        },
+        {
+            "dimension": "dependency-coherence",
+            "severity": "advisory",
+            "confidence": "high",
+            "evidence": "Declared dependencies are: phase-02 depends on phase-01, phase-03 depends on phase-01. Both referenced phases exist in the emission. No cycles are present. Dependency graph is a valid DAG.",
+            "suggestedFix": ""
+        },
+        {
+            "dimension": "catastrophic-regression",
+            "severity": "advisory",
+            "confidence": "high",
+            "evidence": "Emission contains 3 children (not empty, not single mega-child). Children have distinct names, no duplication detected. Structure is coherent with reference emission structure.",
+            "suggestedFix": ""
+        },
+        {
+            "dimension": "decomposition-faithfulness",
+            "severity": "major",
+            "confidence": "high",
+            "evidence": "Candidate milestoneRef values are 'shadow-pair-plan-rung-project', whereas reference uses 'add-farewell-feature'. Although both emissions cover the same three phases (add-farewell-function, wire-farewell-into-main, add-farewell-test), the milestoneRef mismatch suggests potential naming convention deviation. This appears fixable by using the same milestone name convention as the trailing baseline.",
+            "suggestedFix": ""
+        }
+    ]
+}

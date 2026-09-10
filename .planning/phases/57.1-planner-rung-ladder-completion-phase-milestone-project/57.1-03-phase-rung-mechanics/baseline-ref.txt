@@ -1,0 +1,14 @@
+baseline.ref (D-02 deterministic derivation) — phase-rung shadow-pair
+=======================================================================
+
+Derived: tide/wt-$(kubectl get task shadow-pair-plan-rung-reduce-s0 -n tide-shadow-pair-plan-rung -o jsonpath='{.metadata.uid}')
+
+Live spec.baseline.ref on the applied SystemExperiment:
+tide/wt-1350b568-06a8-4515-afe6-0fdb3452ad48
+
+Confirmed neither the placeholder (__CLI_SIBLING_BRANCH__) nor a tide/run-<project>-<unix> shared run branch.
+
+Confirmed the ref carries a real commit (refs/heads/tide/wt-1350b568-06a8-4515-afe6-0fdb3452ad48 in the bare repo):
+3feb0a00186d59c381f02f3c9393071520a29afd
+
+Matches the CLI sibling's own reported git.headSHA in out-sibling-0.json (3feb0a00186d59c381f02f3c9393071520a29afd).

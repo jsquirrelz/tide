@@ -7,11 +7,17 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from langgraph.errors import GraphRecursionError
 
 from verifier import __main__ as entrypoint
 from verifier import agent
+from verifier import envelope
+from verifier.childcrd import ChildCRDEmission
+from verifier.envelope import EnvelopeIn
+from verifier.params import ParamsError
 
 
 class FakeToolCallingModel(GenericFakeChatModel):
@@ -66,6 +72,154 @@ def test_run_agent_one_tool_call_then_final_answer(monkeypatch, fixture_worktree
     result_text = agent.run_agent(model, "run the gate command")
 
     assert result_text == "gate passed"
+
+
+def test_run_agent_sums_usage_across_rounds(monkeypatch, fixture_worktree: Path) -> None:
+    """D-1: a multi-round tool-calling loop must SUM usage_metadata across
+    every AIMessage, not sample only the last one — the same two-message
+    tool-call-then-answer shape as test_run_agent_one_tool_call_then_final_answer,
+    each message now carrying usage_metadata."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+    model = _fake_model(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "run_gate_command", "args": {}, "id": "call-1"}],
+                usage_metadata={
+                    "input_tokens": 100,
+                    "output_tokens": 10,
+                    "total_tokens": 110,
+                    "input_token_details": {"cache_read": 5, "cache_creation": 2},
+                },
+            ),
+            AIMessage(
+                content="gate passed",
+                usage_metadata={
+                    "input_tokens": 250,
+                    "output_tokens": 40,
+                    "total_tokens": 290,
+                },
+            ),
+        ]
+    )
+    usage_sink: dict[str, Any] = {}
+
+    result_text = agent.run_agent(model, "run the gate command", usage_sink=usage_sink)
+
+    assert result_text == "gate passed"
+    # Hand-written sums, not recomputed from the implementation.
+    assert usage_sink["input_tokens"] == 350
+    assert usage_sink["output_tokens"] == 50
+    assert usage_sink["cache_read_tokens"] == 5
+    assert usage_sink["cache_creation_tokens"] == 2
+    assert usage_sink["iterations"] == 2
+
+
+def test_run_agent_usage_sink_optional(monkeypatch, fixture_worktree: Path) -> None:
+    """DEC-2: omitting usage_sink behaves exactly as before D-1 — same
+    return value, no exception."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+    model = _fake_model(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "run_gate_command", "args": {}, "id": "call-1"}],
+            ),
+            AIMessage(content="gate passed"),
+        ]
+    )
+
+    result_text = agent.run_agent(model, "run the gate command")
+
+    assert result_text == "gate passed"
+
+
+def test_run_agent_usage_sink_populated_on_recursion_exhaustion(monkeypatch) -> None:
+    """T-64-17: a recursion-exhausted planner still burned tokens — the sink
+    is left with all five contract keys present as integers on the failure
+    path too (try/finally around the invoke), never partially written."""
+
+    class _RecursionLimitCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            raise GraphRecursionError("Recursion limit of 100 reached without hitting a stop condition.")
+
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _RecursionLimitCompiledGraph()
+    )
+    usage_sink: dict[str, Any] = {}
+
+    with pytest.raises(agent.EmissionExhaustedError):
+        agent.run_agent(_fake_model(["unused"]), "go", role="planner", usage_sink=usage_sink)
+
+    for key in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "iterations"):
+        assert key in usage_sink
+        assert isinstance(usage_sink[key], int)
+
+
+def test_run_agent_usage_sink_missing_metadata_is_zero(monkeypatch, fixture_worktree: Path) -> None:
+    """A model that reports no usage_metadata at all must never crash the
+    dispatch — the sink still populates, all five keys at 0."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    model = _fake_model([AIMessage(content="looks fine to me")])
+    usage_sink: dict[str, Any] = {}
+
+    result_text = agent.run_agent(model, "verify the candidate", usage_sink=usage_sink)
+
+    assert result_text == "looks fine to me"
+    assert usage_sink == {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "iterations": 1,
+    }
+
+
+def test_run_agent_usage_sink_clamps_negative_metadata(monkeypatch, fixture_worktree: Path) -> None:
+    """WR-01: a provider/integration reporting an anomalous NEGATIVE
+    usage_metadata value — the exact anomaly class the defensive shim
+    exists to absorb — must contribute 0 per value, never flow through to
+    a negative estimatedCostCents that would SUBTRACT from the manager's
+    recorded budget spend. Positive values in the same aggregation still
+    count."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "true")
+    model = _fake_model(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "run_gate_command", "args": {}, "id": "call-1"}],
+                usage_metadata={
+                    "input_tokens": -1_000_000,
+                    "output_tokens": 10,
+                    "total_tokens": 10,
+                    "input_token_details": {"cache_read": -5, "cache_creation": 2},
+                },
+            ),
+            AIMessage(
+                content="gate passed",
+                usage_metadata={
+                    "input_tokens": 250,
+                    "output_tokens": -40,
+                    "total_tokens": 250,
+                },
+            ),
+        ]
+    )
+    usage_sink: dict[str, Any] = {}
+
+    result_text = agent.run_agent(model, "run the gate command", usage_sink=usage_sink)
+
+    assert result_text == "gate passed"
+    # Hand-written expectations: each negative contributes 0, each
+    # non-negative sums as usual.
+    assert usage_sink["input_tokens"] == 250
+    assert usage_sink["output_tokens"] == 10
+    assert usage_sink["cache_read_tokens"] == 0
+    assert usage_sink["cache_creation_tokens"] == 2
+    assert usage_sink["iterations"] == 2
 
 
 def test_run_agent_ignores_model_supplied_gate_command(monkeypatch, fixture_worktree: Path) -> None:
@@ -150,6 +304,105 @@ def test_run_agent_prose_final_message_falls_back_to_text(monkeypatch, fixture_w
     assert result_text == "looks fine to me"
 
 
+def _install_create_agent_spy(monkeypatch) -> list[dict[str, Any]]:
+    """Patch agent.create_agent to record each call's kwargs instead of
+    building a real graph, returning the list of captured kwarg dicts —
+    shared by every D-11 fail-closed-registry test below so each one
+    asserts on the actual argument create_agent received, never on
+    ROLE_REGISTRY's literal contents (a registry that is correct but wired
+    wrong is exactly the bug this proof exists to catch)."""
+    calls: list[dict[str, Any]] = []
+
+    def _spy(model, *, tools, system_prompt=None, response_format=None):
+        calls.append(
+            {
+                "model": model,
+                "tools": tools,
+                "system_prompt": system_prompt,
+                "response_format": response_format,
+            }
+        )
+        return object()
+
+    monkeypatch.setattr(agent, "create_agent", _spy)
+    return calls
+
+
+def test_fail_closed_registry_unknown_role(monkeypatch) -> None:
+    calls = _install_create_agent_spy(monkeypatch)
+
+    with pytest.raises(agent.UnknownRoleError):
+        agent.build_agent_for_role(_fake_model(["unused"]), "nope")
+
+    assert calls == []
+
+
+def test_fail_closed_registry_empty_role(monkeypatch) -> None:
+    """D-11's 'absent Role' clause — the case a malformed envelope produces."""
+    calls = _install_create_agent_spy(monkeypatch)
+
+    with pytest.raises(agent.UnknownRoleError):
+        agent.build_agent_for_role(_fake_model(["unused"]), "")
+
+    assert calls == []
+
+
+def test_fail_closed_registry_none_role(monkeypatch) -> None:
+    """D-11's 'absent Role' clause — the case a malformed envelope produces."""
+    calls = _install_create_agent_spy(monkeypatch)
+
+    with pytest.raises(agent.UnknownRoleError):
+        agent.build_agent_for_role(_fake_model(["unused"]), None)
+
+    assert calls == []
+
+
+def test_fail_closed_registry_verify_role_has_no_write_tool(monkeypatch) -> None:
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "verifier")
+
+    tool_names = {t.name for t in calls[0]["tools"]}
+    assert "write_file" not in tool_names
+    assert "edit_file" not in tool_names
+
+
+def test_planner_role_has_write_tools_and_emission_schema(monkeypatch) -> None:
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "planner")
+
+    tool_names = {t.name for t in calls[0]["tools"]}
+    assert "write_file" in tool_names
+    assert "edit_file" in tool_names
+    assert calls[0]["response_format"].schema is ChildCRDEmission
+
+
+def test_reduce_role_has_no_tools(monkeypatch) -> None:
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "reduce")
+
+    assert calls[0]["tools"] == []
+
+
+def test_executor_role_has_authoring_tools_and_the_bounded_command_tool(monkeypatch) -> None:
+    """Phase 60 MIG-05: the executor registry entry is fail-closed and grants
+    the planner's authoring tools PLUS the new bounded command tool
+    (run_command) — not run_gate_command's del-command discard tool alone."""
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "executor")
+
+    tool_names = {t.name for t in calls[0]["tools"]}
+    assert "write_file" in tool_names
+    assert "edit_file" in tool_names
+    assert "read_file" in tool_names
+    assert "git_read" in tool_names
+    assert "run_gate_command" in tool_names
+    assert "run_command" in tool_names
+
+
 def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
     captured: dict[str, Any] = {}
 
@@ -158,13 +411,196 @@ def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
             captured["config"] = config
             return {"messages": [AIMessage(content="final answer")]}
 
-    monkeypatch.setattr(agent, "build_agent", lambda model, **kwargs: _FakeCompiledGraph())
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _FakeCompiledGraph()
+    )
 
     result = agent.run_agent(_fake_model(["unused"]), "go")
 
     assert result == "final answer"
     assert captured["config"] == {"recursion_limit": agent.RECURSION_LIMIT}
     assert agent.RECURSION_LIMIT < 9999
+
+
+def test_run_agent_planner_role_gets_emission_contract_system_prompt(monkeypatch) -> None:
+    """Plan 57-20 ROOT fix: role="planner" splits the HOW (system_prompt =
+    the compiled-in emission contract) from the WHAT (the user-turn message
+    content = the raw fixture prompt, unchanged)."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            captured["messages"] = inputs["messages"]
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["role"] = role
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    raw_prompt = "the raw fixture prompt text"
+    result = agent.run_agent(_fake_model(["unused"]), raw_prompt, role="planner")
+
+    assert result == "final answer"
+    assert captured["system_prompt"] == agent.render_planner_system_prompt()
+    assert captured["system_prompt"] != raw_prompt
+    assert captured["messages"][0]["content"] == raw_prompt
+
+
+def test_run_agent_planner_role_threads_level_to_emission_contract(monkeypatch) -> None:
+    """Phase 57.1 plan 03: run_agent's `level` param must reach
+    render_planner_system_prompt unchanged, so a phase-rung dispatch gets
+    the Plan-kind contract, not the plan-rung's Task-kind default."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    agent.run_agent(_fake_model(["unused"]), "decompose this phase", role="planner", level="phase")
+
+    assert captured["system_prompt"] == agent.render_planner_system_prompt("phase")
+    assert captured["system_prompt"] != agent.render_planner_system_prompt("plan")
+    assert '"Plan"' in captured["system_prompt"]
+    assert '"Task"' not in captured["system_prompt"]
+
+
+def test_run_agent_planner_role_threads_rung_to_emission_contract(monkeypatch) -> None:
+    """63-14 relap gap-closure: run_agent's `rung` param must reach
+    render_planner_system_prompt unchanged, so a rung-marked write-capable
+    planner sibling's system prompt omits the ordinary-planner-only
+    planning_markdown instruction."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    agent.run_agent(_fake_model(["unused"]), "decompose this plan", role="planner", level="plan", rung="plan")
+
+    assert captured["system_prompt"] == agent.render_planner_system_prompt("plan", "plan")
+    assert captured["system_prompt"] != agent.render_planner_system_prompt("plan")
+    assert "planning_markdown" not in captured["system_prompt"]
+
+
+def test_run_agent_non_planner_role_keeps_raw_prompt_as_system_prompt(monkeypatch) -> None:
+    """D-A4 non-leak: the emission contract must never reach verifier/reduce
+    — every non-planner role keeps system_prompt == the raw prompt exactly
+    as before this plan."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    raw_prompt = "verify the candidate"
+    agent.run_agent(_fake_model(["unused"]), raw_prompt, role="verifier")
+
+    assert captured["system_prompt"] == raw_prompt
+
+
+def test_run_agent_executor_role_gets_executor_system_prompt(monkeypatch) -> None:
+    """Phase 60 MIG-05: role="executor" splits the HOW (system_prompt = the
+    compiled-in executor contract) from the WHAT (the user-turn message
+    content = the raw fixture prompt, unchanged) — mirrors the planner
+    split, using render_executor_system_prompt() instead."""
+    captured: dict[str, Any] = {}
+
+    class _FakeCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            captured["messages"] = inputs["messages"]
+            return {"messages": [AIMessage(content="final answer")]}
+
+    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
+        captured["role"] = role
+        captured["system_prompt"] = kwargs.get("system_prompt")
+        return _FakeCompiledGraph()
+
+    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
+
+    raw_prompt = "execute this task"
+    result = agent.run_agent(_fake_model(["unused"]), raw_prompt, role="executor")
+
+    assert result == "final answer"
+    assert captured["system_prompt"] == agent.render_executor_system_prompt()
+    assert captured["system_prompt"] != raw_prompt
+    assert captured["messages"][0]["content"] == raw_prompt
+
+
+def test_run_agent_executor_recursion_error_reraises_unchanged(monkeypatch) -> None:
+    """An executor's recursion exhaustion is a DIFFERENT failure shape from
+    the planner's (no child-emission contract to miss) — it must propagate
+    as the raw GraphRecursionError, never reclassify to
+    EmissionExhaustedError."""
+
+    class _RecursionLimitCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            raise GraphRecursionError("Recursion limit of 100 reached without hitting a stop condition.")
+
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _RecursionLimitCompiledGraph()
+    )
+
+    with pytest.raises(GraphRecursionError):
+        agent.run_agent(_fake_model(["unused"]), "go", role="executor")
+
+
+def test_run_agent_planner_recursion_error_converts_to_emission_exhausted(monkeypatch) -> None:
+    """Plan 57-20 HARDENING (c): a planner GraphRecursionError is the
+    deterministic reclassification target for a schema-blind/non-converging
+    loop — it must become agent.EmissionExhaustedError, never propagate as
+    the raw langgraph exception."""
+
+    class _RecursionLimitCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            raise GraphRecursionError(
+                "Recursion limit of 100 reached without hitting a stop condition."
+            )
+
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _RecursionLimitCompiledGraph()
+    )
+
+    with pytest.raises(agent.EmissionExhaustedError) as excinfo:
+        agent.run_agent(_fake_model(["unused"]), "go", role="planner")
+
+    assert "Recursion limit of 100" in str(excinfo.value)
+
+
+def test_run_agent_non_planner_recursion_error_reraises_unchanged(monkeypatch) -> None:
+    """D-A4: a non-planner GraphRecursionError still surfaces exactly as
+    before — no reclassification for verifier/reduce."""
+
+    class _RecursionLimitCompiledGraph:
+        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
+            raise GraphRecursionError("Recursion limit of 100 reached without hitting a stop condition.")
+
+    monkeypatch.setattr(
+        agent, "build_agent_for_role", lambda model, role, **kwargs: _RecursionLimitCompiledGraph()
+    )
+
+    with pytest.raises(GraphRecursionError):
+        agent.run_agent(_fake_model(["unused"]), "go", role="verifier")
 
 
 # ---------------------------------------------------------------------------
@@ -185,11 +621,14 @@ def test_main_missing_envelope_writes_envelope_missing_stub(tmp_path: Path) -> N
 
 
 def test_main_rejects_wrong_vendor(tmp_path: Path, envelope_in_dict) -> None:
-    """D-02 (Phase 51): the image now presents provider.vendor=="langgraph"
-    only — every other vendor, "openai" here, is refused at startup."""
+    """Phase 63 D-08/PROV-01: SUPPORTED_VENDORS is the IMAGE-CAPABILITY gate
+    ({"anthropic", "openai"} as of this plan) — a vendor outside that set
+    ("google" here; Gemini is out of scope this milestone) still fails
+    closed at the existing unsupported-vendor gate with its existing
+    message shape."""
     in_path = tmp_path / "in.json"
     in_path.write_text(
-        json.dumps(envelope_in_dict(provider={"vendor": "openai", "model": "gpt-x"}))
+        json.dumps(envelope_in_dict(provider={"vendor": "google", "model": "gemini-x"}))
     )
     stub_path = tmp_path / "termination-log"
 
@@ -206,7 +645,7 @@ def test_main_happy_path_writes_trivial_envelope_out(
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     in_path = tmp_path / "in.json"
     in_path.write_text(
-        json.dumps(envelope_in_dict(provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"}))
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
     )
     stub_path = tmp_path / "termination-log"
 
@@ -236,11 +675,11 @@ def test_main_happy_path_writes_trivial_envelope_out(
 def test_main_agent_failure_is_fail_closed(tmp_path: Path, envelope_in_dict) -> None:
     in_path = tmp_path / "in.json"
     in_path.write_text(
-        json.dumps(envelope_in_dict(provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"}))
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
     )
     stub_path = tmp_path / "termination-log"
 
-    def _raising_run_agent(model, prompt):  # noqa: ARG001
+    def _raising_run_agent(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
         raise RuntimeError("boom")
 
     exit_code = entrypoint.main(
@@ -253,3 +692,375 @@ def test_main_agent_failure_is_fail_closed(tmp_path: Path, envelope_in_dict) -> 
     assert exit_code != 0
     stub = json.loads(stub_path.read_text())
     assert "agent-error" in stub["reason"]
+
+
+# ---------------------------------------------------------------------------
+# D-1 (plan 64-06): failure-path usage reporting (Task 2) — a dispatch that
+# burned real tokens and then failed still reports its spend; a dispatch
+# that never reached a provider reports NO usage key at all, never a
+# fabricated zero.
+# ---------------------------------------------------------------------------
+
+
+def test_main_build_model_failure_writes_no_usage_key(tmp_path: Path, envelope_in_dict) -> None:
+    """T-64-22: a build_model failure never reached a provider — no tokens
+    were burned — so out.json and the stub carry NO usage key at all
+    (never a fabricated zero), keeping a genuine zero-cost run
+    distinguishable from a never-attempted one. Strict key-absence
+    assertion, not a falsy check."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    def _raising_build_model(env):  # noqa: ARG001
+        raise RuntimeError("credproxy unreachable")
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=_raising_build_model,
+    )
+
+    assert exit_code != 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert "usage" not in out
+
+    stub = json.loads(stub_path.read_text())
+    assert "usage" not in stub
+
+
+def test_main_agent_error_with_oversized_reason_and_usage_stays_under_stub_cap(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """T-64-21/T-64-18: the failure path where `reason` is longest — an
+    agent-loop exception with a huge message, combined with a real usage
+    block from tokens the model burned before raising — still serializes
+    strictly under the 4096-byte termination-stub cap, with every usage
+    field intact. Reuses test_envelope.py's own oversized-reason-stays-
+    small assertion style rather than re-deriving the size math here."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    burned_usage = {
+        "input_tokens": 154_000,
+        "output_tokens": 8_200,
+        "cache_read_tokens": 12_000,
+        "cache_creation_tokens": 4_000,
+        "iterations": 50,
+    }
+
+    def _raising_run_agent_with_usage(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
+        if usage_sink is not None:
+            usage_sink.update(burned_usage)
+        raise RuntimeError("x" * 10_000)
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_raising_run_agent_with_usage,
+    )
+
+    assert exit_code != 0
+    data = stub_path.read_bytes()
+    assert len(data) < envelope.TERMINATION_STUB_MAX_BYTES
+    stub = json.loads(data)
+    assert "agent-error" in stub["reason"]
+    assert stub["usage"]["inputTokens"] == burned_usage["input_tokens"]
+    assert stub["usage"]["outputTokens"] == burned_usage["output_tokens"]
+    assert stub["usage"]["cacheReadTokens"] == burned_usage["cache_read_tokens"]
+    assert stub["usage"]["cacheCreationTokens"] == burned_usage["cache_creation_tokens"]
+    assert stub["usage"]["iterations"] == burned_usage["iterations"]
+    assert stub["usage"]["estimatedCostCents"] > 0
+
+
+# ---------------------------------------------------------------------------
+# D-1 (plan 64-06): the generic verifier/system tail's terminal writes carry
+# a real, priced usage block — plus the shared assembly site's pricing-
+# fallback and TIDE_PRICING_OVERRIDES_JSON behavior, neither of which is
+# role-specific.
+# ---------------------------------------------------------------------------
+
+
+def _fake_run_agent_with_usage(
+    text: str,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cache_read_tokens: int = 0,
+    cache_creation_tokens: int = 0,
+    iterations: int = 1,
+):
+    """D-1 (plan 64-06): a run_agent_fn double that populates usage_sink
+    with fixed integers — proving the generic verifier/system tail's
+    terminal writes carry a real, caller-supplied usage block through to
+    both out.json and the termination stub."""
+
+    def _fn(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
+        if usage_sink is not None:
+            usage_sink.update(
+                {
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens,
+                    "cache_read_tokens": cache_read_tokens,
+                    "cache_creation_tokens": cache_creation_tokens,
+                    "iterations": iterations,
+                }
+            )
+        return text
+
+    return _fn
+
+
+def test_main_generic_tail_writes_priced_usage_on_out_and_stub(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_with_usage(
+            "the gate command passed", input_tokens=100_000, output_tokens=20_000, iterations=1
+        ),
+    )
+
+    assert exit_code == 0
+    # Hand-computed from claude-sonnet-4-6's compiled rates (300/1500 cents
+    # per MTok input/output): (100_000*300 + 20_000*1500) / 1_000_000 =
+    # (30_000_000 + 30_000_000) / 1_000_000 = 60, exact.
+    expected_usage = {
+        "inputTokens": 100_000,
+        "outputTokens": 20_000,
+        "estimatedCostCents": 60,
+        "iterations": 1,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+    }
+
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["usage"] == expected_usage
+
+    stub = json.loads(stub_path.read_text())
+    assert stub["usage"] == expected_usage
+
+
+def test_main_writes_pricing_fallback_usage_for_unmatched_model(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """A model absent from the compiled price table prices at vendor's
+    conservative tier (never 0) and names itself via pricingFallbackModel —
+    never a silent zero-cost fabrication for real, non-zero token spend."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-does-not-exist-9000"})
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_with_usage(
+            "the gate command passed", input_tokens=100_000, output_tokens=10_000, iterations=1
+        ),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    # Conservative tier for anthropic is claude-fable-5's rate (1000/5000
+    # cents per MTok input/output): (100_000*1000 + 10_000*5000) /
+    # 1_000_000 = (100_000_000 + 50_000_000) / 1_000_000 = 150.
+    assert out["usage"]["estimatedCostCents"] == 150
+    assert out["usage"]["estimatedCostCents"] != 0
+    assert out["usage"]["pricingFallbackModel"] == "claude-does-not-exist-9000"
+
+
+def test_main_honors_pricing_overrides_json_env(
+    tmp_path: Path, monkeypatch, envelope_in_dict
+) -> None:
+    """TIDE_PRICING_OVERRIDES_JSON, present in the pod env, is merged onto
+    the compiled table at the single assembly site — the written
+    estimatedCostCents reflects the override, not the compiled rate."""
+    monkeypatch.setenv(
+        "TIDE_PRICING_OVERRIDES_JSON",
+        json.dumps(
+            {"claude-sonnet-4-6": {"inputCentsPerMTok": 10000, "outputCentsPerMTok": 20000}}
+        ),
+    )
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent_with_usage(
+            "the gate command passed", input_tokens=100_000, output_tokens=10_000, iterations=1
+        ),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    # Overridden: (100_000*10000 + 10_000*20000) / 1_000_000 =
+    # (1_000_000_000 + 200_000_000) / 1_000_000 = 1200.
+    # Compiled-rate (unoverridden) would have been (100_000*300 +
+    # 10_000*1500) / 1_000_000 = 45 — computed by hand here too, to prove
+    # the two diverge.
+    assert out["usage"]["estimatedCostCents"] == 1200
+    assert out["usage"]["estimatedCostCents"] != 45
+
+
+# ---------------------------------------------------------------------------
+# _build_default_model (Phase 63 D-08/PROV-01: init_chat_model construction)
+# ---------------------------------------------------------------------------
+
+
+def _build_envelope_in(
+    *, vendor: str, model: str = "some-model", provider_params: dict[str, str] | None = None
+) -> EnvelopeIn:
+    return EnvelopeIn(
+        api_version=envelope.API_VERSION,
+        kind=envelope.KIND_IN,
+        task_uid="00000000-0000-0000-0000-000000000001",
+        role="verifier",
+        level="task",
+        prompt="",
+        provider_vendor=vendor,
+        provider_model=model,
+        provider_params=provider_params or {},
+        raw={"signedToken": "test-signed-token"},
+    )
+
+
+def test_build_default_model_anthropic_builds_anthropic_backed_model(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def _fake_init_chat_model(model_string, **kwargs):
+        captured["model_string"] = model_string
+        captured["kwargs"] = kwargs
+        return "anthropic-model-sentinel"
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+    env = _build_envelope_in(vendor="anthropic", model="claude-sonnet-4-6")
+
+    model = entrypoint._build_default_model(env)
+
+    assert model == "anthropic-model-sentinel"
+    assert captured["model_string"] == "anthropic:claude-sonnet-4-6"
+
+
+def test_build_default_model_openai_builds_openai_backed_model(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def _fake_init_chat_model(model_string, **kwargs):
+        captured["model_string"] = model_string
+        captured["kwargs"] = kwargs
+        return "openai-model-sentinel"
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+    env = _build_envelope_in(vendor="openai", model="gpt-5.4")
+
+    model = entrypoint._build_default_model(env)
+
+    assert model == "openai-model-sentinel"
+    assert captured["model_string"] == "openai:gpt-5.4"
+
+
+def test_build_default_model_uses_one_construction_call_for_either_vendor(monkeypatch) -> None:
+    """Both vendors go through the SAME function with no vendor-conditional
+    construction branch — asserted by inspecting that the construction call
+    is made exactly once per invocation, for either vendor."""
+    calls: list[str] = []
+
+    def _fake_init_chat_model(model_string, **kwargs):  # noqa: ARG001
+        calls.append(model_string)
+        return object()
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+
+    entrypoint._build_default_model(_build_envelope_in(vendor="anthropic"))
+    assert len(calls) == 1
+
+    entrypoint._build_default_model(_build_envelope_in(vendor="openai"))
+    assert len(calls) == 2
+
+
+def test_build_default_model_threads_validated_provider_params_as_kwargs(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def _fake_init_chat_model(model_string, **kwargs):  # noqa: ARG001
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+    env = _build_envelope_in(
+        vendor="anthropic", provider_params={"temperature": "0.5", "top_k": "20"}
+    )
+
+    entrypoint._build_default_model(env)
+
+    assert captured["kwargs"]["temperature"] == 0.5
+    assert captured["kwargs"]["top_k"] == 20
+
+
+def test_build_default_model_rejects_non_allowlisted_param_before_construction(monkeypatch) -> None:
+    """thinking_budget is Anthropic-only; forwarding it to openai must abort
+    BEFORE init_chat_model is ever called."""
+    calls: list[str] = []
+
+    def _fake_init_chat_model(model_string, **kwargs):  # noqa: ARG001
+        calls.append(model_string)
+        return object()
+
+    monkeypatch.setattr("langchain.chat_models.init_chat_model", _fake_init_chat_model)
+    env = _build_envelope_in(vendor="openai", provider_params={"thinking_budget": "1024"})
+
+    with pytest.raises(ParamsError):
+        entrypoint._build_default_model(env)
+
+    assert calls == []
+
+
+def test_main_non_allowlisted_param_fails_closed_via_agent_error(
+    tmp_path: Path, envelope_in_dict
+) -> None:
+    """End-to-end through main(): a non-allowlisted param aborts before
+    construction with the params module's named error, surfacing through
+    the existing structured agent-error fail-closed path rather than
+    crashing."""
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                provider={
+                    "vendor": "openai",
+                    "model": "gpt-5.4",
+                    "params": {"thinking_budget": "1024"},
+                }
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path))
+
+    assert exit_code != 0
+    stub = json.loads(stub_path.read_text())
+    assert "agent-error" in stub["reason"]
+    assert "thinking_budget" in stub["reason"]

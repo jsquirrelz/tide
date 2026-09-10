@@ -1,0 +1,46 @@
+=== 2026-07-22T21:14:01Z — promotion-experiment parked at AwaitingApproval: full evidence packet ===
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"promotion-experiment","namespace":"tide-55-proof"},"spec":{"baseline":{"ref":"task-model-baseline-v1","summary":"Task-level executor currently runs claude-sonnet-4-6 (Project.Spec.Subagent.Model default, no Levels.task override set) — recorded baseline behavior for the live SC1 promotion-comparison proof."},"candidateRef":"promotion-candidate","projectRef":"tide-55-proof-project"}}
+  creationTimestamp: "2026-07-22T21:12:39Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: tide-55-proof-project
+  name: promotion-experiment
+  namespace: tide-55-proof
+  resourceVersion: "6006"
+  uid: ac3b3cc6-cf98-4376-b4cf-7c5aa5d41bd3
+spec:
+  baseline:
+    ref: task-model-baseline-v1
+    summary: Task-level executor currently runs claude-sonnet-4-6 (Project.Spec.Subagent.Model
+      default, no Levels.task override set) — recorded baseline behavior for the live
+      SC1 promotion-comparison proof.
+  candidateRef: promotion-candidate
+  projectRef: tide-55-proof-project
+status:
+  candidateIdentity:
+    model: claude-opus-4-8
+  candidateVersion: v1-promotion
+  conditions:
+  - lastTransitionTime: "2026-07-22T21:12:39Z"
+    message: Dispatched evaluator job tide-verifier-system-ac3b3cc6-cf98-4376-b4cf-7c5aa5d41bd3-1
+      for candidate promotion-candidate@v1-promotion
+    reason: EvaluatorDispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-07-22T21:13:43Z"
+    message: 'SystemExperiment awaiting operator promotion approval — run: tide approve
+      tide-55-proof-project --system promotion-experiment (annotation tideproject.k8s/approve-system=true)'
+    reason: AwaitingApproval
+    status: "True"
+    type: WaveOrLevelPaused
+  evaluation:
+    completedAt: "2026-07-22T21:13:43Z"
+    decision: APPROVED
+  phase: AwaitingApproval

@@ -1,0 +1,99 @@
+Plan 57.1-06 Task 3 — post-promotion dispatch proof (the shipped-path proof)
+=============================================================================
+
+The "level that resolves through Levels.phase" (per levelOverrideKey) is an
+ordinary MILESTONE-level dispatch (levelOverrideKey("milestone")=="phase") —
+NOT a Phase-CRD-level dispatch (levelOverrideKey("phase")=="plan", the
+already-promoted, unrelated shared slot). To exercise the config slot this
+plan's promotion just flipped, this proof dispatches a real ordinary
+hierarchy MILESTONE-level planner against a fresh, bare, hand-authored
+Milestone (not part of the committed fixture) with real prompt content.
+
+Setup: `project.spec.outcomePrompt` was empty on this fixture by design (its
+own dispatches derive prompts from the tidepool-declared fixture-prompt.md,
+not the ordinary hierarchy path) — the same content-prerequisite gap plan
+57.1-04's own Task 3 documented for the plan/phase-rung's post-promotion
+proof. Patched a small real prompt onto `project.spec.outcomePrompt`
+("Decompose this milestone into a single Phase named
+phase-post-promo-farewell-check that verifies the repository already has a
+working Greeting function in main.go (read-only inspection, no code changes
+needed).") — a legitimate real-content setup prerequisite, not a workaround
+of the promoted path.
+
+kubectl apply -f - <<EOF
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  name: post-promo-milestone
+  namespace: tide-shadow-pair-plan-rung
+spec:
+  projectRef: shadow-pair-plan-rung-project
+EOF
+=> milestone.tideproject.k8s/post-promo-milestone created
+
+Manager log (resolved subagent dispatch, confirming the PROMOTED image):
+  {"level":"info","ts":"2026-07-31T23:23:50Z","msg":"resolved subagent dispatch",
+   "controller":"milestone","Milestone":{"name":"post-promo-milestone",...},
+   "level":"milestone","model":"claude-sonnet-4-6",
+   "image":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"}
+
+Dispatched Job: tide-milestone-cfc9925f-bb85-4280-bbab-2283b370d387-1
+  Image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test (byte-equal to
+  promotion-values.json.new_value / candidate-target-image.txt)
+  Pod containerStatuses[0].state.terminated:
+    exitCode: 0
+    reason: Completed
+    startedAt: 2026-07-31T23:23:56Z
+    finishedAt: 2026-07-31T23:24:33Z
+    message: {"exitCode": 0, "reason": "", "gateDecision": "", "findingsCount": 0,
+      "highSeverityCount": 0, "terminalReason": "completed",
+      "changedFileCount": 0, "childCount": 1}
+  => Job status: Complete, 1/1, duration 47s.
+  => SUCCEEDED.
+
+Envelope out.json (/workspace/envelopes/cfc9925f-bb85-4280-bbab-2283b370d387/out.json):
+  {"apiVersion": "dispatch.tideproject.k8s/v1alpha1", "kind": "TaskEnvelopeOut",
+   "exitCode": 0,
+   "result": "{\"children\":[{\"kind\":\"Phase\",\"name\":\"phase-post-promo-farewell-check\",
+     \"spec\":{\"milestoneRef\":\"phase-post-promo-farewell-check\"}}]}",
+   "terminalReason": "completed",
+   "childCRDs": [{"kind": "Phase", "name": "phase-post-promo-farewell-check",
+     "spec": {"milestoneRef": "phase-post-promo-farewell-check"}}],
+   "childCount": 1}
+  => 1 real schema-constrained Phase child emitted (see post-promotion-children/).
+
+Manager log (materializing reporter spawned):
+  {"level":"info","ts":"2026-07-31T23:24:37Z","msg":"spawned reporter Job",
+   "controller":"milestone","Milestone":{"name":"post-promo-milestone",...},
+   "job":"tide-reporter-cfc9925f-bb85-4280-bbab-2283b370d387",
+   "parentKind":"Milestone","parent":"post-promo-milestone"}
+Reporter Job tide-reporter-cfc9925f-bb85-4280-bbab-2283b370d387: Complete, 1/1,
+  duration 6s.
+
+Materialized live: kubectl get phase phase-post-promo-farewell-check -n
+tide-shadow-pair-plan-rung -o yaml shows ownerReferences=[{kind: Milestone,
+name: post-promo-milestone, uid: cfc9925f-bb85-4280-bbab-2283b370d387,
+controller: true}] and spec.milestoneRef: post-promo-milestone (the
+reporter-overwritten, correct value — matches the SAME cosmetic
+self-declared-milestoneRef-mismatch shape this bundle's judge-rationale.txt
+and plan 57.1-05's DEFECTS.md already documented as non-blocking; the child
+JSON's OWN self-declared milestoneRef field, shown above, does not match —
+irrelevant to materialization correctness).
+
+Downstream continuation observed (expected, same pattern as every prior
+rung's proof): the materialized Phase child, being real and non-Validated,
+dispatched its own ordinary real phase-level planner Job
+(tide-phase-56e8a6d0-d2eb-4ba8-82cf-746eee108db3-1, resolving via the
+DIFFERENT, already-promoted Levels.plan CLI slot) — this is the Milestone's
+own succession gate (gates.BoundaryDetected requires ALL child Phases
+terminal before the Milestone itself reaches Succeeded), not a stall or a
+defect. This proof's acceptance criterion is the DISPATCH's own success (a
+real Job on the promoted image, SUCCEEDED, with real schema-constrained
+children) — already fully demonstrated above — not the full cascading
+Milestone-level completion, which was not required to be awaited before
+proceeding to the rollback proof.
+
+Conclusion: the shipped dispatch path genuinely resolves and runs on the
+newly-promoted Levels.phase.Image config — a real Job dispatched on
+ghcr.io/jsquirrelz/tide-langgraph-verifier:test, SUCCEEDED, emitting a real
+schema-constrained Phase child, materialized live under the correct parent.

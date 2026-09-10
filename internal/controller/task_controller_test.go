@@ -880,6 +880,115 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 		})
 	})
 
+	Describe("TestTaskReconciler_OnJobSucceeded_LoopStatusCostCentsAccumulates", func() {
+		// Phase 62 OVR-03 (D-62-07b): LoopStatus.CostCents is the leaf carrier
+		// for per-node spend, wired at the SAME once-only terminal commit
+		// point as budget.RollUpUsage. This spec proves: (1) a Task reaching
+		// Succeeded records the envelope's cost on its own leaf, (2) a second
+		// terminal envelope (a repair iteration's fresh attempt) ACCUMULATES
+		// rather than overwrites, and (3) re-reconciling an already-terminal
+		// Task (via the real Reconcile entrypoint, which short-circuits at
+		// the Phase==Succeeded terminal gate before ever reading an envelope)
+		// does not add a second time.
+		const planRef = "plan-costcents-accum"
+		const taskA = "task-alpha-costcents-accum"
+		const projectName = "proj-costcents-accum"
+
+		BeforeEach(func() {
+			makeProjectForTask(projectName)
+			makeTask(taskA, planRef, nil, projectName)
+		})
+		AfterEach(func() {
+			cleanupTask(taskA)
+			cleanupProject(projectName)
+		})
+
+		It("accumulates LoopStatus.CostCents across two terminal envelopes and never double-counts on re-reconcile", func() {
+			envReader := newMapEnvReader()
+			r := newTaskReconciler(envReader)
+			name := types.NamespacedName{Name: taskA, Namespace: "default"}
+
+			// Drive through dispatch to get the task UID + a resolvable project.
+			_ = reconcileWithRetry(r.Reconcile, name, 4)
+
+			var task tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			var project tideprojectv1alpha3.Project
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
+
+			statusPatch := client.MergeFrom(task.DeepCopy())
+			now := metav1.Now()
+			task.Status.StartedAt = &now
+			Expect(k8sClient.Status().Patch(ctx, &task, statusPatch)).To(Succeed())
+
+			// handleJobCompletion is called directly below (mirrors the
+			// child_rollup_idempotency_test.go precedent for Milestone/Phase/
+			// Plan) — it only reads completedJob.CreationTimestamp, so this
+			// object never needs to exist in the API server.
+			jobName := podjob.JobName(task.UID, task.Status.Attempt)
+			if task.Status.Attempt == 0 {
+				jobName = podjob.JobName(task.UID, 1)
+			}
+			job := &batchv1.Job{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:              jobName,
+					Namespace:         "default",
+					CreationTimestamp: metav1.Now(),
+				},
+			}
+
+			// First terminal envelope.
+			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+				TaskUID:     string(task.UID),
+				ExitCode:    0,
+				Result:      "success",
+				CompletedAt: time.Now(),
+				Usage: pkgdispatch.Usage{
+					InputTokens:        100,
+					OutputTokens:       50,
+					EstimatedCostCents: 10,
+				},
+			})
+			_, err := r.handleJobCompletion(ctx, &task, &project, job)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			Expect(task.Status.Phase).To(Equal("Succeeded"))
+			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(10)),
+				"first terminal envelope must set LoopStatus.CostCents")
+
+			// Second terminal envelope — simulates a repair iteration's fresh
+			// attempt settling on the same once-only commit point.
+			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
+				TaskUID:     string(task.UID),
+				ExitCode:    0,
+				Result:      "success",
+				CompletedAt: time.Now(),
+				Usage: pkgdispatch.Usage{
+					InputTokens:        40,
+					OutputTokens:       20,
+					EstimatedCostCents: 7,
+				},
+			})
+			_, err = r.handleJobCompletion(ctx, &task, &project, job)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(17)),
+				"a second terminal envelope must ACCUMULATE onto LoopStatus.CostCents, not overwrite it")
+
+			// Re-reconciling an already-terminal Task through the real
+			// Reconcile entrypoint short-circuits at the Phase==Succeeded
+			// terminal gate (gateChecks Step 1) before ever reading an
+			// envelope — must not add a second time.
+			_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(17)),
+				"re-reconciling an already-terminal Task must not add a second time")
+		})
+	})
+
 	Describe("TestTaskReconciler_OnJobSucceeded_FlagsOutputPathsViolation", func() {
 		const planRef = "plan-opv"
 		const taskA = "task-alpha-opv"
@@ -1017,6 +1126,68 @@ func TestBuildEnvelopeInExecutorIgnoresSharedContext(t *testing.T) {
 	// Also verify via the marshaled bytes — SharedContext must be absent (omitempty).
 	if containsBytes(envBytes, `"sharedContext"`) {
 		t.Errorf("executor envelope JSON contains \"sharedContext\" key (CACHE-02 lock violated): %s", envBytes)
+	}
+}
+
+// TestBuildReduceEnvelopeInNonEmptyPrompt reproduces plan 63-11's live-proof
+// incident: a tidepool reduce judge dispatched against the REAL LangGraph
+// image failed every attempt with the provider's own 400
+// "messages.0: user messages must have non-empty content" (confirmed live,
+// RESULT.md). buildReduceEnvelopeIn never set EnvelopeIn.Prompt (no
+// omitempty on that field, pkg/dispatch/envelope.go), so agent.run_agent's
+// unconditional `{"messages": [{"role": "user", "content": prompt}]}` sent
+// an empty user turn for EVERY reduce dispatch — the entire judging
+// contract lives in the reduce role's SYSTEM prompt
+// (reduce_prompt.render_reduce_system_prompt), which is correct and
+// unaffected, but the model still requires a non-empty user-turn kickoff
+// message to begin the turn at all. This test would have caught the defect
+// before it ever reached a live model call.
+func TestBuildReduceEnvelopeInNonEmptyPrompt(t *testing.T) {
+	r := &TaskReconciler{
+		Deps: TaskReconcilerDeps{
+			HelmProviderDefaults: ProviderDefaults{},
+		},
+	}
+
+	task := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			UID:  types.UID("reduce-task-uid"),
+			Name: "reduce-fixture-reduce",
+		},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+				N: 2,
+				Reduce: &tideprojectv1alpha3.ReduceSpec{
+					Strategy:   "judge",
+					MinSuccess: 2,
+				},
+			},
+		},
+	}
+	siblings := []tideprojectv1alpha3.Task{
+		{
+			ObjectMeta: metav1.ObjectMeta{UID: types.UID("s0-uid"), Name: "reduce-fixture-reduce-s0"},
+			Status:     tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+		},
+		{
+			ObjectMeta: metav1.ObjectMeta{UID: types.UID("s1-uid"), Name: "reduce-fixture-reduce-s1"},
+			Status:     tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
+		},
+	}
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "default"},
+	}
+
+	envIn, envBytes, err := r.buildReduceEnvelopeIn(task, siblings, project, 1, "signed-token")
+	if err != nil {
+		t.Fatalf("buildReduceEnvelopeIn: %v", err)
+	}
+
+	if envIn.Prompt == "" {
+		t.Error("buildReduceEnvelopeIn: EnvelopeIn.Prompt is empty — the LangGraph reduce role's user-turn kickoff message would be empty, which the provider's API rejects (plan 63-11 live-proof incident)")
+	}
+	if !containsBytes(envBytes, `"prompt":`) {
+		t.Errorf("reduce envelope JSON missing \"prompt\" key entirely: %s", envBytes)
 	}
 }
 

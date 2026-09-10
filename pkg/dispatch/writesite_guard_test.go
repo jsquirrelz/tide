@@ -25,27 +25,32 @@ import (
 	"testing"
 )
 
-// writeSiteFiles are the three REAL production EnvelopeOut write sites
+// writeSiteFiles are the REAL production EnvelopeOut write sites
 // (RESEARCH.md's dead-Harness.Run correction — internal/harness/harness.go's
 // Harness.Run/buildEnvelopeOut is orphaned scaffolding with zero production
 // call sites and is deliberately NOT in this list; see 50-RESEARCH.md
 // Pitfall 1). Every populated EnvelopeOut{...} literal constructed in these
 // files MUST set TerminalReason explicitly (D-02, EXEC-02).
+//
+// The anthropic-CLI runtime's own write sites (its cmd binary and its
+// package's subagent.go) were removed in Phase 63 D-02;
+// cmd/stub-subagent/main.go is the sole survivor.
 var writeSiteFiles = []string{
-	"cmd/claude-subagent/main.go",
-	"internal/subagent/anthropic/subagent.go",
 	"cmd/stub-subagent/main.go",
 }
 
 // minPopulatedLiteralInventory is the RESEARCH Pitfall 1 warning-sign floor:
-// the three write-site files together construct at least this many populated
+// [writeSiteFiles] together construct at least this many populated
 // EnvelopeOut{...} literals today (a grep for `pkgdispatch.EnvelopeOut{`
-// across cmd/ and internal/subagent/ turns up ~15). If a future refactor
-// drops the discovered count below this floor, the guard's own inventory has
+// across cmd/stub-subagent/main.go turns up 17). If a future refactor drops
+// the discovered count below this floor, the guard's own inventory has
 // silently shrunk — narrowing what this test actually protects — so the
 // test fails loudly with a distinct message rather than passing quietly on a
-// smaller file set.
-const minPopulatedLiteralInventory = 15
+// smaller file set. (Phase 63 D-02 re-baselined this floor from 15 across
+// three files to 17 across stub-subagent/main.go alone — the CLI-runtime
+// write sites this guard used to also cover were deliberately removed, not
+// silently shrunk; the new floor reflects the deliberate removal.)
+const minPopulatedLiteralInventory = 17
 
 // TestEnvelopeOutWriteSites_AlwaysSetTerminalReason is the EXEC-02 "never a
 // silent default" structural guard (D-02). Go's type system cannot make a
@@ -58,13 +63,14 @@ const minPopulatedLiteralInventory = 15
 // Rule: every pkgdispatch.EnvelopeOut{...} composite literal in
 // [writeSiteFiles] that has at least one element MUST contain a
 // TerminalReason key. Zero-element literals (EnvelopeOut{}) are EXEMPT —
-// they are dispatch-level error placeholders (e.g. the vendor-mismatch/
-// params-allow-list/prompt-template-load early returns in
-// internal/subagent/anthropic/subagent.go's Run(), which return
+// they are dispatch-level error placeholders (e.g. a vendor-mismatch/
+// params-allow-list/prompt-template-load early return that returns
 // `pkgdispatch.EnvelopeOut{}, err`) that are never written to out.json; the
-// CALLER (cmd/claude-subagent/main.go's failEnvelope) wraps the error in its
-// own populated EnvelopeOut, which DOES set TerminalReason and is itself
-// covered by this same walk.
+// CALLER wraps the error in its own populated EnvelopeOut, which DOES set
+// TerminalReason and is itself covered by this same walk. (The anthropic-CLI
+// runtime's own early-return/failEnvelope pair that originally motivated
+// this exemption was removed in Phase 63 D-02; cmd/stub-subagent/main.go's
+// own populated literals are the walk's sole remaining subject.)
 func TestEnvelopeOutWriteSites_AlwaysSetTerminalReason(t *testing.T) {
 	root := findWriteSiteGuardRepoRoot(t)
 

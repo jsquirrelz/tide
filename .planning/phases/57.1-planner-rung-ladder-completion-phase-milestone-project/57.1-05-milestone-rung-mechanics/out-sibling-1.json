@@ -1,0 +1,37 @@
+{
+    "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+    "kind": "TaskEnvelopeOut",
+    "exitCode": 0,
+    "result": "{\"children\":[{\"kind\":\"Phase\",\"name\":\"phase-01-add-farewell-function\",\"spec\":{\"milestoneRef\":\"shadow-pair-plan-rung-project\"}},{\"kind\":\"Phase\",\"name\":\"phase-02-wire-farewell-into-main\",\"spec\":{\"dependsOn\":[\"phase-01-add-farewell-function\"],\"milestoneRef\":\"shadow-pair-plan-rung-project\"}},{\"kind\":\"Phase\",\"name\":\"phase-03-add-farewell-test\",\"spec\":{\"dependsOn\":[\"phase-01-add-farewell-function\"],\"milestoneRef\":\"shadow-pair-plan-rung-project\"}}]}",
+    "terminalReason": "completed",
+    "childCRDs": [
+        {
+            "kind": "Phase",
+            "name": "phase-01-add-farewell-function",
+            "spec": {
+                "milestoneRef": "shadow-pair-plan-rung-project"
+            }
+        },
+        {
+            "kind": "Phase",
+            "name": "phase-02-wire-farewell-into-main",
+            "spec": {
+                "dependsOn": [
+                    "phase-01-add-farewell-function"
+                ],
+                "milestoneRef": "shadow-pair-plan-rung-project"
+            }
+        },
+        {
+            "kind": "Phase",
+            "name": "phase-03-add-farewell-test",
+            "spec": {
+                "dependsOn": [
+                    "phase-01-add-farewell-function"
+                ],
+                "milestoneRef": "shadow-pair-plan-rung-project"
+            }
+        }
+    ],
+    "childCount": 3
+}

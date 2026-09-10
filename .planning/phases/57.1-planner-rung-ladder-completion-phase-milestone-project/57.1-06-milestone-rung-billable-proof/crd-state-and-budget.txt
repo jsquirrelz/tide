@@ -1,0 +1,211 @@
+=== SystemExperiment ===
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-experiment","namespace":"tide-shadow-pair-plan-rung"},"spec":{"baseline":{"ref":"tide/wt-cf87a4be-9c38-4be0-b679-e8c666bf9806","summary":"Trailing baseline: the CLI (Claude Code) subagent's milestone-level decomposition of fixture-prompt.md into MILESTONE.md plus Phase children, committed on its own sibling branch. Compared against the LangGraph candidate sibling's decomposition of the SAME prompt at the SAME rung."},"candidateRef":"shadow-pair-plan-rung-candidate","projectRef":"shadow-pair-plan-rung-project","shadowPair":{"rung":"milestone","tidepoolGroup":"shadow-pair-plan-rung-reduce"}}}
+  creationTimestamp: "2026-07-31T19:50:54Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+  name: shadow-pair-plan-rung-experiment
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "3086"
+  uid: 5801be85-c060-4db7-a83e-71008160fddf
+spec:
+  baseline:
+    ref: tide/wt-cf87a4be-9c38-4be0-b679-e8c666bf9806
+    summary: 'Trailing baseline: the CLI (Claude Code) subagent''s milestone-level
+      decomposition of fixture-prompt.md into MILESTONE.md plus Phase children, committed
+      on its own sibling branch. Compared against the LangGraph candidate sibling''s
+      decomposition of the SAME prompt at the SAME rung.'
+  candidateRef: shadow-pair-plan-rung-candidate
+  projectRef: shadow-pair-plan-rung-project
+  shadowPair:
+    rung: milestone
+    tidepoolGroup: shadow-pair-plan-rung-reduce
+status:
+  candidateIdentity:
+    runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateKind: runtime
+  candidateTarget:
+    field: image
+    level: phase
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateVersion: rung3-milestone-mechanics
+  conditions:
+  - lastTransitionTime: "2026-07-31T19:50:55Z"
+    message: Dispatched evaluator job tide-verifier-system-5801be85-c060-4db7-a83e-71008160fddf-1
+      for candidate shadow-pair-plan-rung-candidate@rung3-milestone-mechanics
+    reason: EvaluatorDispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-07-31T19:51:29Z"
+    message: 'SystemExperiment awaiting operator promotion approval — run: tide approve
+      shadow-pair-plan-rung-project --system shadow-pair-plan-rung-experiment (annotation
+      tideproject.k8s/approve-system=true)'
+    reason: AwaitingApproval
+    status: "True"
+    type: WaveOrLevelPaused
+  evaluation:
+    completedAt: "2026-07-31T19:51:29Z"
+    decision: APPROVED
+  phase: AwaitingApproval
+
+=== SystemCandidate ===
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemCandidate
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemCandidate","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-candidate","namespace":"tide-shadow-pair-plan-rung"},"spec":{"changedPaths":["cmd/tide-langgraph-verifier/","charts/tide/values.yaml"],"description":"Rung 3 (milestone) shadow-pair candidate: the LangGraph write-capable authoring image as the milestone-level planner runtime, compared against the CLI subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Targets the DISTINCT Levels.phase config slot (levelOverrideKey(\"milestone\")== \"phase\") — a genuine CLI-\u003eLangGraph transition, unlike the phase rung's shared-slot case. This experiment is the cheap-tier mechanics lap (Phase 57.1 plan 05) — no promotion is applied from it.","identity":{"runtimeVersion":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},"kind":"runtime","projectRef":"shadow-pair-plan-rung-project","target":{"field":"image","level":"phase","value":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},"version":"rung3-milestone-mechanics"}}
+  creationTimestamp: "2026-07-31T19:47:12Z"
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+  name: shadow-pair-plan-rung-candidate
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "2100"
+  uid: c7407997-e46d-45f3-8a25-81fd57e04be9
+spec:
+  changedPaths:
+  - cmd/tide-langgraph-verifier/
+  - charts/tide/values.yaml
+  description: 'Rung 3 (milestone) shadow-pair candidate: the LangGraph write-capable
+    authoring image as the milestone-level planner runtime, compared against the CLI
+    subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Targets the DISTINCT
+    Levels.phase config slot (levelOverrideKey("milestone")== "phase") — a genuine
+    CLI->LangGraph transition, unlike the phase rung''s shared-slot case. This experiment
+    is the cheap-tier mechanics lap (Phase 57.1 plan 05) — no promotion is applied
+    from it.'
+  identity:
+    runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  kind: runtime
+  projectRef: shadow-pair-plan-rung-project
+  target:
+    field: image
+    level: phase
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  version: rung3-milestone-mechanics
+status:
+  conditions:
+  - lastTransitionTime: "2026-07-31T19:47:12Z"
+    message: SystemCandidate resolved and labeled
+    reason: Validated
+    status: "True"
+    type: Ready
+  phase: Pending
+
+=== Project.status.budget + conditions ===
+budget={"costSpentCents":354,"plannerRolledUpUID":"tide-project-fc2bb5e4-6968-40cd-97fe-dc2eb8f8bcad-1","tokensSpent":120271,"windowStart":"2026-07-31T19:45:04Z"}
+Ready=True reason=Initialized
+AuthoringPlanner=True reason=PlannerDispatched
+CloneFailed=False reason=CloneSucceeded
+BoundaryPushed=False reason=PushFailed
+
+=== Project.spec.subagent.levels (pre-promotion) ===
+{"levels":{"plan":{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:test"}}}
+
+=== Milestone ===
+apiVersion: tideproject.k8s/v1alpha3
+kind: Milestone
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Milestone","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-milestone","namespace":"tide-shadow-pair-plan-rung"},"spec":{"projectRef":"shadow-pair-plan-rung-project"}}
+  creationTimestamp: "2026-07-31T19:44:28Z"
+  finalizers:
+  - tideproject.k8s/milestone-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+  name: shadow-pair-plan-rung-milestone
+  namespace: tide-shadow-pair-plan-rung
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Project
+    name: shadow-pair-plan-rung-project
+    uid: fc2bb5e4-6968-40cd-97fe-dc2eb8f8bcad
+  resourceVersion: "1544"
+  uid: fe662ad7-bca4-4535-96f6-7cf5ab8deb9f
+spec:
+  projectRef: shadow-pair-plan-rung-project
+
+=== Phase children owned by target Milestone ===
+{
+  "name": "phase-01-add-farewell-function",
+  "owners": [
+    {
+      "apiVersion": "tideproject.k8s/v1alpha3",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Milestone",
+      "name": "shadow-pair-plan-rung-milestone",
+      "uid": "fe662ad7-bca4-4535-96f6-7cf5ab8deb9f"
+    }
+  ]
+}
+{
+  "name": "phase-02-wire-farewell-into-main",
+  "owners": [
+    {
+      "apiVersion": "tideproject.k8s/v1alpha3",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Milestone",
+      "name": "shadow-pair-plan-rung-milestone",
+      "uid": "fe662ad7-bca4-4535-96f6-7cf5ab8deb9f"
+    }
+  ]
+}
+{
+  "name": "phase-03-add-farewell-test",
+  "owners": [
+    {
+      "apiVersion": "tideproject.k8s/v1alpha3",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Milestone",
+      "name": "shadow-pair-plan-rung-milestone",
+      "uid": "fe662ad7-bca4-4535-96f6-7cf5ab8deb9f"
+    }
+  ]
+}
+{
+  "name": "shadow-pair-plan-rung-phase",
+  "owners": [
+    {
+      "apiVersion": "tideproject.k8s/v1alpha3",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Milestone",
+      "name": "shadow-pair-plan-rung-milestone",
+      "uid": "fe662ad7-bca4-4535-96f6-7cf5ab8deb9f"
+    }
+  ]
+}
+
+=== Task reduce/s0/s1 summary ===
+{
+  "name": "shadow-pair-plan-rung-reduce",
+  "phase": "Succeeded",
+  "uid": "8f059960-5a94-4728-bcb5-c4774578b7f7",
+  "winner": "false"
+}
+{
+  "name": "shadow-pair-plan-rung-reduce-s0",
+  "phase": "Succeeded",
+  "uid": "cf87a4be-9c38-4be0-b679-e8c666bf9806",
+  "winner": "true"
+}
+{
+  "name": "shadow-pair-plan-rung-reduce-s1",
+  "phase": "Succeeded",
+  "uid": "04d17c45-f9d3-47e2-adba-8741543c2287",
+  "winner": "false"
+}

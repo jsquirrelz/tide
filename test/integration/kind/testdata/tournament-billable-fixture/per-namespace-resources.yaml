@@ -1,0 +1,156 @@
+# per-namespace-resources.yaml — Phase 8/9 per-namespace deps this fixture's
+# namespace needs mirrored locally (the chart provisions the equivalents in
+# tide-system only). Mirrors generate-filter-fixture/per-namespace-resources.yaml
+# exactly, including the tide-reporter SA/Role/RoleBinding — this fixture's
+# whole point is real planner dispatch (candidate + merge stages), and every
+# real planner completion materializes its children via the in-namespace
+# tide-reporter Job.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tide-projects
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+# WaitForFirstConsumer breaker: kind's rancher.io/local-path provisioner
+# won't bind tide-projects until a Pod is scheduled against it, while the
+# Project reconciler's PVC-Bound gate blocks dispatch until it binds — a
+# deadlock with no consumer absent this throwaway pod. Delete after it
+# reaches Succeeded (namespace.yaml apply order step 4).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tide-pvc-warmup
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+spec:
+  restartPolicy: Never
+  containers:
+    - name: warmup
+      image: busybox:1.36
+      command: ["true"]
+      volumeMounts:
+        - name: workspace
+          mountPath: /workspace
+  volumes:
+    - name: workspace
+      persistentVolumeClaim:
+        claimName: tide-projects
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tide-subagent
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+  # Identity for every subagent pod in this namespace: both legs' plan-rung
+  # candidates, the K=2 panel seats, the merge-stage dispatch, and (stub-image,
+  # zero-cost) the winner's materialized executor Tasks.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tide-push
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+  # Identity for the controller's clone Job and the boundary push Job, and
+  # the salvage-stage / non-winner-branch-prune Jobs (tide-push --stage-envelopes
+  # / --delete-branches).
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tide-push
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tide-push
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tide-push
+subjects:
+  - kind: ServiceAccount
+    name: tide-push
+    namespace: tide-tournament-fixture
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tide-reporter
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+  # Identity for the controller's in-namespace reader Job (cmd/tide-reporter).
+  # Materializes child CRDs from a real planner's out.json: both legs' round
+  # candidates and the merge member -> the winner's Task children
+  # (winner-carry path).
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tide-reporter
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+rules:
+  - apiGroups: ["tideproject.k8s"]
+    resources: ["milestones", "phases", "plans", "tasks", "waves"]
+    verbs: ["create", "get", "list"]
+  - apiGroups: ["tideproject.k8s"]
+    resources: ["projects"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tide-reporter
+  namespace: tide-tournament-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament-billable
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tide-reporter
+subjects:
+  - kind: ServiceAccount
+    name: tide-reporter
+    namespace: tide-tournament-fixture

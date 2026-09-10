@@ -49,6 +49,13 @@ type Dependencies struct {
 	// dashboard's source of truth for all reads.
 	Client client.Client
 
+	// JobsReader is the DIRECT (non-cached) reader the ProjectsHandler's
+	// spend-index build Lists Jobs through (Phase 62 WR-01). main.go passes
+	// mgr.GetAPIReader(); a cache-backed Jobs List would lazily start a Jobs
+	// informer that can never sync under an RBAC regression, wedging the
+	// cache-sync-gated probes on :8081. Nil (tests) falls back to Client.
+	JobsReader client.Reader
+
 	// Hub is the in-process Project-keyed SSE fan-out.
 	// Plan 04-11's EventsHandler subscribes to this hub; tests pass nil to
 	// skip the events-SSE route registration.
@@ -153,8 +160,9 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 	// 04-17 added /api/v1/plans/{name} + /api/v1/tasks/{name} (the
 	// rich-detail GETs the SSE projection cannot carry).
 	ph := &dashboardapi.ProjectsHandler{
-		Client: deps.Client,
-		Log:    deps.Log,
+		Client:     deps.Client,
+		JobsReader: deps.JobsReader,
+		Log:        deps.Log,
 	}
 	plansHandler := &dashboardapi.PlansHandler{
 		Client: deps.Client,

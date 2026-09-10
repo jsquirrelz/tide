@@ -1,0 +1,4 @@
+=== pre-spend gate: langgraph image go toolchain + command-trace code ===
+go version go1.26.5 linux/amd64
+---
+11

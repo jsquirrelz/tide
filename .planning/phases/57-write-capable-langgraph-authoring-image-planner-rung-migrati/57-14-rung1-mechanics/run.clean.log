@@ -1,0 +1,93 @@
+Plan 57-14 Task 2 — cheap-tier mechanics lap — command transcript summary
+Cluster: tide-shadow-rung (kind v0.31, kindest/node:v1.33.7)
+
+=== Setup ===
+kind create cluster --name tide-shadow-rung --config test/integration/kind/cluster.yaml
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.2/cert-manager.yaml
+kubectl wait --for=condition=Available deployment/cert-manager{,-webhook,-cainjector} -n cert-manager
+kubectl apply -f config/crd/bases/
+
+Built (docker build, single-arch, :test tag unless noted):
+  controller:test, tide-credproxy:test, tide-push:test, tide-reporter:test,
+  tide-import:test, tide-claude-subagent:test, tide-langgraph-verifier:test,
+  tide-egress-proxy:test, tide-stub-subagent:test,
+  tide-demo-init:1.0.0, tide-git-http-server:1.0.0
+All loaded via `kind load docker-image ... --name tide-shadow-rung`.
+
+helm upgrade --install tide charts/tide -n tide-system --create-namespace \
+  --set controllerManager.manager.image.{repository=controller,tag=test,pullPolicy=IfNotPresent} \
+  --set images.{credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush,stubSubagent}.tag=test (+ pullPolicy=IfNotPresent) \
+  --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:test \
+  --set workspaces.pvc.accessModes='{ReadWriteOnce}' --set dashboard.enabled=false \
+  --wait --timeout 5m
+=> STATUS: deployed. (Egress left at chart default `enabled: false` — this
+   lap is about dispatch mechanics, not the egress boundary 57-12 already
+   proved live; real Anthropic calls need direct egress.)
+
+NOTE (self-corrected, no product impact — my own install mis-step, not a
+fixture/product defect): first install pass used
+subagent.defaults.image=tide-claude-subagent:test (the REAL image) as the
+cluster-wide default. This caused the reconciler's ordinary (non-rung)
+Plan/Milestone/Phase-level planner dispatch on the fixture's hand-authored
+Plan to attempt a REAL billed Job before any tidepool sibling ran. Caught
+via `kubectl get jobs` + `kubectl describe`, the rogue Job was deleted
+before any Pod scheduled (`kubectl get pods` confirmed zero pods, zero
+spend), and the chart was re-installed with stub-subagent as the
+cluster-wide default (matching test/integration/kind/suite_test.go's own
+convention) — only spec.subagent.levels.plan.image (this fixture's actual
+subject) resolves to a real image.
+
+=== Git remote infra (examples/projects/medium, apply order step 0) ===
+kubectl apply -f examples/projects/medium/{namespace,demo-remote-pvc,demo-remote-init-job}.yaml
+kubectl wait --for=condition=complete job -l app.kubernetes.io/name=tide -n tide-sample-medium
+kubectl apply -f examples/projects/medium/git-http-server-deployment.yaml
+kubectl wait --for=condition=available deployment/git-http-server -n tide-sample-medium
+
+=== Fixture apply (attempt 1 — surfaced defects 3, 4, 5, 1; see DEFECTS.md) ===
+sed s/__CLI_IMAGE__/.../ project.yaml | kubectl apply -f -
+kubectl create secret generic tide-provider-secret ... --from-literal=ANTHROPIC_API_KEY=<real key from ~/.tide/anthropic.key, never echoed>
+# PVC stuck Pending (WaitForFirstConsumer) -> prewarm pod -> Bound (DEFECTS.md #4)
+# Dispatch pods FailedCreate: serviceaccount not found -> authored+applied
+#   per-namespace-resources.yaml (DEFECTS.md #3)
+# seed-prompt heredoc broke under real shell -> base64 round-trip (DEFECTS.md #5)
+kubectl patch plan shadow-pair-plan-rung-plan --subresource=status --type=merge -p '{"status":{"validationState":"Validated"}}'
+sed .../tidepool-task.yaml | kubectl apply -f -
+sed .../system-candidate.yaml | kubectl apply -f -
+# sibling s1 (LangGraph) FAILED: commit-failed, worktree never materialized (DEFECTS.md #1)
+# sibling s0 (CLI) Succeeded, exitCode=0, childCount=3, estimatedCostCents=59
+
+=== Root-fix + rebuild (DEFECTS.md #1) ===
+edit cmd/tide-langgraph-verifier/verifier/{commit.py,__main__.py}
+docker build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+kind load docker-image ghcr.io/jsquirrelz/tide-langgraph-verifier:test --name tide-shadow-rung
+
+=== Attempt 2 (re-run, both siblings) ===
+kubectl delete task shadow-pair-plan-rung-reduce{,-s0,-s1} -n tide-shadow-pair-plan-rung
+sed .../tidepool-task.yaml | kubectl apply -f -
+=> shadow-pair-plan-rung-reduce-s0: Succeeded (exitCode=0, childCount=3, estimatedCostCents=59)
+=> shadow-pair-plan-rung-reduce-s1: Succeeded (exitCode=0, childCount=2; Usage not
+   populated by this image — known pre-existing gap, deferred-items.md D-1)
+=> shadow-pair-plan-rung-reduce (quorum reduce): Succeeded, "reached
+   reduce.minSuccess approvals; group converged with no billable Job dispatched"
+
+=== Live evidence extraction (debug pod, alpine/git:2.45.2) ===
+git -C /workspace/repo.git branch -a
+  => master, tide/run-shadow-pair-plan-rung-project-1785011098,
+     tide/wt-2239b3e6-d82f-42bb-8d80-e259f2b14497 (s1 only — DEFECTS.md #2)
+kubectl cp .../envelopes/<s0-uid>/children  -> children-sibling-0/ (3 files, all kind:Task)
+kubectl cp .../envelopes/<s1-uid>/children  -> children-sibling-1/ (2 files, all kind:Task)
+
+=== SystemExperiment (system-experiment.yaml, baseline.ref = run branch — DEFECTS.md #2) ===
+sed s/__CLI_SIBLING_BRANCH__/tide\/run-.../ system-experiment.yaml | kubectl apply -f -
+# ConditionEvalBudgetHalt=EvalBudgetNotConfigured (DEFECTS.md #6)
+kubectl patch project shadow-pair-plan-rung-project --type=merge -p '{"spec":{"budget":{"absoluteCapCents":500,"evalCapCents":200}}}'
+kubectl annotate project shadow-pair-plan-rung-project tideproject.k8s/resume-system=true --overwrite
+=> SystemExperiment dispatched evaluator Job, reached phase=AwaitingApproval,
+   status.evaluation={"completedAt":"...","decision":"BLOCKED"}
+=> Project.Spec.Subagent.Levels.plan.Image UNCHANGED
+   (ghcr.io/jsquirrelz/tide-claude-subagent:test)
+=> No promotion applied.
+
+=== Teardown ===
+kubectl delete pod shadow-pair-debug -n tide-shadow-pair-plan-rung
+kind delete cluster --name tide-shadow-rung

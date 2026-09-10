@@ -1,0 +1,279 @@
+# test/integration/kind/testdata/generate-filter-fixture/ — the FAN-04
+# billable PLAN-SEAM generate-and-filter proof for plan 59-12 Task 2 (D-18,
+# the per-new-loop-closing-path live-billable-proof rule — v1.0.10 binding
+# constraint, STATE.md). Mechanics were already de-risked at zero spend by
+# 59-11's four-seam ceiling prong (which ALSO root-fixed T-59-11-BUG1, a
+# ship-blocking owner-ref conflict for the phase/milestone/project rungs);
+# this fixture is the real-API confirmation + operator gate for the PLAN
+# seam specifically, run on BOTH trigger legs D-18 requires:
+#
+#   LEG A (config-declared): a Plan is applied directly with
+#     spec.generateFilter: {"n": 3} already on it — no parent planner
+#     needed, mirrors 59-11's own config-declared prong but with REAL
+#     candidate-planner + REAL filter-verifier images instead of stubs.
+#   LEG B (planner-emitted): a Milestone->Phase hierarchy is seeded with NO
+#     generateFilter field anywhere — a REAL phase-planner (the ordinary,
+#     non-round phase dispatch) reads this leg's Project.Spec.OutcomePrompt
+#     and is instructed to emit exactly ONE Plan child whose own spec JSON
+#     carries "generateFilter": {"n": 3} — the 59-09 emission directive
+#     (phase_planner.tmpl's {{if .GenerateFilterN}} block) firing live for
+#     the first time. That EMITTED Plan then triggers its OWN round via the
+#     SAME plan-level mechanism LEG A exercises directly.
+#
+# PROMPT STAGING (Phase 59 Plan 14, FAN-04 RESULT.md "Root cause #1"): the
+# round self-stages its own generate-filter/<round>/prompt.md via an
+# in-namespace prompt-writer Job the controller dispatches at round-trigger
+# time (expandConfigDeclaredTidepool -> ensureRoundPromptWritten -> a
+# tide-reporter-roundprompt-<seedUID> Job) — NO manual/external prompt-
+# staging step is needed for EITHER leg. An earlier revision of this fixture
+# (Plan 59-13) once relied on a racy externally-applied staging Job for this;
+# do NOT re-add any such staging Job to this fixture. See A3/B5 below.
+#
+# Both legs' ROUND itself is the "plan" rung of the SAME shared mechanism
+# 59-11 already proved mechanically at zero spend (triggerGenerateFilterRound
+# / hosting_chain.go / expandConfigDeclaredTidepool / the filter reduce in
+# task_controller.go+tidepool.go / generate_filter_salvage.go): N=3 candidate
+# PLAN-LEVEL planners (Role=planner, Level=plan, Rung=plan) run in parallel,
+# each is WRITE-CAPABLE (plan_planner.tmpl's {{if .Rung}} block — unlike an
+# ordinary hierarchy planner) and commits real work onto its own
+# tide/wt-<sibling-UID> branch; N independent K=1 filter-verifier Jobs each
+# read one candidate's real branch+envelope and render a GateDecision on the
+# UNCHANGED verdict schema; a deterministic severity-weighted pick selects
+# ONE winner; ONLY the winner's emitted Task children materialize under the
+# REAL target Plan (and the winner's branch integrates); the salvage record
+# stages all 3 candidates' verdicts under round/<name>/ on the run branch
+# BEFORE the two losers' branches are pruned.
+#
+# UNLIKE 59-11's stub-image prong, the round's candidates here run the REAL
+# `tide-langgraph-verifier` image (the CLI-backed candidate image this
+# fixture originally exercised was removed in Phase 63 D-02) — a "plan" rung
+# sibling IS write-capable (IsRepoWriteCapable(): Role=="executor" || Rung!=""), so this fixture's
+# "non-winner branches pruned" assertion is REAL branch deletion, not just
+# the prune Job dispatching (59-11's own documented caveat for planner-role
+# candidates that never touch a worktree does NOT apply to the plan rung).
+#
+# Real, distinct-namespace, in-cluster anonymous smart-HTTP git remote (same
+# mechanism as billable-judge-fixture/ and verify-panel-fixture/): a
+# demo-remote-init Job (cmd/tide-demo-init) bootstraps a bare repo from the
+# embedded examples/tide-demo-fixture/ Go module onto demo-remote-pvc; the
+# git-http-server Deployment (git-http-backend CGI + nginx + fcgiwrap) then
+# serves it over http:// with anonymous push enabled. Same two images
+# (ghcr.io/jsquirrelz/tide-demo-init:1.0.0, ghcr.io/jsquirrelz/tide-git-http-
+# server:1.0.0), same two-step RWO-ordering discipline, new namespace so
+# this fixture never collides with any other kind spec or sample.
+#
+# THIS IS A REAL-SPEND FIXTURE (T-59-12-01 DoS/cost mitigation via a hard
+# per-leg absoluteCapCents on each leg's own Project — see hierarchy.yaml).
+# It is NOT a stub/zero-spend fixture like generate-filter-ceiling-fixture/.
+# Task 1 (this executor) only AUTHORS these files and runs no-cluster static
+# checks — it stands up nothing and seeds no prompt content into a live PVC.
+# Task 2 (a separate operator checkpoint) drives the actual live run for
+# BOTH legs. Do not `kubectl apply` any file in this directory as part of
+# Task 1.
+#
+# ============================================================================
+# WHY A REPORTER SA IS NEEDED HERE (unlike billable-judge-fixture/verify-
+# panel-fixture, which hand-author their FULL hierarchy and never dispatch a
+# real planner): THIS fixture's whole point is real planner dispatch at TWO
+# points — leg B's real phase-planner (emits a Plan child) and BOTH legs'
+# real plan-rung round candidates (each emits Task children into its own
+# children/ dir). Every real planner completion materializes its children
+# via the in-namespace tide-reporter Job (cmd/tide-reporter) — so
+# per-namespace-resources.yaml provisions tide-reporter SA/Role/RoleBinding
+# (examples/projects/medium/per-namespace-resources.yaml's own precedent),
+# unlike the two hand-authored-hierarchy fixtures above.
+#
+# ============================================================================
+# TASK 2 APPLY ORDER — SHARED INFRASTRUCTURE (steps 0-6), then LEG A (steps
+# A1-A5), then LEG B (steps B1-B7). Both legs share ONE namespace + ONE git
+# remote; each leg owns its own disjoint Project tree so spend/evidence never
+# cross-contaminates.
+# ============================================================================
+#
+#   0. Pre-flight (before ANY spend): rebuild the affected images from HEAD
+#      on a FRESH throwaway kind cluster (never a persistent named cluster):
+#        controller, tide-stub-subagent, credproxy,
+#        tide-reporter, tide-push, tide-langgraph-verifier (carries the
+#        59-03 filter-evidence step + the 59-09 phase_planner.tmpl emission
+#        directive — confirm its tag/digest actually changed; this same
+#        image now also serves the write-capable candidate/merge role the
+#        removed CLI-backed subagent image used to cover, Phase 63 D-02).
+#      Then install the chart with a real ANTHROPIC_API_KEY-backed provider
+#      secret and this fixture's overrides:
+#
+#        kubectl apply -f config/crd/bases/
+#        helm upgrade --install tide charts/tide -n tide-system --create-namespace \
+#          --set controllerManager.manager.image.{repository=controller,tag=test,pullPolicy=IfNotPresent} \
+#          --set images.{stubSubagent,credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test \
+#          --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-langgraph-verifier:test \
+#          --set subagent.levels.task.image=ghcr.io/jsquirrelz/tide-stub-subagent:test \
+#          --set subagent.generateFilter.levels.plan.enabled=true \
+#          --set subagent.verify.posture=disabled \
+#          --set workspaces.pvc.accessModes='{ReadWriteOnce}' --set dashboard.enabled=false --wait --timeout 5m
+#
+#      (subagent.levels.task.image pinned to the STUB — the winner's
+#      materialized Task children are OUT OF SCOPE for this proof [that is
+#      ordinary Task-loop machinery already proven since Phase 51]; keeping
+#      the downstream executor dispatch free bounds spend precisely to the
+#      round's own reservation, mirroring 56-10's "scope the real image to
+#      the level under test" precedent. subagent.verify.posture=disabled for
+#      the SAME reason 56-10 disabled it: keep this proof focused on
+#      generate-and-filter, off the Task loop's independent-evaluator cost/
+#      image surface. subagent.generateFilter.levels.plan.enabled=true is
+#      the ONLY generate-filter chart gate opened — phase/milestone/project
+#      stay at their D-15 default false, so leg B's Phase itself never
+#      accidentally triggers its own unwanted round; only the "plan" level
+#      gate needs to be open per D-02, per the plan's own <action> text.)
+#      Confirm a pre-flight 200 on /v1/messages with the real key before
+#      applying anything below.
+#
+#   1. kubectl apply -f namespace.yaml
+#      kubectl apply -f demo-remote-pvc.yaml
+#
+#   2. kubectl apply -f demo-remote-init-job.yaml
+#      kubectl wait --for=condition=Complete job/demo-remote-init \
+#        -n tide-generate-filter-fixture --timeout=2m
+#      (RWO ordering — demo-remote-pvc is ReadWriteOnce; the init Job's pod
+#      MUST terminate and release the mount before git-http-server starts.)
+#
+#   3. kubectl apply -f git-http-server-deployment.yaml
+#      kubectl wait --for=condition=Available deployment/git-http-server \
+#        -n tide-generate-filter-fixture --timeout=2m
+#
+#   4. kubectl apply -f per-namespace-resources.yaml
+#      kubectl wait --for=condition=Succeeded pod/tide-pvc-warmup \
+#        -n tide-generate-filter-fixture --timeout=60s || true
+#      kubectl delete pod tide-pvc-warmup -n tide-generate-filter-fixture
+#
+#   5. Mirror the cluster-unique signing-key Secret from tide-system:
+#        SIGNING_KEY=$(kubectl get secret tide-signing-key -n tide-system \
+#          -o jsonpath='{.data.TIDE_SIGNING_KEY}')
+#        kubectl apply -f - <<EOF
+#        apiVersion: v1
+#        kind: Secret
+#        metadata:
+#          name: tide-signing-key
+#          namespace: tide-generate-filter-fixture
+#        type: Opaque
+#        data:
+#          TIDE_SIGNING_KEY: ${SIGNING_KEY}
+#        EOF
+#
+#   6. Deploy the REAL provider credential (D-14 key handling — NEVER commit
+#      or echo the key; source is ~/.tide/anthropic.key, outside the repo):
+#        kubectl create secret generic tide-secrets \
+#          --from-literal=ANTHROPIC_API_KEY="$(cat ~/.tide/anthropic.key)" \
+#          --from-literal=GIT_PAT="" \
+#          -n tide-generate-filter-fixture
+#      (GIT_PAT="" is correct and safe to commit as a LITERAL empty string —
+#      git-http-backend accepts anonymous push when http.receivepack=true,
+#      the mode tide-demo-init always configures.)
+#
+# ---------------------------------------------------------------------------
+# LEG A — config-declared (steps A1-A4)
+# ---------------------------------------------------------------------------
+#
+#   A1. kubectl apply -f hierarchy.yaml
+#       (applies BOTH legs' full hierarchy — Project/Milestone/Phase/Plan for
+#       leg A [Plan already carries generateFilter, INCLUDING its inline
+#       .prompt field — Phase 59 Plan 13 closes the prior separately-staged-
+#       prompt gap], Project/Milestone/Phase ONLY for leg B [see
+#       hierarchy.yaml's own header for why the Plan is deliberately absent
+#       there]. Confirm BOTH Projects' clone Jobs complete and Status.Phase
+#       reaches Running/Initialized.)
+#
+#   A2. Stamp ValidationState=Validated on gf-lega-plan (REQUIRED — a
+#       directly-applied Plan runs no planner Job, so it never gets the
+#       stamp handlePlannerJobCompletion applies on real planner
+#       completion; without it reconcileWaveMaterialization never advances):
+#         kubectl patch plan gf-lega-plan -n tide-generate-filter-fixture \
+#           --subresource=status --type=merge \
+#           -p '{"status":{"validationState":"Validated"}}'
+#
+#   A3. The round self-triggers on gf-lega-plan's next reconcile (its
+#       spec.generateFilter — including .prompt — is already set; no
+#       prompt-seeding step of any kind is needed, per Phase 59 Plan 14: this
+#       IS a manager-triggered (config-declared) round — expandConfigDeclaredTidepool
+#       gates its sibling creation on an in-namespace prompt-writer Job that
+#       writes generate-filter/<roundName>/prompt.md from the seed's own
+#       inline SharedContext BEFORE any sibling exists, closing the gap Plan
+#       13's own SUMMARY documented as "NOT self-fixed" (RESULT.md "Root
+#       cause #1" — see tidepool.go's ensureRoundPromptWritten and
+#       materialize.go's WriteRoundPrompt). Drive to
+#       completion and capture evidence per the plan's Task 2 <action>:
+#         ROUND_NAME="tide-genfilter-plan-$(kubectl get plan gf-lega-plan \
+#           -n tide-generate-filter-fixture -o jsonpath='{.metadata.uid}')"
+#         kubectl get task -l tideproject.k8s/tidepool-rung=plan -n tide-generate-filter-fixture
+#         kubectl get task ${ROUND_NAME} -n tide-generate-filter-fixture -o yaml
+#         kubectl get plan gf-lega-plan -n tide-generate-filter-fixture -o yaml
+#         (winner's real Task children owned by gf-lega-plan; losers' Task
+#         children never created; salvage record + prune confirmation per
+#         generate_filter_salvage.go's own condition vocabulary)
+#
+#   A4. Record LEG A's evidence (candidate branches, verdicts, pick,
+#       materialized children, salvage/prune, spend) into RESULT.md.
+#
+# ---------------------------------------------------------------------------
+# LEG B — planner-emitted (steps B1-B5)
+# ---------------------------------------------------------------------------
+#
+#   B1. (hierarchy.yaml already applied in A1 — leg B's Project/Milestone/
+#       Phase are part of the same file.) Confirm gf-legb-project's clone Job
+#       completes and Status.Phase reaches Running/Initialized.
+#
+#   B2. gf-legb-phase has no Plan children yet — its normal (non-round)
+#       phase-planner dispatch fires automatically. Wait for it to Succeed
+#       and materialize exactly one Plan child (via the in-namespace
+#       tide-reporter Job this fixture's per-namespace-resources.yaml
+#       provisions):
+#         kubectl get jobs -l tideproject.k8s/level=phase -n tide-generate-filter-fixture
+#         kubectl wait --for=condition=Complete job/<phase-planner-job-name> \
+#           -n tide-generate-filter-fixture --timeout=5m
+#         kubectl get plan -l tideproject.k8s/project=gf-legb-project -n tide-generate-filter-fixture
+#
+#   B3. Confirm the emitted Plan's spec carries generateFilter (the 59-09
+#       directive fired live — this is D-18's second leg's PRIMARY
+#       assertion) AND its own sharedContext (Phase 59 Plan 13's inline-
+#       prompt fallback — rungSeamGenerateFilterPrompt reads this when
+#       generateFilter.prompt itself is empty):
+#         kubectl get plan <emitted-plan-name> -n tide-generate-filter-fixture \
+#           -o jsonpath='{.spec.generateFilter}'
+#         kubectl get plan <emitted-plan-name> -n tide-generate-filter-fixture \
+#           -o jsonpath='{.spec.sharedContext}'
+#       If either is empty, the phase-planner did NOT include the requested
+#       field — a genuine finding for RESULT.md (route per D-05: root-fix +
+#       re-lap, never silently substitute a hand-authored Plan).
+#
+#   B4. Stamp ValidationState=Validated on the emitted Plan (a
+#       reporter-materialized Plan starts with ValidationState empty too —
+#       same gate as leg A's A2 step):
+#         kubectl patch plan <emitted-plan-name> -n tide-generate-filter-fixture \
+#           --subresource=status --type=merge \
+#           -p '{"status":{"validationState":"Validated"}}'
+#
+#   B5. The round self-triggers on the emitted Plan's next reconcile — no
+#       prompt-seeding step here either, exactly mirroring A3 (the emitted
+#       Plan's own sharedContext IS the inline prompt content). Drive to
+#       completion and capture evidence exactly per A3, scoped to
+#       gf-legb-project's namespace-shared resources (same commands, the
+#       emitted Plan's name/UID in place of gf-lega-plan's; ROUND_NAME
+#       derives from the EMITTED Plan's own UID, not knowable ahead of time).
+#       Record LEG B's evidence into RESULT.md, explicitly confirming B3's
+#       "fired FROM a real planner's emitted request" assertion alongside
+#       the same winner-only/salvage/prune/cap evidence A4 captures for leg A.
+#
+# Then, for BOTH legs: confirm make test-int MAKE_EXIT=0 + zero
+# `^--- FAIL|^FAIL\s`, make lint, make verify-dashboard-freshness, and the
+# kind image-pin test all green; tear the cluster down; record the RESULT.md
+# proof record with total spend and the operator sign-off line.
+#
+# Grep gate (run before every commit touching this directory):
+#   grep -rn "sk-" test/integration/kind/testdata/generate-filter-fixture/   # must be empty
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tide-generate-filter-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: generate-filter-plan-seam

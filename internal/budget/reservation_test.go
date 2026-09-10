@@ -174,6 +174,307 @@ func TestReservationStore_HasHeadroom(t *testing.T) {
 	}
 }
 
+// ---------- ReservedFor ----------
+
+func TestReservationStore_ReservedFor(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+	s.Reserve("uid-b", 250)
+
+	if got := s.ReservedFor("uid-a"); got != 100 {
+		t.Errorf("ReservedFor(uid-a) = %d, want 100", got)
+	}
+	if got := s.ReservedFor("uid-missing"); got != 0 {
+		t.Errorf("ReservedFor(uid-missing) = %d, want 0", got)
+	}
+	// Self-exclusion arithmetic: TotalReserved minus the caller's own entry.
+	if got := s.TotalReserved() - s.ReservedFor("uid-a"); got != 250 {
+		t.Errorf("TotalReserved - ReservedFor(uid-a) = %d, want 250", got)
+	}
+}
+
+// ---------- ReserveGroup (Phase 56 D-13 whole-shape reservation) ----------
+
+func TestReservationStore_ReserveGroup(t *testing.T) {
+	s := NewReservationStore()
+	s.ReserveGroup(map[string]int64{
+		"uid-sibling-0": 100,
+		"uid-sibling-1": 100,
+		"uid-reduce":    0,
+	})
+
+	if got := s.TotalReserved(); got != 200 {
+		t.Errorf("TotalReserved after ReserveGroup: want 200, got %d", got)
+	}
+	if got := s.ReservedFor("uid-sibling-0"); got != 100 {
+		t.Errorf("ReservedFor(uid-sibling-0): want 100, got %d", got)
+	}
+	if got := s.ReservedFor("uid-reduce"); got != 0 {
+		t.Errorf("ReservedFor(uid-reduce): want 0, got %d", got)
+	}
+}
+
+func TestReservationStore_ReserveGroup_Idempotent(t *testing.T) {
+	s := NewReservationStore()
+	estimates := map[string]int64{"uid-a": 50, "uid-b": 75}
+
+	s.ReserveGroup(estimates)
+	s.ReserveGroup(estimates) // second call must not double-count (Reserve overwrites)
+
+	if got := s.TotalReserved(); got != 125 {
+		t.Errorf("TotalReserved after repeated ReserveGroup: want 125 (idempotent), got %d", got)
+	}
+}
+
+func TestReservationStore_ReserveGroup_NilReceiver(t *testing.T) {
+	var s *ReservationStore
+	s.ReserveGroup(map[string]int64{"uid": 100}) // must not panic
+}
+
+// ---------- RederiveReservations: tidepool sibling Jobs (T-56-03-03) ----------
+
+// TestRederiveReservations_TidepoolSiblingJobs proves the crash-mid-batch
+// mitigation path needs no new rederivation logic: a dispatched tidepool
+// sibling or reduce is an ORDINARY task Job carrying its own task-uid label,
+// so RederiveReservations' existing per-Job scan already restores every
+// already-dispatched group member's reservation after a manager restart.
+func TestRederiveReservations_TidepoolSiblingJobs(t *testing.T) {
+	siblingA := makeJobWithCostLabel("job-gen-s0", "task-uid-gen-s0", 100, 1)
+	siblingB := makeJobWithCostLabel("job-gen-s1", "task-uid-gen-s1", 100, 1)
+	reduceJob := makeJobWithCostLabel("job-gen-reduce", "task-uid-gen-reduce", 0, 1)
+	c := newBudgetFakeClient(t, siblingA, siblingB, reduceJob)
+
+	store := NewReservationStore()
+	if err := RederiveReservations(context.Background(), c, store); err != nil {
+		t.Fatalf("RederiveReservations: %v", err)
+	}
+
+	// Note: reservedCostLabel of "0" fails RederiveReservations' cents<=0
+	// skip (conservative — matches every other zero/malformed-value case);
+	// only the two non-zero sibling reservations rederive.
+	if got := store.TotalReserved(); got != 200 {
+		t.Errorf("TotalReserved after tidepool-group rederive: want 200, got %d", got)
+	}
+	if got := store.ReservedFor("task-uid-gen-s0"); got != 100 {
+		t.Errorf("ReservedFor(sibling-0): want 100, got %d", got)
+	}
+	if got := store.ReservedFor("task-uid-gen-s1"); got != 100 {
+		t.Errorf("ReservedFor(sibling-1): want 100, got %d", got)
+	}
+}
+
+// ---------- TotalReservedFor (subtree-scoped read, D-10/D-62-02c) ----------
+
+func TestReservationStore_TotalReservedFor_NilStore(t *testing.T) {
+	var s *ReservationStore
+	if got := s.TotalReservedFor([]string{"uid-a", "uid-b"}); got != 0 {
+		t.Errorf("nil store TotalReservedFor: want 0, got %d", got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_EmptyAndNilUIDs(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+
+	if got := s.TotalReservedFor(nil); got != 0 {
+		t.Errorf("TotalReservedFor(nil): want 0, got %d", got)
+	}
+	if got := s.TotalReservedFor([]string{}); got != 0 {
+		t.Errorf("TotalReservedFor(empty): want 0, got %d", got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_DeduplicatesUIDs(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+	s.Reserve("uid-b", 200)
+
+	// uid-a appears three times across two overlapping walks — must be
+	// counted exactly once (the D-13 double-count regression class).
+	got := s.TotalReservedFor([]string{"uid-a", "uid-b", "uid-a", "uid-a"})
+	want := int64(300)
+	if got != want {
+		t.Errorf("TotalReservedFor(duplicated uid-a): want %d, got %d", want, got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_UnreservedUIDsContributeZero(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+
+	got := s.TotalReservedFor([]string{"uid-a", "uid-never-reserved"})
+	want := int64(100)
+	if got != want {
+		t.Errorf("TotalReservedFor(with unreserved uid): want %d, got %d", want, got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_MatchesArithmeticSum(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+	s.Reserve("uid-b", 250)
+	s.Reserve("uid-c", 75)
+
+	uids := []string{"uid-a", "uid-b", "uid-c"}
+	got := s.TotalReservedFor(uids)
+
+	var want int64
+	for _, u := range uids {
+		want += s.ReservedFor(u)
+	}
+	if got != want {
+		t.Errorf("TotalReservedFor: want arithmetic sum %d, got %d", want, got)
+	}
+}
+
+func TestReservationStore_TotalReservedFor_OverEveryUIDEqualsTotalReserved(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 100)
+	s.Reserve("uid-b", 250)
+	s.Reserve("uid-c", 75)
+
+	got := s.TotalReservedFor([]string{"uid-a", "uid-b", "uid-c"})
+	want := s.TotalReserved()
+	if got != want {
+		t.Errorf("TotalReservedFor(all UIDs) = %d, want TotalReserved() = %d", got, want)
+	}
+}
+
+// ---------- ReleaseDerived (F2: cull path derived-key sweep) ----------
+
+// TestReservationStore_ReleaseDerived proves the sweep deletes every derived
+// key in uid-a's own namespace, leaves the bare uid-a key untouched (the
+// caller's existing Release owns that), leaves an unrelated sibling's bare
+// and derived keys untouched, and reports the count released.
+func TestReservationStore_ReleaseDerived(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 500)
+	s.Reserve("uid-a-filter", 100)
+	s.Reserve("uid-a-filter-seat0", 50)
+	s.Reserve("uid-a-filter-seat1", 50)
+	s.Reserve("uid-b", 200)
+	s.Reserve("uid-b-filter", 75)
+
+	got := s.ReleaseDerived("uid-a")
+	if got != 3 {
+		t.Errorf("ReleaseDerived(uid-a) returned %d; want 3 (filter + 2 seats)", got)
+	}
+
+	if got := s.ReservedFor("uid-a"); got != 500 {
+		t.Errorf("uid-a bare key = %d after ReleaseDerived; want 500 (untouched — Release owns the bare key)", got)
+	}
+	for _, key := range []string{"uid-a-filter", "uid-a-filter-seat0", "uid-a-filter-seat1"} {
+		if got := s.ReservedFor(key); got != 0 {
+			t.Errorf("%s = %d after ReleaseDerived(uid-a); want 0 (released)", key, got)
+		}
+	}
+	// Non-target sibling untouched.
+	if got := s.ReservedFor("uid-b"); got != 200 {
+		t.Errorf("uid-b = %d after ReleaseDerived(uid-a); want 200 (untouched — different UID's own namespace)", got)
+	}
+	if got := s.ReservedFor("uid-b-filter"); got != 75 {
+		t.Errorf("uid-b-filter = %d after ReleaseDerived(uid-a); want 75 (untouched — different UID's own namespace)", got)
+	}
+}
+
+// TestReservationStore_ReleaseDerived_NoDerivedKeysIsNoOp proves the sweep is
+// idempotent — safe to repeat on a resumed cull pass that already swept.
+func TestReservationStore_ReleaseDerived_NoDerivedKeysIsNoOp(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 500)
+
+	got := s.ReleaseDerived("uid-a")
+	if got != 0 {
+		t.Errorf("ReleaseDerived(uid-a) with no derived keys returned %d; want 0", got)
+	}
+	if got := s.ReservedFor("uid-a"); got != 500 {
+		t.Errorf("uid-a = %d after no-op ReleaseDerived; want 500 (untouched)", got)
+	}
+
+	// Repeating the sweep must still be a no-op.
+	got = s.ReleaseDerived("uid-a")
+	if got != 0 {
+		t.Errorf("second ReleaseDerived(uid-a) returned %d; want 0 (idempotent)", got)
+	}
+}
+
+func TestReservationStore_ReleaseDerived_NilReceiver(t *testing.T) {
+	var s *ReservationStore
+	got := s.ReleaseDerived("uid-a") // must not panic
+	if got != 0 {
+		t.Errorf("nil receiver ReleaseDerived: want 0, got %d", got)
+	}
+}
+
+// ---------- TotalReservedForIncludingDerived (F2: cull-path committed measurement) ----------
+
+// TestReservationStore_TotalReservedForIncludingDerived proves the
+// derived-inclusive sum adds uid-a's bare key plus every "uid-a-" prefixed
+// key exactly once, and does not pull in an unrelated sibling's keys.
+func TestReservationStore_TotalReservedForIncludingDerived(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 300)
+	s.Reserve("uid-a-filter", 100)
+	s.Reserve("uid-b", 200)
+	s.Reserve("uid-b-filter", 50)
+
+	got := s.TotalReservedForIncludingDerived([]string{"uid-a"})
+	want := int64(400) // 300 (bare) + 100 (derived) — uid-b's keys excluded
+	if got != want {
+		t.Errorf("TotalReservedForIncludingDerived([uid-a]) = %d, want %d", got, want)
+	}
+}
+
+func TestReservationStore_TotalReservedForIncludingDerived_DeduplicatesUIDs(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 300)
+	s.Reserve("uid-a-filter", 100)
+
+	got := s.TotalReservedForIncludingDerived([]string{"uid-a", "uid-a", "uid-a"})
+	want := int64(400)
+	if got != want {
+		t.Errorf("TotalReservedForIncludingDerived(duplicated uid-a) = %d, want %d (never double-count)", got, want)
+	}
+}
+
+func TestReservationStore_TotalReservedForIncludingDerived_NilReceiverAndEmpty(t *testing.T) {
+	var s *ReservationStore
+	if got := s.TotalReservedForIncludingDerived([]string{"uid-a"}); got != 0 {
+		t.Errorf("nil receiver TotalReservedForIncludingDerived: want 0, got %d", got)
+	}
+
+	active := NewReservationStore()
+	active.Reserve("uid-a", 100)
+	if got := active.TotalReservedForIncludingDerived(nil); got != 0 {
+		t.Errorf("TotalReservedForIncludingDerived(nil): want 0, got %d", got)
+	}
+	if got := active.TotalReservedForIncludingDerived([]string{}); got != 0 {
+		t.Errorf("TotalReservedForIncludingDerived(empty): want 0, got %d", got)
+	}
+}
+
+// ---------- TotalReserved: no-cap-bypass property (T-64-12) ----------
+
+// TestReservationStore_TotalReserved_IncludesDerivedKeys locks in the
+// property that keeps a stranded derived reservation counting against the
+// project-wide cap even before ReleaseDerived sweeps it: TotalReserved sums
+// the WHOLE map, derived keys included, so the pre-fix bug (which never
+// released a derived key) erred conservative — it shrank headroom, it never
+// created a cap bypass. A future refactor must not silently narrow
+// TotalReserved to bare keys only, which would reopen a cap bypass.
+func TestReservationStore_TotalReserved_IncludesDerivedKeys(t *testing.T) {
+	s := NewReservationStore()
+	s.Reserve("uid-a", 300)
+	s.Reserve("uid-a-filter", 100)
+	s.Reserve("uid-a-filter-seat0", 50)
+
+	got := s.TotalReserved()
+	want := int64(450)
+	if got != want {
+		t.Errorf("TotalReserved() = %d, want %d (no-cap-bypass property: derived keys must count against the project-wide cap, T-64-12)", got, want)
+	}
+}
+
 // ---------- Nil-receiver safety ----------
 
 func TestReservationStore_NilReceiver(t *testing.T) {
@@ -183,6 +484,10 @@ func TestReservationStore_NilReceiver(t *testing.T) {
 	s.Reserve("uid", 100)
 	s.Settle("uid")
 	s.Release("uid")
+
+	if got := s.ReservedFor("uid"); got != 0 {
+		t.Errorf("nil ReservedFor: want 0, got %d", got)
+	}
 
 	got := s.TotalReserved()
 	if got != 0 {
@@ -270,5 +575,28 @@ func TestRederiveReservations_SkipsMissingLabel(t *testing.T) {
 	got := store.TotalReserved()
 	if got != 0 {
 		t.Errorf("Job missing estimated-cost label must not be rederived; TotalReserved: want 0, got %d", got)
+	}
+}
+
+func TestRederiveReservations_SkipsSystemEvaluatorJobs(t *testing.T) {
+	// T-55-21 pool isolation: a System-loop evaluator Job must NEVER be
+	// absorbed into the PRODUCTION store on restart — no production settle
+	// path ever fires for an experiment UID, so the entry would permanently
+	// shrink production headroom by eval-pool spend (pool commingle). The
+	// skip must hold even when the Job carries a well-formed estimated-cost
+	// label; a production verifier Job in the same list must still absorb.
+	evalJob := makeJobWithCostLabel("job-system-eval", "exp-uid-1", 100, 1)
+	evalJob.Labels[levelLabel] = systemLevel
+	prodJob := makeJobWithCostLabel("job-prod-verifier", "task-uid-3", 250, 1)
+	prodJob.Labels[levelLabel] = "task"
+	c := newBudgetFakeClient(t, evalJob, prodJob)
+
+	store := NewReservationStore()
+	if err := RederiveReservations(context.Background(), c, store); err != nil {
+		t.Fatalf("RederiveReservations: %v", err)
+	}
+
+	if got := store.TotalReserved(); got != 250 {
+		t.Errorf("system-evaluator Job absorbed into the production store (want only the production Job's 250); TotalReserved = %d", got)
 	}
 }

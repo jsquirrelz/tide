@@ -147,6 +147,16 @@ type pushConfig struct {
 	// typed envelope reason "artifact-stage-failed" before any git operation —
 	// the same testable-through-run() convention the other push invariants use.
 	StageEnvelopes string
+	// DeleteBranches is the raw --delete-branches flag value: a CSV of branch
+	// names to delete via pkg/git.DeleteBranch (D-11 non-winner pruning; this
+	// plan ships only the primitive + this flag — 59-10 owns computing the
+	// set and the stage-before-prune sequencing). Parsed by
+	// parseDeleteBranches inside runPush (same up-front-before-any-git-op
+	// convention as StageEnvelopes) so a malformed CSV fails loudly with the
+	// typed envelope reason "delete-branches-parse-failed" before any git
+	// operation. The delete ACTION itself only runs after a successful
+	// stage/push (T-59-04-02) — never inline with staging.
+	DeleteBranches string
 	// Repo is the worktree-checkout mode's absolute path to the bare repo
 	// (e.g. /workspace/repo.git — the same convention internal/harness's
 	// EnsureWorktree derives from workspaceRoot). Phase 52 D-07.
@@ -187,6 +197,12 @@ var destPrefixPattern = regexp.MustCompile(`^[a-z0-9]([a-zA-Z0-9._/-]*[a-zA-Z0-9
 // filepath.Clean — must still resolve strictly under .tide/planning/ (traversal
 // containment, T-37-02-01). Any violation returns an error; the caller maps it
 // to reason "artifact-stage-failed" + nonzero exit before touching git.
+//
+// An EMPTY token (leading/trailing/doubled comma) is silently skipped here —
+// deliberately DIFFERENT from parseDeleteBranches below, which hard-errors
+// on one; see that function's doc for why an additive stage entry may be
+// skipped while a destructive delete target may not (IN-03, Phase 59 code
+// review).
 func parseStageEnvelopes(s string) ([]EnvelopeStage, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, nil
@@ -222,6 +238,44 @@ func parseStageEnvelopes(s string) ([]EnvelopeStage, error) {
 			return nil, fmt.Errorf("stage-envelopes destPrefix %q escapes %s/", destPrefix, base)
 		}
 		out = append(out, EnvelopeStage{UID: uid, DestPrefix: destPrefix})
+	}
+	return out, nil
+}
+
+// parseDeleteBranches parses the --delete-branches CSV of branch names
+// (D-11 non-winner pruning) fail-closed, mirroring parseStageEnvelopes's
+// up-front-before-any-git-op validation convention. Empty (or whitespace-
+// only) input returns (nil, nil) — an empty flag is a no-op, no deletion
+// attempted. Every comma-separated token must be non-empty after trimming;
+// a blank token (leading/trailing/doubled comma) is rejected by name rather
+// than silently dropped, since a branch name has no substructure to key a
+// more specific error on. (This deliberately DIVERGES from
+// parseStageEnvelopes's skip-empties posture two functions up: a stage
+// entry is additive and safely skippable; a delete target feeds a
+// DESTRUCTIVE op, where a malformed CSV is a signal the whole set may be
+// wrong — reject loudly, delete nothing.)
+//
+// WR-03 (Phase 59 code review): every token must also be a real
+// tide/wt-<uid> task branch (pkggit.TaskBranchPrefix, non-empty UID) — the
+// first of two allowlist gates (pkggit.DeleteBranch enforces the same one
+// at the primitive), so main, the run branch, or any operator ref in the
+// CSV fails the WHOLE flag before any git operation.
+func parseDeleteBranches(s string) ([]string, error) {
+	if strings.TrimSpace(s) == "" {
+		return nil, nil
+	}
+	tokens := strings.Split(s, ",")
+	out := make([]string, 0, len(tokens))
+	for i, tok := range tokens {
+		branch := strings.TrimSpace(tok)
+		if branch == "" {
+			return nil, fmt.Errorf("delete-branches token %d is empty (input %q)", i, s)
+		}
+		if !strings.HasPrefix(branch, pkggit.TaskBranchPrefix) || len(branch) == len(pkggit.TaskBranchPrefix) {
+			return nil, fmt.Errorf("delete-branches token %d (%q) is not a %s<uid> task branch — refusing the whole delete set",
+				i, branch, pkggit.TaskBranchPrefix)
+		}
+		out = append(out, branch)
 	}
 	return out, nil
 }
@@ -334,6 +388,11 @@ func main() {
 			"workspace root) into .tide/planning/<destPrefix>/ on the run branch "+
 			"(DASH-02, human-readable paths per D-02). out.json/in.json are never "+
 			"staged (D-04); failures are loud (D-03).")
+	deleteBranches := fs.String("delete-branches", "",
+		"push-mode: CSV of branch names to delete via pkg/git.DeleteBranch, "+
+			"using the same PAT the push already resolved. Runs ONLY after a "+
+			"successful stage/push (D-11 non-winner pruning; the branch set and "+
+			"sequencing are the caller's responsibility, not this flag's).")
 	repo := fs.String("repo", "",
 		"worktree-checkout mode: absolute path to the bare repo (e.g. /workspace/repo.git)")
 	uid := fs.String("uid", "",
@@ -359,6 +418,7 @@ func main() {
 		IntegrateTaskBranches: splitCSV(*integrateTaskBranches),
 		IntegrationOnly:       *integrationOnly,
 		StageEnvelopes:        *stageEnvelopes,
+		DeleteBranches:        *deleteBranches,
 		Repo:                  *repo,
 		UID:                   *uid,
 	}
@@ -612,6 +672,17 @@ func runPush(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		return exitInvariant
 	}
 
+	// T-59-04-02: --delete-branches is ALSO parsed up front (fail-closed,
+	// before any git operation) — but the parsed branch list is only ACTED
+	// on after a successful push, at finishPushSuccess's two call sites
+	// below, never inline with staging.
+	deleteBranchNames, err := parseDeleteBranches(cfg.DeleteBranches)
+	if err != nil {
+		writePushEnvelope(cfg, "", exitInvariant, "delete-branches-parse-failed", nil, 0, "")
+		fmt.Fprintf(stderr, "tide-push: %v\n", err)
+		return exitInvariant
+	}
+
 	if exit, done := runIntegrationPhase(cfg, bareRepoPath, stderr); done {
 		return exit
 	}
@@ -749,8 +820,7 @@ func runPush(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		// Fetch, which swallows the same sentinel.
 		if errors.Is(err, gogit.NoErrAlreadyUpToDate) {
 			fmt.Fprintf(stderr, "tide-push: remote already up-to-date for %s — nothing to push\n", cfg.Branch)
-			writePushEnvelope(cfg, newHash.String(), exitSuccess, "", nil, 0, "")
-			return exitSuccess
+			return finishPushSuccess(ctx, cfg, repo, deleteBranchNames, pat, newHash, stderr)
 		}
 		exit, reason := classifyPushError(err)
 		writePushEnvelope(cfg, newHash.String(), exit, reason, nil, 0, "")
@@ -758,8 +828,47 @@ func runPush(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		return exit
 	}
 
+	return finishPushSuccess(ctx, cfg, repo, deleteBranchNames, pat, newHash, stderr)
+}
+
+// finishPushSuccess is runPush's single success exit, reached both when a
+// push actually lands and when it is an idempotent already-up-to-date no-op.
+// T-59-04-02: --delete-branches deletion runs HERE — after the push has
+// already succeeded — never inline with staging, so a prune can never race
+// ahead of the boundary commit it depends on. Every named branch is
+// attempted even if an earlier one fails (deleteNamedBranches); a partial
+// prune failure is surfaced as a generic failure exit with a distinct
+// envelope reason, but the push itself (already landed) is not undone.
+func finishPushSuccess(
+	ctx context.Context, cfg pushConfig, repo *gogit.Repository,
+	deleteBranches []string, pat string, newHash plumbing.Hash, stderr io.Writer,
+) int {
+	if len(deleteBranches) > 0 {
+		if err := deleteNamedBranches(ctx, repo, deleteBranches, pat); err != nil {
+			writePushEnvelope(cfg, newHash.String(), exitGenericFail, "branch-delete-failed", nil, 0, "")
+			fmt.Fprintf(stderr, "tide-push: delete-branches: %v\n", redactPAT(err.Error(), pat))
+			return exitGenericFail
+		}
+	}
 	writePushEnvelope(cfg, newHash.String(), exitSuccess, "", nil, 0, "")
 	return exitSuccess
+}
+
+// deleteNamedBranches deletes each named branch via pkggit.DeleteBranch,
+// using the already-resolved push PAT (T-59-04-03: no new credential
+// surface — DeleteBranch reuses Push's own x-access-token BasicAuth). Every
+// branch is attempted even if an earlier one fails: the push this runs
+// after has already landed, so a mid-list delete failure must not orphan
+// the remaining branches unpruned. Returns a single combined error naming
+// every failure (nil if all deletions succeeded).
+func deleteNamedBranches(ctx context.Context, repo *gogit.Repository, branches []string, pat string) error {
+	var errs []error
+	for _, branch := range branches {
+		if err := pkggit.DeleteBranch(ctx, repo, branch, pat); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // validatePushInvariants checks the D-B6 never-targets-main guard, the
@@ -1244,35 +1353,142 @@ func stageEnvelopeArtifacts(
 			// like the *.md-empty guard below, never silently skip (T-49-04-02).
 			findingsPath := filepath.Join(srcDir, "findings.json")
 			if _, statErr := os.Stat(findingsPath); statErr != nil {
-				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr,
-					"tide-push: stage-envelopes: no findings.json under %s (a verifier-completed task must have one)\n",
-					srcDir)
-				return exitGenericFail
+				if !os.IsNotExist(statErr) {
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr, "tide-push: stage-envelopes: stat findings.json %s: %v\n", findingsPath, statErr)
+					return exitGenericFail
+				}
+				// Phase 58 code review CR-02: a K>1 judge panel writes each
+				// seat's own findings.json into a seat-suffixed sibling dir
+				// (envelopes/<uid>-seatN/, podjob's EnvelopeSeatSuffix —
+				// jobspec.go:280-304), never the canonical
+				// envelopes/<uid>/findings.json this staging contract keys
+				// on. tide-push always mounts the project's OWN
+				// namespace-scoped PVC (push_helpers.go) — the ONE writer
+				// in this whole chain guaranteed PVC-visible regardless of
+				// deployment topology, unlike the manager
+				// (taskFindingsProvenMissing's own doc comment) — so
+				// materialize the canonical artifact HERE by unioning every
+				// seat's own findings.json, mirroring the controller-side
+				// reduceGateDecisions/unionFindings fold so a dissenting
+				// seat's finding is never dropped (T-58-02).
+				merged, seatCount, mergeErr := mergePanelSeatFindings(srcDir)
+				switch {
+				case mergeErr != nil:
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr, "tide-push: stage-envelopes: merge panel seat findings under %s: %v\n", srcDir, mergeErr)
+					return exitGenericFail
+				case seatCount == 0:
+					// No seat-suffixed siblings either — genuinely missing,
+					// the original fail-closed contract unchanged.
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr,
+						"tide-push: stage-envelopes: no findings.json under %s (a verifier-completed task must have one)\n",
+						srcDir)
+					return exitGenericFail
+				default:
+					if err := os.WriteFile(findingsPath, merged, 0o644); err != nil {
+						writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+						fmt.Fprintf(stderr, "tide-push: stage-envelopes: write merged panel findings %s: %v\n", findingsPath, err)
+						return exitGenericFail
+					}
+				}
 			}
 			rels = append(rels, struct{ src, rel string }{
 				findingsPath, filepath.Join(".tide", "planning", es.DestPrefix, "findings.json"),
 			})
 		} else {
-			mdMatches, gerr := filepath.Glob(filepath.Join(srcDir, "*.md"))
+			mdSrcDir := srcDir
+			// childrenSrcDir tracks where children/*.json is read from,
+			// independently of mdSrcDir (the *.md source) — the two dirs
+			// diverge for the 63-14-relap planning-artifact-dir fallback
+			// below: an ordinary planner's children/*.json always stays in
+			// the envelope dir (srcDir) even though its *.md moves to the
+			// reporter-owned planning/<uid>/ dir. The worktree fallback, by
+			// contrast, co-locates both (a rung candidate's own worktree),
+			// so that branch still reassigns childrenSrcDir too.
+			childrenSrcDir := srcDir
+			mdMatches, gerr := filepath.Glob(filepath.Join(mdSrcDir, "*.md"))
 			if gerr != nil {
 				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob *.md in %s: %v\n", srcDir, gerr)
+				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob *.md in %s: %v\n", mdSrcDir, gerr)
 				return exitGenericFail
 			}
 			if len(mdMatches) == 0 {
-				// A planner-completed level always emits at least one planning *.md;
-				// an empty set means the envelope is incomplete — fail loudly (D-03).
-				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr,
-					"tide-push: stage-envelopes: no *.md under %s (a planner-completed level must have at least one)\n",
-					srcDir)
-				return exitGenericFail
+				// Phase 59 FAN-04 T-59-12-01 (found live on a real billable kind
+				// run): a write-capable rung candidate (plan_planner.tmpl's
+				// {{if .Rung}} block) writes PLAN.md/children/*.json into its OWN
+				// per-Task worktree (workspace/worktrees/<uid>/), never its
+				// envelope dir — only in.json/out.json/events.jsonl land under
+				// envelopes/<uid>/ for that dispatch shape. Fall back to the
+				// sibling worktree dir before failing loud; an ordinary
+				// (non-rung) planner never has a worktree, so this is a pure
+				// no-op for every pre-Phase-57 dispatch shape.
+				wtSrcDir := filepath.Join(cfg.Workspace, "worktrees", es.UID)
+				wtMatches, wgerr := filepath.Glob(filepath.Join(wtSrcDir, "*.md"))
+				if wgerr != nil {
+					writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+					fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob *.md in %s: %v\n", wtSrcDir, wgerr)
+					return exitGenericFail
+				}
+				if len(wtMatches) == 0 {
+					// 63-14 relap gap-closure (RESULT.md at .planning/phases/
+					// 63-multi-provider-endgame-cli-deprecation-decision/
+					// 63-14-relap/): an ORDINARY (non-rung) LangGraph planner has
+					// no file-write tool at all (D-A4) — it populates neither the
+					// envelope dir NOR a worktree, unlike the write-capable rung
+					// candidate the fallback above covers. The trusted
+					// in-namespace reporter (internal/reporter.
+					// WritePlanningArtifact) writes the planner's model-authored
+					// planning-artifact content to a THIRD candidate location it
+					// creates and owns outright, sidestepping the same cross-uid
+					// PVC-permission conflict WithChildPromptDir's prompts/<uid>/
+					// precedent already worked around: envelopes/<uid>/ and
+					// worktrees/<uid>/ are both writable only by the uid=1000
+					// subagent pod that created them (mode 0755, no group-write),
+					// so the reporter Job (uid 65532) cannot add a new file to
+					// either. Fall back here before failing loud; a rung
+					// candidate (which already satisfied the check above) and
+					// every pre-63-14-relap dispatch shape never reach this
+					// branch, so this is a pure no-op for them.
+					plSrcDir := filepath.Join(cfg.Workspace, "planning", es.UID)
+					plMatches, pgerr := filepath.Glob(filepath.Join(plSrcDir, "*.md"))
+					if pgerr != nil {
+						writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+						fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob *.md in %s: %v\n", plSrcDir, pgerr)
+						return exitGenericFail
+					}
+					if len(plMatches) == 0 {
+						// A planner-completed level always emits at least one planning
+						// *.md somewhere (envelope dir, its worktree, or the reporter-
+						// written planning-artifact dir); finding none of the three
+						// means the envelope is genuinely incomplete — fail loudly (D-03).
+						writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
+						fmt.Fprintf(stderr,
+							"tide-push: stage-envelopes: no *.md under %s, %s, or %s (a planner-completed level must have at least one)\n",
+							mdSrcDir, wtSrcDir, plSrcDir)
+						return exitGenericFail
+					}
+					// The reporter writes ONLY the *.md to planning/<uid>/ —
+					// children/*.json stays put in the envelope dir (an
+					// ordinary planner's write_children_dir call always
+					// targets envelopes/<uid>/children/, file-write-tool
+					// access notwithstanding — see verifier/__main__.py's
+					// _handle_planner_result). childrenSrcDir is
+					// deliberately left as srcDir here, unlike the worktree
+					// fallback below. mdSrcDir itself is not read again past
+					// this point (only mdMatches and childrenSrcDir are), so
+					// it is not reassigned here.
+					mdMatches = plMatches
+				} else {
+					mdMatches = wtMatches
+					childrenSrcDir = wtSrcDir
+				}
 			}
-			childMatches, gerr := filepath.Glob(filepath.Join(srcDir, "children", "*.json"))
+			childMatches, gerr := filepath.Glob(filepath.Join(childrenSrcDir, "children", "*.json"))
 			if gerr != nil {
 				writePushEnvelope(cfg, "", exitGenericFail, "artifact-stage-failed", nil, 0, "")
-				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob children/*.json in %s: %v\n", srcDir, gerr)
+				fmt.Fprintf(stderr, "tide-push: stage-envelopes: glob children/*.json in %s: %v\n", childrenSrcDir, gerr)
 				return exitGenericFail
 			}
 
@@ -1306,6 +1522,90 @@ func stageEnvelopeArtifacts(
 		}
 	}
 	return exitSuccess
+}
+
+// mergePanelSeatFindings globs srcDir's seat-suffixed siblings
+// (envelopes/<uid>-seat0, -seat1, ...; podjob's EnvelopeSeatSuffix naming,
+// jobspec.go:280-304) and unions every seat's own findings.json into ONE
+// GateDecision-shaped document — mirroring the controller-side
+// reduceGateDecisions/unionFindings fold (internal/controller/verify_panel.go)
+// so a dissenting seat's finding is never dropped from the pushed artifact
+// (T-58-02 coverage-not-conservatism). The verdict is a dominance fold (any
+// BLOCKED seat -> BLOCKED; else any REPAIRABLE -> REPAIRABLE; else
+// APPROVED) — tide-push has no visibility into the panel's configured
+// reduce strategy (quorum vs dominance), so a conservative summary is used
+// rather than risk overstating confidence in a pushed, human-readable
+// artifact.
+//
+// Returns (nil, 0, nil) when no seat-suffixed siblings carry a findings.json
+// either — the caller's existing "genuinely missing" fail-closed branch
+// fires unchanged. A seat dir that exists but whose own judge crashed
+// before writing findings.json (no seat findings.json present) is skipped,
+// not an error: that seat is already folded in as a fail-closed BLOCKED
+// vote by the controller-side ReadVerifierPanelOut; the git-pushed artifact
+// simply has one fewer seat's narrative opinion attached.
+func mergePanelSeatFindings(srcDir string) ([]byte, int, error) {
+	matches, err := filepath.Glob(srcDir + "-seat*")
+	if err != nil {
+		return nil, 0, fmt.Errorf("glob panel seat dirs %s-seat*: %w", srcDir, err)
+	}
+	sort.Strings(matches)
+
+	type finding struct {
+		Dimension    string `json:"dimension,omitempty"`
+		Severity     string `json:"severity,omitempty"`
+		Confidence   string `json:"confidence,omitempty"`
+		Evidence     string `json:"evidence,omitempty"`
+		SuggestedFix string `json:"suggestedFix,omitempty"`
+	}
+	type gateDecision struct {
+		Verdict  string    `json:"verdict"`
+		Summary  string    `json:"summary,omitempty"`
+		Findings []finding `json:"findings,omitempty"`
+	}
+
+	const (
+		verdictApproved   = "APPROVED"
+		verdictRepairable = "REPAIRABLE"
+		verdictBlocked    = "BLOCKED"
+	)
+
+	merged := gateDecision{Verdict: verdictApproved}
+	seatCount := 0
+	for _, dir := range matches {
+		seatFindingsPath := filepath.Join(dir, "findings.json")
+		data, rErr := os.ReadFile(seatFindingsPath)
+		if rErr != nil {
+			if os.IsNotExist(rErr) {
+				continue
+			}
+			return nil, seatCount, fmt.Errorf("read seat findings %s: %w", seatFindingsPath, rErr)
+		}
+		var seat gateDecision
+		if uErr := json.Unmarshal(data, &seat); uErr != nil {
+			return nil, seatCount, fmt.Errorf("unmarshal seat findings %s: %w", seatFindingsPath, uErr)
+		}
+		seatCount++
+		merged.Findings = append(merged.Findings, seat.Findings...)
+		switch seat.Verdict {
+		case verdictBlocked:
+			merged.Verdict = verdictBlocked
+		case verdictRepairable:
+			if merged.Verdict != verdictBlocked {
+				merged.Verdict = verdictRepairable
+			}
+		}
+	}
+	if seatCount == 0 {
+		return nil, 0, nil
+	}
+	merged.Summary = fmt.Sprintf("tide-push: merged findings from %d verify-panel seat(s) (Phase 58 CR-02)", seatCount)
+
+	out, mErr := json.Marshal(merged)
+	if mErr != nil {
+		return nil, seatCount, fmt.Errorf("marshal merged panel findings: %w", mErr)
+	}
+	return out, seatCount, nil
 }
 
 // copyIntoWorktree copies src to dst, creating parent dirs as needed.

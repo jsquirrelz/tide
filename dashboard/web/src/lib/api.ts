@@ -53,12 +53,31 @@ export type ProjectSummary = {
 };
 
 /**
+ * Mirrors cmd/dashboard/api/projects.go::envelopeSummary (plan 62-11).
+ * Cents internally; USD display goes through the `dollars()` convention
+ * (ProjectSettingsPanel.tsx precedent) — never render raw cents.
+ */
+export type EnvelopeSummary = {
+  allocatedCents: number;
+  settledCents: number;
+  reservedCents: number;
+};
+
+/**
  * Mirrors cmd/dashboard/api/projects.go::childRef.
  *
  * Plan 46-03/46-05: `traceSpanId` mirrors the additive `traceSpanId` field
  * childRef gained (the milestone/phase/plan's own `{Level}TraceSpanID`
  * status field) — optional/absent when the node's span hasn't been emitted
  * yet (PhoenixTraceLink renders nothing in that case).
+ *
+ * Plan 62-11 (OVR-01/02/03): `blockingConditions` mirrors the node-scoped
+ * whitelist (RescopeHold, BudgetExhausted — Milestone/Phase/Plan) in the SAME
+ * `{type, reason, message, age}` shape as the project-level array; absent
+ * (never []) when nothing whitelisted matched. `envelope` carries the budget
+ * envelope figures for Milestone/Phase only, present only when an envelope is
+ * actually set (envelopes are sparse per OVR-03) — absent object, never a
+ * zeroed `{0,0,0}`.
  */
 export type ChildRef = {
   name: string;
@@ -66,6 +85,8 @@ export type ChildRef = {
   phase: string;
   parent: string;
   traceSpanId?: string;
+  blockingConditions?: ProjectBlockingCondition[];
+  envelope?: EnvelopeSummary;
 };
 
 /**

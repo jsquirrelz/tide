@@ -31,6 +31,7 @@ import (
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/otelinit"
+	"github.com/jsquirrelz/tide/internal/reporter"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
@@ -146,6 +147,192 @@ func TestRunHappyPath(t *testing.T) {
 		if ph.Spec.MilestoneRef != parentName {
 			t.Errorf("Phase %q Spec.MilestoneRef = %q, want %q", name, ph.Spec.MilestoneRef, parentName)
 		}
+	}
+}
+
+// inlinePromptTaskSpec returns a raw JSON-encoded TaskSpec with the given
+// planRef and NO promptPath — the shape an ordinary (non-rung) LangGraph
+// planner's inline-Prompt Task child carries (Phase 63 plan 63-14).
+func inlinePromptTaskSpec(t *testing.T, planRef string) runtime.RawExtension {
+	t.Helper()
+	raw, err := json.Marshal(tidev1alpha3.TaskSpec{
+		PlanRef:             planRef,
+		FilesTouched:        []string{"main.go"},
+		DeclaredOutputPaths: []string{"main.go"},
+	})
+	if err != nil {
+		t.Fatalf("marshal TaskSpec: %v", err)
+	}
+	return runtime.RawExtension{Raw: raw}
+}
+
+// TestRunInlinePromptWritesArtifactAndMaterializesTask is the Phase 63
+// plan 63-14 full-pass proof: runWithClient over an out.json whose
+// childCRDs carry an inline-prompt Task child exits 0, creates the Task
+// with its PromptPath stamped to the deterministic artifact path, and
+// leaves the promptArtifact file on the workspace the config names — the
+// SAME write site (step 8) every other materialization dispatch uses, not
+// a parallel path.
+func TestRunInlinePromptWritesArtifactAndMaterializesTask(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-uid-inline-prompt"
+	parentName := "parent-plan-inline-prompt"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      parentName,
+			Namespace: parentNS,
+			UID:       types.UID("plan-uid-inline-prompt"),
+		},
+	}
+
+	const wantPrompt = "implement the salute function exactly as described"
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{
+				Kind:   "Task",
+				Name:   "task-inline-prompt-child",
+				Spec:   inlinePromptTaskSpec(t, parentName),
+				Prompt: wantPrompt,
+			},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace:       workspace,
+		TaskUID:         taskUID,
+		ParentName:      parentName,
+		ParentNamespace: parentNS,
+		ParentKind:      "Plan",
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, stderr=%q, want 0", code, stderr.String())
+	}
+
+	var task tidev1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "task-inline-prompt-child"}, &task); err != nil {
+		t.Fatalf("Get Task: %v", err)
+	}
+	wantPath := "prompts/" + taskUID + "/task-inline-prompt-child.json"
+	if task.Spec.PromptPath != wantPath {
+		t.Errorf("Task.Spec.PromptPath = %q, want %q", task.Spec.PromptPath, wantPath)
+	}
+
+	written, err := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(wantPath)))
+	if err != nil {
+		t.Fatalf("read written prompt artifact: %v", err)
+	}
+	var artifact struct {
+		Spec struct {
+			Prompt string `json:"prompt"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(written, &artifact); err != nil {
+		t.Fatalf("unmarshal written artifact %q: %v", written, err)
+	}
+	if artifact.Spec.Prompt != wantPrompt {
+		t.Errorf("written .spec.prompt = %q, want %q", artifact.Spec.Prompt, wantPrompt)
+	}
+}
+
+// TestRunPlanningArtifactWrittenToDisk is the 63-14 relap gap-closure full-
+// pass proof: runWithClient over an out.json whose PlanningArtifact carries
+// model-authored content exits 0 and leaves the content on the workspace at
+// the deterministic planning/<uid>/<filename>.md path
+// internal/reporter.WritePlanningArtifact composes — the SAME materialize
+// step (5c) that runs regardless of whether the envelope also carries
+// ChildCRDs.
+func TestRunPlanningArtifactWrittenToDisk(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-uid-planning-artifact"
+	parentName := "parent-plan-planning-artifact"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      parentName,
+			Namespace: parentNS,
+			UID:       types.UID("plan-uid-planning-artifact"),
+		},
+	}
+
+	const wantContent = "# ordinary planner plan\n\nDecomposed into one Task.\n"
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "task-child", Spec: inlinePromptTaskSpec(t, parentName), Prompt: "do the thing"},
+		},
+		PlanningArtifact: wantContent,
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace:       workspace,
+		TaskUID:         taskUID,
+		ParentName:      parentName,
+		ParentNamespace: parentNS,
+		ParentKind:      "Plan",
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, stderr=%q, want 0", code, stderr.String())
+	}
+
+	wantPath := filepath.Join(workspace, "planning", taskUID, "PLAN.md")
+	got, err := os.ReadFile(wantPath)
+	if err != nil {
+		t.Fatalf("read written planning artifact %q: %v", wantPath, err)
+	}
+	if string(got) != wantContent {
+		t.Errorf("written planning artifact = %q, want %q", got, wantContent)
+	}
+}
+
+// TestRunPlanningArtifactOversizedFailsInvariant proves an oversized
+// PlanningArtifact fails closed (exitInvariant) rather than silently
+// truncating or materializing children while dropping the artifact.
+func TestRunPlanningArtifactOversizedFailsInvariant(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-uid-planning-artifact-oversized"
+	parentName := "parent-plan-planning-artifact-oversized"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      parentName,
+			Namespace: parentNS,
+			UID:       types.UID("plan-uid-planning-artifact-oversized"),
+		},
+	}
+
+	oversized := strings.Repeat("x", 64*1024+1)
+	envOut := pkgdispatch.EnvelopeOut{PlanningArtifact: oversized}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace:       workspace,
+		TaskUID:         taskUID,
+		ParentName:      parentName,
+		ParentNamespace: parentNS,
+		ParentKind:      "Plan",
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitInvariant {
+		t.Fatalf("runWithClient exit=%d, want %d (exitInvariant); stderr=%q", code, exitInvariant, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "planning artifact") {
+		t.Errorf("stderr = %q, want it to mention the planning artifact failure", stderr.String())
 	}
 }
 
@@ -925,4 +1112,530 @@ func TestRunCombined_SynthFailureDoesNotChangeExit(t *testing.T) {
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "phase-combined-no-events"}, &ph); err != nil {
 		t.Errorf("Get Phase: %v (materialization should succeed despite missing events.jsonl)", err)
 	}
+}
+
+// ─── Phase 56 FAN-01/FAN-02: tidepool rejection relay + maxShape env wiring ────
+
+// Test 13: TestRunTidepoolShapeRejectedAnnotatesParent — D-10 leg 1: a
+// planner-emitted tidepool shape over the resolved ceiling is rejected
+// BEFORE any Create, and the parent CR gets annotated with the rejection
+// detail before runWithClient exits exitInvariant.
+func TestRunTidepoolShapeRejectedAnnotatesParent(t *testing.T) {
+	orig := reporter.MaxShapeCeilingTask
+	t.Cleanup(func() { reporter.MaxShapeCeilingTask = orig })
+
+	workspace := t.TempDir()
+	taskUID := "task-tidepool-reject"
+	parentName := "parent-plan-tidepool-reject"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-tidepool-reject"),
+		},
+	}
+
+	taskSpec := tidev1alpha3.TaskSpec{
+		PlanRef:             parentName,
+		FilesTouched:        []string{"main.go"},
+		DeclaredOutputPaths: []string{"main.go"},
+		Tidepool: &tidev1alpha3.TidepoolSpec{
+			N:      8,
+			Reduce: &tidev1alpha3.ReduceSpec{Strategy: "quorum", MinSuccess: 5},
+		},
+	}
+	rawSpec, err := json.Marshal(taskSpec)
+	if err != nil {
+		t.Fatalf("marshal TaskSpec: %v", err)
+	}
+
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "gen", Spec: runtime.RawExtension{Raw: rawSpec}, SourcePath: "envelopes/x/children/gen.json"},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan",
+	}
+	t.Setenv("TIDE_FANOUT_MAXSHAPE_TASK", "5")
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitInvariant {
+		t.Fatalf("runWithClient exit=%d, want exitInvariant; stderr=%q", code, stderr.String())
+	}
+
+	var got tidev1alpha3.Plan
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: parentName}, &got); err != nil {
+		t.Fatalf("Get Plan: %v", err)
+	}
+	anno, ok := got.Annotations[tidepoolShapeRejectedAnnotation]
+	if !ok {
+		t.Fatal("expected tidepool-shape-rejected annotation on parent Plan, got none")
+	}
+	var rejection tidepoolShapeRejection
+	if err := json.Unmarshal([]byte(anno), &rejection); err != nil {
+		t.Fatalf("unmarshal annotation: %v", err)
+	}
+	if rejection.Child != "gen" || rejection.RequestedN != 8 || rejection.Ceiling != 5 {
+		t.Errorf("rejection = %+v, want {gen 8 5}", rejection)
+	}
+}
+
+// ─── Plan 57-19: --require-children winner-carrier guardrail ────
+
+// TestRunRequireChildrenZeroChildrenFails: a materialization run with a
+// zero-ChildCRDs out.json AND --require-children must hard-fail
+// (exitInvariant), never the ordinary green zero-materialize — the winner-
+// carrier guardrail that closes the 57-18 false-green (a tidepool winner
+// that carried nothing must never report success).
+func TestRunRequireChildrenZeroChildrenFails(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-require-children-zero"
+	parentName := "parent-plan-require-children-zero"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-require-zero")},
+	}
+	writeOutJSON(t, workspace, taskUID, pkgdispatch.EnvelopeOut{ChildCRDs: nil})
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan", RequireChildren: true,
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitInvariant {
+		t.Fatalf("runWithClient exit=%d, want exitInvariant (zero children + --require-children); stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "require-children") {
+		t.Errorf("stderr = %q, want a --require-children guardrail message", stderr.String())
+	}
+}
+
+// TestRunRequireChildrenZeroChildrenWithoutFlagStaysSuccess: the SAME
+// zero-ChildCRDs envelope, without --require-children, stays the ordinary
+// green zero-materialize (ordinary planner levels legitimately emit zero
+// children — governed by the Plan zero-children rule, not this flag).
+func TestRunRequireChildrenZeroChildrenWithoutFlagStaysSuccess(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-require-children-zero-noflag"
+	parentName := "parent-plan-require-children-zero-noflag"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-require-zero-noflag")},
+	}
+	writeOutJSON(t, workspace, taskUID, pkgdispatch.EnvelopeOut{ChildCRDs: nil})
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan",
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, want exitSuccess (zero children without --require-children); stderr=%q", code, stderr.String())
+	}
+}
+
+// TestRunRequireChildrenWithChildrenSucceeds: a >=1-child out.json WITH
+// --require-children materializes normally and returns exitSuccess — the
+// flag is inert once the envelope carries a real product.
+func TestRunRequireChildrenWithChildrenSucceeds(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-require-children-present"
+	parentName := "parent-plan-require-children-present"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-require-present")},
+	}
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "task-alpha", Spec: runtime.RawExtension{Raw: []byte(`{"planRef":"` + parentName + `","filesTouched":["a.go"],"declaredOutputPaths":["a.go"]}`)}},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan", RequireChildren: true,
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, want exitSuccess (>=1 child + --require-children); stderr=%q", code, stderr.String())
+	}
+
+	var got tidev1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "task-alpha"}, &got); err != nil {
+		t.Errorf("Get Task %q: %v (materialization should succeed with >=1 child present)", "task-alpha", err)
+	}
+}
+
+// TestParseFlagsRequireChildren: the bareword --require-children flag parses
+// onto cfg.RequireChildren; its absence parses to false (Pitfall 3 — a
+// registered-but-never-copied flag silently no-ops).
+func TestParseFlagsRequireChildren(t *testing.T) {
+	t.Run("present", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--require-children",
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if !cfg.RequireChildren {
+			t.Errorf("cfg.RequireChildren = false, want true when --require-children is present")
+		}
+	})
+	t.Run("absent", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if cfg.RequireChildren {
+			t.Errorf("cfg.RequireChildren = true, want false when --require-children is absent")
+		}
+	})
+}
+
+// Test 14: TestResolveFanoutMaxShapeTask covers the env-var → ceiling
+// resolution: present+valid overrides, absent/garbage/non-positive falls
+// back to reporter.DefaultMaxShapeCeilingTask (D-10: the gate must never
+// silently disable).
+func TestResolveFanoutMaxShapeTask(t *testing.T) {
+	t.Run("present and valid", func(t *testing.T) {
+		t.Setenv("TIDE_FANOUT_MAXSHAPE_TASK", "12")
+		if got := resolveFanoutMaxShapeTask(); got != 12 {
+			t.Errorf("resolveFanoutMaxShapeTask() = %d, want 12", got)
+		}
+	})
+	t.Run("absent falls back to compiled default", func(t *testing.T) {
+		if got := resolveFanoutMaxShapeTask(); got != reporter.DefaultMaxShapeCeilingTask {
+			t.Errorf("resolveFanoutMaxShapeTask() = %d, want %d (compiled default)", got, reporter.DefaultMaxShapeCeilingTask)
+		}
+	})
+	t.Run("garbage falls back to compiled default", func(t *testing.T) {
+		t.Setenv("TIDE_FANOUT_MAXSHAPE_TASK", "not-a-number")
+		if got := resolveFanoutMaxShapeTask(); got != reporter.DefaultMaxShapeCeilingTask {
+			t.Errorf("resolveFanoutMaxShapeTask() = %d, want %d (compiled default)", got, reporter.DefaultMaxShapeCeilingTask)
+		}
+	})
+	t.Run("non-positive falls back to compiled default", func(t *testing.T) {
+		t.Setenv("TIDE_FANOUT_MAXSHAPE_TASK", "0")
+		if got := resolveFanoutMaxShapeTask(); got != reporter.DefaultMaxShapeCeilingTask {
+			t.Errorf("resolveFanoutMaxShapeTask() = %d, want %d (compiled default)", got, reporter.DefaultMaxShapeCeilingTask)
+		}
+	})
+}
+
+// ─── Plan 57-23 DEFECT-3 fix: --winner-carry skip path ────
+
+// preExistingSiblingTask returns a Task CR mirroring an ordinary tidepool
+// sibling already materialized under planName — the exact shape that makes
+// ChildrenAlreadyMaterialized's *Plan case vacuously true for a winner-carry
+// target Plan (DEFECT 3: the winner-carry target IS, by construction, the
+// same Plan that already hosts the tidepool group's own reduce+siblings).
+func preExistingSiblingTask(name, planName, ns string) *tidev1alpha3.Task {
+	return &tidev1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+		Spec:       tidev1alpha3.TaskSpec{PlanRef: planName},
+	}
+}
+
+// TestRunWinnerCarrySkipsIdempotencyPreCheck: DEFECT-3 fix — a winner-carry
+// dispatch (cfg.WinnerCarry=true) against a Plan that already hosts the
+// tidepool group's own sibling Task (PlanRef==the Plan, mirroring
+// wc-group-s0) still materializes the winner's real child ("stub-task-1")
+// instead of vacuously idempotent-skipping on the pre-existing sibling —
+// the exact false-positive shape confirmed live in the 57-22 debug artifact.
+func TestRunWinnerCarrySkipsIdempotencyPreCheck(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-winner-carry"
+	parentName := "wc-plan"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-winner-carry")},
+	}
+	sibling := preExistingSiblingTask("wc-group-s0", parentName, parentNS)
+
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "stub-task-1", Spec: runtime.RawExtension{
+				Raw: []byte(`{"planRef":"` + parentName + `","filesTouched":["a.go"],"declaredOutputPaths":["a.go"]}`),
+			}},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan, sibling)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan", WinnerCarry: true,
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, stderr=%q, want 0 (winner-carry materializes despite pre-existing sibling)",
+			code, stderr.String())
+	}
+
+	var got tidev1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "stub-task-1"}, &got); err != nil {
+		t.Errorf("Get Task %q: %v (winner-carry must materialize the winner's child even though the Plan "+
+			"already has sibling %q)", "stub-task-1", err, sibling.Name)
+	}
+}
+
+// TestRunOrdinaryPathStillIdempotentSkipsOverSameScene: HARD CONSTRAINT — the
+// SAME seeded scene as above, with cfg.WinnerCarry left false (the ordinary
+// hierarchy dispatch shape), still hits the pre-existing
+// ChildrenAlreadyMaterialized idempotent-skip branch and does NOT
+// materialize stub-task-1 — proving the two paths diverge ONLY on the
+// --winner-carry flag (cascade-11's ordinary-hierarchy guarantee is intact).
+func TestRunOrdinaryPathStillIdempotentSkipsOverSameScene(t *testing.T) {
+	workspace := t.TempDir()
+	taskUID := "task-ordinary-over-sibling"
+	parentName := "wc-plan-ordinary"
+	parentNS := "default"
+
+	plan := &tidev1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: parentName, Namespace: parentNS, UID: types.UID("plan-uid-ordinary")},
+	}
+	sibling := preExistingSiblingTask("wc-group-s0-ordinary", parentName, parentNS)
+
+	envOut := pkgdispatch.EnvelopeOut{
+		ChildCRDs: []pkgdispatch.ChildCRDSpec{
+			{Kind: "Task", Name: "stub-task-1", Spec: runtime.RawExtension{
+				Raw: []byte(`{"planRef":"` + parentName + `","filesTouched":["a.go"],"declaredOutputPaths":["a.go"]}`),
+			}},
+		},
+	}
+	writeOutJSON(t, workspace, taskUID, envOut)
+
+	c := buildFakeClient(t, plan, sibling)
+	cfg := reporterConfig{
+		Workspace: workspace, TaskUID: taskUID, ParentName: parentName,
+		ParentNamespace: parentNS, ParentKind: "Plan", // WinnerCarry left false.
+	}
+
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+	if code != exitSuccess {
+		t.Fatalf("runWithClient exit=%d, stderr=%q, want 0 (idempotent skip)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "idempotent skip") {
+		t.Errorf("stderr = %q, want an idempotent-skip message (cascade-11 guarantee)", stderr.String())
+	}
+
+	var got tidev1alpha3.Task
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: parentNS, Name: "stub-task-1"}, &got); err == nil {
+		t.Errorf("Task %q was materialized, want NotFound (ordinary path must still idempotent-skip over "+
+			"the pre-existing sibling)", "stub-task-1")
+	}
+}
+
+// TestParseFlagsWinnerCarry: the bareword --winner-carry flag parses onto
+// cfg.WinnerCarry; its absence parses to false (mirrors
+// TestParseFlagsRequireChildren — a registered-but-never-copied flag
+// silently no-ops).
+func TestParseFlagsWinnerCarry(t *testing.T) {
+	t.Run("present", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--winner-carry",
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if !cfg.WinnerCarry {
+			t.Errorf("cfg.WinnerCarry = false, want true when --winner-carry is present")
+		}
+	})
+	t.Run("absent", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if cfg.WinnerCarry {
+			t.Errorf("cfg.WinnerCarry = true, want false when --winner-carry is absent")
+		}
+	})
+}
+
+// ─── Plan 59-14: --write-round-prompt mode ────
+
+// roundSeedTask builds a generate-and-filter round's own seed Task —
+// mirrors internal/controller's newGenerateFilterRoundSeedFixture shape.
+func roundSeedTask(name, promptPath, sharedContext string) *tidev1alpha3.Task {
+	return &tidev1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(name + "-uid")},
+		Spec: tidev1alpha3.TaskSpec{
+			PromptPath:    promptPath,
+			SharedContext: sharedContext,
+			Tidepool: &tidev1alpha3.TidepoolSpec{
+				N:    3,
+				Rung: "plan",
+				Reduce: &tidev1alpha3.ReduceSpec{
+					Strategy:   "filter",
+					MinSuccess: 1,
+				},
+			},
+		},
+	}
+}
+
+// TestRunWriteRoundPrompt covers the --write-round-prompt mode: it Gets the
+// round seed Task by --round-task-name and writes its own inline candidate
+// prompt to generate-filter/<round>/prompt.md via the existing
+// reporter.WriteRoundPrompt/FilesystemPromptWriter machinery; fail-closed
+// (nonzero exit) on a missing required flag or a Task that does not exist.
+func TestRunWriteRoundPrompt(t *testing.T) {
+	t.Run("writes the seed's inline prompt and exits 0", func(t *testing.T) {
+		workspace := t.TempDir()
+		seed := roundSeedTask("round-seed-1", "generate-filter/round-seed-1/prompt.md", "decompose X")
+		c := buildFakeClient(t, seed)
+		cfg := reporterConfig{
+			Workspace:        workspace,
+			WriteRoundPrompt: true,
+			RoundTaskName:    "round-seed-1",
+			ParentNamespace:  "default",
+		}
+
+		var stderr bytes.Buffer
+		code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+		if code != exitSuccess {
+			t.Fatalf("runWithClient exit=%d, stderr=%q, want 0", code, stderr.String())
+		}
+
+		data, err := os.ReadFile(filepath.Join(workspace, "generate-filter", "round-seed-1", "prompt.md"))
+		if err != nil {
+			t.Fatalf("read written prompt file: %v", err)
+		}
+		var got struct {
+			Spec struct {
+				Prompt string `json:"prompt"`
+			} `json:"spec"`
+		}
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatalf("unmarshal written prompt file %q: %v", data, err)
+		}
+		if got.Spec.Prompt != "decompose X" {
+			t.Errorf("written prompt = %q, want %q", got.Spec.Prompt, "decompose X")
+		}
+	})
+
+	t.Run("a seed with empty SharedContext still writes a present prompt file", func(t *testing.T) {
+		workspace := t.TempDir()
+		seed := roundSeedTask("round-seed-empty", "generate-filter/round-seed-empty/prompt.md", "")
+		c := buildFakeClient(t, seed)
+		cfg := reporterConfig{
+			Workspace: workspace, WriteRoundPrompt: true, RoundTaskName: "round-seed-empty", ParentNamespace: "default",
+		}
+		var stderr bytes.Buffer
+		code := runWithClient(context.Background(), cfg, nil, &stderr, c)
+		if code != exitSuccess {
+			t.Fatalf("runWithClient exit=%d, stderr=%q, want 0", code, stderr.String())
+		}
+		if _, err := os.Stat(filepath.Join(workspace, "generate-filter", "round-seed-empty", "prompt.md")); err != nil {
+			t.Errorf("expected the prompt file to exist even with empty SharedContext: %v", err)
+		}
+	})
+
+	t.Run("missing --round-task-name exits nonzero", func(t *testing.T) {
+		workspace := t.TempDir()
+		c := buildFakeClient(t)
+		cfg := reporterConfig{Workspace: workspace, WriteRoundPrompt: true, ParentNamespace: "default"}
+		var stderr bytes.Buffer
+		if code := runWithClient(context.Background(), cfg, nil, &stderr, c); code == exitSuccess {
+			t.Errorf("expected non-zero exit for missing --round-task-name, got 0")
+		}
+	})
+
+	t.Run("missing --parent-namespace exits nonzero", func(t *testing.T) {
+		workspace := t.TempDir()
+		c := buildFakeClient(t)
+		cfg := reporterConfig{Workspace: workspace, WriteRoundPrompt: true, RoundTaskName: "round-seed-1"}
+		var stderr bytes.Buffer
+		if code := runWithClient(context.Background(), cfg, nil, &stderr, c); code == exitSuccess {
+			t.Errorf("expected non-zero exit for missing --parent-namespace, got 0")
+		}
+	})
+
+	t.Run("a --round-task-name resolving to no Task exits nonzero (fail-closed)", func(t *testing.T) {
+		workspace := t.TempDir()
+		c := buildFakeClient(t) // no seed Task at all
+		cfg := reporterConfig{
+			Workspace: workspace, WriteRoundPrompt: true, RoundTaskName: "no-such-task", ParentNamespace: "default",
+		}
+		var stderr bytes.Buffer
+		if code := runWithClient(context.Background(), cfg, nil, &stderr, c); code == exitSuccess {
+			t.Errorf("expected non-zero exit for a Task that does not exist, got 0")
+		}
+	})
+}
+
+// TestParseFlagsWriteRoundPrompt: the --write-round-prompt bareword flag +
+// --round-task-name parse onto cfg; round-trips the EXACT Args
+// BuildReporterJob{WriteRoundPrompt:true} emits (internal/controller/
+// reporter_jobspec.go) as a literal slice — the Pitfall-4 sync guard (a
+// stray/renamed Arg crash-loops every reporter Job in the cluster).
+func TestParseFlagsWriteRoundPrompt(t *testing.T) {
+	t.Run("round-trips BuildReporterJob's emitted Args", func(t *testing.T) {
+		args := []string{
+			"--write-round-prompt",
+			"--workspace=/workspace",
+			"--round-task-name=tide-genfilter-plan-abc123",
+			"--parent-namespace=proj-ns",
+		}
+		cfg, err := parseFlags(args)
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if !cfg.WriteRoundPrompt {
+			t.Error("cfg.WriteRoundPrompt = false, want true")
+		}
+		if cfg.RoundTaskName != "tide-genfilter-plan-abc123" {
+			t.Errorf("cfg.RoundTaskName = %q, want %q", cfg.RoundTaskName, "tide-genfilter-plan-abc123")
+		}
+		if cfg.ParentNamespace != "proj-ns" {
+			t.Errorf("cfg.ParentNamespace = %q, want %q", cfg.ParentNamespace, "proj-ns")
+		}
+		if cfg.Workspace != "/workspace" {
+			t.Errorf("cfg.Workspace = %q, want %q", cfg.Workspace, "/workspace")
+		}
+	})
+	t.Run("absent", func(t *testing.T) {
+		cfg, err := parseFlags([]string{
+			"--project-uid=x", "--task-uid=t", "--parent-name=p", "--parent-namespace=ns", "--parent-kind=Plan",
+		})
+		if err != nil {
+			t.Fatalf("parseFlags: unexpected error: %v", err)
+		}
+		if cfg.WriteRoundPrompt {
+			t.Errorf("cfg.WriteRoundPrompt = true, want false when --write-round-prompt is absent")
+		}
+		if cfg.RoundTaskName != "" {
+			t.Errorf("cfg.RoundTaskName = %q, want empty when --round-task-name is absent", cfg.RoundTaskName)
+		}
+	})
 }

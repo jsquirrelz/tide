@@ -32,9 +32,16 @@ linters:
       # hurts switch/comparison readability without adding safety. `unknown` is
       # the D-09 metric-label sentinel shared by the task/plan reconcilers;
       # `FileTouchMismatch` is a ValidationState value (sibling of the already-
-      # listed `Validated`). goconst still flags any OTHER repeated literal.
+      # listed `Validated`). `anthropic` is the D-02 compiled vendor fallback
+      # (ResolveProvider), a provider-vocabulary token used as a bare literal
+      # consistently across vendor resolution and its tests — same class as the
+      # mode flags above. `planner` is an EnvelopeIn.Role value (D-G1 rung
+      # discriminator, pkg/dispatch/envelope.go's IsRepoWriteCapable) — same
+      # bare-literal Role-vocabulary class as `executor`/`verifier` below it in
+      # source, surfaced by Phase 63's dispatch-surface rewiring. goconst still
+      # flags any OTHER repeated literal.
       ignore-string-values:
-        - '^(Pending|Running|Succeeded|Failed|AwaitingApproval|BudgetExceeded|PushLeaseFailed|PushLeakBlocked|Validated|FileTouchMismatch|unknown|milestone|Milestone|phase|Phase|plan|Plan|task|Task|wave|Wave|project|Project|default|strict|warn|subagent|true|false)$'
+        - '^(Pending|Running|Succeeded|Failed|AwaitingApproval|BudgetExceeded|PushLeaseFailed|PushLeakBlocked|Validated|FileTouchMismatch|unknown|milestone|Milestone|phase|Phase|plan|Plan|task|Task|wave|Wave|project|Project|default|strict|warn|subagent|anthropic|planner|executor|verifier|true|false)$'
     errcheck:
       # The fmt.Fprint* family writes to stdout/stderr (CLI diagnostics, banners,
       # tabwriter buffers). A failed write to those is not actionable in this

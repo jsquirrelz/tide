@@ -138,6 +138,77 @@ func TestBuildReporterJob_Args(t *testing.T) {
 			t.Errorf("expected arg %q not present in %v", arg, args)
 		}
 	}
+	// Plan 57-23 HARD CONSTRAINT: the ordinary materialization shape
+	// (WinnerCarrySiblingUID empty) must never emit --winner-carry —
+	// cascade-11's ordinary-hierarchy idempotency pre-check stays in force.
+	for _, a := range args {
+		if a == "--winner-carry" {
+			t.Errorf("did not expect --winner-carry in the ordinary materialization shape, got %v", args)
+		}
+	}
+}
+
+// TestBuildReporterJob_WinnerCarryArg asserts BuildReporterJob appends the
+// bareword --winner-carry Arg (Plan 57-23 DEFECT-3 fix) iff
+// opts.WinnerCarrySiblingUID is non-empty — the SAME predicate the job-name
+// branch already keys on — and never in the trace-only shape (which makes
+// no materialization call at all).
+func TestBuildReporterJob_WinnerCarryArg(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj", Namespace: "ns-wc", UID: "project-uid-wc"},
+	}
+	parent := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "wc-plan", Namespace: "ns-wc", UID: "parent-uid-wc"},
+	}
+	scheme := newTestScheme()
+
+	t.Run("present when WinnerCarrySiblingUID set", func(t *testing.T) {
+		opts := controller.ReporterOptions{
+			ReporterImage:         "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev",
+			RequireChildren:       true,
+			WinnerCarrySiblingUID: "sibling-uid-wc-1",
+		}
+		job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-wc", "Plan", opts, scheme)
+		args := job.Spec.Template.Spec.Containers[0].Args
+		var found bool
+		for _, a := range args {
+			if a == "--winner-carry" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("expected arg %q not present in %v", "--winner-carry", args)
+		}
+	})
+
+	t.Run("absent when WinnerCarrySiblingUID empty (ordinary shape)", func(t *testing.T) {
+		opts := controller.ReporterOptions{
+			ReporterImage: "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev",
+		}
+		job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-wc", "Plan", opts, scheme)
+		args := job.Spec.Template.Spec.Containers[0].Args
+		for _, a := range args {
+			if a == "--winner-carry" {
+				t.Errorf("did not expect --winner-carry when WinnerCarrySiblingUID is empty, got %v", args)
+			}
+		}
+	})
+
+	t.Run("absent in trace-only shape even when WinnerCarrySiblingUID set", func(t *testing.T) {
+		opts := controller.ReporterOptions{
+			ReporterImage:         "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev",
+			TraceOnly:             true,
+			TraceOnlyJobKey:       "job-uid-wc-trace",
+			WinnerCarrySiblingUID: "sibling-uid-wc-2",
+		}
+		job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-wc", "Plan", opts, scheme)
+		args := job.Spec.Template.Spec.Containers[0].Args
+		for _, a := range args {
+			if a == "--winner-carry" {
+				t.Errorf("did not expect --winner-carry in the trace-only shape, got %v", args)
+			}
+		}
+	})
 }
 
 // TestBuildReporterJob_TraceparentArg asserts BuildReporterJob carries
@@ -905,6 +976,54 @@ func TestBuildReporterJob_NoOTLPEndpointNoEnv(t *testing.T) {
 	env := job.Spec.Template.Spec.Containers[0].Env
 	if len(env) != 0 {
 		t.Errorf("expected zero Env entries when OTLPEndpoint is empty, got %v", env)
+	}
+}
+
+// TestBuildReporterJob_FanoutMaxShapeTaskEnv asserts that a positive
+// opts.FanoutMaxShapeTask stamps TIDE_FANOUT_MAXSHAPE_TASK onto the reporter
+// container — the SAME resolved value (Phase 56 D-11/T-56-04-03) the
+// dispatching planner's own prompt was told, so cmd/tide-reporter's
+// materialization-time enforcement can never drift from the prompt promise.
+func TestBuildReporterJob_FanoutMaxShapeTaskEnv(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj", Namespace: "ns-fan", UID: "project-uid-fan"},
+	}
+	parent := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "plan-fan", Namespace: "ns-fan", UID: "parent-uid-fan"},
+	}
+	scheme := newTestScheme()
+	opts := controller.ReporterOptions{
+		ReporterImage:      "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev",
+		FanoutMaxShapeTask: 5,
+	}
+	job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-fan", "Plan", opts, scheme)
+
+	env := job.Spec.Template.Spec.Containers[0].Env
+	if len(env) != 1 {
+		t.Fatalf("expected exactly 1 Env entry, got %d: %v", len(env), env)
+	}
+	if env[0].Name != "TIDE_FANOUT_MAXSHAPE_TASK" || env[0].Value != "5" {
+		t.Errorf("expected Env TIDE_FANOUT_MAXSHAPE_TASK=5, got %s=%q", env[0].Name, env[0].Value)
+	}
+}
+
+// TestBuildReporterJob_NoFanoutMaxShapeTaskNoEnv asserts that a zero
+// opts.FanoutMaxShapeTask (the unset default) omits the Env entirely —
+// cmd/tide-reporter falls back to its own compiled DefaultMaxShapeCeilingTask.
+func TestBuildReporterJob_NoFanoutMaxShapeTaskNoEnv(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj", Namespace: "ns-nofan", UID: "project-uid-nofan"},
+	}
+	parent := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "plan-nofan", Namespace: "ns-nofan", UID: "parent-uid-nofan"},
+	}
+	scheme := newTestScheme()
+	opts := controller.ReporterOptions{ReporterImage: "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev"}
+	job := controller.BuildReporterJob(parent, project, "tide-projects", "task-uid-nofan", "Plan", opts, scheme)
+
+	env := job.Spec.Template.Spec.Containers[0].Env
+	if len(env) != 0 {
+		t.Errorf("expected zero Env entries when FanoutMaxShapeTask is unset, got %v", env)
 	}
 }
 

@@ -57,6 +57,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -606,6 +607,153 @@ func plannerDoc(level, parentName string) (name, body string, ok bool) {
 	return name, body, true
 }
 
+// dispatchReduceSuccess handles a Role=="reduce" dispatch (Phase 56 FAN-01
+// D-04's judge strategy stub — the kind ceiling-load prong drives a real
+// judge dispatch through the stub image at zero API spend). Emits the
+// configured canned winner directly onto EnvelopeOut.Reduce (Dev.ReduceWinner)
+// — no reduce.json file round-trip, mirroring how dispatchPlannerSuccess
+// emits ChildCRDs directly rather than making the controller re-parse a file
+// the real claude-subagent produces. An empty Dev.ReduceWinner (fixture
+// forgot to set it, or deliberately wants to exercise the controller's
+// fail-closed invalid-winner path) produces a nil-Winner ReduceOutcome —
+// never a guessed default, mirroring the real claude-subagent's own
+// tolerant-absence contract for a missing reduce.json.
+func dispatchReduceSuccess(env pkgdispatch.EnvelopeIn, outPath string, stderr io.Writer) int {
+	var reduceOut *pkgdispatch.ReduceOutcome
+	if env.Dev != nil && env.Dev.ReduceWinner != "" {
+		reduceOut = &pkgdispatch.ReduceOutcome{Winner: env.Dev.ReduceWinner}
+	}
+
+	// D-03/EXEC-03: a minimal RunEvidence, mirroring dispatchSuccess's own
+	// stub-runtime literal.
+	evidence := pkgdispatch.RunEvidence{
+		Model:          env.Provider.Model,
+		RuntimeVersion: "stub",
+	}.Bounded()
+
+	out := pkgdispatch.EnvelopeOut{
+		APIVersion:     pkgdispatch.APIVersionV1Alpha1,
+		Kind:           pkgdispatch.KindTaskEnvelopeOut,
+		TaskUID:        env.TaskUID,
+		ExitCode:       0,
+		Result:         testModeSuccess,
+		Reason:         "reduce stub success",
+		Reduce:         reduceOut,
+		CompletedAt:    time.Now().UTC(),
+		TerminalReason: pkgdispatch.TerminalReasonCompleted,
+		LoopRunID:      env.LoopRunID,
+		AttemptID:      env.AttemptID,
+		RunEvidence:    &evidence,
+	}
+	if err := writeEnvelope(outPath, out); err != nil {
+		fmt.Fprintf(stderr, "stub-subagent: dispatchReduceSuccess: write out.json: %v\n", err)
+		return 2
+	}
+	return 0
+}
+
+// dispatchVerifierSuccess handles a Role=="verifier" dispatch (Phase 58
+// FAN-03 — the D-14.1-shaped kind mechanics lap for the K-seat judge panel).
+// It writes no artifacts and touches no worktree — a verifier dispatch is
+// read-only by construction (V4 Access Control) — and its only output is a
+// deterministic, per-seat GateDecision, so a live K-seat panel fixture can
+// plant distinct verdicts per seat at zero API spend.
+//
+// Token convention (test infrastructure only — no production verifier
+// dispatch reaches this branch: the real tide-langgraph-verifier image never
+// sets Dev, and production claude-subagent images never run this binary).
+// Both env.Provider.Model and env.Verify.Lens are checked
+// (case-insensitive substring match, either field can carry the token) so a
+// fixture can drive the verdict from whichever field its panel config sets
+// per seat:
+//
+//	token contains "blocked"     -> VerdictBlocked
+//	token contains "repairable"  -> VerdictRepairable
+//	anything else (incl. empty)  -> VerdictApproved (deliberately fail-OPEN
+//	                                 at the seat level — the panel-level
+//	                                 dominance/quorum reduce, not this stub,
+//	                                 owns the actual fail-closed gate over
+//	                                 K seats' verdicts; Phase 58 code review IN-01)
+//
+// ALWAYS attaches exactly one Finding tagged with the seat's Lens (or a
+// generic "verification" dimension when Lens is empty) so a live run can
+// observe the panel-level findings union (Pitfall 3): Severity is "blocker"
+// for a BLOCKED verdict, "advisory" otherwise.
+func dispatchVerifierSuccess(env pkgdispatch.EnvelopeIn, outPath string, stderr io.Writer) int {
+	verdict := verifierSeatVerdict(env)
+
+	lens := ""
+	if env.Verify != nil {
+		lens = env.Verify.Lens
+	}
+	dimension := lens
+	if dimension == "" {
+		dimension = "verification"
+	}
+	severity := "advisory"
+	if verdict == pkgdispatch.VerdictBlocked {
+		severity = "blocker"
+	}
+
+	gate := &pkgdispatch.GateDecision{
+		Verdict: verdict,
+		Summary: fmt.Sprintf("stub verifier seat verdict %s (model=%q lens=%q)", verdict, env.Provider.Model, lens),
+		Findings: []pkgdispatch.Finding{
+			{
+				Dimension:  dimension,
+				Severity:   severity,
+				Confidence: "high",
+				Evidence:   fmt.Sprintf("stub-subagent verifier seat (model=%q lens=%q)", env.Provider.Model, lens),
+			},
+		},
+	}
+
+	// D-03/EXEC-03: a minimal RunEvidence, mirroring dispatchReduceSuccess's
+	// own stub-runtime literal.
+	evidence := pkgdispatch.RunEvidence{
+		Model:          env.Provider.Model,
+		RuntimeVersion: "stub",
+	}.Bounded()
+
+	out := pkgdispatch.EnvelopeOut{
+		APIVersion:     pkgdispatch.APIVersionV1Alpha1,
+		Kind:           pkgdispatch.KindTaskEnvelopeOut,
+		TaskUID:        env.TaskUID,
+		ExitCode:       0,
+		Result:         testModeSuccess,
+		Reason:         "verifier stub success",
+		Verdict:        gate,
+		CompletedAt:    time.Now().UTC(),
+		TerminalReason: pkgdispatch.TerminalReasonCompleted,
+		LoopRunID:      env.LoopRunID,
+		AttemptID:      env.AttemptID,
+		RunEvidence:    &evidence,
+	}
+	if err := writeEnvelope(outPath, out); err != nil {
+		fmt.Fprintf(stderr, "stub-subagent: dispatchVerifierSuccess: write out.json: %v\n", err)
+		return 2
+	}
+	return 0
+}
+
+// verifierSeatVerdict derives a deterministic per-seat pkgdispatch.Verdict
+// from env.Provider.Model / env.Verify.Lens — see dispatchVerifierSuccess's
+// doc comment for the token convention this implements.
+func verifierSeatVerdict(env pkgdispatch.EnvelopeIn) pkgdispatch.Verdict {
+	tokens := strings.ToLower(env.Provider.Model)
+	if env.Verify != nil {
+		tokens += " " + strings.ToLower(env.Verify.Lens)
+	}
+	switch {
+	case strings.Contains(tokens, "blocked"):
+		return pkgdispatch.VerdictBlocked
+	case strings.Contains(tokens, "repairable"):
+		return pkgdispatch.VerdictRepairable
+	default:
+		return pkgdispatch.VerdictApproved
+	}
+}
+
 // dispatchSuccess handles testMode == "success" (or empty). It writes a canned
 // result.txt under the first DeclaredOutputPath and then writes out.json.
 func dispatchSuccess(ctx context.Context, env pkgdispatch.EnvelopeIn, outPath string, stderr io.Writer) int {
@@ -615,6 +763,22 @@ func dispatchSuccess(ctx context.Context, env pkgdispatch.EnvelopeIn, outPath st
 	// Dev.TestMode — they branch on Role, not testMode).
 	if env.Role == "planner" {
 		return dispatchPlannerSuccess(ctx, env, outPath, stderr)
+	}
+	// Phase 56 FAN-01 D-14.1: a tidepool judge reduce dispatch (Role=="reduce")
+	// writes no artifacts and touches no worktree — its only output is the
+	// canned winner selection (Dev.ReduceWinner), driving the kind
+	// ceiling-load prong's deterministic quorum-reduce coverage at zero API
+	// spend without a real claude-subagent CLI in the loop.
+	if env.Role == "reduce" {
+		return dispatchReduceSuccess(env, outPath, stderr)
+	}
+	// Phase 58 FAN-03: a K-seat judge-panel verifier dispatch (Role=="verifier")
+	// writes no artifacts and touches no worktree — read-only by construction
+	// (V4 Access Control), same discipline as the reduce branch above. Its
+	// only output is a deterministic, per-seat GateDecision, driving the
+	// kind ceiling/convergence prong's mechanics coverage at zero API spend.
+	if env.Role == "verifier" {
+		return dispatchVerifierSuccess(env, outPath, stderr)
 	}
 
 	artifacts := []string{}

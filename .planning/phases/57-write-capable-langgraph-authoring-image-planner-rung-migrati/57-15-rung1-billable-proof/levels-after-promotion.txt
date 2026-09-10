@@ -1,0 +1,83 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Project","metadata":{"annotations":{},"labels":{"app.kubernetes.io/managed-by":"tide-fixture","app.kubernetes.io/name":"tide","tideproject.k8s/fixture":"shadow-pair-plan-rung"},"name":"shadow-pair-plan-rung-project","namespace":"tide-shadow-pair-plan-rung"},"spec":{"budget":{"absoluteCapCents":500,"evalCapCents":200},"gates":{"milestone":"auto","pauseBetweenWaves":false,"phase":"auto","plan":"auto","task":"auto"},"git":{"credsSecretRef":"tide-provider-secret","repoURL":"http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git"},"maxAttemptsPerTask":1,"providerSecretRef":"tide-provider-secret","schemaRevision":"v1alpha3","subagent":{"levels":{"plan":{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:260729-lift"}}},"targetRepo":"http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git"}}
+  creationTimestamp: "2026-07-30T03:45:03Z"
+  finalizers:
+  - tideproject.k8s/project-cleanup
+  generation: 3
+  labels:
+    app.kubernetes.io/managed-by: tide-fixture
+    app.kubernetes.io/name: tide
+    tideproject.k8s/fixture: shadow-pair-plan-rung
+  name: shadow-pair-plan-rung-project
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "130530"
+  uid: c0393bb4-1b97-4649-ad96-1a23d3f0d121
+spec:
+  budget:
+    absoluteCapCents: 500
+    evalCapCents: 200
+  failureProfile: strict
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+  git:
+    credsSecretRef: tide-provider-secret
+    repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  maxAttemptsPerTask: 1
+  planAdmission: {}
+  providerSecretRef: tide-provider-secret
+  schemaRevision: v1alpha3
+  secretRefs: {}
+  subagent:
+    levels:
+      plan:
+        image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  targetRepo: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  verification: {}
+status:
+  boundaryPush:
+    attempts: 5
+    lastAttemptTime: "2026-07-30T03:53:33Z"
+    lastError: artifact-stage-failed
+  budget:
+    costSpentCents: 29
+    plannerRolledUpUID: tide-project-c0393bb4-1b97-4649-ad96-1a23d3f0d121-1
+    tokensSpent: 10553
+    windowStart: "2026-07-30T03:45:49Z"
+  conditions:
+  - lastTransitionTime: "2026-07-30T03:45:43Z"
+    message: Init Job tide-init-c0393bb4-1b97-4649-ad96-1a23d3f0d121 completed successfully
+    reason: Initialized
+    status: "True"
+    type: Ready
+  - lastTransitionTime: "2026-07-30T03:45:43Z"
+    message: Planner Job tide-project-c0393bb4-1b97-4649-ad96-1a23d3f0d121-1 dispatched
+    reason: PlannerDispatched
+    status: "True"
+    type: AuthoringPlanner
+  - lastTransitionTime: "2026-07-30T03:45:54Z"
+    message: Clone Job succeeded; run branch provisioned.
+    observedGeneration: 2
+    reason: CloneSucceeded
+    status: "False"
+    type: CloneFailed
+  - lastTransitionTime: "2026-07-30T03:50:43Z"
+    message: 'Boundary push did not land after 5 attempts; last error: "artifact-stage-failed"'
+    reason: PushFailed
+    status: "False"
+    type: BoundaryPushed
+  git:
+    baseSHA: f54097fb84e5bf07b959158e80dbbae890c4ec48
+    branchName: tide/run-shadow-pair-plan-rung-project-1785383143
+    cloneComplete: true
+    lastPushedSHA: b9d5800db89f14ed132f15c3c917e446e30e167e
+  loopStatus: {}
+  phase: Running
+  plannerSpanEmittedUID: 72e608ef-42aa-467e-a410-317167607304
+  projectReporterSpawnedUID: 72e608ef-42aa-467e-a410-317167607304

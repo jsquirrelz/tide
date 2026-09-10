@@ -41,6 +41,23 @@ import (
 type RouteSpec struct {
 	Method     string `json:"method"`
 	PathPrefix string `json:"pathPrefix"`
+
+	// Provider names the provider route (by table Prefix, without the
+	// leading slash — e.g. "anthropic", "openai") this extra route belongs
+	// to (Phase 63 D-09). Empty defaults to "anthropic": every
+	// TIDE_ALLOWED_ROUTES entry authored before Phase 63 carries no
+	// Provider field and must keep applying to the Anthropic route
+	// unchanged.
+	Provider string `json:"provider,omitempty"`
+}
+
+// effectiveProvider returns r.Provider, defaulting to "anthropic" when unset
+// (legacy extra-route entries — see the Provider field doc).
+func (r RouteSpec) effectiveProvider() string {
+	if r.Provider == "" {
+		return "anthropic"
+	}
+	return r.Provider
 }
 
 // Proxy is the HTTPS reverse-proxy sidecar that validates HMAC-signed bearer
@@ -59,17 +76,36 @@ type RouteSpec struct {
 // is short-circuited locally (HTTP 400 + X-Tide-Billing-Halt: true) without
 // contacting the upstream. This prevents context ramps after a billing dry-out.
 type Proxy struct {
-	SigningKey        []byte // from Secret tide-signing-key (envFrom)
-	ExpectedTaskUID   string // from env TIDE_TASK_UID
-	UpstreamBaseURL   string // "https://api.anthropic.com"
-	RealAPIKey        string // from envFrom secretRef <providerSecretRef>
+	SigningKey      []byte // from Secret tide-signing-key (envFrom)
+	ExpectedTaskUID string // from env TIDE_TASK_UID
+
+	// ProviderKeys maps a provider route's Prefix (e.g. "/anthropic",
+	// "/openai") to that route's real API key (Phase 63 D-09). Replaces the
+	// old single-upstream/single-key fields — the SAME lookup that resolves
+	// a route's upstream (providerRoute.Upstream) also resolves its key
+	// here, so the two can never diverge (T-63-04-02 mitigate). A provider
+	// route absent from this map has no key configured; Handler builds no
+	// reverse proxy for it, so a request is refused rather than forwarded
+	// keyless (T-63-04-06 mitigate).
+	ProviderKeys map[string]string
+
+	// UpstreamOverrides optionally overrides a provider route's compiled
+	// Upstream base URL, keyed by the same Prefix. Empty/absent entries fall
+	// back to the route table's compiled default. Exists so tests and
+	// operator-configured stub endpoints can redirect a route without
+	// touching the compiled table.
+	UpstreamOverrides map[string]string
+
 	ListenAddr        string // "127.0.0.1:8443"
 	CertFile, KeyFile string // /etc/tide/proxy/{cert.pem,key.pem}
 
 	// ExtraAllowedRoutes carries operator-extended (method, path-prefix) tuples
 	// populated from TIDE_ALLOWED_ROUTES env var (Phase 04.1 P4.2). The
-	// hardcoded allowedRoutes baseline is ALWAYS checked first and cannot be
-	// removed — operator additions are additive, never restrictive.
+	// hardcoded per-route allowlist baseline is ALWAYS checked first and
+	// cannot be removed — operator additions are additive, never
+	// restrictive, and (Phase 63 D-09) never widen across providers: an
+	// extra route only applies to the provider route named by its
+	// effectiveProvider().
 	ExtraAllowedRoutes []RouteSpec
 
 	// TeeBodyDir, when non-empty, enables the FAIL-path body capture for the
@@ -111,40 +147,24 @@ func isCreditExhaustion(body []byte) bool {
 	return strings.Contains(strings.ToLower(string(body)), "credit balance")
 }
 
-// allowedRoutes is the defense-in-depth allowlist of (method, path-prefix)
-// tuples that the proxy forwards to the upstream (CR-04). Any request whose
-// (method, path) is not in this set is rejected with 403, preventing a
-// compromised subagent from reaching arbitrary Anthropic API endpoints
-// (e.g. /v1/files/*, admin/billing surfaces) using the real org-level key.
+// isAllowedForRoute returns true iff (method, path) is permitted for route
+// (Phase 63 D-09) — the per-provider dispatch mechanism Handler uses. path is
+// expected to already be prefix-stripped.
 //
-// Keep this list narrow: only the SDK surface the subagent legitimately
-// uses (currently the Messages API surface). Phase 3+ may expand this if
-// the executor SDK genuinely requires more endpoints.
-var allowedRoutes = []struct {
-	method string
-	prefix string
-}{
-	{http.MethodPost, "/v1/messages"},
-	{http.MethodPost, "/v1/messages/count_tokens"},
-}
-
-// isAllowedRoute returns true iff (method, path) matches the hardcoded
-// baseline allowlist or any ExtraAllowedRoutes entry on the Proxy.
-//
-// The baseline is checked first and is always enforced — operator
-// ExtraAllowedRoutes are additive extensions, not replacements (P4.2).
-func (p *Proxy) isAllowedRoute(method, path string) bool {
-	// Hardcoded baseline (CR-04 — preserved verbatim, cannot be removed).
-	for _, route := range allowedRoutes {
-		if method != route.method {
+// Checked in two steps: route's OWN allowlist first (the baseline, carried
+// over verbatim per provider — see providers.go), then any Project-supplied
+// ExtraAllowedRoutes bound to THIS route's provider. An extra route bound to
+// a different provider (or the legacy no-Provider default of "anthropic")
+// never widens a different route's allowlist (T-63-04-05 mitigate).
+func (p *Proxy) isAllowedForRoute(route providerRoute, method, path string) bool {
+	if route.isAllowed(method, path) {
+		return true
+	}
+	providerName := strings.TrimPrefix(route.Prefix, "/")
+	for _, r := range p.ExtraAllowedRoutes {
+		if r.effectiveProvider() != providerName {
 			continue
 		}
-		if path == route.prefix || strings.HasPrefix(path, route.prefix+"/") {
-			return true
-		}
-	}
-	// Per-Project extensions injected via TIDE_ALLOWED_ROUTES (Phase 04.1 P4.2).
-	for _, r := range p.ExtraAllowedRoutes {
 		if method == r.Method && (path == r.PathPrefix || strings.HasPrefix(path, r.PathPrefix+"/")) {
 			return true
 		}
@@ -182,61 +202,101 @@ func (p *Proxy) teeBody(body []byte) {
 }
 
 // Handler returns an http.Handler that validates incoming bearer tokens and
-// forwards approved requests to the upstream with the real API key injected.
+// dispatches approved requests through the provider route table (Phase 63
+// D-09), forwarding to the resolved route's upstream with that route's own
+// real API key injected.
 //
 // Token extraction order (per D-C1 subagent SDK header behaviour):
 //  1. Authorization header (strip "Bearer " prefix)
 //  2. x-api-key header (Anthropic SDK alternate form)
 //
-// On Verify failure: 401 with body "unauthorized: <reason>".
-// On Verify success: Authorization + x-api-key rewritten to RealAPIKey;
-// Host set to upstream.Host; all other headers (including anthropic-version)
-// pass through unchanged.
+// Verify runs FIRST, before any route resolution — an unauthenticated
+// request never reaches route resolution (T-63-04-01 mitigate). On Verify
+// failure: 401 with body "unauthorized: <reason>". On success: the request's
+// path is resolved via lookupRoute; Authorization + x-api-key are rewritten
+// to that route's own key; Host is set to that route's upstream Host; all
+// other headers (including anthropic-version) pass through unchanged.
 func (p *Proxy) Handler() (http.Handler, error) {
-	upstream, err := url.Parse(p.UpstreamBaseURL)
-	if err != nil {
-		return nil, fmt.Errorf("credproxy: invalid upstream URL %q: %w", p.UpstreamBaseURL, err)
-	}
-	if upstream == nil || upstream.Host == "" {
-		return nil, fmt.Errorf("credproxy: invalid upstream URL %q: missing host", p.UpstreamBaseURL)
-	}
-	rp := httputil.NewSingleHostReverseProxy(upstream)
-	//nolint:staticcheck // SA1019: rp.Director is load-bearing credproxy security semantics (header rewrite firewall);
-	// migrating to Rewrite is out of scope for lint hygiene and would alter the security-critical request path.
-	origDirector := rp.Director
-	rp.Director = func(req *http.Request) { //nolint:staticcheck // SA1019: see above — credproxy Director firewall
-		origDirector(req)
-		req.Host = upstream.Host
-		// Replace signed-token with real key in both header forms that the
-		// Anthropic SDK may send (D-C1 bearer-token contract).
-		req.Header.Set("Authorization", "Bearer "+p.RealAPIKey)
-		req.Header.Set("x-api-key", p.RealAPIKey)
-		// anthropic-version and other headers pass through untouched.
-	}
+	// One reverse proxy per KEYED provider route, built once at construction
+	// time. A route with no configured key (absent from p.ProviderKeys) gets
+	// no entry here — Handler refuses a request to that route rather than
+	// forwarding it keyless (T-63-04-06 mitigate).
+	proxies := make(map[string]*httputil.ReverseProxy, len(providerRoutes))
 
-	// Phase 13 D-04: ModifyResponse inspects upstream 400 responses for the
-	// Anthropic billing signal. On detection, it sets the billingHalted latch so
-	// subsequent requests short-circuit without contacting the upstream.
-	// The body is passed through byte-identical to the subagent (RESEARCH Pitfall 5:
-	// always restore resp.Body after io.ReadAll, even on error paths).
-	rp.ModifyResponse = func(resp *http.Response) error {
-		if resp.StatusCode != http.StatusBadRequest {
-			return nil
+	for _, route := range providerRoutes {
+		realKey, hasKey := p.ProviderKeys[route.Prefix]
+		if !hasKey || realKey == "" {
+			continue
 		}
-		body, err := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		// Always restore the body before returning, even on read error.
+
+		upstreamURL := route.Upstream
+		if override := p.UpstreamOverrides[route.Prefix]; override != "" {
+			upstreamURL = override
+		}
+		upstream, err := url.Parse(upstreamURL)
 		if err != nil {
-			resp.Body = io.NopCloser(bytes.NewReader(nil))
+			return nil, fmt.Errorf("credproxy: invalid upstream URL %q for %s: %w", upstreamURL, route.Prefix, err)
+		}
+		if upstream.Host == "" {
+			return nil, fmt.Errorf("credproxy: invalid upstream URL %q for %s: missing host", upstreamURL, route.Prefix)
+		}
+
+		rp := httputil.NewSingleHostReverseProxy(upstream)
+		host := upstream.Host
+		routeKey := realKey
+		classifier := route.IsBillingExhaustion
+		routePrefix := route.Prefix
+
+		//nolint:staticcheck // SA1019: rp.Director is load-bearing credproxy security semantics (header rewrite firewall);
+		// migrating to Rewrite is out of scope for lint hygiene and would alter the security-critical request path.
+		origDirector := rp.Director
+		rp.Director = func(req *http.Request) { //nolint:staticcheck // SA1019: see above — credproxy Director firewall
+			origDirector(req)
+			req.Host = host
+			// Replace signed-token with real key in both header forms that
+			// Anthropic/OpenAI SDKs may send (D-C1 bearer-token contract).
+			req.Header.Set("Authorization", "Bearer "+routeKey)
+			req.Header.Set("x-api-key", routeKey)
+			// The provider-version header and other headers pass through
+			// untouched.
+		}
+
+		// Phase 13 D-04, generalized by Phase 63 D-09/D-11/D-12: ModifyResponse
+		// inspects error responses (>=400) using THIS route's own billing
+		// classifier. On detection, it sets the billingHalted latch shared by
+		// every route in THIS credproxy process (one sidecar per Task pod —
+		// the latch's short-circuit is per-pod, never cross-pod), so this
+		// pod's subsequent requests to ANY route short-circuit without
+		// contacting their upstream, regardless of which provider tripped it
+		// (D-11's cross-route half). The genuinely PROJECT-wide behavior is a
+		// separate mechanism: the CONTROLLER sets the BillingHalt Project
+		// condition after reading the halt evidence from the dispatch
+		// (billing_halt.go) — no latch state propagates between pods. The
+		// body is passed through byte-identical to the subagent (RESEARCH
+		// Pitfall 5: always restore resp.Body after io.ReadAll, even on error
+		// paths). Success responses (< 400) are never read, so streaming
+		// completions are untouched.
+		rp.ModifyResponse = func(resp *http.Response) error {
+			if resp.StatusCode < 400 {
+				return nil
+			}
+			body, err := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			// Always restore the body before returning, even on read error.
+			if err != nil {
+				resp.Body = io.NopCloser(bytes.NewReader(nil))
+				return nil
+			}
+			resp.Body = io.NopCloser(bytes.NewReader(body))
+			if classifier(resp.StatusCode, body) {
+				p.billingHalted.Store(true)
+				// stdlib log — credproxy must NOT import controller-runtime (providerfirewall boundary).
+				log.Printf("billing-halt: %s billing/quota exhaustion detected at credproxy (status=%d)", routePrefix, resp.StatusCode)
+			}
 			return nil
 		}
-		resp.Body = io.NopCloser(bytes.NewReader(body))
-		if isCreditExhaustion(body) {
-			p.billingHalted.Store(true)
-			// stdlib log — credproxy must NOT import controller-runtime (providerfirewall boundary).
-			log.Printf("billing-halt: Anthropic credit-exhaustion 400 detected at credproxy (status=%d)", resp.StatusCode)
-		}
-		return nil
+
+		proxies[route.Prefix] = rp
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -251,10 +311,16 @@ func (p *Proxy) Handler() (http.Handler, error) {
 			return
 		}
 
-		// CR-04: Defense-in-depth — even a valid token may only reach the
-		// narrow SDK surface the subagent legitimately uses. Reject any
-		// (method, path) outside the allowlist (baseline + extensions) with 403.
-		if !p.isAllowedRoute(r.Method, r.URL.Path) {
+		// Phase 63 D-09: ONE lookup resolves the route, and it is the same
+		// lookup that already picked the route's upstream/key/classifier at
+		// construction time above (T-63-04-02 mitigate). An unroutable path,
+		// a route with no configured key, or a path outside that route's own
+		// allowlist (baseline + provider-scoped ExtraAllowedRoutes) is
+		// refused before any upstream contact — reusing the existing
+		// unlisted-route refusal shape (CR-04).
+		route, strippedPath, ok := lookupRoute(r.URL.Path)
+		rp, hasProxy := proxies[route.Prefix]
+		if !ok || !hasProxy || !p.isAllowedForRoute(route, r.Method, strippedPath) {
 			http.Error(w, "forbidden: route not allowed", http.StatusForbidden)
 			return
 		}
@@ -263,8 +329,10 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		// snapshot the outbound request body before forwarding so the two-pod
 		// prefix divergence can be diffed. The body is read, teed, then restored
 		// on r.Body so the reverse-proxy Director can forward it unmodified.
-		// This branch only runs for /v1/messages (the spike target route).
-		if p.TeeBodyDir != "" && r.URL.Path == "/v1/messages" && r.Body != nil {
+		// This branch only runs for the bare /v1/messages endpoint (the spike
+		// target route) — checked against strippedPath so it fires
+		// identically whether the request arrived prefixed or unprefixed.
+		if p.TeeBodyDir != "" && strippedPath == anthropicMessagesPath && r.Body != nil {
 			raw, readErr := io.ReadAll(io.LimitReader(r.Body, teeBodyMaxSize+1))
 			_ = r.Body.Close()
 			if readErr == nil {
@@ -277,20 +345,27 @@ func (p *Proxy) Handler() (http.Handler, error) {
 			r.ContentLength = int64(len(raw))
 		}
 
-		// Phase 13 D-04: fail-fast latch. After the first credit-exhaustion 400,
-		// short-circuit every subsequent request locally without contacting the
-		// upstream.
+		// Phase 13 D-04, D-11: fail-fast latch. After the first
+		// billing/quota-exhaustion response from EITHER provider, short-circuit
+		// every subsequent request from THIS pod — to ANY route — locally
+		// without contacting the upstream. The latch is per-credproxy-process
+		// (one sidecar per Task pod): D-11's contract here is cross-ROUTE,
+		// not cross-pod — the project-wide stop-and-look for the one operator
+		// paying both bills is the BillingHalt Project condition the
+		// CONTROLLER stamps after reading the halt evidence (billing_halt.go),
+		// never this latch propagating between pods.
 		//
 		// WR-03 (Plan 13-05): the body is DELIBERATELY non-matching for
 		// isBillingFailureReason (no "credit balance" substring). The reconciler
-		// backstop's billing evidence is the REAL first 400 (which set this latch
-		// and whose message leads the subagent's stderr — EnvelopeOut.Reason is
-		// built from the head of stderr, so the real message survives). Post-resume
-		// staleness is fenced by AnnotationBillingResumedAt (billing_halt.go). A
-		// subagent container that restarts inside an already-latched pod sees this
-		// synthetic body as its first stderr error; without the body rewording its
-		// Reason would also carry the classifier substring, enabling WR-03 re-stamp
-		// even for a container that never touched the real Anthropic API.
+		// backstop's billing evidence is the REAL first 400/429 (which set this
+		// latch and whose message leads the subagent's stderr — EnvelopeOut.Reason
+		// is built from the head of stderr, so the real message survives).
+		// Post-resume staleness is fenced by AnnotationBillingResumedAt
+		// (billing_halt.go). A subagent container that restarts inside an
+		// already-latched pod sees this synthetic body as its first stderr
+		// error; without the body rewording its Reason would also carry the
+		// classifier substring, enabling WR-03 re-stamp even for a container
+		// that never touched the real upstream API.
 		if p.billingHalted.Load() {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-Tide-Billing-Halt", "true")
@@ -301,6 +376,7 @@ func (p *Proxy) Handler() (http.Handler, error) {
 			return
 		}
 
+		r.URL.Path = strippedPath
 		rp.ServeHTTP(w, r)
 	}), nil
 }

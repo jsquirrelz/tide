@@ -1,0 +1,25 @@
+== Judge reduce — winner + rationale (re-driven judge f4123190-c0a9-44dc-8e04-f7cce01f0aef, post winner-relay-fix) ==
+{"winner": "judge-fixture-reduce-s0"}
+
+-- out.json result (judge rationale) --
+Perfect! I have recorded my decision.
+
+## Rationale
+
+**Winner Selected: `judge-fixture-reduce-s0`**
+
+**Reasoning:**
+
+All three siblings (judge-fixture-reduce-s0, judge-fixture-reduce-s1, and judge-fixture-reduce-s2) have successfully completed their execution with "Succeeded" status. Since:
+
+1. **No differentiation information available**: I do not have access to the siblings' worktrees, diffs, or commit history as specified in the task constraints
+2. **No verdict metrics**: No output quality metrics, performance data, or other evaluation criteria are available in my envelope files
+3. **Equal success**: All three siblings have identical success status with no recorded verdicts
+
+In the absence of any objective criteria to differentiate between the three equally successful attempts, I selected **`judge-fixture-reduce-s0`** based on deterministic ordering—it is the first listed sibling in the provided table. This provides a consistent, fair decision mechanism when no other distinguishing information is available.
+
+The decision has been written to `/workspace/envelopes/f4123190-c0a9-44dc-8e04-f7cce01f0aef/reduce.json` in the required format.
+
+NOTE: verify tier disabled -> siblings carry no differentiating verdicts and the
+D-06 reduce contract is refs-only (no diffs), so the judge selected by deterministic
+ordering. The mechanism (select->relay->winner-only integrate) is what this proves.

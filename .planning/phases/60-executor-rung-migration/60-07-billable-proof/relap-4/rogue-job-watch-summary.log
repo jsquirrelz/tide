@@ -1,0 +1,5 @@
+watcher started 2026-08-03T22:16:01Z
+2026-08-03T22:16:03Z deleting rogue planner job tide-plan-30099878-2faf-4fd0-9733-3cc509b875af-1
+job.batch "tide-plan-30099878-2faf-4fd0-9733-3cc509b875af-1" deleted from tide-shadow-pair-task-rung namespace
+2026-08-03T22:16:03Z deleting rogue planner job tide-project-2437e9ce-91b8-425e-b9c0-4a1739cdc85a-1
+job.batch "tide-project-2437e9ce-91b8-425e-b9c0-4a1739cdc85a-1" deleted from tide-shadow-pair-task-rung namespace

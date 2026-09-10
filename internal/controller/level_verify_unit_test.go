@@ -190,7 +190,6 @@ func TestLevelVerifyEnvelopeShape(t *testing.T) {
 		GateCommand:       "make test-phase-gate",
 		Commands:          []string{"make lint", "make vet"},
 		RequiredArtifacts: []string{"docs/OUTCOME.md"},
-		Evaluator:         "default",
 	}
 	deps := PlannerReconcilerDeps{}
 
@@ -211,8 +210,13 @@ func TestLevelVerifyEnvelopeShape(t *testing.T) {
 	if envIn.Role != "verifier" {
 		t.Errorf("envIn.Role = %q, want %q", envIn.Role, "verifier")
 	}
-	if envIn.Provider.Vendor != "langgraph" {
-		t.Errorf("envIn.Provider.Vendor = %q, want %q (the verifier is a logically independent process, TASK-04)", envIn.Provider.Vendor, "langgraph")
+	// Phase 54 D-01/D-07: the verifier envelope now carries the REAL
+	// resolved provider entity (resolveVerifierVendor), never the
+	// "langgraph" framework literal — an empty deps/project here falls
+	// through resolveVendor's full precedence chain to the compiled
+	// "anthropic" default (D-02).
+	if envIn.Provider.Vendor != "anthropic" {
+		t.Errorf("envIn.Provider.Vendor = %q, want %q (the verifier is a logically independent process, TASK-04)", envIn.Provider.Vendor, "anthropic")
 	}
 	if envIn.Verify == nil {
 		t.Fatal("envIn.Verify is nil")
@@ -320,6 +324,185 @@ func TestLevelVerifyApplyLevelLoopStatus(t *testing.T) {
 
 	// nil-safety: must not panic.
 	applyLevelLoopStatus(nil, out, tideprojectv1alpha3.ExitEscalated)
+}
+
+// TestApplyLevelLoopStatus covers the Phase 59 D-08 extraction: the shared
+// bare-GateDecision helper (applyGateDecisionLoopStatus) stamps correctly on
+// its own, and applyLevelLoopStatus's EnvelopeOut-shaped call site is
+// behavior-unchanged after delegating its body to it.
+func TestApplyLevelLoopStatus(t *testing.T) {
+	decision := &pkgdispatch.GateDecision{
+		Verdict: pkgdispatch.VerdictApproved,
+		Summary: "clean floor-clearer",
+		Findings: []pkgdispatch.Finding{
+			{Severity: gateCommandFindingSeverity, Dimension: gateCommandFindingDimension},
+			{Severity: "advisory"},
+		},
+	}
+	completedAt := time.Date(2026, 8, 2, 0, 0, 0, 0, time.UTC)
+
+	t.Run("bare GateDecision stamps Iteration/ParentRunID/ExitReason/LastEvaluation", func(t *testing.T) {
+		ls := &tideprojectv1alpha3.LoopStatus{}
+		applyGateDecisionLoopStatus(ls, decision, "winner-uid-1", completedAt, tideprojectv1alpha3.ExitApproved)
+
+		if ls.Iteration != 1 {
+			t.Errorf("ls.Iteration = %d, want 1", ls.Iteration)
+		}
+		if ls.ParentRunID != "winner-uid-1" {
+			t.Errorf("ls.ParentRunID = %q, want %q", ls.ParentRunID, "winner-uid-1")
+		}
+		if ls.ExitReason != tideprojectv1alpha3.ExitApproved {
+			t.Errorf("ls.ExitReason = %q, want %q", ls.ExitReason, tideprojectv1alpha3.ExitApproved)
+		}
+		if ls.LastEvaluation == nil {
+			t.Fatal("ls.LastEvaluation is nil")
+		}
+		if ls.LastEvaluation.Decision != string(pkgdispatch.VerdictApproved) {
+			t.Errorf("ls.LastEvaluation.Decision = %q, want %q", ls.LastEvaluation.Decision, pkgdispatch.VerdictApproved)
+		}
+		if ls.LastEvaluation.FindingsCount != 2 {
+			t.Errorf("ls.LastEvaluation.FindingsCount = %d, want 2", ls.LastEvaluation.FindingsCount)
+		}
+		if ls.LastEvaluation.HighSeverityCount != 1 {
+			t.Errorf("ls.LastEvaluation.HighSeverityCount = %d, want 1", ls.LastEvaluation.HighSeverityCount)
+		}
+		if ls.LastEvaluation.CompletedAt == nil || !ls.LastEvaluation.CompletedAt.Time.Equal(completedAt) {
+			t.Errorf("ls.LastEvaluation.CompletedAt = %v, want %v", ls.LastEvaluation.CompletedAt, completedAt)
+		}
+	})
+
+	t.Run("nil decision stamps Iteration/ExitReason only", func(t *testing.T) {
+		ls := &tideprojectv1alpha3.LoopStatus{}
+		applyGateDecisionLoopStatus(ls, nil, "", time.Time{}, tideprojectv1alpha3.ExitEscalated)
+		if ls.Iteration != 1 {
+			t.Errorf("ls.Iteration = %d, want 1", ls.Iteration)
+		}
+		if ls.ExitReason != tideprojectv1alpha3.ExitEscalated {
+			t.Errorf("ls.ExitReason = %q, want %q", ls.ExitReason, tideprojectv1alpha3.ExitEscalated)
+		}
+		if ls.LastEvaluation != nil {
+			t.Errorf("ls.LastEvaluation = %v, want nil (no decision to summarize)", ls.LastEvaluation)
+		}
+	})
+
+	t.Run("nil LoopStatus is a no-op, never panics", func(t *testing.T) {
+		applyGateDecisionLoopStatus(nil, decision, "x", completedAt, tideprojectv1alpha3.ExitApproved)
+	})
+
+	t.Run("applyLevelLoopStatus (EnvelopeOut path) is behavior-unchanged after the extraction", func(t *testing.T) {
+		ls := &tideprojectv1alpha3.LoopStatus{}
+		out := pkgdispatch.EnvelopeOut{
+			LoopRunID:   "run-1",
+			CompletedAt: completedAt,
+			Verdict:     decision,
+		}
+		applyLevelLoopStatus(ls, out, tideprojectv1alpha3.ExitApproved)
+
+		if ls.Iteration != 1 {
+			t.Errorf("ls.Iteration = %d, want 1", ls.Iteration)
+		}
+		if ls.ParentRunID != "run-1" {
+			t.Errorf("ls.ParentRunID = %q, want %q", ls.ParentRunID, "run-1")
+		}
+		if ls.ExitReason != tideprojectv1alpha3.ExitApproved {
+			t.Errorf("ls.ExitReason = %q, want %q", ls.ExitReason, tideprojectv1alpha3.ExitApproved)
+		}
+		if ls.LastEvaluation == nil || ls.LastEvaluation.FindingsCount != 2 || ls.LastEvaluation.HighSeverityCount != 1 {
+			t.Fatalf("ls.LastEvaluation = %+v, want FindingsCount=2 HighSeverityCount=1", ls.LastEvaluation)
+		}
+	})
+}
+
+// TestFilterWinnerLoopSubstitution proves the Phase 59 D-08 winner-verdict
+// LoopStatus substitution (tidepool.go's stampFilterWinnerLoopStatus): after
+// a generate-and-filter round's winning candidate is stamped, the resolved
+// seam's (here: a Phase, rung="phase") own LoopStatus records the winner's
+// decision/findings/high-severity, and levelVerifyDecision reports
+// levelVerifyConverged — the EXISTING maybeRunLevelVerify call site
+// self-skips, no second identical dispatch. A re-stamp (idempotent
+// re-reconcile) does not change the recorded iteration.
+func TestFilterWinnerLoopSubstitution(t *testing.T) {
+	s := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(s); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	targetPhase := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "target-phase", Namespace: "default", UID: types.UID("target-phase-uid")},
+	}
+	hostPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "host-plan", Namespace: "default", UID: types.UID("host-plan-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "target-phase"},
+	}
+	winner := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "winner-sibling", Namespace: "default", UID: types.UID("winner-uid")},
+		Spec:       tideprojectv1alpha3.TaskSpec{Rung: "phase", PlanRef: "host-plan"},
+	}
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "proj", Namespace: "default", UID: types.UID("proj-uid")},
+	}
+
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(targetPhase, hostPlan, winner, project).
+		WithStatusSubresource(targetPhase).
+		Build()
+
+	r := &TaskReconciler{Client: c}
+	decision := pkgdispatch.GateDecision{
+		Verdict: pkgdispatch.VerdictApproved,
+		Summary: "clean pick",
+		Findings: []pkgdispatch.Finding{
+			{Severity: gateCommandFindingSeverity},
+			{Severity: "advisory"},
+		},
+	}
+
+	if err := r.stampFilterWinnerLoopStatus(context.Background(), winner, decision, project); err != nil {
+		t.Fatalf("stampFilterWinnerLoopStatus: %v", err)
+	}
+
+	var gotPhase tideprojectv1alpha3.Phase
+	if err := c.Get(context.Background(), client.ObjectKey{Name: "target-phase", Namespace: "default"}, &gotPhase); err != nil {
+		t.Fatalf("get target phase: %v", err)
+	}
+	if gotPhase.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitApproved {
+		t.Errorf("LoopStatus.ExitReason = %q, want %q", gotPhase.Status.LoopStatus.ExitReason, tideprojectv1alpha3.ExitApproved)
+	}
+	if gotPhase.Status.LoopStatus.LastEvaluation == nil {
+		t.Fatal("LoopStatus.LastEvaluation is nil")
+	}
+	if gotPhase.Status.LoopStatus.LastEvaluation.Decision != string(pkgdispatch.VerdictApproved) {
+		t.Errorf("LastEvaluation.Decision = %q, want APPROVED", gotPhase.Status.LoopStatus.LastEvaluation.Decision)
+	}
+	if gotPhase.Status.LoopStatus.LastEvaluation.FindingsCount != 2 {
+		t.Errorf("LastEvaluation.FindingsCount = %d, want 2", gotPhase.Status.LoopStatus.LastEvaluation.FindingsCount)
+	}
+	if gotPhase.Status.LoopStatus.LastEvaluation.HighSeverityCount != 1 {
+		t.Errorf("LastEvaluation.HighSeverityCount = %d, want 1", gotPhase.Status.LoopStatus.LastEvaluation.HighSeverityCount)
+	}
+
+	// The EXISTING level-verify call site self-skips: a non-empty ExitReason
+	// is levelVerifyConverged regardless of whether the level's verify tier
+	// is separately enabled (chartEnabledPhase proves this is not merely the
+	// off-switch masking the result).
+	spec := lockedVerificationSpec()
+	got := levelVerifyDecision(spec, &gotPhase.Status.LoopStatus, gotPhase.Status.Phase, nil, "phase", chartEnabledPhase())
+	if got != levelVerifyConverged {
+		t.Fatalf("levelVerifyDecision() = %v, want levelVerifyConverged (D-08 self-skip)", got)
+	}
+
+	// Idempotent re-stamp: re-running the SAME substitution does not change
+	// the recorded iteration.
+	if err := r.stampFilterWinnerLoopStatus(context.Background(), winner, decision, project); err != nil {
+		t.Fatalf("stampFilterWinnerLoopStatus (2nd): %v", err)
+	}
+	var gotPhaseAgain tideprojectv1alpha3.Phase
+	if err := c.Get(context.Background(), client.ObjectKey{Name: "target-phase", Namespace: "default"}, &gotPhaseAgain); err != nil {
+		t.Fatalf("get target phase (2nd): %v", err)
+	}
+	if gotPhaseAgain.Status.LoopStatus.Iteration != gotPhase.Status.LoopStatus.Iteration {
+		t.Errorf("re-stamp changed Iteration: %d -> %d", gotPhase.Status.LoopStatus.Iteration, gotPhaseAgain.Status.LoopStatus.Iteration)
+	}
 }
 
 // fakeLevelVerifierEnvReader is a minimal podjob.EnvelopeReader stub for

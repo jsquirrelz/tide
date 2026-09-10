@@ -174,6 +174,23 @@ cp "${HACK_DIR}/projects-pvc.yaml" "${CHART_DIR}/templates/projects-pvc.yaml"
 #     emitted; opt-in for multi-Project installs.
 cp "${HACK_DIR}/per-namespace-rolebinding.yaml" "${CHART_DIR}/templates/per-namespace-rolebinding.yaml"
 
+# 9. egress-proxy.yaml — Phase 57 D-10 default egress.backend="proxy" renderer
+#    (ConfigMap ACL + Deployment + Service, one file). Hand-authored because
+#    this Deployment has no kustomize source for helmify to discover — it is
+#    a NEW project-owned component (images/tide-egress-proxy), not a
+#    controller-manager augmentation. Guarded by subagent.egress.enabled +
+#    a fail-closed backend check; renders nothing when egress is disabled
+#    (the default posture).
+cp "${HACK_DIR}/egress-proxy.yaml" "${CHART_DIR}/templates/egress-proxy.yaml"
+
+# 9a. dispatch-egress-networkpolicy.yaml — Phase 57 D-10. Deny-all-except-
+#     {proxy,DNS} NetworkPolicy for executor/planner/verifier dispatch pods.
+#     Same hand-authored rationale as egress-proxy.yaml above: zero egress
+#     NetworkPolicy precedent exists anywhere in this repo (the only prior
+#     NetworkPolicy, config/network-policy/allow-metrics-traffic.yaml, is
+#     ingress-only and manager-scoped) — authored fresh, not helmified.
+cp "${HACK_DIR}/dispatch-egress-networkpolicy.yaml" "${CHART_DIR}/templates/dispatch-egress-networkpolicy.yaml"
+
 # 8. Phase 2 Deployment augmentation: envFrom (TIDE_SIGNING_KEY secret), Phase 2 CLI
 #    args (--credproxy-image, --default-file-touch-mode, --rate-limit-default-rpm,
 #    --rate-limit-default-burst) plus Phase 14 args (--budget-reserve-per-dispatch-cents
@@ -289,6 +306,59 @@ if ARGS53_MARKER not in content:
         count=1,
     )
 
+# ── 8i: Phase 59 (D-02/D-14/D-15) — generate-filter-levels-json arg ─────────
+# Adds the --generate-filter-levels-json manager arg carrying the chart's
+# subagent.generateFilter.levels map (mirrors --verify-levels-json's
+# structured-JSON transport shape). Deliberately UNCONDITIONAL — D-15
+# mandates no verify-style sticky install-ON tri-state (no posture key, no
+# marker ConfigMap): the arg renders whenever the chart carries the block,
+# always OFF by default at every level. The `if` guards only against a
+# hand-stripped values file that omits the block entirely. Anchored after
+# the phase53-verify-args-injected marker so ordering matches the committed
+# chart.
+ARGS59_MARKER = "# phase59-generate-filter-args-injected"
+ARGS59_BLOCK = """          {{- if .Values.subagent.generateFilter }}
+          {{- if .Values.subagent.generateFilter.levels }}
+          - --generate-filter-levels-json={{ .Values.subagent.generateFilter.levels | toJson }}
+          {{- end }}
+          {{- end }}
+          # phase59-generate-filter-args-injected
+"""
+if ARGS59_MARKER not in content:
+    content = re.sub(
+        r'(          # phase53-verify-args-injected\n)',
+        r'\1' + ARGS59_BLOCK,
+        content,
+        count=1,
+    )
+
+# ── 8j: Phase 61 (D-03/D-11) — tournament-levels-json arg ───────────────────
+# Adds the --tournament-levels-json manager arg carrying the chart's
+# subagent.tournament.levels map (mirrors --generate-filter-levels-json's
+# structured-JSON transport shape, incl. the reused K-panel sub-block).
+# Deliberately UNCONDITIONAL, same D-15-style posture as generate-filter
+# above (no verify-style sticky install-ON tri-state, no posture key, no
+# marker ConfigMap): the arg renders whenever the chart carries the block,
+# always OFF by default at every level. The `if` guards only against a
+# hand-stripped values file that omits the block entirely. Anchored after
+# the phase59-generate-filter-args-injected marker so ordering matches the
+# committed chart.
+ARGS61_MARKER = "# phase61-tournament-args-injected"
+ARGS61_BLOCK = """          {{- if .Values.subagent.tournament }}
+          {{- if .Values.subagent.tournament.levels }}
+          - --tournament-levels-json={{ .Values.subagent.tournament.levels | toJson }}
+          {{- end }}
+          {{- end }}
+          # phase61-tournament-args-injected
+"""
+if ARGS61_MARKER not in content:
+    content = re.sub(
+        r'(          # phase59-generate-filter-args-injected\n)',
+        r'\1' + ARGS61_BLOCK,
+        content,
+        count=1,
+    )
+
 # ── 8c: tide-projects volumeMount on manager container ───────────────────────
 # Insert inside the existing volumeMounts block, after the last listed mount.
 VMOUNT_MARKER = "# phase2-vmount-injected"
@@ -344,6 +414,13 @@ ENV3_BLOCK = """        - name: TIDE_PUSH_IMAGE
         # Tag- or digest-qualified values (containing \":\" after last \"/\" or \"@sha256:\")
         # pass through verbatim. Bare refs get \":<appVersion>\" appended automatically.
         # Digest pinning passes through unchanged — recommended for production.
+        #
+        # NAME IS HISTORICAL (Phase 63 plan 11, MIG-06): this env var name
+        # predates the LangGraph image becoming the default and is NOT
+        # CLI-specific — it carries subagent.defaults.image's value regardless
+        # of which runtime that image selects (CLI or LangGraph, via the
+        # envelope's Role). Renaming it would break every operator's existing
+        # override for no functional gain (values.yaml is a FIXED contract).
         - name: CLAUDE_SUBAGENT_IMAGE
           {{- $img := required \"subagent.defaults.image must be a non-empty image ref (e.g. ghcr.io/jsquirrelz/tide-stub-subagent:latest)\" .Values.subagent.defaults.image }}
           {{- if or (regexMatch \":[^/]+$\" $img) (contains \"@\" $img) }}
@@ -546,6 +623,112 @@ if ENVMODEL53_MARKER not in content:
     content = re.sub(
         r'(        # phase53-verifier-image-env-injected\n)',
         r'\1' + ENVMODEL53_BLOCK,
+        content,
+        count=1,
+    )
+
+# ── 8i: Phase 54 (MIG-03/D-02) — TIDE_DEFAULT_VENDOR_* per-level env ────────
+# Adds the four TIDE_DEFAULT_VENDOR_{MILESTONE,PHASE,PLAN,TASK} env vars on
+# the manager container — the chart tier of the vendor three-tier mirror of
+# Model (D-02). Unconditional, exactly mirroring the TIDE_DEFAULT_MODEL_*
+# block's own always-emit shape (not the guarded TIDE_VERIFIER_MODEL idiom):
+# per-level chart vendor first, falling back to subagent.defaults.vendor,
+# falling back to the compiled "anthropic" literal — the same fallback
+# cmd/manager/env.go's resolvePerLevelVendors applies when the env var is
+# absent entirely, so a default render and an absent-env-var manager startup
+# resolve identically (byte-identical-to-today requirement). Anchored
+# immediately after the Phase 3 per-level MODEL block (before the Phase 4
+# OTel block) so the vendor env sits alongside its model sibling.
+ENV54VENDOR_MARKER = "# phase54-vendor-env-injected"
+ENV54VENDOR_BLOCK = """        - name: TIDE_DEFAULT_VENDOR_MILESTONE
+          value: "{{ .Values.subagent.levels.milestone.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
+        - name: TIDE_DEFAULT_VENDOR_PHASE
+          value: "{{ .Values.subagent.levels.phase.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
+        - name: TIDE_DEFAULT_VENDOR_PLAN
+          value: "{{ .Values.subagent.levels.plan.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
+        - name: TIDE_DEFAULT_VENDOR_TASK
+          value: "{{ .Values.subagent.levels.task.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
+        # phase54-vendor-env-injected
+"""
+if ENV54VENDOR_MARKER not in content:
+    content = re.sub(
+        r'(        # phase3-env-injected\n)',
+        r'\1' + ENV54VENDOR_BLOCK,
+        content,
+        count=1,
+    )
+
+# ── 8j: Phase 54 (D-08) — TIDE_VERIFIER_VENDOR env injection ────────────────
+# Adds a guarded TIDE_VERIFIER_VENDOR env var on the manager container,
+# conditionally emitted IFF subagent.verify.vendor is non-empty — exactly
+# mirrors the ENVMODEL53_BLOCK guard idiom above (empty = genuinely unset,
+# not an explicit empty string that would shadow resolveVerifierVendor's
+# authoring-tier fallback). Anchored immediately after the Phase 53
+# TIDE_VERIFIER_MODEL block (the most recent marker) so the verify tier's
+# vendor/model knobs sit together.
+ENVVENDOR54_MARKER = "# phase54-verify-vendor-env-injected"
+ENVVENDOR54_BLOCK = """        {{- if .Values.subagent.verify.vendor }}
+        - name: TIDE_VERIFIER_VENDOR
+          value: {{ .Values.subagent.verify.vendor | quote }}
+        {{- end }}
+        # phase54-verify-vendor-env-injected
+"""
+if ENVVENDOR54_MARKER not in content:
+    content = re.sub(
+        r'(        # phase53-verify-model-env-injected\n)',
+        r'\1' + ENVVENDOR54_BLOCK,
+        content,
+        count=1,
+    )
+
+# ── 8k: Phase 56 (FAN-02) — TIDE_FANOUT_* rails env injection ───────────────
+# Adds TIDE_FANOUT_MAXSHAPE_TASK and TIDE_FANOUT_AGGREGATE_CAP env vars on the
+# manager container. Read by cmd/manager/env.go's resolveFanoutDefaults
+# (atoiOrDefault, compiled fallbacks 5/10) and threaded into
+# controller.FanoutDefaults, the last-fallback tier of ResolveTidepoolRails.
+# Unconditional, mirroring the TIDE_DEFAULT_MODEL_* block's always-emit shape:
+# per-level chart maxShape falls back to fanout.defaults.maxShape, matching
+# the same template-fallback idiom the subagent model env uses. Anchored
+# immediately after the Phase 54 verify-vendor block (the most recent marker).
+ENV56FANOUT_MARKER = "# phase56-fanout-env-injected"
+ENV56FANOUT_BLOCK = """        - name: TIDE_FANOUT_MAXSHAPE_TASK
+          value: "{{ .Values.fanout.levels.task.maxShape | default .Values.fanout.defaults.maxShape | default 5 }}"
+        - name: TIDE_FANOUT_AGGREGATE_CAP
+          value: "{{ .Values.fanout.defaults.aggregateCap | default 10 }}"
+        # phase56-fanout-env-injected
+"""
+if ENV56FANOUT_MARKER not in content:
+    content = re.sub(
+        r'(        # phase54-verify-vendor-env-injected\n)',
+        r'\1' + ENV56FANOUT_BLOCK,
+        content,
+        count=1,
+    )
+
+# ── 8l: Phase 57 (MIG-01) — TIDE_EGRESS_PROXY_ENDPOINT env injection ────────
+# Adds a guarded TIDE_EGRESS_PROXY_ENDPOINT env var on the manager container,
+# read by cmd/manager/main.go via envOrDefault and threaded into
+# PlannerReconcilerDeps/TaskReconcilerDeps/systemloop.ExperimentDeps'
+# EgressProxyEndpoint field (plan 57-10), consumed by BuildJobSpec to stamp
+# HTTPS_PROXY/HTTP_PROXY/NO_PROXY on dispatch pods. Conditionally emitted IFF
+# subagent.egress.enabled — matches the guarded TIDE_VERIFIER_MODEL/
+# TIDE_VERIFIER_VENDOR idiom above (empty = genuinely unset, not an explicit
+# empty string). Value is built from plan 57-09's egress-proxy Service name
+# (`{{ include "tide.fullname" . }}-egress-proxy`, resolvable cluster-wide via
+# .Release.Namespace) and subagent.egress.proxy.port. Anchored immediately
+# after the Phase 53 verifier-image block (the nearest prior marker) so the
+# verify-tier and egress knobs are easy to find together.
+ENV57EGRESS_MARKER = "# phase57-egress-proxy-endpoint-injected"
+ENV57EGRESS_BLOCK = """        {{- if .Values.subagent.egress.enabled }}
+        - name: TIDE_EGRESS_PROXY_ENDPOINT
+          value: "http://{{ include \"tide.fullname\" . }}-egress-proxy.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.subagent.egress.proxy.port | default 3128 }}"
+        {{- end }}
+        # phase57-egress-proxy-endpoint-injected
+"""
+if ENV57EGRESS_MARKER not in content:
+    content = re.sub(
+        r'(        # phase53-verifier-image-env-injected\n)',
+        r'\1' + ENV57EGRESS_BLOCK,
         content,
         count=1,
     )

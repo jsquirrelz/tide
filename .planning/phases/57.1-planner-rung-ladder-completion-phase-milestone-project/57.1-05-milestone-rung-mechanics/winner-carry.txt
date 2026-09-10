@@ -1,0 +1,60 @@
+Winner-carry proof — Plan 57.1-05 (milestone rung)
+
+Winner sibling (quorum, index-0 tiebreak):
+shadow-pair-plan-rung-reduce-s0 (uid=3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1, rung=milestone)
+
+Reduce convergence:
+Succeeded
+
+Winner-carry reporter Job (WinnerCarryReporterJobNameFor(winnerSibling.UID) —
+keyed on the winner sibling's own UID, never the shared parent-Plan-keyed
+name, per the plan 57-22 DEFECT 2 fix): tide-reporter-winner-3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1
+ran to Complete (observed live via `kubectl get jobs`, TTL-cleaned by capture
+time — its effect is the ownerReferences below, which persist).
+
+Target Milestone (resolved by the two-hop walk: winner Task.PlanRef -> Plan.PhaseRef -> Phase.MilestoneRef):
+shadow-pair-plan-rung-milestone (uid=b3eb8892-4455-4155-b8c3-273cc70bb751)
+
+The winner's 3 Phase children materialized owned (Controller=true) by the target Milestone:
+phase-01-add-farewell-function  ownerReferences=[{"apiVersion":"tideproject.k8s/v1alpha3","blockOwnerDeletion":true,"controller":true,"kind":"Milestone","name":"shadow-pair-plan-rung-milestone","uid":"b3eb8892-4455-4155-b8c3-273cc70bb751"}]  milestoneRef=shadow-pair-plan-rung-milestone
+phase-02-wire-farewell-into-main  ownerReferences=[{"apiVersion":"tideproject.k8s/v1alpha3","blockOwnerDeletion":true,"controller":true,"kind":"Milestone","name":"shadow-pair-plan-rung-milestone","uid":"b3eb8892-4455-4155-b8c3-273cc70bb751"}]  milestoneRef=shadow-pair-plan-rung-milestone
+phase-03-add-farewell-test  ownerReferences=[{"apiVersion":"tideproject.k8s/v1alpha3","blockOwnerDeletion":true,"controller":true,"kind":"Milestone","name":"shadow-pair-plan-rung-milestone","uid":"b3eb8892-4455-4155-b8c3-273cc70bb751"}]  milestoneRef=shadow-pair-plan-rung-milestone
+shadow-pair-plan-rung-phase  ownerReferences=[{"apiVersion":"tideproject.k8s/v1alpha3","blockOwnerDeletion":true,"controller":true,"kind":"Milestone","name":"shadow-pair-plan-rung-milestone","uid":"b3eb8892-4455-4155-b8c3-273cc70bb751"}]  milestoneRef=shadow-pair-plan-rung-milestone
+
+Full ownerReferences dump (all Phase objects in the namespace):
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Milestone
+      name: shadow-pair-plan-rung-milestone
+      uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+--
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Milestone
+      name: shadow-pair-plan-rung-milestone
+      uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+--
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Milestone
+      name: shadow-pair-plan-rung-milestone
+      uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+--
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Milestone
+      name: shadow-pair-plan-rung-milestone
+      uid: b3eb8892-4455-4155-b8c3-273cc70bb751
+
+Cross-check: the materialized names match the winner's own EnvelopeOut.ChildCRDs declaration (out-sibling-0.json):
+  phase-01-add-farewell-function, phase-02-wire-farewell-into-main, phase-03-add-farewell-test — matches.
+
+The winner's own tide/wt-<uid> branch is NOT the carrier (envelope-based winner-carry, not a branch merge).

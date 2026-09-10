@@ -1,0 +1,132 @@
+Phase 57.1 Plan 03 Task 2 — cheap-tier phase-rung mechanics lap — command
+transcript summary
+
+Cluster: tide-test (kind v0.31, kindest/node:v1.33.7) — the constrained-VM
+recipe's canonical cluster name, delete->recreate->pre-warm, one heavy run
+at a time.
+
+=== Lap 1 (surfaced Defect #1, aborted after discovery) ===
+
+kind create cluster --name tide-test --config test/integration/kind/cluster.yaml
+kind load docker-image busybox:1.36 --name tide-test
+Rebuilt (fresh digests confirmed against last-touching commit):
+  docker build -t controller:test -f Dockerfile .                                  (byte-identical digest — no code drift)
+  docker build -t ghcr.io/jsquirrelz/tide-claude-subagent:test -f images/claude-subagent/Dockerfile .   (NEW digest — picked up 2026-07-29/30 fixes)
+kind load docker-image (controller, claude-subagent, langgraph-verifier, reporter,
+  stub-subagent, credproxy, push, import, egress-proxy, demo-init, git-http-server) --name tide-test
+cert-manager v1.20.2 applied + rolled out
+config/crd/bases/*.yaml applied
+helm upgrade --install tide charts/tide -n tide-system --create-namespace \
+  --set controllerManager.manager.image.{repository=controller,tag=test,pullPolicy=IfNotPresent} \
+  --set images.{stubSubagent,credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test (+pullPolicy=IfNotPresent) \
+  --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:test \
+  --set workspaces.pvc.accessModes='{ReadWriteOnce}' --set dashboard.enabled=false --wait --timeout 5m
+=> STATUS: deployed (after a first pass failed on missing CRDs — see Issues below)
+
+examples/projects/medium's namespace/demo-remote-pvc/per-namespace-resources/
+  demo-remote-init-job/git-http-server-deployment applied in that dir's documented order.
+
+Fixture apply (sed __CLI_IMAGE__/__LANGGRAPH_IMAGE__ -> ...:test):
+  project.yaml -> per-namespace-resources.yaml + mirrored signing-key Secret ->
+  real ANTHROPIC_API_KEY substituted into tide-provider-secret (from ~/.tide/anthropic.key,
+  never echoed) -> rogue plan-level Job caught while Pending and deleted (README step 5) ->
+  Plan stamped Validated -> fixture-prompt.md seeded onto the real per-Project PVC subpath ->
+  tidepool-task.yaml + system-candidate.yaml applied.
+
+Both siblings dispatched: role=planner (envelope), level=phase, rung=phase.
+  s0 (CLI, tide-claude-subagent:test) Succeeded — emitted 3 real kind:"Plan" children.
+  s1 (LangGraph, tide-langgraph-verifier:test) Succeeded (exitCode 0) — emitted 3
+    schema-VALID-but-WRONG kind:"Task" children (Defect #1 — see DEFECTS.md).
+
+DEFECT #1 DISCOVERED at this point (debug-pod inspection of s1's out.json).
+Root-caused live: cmd/tide-langgraph-verifier/verifier/planner_prompt.py's
+render_planner_system_prompt() hard-coded the plan rung's Task/planRef
+emission contract with no level parameterization.
+
+Per the plan's own discipline ("root-fix it in the owning plan and re-lap —
+never work around it in the fixture, never proceed to billable spend on a
+broken mechanism"): fixed cmd/tide-langgraph-verifier/verifier/planner_prompt.py
+(generalized to a level-keyed table) + agent.py (run_agent threads level) +
+__main__.py (passes env.level) + added/extended pytest coverage.
+cd cmd/tide-langgraph-verifier && .venv/bin/python -m pytest verifier/tests/ -x -q
+  => 198 passed (185 pre-existing + 13 new), 0 regressions.
+
+Rebuilt: docker build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+  => new digest sha256:ae35e896...
+
+kind delete cluster --name tide-test  (lap 1's cluster fully torn down before lap 2)
+Lap 1 spend at time of teardown: Project.Status.Budget.CostSpentCents = 149 ($1.49).
+
+=== Lap 2 (clean, all six live assertions confirmed) ===
+
+kind create cluster --name tide-test --config test/integration/kind/cluster.yaml
+kind load docker-image busybox:1.36 --name tide-test
+kind load docker-image (controller:test [byte-identical], claude-subagent:test [lap-1 fix],
+  langgraph-verifier:test [Defect-#1 fix, NEW digest], reporter, stub-subagent, credproxy,
+  push, import, egress-proxy, demo-init, git-http-server) --name tide-test
+cert-manager v1.20.2 applied + rolled out (fresh)
+config/crd/bases/*.yaml applied (fresh)
+helm upgrade --install tide charts/tide -n tide-system --create-namespace  [same --set flags as lap 1]
+  => STATUS: deployed, clean first pass (chart install ordering fixed after lap 1's discovery
+     that CRDs must be applied BEFORE helm install, not implied by the chart itself).
+
+examples/projects/medium's remote infra applied fresh (same order).
+Fixture apply, same sequence as lap 1:
+  project.yaml -> per-namespace-resources.yaml + signing-key Secret ->
+  real ANTHROPIC_API_KEY substituted -> rogue plan-level Job caught while Pending,
+  deleted (zero spend) -> Plan stamped Validated -> prompt seeded -> tidepool-task.yaml +
+  system-candidate.yaml applied.
+
+Both siblings dispatched: role=planner (envelope), level=phase, rung=phase.
+  s0 (CLI, image ghcr.io/jsquirrelz/tide-claude-subagent:test) task-uid 1350b568-06a8-4515-afe6-0fdb3452ad48
+    Succeeded — 3 real kind:"Plan" children, committed to its OWN branch tide/wt-1350b568-...
+    (headSHA 3feb0a00186d59c381f02f3c9393071520a29afd).
+  s1 (LangGraph, image ghcr.io/jsquirrelz/tide-langgraph-verifier:test) task-uid ee87abf0-d2d5-464d-9806-1cc0243cff5f
+    Succeeded — 3 real kind:"Plan" children (Defect #1 CONFIRMED FIXED — no "Task" anywhere),
+    committed to its OWN branch tide/wt-ee87abf0-... .
+
+Reduce (shadow-pair-plan-rung-reduce) converged Succeeded via
+  TidepoolQuorumApproved ("group converged with no billable Job dispatched").
+Winner: shadow-pair-plan-rung-reduce-s0 (CLI, quorum index-0 tiebreak).
+Winner-carry: 3 Plan children materialized owned (Controller=true) by the
+  target Phase (shadow-pair-plan-rung-phase, uid c2808cc3-8e8c-438f-b8b8-f58217477b7a)
+  — see winner-carry.txt for full ownerReferences dump.
+
+Baseline derived deterministically:
+  CLI_BRANCH="tide/wt-$(kubectl get task shadow-pair-plan-rung-reduce-s0 -o jsonpath='{.metadata.uid}')"
+  => tide/wt-1350b568-06a8-4515-afe6-0fdb3452ad48
+Confirmed a real commit exists at refs/heads/tide/wt-1350b568-... in the bare repo
+  BEFORE substituting into system-experiment.yaml and applying (see baseline-ref.txt).
+
+SystemExperiment applied with the resolved baseline.ref (never the placeholder,
+never a tide/run- shared branch). Evaluator dispatched (tide-verifier-system-...,
+role=system, LangGraph image, real Anthropic call). Reached AwaitingApproval:
+  Status.Evaluation = {"completedAt":"...","decision":"REPAIRABLE"}
+  Full verdict (findings, severities, suggested fixes): floor-verdict.json.
+  See DEFECTS.md #2 for why REPAIRABLE (not APPROVED) here is expected and
+  does not block this plan's must_haves.
+Status.PromotionRecord: absent (confirmed empty). No `tide approve --system` run.
+Project.Spec.Subagent.Levels.plan.Image: UNCHANGED
+  (ghcr.io/jsquirrelz/tide-claude-subagent:test) — confirmed post-experiment.
+
+Downstream continuation (expected, see DEFECTS.md "Downstream continuation
+spend" section): the 3 materialized Plan children, being real+non-Validated,
+each dispatched their own ordinary real plan-level planner Job
+(Levels.plan.image = real CLI image, the shared slot) -> real Task
+decompositions -> stub-image Task executors, all settled to Succeeded before
+evidence capture.
+
+Final Project.Status.Budget.CostSpentCents = 137 ($1.37), well under the
+fixture's absoluteCapCents:500 cap. No BudgetExceeded ever hit either lap.
+
+kind delete cluster --name tide-test
+=> "Deleted nodes: [\"tide-test-control-plane\"]"
+kind get clusters => "No kind clusters found." (teardown confirmed, lap 2 cluster fully gone)
+
+=== Cumulative lap summary ===
+
+Lap count: 2
+Cumulative cheap-tier spend: $1.49 (lap 1, aborted after Defect #1 discovery)
+  + $1.37 (lap 2, clean) = $2.86
+Defects found: 2 (1 root-fixed in-plan, 1 found+documented+deferred — see DEFECTS.md)
+Promotions applied: 0. Images flipped: 0.

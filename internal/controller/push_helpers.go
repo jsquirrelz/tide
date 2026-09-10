@@ -18,6 +18,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
@@ -95,6 +96,18 @@ type PushOptions struct {
 	// default backstops), so the Env injection is unconditional.
 	AgentName  string
 	AgentEmail string
+
+	// DeleteBranches is the CSV of branch names tide-push deletes via
+	// pkg/git.DeleteBranch (Phase 59 FAN-04 D-11), rendered as a single
+	// --delete-branches=<CSV> arg and appended only when non-empty (59-04).
+	// tide-push's own runPush sequencing runs the delete ACTION only after a
+	// successful stage/push (T-59-04-02/T-59-10-01) — never inline with
+	// staging. The caller (generate_filter_salvage.go's round-close
+	// orchestration) is responsible for the branch set and for never
+	// dispatching a delete-carrying Job until it has independently confirmed
+	// a prior stage Job succeeded (defense in depth on top of tide-push's own
+	// internal ordering).
+	DeleteBranches []string
 }
 
 // CloneOptions carries the clone-mode arguments. Clone is a one-time op
@@ -150,14 +163,64 @@ const pushWorkspaceVolume = "project-workspace"
 // before.
 const stagedEnvelopesAnnotation = "tideproject.k8s/staged-envelopes"
 
+// integratedBranchesAnnotation stamps the CSV of task branches this push Job
+// merged into the run branch at create time (Phase 64.1 D-02). A later
+// boundary reconcile compares it against a fresh succeededTaskBranches call
+// via isStaleIntegrationPush: if the current Succeeded-task branch set is a
+// STRICT SUPERSET of what this Job integrated, the Job landed before every
+// currently-Succeeded Task's work was available and must be superseded
+// rather than accepted as terminal — the same silent-data-loss class
+// stagedEnvelopesAnnotation closes for planner artifacts, reached by a
+// different path (a boundary push that ran while fewer Tasks had Succeeded).
+//
+// The stamp is gated on opts.IntegrateTaskBranches != nil, not len(...) > 0
+// — deliberately asymmetric with stagedEnvelopesAnnotation. An ABSENT stamp
+// is unknown provenance (a pre-64.1 Job, or an artifact-class/genfilter-class
+// push that never computes a branch set at all) and must NEVER be
+// second-guessed. An EMPTY stamp (opts.IntegrateTaskBranches non-nil but
+// zero-length) is meaningful and means "this boundary push integrated zero
+// branches" — a fact the supersede check needs to compare against a current
+// set that has since grown past zero.
+const integratedBranchesAnnotation = "tideproject.k8s/integrated-branches"
+
+// boundaryPushJobName returns the deterministic Job name for a Project's
+// boundary push — the push class that carries --integrate-task-branches
+// (triggerBoundaryPush / dispatchBoundaryPush). This is the ONLY place this
+// format literal may appear; every other production site MUST call this
+// function rather than recompute the raw literal independently (Phase 64.1
+// D-01 — a partial rename reintroduces the collision this helper exists to
+// close). The value is unchanged from the pre-Phase-64.1 shared name, so
+// this name can never collide with
+// artifactPushJobName's `tide-push-artifact-<project.UID>`,
+// `tide-push-wave-<plan.UID>-<i>` (triggerWaveIntegrationJob),
+// `tide-push-genfilter-stage-<reduceUID>` /
+// `tide-push-genfilter-prune-<reduceUID>` (generate_filter_salvage.go), or
+// any tournament-stage variant of the same.
+func boundaryPushJobName(projectUID types.UID) string {
+	return fmt.Sprintf("tide-push-%s", projectUID)
+}
+
+// artifactPushJobName returns the deterministic Job name for a Project's
+// artifact-stage push — the push class that stages planner artifacts
+// (collectStageEnvelopes) but never carries --integrate-task-branches.
+// Reserved here by Phase 64.1 Plan 01; triggerArtifactPush adopts it in
+// Plan 02, splitting the artifact-stage push off boundaryPushJobName's name
+// so the two push classes can never again be mistaken for one another via a
+// shared Job-existence check. Never collides with boundaryPushJobName's
+// `tide-push-<project.UID>` or any of the other names boundaryPushJobName's
+// own doc comment enumerates.
+func artifactPushJobName(projectUID types.UID) string {
+	return fmt.Sprintf("tide-push-artifact-%s", projectUID)
+}
+
 // buildPushJob constructs the K8s batchv1.Job that drives a single
 // level-boundary push for a Project.
 //
 // The Job's identity:
 //
-//   - Name: fmt.Sprintf("tide-push-%s", project.UID) — D-B5 serialization
-//     key. Two concurrent push attempts for the same Project collide on
-//     this name; the second hits K8s API AlreadyExists and the calling
+//   - Name: boundaryPushJobName(project.UID) — D-B5 serialization key.
+//     Two concurrent push attempts for the same Project collide on this
+//     name; the second hits K8s API AlreadyExists and the calling
 //     reconciler requeues. Per-Project push serialization is enforced by
 //     the K8s API server (no in-controller mutex needed).
 //
@@ -221,6 +284,11 @@ func buildPushJob(project *tideprojectv1alpha3.Project, pvcName string, opts Pus
 		// are no-ops via the clean-tree skip, so re-emitting the full map is safe.
 		args = append(args, "--stage-envelopes="+strings.Join(opts.StageEnvelopes, ","))
 	}
+	if len(opts.DeleteBranches) > 0 {
+		// Phase 59 FAN-04 D-11: non-winner branch prune, gated by tide-push's
+		// own post-push-success sequencing (59-04's finishPushSuccess).
+		args = append(args, "--delete-branches="+strings.Join(opts.DeleteBranches, ","))
+	}
 
 	volumes := []corev1.Volume{
 		{
@@ -265,7 +333,7 @@ func buildPushJob(project *tideprojectv1alpha3.Project, pvcName string, opts Pus
 
 	job := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      fmt.Sprintf("tide-push-%s", project.UID),
+			Name:      boundaryPushJobName(project.UID),
 			Namespace: project.Namespace,
 			// Phase 34 D-02: every Job that merges into or pushes the run
 			// branch carries these two labels so gitWriterInFlightCount can
@@ -344,16 +412,28 @@ func buildPushJob(project *tideprojectv1alpha3.Project, pvcName string, opts Pus
 		},
 	}
 
-	// Defect E / DASH-02: stamp the cumulative staged-envelope set onto the Job so
-	// a later boundary reconcile can detect a stale (subset) artifact push and
-	// supersede it. Gated on the SAME condition as the --stage-envelopes arg above
-	// so the annotation and the arg are always stamped together or not at all — a
-	// Job with no arg has no map to compare, and an absent stamp reads as unknown
-	// provenance (never stale) in isStaleArtifactPush.
+	// Defect E / DASH-02 + Phase 64.1 D-02: stamp provenance annotations onto the
+	// Job so a later boundary reconcile can detect a stale (subset) push and
+	// supersede it. The two annotations gate independently and coexist on the
+	// same Job — initialize the map once, then set each key under its own guard,
+	// so neither stamp clobbers the other.
+	annotations := map[string]string{}
 	if len(opts.StageEnvelopes) > 0 {
-		job.Annotations = map[string]string{
-			stagedEnvelopesAnnotation: strings.Join(opts.StageEnvelopes, ","),
-		}
+		// Gated on the SAME condition as the --stage-envelopes arg above so the
+		// annotation and the arg are always stamped together or not at all — a
+		// Job with no arg has no map to compare, and an absent stamp reads as
+		// unknown provenance (never stale) in isStaleArtifactPush.
+		annotations[stagedEnvelopesAnnotation] = strings.Join(opts.StageEnvelopes, ",")
+	}
+	if opts.IntegrateTaskBranches != nil {
+		// Gated on non-nil, NOT len(...) > 0 (deliberate asymmetry with the
+		// staged-envelopes stamp above): the empty case carries information
+		// isStaleIntegrationPush needs — "this push integrated zero branches" is
+		// distinct from "this push never computed a branch set at all".
+		annotations[integratedBranchesAnnotation] = strings.Join(opts.IntegrateTaskBranches, ",")
+	}
+	if len(annotations) > 0 {
+		job.Annotations = annotations
 	}
 
 	// Owner ref: Project → Job. internal/owner.EnsureOwnerRef enforces
@@ -484,6 +564,25 @@ func buildCloneJob(project *tideprojectv1alpha3.Project, pvcName string, opts Cl
 	_ = owner.EnsureOwnerRef(job, project, scheme)
 
 	return job
+}
+
+// pushJobCommitMessage extracts the --commit-message value a push Job was
+// created with (buildPushJob renders it as a single "--commit-message=<msg>"
+// arg on the sole container). Empty when the Job is nil, has no containers,
+// or carries no such arg — callers treat empty as "unrecoverable" and fall
+// back to their own D-B2 shape. Phase 64.1 WR-05: dispatchBoundaryPush uses
+// this to keep a superseded/retried mid-run push's original boundary message
+// on the replacement Job instead of mislabeling it "tide: project complete".
+func pushJobCommitMessage(job *batchv1.Job) string {
+	if job == nil || len(job.Spec.Template.Spec.Containers) == 0 {
+		return ""
+	}
+	for _, arg := range job.Spec.Template.Spec.Containers[0].Args {
+		if msg, ok := strings.CutPrefix(arg, "--commit-message="); ok {
+			return msg
+		}
+	}
+	return ""
 }
 
 // buildCommitMessage returns the W11 / D-B2 boundary commit-message

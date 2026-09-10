@@ -23,6 +23,8 @@ package envtest_integration
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -214,6 +216,99 @@ var _ = Describe("Phase 9 — reporter materialize (envtest)", Label("envtest", 
 					To(Succeed(), "Phase %q must exist after materialize", phaseName)
 				Expect(ph.Spec.MilestoneRef).To(Equal(milestoneName))
 			}
+		})
+	})
+
+	// TC-4: Phase 63 plan 63-14 — an inline-Prompt Task child materializes
+	// against a REAL API server, so TaskSpec.PromptPath's MinLength=1
+	// validation is genuinely satisfied (not just satisfied against a fake
+	// client, which does not enforce CRD OpenAPI validation at all).
+	Describe("TC-4: inline-prompt Task child against a real API server", func() {
+		It("stamps PromptPath from the written artifact and creates the Task", func() {
+			planName := "rm-plan-tc4"
+			plan := &tideprojectv1alpha3.Plan{
+				ObjectMeta: metav1.ObjectMeta{Name: planName, Namespace: reporterNS},
+				Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "rm-phase-tc4"},
+			}
+			Expect(k8sClient.Create(ctx, plan)).To(Succeed())
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: reporterNS, Name: planName}, plan)).To(Succeed())
+
+			taskSpecRaw, err := json.Marshal(tideprojectv1alpha3.TaskSpec{
+				PlanRef:             planName,
+				FilesTouched:        []string{"main.go"},
+				DeclaredOutputPaths: []string{"main.go"},
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			workspace := GinkgoT().TempDir()
+			const wantPrompt = "the real executor instruction for this Task, carried inline"
+			children := []pkgdispatch.ChildCRDSpec{
+				{
+					Kind:   "Task",
+					Name:   "rm-task-tc4-inline-prompt",
+					Spec:   runtime.RawExtension{Raw: taskSpecRaw},
+					Prompt: wantPrompt,
+				},
+			}
+
+			Expect(reporter.MaterializeChildCRDs(ctx, k8sClient, mgrClient.Scheme(), plan, children,
+				reporter.WithPromptWriter(reporter.FilesystemPromptWriter(workspace)),
+				reporter.WithChildPromptDir("prompts/rm-tc4-planner-uid"),
+			)).To(Succeed())
+
+			var task tideprojectv1alpha3.Task
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: reporterNS, Name: "rm-task-tc4-inline-prompt"}, &task)).To(Succeed())
+			wantPath := "prompts/rm-tc4-planner-uid/rm-task-tc4-inline-prompt.json"
+			Expect(task.Spec.PromptPath).To(Equal(wantPath), "PromptPath must be the deterministic artifact path")
+
+			written, rErr := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(wantPath)))
+			Expect(rErr).NotTo(HaveOccurred(), "the artifact must be readable on disk")
+			var artifact struct {
+				Spec struct {
+					Prompt string `json:"prompt"`
+				} `json:"spec"`
+			}
+			Expect(json.Unmarshal(written, &artifact)).To(Succeed())
+			Expect(artifact.Spec.Prompt).To(Equal(wantPrompt))
+		})
+	})
+
+	// TC-5: pins the existing behavior (defect #10b) against a REAL API
+	// server — a Task child with NEITHER SourcePath NOR an inline Prompt
+	// still reaches Create and still fails there on the MinLength=1
+	// PromptPath validation. A fake client (TC-1..TC-4, materialize_test.go)
+	// does not enforce CRD OpenAPI validation at all, so this behavior is
+	// only observable here.
+	Describe("TC-5: neither SourcePath nor Prompt still fails at Create", func() {
+		It("rejects the Task at the API boundary with the promptPath MinLength error", func() {
+			planName := "rm-plan-tc5"
+			plan := &tideprojectv1alpha3.Plan{
+				ObjectMeta: metav1.ObjectMeta{Name: planName, Namespace: reporterNS},
+				Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "rm-phase-tc5"},
+			}
+			Expect(k8sClient.Create(ctx, plan)).To(Succeed())
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: reporterNS, Name: planName}, plan)).To(Succeed())
+
+			taskSpecRaw, err := json.Marshal(tideprojectv1alpha3.TaskSpec{
+				PlanRef:             planName,
+				FilesTouched:        []string{"main.go"},
+				DeclaredOutputPaths: []string{"main.go"},
+				// PromptPath deliberately absent; SourcePath and Prompt both
+				// left empty below.
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			children := []pkgdispatch.ChildCRDSpec{
+				{Kind: "Task", Name: "rm-task-tc5-neither-origin", Spec: runtime.RawExtension{Raw: taskSpecRaw}},
+			}
+
+			materializeErr := reporter.MaterializeChildCRDs(ctx, k8sClient, mgrClient.Scheme(), plan, children)
+			Expect(materializeErr).To(HaveOccurred(), "a Task with neither SourcePath nor Prompt must still fail at Create")
+			Expect(materializeErr.Error()).To(ContainSubstring("promptPath"), "the real API server must reject on the empty required promptPath field")
+
+			var task tideprojectv1alpha3.Task
+			getErr := k8sClient.Get(ctx, client.ObjectKey{Namespace: reporterNS, Name: "rm-task-tc5-neither-origin"}, &task)
+			Expect(getErr).To(HaveOccurred(), "the Task must not have been created")
 		})
 	})
 })

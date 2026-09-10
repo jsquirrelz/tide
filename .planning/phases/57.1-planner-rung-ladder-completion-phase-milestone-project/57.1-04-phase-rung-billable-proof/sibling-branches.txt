@@ -1,0 +1,27 @@
+=== git branch -a ===
+* master
++ tide/run-shadow-pair-plan-rung-project-1785510794
++ tide/wt-12ab8fd8-ef3a-4066-b61d-33db8ae615d1
++ tide/wt-7bb52222-e840-46bf-a5ac-65100c5f0b8f
++ tide/wt-95bc7fab-84d1-485d-962a-3761cff65470
+  remotes/origin/master
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785510794
+
+=== s0 (CLI reference) branch: tide/wt-7bb52222-e840-46bf-a5ac-65100c5f0b8f ===
+1c8f0cc tide: task 7bb52222-e840-46bf-a5ac-65100c5f0b8f authored
+14c6fa0 tide: stage planning artifacts (project)
+fa1bf90 Initial fixture content (Phase 5 D-B3)
+
+--- diffstat vs master ---
+ .../shadow-pair-plan-rung-project/MILESTONES.md    |  9 ++++
+ PLAN.md                                            | 59 ++++++++++++++++++++++
+ 2 files changed, 68 insertions(+)
+
+=== s1 (LangGraph candidate) branch: tide/wt-95bc7fab-84d1-485d-962a-3761cff65470 ===
+14c6fa0 tide: stage planning artifacts (project)
+fa1bf90 Initial fixture content (Phase 5 D-B3)
+
+--- diffstat vs master ---
+ .../planning/project/shadow-pair-plan-rung-project/MILESTONES.md | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+(empty diffstat above = branch identical to master, LangGraph runtime emits via envelope channel, not a git commit — established finding since Phase 57)

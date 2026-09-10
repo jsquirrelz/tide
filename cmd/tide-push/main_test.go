@@ -1148,6 +1148,37 @@ func writeEnvelopeFile(t *testing.T, workspace, uid, rel string, content []byte)
 	}
 }
 
+// writeWorktreeFile mirrors writeEnvelopeFile but under workspace/worktrees/<uid>/
+// — a write-capable rung candidate's real per-Task worktree (internal/harness.
+// EnsureWorktree), where PLAN.md/children/*.json actually land for that dispatch
+// shape (plan_planner.tmpl's {{if .Rung}} block), never under envelopes/<uid>/.
+func writeWorktreeFile(t *testing.T, workspace, uid, rel string, content []byte) {
+	t.Helper()
+	full := filepath.Join(workspace, "worktrees", uid, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatalf("MkdirAll %s: %v", filepath.Dir(full), err)
+	}
+	if err := os.WriteFile(full, content, 0o644); err != nil {
+		t.Fatalf("WriteFile %s: %v", full, err)
+	}
+}
+
+// writePlanningArtifactFile mirrors writeWorktreeFile but under
+// workspace/planning/<uid>/ — the third stage-envelopes fallback location
+// (63-14 relap gap-closure) internal/reporter.WritePlanningArtifact writes
+// an ordinary LangGraph planner's model-authored PlanningArtifact content
+// to, since that dispatch shape has no worktree at all.
+func writePlanningArtifactFile(t *testing.T, workspace, uid, rel string, content []byte) {
+	t.Helper()
+	full := filepath.Join(workspace, "planning", uid, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatalf("MkdirAll %s: %v", filepath.Dir(full), err)
+	}
+	if err := os.WriteFile(full, content, 0o644); err != nil {
+		t.Fatalf("WriteFile %s: %v", full, err)
+	}
+}
+
 // treePathsUnder returns the sorted set of tree paths on the bare branch whose
 // name starts with prefix.
 func treePathsUnder(t *testing.T, bareSrc, branch, prefix string) []string {
@@ -1412,6 +1443,146 @@ func TestStageEnvelopesEmptyDirFailsLoud(t *testing.T) {
 	}
 }
 
+// TestStageEnvelopesFallsBackToWorktreeForWriteCapableCandidate (Phase 59
+// FAN-04, T-59-12-01 live-billable-proof finding): a write-capable rung
+// candidate (plan_planner.tmpl's {{if .Rung}} block) writes PLAN.md and
+// children/*.json into its OWN per-Task worktree
+// (workspace/worktrees/<uid>/), never its envelope dir — only in.json/out.
+// json/events.jsonl land under envelopes/<uid>/ for that dispatch shape. The
+// generate-and-filter salvage stager (ensureRoundEntries, internal/
+// controller/artifact_push.go) stages every round candidate's envelope dir
+// unconditionally, so staging a real "plan" rung candidate hard-failed with
+// "no *.md under .../envelopes/<uid>" (found live on a real billable kind
+// run, 59-12) even though the candidate's real product existed one
+// directory over. Root fix: when the envelope dir carries no top-level
+// *.md, fall back to the sibling worktrees/<uid>/ dir before failing loud —
+// an ordinary (non-rung) planner has no worktree at all, so this fallback
+// is a pure no-op for every pre-existing dispatch shape (byte-identical
+// TestStageEnvelopesEmptyDirFailsLoud coverage for that case, still red
+// below).
+func TestStageEnvelopesFallsBackToWorktreeForWriteCapableCandidate(t *testing.T) {
+	base := t.TempDir()
+	bareSrc, _ := seedBareRepo(t, base)
+	branch := perRunBranch(t, "stage-worktree-fallback")
+	ws := setupWorkspace(t, bareSrc, branch)
+
+	// Envelope dir exists (the dispatch ran) but carries only the standard
+	// envelope trio — no *.md, no children/ — exactly what a real "plan"
+	// rung candidate's envelope dir looks like.
+	writeEnvelopeFile(t, ws, "rung1", "in.json", []byte(`{"role":"planner"}`))
+	writeEnvelopeFile(t, ws, "rung1", "out.json", []byte(`{"reason":""}`))
+	writeEnvelopeFile(t, ws, "rung1", "events.jsonl", []byte(`{}`+"\n"))
+
+	// The real product: PLAN.md + children/*.json under the SIBLING worktree dir.
+	writeWorktreeFile(t, ws, "rung1", "PLAN.md", []byte("# candidate plan\n"))
+	writeWorktreeFile(t, ws, "rung1", "children/task-01.json", []byte(`{"kind":"Task","name":"task-01"}`))
+	// A non-planning file in the worktree (the actual repo content the
+	// candidate touched) must NOT leak into the staged artifact set — only
+	// the *.md + children/*.json glob targets are ever staged (D-04).
+	writeWorktreeFile(t, ws, "rung1", "main.go", []byte("package main\n"))
+
+	cfg := pushConfig{
+		Mode:           "push",
+		Branch:         branch,
+		CommitMessage:  "tide: stage rung candidate from its worktree",
+		StageEnvelopes: "rung1:round/tide-genfilter-plan-x/candidate-0",
+		Workspace:      ws,
+		ProjectUID:     "p-stage-worktree-fallback",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+	if exit != 0 {
+		t.Fatalf("exit=%d, want 0 (worktree fallback must find the candidate's real PLAN.md); stderr=%s", exit, stderr)
+	}
+
+	got := treePathsUnder(t, bareSrc, branch, ".tide/")
+	want := []string{
+		".tide/planning/round/tide-genfilter-plan-x/candidate-0/PLAN.md",
+		".tide/planning/round/tide-genfilter-plan-x/candidate-0/children/task-01.json",
+	}
+	sort.Strings(want)
+	if len(got) != len(want) {
+		t.Fatalf("under .tide/ got %v, want %v (main.go must never stage)", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf(".tide path[%d] = %q, want %q (full got=%v)", i, got[i], want[i], got)
+		}
+	}
+}
+
+// TestStageEnvelopesFallsBackToPlanningArtifactDirForOrdinaryPlanner (63-14
+// relap gap-closure, RESULT.md at .planning/phases/63-multi-provider-
+// endgame-cli-deprecation-decision/63-14-relap/RESULT.md): an ordinary
+// (non-rung) LangGraph planner has no file-write tool at all (D-A4) — unlike
+// the write-capable rung candidate TestStageEnvelopesFallsBackToWorktreeFor
+// WriteCapableCandidate covers, it never populates EITHER envelopes/<uid>/
+// OR worktrees/<uid>/ with a *.md. Confirmed live (project-level and
+// plan-level dispatches both): the envelope dir carries only the standard
+// trio (in.json/out.json/children/*.json) and no worktree exists at all.
+// Before the fix this hard-fails identically to TestStageEnvelopesEmptyDir
+// FailsLoud — reproducing "planner-completed level must have at least one"
+// deterministically without a live cluster. Root fix (internal/reporter.
+// WritePlanningArtifact, called by cmd/tide-reporter at materialization):
+// the trusted in-namespace reporter writes the planner's model-authored
+// EnvelopeOut.PlanningArtifact content to a THIRD candidate location,
+// workspace/planning/<uid>/, which this test simulates directly via
+// writePlanningArtifactFile.
+func TestStageEnvelopesFallsBackToPlanningArtifactDirForOrdinaryPlanner(t *testing.T) {
+	base := t.TempDir()
+	bareSrc, _ := seedBareRepo(t, base)
+	branch := perRunBranch(t, "stage-planning-fallback")
+	ws := setupWorkspace(t, bareSrc, branch)
+
+	// Envelope dir exists (the dispatch ran) but carries only the standard
+	// envelope trio — no *.md, no children/ subdir with any *.md sibling —
+	// exactly what an ordinary (non-rung) LangGraph planner's envelope dir
+	// looks like. Deliberately NO worktrees/<uid>/ dir at all: an ordinary
+	// planner never materializes one (RESULT.md's root-cause finding).
+	writeEnvelopeFile(t, ws, "plan1", "in.json", []byte(`{"role":"planner"}`))
+	writeEnvelopeFile(t, ws, "plan1", "out.json", []byte(`{"reason":""}`))
+	writeEnvelopeFile(t, ws, "plan1", "children/task-01.json", []byte(`{"kind":"Task","name":"task-01"}`))
+
+	// The reporter-authored artifact: the model's inline PlanningArtifact
+	// content, written by the trusted in-namespace reporter to a fresh
+	// workspace-root-level dir it owns outright (mirrors WithChildPromptDir's
+	// prompts/<uid>/ precedent — same cross-uid PVC-permission rationale).
+	writePlanningArtifactFile(t, ws, "plan1", "PLAN.md", []byte("# ordinary planner plan\n"))
+
+	cfg := pushConfig{
+		Mode:           "push",
+		Branch:         branch,
+		CommitMessage:  "tide: stage ordinary planner from its planning-artifact dir",
+		StageEnvelopes: "plan1:plan/plan-x",
+		Workspace:      ws,
+		ProjectUID:     "p-stage-planning-fallback",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+	if exit != 0 {
+		t.Fatalf("exit=%d, want 0 (planning-artifact-dir fallback must find the ordinary planner's PLAN.md); stderr=%s", exit, stderr)
+	}
+
+	got := treePathsUnder(t, bareSrc, branch, ".tide/")
+	want := []string{
+		".tide/planning/plan/plan-x/PLAN.md",
+		".tide/planning/plan/plan-x/children/task-01.json",
+	}
+	sort.Strings(want)
+	if len(got) != len(want) {
+		t.Fatalf("under .tide/ got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf(".tide path[%d] = %q, want %q (full got=%v)", i, got[i], want[i], got)
+		}
+	}
+}
+
 // TestStageEnvelopesTaskFindingsOnly (Phase 49-04): a task/-kind envelope dir
 // carrying ONLY findings.json (no *.md, no children/) stages successfully —
 // proving the glob generalization is additive and a Task/verifier findings
@@ -1453,6 +1624,76 @@ func TestStageEnvelopesTaskFindingsOnly(t *testing.T) {
 	gotBytes := treeFileBytes(t, bareSrc, branch, ".tide/planning/task/t1/findings.json")
 	if !bytes.Equal(gotBytes, findings) {
 		t.Errorf("findings.json bytes differ: got %q, want %q", gotBytes, findings)
+	}
+}
+
+// TestStageEnvelopesTaskPanelSeatsFindingsMerged (Phase 58 code review
+// CR-02): a K>1 judge panel writes each seat's own findings.json into a
+// seat-suffixed sibling dir (envelopes/<uid>-seatN/, podjob's
+// EnvelopeSeatSuffix — jobspec.go:280-304) rather than the canonical
+// envelopes/<uid>/findings.json this staging contract keys on. The
+// envelope dir itself DOES exist (the executor's own in.json/out.json
+// write created it) but carries no findings.json of its own — before this
+// fix that hard-fails the ENTIRE cumulative push with reason
+// artifact-stage-failed the moment a panel-verified Task is staged. The
+// fix must materialize the canonical findings.json by unioning every
+// seat's own findings.json (mirroring the controller-side
+// reduceGateDecisions/unionFindings fold) so a dissenting seat's finding
+// is never dropped from the pushed artifact (T-58-02).
+func TestStageEnvelopesTaskPanelSeatsFindingsMerged(t *testing.T) {
+	base := t.TempDir()
+	bareSrc, _ := seedBareRepo(t, base)
+	branch := perRunBranch(t, "stage-task-panel")
+	ws := setupWorkspace(t, bareSrc, branch)
+
+	// The executor's own envelope dir exists (in.json/out.json), but no
+	// findings.json — the K=2 panel wrote to seat-suffixed siblings instead.
+	writeEnvelopeFile(t, ws, "t-panel", "out.json", []byte(`{"reason":""}`))
+	writeEnvelopeFile(t, ws, "t-panel-seat0", "findings.json",
+		[]byte(`{"verdict":"APPROVED","summary":"seat 0 clean","findings":[]}`))
+	writeEnvelopeFile(t, ws, "t-panel-seat1", "findings.json",
+		[]byte(`{"verdict":"REPAIRABLE","summary":"seat 1 flagged","findings":[{"dimension":"correctness","severity":"blocker","evidence":"seat-1 evidence"}]}`))
+
+	cfg := pushConfig{
+		Mode:           "push",
+		Branch:         branch,
+		CommitMessage:  "tide: stage panel-verified task",
+		StageEnvelopes: "t-panel:task/t-panel",
+		Workspace:      ws,
+		ProjectUID:     "p-stage-task-panel",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+	if exit != 0 {
+		t.Fatalf("exit=%d, want 0 for a panel-verified task whose seats each carry their own findings.json; stderr=%s", exit, stderr)
+	}
+
+	got := treePathsUnder(t, bareSrc, branch, ".tide/")
+	want := []string{".tide/planning/task/t-panel/findings.json"}
+	if len(got) != len(want) {
+		t.Fatalf("under .tide/ got %v, want %v", got, want)
+	}
+	if got[0] != want[0] {
+		t.Errorf(".tide path = %q, want %q", got[0], want[0])
+	}
+
+	gotBytes := treeFileBytes(t, bareSrc, branch, ".tide/planning/task/t-panel/findings.json")
+	var merged struct {
+		Verdict  string `json:"verdict"`
+		Findings []struct {
+			Evidence string `json:"evidence"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(gotBytes, &merged); err != nil {
+		t.Fatalf("unmarshal merged findings.json: %v (bytes=%s)", err, gotBytes)
+	}
+	if merged.Verdict != "REPAIRABLE" {
+		t.Errorf("merged verdict = %q, want REPAIRABLE (seat 1's dissent must dominate the merge)", merged.Verdict)
+	}
+	if len(merged.Findings) != 1 || merged.Findings[0].Evidence != "seat-1 evidence" {
+		t.Errorf("merged findings = %+v, want seat 1's finding preserved (union, T-58-02)", merged.Findings)
 	}
 }
 
@@ -2609,4 +2850,202 @@ func TestRunWorktreeCheckoutModeIdempotent(t *testing.T) {
 	if exit, stderr := stderrAndRun(t, ctx, cfg, ""); exit != exitSuccess {
 		t.Fatalf("second (retried) call exit=%d, stderr=%s", exit, stderr)
 	}
+}
+
+// ---------- Task 2 (59-04): --delete-branches flag ----------
+
+// TestParseDeleteBranches mirrors TestParseStageEnvelopes's table shape:
+// trims + splits happily, treats empty/whitespace-only input as a no-op,
+// and rejects a blank token (double/leading/trailing comma) fail-closed
+// rather than silently dropping it.
+func TestParseDeleteBranches(t *testing.T) {
+	t.Run("happy path splits and trims", func(t *testing.T) {
+		got, err := parseDeleteBranches("tide/wt-a, tide/wt-b ,tide/wt-c")
+		if err != nil {
+			t.Fatalf("parseDeleteBranches: unexpected error: %v", err)
+		}
+		want := []string{"tide/wt-a", "tide/wt-b", "tide/wt-c"}
+		if len(got) != len(want) {
+			t.Fatalf("len = %d, want %d (%+v)", len(got), len(want), got)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("branch[%d] = %q, want %q", i, got[i], want[i])
+			}
+		}
+	})
+
+	t.Run("empty input returns nil no error", func(t *testing.T) {
+		got, err := parseDeleteBranches("")
+		if err != nil {
+			t.Fatalf("empty input error: %v", err)
+		}
+		if got != nil {
+			t.Errorf("empty input = %+v, want nil", got)
+		}
+		got, err = parseDeleteBranches("   ")
+		if err != nil {
+			t.Fatalf("whitespace input error: %v", err)
+		}
+		if got != nil {
+			t.Errorf("whitespace input = %+v, want nil", got)
+		}
+	})
+
+	rejects := []struct {
+		name string
+		in   string
+	}{
+		{"doubled comma", "tide/wt-a,,tide/wt-b"},
+		{"trailing comma", "tide/wt-a,"},
+		{"leading comma", ",tide/wt-a"},
+		{"whitespace-only token", "tide/wt-a, ,tide/wt-b"},
+		// WR-03 (Phase 59 code review): the CSV parser is the first of two
+		// allowlist gates (pkggit.DeleteBranch is the second) — any token
+		// outside tide/wt-<uid> fails the WHOLE flag before any git op.
+		{"protected default branch", "main"},
+		{"protected branch among valid tokens", "tide/wt-a,main,tide/wt-b"},
+		{"run-branch-shaped token", "tide/run-20260801"},
+		{"bare prefix with no UID", "tide/wt-"},
+		{"near-miss prefix", "wt-some-uid"},
+	}
+	for _, tc := range rejects {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			if _, err := parseDeleteBranches(tc.in); err == nil {
+				t.Errorf("parseDeleteBranches(%q) = nil error, want rejection", tc.in)
+			}
+		})
+	}
+}
+
+// TestDeleteBranchesFlag drives --delete-branches through the full run(cfg)
+// entry point (Task 2 Tests 1-3): an empty flag is a no-op; a valid CSV
+// deletes every named branch from the remote AFTER the push already
+// succeeded; a malformed CSV is rejected fail-closed before any git
+// operation touches the remote.
+func TestDeleteBranchesFlag(t *testing.T) {
+	t.Run("empty flag is a no-op", func(t *testing.T) {
+		base := t.TempDir()
+		bareSrc, _ := seedBareRepo(t, base)
+		branch := perRunBranch(t, "delbr-empty")
+		ws := setupWorkspace(t, bareSrc, branch)
+		writeArtifact(t, ws, "artifacts/note.md", "# note\n")
+
+		cfg := pushConfig{
+			Mode:           "push",
+			Branch:         branch,
+			CommitMessage:  "tide: delete-branches empty flag no-op",
+			ArtifactPaths:  []string{"artifacts/note.md"},
+			Workspace:      ws,
+			ProjectUID:     "p-delbr-empty",
+			DeleteBranches: "",
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+		if exit != exitSuccess {
+			t.Fatalf("exit=%d, stderr=%s", exit, stderr)
+		}
+		pr := readPushEnvelope(t, ws, "p-delbr-empty")
+		if pr.Reason != "" {
+			t.Errorf("envelope.reason = %q, want empty", pr.Reason)
+		}
+	})
+
+	t.Run("two-branch CSV deletes both after push succeeds", func(t *testing.T) {
+		base := t.TempDir()
+		bareSrc, _ := seedBareRepo(t, base)
+		branch := perRunBranch(t, "delbr-two")
+		ws := setupWorkspace(t, bareSrc, branch)
+		writeArtifact(t, ws, "artifacts/note.md", "# note\n")
+
+		taskBranchA := "tide/wt-uidA"
+		taskBranchB := "tide/wt-uidB"
+		createTaskBranchWithFile(t, bareSrc, taskBranchA, "taskA.txt", "task A content")
+		createTaskBranchWithFile(t, bareSrc, taskBranchB, "taskB.txt", "task B content")
+
+		bareRepo, err := gogit.PlainOpen(bareSrc)
+		if err != nil {
+			t.Fatalf("PlainOpen bareSrc: %v", err)
+		}
+		for _, b := range []string{taskBranchA, taskBranchB} {
+			if _, err := bareRepo.Reference(plumbing.NewBranchReferenceName(b), false); err != nil {
+				t.Fatalf("branch %s missing on bare remote before push: %v", b, err)
+			}
+		}
+
+		cfg := pushConfig{
+			Mode:           "push",
+			Branch:         branch,
+			CommitMessage:  "tide: delete-branches two-branch CSV",
+			ArtifactPaths:  []string{"artifacts/note.md"},
+			Workspace:      ws,
+			ProjectUID:     "p-delbr-two",
+			DeleteBranches: taskBranchA + "," + taskBranchB,
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+		if exit != exitSuccess {
+			t.Fatalf("exit=%d, stderr=%s", exit, stderr)
+		}
+		pr := readPushEnvelope(t, ws, "p-delbr-two")
+		if pr.Reason != "" {
+			t.Errorf("envelope.reason = %q, want empty", pr.Reason)
+		}
+		if pr.HeadSHA == "" {
+			t.Error("envelope.headSHA is empty — the push itself must still have landed")
+		}
+
+		for _, b := range []string{taskBranchA, taskBranchB} {
+			if _, err := bareRepo.Reference(plumbing.NewBranchReferenceName(b), false); err == nil {
+				t.Errorf("branch %s still present on bare remote after --delete-branches", b)
+			}
+		}
+		// The run branch itself (the push target) must still be there —
+		// deletion only ever touches the named branches.
+		if _, err := bareRepo.Reference(plumbing.NewBranchReferenceName(branch), false); err != nil {
+			t.Errorf("run branch %s missing after --delete-branches: %v", branch, err)
+		}
+	})
+
+	t.Run("malformed CSV rejected before any git operation", func(t *testing.T) {
+		base := t.TempDir()
+		bareSrc, _ := seedBareRepo(t, base)
+		branch := perRunBranch(t, "delbr-bad")
+		ws := setupWorkspace(t, bareSrc, branch)
+		writeArtifact(t, ws, "artifacts/note.md", "# note\n")
+
+		cfg := pushConfig{
+			Mode:           "push",
+			Branch:         branch,
+			CommitMessage:  "tide: delete-branches malformed CSV",
+			ArtifactPaths:  []string{"artifacts/note.md"},
+			Workspace:      ws,
+			ProjectUID:     "p-delbr-bad",
+			DeleteBranches: "tide/wt-uidA,,tide/wt-uidB",
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		exit, stderr := stderrAndRun(t, ctx, cfg, "test-pat")
+		if exit == 0 {
+			t.Fatalf("exit=0, want nonzero for malformed --delete-branches; stderr=%s", stderr)
+		}
+		pr := readPushEnvelope(t, ws, "p-delbr-bad")
+		if pr.Reason != "delete-branches-parse-failed" {
+			t.Errorf("envelope.reason = %q, want %q", pr.Reason, "delete-branches-parse-failed")
+		}
+
+		// No git op happened: the per-run branch must not exist on the remote.
+		bareRepo, err := gogit.PlainOpen(bareSrc)
+		if err != nil {
+			t.Fatalf("PlainOpen bareSrc: %v", err)
+		}
+		if _, refErr := bareRepo.Reference(plumbing.NewBranchReferenceName(branch), false); refErr == nil {
+			t.Errorf("bare repo has branch %s despite malformed --delete-branches", branch)
+		}
+	})
 }

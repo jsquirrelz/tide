@@ -1,0 +1,53 @@
+--- branch ---
++ tide/wt-0d9bc350-910d-40cf-9f1b-d6b41862a31f
+--- log ---
+5329c93 tide: task 0d9bc350-910d-40cf-9f1b-d6b41862a31f authored
+b96db5d tide: stage planning artifacts (project)
+9297bb5 Initial fixture content (Phase 5 D-B3)
+--- diff vs master ---
+diff --git a/main.go b/main.go
+index bec2d5a..6ebc451 100644
+--- a/main.go
++++ b/main.go
+@@ -12,6 +12,12 @@ func Greeting(name string) string {
+ 	return "Hello, " + name + "!"
+ }
+ 
++// Salutation returns a deterministic salutation for name.
++func Salutation(name string) string {
++	return "Hey there, " + name + "!"
++}
++
+ func main() {
+ 	fmt.Println(Greeting("world"))
++	fmt.Println(Salutation("world"))
+ }
+diff --git a/main_test.go b/main_test.go
+index 1b72ebd..f4f6280 100644
+--- a/main_test.go
++++ b/main_test.go
+@@ -25,3 +25,24 @@ func TestGreeting(t *testing.T) {
+ 		})
+ 	}
+ }
++
++func TestSalutation(t *testing.T) {
++	cases := []struct {
++		name string
++		in   string
++		want string
++	}{
++		{name: "alice", in: "Alice", want: "Hey there, Alice!"},
++		{name: "world", in: "world", want: "Hey there, world!"},
++		{name: "empty", in: "", want: "Hey there, !"},
++	}
++	for _, tc := range cases {
++		tc := tc
++		t.Run(tc.name, func(t *testing.T) {
++			got := Salutation(tc.in)
++			if got != tc.want {
++				t.Errorf("Salutation(%q) = %q, want %q", tc.in, got, tc.want)
++			}
++		})
++	}
++}

@@ -1,0 +1,31 @@
+NAME                                                         READY   STATUS      RESTARTS   AGE
+pod/tide-push-c8ed1d33-f63a-4373-bf5f-00f291066548-55dmp     0/1     Error       0          2m19s
+pod/tide-push-c8ed1d33-f63a-4373-bf5f-00f291066548-hkkjm     0/1     Error       0          2m55s
+pod/tide-push-c8ed1d33-f63a-4373-bf5f-00f291066548-x5lk2     0/1     Error       0          2m41s
+pod/tide-task-768dd30e-4db9-414f-9609-095110cf0e0b-1-2bqh9   0/2     Error       0          10m
+pod/tide-task-d77f747f-5813-4410-8e92-db9a0050f5ee-1-6lfkz   0/2     Completed   0          10m
+
+NAME                                                         STATUS     COMPLETIONS   DURATION   AGE
+job.batch/tide-push-c8ed1d33-f63a-4373-bf5f-00f291066548     Failed     0/1           2m55s      2m55s
+job.batch/tide-task-768dd30e-4db9-414f-9609-095110cf0e0b-1   Failed     0/1           10m        10m
+job.batch/tide-task-d77f747f-5813-4410-8e92-db9a0050f5ee-1   Complete   1/1           6m25s      10m
+
+NAME                                                   PHASE       STATUS   AGE
+task.tideproject.k8s/shadow-pair-task-rung-reduce      Failed               10m
+task.tideproject.k8s/shadow-pair-task-rung-reduce-s0   Succeeded            10m
+task.tideproject.k8s/shadow-pair-task-rung-reduce-s1   Failed               10m
+
+NAME                                              PHASE     STATUS   AGE
+plan.tideproject.k8s/shadow-pair-task-rung-plan   Running            12m
+
+NAME                                                PHASE   STATUS   AGE
+phase.tideproject.k8s/shadow-pair-task-rung-phase                    12m
+
+NAME                                                        PHASE   STATUS   AGE
+milestone.tideproject.k8s/shadow-pair-task-rung-milestone                    12m
+
+NAME                                                    PHASE     STATUS   AGE
+project.tideproject.k8s/shadow-pair-task-rung-project   Running   True     12m
+
+NAME                                                              KIND      PHASE     AGE
+systemcandidate.tideproject.k8s/shadow-pair-task-rung-candidate   runtime   Pending   10m

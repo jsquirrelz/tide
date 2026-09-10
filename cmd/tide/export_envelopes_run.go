@@ -207,7 +207,7 @@ func defaultExportInspectorPodRunner(
 	ns, projectUID, pvcName string,
 	out, errOut io.Writer,
 ) error {
-	podName := fmt.Sprintf("tide-export-%s", randSuffix(8))
+	podName := fmt.Sprintf("tide-export-%s", randSuffix())
 	podSpec := buildExportInspectorPodSpec(podName, ns, projectUID, pvcName)
 
 	fmt.Fprintf(errOut, "creating export inspector pod %s/%s...\n", ns, podName)

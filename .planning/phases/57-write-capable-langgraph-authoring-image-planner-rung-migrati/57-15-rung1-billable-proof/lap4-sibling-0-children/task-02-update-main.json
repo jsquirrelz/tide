@@ -1,0 +1,11 @@
+{
+  "kind": "Task",
+  "name": "task-02-update-main",
+  "spec": {
+    "planRef": "shadow-pair-plan-rung-plan",
+    "dependsOn": ["task-01-add-farewell"],
+    "filesTouched": ["main.go"],
+    "declaredOutputPaths": ["main.go"],
+    "prompt": "You are working in the demo-remote fixture module (package main).\n\nAfter task-01-add-farewell has run, main.go contains:\n- An MIT copyright header\n- package main\n- import \"fmt\"\n- func Greeting(name string) string { return \"Hello, \" + name + \"!\" }\n- func Farewell(name string) string { return \"Goodbye, \" + name + \"!\" }\n- func main() { fmt.Println(Greeting(\"world\")) }\n\nYour ONLY task for this step: update func main so that it also prints the Farewell result. Add a second fmt.Println call immediately after the existing one:\n\n    func main() {\n        fmt.Println(Greeting(\"world\"))\n        fmt.Println(Farewell(\"world\"))\n    }\n\nRULES:\n- Modify ONLY main.go.\n- Do NOT change go.mod, go.sum, main_test.go, or any other file.\n- Do NOT alter Greeting, Farewell, the copyright header, or the import.\n- The resulting main.go must compile cleanly.\n\nACCEPTANCE CRITERION: func main in main.go calls fmt.Println(Farewell(\"world\")) on a new line immediately after fmt.Println(Greeting(\"world\"))."
+  }
+}

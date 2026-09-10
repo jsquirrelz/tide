@@ -1,0 +1,160 @@
+Phase 57.1 Plan 07 Task 2 — cheap-tier project-rung mechanics lap — command
+transcript summary
+
+Cluster: tide-test (kind v0.31, kindest/node:v1.33.7) — the constrained-VM
+recipe's canonical cluster name, delete->recreate->pre-warm, one heavy run
+at a time. No kind cluster was up at plan start.
+
+=== Lap 1 (clean — all live assertions confirmed on the first exercise) ===
+
+Image rebuild + digest verification (CLAUDE.md "verify the binary rebuilt"
+discipline — rebuilt every image even though a recent build existed):
+  make test-int-kind-prep built manager/stub-subagent/credproxy/tide-push/
+    tide-reporter/tide-import/controller/tide-langgraph-verifier/
+    tide-egress-proxy/tide-demo-init/tide-git-http-server and created+loaded
+    the tide-test kind cluster in one pass.
+  docker build -t ghcr.io/jsquirrelz/tide-claude-subagent:test -f images/claude-subagent/Dockerfile .
+  All load-bearing images (controller:test 84ad370c8d30, claude-subagent:test
+    0c66e7f5c46b, langgraph-verifier:test ae35e8963c05) confirmed BYTE-
+    IDENTICAL digests to plan 57.1-05/06's own builds — no code drift since
+    the milestone-rung lap.
+  kind load docker-image (all images, including the 566MB claude-subagent,
+    backgrounded + polled via crictl images, same as plan 57.1-05's
+    precedent).
+
+kubectl apply -f cert-manager.yaml (v1.20.2, pinned) + rollout status on all
+  3 Deployments — clean.
+kubectl apply -f config/crd/bases/ (CRDs BEFORE helm install).
+helm upgrade --install tide charts/tide -n tide-system --create-namespace \
+  --set controllerManager.manager.image.{repository=controller,tag=test,pullPolicy=IfNotPresent} \
+  --set images.{stubSubagent,credProxy,tideReporter,tideImport,tideLanggraphVerifier,tidePush}.tag=test (+pullPolicy=IfNotPresent) \
+  --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:test \
+  --set workspaces.pvc.accessModes='{ReadWriteOnce}' --set dashboard.enabled=false --wait --timeout 5m
+=> STATUS: deployed, clean first pass.
+
+examples/projects/medium's namespace / demo-remote-pvc / RWO override for
+  kind / per-namespace-resources (SAs) / signing-key mirror / demo-remote-
+  init-job (waited Complete) / git-http-server-deployment (waited Available)
+  applied in that dir's own documented order.
+
+Fixture apply (sed __CLI_IMAGE__/__LANGGRAPH_IMAGE__ -> ...:test):
+  project.yaml (stub provider key) applied FIRST (creates the fixture's own
+    Namespace + PVC + Secret + Project + hand-authored Milestone/Phase/Plan)
+  -> per-namespace-resources.yaml (fixture's own SAs) + mirrored signing-key
+    Secret -> kind PVC prewarm (tide-projects RWO, WaitForFirstConsumer
+    workaround, throwaway busybox pause Pod) -> Project reached Running.
+
+TWO rogue Jobs surfaced at Project=Running (project rung's own Pitfall 3 —
+  see DEFECTS.md "Rogue-Job handling"), both caught and deleted before the
+  real API key was substituted:
+  - tide-project-3acc88e9-...-1 (PROJECT-level ordinary planner, labels
+    role=planner/level=project/project-uid=<Project UID>): resolved through
+    the unset Levels.milestone -> chart-default STUB image, ran to Complete
+    in ~11s at zero real cost, produced zero Milestone CRDs. Deleted.
+  - tide-plan-4a8db571-...-1 (PLAN-level ordinary planner — README step 5's
+    documented pattern, present at every rung, labels
+    role=planner/level=plan/plan-uid=<Plan UID>): resolved through the real
+    pinned Levels.plan CLI image but ran on the STILL-STUB provider secret,
+    Failed/BackoffLimitExceeded at zero real cost. Deleted.
+  Neither selector ever matched the tidepool siblings (their Task Jobs carry
+  role=executor at the k8s label level regardless of the envelope's internal
+  Role=planner field — confirmed by inspecting jobspec.go's JobKindExecutor
+  branch, which hardcodes role=executor for any Task-parented dispatch).
+
+Plan stamped Validated (README step 4) -> real ANTHROPIC_API_KEY substituted
+  into tide-provider-secret (from ~/.tide/anthropic.key, never
+  echoed/committed) -> fixture-prompt.md seeded onto the real per-Project PVC
+  subpath -> tidepool-task.yaml + system-candidate.yaml applied (sed
+  __CLI_IMAGE__/__LANGGRAPH_IMAGE__ -> ...:test).
+
+Both siblings dispatched: role=planner (envelope), level=project,
+  rung=project. Both resolved model=claude-opus-4-8 (the level-offset
+  collapse: levelOverrideKey("project")=="milestone", so both siblings ran
+  on the Levels.milestone tier's chart-default model, not a hypothetical
+  project-tier default — disclosed, not assumed, per the milestone rung's
+  own precedent for this exact pattern).
+  s0 (CLI, image ghcr.io/jsquirrelz/tide-claude-subagent:test) task-uid
+    62797247-6765-4df0-a243-f05af64169df
+    Succeeded — authored a real MILESTONES.md (65 lines) + a byte-identical
+    PLAN.md (see DEFECTS.md non-blocking observation) via the Write tool,
+    emitted 3 real kind:"Milestone" children (milestone-01-add-farewell-
+    function [dependsOn: []], milestone-02-wire-farewell-into-main
+    [dependsOn: [milestone-01]], milestone-03-add-farewell-test
+    [dependsOn: [milestone-01]]) under children/, correctly self-declared
+    projectRef: "shadow-pair-plan-rung-project" (matching the real Project),
+    committed ONE real commit (49ff7820e9cac16e8b3d2fcc07ff44ff31008437) to
+    its OWN branch tide/wt-62797247-6765-4df0-a243-f05af64169df in the
+    Project's own local bare repo.git clone on the PVC.
+  s1 (LangGraph, image ghcr.io/jsquirrelz/tide-langgraph-verifier:test)
+    task-uid a691620e-f8ce-4f6f-a504-65392cff39f0
+    Succeeded (exitCode 0) — emitted 3 real kind:"Milestone" children through
+    the structured ChildCRDEmission response (childCount:3 in out.json), each
+    with projectRef + dependsOn, matching plan 57.1-03's generalized
+    _LEVEL_CONTRACT["project"] = ("Milestone", "projectRef") — no other kind
+    anywhere, no code change needed this plan. Self-declared
+    projectRef:"medium" (a non-authoritative, non-blocking mismatch — see
+    DEFECTS.md). Its own tide/wt-a691620e-... branch exists but carries no
+    local commit (expected D-A4/57-19 envelope-only behavior).
+
+Reduce (shadow-pair-plan-rung-reduce) converged Succeeded via
+  TidepoolQuorumApproved ("group converged with no billable Job dispatched").
+Winner: shadow-pair-plan-rung-reduce-s0 (CLI, quorum index-0 tiebreak).
+Winner-carry: 3 Milestone children materialized owned (Controller=true) by
+  the target Project (shadow-pair-plan-rung-project,
+  uid=3acc88e9-9627-4884-b3d9-5209a6a3346b) via the winner-carry reporter Job
+  tide-reporter-winner-62797247-6765-4df0-a243-f05af64169df (Complete) — see
+  winner-carry.txt for the full ownerReferences dump. This is the ZERO-hop
+  case's FIRST live exercise (winner Task -> project, the function parameter
+  itself, no client.Get at all), proven clean.
+
+Baseline derived deterministically:
+  CLI_BRANCH="tide/wt-$(kubectl get task shadow-pair-plan-rung-reduce-s0 -o jsonpath='{.metadata.uid}')"
+  => tide/wt-62797247-6765-4df0-a243-f05af64169df
+Confirmed a real commit (49ff7820e9c) exists at that ref in the Project's own
+  bare repo BEFORE substituting into system-experiment.yaml and applying (see
+  baseline-ref.txt).
+
+SystemExperiment applied with the resolved baseline.ref (never the
+  placeholder, never a tide/run- shared branch). Evaluator dispatched
+  (tide-verifier-system-dfa285ae-..., role=verifier, LangGraph image, real
+  Anthropic call). Reached AwaitingApproval:
+  Status.Evaluation = {"completedAt":"2026-08-01T00:17:28Z","decision":"APPROVED"}
+  Full verdict (findings, severities): floor-verdict.json. Zero findings —
+  the cleanest verdict of any rung in this ladder so far.
+Status.PromotionRecord: absent (confirmed empty). No `tide approve --system` run.
+Project.Spec.Subagent.Levels.milestone.Image: UNCHANGED — in fact
+  Levels.milestone is entirely absent from the spec (this fixture only ever
+  pins Levels.plan; the project rung's own target slot has never been
+  touched by any rung in this ladder) — confirmed post-experiment.
+
+Downstream continuation (expected, see DEFECTS.md "Downstream continuation"):
+  the 3 materialized Milestone children, being real+non-Validated, each
+  dispatched their own ordinary real milestone-level planner Job
+  (Levels.phase.image unset -> chart-default stub, zero cost) -> real Phase
+  children -> real phase-level planner Jobs (Levels.plan.image, the real CLI
+  image) -> real Plan children -> attempted plan-level planner Jobs. With 3
+  Milestones cascading in parallel (this rung's widest fan-out in the whole
+  ladder), 3 concurrent plan-level dispatch pods' tide-credproxy sidecars
+  failed readiness under resource contention and were killed before any real
+  API cost was incurred (budget stayed at $1.37 throughout) — logged to
+  deferred-items.md, out of this plan's scope (touches no file this plan
+  modifies; all 4 must_haves were already confirmed before this cascade
+  began).
+
+Final Project.Status.Budget.CostSpentCents = 137 ($1.37), well under the
+  fixture's absoluteCapCents:500 cap. No BudgetExceeded ever hit.
+
+kind delete cluster --name tide-test
+=> "Deleted nodes: [\"tide-test-control-plane\"]"
+
+=== Cumulative lap summary ===
+
+Lap count: 1 (clean on the first live exercise — no re-lap needed)
+Cumulative cheap-tier spend: $1.37
+Defects found: 0 blocking (against this plan's own must_haves). 2
+  non-blocking floor-eval-adjacent observations (byte-identical MILESTONES.md
+  /PLAN.md; self-declared projectRef mismatch, cosmetic, reporter-overwritten
+  at materialization). 1 downstream-continuation resource-contention
+  observation (3 concurrent plan-level Jobs' credproxy readiness under wide
+  fan-out — zero real cost, out of scope, logged for plan 08's billable lap).
+Promotions applied: 0. Images flipped: 0.

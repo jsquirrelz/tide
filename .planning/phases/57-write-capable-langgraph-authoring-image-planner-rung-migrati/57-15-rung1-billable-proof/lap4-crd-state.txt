@@ -1,0 +1,17 @@
+### SystemExperiment (NOT applied this lap — reduce failed before step 8)
+No resources found in tide-shadow-pair-plan-rung namespace.
+
+### reduce + siblings
+NAME                              PHASE       WINNER
+shadow-pair-plan-rung-reduce      Failed      <none>
+shadow-pair-plan-rung-reduce-s0   Succeeded   true
+shadow-pair-plan-rung-reduce-s1   Succeeded   <none>
+
+### reduce failure detail
+Failed: WinnerCarriedNothing: tidepool winner "shadow-pair-plan-rung-reduce-s0" carried no product — neither branch commits nor child CRDs (Plan 57-19 winner-carrier guardrail)
+
+### project budget
+costSpentCents=38
+
+### plan owned children (winner-materialization target — MUST be non-empty; is EMPTY = the defect)
+children owned by Plan: 3 ["shadow-pair-plan-rung-reduce","shadow-pair-plan-rung-reduce-s0","shadow-pair-plan-rung-reduce-s1"]

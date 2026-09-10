@@ -1,0 +1,152 @@
+=== RUN   TestHelmDeploymentTemplateRendersAgentIdentityEnv
+--- PASS: TestHelmDeploymentTemplateRendersAgentIdentityEnv (0.00s)
+=== RUN   TestHelmTideCRDsRenderBaseRef
+--- PASS: TestHelmTideCRDsRenderBaseRef (0.49s)
+=== RUN   TestConfigMapPlannerConcurrencyDefaultIsFour
+--- PASS: TestConfigMapPlannerConcurrencyDefaultIsFour (0.29s)
+=== RUN   TestExamplesSubagentImagePinsMatchChartAppVersion
+--- PASS: TestExamplesSubagentImagePinsMatchChartAppVersion (0.02s)
+=== RUN   TestFanoutEnvDefaultsRender
+--- PASS: TestFanoutEnvDefaultsRender (0.27s)
+=== RUN   TestFanoutEnvLevelOverride
+--- PASS: TestFanoutEnvLevelOverride (0.45s)
+=== RUN   TestProjectsPVCYAMLBuildsNamespaceLocalRWOClaim
+--- PASS: TestProjectsPVCYAMLBuildsNamespaceLocalRWOClaim (0.00s)
+=== RUN   TestSigningKeySecretYAMLBuildsNamespaceLocalSecret
+--- PASS: TestSigningKeySecretYAMLBuildsNamespaceLocalSecret (0.00s)
+=== RUN   TestHelmControllerArgsUpgradeInstallReusesExistingRelease
+--- PASS: TestHelmControllerArgsUpgradeInstallReusesExistingRelease (0.00s)
+=== RUN   TestHelmControllerArgsForcesManagerRollout
+--- PASS: TestHelmControllerArgsForcesManagerRollout (0.00s)
+=== RUN   TestHelmControllerArgsStubOptIn
+--- PASS: TestHelmControllerArgsStubOptIn (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersManagerPodAnnotations
+--- PASS: TestHelmDeploymentTemplateRendersManagerPodAnnotations (0.00s)
+=== RUN   TestHelmDeploymentTemplateDropsSubagentImageFlag
+--- PASS: TestHelmDeploymentTemplateDropsSubagentImageFlag (0.00s)
+=== RUN   TestHelmDeploymentTemplateSubagentImageEnvFromDefaults
+--- PASS: TestHelmDeploymentTemplateSubagentImageEnvFromDefaults (0.00s)
+=== RUN   TestHelmDeploymentTemplateEmptyImageFailsRender
+--- PASS: TestHelmDeploymentTemplateEmptyImageFailsRender (0.38s)
+=== RUN   TestHelmDeploymentTemplateBudgetReserveDefaultArg
+--- PASS: TestHelmDeploymentTemplateBudgetReserveDefaultArg (0.63s)
+=== RUN   TestHelmDeploymentTemplatePricingOverridesArg
+--- PASS: TestHelmDeploymentTemplatePricingOverridesArg (0.29s)
+=== RUN   TestIntegrationKind
+Running Suite: Integration Kind Suite - /Users/justinsearles/Projects/tide/test/integration/kind
+================================================================================================
+Random Seed: 1784869257
+
+Will run 1 of 30 specs
+------------------------------
+[BeforeSuite] 
+/Users/justinsearles/Projects/tide/test/integration/kind/suite_test.go:147
+  STEP: Ensuring TIDE CRD types are registered in the scheme @ 07/24/26 01:01:00.516
+  STEP: Checking if kind is available @ 07/24/26 01:01:00.517
+  STEP: Checking if docker is available @ 07/24/26 01:01:00.517
+  STEP: Creating or reusing kind cluster tide-test @ 07/24/26 01:01:00.517
+  Reusing existing kind cluster: tide-test
+  STEP: Obtaining kubeconfig for kind cluster @ 07/24/26 01:01:00.827
+  STEP: Building k8s client from kind kubeconfig @ 07/24/26 01:01:02.407
+  STEP: Applying TIDE CRDs to kind cluster @ 07/24/26 01:01:02.412
+  STEP: Installing cert-manager (required by config/default webhook certs) @ 07/24/26 01:01:07.822
+  Installing cert-manager v1.20.2 from https://github.com/cert-manager/cert-manager/releases/download/v1.20.2/cert-manager.yaml
+  cert-manager ready
+  STEP: Applying TIDE controller Deployment via helm @ 07/24/26 01:01:41.672
+  helm upgrade --install completed in 26.566039428s
+  Release "tide" does not exist. Installing it now.
+  NAME: tide
+  LAST DEPLOYED: Fri Jul 24 01:01:43 2026
+  NAMESPACE: tide-system
+  STATUS: deployed
+  REVISION: 1
+  TEST SUITE: None
+  NOTES:
+  TIDE 1.0.9 installed in tide-system.
+
+  Dashboard:  kubectl -n tide-system port-forward svc/tide-dashboard 8080:80
+  Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
+
+  WARNING: run telemetry beyond the budget tally is unavailable —
+  prometheus.enabled is false.
+  Token spend over time, dispatch counts, and per-level durations will be dark.
+  Enable: see the "Enable telemetry" step in docs/INSTALL.md.
+
+  WARNING: tracing is dark — otel.exporter.endpoint is empty.
+  Run trace trees (five levels, plus redacted LLM message spans) are not
+  exported anywhere, and the dashboard's Phoenix deep links stay hidden.
+  Enable: see the "Enable tracing" step in docs/INSTALL.md.
+
+  STEP: Waiting for controller-manager Deployment to become ready @ 07/24/26 01:02:09.666
+  tide-controller-manager is ready in namespace "tide-system"
+  STEP: Mirroring tide-signing-key into kindNamespace (helm-failure-resilient) @ 07/24/26 01:02:10.513
+  Layer B kind suite ready; cluster: tide-test
+[BeforeSuite] PASSED [70.615 seconds]
+------------------------------
+SSSSSSSSSSSSSSSSSSSSSSSSSSS
+------------------------------
+Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs [kind]
+/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:213
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  STEP: Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) @ 07/24/26 01:02:27.237
+  STEP: Applying the git-http-server Deployment + Service and waiting for Available @ 07/24/26 01:02:44.026
+  2026-07-24T01:02:47-04:00	INFO	plan tidepool-ceiling-test/ceiling-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  STEP: Creating group-a's config-declared tidepool (n=3, quorum minSuccess=2) @ 07/24/26 01:02:47.285
+  STEP: Waiting for group-a's 3 siblings to materialize with sibling labels @ 07/24/26 01:02:47.324
+  STEP: Waiting for group-a's 3 siblings to dispatch (Running) — occupying 3 of the 4 cap slots @ 07/24/26 01:02:48.488
+  STEP: Creating group-b's config-declared tidepool (n=2, quorum minSuccess=2) while group-a occupies the cap @ 07/24/26 01:02:52.075
+  STEP: Waiting for group-b's 2 siblings to materialize with sibling labels @ 07/24/26 01:02:52.187
+  STEP: Asserting group-b HOLDS: ConditionTidepoolWaveCapHeld=True (3 + 2 > cap 4) @ 07/24/26 01:02:53.568
+  STEP: Asserting zero Jobs exist for group-b's siblings while held (not just the end state) @ 07/24/26 01:02:55.648
+  STEP: Resolving the Project UID for the release-signal PVC subPath @ 07/24/26 01:03:10.714
+  STEP: Releasing group-a's siblings so the group goes terminal @ 07/24/26 01:03:10.729
+  STEP: Asserting group-a's quorum reduce converges Succeeded with NO reduce Job @ 07/24/26 01:03:21.1
+  STEP: Asserting group-b's hold clears once group-a is terminal, and group-b dispatches @ 07/24/26 01:03:21.136
+  STEP: Releasing group-b's siblings so its quorum reduce converges @ 07/24/26 01:03:25.24
+  STEP: Asserting group-b's quorum reduce converges Succeeded with NO reduce Job @ 07/24/26 01:04:04.687
+  STEP: Asserting each group stamped exactly one quorum winner @ 07/24/26 01:04:04.717
+  STEP: Asserting the parent Plan succeeds only once both tidepool reduces are terminal @ 07/24/26 01:04:04.781
+  D-14.1: ceiling scenario verified — group-a dispatched, group-b held then dispatched, both quorum reduces converged with zero reduce Jobs, ceiling-plan succeeded
+  namespace tidepool-ceiling-test fully deleted
+• [135.339 seconds]
+------------------------------
+SS
+------------------------------
+[AfterSuite] 
+/Users/justinsearles/Projects/tide/test/integration/kind/suite_test.go:207
+  STEP: Deleting kind cluster tide-test @ 07/24/26 01:04:26.496
+[AfterSuite] PASSED [20.777 seconds]
+------------------------------
+
+Ran 1 of 30 Specs in 226.748 seconds
+SUCCESS! -- 1 Passed | 0 Failed | 0 Pending | 29 Skipped
+--- PASS: TestIntegrationKind (226.75s)
+=== RUN   TestHelmDeploymentTemplateRendersVerifierEnv
+--- PASS: TestHelmDeploymentTemplateRendersVerifierEnv (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersVerifierModelEnv
+--- PASS: TestHelmDeploymentTemplateRendersVerifierModelEnv (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersVendorEnv
+--- PASS: TestHelmDeploymentTemplateRendersVendorEnv (0.00s)
+=== RUN   TestHelmDeploymentTemplateRendersVerifierVendorEnv
+--- PASS: TestHelmDeploymentTemplateRendersVerifierVendorEnv (0.00s)
+=== RUN   TestHelmDeploymentTemplateVendorDefaultRenderIsAnthropic
+--- PASS: TestHelmDeploymentTemplateVendorDefaultRenderIsAnthropic (0.70s)
+=== RUN   TestHelmDeploymentTemplateVerifyLevelVendorOverride
+--- PASS: TestHelmDeploymentTemplateVerifyLevelVendorOverride (0.21s)
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/plain_install_renders_verify-levels-json_and_the_posture_marker
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/is-upgrade_renders_neither_verify-levels-json_nor_the_marker
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/explicit_posture=enabled_overrides_is-upgrade
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/explicit_posture=disabled_overrides_install
+=== RUN   TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/posture_typo_render-fails_loudly_instead_of_failing_open_to_auto
+--- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade (1.77s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/plain_install_renders_verify-levels-json_and_the_posture_marker (0.21s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/is-upgrade_renders_neither_verify-levels-json_nor_the_marker (0.22s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/explicit_posture=enabled_overrides_is-upgrade (0.30s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/explicit_posture=disabled_overrides_install (0.23s)
+    --- PASS: TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade/posture_typo_render-fails_loudly_instead_of_failing_open_to_auto (0.82s)
+=== RUN   TestHelmDeploymentTemplateMarkerDerefIsNilSafe
+--- PASS: TestHelmDeploymentTemplateMarkerDerefIsNilSafe (0.00s)
+PASS
+ok  	github.com/jsquirrelz/tide/test/integration/kind	234.045s

@@ -25,13 +25,38 @@ limitations under the License.
 //     Milestone/Phase/Plan/Task (semantic rename, not a struct rename)
 //   - TestSchemaRevisionField  — D-09: ProjectSpec.SchemaRevision exists with
 //     json tag "schemaRevision"
+//   - TestSystemCandidateExperimentSchemeRegistration — Phase 55: both new
+//     kinds resolve via scheme.ObjectKinds
+//   - TestSystemExperimentStatus_ZeroValueNoAggregateFields — Phase 55:
+//     PERSIST-02/verify-no-aggregates discipline on the zero value
+//   - TestCandidateIdentityJSONTags — Phase 55: CandidateIdentity mirrors
+//     RunEvidence's model/promptVersion/runtimeVersion tags exactly
+//   - TestTidepoolSpecRoundTrip — Phase 56 FAN-01: TaskSpec.Tidepool
+//     marshal/unmarshal round-trips byte-for-byte
+//   - TestTaskSpecTidepoolOmitted — Phase 56 FAN-01: an absent Tidepool
+//     elides the "tidepool" key entirely (omitempty, no regression for
+//     existing Tasks)
+//   - TestFanoutConfigAllNilValid — Phase 56 FAN-02: FanoutConfig with every
+//     pointer nil marshals to {} — chain falls through to chart defaults
+//   - TestFanoutConfigJSONTags — Phase 56 FAN-02: FanoutConfig/
+//     FanoutLevelOverrides/FanoutLevelConfig field/json-tag shape
+//
+// CEL XValidation (minSuccess<=n, tidepool immutability) and OpenAPI-schema
+// Minimum/Enum admission rejection do NOT run under this package's plain Go
+// struct marshal/unmarshal — those require the real apiserver envtest spins
+// up, and per the house split (mirroring verification_immutability_test.go /
+// project_vendor_cel_test.go) live in
+// internal/controller/tidepool_schema_test.go. This file carries ONLY the
+// struct-shape/round-trip cases.
 package v1alpha3_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // TestProjectSpecV1alpha3 asserts D-10: ProjectSpec no longer carries a
@@ -103,5 +128,194 @@ func TestSchemaRevisionField(t *testing.T) {
 	}
 	if got := f.Tag.Get("json"); got != "schemaRevision" {
 		t.Errorf("SchemaRevision json tag = %q, want %q", got, "schemaRevision")
+	}
+}
+
+// TestSystemCandidateExperimentSchemeRegistration asserts Phase 55's two new
+// kinds (SystemCandidate, SystemExperiment) are resolvable through the
+// scheme after AddToScheme — the SchemeBuilder.Register call in each type
+// file's init() actually registered them, not just compiled.
+func TestSystemCandidateExperimentSchemeRegistration(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := tidev1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
+	}
+
+	for _, obj := range []runtime.Object{
+		&tidev1alpha3.SystemCandidate{},
+		&tidev1alpha3.SystemExperiment{},
+	} {
+		kinds, _, err := scheme.ObjectKinds(obj)
+		if err != nil {
+			t.Errorf("scheme.ObjectKinds(%T): %v", obj, err)
+			continue
+		}
+		if len(kinds) == 0 {
+			t.Errorf("scheme.ObjectKinds(%T) returned no kinds", obj)
+		}
+	}
+}
+
+// TestSystemExperimentStatus_ZeroValueNoAggregateFields asserts the zero
+// value of SystemExperimentStatus marshals without any accumulating-history/
+// aggregate field (PERSIST-02 / verify-no-aggregates) — every field is
+// optional/omitempty, so the zero value must serialize to the empty object.
+func TestSystemExperimentStatus_ZeroValueNoAggregateFields(t *testing.T) {
+	data, err := json.Marshal(tidev1alpha3.SystemExperimentStatus{})
+	if err != nil {
+		t.Fatalf("json.Marshal(SystemExperimentStatus{}): %v", err)
+	}
+	if got := string(data); got != "{}" {
+		t.Errorf("SystemExperimentStatus{} marshaled = %s, want {} (every field must be omitempty — an aggregate/history field would leak a key here)", got)
+	}
+}
+
+// TestCandidateIdentityJSONTags asserts CandidateIdentity mirrors
+// pkg/dispatch.RunEvidence's Model/PromptVersion/RuntimeVersion field names
+// and json tags exactly — the identity substrate this type persists, not
+// reinvents.
+func TestCandidateIdentityJSONTags(t *testing.T) {
+	candidateIdentityType := reflect.TypeFor[tidev1alpha3.CandidateIdentity]()
+
+	wantTags := map[string]string{
+		"Model":          "model,omitempty",
+		"PromptVersion":  "promptVersion,omitempty",
+		"RuntimeVersion": "runtimeVersion,omitempty",
+	}
+	for field, wantTag := range wantTags {
+		f, ok := candidateIdentityType.FieldByName(field)
+		if !ok {
+			t.Errorf("CandidateIdentity missing field %s", field)
+			continue
+		}
+		if got := f.Tag.Get("json"); got != wantTag {
+			t.Errorf("CandidateIdentity.%s json tag = %q, want %q", field, got, wantTag)
+		}
+	}
+}
+
+// TestTidepoolSpecRoundTrip asserts a TaskSpec.Tidepool{N:3, Reduce:{quorum,
+// 2}} shape marshals to JSON and unmarshals back to an identical struct
+// (Phase 56 FAN-01). CEL admission for the same shape is covered at the
+// envtest layer (internal/controller/tidepool_schema_test.go); this test
+// proves only the Go struct/JSON shape survives a round trip.
+func TestTidepoolSpecRoundTrip(t *testing.T) {
+	want := tidev1alpha3.TaskSpec{
+		PlanRef:             "plan-a",
+		FilesTouched:        []string{"src/main.go"},
+		DeclaredOutputPaths: []string{"artifacts/out.txt"},
+		PromptPath:          "envelopes/test/children/task-01.json",
+		Tidepool: &tidev1alpha3.TidepoolSpec{
+			N: 3,
+			Reduce: &tidev1alpha3.ReduceSpec{
+				Strategy:   "quorum",
+				MinSuccess: 2,
+			},
+		},
+	}
+
+	data, err := json.Marshal(want)
+	if err != nil {
+		t.Fatalf("json.Marshal(TaskSpec with Tidepool): %v", err)
+	}
+
+	var got tidev1alpha3.TaskSpec
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
+
+	if got.Tidepool == nil {
+		t.Fatalf("round-tripped TaskSpec.Tidepool is nil, want non-nil")
+	}
+	if got.Tidepool.N != want.Tidepool.N {
+		t.Errorf("Tidepool.N = %d, want %d", got.Tidepool.N, want.Tidepool.N)
+	}
+	if got.Tidepool.Reduce == nil {
+		t.Fatalf("round-tripped TaskSpec.Tidepool.Reduce is nil, want non-nil")
+	}
+	if got.Tidepool.Reduce.Strategy != want.Tidepool.Reduce.Strategy {
+		t.Errorf("Tidepool.Reduce.Strategy = %q, want %q", got.Tidepool.Reduce.Strategy, want.Tidepool.Reduce.Strategy)
+	}
+	if got.Tidepool.Reduce.MinSuccess != want.Tidepool.Reduce.MinSuccess {
+		t.Errorf("Tidepool.Reduce.MinSuccess = %d, want %d", got.Tidepool.Reduce.MinSuccess, want.Tidepool.Reduce.MinSuccess)
+	}
+}
+
+// TestTaskSpecTidepoolOmitted asserts a TaskSpec with no Tidepool block
+// elides the "tidepool" JSON key entirely (Phase 56 FAN-01 — omitempty, no
+// regression for the vast majority of ordinary Tasks that never fan out).
+func TestTaskSpecTidepoolOmitted(t *testing.T) {
+	spec := tidev1alpha3.TaskSpec{
+		PlanRef:             "plan-a",
+		FilesTouched:        []string{"src/main.go"},
+		DeclaredOutputPaths: []string{"artifacts/out.txt"},
+		PromptPath:          "envelopes/test/children/task-01.json",
+	}
+
+	data, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatalf("json.Marshal(TaskSpec without Tidepool): %v", err)
+	}
+
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("json.Unmarshal into map: %v", err)
+	}
+	if _, ok := raw["tidepool"]; ok {
+		t.Errorf("marshaled TaskSpec carries a %q key with Tidepool unset — omitempty regression", "tidepool")
+	}
+}
+
+// TestFanoutConfigAllNilValid asserts a FanoutConfig with every pointer nil
+// marshals to the empty object (Phase 56 FAN-02) — nil means unset, falling
+// through the precedence chain to chart/compiled defaults, never a zero
+// value that would clamp anything.
+func TestFanoutConfigAllNilValid(t *testing.T) {
+	data, err := json.Marshal(tidev1alpha3.FanoutConfig{})
+	if err != nil {
+		t.Fatalf("json.Marshal(FanoutConfig{}): %v", err)
+	}
+	if got := string(data); got != "{}" {
+		t.Errorf("FanoutConfig{} marshaled = %s, want {} (every field must be an omitempty pointer)", got)
+	}
+}
+
+// TestFanoutConfigJSONTags asserts FanoutConfig/FanoutLevelOverrides/
+// FanoutLevelConfig carry the D-15-locked field names and json tags
+// (Phase 56 FAN-02).
+func TestFanoutConfigJSONTags(t *testing.T) {
+	fanoutType := reflect.TypeFor[tidev1alpha3.FanoutConfig]()
+	wantFanoutTags := map[string]string{
+		"MaxShape":     "maxShape,omitempty",
+		"AggregateCap": "aggregateCap,omitempty",
+		"Levels":       "levels,omitempty",
+	}
+	for field, wantTag := range wantFanoutTags {
+		f, ok := fanoutType.FieldByName(field)
+		if !ok {
+			t.Errorf("FanoutConfig missing field %s", field)
+			continue
+		}
+		if got := f.Tag.Get("json"); got != wantTag {
+			t.Errorf("FanoutConfig.%s json tag = %q, want %q", field, got, wantTag)
+		}
+	}
+
+	levelOverridesType := reflect.TypeFor[tidev1alpha3.FanoutLevelOverrides]()
+	f, ok := levelOverridesType.FieldByName("Task")
+	if !ok {
+		t.Fatalf("FanoutLevelOverrides missing field Task")
+	}
+	if got := f.Tag.Get("json"); got != "task,omitempty" {
+		t.Errorf("FanoutLevelOverrides.Task json tag = %q, want %q", got, "task,omitempty")
+	}
+
+	levelConfigType := reflect.TypeFor[tidev1alpha3.FanoutLevelConfig]()
+	f, ok = levelConfigType.FieldByName("MaxShape")
+	if !ok {
+		t.Fatalf("FanoutLevelConfig missing field MaxShape")
+	}
+	if got := f.Tag.Get("json"); got != "maxShape,omitempty" {
+		t.Errorf("FanoutLevelConfig.MaxShape json tag = %q, want %q", got, "maxShape,omitempty")
 	}
 }

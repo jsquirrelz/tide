@@ -15,9 +15,11 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 )
 
 // artifactTestProject returns a git-configured, run-branch-provisioned Project
@@ -51,7 +54,25 @@ func artifactTestProject() *tideprojectv1alpha3.Project {
 	return p
 }
 
+// milestone builds a GENUINELY planner-materialized Milestone fixture: both
+// Status.Phase and the MilestoneReporterSpawnedUID durable marker are set,
+// matching the real invariant a reporter Job only exists once actual planner
+// materialization occurred (plan_controller.go's mirrored pattern; plan
+// 63-10's collectStageEnvelopes fix requires both). Use
+// milestoneNotMaterialized for the negative case (phase reached without ever
+// spawning a reporter).
 func milestone(name, uid, phase string) *tideprojectv1alpha3.Milestone {
+	m := milestoneNotMaterialized(name, uid, phase)
+	m.Status.MilestoneReporterSpawnedUID = uid
+	return m
+}
+
+// milestoneNotMaterialized builds a Milestone whose Status.Phase reached a
+// plannerMaterialized-true value WITHOUT ever spawning a reporter Job — the
+// plan 63-10 live-finding shape (a hand-authored/rogue-completion level whose
+// phase transitioned via an independent path, never through real planner
+// materialization) collectStageEnvelopes must now exclude.
+func milestoneNotMaterialized(name, uid, phase string) *tideprojectv1alpha3.Milestone {
 	m := &tideprojectv1alpha3.Milestone{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(uid)},
 	}
@@ -59,11 +80,44 @@ func milestone(name, uid, phase string) *tideprojectv1alpha3.Milestone {
 	return m
 }
 
+// phaseCR builds a GENUINELY planner-materialized Phase fixture — mirrors
+// milestone's own reporter-spawned-marker discipline. Use
+// phaseCRNotMaterialized for the negative case.
 func phaseCR(name, uid, phase string) *tideprojectv1alpha3.Phase {
+	p := phaseCRNotMaterialized(name, uid, phase)
+	p.Status.PhaseReporterSpawnedUID = uid
+	return p
+}
+
+// phaseCRNotMaterialized mirrors milestoneNotMaterialized for Phase.
+func phaseCRNotMaterialized(name, uid, phase string) *tideprojectv1alpha3.Phase {
 	p := &tideprojectv1alpha3.Phase{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(uid)},
 	}
 	p.Status.Phase = phase
+	return p
+}
+
+// planCRNotMaterialized builds a Plan whose Status.Phase reached a
+// plannerMaterialized-true value WITHOUT ever spawning a reporter Job — the
+// exact shape of plan 63-10's live finding (the conformance fixture's
+// directly-applied, hand-authored Plan, admitted with a pre-existing owned
+// Task; its OWN Task's ChildCount-gated succession drives Status.Phase to
+// Succeeded, entirely independent of planner completion, so
+// PlanReporterSpawnedUID never gets stamped).
+func planCRNotMaterialized(name, uid, phase string) *tideprojectv1alpha3.Plan {
+	p := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(uid)},
+	}
+	p.Status.Phase = phase
+	return p
+}
+
+// planCR builds a GENUINELY planner-materialized Plan fixture — mirrors
+// milestone/phaseCR's reporter-spawned-marker discipline.
+func planCR(name, uid, phase string) *tideprojectv1alpha3.Plan {
+	p := planCRNotMaterialized(name, uid, phase)
+	p.Status.PlanReporterSpawnedUID = uid
 	return p
 }
 
@@ -97,6 +151,8 @@ func TestArtifactPush_CollectStageEnvelopes_CumulativeAndDeterministic(t *testin
 		// 1 planner-completed Phase + 1 still-planning Phase (excluded).
 		phaseCR("ph-done", "uid-pd", "Succeeded"),
 		phaseCR("ph-planning", "uid-pp", "Running"),
+		// 1 genuinely planner-materialized Plan.
+		planCR("pl-done", "uid-pld", "Succeeded"),
 	}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).Build()
 
@@ -105,12 +161,13 @@ func TestArtifactPush_CollectStageEnvelopes_CumulativeAndDeterministic(t *testin
 		t.Fatalf("collectStageEnvelopes: %v", err)
 	}
 
-	// Expect exactly 4: 2 milestones + 1 phase + the project (has child milestones).
-	// still-planning phase excluded. Order = kind then name.
+	// Expect exactly 5: 2 milestones + 1 phase + 1 plan + the project (has
+	// child milestones). still-planning phase excluded. Order = kind then name.
 	want := []string{
 		"uid-ma:milestone/m-alpha",
 		"uid-mb:milestone/m-beta",
 		"uid-pd:phase/ph-done",
+		"uid-pld:plan/pl-done",
 		"proj-uid:project/proj",
 	}
 	if len(got) != len(want) {
@@ -120,6 +177,58 @@ func TestArtifactPush_CollectStageEnvelopes_CumulativeAndDeterministic(t *testin
 		if got[i] != want[i] {
 			t.Fatalf("entry[%d] = %q, want %q (full=%v)", i, got[i], want[i], got)
 		}
+	}
+}
+
+// TestArtifactPush_CollectStageEnvelopes_ExcludesNonMaterializedLevels pins
+// plan 63-10's live-discovered fix: a level whose Status.Phase reached a
+// plannerMaterialized-true value WITHOUT ever spawning a reporter Job (the
+// conformance fixture's directly-applied, hand-authored Plan shape — a real,
+// supported pattern where a Plan is admitted with a pre-existing owned Task
+// and its OWN Task's ChildCount-gated succession drives Status.Phase to
+// Succeeded, entirely independent of planner completion) must be EXCLUDED
+// from staging. Before the fix, plannerMaterialized(Status.Phase) alone
+// swept such a level into the cumulative map even though no *.md was ever
+// written for it, and tide-push's fail-closed stage-envelopes check refused
+// the ENTIRE cumulative push (poisoning real code integration too — a single
+// bad envelope fails the whole Job).
+func TestArtifactPush_CollectStageEnvelopes_ExcludesNonMaterializedLevels(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := artifactTestProject()
+
+	objs := []client.Object{
+		project,
+		// Genuinely materialized: staged.
+		milestone("m-real", "uid-mreal", "Succeeded"),
+		// Reached a materialized-looking phase WITHOUT a reporter spawn:
+		// excluded at all three levels.
+		milestoneNotMaterialized("m-rogue", "uid-mrogue", "Succeeded"),
+		phaseCRNotMaterialized("ph-rogue", "uid-phrogue", "AwaitingApproval"),
+		planCRNotMaterialized("pl-rogue", "uid-plrogue", "Succeeded"),
+	}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).Build()
+
+	got, err := collectStageEnvelopes(context.Background(), c, project)
+	if err != nil {
+		t.Fatalf("collectStageEnvelopes: %v", err)
+	}
+
+	for _, uid := range []string{"uid-mrogue", "uid-phrogue", "uid-plrogue"} {
+		for _, e := range got {
+			if strings.HasPrefix(e, uid+":") {
+				t.Errorf("non-materialized level %q staged (entries=%v); want excluded (no ReporterSpawnedUID marker)", uid, got)
+			}
+		}
+	}
+
+	foundReal := false
+	for _, e := range got {
+		if e == "uid-mreal:milestone/m-real" {
+			foundReal = true
+		}
+	}
+	if !foundReal {
+		t.Errorf("genuinely materialized milestone excluded; entries=%v", got)
 	}
 }
 
@@ -342,7 +451,7 @@ func TestArtifactPush_TriggerCreatesJobWithStageEnvelopes(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("expected push Job created: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -363,7 +472,7 @@ func TestArtifactPush_SingleFlightNoOp(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := artifactTestProject()
 	existing := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: "tide-push-proj-uid", Namespace: "default"},
+		ObjectMeta: metav1.ObjectMeta{Name: artifactPushJobName("proj-uid"), Namespace: "default"},
 	}
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(project, milestone("m-alpha", "uid-ma", "Succeeded"), existing).
@@ -375,7 +484,7 @@ func TestArtifactPush_SingleFlightNoOp(t *testing.T) {
 
 	// The pre-existing Job must be untouched — no args mutated (it had none).
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("get existing job: %v", err)
 	}
 	if len(job.Spec.Template.Spec.Containers) != 0 {
@@ -403,7 +512,7 @@ func TestArtifactPush_GuardChainSkips(t *testing.T) {
 			t.Errorf("git-less project should skip without error: %v", err)
 		}
 		var job batchv1.Job
-		if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err == nil {
+		if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err == nil {
 			t.Error("git-less project must not create a push Job")
 		}
 	})
@@ -415,7 +524,7 @@ func TestArtifactPush_GuardChainSkips(t *testing.T) {
 			t.Errorf("empty image should skip without error: %v", err)
 		}
 		var job batchv1.Job
-		if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err == nil {
+		if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err == nil {
 			t.Error("empty image must not create a push Job")
 		}
 	})
@@ -428,7 +537,7 @@ func TestArtifactPush_GuardChainSkips(t *testing.T) {
 			t.Errorf("no run branch should skip without error: %v", err)
 		}
 		var job batchv1.Job
-		if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err == nil {
+		if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err == nil {
 			t.Error("no run branch must not create a push Job (parked-arm requeue retries)")
 		}
 	})
@@ -443,7 +552,7 @@ func TestArtifactPush_GuardChainSkips(t *testing.T) {
 			t.Errorf("empty map should skip without error: %v", err)
 		}
 		var job batchv1.Job
-		if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err == nil {
+		if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err == nil {
 			t.Error("empty map must not create a push Job")
 		}
 	})
@@ -480,7 +589,7 @@ func TestArtifactPush_ParkedMilestoneTriggersAndRequeues(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("parked milestone must trigger the artifact push: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -510,7 +619,7 @@ func TestArtifactPush_EnsureEntryUnion_AddsMissingTaskEntry(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("expected push Job created: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -533,7 +642,7 @@ func TestArtifactPush_EnsureEntryUnion_DedupsAgainstListedEntry(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("expected push Job created: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -558,7 +667,7 @@ func TestArtifactPush_EnsureEntryUnion_NoEnsureArgsUnaffected(t *testing.T) {
 	}
 
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("expected push Job created: %v", err)
 	}
 	args := strings.Join(job.Spec.Template.Spec.Containers[0].Args, " ")
@@ -570,6 +679,95 @@ func TestArtifactPush_EnsureEntryUnion_NoEnsureArgsUnaffected(t *testing.T) {
 	}
 }
 
+// ---------- Phase 59 Plan 10 Task 1: ensureRoundEntries (generate-and-filter salvage) ----------
+
+// roundCandidate builds a Succeeded generate-and-filter candidate Task
+// carrying owner.LabelTidepoolIndex — the same tiebreak/ordering key
+// ensureRoundEntries reads via filterTidepoolIndex.
+func roundCandidate(name, uid string, index int) *tideprojectv1alpha3.Task {
+	t := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: "default",
+			UID:       types.UID(uid),
+			Labels:    map[string]string{owner.LabelTidepoolIndex: strconv.Itoa(index)},
+		},
+	}
+	t.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
+	return t
+}
+
+// TestEnsureRoundEntries_DestPrefixShape proves every produced entry uses
+// the round/<roundName>/candidate-<index> destPrefix (D-09), sorted by
+// candidate index for deterministic restages.
+func TestEnsureRoundEntries_DestPrefixShape(t *testing.T) {
+	withWorkspacesRoot(t) // no envelope dirs at all — unobservable, fail-open
+	siblings := []tideprojectv1alpha3.Task{
+		*roundCandidate("s1", "uid-s1", 1),
+		*roundCandidate("s0", "uid-s0", 0),
+		*roundCandidate("s2", "uid-s2", 2),
+	}
+
+	got := ensureRoundEntries("proj-uid", "my-round", siblings)
+	want := []string{
+		"uid-s0:round/my-round/candidate-0",
+		"uid-s1:round/my-round/candidate-1",
+		"uid-s2:round/my-round/candidate-2",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("entry count = %d, want %d (got=%v)", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("entry[%d] = %q, want %q (full=%v)", i, got[i], want[i], got)
+		}
+	}
+}
+
+// TestEnsureRoundEntries_UnrecoverableExcluded_UnobservableIncluded pins the
+// D-09 fail-closed doctrine: a candidate whose envelope dir OBSERVABLY lacks
+// any *.md is excluded (staging it would hard-fail the whole cumulative
+// push in tide-push); a candidate whose dir cannot be observed at all (no
+// PVC mount) is still included — the same fail-open-on-unobservability
+// posture taskFindingsProvenMissing established.
+func TestEnsureRoundEntries_UnrecoverableExcluded_UnobservableIncluded(t *testing.T) {
+	root := withWorkspacesRoot(t)
+	projectUID := "proj-uid"
+
+	// s0: dir exists with a real *.md — recoverable, staged.
+	mdDir := filepath.Join(root, projectUID, "workspace", "envelopes", "uid-s0")
+	if err := os.MkdirAll(mdDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(mdDir, "PLAN.md"), []byte("# plan"), 0o644); err != nil {
+		t.Fatalf("write PLAN.md: %v", err)
+	}
+
+	// s1: dir exists but empty (no *.md) — provably missing, excluded.
+	emptyDir := filepath.Join(root, projectUID, "workspace", "envelopes", "uid-s1")
+	if err := os.MkdirAll(emptyDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	// s2: dir does not exist at all — unobservable, fail-open, included.
+	siblings := []tideprojectv1alpha3.Task{
+		*roundCandidate("s0", "uid-s0", 0),
+		*roundCandidate("s1", "uid-s1", 1),
+		*roundCandidate("s2", "uid-s2", 2),
+	}
+
+	got := ensureRoundEntries(projectUID, "my-round", siblings)
+	if !containsEntry(got, "uid-s0:round/my-round/candidate-0") {
+		t.Errorf("entries=%v want to contain the recoverable candidate s0", got)
+	}
+	if containsEntry(got, "uid-s1:round/my-round/candidate-1") {
+		t.Errorf("entries=%v must NOT contain the provably-missing candidate s1 (fail-closed)", got)
+	}
+	if !containsEntry(got, "uid-s2:round/my-round/candidate-2") {
+		t.Errorf("entries=%v want to contain the unobservable candidate s2 (fail-open on unobservability)", got)
+	}
+}
+
 // Task 2 (b): Pitfall 8 regression guard — with the deterministic push Job already
 // busy, the parked milestone STILL requeues on the 30s cadence (so the trigger is
 // never permanently swallowed) and the single-flight no-op leaves the Job untouched.
@@ -577,7 +775,7 @@ func TestArtifactPush_ParkedMilestoneRequeuesWhileBusy(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := artifactTestProject()
 	ms := parkedMilestone()
-	busy := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "tide-push-proj-uid", Namespace: "default"}}
+	busy := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: artifactPushJobName("proj-uid"), Namespace: "default"}}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(project, ms, busy).Build()
 
 	r := &MilestoneReconciler{Client: c, Scheme: s, Deps: PlannerReconcilerDeps{TidePushImage: "tide-push:latest"}}
@@ -591,10 +789,47 @@ func TestArtifactPush_ParkedMilestoneRequeuesWhileBusy(t *testing.T) {
 
 	// Single-flight: the pre-existing busy Job is untouched (no containers written).
 	var job batchv1.Job
-	if err := c.Get(context.Background(), types.NamespacedName{Name: "tide-push-proj-uid", Namespace: "default"}, &job); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName("proj-uid"), Namespace: "default"}, &job); err != nil {
 		t.Fatalf("get busy job: %v", err)
 	}
 	if len(job.Spec.Template.Spec.Containers) != 0 {
 		t.Errorf("single-flight must not overwrite the in-flight Job; containers=%d", len(job.Spec.Template.Spec.Containers))
+	}
+}
+
+// ---------- Phase 64.1 D-01/D-02: fake-client-tier busy-gate counterpart ----------
+
+// TestArtifactPush_DefersWhileGitWriterBusy is the fake-client-tier
+// counterpart of the envtest spec at boundary_push_test.go:639 ("returns
+// errGitWriterBusy and creates nothing when another git-writer Job is in
+// flight"): a non-terminal git-writer Job under an UNRELATED name (not
+// either push class's own deterministic name) must still make
+// triggerArtifactPush defer via the D-02 gate rather than create its own Job.
+func TestArtifactPush_DefersWhileGitWriterBusy(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project := artifactTestProject()
+	otherWriter := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "tide-push-wave-some-plan-uid-0",
+			Namespace: "default",
+			Labels: map[string]string{
+				gitWriterRoleLabelKey: gitWriterRoleLabelValue,
+				owner.LabelProject:    project.Name,
+			},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, milestone("m-alpha", "uid-ma", "Succeeded"), otherWriter).
+		Build()
+
+	err := triggerArtifactPush(context.Background(), c, s, project, "milestone", "tide-push:latest", defaultSharedPVCName, ProviderDefaults{})
+	if !errors.Is(err, errGitWriterBusy) {
+		t.Fatalf("triggerArtifactPush while another git-writer Job is in flight = %v, want errGitWriterBusy", err)
+	}
+
+	var job batchv1.Job
+	getErr := c.Get(context.Background(), types.NamespacedName{Name: artifactPushJobName(project.UID), Namespace: "default"}, &job)
+	if getErr == nil {
+		t.Error("artifact push Job must not be created while another git-writer Job is busy")
 	}
 }

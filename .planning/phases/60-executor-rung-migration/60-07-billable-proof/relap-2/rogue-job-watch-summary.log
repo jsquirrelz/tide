@@ -1,0 +1,4 @@
+2026-08-03T19:27:14Z watcher started
+2026-08-03T19:27:14Z DELETING rogue planner job: job.batch/tide-phase-610052a6-1912-4b8a-84fc-a464cf595a32-1
+2026-08-03T19:27:15Z DELETING rogue planner job: job.batch/tide-plan-ea21f2f2-00d1-4c7b-a447-7de13f431223-1
+2026-08-03T19:28:27Z DELETING rogue planner job: job.batch/tide-project-c667faf0-d335-43c2-bb61-4d45e9555482-1

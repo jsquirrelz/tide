@@ -49,6 +49,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -56,7 +57,8 @@ import (
 	"github.com/jsquirrelz/tide/internal/owner"
 )
 
-// resumeRun is the testable seam. Fetches the Project, calls
+// resumeRun is the testable seam. With systemFlag empty, resolves the
+// Project-wide recovery path exactly as before: fetches the Project, calls
 // gates.ConsumeReject to get a new annotation map with the reject key
 // removed, then Patches via MergeFrom.
 //
@@ -70,7 +72,26 @@ import (
 // levels were found, prints "tide: no Failed levels found". out may be nil
 // when the caller does not need feedback (e.g. tests checking annotation-only
 // behaviour).
-func resumeRun(ctx context.Context, c client.Client, ns, projectName string, retryFailed bool, out io.Writer) error {
+//
+// With systemFlag set (55-08 hazard-fix), dispatches to resumeSystem instead
+// — an explicit-target write of AnnotationSystemResume on the named
+// SystemExperiment, mirroring approveRun's --system branch (T-55-07: never
+// discovered, always named). --retry-failed has no Failed-levels concept on
+// a SystemExperiment, so combining it with --system is rejected up front.
+func resumeRun(
+	ctx context.Context, c client.Client, ns, projectName string, retryFailed bool, systemFlag string, out io.Writer,
+) error {
+	if systemFlag != "" {
+		return resumeSystemDispatch(ctx, c, ns, projectName, retryFailed, systemFlag, out)
+	}
+	// Phase 62 OVR-03 (Task 3): route to the node-scoped `tide resume
+	// <kind>/<name>` path when projectName is shaped like an address.
+	// Extracted purely to keep resumeRun's own cyclomatic complexity down
+	// (gocyclo) — no behavior change from an inline branch.
+	if handled, err := maybeResumeNodeScoped(ctx, c, ns, projectName, out); handled {
+		return err
+	}
+
 	var proj tidev1alpha3.Project
 	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -106,45 +127,12 @@ func resumeRun(ctx context.Context, c client.Client, ns, projectName string, ret
 	}
 
 	// Phase 13 D-06: clear BillingHalt unconditionally (operator chose recovery
-	// by invoking resume; no auto-probe of provider balance). Re-fetch so the
-	// status patch uses a fresh resourceVersion after the annotation patch above.
-	// Skip the status patch when no BillingHalt condition exists — avoids a
-	// spurious no-op patch on clients that don't register Project as a status
-	// subresource (e.g. legacy fake-client tests).
-	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
-		return fmt.Errorf("re-get project for BillingHalt clear: %w", err)
-	}
-	haltCond := meta.FindStatusCondition(proj.Status.Conditions, tidev1alpha3.ConditionBillingHalt)
-	if haltCond != nil {
-		hadBillingHalt := haltCond.Status == metav1.ConditionTrue
-		patch2 := client.MergeFrom(proj.DeepCopy())
-		meta.RemoveStatusCondition(&proj.Status.Conditions, tidev1alpha3.ConditionBillingHalt)
-		if err := c.Status().Patch(ctx, &proj, patch2); err != nil {
-			return fmt.Errorf("patch status (clear BillingHalt): %w", err)
-		}
-		if hadBillingHalt {
-			// WR-03 (Plan 13-05): stamp billing-resumed-at so the reconciler backstop
-			// can distinguish pre-resume stragglers from fresh post-resume failures.
-			// Annotations are NOT status — separate metadata patch from the condition
-			// removal above (different subresource, different resourceVersion window).
-			if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
-				return fmt.Errorf("re-get project for billing-resumed-at stamp: %w", err)
-			}
-			metaPatch := client.MergeFrom(proj.DeepCopy())
-			ann := proj.GetAnnotations()
-			if ann == nil {
-				ann = make(map[string]string)
-			}
-			ann[tidev1alpha3.AnnotationBillingResumedAt] = time.Now().UTC().Format(time.RFC3339)
-			proj.SetAnnotations(ann)
-			if err := c.Patch(ctx, &proj, metaPatch); err != nil {
-				return fmt.Errorf("patch metadata (billing-resumed-at stamp): %w", err)
-			}
-			if out != nil {
-				fmt.Fprintln(out, "tide: cleared BillingHalt (billing recovery); "+
-					"pre-resume in-flight sessions can no longer re-trip the halt")
-			}
-		}
+	// by invoking resume; no auto-probe of provider balance). Extracted purely
+	// to keep resumeRun's own cyclomatic complexity down (gocyclo) — mirrors
+	// clearVerifyHaltIfPresent's identical re-Get-based shape; no behavior
+	// change from the prior inline block.
+	if err := clearBillingHaltIfPresent(ctx, c, ns, projectName, out); err != nil {
+		return err
 	}
 
 	// Phase 51 ESC-03 (HI-01): VerifyHalt recovery is UNCONDITIONAL on plain
@@ -209,6 +197,216 @@ func resumeRun(ctx context.Context, c client.Client, ns, projectName string, ret
 		}
 	}
 
+	return nil
+}
+
+// resumeSystemDispatch validates the --system/--retry-failed mutual
+// exclusion and delegates to resumeSystem. Split out of resumeRun purely to
+// keep resumeRun's own cyclomatic complexity down (gocyclo) — this is a
+// dispatch decision, not part of the base recovery pipeline.
+func resumeSystemDispatch(
+	ctx context.Context, c client.Client, ns, projectName string, retryFailed bool, systemFlag string, out io.Writer,
+) error {
+	if retryFailed {
+		return fmt.Errorf("tide: --retry-failed and --system are mutually exclusive; pass only one")
+	}
+	return resumeSystem(ctx, c, ns, projectName, systemFlag, out)
+}
+
+// resumeSystem validates the named SystemExperiment and writes
+// tideproject.k8s/resume-system=true (AnnotationSystemResume), mirroring
+// approveSystem's explicit-target shape (approve.go). Explicit-target only
+// (T-55-07 precedent, generalized to the 55-08 sticky-halt resume path):
+// never inserted into any discovery chain — an operator resuming an
+// experiment can never accidentally touch an unrelated Project-wide halt,
+// and vice versa.
+//
+// Refuses when the experiment does not currently carry
+// ConditionEvalBudgetHalt=True — resume has nothing to do on a
+// never-halted or already-dispatched experiment, and writing the
+// annotation anyway would just leave a stray no-op annotation behind.
+func resumeSystem(ctx context.Context, c client.Client, ns, projectName, experimentName string, out io.Writer) error {
+	var exp tidev1alpha3.SystemExperiment
+	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: experimentName}, &exp); err != nil {
+		if apierrors.IsNotFound(err) {
+			return fmt.Errorf("tide: system experiment %q not found in namespace %q", experimentName, ns)
+		}
+		return fmt.Errorf("get system experiment: %w", err)
+	}
+
+	// Spec.ProjectRef is the authoritative project binding (mirrors
+	// approveSystem's identical check) — not the tideproject.k8s/project
+	// label, which is a discovery convenience elsewhere and not guaranteed
+	// present/correct on every write path.
+	if exp.Spec.ProjectRef != projectName {
+		return fmt.Errorf(
+			"tide: system experiment %q belongs to project %q, not %q",
+			experimentName, exp.Spec.ProjectRef, projectName,
+		)
+	}
+
+	if !meta.IsStatusConditionTrue(exp.Status.Conditions, tidev1alpha3.ConditionEvalBudgetHalt) {
+		return fmt.Errorf(
+			"tide: system experiment %q is not halted on eval budget (phase: %q); resume has nothing to do",
+			experimentName, exp.Status.Phase,
+		)
+	}
+
+	patch := client.MergeFrom(exp.DeepCopy())
+	anno := exp.GetAnnotations()
+	if anno == nil {
+		anno = map[string]string{}
+	}
+	anno[tidev1alpha3.AnnotationSystemResume] = "true"
+	exp.SetAnnotations(anno)
+	if err := c.Patch(ctx, &exp, patch); err != nil {
+		return fmt.Errorf("patch system experiment %s: %w", experimentName, err)
+	}
+	if out != nil {
+		fmt.Fprintf(out,
+			"tide: resumed system experiment %q on project %q — the controller will "+
+				"re-derive the eval-budget gate on its next reconcile\n",
+			experimentName, projectName)
+	}
+	return nil
+}
+
+// maybeResumeNodeScoped is resumeRun's discriminator for the node-scoped
+// `tide resume <kind>/<name>` path (Phase 62 OVR-03 Task 3). D-09's
+// kindNameRE grammar covers all five CRD kinds, and a bare project name can
+// never contain "/" (DNS-1123), so a shape match here is unambiguously an
+// addressing attempt, never a project name — that match is what routes here
+// instead of falling through to the project-scoped path. ParseKindName's
+// own allowed-kind check (scoped to budgetEnvelopeKinds, the same
+// Milestone/Phase allow-list `tide budget` already uses) then refuses a
+// task/plan/project target with a message naming the two valid kinds.
+//
+// Returns handled=true when the node-scoped branch was taken — the caller
+// returns err immediately, whether nil (success) or a refusal/patch error.
+// handled=false means projectName did not match the <kind>/<name> shape at
+// all; the caller falls through to the unchanged project-scoped path.
+func maybeResumeNodeScoped(
+	ctx context.Context, c client.Client, ns, projectName string, out io.Writer,
+) (handled bool, err error) {
+	if !kindNameRE.MatchString(projectName) {
+		return false, nil
+	}
+	kn, err := ParseKindName(projectName, budgetEnvelopeKinds...)
+	if err != nil {
+		return true, err
+	}
+	return true, resumeNodeScoped(ctx, c, ns, kn, out)
+}
+
+// resumeNodeScoped lifts a scoped ConditionBudgetExhausted park on the
+// Milestone/Phase kn addresses (Phase 62 OVR-03 Task 3). Mirrors
+// resumeSystem's explicit-target shape (Get, validate, act) and the
+// existing clear-condition-then-stamp-annotation two-step every other
+// AwaitingApproval/halt recovery path in this file uses: a status patch
+// clearing the condition, then a SEPARATE metadata patch (re-fetched first
+// for a fresh resourceVersion — different subresource, different
+// resourceVersion window, the existing precedent, not an optimization to
+// collapse) stamping AnnotationBudgetEnvelopeResumedAt so
+// setBudgetExhaustedIfNeeded's resume time-fence (budget_envelope.go)
+// refuses to re-stamp for a pre-resume straggler evaluation.
+//
+// A node carrying no scoped park (condition absent or already False) prints
+// a plain "nothing to resume" line and exits zero without patching — the
+// fence annotation is stamped ONLY when the condition was actually present.
+//
+// WR-08: the status patch is OPTIMISTIC-LOCKED and retried on Conflict. A
+// JSON merge patch replaces the ENTIRE status.conditions array with the
+// CLI's copy, and Milestone/Phase conditions are actively written by four
+// Phase-62 writers (markCulled, reconcileRescope, setBudgetExhaustedIfNeeded,
+// the resume-span marker) on top of the pre-existing Ready machinery — a
+// manager write landing between this Get and this Patch (a ConditionCulled
+// from a concurrent cull, say, or a fresh rescope hold) was silently erased.
+// Every controller-side writer in this phase honors the optimistic lock; this
+// CLI path is on the busiest objects and must too. retry.RetryOnConflict
+// re-reads and re-applies, matching emitBudgetResumeSpanIfNeeded's idiom.
+func resumeNodeScoped(ctx context.Context, c client.Client, ns string, kn KindName, out io.Writer) error {
+	obj, err := GetNode(ctx, c, ns, kn)
+	if err != nil {
+		return err
+	}
+
+	conditionsOf := func(o client.Object) (*[]metav1.Condition, error) {
+		switch v := o.(type) {
+		case *tidev1alpha3.Milestone:
+			return &v.Status.Conditions, nil
+		case *tidev1alpha3.Phase:
+			return &v.Status.Conditions, nil
+		default:
+			// Unreachable: budgetEnvelopeKinds restricts kn.Kind to
+			// milestone/phase, and GetNode's own type switch returns exactly
+			// one of those two concrete types for those kinds.
+			return nil, fmt.Errorf("tide: internal error: unexpected type %T for %s/%s", o, kn.Kind, kn.Name)
+		}
+	}
+
+	conditions, err := conditionsOf(obj)
+	if err != nil {
+		return err
+	}
+	cond := meta.FindStatusCondition(*conditions, tidev1alpha3.ConditionBudgetExhausted)
+	if cond == nil || cond.Status != metav1.ConditionTrue {
+		if out != nil {
+			fmt.Fprintf(out, "tide: %s/%s carries no scoped budget park; nothing to resume\n", kn.Kind, kn.Name)
+		}
+		return nil
+	}
+
+	// Step 1: clear the condition via an OPTIMISTIC-LOCKED status patch,
+	// re-reading on Conflict so a concurrently-written condition is preserved
+	// rather than clobbered by this CLI's stale copy.
+	if rErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		fresh, gErr := GetNode(ctx, c, ns, kn)
+		if gErr != nil {
+			return gErr
+		}
+		freshConditions, cErr := conditionsOf(fresh)
+		if cErr != nil {
+			return cErr
+		}
+		if !meta.IsStatusConditionTrue(*freshConditions, tidev1alpha3.ConditionBudgetExhausted) {
+			return nil // cleared by someone else in the meantime — nothing to do
+		}
+		origStatus, ok := fresh.DeepCopyObject().(client.Object)
+		if !ok {
+			return fmt.Errorf("tide: internal error: unexpected DeepCopyObject type %T", fresh)
+		}
+		statusPatch := client.MergeFromWithOptions(origStatus, client.MergeFromWithOptimisticLock{})
+		meta.RemoveStatusCondition(freshConditions, tidev1alpha3.ConditionBudgetExhausted)
+		return c.Status().Patch(ctx, fresh, statusPatch)
+	}); rErr != nil {
+		return fmt.Errorf("patch status (clear BudgetExhausted) for %s/%s: %w", kn.Kind, kn.Name, rErr)
+	}
+
+	// Step 2: re-fetch (fresh resourceVersion, separate subresource window)
+	// and stamp the resume fence as its own metadata patch.
+	fresh, err := GetNode(ctx, c, ns, kn)
+	if err != nil {
+		return fmt.Errorf("re-get %s/%s for budget-envelope-resumed-at stamp: %w", kn.Kind, kn.Name, err)
+	}
+	origMeta, ok := fresh.DeepCopyObject().(client.Object)
+	if !ok {
+		return fmt.Errorf("tide: internal error: unexpected DeepCopyObject type %T", fresh)
+	}
+	metaPatch := client.MergeFrom(origMeta)
+	ann := fresh.GetAnnotations()
+	if ann == nil {
+		ann = map[string]string{}
+	}
+	ann[tidev1alpha3.AnnotationBudgetEnvelopeResumedAt] = time.Now().UTC().Format(time.RFC3339)
+	fresh.SetAnnotations(ann)
+	if err := c.Patch(ctx, fresh, metaPatch); err != nil {
+		return fmt.Errorf("patch metadata (budget-envelope-resumed-at stamp) for %s/%s: %w", kn.Kind, kn.Name, err)
+	}
+
+	if out != nil {
+		fmt.Fprintf(out, "tide: cleared BudgetExhausted on %s/%s; dispatch under this subtree will resume "+
+			"on the next reconcile\n", kn.Kind, kn.Name)
+	}
 	return nil
 }
 
@@ -346,6 +544,57 @@ func retryFailedLevels(ctx context.Context, c client.Client, ns, projectName str
 	return nil
 }
 
+// clearBillingHaltIfPresent recovers a project-wide BillingHalt (Phase 13
+// D-06/WR-03): a no-op unless ConditionBillingHalt is present. Skips the
+// status patch entirely when the condition is absent — avoids a spurious
+// no-op patch on clients that don't register Project as a status subresource
+// (e.g. legacy fake-client tests). When the condition was True, stamps
+// AnnotationBillingResumedAt as a SEPARATE metadata patch (re-fetched first
+// for a fresh resourceVersion — different subresource, different
+// resourceVersion window) so the reconciler backstop
+// (setBillingHaltIfNeeded) can distinguish pre-resume stragglers from fresh
+// post-resume failures. Extracted from resumeRun to keep its cyclomatic
+// complexity in check — mirrors clearVerifyHaltIfPresent's identical shape.
+func clearBillingHaltIfPresent(ctx context.Context, c client.Client, ns, projectName string, out io.Writer) error {
+	var proj tidev1alpha3.Project
+	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
+		return fmt.Errorf("re-get project for BillingHalt clear: %w", err)
+	}
+	haltCond := meta.FindStatusCondition(proj.Status.Conditions, tidev1alpha3.ConditionBillingHalt)
+	if haltCond == nil {
+		return nil
+	}
+	hadBillingHalt := haltCond.Status == metav1.ConditionTrue
+	patch := client.MergeFrom(proj.DeepCopy())
+	meta.RemoveStatusCondition(&proj.Status.Conditions, tidev1alpha3.ConditionBillingHalt)
+	if err := c.Status().Patch(ctx, &proj, patch); err != nil {
+		return fmt.Errorf("patch status (clear BillingHalt): %w", err)
+	}
+	if !hadBillingHalt {
+		return nil
+	}
+	// WR-03 (Plan 13-05): stamp billing-resumed-at so the reconciler backstop
+	// can distinguish pre-resume stragglers from fresh post-resume failures.
+	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
+		return fmt.Errorf("re-get project for billing-resumed-at stamp: %w", err)
+	}
+	metaPatch := client.MergeFrom(proj.DeepCopy())
+	ann := proj.GetAnnotations()
+	if ann == nil {
+		ann = make(map[string]string)
+	}
+	ann[tidev1alpha3.AnnotationBillingResumedAt] = time.Now().UTC().Format(time.RFC3339)
+	proj.SetAnnotations(ann)
+	if err := c.Patch(ctx, &proj, metaPatch); err != nil {
+		return fmt.Errorf("patch metadata (billing-resumed-at stamp): %w", err)
+	}
+	if out != nil {
+		fmt.Fprintln(out, "tide: cleared BillingHalt (billing recovery); "+
+			"pre-resume in-flight sessions can no longer re-trip the halt")
+	}
+	return nil
+}
+
 // clearVerifyHaltIfPresent recovers a project-wide VerifyHalt (Phase 51
 // ESC-03/HI-01): a no-op unless ConditionVerifyHalt=True. Mirrors the Phase 25
 // CR-01 ordering — reset the VerifyHalted Tasks FIRST, then clear the
@@ -477,10 +726,16 @@ func deleteStaleWaveJobs(ctx context.Context, c client.Client, ns, planUID strin
 // newResumeCmd constructs the cobra command for `tide resume`.
 func newResumeCmd() *cobra.Command {
 	var retryFailed bool
+	var systemFlag string
 	c := &cobra.Command{
-		Use:   "resume <project>",
-		Short: "Clear a tideproject.k8s/reject annotation on a Project",
-		Long: "tide resume clears the tideproject.k8s/reject annotation via " +
+		Use:   "resume <project|kind/name>",
+		Short: "Clear a Project's reject annotation, lift a scoped budget park, or resume a halted SystemExperiment",
+		Long: "With a <kind>/<name> target (milestone/phase only — Phase 62 OVR-03), " +
+			"tide resume clears a scoped ConditionBudgetExhausted park and stamps a " +
+			"budget-envelope-resumed-at fence so a pre-resume straggler evaluation " +
+			"cannot immediately re-park the node. A node carrying no scoped park is " +
+			"reported plainly and the command exits zero without patching.\n\n" +
+			"With a bare project name, tide resume clears the tideproject.k8s/reject annotation via " +
 			"gates.ConsumeReject + client.Patch. The reconcilers re-enter the " +
 			"normal advance path. It also unconditionally resets any boundary-push " +
 			"bounded-retry state (Phase 34 D-13): a Project with a sticky " +
@@ -495,7 +750,15 @@ func newResumeCmd() *cobra.Command {
 			"(Milestone/Phase/Plan/Task) of the project via the status subresource " +
 			"and stamps a ResumedByUser condition. This is the sanctioned replacement " +
 			"for the manual kubectl status-patch recipe from run-1 finding 9a. " +
-			"Running levels are never touched.",
+			"Running levels are never touched.\n\n" +
+			"With --system <experiment-name>, writes tideproject.k8s/resume-system=true " +
+			"on the named SystemExperiment instead — an explicit target, never discovered " +
+			"(55-08 hazard-fix). ConditionEvalBudgetHalt is STICKY: once a SystemExperiment " +
+			"has halted on the eval budget, headroom reappearing on its own is never " +
+			"sufficient to resume it — only this explicit, one-shot annotation does, " +
+			"which the controller re-derives the gate against fresh (clearing the halt " +
+			"if headroom now exists, or re-halting if it still doesn't). Mutually " +
+			"exclusive with --retry-failed.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cl, err := K8sClient()
@@ -509,10 +772,12 @@ func newResumeCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
-			return resumeRun(cmd.Context(), cl, ns, args[0], retryFailed, cmd.OutOrStdout())
+			return resumeRun(cmd.Context(), cl, ns, args[0], retryFailed, systemFlag, cmd.OutOrStdout())
 		},
 	}
 	c.Flags().BoolVar(&retryFailed, "retry-failed", false,
 		"Also reset Status.Phase on Failed levels so reconcilers re-dispatch them")
+	c.Flags().StringVar(&systemFlag, "system", "",
+		"Explicitly resume a halted SystemExperiment promotion by name (explicit target; never discovered)")
 	return c
 }

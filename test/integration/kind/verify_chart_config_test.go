@@ -76,6 +76,108 @@ func TestHelmDeploymentTemplateRendersVerifierModelEnv(t *testing.T) {
 	}
 }
 
+// TestHelmDeploymentTemplateRendersVendorEnv pins the Phase 54 (MIG-03/D-02)
+// chart-tier contract for the per-level vendor axis: the manager Deployment
+// must render all four TIDE_DEFAULT_VENDOR_{MILESTONE,PHASE,PLAN,TASK} env
+// entries, each sourced from .Values.subagent.levels.<level>.vendor with a
+// fallback to .Values.subagent.defaults.vendor. Static grep against the
+// committed template (no cluster, no helm binary) guarding the
+// phase54-vendor-env-injected augment block against a future helmify
+// regeneration silently dropping it (the v1.0.8 release-cascade lesson).
+func TestHelmDeploymentTemplateRendersVendorEnv(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "charts", "tide", "templates", "deployment.yaml"))
+	if err != nil {
+		t.Fatalf("read deployment template: %v", err)
+	}
+
+	for _, want := range []string{
+		"TIDE_DEFAULT_VENDOR_MILESTONE",
+		"TIDE_DEFAULT_VENDOR_PHASE",
+		"TIDE_DEFAULT_VENDOR_PLAN",
+		"TIDE_DEFAULT_VENDOR_TASK",
+		".Values.subagent.levels.milestone.vendor",
+		".Values.subagent.defaults.vendor",
+	} {
+		if !bytes.Contains(data, []byte(want)) {
+			t.Fatalf("deployment template must render %q (Phase 54 MIG-03/D-02 vendor env; regenerate via `make helm-controller` if the augment block was dropped)", want)
+		}
+	}
+}
+
+// TestHelmDeploymentTemplateRendersVerifierVendorEnv pins the Phase 54 (D-08)
+// chart-tier contract for the verify tier's OWN vendor knob: the manager
+// Deployment must render a guarded TIDE_VERIFIER_VENDOR env entry sourced
+// from .Values.subagent.verify.vendor, present in the template but rendering
+// nothing on a default install (empty = no chart default, mirrors
+// TIDE_VERIFIER_MODEL's own guard idiom).
+func TestHelmDeploymentTemplateRendersVerifierVendorEnv(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "charts", "tide", "templates", "deployment.yaml"))
+	if err != nil {
+		t.Fatalf("read deployment template: %v", err)
+	}
+
+	for _, want := range []string{
+		"TIDE_VERIFIER_VENDOR",
+		".Values.subagent.verify.vendor",
+	} {
+		if !bytes.Contains(data, []byte(want)) {
+			t.Fatalf("deployment template must render %q (Phase 54 D-08 verifier-vendor env; regenerate via `make helm-controller` if the augment block was dropped)", want)
+		}
+	}
+}
+
+// TestHelmDeploymentTemplateVendorDefaultRenderIsAnthropic pins the D-02
+// byte-identical-to-today requirement via a real `helm template` invocation:
+// a plain default install (no --set overrides) must resolve all four
+// TIDE_DEFAULT_VENDOR_* env values to "anthropic", and must NOT render
+// TIDE_VERIFIER_VENDOR at all (empty subagent.verify.vendor = genuinely
+// unset, not an explicit empty string).
+func TestHelmDeploymentTemplateVendorDefaultRenderIsAnthropic(t *testing.T) {
+	chartDir := filepath.Join("..", "..", "..", "charts", "tide")
+
+	cmd := exec.Command("helm", "template", chartDir)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("helm template failed: %v\n%s", err, out)
+	}
+
+	for _, want := range []string{
+		"TIDE_DEFAULT_VENDOR_MILESTONE\n          value: \"anthropic\"",
+		"TIDE_DEFAULT_VENDOR_PHASE\n          value: \"anthropic\"",
+		"TIDE_DEFAULT_VENDOR_PLAN\n          value: \"anthropic\"",
+		"TIDE_DEFAULT_VENDOR_TASK\n          value: \"anthropic\"",
+	} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("default helm template render missing %q (D-02 byte-identical-to-today default)", want)
+		}
+	}
+	if strings.Contains(string(out), "TIDE_VERIFIER_VENDOR") {
+		t.Error("default helm template render should NOT contain TIDE_VERIFIER_VENDOR (empty subagent.verify.vendor = genuinely unset)")
+	}
+}
+
+// TestHelmDeploymentTemplateVerifyLevelVendorOverride pins the per-level
+// override contract via a real `helm template` invocation: `--set
+// subagent.levels.task.vendor=openai` must render openai on
+// TIDE_DEFAULT_VENDOR_TASK while leaving the other three levels at the
+// chart default (D-02's per-level tier winning over subagent.defaults.vendor).
+func TestHelmDeploymentTemplateVerifyLevelVendorOverride(t *testing.T) {
+	chartDir := filepath.Join("..", "..", "..", "charts", "tide")
+
+	cmd := exec.Command("helm", "template", chartDir, "--set", "subagent.levels.task.vendor=openai")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("helm template failed: %v\n%s", err, out)
+	}
+
+	if !strings.Contains(string(out), "TIDE_DEFAULT_VENDOR_TASK\n          value: \"openai\"") {
+		t.Errorf("--set subagent.levels.task.vendor=openai should render openai on TIDE_DEFAULT_VENDOR_TASK, got:\n%s", out)
+	}
+	if !strings.Contains(string(out), "TIDE_DEFAULT_VENDOR_MILESTONE\n          value: \"anthropic\"") {
+		t.Error("overriding task vendor should NOT affect TIDE_DEFAULT_VENDOR_MILESTONE (per-level scoping)")
+	}
+}
+
 // TestHelmDeploymentTemplateVerifyPostureInstallVsUpgrade pins the CFG-02/D-05
 // install-vs-upgrade posture contract via real `helm template` invocations
 // (no cluster — `lookup` always returns empty under `helm template`, so the

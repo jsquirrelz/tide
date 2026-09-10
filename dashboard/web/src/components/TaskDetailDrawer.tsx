@@ -126,6 +126,24 @@ type ActionButton = {
 };
 
 /**
+ * 62-UI-SPEC §Component Contract 3 Task surface (Auto-Resolved decision 12):
+ * a Cull button is appended LAST to the arms for exactly these seven
+ * statuses — the explicit full list, not just Running. Terminal
+ * failure-family arms (Failed/PushLeaseFailed/PushLeakBlocked/Rejected/
+ * VerifyHalted) do NOT gain it: their dependents already never dispatch
+ * under the strict profile, so the button would be noise.
+ */
+const CULL_ELIGIBLE_STATUSES = new Set<StatusValue>([
+  "Pending",
+  "Dispatching",
+  "Running",
+  "Verifying",
+  "Paused",
+  "AwaitingApproval",
+  "Succeeded",
+]);
+
+/**
  * Build the Actions row buttons per UI-SPEC §10 "Locked button copy"
  * table. Commands are templated with the project / task / plan as
  * appropriate. This function is the SINGLE source of truth for the
@@ -134,6 +152,44 @@ type ActionButton = {
 function actionsForStatus(task: TaskDetailData): ActionButton[] {
   const proj = task.projectName;
   const plan = task.planName;
+  const base = ((): ActionButton[] => {
+    switch (task.status) {
+      case "Culled":
+        // 62-UI-SPEC §Component Contract 3 Task surface (Auto-Resolved
+        // decision 13): the D-06 recovery path is the ONLY verb on a
+        // terminal node — no dead verbs. `tide rescope` requires
+        // --goal-file (62-09); the copied command must run as pasted.
+        return [
+          {
+            variant: "secondary",
+            label: "Rescope parent plan",
+            command: `tide rescope plan/${plan} --goal-file <edited.md>`,
+          },
+        ];
+      default:
+        return actionsForNonTerminalStatus(task, proj, plan);
+    }
+  })();
+
+  if (CULL_ELIGIBLE_STATUSES.has(task.status)) {
+    return [
+      ...base,
+      {
+        variant: "destructive",
+        label: "Cull",
+        // D-62-12a correction: 62-06 shipped --force as required.
+        command: `tide cull task/${task.name} --force`,
+      },
+    ];
+  }
+  return base;
+}
+
+function actionsForNonTerminalStatus(
+  task: TaskDetailData,
+  proj: string,
+  plan: string,
+): ActionButton[] {
   switch (task.status) {
     case "AwaitingApproval":
       // Task-level approval — uses `tide approve <project>` (UI-SPEC §10
@@ -232,7 +288,9 @@ function actionsForStatus(task: TaskDetailData): ActionButton[] {
         },
       ];
     default:
-      // exhaustive switch — every StatusValue is covered above.
+      // exhaustive switch — every StatusValue is covered above except
+      // "Culled", which the outer actionsForStatus switch handles directly
+      // (this function is never invoked with task.status === "Culled").
       return [];
   }
 }

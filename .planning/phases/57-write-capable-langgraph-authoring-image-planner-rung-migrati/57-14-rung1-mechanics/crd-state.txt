@@ -1,0 +1,378 @@
+# task,systemcandidate,systemexperiment
+apiVersion: v1
+items:
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Task","metadata":{"annotations":{},"labels":{"tideproject.k8s/project":"shadow-pair-plan-rung-project","tideproject.k8s/wave-index":"0"},"name":"shadow-pair-plan-rung-reduce","namespace":"tide-shadow-pair-plan-rung"},"spec":{"declaredOutputPaths":["PLAN.md"],"filesTouched":["PLAN.md"],"planRef":"shadow-pair-plan-rung-plan","promptPath":"children/shadow-pair-plan-rung-task.json","tidepool":{"n":2,"reduce":{"minSuccess":2,"strategy":"quorum"},"rung":"plan","siblingOverrides":[{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:test"},{"image":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"}]}}}
+    creationTimestamp: "2026-07-25T20:39:32Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 3
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/tidepool-group: shadow-pair-plan-rung-reduce
+      tideproject.k8s/tidepool-role: reduce
+      tideproject.k8s/wave-index: "1"
+    name: shadow-pair-plan-rung-reduce
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: shadow-pair-plan-rung-plan
+      uid: c0f4cc12-9a0a-403a-abf5-6a726783c7d4
+    resourceVersion: "6530"
+    uid: 81f6a34a-a4f8-44e1-bfe2-35d67f20cee1
+  spec:
+    declaredOutputPaths:
+    - PLAN.md
+    dependsOn:
+    - shadow-pair-plan-rung-reduce-s0
+    - shadow-pair-plan-rung-reduce-s1
+    dev: {}
+    filesTouched:
+    - PLAN.md
+    gates: {}
+    planRef: shadow-pair-plan-rung-plan
+    promptPath: children/shadow-pair-plan-rung-task.json
+    tidepool:
+      "n": 2
+      reduce:
+        minSuccess: 2
+        strategy: quorum
+      rung: plan
+      siblingOverrides:
+      - image: ghcr.io/jsquirrelz/tide-claude-subagent:test
+      - image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    verification:
+      maxIterations: 0
+  status:
+    completedAt: "2026-07-25T20:44:47Z"
+    conditions:
+    - lastTransitionTime: "2026-07-25T20:39:33Z"
+      message: 'tidepool shadow-pair-plan-rung-reduce: waiting for all 2 sibling(s)
+        to reach a terminal phase'
+      reason: AwaitingDispatch
+      status: "True"
+      type: Reconciling
+    - lastTransitionTime: "2026-07-25T20:44:47Z"
+      message: tidepool quorum reduce reached reduce.minSuccess approvals; group converged
+        with no billable Job dispatched
+      reason: TidepoolQuorumApproved
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    creationTimestamp: "2026-07-25T20:39:33Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/tidepool-group: shadow-pair-plan-rung-reduce
+      tideproject.k8s/tidepool-index: "0"
+      tideproject.k8s/tidepool-role: sibling
+      tideproject.k8s/tidepool-winner: "true"
+      tideproject.k8s/wave-index: "0"
+    name: shadow-pair-plan-rung-reduce-s0
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: shadow-pair-plan-rung-plan
+      uid: c0f4cc12-9a0a-403a-abf5-6a726783c7d4
+    resourceVersion: "6521"
+    uid: 85623f1c-4cd0-4ef6-a036-b825e7d71a4f
+  spec:
+    declaredOutputPaths:
+    - PLAN.md
+    dev: {}
+    dispatchOverride:
+      image: ghcr.io/jsquirrelz/tide-claude-subagent:test
+    filesTouched:
+    - PLAN.md
+    gates: {}
+    planRef: shadow-pair-plan-rung-plan
+    promptPath: children/shadow-pair-plan-rung-task.json
+    rung: plan
+    verification:
+      maxIterations: 0
+  status:
+    attempt: 1
+    conditions:
+    - lastTransitionTime: "2026-07-25T20:39:33Z"
+      message: Job tide-task-85623f1c-4cd0-4ef6-a036-b825e7d71a4f-1 dispatched (attempt
+        1)
+      reason: Dispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-25T20:44:47Z"
+      message: Task completed successfully
+      reason: JobComplete
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+    startedAt: "2026-07-25T20:39:33Z"
+    taskSpanEmittedUID: 1588d51d-9ce2-4b1b-8705-4855d7e494f7
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: Task
+  metadata:
+    creationTimestamp: "2026-07-25T20:39:33Z"
+    finalizers:
+    - tideproject.k8s/task-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+      tideproject.k8s/tidepool-group: shadow-pair-plan-rung-reduce
+      tideproject.k8s/tidepool-index: "1"
+      tideproject.k8s/tidepool-role: sibling
+      tideproject.k8s/wave-index: "0"
+    name: shadow-pair-plan-rung-reduce-s1
+    namespace: tide-shadow-pair-plan-rung
+    ownerReferences:
+    - apiVersion: tideproject.k8s/v1alpha3
+      blockOwnerDeletion: true
+      controller: true
+      kind: Plan
+      name: shadow-pair-plan-rung-plan
+      uid: c0f4cc12-9a0a-403a-abf5-6a726783c7d4
+    resourceVersion: "5937"
+    uid: 2239b3e6-d82f-42bb-8d80-e259f2b14497
+  spec:
+    declaredOutputPaths:
+    - PLAN.md
+    dev: {}
+    dispatchOverride:
+      image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    filesTouched:
+    - PLAN.md
+    gates: {}
+    planRef: shadow-pair-plan-rung-plan
+    promptPath: children/shadow-pair-plan-rung-task.json
+    rung: plan
+    verification:
+      maxIterations: 0
+  status:
+    attempt: 1
+    conditions:
+    - lastTransitionTime: "2026-07-25T20:39:33Z"
+      message: Job tide-task-2239b3e6-d82f-42bb-8d80-e259f2b14497-1 dispatched (attempt
+        1)
+      reason: Dispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-25T20:40:33Z"
+      message: Task completed successfully
+      reason: JobComplete
+      status: "True"
+      type: Succeeded
+    loopStatus: {}
+    phase: Succeeded
+    startedAt: "2026-07-25T20:39:33Z"
+    taskSpanEmittedUID: e488f6c1-0577-4d2b-bd2c-ea069a49f5d2
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: SystemCandidate
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemCandidate","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-candidate","namespace":"tide-shadow-pair-plan-rung"},"spec":{"changedPaths":["cmd/tide-langgraph-verifier/","charts/tide/values.yaml"],"description":"Rung 1 (plan) shadow-pair candidate: the LangGraph write-capable authoring image as the plan-level planner runtime, compared against the CLI subagent incumbent at the SAME rung (Phase 57 MIG-04). This experiment is the cheap-tier mechanics lap (plan 57-14) — no promotion is applied from it.","identity":{"runtimeVersion":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},"kind":"runtime","projectRef":"shadow-pair-plan-rung-project","target":{"field":"image","level":"plan","value":"ghcr.io/jsquirrelz/tide-langgraph-verifier:test"},"version":"rung1-plan-mechanics"}}
+    creationTimestamp: "2026-07-25T20:27:23Z"
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: shadow-pair-plan-rung-candidate
+    namespace: tide-shadow-pair-plan-rung
+    resourceVersion: "4121"
+    uid: 9c2dfdad-7677-424a-b558-1bcb79c6a606
+  spec:
+    changedPaths:
+    - cmd/tide-langgraph-verifier/
+    - charts/tide/values.yaml
+    description: 'Rung 1 (plan) shadow-pair candidate: the LangGraph write-capable
+      authoring image as the plan-level planner runtime, compared against the CLI
+      subagent incumbent at the SAME rung (Phase 57 MIG-04). This experiment is the
+      cheap-tier mechanics lap (plan 57-14) — no promotion is applied from it.'
+    identity:
+      runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    kind: runtime
+    projectRef: shadow-pair-plan-rung-project
+    target:
+      field: image
+      level: plan
+      value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    version: rung1-plan-mechanics
+  status:
+    conditions:
+    - lastTransitionTime: "2026-07-25T20:27:24Z"
+      message: SystemCandidate resolved and labeled
+      reason: Validated
+      status: "True"
+      type: Ready
+    phase: Pending
+- apiVersion: tideproject.k8s/v1alpha3
+  kind: SystemExperiment
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-experiment","namespace":"tide-shadow-pair-plan-rung"},"spec":{"baseline":{"ref":"tide/run-shadow-pair-plan-rung-project-1785011098","summary":"Trailing baseline: the CLI (Claude Code) subagent's plan-level decomposition of fixture-prompt.md into PLAN.md plus Task children, committed on its own sibling branch. Compared against the LangGraph candidate sibling's decomposition of the SAME prompt at the SAME rung."},"candidateRef":"shadow-pair-plan-rung-candidate","projectRef":"shadow-pair-plan-rung-project","shadowPair":{"rung":"plan","tidepoolGroup":"shadow-pair-plan-rung-reduce"}}}
+    creationTimestamp: "2026-07-25T20:48:59Z"
+    finalizers:
+    - tideproject.k8s/systemexperiment-cleanup
+    generation: 1
+    labels:
+      tideproject.k8s/project: shadow-pair-plan-rung-project
+    name: shadow-pair-plan-rung-experiment
+    namespace: tide-shadow-pair-plan-rung
+    resourceVersion: "7499"
+    uid: c6aac61d-40b8-4bce-ae6c-71f5834018c0
+  spec:
+    baseline:
+      ref: tide/run-shadow-pair-plan-rung-project-1785011098
+      summary: 'Trailing baseline: the CLI (Claude Code) subagent''s plan-level decomposition
+        of fixture-prompt.md into PLAN.md plus Task children, committed on its own
+        sibling branch. Compared against the LangGraph candidate sibling''s decomposition
+        of the SAME prompt at the SAME rung.'
+    candidateRef: shadow-pair-plan-rung-candidate
+    projectRef: shadow-pair-plan-rung-project
+    shadowPair:
+      rung: plan
+      tidepoolGroup: shadow-pair-plan-rung-reduce
+  status:
+    candidateIdentity:
+      runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    candidateKind: runtime
+    candidateTarget:
+      field: image
+      level: plan
+      value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+    candidateVersion: rung1-plan-mechanics
+    conditions:
+    - lastTransitionTime: "2026-07-25T20:50:26Z"
+      message: Eval-budget headroom restored; System-loop dispatch may resume.
+      reason: EvalBudgetHeadroomRestored
+      status: "False"
+      type: EvalBudgetHalt
+    - lastTransitionTime: "2026-07-25T20:50:26Z"
+      message: Dispatched evaluator job tide-verifier-system-c6aac61d-40b8-4bce-ae6c-71f5834018c0-1
+        for candidate shadow-pair-plan-rung-candidate@rung1-plan-mechanics
+      reason: EvaluatorDispatched
+      status: "True"
+      type: Running
+    - lastTransitionTime: "2026-07-25T20:51:04Z"
+      message: 'Shadow-pair floor verdict BLOCKED recorded — evidence informs, the
+        human decides: run tide approve shadow-pair-plan-rung-project --system shadow-pair-plan-rung-experiment
+        to promote (annotation tideproject.k8s/approve-system=true) or annotate tideproject.k8s/reject=<reason>
+        to decline'
+      reason: AwaitingApproval
+      status: "True"
+      type: WaveOrLevelPaused
+    evaluation:
+      completedAt: "2026-07-25T20:51:04Z"
+      decision: BLOCKED
+    phase: AwaitingApproval
+kind: List
+metadata:
+  resourceVersion: ""
+---
+# kubectl get plan,task (children materialization check — must show ONLY fixture-authored objects)
+NAME                                              PHASE     STATUS   AGE
+plan.tideproject.k8s/shadow-pair-plan-rung-plan   Running            37m
+
+NAME                                                   PHASE       STATUS   AGE
+task.tideproject.k8s/shadow-pair-plan-rung-reduce      Succeeded            12m
+task.tideproject.k8s/shadow-pair-plan-rung-reduce-s0   Succeeded            12m
+task.tideproject.k8s/shadow-pair-plan-rung-reduce-s1   Succeeded            12m
+---
+# project spec/status (image unchanged + budget)
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Project","metadata":{"annotations":{},"labels":{"app.kubernetes.io/managed-by":"tide-fixture","app.kubernetes.io/name":"tide","tideproject.k8s/fixture":"shadow-pair-plan-rung"},"name":"shadow-pair-plan-rung-project","namespace":"tide-shadow-pair-plan-rung"},"spec":{"budget":{"absoluteCapCents":500},"gates":{"milestone":"auto","pauseBetweenWaves":false,"phase":"auto","plan":"auto","task":"auto"},"git":{"credsSecretRef":"tide-provider-secret","repoURL":"http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git"},"maxAttemptsPerTask":1,"providerSecretRef":"tide-provider-secret","schemaRevision":"v1alpha3","subagent":{"levels":{"plan":{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:test"}}},"targetRepo":"http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git"}}
+    tideproject.k8s/resume-system: "true"
+  creationTimestamp: "2026-07-25T20:14:14Z"
+  finalizers:
+  - tideproject.k8s/project-cleanup
+  generation: 3
+  labels:
+    app.kubernetes.io/managed-by: tide-fixture
+    app.kubernetes.io/name: tide
+    tideproject.k8s/fixture: shadow-pair-plan-rung
+  name: shadow-pair-plan-rung-project
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "7428"
+  uid: 42d08d27-518e-415f-b2b1-d6283955c122
+spec:
+  budget:
+    absoluteCapCents: 500
+    evalCapCents: 200
+  failureProfile: strict
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+  git:
+    credsSecretRef: tide-provider-secret
+    repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  maxAttemptsPerTask: 1
+  planAdmission: {}
+  providerSecretRef: tide-provider-secret
+  schemaRevision: v1alpha3
+  secretRefs: {}
+  subagent:
+    levels:
+      plan:
+        image: ghcr.io/jsquirrelz/tide-claude-subagent:test
+  targetRepo: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  verification: {}
+status:
+  boundaryPush: {}
+  budget:
+    costSpentCents: 120
+    plannerRolledUpUID: tide-project-42d08d27-518e-415f-b2b1-d6283955c122-1
+    tokensSpent: 42990
+    windowStart: "2026-07-25T20:25:10Z"
+  conditions:
+  - lastTransitionTime: "2026-07-25T20:24:58Z"
+    message: Init Job tide-init-42d08d27-518e-415f-b2b1-d6283955c122 completed successfully
+    reason: Initialized
+    status: "True"
+    type: Ready
+  - lastTransitionTime: "2026-07-25T20:24:58Z"
+    message: Planner Job tide-project-42d08d27-518e-415f-b2b1-d6283955c122-1 dispatched
+    reason: PlannerDispatched
+    status: "True"
+    type: AuthoringPlanner
+  - lastTransitionTime: "2026-07-25T20:25:05Z"
+    message: Clone Job succeeded; run branch provisioned.
+    observedGeneration: 2
+    reason: CloneSucceeded
+    status: "False"
+    type: CloneFailed
+  - lastTransitionTime: "2026-07-25T20:25:17Z"
+    message: Run branch "tide/run-shadow-pair-plan-rung-project-1785011098" pushed
+      to remote (job tide-push-42d08d27-518e-415f-b2b1-d6283955c122)
+    reason: Pushed
+    status: "True"
+    type: BoundaryPushed
+  git:
+    baseSHA: 7ac7ecc13aab46ae4d88c5523cf6ff48dde13214
+    branchName: tide/run-shadow-pair-plan-rung-project-1785011098
+    cloneComplete: true
+    lastPushedSHA: 3e8312d3b743ae445a3bb1a4dbe310fb7d04cfa0
+  loopStatus: {}
+  phase: Running
+  plannerSpanEmittedUID: 2a11f477-ff6e-4c39-97b0-cf92ca404e9b
+  projectReporterSpawnedUID: 2a11f477-ff6e-4c39-97b0-cf92ca404e9b

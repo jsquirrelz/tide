@@ -26,6 +26,8 @@ import NodeDetailPanel, {
 import ProjectSettingsPanel from "./components/ProjectSettingsPanel";
 import ArtifactViewer from "./components/ArtifactViewer";
 import ApproveStrip from "./components/ApproveStrip";
+import BudgetEnvelopeSection from "./components/BudgetEnvelopeSection";
+import OversightSection from "./components/OversightSection";
 import PhoenixTraceLink from "./components/PhoenixTraceLink";
 import { ResizeHandle, usePersistedSize } from "./components/ResizeHandle";
 import { useProjects } from "./lib/projects";
@@ -216,6 +218,20 @@ export default function App() {
   // Plan 37-08: full project detail (milestone/phase/plan lifecycle strings)
   // used to derive a node's gate-parked state for ArtifactViewer + ApproveStrip.
   const [projectDetail, setProjectDetail] = useState<ProjectDetail | null>(null);
+  // 62 WR-03: the "namespace project" selection key the current projectDetail
+  // payload belongs to. Read by the detail effect's catch to distinguish a
+  // transient refresh failure (same key — keep last-good data) from a failed
+  // fetch after a selection change (different key — stale cross-project data
+  // must be cleared).
+  const projectDetailForRef = useRef<string | null>(null);
+  // 62-18 gap closure: the SSE-driven refresh nonce for the open node panel.
+  // UAT finding: with a node panel open, a budget-envelope spec change and
+  // the controller-set BudgetExhausted condition never appeared until a full
+  // page reload plus a node re-click. Bumping this key re-runs the
+  // projectDetail effect below on every settled planning-event debounce.
+  // Deliberately App's own namespace-qualified fetch, not a payload lifted
+  // from PlanningDAGView's unqualified one (D-62-18a).
+  const [detailRefreshKey, setDetailRefreshKey] = useState(0);
   // Plan 46-05 (OBS-04): one-shot GET /api/v1/config fetch for phoenixBaseURL,
   // copying TelemetryView.tsx's fetch shape (TelemetryView's own fetch is
   // untouched — this is a separate one-shot call). "" = unset or fetch
@@ -305,12 +321,23 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedNode, selectedNamespace]);
+    // 62 WR-02: detailRefreshKey re-runs this fetch on every settled
+    // planning-event debounce, matching the projectDetail effect below —
+    // the open plan panel's "Plan check: iteration N of M · decision"
+    // mirror must track the verify loop live, not freeze at panel-open
+    // while the envelope/conditions sections of the same panel update.
+    // The refetch is cancelled-guarded and idempotent; plan nodes are the
+    // only kind that runs it.
+  }, [selectedNode, selectedNamespace, detailRefreshKey]);
 
   // Plan 26-04 (D-07): fetch the project-scoped global execution DAG when
   // showGlobalDAG is active. Mirrors the fetchPlan hook pattern in lib/tasks.ts.
-  // The API shape {projectName, tasks[]{name,phase,waveIndex,attempt,dependsOn}}
-  // maps identically to ProjectExecutionDAGData (phase → status coercion).
+  // The API shape {projectName, tasks[]{name,phase,waveIndex,attempt,dependsOn,
+  // tidepoolGroup?,tidepoolRole?,tidepoolWinner?,reduceStrategy?,
+  // reduceMinSuccess?}} maps to ProjectExecutionDAGData (phase → status
+  // coercion; the five tidepool fields — Phase 56 FAN-01/D-16 — pass through
+  // verbatim, omitempty on the wire so they're simply undefined here for a
+  // plain Task).
   useEffect(() => {
     if (!showGlobalDAG || !selectedProject) return;
     let cancelled = false;
@@ -340,6 +367,11 @@ export default function App() {
             waveIndex: number;
             attempt: number;
             dependsOn: string[];
+            tidepoolGroup?: string;
+            tidepoolRole?: "sibling" | "reduce";
+            tidepoolWinner?: boolean;
+            reduceStrategy?: string;
+            reduceMinSuccess?: number;
           }[];
         };
         if (cancelled) return;
@@ -352,6 +384,11 @@ export default function App() {
             waveIndex: t.waveIndex,
             attempt: t.attempt,
             dependsOn: t.dependsOn ?? [],
+            tidepoolGroup: t.tidepoolGroup,
+            tidepoolRole: t.tidepoolRole,
+            tidepoolWinner: t.tidepoolWinner,
+            reduceStrategy: t.reduceStrategy,
+            reduceMinSuccess: t.reduceMinSuccess,
           })),
         });
       })
@@ -395,20 +432,39 @@ export default function App() {
   useEffect(() => {
     if (!selectedProject) {
       setProjectDetail(null);
+      projectDetailForRef.current = null;
       return;
     }
     let cancelled = false;
+    const selectionKey = `${selectedNamespace ?? ""} ${selectedProject}`;
     fetchProject(selectedProject, selectedNamespace ?? undefined)
       .then((d) => {
-        if (!cancelled) setProjectDetail(d);
+        if (cancelled) return;
+        setProjectDetail(d);
+        projectDetailForRef.current = selectionKey;
       })
       .catch(() => {
-        if (!cancelled) setProjectDetail(null);
+        if (cancelled) return;
+        // 62 WR-03: keep the last-good detail on a transient SSE-driven
+        // refresh failure — with detailRefreshKey re-running this fetch many
+        // times per minute during an active run, nulling here would blank
+        // the open panel (and unmount ApproveStrip under an operator
+        // mid-approval) on a single dropped request. Clear only when the
+        // held payload belongs to a DIFFERENT project/namespace selection:
+        // stale cross-project data must never survive a selection change.
+        if (projectDetailForRef.current !== selectionKey) {
+          setProjectDetail(null);
+          projectDetailForRef.current = null;
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [selectedProject, selectedNamespace]);
+    // 62-18 gap closure: detailRefreshKey re-runs this SAME namespace-qualified
+    // fetch on every settled planning-event debounce, so the open node panel's
+    // envelope figures and blocking conditions track the cluster instead of
+    // going stale until a reload + re-click.
+  }, [selectedProject, selectedNamespace, detailRefreshKey]);
 
   // Plan 46-05 (OBS-04): one-shot fetch of GET /api/v1/config for
   // phoenixBaseURL, passed down as a prop to both PhoenixTraceLink mounts.
@@ -439,6 +495,15 @@ export default function App() {
   const onPlanClick = useCallback((name: string) => {
     setSelectedPlan(name);
     window.location.hash = `#/plan/${encodeURIComponent(name)}`;
+  }, []);
+
+  // 62-18 gap closure: bumps detailRefreshKey so the projectDetail effect
+  // below re-runs. Empty dep array is load-bearing (D-62-18c) — PlanningDAGView
+  // holds this in a ref, but App's own identity must stay stable too, or an
+  // unstable callback recreated every render would still be a hazard if that
+  // ref-copy discipline is ever relaxed on the child side.
+  const onPlanningRefresh = useCallback(() => {
+    setDetailRefreshKey((k) => k + 1);
   }, []);
 
   const onTaskClick = useCallback((name: string) => {
@@ -530,6 +595,7 @@ export default function App() {
               onPlanClick={onPlanClick}
               onNodeClick={onNodeClick}
               onConnectionStateChange={setConnState}
+              onPlanningRefresh={onPlanningRefresh}
             />
           </div>
         </div>
@@ -769,7 +835,38 @@ export default function App() {
               gateParked={gateParked}
             />
           </div>
-          {gateParked && <ApproveStrip projectName={selectedProject ?? ""} />}
+          {/* 62-UI-SPEC §Component Contract 2: after ArtifactViewer, before
+              Oversight. Plan surfaces get no gauge (owned by the section). */}
+          <BudgetEnvelopeSection
+            kind={selectedNode.kind}
+            name={selectedNode.name}
+            envelope={nodeRef?.envelope}
+            blockingConditions={nodeRef?.blockingConditions ?? []}
+          />
+          {/* 62-UI-SPEC §Component Contract 3: last in the scroll content,
+              above the sticky ApproveStrip when gate-parked. */}
+          <OversightSection
+            kind={selectedNode.kind}
+            name={selectedNode.name}
+            status={nodeRef?.phase ?? ""}
+            parentName={nodeRef?.parent ?? ""}
+            blockingConditions={nodeRef?.blockingConditions ?? []}
+          />
+          {/* 62-UI-SPEC §Component Contract 4 (WR-06): rescopePark must be
+              DERIVED here. The destructive-supersede copy shipped dead
+              because this sole call site never passed the prop, so an
+              operator approving a rescope-parked node saw the ordinary
+              "Awaiting approval" text for what is actually a destructive
+              supersede. Same condition source OversightSection and
+              BudgetEnvelopeSection already read. */}
+          {gateParked && (
+            <ApproveStrip
+              projectName={selectedProject ?? ""}
+              rescopePark={(nodeRef?.blockingConditions ?? []).some(
+                (c) => c.type === "RescopeHold",
+              )}
+            />
+          )}
         </>
       );
     }

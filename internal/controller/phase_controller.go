@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -188,6 +189,38 @@ func (r *PhaseReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		}
 	}
 
+	// 4c. Phase 62 OVR-02: hold/kill/re-plan a rescoped Phase before any
+	// dispatch logic below runs. Tasks are not rescopable (D-05); this hook
+	// is intentionally absent from TaskReconciler.
+	if phase.Spec.Rescope != nil {
+		rescopeProject := r.resolveProject(ctx, &phase)
+		if held, res, rErr := reconcileRescope(ctx, r.Client, r.Scheme, rescopeProject, &phase, "phase", r.Deps, r.sharedPVCName()); rErr != nil {
+			return ctrl.Result{}, rErr
+		} else if held {
+			return res, nil
+		}
+	}
+
+	// 4d. Phase 62 OVR-03: evaluate this Phase's own budget envelope (if
+	// configured) and stamp its OWN ConditionBudgetExhausted (D-62-10a — a
+	// dispatching descendant reads it via checkOversightHolds, never patches
+	// it). Non-fatal on error: a budget evaluation failure must not block
+	// the reconcile loop the way a dispatch error would.
+	if phase.Spec.Budget != nil {
+		settled, reserved, bErr := budget.SubtreeCommittedCents(ctx, r.Client, r.Deps.Reservations, phase.Namespace, "Phase", phase.Name)
+		if bErr != nil {
+			logger.Error(bErr, "budget envelope: SubtreeCommittedCents failed (non-fatal)", "phase", phase.Name)
+		} else if sErr := setBudgetExhaustedIfNeeded(ctx, r.Client, &phase, settled+reserved, phase.Spec.Budget.AllocatedCents, time.Now()); sErr != nil {
+			logger.Error(sErr, "setBudgetExhaustedIfNeeded failed (non-fatal)", "phase", phase.Name)
+		}
+	}
+
+	// 4e. Phase 62 Plan 16 (D-16 gap closure): mint the oversight.resume span
+	// for a completed `tide resume phase/<name>`, if one hasn't fired yet.
+	// Gated ONLY on the resume annotation, never on Spec.Budget != nil — an
+	// envelope edited away after a park must not strand the span.
+	emitBudgetResumeSpanIfNeeded(ctx, r.Client, &phase)
+
 	// 5. Phase 3: planner dispatch body (REQ-SUB-01, D-A2).
 	if r.Deps.Dispatcher != nil {
 		return r.reconcilePlannerDispatch(ctx, &phase)
@@ -236,7 +269,19 @@ func (r *PhaseReconciler) resolveProjectNameForPhase(ctx context.Context, ph *ti
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tideprojectv1alpha3.Phase) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
-	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ph.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+
+	// Phase 59 FAN-04 T-59-07-02: a scratch Phase synthesized by
+	// ensureRungHostingChain (hosting_chain.go) for a milestone-rung
+	// generate-and-filter round is a materialization anchor only — it must
+	// NEVER itself be dispatched as a planner. Checked FIRST, before any
+	// other state-transition logic.
+	if ph.Labels[owner.LabelGenerateFilterHost] == "true" {
+		return ctrl.Result{}, nil
+	}
+
+	// Culled joins the terminal set (D-06) — see plan_controller.go's
+	// terminal short-circuit for the WR-09 succession-fight rationale.
+	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || ph.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed || ph.Status.Phase == tideprojectv1alpha3.LevelPhaseCulled {
 		return ctrl.Result{}, nil
 	}
 
@@ -280,6 +325,16 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 	// Phase 12 D-01/D-04: approval never jumps a level to Succeeded past its children.
 	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseAwaitingApproval {
 		if gates.CheckApprove(ph, "phase") {
+			// Phase 62 OVR-02/D-01: when this approval is superseding a
+			// rescope-parked re-plan, cull the old subtree through the SAME
+			// cascade cull uses BEFORE ever consuming the approve annotation
+			// or resuming — self-guards to done=true (no-op) when no rescope
+			// is pending, so ordinary approvals are unaffected.
+			if done, sErr := rescopeSupersedeOnApproval(ctx, r.Client, r.Deps.Reservations, r.resolveProject(ctx, ph), ph, "phase"); sErr != nil {
+				return ctrl.Result{}, sErr
+			} else if !done {
+				return ctrl.Result{RequeueAfter: 2 * time.Second}, nil
+			}
 			// Consume annotation + return to Running + record ApprovedByUser (D-04).
 			// Requeue immediately — the Running branch calls handleJobCompletion
 			// which owns the ChildCount-gated succession (D-03 invariant).
@@ -331,6 +386,11 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 			return ctrl.Result{}, fmt.Errorf("idempotency: list plans: %w", lErr)
 		}
 		for i := range existingPlans.Items {
+			// Phase 62 D-01: an old, rescope-superseded child stays held
+			// (visible, inert) but must not block a fresh re-plan dispatch.
+			if rescopeChildExcluded(&existingPlans.Items[i]) {
+				continue
+			}
 			if existingPlans.Items[i].Spec.PhaseRef == ph.Name || metav1.IsControlledBy(&existingPlans.Items[i], ph) {
 				// Phase already has a child Plan — planner already authored; skip dispatch.
 				return ctrl.Result{}, nil
@@ -365,6 +425,15 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		if held, res := checkDispatchHolds(ctx, earlyProject, "phase", ph.Name); held {
 			return res, nil
 		}
+		// Phase 62 OVR-01/02/03: the node-scoped sibling hold chain (culled ->
+		// rescope-held -> budget-exhausted) — see checkOversightHolds in
+		// oversight_holds.go. Called immediately AFTER checkDispatchHolds
+		// (D-62-10c: two readable concepts, never folded into one).
+		if held, res, oErr := checkOversightHolds(ctx, r.Client, earlyProject, "phase", ph.Name, ph); oErr != nil {
+			return ctrl.Result{}, oErr
+		} else if held {
+			return res, nil
+		}
 	}
 
 	// D3 in-flight cap gate — BEFORE pool Acquire (D-03: no slot leak).
@@ -392,6 +461,50 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 
 	project := r.resolveProject(ctx, ph)
 
+	// Phase 54 D-06 + Phase 63 PROV-01 D-06: recognized-but-not-enabled
+	// vendor gate, plus the non-default-vendor-requires-explicit-model gate
+	// — resolve BEFORE building the planner envelope and park benignly
+	// (never Failed, never silent) rather than dispatch a Job the subagent
+	// image would refuse.
+	if parked, res, gErr := vendorDispatchGate(ctx, r.Client, r.Recorder, ph, &ph.Status.Conditions, project, "phase", r.Deps.HelmProviderDefaults); gErr != nil {
+		return ctrl.Result{}, gErr
+	} else if parked {
+		return res, nil
+	}
+
+	// Phase 59 FAN-04 D-01/D-02/D-03: config-declared/planner-emitted
+	// generate-and-filter round trigger — inserted BEFORE the single-planner
+	// dispatch tail below. Config gate CLOSED at "phase" -> triggered=false,
+	// this function falls through byte-identical (D-15). project may be nil
+	// here (unlike plan/milestone/project, this reconciler has no earlier
+	// nil-project guard) — the trigger is skipped rather than risking a nil
+	// deref, matching the existing secretUID/projectUID nil-guards below.
+	if project != nil {
+		// Phase 61 FAN-05 D-12: mutual-exclusion check — BEFORE either round
+		// trigger below. Both level-wide gates open, or this Phase authoring
+		// both request fields, parks loudly rather than silently picking one.
+		if conflicted, res, cErr := checkTournamentGenerateFilterConflict(ctx, r.Client, r.Recorder, r.Deps, ph, &ph.Status.Conditions, "phase", ph.Spec.GenerateFilter != nil, ph.Spec.Tournament != nil); cErr != nil {
+			return ctrl.Result{}, cErr
+		} else if conflicted {
+			return res, nil
+		}
+
+		if triggered, res, tErr := triggerGenerateFilterRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, ph, &ph.Status.Conditions, project, "phase", ph.Spec.GenerateFilter); tErr != nil {
+			return ctrl.Result{}, tErr
+		} else if triggered {
+			return res, nil
+		}
+
+		// Phase 61 FAN-05 D-09/D-10: config-declared/planner-emitted
+		// tournament round trigger — mirrors the generate-and-filter trigger
+		// immediately above.
+		if triggered, res, tErr := triggerTournamentRound(ctx, r.Client, r.Scheme, r.Recorder, r.Deps, ph, &ph.Status.Conditions, project, "phase", ph.Spec.Tournament); tErr != nil {
+			return ctrl.Result{}, tErr
+		} else if triggered {
+			return res, nil
+		}
+	}
+
 	// Phase 04.1 P1.2 fix: planner Jobs now share the full Phase 2 dispatch
 	// contract via podjob.BuildJobSpec(Kind=JobKindPlanner).
 	attempt := 1 // phase planner dispatch is single-shot per ROADMAP scope
@@ -400,8 +513,24 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 	if plannerCaps.Iterations <= 0 {
 		plannerCaps.Iterations = defaultPlannerIterations
 	}
+
+	// Mint the signed token BEFORE building the envelope (plan 63-10 live
+	// finding, Rule 1 root fix — mirrors plan_controller.go's identical fix):
+	// the prior ordering built+marshaled envIn with an empty token
+	// placeholder and minted the real token only afterward for
+	// opts.SignedToken (the LEGACY CLI ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN
+	// env-var path, jobspec.go), so EnvelopeIn's own SignedToken field — the
+	// ONLY credential the LangGraph image's init_chat_model construction
+	// reads — was ALWAYS empty for every phase-level dispatch. Anthropic
+	// masked this via the legacy env-var fallback; openai has none and
+	// failed closed with "Missing credentials" (live-observed).
+	token, err := credproxy.Sign(r.Deps.SigningKey, string(ph.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("mint planner signed token: %w", err)
+	}
+
 	plannerPrompt := outcomePromptOf(project)
-	envIn, envInJSON, err := BuildPlannerEnvelope("phase", ph, project, attempt, "", plannerPrompt, pkgdispatch.Caps{
+	envIn, envInJSON, err := BuildPlannerEnvelope("phase", ph, project, attempt, token, plannerPrompt, pkgdispatch.Caps{
 		WallClockSeconds: int(plannerCaps.WallClockSeconds),
 		Iterations:       int(plannerCaps.Iterations),
 	}, credproxyEndpoint, r.Deps.HelmProviderDefaults, ph.Spec.SharedContext)
@@ -409,10 +538,32 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		return ctrl.Result{}, fmt.Errorf("build planner envelope: %w", err)
 	}
 
-	// Mint a signed token for the credproxy sidecar.
-	token, err := credproxy.Sign(r.Deps.SigningKey, string(ph.UID), time.Duration(plannerCaps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("mint planner signed token: %w", err)
+	// Phase 59 D-04/D-18 second trigger leg: tell the phase planner the
+	// PLAN-level generate-filter ceiling ONLY when that child level's own
+	// config gate is open — a closed gate leaves GenerateFilterN unset (dark
+	// = byte-identical prompt, mirrors FanoutMaxShape's guarded injection).
+	// Resolved through the SAME ResolveTidepoolRails chokepoint
+	// triggerGenerateFilterRound checks a config-declared request against
+	// (hosting_chain.go) — one resolution point, prompt-promise and
+	// round-trigger admission can never drift.
+	if gfDefaults, gateOpen := r.Deps.GenerateFilterDefaults["plan"]; gateOpen && gfDefaults.Enabled {
+		envIn.GenerateFilterN = ResolveTidepoolRails(project, "plan", r.Deps.FanoutDefaults).MaxShape
+		envInJSON, err = json.Marshal(envIn)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("marshal planner envelope with generate-filter ceiling: %w", err)
+		}
+	}
+
+	// Phase 61 FAN-05 D-09/D-10 second trigger leg: tell the phase planner
+	// the PLAN-level tournament ceiling ONLY when that child level's own
+	// config gate is open — mirrors the GenerateFilterN injection
+	// immediately above.
+	if tDefaults, gateOpen := r.Deps.TournamentDefaults["plan"]; gateOpen && tDefaults.Enabled {
+		envIn.TournamentN = ResolveTidepoolRails(project, "plan", r.Deps.FanoutDefaults).MaxShape
+		envInJSON, err = json.Marshal(envIn)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("marshal planner envelope with tournament ceiling: %w", err)
+		}
 	}
 
 	var secretUID string
@@ -467,6 +618,7 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		ProjectUID:           projectUID,
 		Caps:                 plannerCaps,
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		// D-02/Phase 46: literal true — cross-reconcile dispatch-time site;
 		// the parent's sampled bit is not persisted (RESEARCH Pitfall 3's
 		// rejected schema change; see docs/observability.md).
@@ -648,7 +800,7 @@ func (r *PhaseReconciler) handleJobCompletion(ctx context.Context, ph *tideproje
 	alreadySpawned := ph.Status.PhaseReporterSpawnedUID != "" &&
 		(completedJob == nil || ph.Status.PhaseReporterSpawnedUID == spawnKey)
 	if !alreadySpawned {
-		skipMessageSpans := pkgdispatch.SelfInstruments(ResolveProvider(project, "phase", r.Deps.HelmProviderDefaults).Vendor)
+		skipMessageSpans := pkgdispatch.SelfInstruments(resolveImage(project, "phase", r.Deps.HelmProviderDefaults))
 		// 46 D-05/OBS-02/OBS-03: enrichment values computed from the SAME inputs
 		// this level's AGENT span used above, so the reporter's LLM spans carry
 		// byte-identical session.id/metadata/tags.
@@ -769,6 +921,12 @@ func (r *PhaseReconciler) handleJobCompletion(ctx context.Context, ph *tideproje
 	// condition, skip the park — don't re-park an already-approved level.
 	if project != nil {
 		policy := gates.EvaluatePolicy(project.Spec.Gates, "phase")
+		// Phase 62 OVR-02/D-62-08c: a re-planned artifact always crosses the
+		// human gate before its subtree supersedes the old one, regardless
+		// of gate config. gates.EvaluatePolicy itself stays untouched.
+		if rescopeForcesApprovalPark(ph) {
+			policy = gates.PolicyApprove
+		}
 		if policy == gates.PolicyApprove || policy == gates.PolicyPause {
 			alreadyApproved := false
 			if c := meta.FindStatusCondition(ph.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused); c != nil {
@@ -1000,6 +1158,15 @@ func (r *PhaseReconciler) patchPhaseAwaitingApproval(ctx context.Context, ph *ti
 	if policy == gates.PolicyPause {
 		reason = tideprojectv1alpha3.ReasonPausedAtBoundary
 		message = "Phase paused at boundary; requires explicit resume"
+	}
+	// Phase 62 OVR-02/D-01: when a rescope hold is active, the park is
+	// warning the operator that approving supersedes (culls) the old
+	// subtree. Reads the hold condition directly (the gate-policy override
+	// above is the sole park-decision call site per file) — the two signals
+	// are equivalent in this window (Task 1 sets the hold in the same pass
+	// it stamps RescopeAppliedRevision).
+	if checkRescopeHold(ph) {
+		message = rescopeParkMessage
 	}
 	// Optimistic lock: a stale-snapshot re-park must not blind-merge over a
 	// concurrent approve's Running+ApprovedByUser write — that clobber consumes

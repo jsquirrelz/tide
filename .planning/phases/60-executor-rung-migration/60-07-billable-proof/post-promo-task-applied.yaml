@@ -1,0 +1,19 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  name: post-promo-task
+  namespace: tide-shadow-pair-task-rung
+  labels:
+    tideproject.k8s/project: shadow-pair-task-rung-project
+    tideproject.k8s/wave-index: "0"
+spec:
+  planRef: shadow-pair-task-rung-plan
+  promptPath: "children/post-promo-task.json"
+  filesTouched:
+    - main.go
+    - main_test.go
+  declaredOutputPaths:
+    - main.go
+    - main_test.go
+  verification:
+    gateCommand: "go build ./... && go test ./..."

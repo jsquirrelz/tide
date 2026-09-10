@@ -157,7 +157,7 @@ func defaultInspectorPodRunner(
 	ns, projectUID, artifactPath, pvcName string,
 	out, errOut io.Writer,
 ) error {
-	podName := fmt.Sprintf("tide-inspect-%s", randSuffix(8))
+	podName := fmt.Sprintf("tide-inspect-%s", randSuffix())
 
 	// D-11: Race-free readiness wait implemented INSIDE the pod via a shell
 	// loop. The loop has two stages:
@@ -310,11 +310,11 @@ func waitForPodRunning(ctx context.Context, cs kubernetes.Interface, ns, podName
 	}
 }
 
-// randSuffix returns a random lowercase alphanumeric string of length n.
-// Used for inspector pod name generation.
-func randSuffix(n int) string {
+// randSuffix returns a random 8-char lowercase alphanumeric string.
+// Used for inspector/loader/export/rescope pod name generation.
+func randSuffix() string {
 	const chars = "abcdefghijklmnopqrstuvwxyz0123456789"
-	b := make([]byte, n)
+	b := make([]byte, 8)
 	for i := range b {
 		b[i] = chars[rand.Intn(len(chars))]
 	}

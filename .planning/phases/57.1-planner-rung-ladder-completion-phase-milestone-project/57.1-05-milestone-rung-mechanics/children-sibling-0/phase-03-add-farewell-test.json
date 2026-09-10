@@ -1,0 +1,8 @@
+{
+  "kind": "Phase",
+  "name": "phase-03-add-farewell-test",
+  "spec": {
+    "milestoneRef": "add-farewell-feature",
+    "dependsOn": ["phase-01-add-farewell-function"]
+  }
+}

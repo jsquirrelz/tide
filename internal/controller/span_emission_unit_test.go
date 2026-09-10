@@ -44,6 +44,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
@@ -1181,7 +1182,7 @@ func TestBuildLevelEnrichmentNilProject(t *testing.T) {
 
 func TestSynthesizeEvaluatorSpanNilJob(t *testing.T) {
 	exp := setupSpanExporter(t)
-	gotID, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", nil, ProviderDefaults{}, nil, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
+	gotID, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", nil, ProviderDefaults{}, VerifyDefaults{}, nil, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
 	if gotOK {
 		t.Errorf("synthesizeEvaluatorSpan(nil job) ok = true, want false")
 	}
@@ -1212,7 +1213,7 @@ func TestSynthesizeEvaluatorSpanNilProjectSkipsEmission(t *testing.T) {
 		},
 	}
 
-	gotID, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", nil, ProviderDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
+	gotID, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", nil, ProviderDefaults{}, VerifyDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
 	if gotOK {
 		t.Errorf("synthesizeEvaluatorSpan(nil project) ok = true, want false")
 	}
@@ -1255,7 +1256,7 @@ func TestSynthesizeEvaluatorSpanEmitsEvaluatorKind(t *testing.T) {
 	// rather than a hardcoded value.
 	helmDefaults := ProviderDefaults{Image: "verifier-fallback-image"}
 
-	gotID, gotSampled, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "test-task-1", project, helmDefaults, job, out, true, "verifier-v1", trace.SpanID{})
+	gotID, gotSampled, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "test-task-1", project, helmDefaults, VerifyDefaults{}, job, out, true, "verifier-v1", trace.SpanID{})
 	if !gotOK {
 		t.Fatalf("synthesizeEvaluatorSpan(succeeded) = false, want true")
 	}
@@ -1294,6 +1295,64 @@ func TestSynthesizeEvaluatorSpanEmitsEvaluatorKind(t *testing.T) {
 
 	if _, found := attrValue(span.Attributes, "human_intervention"); found {
 		t.Errorf("human_intervention must be absent for an APPROVED verdict, found it set")
+	}
+}
+
+// TestSynthesizeEvaluatorSpanUsesVerifierOwnVendorModel is the WR-02
+// regression: the EVALUATOR span must report the VERIFIER's OWN resolved
+// vendor/model (chartDefaults.Vendor/Model via resolveVerifierVendor/
+// resolveVerifierModel), not the executor's ResolveProvider borrow, once
+// subagent.verify.vendor/model (D-07/D-08) diverges from the level's own
+// Subagent config.
+func TestSynthesizeEvaluatorSpanUsesVerifierOwnVendorModel(t *testing.T) {
+	exp := setupSpanExporter(t)
+
+	start := mustTime(t, "2026-07-19T10:00:00Z")
+	end := mustTime(t, "2026-07-19T10:05:00Z")
+	job := &batchv1.Job{
+		Status: batchv1.JobStatus{
+			StartTime:      &metav1.Time{Time: start},
+			CompletionTime: &metav1.Time{Time: end},
+			Conditions: []batchv1.JobCondition{
+				{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
+			},
+		},
+	}
+	// The executor's own resolved model, via Project.Spec.Subagent.Model —
+	// deliberately DIFFERENT from verifyDefaults.Model below, so a passing
+	// assertion on the verifier's value proves the span did NOT fall through
+	// to the executor's ResolveProvider borrow.
+	project := spanEmissionFixtureProject(testProjectUID, "executor-own-model")
+	out := pkgdispatch.EnvelopeOut{
+		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved},
+	}
+	verifyDefaults := VerifyDefaults{Vendor: "verifier-only-vendor", Model: "verifier-only-model"}
+
+	_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "test-task-1", project, ProviderDefaults{}, verifyDefaults, job, out, true, "verifier-v1", trace.SpanID{})
+	if !gotOK {
+		t.Fatalf("synthesizeEvaluatorSpan = false, want true")
+	}
+
+	spans := exp.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("recorded %d spans, want exactly 1", len(spans))
+	}
+	span := spans[0]
+
+	provider, ok := attrValue(span.Attributes, "llm.provider")
+	if !ok {
+		t.Fatal("span missing llm.provider attribute")
+	}
+	if provider.AsString() != "verifier-only-vendor" {
+		t.Errorf("WR-02 regression: llm.provider = %q, want the verifier's OWN resolved vendor %q (not the executor's)", provider.AsString(), "verifier-only-vendor")
+	}
+
+	model, ok := attrValue(span.Attributes, "llm.model_name")
+	if !ok {
+		t.Fatal("span missing llm.model_name attribute")
+	}
+	if model.AsString() != "verifier-only-model" {
+		t.Errorf("WR-02 regression: llm.model_name = %q, want the verifier's OWN resolved model %q (not the executor's %q)", model.AsString(), "verifier-only-model", "executor-own-model")
 	}
 }
 
@@ -1342,7 +1401,7 @@ func TestSynthesizeEvaluatorSpanSiblingOfAgentSpan(t *testing.T) {
 	out := pkgdispatch.EnvelopeOut{
 		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictRepairable},
 	}
-	_, _, evalOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", project, ProviderDefaults{}, verifyJob, out, true, "verifier-v1", sharedParentSpanID)
+	_, _, evalOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", project, ProviderDefaults{}, VerifyDefaults{}, verifyJob, out, true, "verifier-v1", sharedParentSpanID)
 	if !evalOK {
 		t.Fatalf("synthesizeEvaluatorSpan = false, want true")
 	}
@@ -1427,7 +1486,7 @@ func TestSynthesizeEvaluatorSpanHumanInterventionOnBlockedOnly(t *testing.T) {
 			project := spanEmissionFixtureProject(testProjectUID, "claude-test-model")
 			out := pkgdispatch.EnvelopeOut{Verdict: tc.verdict}
 
-			_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", project, ProviderDefaults{}, job, out, tc.verdict != nil, "v1", trace.SpanID{})
+			_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "task-1", project, ProviderDefaults{}, VerifyDefaults{}, job, out, tc.verdict != nil, "v1", trace.SpanID{})
 			if !gotOK {
 				t.Fatalf("synthesizeEvaluatorSpan(%s) = false, want true", tc.name)
 			}
@@ -1470,7 +1529,7 @@ func TestSynthesizeEvaluatorSpanDegradedEnvelope(t *testing.T) {
 	// caller; Phase 52 parameterizes the same loop contract per level
 	// (plan-check re-plan, etc.), so this also proves the function does not
 	// hardcode "task".
-	_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "plan", "plan-1", project, ProviderDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
+	_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "plan", "plan-1", project, ProviderDefaults{}, VerifyDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, "v1", trace.SpanID{})
 	if !gotOK {
 		t.Fatalf("synthesizeEvaluatorSpan(degraded) = false, want true")
 	}
@@ -1496,5 +1555,223 @@ func TestSynthesizeEvaluatorSpanDegradedEnvelope(t *testing.T) {
 	evalResult, ok := attrValue(span.Attributes, "evaluation.result")
 	if !ok || evalResult.AsString() != "" {
 		t.Errorf("evaluation.result attribute = %v (found=%v), want empty string (nil Verdict)", evalResult, ok)
+	}
+}
+
+// ─── buildLevelEnrichmentWithLabels (Phase 62 Plan 05, D-62-05d) ──────────
+
+// TestBuildLevelEnrichmentWithLabelsSibling — a sibling's tidepool labels
+// (group + role + index) land in the metadata JSON under tidepool_group/
+// tidepool_role/tidepool_index and add the "tidepool" tag.
+func TestBuildLevelEnrichmentWithLabelsSibling(t *testing.T) {
+	project := spanEmissionFixtureProject(testProjectUID, "")
+	objLabels := map[string]string{
+		owner.LabelTidepoolGroup: "reduce-abc",
+		owner.LabelTidepoolRole:  "sibling",
+		owner.LabelTidepoolIndex: "1",
+	}
+
+	md, tags := buildLevelEnrichmentWithLabels(project, "task", "sibling-task-1", "", objLabels)
+	decoded := decodeMetadata(t, md)
+
+	if decoded["tidepool_group"] != "reduce-abc" {
+		t.Errorf("metadata[tidepool_group] = %q, want %q", decoded["tidepool_group"], "reduce-abc")
+	}
+	if decoded["tidepool_role"] != "sibling" {
+		t.Errorf("metadata[tidepool_role] = %q, want %q", decoded["tidepool_role"], "sibling")
+	}
+	if decoded["tidepool_index"] != "1" {
+		t.Errorf("metadata[tidepool_index] = %q, want %q", decoded["tidepool_index"], "1")
+	}
+	if !containsTag(tags, "tidepool") {
+		t.Errorf("tags = %v, want to contain %q", tags, "tidepool")
+	}
+}
+
+// TestBuildLevelEnrichmentWithLabelsReduceOmitsIndex — the reduce CR
+// carries a group and a role but no index; tidepool_index must be OMITTED
+// rather than emitted as an empty string.
+func TestBuildLevelEnrichmentWithLabelsReduceOmitsIndex(t *testing.T) {
+	project := spanEmissionFixtureProject(testProjectUID, "")
+	objLabels := map[string]string{
+		owner.LabelTidepoolGroup: "reduce-abc",
+		owner.LabelTidepoolRole:  "reduce",
+	}
+
+	md, tags := buildLevelEnrichmentWithLabels(project, "task", "reduce-abc", "", objLabels)
+	decoded := decodeMetadata(t, md)
+
+	if _, ok := decoded["tidepool_index"]; ok {
+		t.Errorf("metadata[tidepool_index] present = %v, want absent for the reduce CR", decoded["tidepool_index"])
+	}
+	if decoded["tidepool_role"] != "reduce" {
+		t.Errorf("metadata[tidepool_role] = %q, want %q", decoded["tidepool_role"], "reduce")
+	}
+	if !containsTag(tags, "tidepool") {
+		t.Errorf("tags = %v, want to contain %q", tags, "tidepool")
+	}
+}
+
+// TestBuildLevelEnrichmentWithLabelsNoTidepoolKeysByteIdentical — a label
+// map carrying none of the three tidepool keys produces output
+// byte-identical to buildLevelEnrichment's nil-labels case (no regression).
+func TestBuildLevelEnrichmentWithLabelsNoTidepoolKeysByteIdentical(t *testing.T) {
+	project := spanEmissionFixtureProject(testProjectUID, "")
+	otherLabels := map[string]string{"tideproject.k8s/wave-index": "2", "some-other-label": "x"}
+
+	gotMD, gotTags := buildLevelEnrichmentWithLabels(project, "task", "my-task", "", otherLabels)
+	wantMD, wantTags := buildLevelEnrichment(project, "task", "my-task", "")
+
+	if gotMD != wantMD {
+		t.Errorf("buildLevelEnrichmentWithLabels(no tidepool keys) metadata = %q, want byte-identical to buildLevelEnrichment %q", gotMD, wantMD)
+	}
+	if len(gotTags) != len(wantTags) {
+		t.Errorf("buildLevelEnrichmentWithLabels(no tidepool keys) tags = %v, want %v", gotTags, wantTags)
+	}
+	for i := range wantTags {
+		if gotTags[i] != wantTags[i] {
+			t.Errorf("tags[%d] = %q, want %q", i, gotTags[i], wantTags[i])
+		}
+	}
+}
+
+// TestBuildLevelEnrichmentWithLabelsNilProject — nil-safe, matches
+// buildLevelEnrichment's own nil-project convention.
+func TestBuildLevelEnrichmentWithLabelsNilProject(t *testing.T) {
+	md, tags := buildLevelEnrichmentWithLabels(nil, "task", "my-task", "", map[string]string{owner.LabelTidepoolGroup: "g"})
+	if md != "" {
+		t.Errorf("buildLevelEnrichmentWithLabels(nil project) metadata = %q, want empty", md)
+	}
+	if tags != nil {
+		t.Errorf("buildLevelEnrichmentWithLabels(nil project) tags = %v, want nil", tags)
+	}
+}
+
+// ─── tide.tidepool.* span attributes (Phase 62 Plan 05, D-62-05d) ─────────
+
+// TestSynthesizePlannerSpanTidepoolAttributesFromJobLabels — a completed
+// Job carrying the three tidepool labels (podjob.BuildJobSpec propagates
+// them from the dispatching Task) produces a span carrying
+// tide.tidepool.group/tide.tidepool.role.
+func TestSynthesizePlannerSpanTidepoolAttributesFromJobLabels(t *testing.T) {
+	exp := setupSpanExporter(t)
+
+	start := mustTime(t, "2026-08-06T10:00:00Z")
+	end := mustTime(t, "2026-08-06T10:05:00Z")
+	job := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Labels: map[string]string{
+				owner.LabelTidepoolGroup: "reduce-xyz",
+				owner.LabelTidepoolRole:  "sibling",
+				owner.LabelTidepoolIndex: "0",
+			},
+		},
+		Status: batchv1.JobStatus{
+			StartTime:      &metav1.Time{Time: start},
+			CompletionTime: &metav1.Time{Time: end},
+			Conditions: []batchv1.JobCondition{
+				{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
+			},
+		},
+	}
+	project := spanEmissionFixtureProject(testProjectUID, "claude-test-model")
+
+	_, _, gotOK := synthesizePlannerSpan(context.Background(), "task", "sibling-task-1", "", project, ProviderDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, trace.SpanID{})
+	if !gotOK {
+		t.Fatalf("synthesizePlannerSpan(tidepool sibling) = false, want true")
+	}
+
+	spans := exp.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("recorded %d spans, want exactly 1", len(spans))
+	}
+	span := spans[0]
+
+	group, ok := attrValue(span.Attributes, "tide.tidepool.group")
+	if !ok || group.AsString() != "reduce-xyz" {
+		t.Errorf("tide.tidepool.group attribute = %v (found=%v), want %q", group, ok, "reduce-xyz")
+	}
+	role, ok := attrValue(span.Attributes, "tide.tidepool.role")
+	if !ok || role.AsString() != "sibling" {
+		t.Errorf("tide.tidepool.role attribute = %v (found=%v), want %q", role, ok, "sibling")
+	}
+}
+
+// TestSynthesizePlannerSpanNoTidepoolAttributesForNonTidepoolTask — a
+// completed Job with no tidepool labels (the ordinary, non-fan-out case —
+// every existing caller today) produces a span with ZERO tide.tidepool.*
+// attributes.
+func TestSynthesizePlannerSpanNoTidepoolAttributesForNonTidepoolTask(t *testing.T) {
+	exp := setupSpanExporter(t)
+
+	start := mustTime(t, "2026-08-06T10:00:00Z")
+	end := mustTime(t, "2026-08-06T10:05:00Z")
+	job := &batchv1.Job{
+		Status: batchv1.JobStatus{
+			StartTime:      &metav1.Time{Time: start},
+			CompletionTime: &metav1.Time{Time: end},
+			Conditions: []batchv1.JobCondition{
+				{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
+			},
+		},
+	}
+	project := spanEmissionFixtureProject(testProjectUID, "claude-test-model")
+
+	_, _, gotOK := synthesizePlannerSpan(context.Background(), "task", "ordinary-task-1", "", project, ProviderDefaults{}, job, pkgdispatch.EnvelopeOut{}, false, trace.SpanID{})
+	if !gotOK {
+		t.Fatalf("synthesizePlannerSpan(non-tidepool) = false, want true")
+	}
+
+	spans := exp.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("recorded %d spans, want exactly 1", len(spans))
+	}
+	for _, key := range []attribute.Key{"tide.tidepool.group", "tide.tidepool.role", "tide.tidepool.index"} {
+		if _, found := attrValue(spans[0].Attributes, key); found {
+			t.Errorf("non-tidepool span unexpectedly carries %q", key)
+		}
+	}
+}
+
+// TestSynthesizeEvaluatorSpanTidepoolAttributesFromJobLabels — mirrors
+// TestSynthesizePlannerSpanTidepoolAttributesFromJobLabels for the
+// EVALUATOR sibling span: the verifier Job's own labels (also propagated by
+// podjob.BuildJobSpec's JobKindVerifier branch) carry the group/role.
+func TestSynthesizeEvaluatorSpanTidepoolAttributesFromJobLabels(t *testing.T) {
+	exp := setupSpanExporter(t)
+
+	start := mustTime(t, "2026-08-06T10:00:00Z")
+	end := mustTime(t, "2026-08-06T10:05:00Z")
+	job := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Labels: map[string]string{
+				owner.LabelTidepoolGroup: "reduce-xyz",
+				owner.LabelTidepoolRole:  "sibling",
+				owner.LabelTidepoolIndex: "0",
+			},
+		},
+		Status: batchv1.JobStatus{
+			StartTime:      &metav1.Time{Time: start},
+			CompletionTime: &metav1.Time{Time: end},
+			Conditions: []batchv1.JobCondition{
+				{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
+			},
+		},
+	}
+	project := spanEmissionFixtureProject(testProjectUID, "claude-test-model")
+	out := pkgdispatch.EnvelopeOut{Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved}}
+
+	_, _, gotOK := synthesizeEvaluatorSpan(context.Background(), "task", "sibling-task-1", project, ProviderDefaults{}, VerifyDefaults{}, job, out, true, "verifier-v1", trace.SpanID{})
+	if !gotOK {
+		t.Fatalf("synthesizeEvaluatorSpan(tidepool sibling) = false, want true")
+	}
+
+	spans := exp.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("recorded %d spans, want exactly 1", len(spans))
+	}
+	group, ok := attrValue(spans[0].Attributes, "tide.tidepool.group")
+	if !ok || group.AsString() != "reduce-xyz" {
+		t.Errorf("tide.tidepool.group attribute = %v (found=%v), want %q", group, ok, "reduce-xyz")
 	}
 }

@@ -45,7 +45,7 @@ def test_verdict_path_writes_findings_beside_out(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "true"]},
             )
         )
@@ -56,7 +56,7 @@ def test_verdict_path_writes_findings_beside_out(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0
@@ -81,7 +81,7 @@ def test_dominance_rewrite_writes_findings_too(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "false", "true"]},
             )
         )
@@ -92,7 +92,7 @@ def test_dominance_rewrite_writes_findings_too(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0
@@ -116,7 +116,7 @@ def test_empty_commands_blocked_arm_writes_findings_too(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "", "commands": []},
             )
         )
@@ -127,7 +127,7 @@ def test_empty_commands_blocked_arm_writes_findings_too(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result("nothing to check"),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result("nothing to check"),
     )
 
     assert exit_code == 0
@@ -154,7 +154,7 @@ def test_no_verify_context_writes_no_findings(
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     in_path = tmp_path / "in.json"
     in_path.write_text(
-        json.dumps(envelope_in_dict(provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"}))
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
     )
     stub_path = tmp_path / "termination-log"
 
@@ -162,7 +162,7 @@ def test_no_verify_context_writes_no_findings(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: "the gate command passed",
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: "the gate command passed",
     )
 
     assert exit_code == 0
@@ -186,9 +186,11 @@ def test_envelope_missing_writes_no_findings(tmp_path: Path) -> None:
 
 def test_unsupported_vendor_writes_no_findings(tmp_path: Path, envelope_in_dict) -> None:
     """_fail's unsupported-vendor arm (exit 1, no verdict ever assembled):
-    same absence-is-correct reasoning as envelope-missing."""
+    same absence-is-correct reasoning as envelope-missing. "google" is
+    outside SUPPORTED_VENDORS ({"anthropic", "openai"} as of Phase 63
+    D-08/PROV-01; Gemini is out of scope this milestone)."""
     in_path = tmp_path / "in.json"
-    in_path.write_text(json.dumps(envelope_in_dict(provider={"vendor": "openai", "model": "gpt-x"})))
+    in_path.write_text(json.dumps(envelope_in_dict(provider={"vendor": "google", "model": "gemini-x"})))
     stub_path = tmp_path / "termination-log"
 
     exit_code = entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path))
@@ -204,11 +206,11 @@ def test_agent_error_writes_no_findings(tmp_path: Path, envelope_in_dict) -> Non
     reasoning as envelope-missing/unsupported-vendor."""
     in_path = tmp_path / "in.json"
     in_path.write_text(
-        json.dumps(envelope_in_dict(provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"}))
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
     )
     stub_path = tmp_path / "termination-log"
 
-    def _raising_run_agent(model, prompt):  # noqa: ARG001
+    def _raising_run_agent(model, prompt, *, usage_sink: dict | None = None):  # noqa: ARG001
         raise RuntimeError("boom")
 
     exit_code = entrypoint.main(
@@ -249,7 +251,7 @@ def test_findings_write_oserror_never_masks_the_relay(
     in_path.write_text(
         json.dumps(
             envelope_in_dict(
-                provider={"vendor": "langgraph", "model": "claude-sonnet-4-6"},
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
                 verify={"gateCommand": "true", "commands": ["true", "true"]},
             )
         )
@@ -260,7 +262,7 @@ def test_findings_write_oserror_never_masks_the_relay(
         in_path=str(in_path),
         termination_message_path=str(stub_path),
         build_model=lambda env: object(),
-        run_agent_fn=lambda model, prompt: _approved_llm_result(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
     )
 
     assert exit_code == 0
@@ -270,6 +272,128 @@ def test_findings_write_oserror_never_masks_the_relay(
     assert stub["gateDecision"] == "APPROVED"
     assert stub["findingsCount"] == 0
     assert not (tmp_path / "findings.json").exists()
+
+
+# ---------------------------------------------------------------------------
+# Phase 63 plan 63-14: gate_output.json — the failing gate command's real
+# captured stdout/stderr, persisted beside findings.json/out.json.
+# ---------------------------------------------------------------------------
+
+
+def test_gate_output_artifact_persists_beside_findings(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """A failing gate command's captured stdout survives into gate_output.json
+    beside findings.json/out.json, with the failing command string and its
+    exit code alongside the captured output — the evidence 63-09's root-cause
+    investigation needed but never had."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "pytest-leak-guard")
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                verify={"gateCommand": "true", "commands": ["true", "echo distinctive-marker-xyz && false"]},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
+    )
+
+    assert exit_code == 0
+    gate_output_path = tmp_path / "gate_output.json"
+    assert gate_output_path.exists()
+    gate_output_doc = json.loads(gate_output_path.read_text())
+    commands = gate_output_doc["commands"]
+    assert len(commands) == 2
+    assert commands[0]["command"] == "true"
+    assert commands[0]["exitCode"] == 0
+    failing = commands[1]
+    assert failing["command"] == "echo distinctive-marker-xyz && false"
+    assert failing["exitCode"] == 1
+    assert "distinctive-marker-xyz" in failing["output"]
+
+    # The findings.json Finding's evidence still begins with the existing
+    # prefix AND now carries the real output as a bounded tail.
+    findings_doc = json.loads((tmp_path / "findings.json").read_text())
+    gate_findings = [f for f in findings_doc["findings"] if f["dimension"] == "gate-command"]
+    assert len(gate_findings) == 1
+    assert gate_findings[0]["evidence"].startswith(
+        "command 'echo distinctive-marker-xyz && false' exited with exit_code=1"
+    )
+    assert "distinctive-marker-xyz" in gate_findings[0]["evidence"]
+
+
+def test_gate_output_artifact_absent_when_no_verify_context(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """No gate command at all (env.verify absent) writes no gate_output.json
+    and changes no existing verdict behavior — mirrors
+    test_no_verify_context_writes_no_findings's absence-is-correct
+    reasoning."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}))
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: "the gate command passed",
+    )
+
+    assert exit_code == 0
+    assert not (tmp_path / "gate_output.json").exists()
+
+
+def test_gate_output_write_oserror_never_masks_the_relay(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """A raising envelope.write_gate_output on an otherwise-green verdict
+    path must not affect main()'s return code or the out.json/findings.json/
+    termination-stub relay — mirrors
+    test_findings_write_oserror_never_masks_the_relay's fail-soft posture."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "pytest-leak-guard")
+
+    def _raising_write_gate_output(path, *, entries):  # noqa: ARG001
+        raise OSError("disk full")
+
+    monkeypatch.setattr(entrypoint.envelope, "write_gate_output", _raising_write_gate_output)
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+                verify={"gateCommand": "true", "commands": ["true", "true"]},
+            )
+        )
+    )
+    stub_path = tmp_path / "termination-log"
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub_path),
+        build_model=lambda env: object(),
+        run_agent_fn=lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
+    )
+
+    assert exit_code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["verdict"]["verdict"] == "APPROVED"
+    assert (tmp_path / "findings.json").exists()
+    assert not (tmp_path / "gate_output.json").exists()
 
 
 # ---------------------------------------------------------------------------

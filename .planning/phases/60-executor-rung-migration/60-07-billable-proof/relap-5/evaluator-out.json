@@ -1,0 +1,12 @@
+{
+  "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+  "kind": "TaskEnvelopeOut",
+  "exitCode": 0,
+  "result": "{\"verdict\":\"APPROVED\",\"summary\":\"LangGraph candidate clears all four floor criteria: coherent tool-loop with successful error recovery, valid commit fidelity, diff correctly implements the task with passing gate result, and effective error recovery from failing test runs.\",\"findings\":[]}",
+  "terminalReason": "",
+  "verdict": {
+    "verdict": "APPROVED",
+    "summary": "LangGraph candidate clears all four floor criteria: coherent tool-loop with successful error recovery, valid commit fidelity, diff correctly implements the task with passing gate result, and effective error recovery from failing test runs.",
+    "findings": []
+  }
+}

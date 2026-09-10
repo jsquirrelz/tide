@@ -49,7 +49,31 @@ type ExecutionDAGHandler struct {
 // Reuses planTaskCard (same field names the frontend's ExecutionTaskData expects).
 type projectExecutionDAGResponse struct {
 	ProjectName string         `json:"projectName"`
-	Tasks       []planTaskCard `json:"tasks"`
+	Tasks       []tidepoolCard `json:"tasks"`
+}
+
+// tidepoolCard extends planTaskCard with additive tidepool provenance fields
+// (Phase 56 FAN-01/D-16). A plain Task (no tidepool membership) carries none
+// of these keys — all five are omitempty, so the JSON shape for pre-existing
+// consumers is unchanged. Embeds planTaskCard so the base fields flatten
+// into the same top-level JSON keys the frontend's ExecutionTaskData already
+// expects (name/phase/waveIndex/attempt/dependsOn).
+type tidepoolCard struct {
+	planTaskCard
+
+	// TidepoolGroup is the reduce CR's name — the group ID shared by every
+	// sibling and the reduce CR itself. Absent on an ordinary Task.
+	TidepoolGroup string `json:"tidepoolGroup,omitempty"`
+	// TidepoolRole is "sibling" or "reduce". Absent on an ordinary Task.
+	TidepoolRole string `json:"tidepoolRole,omitempty"`
+	// TidepoolWinner is true on exactly one sibling per group — the D-07
+	// branch-per-sibling integration marker. Absent (false, omitted) on
+	// every non-winner card.
+	TidepoolWinner bool `json:"tidepoolWinner,omitempty"`
+	// ReduceStrategy/ReduceMinSuccess are populated only on the reduce CR's
+	// card, from Spec.Tidepool.Reduce. Absent on sibling and plain cards.
+	ReduceStrategy   string `json:"reduceStrategy,omitempty"`
+	ReduceMinSuccess int32  `json:"reduceMinSuccess,omitempty"`
 }
 
 // Get implements GET /api/v1/projects/{name}/execution-dag[?namespace=foo].
@@ -97,8 +121,9 @@ func (h *ExecutionDAGHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Build cards. Reuse planTaskCard (same JSON shape the frontend expects).
-	cards := make([]planTaskCard, 0, len(tasks.Items))
+	// Build cards. Reuse planTaskCard (same JSON shape the frontend expects)
+	// additively extended with tidepool provenance (Phase 56 FAN-01/D-16).
+	cards := make([]tidepoolCard, 0, len(tasks.Items))
 	for i := range tasks.Items {
 		tk := &tasks.Items[i]
 		phase := tk.Status.Phase
@@ -109,13 +134,23 @@ func (h *ExecutionDAGHandler) Get(w http.ResponseWriter, r *http.Request) {
 		if deps == nil {
 			deps = []string{}
 		}
-		cards = append(cards, planTaskCard{
-			Name:      tk.Name,
-			Phase:     phase,
-			WaveIndex: waveByTask[tk.Name],
-			Attempt:   tk.Status.Attempt,
-			DependsOn: deps,
-		})
+		card := tidepoolCard{
+			planTaskCard: planTaskCard{
+				Name:      tk.Name,
+				Phase:     phase,
+				WaveIndex: waveByTask[tk.Name],
+				Attempt:   tk.Status.Attempt,
+				DependsOn: deps,
+			},
+			TidepoolGroup:  tk.Labels[owner.LabelTidepoolGroup],
+			TidepoolRole:   tk.Labels[owner.LabelTidepoolRole],
+			TidepoolWinner: tk.Labels[owner.LabelTidepoolWinner] == "true",
+		}
+		if tp := tk.Spec.Tidepool; tp != nil && tp.Reduce != nil {
+			card.ReduceStrategy = tp.Reduce.Strategy
+			card.ReduceMinSuccess = tp.Reduce.MinSuccess
+		}
+		cards = append(cards, card)
 	}
 
 	// Sort: (waveIndex ASC, name ASC) — deterministic output for both the

@@ -1,0 +1,73 @@
+{
+    "apiVersion": "tideproject.k8s/v1alpha3",
+    "kind": "SystemExperiment",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"tideproject.k8s/v1alpha3\",\"kind\":\"SystemExperiment\",\"metadata\":{\"annotations\":{},\"name\":\"shadow-pair-plan-rung-experiment\",\"namespace\":\"tide-shadow-pair-plan-rung\"},\"spec\":{\"baseline\":{\"ref\":\"tide/run-shadow-pair-plan-rung-project-1785011098\",\"summary\":\"Trailing baseline: the CLI (Claude Code) subagent's plan-level decomposition of fixture-prompt.md into PLAN.md plus Task children, committed on its own sibling branch. Compared against the LangGraph candidate sibling's decomposition of the SAME prompt at the SAME rung.\"},\"candidateRef\":\"shadow-pair-plan-rung-candidate\",\"projectRef\":\"shadow-pair-plan-rung-project\",\"shadowPair\":{\"rung\":\"plan\",\"tidepoolGroup\":\"shadow-pair-plan-rung-reduce\"}}}\n"
+        },
+        "creationTimestamp": "2026-07-25T20:48:59Z",
+        "finalizers": [
+            "tideproject.k8s/systemexperiment-cleanup"
+        ],
+        "generation": 1,
+        "labels": {
+            "tideproject.k8s/project": "shadow-pair-plan-rung-project"
+        },
+        "name": "shadow-pair-plan-rung-experiment",
+        "namespace": "tide-shadow-pair-plan-rung",
+        "resourceVersion": "7499",
+        "uid": "c6aac61d-40b8-4bce-ae6c-71f5834018c0"
+    },
+    "spec": {
+        "baseline": {
+            "ref": "tide/run-shadow-pair-plan-rung-project-1785011098",
+            "summary": "Trailing baseline: the CLI (Claude Code) subagent's plan-level decomposition of fixture-prompt.md into PLAN.md plus Task children, committed on its own sibling branch. Compared against the LangGraph candidate sibling's decomposition of the SAME prompt at the SAME rung."
+        },
+        "candidateRef": "shadow-pair-plan-rung-candidate",
+        "projectRef": "shadow-pair-plan-rung-project",
+        "shadowPair": {
+            "rung": "plan",
+            "tidepoolGroup": "shadow-pair-plan-rung-reduce"
+        }
+    },
+    "status": {
+        "candidateIdentity": {
+            "runtimeVersion": "ghcr.io/jsquirrelz/tide-langgraph-verifier:test"
+        },
+        "candidateKind": "runtime",
+        "candidateTarget": {
+            "field": "image",
+            "level": "plan",
+            "value": "ghcr.io/jsquirrelz/tide-langgraph-verifier:test"
+        },
+        "candidateVersion": "rung1-plan-mechanics",
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-07-25T20:50:26Z",
+                "message": "Eval-budget headroom restored; System-loop dispatch may resume.",
+                "reason": "EvalBudgetHeadroomRestored",
+                "status": "False",
+                "type": "EvalBudgetHalt"
+            },
+            {
+                "lastTransitionTime": "2026-07-25T20:50:26Z",
+                "message": "Dispatched evaluator job tide-verifier-system-c6aac61d-40b8-4bce-ae6c-71f5834018c0-1 for candidate shadow-pair-plan-rung-candidate@rung1-plan-mechanics",
+                "reason": "EvaluatorDispatched",
+                "status": "True",
+                "type": "Running"
+            },
+            {
+                "lastTransitionTime": "2026-07-25T20:51:04Z",
+                "message": "Shadow-pair floor verdict BLOCKED recorded — evidence informs, the human decides: run tide approve shadow-pair-plan-rung-project --system shadow-pair-plan-rung-experiment to promote (annotation tideproject.k8s/approve-system=true) or annotate tideproject.k8s/reject=\u003creason\u003e to decline",
+                "reason": "AwaitingApproval",
+                "status": "True",
+                "type": "WaveOrLevelPaused"
+            }
+        ],
+        "evaluation": {
+            "completedAt": "2026-07-25T20:51:04Z",
+            "decision": "BLOCKED"
+        },
+        "phase": "AwaitingApproval"
+    }
+}

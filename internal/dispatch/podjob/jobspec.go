@@ -25,7 +25,6 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -230,7 +229,99 @@ type BuildOptions struct {
 	// tip. Empty → no checkout init container (see WorktreeCheckoutImage doc
 	// — the two fields are set together or not at all).
 	WorktreeBranch string
+
+	// OTLPEndpoint is the manager's own OTEL collector endpoint (D-11,
+	// Plan 54-04), forwarded onto the subagent container unchanged so its
+	// TracerProvider resolves the SAME collector value the manager's own
+	// otelinit reads. Mirrors reporter_jobspec.go's ReporterOptions.OTLPEndpoint
+	// exactly, but this is genuinely NEW plumbing for this Job type — the
+	// long-running verifier/subagent Job never had OTLP env before this plan
+	// (the reporter Job is a separate, short-lived Job type that already had
+	// it). Empty → tracing-dark no-op: none of the three OTLP env vars are
+	// stamped (otelinit precedent).
+	OTLPEndpoint string
+
+	// OTLPHeadersSecret is the per-namespace Secret NAME (never a decoded
+	// value) whose OTEL_EXPORTER_OTLP_HEADERS key is mounted via secretKeyRef
+	// with Optional:true — a missing mirror degrades to unauthenticated
+	// export rather than blocking dispatch. Only consulted when OTLPEndpoint
+	// is also non-empty. Mirrors the controller package's reporter_jobspec.go
+	// ReporterOTLPHeadersSecretName/ReporterOTLPHeadersSecretKey contract;
+	// podjob cannot import that package (dispatch import firewall), so the
+	// key name is a local constant (otlpHeadersEnvVarName) naming that
+	// contract instead.
+	OTLPHeadersSecret string
+
+	// EgressProxyEndpoint is the full proxy URL (scheme + host + port)
+	// resolved by the chart for the shared egress-proxy Service (Phase 57
+	// MIG-01, plan 57-10). When set, HTTPS_PROXY/HTTP_PROXY/NO_PROXY (both
+	// letter cases) are stamped on the subagent container so its subprocess
+	// traffic routes through the allowlist the plan 57-09 NetworkPolicy
+	// requires. Empty means no proxy env is emitted at all — the PodSpec
+	// stays byte-identical to pre-egress behavior (mirrors every other
+	// "empty = off" chokepoint in this struct).
+	EgressProxyEndpoint string
+
+	// ShadowCandidateUID / ShadowReferenceUID are the shadow-pair floor
+	// evaluator's sibling Task UIDs (quick task 260729-lge2). Set ONLY by
+	// the systemloop shadow dispatch when it builds the evaluator's
+	// JobKindVerifier Job; empty on every other Job. Non-empty →
+	// TIDE_SHADOW_CANDIDATE_UID / TIDE_SHADOW_REFERENCE_UID are stamped on
+	// the subagent container so the pod-side deterministic pre-step
+	// (cmd/tide-langgraph-verifier/verifier/shadow_evidence.py) can read
+	// each sibling's out.json from its OWN mounted project PVC — the
+	// manager itself no longer reads sibling envelopes cross-namespace.
+	// Empty = off, mirrors GateCommand/EgressProxyEndpoint's "empty = off"
+	// doc voice.
+	ShadowCandidateUID string
+	ShadowReferenceUID string
+
+	// FilterCandidateUID is the generate-and-filter dispatch's ONE candidate
+	// Task UID (Phase 59 FAN-04) — empty = off, the one candidate this
+	// filter-verifier judges blind — no reference leg, unlike shadow-pair.
+	// Set ONLY by the generate-filter dispatch when it builds a per-candidate
+	// K=1 verifier Job; empty on every other Job. Non-empty ->
+	// TIDE_FILTER_CANDIDATE_UID is stamped on the subagent container so the
+	// pod-side deterministic pre-step
+	// (cmd/tide-langgraph-verifier/verifier/filter_evidence.py) can read that
+	// ONE candidate's out.json from its own mounted project PVC. Independent
+	// of ShadowCandidateUID/ShadowReferenceUID — setting one does not affect
+	// the other.
+	FilterCandidateUID string
+
+	// EnvelopeSeatSuffix, when non-empty, is appended to the parentUID
+	// used for the /workspace/envelopes/<uid> PVC directory
+	// (in.json/out.json/findings.json) — WITHOUT altering the
+	// tideproject.k8s/task-uid Job/Pod LABEL or the TIDE_TASK_UID env var
+	// credproxy binds its token-subject check against (D-C3); both stay
+	// the real parentUID unconditionally regardless of this field.
+	//
+	// Phase 58 FAN-03: K adversarial-verification judge-panel seats
+	// dispatched for the SAME Task share one Task UID. Without this field
+	// every seat's envelope-writer init container would write in.json to
+	// the IDENTICAL PVC path — whichever seat's pod writes last would
+	// silently overwrite every other seat's envelope, and every seat's
+	// subagent would then read the SAME (wrong) seat's Lens/vendor/model
+	// instead of its own, defeating the whole panel's diversity guarantee.
+	// A non-empty suffix (dispatchVerifier's K>1 branch only) gives each
+	// seat its own envelope directory: TIDE_ENVELOPE_DIR is stamped onto
+	// the envelope-writer's write target, TIDE_ENVELOPE_PATH is stamped
+	// onto the subagent's read target (the SAME override already honored
+	// by claude-subagent and the tide-langgraph-verifier Python
+	// entrypoint — both fall back to the TIDE_TASK_UID-derived default
+	// when unset), and the ReadOnly variant's second (RW envelopes/)
+	// VolumeMount targets the suffixed directory. Empty (every
+	// pre-Phase-58 caller) preserves today's exact
+	// /workspace/envelopes/<parentUID> path, byte-identical.
+	EnvelopeSeatSuffix string
 }
+
+// otlpHeadersEnvVarName is the OTEL_EXPORTER_OTLP_HEADERS env var / secret
+// data key name. Mirrors the controller package's reporter_jobspec.go
+// ReporterOTLPHeadersSecretKey constant — podjob cannot import that package
+// (dispatch import firewall enforced by `make lint`'s verify-dispatch-imports
+// target), so the literal is duplicated here rather than shared.
+const otlpHeadersEnvVarName = "OTEL_EXPORTER_OTLP_HEADERS"
 
 // BuildJobSpec returns a complete *batchv1.Job for executor or planner dispatch
 // at the given attempt number, ready for client.Create. The caller is responsible
@@ -344,6 +435,20 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		}
 	}
 
+	// 2b. Phase 62 Plan 05 (OBS-06 D-62-05d): propagate the dispatching
+	// object's tidepool sibling-group identity onto the Job it labels, so
+	// internal/controller's retroactive span synthesizers can read
+	// tide.tidepool.* straight off completedJob.Labels without a signature
+	// change that would otherwise ripple into every one of their five
+	// caller files. opts.Task takes priority (the executor/verifier's own
+	// dispatch object); opts.ParentObj is the fallback (the generic
+	// level-verify path, e.g. a filter-verify dispatch against a tidepool
+	// sibling with no opts.Task set). Every other level's object carries
+	// none of these three keys, so this is a no-op there — mirrors
+	// buildLevelEnrichmentWithLabels' own "absent, never fabricated"
+	// discipline.
+	applyTidepoolLabels(labels, opts)
+
 	// 3. Compute the PVC subPath for per-Project isolation (Blocker #2/#3).
 	// subPath must be a relative path (K8s rejects absolute). When ProjectUID is empty
 	// (planner Job created before Project resolves), use parentUID as the path prefix
@@ -359,17 +464,31 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	//    The env var drives the in.json path inside the PVC slice.
 	envelopeUID := parentUID
 
+	// envelopePathUID is the directory-naming UID for the envelope-writer's
+	// PVC path (in.json/out.json/findings.json) and, when ReadOnly, the
+	// second VolumeMount's MountPath/SubPath. Distinct from envelopeUID
+	// (which stays the real parentUID for TIDE_TASK_UID / credproxy token
+	// binding, D-C3) only when opts.EnvelopeSeatSuffix is set — see that
+	// field's doc comment (Phase 58 FAN-03 K-panel seats). Empty suffix
+	// (every pre-Phase-58 caller) is byte-identical to envelopeUID.
+	envelopePathUID := envelopeUID + opts.EnvelopeSeatSuffix
+	envelopeDir := "/workspace/envelopes/" + envelopePathUID
+
 	// 5. Build envelope-writer init container (standard init — NOT a sidecar).
-	// Writes EnvelopeIn JSON to /workspace/envelopes/{uid}/in.json via base64-decode.
+	// Writes EnvelopeIn JSON to {envelopeDir}/in.json via base64-decode.
+	// TIDE_ENVELOPE_DIR carries the (possibly seat-suffixed) target
+	// directory; TIDE_TASK_UID stays the real parentUID unconditionally
+	// (D-C3 credproxy binding).
 	envelopeB64 := base64.StdEncoding.EncodeToString(opts.EnvelopeInJSON)
 	envelopeWriter := corev1.Container{
 		Name:  ContainerNameEnvelopeWriter,
 		Image: "busybox:stable",
 		Command: []string{"sh", "-c",
-			`mkdir -p /workspace/envelopes/${TIDE_TASK_UID} && echo "$ENVELOPE_IN_B64" | base64 -d > /workspace/envelopes/${TIDE_TASK_UID}/in.json`,
+			`mkdir -p "$TIDE_ENVELOPE_DIR" && echo "$ENVELOPE_IN_B64" | base64 -d > "$TIDE_ENVELOPE_DIR/in.json"`,
 		},
 		Env: []corev1.EnvVar{
 			{Name: "TIDE_TASK_UID", Value: envelopeUID},
+			{Name: "TIDE_ENVELOPE_DIR", Value: envelopeDir},
 			{Name: "ENVELOPE_IN_B64", Value: envelopeB64},
 		},
 		VolumeMounts: []corev1.VolumeMount{
@@ -401,7 +520,13 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// + the subagent's cert env so the PodSpec stays valid (no mount → missing-volume API error)
 	// and coherent (no dangling SSL_CERT_FILE pointing at an empty emptyDir). The $0 stub
 	// subagent makes no provider call, so dropping the localhost base-url plumbing is harmless.
-	credproxyEnabled := opts.Project != nil && opts.Project.Spec.ProviderSecretRef != ""
+	//
+	// Phase 63 D-10: credproxy is ALSO enabled when a Project carries no singular
+	// ProviderSecretRef but at least one providers[] entry has its own SecretRef —
+	// e.g. an Anthropic-only Project migrating a second provider in via its own
+	// Secret before ever setting the (now-legacy) singular field.
+	credproxyEnabled := opts.Project != nil &&
+		(opts.Project.Spec.ProviderSecretRef != "" || anyProviderSecretRef(opts.Project.Spec.Providers))
 
 	credproxy := corev1.Container{
 		Name:  ContainerNameCredproxy,
@@ -410,7 +535,6 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		RestartPolicy: ptr.To(corev1.ContainerRestartPolicyAlways),
 		Env: []corev1.EnvVar{
 			{Name: "TIDE_TASK_UID", Value: envelopeUID},
-			{Name: "TIDE_PROXY_LISTEN", Value: "0.0.0.0:8443"},
 			// Phase 04.1 P4.2: inject operator-extended allowlist as JSON array.
 			// marshalAllowedRoutes returns "[]" when Providers is empty or has no
 			// AllowedRoutes — credproxy treats this as baseline-only mode.
@@ -421,33 +545,45 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 				return "[]"
 			}()},
 		},
-		EnvFrom: func() []corev1.EnvFromSource {
-			// Always include the signing-key secret.
-			srcs := []corev1.EnvFromSource{
-				{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "tide-signing-key"}}},
-			}
-			// Only add the provider secret when a name is set — K8s rejects empty
-			// SecretRef.Name (Required value validation).
-			// Guard against nil Project (e.g. planner Jobs created before Project resolves).
-			if opts.Project != nil && opts.Project.Spec.ProviderSecretRef != "" {
-				srcs = append(srcs, corev1.EnvFromSource{
-					SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: opts.Project.Spec.ProviderSecretRef}},
-				})
-			}
-			return srcs
-		}(),
+		EnvFrom: buildCredproxyEnvFrom(opts),
 		VolumeMounts: []corev1.VolumeMount{
 			{
 				Name:      VolumeCertShared,
 				MountPath: "/etc/tide/proxy",
 			},
 		},
+		// credproxy binds loopback-only (127.0.0.1:8443, a deliberate security
+		// property — T-61-09-01). A TCPSocketAction is dialed by kubelet FROM
+		// THE NODE against the Pod IP and can structurally never reach a
+		// loopback bind; an ExecAction instead runs via the container
+		// runtime's exec mechanism, attaching to the credproxy container's OWN
+		// network namespace, so it CAN reach 127.0.0.1.
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
-				TCPSocket: &corev1.TCPSocketAction{
-					Port: intstr.FromInt32(8443),
+				Exec: &corev1.ExecAction{
+					Command: []string{"/usr/local/bin/credproxy", "-check-ready"},
 				},
 			},
+		},
+		// StartupProbe is the ACTUAL ordering gate: per K8s >=1.28 native-sidecar
+		// semantics (RestartPolicy: Always above), kubelet waits for THIS probe
+		// to succeed before starting subsequent app containers (the subagent).
+		// Without it, the subagent's first HTTPS call to the credproxy listener
+		// races credproxy's cert-mint + net.Listen()/TLS bind — a lost race
+		// produces ECONNREFUSED and a zero-token tool_failure exit (the 61-08
+		// D-15 startup race). PeriodSeconds/FailureThreshold give credproxy a
+		// ~30s bind budget under constrained-VM CPU contention; timing stays a
+		// code constant here, not a chart knob (values.yaml is a FIXED contract
+		// — T-61-09-04).
+		StartupProbe: &corev1.Probe{
+			ProbeHandler: corev1.ProbeHandler{
+				Exec: &corev1.ExecAction{
+					Command: []string{"/usr/local/bin/credproxy", "-check-ready"},
+				},
+			},
+			PeriodSeconds:    1,
+			FailureThreshold: 30,
+			TimeoutSeconds:   2,
 		},
 		SecurityContext: &corev1.SecurityContext{
 			RunAsUser:                new(int64(1000)),
@@ -464,6 +600,15 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	subagentEnv := []corev1.EnvVar{
 		{Name: "TIDE_TASK_UID", Value: envelopeUID},
 		// D-C1: signed token replaces the real API key in the subagent process.
+		// INVARIANT (Phase 63 code review IN-05): these token env fallbacks
+		// exist for ANTHROPIC ONLY — no OPENAI_API_KEY is set here,
+		// deliberately. The OpenAI path hard-depends on a non-empty envelope
+		// signedToken (env.raw["signedToken"] in the LangGraph image — the
+		// plan-63-10 token-ordering fix). This asymmetry is load-bearing: an
+		// empty-token dispatch path keeps working for anthropic (these vars
+		// mask it) but breaks ONLY OpenAI, invisibly, so never reintroduce
+		// one — and never "fix" the asymmetry by adding an OPENAI_API_KEY
+		// fallback that would paper over a broken signedToken instead.
 		{Name: "ANTHROPIC_API_KEY", Value: opts.SignedToken},
 		{Name: "ANTHROPIC_AUTH_TOKEN", Value: opts.SignedToken},
 		// SIGN-01 / D-03: stamp the resolved agent identity so the in-Job harness
@@ -497,11 +642,14 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		// the RO worktree contract: only the envelopes/<uid>/ subtree is
 		// writable, matching where the manager already reads
 		// out.json from (doc.go's /workspaces/{project-uid}/workspace/
-		// envelopes/{task-uid}/out.json).
+		// envelopes/{task-uid}/out.json). Uses envelopePathUID (not
+		// envelopeUID) so a Phase 58 FAN-03 K-panel seat's mount targets its
+		// OWN suffixed directory — byte-identical to envelopeUID when
+		// EnvelopeSeatSuffix is empty.
 		subagentMounts = append(subagentMounts, corev1.VolumeMount{
 			Name:      VolumeProjectWorkspace,
-			MountPath: "/workspace/envelopes/" + envelopeUID,
-			SubPath:   subPath + "/envelopes/" + envelopeUID,
+			MountPath: envelopeDir,
+			SubPath:   subPath + "/envelopes/" + envelopePathUID,
 		})
 		// WR-02 fix: /scratch is the SOLE writable path under
 		// ReadOnlyRootFilesystem — redirect TMPDIR/HOME there so
@@ -541,13 +689,58 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			Value: opts.TraceParent,
 		})
 	}
+	// Quick task 260729-lge2: stamp TIDE_SHADOW_CANDIDATE_UID/
+	// TIDE_SHADOW_REFERENCE_UID only when the systemloop shadow dispatch has
+	// set the sibling UIDs. Absent on every non-shadow dispatch (empty = off,
+	// mirrors GateCommand/TraceParent above). Extracted to its own function
+	// (mirrors buildOTLPEnv below) to keep BuildJobSpec under gocyclo's limit.
+	subagentEnv = append(subagentEnv, buildShadowEnv(opts)...)
+	// Phase 59 FAN-04: stamp TIDE_FILTER_CANDIDATE_UID only when a
+	// generate-and-filter dispatch has set the one candidate UID. Absent on
+	// every non-filter dispatch (empty = off, mirrors buildShadowEnv above).
+	subagentEnv = append(subagentEnv, buildFilterEnv(opts)...)
+	// D-11 (Plan 54-04): stamp OTLP env only when the manager has an OTLP
+	// endpoint configured. Extracted to its own function (mirrors
+	// buildWorktreeCheckoutContainer's extraction below) to keep this
+	// function's own cyclomatic complexity down (gocyclo).
+	subagentEnv = append(subagentEnv, buildOTLPEnv(opts)...)
+	// Phase 58 FAN-03: point the subagent's envelope READ at its own
+	// seat's PVC directory when EnvelopeSeatSuffix is set. Extracted to
+	// its own function (mirrors buildOTLPEnv/buildShadowEnv above) to keep
+	// this function's own cyclomatic complexity down (gocyclo).
+	subagentEnv = append(subagentEnv, buildEnvelopeSeatEnv(opts, envelopeDir)...)
 	// cascade-13: only wire the localhost-credproxy plumbing (base-url + cert trust + cert
 	// mount) when credproxy is actually injected. Without it, SSL_CERT_FILE would point at an
 	// empty emptyDir and the cert mount would reference a removed volume (hard API error).
 	if credproxyEnabled {
 		subagentEnv = append(subagentEnv,
-			// D-C1: subagent points to the localhost credproxy — never reaches Anthropic directly.
-			corev1.EnvVar{Name: "ANTHROPIC_BASE_URL", Value: "https://127.0.0.1:8443"},
+			// D-C1 / Phase 63 D-09: subagent points to the localhost credproxy —
+			// never reaches a provider directly. Both base-URL vars are set
+			// unconditionally and symmetrically: each provider SDK reads only its
+			// own env var, so setting both is inert for the unused provider, and
+			// gating on the resolved vendor would force a new Vendor field through
+			// BuildOptions purely for env selection (63-RESEARCH §Anti-Patterns).
+			// The /anthropic suffix is the forward-looking symmetric form of the
+			// route credproxy's own back-compat leg (lookupRoute) still resolves
+			// unprefixed — a pod built from an older image, or a Project pinned to
+			// an older manager, keeps working unmodified against that leg.
+			//
+			// OPENAI_BASE_URL carries a trailing /v1 (plan 63-10 Task 1, live
+			// finding): unlike the Anthropic Python SDK, whose resource paths
+			// already embed "/v1/messages" in full, the OpenAI SDK's resource
+			// paths are bare ("/chat/completions") and expect /v1 to already be
+			// part of base_url (its own un-overridden default is
+			// "https://api.openai.com/v1" — see openai/openai-python
+			// _client.py). Without this suffix, a real request lands on
+			// credproxy as "/openai/chat/completions", which credproxy's
+			// hardcoded allowlist ("/v1/chat/completions") correctly refuses
+			// with 403 "forbidden: route not allowed" (confirmed live via
+			// hack/scripts/spike-openai-tls.sh before this fix landed) — never
+			// reaching OpenAI at all. This is an OpenAI-SDK-specific base_url
+			// convention, not a credproxy allowlist gap; the allowlist stays
+			// "/v1/..."-prefixed to match the real upstream API shape.
+			corev1.EnvVar{Name: "ANTHROPIC_BASE_URL", Value: "https://127.0.0.1:8443/anthropic"},
+			corev1.EnvVar{Name: "OPENAI_BASE_URL", Value: "https://127.0.0.1:8443/openai/v1"},
 			// Trust the sidecar's self-signed cert for both Node.js and Go runtimes.
 			corev1.EnvVar{Name: "SSL_CERT_FILE", Value: "/etc/tide/proxy/ca.crt"},
 			corev1.EnvVar{Name: "NODE_EXTRA_CA_CERTS", Value: "/etc/tide/proxy/ca.crt"},
@@ -558,6 +751,12 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			ReadOnly:  true,
 		})
 	}
+	// Phase 57 MIG-01 (plan 57-10): route subprocess-issued HTTP/HTTPS traffic
+	// through the shared egress proxy the plan 57-09 NetworkPolicy requires.
+	// Extracted to its own function (mirrors buildOTLPEnv/
+	// buildWorktreeCheckoutContainer's identical extraction rationale) to
+	// keep this function's own cyclomatic complexity down (gocyclo).
+	subagentEnv = append(subagentEnv, buildEgressProxyEnv(opts)...)
 	subagent := corev1.Container{
 		Name:         ContainerNameSubagent,
 		Image:        opts.SubagentImage,
@@ -675,6 +874,160 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	}
 }
 
+// applyTidepoolLabels propagates the dispatching object's tidepool
+// sibling-group identity onto the Job's label set (Phase 62 Plan 05,
+// OBS-06 D-62-05d), so internal/controller's retroactive span synthesizers
+// can read tide.tidepool.* straight off completedJob.Labels without a
+// signature change that would otherwise ripple into every one of their five
+// caller files. opts.Task takes priority (the executor/verifier's own
+// dispatch object); opts.ParentObj is the fallback (the generic
+// level-verify path, e.g. a filter-verify dispatch against a tidepool
+// sibling with no opts.Task set). Every other level's object carries none
+// of these three keys, so this is a no-op there — mirrors
+// buildLevelEnrichmentWithLabels' own "absent, never fabricated" discipline.
+func applyTidepoolLabels(labels map[string]string, opts BuildOptions) {
+	var tidepoolSrc map[string]string
+	if opts.Task != nil {
+		tidepoolSrc = opts.Task.GetLabels()
+	} else if opts.ParentObj != nil {
+		tidepoolSrc = opts.ParentObj.GetLabels()
+	}
+	for _, k := range []string{owner.LabelTidepoolGroup, owner.LabelTidepoolRole, owner.LabelTidepoolIndex} {
+		if v := tidepoolSrc[k]; v != "" {
+			labels[k] = v
+		}
+	}
+}
+
+// buildOTLPEnv returns the subagent container env vars for D-11 (Plan 54-04)
+// OTLP export wiring — mirrors the controller package's
+// reporter_jobspec.go:373-396 env-block shape exactly:
+// OTEL_EXPORTER_OTLP_ENDPOINT (plain value) + the hardcoded
+// OTEL_BSP_MAX_EXPORT_BATCH_SIZE=6 literal (NOT a Helm value — values.yaml is
+// a FIXED contract) when OTLPEndpoint is non-empty, plus an optional
+// secretKeyRef-sourced OTEL_EXPORTER_OTLP_HEADERS when OTLPHeadersSecret is
+// also set. Empty OTLPEndpoint returns nil — zero OTLP env vars (tracing-dark
+// no-op), even if OTLPHeadersSecret is set. Extracted to its own function
+// (mirrors buildWorktreeCheckoutContainer below) to keep BuildJobSpec's own
+// cyclomatic complexity down (gocyclo).
+// buildShadowEnv returns the TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID
+// env vars for a systemloop shadow-evaluator dispatch (quick task 260729-lge2),
+// or nil for every non-shadow dispatch (empty = off, mirrors buildOTLPEnv's
+// tracing-dark no-op). Extracted from BuildJobSpec to keep its cyclomatic
+// complexity under gocyclo's limit (same discipline as buildOTLPEnv below).
+func buildShadowEnv(opts BuildOptions) []corev1.EnvVar {
+	var env []corev1.EnvVar
+	if opts.ShadowCandidateUID != "" {
+		env = append(env, corev1.EnvVar{
+			Name:  "TIDE_SHADOW_CANDIDATE_UID",
+			Value: opts.ShadowCandidateUID,
+		})
+	}
+	if opts.ShadowReferenceUID != "" {
+		env = append(env, corev1.EnvVar{
+			Name:  "TIDE_SHADOW_REFERENCE_UID",
+			Value: opts.ShadowReferenceUID,
+		})
+	}
+	return env
+}
+
+// buildFilterEnv returns the TIDE_FILTER_CANDIDATE_UID env var for a
+// generate-and-filter dispatch (Phase 59 FAN-04), or nil for every
+// non-filter dispatch (empty = off, mirrors buildShadowEnv's identical
+// no-op convention). Unlike buildShadowEnv, FilterCandidateUID carries no
+// reference leg — generate-filter judges the one candidate blind against
+// the seam spec, never against a baseline sibling. Extracted from
+// BuildJobSpec to keep its cyclomatic complexity under gocyclo's limit
+// (same discipline as buildShadowEnv/buildOTLPEnv).
+func buildFilterEnv(opts BuildOptions) []corev1.EnvVar {
+	if opts.FilterCandidateUID == "" {
+		return nil
+	}
+	return []corev1.EnvVar{
+		{Name: "TIDE_FILTER_CANDIDATE_UID", Value: opts.FilterCandidateUID},
+	}
+}
+
+// buildEnvelopeSeatEnv returns the TIDE_ENVELOPE_PATH override that points
+// the subagent's envelope READ at envelopeDir/in.json — the SAME override
+// already honored by claude-subagent (Go) and the tide-langgraph-verifier
+// Python entrypoint, both falling back to the TIDE_TASK_UID-derived
+// default when unset — or nil for every dispatch that leaves
+// EnvelopeSeatSuffix empty (every pre-Phase-58 caller, empty = off,
+// mirrors buildShadowEnv/buildOTLPEnv's identical no-op convention).
+// Extracted from BuildJobSpec to keep its cyclomatic complexity under
+// gocyclo's limit (same discipline as buildShadowEnv/buildOTLPEnv).
+func buildEnvelopeSeatEnv(opts BuildOptions, envelopeDir string) []corev1.EnvVar {
+	if opts.EnvelopeSeatSuffix == "" {
+		return nil
+	}
+	return []corev1.EnvVar{
+		{Name: "TIDE_ENVELOPE_PATH", Value: envelopeDir + "/in.json"},
+	}
+}
+
+func buildOTLPEnv(opts BuildOptions) []corev1.EnvVar {
+	if opts.OTLPEndpoint == "" {
+		return nil
+	}
+	env := []corev1.EnvVar{
+		{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Value: opts.OTLPEndpoint},
+		{Name: "OTEL_BSP_MAX_EXPORT_BATCH_SIZE", Value: "6"},
+	}
+	if opts.OTLPHeadersSecret != "" {
+		// Optional=true: a missing per-namespace mirror degrades to an
+		// unauthenticated export (dark headers) rather than blocking
+		// dispatch with CreateContainerConfigError.
+		optionalTrue := true
+		env = append(env, corev1.EnvVar{
+			Name: otlpHeadersEnvVarName,
+			ValueFrom: &corev1.EnvVarSource{
+				SecretKeyRef: &corev1.SecretKeySelector{
+					LocalObjectReference: corev1.LocalObjectReference{Name: opts.OTLPHeadersSecret},
+					Key:                  otlpHeadersEnvVarName,
+					Optional:             &optionalTrue,
+				},
+			},
+		})
+	}
+	return env
+}
+
+// buildEgressProxyEnv returns the HTTPS_PROXY/HTTP_PROXY/NO_PROXY env vars
+// (both letter cases, since tools disagree on which they read — T-57-10-02)
+// that route the subagent's subprocess-issued HTTP/HTTPS traffic through the
+// shared egress proxy the plan 57-09 NetworkPolicy requires. Applied
+// unconditionally for every JobKind (executor, planner, verifier); the
+// verifier's ReadOnly mount and credential omission are unrelated to network
+// egress. Empty opts.EgressProxyEndpoint means egress proxying is off — nil
+// is returned, so the PodSpec stays byte-identical to pre-egress behavior.
+//
+// NO_PROXY MUST cover the credproxy sidecar's loopback endpoint
+// (https://127.0.0.1:8443, ANTHROPIC_BASE_URL set above when
+// credproxyEnabled): proxying that request would both break every LLM call
+// and route provider credentials through the egress proxy — the exact
+// T-57-10-01 threat this exclusion mitigates.
+//
+// RESEARCH.md Assumption A1: httpx (the transport under langchain-anthropic)
+// honors standard HTTPS_PROXY/NO_PROXY with trust_env=True by default — this
+// only matters for tool-issued HTTP calls, since the LLM call itself is
+// loopback-bound and NO_PROXY-excluded.
+func buildEgressProxyEnv(opts BuildOptions) []corev1.EnvVar {
+	if opts.EgressProxyEndpoint == "" {
+		return nil
+	}
+	noProxy := "127.0.0.1,localhost,::1,.svc,.svc.cluster.local"
+	return []corev1.EnvVar{
+		{Name: "HTTPS_PROXY", Value: opts.EgressProxyEndpoint},
+		{Name: "https_proxy", Value: opts.EgressProxyEndpoint},
+		{Name: "HTTP_PROXY", Value: opts.EgressProxyEndpoint},
+		{Name: "http_proxy", Value: opts.EgressProxyEndpoint},
+		{Name: "NO_PROXY", Value: noProxy},
+		{Name: "no_proxy", Value: noProxy},
+	}
+}
+
 // buildWorktreeCheckoutContainer builds the level-verify worktree-checkout
 // init container (Phase 52 D-07, RESEARCH.md §"The missing worktree") and
 // reports whether it applies. It is composed ONLY for JobKindVerifier
@@ -733,19 +1086,85 @@ func buildWorktreeCheckoutContainer(opts BuildOptions, kind JobKind, parentUID, 
 	}, true
 }
 
+// anyProviderSecretRef reports whether any Project.Spec.Providers entry
+// carries a non-empty SecretRef (Phase 63 D-10) — used to extend
+// credproxyEnabled beyond the singular ProviderSecretRef so a Project that
+// has migrated a second provider's key in via its own Secret, without ever
+// setting the (now-legacy) singular field, still gets credproxy injected.
+func anyProviderSecretRef(providers []tidev1alpha3.ProviderConfig) bool {
+	for _, p := range providers {
+		if p.SecretRef != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// buildCredproxyEnvFrom builds the credproxy sidecar's EnvFrom sources
+// (Phase 63 D-10): the signing-key Secret is always first, followed by the
+// Project's singular ProviderSecretRef (when set) and then every distinct
+// non-empty Providers[].SecretRef, in Providers order. Deduplicated by
+// Secret name — a per-provider SecretRef that repeats another entry's value,
+// or matches the singular ProviderSecretRef, contributes no duplicate
+// source. Extracted to its own function (mirrors buildOTLPEnv/
+// buildShadowEnv's identical extraction rationale) to keep BuildJobSpec's
+// own cyclomatic complexity down (gocyclo).
+//
+// Only ever wired onto the credproxy container — this is the D-C4 boundary:
+// the subagent container's own env/EnvFrom never references any of these
+// Secret names (TestBuildJobSpec_SubagentDoesNotReceiveProviderSecret_envFrom
+// and its Phase 63 sibling pin this as a regression test).
+func buildCredproxyEnvFrom(opts BuildOptions) []corev1.EnvFromSource {
+	srcs := []corev1.EnvFromSource{
+		{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "tide-signing-key"}}},
+	}
+	if opts.Project == nil {
+		return srcs
+	}
+	seen := make(map[string]bool, len(opts.Project.Spec.Providers)+1)
+	// K8s rejects empty SecretRef.Name (Required value validation) — only add
+	// a source when a name is actually set.
+	if ref := opts.Project.Spec.ProviderSecretRef; ref != "" {
+		srcs = append(srcs, corev1.EnvFromSource{
+			SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: ref}},
+		})
+		seen[ref] = true
+	}
+	for _, p := range opts.Project.Spec.Providers {
+		if p.SecretRef == "" || seen[p.SecretRef] {
+			continue
+		}
+		seen[p.SecretRef] = true
+		srcs = append(srcs, corev1.EnvFromSource{
+			SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: p.SecretRef}},
+		})
+	}
+	return srcs
+}
+
 // routeJSON is the wire format for a single allowlist entry serialized into
-// the TIDE_ALLOWED_ROUTES env var (Phase 04.1 P4.2). The field names must
-// match the credproxy.RouteSpec JSON tags — the two types are parallel by
-// design (import-firewall: jobspec.go may import api/v1alpha3; credproxy
-// may not).
+// the TIDE_ALLOWED_ROUTES env var (Phase 04.1 P4.2; Provider field added
+// Phase 63 D-09). The field names must match the credproxy.RouteSpec JSON
+// tags — the two types are parallel by design (import-firewall: jobspec.go
+// may import api/v1alpha3; credproxy may not).
 type routeJSON struct {
 	Method     string `json:"method"`
 	PathPrefix string `json:"pathPrefix"`
+
+	// Provider names the owning ProviderConfig.Name this route belongs to
+	// (Phase 63 D-09), so credproxy binds each Project-supplied extra route
+	// to exactly one provider's allowlist. A row whose Provider is empty is
+	// consumed as "anthropic" on the credproxy side (RouteSpec.
+	// effectiveProvider) — the legacy pre-Phase-63 shape, so an existing
+	// Project's AllowedRoutes entries keep applying to the Anthropic route
+	// unchanged without any re-authoring.
+	Provider string `json:"provider,omitempty"`
 }
 
 // marshalAllowedRoutes serializes the flattened AllowedRoutes from all
 // Project.Spec.Providers entries into a JSON array for the TIDE_ALLOWED_ROUTES
-// env var consumed by the credproxy sidecar (Phase 04.1 P4.2).
+// env var consumed by the credproxy sidecar (Phase 04.1 P4.2; provider-tagged
+// Phase 63 D-09).
 //
 // Returns "[]" on empty input — credproxy unmarshals this into an empty slice
 // and only the hardcoded baseline allowlist applies.
@@ -753,7 +1172,7 @@ func marshalAllowedRoutes(providers []tidev1alpha3.ProviderConfig) string {
 	var routes []routeJSON
 	for _, p := range providers {
 		for _, r := range p.AllowedRoutes {
-			routes = append(routes, routeJSON{Method: r.Method, PathPrefix: r.PathPrefix})
+			routes = append(routes, routeJSON{Method: r.Method, PathPrefix: r.PathPrefix, Provider: p.Name})
 		}
 	}
 	if len(routes) == 0 {

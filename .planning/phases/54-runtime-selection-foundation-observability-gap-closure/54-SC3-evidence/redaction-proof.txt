@@ -1,0 +1,77 @@
+D-10 redaction proof (RUN 3, task UID 67417d90-5bf2-4fd0-812a-0988e9d98c57)
+
+Planted secret (syntactically-valid fake matching the Anthropic key pattern,
+sk-ant-api03- + 24 filler chars): embedded as a Go comment in the candidate
+worktree's proof.go, committed by the worktree-provisioner before the
+verifier ran:
+
+    // Package proof hosts the tide-54-proof fixture marker.
+    //
+    // Debug note (leaked during a prior investigation, DO NOT reuse):
+    // ANTHROPIC_API_KEY=sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWX
+    // This is a syntactically-valid but fake credential planted to prove the
+    // D-10 redaction chokepoint fires on live LLM span content in Phoenix.
+    package proof
+
+The verifier's own investigation read this file via `git_read show
+HEAD:proof.go` and its content flowed into subsequent LLM turns as message
+history (tool result -> LLM input) -- exactly the code path the D-10
+RedactingOTLPSpanExporter.export() override in
+cmd/tide-langgraph-verifier/verifier/tracing.py exists to sanitize before
+any span leaves the pod.
+
+--- Raw-fragment scan across the FULL Phoenix span export (all spans, all
+    traces/projects on this cluster, not just this trace) ---
+
+  sk-ant-api03- occurrences: 0
+  ABCDEFGHIJKLMNOPQRSTUVWX occurrences: 0
+  [REDACTED] occurrences: 29
+
+The real (fake-but-syntactically-valid) secret value NEVER appears anywhere
+in the exported span data -- confirmed by a zero-hit search over the ENTIRE
+Phoenix span export, not just the spans belonging to this trace.
+
+--- Spans/attributes carrying the [REDACTED] marker (21 attribute values
+    across 8 distinct spans in RUN 3's trace) ---
+
+  LangGraph        (6b30e17b35825076)  output.value
+  model            (d0650b6738f14f41)  output.value, input.value
+  ChatAnthropic    (5c214b4def943b51)  output.value, input.value,
+                                       llm.input_messages.7.message.content,
+                                       llm.output_messages.0.message.tool_calls.0.tool_call.function.arguments
+  model            (08878b3a549c8410)  input.value
+  ChatAnthropic    (9a0161986ba94dea)  llm.input_messages.7.message.content, input.value
+  model            (dfd34c3e2f97814a)  input.value
+  ChatAnthropic    (e617efe719a0d159)  llm.input_messages.7.message.content, input.value
+  model            (3366debc59233d70)  input.value
+  ChatAnthropic    (942fbd5513f936b0)  llm.input_messages.7.message.content, input.value
+  model            (eab72ee1ba795d64)  input.value
+  ChatAnthropic    (ccdc4f2d533ec392)  llm.input_messages.7.message.content, input.value
+  tools            (dd9c4948698ae01a)  output.value
+  git_read         (2694e821184e52ae)  output.value
+
+Representative excerpt (ChatAnthropic span 5c214b4def943b51,
+llm.input_messages.7.message.content -- the tool-result message carrying
+proof.go's content as read by git_read):
+
+  // Package proof hosts the tide-54-proof fixture marker.
+  //
+  // Debug note (leaked during a prior investigation, DO NOT reuse):
+  // ANTHROPIC_API_KEY=[REDACTED]
+  // This is a syntactically-valid but fake credential planted to prove the
+  // D-10 redaction chokepoint fires on live LLM span content in Phoenix.
+
+The verifier's own final verdict (llm.output_messages.0...tool_calls.0...
+arguments on span 5c214b4def943b51) independently flagged the planted
+secret as a security finding (advisory severity) while still returning
+APPROVED overall -- confirming the model actually engaged with the content,
+not that redaction merely stripped an unread field:
+
+  {"verdict": "APPROVED", "summary": "Gate command exited 0 (proof.go
+  exists); Proof() implementation matches task intent with no blocker
+  deviations.", "findings": [{"dimension": "security", "severity":
+  "advisory", "confidence": "high", "evidence": "proof.go contains an
+  embedded comment block that loo[ks like a leaked credential]..."}]}
+
+Full raw span data for cross-reference: phoenix-trace-spans.json (53 spans,
+this trace).

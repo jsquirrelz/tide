@@ -1,0 +1,14 @@
+=== s0 (CLI) pod logs ===
+{"level":"info","ts":1785195374.6838634,"logger":"credproxy","caller":"credproxy/main.go:113","msg":"loaded ExtraAllowedRoutes","count":0,"routes":[]}
+{"level":"info","ts":1785195374.6842384,"logger":"credproxy","caller":"credproxy/main.go:116","msg":"minting self-signed cert","certDir":"/etc/tide/proxy","validity":"24h0m0s"}
+{"level":"info","ts":1785195374.691468,"logger":"credproxy","caller":"credproxy/main.go:143","msg":"starting credential proxy","listenAddr":"127.0.0.1:8443","certDir":"/etc/tide/proxy","upstreamURL":"https://api.anthropic.com","taskUID":"a6a22d07-f68d-4e5e-be90-6e9cb131bb6e"}
+credproxy listening on 127.0.0.1:8443
+{"level":"info","ts":1785195634.0880992,"logger":"credproxy","caller":"credproxy/main.go:160","msg":"credential proxy shut down cleanly"}
+
+=== s1 (LangGraph) pod logs ===
+{"level":"info","ts":1785195374.7727084,"logger":"credproxy","caller":"credproxy/main.go:113","msg":"loaded ExtraAllowedRoutes","count":0,"routes":[]}
+{"level":"info","ts":1785195374.772844,"logger":"credproxy","caller":"credproxy/main.go:116","msg":"minting self-signed cert","certDir":"/etc/tide/proxy","validity":"24h0m0s"}
+{"level":"info","ts":1785195374.777139,"logger":"credproxy","caller":"credproxy/main.go:143","msg":"starting credential proxy","listenAddr":"127.0.0.1:8443","certDir":"/etc/tide/proxy","upstreamURL":"https://api.anthropic.com","taskUID":"f1962461-fc45-43b1-bad0-c73bc66da6a2"}
+credproxy listening on 127.0.0.1:8443
+{"level":"info","ts":1785195504.5286062,"logger":"credproxy","caller":"credproxy/main.go:160","msg":"credential proxy shut down cleanly"}
+planner worktree diff is empty; continuing without a commit (the only output was the children directory)

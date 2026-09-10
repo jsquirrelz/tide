@@ -18,8 +18,10 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
+	"testing"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -30,9 +32,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // alphaThroughThetaFixture creates the α…θ Tasks matching pkg/dag/kahn_test.go:
@@ -476,3 +480,430 @@ var _ = Describe("PlanReconciler nil-Project dispatch guard (cascade-7)", Label(
 		})
 	})
 })
+
+// stampTidepoolShapeRejection simulates cmd/tide-reporter's
+// annotateTidepoolShapeRejection (Plan 56-03): in production the reporter
+// Job patches this annotation directly onto the parent Plan's annotations
+// when MaterializeChildCRDs rejects an over-ceiling tidepool shape. No
+// reporter binary runs in this envtest suite, so the test stamps the
+// identical wire shape directly via the plain k8sClient, then waits for the
+// RECONCILER's cached client (mgrClient) to observe it — a status-adjacent
+// mutation on an already-cached object can lag the primary object-store sync
+// by a beat (mirrors waitForJobTerminalCacheSync's identical rationale).
+func stampTidepoolShapeRejection(ctx context.Context, planName, child string, requestedN, ceiling int32) {
+	key := types.NamespacedName{Name: planName, Namespace: "default"}
+	var plan tideprojectv1alpha3.Plan
+	ExpectWithOffset(1, k8sClient.Get(ctx, key, &plan)).To(Succeed())
+	patch := client.MergeFrom(plan.DeepCopy())
+	data, err := json.Marshal(struct {
+		Child      string `json:"child"`
+		RequestedN int32  `json:"requestedN"`
+		Ceiling    int32  `json:"ceiling"`
+	}{Child: child, RequestedN: requestedN, Ceiling: ceiling})
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	anno := plan.GetAnnotations()
+	if anno == nil {
+		anno = map[string]string{}
+	}
+	anno[tidepoolShapeRejectedAnnotation] = string(data)
+	plan.SetAnnotations(anno)
+	ExpectWithOffset(1, k8sClient.Patch(ctx, &plan, patch)).To(Succeed())
+
+	EventuallyWithOffset(1, func() bool {
+		var cached tideprojectv1alpha3.Plan
+		if err := mgrClient.Get(ctx, key, &cached); err != nil {
+			return false
+		}
+		_, ok := cached.Annotations[tidepoolShapeRejectedAnnotation]
+		return ok
+	}, 5*time.Second, 50*time.Millisecond).Should(BeTrue(),
+		"manager cache must observe the tidepool-shape-rejected annotation before the next reconcile")
+}
+
+var _ = Describe("Tidepool D-10 leg 1: shape-rejection drives the plan-level re-plan loop (Phase 56 Plan 04)", Label("envtest", "phase56", "tidepool"), func() {
+	ctx := context.Background()
+
+	It("(a) a rejection-annotated Plan synthesizes a fanOutShape Finding, consumes the SHARED LoopStatus.Iteration counter, seeds the fresh planner's RepairFindings + FanoutMaxShape, and clears the annotation", func() {
+		const projName = "tp-reject-proj-a"
+		const planName = "tp-reject-plan-a"
+
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		plan := makeVerifyPlan(planName, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make plan-check", OnExhaustion: "escalate",
+		})
+		name := types.NamespacedName{Name: planName, Namespace: "default"}
+		envReader := newMapEnvReader()
+		r := newVerifyDispatchPlanReconciler(envReader)
+
+		dispatchPlanPlanner(ctx, r, name)
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+
+		// The planner attempt 1 itself succeeds (ExitCode 0) — the rejection
+		// is a SEPARATE signal the reporter Job stamps directly onto the
+		// Plan's annotations (Plan 56-03's annotateTidepoolShapeRejection),
+		// never surfaced through the planner's own envelope.
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{ExitCode: 0, ChildCount: 4, CompletedAt: time.Now()})
+		completePlanPlannerJob(ctx, plan)
+		stampTidepoolShapeRejection(ctx, planName, "task-01-fanout", 8, 5)
+
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+		Expect(plan.Status.LoopStatus.Iteration).To(Equal(int32(1)),
+			"OQ-3: a rejection consumes exactly the SAME LoopStatus.Iteration a real plan-check REPAIRABLE verdict would")
+		Expect(plan.Annotations).NotTo(HaveKey(tidepoolShapeRejectedAnnotation),
+			"the rejection annotation must be cleared once consumed — no stale re-trigger on a later reconcile")
+		Expect(plan.Status.Phase).To(BeEmpty(),
+			"dispatchPlanRepair clears Phase off Running so the dispatch tail re-engages on the next reconcile")
+
+		// No Task child from the rejected attempt was ever created —
+		// MaterializeChildCRDs aborted the WHOLE BATCH before any Create — so
+		// nothing was rewritten and nothing needed deleting.
+		var taskList tideprojectv1alpha3.TaskList
+		Expect(mgrClient.List(ctx, &taskList, client.InNamespace("default"), client.MatchingFields{taskPlanRefIndexKey: planName})).To(Succeed())
+		Expect(taskList.Items).To(BeEmpty(), "the rejected attempt never materialized any child Task")
+
+		// A second reconcile is required for reconcilePlannerDispatch's
+		// dispatch tail to actually create the fresh planner Job (mirrors
+		// driveThroughPlanRepairCycle's identical two-reconcile shape: the
+		// first reconcile only runs dispatchPlanRepair's status patch).
+		_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		plannerJob2Name := fmt.Sprintf("tide-plan-%s-2", plan.UID)
+		var plannerJob2 batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: plannerJob2Name, Namespace: "default"}, &plannerJob2)).To(Succeed(),
+			"a fresh, findings-seeded planner attempt 2 must dispatch once the rejection is processed")
+
+		envIn2 := decodeEnvelopeIn(&plannerJob2)
+		Expect(envIn2.RepairFindings).To(HaveLen(1), "the fresh attempt must be seeded with the synthesized fanOutShape finding")
+		Expect(envIn2.RepairFindings[0].Severity).To(Equal("blocker"))
+		Expect(envIn2.RepairFindings[0].Summary).To(ContainSubstring("n=8"))
+		Expect(envIn2.RepairFindings[0].Summary).To(ContainSubstring("ceiling is 5"))
+		Expect(envIn2.FanoutMaxShape).To(BeNumerically(">", 0),
+			"D-11: the fresh planner attempt must also see the per-shape ceiling")
+	})
+
+	It("(b) a rejection at MaxIterations exhausts to the requireApproval backstop — never an infinite reject/re-emit cycle", func() {
+		const projName = "tp-reject-proj-b"
+		const planName = "tp-reject-plan-b"
+
+		makeProjectForTask(projName)
+		defer cleanupProject(projName)
+
+		plan := makeVerifyPlan(planName, projName, tideprojectv1alpha3.VerificationSpec{
+			Phase: "Locked", Version: 1, GateCommand: "make plan-check", MaxIterations: 1, OnExhaustion: "requireApproval",
+		})
+		name := types.NamespacedName{Name: planName, Namespace: "default"}
+		envReader := newMapEnvReader()
+		r := newVerifyDispatchPlanReconciler(envReader)
+
+		dispatchPlanPlanner(ctx, r, name)
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+
+		// Attempt 1 rejected: Iteration(0) < MaxIterations(1) -> one re-plan.
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{ExitCode: 0, ChildCount: 3, CompletedAt: time.Now()})
+		completePlanPlannerJob(ctx, plan)
+		stampTidepoolShapeRejection(ctx, planName, "task-02-fanout", 9, 4)
+
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+		Expect(plan.Status.LoopStatus.Iteration).To(Equal(int32(1)))
+		Expect(plan.Annotations).NotTo(HaveKey(tidepoolShapeRejectedAnnotation))
+
+		_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		plannerJob2Name := fmt.Sprintf("tide-plan-%s-2", plan.UID)
+		var plannerJob2 batchv1.Job
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: plannerJob2Name, Namespace: "default"}, &plannerJob2)).To(Succeed())
+
+		// Attempt 2 ALSO rejected: Iteration(1) >= MaxIterations(1) -> exhaust.
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{ExitCode: 0, ChildCount: 3, CompletedAt: time.Now()})
+		completePlanPlannerJobAttempt(ctx, plan, 2)
+		stampTidepoolShapeRejection(ctx, planName, "task-02-fanout", 9, 4)
+
+		_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, name, plan)).To(Succeed())
+		Expect(plan.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseAwaitingApproval),
+			"requireApproval backstop: a rejection at MaxIterations parks, it never spins")
+		Expect(plan.Status.LoopStatus.Iteration).To(Equal(int32(1)), "exhaustion must not increment Iteration past MaxIterations")
+		Expect(plan.Annotations).NotTo(HaveKey(tidepoolShapeRejectedAnnotation),
+			"the rejection annotation must be cleared even on the exhaustion leg")
+
+		plannerJob3Name := fmt.Sprintf("tide-plan-%s-3", plan.UID)
+		err = k8sClient.Get(ctx, types.NamespacedName{Name: plannerJob3Name, Namespace: "default"}, &batchv1.Job{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "no third planner Job may ever dispatch — the backstop parks, it never loops")
+	})
+})
+
+// ---------------------------------------------------------------------------
+// 57-11 D-13: LangGraph emission-miss bounded re-emit (Task 3).
+//
+// Plain testing.T functions, NOT Ginkgo Describe/It — mirrors
+// level_verify_unit_test.go's/plan_verify_loop_test.go's own documented
+// precedent: internal/controller's sole top-level Ginkgo entry point is
+// TestControllers (suite_test.go), so `go test -run
+// 'TestPlanEmissionMiss|TestPlanReEmit'` matches ZERO Describe/It text and
+// would vacuously pass 0 specs if these were Ginkgo specs. These tests use
+// the fake controller-runtime client (no envtest bootstrap needed — the
+// isEmissionMiss branch has no dependency on the manager's informer cache),
+// mirroring plan_wave_integration_test.go's buildPlanReconcilerForWaveInteg
+// shape.
+// ---------------------------------------------------------------------------
+
+// buildPlanReconcilerForEmissionMiss builds a PlanReconciler wired to a fake
+// client with envReader as its EnvReader and the taskPlanRefIndexKey index
+// dispatchPlanRepair's child-Task List depends on.
+func buildPlanReconcilerForEmissionMiss(t *testing.T, envReader *mapEnvReader, objs ...client.Object) *PlanReconciler {
+	t.Helper()
+	scheme := fakeSchemeWithAll(t)
+	fc := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(objs...).
+		WithStatusSubresource(
+			&tideprojectv1alpha3.Plan{},
+			&tideprojectv1alpha3.Task{},
+			&tideprojectv1alpha3.Project{},
+		).
+		WithIndex(&tideprojectv1alpha3.Task{}, taskPlanRefIndexKey, func(obj client.Object) []string {
+			task := obj.(*tideprojectv1alpha3.Task) //nolint:forcetypeassert
+			return []string{task.Spec.PlanRef}
+		}).
+		Build()
+	return &PlanReconciler{
+		Client: fc,
+		Scheme: scheme,
+		Deps: PlannerReconcilerDeps{
+			Dispatcher:     &stubDispatcher{},
+			CredproxyImage: testCredproxyImage,
+			SigningKey:     testSigningKey,
+			EnvReader:      envReader,
+		},
+	}
+}
+
+// emissionMissProject returns a minimal Project with no Git config (so
+// maybeTriggerBoundaryPush's RepoURL-empty guard skips silently) — these
+// tests exercise handlePlannerJobCompletion's planner-envelope classification,
+// not the boundary-push git-writer Job.
+func emissionMissProject(name string) *tideprojectv1alpha3.Project {
+	return &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", UID: types.UID(name + "-uid")},
+		Spec: tideprojectv1alpha3.ProjectSpec{
+			SchemaRevision: "v1alpha3",
+			TargetRepo:     "https://github.com/example/emission-miss.git",
+			Subagent:       tideprojectv1alpha3.SubagentConfig{Model: "claude-opus-4-7"},
+		},
+	}
+}
+
+// emissionMissPlan returns a minimal Plan labeled with the project fast-path
+// label resolveProjectForPlan consults, and no authored VerificationSpec —
+// ResolveLoopPolicy's plan-level default (MaxIterations=1, EscalationEscalate)
+// governs the loop these tests drive.
+func emissionMissPlan(name, projectName string) *tideprojectv1alpha3.Plan {
+	return &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: "default",
+			UID:       types.UID(name + "-uid"),
+			Labels:    map[string]string{"tideproject.k8s/project": projectName},
+		},
+	}
+}
+
+// TestPlanEmissionMiss covers isEmissionMiss's classification at the plan
+// completion handler: an invalid_output miss re-emits through the shared
+// plan-level loop; every other terminal reason (and an unset one) stays
+// terminally Failed with no re-emit; a genuine zero-Task leaf is unaffected
+// (PLANFAIL-03 not regressed).
+func TestPlanEmissionMiss(t *testing.T) {
+	t.Run("invalid_output re-emits through the plan-level loop", func(t *testing.T) {
+		const projName, planName = "emiss-proj-1", "emiss-plan-1"
+		proj := emissionMissProject(projName)
+		plan := emissionMissPlan(planName, projName)
+		envReader := newMapEnvReader()
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{
+			ExitCode:       1,
+			ChildCount:     0,
+			TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
+			Reason:         "emission-miss: no structured tool call observed",
+			CompletedAt:    time.Now(),
+		})
+		r := buildPlanReconcilerForEmissionMiss(t, envReader, proj, plan)
+
+		if _, err := r.handlePlannerJobCompletion(context.Background(), plan, nil); err != nil {
+			t.Fatalf("handlePlannerJobCompletion: %v", err)
+		}
+
+		if plan.Status.LoopStatus.Iteration != 1 {
+			t.Fatalf("LoopStatus.Iteration = %d, want 1 (exactly one bounded re-emit)", plan.Status.LoopStatus.Iteration)
+		}
+		if plan.Status.Phase != "" {
+			t.Fatalf("Status.Phase = %q, want empty (dispatchPlanRepair clears Phase to re-engage the dispatch tail)", plan.Status.Phase)
+		}
+		raw, ok := plan.Annotations[replanFindingsAnnotation]
+		if !ok || raw == "" {
+			t.Fatalf("replanFindingsAnnotation not set — the re-emit attempt would dispatch with no evaluator signal")
+		}
+		var findings []pkgdispatch.RepairFinding
+		if err := json.Unmarshal([]byte(raw), &findings); err != nil {
+			t.Fatalf("unmarshal replanFindingsAnnotation: %v", err)
+		}
+		if len(findings) != 1 {
+			t.Fatalf("len(findings) = %d, want 1 (the synthesized childEmission finding)", len(findings))
+		}
+		if findings[0].Summary == "" {
+			t.Fatalf("finding Summary is empty — the re-emit attempt's entire evaluator signal must name the fix, not merely restate the failure")
+		}
+	})
+
+	t.Run("tool_failure stays terminally Failed, no re-emit", func(t *testing.T) {
+		const projName, planName = "emiss-proj-2", "emiss-plan-2"
+		proj := emissionMissProject(projName)
+		plan := emissionMissPlan(planName, projName)
+		envReader := newMapEnvReader()
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{
+			ExitCode:       1,
+			ChildCount:     0,
+			TerminalReason: pkgdispatch.TerminalReasonToolFailure,
+			Reason:         "worktree setup failed",
+			CompletedAt:    time.Now(),
+		})
+		r := buildPlanReconcilerForEmissionMiss(t, envReader, proj, plan)
+
+		if _, err := r.handlePlannerJobCompletion(context.Background(), plan, nil); err != nil {
+			t.Fatalf("handlePlannerJobCompletion: %v", err)
+		}
+
+		if plan.Status.LoopStatus.Iteration != 0 {
+			t.Fatalf("LoopStatus.Iteration = %d, want 0 — tool_failure must never earn the free retry", plan.Status.LoopStatus.Iteration)
+		}
+		if _, ok := plan.Annotations[replanFindingsAnnotation]; ok {
+			t.Fatalf("replanFindingsAnnotation set — tool_failure must not drive the re-emit loop")
+		}
+		if plan.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+			t.Fatalf("Status.Phase = %q, want %q", plan.Status.Phase, tideprojectv1alpha3.LevelPhaseFailed)
+		}
+	})
+
+	t.Run("unset terminal reason stays terminally Failed, no re-emit (fail-closed)", func(t *testing.T) {
+		const projName, planName = "emiss-proj-3", "emiss-plan-3"
+		proj := emissionMissProject(projName)
+		plan := emissionMissPlan(planName, projName)
+		envReader := newMapEnvReader()
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{
+			ExitCode:    1,
+			ChildCount:  0,
+			Reason:      "crashed before classification",
+			CompletedAt: time.Now(),
+			// TerminalReason deliberately left at its zero value.
+		})
+		r := buildPlanReconcilerForEmissionMiss(t, envReader, proj, plan)
+
+		if _, err := r.handlePlannerJobCompletion(context.Background(), plan, nil); err != nil {
+			t.Fatalf("handlePlannerJobCompletion: %v", err)
+		}
+
+		if plan.Status.LoopStatus.Iteration != 0 {
+			t.Fatalf("LoopStatus.Iteration = %d, want 0 — an unset TerminalReason must never earn the free retry (fail-closed)", plan.Status.LoopStatus.Iteration)
+		}
+		if plan.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+			t.Fatalf("Status.Phase = %q, want %q", plan.Status.Phase, tideprojectv1alpha3.LevelPhaseFailed)
+		}
+	})
+
+	t.Run("genuine leaf succeeds unchanged (PLANFAIL-03 not regressed)", func(t *testing.T) {
+		const projName, planName = "emiss-proj-4", "emiss-plan-4"
+		proj := emissionMissProject(projName)
+		plan := emissionMissPlan(planName, projName)
+		envReader := newMapEnvReader()
+		envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{
+			ExitCode:    0,
+			ChildCount:  0,
+			CompletedAt: time.Now(),
+		})
+		r := buildPlanReconcilerForEmissionMiss(t, envReader, proj, plan)
+
+		if _, err := r.handlePlannerJobCompletion(context.Background(), plan, nil); err != nil {
+			t.Fatalf("handlePlannerJobCompletion: %v", err)
+		}
+
+		if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+			t.Fatalf("a genuine zero-Task leaf (ExitCode==0) must not be marked Failed")
+		}
+		if plan.Status.LoopStatus.Iteration != 0 {
+			t.Fatalf("LoopStatus.Iteration = %d, want 0 — a genuine leaf never enters the re-plan loop", plan.Status.LoopStatus.Iteration)
+		}
+	})
+}
+
+// TestPlanReEmitExhaustion drives two consecutive invalid_output misses
+// through handlePlannerJobCompletion: the first consumes the bounded re-emit
+// (LoopStatus.Iteration 0->1); the second — whether via the D-05 stall check
+// (a second structurally identical childEmission Finding never improves on
+// the first) or the MaxIterations boundary — exhausts. Per Phase-33
+// PLANFAIL-02/03, exhaustion must reach a terminal Failed, not the loop's
+// default benign park (VerifyHalted): an emission miss never produced any
+// children, so parking would hide planning-DAG corruption.
+func TestPlanReEmitExhaustion(t *testing.T) {
+	const projName, planName = "emiss-proj-exhaust", "emiss-plan-exhaust"
+	proj := emissionMissProject(projName)
+	plan := emissionMissPlan(planName, projName)
+	envReader := newMapEnvReader()
+	envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{
+		ExitCode:       1,
+		ChildCount:     0,
+		TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
+		Reason:         "emission-miss: no structured tool call observed",
+		CompletedAt:    time.Now(),
+	})
+	r := buildPlanReconcilerForEmissionMiss(t, envReader, proj, plan)
+
+	// Attempt 1: Iteration(0) < MaxIterations(1, unset-spec plan default) -> one re-plan.
+	if _, err := r.handlePlannerJobCompletion(context.Background(), plan, nil); err != nil {
+		t.Fatalf("attempt 1: handlePlannerJobCompletion: %v", err)
+	}
+	if plan.Status.LoopStatus.Iteration != 1 {
+		t.Fatalf("after attempt 1: LoopStatus.Iteration = %d, want 1", plan.Status.LoopStatus.Iteration)
+	}
+	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed {
+		t.Fatalf("after attempt 1: Plan already Failed — the bounded re-emit must consume its one retry first")
+	}
+
+	// Attempt 2: the second consecutive miss exhausts the loop.
+	envReader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{
+		ExitCode:       1,
+		ChildCount:     0,
+		TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
+		Reason:         "emission-miss: no structured tool call observed (attempt 2)",
+		CompletedAt:    time.Now(),
+	})
+	if _, err := r.handlePlannerJobCompletion(context.Background(), plan, nil); err != nil {
+		t.Fatalf("attempt 2: handlePlannerJobCompletion: %v", err)
+	}
+
+	if plan.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		t.Fatalf("after attempt 2 (exhaustion): Status.Phase = %q, want %q — a re-emit loop that exhausts into a benign park hides planning-DAG corruption (PLANFAIL-02)",
+			plan.Status.Phase, tideprojectv1alpha3.LevelPhaseFailed)
+	}
+	if plan.Status.LoopStatus.Iteration != 1 {
+		t.Fatalf("Iteration must not increment past MaxIterations/stall exhaustion: got %d, want 1", plan.Status.LoopStatus.Iteration)
+	}
+
+	// Cross-check via the fake API-server client that the terminal state is durable.
+	var fresh tideprojectv1alpha3.Plan
+	if err := r.Get(context.Background(), types.NamespacedName{Name: planName, Namespace: "default"}, &fresh); err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if fresh.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		t.Fatalf("persisted Status.Phase = %q, want %q", fresh.Status.Phase, tideprojectv1alpha3.LevelPhaseFailed)
+	}
+}

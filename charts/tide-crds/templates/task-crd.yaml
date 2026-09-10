@@ -80,6 +80,29 @@ spec:
                     minimum: 1
                     type: integer
                 type: object
+              culled:
+                description: |-
+                  Culled declares that a human has permanently ended this Task (OVR-01)
+                  — either directly, or cascaded from an ancestor's cull. See
+                  CullMarker's doc comment for the irreversible-once-set contract
+                  (D-06) the CEL rule above enforces.
+                properties:
+                  reason:
+                    description: |-
+                      Reason is an optional operator note explaining the cull decision.
+                      Free text, never interpreted by the controller.
+                    type: string
+                  requestedAt:
+                    description: |-
+                      RequestedAt is when the operator set this marker. Combined with the
+                      node's UID it forms the idempotency keys (CullCascadeKey/
+                      CullRefundKey, Task 2) that make the cascade and refund fire exactly
+                      once.
+                    format: date-time
+                    type: string
+                required:
+                - requestedAt
+                type: object
               declaredOutputPaths:
                 description: |-
                   DeclaredOutputPaths declares the output artifact paths the subagent must produce
@@ -124,6 +147,40 @@ spec:
                     - hang
                     - exceed-output-paths
                     - wait-for-signal
+                    type: string
+                type: object
+              dispatchOverride:
+                description: |-
+                  DispatchOverride is the materialized landing spot for
+                  TidepoolSpec.SiblingOverrides[i] (Phase 57 D-01) — siblings have
+                  Spec.Tidepool nil'd by ExpandTidepool, so the group-level field
+                  cannot survive expansion. Also directly authorable for a hand-applied
+                  fixture Task.
+                properties:
+                  image:
+                    description: |-
+                      Image overrides resolveImage's result for THIS Task's dispatch — per
+                      Phase 54 D-03, the image is the framework selector, so a LangGraph
+                      image ref here is what makes a sibling the LangGraph half of a
+                      shadow-pair. Deliberately carries no CEL enum: an image ref is
+                      free-form, mirroring TidepoolSpec.N's "its CEILING is deliberately NOT
+                      expressed in CEL" non-constraint.
+                    type: string
+                  model:
+                    description: Model overrides the model identifier for THIS Task's
+                      dispatch.
+                    type: string
+                  vendor:
+                    description: |-
+                      Vendor overrides the LLM provider ENTITY for THIS Task's dispatch,
+                      byte-identical to LevelConfig.Vendor's enum. Repeats the Phase 54 D-01
+                      invariant: LangGraph is a framework, never a Vendor value.
+                    enum:
+                    - anthropic
+                    - openai
+                    - amazon
+                    - google
+                    - xai
                     type: string
                 type: object
               filesTouched:
@@ -203,6 +260,22 @@ spec:
                   so it resolves under both the controller PVC mount and the executor pod mount.
                 minLength: 1
                 type: string
+              rung:
+                description: |-
+                  Rung is the materialized landing spot for TidepoolSpec.Rung —
+                  uniform across the group by construction, because ExpandTidepool
+                  copies the one group value onto every sibling. Also directly
+                  authorable for a hand-applied fixture Task. This is a plain TaskSpec
+                  field and NOT part of DispatchOverride, so a future reader must not
+                  "tidy" it into the override struct and silently make cross-rung pairs
+                  expressible again.
+                enum:
+                - project
+                - milestone
+                - phase
+                - plan
+                - task
+                type: string
               sharedContext:
                 description: |-
                   SharedContext is the wave-scoped shared context string stamped by the
@@ -213,6 +286,155 @@ spec:
                   Empty for Tasks authored before Phase 20 or where the parent planner
                   emitted no SharedContext; omitempty keeps older CRD objects small.
                 type: string
+              tidepool:
+                description: |-
+                  Tidepool declares this Task's membership in an N-way fan-out group
+                  (Phase 56 FAN-01). Absent means this Task is an ordinary node, not a
+                  tidepool member/reduce CR.
+  
+                  Immutable once set (defensive transition rule, mirrors VerificationSpec's
+                  immutable-once-Locked precedent at :90): CEL transition rules only
+                  evaluate when oldSelf exists, so the initial set on CREATE (or on a
+                  prior UPDATE from nil) is unaffected, while a later edit to n/reduce is
+                  rejected at admission. 56-05's config-declared expansion patches only
+                  dependsOn and labels, never Spec.Tidepool, so this rule cannot conflict
+                  with materialization.
+                properties:
+                  "n":
+                    description: |-
+                      N is the fan-out width: the number of sibling Tasks in this tidepool
+                      group. Fixed at materialization (D-09) — a genuinely failed sibling is
+                      never replaced/topped-up; reduce.minSuccess absorbs tolerated losses,
+                      keeping cost pre-computable.
+                    format: int32
+                    minimum: 2
+                    type: integer
+                  reduce:
+                    description: |-
+                      Reduce declares the pluggable convergence strategy for this group. A
+                      nil Reduce means this Task is an ordinary sibling; a non-nil Reduce
+                      marks this Task as the group's reduce CR — the discriminator the Task
+                      reconciler consults to apply tidepool-readiness gating (D-03) instead
+                      of ordinary dependsOn indegree gating.
+                    properties:
+                      minSuccess:
+                        description: |-
+                          MinSuccess is the minimum number of terminal-Succeeded siblings
+                          required for the group to be considered successful (D-08). Below this
+                          threshold the group fails and the parent node fails normally — the
+                          reduce CR is stamped Failed like any ordinary Task failure, and every
+                          parent reconciler's existing BoundaryDetected succession check already
+                          denies advancement while any child (now including the reduce CR) is
+                          non-Succeeded. No new failure-propagation code path.
+                        format: int32
+                        minimum: 1
+                        type: integer
+                      strategy:
+                        description: Strategy names the reduce policy this group converges
+                          with.
+                        enum:
+                        - quorum
+                        - judge
+                        - filter
+                        - tournament
+                        type: string
+                    required:
+                    - minSuccess
+                    - strategy
+                    type: object
+                  rung:
+                    description: |-
+                      Rung makes EVERY sibling in this group dispatch at the named rung
+                      (Phase 57 D-01 operator-approved extension, widened by Phase 60
+                      D-02) — but the resulting Role is rung-TYPED, not uniformly
+                      planner: the four planner rungs (project/milestone/phase/plan)
+                      dispatch Role="planner", Level=<rung>, planner caps, so a
+                      shadow-pair sibling exercises the SHIPPED planner path rather than
+                      an executor look-alike; the "task" rung dispatches Role="executor",
+                      Level="task" instead, so a task-rung shadow-pair sibling exercises
+                      the SHIPPED executor path (the "wired but never ran the shipped
+                      path" defect class this milestone exists to stop repeating).
+  
+                      This field sits on the GROUP, deliberately, never on
+                      DispatchOverride: a shadow pair compares two runtimes at ONE rung, so
+                      a cross-rung pair is structurally unrepresentable here rather than
+                      expressible-then-rejected — which is why there is deliberately NO CEL
+                      uniformity rule, and adding one later would be a regression in the
+                      wrong direction.
+  
+                      Rung names the DISPATCH level, not the config key: a "plan" rung
+                      resolves through Levels.Plan, and a "project" rung through
+                      Levels.Milestone, per levelOverrideKey (internal/controller/
+                      dispatch_helpers.go) — adding a Levels.Project key is the tell that
+                      this convention was misread. The "task" rung resolves through
+                      Levels.Task like an ordinary executor dispatch — no new config key.
+                    enum:
+                    - project
+                    - milestone
+                    - phase
+                    - plan
+                    - task
+                    type: string
+                  siblingOverrides:
+                    description: |-
+                      SiblingOverrides is an optional, index-aligned per-sibling dispatch
+                      override — SiblingOverrides[i] materializes onto sibling i's
+                      Task.Spec.DispatchOverride. CEL enforces that when present it
+                      declares exactly N entries.
+  
+                      Scope fence: this exists for Phase 57's shadow-pair (literal N=2,
+                      sibling-0 CLI image, sibling-1 LangGraph image); FAN-03's general
+                      per-sibling diversity (distinct prompts/lenses/model seats) is Phase
+                      58 and MUST NOT be pre-built here.
+                    items:
+                      description: |-
+                        DispatchOverride carries the per-sibling divergence a tidepool group's
+                        shadow-pair needs (Phase 57 D-01) — ONLY what genuinely differs BETWEEN
+                        siblings. The group-level planner Rung is deliberately NOT a field here
+                        (see TidepoolSpec.Rung's doc comment for why); this struct stays scoped to
+                        runtime identity. Scope fence: this exists for Phase 57's shadow-pair
+                        (literal N=2, sibling-0 CLI image, sibling-1 LangGraph image) — FAN-03's
+                        general per-sibling diversity (distinct prompts/lenses/model seats) is
+                        Phase 58 and MUST NOT be pre-built here.
+                      properties:
+                        image:
+                          description: |-
+                            Image overrides resolveImage's result for THIS Task's dispatch — per
+                            Phase 54 D-03, the image is the framework selector, so a LangGraph
+                            image ref here is what makes a sibling the LangGraph half of a
+                            shadow-pair. Deliberately carries no CEL enum: an image ref is
+                            free-form, mirroring TidepoolSpec.N's "its CEILING is deliberately NOT
+                            expressed in CEL" non-constraint.
+                          type: string
+                        model:
+                          description: Model overrides the model identifier for THIS
+                            Task's dispatch.
+                          type: string
+                        vendor:
+                          description: |-
+                            Vendor overrides the LLM provider ENTITY for THIS Task's dispatch,
+                            byte-identical to LevelConfig.Vendor's enum. Repeats the Phase 54 D-01
+                            invariant: LangGraph is a framework, never a Vendor value.
+                          enum:
+                          - anthropic
+                          - openai
+                          - amazon
+                          - google
+                          - xai
+                          type: string
+                      type: object
+                    type: array
+                required:
+                - "n"
+                type: object
+                x-kubernetes-validations:
+                - message: tidepool shape is immutable once set
+                  rule: self == oldSelf
+                - message: reduce.minSuccess cannot exceed tidepool n
+                  rule: '!has(self.reduce) || self.reduce.minSuccess <= self.n'
+                - message: siblingOverrides must declare exactly n entries when present
+                  rule: '!has(self.siblingOverrides) || size(self.siblingOverrides)
+                    == self.n'
               verification:
                 description: |-
                   Verification declares the planner-authored, immutable-once-locked
@@ -231,12 +453,6 @@ spec:
                     items:
                       type: string
                     type: array
-                  evaluator:
-                    description: |-
-                      Evaluator names the evaluator config this verification contract
-                      resolves against (same-namespace name ref, plain string — not
-                      corev1.LocalObjectReference).
-                    type: string
                   gateCommand:
                     description: |-
                       GateCommand is the single canonical primary pass-criterion command —
@@ -317,6 +533,10 @@ spec:
             - planRef
             - promptPath
             type: object
+            x-kubernetes-validations:
+            - message: 'cull marker is immutable once set (D-06: culled is terminal;
+                rescope the parent to recover)'
+              rule: '!has(oldSelf.culled) || (has(self.culled) && self.culled == oldSelf.culled)'
           status:
             description: status defines the observed state of Task
             properties:
@@ -384,6 +604,21 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              cullCascadeKey:
+                description: |-
+                  CullCascadeKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+                  Task's own cull-cascade side effect (kill an in-flight pod) has fired
+                  for the current cull marker — prevents re-firing the cascade on every
+                  reconcile (Phase 62 OVR-01), mirroring TaskSpanEmittedUID's
+                  per-attempt marker pattern.
+                type: string
+              cullRefundKey:
+                description: |-
+                  CullRefundKey is "<nodeUID>-<cull.requestedAt RFC3339>" once this
+                  Task's allocated-minus-spent refund to the parent envelope has
+                  settled for the current cull marker — prevents double-refunding on
+                  re-reconcile (Phase 62 OVR-01/OVR-03).
+                type: string
               exitCode:
                 type: integer
               lastAttemptEvidence:
@@ -590,7 +825,141 @@ spec:
                       (LOOP-03 — that detail is never duplicated into `.status`).
                     type: string
                 type: object
+              persistedPanelDecisions:
+                description: |-
+                  PersistedPanelDecisions is the bounded, per-candidate folded verdict
+                  the tournament panel produced at the attempt TournamentPanelLandedUID
+                  records — populated exactly once, alongside the marker above, by
+                  persistTournamentPanelDecisions. Reused on every subsequent reconcile
+                  of the SAME attempt (reconstructTournamentDecisions) to rebuild the
+                  map[string]pkgdispatch.GateDecision rankTournamentCandidates/
+                  renderTournamentMergePrompt/buildSalvageRecord all consume, so the
+                  bracket winner and runner-up ordering stay STABLE across the long
+                  merge/salvage stage even after a seat Job's own envelope has been
+                  TTL-GC'd out from under a fresh read. Bounded: each Summary is capped
+                  via salvageBoundText (the SAME bound the salvage record's own
+                  free-text fields use), and the per-finding free-text detail
+                  (Dimension/Evidence/SuggestedFix) is intentionally NOT round-tripped
+                  — only the counts a deterministic re-rank needs
+                  (BlockerCount/FindingCount) — that free-text detail lives on the
+                  candidate's own panel-seat envelope/trace, never CRD status
+                  (PERSIST-02 / TaskTraceReporterSpawnedUID's own etcd-size
+                  discipline).
+                items:
+                  description: |-
+                    TournamentPanelDecision is ONE candidate's bounded, persisted tournament
+                    panel verdict (Plan 61-13, CR-03) — see
+                    TaskStatus.PersistedPanelDecisions. Carries exactly the D-03 tie-break
+                    inputs a matched-marker re-rank needs (Verdict, BlockerCount,
+                    FindingCount, Index) plus a bounded Summary — never the raw per-finding
+                    free-text detail (that stays on the panel seat's own envelope/trace, not
+                    CRD status).
+                  properties:
+                    blockerCount:
+                      description: |-
+                        BlockerCount is the folded decision's "blocker"-severity Finding
+                        count — the D-03 tie-break key filterCandidateScore/blockerCount
+                        need to reconstruct the SAME rank.
+                      type: integer
+                    candidateName:
+                      description: |-
+                        CandidateName is the candidate sibling Task's own Name — the SAME key
+                        dispatchTournamentReduce's live map[string]pkgdispatch.GateDecision
+                        uses, so a reconstructed map round-trips through this field
+                        unchanged.
+                      type: string
+                    findingCount:
+                      description: |-
+                        FindingCount is the folded decision's TOTAL Finding count (blocker +
+                        every other severity) — the second D-03 tie-break key.
+                      type: integer
+                    summary:
+                      description: |-
+                        Summary is the folded decision's one-line rollup, bounded via
+                        salvageBoundText.
+                      type: string
+                    verdict:
+                      description: |-
+                        Verdict is the candidate's folded K-seat verdict
+                        (pkgdispatch.Verdict — APPROVED/REPAIRABLE/BLOCKED). Only an
+                        APPROVED candidate ever floor-clears (rankTournamentCandidates).
+                      type: string
+                  type: object
+                type: array
+              persistedPanelUsage:
+                description: |-
+                  PersistedPanelUsage is the bounded SUM of every candidate's K-seat
+                  panel spend for the attempt TournamentPanelLandedUID records —
+                  populated exactly once, alongside PersistedPanelDecisions above, by
+                  persistTournamentPanelDecisions (Phase 61 61-18 WR-02). Lets a
+                  matched-marker reconcile settle the round's REAL spend via
+                  budget.RollUpUsage instead of a zero — the fix that lets the
+                  dispatchTournamentReduce skip gate on TournamentPanelLandedUID ALONE
+                  (not also TidepoolWinnerSettledUID), closing the crash window where a
+                  manager restart between the two markers used to fall through and
+                  re-Create (re-bill) the whole N*K panel.
+                properties:
+                  cacheCreationTokens:
+                    description: |-
+                      CacheCreationTokens sums CacheCreationTokens across every candidate's
+                      K panel seats.
+                    format: int64
+                    type: integer
+                  cacheReadTokens:
+                    description: |-
+                      CacheReadTokens sums CacheReadTokens across every candidate's K panel
+                      seats.
+                    format: int64
+                    type: integer
+                  cacheSavingsCents:
+                    description: |-
+                      CacheSavingsCents sums CacheSavingsCents across every candidate's K
+                      panel seats.
+                    format: int64
+                    type: integer
+                  estimatedCostCents:
+                    description: |-
+                      EstimatedCostCents sums EstimatedCostCents across every candidate's K
+                      panel seats — the value budget.RollUpUsage consumes.
+                    format: int64
+                    type: integer
+                  inputTokens:
+                    description: InputTokens sums InputTokens across every candidate's
+                      K panel seats.
+                    format: int64
+                    type: integer
+                  iterations:
+                    description: Iterations sums Iterations across every candidate's
+                      K panel seats.
+                    type: integer
+                  outputTokens:
+                    description: OutputTokens sums OutputTokens across every candidate's
+                      K panel seats.
+                    format: int64
+                    type: integer
+                  pricingFallbackModel:
+                    description: |-
+                      PricingFallbackModel carries the panel's own unmatched-model pricing
+                      fallback, mirroring pkgdispatch.Usage.PricingFallbackModel — set when
+                      ANY panel seat missed the effective price table.
+                    type: string
+                type: object
               phase:
+                type: string
+              roundPromptStagedUID:
+                description: |-
+                  RoundPromptStagedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
+                  that THIS Task's Spec.PromptPath has already been staged to the
+                  project PVC by its own in-namespace prompt-writer Job, so the
+                  name-only spawn gate in ensureRoundPromptWritten can never re-open
+                  after that Job's 300s TTL-GC (reporter_jobspec.go
+                  TTLSecondsAfterFinished) — the merge/salvage stage this Task feeds
+                  routinely outlives that window. The value is the Succeeded
+                  prompt-writer Job's own UID. Mirrors TaskTraceReporterSpawnedUID's
+                  durable per-attempt marker shape, but is per-Task and needs no
+                  attempt key: a retry lap deletes and re-Creates the member
+                  (retryOrExhaustTournamentMerge), and the fresh object carries empty
+                  status, so a stale marker can never leak across a retry.
                 type: string
               startedAt:
                 description: |-
@@ -622,6 +991,60 @@ spec:
                   TaskTraceSpanID is the OTel SpanID of this Task's own synthesized span,
                   persisted for Phase 46's dashboard deep-link (OBS-04). Never store the
                   TraceID — always re-derivable from Project.UID via otelai.TraceIDFromUID.
+                type: string
+              tidepoolWinnerCarriedUID:
+                description: |-
+                  TidepoolWinnerCarriedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
+                  that the rung-winner sibling carrying this UID has already had its
+                  materializing carrier reporter Job observed Succeeded, so
+                  ensureRungWinnerCarried's name-only spawn gate can never re-open after
+                  that reporter Job's 300s TTL-GC and flip a re-created carrier's
+                  transient failure into carryFailedEmpty — a false round failure for a
+                  winner that already carried. The value is the winner sibling's own
+                  UID (never a bare boolean): a genuinely different winner on a fresh
+                  attempt still carries, because its UID will not match. Sibling of
+                  TidepoolWinnerSettledUID below — settlement (budget/metric roll-up)
+                  vs. materialization (children landed) are distinct triggers, never
+                  conflated — and of RoundPromptStagedUID above, sharing the same
+                  TaskTraceReporterSpawnedUID TTL-GC defect class.
+                type: string
+              tidepoolWinnerSettledUID:
+                description: |-
+                  TidepoolWinnerSettledUID (Plan 57-19) records that THIS reduce Task's
+                  judge-completion settlement — the winner stamp + budget roll-up +
+                  completion metric emitted by handleTidepoolJudgeCompletion — has
+                  already run for the given attempt key ("{taskUID}-{attempt}"), so the
+                  async winner-carrier wait re-entering handleTidepoolJudgeCompletion via
+                  checkRunningState (every 10s while the winner-carrier reporter Job is
+                  non-terminal) cannot re-roll the same out.Usage into
+                  Project.Status.Budget.CostSpentCents — the T-52-15 double-count class,
+                  now closed on this new pending window. Mirrors
+                  TaskTraceReporterSpawnedUID's durable per-attempt marker shape; only
+                  ever set on a tidepool judge reduce CR (Spec.Tidepool.Reduce.Strategy
+                  == "judge"), never on an ordinary Task.
+                type: string
+              tournamentPanelLandedUID:
+                description: |-
+                  TournamentPanelLandedUID (Plan 61-13, CR-03) records that THIS reduce
+                  Task's tournament panel — every candidate's K-seat verdict — has been
+                  observed terminal and folded into decisions for the given attempt key
+                  ("{taskUID}-{attempt}"), so a subsequent reconcile of the SAME attempt
+                  (e.g. one occurring after a seat Job's 600s TTL-GC mid-merge,
+                  internal/dispatch/podjob/jobspec.go DefaultTTLSecondsAfterFinished)
+                  skips dispatchTournamentPanel/collectTournamentDecisions entirely and
+                  proceeds straight to the merge seam using PersistedPanelDecisions
+                  below — never a re-dispatch (re-bill) of the whole N*K panel, and
+                  never a re-ranked winner drifting from the merge member's own
+                  provenance. Fires EARLIER than — and is DISTINCT from —
+                  TidepoolWinnerSettledUID above: that one gates the once-only
+                  budget/reservation settlement at round finalize; this one gates the
+                  once-only panel fold at round landing (they are not conflated).
+                  Mirrors TaskTraceReporterSpawnedUID's durable per-attempt marker
+                  shape — the SAME "name-only spawn gate re-opens after TTL-GC" defect
+                  class, generalized from a single reporter Job to a whole N*K verifier
+                  panel. Only ever set on a tidepool tournament reduce CR
+                  (Spec.Tidepool.Reduce.Strategy == "tournament"), never on an ordinary
+                  Task.
                 type: string
             type: object
         required:

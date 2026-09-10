@@ -157,4 +157,152 @@ func TestParseVerifyLevelDefaults(t *testing.T) {
 			t.Errorf("whitespace-padded empty: want empty map, got len=%d", len(got))
 		}
 	})
+
+	// Phase 58 FAN-03: the panel sub-block (VerifyPanel/VerifyPanelSeat/
+	// VerifyPanelReduce) fail-closed validation. k=1/absent is the
+	// degenerate single-verifier case (Assumption A3) and must stay
+	// byte-identical to today.
+	t.Run("panel_absent_is_nil", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"maxIterations":3,"onExhaustion":"requireApproval"}}`
+		got, err := ParseVerifyLevelDefaults(s)
+		if err != nil {
+			t.Fatalf("panel absent: want nil error, got %v", err)
+		}
+		if got["task"].Panel != nil {
+			t.Errorf("panel absent: want nil Panel, got %+v", got["task"].Panel)
+		}
+	})
+
+	t.Run("panel_k1_valid", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":1,"seats":[],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		got, err := ParseVerifyLevelDefaults(s)
+		if err != nil {
+			t.Fatalf("panel k=1: want nil error, got %v", err)
+		}
+		p := got["task"].Panel
+		if p == nil {
+			t.Fatal("panel k=1: want non-nil Panel, got nil")
+		}
+		if p.K != 1 {
+			t.Errorf("panel k=1: K = %d, want 1", p.K)
+		}
+		if p.Reduce.Strategy != ReducePanelStrategyDominance {
+			t.Errorf("panel k=1: Reduce.Strategy = %q, want %q", p.Reduce.Strategy, ReducePanelStrategyDominance)
+		}
+		if p.Reduce.MinSuccess != 1 {
+			t.Errorf("panel k=1: Reduce.MinSuccess = %d, want 1", p.Reduce.MinSuccess)
+		}
+	})
+
+	// Phase 58 code review IN-02: a K=1 panel with configured seats
+	// validates cleanly today, but resolveVerifyPanelSeats ignores every
+	// seat on the degenerate k<=1 path (Assumption A3) — this file's own
+	// doctrine (verifyLevelKeys' comment) is that a hand-authored Helm
+	// value that cannot take effect is very likely a typo and must be
+	// rejected, not silently ignored.
+	t.Run("panel_k1_with_seats_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":1,"seats":[{"vendor":"anthropic"},{"vendor":"openai"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel k=1 with 2 configured seats: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "task") {
+			t.Errorf("error should name the offending level 'task', got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "1") {
+			t.Errorf("error should name k=1, got: %v", err)
+		}
+	})
+
+	t.Run("panel_k_out_of_range_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":8,"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel k=8: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "task") {
+			t.Errorf("error should name the offending level 'task', got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "8") {
+			t.Errorf("error should name the offending k '8', got: %v", err)
+		}
+	})
+
+	t.Run("panel_k_seats_length_mismatch_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":3,"seats":[{"vendor":"anthropic"},{"vendor":"openai"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel k=3/seats=2: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "task") {
+			t.Errorf("error should name the offending level 'task', got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "3") {
+			t.Errorf("error should name k=3, got: %v", err)
+		}
+	})
+
+	t.Run("panel_k_seats_identical_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":3,"seats":[{"vendor":"anthropic","model":"m1"},{"vendor":"anthropic","model":"m1"},{"vendor":"anthropic","model":"m1"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel k=3/three-identical-seats: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "task") {
+			t.Errorf("error should name the offending level 'task', got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "identical") {
+			t.Errorf("error should explain seats are identical, got: %v", err)
+		}
+	})
+
+	t.Run("panel_reduce_strategy_invalid_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":1,"reduce":{"strategy":"judge","minSuccess":1}}}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel strategy=judge: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "task") {
+			t.Errorf("error should name the offending level 'task', got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "judge") {
+			t.Errorf("error should name the offending strategy 'judge', got: %v", err)
+		}
+	})
+
+	t.Run("panel_reduce_min_success_zero_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":1,"reduce":{"strategy":"dominance","minSuccess":0}}}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel minSuccess=0: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "task") {
+			t.Errorf("error should name the offending level 'task', got: %v", err)
+		}
+	})
+
+	t.Run("panel_reduce_min_success_exceeds_k_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":{"k":3,"seats":[{"vendor":"anthropic"},{"vendor":"openai"},{"vendor":"google"}],"reduce":{"strategy":"dominance","minSuccess":4}}}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel minSuccess=4/k=3: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "task") {
+			t.Errorf("error should name the offending level 'task', got: %v", err)
+		}
+		if !strings.Contains(err.Error(), "4") {
+			t.Errorf("error should name the offending minSuccess '4', got: %v", err)
+		}
+	})
+
+	t.Run("panel_malformed_type_rejected", func(t *testing.T) {
+		s := `{"task":{"enabled":true,"panel":"not-an-object"}}`
+		_, err := ParseVerifyLevelDefaults(s)
+		if err == nil {
+			t.Fatal("panel malformed type: want error, got nil")
+		}
+		if !strings.Contains(err.Error(), "invalid JSON") {
+			t.Errorf("error should contain %q, got: %v", "invalid JSON", err)
+		}
+	})
 }

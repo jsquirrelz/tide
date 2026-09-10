@@ -1,0 +1,4 @@
+{
+ "new_value": "ghcr.io/jsquirrelz/tide-langgraph-verifier:test",
+ "previous_value": "ghcr.io/jsquirrelz/tide-claude-subagent:260729-lift"
+}

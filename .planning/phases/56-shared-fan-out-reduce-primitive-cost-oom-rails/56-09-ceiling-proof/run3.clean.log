@@ -1,0 +1,834 @@
+Running Suite: Integration Kind Suite - /Users/justinsearles/Projects/tide/test/integration/kind
+================================================================================================
+Random Seed: 1784867568
+
+Will run 1 of 30 specs
+------------------------------
+[BeforeSuite] 
+/Users/justinsearles/Projects/tide/test/integration/kind/suite_test.go:147
+  STEP: Ensuring TIDE CRD types are registered in the scheme @ 07/24/26 00:32:50.241
+  STEP: Checking if kind is available @ 07/24/26 00:32:50.242
+  STEP: Checking if docker is available @ 07/24/26 00:32:50.242
+  STEP: Creating or reusing kind cluster tide-test @ 07/24/26 00:32:50.242
+  Reusing existing kind cluster: tide-test
+  STEP: Obtaining kubeconfig for kind cluster @ 07/24/26 00:32:50.62
+  STEP: Building k8s client from kind kubeconfig @ 07/24/26 00:32:52.297
+  STEP: Applying TIDE CRDs to kind cluster @ 07/24/26 00:32:52.303
+  STEP: Installing cert-manager (required by config/default webhook certs) @ 07/24/26 00:32:57.168
+  Installing cert-manager v1.20.2 from https://github.com/cert-manager/cert-manager/releases/download/v1.20.2/cert-manager.yaml
+  cert-manager ready
+  STEP: Applying TIDE controller Deployment via helm @ 07/24/26 00:33:27.217
+  helm upgrade --install completed in 27.064009399s
+  Release "tide" does not exist. Installing it now.
+  NAME: tide
+  LAST DEPLOYED: Fri Jul 24 00:33:29 2026
+  NAMESPACE: tide-system
+  STATUS: deployed
+  REVISION: 1
+  TEST SUITE: None
+  NOTES:
+  TIDE 1.0.9 installed in tide-system.
+
+  Dashboard:  kubectl -n tide-system port-forward svc/tide-dashboard 8080:80
+  Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
+
+  WARNING: run telemetry beyond the budget tally is unavailable —
+  prometheus.enabled is false.
+  Token spend over time, dispatch counts, and per-level durations will be dark.
+  Enable: see the "Enable telemetry" step in docs/INSTALL.md.
+
+  WARNING: tracing is dark — otel.exporter.endpoint is empty.
+  Run trace trees (five levels, plus redacted LLM message spans) are not
+  exported anywhere, and the dashboard's Phoenix deep links stay hidden.
+  Enable: see the "Enable tracing" step in docs/INSTALL.md.
+
+  STEP: Waiting for controller-manager Deployment to become ready @ 07/24/26 00:33:56.127
+  tide-controller-manager is ready in namespace "tide-system"
+  STEP: Mirroring tide-signing-key into kindNamespace (helm-failure-resilient) @ 07/24/26 00:33:57.071
+  Layer B kind suite ready; cluster: tide-test
+[BeforeSuite] PASSED [67.493 seconds]
+------------------------------
+SSSSSSSS
+------------------------------
+Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs [kind]
+/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:190
+  Loaded image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 into kind cluster tide-test
+  Loaded image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 into kind cluster tide-test
+  STEP: Provisioning the demo-remote PVC + bootstrapping the bare repo (demo-remote-init Job) @ 07/24/26 00:34:13.099
+  STEP: Applying the git-http-server Deployment + Service and waiting for Available @ 07/24/26 00:34:29.771
+  2026-07-24T00:34:33-04:00	INFO	plan tidepool-ceiling-test/ceiling-plan has no owned Tasks visible at admission time; cycle detection will run when Tasks reconcile
+  STEP: Creating group-a's config-declared tidepool (n=3, quorum minSuccess=2) @ 07/24/26 00:34:33.825
+  STEP: Waiting for group-a's 3 siblings to materialize with sibling labels @ 07/24/26 00:34:33.846
+  STEP: Waiting for group-a's 3 siblings to dispatch (Running) — occupying 3 of the 4 cap slots @ 07/24/26 00:34:34.968
+  STEP: Creating group-b's config-declared tidepool (n=2, quorum minSuccess=2) while group-a occupies the cap @ 07/24/26 00:34:37.034
+  STEP: Waiting for group-b's 2 siblings to materialize with sibling labels @ 07/24/26 00:34:37.05
+  STEP: Asserting group-b HOLDS: ConditionTidepoolWaveCapHeld=True (3 + 2 > cap 4) @ 07/24/26 00:34:38.173
+  STEP: Asserting zero Jobs exist for group-b's siblings while held (not just the end state) @ 07/24/26 00:34:38.234
+  STEP: Resolving the Project UID for the release-signal PVC subPath @ 07/24/26 00:34:53.29
+  STEP: Releasing group-a's siblings so the group goes terminal @ 07/24/26 00:34:53.315
+  STEP: Asserting group-a's quorum reduce converges Succeeded with NO reduce Job @ 07/24/26 00:35:01.505
+  STEP: Asserting group-b's hold clears once group-a is terminal, and group-b dispatches @ 07/24/26 00:35:01.537
+  STEP: Releasing group-b's siblings so its quorum reduce converges @ 07/24/26 00:35:09.633
+  STEP: Asserting group-b's quorum reduce converges Succeeded with NO reduce Job @ 07/24/26 00:35:50.028
+  STEP: Asserting each group stamped exactly one quorum winner @ 07/24/26 00:35:50.069
+  STEP: Asserting the parent Plan succeeds only once both tidepool reduces are terminal @ 07/24/26 00:35:50.174
+  [FAILED] in [It] - /Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:314 @ 07/24/26 00:37:20.181
+
+  ===== namespace state dump: tidepool-ceiling-test =====
+  --- kubectl get project,milestone,phase,plan,task,wave -n tidepool-ceiling-test -o wide ---
+  NAME                                      PHASE     STATUS   AGE
+  project.tideproject.k8s/ceiling-project   Running   True     2m47s
+
+  NAME                                          PHASE   STATUS   AGE
+  milestone.tideproject.k8s/ceiling-milestone                    2m47s
+
+  NAME                                  PHASE   STATUS   AGE
+  phase.tideproject.k8s/ceiling-phase                    2m47s
+
+  NAME                                PHASE   STATUS   AGE
+  plan.tideproject.k8s/ceiling-plan                    2m47s
+
+  NAME                              PHASE       STATUS   AGE
+  task.tideproject.k8s/group-a      Succeeded            2m47s
+  task.tideproject.k8s/group-a-s0   Succeeded            2m46s
+  task.tideproject.k8s/group-a-s1   Succeeded            2m46s
+  task.tideproject.k8s/group-a-s2   Succeeded            2m46s
+  task.tideproject.k8s/group-b      Succeeded            2m43s
+  task.tideproject.k8s/group-b-s0   Succeeded            2m43s
+  task.tideproject.k8s/group-b-s1   Succeeded            2m43s
+
+  NAME                                               PHASE       STATUS   AGE
+  wave.tideproject.k8s/tide-wave-ceiling-project-0   Succeeded            2m47s
+  wave.tideproject.k8s/tide-wave-ceiling-project-1   Succeeded            2m45s
+  --- kubectl get project -n tidepool-ceiling-test -o yaml ---
+  apiVersion: v1
+  items:
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Project
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:33Z"
+      finalizers:
+      - tideproject.k8s/project-cleanup
+      generation: 1
+      name: ceiling-project
+      namespace: tidepool-ceiling-test
+      resourceVersion: "2120"
+      uid: 8a44d543-3b3d-46c8-9a4d-cb2639f713fc
+    spec:
+      budget:
+        absoluteCapCents: 100000
+      failureProfile: strict
+      fanout:
+        aggregateCap: 4
+      gates:
+        milestone: auto
+        phase: auto
+        plan: auto
+        task: auto
+      planAdmission: {}
+      providerSecretRef: tide-provider-secret
+      schemaRevision: v1alpha3
+      secretRefs: {}
+      subagent:
+        levels: {}
+        model: stub
+      targetRepo: http://git-http-server.tidepool-ceiling-test.svc.cluster.local/demo-remote.git
+      verification: {}
+    status:
+      boundaryPush: {}
+      budget:
+        costSpentCents: 5
+        plannerRolledUpUID: tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1
+        tokensSpent: 1500
+        windowStart: "2026-07-24T04:34:54Z"
+      conditions:
+      - lastTransitionTime: "2026-07-24T04:34:44Z"
+        message: Init Job tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc completed successfully
+        reason: Initialized
+        status: "True"
+        type: Ready
+      - lastTransitionTime: "2026-07-24T04:34:44Z"
+        message: Planner Job tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1 dispatched
+        reason: PlannerDispatched
+        status: "True"
+        type: AuthoringPlanner
+      git:
+        branchName: tide/run-ceiling-project-1784867684
+      loopStatus: {}
+      phase: Running
+      plannerSpanEmittedUID: 14f6a8a7-8424-4554-91f5-f5ee7e3f579b
+      projectReporterSpawnedUID: 14f6a8a7-8424-4554-91f5-f5ee7e3f579b
+  kind: List
+  metadata:
+    resourceVersion: ""
+  --- kubectl get plan -n tidepool-ceiling-test -o yaml ---
+  apiVersion: v1
+  items:
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Plan
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:33Z"
+      finalizers:
+      - tideproject.k8s/plan-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: ceiling-project
+      name: ceiling-plan
+      namespace: tidepool-ceiling-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Phase
+        name: ceiling-phase
+        uid: a973d2cd-70bf-4630-9f88-c3bad3ca37c8
+      resourceVersion: "1525"
+      uid: 805ab99f-85f1-45e8-94ce-43593d20ff41
+    spec:
+      phaseRef: ceiling-phase
+      verification:
+        maxIterations: 0
+  kind: List
+  metadata:
+    resourceVersion: ""
+  --- kubectl get jobs -n tidepool-ceiling-test -o wide ---
+  NAME                                                  STATUS     COMPLETIONS   DURATION   AGE     CONTAINERS       IMAGES                                       SELECTOR
+  demo-remote-init                                      Complete   1/1           11s        3m8s    tide-demo-init   ghcr.io/jsquirrelz/tide-demo-init:1.0.0      batch.kubernetes.io/controller-uid=3304ad4d-704f-445f-869b-974a2dae7340
+  tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc        Complete   1/1           10s        2m47s   init             busybox:1.36                                 batch.kubernetes.io/controller-uid=bfb60daf-92c9-4a16-b7e0-c47057793c80
+  tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1   Complete   1/1           10s        2m37s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=14f6a8a7-8424-4554-91f5-f5ee7e3f579b
+  tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc    Complete   1/1           6s         2m27s   reporter         ghcr.io/jsquirrelz/tide-reporter:test        batch.kubernetes.io/controller-uid=3f5da7a9-bffa-4bef-9b9d-a4b849981c5d
+  tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1      Complete   1/1           25s        2m46s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=bb419a5e-4eb3-4331-a4d2-3742f1489a2f
+  tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2      Complete   1/1           25s        2m46s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=dd30457f-52ad-4a96-9260-6eb5ed570993
+  tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1      Complete   1/1           25s        2m46s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=8f7908a9-f1db-4377-b9d6-9dfdea492547
+  tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1      Complete   1/1           40s        2m14s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=603b1f71-eea5-466c-9a9b-627ba9bb000d
+  tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1      Complete   1/1           41s        2m14s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=178bf0e2-09af-403c-90d6-385b37a0b9ff
+  tide-task-78074705-02ce-4634-9046-b87a363898f0-1      Complete   1/1           25s        2m46s   subagent         ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=394606a9-41a6-4014-960d-1d0718d7186d
+  --- kubectl get pods -n tidepool-ceiling-test -o wide ---
+  NAME                                                        READY   STATUS      RESTARTS   AGE     IP            NODE                      NOMINATED NODE   READINESS GATES
+  demo-remote-init-rtjvj                                      0/1     Completed   0          3m7s    10.244.0.12   tide-test-control-plane   <none>           <none>
+  git-http-server-7dd6d594dd-w5zk7                            1/1     Running     0          2m51s   10.244.0.13   tide-test-control-plane   <none>           <none>
+  tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-s4hhf        0/1     Completed   0          2m47s   10.244.0.14   tide-test-control-plane   <none>           <none>
+  tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   0/2     Completed   0          2m37s   10.244.0.19   tide-test-control-plane   <none>           <none>
+  tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-c7tdr    0/1     Completed   0          2m27s   10.244.0.21   tide-test-control-plane   <none>           <none>
+  tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      0/2     Completed   0          2m46s   10.244.0.18   tide-test-control-plane   <none>           <none>
+  tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      0/2     Completed   0          2m46s   10.244.0.17   tide-test-control-plane   <none>           <none>
+  tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      0/2     Completed   0          2m46s   10.244.0.15   tide-test-control-plane   <none>           <none>
+  tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      0/2     Completed   0          2m13s   10.244.0.23   tide-test-control-plane   <none>           <none>
+  tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      0/2     Completed   0          2m14s   10.244.0.22   tide-test-control-plane   <none>           <none>
+  tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      0/2     Completed   0          2m46s   10.244.0.16   tide-test-control-plane   <none>           <none>
+  --- kubectl get events -n tidepool-ceiling-test --sort-by=.lastTimestamp ---
+  LAST SEEN   TYPE      REASON                  OBJECT                                                          MESSAGE
+  3m22s       Normal    WaitForFirstConsumer    persistentvolumeclaim/tide-projects                             waiting for first consumer to be created before binding
+  3m19s       Normal    Provisioning            persistentvolumeclaim/tide-projects                             External provisioner is provisioning volume for claim "tidepool-ceiling-test/tide-projects"
+  3m19s       Normal    ExternalProvisioning    persistentvolumeclaim/tide-projects                             Waiting for a volume to be created either by the external provisioner 'rancher.io/local-path' or manually by the system administrator. If volume creation is delayed, please verify that the provisioner is running and correctly registered.
+  3m14s       Normal    ProvisioningSucceeded   persistentvolumeclaim/tide-projects                             Successfully provisioned volume pvc-85b4c320-9987-4566-9dcd-f07fb2315b43
+  3m13s       Normal    Scheduled               pod/tide-projects-prewarm                                       Successfully assigned tidepool-ceiling-test/tide-projects-prewarm to tide-test-control-plane
+  3m8s        Normal    WaitForFirstConsumer    persistentvolumeclaim/demo-remote-pvc                           waiting for first consumer to be created before binding
+  3m7s        Normal    ExternalProvisioning    persistentvolumeclaim/demo-remote-pvc                           Waiting for a volume to be created either by the external provisioner 'rancher.io/local-path' or manually by the system administrator. If volume creation is delayed, please verify that the provisioner is running and correctly registered.
+  3m7s        Normal    SuccessfulCreate        job/demo-remote-init                                            Created pod: demo-remote-init-rtjvj
+  3m7s        Normal    Provisioning            persistentvolumeclaim/demo-remote-pvc                           External provisioner is provisioning volume for claim "tidepool-ceiling-test/demo-remote-pvc"
+  3m2s        Normal    ProvisioningSucceeded   persistentvolumeclaim/demo-remote-pvc                           Successfully provisioned volume pvc-e9b12873-780c-4382-bd55-b03b4b9c6d55
+  3m1s        Normal    Scheduled               pod/demo-remote-init-rtjvj                                      Successfully assigned tidepool-ceiling-test/demo-remote-init-rtjvj to tide-test-control-plane
+  3m          Normal    Pulled                  pod/demo-remote-init-rtjvj                                      Container image "ghcr.io/jsquirrelz/tide-demo-init:1.0.0" already present on machine
+  3m          Normal    Created                 pod/demo-remote-init-rtjvj                                      Created container: tide-demo-init
+  2m59s       Normal    Started                 pod/demo-remote-init-rtjvj                                      Started container tide-demo-init
+  2m56s       Normal    Completed               job/demo-remote-init                                            Job completed
+  2m51s       Normal    Scheduled               pod/git-http-server-7dd6d594dd-w5zk7                            Successfully assigned tidepool-ceiling-test/git-http-server-7dd6d594dd-w5zk7 to tide-test-control-plane
+  2m51s       Normal    SuccessfulCreate        replicaset/git-http-server-7dd6d594dd                           Created pod: git-http-server-7dd6d594dd-w5zk7
+  2m51s       Normal    ScalingReplicaSet       deployment/git-http-server                                      Scaled up replica set git-http-server-7dd6d594dd from 0 to 1
+  2m50s       Normal    Pulled                  pod/git-http-server-7dd6d594dd-w5zk7                            Container image "ghcr.io/jsquirrelz/tide-git-http-server:1.0.0" already present on machine
+  2m50s       Normal    Created                 pod/git-http-server-7dd6d594dd-w5zk7                            Created container: git-http-server
+  2m49s       Normal    Started                 pod/git-http-server-7dd6d594dd-w5zk7                            Started container git-http-server
+  2m47s       Normal    Scheduled               pod/tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-s4hhf        Successfully assigned tidepool-ceiling-test/tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-s4hhf to tide-test-control-plane
+  2m47s       Normal    SuccessfulCreate        job/tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc              Created pod: tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-s4hhf
+  2m47s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-a-s1,group-a-s2)@"group-a.go"; (group-a-s0,group-a-s1)@"group-a.go"; (group-a-s0,group-a-s2)@"group-a.go"
+  2m47s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-a,group-a-s0)@"group-a.go"
+  2m47s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-a,group-a-s2)@"group-a.go"; (group-a-s0,group-a-s2)@"group-a.go"; (group-a-s1,group-a-s2)@"group-a.go"; (group-a,group-a-s0)@"group-a.go"; (group-a,group-a-s1)@"group-a.go"; (group-a-s0,group-a-s1)@"group-a.go"
+  2m47s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-a,group-a-s0)@"group-a.go"; (group-a,group-a-s1)@"group-a.go"; (group-a-s0,group-a-s1)@"group-a.go"
+  2m46s       Normal    Scheduled               pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Successfully assigned tidepool-ceiling-test/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm to tide-test-control-plane
+  2m46s       Normal    Scheduled               pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Successfully assigned tidepool-ceiling-test/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n to tide-test-control-plane
+  2m46s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-a-s0,group-a-s2)@"group-a.go"; (group-a-s1,group-a-s2)@"group-a.go"; (group-a-s0,group-a-s1)@"group-a.go"
+  2m46s       Normal    Scheduled               pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Successfully assigned tidepool-ceiling-test/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l to tide-test-control-plane
+  2m46s       Normal    SuccessfulCreate        job/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2            Created pod: tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n
+  2m46s       Normal    SuccessfulCreate        job/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1            Created pod: tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l
+  2m46s       Normal    Scheduled               pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Successfully assigned tidepool-ceiling-test/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv to tide-test-control-plane
+  2m46s       Normal    SuccessfulCreate        job/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1            Created pod: tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv
+  2m46s       Normal    SuccessfulCreate        job/tide-task-78074705-02ce-4634-9046-b87a363898f0-1            Created pod: tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm
+  2m45s       Normal    Pulling                 pod/tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-s4hhf        Pulling image "busybox:1.36"
+  2m44s       Normal    Pulling                 pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Pulling image "busybox:stable"
+  2m44s       Normal    Pulling                 pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Pulling image "busybox:stable"
+  2m44s       Normal    Pulling                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Pulling image "busybox:stable"
+  2m44s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-a-s0,group-a-s1)@"group-a.go"; (group-a-s0,group-a-s2)@"group-a.go"; (group-a-s1,group-a-s2)@"group-a.go"
+  2m44s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-a-s0,group-a-s1)@"group-a.go"; (group-a-s0,group-a-s2)@"group-a.go"; (group-a-s1,group-a-s2)@"group-a.go"; (group-b,group-b-s0)@"group-b.go"
+  2m44s       Normal    Pulling                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Pulling image "busybox:stable"
+  2m43s       Normal    Pulled                  pod/tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-s4hhf        Successfully pulled image "busybox:1.36" in 2.408s (2.409s including waiting). Image size: 2217006 bytes.
+  2m42s       Normal    Pulled                  pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Successfully pulled image "busybox:stable" in 483ms (2.225s including waiting). Image size: 2217006 bytes.
+  2m42s       Normal    Created                 pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Created container: envelope-writer
+  2m42s       Normal    Created                 pod/tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-s4hhf        Created container: init
+  2m41s       Normal    Pulled                  pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Successfully pulled image "busybox:stable" in 773ms (2.759s including waiting). Image size: 2217006 bytes.
+  2m41s       Normal    Created                 pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Created container: envelope-writer
+  2m41s       Normal    Pulled                  pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Successfully pulled image "busybox:stable" in 765ms (3.395s including waiting). Image size: 2217006 bytes.
+  2m41s       Normal    Started                 pod/tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-s4hhf        Started container init
+  2m40s       Normal    Started                 pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Started container envelope-writer
+  2m40s       Normal    Started                 pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Started container envelope-writer
+  2m40s       Normal    Pulled                  pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Successfully pulled image "busybox:stable" in 477ms (3.63s including waiting). Image size: 2217006 bytes.
+  2m40s       Normal    Created                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Created container: envelope-writer
+  2m40s       Normal    Created                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Created container: envelope-writer
+  2m39s       Normal    Pulled                  pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  2m39s       Normal    Created                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Created container: tide-credproxy
+  2m39s       Normal    Pulled                  pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  2m39s       Normal    Created                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Created container: tide-credproxy
+  2m39s       Normal    Started                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Started container envelope-writer
+  2m39s       Normal    Created                 pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Created container: tide-credproxy
+  2m39s       Normal    Pulled                  pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  2m39s       Normal    Pulled                  pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  2m39s       Normal    Created                 pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Created container: tide-credproxy
+  2m39s       Normal    Started                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Started container envelope-writer
+  2m38s       Normal    Started                 pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Started container tide-credproxy
+  2m38s       Normal    Started                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Started container tide-credproxy
+  2m38s       Normal    Pulled                  pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  2m38s       Normal    Pulled                  pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  2m38s       Normal    Created                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Created container: subagent
+  2m38s       Normal    Pulled                  pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  2m38s       Normal    Started                 pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Started container tide-credproxy
+  2m38s       Normal    Started                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Started container tide-credproxy
+  2m37s       Normal    Created                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Created container: subagent
+  2m37s       Normal    Scheduled               pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Successfully assigned tidepool-ceiling-test/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7 to tide-test-control-plane
+  2m37s       Normal    Pulled                  pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  2m37s       Normal    Created                 pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Created container: subagent
+  2m37s       Normal    Started                 pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Started container subagent
+  2m37s       Normal    Created                 pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Created container: subagent
+  2m37s       Normal    Started                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Started container subagent
+  2m37s       Normal    Started                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Started container subagent
+  2m37s       Normal    Completed               job/tide-init-8a44d543-3b3d-46c8-9a4d-cb2639f713fc              Job completed
+  2m37s       Normal    SuccessfulCreate        job/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1         Created pod: tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7
+  2m36s       Normal    Pulled                  pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Container image "busybox:stable" already present on machine
+  2m36s       Normal    Created                 pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Created container: envelope-writer
+  2m36s       Normal    Started                 pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Started container subagent
+  2m35s       Normal    Started                 pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Started container envelope-writer
+  2m35s       Normal    Pulled                  pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  2m34s       Normal    Started                 pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Started container tide-credproxy
+  2m34s       Normal    Pulled                  pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  2m34s       Normal    Created                 pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Created container: tide-credproxy
+  2m33s       Normal    Created                 pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Created container: subagent
+  2m33s       Normal    Started                 pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Started container subagent
+  2m31s       Warning   Unhealthy               pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Readiness probe failed: dial tcp 10.244.0.19:8443: connect: connection refused
+  2m31s       Normal    Killing                 pod/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1-2ntn7   Stopping container tide-credproxy
+  2m28s       Normal    SuccessfulCreate        job/ceiling-release-a                                           Created pod: ceiling-release-a-jdtbx
+  2m28s       Normal    Scheduled               pod/ceiling-release-a-jdtbx                                     Successfully assigned tidepool-ceiling-test/ceiling-release-a-jdtbx to tide-test-control-plane
+  2m27s       Normal    SuccessfulCreate        job/tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc          Created pod: tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-c7tdr
+  2m27s       Normal    Pulled                  pod/ceiling-release-a-jdtbx                                     Container image "busybox:1.36" already present on machine
+  2m27s       Normal    Completed               job/tide-project-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-1         Job completed
+  2m27s       Normal    Scheduled               pod/tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-c7tdr    Successfully assigned tidepool-ceiling-test/tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-c7tdr to tide-test-control-plane
+  2m26s       Normal    Created                 pod/tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-c7tdr    Created container: reporter
+  2m26s       Normal    Pulled                  pod/tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-c7tdr    Container image "ghcr.io/jsquirrelz/tide-reporter:test" already present on machine
+  2m26s       Normal    Started                 pod/ceiling-release-a-jdtbx                                     Started container release
+  2m26s       Normal    Created                 pod/ceiling-release-a-jdtbx                                     Created container: release
+  2m25s       Warning   Unhealthy               pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Readiness probe failed: dial tcp 10.244.0.17:8443: connect: connection refused
+  2m25s       Warning   Unhealthy               pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Readiness probe failed: dial tcp 10.244.0.16:8443: connect: connection refused
+  2m25s       Normal    Killing                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Stopping container tide-credproxy
+  2m25s       Normal    Killing                 pod/tide-task-78074705-02ce-4634-9046-b87a363898f0-1-5qqlm      Stopping container tide-credproxy
+  2m25s       Normal    Started                 pod/tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc-c7tdr    Started container reporter
+  2m25s       Normal    Killing                 pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Stopping container tide-credproxy
+  2m25s       Warning   Unhealthy               pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1-zb9nv      Readiness probe failed: dial tcp 10.244.0.18:8443: connect: connection refused
+  2m25s       Normal    Killing                 pod/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2-k229n      Stopping container tide-credproxy
+  2m25s       Warning   Unhealthy               pod/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1-f544l      Readiness probe failed: dial tcp 10.244.0.15:8443: connect: connection refused
+  2m23s       Normal    Completed               job/ceiling-release-a                                           Job completed
+  2m21s       Normal    Completed               job/tide-reporter-8a44d543-3b3d-46c8-9a4d-cb2639f713fc          Job completed
+  2m21s       Normal    Completed               job/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-1            Job completed
+  2m21s       Normal    Completed               job/tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2            Job completed
+  2m21s       Normal    Completed               job/tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1            Job completed
+  2m21s       Normal    Completed               job/tide-task-78074705-02ce-4634-9046-b87a363898f0-1            Job completed
+  2m20s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-b-s0,group-b-s1)@"group-b.go"; (group-a-s0,group-a-s1)@"group-a.go"; (group-a-s0,group-a-s2)@"group-a.go"; (group-a-s1,group-a-s2)@"group-a.go"
+  2m14s       Normal    FileTouchMismatch       plan/ceiling-plan                                               file-touch mismatches (warn mode): (group-a-s0,group-a-s1)@"group-a.go"; (group-a-s0,group-a-s2)@"group-a.go"; (group-a-s1,group-a-s2)@"group-a.go"; (group-b-s0,group-b-s1)@"group-b.go"
+  2m14s       Normal    Scheduled               pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Successfully assigned tidepool-ceiling-test/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx to tide-test-control-plane
+  2m14s       Normal    SuccessfulCreate        job/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1            Created pod: tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx
+  2m13s       Normal    Scheduled               pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Successfully assigned tidepool-ceiling-test/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz to tide-test-control-plane
+  2m13s       Normal    SuccessfulCreate        job/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1            Created pod: tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz
+  2m12s       Normal    Pulled                  pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Container image "busybox:stable" already present on machine
+  2m12s       Normal    Scheduled               pod/ceiling-release-b-z6grp                                     Successfully assigned tidepool-ceiling-test/ceiling-release-b-z6grp to tide-test-control-plane
+  2m12s       Normal    Pulled                  pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Container image "busybox:stable" already present on machine
+  2m12s       Normal    Created                 pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Created container: envelope-writer
+  2m12s       Normal    SuccessfulCreate        job/ceiling-release-b                                           Created pod: ceiling-release-b-z6grp
+  2m12s       Normal    Created                 pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Created container: envelope-writer
+  2m11s       Normal    Pulled                  pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  2m11s       Normal    Started                 pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Started container envelope-writer
+  2m11s       Normal    Started                 pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Started container envelope-writer
+  2m11s       Normal    Pulled                  pod/ceiling-release-b-z6grp                                     Container image "busybox:1.36" already present on machine
+  2m11s       Normal    Created                 pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Created container: tide-credproxy
+  2m11s       Normal    Pulled                  pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Container image "ghcr.io/jsquirrelz/tide-credproxy:test" already present on machine
+  2m11s       Normal    Created                 pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Created container: tide-credproxy
+  2m10s       Normal    Created                 pod/ceiling-release-b-z6grp                                     Created container: release
+  2m10s       Normal    Started                 pod/ceiling-release-b-z6grp                                     Started container release
+  2m10s       Normal    Started                 pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Started container tide-credproxy
+  2m10s       Normal    Created                 pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Created container: subagent
+  2m10s       Normal    Pulled                  pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  2m10s       Normal    Started                 pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Started container tide-credproxy
+  2m10s       Normal    Created                 pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Created container: subagent
+  2m10s       Normal    Pulled                  pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Container image "ghcr.io/jsquirrelz/tide-stub-subagent:test" already present on machine
+  2m9s        Normal    Started                 pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Started container subagent
+  2m9s        Normal    Started                 pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Started container subagent
+  2m6s        Normal    Completed               job/ceiling-release-b                                           Job completed
+  97s         Normal    Killing                 pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Stopping container tide-credproxy
+  97s         Warning   Unhealthy               pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Readiness probe failed: dial tcp 10.244.0.23:8443: connect: connection refused
+  97s         Normal    Killing                 pod/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1-jgfjz      Stopping container tide-credproxy
+  97s         Warning   Unhealthy               pod/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1-b6zgx      Readiness probe failed: dial tcp 10.244.0.22:8443: connect: connection refused
+  93s         Normal    Completed               job/tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1            Job completed
+  92s         Normal    Completed               job/tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1            Job completed
+  ===== end namespace state dump: tidepool-ceiling-test =====
+
+  --- kubectl get task -o yaml (tidepool-ceiling-test) ---
+  apiVersion: v1
+  items:
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:33Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 2
+      labels:
+        tideproject.k8s/project: ceiling-project
+        tideproject.k8s/tidepool-group: group-a
+        tideproject.k8s/tidepool-role: reduce
+        tideproject.k8s/wave-index: "1"
+      name: group-a
+      namespace: tidepool-ceiling-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: ceiling-plan
+        uid: 805ab99f-85f1-45e8-94ce-43593d20ff41
+      resourceVersion: "1892"
+      uid: b1bcb089-cdba-4992-a7eb-840b374f3e9a
+    spec:
+      caps:
+        wallClockSeconds: 300
+      declaredOutputPaths:
+      - group-a.go
+      dependsOn:
+      - group-a-s0
+      - group-a-s1
+      - group-a-s2
+      dev:
+        testMode: wait-for-signal
+      filesTouched:
+      - group-a.go
+      gates: {}
+      planRef: ceiling-plan
+      promptPath: children/task-01.json
+      tidepool:
+        "n": 3
+        reduce:
+          minSuccess: 2
+          strategy: quorum
+      verification:
+        maxIterations: 0
+    status:
+      completedAt: "2026-07-24T04:35:01Z"
+      conditions:
+      - lastTransitionTime: "2026-07-24T04:34:34Z"
+        message: 'tidepool group-a: waiting for all 3 sibling(s) to reach a terminal
+          phase'
+        reason: AwaitingDispatch
+        status: "True"
+        type: Reconciling
+      - lastTransitionTime: "2026-07-24T04:35:01Z"
+        message: tidepool quorum reduce reached reduce.minSuccess approvals; group converged
+          with no billable Job dispatched
+        reason: TidepoolQuorumApproved
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:34Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: ceiling-project
+        tideproject.k8s/tidepool-group: group-a
+        tideproject.k8s/tidepool-index: "0"
+        tideproject.k8s/tidepool-role: sibling
+        tideproject.k8s/tidepool-winner: "true"
+        tideproject.k8s/wave-index: "0"
+      name: group-a-s0
+      namespace: tidepool-ceiling-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: ceiling-plan
+        uid: 805ab99f-85f1-45e8-94ce-43593d20ff41
+      resourceVersion: "1891"
+      uid: 78074705-02ce-4634-9046-b87a363898f0
+    spec:
+      caps:
+        wallClockSeconds: 300
+      declaredOutputPaths:
+      - group-a.go
+      dev:
+        testMode: wait-for-signal
+      filesTouched:
+      - group-a.go
+      gates: {}
+      planRef: ceiling-plan
+      promptPath: children/task-01.json
+      verification:
+        maxIterations: 0
+    status:
+      attempt: 1
+      conditions:
+      - lastTransitionTime: "2026-07-24T04:34:35Z"
+        message: Job tide-task-78074705-02ce-4634-9046-b87a363898f0-1 dispatched (attempt
+          1)
+        reason: Dispatched
+        status: "True"
+        type: Running
+      - lastTransitionTime: "2026-07-24T04:35:00Z"
+        message: Task completed successfully
+        reason: JobComplete
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+      startedAt: "2026-07-24T04:34:35Z"
+      taskSpanEmittedUID: 394606a9-41a6-4014-960d-1d0718d7186d
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:34Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: ceiling-project
+        tideproject.k8s/tidepool-group: group-a
+        tideproject.k8s/tidepool-index: "1"
+        tideproject.k8s/tidepool-role: sibling
+        tideproject.k8s/wave-index: "0"
+      name: group-a-s1
+      namespace: tidepool-ceiling-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: ceiling-plan
+        uid: 805ab99f-85f1-45e8-94ce-43593d20ff41
+      resourceVersion: "1885"
+      uid: 2fed2ab3-0760-464b-8a0f-aba47130898b
+    spec:
+      caps:
+        wallClockSeconds: 300
+      declaredOutputPaths:
+      - group-a.go
+      dev:
+        testMode: wait-for-signal
+      filesTouched:
+      - group-a.go
+      gates: {}
+      planRef: ceiling-plan
+      promptPath: children/task-01.json
+      verification:
+        maxIterations: 0
+    status:
+      attempt: 1
+      conditions:
+      - lastTransitionTime: "2026-07-24T04:34:35Z"
+        message: Job tide-task-2fed2ab3-0760-464b-8a0f-aba47130898b-1 dispatched (attempt
+          1)
+        reason: Dispatched
+        status: "True"
+        type: Running
+      - lastTransitionTime: "2026-07-24T04:35:00Z"
+        message: Task completed successfully
+        reason: JobComplete
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+      startedAt: "2026-07-24T04:34:35Z"
+      taskSpanEmittedUID: 8f7908a9-f1db-4377-b9d6-9dfdea492547
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:34Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: ceiling-project
+        tideproject.k8s/tidepool-group: group-a
+        tideproject.k8s/tidepool-index: "2"
+        tideproject.k8s/tidepool-role: sibling
+        tideproject.k8s/wave-index: "0"
+      name: group-a-s2
+      namespace: tidepool-ceiling-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: ceiling-plan
+        uid: 805ab99f-85f1-45e8-94ce-43593d20ff41
+      resourceVersion: "1887"
+      uid: 2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5
+    spec:
+      caps:
+        wallClockSeconds: 300
+      declaredOutputPaths:
+      - group-a.go
+      dev:
+        testMode: wait-for-signal
+      filesTouched:
+      - group-a.go
+      gates: {}
+      planRef: ceiling-plan
+      promptPath: children/task-01.json
+      verification:
+        maxIterations: 0
+    status:
+      attempt: 2
+      conditions:
+      - lastTransitionTime: "2026-07-24T04:34:35Z"
+        message: Job tide-task-2608dfd0-26d5-4e8f-8c24-3eb5bab62ce5-2 dispatched (attempt
+          2)
+        reason: Dispatched
+        status: "True"
+        type: Running
+      - lastTransitionTime: "2026-07-24T04:35:00Z"
+        message: Task completed successfully
+        reason: JobComplete
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+      startedAt: "2026-07-24T04:34:35Z"
+      taskSpanEmittedUID: dd30457f-52ad-4a96-9260-6eb5ed570993
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:37Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 2
+      labels:
+        tideproject.k8s/project: ceiling-project
+        tideproject.k8s/tidepool-group: group-b
+        tideproject.k8s/tidepool-role: reduce
+        tideproject.k8s/wave-index: "1"
+      name: group-b
+      namespace: tidepool-ceiling-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: ceiling-plan
+        uid: 805ab99f-85f1-45e8-94ce-43593d20ff41
+      resourceVersion: "2125"
+      uid: 7e36fdfd-395c-440e-88ce-2b198343adc3
+    spec:
+      caps:
+        wallClockSeconds: 300
+      declaredOutputPaths:
+      - group-b.go
+      dependsOn:
+      - group-b-s0
+      - group-b-s1
+      dev:
+        testMode: wait-for-signal
+      filesTouched:
+      - group-b.go
+      gates: {}
+      planRef: ceiling-plan
+      promptPath: children/task-01.json
+      tidepool:
+        "n": 2
+        reduce:
+          minSuccess: 2
+          strategy: quorum
+      verification:
+        maxIterations: 0
+    status:
+      completedAt: "2026-07-24T04:35:49Z"
+      conditions:
+      - lastTransitionTime: "2026-07-24T04:34:37Z"
+        message: 'tidepool group-b: waiting for all 2 sibling(s) to reach a terminal
+          phase'
+        reason: AwaitingDispatch
+        status: "True"
+        type: Reconciling
+      - lastTransitionTime: "2026-07-24T04:35:49Z"
+        message: tidepool quorum reduce reached reduce.minSuccess approvals; group converged
+          with no billable Job dispatched
+        reason: TidepoolQuorumApproved
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:37Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: ceiling-project
+        tideproject.k8s/tidepool-group: group-b
+        tideproject.k8s/tidepool-index: "0"
+        tideproject.k8s/tidepool-role: sibling
+        tideproject.k8s/tidepool-winner: "true"
+        tideproject.k8s/wave-index: "0"
+      name: group-b-s0
+      namespace: tidepool-ceiling-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: ceiling-plan
+        uid: 805ab99f-85f1-45e8-94ce-43593d20ff41
+      resourceVersion: "2123"
+      uid: 58bdf0bd-9898-4072-a1eb-969639381994
+    spec:
+      caps:
+        wallClockSeconds: 300
+      declaredOutputPaths:
+      - group-b.go
+      dev:
+        testMode: wait-for-signal
+      filesTouched:
+      - group-b.go
+      gates: {}
+      planRef: ceiling-plan
+      promptPath: children/task-01.json
+      verification:
+        maxIterations: 0
+    status:
+      attempt: 1
+      conditions:
+      - lastTransitionTime: "2026-07-24T04:35:07Z"
+        message: wave capacity freed; tidepool group dispatch resumed.
+        reason: TidepoolWaveCapCleared
+        status: "False"
+        type: TidepoolWaveCapHeld
+      - lastTransitionTime: "2026-07-24T04:35:07Z"
+        message: Job tide-task-58bdf0bd-9898-4072-a1eb-969639381994-1 dispatched (attempt
+          1)
+        reason: Dispatched
+        status: "True"
+        type: Running
+      - lastTransitionTime: "2026-07-24T04:35:49Z"
+        message: Task completed successfully
+        reason: JobComplete
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+      startedAt: "2026-07-24T04:35:07Z"
+      taskSpanEmittedUID: 178bf0e2-09af-403c-90d6-385b37a0b9ff
+  - apiVersion: tideproject.k8s/v1alpha3
+    kind: Task
+    metadata:
+      creationTimestamp: "2026-07-24T04:34:37Z"
+      finalizers:
+      - tideproject.k8s/task-cleanup
+      generation: 1
+      labels:
+        tideproject.k8s/project: ceiling-project
+        tideproject.k8s/tidepool-group: group-b
+        tideproject.k8s/tidepool-index: "1"
+        tideproject.k8s/tidepool-role: sibling
+        tideproject.k8s/wave-index: "0"
+      name: group-b-s1
+      namespace: tidepool-ceiling-test
+      ownerReferences:
+      - apiVersion: tideproject.k8s/v1alpha3
+        blockOwnerDeletion: true
+        controller: true
+        kind: Plan
+        name: ceiling-plan
+        uid: 805ab99f-85f1-45e8-94ce-43593d20ff41
+      resourceVersion: "2101"
+      uid: 3081f44a-d220-4173-ac07-693d915b9dc6
+    spec:
+      caps:
+        wallClockSeconds: 300
+      declaredOutputPaths:
+      - group-b.go
+      dev:
+        testMode: wait-for-signal
+      filesTouched:
+      - group-b.go
+      gates: {}
+      planRef: ceiling-plan
+      promptPath: children/task-01.json
+      verification:
+        maxIterations: 0
+    status:
+      attempt: 1
+      conditions:
+      - lastTransitionTime: "2026-07-24T04:35:07Z"
+        message: wave capacity freed; tidepool group dispatch resumed.
+        reason: TidepoolWaveCapCleared
+        status: "False"
+        type: TidepoolWaveCapHeld
+      - lastTransitionTime: "2026-07-24T04:35:08Z"
+        message: Job tide-task-3081f44a-d220-4173-ac07-693d915b9dc6-1 dispatched (attempt
+          1)
+        reason: Dispatched
+        status: "True"
+        type: Running
+      - lastTransitionTime: "2026-07-24T04:35:48Z"
+        message: Task completed successfully
+        reason: JobComplete
+        status: "True"
+        type: Succeeded
+      loopStatus: {}
+      phase: Succeeded
+      startedAt: "2026-07-24T04:35:07Z"
+      taskSpanEmittedUID: 603b1f71-eea5-466c-9a9b-627ba9bb000d
+  kind: List
+  metadata:
+    resourceVersion: ""
+  Kind logs exported to: /var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/kind-logs-tide-test/spec-1784867842240711000
+  namespace tidepool-ceiling-test fully deleted
+• [FAILED] [229.305 seconds]
+Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) [It] D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs [kind]
+/Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:190
+
+  [FAILED] Timed out after 90.001s.
+  ceiling-plan should succeed once both tidepool groups converge
+  Expected
+      <string>: 
+  to equal
+      <string>: Succeeded
+  In [It] at: /Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:314 @ 07/24/26 00:37:20.181
+------------------------------
+SSSSSSSSSSSSSSSSSSSSS
+------------------------------
+[AfterSuite] 
+/Users/justinsearles/Projects/tide/test/integration/kind/suite_test.go:207
+  STEP: Deleting kind cluster tide-test @ 07/24/26 00:37:47.052
+[AfterSuite] PASSED [20.074 seconds]
+------------------------------
+
+Summarizing 1 Failure:
+  [FAIL] Tidepool ceiling load — wave-cap hold + quorum reduce (FAN-02 D-14.1) [It] D-14.1: group-a dispatches under the cap; group-b holds; the hold clears once group-a is terminal; both quorum reduces converge with zero reduce Jobs [kind]
+  /Users/justinsearles/Projects/tide/test/integration/kind/tidepool_ceiling_test.go:314
+
+Ran 1 of 30 Specs in 316.878 seconds
+FAIL! -- 0 Passed | 1 Failed | 0 Pending | 29 Skipped
+--- FAIL: TestIntegrationKind (316.88s)
+FAIL
+FAIL	github.com/jsquirrelz/tide/test/integration/kind	322.873s
+FAIL

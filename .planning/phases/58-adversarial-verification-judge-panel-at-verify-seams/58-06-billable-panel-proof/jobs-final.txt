@@ -1,0 +1,6 @@
+NAME                                                 STATUS     COMPLETIONS   DURATION   AGE     CONTAINERS       IMAGES                                         SELECTOR
+demo-remote-init                                     Complete   1/1           13s        16m     tide-demo-init   ghcr.io/jsquirrelz/tide-demo-init:1.0.0        batch.kubernetes.io/controller-uid=dba55e9c-b864-4da1-a7d8-37b44f74ca0e
+tide-push-4eb4267e-2e46-4e61-b817-8d3af0183124       Failed     0/1           4m43s      4m43s   push             ghcr.io/jsquirrelz/tide-push:test              batch.kubernetes.io/controller-uid=991ee66a-5b46-4dc7-81ca-c4c82b8e13e6
+tide-reporter-4eb4267e-2e46-4e61-b817-8d3af0183124   Running    0/1           10m        10m     reporter         ghcr.io/jsquirrelz/tide-reporter:test          batch.kubernetes.io/controller-uid=640f6794-5302-4493-abae-957ec0c0ddf5
+tide-task-967bc4bb-5df7-4dda-8719-798d21641e9f-2     Complete   1/1           4m1s       7m48s   subagent         ghcr.io/jsquirrelz/tide-claude-subagent:test   batch.kubernetes.io/controller-uid=f44d8136-6723-445e-8948-fdbb0a5734bb
+verify-panel-fixture-seed-prompt                     Complete   1/1           6s         11m     seed-prompt      busybox:1.36                                   batch.kubernetes.io/controller-uid=c825b070-6046-4333-9385-ed6dc5e26f51

@@ -61,6 +61,21 @@ spec:
                     format: int64
                     minimum: 0
                     type: integer
+                  evalCapCents:
+                    description: |-
+                      EvalCapCents is the System-loop eval/shadow pool cap (Phase 55 SYS-04)
+                      — distinct from AbsoluteCapCents/RollingWindowCapCents above.
+                      Production dispatch never reads this field; it bounds ONLY
+                      SystemExperiment candidate-vs-baseline dispatch cost, accounted by a
+                      second, independent budget.ReservationStore instance. Unset or 0 means
+                      NO eval budget is allocated and System-loop experiments refuse to
+                      dispatch (fail-closed, stamping ConditionEvalBudgetHalt with
+                      ReasonEvalBudgetNotConfigured) — the operator allocates eval budget
+                      explicitly, per the Oversight reframe's budget-allocation-is-human
+                      principle (evidence informs, the human decides).
+                    format: int64
+                    minimum: 0
+                    type: integer
                   rollingWindowCapCents:
                     description: |-
                       RollingWindowCapCents caps spending over the rolling window defined by
@@ -97,6 +112,83 @@ spec:
                   stamps ConditionFailureHalt and halts all new dispatch project-wide until
                   `tide resume --retry-failed` is run.
                 type: string
+              fanout:
+                description: |-
+                  Fanout declares the cost/OOM rails for the tidepool fan-out primitive
+                  (Phase 56 FAN-02) — the precedence-chain source every fan-out
+                  dispatch site resolves against, mirroring how Subagent/Verification
+                  declare their own per-level default chains. When empty, chart/compiled
+                  defaults apply.
+                properties:
+                  aggregateCap:
+                    description: |-
+                      AggregateCap is the per-wave aggregate cap (D-12): the maximum total
+                      fanned sibling Jobs a single derived wave may contain across all
+                      tidepools — the queue-depth/etcd-churn/cost-blowup rail, independent
+                      of the Phase-32 executorConcurrency pod-memory rail beneath it.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  levels:
+                    description: Levels carries per-level fan-out rail overrides; any
+                      subset is valid.
+                    properties:
+                      milestone:
+                        description: |-
+                          Milestone optionally overrides the fan-out rails for Milestone-level
+                          generate-and-filter rounds (Phase 59 FAN-04).
+                        properties:
+                          maxShape:
+                            description: MaxShape overrides the per-shape ceiling for
+                              this level.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                        type: object
+                      phase:
+                        description: |-
+                          Phase optionally overrides the fan-out rails for Phase-level
+                          generate-and-filter rounds (Phase 59 FAN-04).
+                        properties:
+                          maxShape:
+                            description: MaxShape overrides the per-shape ceiling for
+                              this level.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                        type: object
+                      project:
+                        description: |-
+                          Project optionally overrides the fan-out rails for Project-level
+                          generate-and-filter rounds (Phase 59 FAN-04).
+                        properties:
+                          maxShape:
+                            description: MaxShape overrides the per-shape ceiling for
+                              this level.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                        type: object
+                      task:
+                        description: Task optionally overrides the fan-out rails for
+                          Task-level tidepools.
+                        properties:
+                          maxShape:
+                            description: MaxShape overrides the per-shape ceiling for
+                              this level.
+                            format: int32
+                            minimum: 2
+                            type: integer
+                        type: object
+                    type: object
+                  maxShape:
+                    description: |-
+                      MaxShape is the per-shape ceiling: the project-wide default maximum N
+                      a single tidepool may declare (Levels below may override per level).
+                    format: int32
+                    minimum: 2
+                    type: integer
+                type: object
               gates:
                 description: Gates declares per-level human gate policy (Phase 4).
                 properties:
@@ -308,16 +400,30 @@ spec:
                         type: object
                       type: array
                     name:
-                      description: Name is the provider identifier (only "anthropic"
-                        is supported in v1).
+                      description: |-
+                        Name is the provider identifier ("anthropic" or "openai" — Phase 63
+                        PROV-03; "amazon"/"google"/"xai" remain unsupported pending their own
+                        conformance record, D-13).
                       enum:
                       - anthropic
+                      - openai
                       type: string
                     requestsPerMinute:
                       description: RequestsPerMinute optionally caps API requests per
                         minute for this provider.
                       format: int32
                       type: integer
+                    secretRef:
+                      description: |-
+                        SecretRef is the name of a Secret in the Project's namespace whose keys
+                        are injected into the credproxy sidecar's environment for THIS
+                        provider (Phase 63 D-10). An omitted entry falls through to the
+                        Project's singular Spec.ProviderSecretRef. The Secret's key names are
+                        the provider's own env-var names (ANTHROPIC_API_KEY, OPENAI_API_KEY);
+                        the existing ANTHROPIC_API_KEY key name is a preserved compatibility
+                        contract that must never be renamed. Never injected into the subagent
+                        container — credproxy-sidecar-only (D-C4).
+                      type: string
                     tokensPerMinute:
                       description: TokensPerMinute optionally caps token throughput
                         per minute for this provider.
@@ -327,6 +433,37 @@ spec:
                   - name
                   type: object
                 type: array
+              rescope:
+                description: |-
+                  Rescope declares that a human has revised the outcome goal governing
+                  this Project (OVR-02). The Project IS the whole tree, so this is the
+                  widest possible blast radius (D-62-01a); the edited goal text itself
+                  lives in OutcomePrompt (D-03/D-05), not here. The CEL rule above
+                  enforces monotonic revisions.
+                properties:
+                  note:
+                    description: |-
+                      Note is an optional operator note explaining the rescope. Free text,
+                      never interpreted by the controller — the actual goal edit lives in
+                      the artifact (D-03), not here.
+                    type: string
+                  requestedAt:
+                    description: RequestedAt is when the operator set this marker.
+                    format: date-time
+                    type: string
+                  revision:
+                    description: |-
+                      Revision is the monotonically increasing invocation counter for this
+                      node's rescope history. The per-spec CEL rule landed in Task 2
+                      rejects a revision that moves backwards, so a stale replay cannot
+                      re-trigger an already-applied hold/kill cycle.
+                    format: int64
+                    minimum: 1
+                    type: integer
+                required:
+                - requestedAt
+                - revision
+                type: object
               schemaRevision:
                 description: |-
                   SchemaRevision identifies the v1alpha3 schema shape. Required in
@@ -363,7 +500,7 @@ spec:
                   image:
                     description: |-
                       Image is the default subagent image reference for all levels.
-                      Example: "ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0".
+                      Example: "ghcr.io/jsquirrelz/tide-langgraph-verifier:v1.0.9".
                     type: string
                   levels:
                     description: Levels carries per-level overrides; any subset is valid.
@@ -375,10 +512,11 @@ spec:
                         properties:
                           image:
                             description: |-
-                              Image override is schema-present-but-not-enforced in v1.0 (deferred
-                              to v1.x per CONTEXT.md "Deferred Ideas" — per-level cross-vendor
-                              image overrides). Set this in v1.0 only if the consumer is prepared
-                              to ignore it.
+                              Image is the per-level subagent container image override, active
+                              since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
+                              Spec.Subagent.Image → chart default). The image IS the framework
+                              selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
+                              LangGraph image — orthogonal to Vendor (the LLM provider entity).
                             type: string
                           model:
                             description: Model identifier for this level (e.g., "claude-haiku-4-5").
@@ -390,6 +528,23 @@ spec:
                               Params carries per-vendor tuning passthrough (temperature, thinking
                               budget, etc.). Validation lives in the provider's Subagent impl.
                             type: object
+                          vendor:
+                            description: |-
+                              Vendor overrides the LLM provider ENTITY for this level (Phase 54
+                              MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+                              "xai". LangGraph is a framework, never a Vendor value (D-01); the
+                              framework/runtime choice is carried by Image, not Vendor (D-03).
+                              Recognized != enabled — an unset field falls through to
+                              Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
+                              D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
+                              and dispatch-time enabled-registry gate).
+                            enum:
+                            - anthropic
+                            - openai
+                            - amazon
+                            - google
+                            - xai
+                            type: string
                         type: object
                       phase:
                         description: |-
@@ -398,10 +553,11 @@ spec:
                         properties:
                           image:
                             description: |-
-                              Image override is schema-present-but-not-enforced in v1.0 (deferred
-                              to v1.x per CONTEXT.md "Deferred Ideas" — per-level cross-vendor
-                              image overrides). Set this in v1.0 only if the consumer is prepared
-                              to ignore it.
+                              Image is the per-level subagent container image override, active
+                              since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
+                              Spec.Subagent.Image → chart default). The image IS the framework
+                              selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
+                              LangGraph image — orthogonal to Vendor (the LLM provider entity).
                             type: string
                           model:
                             description: Model identifier for this level (e.g., "claude-haiku-4-5").
@@ -413,6 +569,23 @@ spec:
                               Params carries per-vendor tuning passthrough (temperature, thinking
                               budget, etc.). Validation lives in the provider's Subagent impl.
                             type: object
+                          vendor:
+                            description: |-
+                              Vendor overrides the LLM provider ENTITY for this level (Phase 54
+                              MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+                              "xai". LangGraph is a framework, never a Vendor value (D-01); the
+                              framework/runtime choice is carried by Image, not Vendor (D-03).
+                              Recognized != enabled — an unset field falls through to
+                              Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
+                              D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
+                              and dispatch-time enabled-registry gate).
+                            enum:
+                            - anthropic
+                            - openai
+                            - amazon
+                            - google
+                            - xai
+                            type: string
                         type: object
                       plan:
                         description: |-
@@ -421,10 +594,11 @@ spec:
                         properties:
                           image:
                             description: |-
-                              Image override is schema-present-but-not-enforced in v1.0 (deferred
-                              to v1.x per CONTEXT.md "Deferred Ideas" — per-level cross-vendor
-                              image overrides). Set this in v1.0 only if the consumer is prepared
-                              to ignore it.
+                              Image is the per-level subagent container image override, active
+                              since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
+                              Spec.Subagent.Image → chart default). The image IS the framework
+                              selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
+                              LangGraph image — orthogonal to Vendor (the LLM provider entity).
                             type: string
                           model:
                             description: Model identifier for this level (e.g., "claude-haiku-4-5").
@@ -436,6 +610,23 @@ spec:
                               Params carries per-vendor tuning passthrough (temperature, thinking
                               budget, etc.). Validation lives in the provider's Subagent impl.
                             type: object
+                          vendor:
+                            description: |-
+                              Vendor overrides the LLM provider ENTITY for this level (Phase 54
+                              MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+                              "xai". LangGraph is a framework, never a Vendor value (D-01); the
+                              framework/runtime choice is carried by Image, not Vendor (D-03).
+                              Recognized != enabled — an unset field falls through to
+                              Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
+                              D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
+                              and dispatch-time enabled-registry gate).
+                            enum:
+                            - anthropic
+                            - openai
+                            - amazon
+                            - google
+                            - xai
+                            type: string
                         type: object
                       task:
                         description: Task optionally overrides settings for the task
@@ -443,10 +634,11 @@ spec:
                         properties:
                           image:
                             description: |-
-                              Image override is schema-present-but-not-enforced in v1.0 (deferred
-                              to v1.x per CONTEXT.md "Deferred Ideas" — per-level cross-vendor
-                              image overrides). Set this in v1.0 only if the consumer is prepared
-                              to ignore it.
+                              Image is the per-level subagent container image override, active
+                              since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
+                              Spec.Subagent.Image → chart default). The image IS the framework
+                              selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
+                              LangGraph image — orthogonal to Vendor (the LLM provider entity).
                             type: string
                           model:
                             description: Model identifier for this level (e.g., "claude-haiku-4-5").
@@ -458,12 +650,48 @@ spec:
                               Params carries per-vendor tuning passthrough (temperature, thinking
                               budget, etc.). Validation lives in the provider's Subagent impl.
                             type: object
+                          vendor:
+                            description: |-
+                              Vendor overrides the LLM provider ENTITY for this level (Phase 54
+                              MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+                              "xai". LangGraph is a framework, never a Vendor value (D-01); the
+                              framework/runtime choice is carried by Image, not Vendor (D-03).
+                              Recognized != enabled — an unset field falls through to
+                              Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
+                              D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
+                              and dispatch-time enabled-registry gate).
+                            enum:
+                            - anthropic
+                            - openai
+                            - amazon
+                            - google
+                            - xai
+                            type: string
                         type: object
                     type: object
                   model:
                     description: |-
                       Model is the default model identifier for all levels.
                       Example: "claude-sonnet-4-6" (anthropic), "o1-mini" (openai).
+                    type: string
+                  vendor:
+                    description: |-
+                      Vendor is the default LLM provider ENTITY for all levels (Phase 54
+                      MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+                      "xai". LangGraph is a framework, never a Vendor value: framework/
+                      runtime selection is the resolved Image (D-03), an orthogonal axis.
+                      Recognized != enabled — every value in the enum admits at
+                      `kubectl apply`, but only "anthropic" dispatches until Phase 65's
+                      conformance suite (PROV-03) enables the rest (D-05/D-06). Unset falls
+                      through the three-tier precedence chain (Levels.<level>.Vendor →
+                      Spec.Subagent.Vendor → chart TIDE_DEFAULT_VENDOR_*) to the compiled
+                      "anthropic" fallback — existing Projects resolve byte-identically.
+                    enum:
+                    - anthropic
+                    - openai
+                    - amazon
+                    - google
+                    - xai
                     type: string
                 type: object
               targetRepo:
@@ -517,12 +745,6 @@ spec:
                         items:
                           type: string
                         type: array
-                      evaluator:
-                        description: |-
-                          Evaluator names the evaluator config this verification contract
-                          resolves against (same-namespace name ref, plain string — not
-                          corev1.LocalObjectReference).
-                        type: string
                       gateCommand:
                         description: |-
                           GateCommand is the single canonical primary pass-criterion command —
@@ -631,12 +853,6 @@ spec:
                         items:
                           type: string
                         type: array
-                      evaluator:
-                        description: |-
-                          Evaluator names the evaluator config this verification contract
-                          resolves against (same-namespace name ref, plain string — not
-                          corev1.LocalObjectReference).
-                        type: string
                       gateCommand:
                         description: |-
                           GateCommand is the single canonical primary pass-criterion command —
@@ -745,12 +961,6 @@ spec:
                         items:
                           type: string
                         type: array
-                      evaluator:
-                        description: |-
-                          Evaluator names the evaluator config this verification contract
-                          resolves against (same-namespace name ref, plain string — not
-                          corev1.LocalObjectReference).
-                        type: string
                       gateCommand:
                         description: |-
                           GateCommand is the single canonical primary pass-criterion command —
@@ -859,12 +1069,6 @@ spec:
                         items:
                           type: string
                         type: array
-                      evaluator:
-                        description: |-
-                          Evaluator names the evaluator config this verification contract
-                          resolves against (same-namespace name ref, plain string — not
-                          corev1.LocalObjectReference).
-                        type: string
                       gateCommand:
                         description: |-
                           GateCommand is the single canonical primary pass-criterion command —
@@ -973,12 +1177,6 @@ spec:
                         items:
                           type: string
                         type: array
-                      evaluator:
-                        description: |-
-                          Evaluator names the evaluator config this verification contract
-                          resolves against (same-namespace name ref, plain string — not
-                          corev1.LocalObjectReference).
-                        type: string
                       gateCommand:
                         description: |-
                           GateCommand is the single canonical primary pass-criterion command —
@@ -1064,6 +1262,9 @@ spec:
                 a system git binary absent from production images)
               rule: self.targetRepo.startsWith('http://') || self.targetRepo.startsWith('https://')
                 || self.targetRepo.startsWith('git@')
+            - message: rescope revision must not move backwards
+              rule: '!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision
+                >= oldSelf.rescope.revision)'
           status:
             description: status defines the observed state of Project
             properties:
@@ -1413,6 +1614,23 @@ spec:
                   (NOT Budget-nested), mirroring PlannerSpanEmittedUID's placement: span
                   identity is telemetry bookkeeping with no budget relationship.
                 type: string
+              rescopeAppliedRevision:
+                description: |-
+                  RescopeAppliedRevision is the last spec.rescope.revision whose
+                  hold-and-re-plan side effect (dispatch hold, in-flight kill, planner
+                  re-run on the edited OutcomePrompt) has already fired — prevents
+                  re-triggering the hold on every reconcile of the same revision
+                  (Phase 62 OVR-02).
+                format: int64
+                type: integer
+              rescopeSupersededRevision:
+                description: |-
+                  RescopeSupersededRevision is the last spec.rescope.revision whose
+                  supersede-on-approval side effect (old subtree atomically culled, new
+                  children materialized, D-01) has already fired — prevents
+                  double-superseding the same revision.
+                format: int64
+                type: integer
             type: object
         required:
         - spec

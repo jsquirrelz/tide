@@ -1,0 +1,71 @@
+### SystemExperiment (lap 5 final — post pod-side-evidence fix)
+apiVersion: tideproject.k8s/v1alpha3
+kind: SystemExperiment
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"SystemExperiment","metadata":{"annotations":{},"name":"shadow-pair-plan-rung-experiment","namespace":"tide-shadow-pair-plan-rung"},"spec":{"baseline":{"ref":"tide/wt-57b44acc-2096-4d44-9d81-663ceb638976","summary":"Trailing baseline: the CLI (Claude Code) subagent's plan-level decomposition of fixture-prompt.md into PLAN.md plus Task children, committed on its own sibling branch. Compared against the LangGraph candidate sibling's decomposition of the SAME prompt at the SAME rung."},"candidateRef":"shadow-pair-plan-rung-candidate","projectRef":"shadow-pair-plan-rung-project","shadowPair":{"rung":"plan","tidepoolGroup":"shadow-pair-plan-rung-reduce"}}}
+  creationTimestamp: "2026-07-30T05:29:07Z"
+  finalizers:
+  - tideproject.k8s/systemexperiment-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-plan-rung-project
+  name: shadow-pair-plan-rung-experiment
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "83575"
+  uid: 6b0b0ef2-ecc3-4215-bb05-02bd0c72aabe
+spec:
+  baseline:
+    ref: tide/wt-57b44acc-2096-4d44-9d81-663ceb638976
+    summary: 'Trailing baseline: the CLI (Claude Code) subagent''s plan-level decomposition
+      of fixture-prompt.md into PLAN.md plus Task children, committed on its own sibling
+      branch. Compared against the LangGraph candidate sibling''s decomposition of
+      the SAME prompt at the SAME rung.'
+  candidateRef: shadow-pair-plan-rung-candidate
+  projectRef: shadow-pair-plan-rung-project
+  shadowPair:
+    rung: plan
+    tidepoolGroup: shadow-pair-plan-rung-reduce
+status:
+  candidateIdentity:
+    runtimeVersion: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateKind: runtime
+  candidateTarget:
+    field: image
+    level: plan
+    value: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  candidateVersion: rung1-plan-mechanics
+  conditions:
+  - lastTransitionTime: "2026-07-30T05:29:07Z"
+    message: Dispatched evaluator job tide-verifier-system-6b0b0ef2-ecc3-4215-bb05-02bd0c72aabe-1
+      for candidate shadow-pair-plan-rung-candidate@rung1-plan-mechanics
+    reason: EvaluatorDispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-07-30T05:29:52Z"
+    message: 'SystemExperiment awaiting operator promotion approval — run: tide approve
+      shadow-pair-plan-rung-project --system shadow-pair-plan-rung-experiment (annotation
+      tideproject.k8s/approve-system=true)'
+    reason: AwaitingApproval
+    status: "True"
+    type: WaveOrLevelPaused
+  evaluation:
+    completedAt: "2026-07-30T05:29:52Z"
+    decision: APPROVED
+  phase: AwaitingApproval
+
+### tasks
+NAME                              PHASE       WINNER
+shadow-pair-plan-rung-reduce      Succeeded   <none>
+shadow-pair-plan-rung-reduce-s0   Succeeded   true
+shadow-pair-plan-rung-reduce-s1   Succeeded   <none>
+task-01-farewell-impl             Succeeded   <none>
+task-02-farewell-test             Succeeded   <none>
+
+### children owned by Plan
+count=5 ["shadow-pair-plan-rung-reduce","shadow-pair-plan-rung-reduce-s0","shadow-pair-plan-rung-reduce-s1","task-01-farewell-impl","task-02-farewell-test"]
+
+### project budget
+costSpentCents=29
+### promotionRecord (must be empty)

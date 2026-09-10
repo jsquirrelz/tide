@@ -427,6 +427,163 @@ const (
 	ReasonAdoptionComplete = "AdoptionComplete"
 )
 
+// Phase 54 condition + reason vocabulary — recognized-but-not-enabled
+// vendor benign park (MIG-03 D-06).
+//
+// UnsupportedVendor is a PER-OBJECT condition on the DISPATCHING CR
+// (Milestone/Phase/Plan/Task/Project — never a project-wide
+// checkDispatchHolds entry, unlike BillingHalt/FailureHalt/VerifyHalt/
+// BudgetBlocked): an unsupported vendor is one level's config error, not a
+// project-wide spend/safety hold. A recognized-but-not-enabled vendor
+// (pkg/dispatch.IsRecognizedVendor true, IsEnabledVendor false — e.g.
+// "openai" until Phase 65 PROV-03) parks the dispatching CR benignly —
+// no error, no Failed transition, no Job — and re-resolves on the next
+// reconcile once the operator fixes the Project's vendor config. Set and
+// cleared by setUnsupportedVendorCondition/clearUnsupportedVendorCondition
+// (unsupported_vendor.go), gated at every dispatch chokepoint via
+// vendorGate before any Job/envelope is built.
+const (
+	// ConditionUnsupportedVendor — the resolved vendor for this dispatch is
+	// recognized (CRD-enum-valid, not a typo) but not enabled to dispatch
+	// today; new dispatch for THIS object is parked until the operator
+	// fixes the Project's vendor config. Never a Failed transition.
+	ConditionUnsupportedVendor = "UnsupportedVendor"
+
+	// ReasonUnsupportedVendor — the resolved vendor is recognized but not
+	// in pkg/dispatch's enabled-vendor set; set by
+	// setUnsupportedVendorCondition.
+	ReasonUnsupportedVendor = "UnsupportedVendor"
+
+	// ReasonVendorEnabled — the resolved vendor is now enabled (the
+	// operator fixed the Project's vendor config, or Phase 65 grew the
+	// enabled set); the condition is cleared to False by
+	// clearUnsupportedVendorCondition.
+	ReasonVendorEnabled = "VendorEnabled"
+
+	// ReasonVendorOverrideRequiresModel — the resolved vendor is a
+	// NON-default override (D-06, Phase 63 PROV-01) with no explicit model
+	// set at the level or project tier; the chart's own per-level model
+	// default never counts for a non-default vendor (it would silently
+	// send an Anthropic model id to a different vendor's dispatch). Set by
+	// vendorDispatchGate's D-06 check, which runs before the D-05
+	// enabled-vendor check — same ConditionUnsupportedVendor type as
+	// ReasonUnsupportedVendor, a DISTINCT reason so an operator can tell
+	// "vendor not enabled yet" apart from "vendor override needs a model."
+	ReasonVendorOverrideRequiresModel = "VendorOverrideRequiresModel"
+)
+
+// Phase 56 condition + reason vocabulary — tidepool fan-out rails (FAN-02
+// D-10). TWO DISTINCT condition types, never one combined "tidepool
+// blocked" condition (Pitfall 8): ConditionTidepoolShapeParked is a benign
+// per-object park (config-declared shape over maxShape — mirrors Phase 54's
+// UnsupportedVendor pattern); ConditionTidepoolWaveCapHeld is a dispatch-
+// admission hold (per-wave aggregate cap breach — one more entry in
+// checkDispatchHolds' ordered chain, independent of budget headroom).
+const (
+	// ConditionTidepoolShapeParked — a config-declared tidepool shape
+	// exceeds the resolved per-shape maxShape rail; dispatch for THIS
+	// object is parked (benign — no error, no Failed transition, no Job —
+	// and re-resolves on the next reconcile once the operator edits the
+	// Project's fanout config). D-10 leg 2.
+	ConditionTidepoolShapeParked = "TidepoolShapeParked"
+
+	// ReasonTidepoolOverMaxShape — the resolved shape N exceeds the
+	// resolved maxShape rail; set by the tidepool rails gate.
+	ReasonTidepoolOverMaxShape = "TidepoolOverMaxShape"
+
+	// ConditionTidepoolWaveCapHeld — dispatching this tidepool group would
+	// exceed the resolved per-wave aggregate cap (D-12); dispatch is held
+	// until wave capacity frees. Capacity backpressure, not an authoring
+	// error — never clamped, never re-planned. D-10 leg 3.
+	ConditionTidepoolWaveCapHeld = "TidepoolWaveCapHeld"
+
+	// ReasonTidepoolWaveCapExceeded — the wave's fanned-sibling count would
+	// exceed the resolved aggregate cap; set by the wave-cap hold check.
+	ReasonTidepoolWaveCapExceeded = "TidepoolWaveCapExceeded"
+
+	// ReasonTidepoolGroupFailed — the group's terminal-succeeded sibling
+	// count fell below reduce.minSuccess (D-08); stamped on the reduce CR,
+	// which then fails normally like any ordinary Task failure — every
+	// parent reconciler's existing BoundaryDetected succession check
+	// already denies advancement on a non-Succeeded child, so no new
+	// failure-propagation code path is needed.
+	ReasonTidepoolGroupFailed = "TidepoolGroupFailed"
+
+	// ReasonWinnerCarriedNothing (Plan 57-19 winner-integration guardrail) —
+	// a VALID tidepool winner (a real group member, itself Succeeded) whose
+	// product never landed: neither a non-empty tide/wt-<uid> branch nor
+	// materialized child CRDs. Stamped on the reduce CR instead of the
+	// ordinary TidepoolQuorumApproved/TidepoolJudgeApproved Succeeded
+	// condition — distinct from ReasonTidepoolGroupFailed (that Reason means
+	// "below reduce.minSuccess votes"; this one means "a valid winner carried
+	// no product"). Closes the 57-18 false-green: a rung-planner winner's
+	// empty worktree branch used to merge as a silent "Already up to date"
+	// no-op and report green having promoted nothing.
+	ReasonWinnerCarriedNothing = "WinnerCarriedNothing"
+)
+
+// Phase 61 condition + reason vocabulary — dynamic-workflow mutual exclusion
+// (FAN-05 D-12): a tournament round and a generate-and-filter round must
+// never both be enabled at the same level, and a single child must never
+// author both request fields — either shape is a silent-precedence-pick
+// hazard (T-61-09). ConditionDynamicWorkflowConflict parks loudly at
+// admission (never a silent pick of one over the other) before either round
+// fires.
+const (
+	// ConditionDynamicWorkflowConflict — both the tournament and
+	// generate-and-filter config gates are enabled at the same level, OR a
+	// single child authored both request fields; the seam's round dispatch
+	// is parked (benign — no error, no Failed transition, no Job) until the
+	// operator resolves the conflict. Never a silent precedence pick.
+	ConditionDynamicWorkflowConflict = "DynamicWorkflowConflict"
+
+	// ReasonTournamentGenerateFilterBothEnabled — both dynamic-workflow
+	// gates (tournament + generateFilter) resolved open for the same round
+	// trigger; set by the D-12 mutual-exclusion check at each seam's call
+	// site.
+	ReasonTournamentGenerateFilterBothEnabled = "TournamentGenerateFilterBothEnabled"
+
+	// ReasonTournamentMergePromptWriteFailed (Plan 61-14 CR-04) — the
+	// tournament merge member's own prompt-writer Job Failed.
+	// ensureRoundPromptWritten returns an empty ctrl.Result{} on this
+	// outcome (it has no per-Task condition/Event vocabulary of its own,
+	// shared with the ordinary filter-round seed); tournamentMergePromptGate
+	// stamps THIS Reconciling-typed Reason + a Warning Event on the merge
+	// member itself so the failure is operator-visible and the Task keeps
+	// requeuing until the reduce's own bounded merge-only retry
+	// (retryOrExhaustTournamentMerge) re-drives it — never a silent,
+	// unrequeued halt.
+	ReasonTournamentMergePromptWriteFailed = "TournamentMergePromptWriteFailed"
+
+	// ConditionTournamentPlanVerifyDrivePending (WR-05, 61-VERIFICATION.md
+	// gap 5, Phase 61 Plan 61-20) — stamped on the tournament REDUCE Task by
+	// driveTournamentPlanSeamVerifyReachable while a plan-rung winner's host
+	// Plan has not yet validated. Status=True's LastTransitionTime is the
+	// drive's durable "first parked at" clock (meta.SetStatusCondition only
+	// refreshes it when Status actually changes, so re-stamping True on every
+	// subsequent pending reconcile preserves the original instant); Status
+	// flips to False once the drive gives up after
+	// tournamentPlanSeamVerifyDriveBudget has elapsed. Regression for the
+	// 61-16 live miss: the pre-fix one-shot drive silently left
+	// Plan.Status.Phase empty forever whenever validation landed even one
+	// reconcile after carryDone.
+	ConditionTournamentPlanVerifyDrivePending = "TournamentPlanVerifyDrivePending"
+
+	// ReasonTournamentPlanVerifyDriveWaiting — the host Plan has not yet
+	// reached ValidationState Validated/FileTouchMismatch; the drive parks
+	// the reduce on a bounded requeue and will re-check on the next
+	// reconcile, within tournamentPlanSeamVerifyDriveBudget.
+	ReasonTournamentPlanVerifyDriveWaiting = "TournamentPlanVerifyDriveWaiting"
+
+	// ReasonTournamentPlanVerifyDriveMissed — the drive's bounded budget
+	// elapsed with the host Plan still unvalidated: the round finalizes
+	// anyway (never wedged), but the standing plan-check verify tier will
+	// NOT run for it. Always paired with a Warning Event on the reduce (and,
+	// best-effort, the host Plan) — a genuine miss must be loud, never a
+	// silent V(0) log.
+	ReasonTournamentPlanVerifyDriveMissed = "TournamentPlanVerifyDriveMissed"
+)
+
 // FailureProfileType is the failure-propagation policy for this Project.
 // +kubebuilder:validation:Enum=strict;conservative
 type FailureProfileType string
@@ -534,4 +691,192 @@ const (
 	// grep-distinguishable from an execution failure at every phase
 	// switch/== call site.
 	LevelPhaseVerifyHalted = "VerifyHalted"
+
+	// LevelPhaseCulled (Phase 62 OVR-01) is a human-decided terminal that
+	// reuses the strict-profile failure contract's SHAPE — siblings
+	// continue, dependents never dispatch — the wave-boundary contract is
+	// NOT amended. It is a DISTINCT terminal from LevelPhaseFailed, never a
+	// reinterpretation of it: Failed means the execution attempt itself
+	// errored; Culled means a human ended the subtree on purpose (directly
+	// via spec.culled, or cascaded from an ancestor's cull). Set by the
+	// cull-cascade reconciler once ConditionCulled is stamped True.
+	LevelPhaseCulled = "Culled"
+)
+
+// Phase 62 condition + reason vocabulary — Oversight command surface
+// (OVR-01/OVR-02/OVR-03). ConditionBudgetExhausted is the fifth generation
+// of the BillingHalt -> FailureHalt -> VerifyHalt -> EvalBudgetHalt
+// halt-condition mirror, but PER-OBJECT scoped (mirrors UnsupportedVendor's
+// per-object, not project-wide, park) — a breach parks exactly the affected
+// subtree, never the whole project. ConditionCulled and ConditionRescopeHold
+// are new per-object condition types with no prior halt-class analog.
+//
+// What SETS ConditionCulled — the cull-cascade reconciler stamps it True on
+// every node the eager cascade marks Culled: the node the operator directly
+// marked (spec.culled) gets ReasonCulledByOperator; every transitive
+// dependent the cascade walks via globalDependentsMapper gets
+// ReasonCulledUpstream. Terminal — never cleared (D-06); recovery is
+// `tide rescope` on the parent, never an un-cull.
+//
+// What SETS ConditionRescopeHold — the rescope reconciler stamps it
+// (ReasonRescopeInProgress) the moment spec.rescope carries a revision not
+// yet reflected in RescopeAppliedRevision: dispatch under the node holds,
+// in-flight pods are killed, and that level's planner re-runs on the edited
+// artifact (D-03/D-04). Flips to ReasonSupersededByRescope once the
+// re-planned artifact is approved at the descent gate and the old subtree
+// is atomically culled (D-01 supersede-on-approval).
+//
+// What SETS ConditionBudgetExhausted — a dispatch-admission check finds the
+// resolved envelope chain (this node's own envelope if set, and every set
+// ancestor's, D-12b — the tightest binds first) would be breached by the
+// next dispatch. STICKY like EvalBudgetHalt: headroom reappearing on a
+// routine poll never clears it (D-12a) — only an explicit `tide resume`
+// against the parked node lifts it.
+//
+// What CLEARS — `tide resume` stamps AnnotationBudgetEnvelopeResumedAt when
+// lifting a scoped ConditionBudgetExhausted, mirroring
+// AnnotationVerifyResumedAt's resume-time-fence discipline so a straggler
+// reconcile predating the resume cannot re-freeze the node.
+// ConditionRescopeHold has no resume fence and needs none: it is cleared
+// only by rescopeSupersedeOnApproval, on the operator's own approval, never
+// re-stamped by evidence — so there is no straggler to fence against. (IN-02:
+// an AnnotationRescopeResumedAt constant describing a fence that does not
+// exist was declared here with zero writers and zero readers, the exact
+// dead-config class OVR-04 exists to delete. Removed rather than
+// implemented.)
+const (
+	// ConditionCulled — this node's subtree has been permanently ended,
+	// either by a direct operator cull marker or by cascading from an
+	// ancestor's cull (OVR-01). Terminal, never cleared (D-06).
+	ConditionCulled = "Culled"
+
+	// ReasonCulledByOperator — spec.culled was set directly on this node by
+	// the operator.
+	ReasonCulledByOperator = "CulledByOperator"
+
+	// ReasonCulledUpstream — this node was marked Culled by the eager
+	// cascade walking an ancestor's direct cull, not by its own
+	// spec.culled.
+	ReasonCulledUpstream = "CulledUpstream"
+
+	// ConditionRescopeHold — dispatch under this node is held while its
+	// goal is being revised: the level's planner is re-running on the
+	// edited artifact (OVR-02).
+	ConditionRescopeHold = "RescopeHold"
+
+	// ReasonRescopeInProgress — spec.rescope names a revision not yet
+	// reflected in RescopeAppliedRevision; hold/kill has fired and the
+	// re-plan is in flight.
+	ReasonRescopeInProgress = "RescopeInProgress"
+
+	// ReasonSupersededByRescope — the re-planned artifact was approved at
+	// the descent gate; the old subtree was atomically culled and the new
+	// children materialized (D-01).
+	ReasonSupersededByRescope = "SupersededByRescope"
+
+	// ConditionBudgetExhausted — the resolved budget-envelope chain for
+	// this subtree has no headroom for the next dispatch (OVR-03); parks
+	// exactly this subtree, mirroring BillingHalt/EvalBudgetHalt's sticky
+	// park-until-resume shape but scoped to one node instead of
+	// project-wide.
+	ConditionBudgetExhausted = "BudgetExhausted"
+
+	// ReasonSubtreeBudgetExhausted — the tightest-binding envelope in the
+	// chain (this node's own, or a set ancestor's, D-12b) would be
+	// breached by the next dispatch.
+	ReasonSubtreeBudgetExhausted = "SubtreeBudgetExhausted"
+
+	// AnnotationBudgetEnvelopeResumedAt — RFC3339 timestamp stamped by
+	// `tide resume` when clearing a scoped ConditionBudgetExhausted.
+	// Mirrors AnnotationVerifyResumedAt's resume-time-fence discipline.
+	AnnotationBudgetEnvelopeResumedAt = "tideproject.k8s/budget-envelope-resumed-at"
+)
+
+// Phase 55 condition + reason vocabulary — System-loop eval-budget halt
+// (SYS-04). Fourth generation of the BillingHalt -> FailureHalt -> VerifyHalt
+// halt-condition mirror — deliberately NOT the same chokepoint as the prior
+// three.
+//
+// What SETS it — the internal/systemloop SystemExperiment controller's own
+// dispatch path, when the eval-budget ReservationStore (a SECOND, wholly
+// independent instance from the Project's production budget store) reports
+// no headroom for a candidate-vs-baseline dispatch, or when
+// Project.Spec.Budget.EvalCapCents is unset/zero (fail-closed: no allocated
+// eval budget means System-loop experiments refuse to dispatch at all).
+//
+// What READS it — ONLY the System-loop's own dispatch call site.
+// ConditionEvalBudgetHalt is deliberately NOT added to
+// internal/controller/dispatch_helpers.go's checkDispatchHolds — that
+// function is the shared chokepoint for Billing/Failure/Verify holds across
+// every planner-tier reconciler AND TaskReconciler, and folding this
+// condition in would halt PRODUCTION dispatch when the (unrelated) eval
+// budget is exhausted, violating SC4's "exhausting it halts experiments
+// without touching production dispatch." A future refactor that "cleans up"
+// this divergence by moving ConditionEvalBudgetHalt into checkDispatchHolds
+// is a regression, not a simplification (RESEARCH.md Pitfall 1).
+const (
+	// ConditionEvalBudgetHalt — the System-loop's eval-budget
+	// ReservationStore has no headroom for a candidate-vs-baseline dispatch,
+	// or no eval budget is allocated at all; new SystemExperiment dispatch
+	// is halted. STICKY (55-08 hazard-fix, operator decision): once True on
+	// an experiment, headroom reappearing on a routine poll is NEVER
+	// sufficient to clear it — only an explicit
+	// tideproject.k8s/resume-system=true annotation (AnnotationSystemResume)
+	// re-derives the gate and may clear it. This closes the live incident
+	// where raising Project.Spec.Budget.EvalCapCents to fund ONE experiment
+	// implicitly re-authorized EVERY halted experiment on its next poll.
+	// Scoped exclusively to System-loop dispatch — see the package doc
+	// comment above for the "never in checkDispatchHolds" invariant.
+	ConditionEvalBudgetHalt = "EvalBudgetHalt"
+
+	// ReasonEvalBudgetExceeded — the eval-budget ReservationStore's
+	// committed+reserved spend would exceed Project.Spec.Budget.EvalCapCents.
+	ReasonEvalBudgetExceeded = "EvalBudgetExceeded"
+
+	// ReasonEvalBudgetNotConfigured — Project.Spec.Budget.EvalCapCents is
+	// unset or zero; the operator has not allocated an eval budget, so
+	// System-loop experiments fail-closed rather than dispatching unbounded.
+	ReasonEvalBudgetNotConfigured = "EvalBudgetNotConfigured"
+
+	// ReasonManifestIntersection — a SystemCandidate's declared ChangedPaths
+	// intersects the experiment's protected-path set (its own evaluator,
+	// baseline, or fixtures); SYS-03's anti-gaming hard block, set BEFORE
+	// any eval dispatch.
+	ReasonManifestIntersection = "ManifestIntersection"
+
+	// AnnotationSystemRollback — stamped by an operator to request rollback
+	// of an already-promoted SystemExperiment's PromotionRecord, mirroring
+	// the AnnotationApprovePrefix handshake shape used by the gates package.
+	AnnotationSystemRollback = "tideproject.k8s/rollback-system"
+
+	// AnnotationSystemResume — stamped by an operator (via `tide resume
+	// <project> --system <experiment>`, or directly with kubectl as the
+	// sanctioned escape hatch) to explicitly clear a sticky
+	// ConditionEvalBudgetHalt on a SystemExperiment. One-shot: the
+	// controller consumes it on the reconcile that re-derives the budget
+	// gate fresh, regardless of outcome — a resume that still finds no
+	// headroom re-halts (sticky again) rather than looping. Mirrors the
+	// AnnotationApprovePrefix / AnnotationSystemRollback handshake shape.
+	AnnotationSystemResume = "tideproject.k8s/resume-system"
+)
+
+// SystemExperiment-specific Status.Phase constants (SYS-01/SYS-03). The rest
+// of the experiment lifecycle reuses the existing LevelPhasePending/Running/
+// AwaitingApproval/Succeeded/Failed vocabulary above — these three cover the
+// System-loop-specific terminal/park states that vocabulary has no analog
+// for.
+const (
+	// SystemExperimentPhaseManifestBlocked is set when SYS-03's manifest
+	// intersection finds the candidate's declared ChangedPaths overlaps the
+	// experiment's protected-path set. Set BEFORE any eval dispatch.
+	SystemExperimentPhaseManifestBlocked = "ManifestBlocked"
+
+	// SystemExperimentPhaseRejected is set when the operator rejects the
+	// experiment's evidence packet at the "system" approval gate — the
+	// candidate's config is never applied.
+	SystemExperimentPhaseRejected = "Rejected"
+
+	// SystemExperimentPhaseRolledBack is set once a promoted experiment's
+	// PromotionRecord has been reverted (RolledBackAt stamped).
+	SystemExperimentPhaseRolledBack = "RolledBack"
 )

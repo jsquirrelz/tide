@@ -44,6 +44,28 @@ def _repo_root() -> Path:
 GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "gate_decision_golden.json"
 ENVELOPE_OUT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_out_golden.json"
 
+# Phase 57 D-G1/T-57-16-03: the shared Go-emitted EnvelopeIn golden carrying
+# "rung":"plan" — a Go test AND a Python test both read this ONE file, so a
+# rename of the "rung" wire key on either side turns the other side red at
+# unit speed instead of silently drifting.
+ENVELOPE_IN_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_in_golden.json"
+
+# D-10: the shared redact-then-truncate golden fixture — the Go side is
+# internal/reporter/tracesynth_test.go's TestRedactTruncateGolden, reading
+# this SAME file.
+MESSAGE_REDACTION_GOLDEN_FIXTURE = (
+    _repo_root() / "pkg" / "dispatch" / "testdata" / "message_redaction_golden.json"
+)
+
+# Phase 64 D-1: the shared Go-emitted price-table golden — the Go side is
+# internal/pricing/pricing_test.go's TestPricingTableGolden_MatchesCompiledTables,
+# regenerated via `go test ./internal/pricing/... -run TestPricingTableGolden
+# -update`. A price-row edit on either side of the language boundary turns
+# the other side red.
+PRICING_TABLE_GOLDEN_FIXTURE = (
+    _repo_root() / "internal" / "pricing" / "testdata" / "pricing_table_golden.json"
+)
+
 
 def _run_git(args: list[str], cwd: Path) -> None:
     subprocess.run(
@@ -55,11 +77,25 @@ def _run_git(args: list[str], cwd: Path) -> None:
     )
 
 
+# The branch names fixture_worktree models production's two-ref topology
+# with: ensure_worktree checks the task branch (tide/wt-<uid>) out FROM the
+# envelope's base branch, so the two are DISTINCT refs — a commit made on
+# the task branch never moves the base branch. CR-01 (60-REVIEW.md)'s
+# committed-delta scope check depends on exactly this separation; a
+# single-branch fixture would make base..HEAD vacuously empty.
+FIXTURE_BASE_BRANCH = "tide/run-base"
+FIXTURE_TASK_BRANCH = "tide/wt-fixture"
+
+
 @pytest.fixture
 def fixture_worktree(tmp_path: Path) -> Path:
     """Build a real git repository representing an ALREADY-MATERIALIZED Task
     worktree (RESEARCH.md Pitfall D): git init, local (not global)
-    user.name/user.email, one committed tracked file.
+    user.name/user.email, one committed tracked file, and production's
+    two-ref topology — the base branch (FIXTURE_BASE_BRANCH, what an
+    envelope's `branch` field names) marking the checkout base, with the
+    task branch (FIXTURE_TASK_BRANCH, ensure_worktree's tide/wt-<uid>
+    shape) checked out from it.
 
     Downstream tests must treat this directory the way the verifier's
     git_read tool treats `/workspace/worktrees/{task-uid}/` in production —
@@ -80,6 +116,9 @@ def fixture_worktree(tmp_path: Path) -> Path:
     _run_git(["add", "README.md"], worktree_dir)
     _run_git(["commit", "-m", "initial commit"], worktree_dir)
 
+    _run_git(["branch", FIXTURE_BASE_BRANCH], worktree_dir)
+    _run_git(["checkout", "-q", "-b", FIXTURE_TASK_BRANCH], worktree_dir)
+
     return worktree_dir
 
 
@@ -99,7 +138,15 @@ def envelope_in_dict() -> Callable[..., dict[str, Any]]:
             "apiVersion": API_VERSION,
             "kind": KIND_TASK_ENVELOPE_IN,
             "taskUID": "00000000-0000-0000-0000-000000000001",
-            "role": "executor",
+            # D-11 (plan 57-08): __main__.main() now resolves Role once,
+            # fail-closed against agent.ROLE_REGISTRY, before any model is
+            # built. This image only ever dispatches verifier/planner/reduce
+            # roles (agent.py's ROLE_REGISTRY comment — the task-executor
+            # rung is deliberately NOT a registry entry this phase); the
+            # default envelope here must be a registry-valid role or every
+            # test that doesn't explicitly override role fails closed at
+            # that gate before reaching the behavior under test.
+            "role": "verifier",
             "level": "task",
             "prompt": "Run the declared read-only gate command and report the result.",
             "filesTouched": [],

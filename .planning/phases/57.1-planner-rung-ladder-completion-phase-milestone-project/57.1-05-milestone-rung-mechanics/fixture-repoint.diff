@@ -1,0 +1,194 @@
+diff --git a/test/integration/kind/testdata/shadow-pair-plan-rung/fixture-prompt.md b/test/integration/kind/testdata/shadow-pair-plan-rung/fixture-prompt.md
+index 8565ee04..cc2ca1f3 100644
+--- a/test/integration/kind/testdata/shadow-pair-plan-rung/fixture-prompt.md
++++ b/test/integration/kind/testdata/shadow-pair-plan-rung/fixture-prompt.md
+@@ -1,11 +1,11 @@
+ <!--
+-fixture-prompt.md — the phase-level decomposition prompt BOTH shadow-pair
+-siblings receive verbatim (via tidepool-task.yaml's promptPath artifact,
+-rendered into phase_planner.tmpl's "Original prompt:" section — see
+-internal/subagent/common/templates/phase_planner.tmpl). Phase 57.1 plan 03
+-re-pointed this file in place from the plan-rung prompt (decompose-into-Tasks)
+-to the phase-rung prompt (decompose-into-Plans) — see README.md "Reusing this
+-fixture for another rung".
++fixture-prompt.md — the milestone-level decomposition prompt BOTH
++shadow-pair siblings receive verbatim (via tidepool-task.yaml's promptPath
++artifact, rendered into milestone_planner.tmpl's "Original prompt:" section
++— see internal/subagent/common/templates/milestone_planner.tmpl). Phase
++57.1 plan 05 re-pointed this file in place from the phase-rung prompt
++(decompose-into-Plans) to the milestone-rung prompt (decompose-into-Phases)
++— see README.md "Reusing this fixture for another rung".
+ 
+ Deliberately small and bounded: cheap-tier-completable, cheaply judged by the
+ floor evaluator, and small enough that a future billable lap costs single
+@@ -13,36 +13,36 @@ digits of dollars. Targets the demo-remote fixture module
+ (examples/tide-demo-fixture, cloned via examples/projects/medium's in-cluster
+ remote — see project.yaml) whose main.go currently defines only
+ `func Greeting(name string) string` — the SAME target repo/feature as the
+-plan-rung prompt, decomposed one level up (Plans, not Tasks) so the two
++phase-rung prompt, decomposed one level up (Phases, not Plans) so the three
+ prompts stay directly comparable across rungs.
+ -->
+ 
+-Decompose this phase into Plans that add a small, symmetrical `Farewell`
+-feature to this repository's `main.go`, mirroring the style already
+-established by the existing `Greeting` function. The phase's Plan DAG must
+-cover exactly these three named deliverables:
++Decompose this milestone into Phases that add a small, symmetrical
++`Farewell` feature to this repository's `main.go`, mirroring the style
++already established by the existing `Greeting` function. The milestone's
++Phase DAG must cover exactly these three named deliverables:
+ 
+-1. Plan `plan-01-add-farewell-function`: add `func Farewell(name string)
+-   string` to `main.go`, returning the literal string `"Goodbye, " + name +
+-   "!"`, written in the same one-line style as `Greeting`. filesTouched:
+-   `[main.go]`.
+-2. Plan `plan-02-wire-farewell-into-main`: update `func main()` to also call
+-   `fmt.Println(Farewell("world"))` on a new line immediately after the
+-   existing `Greeting` print. Depends on `plan-01-add-farewell-function`
+-   (both touch `main.go` — must be sequenced via `dependsOn`, not left as
+-   parallel siblings in the same wave). filesTouched: `[main.go]`.
+-3. Plan `plan-03-add-farewell-test`: add a table-driven test for `Farewell`
+-   in `main_test.go`, mirroring the existing `Greeting` test's structure and
+-   naming conventions. Depends on `plan-01-add-farewell-function` (needs
+-   `Farewell` to exist first). filesTouched: `[main_test.go]`.
++1. Phase `phase-01-add-farewell-function`: deliver `func Farewell(name
++   string) string` in `main.go`, returning the literal string `"Goodbye, " +
++   name + "!"`, in the same one-line style as `Greeting`.
++2. Phase `phase-02-wire-farewell-into-main`: deliver the wiring of
++   `Farewell` into `func main()` via `fmt.Println(Farewell("world"))` on a
++   new line immediately after the existing `Greeting` print. Depends on
++   `phase-01-add-farewell-function` (both phases' eventual work touches
++   `main.go` — must be sequenced via `dependsOn`, not left as parallel
++   siblings in the same wave).
++3. Phase `phase-03-add-farewell-test`: deliver a table-driven test for
++   `Farewell` in `main_test.go`, mirroring the existing `Greeting` test's
++   structure and naming conventions. Depends on
++   `phase-01-add-farewell-function` (needs `Farewell` to exist first).
+ 
+ Constraints:
+ 
+ - Do not modify `go.mod`, `go.sum`, or any file other than `main.go` and
+-  `main_test.go` across the whole phase.
+-- Respect the file-touch rule: any two Plans that both declare `main.go` in
+-  `filesTouched` must be sequenced via `dependsOn`, not left as parallel
++  `main_test.go` across the whole milestone.
++- Respect the file-touch rule: any two Phases whose eventual Plan/Task work
++  touches `main.go` must be sequenced via `dependsOn`, not left as parallel
+   siblings in the same wave.
+-- Keep the decomposition to exactly 3 Plans, named as above. Do not add
++- Keep the decomposition to exactly 3 Phases, named as above. Do not add
+   scope beyond the three deliverables above — this is a bounded comparison
+   fixture, not an invitation to expand the feature.
+diff --git a/test/integration/kind/testdata/shadow-pair-plan-rung/system-candidate.yaml b/test/integration/kind/testdata/shadow-pair-plan-rung/system-candidate.yaml
+index 3d3e0641..34548406 100644
+--- a/test/integration/kind/testdata/shadow-pair-plan-rung/system-candidate.yaml
++++ b/test/integration/kind/testdata/shadow-pair-plan-rung/system-candidate.yaml
+@@ -4,17 +4,17 @@
+ # not narrow Kind to a single candidate class").
+ #
+ # kind: runtime — this candidate proposes a runtime change (the LangGraph
+-# authoring image as the phase-level planner runtime), which requires
++# authoring image as the milestone-level planner runtime), which requires
+ # spec.target (the CEL rule on SystemCandidateSpec: kind in
+ # ['config','runtime'] requires target).
+ #
+-# Phase 57.1 plan 03: re-pointed in place from the plan rung. target.level
+-# stays "plan" — NOT "phase" — because levelOverrideKey("phase")=="plan"
+-# (internal/controller/dispatch_helpers.go): the phase rung is planned by
+-# the SAME Levels.plan config slot the plan rung already promotes through.
+-# This is the SHARED slot the plan's <objective> calls out: promoting it
+-# here (plan 04) will be an idempotent flip, since Phase 57 already promoted
+-# Levels.plan.Image to LangGraph.
++# Phase 57.1 plan 05: re-pointed in place from the phase rung. target.level
++# moves to "phase" — a DISTINCT slot from the plan/phase rungs' shared
++# "plan" slot — because levelOverrideKey("milestone")=="phase"
++# (internal/controller/dispatch_helpers.go): the milestone rung is planned
++# by Levels.phase, which Phase 57 did NOT touch. So this candidate's eventual
++# promotion (plan 06) is a GENUINE CLI->LangGraph transition, not the phase
++# rung's same-value round-trip.
+ #
+ # changedPaths is the SYS-03 anti-gaming manifest — the declared file set
+ # this candidate touches. Deliberately clear of every ProtectedPaths(kind)
+@@ -36,20 +36,21 @@ metadata:
+ spec:
+   projectRef: shadow-pair-plan-rung-project
+   kind: runtime
+-  version: "rung2-phase-mechanics"
++  version: "rung3-milestone-mechanics"
+   description: >-
+-    Rung 2 (phase) shadow-pair candidate: the LangGraph write-capable
+-    authoring image as the phase-level planner runtime, compared against the
+-    CLI subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Shares the
+-    plan rung's Levels.plan config slot (levelOverrideKey("phase")=="plan").
+-    This experiment is the cheap-tier mechanics lap (Phase 57.1 plan 03) —
+-    no promotion is applied from it.
++    Rung 3 (milestone) shadow-pair candidate: the LangGraph write-capable
++    authoring image as the milestone-level planner runtime, compared against
++    the CLI subagent incumbent at the SAME rung (Phase 57.1 MIG-04). Targets
++    the DISTINCT Levels.phase config slot (levelOverrideKey("milestone")==
++    "phase") — a genuine CLI->LangGraph transition, unlike the phase rung's
++    shared-slot case. This experiment is the cheap-tier mechanics lap
++    (Phase 57.1 plan 05) — no promotion is applied from it.
+   identity:
+     runtimeVersion: __LANGGRAPH_IMAGE__
+   changedPaths:
+     - cmd/tide-langgraph-verifier/
+     - charts/tide/values.yaml
+   target:
+-    level: plan
++    level: phase
+     field: image
+     value: __LANGGRAPH_IMAGE__
+diff --git a/test/integration/kind/testdata/shadow-pair-plan-rung/system-experiment.yaml b/test/integration/kind/testdata/shadow-pair-plan-rung/system-experiment.yaml
+index 8a8e010a..264010f3 100644
+--- a/test/integration/kind/testdata/shadow-pair-plan-rung/system-experiment.yaml
++++ b/test/integration/kind/testdata/shadow-pair-plan-rung/system-experiment.yaml
+@@ -40,11 +40,11 @@ spec:
+     # after the pair completes (D-02: the baseline IS that branch).
+     ref: "__CLI_SIBLING_BRANCH__"
+     summary: >-
+-      Trailing baseline: the CLI (Claude Code) subagent's phase-level
+-      decomposition of fixture-prompt.md into a phase brief plus Plan
++      Trailing baseline: the CLI (Claude Code) subagent's milestone-level
++      decomposition of fixture-prompt.md into MILESTONE.md plus Phase
+       children, committed on its own sibling branch. Compared against the
+       LangGraph candidate sibling's decomposition of the SAME prompt at the
+       SAME rung.
+   shadowPair:
+     tidepoolGroup: shadow-pair-plan-rung-reduce
+-    rung: phase
++    rung: milestone
+diff --git a/test/integration/kind/testdata/shadow-pair-plan-rung/tidepool-task.yaml b/test/integration/kind/testdata/shadow-pair-plan-rung/tidepool-task.yaml
+index d860529f..2f4690cb 100644
+--- a/test/integration/kind/testdata/shadow-pair-plan-rung/tidepool-task.yaml
++++ b/test/integration/kind/testdata/shadow-pair-plan-rung/tidepool-task.yaml
+@@ -11,12 +11,13 @@
+ # deep-copy of this Spec with Tidepool nil'd) and patches THIS Task in place
+ # into the group's reduce CR. No sibling YAML to hand-author.
+ #
+-# spec.tidepool.rung = phase makes BOTH siblings dispatch as PLANNERS at the
+-# phase rung (Role="planner", Level="phase") instead of ordinary task
+-# executors — the shipped planner path this whole shadow-pair proves out.
+-# Phase 57.1 plan 03: re-pointed in place from the plan rung (levelOverrideKey
+-# maps "phase" to the SHARED Levels.plan config slot — see system-candidate.yaml
+-# and system-experiment.yaml's own header comments).
++# spec.tidepool.rung = milestone makes BOTH siblings dispatch as PLANNERS at
++# the milestone rung (Role="planner", Level="milestone") instead of ordinary
++# task executors — the shipped planner path this whole shadow-pair proves out.
++# Phase 57.1 plan 05: re-pointed in place from the phase rung (levelOverrideKey
++# maps "milestone" to the DISTINCT Levels.phase config slot — see
++# system-candidate.yaml and system-experiment.yaml's own header comments; a
++# genuine CLI->LangGraph transition, not the phase rung's shared-slot case).
+ # siblingOverrides[0] (index 0, REFERENCE) carries the CLI image;
+ # siblingOverrides[1] (index 1, CANDIDATE) carries the LangGraph image — the
+ # ordering contract from plan 57-13. Do NOT put "rung" inside a
+@@ -52,7 +53,7 @@ spec:
+     # the unknown field spec.tidepool.false. Quoting forces the literal
+     # key "n".
+     "n": 2
+-    rung: phase
++    rung: milestone
+     siblingOverrides:
+       - image: __CLI_IMAGE__
+       - image: __LANGGRAPH_IMAGE__

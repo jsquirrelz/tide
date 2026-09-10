@@ -20,6 +20,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -126,11 +128,34 @@ func assertRoundTripIn(t *testing.T, in EnvelopeIn) {
 		if !stringSlicesEqual(in.Verify.RequiredArtifacts, got.Verify.RequiredArtifacts) {
 			t.Errorf("Verify.RequiredArtifacts: got %v, want %v", got.Verify.RequiredArtifacts, in.Verify.RequiredArtifacts)
 		}
-		if in.Verify.EvaluatorRef != got.Verify.EvaluatorRef {
-			t.Errorf("Verify.EvaluatorRef: got %q, want %q", got.Verify.EvaluatorRef, in.Verify.EvaluatorRef)
-		}
 		if in.Verify.EvidencePacketPath != got.Verify.EvidencePacketPath {
 			t.Errorf("Verify.EvidencePacketPath: got %q, want %q", got.Verify.EvidencePacketPath, in.Verify.EvidencePacketPath)
+		}
+	}
+	// Reduce pointer comparison (Phase 56 D-04).
+	if in.Reduce == nil && got.Reduce != nil {
+		t.Errorf("Reduce: got %+v, want nil", got.Reduce)
+	}
+	if in.Reduce != nil && got.Reduce == nil {
+		t.Errorf("Reduce: got nil, want %+v", in.Reduce)
+	}
+	if in.Reduce != nil && got.Reduce != nil {
+		if in.Reduce.MinSuccess != got.Reduce.MinSuccess {
+			t.Errorf("Reduce.MinSuccess: got %d, want %d", got.Reduce.MinSuccess, in.Reduce.MinSuccess)
+		}
+		if in.Reduce.Strategy != got.Reduce.Strategy {
+			t.Errorf("Reduce.Strategy: got %q, want %q", got.Reduce.Strategy, in.Reduce.Strategy)
+		}
+		if len(in.Reduce.Siblings) != len(got.Reduce.Siblings) {
+			t.Errorf("Reduce.Siblings length: got %d, want %d", len(got.Reduce.Siblings), len(in.Reduce.Siblings))
+		}
+		for i := range in.Reduce.Siblings {
+			if i >= len(got.Reduce.Siblings) {
+				break
+			}
+			if in.Reduce.Siblings[i] != got.Reduce.Siblings[i] {
+				t.Errorf("Reduce.Siblings[%d]: got %+v, want %+v", i, got.Reduce.Siblings[i], in.Reduce.Siblings[i])
+			}
 		}
 	}
 }
@@ -218,6 +243,16 @@ func assertRoundTripOut(t *testing.T, out EnvelopeOut) {
 			t.Errorf("Verdict.Findings length: got %d, want %d", len(got.Verdict.Findings), len(out.Verdict.Findings))
 		}
 	}
+	// Reduce pointer comparison (Phase 56 D-04).
+	if out.Reduce == nil && got.Reduce != nil {
+		t.Errorf("Reduce: got %+v, want nil", got.Reduce)
+	}
+	if out.Reduce != nil && got.Reduce == nil {
+		t.Errorf("Reduce: got nil, want %+v", out.Reduce)
+	}
+	if out.Reduce != nil && got.Reduce != nil && out.Reduce.Winner != got.Reduce.Winner {
+		t.Errorf("Reduce.Winner: got %q, want %q", got.Reduce.Winner, out.Reduce.Winner)
+	}
 }
 
 // stringSlicesEqual compares two string slices treating nil and empty as equal.
@@ -272,7 +307,6 @@ func fullyPopulatedEnvelopeIn() EnvelopeIn {
 			GateCommand:        "go test ./...",
 			Commands:           []string{"go test ./...", "golangci-lint run"},
 			RequiredArtifacts:  []string{"pkg/foo/foo.go"},
-			EvaluatorRef:       "default-evaluator",
 			EvidencePacketPath: "envelopes/uid-alpha-0001/evidence.json",
 		},
 	}
@@ -367,8 +401,8 @@ func TestEnvelopeIn_RoundTrip_OmitsVerifyWhenNil(t *testing.T) {
 
 // TestEnvelopeIn_Verify_RoundTrip asserts that a populated VerifyContext
 // (Role="verifier") preserves GateCommand/Commands/RequiredArtifacts/
-// EvaluatorRef/EvidencePacketPath through a json round trip (D-03, Phase 51
-// Plan 06's Commands addition).
+// EvidencePacketPath through a json round trip (D-03, Phase 51 Plan 06's
+// Commands addition).
 func TestEnvelopeIn_Verify_RoundTrip(t *testing.T) {
 	in := fullyPopulatedEnvelopeIn()
 	in.Role = "verifier"
@@ -376,10 +410,42 @@ func TestEnvelopeIn_Verify_RoundTrip(t *testing.T) {
 		GateCommand:        "make test-int",
 		Commands:           []string{"make test-int", "make lint"},
 		RequiredArtifacts:  []string{"pkg/dispatch/verdict.go", "pkg/dispatch/envelope.go"},
-		EvaluatorRef:       "langgraph-evaluator",
 		EvidencePacketPath: "envelopes/uid-beta-0002/evidence.json",
 	}
 	assertRoundTripIn(t, in)
+}
+
+// TestEnvelopeIn_Reduce_RoundTrip asserts that a populated ReduceDispatchContext
+// (Role="reduce") preserves its sibling table + MinSuccess + Strategy through
+// a json round trip (Phase 56 FAN-01 D-04).
+func TestEnvelopeIn_Reduce_RoundTrip(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.Role = "reduce"
+	in.Reduce = &ReduceDispatchContext{
+		Siblings: []ReduceSiblingSummary{
+			{Name: "task-01-s0", Branch: "tide/wt-uid0", Status: "Succeeded", Verdict: "APPROVED (0 finding(s))"},
+			{Name: "task-01-s1", Branch: "tide/wt-uid1", Status: "Failed"},
+		},
+		MinSuccess: 1,
+		Strategy:   "judge",
+	}
+	assertRoundTripIn(t, in)
+}
+
+// TestEnvelopeIn_RoundTrip_OmitsReduceWhenNil asserts that the serialized
+// JSON does NOT contain "reduce" when Reduce is nil (omitempty contract —
+// every non-judge dispatch).
+func TestEnvelopeIn_RoundTrip_OmitsReduceWhenNil(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.Reduce = nil
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if strings.Contains(string(data), `"reduce"`) {
+		t.Errorf("serialized JSON contains \"reduce\" key but Reduce was nil; got: %s", string(data))
+	}
 }
 
 // TestEnvelopeIn_RoundTrip_OmitsDependsOnWhenNil asserts that the serialized
@@ -698,6 +764,25 @@ func TestEnvelopeOut_Verdict_RoundTrip(t *testing.T) {
 	}
 }
 
+// TestEnvelopeOut_Reduce_RoundTrip asserts that an EnvelopeOut with
+// Reduce=&ReduceOutcome{...} round-trips; nil Reduce omits the "reduce" JSON
+// field per the *ReduceOutcome + omitempty contract (Phase 56 FAN-01 D-04).
+func TestEnvelopeOut_Reduce_RoundTrip(t *testing.T) {
+	out := fullyPopulatedEnvelopeOut()
+	out.Reduce = &ReduceOutcome{Winner: "task-01-s0"}
+	assertRoundTripOut(t, out)
+
+	// Nil Reduce → no "reduce" key in JSON.
+	out.Reduce = nil
+	data, err := json.Marshal(out)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if strings.Contains(string(data), `"reduce"`) {
+		t.Errorf(`serialized JSON contains "reduce" key but Reduce was nil; got: %s`, string(data))
+	}
+}
+
 // TestUsage_CacheTokens is plan-03-01 Task 2 Test 5: Usage.CacheReadTokens
 // and Usage.CacheCreationTokens round-trip via JSON. Field tags MUST be
 // `cacheReadTokens` and `cacheCreationTokens` per D-C5 (maps to Anthropic
@@ -842,6 +927,10 @@ func TestNewTerminationStub_StaysSmall(t *testing.T) {
 		Summary:  strings.Repeat("summary-", 20),
 		Findings: findings,
 	}
+	// Phase 56 FAN-01 D-04: a maximal-length winner name (K8s object names cap
+	// at 253 chars — DNS subdomain) proves the <4KB stub bound holds with
+	// Reduce populated too, not just Verdict/RunEvidence.
+	out.Reduce = &ReduceOutcome{Winner: strings.Repeat("w", 253)}
 
 	stub := NewTerminationStub(out)
 	data, err := json.Marshal(stub)
@@ -862,6 +951,29 @@ func TestNewTerminationStub_StaysSmall(t *testing.T) {
 	}
 	if stub.ChangedFileCount != 500 {
 		t.Errorf("ChangedFileCount: got %d, want 500 (pre-truncation ChangedFileTotal survives flattening)", stub.ChangedFileCount)
+	}
+	if stub.ReduceWinner != out.Reduce.Winner {
+		t.Errorf("ReduceWinner: got %q, want %q", stub.ReduceWinner, out.Reduce.Winner)
+	}
+}
+
+// TestNewTerminationStub_Reduce asserts that NewTerminationStub maps
+// EnvelopeOut.Reduce.Winner onto TerminationStub.ReduceWinner, and that a nil
+// Reduce (every non-judge dispatch) produces an empty ReduceWinner without
+// panicking (Phase 56 FAN-01 D-04/D-06).
+func TestNewTerminationStub_Reduce(t *testing.T) {
+	out := fullyPopulatedEnvelopeOut()
+	out.Reduce = &ReduceOutcome{Winner: "task-01-s0"}
+	stub := NewTerminationStub(out)
+	if stub.ReduceWinner != "task-01-s0" {
+		t.Errorf("ReduceWinner: got %q, want %q", stub.ReduceWinner, "task-01-s0")
+	}
+
+	out2 := fullyPopulatedEnvelopeOut()
+	out2.Reduce = nil
+	stub2 := NewTerminationStub(out2)
+	if stub2.ReduceWinner != "" {
+		t.Errorf("ReduceWinner: got %q, want empty string when Reduce is nil", stub2.ReduceWinner)
 	}
 }
 
@@ -885,6 +997,7 @@ func TestTerminationStub_NoForbiddenFields(t *testing.T) {
 		HighSeverityCount: 0,
 		TerminalReason:    "",
 		ChangedFileCount:  0,
+		ReduceWinner:      "",
 	}
 	// Runtime assertion: marshalled JSON must not contain these keys. A
 	// pathological RunEvidence proves "changedFiles"/"commands" (the
@@ -943,6 +1056,133 @@ func TestNewTerminationStub_ChildCount(t *testing.T) {
 	if stub4.ChildCount != 7 {
 		t.Errorf("ChildCount with 7 ChildCRDs: got %d, want 7", stub4.ChildCount)
 	}
+}
+
+// --- Phase 56 SC2: expansion-aware TerminationStub.ChildCount ---
+
+// TestNewTerminationStub_ChildCount_TidepoolExpansion asserts that
+// NewTerminationStub's ChildCount is expansion-aware: a tidepool Task child
+// with n=3 counts as 4 (3 siblings + 1 reduce), alongside 2 ordinary
+// children counting as 1 each — total 6. This is the stub's projection of
+// what MaterializeChildCRDs will actually create, generalizing the
+// plan_controller ChildCount succession gate with zero controller changes.
+func TestNewTerminationStub_ChildCount_TidepoolExpansion(t *testing.T) {
+	out := EnvelopeOut{
+		ExitCode: 0,
+		ChildCRDs: []ChildCRDSpec{
+			{Kind: "Phase", Name: "phase-a", Spec: runtime.RawExtension{Raw: []byte(`{"milestoneRef":"m1"}`)}},
+			{Kind: "Phase", Name: "phase-b", Spec: runtime.RawExtension{Raw: []byte(`{"milestoneRef":"m1"}`)}},
+			{Kind: "Task", Name: "gen", Spec: runtime.RawExtension{Raw: []byte(
+				`{"planRef":"p1","filesTouched":["a.go"],"declaredOutputPaths":["a.go"],"tidepool":{"n":3,"reduce":{"strategy":"quorum","minSuccess":2}}}`,
+			)}},
+		},
+	}
+	stub := NewTerminationStub(out)
+	if stub.ChildCount != 6 {
+		t.Errorf("ChildCount = %d, want 6 (2 plain + 3 siblings + 1 reduce)", stub.ChildCount)
+	}
+}
+
+// TestNewTerminationStub_ChildCount_NoTidepoolUnchanged is the regression
+// guard: envelopes carrying zero tidepool blocks keep
+// ChildCount == len(ChildCRDs), exactly as before Phase 56.
+func TestNewTerminationStub_ChildCount_NoTidepoolUnchanged(t *testing.T) {
+	out := fullyPopulatedEnvelopeOut()
+	stub := NewTerminationStub(out)
+	if stub.ChildCount != len(out.ChildCRDs) {
+		t.Errorf("ChildCount = %d, want %d (len(ChildCRDs), no tidepool present)", stub.ChildCount, len(out.ChildCRDs))
+	}
+}
+
+// TestNewTerminationStub_ChildCount_MalformedTidepoolFallsBackToOne asserts
+// that a Task child whose tidepool block is malformed (n<2, not a genuine
+// fan-out group) falls back to the ordinary count of 1 rather than
+// under/over-counting — expandedChildCount is a best-effort succession-gate
+// projection, not a validation gate (validation lives at materialization).
+func TestNewTerminationStub_ChildCount_MalformedTidepoolFallsBackToOne(t *testing.T) {
+	out := EnvelopeOut{
+		ChildCRDs: []ChildCRDSpec{
+			{Kind: "Task", Name: "bad-tidepool", Spec: runtime.RawExtension{Raw: []byte(`{"tidepool":{"n":1}}`)}},
+		},
+	}
+	stub := NewTerminationStub(out)
+	if stub.ChildCount != 1 {
+		t.Errorf("ChildCount = %d, want 1 (n<2 tidepool treated as malformed, falls back to ordinary count)", stub.ChildCount)
+	}
+}
+
+// --- Phase 59 plan 02: generateFilterProbe / hasGenerateFilterRequest ---
+
+// TestHasGenerateFilterRequest covers the fail-closed {n} probe over a
+// ChildCRDSpec's Spec.Raw JSON (D-02/D-15), mirroring the tidepoolNProbe
+// test shape above.
+func TestHasGenerateFilterRequest(t *testing.T) {
+	t.Run("present_n3", func(t *testing.T) {
+		child := ChildCRDSpec{
+			Kind: "Plan", Name: "p1",
+			Spec: runtime.RawExtension{Raw: []byte(`{"planRef":"p1","generateFilter":{"n":3}}`)},
+		}
+		has, n := hasGenerateFilterRequest(child)
+		if !has {
+			t.Fatal("present n=3: has = false, want true")
+		}
+		if n != 3 {
+			t.Errorf("present n=3: n = %d, want 3", n)
+		}
+	})
+
+	t.Run("absent_key", func(t *testing.T) {
+		child := ChildCRDSpec{
+			Kind: "Plan", Name: "p1",
+			Spec: runtime.RawExtension{Raw: []byte(`{"planRef":"p1"}`)},
+		}
+		has, n := hasGenerateFilterRequest(child)
+		if has {
+			t.Error("absent key: has = true, want false")
+		}
+		if n != 0 {
+			t.Errorf("absent key: n = %d, want 0", n)
+		}
+	})
+
+	t.Run("present_n1_treated_absent", func(t *testing.T) {
+		child := ChildCRDSpec{
+			Kind: "Plan", Name: "p1",
+			Spec: runtime.RawExtension{Raw: []byte(`{"planRef":"p1","generateFilter":{"n":1}}`)},
+		}
+		has, n := hasGenerateFilterRequest(child)
+		if has {
+			t.Error("present n=1 (below CEL floor): has = true, want false")
+		}
+		if n != 0 {
+			t.Errorf("present n=1 (below CEL floor): n = %d, want 0", n)
+		}
+	})
+
+	t.Run("malformed_raw", func(t *testing.T) {
+		child := ChildCRDSpec{
+			Kind: "Plan", Name: "p1",
+			Spec: runtime.RawExtension{Raw: []byte(`not-json`)},
+		}
+		has, n := hasGenerateFilterRequest(child)
+		if has {
+			t.Error("malformed raw: has = true, want false")
+		}
+		if n != 0 {
+			t.Errorf("malformed raw: n = %d, want 0", n)
+		}
+	})
+
+	t.Run("absent_raw", func(t *testing.T) {
+		child := ChildCRDSpec{Kind: "Plan", Name: "p1"}
+		has, n := hasGenerateFilterRequest(child)
+		if has {
+			t.Error("absent raw: has = true, want false")
+		}
+		if n != 0 {
+			t.Errorf("absent raw: n = %d, want 0", n)
+		}
+	})
 }
 
 // --- Phase 20 plan 01: SharedContext field tests ---
@@ -1012,6 +1252,46 @@ func TestEnvelopeOut_SharedContext_RoundTrip(t *testing.T) {
 	// ChildCRDs must also survive the round-trip.
 	if len(got.ChildCRDs) != len(out.ChildCRDs) {
 		t.Errorf("ChildCRDs length: got %d, want %d", len(got.ChildCRDs), len(out.ChildCRDs))
+	}
+}
+
+// TestEnvelopeIn_FanoutMaxShape_OmittedWhenZero asserts that an EnvelopeIn
+// with FanoutMaxShape at its zero value (D-11: fan-out dark) omits the
+// "fanoutMaxShape" key entirely — mirroring SharedContext's identical
+// omitempty contract.
+func TestEnvelopeIn_FanoutMaxShape_OmittedWhenZero(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.FanoutMaxShape = 0 // explicit zero value
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(EnvelopeIn): %v", err)
+	}
+	if strings.Contains(string(data), `"fanoutMaxShape"`) {
+		t.Errorf(`serialized JSON contains "fanoutMaxShape" key but FanoutMaxShape was zero; got: %s`, string(data))
+	}
+}
+
+// TestEnvelopeIn_FanoutMaxShape_RoundTrip asserts that an EnvelopeIn with a
+// non-zero FanoutMaxShape round-trips through json.Marshal/Unmarshal
+// preserving the exact value (Phase 56 D-11).
+func TestEnvelopeIn_FanoutMaxShape_RoundTrip(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.FanoutMaxShape = 5
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(EnvelopeIn): %v", err)
+	}
+	if !strings.Contains(string(data), `"fanoutMaxShape"`) {
+		t.Errorf(`serialized JSON missing "fanoutMaxShape" key; got: %s`, string(data))
+	}
+	var got EnvelopeIn
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("json.Unmarshal(EnvelopeIn): %v", err)
+	}
+	if got.FanoutMaxShape != in.FanoutMaxShape {
+		t.Errorf("FanoutMaxShape round-trip: got %d, want %d", got.FanoutMaxShape, in.FanoutMaxShape)
 	}
 }
 
@@ -1206,5 +1486,197 @@ func TestEnvelopeOut_NoCorrectnessField(t *testing.T) {
 		if strings.Contains(string(data), forbidden) {
 			t.Errorf("EnvelopeOut JSON contains forbidden correctness-asserting key %s; got: %s", forbidden, string(data))
 		}
+	}
+}
+
+// --- Phase 57 gap-closure plan 57-16 (D-G1): EnvelopeIn.Rung + IsRepoWriteCapable ---
+
+// TestEnvelopeIn_Rung_RoundTrip asserts that an EnvelopeIn with Rung=="plan"
+// (a rung-marked shadow-pair sibling) round-trips through json.Marshal/
+// Unmarshal preserving the exact value, and that the JSON carries the key
+// under its wire spelling "rung".
+func TestEnvelopeIn_Rung_RoundTrip(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.Rung = "plan"
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(EnvelopeIn): %v", err)
+	}
+	if !strings.Contains(string(data), `"rung":"plan"`) {
+		t.Errorf(`serialized JSON missing "rung":"plan"; got: %s`, string(data))
+	}
+	var got EnvelopeIn
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("json.Unmarshal(EnvelopeIn): %v", err)
+	}
+	if got.Rung != in.Rung {
+		t.Errorf("Rung round-trip: got %q, want %q", got.Rung, in.Rung)
+	}
+}
+
+// TestEnvelopeIn_Rung_OmittedWhenEmpty asserts that an EnvelopeIn with Rung
+// at its zero value (every ordinary hierarchy-planner, executor, verifier,
+// and reduce dispatch) omits the "rung" key entirely — the D-A4
+// non-regression on the wire: an ordinary planner must not carry this key.
+func TestEnvelopeIn_Rung_OmittedWhenEmpty(t *testing.T) {
+	in := fullyPopulatedEnvelopeIn()
+	in.Rung = "" // explicit zero value
+
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(EnvelopeIn): %v", err)
+	}
+	if strings.Contains(string(data), `"rung"`) {
+		t.Errorf(`serialized JSON contains "rung" key but Rung was empty; got: %s`, string(data))
+	}
+}
+
+// TestIsRepoWriteCapable is the D-G1 truth table: the single predicate
+// internal/harness.EnsureWorktree gates write-capability on (mirrored
+// byte-for-byte by verifier/envelope.py's is_repo_write_capable).
+func TestIsRepoWriteCapable(t *testing.T) {
+	cases := []struct {
+		name string
+		in   EnvelopeIn
+		want bool
+	}{
+		{
+			name: "executor, empty Rung -> write-capable (D-B4)",
+			in:   EnvelopeIn{Role: "executor", Rung: ""},
+			want: true,
+		},
+		{
+			name: "planner, Rung=plan -> write-capable (D-G1 rung sibling)",
+			in:   EnvelopeIn{Role: "planner", Rung: "plan"},
+			want: true,
+		},
+		{
+			name: "planner, empty Rung -> NOT write-capable (D-A4)",
+			in:   EnvelopeIn{Role: "planner", Rung: ""},
+			want: false,
+		},
+		{
+			name: "verifier, empty Rung -> NOT write-capable",
+			in:   EnvelopeIn{Role: "verifier", Rung: ""},
+			want: false,
+		},
+		{
+			// Phase 61 61-08 live-lap regression: a filter/tournament-panel
+			// verifier's own envelope copies the candidate sibling's Rung
+			// onto Rung (buildFilterVerifierEnvelopeIn/
+			// buildTournamentVerifierEnvelopeIn, task_controller.go/
+			// tournament.go) for tracking, NOT to grant write capability —
+			// before this fix, a nonzero Rung alone made ANY role
+			// write-capable, so a real panel-seat verifier dispatch against
+			// a rung-carrying candidate tripped the Python-side
+			// ensure_worktree() pre-step with an empty Branch and failed
+			// closed on every seat.
+			name: "verifier, Rung=plan -> NOT write-capable (D-G1 verifier exclusion)",
+			in:   EnvelopeIn{Role: "verifier", Rung: "plan"},
+			want: false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.in.IsRepoWriteCapable(); got != c.want {
+				t.Errorf("IsRepoWriteCapable() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestEnvelopeIn_RungGoldenFixtureRoundTrip reads the canonical shared golden
+// fixture (pkg/dispatch/testdata/envelope_in_golden.json) — the Go-emitted
+// document a Python test (test_envelope.py) ALSO reads (T-57-16-03) — and
+// asserts it unmarshals to a rung-marked EnvelopeIn. This is the
+// cross-language parity anchor: a rename of the "rung" wire key on either
+// side turns the other side red, mirroring TestEnvelopeOut_GoldenFixtureRoundTrip
+// and TestGateDecision_GoldenFixtureRoundTrip's established pattern. This
+// deliberately does NOT byte-compare a re-marshal (Go/Python serializer key
+// order is not guaranteed to match) — asserting decoded values, then proving
+// re-marshal/re-unmarshal value-equivalence, is the stable check.
+//
+// Plan 63-03 extends this same fixture (T-63-03-01) with a provider.params
+// block and a two-sibling reduce block (one entry with a verdict, one
+// without — the omitempty case) so the Go and Python sides of the wire
+// contract stay pinned to a single Go-emitted document as both fields gain
+// real consumers (63-06, 63-08).
+func TestEnvelopeIn_RungGoldenFixtureRoundTrip(t *testing.T) {
+	golden, err := os.ReadFile("testdata/envelope_in_golden.json")
+	if err != nil {
+		t.Fatalf("read golden fixture: %v", err)
+	}
+	var decoded EnvelopeIn
+	if err := json.Unmarshal(golden, &decoded); err != nil {
+		t.Fatalf("unmarshal golden fixture: %v", err)
+	}
+
+	if decoded.Rung != "plan" {
+		t.Errorf("Rung = %q, want %q", decoded.Rung, "plan")
+	}
+	if decoded.Role != "planner" {
+		t.Errorf("Role = %q, want %q", decoded.Role, "planner")
+	}
+	if decoded.Level != "plan" {
+		t.Errorf("Level = %q, want %q", decoded.Level, "plan")
+	}
+	if !decoded.IsRepoWriteCapable() {
+		t.Error("IsRepoWriteCapable() = false, want true for the rung-marked golden fixture")
+	}
+
+	wantParams := map[string]string{"temperature": "0.2", "top_p": "0.9"}
+	if !reflect.DeepEqual(decoded.Provider.Params, wantParams) {
+		t.Errorf("Provider.Params = %#v, want %#v", decoded.Provider.Params, wantParams)
+	}
+
+	if decoded.Reduce == nil {
+		t.Fatal("Reduce = nil, want non-nil")
+	}
+	if decoded.Reduce.MinSuccess != 2 {
+		t.Errorf("Reduce.MinSuccess = %d, want 2", decoded.Reduce.MinSuccess)
+	}
+	if decoded.Reduce.Strategy != "judge" {
+		t.Errorf("Reduce.Strategy = %q, want %q", decoded.Reduce.Strategy, "judge")
+	}
+	if len(decoded.Reduce.Siblings) != 2 {
+		t.Fatalf("len(Reduce.Siblings) = %d, want 2", len(decoded.Reduce.Siblings))
+	}
+	wantSiblings := []ReduceSiblingSummary{
+		{
+			Name:    "task-golden-sibling-a",
+			Branch:  "tide/wt-uid-golden-sibling-a",
+			Status:  "Succeeded",
+			Verdict: "APPROVED (0 finding(s))",
+		},
+		{
+			Name:   "task-golden-sibling-b",
+			Branch: "tide/wt-uid-golden-sibling-b",
+			Status: "Succeeded",
+		},
+	}
+	if !reflect.DeepEqual(decoded.Reduce.Siblings, wantSiblings) {
+		t.Errorf("Reduce.Siblings = %#v, want %#v", decoded.Reduce.Siblings, wantSiblings)
+	}
+	if decoded.Reduce.Siblings[1].Verdict != "" {
+		t.Errorf("Reduce.Siblings[1].Verdict = %q, want empty (the omitempty case)", decoded.Reduce.Siblings[1].Verdict)
+	}
+
+	remarshaled, err := json.Marshal(decoded)
+	if err != nil {
+		t.Fatalf("re-marshal decoded EnvelopeIn: %v", err)
+	}
+	var reparsed EnvelopeIn
+	if err := json.Unmarshal(remarshaled, &reparsed); err != nil {
+		t.Fatalf("re-unmarshal EnvelopeIn: %v", err)
+	}
+	if reparsed.Rung != decoded.Rung {
+		t.Errorf("re-parsed Rung = %q, want %q", reparsed.Rung, decoded.Rung)
+	}
+	if !reflect.DeepEqual(reparsed.Provider.Params, decoded.Provider.Params) {
+		t.Errorf("re-parsed Provider.Params = %#v, want %#v", reparsed.Provider.Params, decoded.Provider.Params)
+	}
+	if !reflect.DeepEqual(reparsed.Reduce, decoded.Reduce) {
+		t.Errorf("re-parsed Reduce = %#v, want %#v", reparsed.Reduce, decoded.Reduce)
 	}
 }

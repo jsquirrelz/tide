@@ -77,7 +77,11 @@ jobs:
     # v1.0.7: raised 42 → 70 for the grown Layer B suite. The 60m test-int step
     # plus ~5m of prep (checkout/setup-go/kind/helm/manifests) needs headroom
     # above the step cap so the step timeout fires before the job timeout.
-    timeout-minutes: 70
+    # Phase 59 (plan 59-11): raised 70 → 110 in lockstep with the step-level
+    # bump below (60 → 100) — the 45m→85m kindTestTimeout bump (suite_test.go)
+    # needs a correspondingly larger step/job ceiling so those internal
+    # timeouts still fire loudly before this CI-level one does.
+    timeout-minutes: 110
     permissions:
       contents: read
     env:
@@ -140,8 +144,16 @@ jobs:
       # make test-int-kind runs ONLY Layer B (not Layer A envtest): a Layer A flake
       # must not abort the ~40m kind setup before Layer B runs (run 29111456871 did
       # exactly that). Layer A is covered per-push by the ci + Tests workflows.
+      #
+      # 60 → 100 (Phase 59 plan 59-11): the 45m Ginkgo ctx (suite_test.go
+      # kindTestTimeout) was already too tight before this plan's own
+      # addition — a local make test-int run tripped it with roughly the
+      # last third of Layer B unreached. Bumped to 85m in lockstep with
+      # KIND_GO_TEST_TIMEOUT (Makefile, 50m→90m); this step's ceiling covers
+      # prep + the new 85m ctx with headroom, same margin discipline as the
+      # v1.0.7 bump above.
       - name: Layer B kind integration suite (make test-int-kind)
-        timeout-minutes: 60
+        timeout-minutes: 100
         run: |
           set -e
           time make test-int-kind

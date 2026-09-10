@@ -1,0 +1,24 @@
+=== post-promotion-dispatch: post-promo-project (fresh, bare Project) ===
+Job: tide-project-647855c8-0709-4ba5-a27d-5a14e36fff51-1
+Resolved image (spec.template.spec.containers[0].image):
+ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+
+Job status:
+  conditions:
+  - lastProbeTime: "2026-08-01T12:14:08Z"
+    lastTransitionTime: "2026-08-01T12:14:08Z"
+NAME                                                  STATUS     COMPLETIONS   DURATION   AGE
+tide-project-647855c8-0709-4ba5-a27d-5a14e36fff51-1   Complete   1/1           50s        5m7s
+SUCCEEDED
+
+Pod containerStatus (subagent):
+{
+  "terminated": {
+    "containerID": "containerd://f489764e437b55f41113efa2de57512aabcfd632d8a449edabee31c0d69360c6",
+    "exitCode": 0,
+    "finishedAt": "2026-08-01T12:14:04Z",
+    "message": "{\"exitCode\": 0, \"reason\": \"\", \"gateDecision\": \"\", \"findingsCount\": 0, \"highSeverityCount\": 0, \"terminalReason\": \"completed\", \"changedFileCount\": 0, \"childCount\": 1}",
+    "reason": "Completed",
+    "startedAt": "2026-08-01T12:13:25Z"
+  }
+}

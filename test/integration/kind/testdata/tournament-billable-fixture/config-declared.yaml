@@ -1,0 +1,74 @@
+# config-declared.yaml — the Helm VALUES overlay that opens the tournament
+# chart gate at the "plan" level with REAL images (re-points 61-07's own
+# config-declared.yaml, which pointed images.tideLanggraphVerifier at the
+# stub, at the REAL tide-langgraph-verifier image built from this worktree's
+# HEAD instead — no images: override in this file at all, so the chart's
+# baseline --set image repoints from the install command apply).
+#
+# n:3 / panel.k:2 matches D-11's own "N=3, K=2" default-shape illustration
+# (N*(1+K)+1 = 10 Jobs). Quoted "n" preserves the Norway-problem discipline.
+#
+# Panel seats use DISTINCT LENSES (Phase 58's own diversity dimension, per
+# 58-06's precedent: real seats need not use distinct MODELS, only a
+# non-identical field — vendor/model/lens) rather than untoken stub-magic
+# model names: seat 0 judges correctness/spec-fidelity strictly against the
+# declared output paths; seat 1 judges defensively for any unrequested
+# scope creep (extra files, extra functions, modified go.mod/go.sum). Model
+# left empty on both seats so each resolves the SAME real verifier model
+# resolveVerifierModel would otherwise borrow (the chart/global default) —
+# only Lens differs, satisfying validateVerifyPanel's "K seats, at least one
+# of vendor/model/lens differing" non-identical check.
+#
+# NOTE: deployment.yaml's `--tournament-levels-json={{ ... | toJson }}` line
+# renders as an UNQUOTED YAML plain scalar (Pod spec args are not string-
+# quoted by the template) — a colon-plus-space (": ") anywhere inside a lens
+# string breaks the surrounding YAML parse ("mapping values are not allowed
+# in this context"), discovered live at this fixture's first helm install.
+# Lens text below deliberately avoids ": " (uses " - " / plain prose
+# instead) to stay a safe plain-scalar payload; this is a fixture-content
+# constraint, not a chart defect, so it is worked around here rather than
+# touching the FIXED chart contract.
+subagent:
+  tournament:
+    levels:
+      plan:
+        enabled: true
+        "n": 3
+        panel:
+          k: 2
+          seats:
+            - vendor: anthropic
+              lens: "correctness - judge the candidate strictly against the task's declared output paths and the requested function signature and behavior; flag any deviation from the exact requested change"
+            - vendor: anthropic
+              lens: "scope-discipline - judge for any unrequested scope creep, extra files touched, extra functions added, modified go.mod or go.sum, or added test files not requested"
+          reduce:
+            strategy: dominance
+            minSuccess: 1
+  # T-59-12-01-class scope decision: the winner-carried Task children's own
+  # downstream executor dispatch stays on the STUB (ordinary Task-loop
+  # machinery already proven since Phase 51 — out of scope for this proof).
+  # NOTE (61-16 finding): despite this comment, the winner-carried Task
+  # children in practice dispatch on the REAL subagent image, not the stub —
+  # `subagent.levels.<level>.image` is a dead chart-value key (no per-level
+  # image wiring exists in deployment.yaml; only subagent.defaults.image
+  # reaches CLAUDE_SUBAGENT_IMAGE). Already confirmed+documented as a
+  # fixture-scope correction, not a product defect, in 61-10's RESULT.md.
+  # Plan-level verify IS in scope (D-06/D-15 assertion 5 — "re-verified by
+  # the standing verify tier"): the merged artifact's own plan-check loop
+  # (dispatchLevelVerifier, level=plan) runs against the REAL verifier
+  # image. Task-level verify is explicitly disabled to avoid an unwanted
+  # real-evaluator dispatch against the stub executor's fake diff. THIS
+  # FLAG ALONE IS NOT SUFFICIENT (61-16 finding): verificationEnabledForLevel
+  # is only ONE of four AND-ed conditions dispatchPlanVerifier's trigger
+  # checks — an authored VerificationSpec.GateCommand (hierarchy.yaml's
+  # Plan.spec.verification) is ALSO required, or GateCommand=="" always
+  # short-circuits false regardless of this chart flag.
+  levels:
+    task:
+      image: ghcr.io/jsquirrelz/tide-stub-subagent:test
+  verify:
+    levels:
+      task:
+        enabled: false
+      plan:
+        enabled: true

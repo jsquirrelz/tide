@@ -1,0 +1,8 @@
+{
+  "kind": "Milestone",
+  "name": "milestone-01-add-farewell-function",
+  "spec": {
+    "projectRef": "shadow-pair-plan-rung-project",
+    "dependsOn": []
+  }
+}

@@ -81,7 +81,8 @@ func TestProviderSpec_OmitsParamsWhenEmpty(t *testing.T) {
 // TestProviderSpec_RoundTrip_EmptyVendor asserts that the Vendor field is
 // required (no omitempty); an empty-vendor ProviderSpec still serializes the
 // "vendor" key with an empty string. The provider-side fail-fast Vendor check
-// (D-C3, internal/subagent/anthropic) is the gate, not the JSON tag.
+// (D-C3, in each concrete Subagent implementation) is the gate, not the JSON
+// tag.
 func TestProviderSpec_RoundTrip_EmptyVendor(t *testing.T) {
 	in := ProviderSpec{
 		Vendor: "",

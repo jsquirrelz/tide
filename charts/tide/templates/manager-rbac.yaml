@@ -68,6 +68,7 @@ rules:
   - phases/finalizers
   - plans/finalizers
   - projects/finalizers
+  - systemexperiments/finalizers
   - tasks/finalizers
   - waves/finalizers
   verbs:
@@ -78,13 +79,26 @@ rules:
   - milestones/status
   - phases/status
   - plans/status
-  - projects/status
+  - systemcandidates/status
+  - systemexperiments/status
   - tasks/status
   - waves/status
   verbs:
   - get
   - patch
   - update
+- apiGroups:
+  - tideproject.k8s
+  resources:
+  - projects/status
+  - systemcandidates
+  - systemexperiments
+  verbs:
+  - get
+  - list
+  - patch
+  - update
+  - watch
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

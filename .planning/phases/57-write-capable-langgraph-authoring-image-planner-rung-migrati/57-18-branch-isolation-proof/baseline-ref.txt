@@ -1,0 +1,21 @@
+shadow-pair-plan-rung-reduce-s0
+a6a22d07-f68d-4e5e-be90-6e9cb131bb6e
+tide/wt-a6a22d07-f68d-4e5e-be90-6e9cb131bb6e
+# RESOLVED (lap 5, 2026-07-27). The CLI reference sibling's own branch, and it
+# carries a real commit of its own: 50e0715 "tide: task a6a22d07-... authored"
+# (PLAN.md + children/task-01-add-farewell-func.json +
+#  children/task-02-update-main.json + children/task-03-farewell-test.json,
+#  107 insertions), forked from the shared run branch
+#  tide/run-shadow-pair-plan-rung-project-1785195343 and NOT on it.
+#
+# Derivation (not a live status read): pkg/git.TaskBranchName
+# (pkg/git/worktree.go) mints every write-capable dispatch's branch as
+# "tide/wt-" + taskUID, so the Task's own metadata.uid fully determines it.
+# There is no Task.status.branchName field and there never was.
+#
+# NOTE: this ref is CORRECT and non-vacuous, but 57-15 is NOT yet released --
+# check_branches.py still reports FAIL because the LangGraph sibling's branch
+# (tide/wt-f1962461-fc45-43b1-bad0-c73bc66da6a2) carries zero commits of its
+# own. See RESULT.md "Finding" -- that is an output-channel asymmetry between
+# the two runtimes, not a branch-isolation defect, and it is the open operator
+# decision at this plan's Task 2 checkpoint.

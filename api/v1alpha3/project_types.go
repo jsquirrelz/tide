@@ -100,9 +100,22 @@ type RouteSpec struct {
 
 // ProviderConfig configures one LLM provider (Phase 2+).
 type ProviderConfig struct {
-	// Name is the provider identifier (only "anthropic" is supported in v1).
-	// +kubebuilder:validation:Enum=anthropic
+	// Name is the provider identifier ("anthropic" or "openai" — Phase 63
+	// PROV-03; "amazon"/"google"/"xai" remain unsupported pending their own
+	// conformance record, D-13).
+	// +kubebuilder:validation:Enum=anthropic;openai
 	Name string `json:"name"`
+
+	// SecretRef is the name of a Secret in the Project's namespace whose keys
+	// are injected into the credproxy sidecar's environment for THIS
+	// provider (Phase 63 D-10). An omitted entry falls through to the
+	// Project's singular Spec.ProviderSecretRef. The Secret's key names are
+	// the provider's own env-var names (ANTHROPIC_API_KEY, OPENAI_API_KEY);
+	// the existing ANTHROPIC_API_KEY key name is a preserved compatibility
+	// contract that must never be renamed. Never injected into the subagent
+	// container — credproxy-sidecar-only (D-C4).
+	// +optional
+	SecretRef string `json:"secretRef,omitempty"`
 
 	// RequestsPerMinute optionally caps API requests per minute for this provider.
 	// +optional
@@ -144,6 +157,20 @@ type BudgetConfig struct {
 	// is a struct; controller-gen Pattern markers require a string type).
 	// +optional
 	RollingWindowDuration *metav1.Duration `json:"rollingWindowDuration,omitempty"`
+
+	// EvalCapCents is the System-loop eval/shadow pool cap (Phase 55 SYS-04)
+	// — distinct from AbsoluteCapCents/RollingWindowCapCents above.
+	// Production dispatch never reads this field; it bounds ONLY
+	// SystemExperiment candidate-vs-baseline dispatch cost, accounted by a
+	// second, independent budget.ReservationStore instance. Unset or 0 means
+	// NO eval budget is allocated and System-loop experiments refuse to
+	// dispatch (fail-closed, stamping ConditionEvalBudgetHalt with
+	// ReasonEvalBudgetNotConfigured) — the operator allocates eval budget
+	// explicitly, per the Oversight reframe's budget-allocation-is-human
+	// principle (evidence informs, the human decides).
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	EvalCapCents int64 `json:"evalCapCents,omitempty"`
 }
 
 // PlanAdmissionConfig controls file-touch policy during plan validation (Phase 2+).
@@ -179,7 +206,7 @@ type PlanAdmissionConfig struct {
 // docs/migration/v1alpha2-to-v1alpha3.md.
 type SubagentConfig struct {
 	// Image is the default subagent image reference for all levels.
-	// Example: "ghcr.io/jsquirrelz/tide-claude-subagent:v0.1.0".
+	// Example: "ghcr.io/jsquirrelz/tide-langgraph-verifier:v1.0.9".
 	// +optional
 	Image string `json:"image,omitempty"`
 
@@ -187,6 +214,20 @@ type SubagentConfig struct {
 	// Example: "claude-sonnet-4-6" (anthropic), "o1-mini" (openai).
 	// +optional
 	Model string `json:"model,omitempty"`
+
+	// Vendor is the default LLM provider ENTITY for all levels (Phase 54
+	// MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+	// "xai". LangGraph is a framework, never a Vendor value: framework/
+	// runtime selection is the resolved Image (D-03), an orthogonal axis.
+	// Recognized != enabled — every value in the enum admits at
+	// `kubectl apply`, but only "anthropic" dispatches until Phase 65's
+	// conformance suite (PROV-03) enables the rest (D-05/D-06). Unset falls
+	// through the three-tier precedence chain (Levels.<level>.Vendor →
+	// Spec.Subagent.Vendor → chart TIDE_DEFAULT_VENDOR_*) to the compiled
+	// "anthropic" fallback — existing Projects resolve byte-identically.
+	// +optional
+	// +kubebuilder:validation:Enum=anthropic;openai;amazon;google;xai
+	Vendor string `json:"vendor,omitempty"`
 
 	// Levels carries per-level overrides; any subset is valid.
 	// +optional
@@ -230,12 +271,96 @@ type LevelConfig struct {
 	// +optional
 	Params map[string]string `json:"params,omitempty"`
 
-	// Image override is schema-present-but-not-enforced in v1.0 (deferred
-	// to v1.x per CONTEXT.md "Deferred Ideas" — per-level cross-vendor
-	// image overrides). Set this in v1.0 only if the consumer is prepared
-	// to ignore it.
+	// Vendor overrides the LLM provider ENTITY for this level (Phase 54
+	// MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+	// "xai". LangGraph is a framework, never a Vendor value (D-01); the
+	// framework/runtime choice is carried by Image, not Vendor (D-03).
+	// Recognized != enabled — an unset field falls through to
+	// Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
+	// D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
+	// and dispatch-time enabled-registry gate).
+	// +optional
+	// +kubebuilder:validation:Enum=anthropic;openai;amazon;google;xai
+	Vendor string `json:"vendor,omitempty"`
+
+	// Image is the per-level subagent container image override, active
+	// since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
+	// Spec.Subagent.Image → chart default). The image IS the framework
+	// selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
+	// LangGraph image — orthogonal to Vendor (the LLM provider entity).
 	// +optional
 	Image string `json:"image,omitempty"`
+}
+
+// FanoutConfig declares the per-Project cost/OOM rails for the tidepool
+// fan-out primitive (Phase 56 FAN-02). These rails bound EVERY tidepool
+// regardless of shape source — config-declared, planner-emitted, or
+// controller-initiated (D-01) — and MUST land in the same phase as the
+// first fan-out shape, never retrofitted (the dogfood run-2b OOM lesson).
+//
+// Pointer fields are load-bearing: nil means unset, falling through the
+// precedence chain (Levels.Task.MaxShape → Spec.Fanout.MaxShape → chart env
+// default → compiled default), mirroring how SubagentConfig's chain
+// semantics work.
+//
+// NO CLAMPING, ANYWHERE (D-10): a breach is REJECT (a planner-emitted shape
+// over the ceiling — routed through the plan-level re-plan loop as
+// evaluator feedback), PARK (a config-declared shape over the ceiling —
+// benign, mirrors Phase 54's UnsupportedVendor pattern, re-resolves on
+// edit), or HOLD (a per-wave aggregate cap breach — capacity backpressure,
+// no re-plan). Never silently rewritten to fit.
+type FanoutConfig struct {
+	// MaxShape is the per-shape ceiling: the project-wide default maximum N
+	// a single tidepool may declare (Levels below may override per level).
+	// +kubebuilder:validation:Minimum=2
+	// +optional
+	MaxShape *int32 `json:"maxShape,omitempty"`
+
+	// AggregateCap is the per-wave aggregate cap (D-12): the maximum total
+	// fanned sibling Jobs a single derived wave may contain across all
+	// tidepools — the queue-depth/etcd-churn/cost-blowup rail, independent
+	// of the Phase-32 executorConcurrency pod-memory rail beneath it.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	AggregateCap *int32 `json:"aggregateCap,omitempty"`
+
+	// Levels carries per-level fan-out rail overrides; any subset is valid.
+	// +optional
+	Levels *FanoutLevelOverrides `json:"levels,omitempty"`
+}
+
+// FanoutLevelOverrides carries per-level fan-out rail overrides (Phase 56;
+// extended Phase 59 FAN-04 — Phase 59 is the phase that fans out at the
+// phase/milestone/project seams, per grow-per-consumer). A nil per-level
+// entry falls back to the helm-default maxShape resolved by
+// ResolveTidepoolRails.
+type FanoutLevelOverrides struct {
+	// Task optionally overrides the fan-out rails for Task-level tidepools.
+	// +optional
+	Task *FanoutLevelConfig `json:"task,omitempty"`
+
+	// Phase optionally overrides the fan-out rails for Phase-level
+	// generate-and-filter rounds (Phase 59 FAN-04).
+	// +optional
+	Phase *FanoutLevelConfig `json:"phase,omitempty"`
+
+	// Milestone optionally overrides the fan-out rails for Milestone-level
+	// generate-and-filter rounds (Phase 59 FAN-04).
+	// +optional
+	Milestone *FanoutLevelConfig `json:"milestone,omitempty"`
+
+	// Project optionally overrides the fan-out rails for Project-level
+	// generate-and-filter rounds (Phase 59 FAN-04).
+	// +optional
+	Project *FanoutLevelConfig `json:"project,omitempty"`
+}
+
+// FanoutLevelConfig declares the per-level fan-out rail override (Phase 56).
+type FanoutLevelConfig struct {
+	// MaxShape overrides the per-shape ceiling for this level.
+	// +kubebuilder:validation:Minimum=2
+	// +optional
+	MaxShape *int32 `json:"maxShape,omitempty"`
 }
 
 // GitConfig declares the per-Project git target + creds (Phase 3 D-B6).
@@ -394,6 +519,7 @@ type BoundaryPushStatus struct {
 
 // ProjectSpec defines the desired state of Project.
 // +kubebuilder:validation:XValidation:rule="self.targetRepo.startsWith('http://') || self.targetRepo.startsWith('https://') || self.targetRepo.startsWith('git@')",message="targetRepo must be an http(s) or SSH (git@) URL; file:// is not a supported production transport (go-git's file:// transport requires a system git binary absent from production images)"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision >= oldSelf.rescope.revision)",message="rescope revision must not move backwards"
 type ProjectSpec struct {
 	// SchemaRevision identifies the v1alpha3 schema shape. Required in
 	// v1alpha3; its absence on a reconciled object signals a Project
@@ -495,6 +621,28 @@ type ProjectSpec struct {
 	// ImportComplete=True (Phase 28 D-01/D-02).
 	// +optional
 	ImportSource *ImportSourceRef `json:"importSource,omitempty"`
+
+	// Fanout declares the cost/OOM rails for the tidepool fan-out primitive
+	// (Phase 56 FAN-02) — the precedence-chain source every fan-out
+	// dispatch site resolves against, mirroring how Subagent/Verification
+	// declare their own per-level default chains. When empty, chart/compiled
+	// defaults apply.
+	// +optional
+	Fanout *FanoutConfig `json:"fanout,omitempty"`
+
+	// --- Oversight command surface (Phase 62 OVR-02) ---
+	// Declarative spec field; `tide rescope` is CLI patch-sugar over it,
+	// never a separate command queue. Project has no Culled field — a
+	// Project-level cull is the existing `tide cancel` (delete), and no
+	// Budget field — Budget above is already the project-wide cap.
+
+	// Rescope declares that a human has revised the outcome goal governing
+	// this Project (OVR-02). The Project IS the whole tree, so this is the
+	// widest possible blast radius (D-62-01a); the edited goal text itself
+	// lives in OutcomePrompt (D-03/D-05), not here. The CEL rule above
+	// enforces monotonic revisions.
+	// +optional
+	Rescope *RescopeMarker `json:"rescope,omitempty"`
 }
 
 // Project Phase constants for Project.Status.Phase (Plan 10 — init Job + budget gate).
@@ -598,6 +746,21 @@ type ProjectStatus struct {
 	// at this level, any non-APPROVED verdict escalates immediately.
 	// +optional
 	LoopStatus LoopStatus `json:"loopStatus,omitempty"`
+
+	// RescopeAppliedRevision is the last spec.rescope.revision whose
+	// hold-and-re-plan side effect (dispatch hold, in-flight kill, planner
+	// re-run on the edited OutcomePrompt) has already fired — prevents
+	// re-triggering the hold on every reconcile of the same revision
+	// (Phase 62 OVR-02).
+	// +optional
+	RescopeAppliedRevision int64 `json:"rescopeAppliedRevision,omitempty"`
+
+	// RescopeSupersededRevision is the last spec.rescope.revision whose
+	// supersede-on-approval side effect (old subtree atomically culled, new
+	// children materialized, D-01) has already fired — prevents
+	// double-superseding the same revision.
+	// +optional
+	RescopeSupersededRevision int64 `json:"rescopeSupersededRevision,omitempty"`
 }
 
 // +kubebuilder:object:root=true

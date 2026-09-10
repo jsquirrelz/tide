@@ -358,6 +358,119 @@ project. This only matters to an operator browsing Phoenix's project list
 directly instead of following the dashboard's deep link — the deep link
 itself needs no project name.
 
+### Oversight, System-loop, and fan-out provenance (OBS-06)
+
+Three shapes this milestone shipped are queryable in Phoenix on the
+existing `loop.*`/`evaluation.*`/`human_intervention` conventions — no
+bespoke instrumentation, no new dashboard endpoint. All three recipes use
+the same `GET /v1/projects/<project_id>/spans?limit=1000` form the Phase 54
+SC3 evidence bundle proved live against a port-forwarded Phoenix instance
+(`54-SC3-evidence/EVIDENCE.md`); swap the query string per recipe below.
+D-15 verifies all three live once, against the same kind cluster as the
+OVR-05 proof run — nothing in this section depends on that verification to
+be correct, since every span-emission behavior is pinned by a deterministic
+test first (`internal/controller/oversight_span_test.go`,
+`internal/systemloop/promotion_span_test.go`).
+
+**D-15 correction (62-14 live proof):** the three recipes below originally
+documented Phoenix's `attributes["key"] == "value"` filter-expression syntax
+as the query string to append. Verified live against a real Phoenix instance
+(chart 10.0.1) that this syntax is **silently ignored** on the
+`GET /v1/projects/{id}/spans` REST endpoint used here — passing it as
+`filter_condition=<expr>` returns the full, unfiltered span set every time
+(confirmed with a deliberately-nonexistent attribute key, which still
+returned all spans rather than zero) — a worse failure mode than an error,
+since the unfiltered result can be mistaken for a correctly-scoped one. The
+REST list-spans endpoint's real, live-verified filter mechanism is the
+`attribute=key:value` query parameter (multiple `attribute=` params AND
+together); the recipes below use that form.
+
+**1. Oversight decisions.** Every cull, rescope, budget breach, and scoped
+budget-park resume the operator triggers emits one span carrying
+`human_intervention=true`, `tide.oversight.node` (`kind/name`, e.g.
+`phase/23-foo`), `tide.oversight.verb` (`cull`|`rescope`|`budget`|`resume`,
+widened to include `promote`|`rollback` by the System-loop spans in recipe 4),
+`tide.oversight.reason` (the machine condition reason — `CulledByOperator`
+vs `SupersededByRescope` is what distinguishes an operator-direct cull from a
+rescope supersede; omitted where the verb already IS the classification), and
+— for a cull with a positive refund — `tide.oversight.refund_cents`. Filter on
+`tide.oversight.verb` to list every decision of one kind; group by
+`session.id` (the Project UID) to see one run's full oversight history in
+order:
+
+```
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:cull
+```
+
+Read `tide.oversight.node`, `tide.oversight.reason`, and
+`tide.oversight.refund_cents` off each matching span for the "what was culled,
+why, and how much came back" triple — D-16's audit trail is these spans and
+nothing else; there is no separate decision log to cross-reference.
+
+**`resume` (Phase 62 Plan 16 gap closure — the 62-14 live proof finding is
+resolved):** `tide resume <kind>/<name>` (`cmd/tide/resume.go`'s
+`resumeNodeScoped`) still clears `ConditionBudgetExhausted` and stamps
+`AnnotationBudgetEnvelopeResumedAt` entirely CLI-side — the `tide` binary
+still has no OTel exporter of its own, and D-62-16a keeps it that way. The
+span is instead minted by the manager, one reconcile later: both the
+Milestone and Phase reconcilers now call `emitBudgetResumeSpanIfNeeded`
+(`internal/controller/oversight_resume_span.go`) immediately after their own
+budget-envelope evaluation step, which detects the resume edge (the resume
+annotation present, `ConditionBudgetExhausted` no longer `True`) and emits
+exactly once per resume instant, gated by the durable
+`Status.BudgetResumeSpanKey` marker. Because emission is manager-side, the
+span appears within one reconcile of the CLI command completing, not
+synchronously with it:
+
+```
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:resume
+```
+
+**2. System-loop promotions and rollbacks.** `internal/systemloop` emitted
+zero spans before this plan (`promotion_span.go` is its first). A
+terminalized `SystemExperiment` emits an `evaluation.result`-bearing span
+(`loop.kind == "evaluator"`, mirroring the Task loop's own EVALUATOR-kind
+span, gated on a non-empty `AttemptID` — the D-14 stub verifier used for
+this milestone's proof tier never populates one, so this span does not
+appear on a stub-only run; a real verifier dispatch is needed to observe
+it); applying a promotion or a rollback emits a SEPARATE span reusing the
+`tide.oversight.*` family with `tide.oversight.verb` in `("promote",
+"rollback")` and `tide.oversight.node` naming the target
+(`<level>/<field>`, e.g. `milestone/model`, or `template/prompt` for the
+git-mechanism candidates that have no live config toggle). Both promotion
+and rollback spans always carry `human_intervention=true` — evidence is
+necessary, human approval is sufficient, so every durable promotion write
+is by construction a human-directed action. The promotion/rollback span
+does NOT carry `loop.kind` — it is a distinct span from the evaluation span
+above, not the same span with both attributes, so query each separately:
+
+```
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:promote
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:rollback
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=loop.kind:evaluator
+```
+
+**3. Fan-out sibling groups.** A tidepool sibling or reduce Task's span
+carries `tide.tidepool.group` (the reduce CR's own name — the group ID),
+`tide.tidepool.role` (`sibling`|`reduce`), and `tide.tidepool.index`
+(`"0".."N-1"`, absent on the reduce CR itself). Filter on
+`tide.tidepool.group` to retrieve one fan-out group's siblings and its
+reduce span together in a single query — the low-cardinality `tidepool` tag
+(`tag.tags` contains `"tidepool"`) makes a cheap first-pass filter when the
+exact group name isn't known yet:
+
+```
+GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.tidepool.group:<reduce-cr-name>
+```
+
+Cross-pod clock skew (STATE.md Blockers/Concerns) remains an open,
+unverified pitfall for this specific query: a single-node kind cluster
+cannot surface a child span whose wall-clock timestamp lands outside its
+parent's window, so a multi-node live run is the only environment that
+would expose it. Nothing in the query shape above depends on timestamp
+ordering — the group filter matches on the `tide.tidepool.group` attribute
+value, not span timing — so the query itself is unaffected either way.
+
 ## Logs
 
 Structured JSON via zap-behind-logr (~3× the field-heavy throughput of

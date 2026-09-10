@@ -1,0 +1,51 @@
+### post-promotion plan-level dispatch (Plan post-promo-plan-2, uid 22abcd05-f019-4559-92af-8982897df872) — SUCCEEDED
+### Job: tide-plan-22abcd05-f019-4559-92af-8982897df872-1
+### Job image (must equal the promoted value):
+ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+### job status:
+Complete 1/1, duration 46s
+### envelope result: exitCode 0, terminalReason "completed", childCount 1
+### emitted child (schema-constrained, all 4 required TaskSpec fields
+### non-empty per the render_planner_system_prompt("plan") contract):
+{"kind": "Task", "name": "hello-again-implement", "spec": {"declaredOutputPaths": ["main.go"], "filesTouched": ["main.go"], "planRef": "57.1-04", "promptPath": "prompts/57.1-04/hello-again-implement.md"}}
+
+### Setup note: project.yaml (the shadow-pair-plan-rung fixture) carries no
+### spec.outcomePrompt (by design — its own dispatches derive prompts from
+### the tidepool-declared fixture-prompt.md, not the ordinary hierarchy
+### path). An ordinary plan-level planner dispatch's prompt is
+### outcomePromptOf(project) = project.Spec.OutcomePrompt
+### (dispatch_helpers.go/plan_controller.go:423) — empty on this fixture by
+### default, which the CLI subagent tolerates (its own agentic tool loop
+### self-directs from the repo/PLAN.md context) but which the LangGraph
+### planner's literal {"role":"user","content":prompt} message does NOT
+### (Anthropic API 400: "user messages must have non-empty content" — first
+### attempt against Plan post-promo-plan, deleted, zero spend at
+### exitCode-1/no-tokens). Patched project.spec.outcomePrompt with a small
+### real (HelloAgain) prompt before this successful second attempt
+### (post-promo-plan-2) — a legitimate real-content prerequisite for this
+### proof step, not a workaround of the promoted path itself: the dispatch,
+### the image, and the emission mechanism are all real and unmodified.
+
+### Discovered-but-out-of-scope finding (logged to deferred-items.md, NOT
+### fixed here — pre-existing since Phase 57 plan 14, orthogonal to this
+### plan's declared file scope): the tide-reporter's materializing step
+### (internal/reporter/materialize.go:398, `tk.Spec.PromptPath =
+### child.SourcePath`) unconditionally overwrites a Task child's
+### model-emitted promptPath placeholder with `child.SourcePath` — which is
+### ONLY ever stamped by the CLI (worktree) subagent path
+### (internal/subagent/anthropic/subagent.go); no Python/LangGraph code path
+### ever sets ChildCRDSpec.SourcePath. For an envelope-only (LangGraph)
+### Task-kind child this always overwrites a valid non-empty placeholder
+### with an empty string, which then fails Task CRD admission
+### (`spec.promptPath: Invalid value: "": spec.promptPath in body should be
+### at least 1 chars long`) at materialization time — confirmed live via
+### tide-reporter-22abcd05-...'s 3 failed attempts (all Error,
+### BackoffLimitExceeded). The planner Job itself, and the raw emission
+### above, are unaffected — this is purely a downstream reporter
+### materialization gap for the ordinary (non-rung) LangGraph plan-level
+### path, not a defect in the promotion mechanism this plan proves. Matches
+### the shape of 57-15's own post-promotion-children/ capture (raw envelope
+### JSON, not live materialized Task CRDs) — this plan's own acceptance
+### criteria (and 57-15's precedent) require the Job to succeed on the
+### promoted image with schema-constrained children captured, not that the
+### reporter's separate materialization step also succeeds.

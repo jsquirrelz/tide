@@ -1,0 +1,38 @@
+D-14.2 BILLABLE JUDGE PROOF — winner-only integration (PRIMARY assertion, T-56-10-02)
+Run: 2026-07-24, kind tide-test, real ghcr.io/jsquirrelz/tide-claude-subagent (main-built), real Anthropic API.
+
+== sibling UID -> role / winner ==
+NAME                      UID                                    PHASE       WINNER
+judge-fixture-reduce-s0   82dc40ec-c686-4bb9-8b58-18e0a3148a73   Succeeded   true
+judge-fixture-reduce-s1   f0cbad1e-7252-49a7-8502-fa29123fa5e8   Succeeded   <none>
+judge-fixture-reduce-s2   a035203f-a85a-4102-9705-7b7f344c48fe   Succeeded   <none>
+
+== judge selection (reduce Task condition) ==
+TidepoolJudgeApproved: tidepool judge selected winner "judge-fixture-reduce-s0"
+
+== all branches on the shared PVC repo.git (run branch + per-sibling wt-*) ==
+master 7d3a588
+tide/run-judge-fixture-project-1784909473 d79c975
+tide/wt-82dc40ec-c686-4bb9-8b58-18e0a3148a73 3c7baf1
+tide/wt-a035203f-a85a-4102-9705-7b7f344c48fe e8e70bf
+tide/wt-f0cbad1e-7252-49a7-8502-fa29123fa5e8 cf9ba32
+origin/master 7d3a588
+origin/tide/run-judge-fixture-project-1784909473 d79c975
+
+== ancestry: which sibling wt-branch is integrated into the run branch ==
+  tide/wt-82dc40ec-c686-4bb9-8b58-18e0a3148a73 (3c7baf1): INTEGRATED into run branch
+  tide/wt-f0cbad1e-7252-49a7-8502-fa29123fa5e8 (cf9ba32): ABSENT from run branch (loser)
+  tide/wt-a035203f-a85a-4102-9705-7b7f344c48fe (e8e70bf): ABSENT from run branch (loser)
+
+== git log --graph (all refs) — winner merged, losers dangling ==
+*   d79c975 tide: integrate tide/wt-82dc40ec-c686-4bb9-8b58-18e0a3148a73
+|\  
+| * 3c7baf1 tide: task 82dc40ec-c686-4bb9-8b58-18e0a3148a73 authored
+* | f3b07a0 tide: project complete
+|/  
+| * e8e70bf tide: task a035203f-a85a-4102-9705-7b7f344c48fe authored
+|/  
+| * cf9ba32 tide: task f0cbad1e-7252-49a7-8502-fa29123fa5e8 authored
+|/  
+* abf08cc tide: stage planning artifacts (project)
+* 7d3a588 Initial fixture content (Phase 5 D-B3)

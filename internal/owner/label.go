@@ -49,6 +49,72 @@ const LabelWaveIndex = "tideproject.k8s/wave-index"
 // retry-accounting scan to compute the next attempt.
 const LabelAttempt = "tideproject.k8s/attempt"
 
+// LabelTidepoolGroup identifies the tidepool group a sibling or reduce CR
+// belongs to. Value is the reduce CR's name — the group ID (Phase 56
+// FAN-01 D-15).
+const LabelTidepoolGroup = "tideproject.k8s/tidepool-group"
+
+// LabelTidepoolRole distinguishes a tidepool member's role within its
+// group: "sibling" or "reduce" (Phase 56 FAN-01 D-15).
+const LabelTidepoolRole = "tideproject.k8s/tidepool-role"
+
+// LabelTidepoolIndex carries a sibling's position within its group
+// ("0".."N-1"); absent on the reduce CR (Phase 56 FAN-01 D-15).
+const LabelTidepoolIndex = "tideproject.k8s/tidepool-index"
+
+// LabelTidepoolWinner is stamped "true" on exactly one sibling by the
+// reduce outcome — the D-07 branch-per-sibling integration marker: only the
+// winner's git ref integrates into the node's real output line (Phase 56
+// FAN-01 D-15).
+const LabelTidepoolWinner = "tideproject.k8s/tidepool-winner"
+
+// LabelVerifySeat is stamped on each verifier Job/Pod in a judge panel
+// (Phase 58 FAN-03) at Job-create time — the value distinguishes K parallel
+// same-attempt verifier pods ("0".."K-1"), the selection key
+// ReadVerifierPanelOut groups terminated pod messages by. Absent on a
+// single-verifier (non-panel) dispatch.
+const LabelVerifySeat = "tideproject.k8s/verify-seat"
+
+// LabelFilterVerifier is stamped "true" on a generate-and-filter round's
+// K=1 per-candidate filter-verifier Job/Pod (Phase 59 FAN-04, code review
+// WR-02). The filter-verifier is built with the CANDIDATE's own UID as its
+// task-uid label plus role=verifier/attempt=1 — the exact triple the
+// candidate's OWN task-level verifier pod would carry — so this label is
+// the load-bearing disambiguator: ReadVerifierOut (the candidate's own
+// verify loop) skips pods carrying it, and ReadFilterVerifierOut (the
+// round's verdict fold) selects ONLY pods carrying it. Absent on every
+// other dispatch class.
+const LabelFilterVerifier = "tideproject.k8s/filter-verifier"
+
+// LabelGenerateFilterHost is stamped "true" on a scratch Plan/Phase created
+// by ensureRungHostingChain (Phase 59 FAN-04 D-17) — a materialization
+// anchor synthesized to give a phase/milestone/project-rung generate-and-
+// filter round a valid PlanRef, never a real planning artifact. The four
+// seam reconcilers check this label FIRST in their own
+// reconcilePlannerDispatch and short-circuit without dispatching — a
+// scratch host CR must never itself be dispatched as a planner
+// (T-59-07-02).
+const LabelGenerateFilterHost = "tideproject.k8s/generate-filter-host"
+
+// LabelSupersededByRescope is stamped on a rescoped node's pre-existing
+// direct children at RESCOPE-TRIGGER time — reconcileRescope Step 2
+// (internal/controller/rescope_hold.go), the moment the hold goes on, NOT at
+// approval (IN-03 corrected the reverse claim; the distinction is
+// load-bearing — the label exists precisely so the old children are already
+// selectable and already excluded from idempotency guards while the re-plan
+// is still parked). Value is the triggering spec.rescope.revision.
+//
+// READ at three points: the D-01 supersede cascade selects the old subtree by
+// exact revision match at approval time; the four reconcilers' idempotency
+// guards and the reporter's ChildrenAlreadyMaterialized exclude labelled
+// children so a fresh re-plan can materialize its own; and the reporter
+// refuses a fresh child whose name collides with a labelled one (CR-04).
+// Re-stamped to the current revision when the operator revises again before
+// approving, so no earlier generation is stranded on a stale value (CR-02).
+//
+// Label-indexed rather than an unbounded name list in status (PERSIST-02).
+const LabelSupersededByRescope = "tideproject.k8s/superseded-by-rescope"
+
 // StampProjectLabel stamps the canonical tideproject.k8s/project label on obj.
 // Must be called at every child CR create site BEFORE c.Create().
 //

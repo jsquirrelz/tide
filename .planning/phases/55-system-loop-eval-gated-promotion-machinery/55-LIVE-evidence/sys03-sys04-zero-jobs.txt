@@ -1,0 +1,11 @@
+=== 2026-07-22T20:42:06Z — jobs across all namespaces during both free-path checks ===
+NAMESPACE       NAME                                                  STATUS     COMPLETIONS   DURATION   AGE   CONTAINERS   IMAGES                                       SELECTOR
+tide-55-proof   tide-init-d05a9c31-7051-47ef-9dde-d187393a7533        Complete   1/1           5s         35s   init         busybox:1.36                                 batch.kubernetes.io/controller-uid=fa1828b3-c43b-4f7b-8f54-253deea2b8a1
+tide-55-proof   tide-project-d05a9c31-7051-47ef-9dde-d187393a7533-1   Complete   1/1           12s        29s   subagent     ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=5a1c798a-8e3e-4694-9a83-609db7507c07
+tide-55-proof   tide-reporter-d05a9c31-7051-47ef-9dde-d187393a7533    Running    0/1           17s        17s   reporter     ghcr.io/jsquirrelz/tide-reporter:test        batch.kubernetes.io/controller-uid=6b3762e0-f2c7-452d-b776-0d23a971b85b
+tide-55-proof   tide-task-07769bca-46e6-4416-bdb3-b9719c70f52d-1      Complete   1/1           24s        60s   subagent     ghcr.io/jsquirrelz/tide-stub-subagent:test   batch.kubernetes.io/controller-uid=53c10c2b-0d9f-4516-b027-e5684751abfc
+
+--- filtered to verifier/system-labeled jobs ---
+
+--- count check ---
+system-verifier job count:        0

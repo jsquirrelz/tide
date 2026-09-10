@@ -106,6 +106,45 @@ const (
 	// reconstructed from an events.jsonl stream with skipped or truncated
 	// lines (tolerant-skip parse posture). No module counterpart exists.
 	keyParseDegraded = "tide.trace.parse_degraded"
+	// keyOversightNode is Phase 62's D-16 oversight-command span marker: the
+	// D-09 kind/name grammar naming the node an operator verb (cull/rescope/
+	// budget/resume) acted on. No module counterpart exists.
+	keyOversightNode = "tide.oversight.node"
+	// keyOversightVerb is the operator verb enum value for the same
+	// oversight-command span. The enum is "cull"|"rescope"|"budget"|
+	// "resume"|"promote"|"rollback" — the last two are the System-loop
+	// promotion/rollback spans (internal/systemloop/promotion_span.go),
+	// which deliberately reuse this family rather than inventing a parallel
+	// one. IN-05: this comment previously declared only the first four, so a
+	// consumer filtering on the documented enum silently dropped every
+	// System-loop span; docs/observability.md already documents the wider
+	// set. No module counterpart exists.
+	keyOversightVerb = "tide.oversight.verb"
+	// keyOversightReason is the MACHINE condition reason behind the command
+	// ("CulledByOperator"|"SupersededByRescope"|"RescopeInProgress"|
+	// "SubtreeBudgetExhausted"|...), never operator free text (D-62-05a).
+	// Emitted only when non-empty. Strengthens the D-16 audit trail: with
+	// node+verb alone, a cull span cannot distinguish an operator-direct
+	// cull from a rescope supersede. No module counterpart exists.
+	keyOversightReason = "tide.oversight.reason"
+	// keyOversightRefundCents is USD cents refunded by the command (project
+	// precedent), emitted only when refundCents is positive — never a
+	// fabricated zero (T-62-02-04 Repudiation mitigation). No module
+	// counterpart exists.
+	keyOversightRefundCents = "tide.oversight.refund_cents"
+	// keyTidepoolGroup is Phase 62's D-62-02b sibling-group correlator: the
+	// reduce CR's name (the group ID, matching owner.LabelTidepoolGroup's
+	// value), a first-class family so a Phoenix sibling-group query never
+	// has to overload loop.parent_run_id. No module counterpart exists.
+	keyTidepoolGroup = "tide.tidepool.group"
+	// keyTidepoolRole distinguishes a tidepool member's role within its
+	// group ("sibling"|"reduce"), mirroring owner.LabelTidepoolRole. No
+	// module counterpart exists.
+	keyTidepoolRole = "tide.tidepool.role"
+	// keyTidepoolIndex carries a sibling's position within its group
+	// ("0".."N-1"), mirroring owner.LabelTidepoolIndex. No module
+	// counterpart exists.
+	keyTidepoolIndex = "tide.tidepool.index"
 )
 
 // LLMInputMessages flattens a slice of input messages into OpenInference's
@@ -519,4 +558,62 @@ func EvaluationAttributes(result, version string) []attribute.KeyValue {
 // trace-schema stability; the first caller is Phase 51.
 func HumanIntervention() attribute.KeyValue {
 	return attribute.Bool(keyHumanIntervention, true)
+}
+
+// OversightEvent returns the tide.oversight.* attributes identifying a
+// single operator command span (Phase 62, D-16). D-16 pairs OversightEvent
+// with the already-defined HumanIntervention() marker on every oversight
+// span — every oversight command is, by construction, a human-directed
+// action. node carries the D-09 kind/name grammar verbatim (e.g.
+// "phase/23-foo"). verb is the fixed enum value: "cull"|"rescope"|"budget"|
+// "resume"|"promote"|"rollback".
+//
+// reason is the MACHINE condition reason behind the command (IN-01) — never
+// operator free text (D-62-05a) — and is omitted when empty. Without it a
+// cull span cannot distinguish an operator-direct cull from a rescope
+// supersede, and spans plus conditions are the ONLY record of an oversight
+// decision.
+//
+// refundCents is USD cents (project precedent, matching FailureDetail's
+// exit-code convention) and is omitted — never emitted as a fabricated or
+// negative value — when refundCents is not positive (T-62-02-04 Repudiation
+// mitigation, mirroring LoopAttributes' "absent when empty, never
+// fabricated" discipline).
+func OversightEvent(node, verb, reason string, refundCents int64) []attribute.KeyValue {
+	out := []attribute.KeyValue{
+		attribute.String(keyOversightNode, node),
+		attribute.String(keyOversightVerb, verb),
+	}
+	if reason != "" {
+		out = append(out, attribute.String(keyOversightReason, reason))
+	}
+	if refundCents > 0 {
+		out = append(out, attribute.Int64(keyOversightRefundCents, refundCents))
+	}
+	return out
+}
+
+// TidepoolGroup returns the tide.tidepool.* attributes correlating a span
+// with its tidepool sibling group (Phase 62, D-62-02b). This family exists
+// so a Phoenix sibling-group query never has to overload
+// loop.parent_run_id — that key already means iteration lineage for the
+// Task loop, and overloading it would make both queries ambiguous.
+//
+// group/role/index mirror owner.LabelTidepoolGroup/LabelTidepoolRole/
+// LabelTidepoolIndex's values exactly. Any empty component is omitted,
+// never fabricated — the LoopAttributes omit-when-empty discipline — so
+// TidepoolGroup("", "", "") returns an empty slice and callers can append
+// its result unconditionally.
+func TidepoolGroup(group, role, index string) []attribute.KeyValue {
+	var out []attribute.KeyValue
+	if group != "" {
+		out = append(out, attribute.String(keyTidepoolGroup, group))
+	}
+	if role != "" {
+		out = append(out, attribute.String(keyTidepoolRole, role))
+	}
+	if index != "" {
+		out = append(out, attribute.String(keyTidepoolIndex, index))
+	}
+	return out
 }

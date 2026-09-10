@@ -51,6 +51,43 @@ const (
 // STATE.md binding constraint). sort.Strings gives deterministic Job args
 // across retries so a re-dispatch after a transient failure is byte-for-byte
 // the same --integrate-task-branches value.
+//
+// Phase 56 FAN-01 D-07 tidepool exception: "every Succeeded Task's work
+// belongs in the run branch" no longer holds unconditionally once a Task
+// carries a tidepool role label. A reduce-role Task's own branch NEVER
+// integrates — its work product is a winner SELECTION, not code (Assumption
+// A2). A sibling-role Task's branch integrates ONLY when it carries
+// LabelTidepoolWinner=="true", the D-08/D-09 fail-closed judge/quorum
+// selection stamp (internal/controller/tidepool.go) — an un-stamped
+// Succeeded sibling (the loser(s) of the group) is excluded exactly like an
+// unapproved wave-paused Task above. An ordinary (non-tidepool) Task carries
+// no tidepool-role label and passes through unchanged.
+//
+// Plan 57-19 + Phase 60 D-03 winner-integration guardrail: a winner-labeled
+// sibling that is ALSO rung-marked (Spec.Rung != "") is excluded here too —
+// its branch is throwaway by design, never something the run branch
+// integrates. The two rung classes reach this exclusion for different
+// reasons: a planner-rung winner's real product is carried by the
+// child-CRD materialization leg (ensureRungWinnerCarried, tidepool.go),
+// never by its deliberately-empty tide/wt-<uid> worktree branch
+// (57-06/57-08's airtight envelope channel means a rung planner writes
+// nothing a git merge can see) — feeding that empty branch into
+// --integrate-task-branches would merge as a silent "Already up to date"
+// no-op, the exact false-green 57-18 found. A task-rung winner's branch is
+// non-empty (it commits real work, SC2) but is still excluded: D-03's
+// shadow-pair contract treats it as evidence for the System loop's floor
+// judgment, not as work destined for the run branch. An ordinary
+// (non-rung) executor winner (Rung=="") is unaffected: its non-empty
+// branch is still the carrier, exactly as before Phase 57.
+//
+// Phase 64.1 D-02 invariant: the returned slice is ALWAYS non-nil, even when
+// zero Tasks have Succeeded. This is load-bearing for buildPushJob's
+// integratedBranchesAnnotation stamp — a caller passing this result as
+// PushOptions.IntegrateTaskBranches must be able to distinguish "this push
+// computed a branch set and it was empty" (non-nil, len 0) from "this push
+// never computed a branch set at all" (nil, artifact-class/genfilter-class
+// pushes). A nil result here would collapse that distinction and reopen the
+// unknown-provenance hole isStaleIntegrationPush exists to close.
 func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName string) ([]string, error) {
 	var tasks tideprojectv1alpha3.TaskList
 	if err := c.List(ctx, &tasks,
@@ -74,11 +111,38 @@ func succeededTaskBranches(ctx context.Context, c client.Client, ns, projectName
 			pausedPlans[tasks.Items[i].Spec.PlanRef] = true
 		}
 	}
-	var branches []string
+	branches := []string{}
 	for i := range tasks.Items {
 		t := &tasks.Items[i]
 		if t.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded || pausedPlans[t.Spec.PlanRef] {
 			continue
+		}
+		// Phase 56 D-07 winner-only integration (see doc comment above): a
+		// reduce-role Task's own branch is ALWAYS excluded; a sibling-role
+		// Task's branch is excluded unless it carries the winner stamp.
+		if role := t.Labels[owner.LabelTidepoolRole]; role != "" {
+			if role == "reduce" {
+				continue
+			}
+			if role == tidepoolRoleSibling && t.Labels[owner.LabelTidepoolWinner] != "true" {
+				continue
+			}
+			// Plan 57-19 + Phase 60 D-03: a winner-labeled sibling that also
+			// carries a rung (planner OR task) never integrates into the run
+			// branch — its branch is throwaway by design, exclude it so it
+			// can never reach --integrate-task-branches as a silent no-op
+			// merge. The two rung classes reach this exclusion for different
+			// reasons: a planner-rung winner carries its product via the
+			// child-CRD materialization leg (ensureRungWinnerCarried's
+			// resolveRungWinnerParent path); a task-rung winner emits no
+			// children at all (D-13) — its committed diff is real work, but
+			// D-03's shadow-pair contract still treats it as evidence, not
+			// something that lands on the run branch. Either way, this
+			// condition never needs a redundant Rung != "task" special
+			// case — the existing Rung != "" check already covers both.
+			if role == tidepoolRoleSibling && t.Labels[owner.LabelTidepoolWinner] == "true" && t.Spec.Rung != "" {
+				continue
+			}
 		}
 		branches = append(branches, pkggit.TaskBranchName(string(t.UID)))
 	}

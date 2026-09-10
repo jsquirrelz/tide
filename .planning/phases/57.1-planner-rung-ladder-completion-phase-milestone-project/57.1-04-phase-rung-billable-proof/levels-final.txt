@@ -1,0 +1,89 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Project","metadata":{"annotations":{},"labels":{"app.kubernetes.io/managed-by":"tide-fixture","app.kubernetes.io/name":"tide","tideproject.k8s/fixture":"shadow-pair-plan-rung"},"name":"shadow-pair-plan-rung-project","namespace":"tide-shadow-pair-plan-rung"},"spec":{"budget":{"absoluteCapCents":500,"evalCapCents":200},"gates":{"milestone":"auto","pauseBetweenWaves":false,"phase":"auto","plan":"auto","task":"auto"},"git":{"credsSecretRef":"tide-provider-secret","repoURL":"http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git"},"maxAttemptsPerTask":1,"providerSecretRef":"tide-provider-secret","schemaRevision":"v1alpha3","subagent":{"levels":{"plan":{"image":"ghcr.io/jsquirrelz/tide-claude-subagent:test"}}},"targetRepo":"http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git"}}
+  creationTimestamp: "2026-07-31T15:12:40Z"
+  finalizers:
+  - tideproject.k8s/project-cleanup
+  generation: 6
+  labels:
+    app.kubernetes.io/managed-by: tide-fixture
+    app.kubernetes.io/name: tide
+    tideproject.k8s/fixture: shadow-pair-plan-rung
+  name: shadow-pair-plan-rung-project
+  namespace: tide-shadow-pair-plan-rung
+  resourceVersion: "27052"
+  uid: 125e8d33-73a5-481d-85c7-07559dec4b6f
+spec:
+  budget:
+    absoluteCapCents: 500
+    evalCapCents: 200
+  failureProfile: strict
+  gates:
+    milestone: auto
+    phase: auto
+    plan: auto
+    task: auto
+  git:
+    credsSecretRef: tide-provider-secret
+    repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  maxAttemptsPerTask: 1
+  outcomePrompt: 'Add a small, symmetrical HelloAgain feature to main.go: a func HelloAgain(name
+    string) string returning literal "Hello again, " + name + "!", mirroring the one-line
+    style of the existing Greeting function. This is a post-promotion proof dispatch
+    (plan 57.1-04 Task 3) confirming the promoted LangGraph plan-level planner produces
+    real, schema-constrained Task children — not a fixture deliverable to be materialized
+    upstream of the shadow-pair comparison.'
+  planAdmission: {}
+  providerSecretRef: tide-provider-secret
+  schemaRevision: v1alpha3
+  secretRefs: {}
+  subagent:
+    levels:
+      plan:
+        image: ghcr.io/jsquirrelz/tide-langgraph-verifier:test
+  targetRepo: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  verification: {}
+status:
+  boundaryPush:
+    attempts: 5
+    lastAttemptTime: "2026-07-31T15:20:29Z"
+    lastError: artifact-stage-failed
+  budget:
+    costSpentCents: 206
+    plannerRolledUpUID: tide-project-125e8d33-73a5-481d-85c7-07559dec4b6f-1
+    tokensSpent: 59957
+    windowStart: "2026-07-31T15:13:05Z"
+  conditions:
+  - lastTransitionTime: "2026-07-31T15:13:14Z"
+    message: Init Job tide-init-125e8d33-73a5-481d-85c7-07559dec4b6f completed successfully
+    reason: Initialized
+    status: "True"
+    type: Ready
+  - lastTransitionTime: "2026-07-31T15:13:14Z"
+    message: Planner Job tide-project-125e8d33-73a5-481d-85c7-07559dec4b6f-1 dispatched
+    reason: PlannerDispatched
+    status: "True"
+    type: AuthoringPlanner
+  - lastTransitionTime: "2026-07-31T15:13:18Z"
+    message: Clone Job succeeded; run branch provisioned.
+    observedGeneration: 2
+    reason: CloneSucceeded
+    status: "False"
+    type: CloneFailed
+  - lastTransitionTime: "2026-07-31T15:18:14Z"
+    message: 'Boundary push did not land after 5 attempts; last error: "artifact-stage-failed"'
+    reason: PushFailed
+    status: "False"
+    type: BoundaryPushed
+  git:
+    baseSHA: fa1bf9068f8133d9cefe468cfd5cb26655dfef5c
+    branchName: tide/run-shadow-pair-plan-rung-project-1785510794
+    cloneComplete: true
+    lastPushedSHA: 14c6fa0e461b5d4e9b84cfc11c88b12e374fa7be
+  loopStatus: {}
+  phase: Running
+  plannerSpanEmittedUID: 5263de11-7a04-4c52-acb4-13ebdbf7f8e3
+  projectReporterSpawnedUID: 5263de11-7a04-4c52-acb4-13ebdbf7f8e3

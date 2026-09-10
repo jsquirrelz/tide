@@ -49,6 +49,9 @@ func TestChildCRDSpec_RoundTrip(t *testing.T) {
 	if !strings.Contains(string(data), `"spec"`) {
 		t.Errorf(`serialized JSON missing "spec" key; got: %s`, string(data))
 	}
+	if strings.Contains(string(data), `"prompt"`) {
+		t.Errorf(`serialized JSON has "prompt" key for an empty Prompt (want omitempty to drop it); got: %s`, string(data))
+	}
 
 	var got ChildCRDSpec
 	if err := json.Unmarshal(data, &got); err != nil {
@@ -65,6 +68,36 @@ func TestChildCRDSpec_RoundTrip(t *testing.T) {
 	// representation of the sub-document, preserving the original bytes.
 	if !bytes.Equal(bytes.TrimSpace(got.Spec.Raw), bytes.TrimSpace(in.Spec.Raw)) {
 		t.Errorf("Spec.Raw: got %s, want %s", string(got.Spec.Raw), string(in.Spec.Raw))
+	}
+	if got.Prompt != "" {
+		t.Errorf("Prompt: got %q, want empty", got.Prompt)
+	}
+}
+
+// TestChildCRDSpec_RoundTrip_Prompt covers the Phase 63 plan 63-14 addition:
+// a non-empty inline Prompt round-trips through json.Marshal+json.Unmarshal
+// under the "prompt" tag, the ONLY model-authored field beyond kind/name/spec.
+func TestChildCRDSpec_RoundTrip_Prompt(t *testing.T) {
+	in := ChildCRDSpec{
+		Kind:   "Task",
+		Name:   "task-with-inline-prompt",
+		Spec:   runtime.RawExtension{Raw: []byte(`{"planRef":"plan-01"}`)},
+		Prompt: "implement the thing exactly as described",
+	}
+	data, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("json.Marshal(ChildCRDSpec): %v", err)
+	}
+	if !strings.Contains(string(data), `"prompt":"implement the thing exactly as described"`) {
+		t.Errorf(`serialized JSON missing "prompt" key with the inline value; got: %s`, string(data))
+	}
+
+	var got ChildCRDSpec
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("json.Unmarshal(ChildCRDSpec): %v", err)
+	}
+	if got.Prompt != in.Prompt {
+		t.Errorf("Prompt: got %q, want %q", got.Prompt, in.Prompt)
 	}
 }
 

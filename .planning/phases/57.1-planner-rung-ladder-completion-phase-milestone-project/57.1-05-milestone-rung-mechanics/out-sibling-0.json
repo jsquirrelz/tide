@@ -1,0 +1,73 @@
+{
+    "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+    "kind": "TaskEnvelopeOut",
+    "taskUID": "3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1",
+    "exitCode": 0,
+    "result": "Everything is in place. Here's a summary of what was authored:\n\n---\n\n## Summary\n\n### `MILESTONE.md` (human-review surface)\n\nDeclares the single user-visible business outcome: add a `Farewell` feature to `main.go` that is symmetrical with the existing `Greeting` function, wire it into `main()`, and cover it with a table-driven test \u2014 touching only `main.go` and `main_test.go`.\n\n---\n\n### Phase CRDs (machine contract \u2014 `children/*.json`)\n\n| File | `name` | `dependsOn` |\n|---|---|---|\n| `phase-01-add-farewell-function.json` | `phase-01-add-farewell-function` | `[]` (no deps \u2014 runs first) |\n| `phase-02-wire-farewell-into-main.json` | `phase-02-wire-farewell-into-main` | `[\"phase-01-add-farewell-function\"]` |\n| `phase-03-add-farewell-test.json` | `phase-03-add-farewell-test` | `[\"phase-01-add-farewell-function\"]` |\n\n### DAG shape\n\n```\nphase-01-add-farewell-function   (wave 1 \u2014 runs solo)\n    \u251c\u2500\u2500 phase-02-wire-farewell-into-main   (wave 2 \u2014 touches main.go, must follow phase-01)\n    \u2514\u2500\u2500 phase-03-add-farewell-test         (wave 2 \u2014 needs Farewell to exist)\n```\n\n- **phase-01** runs alone in wave 1. It introduces `func Farewell` so the two downstream phases have something to build on.\n- **phase-02** and **phase-03** both depend on phase-01 but not on each other, so they are eligible to run in parallel in wave 2. Phase-02's `dependsOn` declaration also satisfies the file-touch sequencing rule (both phase-01 and phase-02 touch `main.go`; they are ordered, not co-wave).",
+    "reason": "",
+    "terminalReason": "completed",
+    "loopRunID": "3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1",
+    "attemptID": "3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1-1",
+    "usage": {
+        "inputTokens": 20,
+        "outputTokens": 5204,
+        "estimatedCostCents": 15,
+        "cacheSavingsCents": 29,
+        "iterations": 0,
+        "cacheReadTokens": 109226,
+        "cacheCreationTokens": 10130
+    },
+    "artifacts": null,
+    "completedAt": "2026-07-31T19:05:00.917005835Z",
+    "childCRDs": [
+        {
+            "kind": "Phase",
+            "name": "phase-01-add-farewell-function",
+            "spec": {
+                "milestoneRef": "add-farewell-feature",
+                "dependsOn": []
+            },
+            "sourcePath": "envelopes/3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1/children/phase-01-add-farewell-function.json"
+        },
+        {
+            "kind": "Phase",
+            "name": "phase-02-wire-farewell-into-main",
+            "spec": {
+                "milestoneRef": "add-farewell-feature",
+                "dependsOn": [
+                    "phase-01-add-farewell-function"
+                ]
+            },
+            "sourcePath": "envelopes/3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1/children/phase-02-wire-farewell-into-main.json"
+        },
+        {
+            "kind": "Phase",
+            "name": "phase-03-add-farewell-test",
+            "spec": {
+                "milestoneRef": "add-farewell-feature",
+                "dependsOn": [
+                    "phase-01-add-farewell-function"
+                ]
+            },
+            "sourcePath": "envelopes/3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1/children/phase-03-add-farewell-test.json"
+        }
+    ],
+    "git": {
+        "headSHA": "98dff122c0e93123aa2ab9434800503c731d9092"
+    },
+    "runEvidence": {
+        "commands": [
+            "claude -p --model claude-sonnet-4-6 --output-format stream-json --verbose --include-partial-messages --permission-mode acceptEdits --add-dir /workspace/envelopes/3ee6afde-7eb6-42e6-be2b-a34ddb2fceb1 --bare"
+        ],
+        "changedFiles": [
+            {
+                "path": "MILESTONE.md",
+                "status": "A"
+            }
+        ],
+        "changedFileTotal": 1,
+        "model": "claude-sonnet-4-6",
+        "promptVersion": "v9",
+        "runtimeVersion": "2.1.142 (Claude Code)"
+    }
+}

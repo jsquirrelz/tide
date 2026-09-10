@@ -1,0 +1,10 @@
+===== 2026-07-24T04:15:46Z (sample 1) =====
+(eval):10: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.phase,RESTARTS:.status.containerStatuses[0].restartCount
+-- tidepool-ceiling-test pods --
+-- OOM/137 scan --
+scan-err
+===== 2026-07-24T04:16:06Z (sample 2) =====
+(eval):10: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.phase,RESTARTS:.status.containerStatuses[0].restartCount
+-- tidepool-ceiling-test pods --
+-- OOM/137 scan --
+scan-err

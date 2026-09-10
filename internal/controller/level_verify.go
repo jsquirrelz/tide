@@ -273,6 +273,17 @@ func dispatchLevelVerifier(
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 
+	// Phase 54 D-06 + Phase 63 WR-01: D-06 explicit-model + D-05
+	// enabled-vendor gate — resolve BEFORE building the level-verifier
+	// envelope (buildLevelVerifierEnvelopeIn resolves the SAME vendor via
+	// resolveVerifierVendor) and park benignly rather than dispatch a Job
+	// the subagent image would refuse.
+	if parked, gateRes, gErr := verifierVendorDispatchGate(ctx, c, deps.Recorder, target.Obj, target.Conditions, project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults); gErr != nil {
+		return ctrl.Result{}, gErr
+	} else if parked {
+		return gateRes, nil
+	}
+
 	reserved := false
 	if deps.ReserveEstimateCents > 0 {
 		deps.Reservations.Reserve(uid, deps.ReserveEstimateCents)
@@ -332,6 +343,14 @@ func dispatchLevelVerifier(
 		ProjectUID:     string(project.UID),
 		ReadOnly:       true,
 		GateCommand:    spec.GateCommand,
+		// 54-05 SC3 live-proof fix: mirrors task_controller.go's
+		// dispatchVerifier / plan_controller.go's dispatchPlanVerifier fix —
+		// the phase/milestone/project verifier Job's TRACEPARENT was never
+		// stamped, so native spans exported as orphan roots instead of
+		// parenting under the SAME span synthesizeEvaluatorSpan already uses
+		// for the coarse evaluator span (target.ParentSpanID — the level's
+		// own immediate parent, already resolved by the caller).
+		TraceParent: traceparentForLevel(project, target.ParentSpanID.String(), true),
 		// Phase 52 D-07/RESEARCH "The missing worktree": Phase/Milestone/
 		// Project never dispatch an executor at their own UID, so (unlike
 		// Task) there is no inherited worktree to read — the SECOND init
@@ -340,6 +359,12 @@ func dispatchLevelVerifier(
 		WorktreeCheckoutImage: deps.TidePushImage,
 		WorktreeBranch:        runBranch,
 		EstimatedCostCents:    deps.ReserveEstimateCents,
+		// D-11 (Plan 54-04): forward the manager's own OTLP endpoint/headers
+		// onto the verifier Job so 54-02's LangGraph instrumentation can
+		// actually export — mirrors the reporter Job's identical forwarding.
+		OTLPEndpoint:        deps.OTLPEndpoint,
+		OTLPHeadersSecret:   deps.OTLPHeadersSecret,
+		EgressProxyEndpoint: deps.EgressProxyEndpoint,
 	})
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + level +
 	// task-uid but not the project label (mirrors dispatchVerifier's own
@@ -375,8 +400,9 @@ func dispatchLevelVerifier(
 
 // buildLevelVerifierEnvelopeIn constructs and marshals the EnvelopeIn for a
 // level-verify dispatch. Mirrors buildVerifierEnvelopeIn (task_controller.go:
-// 2295-2362): Role="verifier", Provider.Vendor="langgraph" (the verifier is
-// a logically independent process, TASK-04), Verify.Commands is the resolved
+// 2295-2362): Role="verifier", Provider.Vendor resolves via
+// resolveVerifierVendor (Phase 54 D-07/D-08 — the verifier is a logically
+// independent process, TASK-04), Verify.Commands is the resolved
 // ordered union [GateCommand] ++ spec.Commands. Unlike Task's variant, Branch
 // is populated (D-07 point 4 — the Task verifier never needed it; the
 // level-verify worktree-checkout container does) and the prompt renders
@@ -407,7 +433,7 @@ func buildLevelVerifierEnvelopeIn(
 		LoopRunID: uid,
 		AttemptID: fmt.Sprintf("%s-%d", uid, 1),
 		Provider: pkgdispatch.ProviderSpec{
-			Vendor: "langgraph",
+			Vendor: resolveVerifierVendor(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults),
 			Model:  resolveVerifierModel(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults),
 		},
 		ProxyEndpoint: credproxyEndpoint,
@@ -416,7 +442,6 @@ func buildLevelVerifierEnvelopeIn(
 			GateCommand:       spec.GateCommand,
 			Commands:          commands,
 			RequiredArtifacts: spec.RequiredArtifacts,
-			EvaluatorRef:      spec.Evaluator,
 		},
 	}
 
@@ -460,12 +485,12 @@ func handleLevelVerifierCompletion(
 	out, rErr := readVerifierEnvelope(ctx, deps.EnvReader, string(project.UID), uid)
 	if rErr != nil {
 		synthOut := synthesizeNoLevelVerifyEnvelopeOut(target.Obj, verifierJob)
-		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, verifierJob, synthOut, false)
+		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, deps.VerifyDefaults, verifierJob, synthOut, false)
 		result, hErr := exhaustLevelVerify(ctx, c, deps, project, target, synthOut, rErr.Error(), "VerifierEnvelopeUnreadable")
 		return true, result, hErr
 	}
 	if out.Verdict == nil {
-		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, verifierJob, out, true)
+		emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, deps.VerifyDefaults, verifierJob, out, true)
 		result, hErr := exhaustLevelVerify(ctx, c, deps, project, target, out, "verifier envelope carried no verdict (fail-closed BLOCKED)", "VerifierVerdictMissing")
 		return true, result, hErr
 	}
@@ -473,7 +498,7 @@ func handleLevelVerifierCompletion(
 	// OBS-03/D-11: the EVALUATOR sibling span, emitted before the terminal
 	// status patches below (span-loss-averse ordering, mirrors
 	// emitEvaluatorSpanForVerifier's own call-site ordering).
-	emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, verifierJob, out, true)
+	emitLevelEvaluatorSpan(ctx, target, project, deps.HelmProviderDefaults, deps.VerifyDefaults, verifierJob, out, true)
 
 	// D-04 (mirrors handleVerifierCompletion): re-derive the classification
 	// through the canonical fail-closed ClassifyVerdict function rather than
@@ -581,41 +606,59 @@ func exhaustLevelVerify(
 	return result, nil
 }
 
+// applyGateDecisionLoopStatus stamps LoopStatus.Iteration/ParentRunID/
+// ExitReason/LastEvaluation from a bare *pkgdispatch.GateDecision — the
+// shared body applyLevelLoopStatus's EnvelopeOut-shaped call site delegates
+// to (Phase 59 D-08). The generate-and-filter winner-verdict substitution
+// (tidepool.go's stampFilterWinnerLoopStatus) calls this directly with the
+// filter round's own winning candidate's GateDecision, since that verdict
+// never traveled through an EnvelopeOut at the SEAM's own dispatch — the
+// seam itself never dispatched a verifier Job this iteration; the round's N
+// candidate verdicts substitute for it (D-08). Nil-safe on ls (never nil in
+// production, see levelVerifyTarget's doc) and on decision (a nil decision
+// stamps Iteration/ParentRunID/ExitReason only, no LastEvaluation — mirrors
+// applyLevelLoopStatus's own out.Verdict==nil early return).
+func applyGateDecisionLoopStatus(ls *tideprojectv1alpha3.LoopStatus, decision *pkgdispatch.GateDecision, loopRunID string, completedAt time.Time, exitReason tideprojectv1alpha3.ExitReason) {
+	if ls == nil {
+		return
+	}
+	ls.Iteration = 1
+	if loopRunID != "" {
+		ls.ParentRunID = loopRunID
+	}
+	ls.ExitReason = exitReason
+	if decision == nil {
+		return
+	}
+	var highSeverity int32
+	for _, f := range decision.Findings {
+		if f.Severity == gateCommandFindingSeverity {
+			highSeverity++
+		}
+	}
+	summary := tideprojectv1alpha3.EvaluationSummary{
+		Decision:          string(decision.Verdict),
+		FindingsCount:     int32(len(decision.Findings)),
+		HighSeverityCount: highSeverity,
+	}
+	if !completedAt.IsZero() {
+		ct := metav1.NewTime(completedAt)
+		summary.CompletedAt = &ct
+	}
+	ls.LastEvaluation = &summary
+}
+
 // applyLevelLoopStatus stamps LoopStatus.Iteration/ParentRunID/ExitReason/
 // LastEvaluation from a terminal level-verify EnvelopeOut. Mirrors
 // applyLoopStatus (task_controller.go:2493-2518) with ONE difference:
 // Iteration is fixed at 1 (never task.Status.Attempt) — D-07 levels dispatch
 // exactly one verify attempt ever, never a repair-driven counter. Nil-safe:
 // a nil LoopStatus (defensive; never nil in production, see levelVerifyTarget
-// doc) is a no-op.
+// doc) is a no-op. Delegates its body to applyGateDecisionLoopStatus (Phase
+// 59 D-08 extraction) — behavior-unchanged for this EnvelopeOut-shaped call
+// site.
 func applyLevelLoopStatus(ls *tideprojectv1alpha3.LoopStatus, out pkgdispatch.EnvelopeOut, exitReason tideprojectv1alpha3.ExitReason) {
-	if ls == nil {
-		return
-	}
-	ls.Iteration = 1
-	if out.LoopRunID != "" {
-		ls.ParentRunID = out.LoopRunID
-	}
-	ls.ExitReason = exitReason
-	if out.Verdict == nil {
-		return
-	}
-	var highSeverity int32
-	for _, f := range out.Verdict.Findings {
-		if f.Severity == gateCommandFindingSeverity {
-			highSeverity++
-		}
-	}
-	summary := tideprojectv1alpha3.EvaluationSummary{
-		Decision:          string(out.Verdict.Verdict),
-		FindingsCount:     int32(len(out.Verdict.Findings)),
-		HighSeverityCount: highSeverity,
-	}
-	if !out.CompletedAt.IsZero() {
-		ct := metav1.NewTime(out.CompletedAt)
-		summary.CompletedAt = &ct
-	}
-	ls.LastEvaluation = &summary
+	applyGateDecisionLoopStatus(ls, out.Verdict, out.LoopRunID, out.CompletedAt, exitReason)
 }
 
 // settleLevelVerifierSpend rolls the level verifier's real token spend into
@@ -646,6 +689,7 @@ func emitLevelEvaluatorSpan(
 	target levelVerifyTarget,
 	project *tideprojectv1alpha3.Project,
 	helmDefaults ProviderDefaults,
+	verifyDefaults VerifyDefaults,
 	verifierJob *batchv1.Job,
 	out pkgdispatch.EnvelopeOut,
 	envReadOK bool,
@@ -654,7 +698,7 @@ func emitLevelEvaluatorSpan(
 	if out.RunEvidence != nil && len(out.RunEvidence.EvaluatorVersions) > 0 {
 		evaluatorVersion = out.RunEvidence.EvaluatorVersions[0]
 	}
-	synthesizeEvaluatorSpan(ctx, target.Level, target.Obj.GetName(), project, helmDefaults, verifierJob, out, envReadOK, evaluatorVersion, target.ParentSpanID)
+	synthesizeEvaluatorSpan(ctx, target.Level, target.Obj.GetName(), project, helmDefaults, verifyDefaults, verifierJob, out, envReadOK, evaluatorVersion, target.ParentSpanID)
 }
 
 // synthesizeNoLevelVerifyEnvelopeOut mirrors synthesizeNoEnvelopeOut

@@ -1,0 +1,33 @@
+# namespace-pe.yaml — the SECOND, isolated Namespace the planner-emitted.yaml
+# tree lives in (see that file's own header comment for the full "stub-task-1
+# name collision" rationale: two tournament rounds at the SAME rung in the
+# SAME namespace would both try to materialize a winner-carried child
+# literally named "stub-task-1"). Structurally identical to namespace.yaml
+# (dummy ANTHROPIC_API_KEY + empty GIT_PAT for anonymous in-cluster http://
+# push) — duplicated rather than shared because a K8s Secret does not cross
+# namespaces.
+#
+# Grep gate (T-56-10-01 precedent, run before every commit touching this
+# directory): grep -rn "sk-" test/integration/kind/testdata/   # must be empty
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tournament-fixture-test-pe
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tide-secrets
+  namespace: tournament-fixture-test-pe
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: tournament
+type: Opaque
+data:
+  ANTHROPIC_API_KEY: dGVzdC1hcGkta2V5LXN0dWItc3ViYWdlbnQtZG9lcy1ub3QtdXNlLWl0
+  GIT_PAT: ""

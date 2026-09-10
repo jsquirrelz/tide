@@ -1,0 +1,92 @@
+===== 2026-07-23T22:56:32Z (sample 1) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:56:53Z (sample 2) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:57:13Z (sample 3) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:57:34Z (sample 4) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:57:54Z (sample 5) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:58:14Z (sample 6) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:58:35Z (sample 7) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:58:55Z (sample 8) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:59:15Z (sample 9) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:59:35Z (sample 10) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T22:59:56Z (sample 11) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T23:00:16Z (sample 12) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+===== 2026-07-23T23:00:36Z (sample 13) =====
+--- nodes (alloc/pressure) ---
+(eval):13: no matches found: custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type
+--- tide-system pods (RESTARTS is the OOM signal) ---
+--- tidepool-ceiling-test ns pods ---
+--- any OOMKilled / exit-137 across cluster ---
+
+=== sampler: test finished, stopping ===

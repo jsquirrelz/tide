@@ -1,0 +1,56 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"tideproject.k8s/v1alpha3","kind":"Task","metadata":{"annotations":{},"labels":{"tideproject.k8s/project":"shadow-pair-task-rung-project","tideproject.k8s/wave-index":"0"},"name":"post-promo-task","namespace":"tide-shadow-pair-task-rung"},"spec":{"declaredOutputPaths":["main.go","main_test.go"],"filesTouched":["main.go","main_test.go"],"planRef":"shadow-pair-task-rung-plan","promptPath":"children/post-promo-task.json","verification":{"gateCommand":"go build ./... \u0026\u0026 go test ./..."}}}
+  creationTimestamp: "2026-08-04T00:27:21Z"
+  finalizers:
+  - tideproject.k8s/task-cleanup
+  generation: 2
+  labels:
+    tideproject.k8s/project: shadow-pair-task-rung-project
+    tideproject.k8s/wave-index: "0"
+  name: post-promo-task
+  namespace: tide-shadow-pair-task-rung
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Plan
+    name: shadow-pair-task-rung-plan
+    uid: 55b9537f-1cb1-4c96-bbbe-117f8324528f
+  resourceVersion: "8505"
+  uid: 0d9bc350-910d-40cf-9f1b-d6b41862a31f
+spec:
+  declaredOutputPaths:
+  - main.go
+  - main_test.go
+  dev: {}
+  filesTouched:
+  - main.go
+  - main_test.go
+  gates: {}
+  planRef: shadow-pair-task-rung-plan
+  promptPath: children/post-promo-task.json
+  verification:
+    gateCommand: go build ./... && go test ./...
+    maxIterations: 0
+status:
+  attempt: 1
+  conditions:
+  - lastTransitionTime: "2026-08-04T00:27:22Z"
+    message: Job tide-task-0d9bc350-910d-40cf-9f1b-d6b41862a31f-1 dispatched (attempt
+      1)
+    reason: Dispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-08-04T00:29:14Z"
+    message: Task completed successfully
+    reason: JobComplete
+    status: "True"
+    type: Succeeded
+  loopStatus: {}
+  phase: Succeeded
+  startedAt: "2026-08-04T00:27:22Z"
+  taskSpanEmittedUID: 8045455d-bc44-4bb1-bd73-4c1bda240e3d

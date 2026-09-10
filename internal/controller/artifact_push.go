@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -215,7 +216,7 @@ func collectStageEnvelopes(ctx context.Context, c client.Client, project *tidepr
 	}
 	for i := range msList.Items {
 		m := &msList.Items[i]
-		if plannerMaterialized(m.Status.Phase) {
+		if plannerMaterialized(m.Status.Phase) && m.Status.MilestoneReporterSpawnedUID != "" {
 			entries = append(entries, entry{"milestone", m.Name, string(m.UID)})
 		}
 	}
@@ -226,18 +227,47 @@ func collectStageEnvelopes(ctx context.Context, c client.Client, project *tidepr
 	}
 	for i := range phList.Items {
 		p := &phList.Items[i]
-		if plannerMaterialized(p.Status.Phase) {
+		if plannerMaterialized(p.Status.Phase) && p.Status.PhaseReporterSpawnedUID != "" {
 			entries = append(entries, entry{"phase", p.Name, string(p.UID)})
 		}
 	}
 
+	// Plan 63-10 live finding (Rule 1 root fix): plannerMaterialized alone is
+	// an UNSOUND signal for a Plan that skips planner decomposition entirely
+	// — the conformance fixture's own directly-applied, hand-authored Plan
+	// (a real, supported pattern: a Plan admitted with a pre-existing owned
+	// Task, ValidationState stamped without ever dispatching a planner)
+	// reaches Status.Phase=Succeeded via its OWNED TASK'S OWN ChildCount-
+	// gated succession — a state transition entirely independent of planner
+	// completion — yet plannerMaterialized(Status.Phase) alone can't tell
+	// the two apart, since BOTH a genuinely-decomposed Plan and a hand-
+	// authored one converge on the identical terminal phase. The result: a
+	// hand-authored Plan gets swept into collectStageEnvelopes even though
+	// NO planning *.md was ever written for it (handlePlannerJobCompletion
+	// never spawns a reporter for it — confirmed live: a stray/rogue
+	// plan-level dispatch CAN still fire against an already-Locked Plan
+	// under "Levels.plan resolves for ANY plan-level dispatch", but its
+	// completion is redundant once the Plan's real Task already drove it to
+	// a terminal Phase, so no reporter Job is ever created), and
+	// tide-push's fail-closed stage-envelopes check (T-37-02) correctly
+	// refuses the ENTIRE cumulative push — silently blocking real code
+	// integration too, since a single failed envelope poisons the whole
+	// Job. PlanReporterSpawnedUID is the EXISTING durable marker
+	// (plan_controller.go) stamped if-and-only-if a reporter Job was
+	// actually spawned for this Plan — set only on a GENUINE planner
+	// materialization, proving an artifact exists; sticky once set (never
+	// cleared), so a legitimately re-planned Plan's earlier-attempt marker
+	// still qualifies it. Requiring it here closes the false-positive
+	// without touching the reporter-spawn gate itself (Rule 1: the spawn
+	// logic's "don't re-materialize an already-childed Plan" behavior is
+	// correct; the staging predicate trusting Status.Phase alone was the bug).
 	var planList tideprojectv1alpha3.PlanList
 	if err := c.List(ctx, &planList, inNS); err != nil {
 		return nil, fmt.Errorf("list plans: %w", err)
 	}
 	for i := range planList.Items {
 		p := &planList.Items[i]
-		if plannerMaterialized(p.Status.Phase) {
+		if plannerMaterialized(p.Status.Phase) && p.Status.PlanReporterSpawnedUID != "" {
 			entries = append(entries, entry{"plan", p.Name, string(p.UID)})
 		}
 	}
@@ -320,6 +350,70 @@ func ensureTaskEntries(envelopes []string, projectUID string, ensure []*tideproj
 	return envelopes
 }
 
+// candidateArtifactProvenMissing mirrors taskFindingsProvenMissing's shape
+// (Phase 59 FAN-04 D-09/Task 1 fail-closed doctrine): true only when the
+// manager can PROVE a generate-and-filter candidate sibling's own envelope
+// dir exists on the shared PVC WITHOUT any planning *.md. Staging this
+// candidate's round-entry anyway would hard-fail tide-push's
+// stageEnvelopeArtifacts glob for the WHOLE cumulative push (cmd/tide-push/
+// main.go's kind != "task" branch requires at least one *.md match) — the
+// same class of poison-the-whole-push failure taskFindingsProvenMissing
+// guards task-kind entries against.
+//
+// Fail-open ONLY on unobservability: when the dir cannot be read at all (no
+// PVC visibility — always true under envtest, same posture as
+// taskFindingsProvenMissing) this returns false so a genuinely-unreachable
+// PVC never falsely excludes a candidate that IS recoverable.
+func candidateArtifactProvenMissing(projectUID string, sibling *tideprojectv1alpha3.Task) bool {
+	if projectUID == "" {
+		return false
+	}
+	dir := filepath.Join(workspacesRoot, projectUID, "workspace", "envelopes", string(sibling.UID))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false // unobservable — fail-open, mirrors taskFindingsProvenMissing
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+			return false // has a planning *.md on disk — not missing
+		}
+	}
+	return true // dir exists, no *.md anywhere — provably missing
+}
+
+// ensureRoundEntries builds the Phase 59 FAN-04 D-09/D-10 per-candidate
+// staging-map entries for a generate-and-filter round: every sibling's own
+// EXISTING envelope dir — its real committed *.md + children/*.json, zero
+// new PVC writes (D-10: "marginal cost near zero since the bytes already
+// exist") — is staged under round/<roundName>/candidate-<index>, mirroring
+// ensureTaskEntries' shape and applying the SAME fail-closed "never stage if
+// unrecoverable" rule via candidateArtifactProvenMissing. Entries are sorted
+// by candidate index for deterministic restages (mirrors
+// collectStageEnvelopes' own sort.Slice discipline).
+func ensureRoundEntries(projectUID, roundName string, siblings []tideprojectv1alpha3.Task) []string {
+	type indexed struct {
+		index int
+		entry string
+	}
+	pairs := make([]indexed, 0, len(siblings))
+	for i := range siblings {
+		s := &siblings[i]
+		if candidateArtifactProvenMissing(projectUID, s) {
+			continue
+		}
+		idx := filterTidepoolIndex(s)
+		name := fmt.Sprintf("%s/candidate-%d", roundName, idx)
+		pairs = append(pairs, indexed{index: idx, entry: stageEntry("round", name, string(s.UID))})
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].index < pairs[j].index })
+
+	entries := make([]string, len(pairs))
+	for i, p := range pairs {
+		entries[i] = p.entry
+	}
+	return entries
+}
+
 // buildArtifactStageMessage returns the commit message for an artifact-stage
 // push, identifying it as a planner-artifact stage and the triggering level.
 // Distinct from the four fixed D-B2 boundary shapes (buildCommitMessage) so
@@ -332,10 +426,37 @@ func buildArtifactStageMessage(level string) string {
 // triggerArtifactPush dispatches the deterministic tide-push Job carrying the
 // cumulative planner-artifact staging map (37-06 / DASH-02).
 //
-// It mirrors triggerBoundaryPush's guard chain and single-flight semantics
-// EXACTLY — same deterministic Job name `tide-push-<project.UID>`, so the Phase 34
-// single-flight gate serializes boundary and artifact pushes into ONE writer
-// class (R-05). No new push mechanism, no second force-with-lease anchor path.
+// It mirrors triggerBoundaryPush's guard chain closely — same push Job
+// builder (buildPushJob), same git-writer labels, same PushOptions shape.
+// Historically this trigger also shared triggerBoundaryPush's exact Job name
+// (`tide-push-<project.UID>`), which the Phase 34 comment above described as
+// serializing boundary and artifact pushes into ONE writer class (R-05) —
+// that framing is SUPERSEDED by Phase 64.1 D-01: sharing one name let an
+// artifact-only push (this function; no --integrate-task-branches) satisfy a
+// later boundary-push trigger's single-flight existence check, silently
+// starving the boundary push and letting a terminal push land with approved
+// task commits missing from the run branch. As of Phase 64.1 Plan 02, this
+// trigger owns its own name, artifactPushJobName (`tide-push-artifact-<project.UID>`),
+// so the two push classes can no longer be mistaken for one another via a
+// shared Job-existence check. Single-flight is now WITHIN the artifact class
+// only; cross-class serialization against an in-flight boundary (or
+// wave-integration) push is the D-02 in-flight-writer gate below, which
+// returns errGitWriterBusy for the caller to requeue — mirroring
+// triggerBoundaryPush's own gate exactly. The git-level write itself remains
+// serialized regardless of either K8s-level gate — cmd/tide-push's own flock
+// on tide-integrate.lock is what actually prevents two concurrent pushes from
+// racing on the bare repo.
+//
+// Deliberate consequence, not a gap to "fix": artifact-class push Jobs are
+// not observed by reconcileBoundaryPush's mid-run/terminal arms (those read
+// exclusively through boundaryPushJobName), so an artifact push's landed
+// headSHA no longer refreshes Status.Git.LastPushedSHA. This is safe and
+// already-precedented — the wave-integration and genfilter/tournament push
+// classes have always been unobserved the same way — and cmd/tide-push's own
+// deriveEffectiveLease (main.go) refreshes a stale --force-with-lease anchor
+// whenever the observed remote tip is already-integrated local history,
+// failing closed only on genuine external divergence. Do not add mid-run
+// observation of the artifact Job.
 //
 // Contract:
 //   - nil / git-less project → silent skip (nil).
@@ -344,8 +465,12 @@ func buildArtifactStageMessage(level string) string {
 //   - empty Status.Git.BranchName → skip (Open Q4): no run branch to push onto
 //     yet; the parked-arm requeue (Task 2) retries until EnsureRunBranch stamps it.
 //   - empty cumulative map → skip: nothing planner-completed yet.
-//   - deterministic push Job already exists → no-op nil (single-flight; the
-//     cumulative map self-heals on the next push).
+//   - deterministic artifact-class push Job already exists → no-op nil
+//     (single-flight within the artifact class; the cumulative map self-heals
+//     on the next push).
+//   - another git-writer Job (boundary or wave-integration) in flight →
+//     errGitWriterBusy (D-02; requeue-not-skip, never races a second writer
+//     onto the run branch).
 //
 // pvcName follows the triggerBoundaryPush contract: the caller's configured
 // shared-PVC name (r.sharedPVCName()), empty falling back to
@@ -397,16 +522,30 @@ func triggerArtifactPush(
 		return nil
 	}
 
-	pushJobName := fmt.Sprintf("tide-push-%s", project.UID)
+	pushJobName := artifactPushJobName(project.UID)
 	var existing batchv1.Job
 	getErr := c.Get(ctx, types.NamespacedName{Name: pushJobName, Namespace: project.Namespace}, &existing)
 	if getErr == nil {
-		// Single-flight: a push is already in flight. The cumulative map self-heals
-		// on the next push — nothing is lost.
+		// Single-flight within the artifact class: an artifact push is
+		// already in flight. The cumulative map self-heals on the next
+		// push — nothing is lost.
 		return nil
 	}
 	if !apierrors.IsNotFound(getErr) {
 		return fmt.Errorf("get push job %s: %w", pushJobName, getErr)
+	}
+
+	// D-02 single-flight gate: exclude pushJobName itself (it does not exist
+	// yet per the Get above, so this is belt-and-braces against a concurrent
+	// create) and defer to any OTHER in-flight git-writer Job (boundary push
+	// or wave-integration) rather than racing it onto the run branch.
+	// Mirrors triggerBoundaryPush's own gate (boundary_push.go) exactly.
+	inFlight, gwErr := gitWriterInFlightCount(ctx, c, project.Namespace, project.Name, pushJobName)
+	if gwErr != nil {
+		return fmt.Errorf("check git-writer in-flight count: %w", gwErr)
+	}
+	if inFlight > 0 {
+		return errGitWriterBusy
 	}
 
 	agentName, agentEmail := resolveAgentIdentity(project, helmDefaults)
@@ -424,6 +563,11 @@ func triggerArtifactPush(
 		pvcName = defaultSharedPVCName
 	}
 	pushJob := buildPushJob(project, pvcName, pushOpts, scheme)
+	// Override the deterministic name: buildPushJob bakes in
+	// boundaryPushJobName, so the artifact-stage push must override it to
+	// its own artifactPushJobName — the collision this trigger must never
+	// again reintroduce (Phase 64.1 D-01).
+	pushJob.Name = pushJobName
 	if cErr := c.Create(ctx, pushJob); cErr != nil {
 		if !apierrors.IsAlreadyExists(cErr) {
 			return fmt.Errorf("create artifact push job: %w", cErr)

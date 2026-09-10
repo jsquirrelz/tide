@@ -1,0 +1,27 @@
+D-A4 non-regression, observed live in lap 5 (not inferred).
+
+An ordinary hierarchy-planner dispatch again occurred naturally in this
+cluster: the controller dispatched a REAL plan-level planner Job for the
+fixture's own Plan (Task UID 37293968-1d70-4de7-bc32-766790eade35, job tide-plan-37293968-1d70-4de7-bc32-766790eade35-1) before any
+tidepool sibling existed. Role=planner, Level=plan, Rung unset.
+
+1. in.json carries NO "rung" key:
+
+{"apiVersion":"dispatch.tideproject.k8s/v1alpha1","kind":"TaskEnvelopeIn","taskUID":"37293968-1d70-4de7-bc32-766790eade35","role":"planner","level":"plan","prompt":"","filesTouched":null,"declaredOutputPaths":null,"caps":{"wallClockSeconds":1800,"iterations":20,"inputTokens":0,"outputTokens":0},"proxyEndpoint":"https://127.0.0.1:8443","signedToken":"","provider":{"vendor":"anthropic","model":"claude-sonnet-4-6"},"dispatch":{"parentName":"shadow-pair-plan-rung-plan"},"fanoutMaxShape":5}
+   grep -c '"rung"' on that file:
+0
+
+2. /workspace/worktrees/ holds NO directory for 37293968-1d70-4de7-bc32-766790eade35:
+   ls -1 /workspace/worktrees:
+a6a22d07-f68d-4e5e-be90-6e9cb131bb6e
+f1962461-fc45-43b1-bad0-c73bc66da6a2
+run-tide
+
+3. git branch -a shows NO tide/wt-37293968-1d70-4de7-bc32-766790eade35 branch:
+0
+0
+   (0 == absent, which is the D-A4 expectation)
+
+Same tide-claude-subagent:57-18 image as the rung-marked siblings dispatch
+against, in the same cluster, in the same session: an ordinary hierarchy
+planner still gets no rung marker, no worktree and no branch.

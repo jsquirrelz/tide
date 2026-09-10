@@ -1,35 +1,34 @@
 ---
 gsd_state_version: 1.0
 milestone: v1.0.10
-milestone_name: King Tide — Five Loops, One Successor Runtime, Dynamic Workflows
-status: planning
-last_updated: "2026-07-21T14:02:25.263Z"
-last_activity: 2026-07-21
+milestone_name: King Tide
+status: Awaiting next milestone
+stopped_at: Phase 63 context gathered
+last_updated: "2026-08-14T02:42:50.497Z"
+last_activity: 2026-08-14 — Milestone v1.0.10 completed and archived
 progress:
-  total_phases: 12
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  total_phases: 13
+  completed_phases: 13
+  total_plans: 148
+  completed_plans: 148
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-07-21)
+See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** v1.0.10 "King Tide" ROADMAPPED (2026-07-21) — 12 phases (54–65), 30/30 requirements mapped, awaiting `/gsd:plan-phase 54`
+**Current focus:** v1.0.10 closed — next milestone scoping (/gsd-new-milestone); v1.0.10 release tag pending (rc-gated recipe, appVersion bump first)
 
 ## Current Position
 
-Phase: 54 of 65 (Runtime Selection Foundation + Observability Gap Closure) — 1st of 12 phases in v1.0.10
-Plan: — (not yet planned)
-Status: Ready to plan
-Last activity: 2026-07-21 — ROADMAP.md created for v1.0.10 (Phases 54–65, 30/30 requirements mapped, 0 orphans)
-
-Progress: [░░░░░░░░░░] 0%
+Phase: Milestone v1.0.10 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-08-14 — Milestone v1.0.10 completed and archived
 
 ## Performance Metrics
 
@@ -65,15 +64,28 @@ Decisions are logged in PROJECT.md Key Decisions table.
 **v1.0.10 "King Tide" binding constraints (research committed 2026-07-21, confidence MEDIUM-HIGH):**
 
 - **Nothing new needed at the dispatch spine** — every King Tide capability rides the seam the read-only verifier already proved: `EnvelopeIn`/`EnvelopeOut`, `pkg/dispatch.Subagent`, one Job per dispatch, and three precedence-chain resolvers (`ResolveProvider`, `resolveImage`, `ResolveLoopPolicy`) as the only config chokepoints.
-- **The fan-out + reduce primitive is the one genuinely new, highest-leverage build item** — shadow-pair runtime comparison and all three dynamic-workflow patterns (judge panel, generate-and-filter, tournament) are the SAME mechanism with different N and reduce strategy. Its cost/OOM rails (`maxShape`, per-wave aggregate cap) MUST land in the SAME phase as the first fan-out shape (Phase 57), never retrofitted — direct lesson from the dogfood run-2b OOM incident.
-- **"Wired but never ran the shipped path" is this project's own recurring defect class** (Phase 22 stale embed, Phase 51 nil-verdict relay, Phase 52 DEFECT-B/C). Every phase introducing a NEW loop-closing path (Product re-plan, System promotion, Oversight escalation, a fan-out reduce step) requires a live billable proof run attached to its verification record, not deferred to milestone close.
+- **The fan-out + reduce primitive is the one genuinely new, highest-leverage build item** — shadow-pair runtime comparison and all three dynamic-workflow patterns (judge panel, generate-and-filter, tournament) are the SAME mechanism with different N and reduce strategy. Its cost/OOM rails (`maxShape`, per-wave aggregate cap) MUST land in the SAME phase as the first fan-out shape (Phase 56), never retrofitted — direct lesson from the dogfood run-2b OOM incident.
+- **"Wired but never ran the shipped path" is this project's own recurring defect class** (Phase 22 stale embed, Phase 51 nil-verdict relay, Phase 52 DEFECT-B/C). Every phase introducing a NEW loop-closing path (System promotion, an Oversight command verb, a fan-out reduce step) requires a live billable proof run attached to its verification record, not deferred to milestone close.
 - **`SelfInstruments("langgraph")` already returns true with no instrumentation behind it** — every live LangGraph dispatch today produces zero trace spans. Closed in Phase 54, first, not inherited silently into the write-capable authoring image.
-- **System loop precedes the rungs that consume it** (Phase 56 before Phase 58) — the migration ladder's evidence-gate requirement makes System loop's core contract a hard dependency, not a parallel track. SYS-01 requires recorded candidate/experiment artifacts from day one (no separate later "persist it" phase).
-- **Oversight's classifier feature schema (OVR-05/06) lands EARLY** (Phase 55, second phase) specifically so every subsequent loop (System/Product/Oversight itself, every fan-out shape) generates labeled training data from its first iteration onward — not bolted on after the loops exist.
-- **Product/Oversight loops are sequenced last among the loop-closing phases** because each needs real signal (promotion history, verdict/track-record data) to be meaningful; building them earlier would produce loops with nothing real to compute over.
-- **Multi-provider + CLI-deprecation (Phase 65) is explicitly the closing move** — gated on the accumulated evidence from the full ladder (Phase 58 planner rungs + Phase 61 executor rung), not pulled forward just because `init_chat_model` is mechanically simple.
+- **System loop precedes the rungs that consume it** (Phase 55 before Phase 57) — the migration ladder's evidence-gate requirement makes System loop's core contract a hard dependency, not a parallel track. SYS-01 requires recorded candidate/experiment artifacts from day one (no separate later "persist it" phase), and the promotion decision PARKS at the approval gate — evidence informs, the human approves.
+- **SUPERSEDED (2026-07-22, Oversight reframe):** the "classifier feature schema lands EARLY" constraint died with the rejected adaptive-gate concept — Oversight is the human's command surface (cull/rescope/budget as declarative spec edits; evidence informs, the human decides; no ML corpus this milestone). Governing notes: [oversight-reframe-2026-07-22](notes/oversight-reframe-2026-07-22.md) + [oversight-command-surface-design](notes/oversight-command-surface-design.md).
+- **SUPERSEDED (2026-07-22, Oversight reframe):** "Product/Oversight sequenced last for real signal" no longer applies as written — the Product loop is deferred entirely to a future arc (project-outcome verification + external signals, under its true name); the Oversight command surface (Phase 62) still closes the loop story late, alongside full-loop provenance, because OBS-06 needs all shapes to exist.
+- **Multi-provider + CLI-deprecation (Phase 63) is explicitly the closing move** — gated on the accumulated evidence from the full ladder (Phase 57 planner rungs + Phase 60 executor rung), not pulled forward just because `init_chat_model` is mechanically simple.
 - **Gemini is out of scope this milestone** (Future Requirements) — its dual CA-trust path (`SSL_CERT_FILE` + `REQUESTS_CA_BUNDLE`) is unverified and needs its own build spike; only Anthropic + OpenAI ship as PROV-01..04.
-- **`sounding-dynamic-orchestration-design.md` is a precedent, not a locked design** — re-confirm the fan-out primitive's actual scope against Phase 57's real requirements at `/gsd:plan-phase 57`, don't assume its full apparatus (judge subagent escalation, ML classifier tiers) is in scope.
+- **`sounding-dynamic-orchestration-design.md` is a precedent, not a locked design** — re-confirm the fan-out primitive's actual scope against Phase 56's real requirements at `/gsd:plan-phase 56`, don't assume its full apparatus (judge subagent escalation, ML classifier tiers) is in scope.
+- [Phase 57]: Root-fixed the LangGraph write-capable planner worktree gap as a deterministic Python pre-step (verifier.commit.ensure_worktree); the CLI subagent's parallel gap (commits to the run branch, not its own sibling branch) needs a real envelope-schema design decision, routed to a follow-up gap-closure plan.
+- [Phase 57]: cmd.Dir is set for EVERY write-capable dispatch (executors included, not just Rung != "") — operator-approved root fix; the narrower Rung-only gate was rejected at plan time
+- [Phase 57]: internal/eval's plan_planner golden+ratchet stay untouched: D-A4 is proven by them continuing to pass UNMODIFIED (Rung=="" renders zero new bytes by construction), not by regenerating them
+- [Phase 57]: Rung-marked write-capable planner commits are now deterministic (env.IsRepoWriteCapable() gate), never model-invoked — A model-invoked git commit under --permission-mode acceptEdits (Write/Edit auto-approved, Bash not) either silently no-ops or crashes the claude CLI; the commit now happens as a Go-side post-step mirroring the LangGraph sibling's own commit_worktree
+- [Phase ?]: 57-18: DEFECTS.md #2 proven closed LIVE for the CLI sibling (commit 50e0715 on tide/wt-a6a22d07-...); D-G1 and D-A4 confirmed on the live wire; 46c spend, cluster torn down
+- [Phase ?]: 57-18: did NOT weaken check_branches.py, did NOT self-approve Task 2 — the LangGraph sibling's branch is empty because it emits children through the envelope, not the worktree (Rule 4 Option A/B decision in RESULT.md)
+- [Phase 57]: 57-18 Task 2 RESOLVED 2026-07-28 — operator "root-fix false-green first". Discovered+live-verified defect: an envelope-only planner that WINS a promotion integrates to nothing (empty branch → silent git-merge no-op; Task-parent reporter is TraceOnly so no child-CRD carrier). Gap plan 57-19 closes it (winner-path child-CRD leg OR empty-winner-branch hard error) BEFORE assertion #2 is finalized and 57-15's billable lap is released. Options A (masks) and B (ships false-green) both rejected.
+- [Phase 57.1]: Phase-rung floor cleared APPROVED on the first billable lap (no gap-closure cascade needed, unlike the plan rung's 5-lap arc) — Real N=2 shadow-pair on the production tier reused 57.1-03's proven mechanics unmodified; 0 findings, all four floor criteria addressed
+- [Phase 57.1]: Phase rung's shared Levels.plan config slot promoted live, proven by a real post-promotion LangGraph dispatch and an exact-value rollback — tide approve --system applied the operator's SYS-01 decision; this evidence run captured a genuine CLI->LangGraph transition (fresh ephemeral cluster, not the persistent-production same-value-confirmation case) -- disclosed explicitly per the plan's own instruction
+- [Phase 57.1]: Milestone rung's floor cleared APPROVED on the first billable lap (no gap-closure cascade), matching the phase rung's own clean-first-lap outcome
+- [Phase 57.1]: Milestone rung's DISTINCT Levels.phase config slot promoted live (a genuine CLI->LangGraph transition, previous_value null) — proven by a real post-promotion MILESTONE-level dispatch and an exact nil-vs-empty rollback
+- [Phase 57.1]: Model resolution shares the SAME levelOverrideKey collapse as image resolution — the milestone rung's siblings ran on claude-sonnet-4-6 (the phase-tier default), not claude-opus-4-8 (the milestone-tier default); disclosed explicitly, verified live
+- [Phase 57.1]: Plan 57.1-08 project-rung billable proof RE-RUN after the operator resolved an external Anthropic credit-balance blocker (verified live via a pre-flight 200 on /v1/messages). Floor evaluator returned APPROVED, 0 findings; $1.20 spend; convention guard held (target level 'milestone', never 'project'); experiment parked at AwaitingApproval, no self-approval. Evidence at 57.1-08-project-rung-billable-proof/RESULT.md (commit 0b10a168).
 
 ### Pending Todos
 
@@ -82,39 +94,58 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 ### Blockers/Concerns
 
-- None currently blocking — v1.0.10 roadmap just created; no phase execution has started.
 - **Carried lesson from v1.0.8/v1.0.9 release cascades:** GSD per-phase verification never runs the `ci.yaml`-only gates (`make lint`, `verify-dashboard-freshness`, kind image-pin tests) — wire these into each v1.0.10 phase's verification, don't wait for release pre-flight to catch them.
-- **Cross-pod clock skew (Pitfall 5, v1.0.8) remains unverified** — single-node kind can't surface child-span-outside-parent-window rendering; relevant again for OBS-06's fan-out-sibling-group Phoenix queries in Phase 64.
+- **Cross-pod clock skew (Pitfall 5, v1.0.8) remains unverified** — single-node kind can't surface child-span-outside-parent-window rendering; relevant again for OBS-06's fan-out-sibling-group Phoenix queries in Phase 62.
+- **57-18 Task 2 checkpoint ANSWERED 2026-07-28 — operator chose "root-fix the false-green first" (NOT approved as-is).** Branch-isolation accepted as proven (lap 5 ran end-to-end; the earlier credit-exhaustion blocker is cleared). But the winner-INTEGRATION path is false-green for envelope-only planners: an empty sibling branch merges as a silent "Already up to date" (`pkg/git/integrate.go:70`, `IntegrateTaskBranches` git-merge-only), the `--is-ancestor` post-merge gate passes, and the only Task-parent reporter Job is `TraceOnly` (`task_controller.go:1528` → `cmd/tide-reporter/main.go:296`, no child-CRD leg) → TIDE reports a green push having promoted nothing. Options A/B both rejected (A masks the gap, B ships the false-green). Decision recorded verbatim in `57-18-.../RESULT.md`.
+- **Gap plan 57-19 EXECUTED + verified on `main` 2026-07-28** (commits `1bdabe07`/`eeb57452`/`5633ae5d`/`4ea8103c`/`b3aba8c0`). The winner-integration false-green is CLOSED: (1) `succeededTaskBranches` excludes an empty-branch rung winner (`Rung != ""`) so it never merges as a silent no-op; (2) `ensureRungWinnerCarried` spawns a `--require-children` materializing reporter against the winner's target Plan and gates the reduce's terminal phase on it; (3) a zero-carry winner hard-fails with `ReasonWinnerCarriedNothing`. D-A4/TraceOnly boundary preserved + envtest-asserted (`Rung==""` opens no materialization path). The plan-checker caught + forced a fix for a live T-52-15-class async-judge budget/metrics double-count (durable `TidepoolWinnerSettledUID` marker, settlement fires exactly once). Verified: `make test-int` GREEN in MAKE_EXIT+zero-FAIL form (Layer A 56/56, Layer B 30/30 on a real kind cluster, executor-recorded); orchestrator independently corroborated `go build`/`go vet` clean, reporter guardrail unit tests pass, artifacts+diff scoped to the 13 declared files, no CRD drift, Self-Check PASSED. 2 pre-existing envtest CPU-contention flakes confirmed untouched by the diff (`layer-a-envtest-flakes-pr9` class).
+- **57-15 Task 1 RAN LIVE 2026-07-28 — FLOOR NOT CLEARED; 57-15 remains INCOMPLETE (evidence `03dfce53`).** Real billable plan-rung shadow-pair on production tier (`claude-sonnet-4-6`), HEAD images (controller:test/tide-reporter:test carry 57-19 — pre-spend gate confirmed `--require-children`). **s0 (CLI) succeeded** (PLAN.md + 3 children, commit `3713675`, D-02 baseline resolved live). **s1 (LangGraph candidate) CRASHED: `Recursion limit of 100 reached without hitting a stop condition`** → 0 children, 0 commits. Reduce `Failed` (1/2 < minSuccess=2); no winner; floor evaluator rendered **BLOCKED** (4 blocker findings, all "0 children"); experiment parked `AwaitingApproval`, NO PromotionRecord. **$0.27** spent (both caps untouched). Executor correctly did NOT approve, did NOT record "stays CLI" (D-05), did NOT relax the floor. **Cluster `tide-test` LEFT UP** at AwaitingApproval for debug inspection. 57-19's winner-carrier leg was NOT exercised (never reached a winner). Root cause OPEN: `RECURSION_LIMIT=100` is a hardcoded global (`agent.py:51`), reactively bumped 10→50→100; whether s1 genuinely loops (graph bug) or just needs more steps on production tier is UNRESOLVED — no LangGraph tool-call trace captured (image logs only the terminal envelope). Per D-05: gap-closure + re-lap required, never "stays CLI".
+- **ROOT CAUSE CONFIRMED 2026-07-28 (traced repro, `/gsd:debug`; session `.planning/debug/langgraph-planner-recursion-limit-57-15.md`).** NOT a too-low limit. The LangGraph `planner` path reads the `promptPath` RAW and never renders any template (`__main__.py:382-391` verified — only the CLI sibling renders `plan_planner.tmpl` via `anthropic/subagent.go`). So the LangGraph planner gets a prompt with NO emission contract + NO `TaskSpec` schema, yet its only clean terminal under `ToolStrategy(ChildCRDEmission)` is a SCHEMA-VALID emission — it must reverse-engineer the required fields (`planRef`/`filesTouched`/`declaredOutputPaths`/`promptPath`) by trial-and-error against the validator (`handle_errors=True` retries). Every first emission failed validation in the repro; convergence within `RECURSION_LIMIT=100` is model-dependent → `sonnet-4-6` wandered/retried past 100 steps → `GraphRecursionError`. Differential run with a schema-aware, emission-directed prompt → clean 1-round emission (proves the fix). Compounding: `plan_planner.tmpl` uses `prompt`/"Use your Write tool" and omits `promptPath` — not a valid emission contract for this path. **FIX SHIPPED in 57-20** (operator chose a+c; b declined) — see the 57-20 entry above: (a) ROOT = in-pod `render_planner_system_prompt()` naming the required `TaskSpec` fields + directing structured `ChildCRDEmission` (drift-guarded against `TaskSpec.model_fields`); (c) fail-closed `EmissionExhaustedError` (`GraphRecursionError`→`invalid_output`, planner-scoped) feeding 57-10's D-13 re-emit loop; rogue plan-level Job + README renumber folded in. 180/180 pytest green.
+- **Rogue-Job note (operational, not a product defect):** a non-tidepool plan-level planner Job auto-dispatches on every fresh fixture apply (Levels.plan override resolves for ANY plan-level dispatch); caught+deleted within 15s here, same as 57-14. README step-numbering fix (0b before 1) flagged in the bundle's `run.log`.
+- **57-15 Lap 4 RAN LIVE 2026-07-29 — NON-CLEARING (evidence `c9e00414`/`e160e9f8`, 38¢).** Fresh cluster, HEAD images (57-20/22/23 all confirmed in-image pre-spend). BOTH siblings succeeded with real output on `claude-sonnet-4-6`: s0 (CLI) committed PLAN.md + 3 valid Task children (93 insertions, `tide/wt-<uid>` @ `a3d5eea`); s1 (LangGraph) emitted 2 valid envelope children (57-20 fix holds). Reduce **Failed `WinnerCarriedNothing`** before any floor verdict: the `--winner-carry --require-children` reporter reads the winner's children from envelope `out.json.ChildCRDs` ONLY (`cmd/tide-reporter/main.go:386`), but the CLI winner emits via git commit with an empty envelope — `pickQuorumWinner` always selects index-0 (CLI), so every plan-rung shadow-pair hit this once 57-22/23 removed the masking false-`carryDone`. **ROOT FIX LANDED 2026-07-29 (quick task 260729-lge, commits `87fbdafc` RED / `de11ef3e` GREEN):** `anthropic/subagent.go`'s planner child-handoff now lifts a write-capable rung sibling's worktree-committed `children/*.json` into `ChildCRDs` (same `readChildCRDs` allowlist/traversal defense; `ChildCount` stamped; gated `len(children)==0 && IsRepoWriteCapable()` so LangGraph/ordinary-planner/executor paths unchanged). Re-lap requires rebuilding the **`tide-claude-subagent`** image from the fix (the defect is in the CLI sibling image, not controller/reporter). RESOLVED 2026-07-30: laps 5 cleared (APPROVED on real evidence), operator approved, plan rung PROMOTED, rollback proven, cluster torn down — see 57-15-SUMMARY.md. Two further same-arc root fixes: pod-side shadow evidence (260729-lge2) + ordinary-planner rung gate (260729-lge3, defect #7).
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
+| 260729-lge2 | Pod-side shadow-floor evidence read (evaluator PVC pre-step; manager cross-ns read removed) | 2026-07-30 | 9b45abb1 | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
+| 260729-lge3 | D-G1 rung gate on LangGraph planner worktree steps (ordinary planner runs worktree-free) | 2026-07-30 | 5c45630a | (inline fix, same arc) |
+| Phase 57.1 P04 | 3h10m | 3 tasks | 33 files |
+| Phase 57.1 P06 | 3h40m | 3 tasks | 34 files |
+| Phase 57.1 P08 | ~4h | 3 tasks | 0 files |
 
 ### Roadmap Evolution
 
+- **v1.0.10 roadmap surgery 2026-07-22 (Oversight reframe):** Phase 55 (classifier feature schema — rejected) and Phase 63 (Product loop — deferred to Future Requirements) REMOVED; remaining phases renumbered to 54–63 (10 phases). Old Phase 64 replaced wholesale by Phase 62 "Oversight Command Surface + Full-Loop Observability Provenance" (cull/rescope/budget as declarative spec edits; `LoopPolicy.Autonomy` + `EvaluatorRef` removal; OBS-06 re-homed here). SYS-01 / MIG-04 / MIG-05 amended: promotion parks at the approval gate — evidence informs, the human decides. Requirements 30 → 26 (OVR-01..06 rewritten as OVR-01..05; PROD-01..03 to Future). Dependency chain now: 55 (System) + 56 (fan-out) → 57 (planner rungs) → 58/59 (judge panel / generate-filter) → 61 (tournament) → 62 (oversight + provenance, also ← 55); 60 (executor) ← 57+55; 63 (endgame) ← 57+60. Governing notes: oversight-reframe-2026-07-22 + oversight-command-surface-design. NOTE: entries below this line predate the surgery and cite pre-renumber phase numbers.
 - **v1.0.10 roadmap defined 2026-07-21:** Phases 54–65 (12 phases), 30 requirements (MIG-01..06, PROV-01..04, PROD-01..03, SYS-01..04, OVR-01..06, FAN-01..05, OBS-05..06), 100% mapped, 0 orphans. Phase numbering continues from v1.0.9 (Phase 53 was the last phase); Phase 54 is the first v1.0.10 phase.
 - Sequencing deviates from research's suggested 12-phase order in one deliberate way: the System loop's controller-CRD persistence stage (research's separate Phase 10) is merged into Phase 56 up front, because SYS-01 requires recorded candidate/experiment artifacts from day one and MIG-04 (Phase 58) has a hard dependency on SYS-02 existing before any rung promotes — matches the milestone brief's explicit sequencing instruction over research's later-persistence suggestion.
 - Dependency chain: 54 (foundation) and 55 (Oversight schema, sequenced early per instruction) have no hard technical dependency on each other; 56 (System loop) and 57 (fan-out primitive) are each independent and both precede 58 (planner rung migration, consumes both); 59/60 (judge panel / generate-filter) each depend only on 57; 61 (executor rung) depends on 58; 62 (tournament) depends on 57+59+60; 63 (Product loop) depends on 56; 64 (Oversight loop + full observability closure) depends on 63+56; 65 (multi-provider + CLI-deprecation) depends on 61+58 as the milestone's closing move.
 - Research-flagged phases (`research: true`): Phase 57 (fan-out + reduce primitive — no existing code precedent beyond `ChildCount`), Phase 61 (executor rung — agent-loop eval dimensions don't exist in any form today), Phase 62 (tournament — budget pre-flight math + tie-break rules are novel), Phase 64 (Oversight — autonomy-resolver heuristic formula is from-scratch design).
 - v1.0.9 roadmap (for reference): Phases 48–53, 28 requirements, 100% mapped, strict chain 48→49→50→51→52→53.
 - v1.0.8 roadmap (for reference): Phases 42–47, 19 requirements, 100% mapped, strict chain 42→43→44→45→46→47.
+- Phase 64 added: Address tech debt: usage population + integration seams (D-1, F1, F2, F3)
+- Phase 64.1 inserted after Phase 64: Fix tide-push Job-name collision: artifact push starves boundary push (run branch can silently miss approved task commits) (URGENT)
 
 ## Deferred Items
 
-Items acknowledged and deferred at v1.0.9 close (2026-07-21) — 31 open artifacts, none blocking, carried forward unchanged into v1.0.10.
+Items acknowledged and deferred at v1.0.10 close (2026-08-13) — 3 open todos, none blocking. The v1.0.9 carry-forward backlog (31 artifacts) was TRIAGED TO ZERO at this close: 25 completed quick tasks archived to `milestones/quick-archive/`, 8 debug sessions closed with landed-fix evidence (commit citations in each file under `debug/resolved/`), 62-HUMAN-UAT completed.
 
-| Category | Count | Notes |
-|----------|-------|-------|
-| quick_tasks | 24 | SUMMARY frontmatter `status:` field missing/unknown — audit-scanner bookkeeping only; the work itself shipped (same class carried since v1.0.7) |
-| todos | 2 | signed-commits-verified-badge (GPG scope, Future Requirements) · cache-f1-direct-sdk-cross-pod-caching (vNext+). The two W-2 dispatch-gate todos were FOLDED and closed in Phase 51 (D-09). |
-| debug_sessions | 2 | knowledge-base.md (a KB file, not a session) · layer-a-envtest-flakes-pr9 [investigating] — CI-side Layer A envtest flakes; local envtest runs green |
-| uat_gaps | 2 | 51-HUMAN-UAT.md + 53-HUMAN-UAT.md — both phases' live proofs were operator-approved; files stay `partial` until `/gsd:verify-work` formally records results |
-| verification_gaps | 1 | 53-VERIFICATION.md `human_needed` — the approved live-render item's bookkeeping trail |
+| Category | Item | Status |
+|----------|------|--------|
+| todos | 2026-07-03-signed-commits-verified-badge | pending (GPG scope, Future Requirements) |
+| todos | 2026-08-07-boundary-push-test9-flake | pending (structural fix shape recorded in the todo) |
+| todos | cache-f1-direct-sdk-cross-pod-caching | pending (vNext+ optimization seed) |
 
-Tech-debt still carried forward: `LoopPolicy.Autonomy` unconsumed until Phase 64 (Oversight loop — this is the v1.0.10 phase that finally consumes it), `level_verify_dispatch_test.go:682` Eventually-wrap advisory, no SECURITY.md for Phases 52/53 (`/gsd:secure-phase` recommended), W-4 agentName/agentEmail CRD pattern locks not re-established post-crank, Phase 36 residual 'bot' vocabulary (7 comment/fixture refs), 37-REVIEW advisory warnings (secrets RBAC blast radius, gitfetch timeouts, settings-match determinism, Job-name coupling) + GIT_PAT fetch-path allowance.
+Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRef` are dead schema scheduled for REMOVAL in Phase 62 (OVR-04 — zero consumers / carried-never-resolved; Go↔Python envelope golden co-bump), `level_verify_dispatch_test.go:682` Eventually-wrap advisory, no SECURITY.md for Phases 52/53 (`/gsd:secure-phase` recommended), W-4 agentName/agentEmail CRD pattern locks not re-established post-crank, Phase 36 residual 'bot' vocabulary (7 comment/fixture refs), 37-REVIEW advisory warnings (secrets RBAC blast radius, gitfetch timeouts, settings-match determinism, Job-name coupling) + GIT_PAT fetch-path allowance.
+| Phase 57 P14 | ~4h | 2 tasks | 9 files |
+| Phase 57 P17 | ~40min+65min-verify | 2 tasks | 5 files |
 
 ## Session Continuity
 
-Last session: 2026-07-21T14:02:25.263Z
-Stopped at: v1.0.10 ROADMAP.md + REQUIREMENTS.md traceability created (Phases 54–65, 30/30 requirements mapped) — awaiting roadmap approval
-Resume file: None
+Last session: 2026-08-08T23:13:02.495Z
+Stopped at: Phase 63 context gathered
+Resume file: .planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-CONTEXT.md
 
 ## Operator Next Steps
 
-- Review and approve the v1.0.10 roadmap, then start `/gsd:plan-phase 54`
+- Start the next milestone with /gsd-new-milestone

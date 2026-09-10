@@ -1,0 +1,11 @@
+{
+  "kind": "Task",
+  "name": "task-03-farewell-test",
+  "spec": {
+    "planRef": "farewell-feature-plan",
+    "dependsOn": ["task-01-farewell-func"],
+    "filesTouched": ["main_test.go"],
+    "declaredOutputPaths": ["main_test.go"],
+    "prompt": "Create `main_test.go` in the repo root. This file does not yet exist.\n\nThe test must be a table-driven test for `func Farewell(name string) string` (introduced in `main.go` by task-01-farewell-func), mirroring the structure and naming conventions that a `TestGreeting` counterpart would use.\n\nThe file must contain exactly:\n\n```go\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 The TIDE Authors\n\npackage main\n\nimport \"testing\"\n\nfunc TestFarewell(t *testing.T) {\n\ttests := []struct {\n\t\tname  string\n\t\tinput string\n\t\twant  string\n\t}{\n\t\t{\"world\", \"world\", \"Goodbye, world!\"},\n\t\t{\"empty\", \"\", \"Goodbye, !\"},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\tif got := Farewell(tt.input); got != tt.want {\n\t\t\t\tt.Errorf(\"Farewell(%q) = %q, want %q\", tt.input, got, tt.want)\n\t\t\t}\n\t\t})\n\t}\n}\n```\n\nConstraints:\n- Create ONLY `main_test.go`. Do NOT modify `main.go`, `go.mod`, `go.sum`, or any other file.\n- The test function must be named `TestFarewell` and use the `testing` package.\n- The table struct fields must be `name string`, `input string`, `want string`.\n- Include at least these two test cases: `{\"world\", \"world\", \"Goodbye, world!\"}` and `{\"empty\", \"\", \"Goodbye, !\"}`.\n- Use `t.Run(tt.name, ...)` with `t.Errorf` formatted as `Farewell(%q) = %q, want %q`.\n- The package declaration must be `package main` (not `package main_test`).\n\nAcceptance criterion (verifiable from disk): `main_test.go` exists; contains `func TestFarewell(t *testing.T)` with a slice-of-struct table and a `t.Run` loop; includes the test case `{\"world\", \"world\", \"Goodbye, world!\"}`."
+  }
+}

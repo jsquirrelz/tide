@@ -35,8 +35,16 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
+
+// defaultSpendIndexTimeout bounds buildDetail's per-request
+// budget.SubtreeSpendIndex build when ProjectsHandler.SpendIndexTimeout is
+// unset (Phase 62-17). 5s sits comfortably above a healthy cache-backed
+// List of four namespaced kinds, in the same order as the manager-port
+// readiness probe's 2s cache-sync bound in cmd/dashboard/main.go.
+const defaultSpendIndexTimeout = 5 * time.Second
 
 // ProjectsHandler serves GET /api/v1/projects + GET /api/v1/projects/{name}.
 // Per D-D2 the Client is the dashboard's read-only controller-runtime
@@ -46,6 +54,32 @@ import (
 type ProjectsHandler struct {
 	Client client.Client
 	Log    logr.Logger
+
+	// JobsReader carries the spend-index Jobs List when non-nil (Phase 62
+	// WR-01); nil falls back to Client. Production wiring (main.go) passes
+	// the manager's direct APIReader: a cache-backed Jobs List would lazily
+	// start a Jobs informer, and under an RBAC regression that informer can
+	// never sync — flipping the cache-sync-gated liveness/readiness probes
+	// on :8081 and crash-restarting the whole dashboard. The direct read
+	// keeps Jobs off the informer path entirely, so an RBAC regression
+	// costs the budget figures, never the surface.
+	JobsReader client.Reader
+
+	// SpendIndexTimeout bounds the per-request budget.SubtreeSpendIndex
+	// build buildDetail runs (Phase 62-17, T-62-17-02). Zero selects
+	// defaultSpendIndexTimeout — production wiring in main.go needs no
+	// explicit value, and a caller can never accidentally pass an
+	// already-expired context by leaving this unset.
+	SpendIndexTimeout time.Duration
+}
+
+// spendIndexTimeout resolves h.SpendIndexTimeout, defaulting to
+// defaultSpendIndexTimeout when unset.
+func (h *ProjectsHandler) spendIndexTimeout() time.Duration {
+	if h.SpendIndexTimeout <= 0 {
+		return defaultSpendIndexTimeout
+	}
+	return h.SpendIndexTimeout
 }
 
 // projectCondition is the JSON shape of a single entry in the
@@ -112,12 +146,34 @@ type projectDetail struct {
 // TraceSpanID (Phase 46 OBS-04 / D-11) mirrors the child CR's own
 // {Level}TraceSpanID status field — the run-wide TraceID is carried once
 // on projectDetail, not repeated per child.
+//
+// BlockingConditions and Envelope (Phase 62 OVR-01/02/03, D-13's "the
+// dashboard SHOWS oversight state" posture) are additive and both
+// omitempty: BlockingConditions is populated for Milestone/Phase/Plan
+// children from the node-level condition whitelist (D-62-11b:
+// RescopeHold, BudgetExhausted); Envelope is populated for Milestone/Phase
+// children only when Spec.Budget is set (D-62-11c — absence renders no
+// object, never a zeroed one). Neither field changes shape for a project
+// with no oversight state (both stay absent).
 type childRef struct {
-	Name        string `json:"name"`
-	Namespace   string `json:"namespace"`
-	Phase       string `json:"phase"`
-	Parent      string `json:"parent"`
-	TraceSpanID string `json:"traceSpanId,omitempty"`
+	Name               string             `json:"name"`
+	Namespace          string             `json:"namespace"`
+	Phase              string             `json:"phase"`
+	Parent             string             `json:"parent"`
+	TraceSpanID        string             `json:"traceSpanId,omitempty"`
+	BlockingConditions []projectCondition `json:"blockingConditions,omitempty"`
+	Envelope           *envelopeSummary   `json:"envelope,omitempty"`
+}
+
+// envelopeSummary is the JSON shape of a Milestone/Phase's budget envelope
+// (OVR-03) — the exact three figures the dashboard's gauge component
+// renders (62-UI-SPEC Component Contract 2). Cents internally; USD display
+// is a client-side concern (the `dollars()` convention). Never present for
+// a node with no Spec.Budget set (D-62-11c).
+type envelopeSummary struct {
+	AllocatedCents int64 `json:"allocatedCents"`
+	SettledCents   int64 `json:"settledCents"`
+	ReservedCents  int64 `json:"reservedCents"`
 }
 
 // errorBody is the JSON shape returned on every non-2xx response.
@@ -252,6 +308,28 @@ func (h *ProjectsHandler) Get(w http.ResponseWriter, r *http.Request) {
 // All child List calls use client.InNamespace(p.Namespace) — never any outer
 // namespace variable — so the result is always scoped to the project's
 // actual namespace. (RESEARCH Pitfall 4: child lists must use p.Namespace.)
+//
+// Builds exactly one budget spend index per request (D-62-11a) — a
+// single bounded batch of Lists answers every Milestone's and Phase's
+// envelope figures, never one derivation per node (the O(P×M) pattern
+// WR-10 already fixed above). On a List error the index build logs and
+// spendIdx stays nil; every Milestone/Phase then simply carries no
+// Envelope for this response (partial-result contract, same posture as
+// the milestone/phase/plan List calls below).
+//
+// The spend-index Jobs List rides h.JobsReader (production: the manager's
+// direct APIReader — WR-01) so an RBAC regression on batch/jobs surfaces as
+// a fast Forbidden error here, degrading THIS response to envelopes-omitted
+// while the rest of the dashboard (list view, SSE, logs, probes) stays up.
+// The spendIndexTimeout bound (Phase 62-17, T-62-17-02) remains as the
+// second line of defense: any read against an informer that cannot sync
+// (e.g. a nil JobsReader falling back to the cache-backed h.Client) blocks
+// on cache sync rather than returning an error, and an unbounded call would
+// turn a missing read permission into a dead endpoint instead of triggering
+// the error branch above. This is exactly the Phase 62 UAT finding: the
+// shipped chart's dashboard ClusterRole had no batch/jobs rule, so
+// GET /api/v1/projects/{name} hung forever instead of answering with
+// envelopes omitted.
 func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Project) projectDetail {
 	count, _ := h.countActiveMilestones(ctx, p)
 
@@ -266,6 +344,15 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 		detail.TraceID = traceID.String()
 	}
 
+	spendIdxCtx, cancel := context.WithTimeout(ctx, h.spendIndexTimeout())
+	defer cancel()
+	spendIdx, err := budget.SubtreeSpendIndex(spendIdxCtx, h.Client, h.JobsReader, p.Namespace)
+	if err != nil {
+		h.Log.Error(err, "build subtree spend index failed; envelopes omitted", "project", p.Name)
+		spendIdx = nil
+	}
+	now := time.Now()
+
 	// Milestones — filtered by Spec.ProjectRef == p.Name.
 	var ms tidev1alpha3.MilestoneList
 	if err := h.Client.List(ctx, &ms, client.InNamespace(p.Namespace)); err != nil {
@@ -279,13 +366,23 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 			continue
 		}
 		milestoneNames[m.Name] = true
-		detail.Milestones = append(detail.Milestones, childRef{
-			Name:        m.Name,
-			Namespace:   m.Namespace,
-			Phase:       m.Status.Phase,
-			Parent:      p.Name,
-			TraceSpanID: m.Status.MilestoneTraceSpanID,
-		})
+		ref := childRef{
+			Name:               m.Name,
+			Namespace:          m.Namespace,
+			Phase:              m.Status.Phase,
+			Parent:             p.Name,
+			TraceSpanID:        m.Status.MilestoneTraceSpanID,
+			BlockingConditions: nodeBlockingConditions(m.Status.Conditions, now),
+		}
+		if spendIdx != nil && m.Spec.Budget != nil {
+			settled, reserved := spendIdx.For("milestone", m.Name)
+			ref.Envelope = &envelopeSummary{
+				AllocatedCents: m.Spec.Budget.AllocatedCents,
+				SettledCents:   settled,
+				ReservedCents:  reserved,
+			}
+		}
+		detail.Milestones = append(detail.Milestones, ref)
 	}
 
 	// Phases — owned by Milestones via Spec.MilestoneRef.
@@ -301,16 +398,27 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 			continue
 		}
 		phaseNames[ph.Name] = true
-		detail.Phases = append(detail.Phases, childRef{
-			Name:        ph.Name,
-			Namespace:   ph.Namespace,
-			Phase:       ph.Status.Phase,
-			Parent:      ph.Spec.MilestoneRef,
-			TraceSpanID: ph.Status.PhaseTraceSpanID,
-		})
+		ref := childRef{
+			Name:               ph.Name,
+			Namespace:          ph.Namespace,
+			Phase:              ph.Status.Phase,
+			Parent:             ph.Spec.MilestoneRef,
+			TraceSpanID:        ph.Status.PhaseTraceSpanID,
+			BlockingConditions: nodeBlockingConditions(ph.Status.Conditions, now),
+		}
+		if spendIdx != nil && ph.Spec.Budget != nil {
+			settled, reserved := spendIdx.For("phase", ph.Name)
+			ref.Envelope = &envelopeSummary{
+				AllocatedCents: ph.Spec.Budget.AllocatedCents,
+				SettledCents:   settled,
+				ReservedCents:  reserved,
+			}
+		}
+		detail.Phases = append(detail.Phases, ref)
 	}
 
-	// Plans — owned by Phases via Spec.PhaseRef.
+	// Plans — owned by Phases via Spec.PhaseRef. Plans never carry an
+	// Envelope (OVR-03: envelopes are Milestone/Phase only).
 	var pls tidev1alpha3.PlanList
 	if err := h.Client.List(ctx, &pls, client.InNamespace(p.Namespace)); err != nil {
 		h.Log.Error(err, "list plans failed", "project", p.Name)
@@ -322,15 +430,43 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 			continue
 		}
 		detail.Plans = append(detail.Plans, childRef{
-			Name:        pl.Name,
-			Namespace:   pl.Namespace,
-			Phase:       pl.Status.Phase,
-			Parent:      pl.Spec.PhaseRef,
-			TraceSpanID: pl.Status.PlanTraceSpanID,
+			Name:               pl.Name,
+			Namespace:          pl.Namespace,
+			Phase:              pl.Status.Phase,
+			Parent:             pl.Spec.PhaseRef,
+			TraceSpanID:        pl.Status.PlanTraceSpanID,
+			BlockingConditions: nodeBlockingConditions(pl.Status.Conditions, now),
 		})
 	}
 
 	return detail
+}
+
+// nodeBlockingConditions filters a Milestone/Phase/Plan's Status.Conditions
+// through the node-level whitelist (D-62-11b: ConditionRescopeHold and
+// ConditionBudgetExhausted only — Culled is NOT a condition here, it rides
+// the existing `phase` field) and converts True entries to the SAME
+// projectCondition shape (verbatim message, formatAge) the project-level
+// blockingConditions array uses — one converter, not two. Returns an empty
+// (non-nil) slice when nothing matches; the caller's childRef field is
+// omitempty so a zero-length result serializes as an absent key, not `[]`.
+func nodeBlockingConditions(conditions []metav1.Condition, now time.Time) []projectCondition {
+	out := make([]projectCondition, 0, 2)
+	for _, c := range conditions {
+		if c.Status != metav1.ConditionTrue {
+			continue
+		}
+		if c.Type != tidev1alpha3.ConditionRescopeHold && c.Type != tidev1alpha3.ConditionBudgetExhausted {
+			continue
+		}
+		out = append(out, projectCondition{
+			Type:    c.Type,
+			Reason:  c.Reason,
+			Message: c.Message,
+			Age:     formatAge(now.Sub(c.LastTransitionTime.Time)),
+		})
+	}
+	return out
 }
 
 // countActiveMilestones counts milestones owned by `p` whose Status.Phase

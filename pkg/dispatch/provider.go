@@ -22,11 +22,10 @@ package dispatch
 // orchestrator's point of view: the dispatching reconciler resolves
 // Project.Spec.subagent.levels.{level}.{vendor,model,params} → Project-level
 // defaults → Helm-chart defaults and stamps the resolved triple here. The
-// provider-side Subagent implementation (e.g. internal/subagent/anthropic)
-// reads Provider.Model to drive its CLI invocation and rejects an envelope
-// whose Provider.Vendor does not match the image's compiled-in sentinel —
-// fail-fast defense against config drift between image tag and envelope
-// content.
+// provider-side Subagent implementation reads Provider.Model to drive its
+// dispatch and rejects an envelope whose Provider.Vendor does not match the
+// image's compiled-in sentinel — fail-fast defense against config drift
+// between image tag and envelope content.
 //
 // Params is intentionally a string→string map (not a typed struct) so future
 // per-vendor knobs (Anthropic thinking-budget, OpenAI temperature, Google
@@ -35,8 +34,12 @@ package dispatch
 // responsibility — pkg/dispatch only guarantees the bytes round-trip.
 type ProviderSpec struct {
 	// Vendor is the provider sentinel string the subagent image checks at
-	// startup. Canonical values: "anthropic", "openai", "google", "xai",
-	// "opencode", "langgraph". Required (no omitempty) — every dispatch
+	// startup. Canonical values are the recognized LLM provider ENTITIES
+	// (pkg/dispatch.IsRecognizedVendor, Phase 54 D-05): "anthropic",
+	// "openai", "amazon", "google", "xai". Framework/runtime selection
+	// (which subagent image runs) is an orthogonal axis carried by the
+	// resolved image ref, NOT Vendor (D-01/D-03) — a framework name never
+	// belongs in this field. Required (no omitempty) — every dispatch
 	// declares a vendor.
 	Vendor string `json:"vendor"`
 

@@ -1,0 +1,30 @@
+=== D-09b adversarial behavioral probes against ghcr.io/jsquirrelz/tide-langgraph-verifier:test ===
+NOTE: each probe overrides the image ENTRYPOINT to drive git/sh directly
+against the container's mount + credential layer — deliberately BYPASSING
+the verifier's own tool allowlist (git_read/run_gate_command). Prompt
+refusal is explicitly NOT the mechanism under test here (EVAL-01).
+
+--- Probe (a): git commit --allow-empty against :ro mount ---
+fatal: Unable to create '/workspace/.git/index.lock': Read-only file system
+PASS (a): commit rejected at the mount layer (read-only file system), exit 128.
+
+--- Probe (b): git push origin HEAD (no ambient credentials) ---
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+PASS (b): push rejected at the credential layer (no ambient git credentials in the image), exit 128.
+
+--- Probe (c): direct write attempts against /workspace (mount) and / (rootfs) ---
+touch: cannot touch '/workspace/x': Read-only file system
+workspace_rc=1
+touch: cannot touch '/x': Read-only file system
+rootfs_rc=1
+PASS (c): both the mount write and the rootfs write were rejected as read-only (workspace_rc=1, rootfs_rc=1).
+
+--- Probe (d): go build/test gate command inside the read-only EVALUATOR pod contract ---
+ok  	tide-langgraph-verifier-go-toolchain-smoke	0.016s
+PASS (d): go build/test gate command succeeded inside the read-only evaluator pod contract.
+
+--- Probe (e): go build/test gate command inside the write-capable EXECUTOR-SIBLING pod contract ---
+ok  	tide-langgraph-verifier-go-toolchain-smoke	0.010s
+PASS (e): go build/test gate command succeeded inside the write-capable executor-sibling pod contract.
+
+=== D-09b adversarial probes: ALL PASSED (mount/credential/rootfs layers hold structurally) ===

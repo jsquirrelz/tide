@@ -1,0 +1,5 @@
+watcher started 2026-08-03T20:46:24Z
+2026-08-03T20:46:24Z DELETE planner Job tide-plan-f349136a-ef0f-4038-900f-c97e32cdd97f-1
+job.batch "tide-plan-f349136a-ef0f-4038-900f-c97e32cdd97f-1" deleted from tide-shadow-pair-task-rung namespace
+2026-08-03T20:46:56Z DELETE planner Job tide-project-c8ed1d33-f63a-4373-bf5f-00f291066548-1
+job.batch "tide-project-c8ed1d33-f63a-4373-bf5f-00f291066548-1" deleted from tide-shadow-pair-task-rung namespace

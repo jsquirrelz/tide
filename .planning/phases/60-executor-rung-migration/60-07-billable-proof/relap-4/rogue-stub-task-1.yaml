@@ -1,0 +1,51 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: Task
+metadata:
+  creationTimestamp: "2026-08-03T22:12:42Z"
+  finalizers:
+  - tideproject.k8s/task-cleanup
+  generation: 1
+  labels:
+    tideproject.k8s/project: shadow-pair-task-rung-project
+    tideproject.k8s/wave-index: "0"
+  name: stub-task-1
+  namespace: tide-shadow-pair-task-rung
+  ownerReferences:
+  - apiVersion: tideproject.k8s/v1alpha3
+    blockOwnerDeletion: true
+    controller: true
+    kind: Plan
+    name: shadow-pair-task-rung-plan
+    uid: 30099878-2faf-4fd0-9733-3cc509b875af
+  resourceVersion: "2514"
+  uid: 7a628daa-1930-487f-b217-c2bd38b3367c
+spec:
+  declaredOutputPaths:
+  - /workspace/artifacts/stub
+  dev:
+    testMode: success
+  filesTouched:
+  - stub-output.txt
+  gates: {}
+  planRef: shadow-pair-task-rung-plan
+  promptPath: children/stub-task-1.json
+  verification:
+    maxIterations: 0
+status:
+  attempt: 1
+  conditions:
+  - lastTransitionTime: "2026-08-03T22:12:43Z"
+    message: Job tide-task-7a628daa-1930-487f-b217-c2bd38b3367c-1 dispatched (attempt
+      1)
+    reason: Dispatched
+    status: "True"
+    type: Running
+  - lastTransitionTime: "2026-08-03T22:13:51Z"
+    message: 'Task failed: exitCode=1 result='
+    reason: NonZeroExitCode
+    status: "True"
+    type: Failed
+  loopStatus: {}
+  phase: Failed
+  startedAt: "2026-08-03T22:12:43Z"
+  taskSpanEmittedUID: 70391688-9836-429a-a4d6-0a0eafae4299

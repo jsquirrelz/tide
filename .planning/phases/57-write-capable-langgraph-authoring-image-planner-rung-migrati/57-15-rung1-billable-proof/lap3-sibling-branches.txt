@@ -1,0 +1,20 @@
+* master
++ tide/run-shadow-pair-plan-rung-project-1785302110
++ tide/wt-1199b989-77f1-44b3-bb69-78dcbd15fc9c
++ tide/wt-81e1518c-89c5-4748-bc2b-19fb9ce477d8
+  remotes/origin/master
+  remotes/origin/tide/run-shadow-pair-plan-rung-project-1785302110
+--- tide/wt-81e1518c (s0, CLI) log ---
+9beff25 tide: task 81e1518c-89c5-4748-bc2b-19fb9ce477d8 authored
+753354e tide: stage planning artifacts (project)
+02d8cfb Initial fixture content (Phase 5 D-B3)
+--- tide/wt-81e1518c diff --stat vs run branch ---
+ PLAN.md                             | 50 +++++++++++++++++++++++++++++++++++++
+ children/task-01-farewell-func.json | 11 ++++++++
+ children/task-02-farewell-main.json | 11 ++++++++
+ children/task-03-farewell-test.json | 11 ++++++++
+ 4 files changed, 83 insertions(+)
+--- tide/wt-1199b989 (s1, LangGraph) log ---
+753354e tide: stage planning artifacts (project)
+02d8cfb Initial fixture content (Phase 5 D-B3)
+--- tide/wt-1199b989 diff --stat vs run branch ---

@@ -1,0 +1,56 @@
+Plan 57-15 Task 1 — Lap 3 — pod termination messages
+(captured live during the run, before either pod was garbage-collected)
+==========================================================================
+
+=== s0 (CLI, reference, ghcr.io/jsquirrelz/tide-claude-subagent:57-18) ===
+Task shadow-pair-plan-rung-reduce-s0, UID 81e1518c-89c5-4748-bc2b-19fb9ce477d8
+Job tide-task-81e1518c-89c5-4748-bc2b-19fb9ce477d8-1
+
+{"exitCode":0,"reason":"","usage":{"inputTokens":18,"outputTokens":8242,
+"estimatedCostCents":23,"cacheSavingsCents":39,"iterations":0,
+"cacheReadTokens":145673,"cacheCreationTokens":15708},
+"headSHA":"9beff255cc1856dee7c654219bdd76df675558ed","childCount":0,
+"terminalReason":"completed","changedFileCount":4}
+
+Note: childCount:0 in the ENVELOPE is expected for the CLI runtime — it
+writes children as committed worktree files (children/*.json + PLAN.md),
+not through the structured EnvelopeOut.ChildCRDs channel. changedFileCount:4
+matches (PLAN.md + 3 children/*.json). headSHA 9beff255... matches the
+commit on tide/wt-81e1518c-... (see lap3-sibling-branches.txt).
+
+=== s1 (LangGraph, candidate, ghcr.io/jsquirrelz/tide-langgraph-verifier:test) ===
+Task shadow-pair-plan-rung-reduce-s1, UID 1199b989-77f1-44b3-bb69-78dcbd15fc9c
+Job tide-task-1199b989-77f1-44b3-bb69-78dcbd15fc9c-1
+
+Job status: Complete, 1/1, duration 55s (kubectl get jobs).
+Task status: phase=Succeeded, reason=JobComplete, attempt=1 — no
+ExceededAttempts (57-21's fix holding).
+
+Real envelope out.json (/workspace/envelopes/1199b989-.../out.json,
+captured via debug pod before any GC):
+  exitCode: 0
+  terminalReason: "completed"
+  childCount: 2
+  childCRDs: [
+    {"kind":"Task","name":"add-farewell-function", declaredOutputPaths:
+      ["main.go"], filesTouched:["main.go"], planRef:
+      "shadow-pair-plan-rung-project", promptPath:
+      "prompts/add-farewell-function.md"},
+    {"kind":"Task","name":"add-farewell-test", dependsOn:
+      ["add-farewell-function"], declaredOutputPaths:["main_test.go"],
+      filesTouched:["main_test.go"], planRef:
+      "shadow-pair-plan-rung-project", promptPath:
+      "prompts/add-farewell-test.md"}
+  ]
+
+Both children in the five-Kind allowlist (Task). No recursion-limit crash
+(57-20's fix holding). This is the FIRST lap in which the LangGraph
+candidate has reached Succeeded with real, valid, non-crashed output on
+this fixture's production tier.
+
+Note: the individual pods for both Jobs were garbage-collected by the
+time this file was written (some minutes after completion) — this
+transcript is reconstructed from data captured live during the run
+(kubectl exec into the debug pod against the PVC's persisted envelope
+directories, and the Job/Task status fields, which persist independently
+of pod GC).

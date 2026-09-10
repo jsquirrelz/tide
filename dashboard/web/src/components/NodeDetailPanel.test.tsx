@@ -17,6 +17,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 import NodeDetailPanel from "./NodeDetailPanel";
+import BudgetEnvelopeSection from "./BudgetEnvelopeSection";
+import OversightSection from "./OversightSection";
+import { ToastProvider } from "./ToastContainer";
 
 function firePointer(target: EventTarget, type: string, coord: { clientX?: number; clientY?: number }) {
   act(() => {
@@ -153,6 +156,98 @@ describe("NodeDetailPanel — resize + persistence", () => {
       </NodeDetailPanel>,
     );
     expect(screen.getByTestId("node-detail-panel")).toHaveStyle({ width: "512px" });
+  });
+});
+
+describe("NodeDetailPanel — Budget envelope + Oversight sections mount as panel content (62-UI-SPEC §Component Contract 2/3)", () => {
+  it("both sections render inside panel-content, in order: envelope then Oversight, both after the artifact body", () => {
+    render(
+      <ToastProvider>
+        <NodeDetailPanel open kind="milestone" name="ship-v1" onClose={() => {}}>
+          <div data-testid="artifact-body">artifact body</div>
+          <BudgetEnvelopeSection
+            kind="milestone"
+            name="ship-v1"
+            envelope={{ allocatedCents: 10000, settledCents: 4000, reservedCents: 0 }}
+            blockingConditions={[]}
+          />
+          <OversightSection
+            kind="milestone"
+            name="ship-v1"
+            status="Running"
+            parentName="my-project"
+            blockingConditions={[]}
+          />
+        </NodeDetailPanel>
+      </ToastProvider>,
+    );
+
+    const content = screen.getByTestId("panel-content");
+    const children = Array.from(content.children);
+    const artifactIdx = children.findIndex((el) =>
+      el.querySelector('[data-testid="artifact-body"]') || el.getAttribute("data-testid") === "artifact-body",
+    );
+    const envelopeIdx = children.findIndex(
+      (el) => el.getAttribute("data-testid") === "budget-envelope-section",
+    );
+    const oversightIdx = children.findIndex(
+      (el) => el.getAttribute("data-testid") === "oversight-section",
+    );
+    expect(artifactIdx).toBeGreaterThanOrEqual(0);
+    expect(envelopeIdx).toBeGreaterThan(artifactIdx);
+    expect(oversightIdx).toBeGreaterThan(envelopeIdx);
+  });
+
+  it("an unset envelope renders no Budget envelope section, but Oversight still renders", () => {
+    render(
+      <ToastProvider>
+        <NodeDetailPanel open kind="plan" name="04-13" onClose={() => {}}>
+          <div data-testid="artifact-body">artifact body</div>
+          <BudgetEnvelopeSection
+            kind="plan"
+            name="04-13"
+            envelope={undefined}
+            blockingConditions={[]}
+          />
+          <OversightSection
+            kind="plan"
+            name="04-13"
+            status="Running"
+            parentName="04-dash"
+            blockingConditions={[]}
+          />
+        </NodeDetailPanel>
+      </ToastProvider>,
+    );
+    expect(screen.queryByTestId("budget-envelope-section")).not.toBeInTheDocument();
+    expect(screen.getByTestId("oversight-section")).toBeInTheDocument();
+  });
+
+  it("a Culled node's Oversight section shows only the single Rescope parent button inside the panel", () => {
+    render(
+      <ToastProvider>
+        <NodeDetailPanel open kind="phase" name="04-dash" onClose={() => {}}>
+          <div data-testid="artifact-body">artifact body</div>
+          <BudgetEnvelopeSection
+            kind="phase"
+            name="04-dash"
+            envelope={undefined}
+            blockingConditions={[]}
+          />
+          <OversightSection
+            kind="phase"
+            name="04-dash"
+            status="Culled"
+            parentName="ship-v1"
+            blockingConditions={[]}
+          />
+        </NodeDetailPanel>
+      </ToastProvider>,
+    );
+    const section = within(screen.getByTestId("oversight-section"));
+    const buttons = section.getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveTextContent("Rescope parent");
   });
 });
 

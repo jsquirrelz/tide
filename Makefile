@@ -18,8 +18,19 @@ CONTAINER_TOOL ?= docker
 
 # Integration test budget knobs. The outer timeout protects the shell command;
 # KIND_GO_TEST_TIMEOUT must exceed the kind suite's helm --wait window.
-INTEGRATION_TIMEOUT ?= 3300s
-KIND_GO_TEST_TIMEOUT ?= 50m
+#
+# Phase 59 plan 59-11: bumped 50m/55m -> 90m/95m. The prior budget was
+# ALREADY marginal before this plan's own addition — a `make test-int` run
+# hit the 50m go-test timeout with roughly HALF the Layer B spec files
+# still unreached (observed live: killed mid-`integration_miss_test.go`,
+# well past the suite's alphabetical midpoint). This is the recurring
+# "Layer B's grown wall" class this file's own history already documents
+# (Phases 36/37 bumped it for the agent-identity chart spec + the
+# artifact-staging DASH-02 cascade) — more kind specs have landed every
+# phase since without a matching bump. generate_filter_ceiling_test.go
+# (this plan) adds ~5m of its own to that pre-existing shortfall.
+INTEGRATION_TIMEOUT ?= 5700s
+KIND_GO_TEST_TIMEOUT ?= 90m
 
 # Setting SHELL to bash allows bash commands to be executed by recipes.
 # Options are set to exit when a recipe line exits non-zero or a piped command fails.
@@ -54,11 +65,14 @@ manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and Cust
 	# a violation fixture under tools/analyzers/dagimports/testdata/src/violation/pkg/dag/ that
 	# imports k8s.io/apimachinery/pkg/runtime — needed for analysistest's GOPATH resolver but
 	# unresolvable to controller-gen's standard module resolution. The api/ + internal/controller/
-	# + internal/webhook/ triple is exhaustive: api/ carries the type markers, internal/controller/
-	# carries the +kubebuilder:rbac: markers, internal/webhook/ carries the +kubebuilder:webhook: markers.
+	# + internal/systemloop/ + internal/webhook/ quadruple is exhaustive: api/ carries the type
+	# markers, internal/controller/ and internal/systemloop/ (Phase 55 — the System-loop
+	# CandidateReconciler/ExperimentReconciler) carry the +kubebuilder:rbac: markers,
+	# internal/webhook/ carries the +kubebuilder:webhook: markers.
 	"$(CONTROLLER_GEN)" rbac:roleName=manager-role crd webhook \
 		paths="./api/..." \
 		paths="./internal/controller/..." \
+		paths="./internal/systemloop/..." \
 		paths="./internal/webhook/..." \
 		output:crd:artifacts:config=config/crd/bases
 
@@ -131,10 +145,11 @@ test-int: manifests generate fmt vet setup-envtest test-int-kind-prep ## Run ful
 	# root cause (timeout, race, ordering); do not paper over it with a retry.
 	#
 	# The kind go-test timeout still owns the helm --wait window, with ample headroom
-	# (KIND_GO_TEST_TIMEOUT=50m / INTEGRATION_TIMEOUT=55m cover Layer B's grown wall —
+	# (KIND_GO_TEST_TIMEOUT=90m / INTEGRATION_TIMEOUT=95m cover Layer B's grown wall —
 	# Phases 36/37 added the agent-identity chart spec + the artifact-staging DASH-02
 	# cascade (a live 4-level planner run, ~12m tail) — on top of the ~18m baseline +
-	# 3 import resume tiers).
+	# 3 import resume tiers. Phase 59 plan 59-11 bumped 50m/55m -> 90m/95m; see the
+	# constant definitions above for the full rationale).
 	@set -e; \
 	export KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)"; \
 	export TIDE_BINARY="$$(pwd)/bin/tide"; \
@@ -185,6 +200,10 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	# with. Without it, verifier Jobs ImagePullBackoff and contract-bearing Tasks
 	# strand in Verifying (the harness sets TIDE_VERIFIER_IMAGE=...:test post-install).
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+	# Phase 57 plan 57-05 (D-10): build the default egress.backend=proxy
+	# enforcement image. Plan 57-12's egress_policy_test.go needs the real
+	# proxy running in-cluster, so this is required, not optional.
+	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-egress-proxy:test -f images/tide-egress-proxy/Dockerfile .
 	# SC-5 (medium_http_test.go): build the two Layer-B fixture images the spec
 	# references by their :1.0.0 tag — tide-demo-init bootstraps the bare repo on
 	# demo-remote-pvc, tide-git-http-server serves it over in-cluster http://.
@@ -213,6 +232,9 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	# Phase 51: preload the verifier image so dispatchVerifier's Jobs run (paired
 	# with the harness post-install TIDE_VERIFIER_IMAGE=...:test env patch).
 	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-langgraph-verifier:test --name tide-test
+	# Phase 57 plan 57-05: preload tide-egress-proxy so egress_policy_test.go's
+	# Jobs run without ImagePullBackoff.
+	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-egress-proxy:test --name tide-test
 	# SC-5: load the medium_http fixture images so loadRequiredImage finds them.
 	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-demo-init:1.0.0 --name tide-test
 	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-git-http-server:1.0.0 --name tide-test
@@ -264,26 +286,21 @@ eval: ## count_tokens pre-flight (online, requires TIDE_PROXY_ENDPOINT + TIDE_SI
 		-token "$(TIDE_SIGNED_TOKEN)" \
 		-model "$(or $(EVAL_MODEL),claude-sonnet-4-6)"
 
-.PHONY: spike
-spike: ## cross-pod cache prefix spike (online, requires TIDE_PROXY_ENDPOINT + TIDE_SIGNED_TOKEN; dispatches two real claude -p --bare calls with distinct --add-dir paths and reports a PASS/FAIL cache hit verdict).
-	@if [ -z "$$TIDE_PROXY_ENDPOINT" ]; then \
-		echo "ERROR: TIDE_PROXY_ENDPOINT env not set — refusing to run spike"; \
-		echo "       Start a credproxy on kind-tide-dogfood and export TIDE_PROXY_ENDPOINT=https://127.0.0.1:8443"; \
-		exit 1; \
-	fi
-	@if [ -z "$$TIDE_SIGNED_TOKEN" ]; then \
-		echo "ERROR: TIDE_SIGNED_TOKEN env not set — refusing to run spike"; \
-		echo "       Mint and export a valid HMAC signed token for the running credproxy"; \
-		exit 1; \
-	fi
-	go run -tags spike ./cmd/tide-spike/ \
-		-proxy "$(TIDE_PROXY_ENDPOINT)" \
-		-token "$(TIDE_SIGNED_TOKEN)" \
-		-model "$(or $(EVAL_MODEL),claude-sonnet-4-6)"
-
 .PHONY: spike-langgraph-tls
 spike-langgraph-tls: ## Phase 48 D-06/EVAL-02 — live credproxy-TLS spike (requires ~/.tide/anthropic.key; ~fractions of a cent). Stands up real credproxy + mints a throwaway token + runs one max_tokens=1 ChatAnthropic.invoke() through tide-langgraph-verifier trusting SSL_CERT_FILE alone. RE-RUN THIS on any of the 7 D-10 runtime pins bumping — the SSL_CERT_FILE-alone answer is a durable regression signal, not a one-time throwaway.
 	@bash hack/scripts/spike-langgraph-tls.sh
+
+.PHONY: spike-openai-tls
+spike-openai-tls: ## Phase 63 plan 63-10 — live credproxy-TLS spike for OpenAI (requires ~/.tide/openai.key; ~fractions of a cent). Stands up real credproxy + mints a throwaway token + runs one max_tokens=16 init_chat_model("openai:...").invoke() through tide-langgraph-verifier's /openai route trusting SSL_CERT_FILE alone (RESEARCH Assumption A2; 16 not 1 — gpt-5.4-mini's hidden reasoning tokens 400 at max_tokens=1). RE-RUN THIS on any langchain-openai/openai SDK pin bump — the SSL_CERT_FILE-alone answer is a durable regression signal, not a one-time throwaway.
+	@bash hack/scripts/spike-openai-tls.sh
+
+.PHONY: conformance-provider
+conformance-provider: ## Phase 63 PROV-03 — live three-leg conformance suite (verifier golden verdict, planner child-CRD round-trip, executor smoke) against a named PROVIDER+MODEL, through the real credproxy path. REQUIRES an already-running kind cluster with the chart installed from :test images (see test/integration/kind/testdata/conformance-fixture/README.md) and a real ~/.tide/<PROVIDER>.key. LIVE-COST WARNING: dispatches real billable Jobs against PROVIDER's API — developer-invoked only, never wired into CI/lint/test targets. Usage: make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5 [RECORD_OUT=test/conformance/records/anthropic.md]
+	@if [ -z "$(PROVIDER)" ] || [ -z "$(MODEL)" ]; then \
+		echo "ERROR: PROVIDER and MODEL are both required, e.g. make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5" >&2; \
+		exit 1; \
+	fi
+	@PROVIDER="$(PROVIDER)" MODEL="$(MODEL)" bash hack/scripts/conformance-provider.sh $(if $(RECORD_OUT),--record=$(RECORD_OUT),)
 
 .PHONY: lint
 lint: demo-fixture golangci-lint verify-dag-imports verify-dispatch-imports verify-import-firewall ## Run golangci-lint linter + import firewalls
@@ -392,13 +409,17 @@ docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-reporter:$(IMAGE_TAG) -f images/tide-reporter/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
-		-t ghcr.io/jsquirrelz/tide-claude-subagent:$(IMAGE_TAG) -f images/claude-subagent/Dockerfile .
-	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-langgraph-verifier:$(IMAGE_TAG) -f cmd/tide-langgraph-verifier/Dockerfile .
+	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
+		-t ghcr.io/jsquirrelz/tide-egress-proxy:$(IMAGE_TAG) -f images/tide-egress-proxy/Dockerfile .
 
 .PHONY: docker-build-langgraph-verifier
 docker-build-langgraph-verifier: ## Phase 48 EVAL-01/02 — single-arch local build of tide-langgraph-verifier, tag :test (reused by make test-verifier-readonly and the D-06 spike).
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-langgraph-verifier:test -f cmd/tide-langgraph-verifier/Dockerfile .
+
+.PHONY: docker-build-egress-proxy
+docker-build-egress-proxy: ## Phase 57 D-10 — single-arch local build of tide-egress-proxy, tag :test (the default egress.backend=proxy enforcement image).
+	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-egress-proxy:test -f images/tide-egress-proxy/Dockerfile .
 
 .PHONY: build-installer
 build-installer: manifests generate kustomize ## Generate a consolidated YAML with CRDs and deployment.
@@ -631,6 +652,12 @@ verify-no-aggregates: ## Assert api/v1alpha* declares no aggregate schedule fiel
 #     internal/controller/project_controller_v2_guard_test.go (D-04 guard
 #     test: proves the fail-closed guard rejects a stale revision; NOT
 #     filtered anywhere else in the tree).
+#   - the skewed-apiVersion literal + its rejection-message match, scoped to
+#     its one legal home cmd/tide-langgraph-verifier/verifier/tests/test_envelope.py
+#     (the Python mirror of pkg/dispatch/envelope_test.go's own sanctioned
+#     drift-boundary test — proves the verifier's envelope reader rejects a
+#     skewed CRD apiVersion the same way the Go reader does; not filtered
+#     anywhere else in the tree, discovered live by 62-14's ci-gate sweep).
 .PHONY: verify-no-legacy-api-refs
 verify-no-legacy-api-refs: ## Assert zero legacy CRD schema-revision references outside the sanctioned set (CRANK-07).
 	@echo "verifying no legacy API-version references outside the sanctioned set (CRANK-07)..."
@@ -647,6 +674,8 @@ verify-no-legacy-api-refs: ## Assert zero legacy CRD schema-revision references 
 		| grep -v "krew\.googlecontainertools\.github\.com/$${PAT}2" \
 		| grep -v "envelope_test\.go:[0-9]*:.*\"tideproject\.k8s/$${PAT}1\"" \
 		| grep -v "project_controller_v2_guard_test\.go:[0-9]*:.*SchemaRevision: \"$${PAT}2\"" \
+		| grep -v "test_envelope\.py:[0-9]*:.*apiVersion=\"dispatch\.tideproject\.k8s/$${PAT}2\"" \
+		| grep -v "test_envelope\.py:[0-9]*:.*match=\"$${PAT}1\"" \
 		|| true); \
 	if [ -n "$$MATCHES" ]; then \
 		echo "CRANK-07 violation: legacy API-version references detected outside the sanctioned set:"; \
@@ -715,11 +744,13 @@ helm-lint-validate: ## Helm chart sanity: helm lint + helm template renders with
 	@echo "PASS: helm lint + helm template render"
 
 .PHONY: helm-rbac-assert
-helm-rbac-assert: ## Assert dashboard ClusterRole verbs are read-only {get, list, watch} (T-04-D2 mitigation).
-	@# Walk the rendered chart for any ClusterRole whose name contains "dashboard",
-	@# extract every rules[].verbs[] entry, and fail if any verb is not in
-	@# {get, list, watch}. The Phase 4 dashboard ClusterRole is the only
-	@# "dashboard"-named role in the chart (templates/dashboard-rbac.yaml).
+helm-rbac-assert: ## Assert dashboard ClusterRole verbs are read-only {get, list, watch} AND floor-complete (T-04-D2 + Phase 62-17/WR-05).
+	@# Resolve the ClusterRole(s) actually BOUND to the dashboard
+	@# ServiceAccount via ClusterRoleBinding (62 WR-05), then check both
+	@# invariants against exactly those roles: every rules[].verbs[] entry
+	@# is in {get, list, watch} (ceiling), and every (apiGroup, resource)
+	@# pair the dashboard binary reads is granted its minimum verbs (floor;
+	@# resourceNames-scoped rules cannot credit list/watch).
 	@# Implementation uses python3 + PyYAML (already required by hack/helm/
 	@# augment-tide-chart.sh) so this target has zero new tool dependencies.
 	@helm template charts/tide --set dashboard.enabled=true > /tmp/tide-helm-render.yaml
@@ -889,6 +920,27 @@ test-langgraph-verifier: ## Idempotently create cmd/tide-langgraph-verifier/.ven
 .PHONY: test-verifier-readonly
 test-verifier-readonly: ## Phase 48 EVAL-01 / D-09b — adversarial behavioral proof that git commit/push/writes fail at the mount/credential layer inside the real image (builds the image first unless IMG is set).
 	@bash hack/scripts/test-verifier-readonly.sh
+
+.PHONY: gen-langgraph-models
+gen-langgraph-models: ## Regenerate cmd/tide-langgraph-verifier/verifier/models/ in place from config/crd/bases/*.yaml (D-12). Commit the result.
+	@cd cmd/tide-langgraph-verifier && \
+		uv venv --python 3.13 .venv --allow-existing && \
+		uv pip install --python .venv/bin/python --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null && \
+		.venv/bin/python scripts/gen_models.py
+
+.PHONY: verify-langgraph-schema
+verify-langgraph-schema: ## Gate: regenerate the Pydantic child-spec models into a temp dir and diff -rq against the committed verifier/models/ tree (D-12; a CRD change that is not regenerated must fail this target, not a live run).
+	@echo "verifying cmd/tide-langgraph-verifier/verifier/models/ matches a fresh regeneration from config/crd/bases/*.yaml..."
+	@rm -rf /tmp/langgraph-models-check
+	@cd cmd/tide-langgraph-verifier && \
+		uv venv --python 3.13 .venv --allow-existing && \
+		uv pip install --python .venv/bin/python --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null && \
+		.venv/bin/python scripts/gen_models.py --output /tmp/langgraph-models-check
+	@if ! diff -rq -x __pycache__ /tmp/langgraph-models-check cmd/tide-langgraph-verifier/verifier/models/; then \
+		echo "cmd/tide-langgraph-verifier/verifier/models/ drifted from config/crd/bases/*.yaml — regenerate with make gen-langgraph-models and commit the result"; \
+		exit 1; \
+	fi
+	@echo "OK: cmd/tide-langgraph-verifier/verifier/models/ is reproducible from config/crd/bases/*.yaml"
 
 ##@ LangGraph Pin Gate (EVAL-02 / Pitfall 3)
 

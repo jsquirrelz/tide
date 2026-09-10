@@ -1,5 +1,22 @@
 # Milestones
 
+## v1.0.10 King Tide (Shipped: 2026-08-14)
+
+**Phases completed:** 13 phases, 148 plans, 347 tasks
+
+**Key accomplishments:**
+
+- The entire dispatch ladder — all four planner rungs and the executor rung — migrated to the unified LangGraph runtime through evidence-gated shadow-pair promotions, and the Claude Code CLI runtime was deprecated and deleted (decision record in notes/, release matrix 10→9, chart defaults flipped).
+- Multi-provider endgame shipped: Anthropic + OpenAI resolve through init_chat_model behind a vendor precedence axis; per-provider conformance records (3 legs, live billable laps, both providers all-PASS) gate selectability fail-closed at the CRD CEL enum; credproxy went provider-prefixed; pricing is provider-neutral with a two-provider weekly drift watch.
+- The System loop became real machinery: SystemCandidate/SystemExperiment CRDs, eval-budget-capped evaluator dispatch, manifest-intersection anti-gaming, park-at-approval promotion with exact-PreviousValue rollback — proven live billable end-to-end, with the human approval gate binding throughout.
+- The fan-out + reduce primitive landed with its cost/OOM rails in the same phase (whole-group reservation, aggregate caps, shape parks), then scaled through generate-and-filter at the planner seams and cost-gated bracket tournament selection (SC4 proven live at $8.53, operator-approved).
+- The Oversight command surface shipped as declarative spec edits: tide cull (transitive cascade + refund), tide rescope (dispatch hold + supersede), tide budget (per-envelope enforcement at dispatch time) — all three verbs proven live and Phoenix-queryable on loop-native OpenInference provenance.
+- The cost loop closed end-to-end (D-1): priced usage now threads through every post-model terminal write, proven by two live conformance laps with non-zero settled CostCents at Task and Project level; the first lap surfaced a latent tide-push Job-name collision that could silently drop approved task commits from the run branch — root-fixed in inserted Phase 64.1 (distinct per-class Job names, honest BoundaryPushed semantics, RED-first regression).
+
+**Known deferred items at close:** 3 (see STATE.md Deferred Items — signed-commits badge, boundary-push Test-9 flake, cross-pod caching seed). Security: all 13 phases carry SECURITY.md with threats_open: 0 (242 threats verified this close).
+
+---
+
 ## v1.0.9 Slack Tide — The Task Loop (Shipped: 2026-07-21, tag `v1.0.9`)
 
 **Delivered:** TIDE closes its first real feedback loop — independent verification drives Task iteration, parameterized per level by one shared `LoopPolicy` contract, configured chart-first with a safe default posture, and surfaced on the dashboard.

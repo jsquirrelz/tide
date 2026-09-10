@@ -1,0 +1,11 @@
+{
+  "kind": "Plan",
+  "name": "plan-01-add-farewell-function",
+  "spec": {
+    "phaseRef": "shadow-pair-plan-rung",
+    "objective": "Add func Farewell(name string) string to main.go, returning the literal string Goodbye, <name>! in the same one-line style as the existing Greeting function.",
+    "wave": 1,
+    "dependsOn": [],
+    "filesTouched": ["main.go"]
+  }
+}

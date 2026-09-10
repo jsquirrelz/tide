@@ -1,19 +1,33 @@
-"""create_agent wiring for the tide-langgraph-verifier runtime (D-02).
+"""Role-gated agent factory for the unified write-capable LangGraph image
+(D-09/D-11).
 
 Uses `langchain.agents.create_agent` — NOT the langgraph-prebuilt module's
 older factory, which is formally deprecated at the pinned langgraph==1.2.9
 (RESEARCH Pitfall B). No checkpointer is wired (D-02); this is a bare
 seam-conformance shell (D-01), not a multi-turn/resumable agent.
+
+D-09: one generic image serves every LangGraph-backed role; `Role` (the
+dispatch envelope's `role` field) selects the tool set, never a build-time
+image variant. D-11: role resolution happens EXACTLY ONCE per process, via
+`ROLE_REGISTRY`/`build_agent_for_role` — never re-derived, unioned, or
+defaulted mid-run.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import pydantic
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
+from langchain_core.callbacks import get_usage_metadata_callback
+from langchain_core.messages import AIMessage
+from langgraph.errors import GraphRecursionError
 
-from verifier.tools import git_read, run_gate_command
+from verifier.childcrd import ChildCRDEmission
+from verifier.executor_prompt import render_executor_system_prompt
+from verifier.planner_prompt import render_planner_system_prompt
+from verifier.tools import edit_file, git_read, read_file, run_command, run_gate_command, write_file
 from verifier.verdict import GateDecision
 
 if TYPE_CHECKING:
@@ -29,53 +43,352 @@ if TYPE_CHECKING:
 # live agent mid-verification (proven on kind, 2026-07-19). The K8s Job's
 # activeDeadlineSeconds remains the ultimate backstop regardless; this cap
 # bounds the LangGraph loop itself.
-RECURSION_LIMIT = 50
+#
+# Bumped 50 -> 100 in plan 57-18 (gap closure): 50 was tuned against the
+# 2-tool verifier role (git_read, run_gate_command). Phase 57's "planner"
+# role (plan 57-07/57-13) carries FIVE tools (git_read, read_file,
+# write_file, edit_file, run_gate_command) for a plan-rung decomposition —
+# explore the repo, author PLAN.md, emit N children/*.json — a wider surface
+# the original 50-step sizing never accounted for. A live cheap-tier
+# shadow-pair lap hit "Recursion limit of 50 reached" twice in a row on the
+# SAME fixture prompt (reproducible, not flaky) before ever reaching a
+# terminal write. Still a small multiple of the tuned verifier cost, and
+# orders of magnitude below create_agent's own 9999 default.
+RECURSION_LIMIT = 100
 
 TOOLS = [git_read, run_gate_command]
 
 
-def build_agent(model: BaseChatModel, *, system_prompt: str | None = None) -> Any:
-    """Build the read-only verifier's LangGraph agent: exactly the two tools
-    in TOOLS, no checkpointer.
+class UnknownRoleError(Exception):
+    """Raised by [build_agent_for_role] when `role` is not a ROLE_REGISTRY
+    key — including the empty string and None, the shapes a malformed or
+    absent envelope `Role` produces (D-11, T-57-06-02). Carries the
+    offending role string so the caller's fail-closed termination path can
+    report it verbatim."""
 
-    response_format=ToolStrategy(GateDecision) is the structured-output
-    wiring verdict.py's docstring declares as the reason GateDecision is a
-    pydantic.BaseModel: the model emits its verdict by calling a synthesized
-    GateDecision tool, and the loop returns the validated instance as
-    `structured_response`. Without it every final message is prose, and
-    verdict.classify_verdict (D-04, strict json.loads) fail-closes to
-    BLOCKED — making APPROVED/REPAIRABLE structurally unreachable (proven
-    live on kind, 2026-07-19: a red gate escalated at attempt 1 instead of
-    REPAIRABLE→repair because the LLM's prose verdict never parsed)."""
+    def __init__(self, role: str | None) -> None:
+        self.role = role
+        super().__init__(f"unknown or absent Role: {role!r}")
+
+
+class EmissionExhaustedError(Exception):
+    """Raised by [run_agent], for role=="planner" ONLY, when the planner
+    agent loop hits RECURSION_LIMIT without ever producing a schema-valid
+    ChildCRDEmission (plan 57-20 HARDENING c) — the deterministic
+    reclassification of the 57-15 recursion crash into a fail-closed
+    emission miss. `__main__.py`'s planner branch catches this and routes
+    it through `_fail_emission_miss` (terminalReason="invalid_output")
+    instead of the generic "agent-error" path. Every other role's
+    GraphRecursionError propagates UNCHANGED — this is not a general
+    recursion-limit handler."""
+
+
+class ReduceDecision(pydantic.BaseModel):
+    """The structured-output document a `reduce`-role dispatch returns
+    (Phase 63 plan 08, MIG-06's removal prerequisite) — the LangGraph
+    successor to the CLI reduce judge's file-based reduce.json contract
+    (task_reduce.tmpl, Phase 56 D-04). The reduce role carries ZERO tools
+    (Phase 56 D-06: refs, never blobs), so it cannot write a file the way
+    the CLI judge does; winner and rationale return through this
+    ToolStrategy-synthesized structured response instead — the same
+    mechanism verdict.GateDecision already proves for the read-only
+    verifier role.
+
+    Confirmed (this plan's own required grep, recorded in the SUMMARY) that
+    no Go consumer reads a reduce dispatch's EnvelopeOut.Verdict — only
+    EnvelopeOut.Reduce.Winner, via task_controller.go's
+    handleTidepoolJudgeCompletion — so swapping this role's
+    response_format model off GateDecision is not a breaking wire change.
+    """
+
+    winner: str = ""
+    rationale: str = ""
+
+
+def validate_reduce_winner(result_text: str, sibling_names: list[str]) -> str:
+    """Validate a `reduce`-role dispatch's structured winner selection
+    against the declared sibling names, fail-closed (Phase 63 plan 08) —
+    mirrors the controller's own fail-closed membership check
+    (task_controller.go's handleTidepoolJudgeCompletion, D-08/D-09):
+    returns the winner ONLY on an EXACT, verbatim match against one of
+    `sibling_names` — no case-folding, no whitespace-trimming, no
+    near-match normalization.
+
+    Returns "" (never a guessed default) when `result_text` is not a
+    parseable ReduceDecision document (including the prose fallback
+    `run_agent` returns when the model never called the synthesized
+    structured-output tool — RESEARCH.md Pitfall 1), when the parsed
+    winner is empty, or when the parsed winner is not a member of
+    `sibling_names`. An empty return here is NOT a dispatch-level failure
+    — `__main__.py`'s reduce branch still exits 0; the controller's own
+    fail-closed membership check is what fails the whole reduce group on
+    an empty/invalid winner (Phase 56 D-08/D-09), never this function.
+    """
+    try:
+        parsed = ReduceDecision.model_validate_json(result_text)
+    except (pydantic.ValidationError, ValueError, TypeError):
+        return ""
+    if parsed.winner and parsed.winner in sibling_names:
+        return parsed.winner
+    return ""
+
+
+# ROLE_REGISTRY resolves an envelope `Role` to the (tools, response_format)
+# pair a dispatch of that role receives — D-11's fail-closed authority: a
+# role not present here gets NO tools, never a default/union superset.
+ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
+    # The original read-only behavior, byte-preserved.
+    "verifier": ([git_read, run_gate_command], ToolStrategy(GateDecision)),
+    # D-08's authoring tools, gated to this role alone.
+    "planner": (
+        [git_read, read_file, write_file, edit_file, run_gate_command],
+        ToolStrategy(ChildCRDEmission),
+    ),
+    # Zero tools, intentionally. Phase 56 D-06: "the reducer receives refs,
+    # never blobs" — a reduce dispatch judges from declared prompt text
+    # alone. RESEARCH.md Open Question 1 resolves to START zero-tool;
+    # extending to a bounded `children/*.json` read is a later decision.
+    # Full git_read/worktree access would reopen the boundary Phase 56
+    # deliberately drew around the reducer. Phase 63 plan 08: response_format
+    # is now ReduceDecision (winner + rationale), not GateDecision — the
+    # winner returns as structured output because this role has no write
+    # tool to satisfy task_reduce.tmpl's CLI-only reduce.json file
+    # contract; that channel dies with the CLI (MIG-06). The zero-tool
+    # list itself is UNCHANGED.
+    "reduce": ([], ToolStrategy(ReduceDecision)),
+    # Phase 60 MIG-05/D-13: the task-executor rung — the planner's authoring
+    # tool set PLUS the new bounded command-execution tool (run_command),
+    # which the executor needs to run its own build/test/lint commands.
+    # response_format is None (prose-only): the model's text plays a
+    # smaller correctness role here since the deterministic commit
+    # (__main__.py's executor branch) is the real product of record, not a
+    # structured emission the model must validate against — verified against
+    # the pinned langchain==1.3.14: create_agent accepts response_format=None
+    # and simply skips synthesizing a structured-output tool.
+    "executor": (
+        [git_read, read_file, write_file, edit_file, run_gate_command, run_command],
+        None,
+    ),
+}
+
+
+def build_agent_for_role(
+    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None
+) -> Any:
+    """Build the LangGraph agent for `role`, resolving its tool set and
+    response_format from ROLE_REGISTRY exactly once (D-11).
+
+    Raises UnknownRoleError for any role that is not a registry key —
+    including "" and None, which cover a malformed or absent envelope Role.
+    Fail closed means NO TOOLS, never a superset: there is no
+    default-to-verifier fallback and no tool-list union.
+    """
+    if role not in ROLE_REGISTRY:
+        raise UnknownRoleError(role)
+    tools, response_format = ROLE_REGISTRY[role]
     return create_agent(
         model,
-        tools=TOOLS,
+        tools=tools,
         system_prompt=system_prompt,
-        response_format=ToolStrategy(GateDecision),
+        response_format=response_format,
     )
 
 
-def run_agent(model: BaseChatModel, prompt: str) -> str:
-    """Invoke the agent and return the verdict JSON, falling back to the
-    final message's text.
+def build_agent(model: BaseChatModel, *, system_prompt: str | None = None) -> Any:
+    """Retained for compatibility: a thin `build_agent_for_role(model,
+    "verifier", ...)` wrapper. New callers should prefer
+    `build_agent_for_role` directly so the role that selected the tool set
+    is explicit at the call site."""
+    return build_agent_for_role(model, "verifier", system_prompt=system_prompt)
+
+
+def _safe_int(value: Any) -> int:
+    """Coerce `value` to a non-negative-by-construction int, contributing 0
+    for anything that is not a plain int (including bool, which is a Python
+    int subclass but never a valid token count here) AND for a negative int
+    (an anomalous provider report must never subtract from aggregated
+    usage, which would ride the sink into a negative estimatedCostCents
+    the manager's budget accumulator deducts from recorded spend) — never
+    raises."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return 0
+
+
+def _add_usage_entry(totals: dict[str, int], entry: Any) -> None:
+    """Fold one UsageMetadata-shaped mapping into `totals` in place. Total:
+    a non-dict entry, a missing key, a missing/non-dict `input_token_details`,
+    or an unexpected value type contributes 0 for that piece rather than
+    raising (T-64-17) — this runs inside the path that must still write a
+    terminal envelope even when the agent loop itself failed."""
+    if not isinstance(entry, dict):
+        return
+    totals["input_tokens"] += _safe_int(entry.get("input_tokens"))
+    totals["output_tokens"] += _safe_int(entry.get("output_tokens"))
+    details = entry.get("input_token_details")
+    if isinstance(details, dict):
+        # Anthropic populates both cache_read and cache_creation; OpenAI
+        # populates cache_read only (it publishes no cache-write fee), so
+        # cache_creation_tokens stays 0 for OpenAI dispatches by
+        # construction here, never by vendor branching.
+        totals["cache_read_tokens"] += _safe_int(details.get("cache_read"))
+        totals["cache_creation_tokens"] += _safe_int(details.get("cache_creation"))
+
+
+def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int]:
+    """Total, provider-agnostic summation over every LLM invocation of one
+    `run_agent` call (DEC-2b) — the flattened raw-usage contract
+    `{input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+    iterations}` plan 64-04's pricing consumer expects.
+
+    Prefers `get_usage_metadata_callback()`'s capture (`cb.usage_metadata`,
+    a dict keyed by model name): summed over `.values()` rather than a
+    hardcoded model name, since this image builds exactly one model per pod
+    (normally exactly one entry). Falls back to summing `usage_metadata`
+    across the `AIMessage` entries of `result["messages"]` ONLY when the
+    callback captured nothing (an empty dict — e.g. a fake/test model that
+    never routes through LangChain's real callback-manager plumbing) —
+    never takes only the LAST message, which would under-count every
+    multi-round dispatch.
+
+    `iterations` (DEC-3) is the count of `AIMessage` instances in
+    `result["messages"]`, or 0 when `result` is None because the invoke
+    raised before producing one.
+
+    Never raises: every lookup is defensively typed so a missing key, a
+    None mapping, or an unexpected shape contributes 0 rather than crashing
+    the terminal-envelope write path (T-64-17)."""
+    totals = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+    }
+    if isinstance(usage_metadata_by_model, dict) and usage_metadata_by_model:
+        for entry in usage_metadata_by_model.values():
+            _add_usage_entry(totals, entry)
+    elif isinstance(result, dict):
+        for message in result.get("messages") or []:
+            _add_usage_entry(totals, getattr(message, "usage_metadata", None))
+
+    iterations = 0
+    if isinstance(result, dict):
+        messages = result.get("messages")
+        if isinstance(messages, list):
+            iterations = sum(1 for message in messages if isinstance(message, AIMessage))
+
+    return {**totals, "iterations": iterations}
+
+
+def run_agent(
+    model: BaseChatModel,
+    prompt: str,
+    role: str = "verifier",
+    level: str = "plan",
+    rung: str = "",
+    *,
+    system_prompt: str | None = None,
+    usage_sink: dict[str, Any] | None = None,
+) -> str:
+    """Invoke the agent for `role` and return its structured output as JSON,
+    falling back to the final message's text.
 
     The happy path serializes `structured_response` (the ToolStrategy-
-    validated GateDecision) with by_alias=True — byte-compatible with what
-    verdict.classify_verdict parses. A run that ends without calling the
-    GateDecision tool leaves structured_response unset (verified at the
-    pinned langchain==1.3.14: no retry, no raise); the prose fallback then
-    classifies fail-closed to BLOCKED downstream — never a silent APPROVED.
+    validated instance of the role's response model — GateDecision for
+    verifier, ReduceDecision for reduce, ChildCRDEmission for planner) with
+    by_alias=True — byte-compatible with what each consumer parses. A run
+    that ends without calling the synthesized structured-output tool leaves
+    structured_response unset (verified at the pinned langchain==1.3.14: no
+    retry, no raise); the
+    prose fallback is what a fail-closed caller (verdict.classify_verdict
+    today; plan 57-08 for the planner path) then classifies as unsuccessful
+    — never a silent success. The executor role's response_format is None
+    (D-13, prose-only — see ROLE_REGISTRY), so it always takes the prose
+    fallback path; __main__.py's executor branch never reads
+    structured_response.
 
     Passes `config={"recursion_limit": RECURSION_LIMIT}` EXPLICITLY at
     invoke time — never rely on create_agent's framework default.
+
+    The planner role splits the HOW from the WHAT (plan 57-20 ROOT fix):
+    its system_prompt is the compiled-in
+    `render_planner_system_prompt(level, rung)` emission contract (Phase
+    57.1 plan 03 generalized this to every rung — `level` selects the child
+    Kind + required parent-ref field, defaulting to "plan"/Task for callers
+    that omit it; 63-14 relap gap-closure added `rung`, which gates the
+    ordinary-planner-only planning_markdown instruction), while the raw
+    `prompt` (the fixture's WHAT-to-do text) still goes in as the user-turn
+    message content, unchanged. The executor role (Phase 60 MIG-05) splits
+    the same way using the compiled-in `render_executor_system_prompt()` (no
+    `level`/`rung` branching — one contract).
+
+    The reduce role (Phase 63 plan 08) splits the same way, but this
+    function has no access to the envelope's sibling table, so it cannot
+    render the reduce prompt itself the way it renders the planner/executor
+    ones. The CALLER (verifier.__main__, which does hold the envelope)
+    renders it via `reduce_prompt.render_reduce_system_prompt` and threads
+    the result in through the keyword-only `system_prompt` parameter; when
+    role=="reduce" and a `system_prompt` is supplied, it is used verbatim.
+    A reduce call made WITHOUT a `system_prompt` — or any other role —
+    falls through to the unchanged `system_prompt=prompt` default (D-A4) —
+    no emission or reduce contract leaks to verifier/planner/executor.
+
+    usage_sink (D-1, plan 64-05): an optional keyword-only dict this
+    function populates IN PLACE with the flattened raw-usage contract
+    `{input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+    iterations}` — never returned, so the return type/contract stays `-> str`
+    unchanged (DEC-2: changing the return type to a tuple would break
+    `main()`'s injected `run_agent_fn: Callable[..., str]` seam and roughly
+    ten test doubles across four test files for no contract gain). Summed
+    across EVERY LLM invocation of this call via
+    `get_usage_metadata_callback()` (DEC-2b) — never sampled from only the
+    last message, which would under-count any multi-round tool-calling
+    dispatch. Populated via try/finally around the invoke, so a
+    GraphRecursionError (a recursion-exhausted planner still burned tokens)
+    still leaves the sink fully populated before re-raising — never
+    partially written, never a KeyError for a downstream reader. `iterations`
+    (DEC-3) counts LLM invocations, i.e. the number of `AIMessage` instances
+    in the returned message list — matching what "iterations" meant for the
+    removed CLI runtime (one stream turn per iteration); it is informational
+    only, no cap or gate reads it. When `usage_sink` is None (the default),
+    this function behaves exactly as before D-1.
     """
-    compiled = build_agent(model, system_prompt=prompt)
-    result = compiled.invoke(
-        {"messages": [{"role": "user", "content": prompt}]},
-        config={"recursion_limit": RECURSION_LIMIT},
-    )
-    structured = result.get("structured_response")
-    if isinstance(structured, GateDecision):
-        return structured.model_dump_json(by_alias=True)
+    if role == "planner":
+        resolved_system_prompt = render_planner_system_prompt(level, rung)
+    elif role == "executor":
+        resolved_system_prompt = render_executor_system_prompt()
+    elif role == "reduce" and system_prompt is not None:
+        resolved_system_prompt = system_prompt
+    else:
+        resolved_system_prompt = prompt
+    compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt)
+    result: dict[str, Any] | None = None
+    with get_usage_metadata_callback() as usage_callback:
+        try:
+            try:
+                result = compiled.invoke(
+                    {"messages": [{"role": "user", "content": prompt}]},
+                    config={"recursion_limit": RECURSION_LIMIT},
+                )
+            except GraphRecursionError as exc:
+                if role == "planner":
+                    # HARDENING (c): a schema-blind/non-converging planner
+                    # loop must fail CLOSED as a structured emission miss,
+                    # never crash as an opaque agent-error — see
+                    # EmissionExhaustedError. An executor's recursion
+                    # exhaustion is a DIFFERENT failure shape (no
+                    # child-emission contract to miss) and falls through to
+                    # the bare `raise` below, unchanged.
+                    raise EmissionExhaustedError(str(exc)) from exc
+                raise
+        finally:
+            if usage_sink is not None:
+                usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
+    _, response_format = ROLE_REGISTRY[role]
+    if response_format is not None:
+        expected_type = response_format.schema
+        structured = result.get("structured_response")
+        if isinstance(structured, expected_type):
+            return structured.model_dump_json(by_alias=True)
     content = result["messages"][-1].content
     return content if isinstance(content, str) else str(content)
