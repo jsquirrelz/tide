@@ -27,9 +27,12 @@ import (
 	"net/http/httputil"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // RouteSpec is a (method, path-prefix) tuple for the per-Project credproxy
@@ -75,6 +78,8 @@ func (r RouteSpec) effectiveProvider() string {
 // is short-circuited locally (HTTP 400 + X-Tide-Billing-Halt: true) without
 // contacting the upstream. This prevents context ramps after a billing dry-out.
 type Proxy struct {
+	Endpoint *pkgdispatch.InferenceEndpoint
+
 	SigningKey      []byte // from Secret tide-signing-key (envFrom)
 	ExpectedTaskUID string // from env TIDE_TASK_UID
 
@@ -216,6 +221,8 @@ func (p *Proxy) teeBody(body []byte) {
 // to that route's own key; Host is set to that route's upstream Host; all
 // other headers (including anthropic-version) pass through unchanged.
 func (p *Proxy) Handler() (http.Handler, error) {
+	inferenceFlight := make(chan struct{}, 1)
+
 	if err := validateUpstreamOverrides(p.UpstreamOverrides); err != nil {
 		return nil, err
 	}
@@ -226,16 +233,15 @@ func (p *Proxy) Handler() (http.Handler, error) {
 	proxies := make(map[string]*httputil.ReverseProxy, len(providerRoutes))
 
 	for _, route := range providerRoutes {
+		if p.Endpoint != nil && route.Prefix != "/"+p.Endpoint.Vendor() {
+			continue
+		}
 		realKey, hasKey := p.ProviderKeys[route.Prefix]
 		if !hasKey || realKey == "" {
 			continue
 		}
 
-		upstreamURL := route.Upstream
-		if override := p.UpstreamOverrides[route.Prefix]; override != "" {
-			upstreamURL = override
-		}
-		upstream, err := parseUpstreamURL(upstreamURL)
+		upstream, err := p.endpointUpstream(route)
 		if err != nil {
 			return nil, err
 		}
@@ -276,6 +282,18 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		// paths). Success responses (< 400) are never read, so streaming
 		// completions are untouched.
 		rp.ModifyResponse = func(resp *http.Response) error {
+			// The SDK follows redirects by default. A named endpoint cannot move
+			// inference to a different destination through an upstream Location.
+			if p.Endpoint != nil && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+				_ = resp.Body.Close()
+				resp.StatusCode = http.StatusBadGateway
+				resp.Header.Del("Location")
+				resp.Body = io.NopCloser(strings.NewReader("inference endpoint redirect refused"))
+				resp.ContentLength = int64(len("inference endpoint redirect refused"))
+				resp.Header.Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+				return nil
+			}
+
 			if resp.StatusCode < 400 {
 				return nil
 			}
@@ -318,6 +336,18 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		// refused before any upstream contact — reusing the existing
 		// unlisted-route refusal shape (CR-04).
 		route, strippedPath, ok := lookupRoute(r.URL.Path)
+		if p.Endpoint != nil {
+			select {
+			case inferenceFlight <- struct{}{}:
+				defer func() { <-inferenceFlight }()
+			default:
+				http.Error(w, "inference endpoint request already in flight", http.StatusTooManyRequests)
+				return
+			}
+		}
+		if !p.enforceEndpointRequest(w, r, strippedPath) {
+			return
+		}
 		rp, hasProxy := proxies[route.Prefix]
 		if !ok || !hasProxy || !p.isAllowedForRoute(route, r.Method, strippedPath) {
 			http.Error(w, "forbidden: route not allowed", http.StatusForbidden)

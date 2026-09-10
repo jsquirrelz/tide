@@ -277,7 +277,15 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
         if isinstance(messages, list):
             iterations = sum(1 for message in messages if isinstance(message, AIMessage))
 
-    return {**totals, "iterations": iterations}
+    # Missing metadata on any model reply means monetary settlement remains
+    # unknown even if earlier calls reported tokens. An exception has no
+    # complete result transcript and is conservatively unsettled as well.
+    replies = [m for m in (result.get("messages") or []) if isinstance(m, AIMessage)] if isinstance(result, dict) else []
+    complete = bool(replies) and all(
+        isinstance(m.usage_metadata, dict) and all(type(m.usage_metadata.get(k)) is int and m.usage_metadata[k] >= 0 for k in ("input_tokens", "output_tokens"))
+        for m in replies
+    )
+    return {**totals, "iterations": iterations, "usage_complete": complete}
 
 
 def run_agent(

@@ -624,11 +624,14 @@ func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tide
 		// rejected schema change; see docs/observability.md).
 		TraceParent: traceparentForLevel(project, parentSpanIDHex, true),
 	}
-	job := podjob.BuildJobSpec(opts)
+	job, buildErr := podjob.BuildJobSpecChecked(opts)
+	if buildErr != nil {
+		return ctrl.Result{}, buildErr
+	}
 	if err := owner.EnsureOwnerRef(job, ph, r.Scheme); err != nil {
 		return ctrl.Result{}, fmt.Errorf("ensure owner ref on planner job: %w", err)
 	}
-	if err := r.Create(ctx, job); err != nil {
+	if err := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); err != nil {
 		if !apierrors.IsAlreadyExists(err) {
 			return ctrl.Result{}, fmt.Errorf("create planner job: %w", err)
 		}

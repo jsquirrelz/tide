@@ -504,6 +504,11 @@ spec:
                   Subagent declares provider+model selection for planner/executor dispatch
                   (Phase 3 D-C2). When empty, Helm-chart defaults apply.
                 properties:
+                  endpoint:
+                    description: Endpoint selects an operator-managed named inference
+                      profile.
+                    pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
+                    type: string
                   image:
                     description: |-
                       Image is the default subagent image reference for all levels.
@@ -518,6 +523,11 @@ spec:
                           Milestone optionally overrides settings for the planner that authors
                           MILESTONE.md (the Project-level planning dispatch).
                         properties:
+                          endpoint:
+                            description: Endpoint selects an operator-managed named
+                              inference profile.
+                            pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
+                            type: string
                           image:
                             description: |-
                               Image is the per-level subagent container image override, active
@@ -559,6 +569,11 @@ spec:
                           Phase optionally overrides settings for the planner that authors phase
                           briefs.
                         properties:
+                          endpoint:
+                            description: Endpoint selects an operator-managed named
+                              inference profile.
+                            pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
+                            type: string
                           image:
                             description: |-
                               Image is the per-level subagent container image override, active
@@ -600,6 +615,11 @@ spec:
                           Plan optionally overrides settings for the planner that authors
                           PLAN.md and the task DAG (two dispatches share this one slot).
                         properties:
+                          endpoint:
+                            description: Endpoint selects an operator-managed named
+                              inference profile.
+                            pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
+                            type: string
                           image:
                             description: |-
                               Image is the per-level subagent container image override, active
@@ -640,6 +660,11 @@ spec:
                         description: Task optionally overrides settings for the task
                           executor (diffs).
                         properties:
+                          endpoint:
+                            description: Endpoint selects an operator-managed named
+                              inference profile.
+                            pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
+                            type: string
                           image:
                             description: |-
                               Image is the per-level subagent container image override, active
@@ -700,6 +725,11 @@ spec:
                     - amazon
                     - google
                     - xai
+                    type: string
+                  verifierEndpoint:
+                    description: VerifierEndpoint selects a separate profile for all
+                      independent verifier seats.
+                    pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
                     type: string
                 type: object
               targetRepo:
@@ -1328,6 +1358,12 @@ spec:
                   tokensSpent:
                     description: TokensSpent is the cumulative token count spent since
                       WindowStart.
+                    format: int64
+                    type: integer
+                  unknownCostDispatches:
+                    description: |-
+                      UnknownCostDispatches counts reports with unknown monetary settlement.
+                      Their conservative reservation debit remains in CostSpentCents.
                     format: int64
                     type: integer
                   windowStart:

@@ -67,6 +67,9 @@ func RollUpUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Pro
 		patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
 
 		// Accumulate token and cost tallies.
+		if usage.CostUnknown {
+			latest.Status.Budget.UnknownCostDispatches++
+		}
 		latest.Status.Budget.TokensSpent += usage.InputTokens + usage.OutputTokens
 		latest.Status.Budget.CostSpentCents += usage.EstimatedCostCents
 

@@ -35,6 +35,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -45,6 +46,7 @@ import (
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // ---------- fixture helpers ----------
@@ -365,5 +367,96 @@ func TestPrepareDispatch_FailedPriorAttemptStillExhausts(t *testing.T) {
 	var maErr *maxAttemptsError
 	if !errors.As(err, &maErr) {
 		t.Errorf("err type = %T; want *maxAttemptsError", err)
+	}
+}
+
+// Capacity denial is a normal retryable Create failure for named endpoints.
+// It must not persist Running for a Job that was never admitted.
+func TestRepairDispatchCreateFailureRetainsVerifyingAttempt(t *testing.T) {
+	ctx := context.Background()
+	s := fakeSchemeWithAll(t)
+	task := newRaceTask("repair-capacity", "repair-capacity")
+	task.Status.Attempt = 1
+	task.Status.Phase = tideprojectv1alpha3.LevelPhaseVerifying
+	project := newRaceProject("repair-project", 3)
+	old := newRaceJob(task.UID, 1, batchv1.JobCondition{Type: batchv1.JobComplete, Status: corev1.ConditionTrue})
+	deny := true
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(task, project, old).
+		WithStatusSubresource(&tideprojectv1alpha3.Task{}, &tideprojectv1alpha3.Project{}).
+		WithInterceptorFuncs(interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if _, ok := obj.(*batchv1.Job); ok && deny {
+				return errors.New("capacity exhausted")
+			}
+			return c.Create(ctx, obj, opts...)
+		}}).Build()
+	deps := newRaceReconcilerDeps()
+	deps.Reservations = budget.NewReservationStore()
+	r := &TaskReconciler{Client: c, Scheme: s, Deps: deps}
+	out := pkgdispatch.EnvelopeOut{Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictRepairable}}
+	if _, err := r.dispatchRepairAttempt(ctx, task, project, out); err == nil {
+		t.Fatal("Create denial lost")
+	}
+	fresh := &tideprojectv1alpha3.Task{}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(task), fresh); err != nil {
+		t.Fatal(err)
+	}
+	if fresh.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifying || fresh.Status.Attempt != 1 {
+		t.Fatalf("blocked Create stranded task at %s attempt %d", fresh.Status.Phase, fresh.Status.Attempt)
+	}
+	deny = false
+	if _, err := r.dispatchRepairAttempt(ctx, fresh, project, out); err != nil {
+		t.Fatal(err)
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 2 {
+		t.Fatalf("wanted original and one repair Job, got %d", len(jobs.Items))
+	}
+}
+
+// A successful Create followed by a status conflict must reuse the same N+1 Job.
+func TestRepairDispatchStatusConflictReusesCreatedJob(t *testing.T) {
+	ctx := context.Background()
+	s := fakeSchemeWithAll(t)
+	task := newRaceTask("repair-conflict", "repair-conflict")
+	task.Status.Attempt = 1
+	task.Status.Phase = tideprojectv1alpha3.LevelPhaseVerifying
+	project := newRaceProject("repair-project", 3)
+	old := newRaceJob(task.UID, 1, batchv1.JobCondition{Type: batchv1.JobComplete, Status: corev1.ConditionTrue})
+	conflict := true
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(task, project, old).
+		WithStatusSubresource(&tideprojectv1alpha3.Task{}, &tideprojectv1alpha3.Project{}).
+		WithInterceptorFuncs(interceptor.Funcs{SubResourcePatch: func(ctx context.Context, c client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+			if _, ok := obj.(*tideprojectv1alpha3.Task); ok && conflict {
+				conflict = false
+				return apierrors.NewConflict(tideprojectv1alpha3.GroupVersion.WithResource("tasks").GroupResource(), obj.GetName(), errors.New("fixture concurrent status writer"))
+			}
+			return c.SubResource(sub).Patch(ctx, obj, patch, opts...)
+		}}).Build()
+	deps := newRaceReconcilerDeps()
+	deps.Reservations = budget.NewReservationStore()
+	r := &TaskReconciler{Client: c, Scheme: s, Deps: deps}
+	out := pkgdispatch.EnvelopeOut{Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictRepairable}}
+	if _, err := r.dispatchRepairAttempt(ctx, task, project, out); !apierrors.IsConflict(err) {
+		t.Fatalf("wanted injected status conflict, got %v", err)
+	}
+	fresh := &tideprojectv1alpha3.Task{}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(task), fresh); err != nil {
+		t.Fatal(err)
+	}
+	if fresh.Status.Attempt != 1 {
+		t.Fatal("conflict persisted attempted status")
+	}
+	if _, err := r.dispatchRepairAttempt(ctx, fresh, project, out); err != nil {
+		t.Fatal(err)
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 2 || fresh.Status.Attempt != 2 || fresh.Status.Phase != tideprojectv1alpha3.LevelPhaseRunning {
+		t.Fatalf("repair retry minted another attempt: jobs=%d attempt=%d phase=%s", len(jobs.Items), fresh.Status.Attempt, fresh.Status.Phase)
 	}
 }

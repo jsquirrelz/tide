@@ -584,6 +584,16 @@ type TournamentPanelDecision struct {
 // on a reconcile that lands after a manager crash between the panel-landed
 // and settlement markers.
 type TournamentPanelUsage struct {
+	// EndpointName and EndpointDigest retain named inference provenance across restart.
+	// +optional
+	EndpointName string `json:"endpointName,omitempty"`
+	// +optional
+	EndpointDigest string `json:"endpointDigest,omitempty"`
+	// +optional
+	CostSource string `json:"costSource,omitempty"`
+	// +optional
+	CostUnknown bool `json:"costUnknown,omitempty"`
+
 	// InputTokens sums InputTokens across every candidate's K panel seats.
 	// +optional
 	InputTokens int64 `json:"inputTokens,omitempty"`

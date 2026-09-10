@@ -18,6 +18,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 # Copy only what the binary needs (see .dockerignore for exclusions).
 COPY cmd/credproxy/ cmd/credproxy/
 COPY internal/credproxy/ internal/credproxy/
+COPY pkg/dispatch/ pkg/dispatch/
 
 # Static binary: no CGO, stripped symbols for a smaller image.
 RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod \

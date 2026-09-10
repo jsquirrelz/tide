@@ -207,6 +207,16 @@ type PlanAdmissionConfig struct {
 // read backwards from what operators expect — see
 // docs/migration/v1alpha2-to-v1alpha3.md.
 type SubagentConfig struct {
+	// VerifierEndpoint selects a separate profile for all independent verifier seats.
+	// +optional
+	// +kubebuilder:validation:Pattern="^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+	VerifierEndpoint string `json:"verifierEndpoint,omitempty"`
+
+	// Endpoint selects an operator-managed named inference profile.
+	// +optional
+	// +kubebuilder:validation:Pattern="^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+	Endpoint string `json:"endpoint,omitempty"`
+
 	// Image is the default subagent image reference for all levels.
 	// Example: "ghcr.io/jsquirrelz/tide-langgraph-verifier:v1.0.9".
 	// +optional
@@ -264,6 +274,11 @@ type LevelOverrides struct {
 
 // LevelConfig declares the per-level subagent override (Phase 3 D-C2).
 type LevelConfig struct {
+	// Endpoint selects an operator-managed named inference profile.
+	// +optional
+	// +kubebuilder:validation:Pattern="^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+	Endpoint string `json:"endpoint,omitempty"`
+
 	// Model identifier for this level (e.g., "claude-haiku-4-5").
 	// +optional
 	Model string `json:"model,omitempty"`
@@ -467,6 +482,11 @@ type GitStatus struct {
 // apply to this struct — it carries only spend counters (tokensSpent,
 // costSpentCents, windowStart), not a derived execution plan.
 type BudgetStatus struct {
+	// UnknownCostDispatches counts reports with unknown monetary settlement.
+	// Their conservative reservation debit remains in CostSpentCents.
+	// +optional
+	UnknownCostDispatches int64 `json:"unknownCostDispatches,omitempty"`
+
 	// TokensSpent is the cumulative token count spent since WindowStart.
 	// +optional
 	TokensSpent int64 `json:"tokensSpent,omitempty"`

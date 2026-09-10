@@ -160,6 +160,15 @@ func main() {
 			unresolvedKeyEnvVars = append(unresolvedKeyEnvVars, route.KeyEnvVar)
 		}
 	}
+	endpoint, endpointErr := credproxy.ParseEndpoint(os.Getenv("TIDE_INFERENCE_ENDPOINT"))
+	if endpointErr != nil {
+		log.Error(endpointErr, "invalid inference endpoint")
+		os.Exit(1)
+	}
+	if endpoint != nil {
+		key := requireEnv(log, "TIDE_ENDPOINT_API_KEY")
+		providerKeys = map[string]string{"/" + endpoint.Vendor(): key}
+	}
 	if len(providerKeys) == 0 {
 		log.Error(nil, "no provider API key configured; at least one provider route's key env var must be set",
 			"triedEnvVars", unresolvedKeyEnvVars)
@@ -200,6 +209,7 @@ func main() {
 		SigningKey:         signingKey,
 		ExpectedTaskUID:    taskUID,
 		ProviderKeys:       providerKeys,
+		Endpoint:           endpoint,
 		UpstreamOverrides:  upstreamOverrides,
 		ListenAddr:         listenAddr,
 		CertFile:           certDir + "/cert.pem",

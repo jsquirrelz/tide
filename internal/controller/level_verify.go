@@ -326,7 +326,7 @@ func dispatchLevelVerifier(
 		}
 	}
 	agentName, agentEmail := resolveAgentIdentity(project, deps.HelmProviderDefaults)
-	job := podjob.BuildJobSpec(podjob.BuildOptions{
+	job, buildErr := podjob.BuildJobSpecChecked(podjob.BuildOptions{
 		Kind:           podjob.JobKindVerifier,
 		ParentObj:      target.Obj,
 		Level:          target.Level,
@@ -366,6 +366,10 @@ func dispatchLevelVerifier(
 		OTLPHeadersSecret:   deps.OTLPHeadersSecret,
 		EgressProxyEndpoint: deps.EgressProxyEndpoint,
 	})
+	if buildErr != nil {
+		releaseOnError()
+		return ctrl.Result{}, buildErr
+	}
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + level +
 	// task-uid but not the project label (mirrors dispatchVerifier's own
 	// post-build label stamp, task_controller.go:2244-2257) —
@@ -383,7 +387,7 @@ func dispatchLevelVerifier(
 		releaseOnError()
 		return ctrl.Result{}, fmt.Errorf("ensure owner ref on level verifier job: %w", oErr)
 	}
-	if createErr := c.Create(ctx, job); createErr != nil {
+	if createErr := deps.EndpointAdmission.Create(ctx, c, job); createErr != nil {
 		if !apierrors.IsAlreadyExists(createErr) {
 			releaseOnError()
 			return ctrl.Result{}, fmt.Errorf("create level verifier job: %w", createErr)
@@ -430,12 +434,9 @@ func buildLevelVerifierEnvelopeIn(
 		Branch:     runBranch,
 		// D-01: derived from the target UID + fixed attempt tuple, never
 		// minted — same shape as the Task verifier's own stamp.
-		LoopRunID: uid,
-		AttemptID: fmt.Sprintf("%s-%d", uid, 1),
-		Provider: pkgdispatch.ProviderSpec{
-			Vendor: resolveVerifierVendor(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults),
-			Model:  resolveVerifierModel(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults),
-		},
+		LoopRunID:     uid,
+		AttemptID:     fmt.Sprintf("%s-%d", uid, 1),
+		Provider:      resolveVerifierProvider(project, target.Level, resolveVerifierVendor(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults), resolveVerifierModel(project, target.Level, deps.VerifyDefaults, deps.HelmProviderDefaults), deps.HelmProviderDefaults),
 		ProxyEndpoint: credproxyEndpoint,
 		SignedToken:   token,
 		Verify: &pkgdispatch.VerifyContext{

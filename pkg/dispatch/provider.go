@@ -33,6 +33,10 @@ package dispatch
 // time. Validation of Params keys/values is the provider implementation's
 // responsibility — pkg/dispatch only guarantees the bytes round-trip.
 type ProviderSpec struct {
+	// EndpointRef selects an operator profile; a missing resolution fails closed.
+	EndpointRef string             `json:"endpointRef,omitempty"`
+	Endpoint    *InferenceEndpoint `json:"endpoint,omitempty"`
+
 	// Vendor is the provider sentinel string the subagent image checks at
 	// startup. Canonical values are the recognized LLM provider ENTITIES
 	// (pkg/dispatch.IsRecognizedVendor, Phase 54 D-05): "anthropic",

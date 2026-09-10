@@ -174,6 +174,7 @@ def test_run_agent_usage_sink_missing_metadata_is_zero(monkeypatch, fixture_work
         "cache_read_tokens": 0,
         "cache_creation_tokens": 0,
         "iterations": 1,
+        "usage_complete": False,
     }
 
 

@@ -601,6 +601,11 @@ type Caps struct {
 // EnvelopeOut. Rolled up by the controller into Project.Status.budget at Task
 // completion (D-D2).
 type Usage struct {
+	EndpointName   string `json:"endpointName,omitempty"`
+	EndpointDigest string `json:"endpointDigest,omitempty"`
+	CostSource     string `json:"costSource,omitempty"`
+	CostUnknown    bool   `json:"costUnknown,omitempty"`
+
 	// InputTokens is the total input tokens consumed across all LLM calls
 	// during this task's execution.
 	InputTokens int64 `json:"inputTokens"`

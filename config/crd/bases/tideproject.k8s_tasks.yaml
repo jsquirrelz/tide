@@ -915,6 +915,16 @@ spec:
                       panel seats.
                     format: int64
                     type: integer
+                  costSource:
+                    type: string
+                  costUnknown:
+                    type: boolean
+                  endpointDigest:
+                    type: string
+                  endpointName:
+                    description: EndpointName and EndpointDigest retain named inference
+                      provenance across restart.
+                    type: string
                   estimatedCostCents:
                     description: |-
                       EstimatedCostCents sums EstimatedCostCents across every candidate's K

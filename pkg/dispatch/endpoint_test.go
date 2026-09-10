@@ -1,0 +1,88 @@
+package dispatch
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func endpointFixture() InferenceEndpoint {
+	input, output := int64(20), int64(40)
+	return InferenceEndpoint{Name: "fixture", Namespaces: []string{"test"}, Protocol: "openai-chat", BaseURL: "https://inference.example.invalid/api/v1", Model: "fixture-coder", Revision: "weights-r1", SecretName: "inference-key", SecretKey: "api-key", MaxConcurrent: 2, ReserveCents: 10, UsageMode: "fixed", InputCentsPerMillion: &input, OutputCentsPerMillion: &output}
+}
+
+func TestInferenceEndpointWire(t *testing.T) {
+	e := endpointFixture().WithDigest()
+	in := ProviderSpec{Vendor: e.Vendor(), Model: e.Model, EndpointRef: e.Name, Endpoint: &e}
+	data, err := json.MarshalIndent(in, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, '\n')
+	path := filepath.Join("testdata", "inference_endpoint_golden.json")
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != string(want) {
+		t.Fatal("endpoint wire drift; regenerate Go golden deliberately")
+	}
+	if err := in.ValidateEndpoint("test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.ValidateEndpoint("other"); err == nil {
+		t.Fatal("cross-namespace profile allowed")
+	}
+	in.Model = "other"
+	if err := in.ValidateEndpoint("test"); err == nil {
+		t.Fatal("model drift allowed")
+	}
+}
+
+func TestInferenceRegistryRejectsInvalidProfiles(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*InferenceEndpoint)
+	}{
+		{"invalid alias", func(e *InferenceEndpoint) { e.Name = "invalid-" }},
+		{"invalid namespace", func(e *InferenceEndpoint) { e.Namespaces = []string{"invalid-"} }},
+		{"invalid secret", func(e *InferenceEndpoint) { e.SecretName = "invalid-" }},
+		{"http", func(e *InferenceEndpoint) { e.BaseURL = "http://private.invalid/v1" }},
+		{"query", func(e *InferenceEndpoint) { e.BaseURL += "?secret=value" }},
+		{"fragment", func(e *InferenceEndpoint) { e.BaseURL += "#" }},
+		{"path", func(e *InferenceEndpoint) { e.BaseURL = "https://inference.invalid/a/../v1" }},
+		{"encoded", func(e *InferenceEndpoint) { e.BaseURL = "https://inference.invalid/%76%31" }},
+		{"credentials", func(e *InferenceEndpoint) { e.SecretKey = "" }},
+		{"capacity", func(e *InferenceEndpoint) { e.MaxConcurrent = 0 }},
+		{"revision", func(e *InferenceEndpoint) { e.Revision = "" }},
+		{"unknown priced", func(e *InferenceEndpoint) { e.UsageMode = "unknown" }},
+		{"router unpinned", func(e *InferenceEndpoint) { e.BaseURL = "https://openrouter.ai/api/v1" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := endpointFixture()
+			tc.edit(&e)
+			data, _ := json.Marshal([]InferenceEndpoint{e})
+			if _, err := ParseInferenceEndpoints(string(data)); err == nil {
+				t.Fatal("invalid profile accepted")
+			}
+		})
+	}
+	e := endpointFixture()
+	data, _ := json.Marshal([]InferenceEndpoint{e, e})
+	if _, err := ParseInferenceEndpoints(string(data)); err == nil {
+		t.Fatal("duplicate accepted")
+	}
+	data, _ = json.Marshal([]InferenceEndpoint{e})
+	for _, raw := range []string{string(data) + "{}", strings.Replace(string(data), `"name":`, `"unknown":1,"name":`, 1), "null", strings.Replace(string(data), `"name":`, `"name":"duplicate","name":`, 1)} {
+		if _, err := ParseInferenceEndpoints(raw); err == nil {
+			t.Fatal("invalid registry accepted")
+		}
+	}
+}

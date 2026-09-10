@@ -186,7 +186,7 @@ func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskU
 				if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
 					continue
 				}
-				msg := strings.TrimSpace(status.State.Terminated.Message)
+				msg := namedTerminationMessage(&pod, status.State.Terminated)
 				if msg == "" {
 					continue
 				}
@@ -300,7 +300,7 @@ func (r *PodStatusEnvelopeReader) readVerifierTermination(ctx context.Context, t
 			if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
 				continue
 			}
-			msg := strings.TrimSpace(status.State.Terminated.Message)
+			msg := namedTerminationMessage(&pod, status.State.Terminated)
 			if msg == "" {
 				continue
 			}
@@ -452,7 +452,7 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 			if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
 				continue
 			}
-			msg := strings.TrimSpace(status.State.Terminated.Message)
+			msg := namedTerminationMessage(&pod, status.State.Terminated)
 			if msg == "" {
 				continue
 			}
@@ -540,6 +540,8 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 // Calling Run from inside Reconcile() is forbidden (Pitfall 1 — blocks the
 // reconciler goroutine on long-running I/O).
 type PodJobBackend struct {
+	EndpointAdmission *EndpointAdmission
+
 	Client         client.Client
 	Scheme         *runtime.Scheme
 	SubagentImage  string
@@ -670,7 +672,10 @@ func (b *PodJobBackend) Run(ctx context.Context, in pkgdispatch.EnvelopeIn) (pkg
 	}
 
 	// 5. Build the Job spec.
-	job := BuildJobSpec(opts)
+	job, buildErr := BuildJobSpecChecked(opts)
+	if buildErr != nil {
+		return pkgdispatch.EnvelopeOut{}, buildErr
+	}
 
 	// 6. Set owner reference (Task → Job) — cascade on Task deletion.
 	if err := owner.EnsureOwnerRef(job, task, b.Scheme); err != nil {
@@ -678,7 +683,7 @@ func (b *PodJobBackend) Run(ctx context.Context, in pkgdispatch.EnvelopeIn) (pkg
 	}
 
 	// 7. Create the Job. AlreadyExists is treated as success (Pitfall F — SUB-03 idempotency).
-	if err := b.Client.Create(ctx, job); err != nil {
+	if err := b.EndpointAdmission.Create(ctx, b.Client, job); err != nil {
 		if !apierrors.IsAlreadyExists(err) {
 			return pkgdispatch.EnvelopeOut{}, fmt.Errorf("create job: %w", err)
 		}

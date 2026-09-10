@@ -167,6 +167,8 @@ func spawnReporterIfNeeded(
 // level name ("milestone"|"phase"|"plan"|"task") to the per-level default
 // model identifier. Both are filled at Manager startup from Helm values.
 type ProviderDefaults struct {
+	Endpoints map[string]pkgdispatch.InferenceEndpoint
+
 	// Image is the default subagent image ref. Empty string means
 	// "no Helm default" — caller is responsible for surfacing this
 	// at Job creation time (a missing image is a config error).
@@ -278,6 +280,8 @@ type VerifyDefaults struct {
 // Pitfall 2: leaving it out would repeat exactly the "forgotten Dispatcher
 // field" bug class (cascade-8) this carrier exists to prevent.
 type PlannerReconcilerDeps struct {
+	EndpointAdmission *podjob.EndpointAdmission
+
 	Dispatcher dispatch.Dispatcher
 
 	// EnvReader reads the EnvelopeOut from the per-Project PVC after the
@@ -467,6 +471,9 @@ func levelOverrideKey(level string) string {
 // before Phase 54, so "nothing configured" must mean exactly what it always
 // meant.
 func resolveVendor(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) string {
+	if ref := endpointRef(project, level, false); ref != "" {
+		return resolveEndpointProfile(ref, helmDefaults).Vendor
+	}
 	key := levelOverrideKey(level)
 	var levelCfg *tideprojectv1alpha3.LevelConfig
 	if project != nil {
@@ -523,6 +530,31 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 		case "task":
 			levelCfg = project.Spec.Subagent.Levels.Task
 		}
+	}
+
+	// A named profile owns model, protocol, auth, pricing and capacity together.
+	if ref := endpointRef(project, level, false); ref != "" {
+		resolved := resolveEndpointProfile(ref, helmDefaults)
+		if project != nil && (levelCfg == nil || levelCfg.Endpoint == "") {
+			if project.Spec.Subagent.Model != "" {
+				resolved.Model = project.Spec.Subagent.Model
+			}
+			if project.Spec.Subagent.Vendor != "" {
+				resolved.Vendor = project.Spec.Subagent.Vendor
+			}
+		}
+		if levelCfg != nil {
+			if levelCfg.Model != "" {
+				resolved.Model = levelCfg.Model
+			}
+			if levelCfg.Vendor != "" {
+				resolved.Vendor = levelCfg.Vendor
+			}
+			if len(levelCfg.Params) > 0 {
+				resolved.Params = maps.Clone(levelCfg.Params)
+			}
+		}
+		return resolved
 	}
 
 	// Resolve Model.
@@ -588,6 +620,13 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 // ConditionUnsupportedVendor with a distinct, D-06-naming reason string —
 // this function itself does not set any condition.
 func checkVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) (ok bool, message string) {
+	if ref := endpointRef(project, level, false); ref != "" {
+		provider := ResolveProvider(project, level, helmDefaults)
+		if err := provider.ValidateEndpoint(project.Namespace); err != nil {
+			return false, err.Error()
+		}
+		return true, ""
+	}
 	vendor := resolveVendor(project, level, helmDefaults)
 	if vendor == "anthropic" {
 		return true, ""
@@ -700,6 +739,17 @@ func checkVerifierVendorOverrideRequiresModel(project *tideprojectv1alpha3.Proje
 // per-seat vendor override with no per-seat model is the same doomed
 // cross-vendor pair at seat granularity.
 func checkVerifierSeatVendorRequiresModel(project *tideprojectv1alpha3.Project, level, vendor, seatExplicitModel string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) (ok bool, message string) {
+	if ref := endpointRef(project, level, true); ref != "" {
+		provider := resolveEndpointProfile(ref, helmDefaults)
+		if err := provider.ValidateEndpoint(project.Namespace); err != nil {
+			return false, err.Error()
+		}
+		if vendor != provider.Vendor || (seatExplicitModel != "" && seatExplicitModel != provider.Model) {
+			return false, "verifier override conflicts with inference endpoint"
+		}
+		return true, ""
+	}
+
 	if vendor == "anthropic" {
 		return true, ""
 	}
@@ -932,6 +982,9 @@ func verificationEnabledForLevel(project *tideprojectv1alpha3.Project, level str
 // When chartDefaults.Model is empty, behavior is byte-identical to every
 // pre-Phase-53 call site's inline ResolveProvider(...).Model borrow.
 func resolveVerifierModel(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) string {
+	if ref := endpointRef(project, level, true); ref != "" {
+		return resolveEndpointProfile(ref, helmDefaults).Model
+	}
 	if chartDefaults.Model != "" {
 		return chartDefaults.Model
 	}
@@ -953,6 +1006,9 @@ func resolveVerifierModel(project *tideprojectv1alpha3.Project, level string, ch
 // Model override. When chartDefaults.Vendor is empty, behavior is
 // byte-identical to the level's own ResolveProvider(...).Vendor.
 func resolveVerifierVendor(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) string {
+	if ref := endpointRef(project, level, true); ref != "" {
+		return resolveEndpointProfile(ref, helmDefaults).Vendor
+	}
 	if chartDefaults.Vendor != "" {
 		return chartDefaults.Vendor
 	}
@@ -1601,4 +1657,51 @@ func checkDispatchHolds(ctx context.Context, project *tideprojectv1alpha3.Projec
 	}
 
 	return false, ctrl.Result{}
+}
+
+func endpointRef(project *tideprojectv1alpha3.Project, level string, verifier bool) string {
+	if project == nil {
+		return ""
+	}
+	if verifier && project.Spec.Subagent.VerifierEndpoint != "" {
+		return project.Spec.Subagent.VerifierEndpoint
+	}
+	var cfg *tideprojectv1alpha3.LevelConfig
+	switch levelOverrideKey(level) {
+	case "milestone":
+		cfg = project.Spec.Subagent.Levels.Milestone
+	case "phase":
+		cfg = project.Spec.Subagent.Levels.Phase
+	case "plan":
+		cfg = project.Spec.Subagent.Levels.Plan
+	case "task":
+		cfg = project.Spec.Subagent.Levels.Task
+	}
+	if cfg != nil && cfg.Endpoint != "" {
+		return cfg.Endpoint
+	}
+	return project.Spec.Subagent.Endpoint
+}
+
+func resolveEndpointProfile(ref string, defaults ProviderDefaults) pkgdispatch.ProviderSpec {
+	e, ok := defaults.Endpoints[ref]
+	if !ok {
+		return pkgdispatch.ProviderSpec{EndpointRef: ref}
+	}
+	return pkgdispatch.ProviderSpec{EndpointRef: ref, Endpoint: &e, Vendor: e.Vendor(), Model: e.Model}
+}
+
+func resolveVerifierProvider(project *tideprojectv1alpha3.Project, level, vendor, model string, defaults ProviderDefaults) pkgdispatch.ProviderSpec {
+	if ref := endpointRef(project, level, true); ref != "" {
+		return resolveEndpointProfile(ref, defaults)
+	}
+	return pkgdispatch.ProviderSpec{Vendor: vendor, Model: model}
+}
+
+func resolveVerifierSeatProvider(project *tideprojectv1alpha3.Project, level string, seat pkgdispatch.VerifyPanelSeat, defaults ProviderDefaults) pkgdispatch.ProviderSpec {
+	p := resolveVerifierProvider(project, level, seat.Vendor, seat.Model, defaults)
+	// A panel cannot silently replace its authored vendor/model with a profile.
+	p.Vendor = seat.Vendor
+	p.Model = seat.Model
+	return p
 }

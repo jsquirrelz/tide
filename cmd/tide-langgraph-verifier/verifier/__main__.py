@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, sandbox, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
+from verifier import agent, inference, sandbox, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 
@@ -631,6 +631,9 @@ def _build_default_model(env: EnvelopeIn) -> Any:
     api_key = env.raw.get("signedToken") or os.environ.get(env_key_var)
 
     kwargs = params.validate_provider_params(env.provider_vendor, env.provider_params)
+    endpoint_kwargs = inference.model_kwargs(env)
+    if endpoint_kwargs is not None:
+        kwargs.update(endpoint_kwargs)
 
     return init_chat_model(
         f"{env.provider_vendor}:{env.provider_model}",
@@ -832,6 +835,9 @@ def _assemble_usage(env: EnvelopeIn, raw_usage: dict[str, Any]) -> dict[str, Any
     genuine zero-cost run and an unreported one stay distinguishable on the
     wire (see main()'s pre-model failure sites)."""
     overrides_json = os.environ.get(PRICING_OVERRIDES_ENV, "")
+    named_usage = inference.usage(env, raw_usage)
+    if named_usage is not None:
+        return named_usage
     price_table = pricing.effective_table(env.provider_vendor, overrides_json)
     return pricing.build_usage(env.provider_vendor, env.provider_model, raw_usage, price_table)
 

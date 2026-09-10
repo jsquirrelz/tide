@@ -291,6 +291,12 @@ func main() {
 	// .planning/notes/cli-deprecation-decision-2026-08.md).
 	claudeSubagentImage := envOrDefault("CLAUDE_SUBAGENT_IMAGE", "ghcr.io/jsquirrelz/tide-langgraph-verifier:v0.1.0-dev")
 	helmProviderDefaults := tideHelmProviderDefaults(claudeSubagentImage)
+	endpointProfiles, endpointErr := pkgdispatch.ParseInferenceEndpoints(os.Getenv("TIDE_INFERENCE_ENDPOINTS"))
+	if endpointErr != nil {
+		fmt.Fprintln(os.Stderr, "invalid inference endpoint registry:", endpointErr)
+		os.Exit(1)
+	}
+	helmProviderDefaults.Endpoints = endpointProfiles
 	// Phase 56 FAN-02: chart-supplied fan-out/reduce (tidepool) cost/OOM
 	// rails, constructed ONCE and assigned onto BOTH plannerDeps and
 	// TaskReconcilerDeps below — mirrors the VerifyDefaults dual-wiring
@@ -301,6 +307,10 @@ func main() {
 	opts := zap.Options{Development: false}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
+	if len(endpointProfiles) > 0 && !leaderElect {
+		fmt.Fprintln(os.Stderr, "named endpoints require leader election for capacity admission")
+		os.Exit(1)
+	}
 
 	// Phase 14 startup validation (T-14-01 / ASVS V5): validate flags before
 	// constructing any component. Fail-fast: running with silently-broken billing
@@ -547,9 +557,12 @@ func main() {
 	//       dispatch paths (cascade-8 fix per .planning/debug/credproxy-backoff-suppression.md).
 	//       Without this, plan_controller.go:121 and task_controller.go:167 short-circuit
 	//       and no Job is ever created in production.
+
+	endpointAdmission := &podjob.EndpointAdmission{Reader: mgr.GetAPIReader()}
 	dispatcher := &podjob.PodJobBackend{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		EndpointAdmission: endpointAdmission,
+		Client:            mgr.GetClient(),
+		Scheme:            mgr.GetScheme(),
 		// Phase 13: use post-shim default tier (CRD fields resolved inline in Run).
 		SubagentImage:        helmProviderDefaults.Image,
 		CredproxyImage:       credproxyImage,
@@ -585,6 +598,7 @@ func main() {
 	// cascade-8 class (never-assigned Dispatcher field; see
 	// .planning/debug/credproxy-backoff-suppression.md) this closes.
 	plannerDeps := controller.PlannerReconcilerDeps{
+		EndpointAdmission:    endpointAdmission,
 		Dispatcher:           dispatcher,
 		EnvReader:            envReader,
 		SigningKey:           signingKey,
@@ -723,11 +737,12 @@ func main() {
 		// Phase 04.1 P3.2 — dispatch-tier deps consolidated into a carrier struct.
 		// Mirrors HelmProviderDefaults precedent on Milestone/Phase/Plan reconcilers.
 		Deps: controller.TaskReconcilerDeps{
-			Dispatcher:     dispatcher,
-			Budget:         budgetStore,
-			Defaults:       defaults,
-			SigningKey:     signingKey,
-			CredproxyImage: credproxyImage,
+			EndpointAdmission: endpointAdmission,
+			Dispatcher:        dispatcher,
+			Budget:            budgetStore,
+			Defaults:          defaults,
+			SigningKey:        signingKey,
+			CredproxyImage:    credproxyImage,
 			// Phase 51 the Task loop: the read-only tide-langgraph-verifier image
 			// dispatchVerifier creates the independent gate-command evaluator Job with.
 			VerifierImage:        verifierImage,
@@ -845,6 +860,7 @@ func main() {
 		MaxConcurrentReconciles: 1,
 		WatchNamespace:          watchNamespace,
 		Deps: systemloop.ExperimentDeps{
+			EndpointAdmission: endpointAdmission,
 			// SYS-04: the SECOND, wholly independent ReservationStore
 			// constructed above — never reservationStore (T-55-21).
 			EvalReservations: evalReservations,

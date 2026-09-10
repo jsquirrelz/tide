@@ -1,20 +1,80 @@
-# Inference endpoints: preparation and evaluation
+# Inference endpoints: configuration and evaluation
 
-Status: preparation slice for source release 0.0.11, reviewed 2026-09-10 UTC. Production dispatch still supports the existing Anthropic/OpenAI paths. **Named endpoint dispatch, OpenRouter promotion and self-hosted model conformance are not implemented or proven here.** No cloud resources or billable model requests were made for this review.
+Status: implemented in the 0.0.11 source line, verified with deterministic fixtures on 2026-09-10 UTC. Named endpoint configuration, dispatch, credential routing, SDK construction, accounting provenance and capacity admission are integrated. Actual planner/executor/verifier Jobs passed through the TLS credential sidecar in isolated Kind. **Live OpenRouter/model conformance, quality, billing and infrastructure economics remain unproven.** No cloud resources or billable model requests were used.
 
-## Separate identity from protocol
+## One resolved endpoint identity
 
-An endpoint needs its own alias, protocol, canonical base URL, model ID/revision, credential binding, network destination, capability evidence, usage source and capacity limit. An OpenAI-compatible server is not necessarily OpenAI's service and must not inherit its model pricing. Resolve these together once, stamp a digest in the dispatch envelope, and use that resolved profile in Job construction, the SDK and accounting.
+An operator profile binds alias, namespace grants, protocol, canonical HTTPS URL, model/revision, credential and optional private CA references, usage policy and capacity. The manager computes its SHA-256 digest and carries that exact profile in the dispatch envelope and Job/Pod annotations. The sidecar and runtime verify the digest; usage carries its alias/digest. API compatibility never implies a service's identity or token pricing.
 
-The current vendor registry and proxy routes couple several of these choices. Widening an enum alone would leave gaps. Implement in this order:
+Projects select references, not URLs or credentials. Resolution uses the existing level mapping: `levels.<level>.endpoint` overrides `subagent.endpoint`; `subagent.verifierEndpoint` overrides either for verifier Jobs and panel seats. Explicit model/vendor overrides conflicting with the selected profile fail dispatch. An unknown reference, namespace without a grant, missing credential or bad trust bundle reference holds dispatch. Existing Anthropic/OpenAI defaults continue when no endpoint is selected.
 
-1. Add operator-owned endpoint profiles and Project/role references, preserving existing provider defaults. Validate HTTPS/private trust, model selection and required credentials before dispatch; reject unknown or incomplete profiles.
-2. Resolve endpoint, protocol, model, auth, network policy, usage and concurrency through one configuration path. Bind a dispatch token to the permitted endpoint rather than exposing every configured upstream credential route.
-3. Wire the envelope, credential proxy and pinned Python SDK without a fallback to a public URL. Preserve the endpoint's path prefix and pin provider routing for comparisons.
-4. Add usage provenance and reservations before production selection. Unknown usage is unknown; self-hosting consumes paid capacity even if token price is zero.
-5. Exercise actual planner/executor/verifier Jobs and only then promote a role's endpoint configuration through the existing evidence/approval mechanism.
+The namespace grant is an operator delegation to Projects in that namespace. Profile names, URLs and Secret references are configuration metadata visible in envelopes/Job annotations; Secret **values** remain only in the credential sidecar. Keep private configurations and environment inventories outside the public repository.
 
-Two prerequisites are fixed in this change: malformed upstream overrides now fail closed, and the credential sidecar receives the configured forward-proxy environment. Its upstream traffic leaves the pod, so it needs the same enforced egress path. Loopback is excluded from proxying; internal inference Services are not accidentally excluded by a broad `.svc` bypass. Existing host allowlists remain explicit. Local transport/pod tests and TLS CONNECT allow/deny tests pass. A dedicated Cilium/Kind probe also passed the actual sidecar → Squid → fake TLS upstream path, denied an unapproved host and blocked direct upstream access. Real model/endpoint conformance remains required.
+## Configure the manager and Project
+
+Set `TIDE_INFERENCE_ENDPOINTS` on the manager Deployment to a JSON array, directly or through an operator-owned ConfigMap `valueFrom`. This is a startup snapshot: roll out the manager after changing it. No Helm values contract was added. Use an environment-specific Deployment overlay/post-renderer. Omit `digest`; the manager derives it. Duplicate names/JSON keys, unknown fields, invalid URLs and incomplete policies fail startup.
+
+This anonymous self-hosted example is configuration syntax, not a running service:
+
+```json
+[
+  {
+    "name": "private-coder",
+    "namespaces": ["agents"],
+    "protocol": "openai-chat",
+    "baseURL": "https://inference.example.invalid/api/v1",
+    "model": "served-coder",
+    "revision": "weights-template-server-r1",
+    "secretName": "inference-key",
+    "secretKey": "api-key",
+    "caSecretName": "inference-ca",
+    "maxConcurrent": 1,
+    "reserveCents": 100,
+    "usageMode": "unknown"
+  }
+]
+```
+
+Provision the named API-key Secret and optional CA Secret (`ca.crt`) in every granted workload namespace, along with the normal signing key/workspace/runtime prerequisites. Omit `caSecretName` for system trust. Credentials must be nonempty even for a private server: authenticate the serving gateway. Never disable TLS verification. `revision` is an operator assertion covering weights, template/parser and serving version; TIDE records it but cannot attest remote weights.
+
+In an existing Project:
+
+```yaml
+spec:
+  subagent:
+    endpoint: private-coder
+    verifierEndpoint: private-coder
+```
+
+Use a separately evaluated verifier profile when appropriate; role independence still comes from a separate Job, read-only verifier and deterministic gates. Remove conflicting explicit legacy model/vendor settings at the selected tier. Protocols are `anthropic` and `openai-chat`. OpenAI-compatible bases end in `/v1` (including prefixes such as `/api/v1`); Anthropic bases precede `/v1/messages`. HTTPS is mandatory; userinfo, query/fragment, encoded/dot path segments and trailing slashes are rejected.
+
+For OpenRouter, use `protocol: "openai-chat"`, `baseURL: "https://openrouter.ai/api/v1"`, the exact catalog model ID, an explicit `openRouterProvider` slug and its namespace-local key. The proxy overwrites routing with that pin (`order`, `only`, `allow_fallbacks: false`, `require_parameters: true`), and refuses alternate model lists. Prefer the complete provider endpoint slug when comparing a specific backend; a base provider slug can include its variants. No provider/model slug is preselected or claimed conformant. [Provider routing](https://openrouter.ai/docs/guides/routing/provider-selection).
+
+## Credential and network boundary
+
+The worker SDK uses only the authenticated loopback TLS sidecar, regardless of ambient public SDK base-URL variables. The sidecar receives only the selected key and signing key. It permits one exact POST inference route and model; other protocols, query/path aliases, alternate model lists and redirected upstream responses fail closed. Bodies are capped at 2 MiB. SDK retries are disabled for named endpoints, with a 60-second request timeout and a 4,096-token output ceiling. The timeout is not a strict wall-clock or currency ceiling for an entire Job.
+
+The optional endpoint CA is mounted only into the sidecar. Upstream traffic retains the existing forward-proxy environment and TLS verification. Endpoint selection does **not** grant network access: configure the destination in the existing egress proxy allowlist and enforced NetworkPolicy separately. There is no broad `.svc` bypass. Prior isolated Cilium/Kind evidence established sidecar → Squid → fake TLS upstream allow/deny and direct-access denial; the new three-role fixture uses ordinary Kind networking and does not replace that network acceptance gate.
+
+## Capacity and accounting
+
+A shared admission coordinator serializes uncached Job list/create across all production dispatch roles. Nonterminal Jobs are durable capacity reservations keyed by the stable alias across granted namespaces. A manager restart retains them; profile revision changes do not erase them. Named configuration requires leader election. Each sidecar allows one inference request in flight; overlapping requests receive 429. Limits count whole Jobs, including workspace setup/tool execution, so they conservatively bound inference concurrency.
+
+One active manager installation owns a capacity domain. Independent installations or multiple aliases pointing at the same hardware require disjoint server capacity or a serving-side quota. Job scanning is linear in retained Jobs; the implementation favors a simple durable source of truth over a separate lease service. Measure control-plane load before scaling to large Job inventories. Lowering a limit blocks new admission without terminating existing Jobs. Keep serving-side queue, context, sequence and GPU memory limits as independent controls.
+
+Every named profile requires positive `reserveCents`. Admission compares Project spend plus active Job estimates (at least that reserve) against configured budget caps. These are conservative dispatch estimates, **not** a transactional billing ledger or a hard monetary ceiling: settlement lag, long Jobs, panel reservations and infrastructure charges need independent quotas and reconciliation.
+
+- `usageMode: "unknown"`: retain the positive reserve as the budget debit, emit `costUnknown: true` and `costSource: "reservation-unsettled"`. Token counts remain useful. Use this for self-hosted infrastructure or unreconciled provider charges.
+- `usageMode: "fixed"`: also require integer `inputCentsPerMillion` and `outputCentsPerMillion`. Complete SDK usage yields an upward-rounded configured token estimate with `costSource: "endpoint-fixed-rate"`. Cached tokens are included once at the stated input rate. Explicit zero rates can yield known zero **token** cost; they say nothing about infrastructure/fees.
+- Missing/partial usage, a runtime failure or a lost termination receipt retains unknown settlement and the positive reserve. Project `status.budget.unknownCostDispatches` counts unknown usage rollups (a combined panel is one rollup). Panel persistence retains endpoint/cost provenance.
+
+There is no automatic settlement repair or GPU idle-cost collector yet. Named endpoints never inherit public vendor prices. Existing default-provider accounting was also corrected to avoid pricing SDK-normalized cached input twice.
+
+## Deterministic integration evidence
+
+Go tests cover strict profile parsing, the shared Go/Python digest fixture, namespace/model resolution, all three Job builders, restricted credentials, TLS route/model/redirect denial, OpenRouter pinning, per-sidecar request concurrency, and concurrent admission across restart and budget limits. Python tests exercise the installed SDK and real planner/executor/verifier graphs with tools, structured outputs, complete/missing usage and 401/429/500 responses.
+
+The [isolated Kind fixture](../hack/probe-inference/README.md) builds actual Jobs through `BuildJobSpecChecked`, uses a fake authenticated TLS inference service, and verifies persisted artifacts through a read-only checker. All three Jobs passed with the same endpoint digest and 16 input/4 output tokens each: the planner emitted a child Task and planning artifact, the executor committed its declared output, and the verifier returned APPROVED after its deterministic gate. This covers the container/sidecar/SDK/workspace path. It does not run the manager reconciler in-cluster; resolver/admission are covered by Go tests, and whole-controller live promotion remains a separate gate.
 
 ## A runnable, opt-in protocol probe
 
@@ -76,12 +136,12 @@ Avoid counting the same reservation and settled usage twice. Track token counts 
 
 | Gate | Required evidence | Current state |
 | --- | --- | --- |
-| Configuration and local protocol fixture | No silent endpoint fallback; exact route/path, tools/result IDs, stream and usage; malformed input rejected | Implemented and locally tested for the preparation code. |
-| Named endpoint dispatch | Resolver/envelope/Job/SDK/accounting agree on one profile; no unapproved route or key | Design only; API and runtime integration pending. |
+| Configuration and local protocol fixture | No silent endpoint fallback; exact route/path, tools/result IDs, stream and usage; malformed input rejected | Implemented; Go/Python fixtures pass. |
+| Named endpoint dispatch | Resolver/envelope/Job/SDK/accounting agree on one profile; no unapproved route or key | Implemented; deterministic role Jobs and persisted artifacts pass in isolated Kind. |
 | Real protocol and container path | Chosen model, tool parser, structured verdicts, TLS, 401/429/5xx, timeouts, stream interruption, usage reconciliation | Pending; a local fake server does not clear this. |
 | Enforced networking | Actual dispatch → credential proxy → egress proxy → chosen upstream; permitted host works and forbidden host fails | TLS CONNECT and dedicated Cilium/Kind fake-upstream allow/deny proof passed; actual model endpoint conformance remains pending. |
 | Coding quality | Fixed held-out tasks, independent tests, no false success, paired comparison at fixed memory/tool configuration | Pending; no paid/live model run performed. |
 | Capacity and economics | Concurrency/queue/OOM bounds, p95 time, idle cost and cost per verified Task | Pending measurements. |
 | MCP/memory and promotion | Scoped read-only tools, durable recall/recovery/deletion, no workspace trust bypass, exact rollback | Follow [MCP/memory M0–M3](mcp-memory-design.md); not yet implemented. |
 
-The [learning review](agent-learning-review.md) defines the experiment record and explains why model mix, compact context and independent verification should be measured together. The immediate next implementation is the named endpoint contract, followed by MCP/memory boundaries and real-path conformance, before any deployment sign-off.
+The [learning review](agent-learning-review.md) defines the experiment record and explains why model mix, compact context and independent verification should be measured together. The next implementation is the adopted third-party MCP gateway and independent memory boundaries. Real-model conformance, economics and M0–M3 evidence remain required before deployment sign-off.

@@ -652,11 +652,14 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		// rejected schema change; see docs/observability.md).
 		TraceParent: traceparentForLevel(project, parentSpanIDHex, true),
 	}
-	job := podjob.BuildJobSpec(opts)
+	job, buildErr := podjob.BuildJobSpecChecked(opts)
+	if buildErr != nil {
+		return ctrl.Result{}, false, buildErr
+	}
 	if err := owner.EnsureOwnerRef(job, plan, r.Scheme); err != nil {
 		return ctrl.Result{}, true, fmt.Errorf("ensure owner ref on planner job: %w", err)
 	}
-	if err := r.Create(ctx, job); err != nil {
+	if err := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); err != nil {
 		if !apierrors.IsAlreadyExists(err) {
 			return ctrl.Result{}, true, fmt.Errorf("create planner job: %w", err)
 		}
@@ -1460,7 +1463,7 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 			verifierParentPhaseSpanHex = parentPh.Status.PhaseTraceSpanID
 		}
 	}
-	job := podjob.BuildJobSpec(podjob.BuildOptions{
+	job, buildErr := podjob.BuildJobSpecChecked(podjob.BuildOptions{
 		Kind:                  podjob.JobKindVerifier,
 		ParentObj:             plan,
 		Level:                 "plan",
@@ -1488,6 +1491,9 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		OTLPHeadersSecret:   r.Deps.OTLPHeadersSecret,
 		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
+	if buildErr != nil {
+		return ctrl.Result{}, reserved, buildErr
+	}
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + level +
 	// <level>-uid but not the project label — mirrors dispatchVerifier's own
 	// post-BuildJobSpec label-stamping idiom (verifierInFlightCount's
@@ -1505,7 +1511,7 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		releaseOnError()
 		return ctrl.Result{}, false, fmt.Errorf("ensure owner ref on plan verifier job: %w", oErr)
 	}
-	if createErr := r.Create(ctx, job); createErr != nil {
+	if createErr := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); createErr != nil {
 		if !apierrors.IsAlreadyExists(createErr) {
 			releaseOnError()
 			return ctrl.Result{}, false, fmt.Errorf("create plan verifier job: %w", createErr)
@@ -1555,18 +1561,15 @@ func (r *PlanReconciler) buildPlanVerifierEnvelopeIn(ctx context.Context, plan *
 	commands = append(commands, verification.Commands...)
 
 	envIn := pkgdispatch.EnvelopeIn{
-		APIVersion: pkgdispatch.APIVersionV1Alpha1,
-		Kind:       pkgdispatch.KindTaskEnvelopeIn,
-		TaskUID:    string(plan.UID),
-		Role:       "verifier",
-		Level:      "plan",
-		Branch:     project.Status.Git.BranchName,
-		LoopRunID:  string(plan.UID),
-		AttemptID:  fmt.Sprintf("%s-%d", plan.UID, attempt),
-		Provider: pkgdispatch.ProviderSpec{
-			Vendor: resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
-			Model:  resolveVerifierModel(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
-		},
+		APIVersion:    pkgdispatch.APIVersionV1Alpha1,
+		Kind:          pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:       string(plan.UID),
+		Role:          "verifier",
+		Level:         "plan",
+		Branch:        project.Status.Git.BranchName,
+		LoopRunID:     string(plan.UID),
+		AttemptID:     fmt.Sprintf("%s-%d", plan.UID, attempt),
+		Provider:      resolveVerifierProvider(project, "plan", resolveVerifierVendor(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults), resolveVerifierModel(project, "plan", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults), r.Deps.HelmProviderDefaults),
 		ProxyEndpoint: credproxyEndpoint,
 		SignedToken:   token,
 		Verify: &pkgdispatch.VerifyContext{

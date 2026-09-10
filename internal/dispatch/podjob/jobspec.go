@@ -376,6 +376,8 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		owner.LabelAttempt:                    fmt.Sprintf("%d", opts.Attempt),
 		"tideproject.k8s/provider-secret-uid": opts.SecretUID,
 	}
+	applyDispatchReservationLabels(labels, opts)
+
 	switch kind {
 	case JobKindPlanner:
 		if opts.ParentObj != nil {
@@ -1198,4 +1200,13 @@ func marshalAllowedRoutes(providers []tidev1alpha3.ProviderConfig) string {
 		return "[]" // safe default — credproxy treats as empty
 	}
 	return string(b)
+}
+
+func applyDispatchReservationLabels(labels map[string]string, opts BuildOptions) {
+	if opts.Project != nil {
+		labels["tideproject.k8s/project-uid"] = string(opts.Project.UID)
+	}
+	if opts.EstimatedCostCents > 0 {
+		labels["tideproject.k8s/estimated-cost"] = strconv.FormatInt(opts.EstimatedCostCents, 10)
+	}
 }

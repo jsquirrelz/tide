@@ -171,6 +171,8 @@ type VerifierOutReader interface {
 // exactly the shape 55-04-PLAN.md's interfaces block defines, so 55-07's
 // main.go wiring lands unchanged by 55-05/55-06.
 type ExperimentDeps struct {
+	EndpointAdmission *podjob.EndpointAdmission
+
 	// EvalReservations is a SECOND, wholly independent
 	// budget.ReservationStore instance — never the Project's production
 	// store (SC4 / T-55-11).
@@ -628,7 +630,10 @@ func (r *ExperimentReconciler) dispatch(
 			buildOpts.GateCommand = shadowGateCommand
 		}
 	}
-	job := podjob.BuildJobSpec(buildOpts)
+	job, buildErr := podjob.BuildJobSpecChecked(buildOpts)
+	if buildErr != nil {
+		return ctrl.Result{}, buildErr
+	}
 	// BuildJobSpec's JobKindVerifier case stamps role/level/task-uid but not
 	// the project label (mirrors dispatchLevelVerifier's identical post-build
 	// stamp, level_verify.go) — systemExperimentInFlightCount doesn't need
@@ -647,7 +652,7 @@ func (r *ExperimentReconciler) dispatch(
 		releaseOnError()
 		return ctrl.Result{}, fmt.Errorf("ensure owner ref on system evaluator job: %w", oErr)
 	}
-	if cErr := r.Create(ctx, job); cErr != nil {
+	if cErr := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); cErr != nil {
 		if !apierrors.IsAlreadyExists(cErr) {
 			releaseOnError()
 			return ctrl.Result{}, fmt.Errorf("create system evaluator job: %w", cErr)

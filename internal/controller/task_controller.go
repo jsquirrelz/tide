@@ -212,6 +212,8 @@ var ErrParentUnresolved = errors.New("no parent Project found via label or owner
 // TaskReconciler fields because they're conceptually separate from "what to
 // dispatch with" — they're concurrency limiters, not dispatch-tier deps.
 type TaskReconcilerDeps struct {
+	EndpointAdmission *podjob.EndpointAdmission
+
 	Dispatcher     dispatch.Dispatcher
 	Budget         *budget.Store
 	Defaults       budget.Limits
@@ -1688,11 +1690,14 @@ func (r *TaskReconciler) createDispatchJob(ctx context.Context, task *tideprojec
 		// rejected schema change; see docs/observability.md).
 		TraceParent: traceparentForLevel(project, parentPlanSpanHex, true),
 	}
-	job := podjob.BuildJobSpec(opts)
+	job, buildErr := podjob.BuildJobSpecChecked(opts)
+	if buildErr != nil {
+		return ctrl.Result{}, buildErr
+	}
 	if err := owner.EnsureOwnerRef(job, task, r.Scheme); err != nil {
 		return ctrl.Result{}, fmt.Errorf("ensure owner ref on job: %w", err)
 	}
-	if err := r.Create(ctx, job); err != nil {
+	if err := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); err != nil {
 		if !apierrors.IsAlreadyExists(err) {
 			return ctrl.Result{}, fmt.Errorf("create job: %w", err)
 		}
@@ -3100,7 +3105,7 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 			verifierParentPlanSpanHex = parentPlan.Status.PlanTraceSpanID
 		}
 	}
-	job := podjob.BuildJobSpec(podjob.BuildOptions{
+	job, buildErr := podjob.BuildJobSpecChecked(podjob.BuildOptions{
 		Kind:           podjob.JobKindVerifier,
 		Task:           task,
 		ParentObj:      task,
@@ -3134,6 +3139,10 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		EstimatedCostCents:  r.Deps.ReserveEstimateCents,
 		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
+	if buildErr != nil {
+		releaseOnError()
+		return ctrl.Result{}, reserved, buildErr
+	}
 	// BuildJobSpec's JobKindVerifier case stamps role=verifier + task-uid but
 	// not the project label (only role/task-uid — mirrors the executor/
 	// planner cases). verifierInFlightCount's project-scoped List needs it;
@@ -3153,7 +3162,7 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		releaseOnError()
 		return ctrl.Result{}, false, fmt.Errorf("ensure owner ref on verifier job: %w", oErr)
 	}
-	if createErr := r.Create(ctx, job); createErr != nil {
+	if createErr := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); createErr != nil {
 		if !apierrors.IsAlreadyExists(createErr) {
 			releaseOnError()
 			return ctrl.Result{}, false, fmt.Errorf("create verifier job: %w", createErr)
@@ -3311,7 +3320,7 @@ func (r *TaskReconciler) dispatchVerifyPanel(
 		}
 
 		seatSuffix := "-seat" + strconv.Itoa(i)
-		job := podjob.BuildJobSpec(podjob.BuildOptions{
+		job, buildErr := podjob.BuildJobSpecChecked(podjob.BuildOptions{
 			Kind:                podjob.JobKindVerifier,
 			Task:                task,
 			ParentObj:           task,
@@ -3339,6 +3348,10 @@ func (r *TaskReconciler) dispatchVerifyPanel(
 			// this is required for correctness, not cosmetic.
 			EnvelopeSeatSuffix: seatSuffix,
 		})
+		if buildErr != nil {
+			releaseOnError()
+			return ctrl.Result{}, reserved, buildErr
+		}
 		job.Name = verifierJobName + seatSuffix
 		if job.Labels == nil {
 			job.Labels = map[string]string{}
@@ -3355,7 +3368,7 @@ func (r *TaskReconciler) dispatchVerifyPanel(
 			releaseOnError()
 			return ctrl.Result{}, reserved, fmt.Errorf("ensure owner ref on verify panel seat %d job: %w", i, oErr)
 		}
-		if createErr := r.Create(ctx, job); createErr != nil {
+		if createErr := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); createErr != nil {
 			if !apierrors.IsAlreadyExists(createErr) {
 				releaseOnError()
 				return ctrl.Result{}, reserved, fmt.Errorf("create verify panel seat %d job: %w", i, createErr)
@@ -3414,12 +3427,9 @@ func (r *TaskReconciler) buildVerifierEnvelopeIn(task *tideprojectv1alpha3.Task,
 		Level:      "task",
 		// D-01: derived from the task.UID + attempt tuple, never minted —
 		// same shape as the executor's own LoopRunID/AttemptID stamp.
-		LoopRunID: string(task.UID),
-		AttemptID: fmt.Sprintf("%s-%d", task.UID, attempt),
-		Provider: pkgdispatch.ProviderSpec{
-			Vendor: resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
-			Model:  resolveVerifierModel(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
-		},
+		LoopRunID:     string(task.UID),
+		AttemptID:     fmt.Sprintf("%s-%d", task.UID, attempt),
+		Provider:      resolveVerifierProvider(project, "task", resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults), resolveVerifierModel(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults), r.Deps.HelmProviderDefaults),
 		ProxyEndpoint: credproxyEndpoint,
 		SignedToken:   token,
 		Verify: &pkgdispatch.VerifyContext{
@@ -3486,17 +3496,14 @@ func (r *TaskReconciler) buildVerifierSeatEnvelopeIn(task *tideprojectv1alpha3.T
 	commands = append(commands, verification.Commands...)
 
 	envIn := pkgdispatch.EnvelopeIn{
-		APIVersion: pkgdispatch.APIVersionV1Alpha1,
-		Kind:       pkgdispatch.KindTaskEnvelopeIn,
-		TaskUID:    string(task.UID),
-		Role:       "verifier",
-		Level:      "task",
-		LoopRunID:  string(task.UID),
-		AttemptID:  fmt.Sprintf("%s-%d", task.UID, attempt),
-		Provider: pkgdispatch.ProviderSpec{
-			Vendor: seat.Vendor,
-			Model:  seat.Model,
-		},
+		APIVersion:    pkgdispatch.APIVersionV1Alpha1,
+		Kind:          pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:       string(task.UID),
+		Role:          "verifier",
+		Level:         "task",
+		LoopRunID:     string(task.UID),
+		AttemptID:     fmt.Sprintf("%s-%d", task.UID, attempt),
+		Provider:      resolveVerifierSeatProvider(project, "task", seat, r.Deps.HelmProviderDefaults),
 		ProxyEndpoint: credproxyEndpoint,
 		SignedToken:   token,
 		Verify: &pkgdispatch.VerifyContext{
@@ -3855,11 +3862,14 @@ func (r *TaskReconciler) dispatchTidepoolJudge(ctx context.Context, task *tidepr
 		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
 		TraceParent:          traceparentForLevel(project, parentPlanSpanHex, true),
 	}
-	job := podjob.BuildJobSpec(opts)
+	job, buildErr := podjob.BuildJobSpecChecked(opts)
+	if buildErr != nil {
+		return taskGateResult{}, buildErr
+	}
 	if err := owner.EnsureOwnerRef(job, task, r.Scheme); err != nil {
 		return taskGateResult{}, fmt.Errorf("ensure owner ref on reduce judge job: %w", err)
 	}
-	if err := r.Create(ctx, job); err != nil {
+	if err := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); err != nil {
 		if !apierrors.IsAlreadyExists(err) {
 			return taskGateResult{}, fmt.Errorf("create reduce judge job: %w", err)
 		}
@@ -4234,7 +4244,7 @@ func (r *TaskReconciler) dispatchOneFilterVerifier(ctx context.Context, task *ti
 		}
 	}
 
-	job := podjob.BuildJobSpec(podjob.BuildOptions{
+	job, buildErr := podjob.BuildJobSpecChecked(podjob.BuildOptions{
 		Kind:           podjob.JobKindVerifier,
 		ParentObj:      sibling,
 		Level:          filterVerifierJobLevel,
@@ -4261,6 +4271,9 @@ func (r *TaskReconciler) dispatchOneFilterVerifier(ctx context.Context, task *ti
 		EstimatedCostCents: r.Deps.ReserveEstimateCents,
 		TraceParent:        traceparentForLevel(project, parentPlanSpanHex, true),
 	})
+	if buildErr != nil {
+		return buildErr
+	}
 	job.Labels[owner.LabelProject] = project.Name
 	if job.Spec.Template.Labels == nil {
 		job.Spec.Template.Labels = map[string]string{}
@@ -4281,7 +4294,7 @@ func (r *TaskReconciler) dispatchOneFilterVerifier(ctx context.Context, task *ti
 	if oErr := owner.EnsureOwnerRef(job, task, r.Scheme); oErr != nil {
 		return fmt.Errorf("dispatchOneFilterVerifier: ensure owner ref on filter-verifier job: %w", oErr)
 	}
-	if cErr := r.Create(ctx, job); cErr != nil {
+	if cErr := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); cErr != nil {
 		if !apierrors.IsAlreadyExists(cErr) {
 			return fmt.Errorf("dispatchOneFilterVerifier: create filter-verifier job %s: %w", jobName, cErr)
 		}
@@ -4336,12 +4349,9 @@ func (r *TaskReconciler) buildFilterVerifierEnvelopeIn(task *tideprojectv1alpha3
 		Rung:       sibling.Spec.Rung,
 		// D-01: derived from the sibling's own UID + fixed attempt tuple,
 		// never minted — same shape as the level-verify dispatch's stamp.
-		LoopRunID: uid,
-		AttemptID: fmt.Sprintf("%s-1", uid),
-		Provider: pkgdispatch.ProviderSpec{
-			Vendor: resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
-			Model:  resolveVerifierModel(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults),
-		},
+		LoopRunID:     uid,
+		AttemptID:     fmt.Sprintf("%s-1", uid),
+		Provider:      resolveVerifierProvider(project, "task", resolveVerifierVendor(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults), resolveVerifierModel(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults), r.Deps.HelmProviderDefaults),
 		ProxyEndpoint: credproxyEndpoint,
 		SignedToken:   token,
 		// Verify: intentionally nil — no gate command/worktree for this
@@ -5053,10 +5063,10 @@ func (r *TaskReconciler) dispatchRepairAttempt(ctx context.Context, task *tidepr
 
 	packetPath := r.stageEvidencePacket(ctx, task, project, out)
 
-	attempt, aErr := r.nextAttempt(ctx, task)
-	if aErr != nil {
-		return ctrl.Result{}, fmt.Errorf("compute next repair attempt: %w", aErr)
-	}
+	// A repair belongs to the just-verified attempt, even when its Job was
+	// created before a conflicting status patch. Reusing N+1 makes that
+	// retry AlreadyExists, rather than dispatching a second repair N+2.
+	attempt := task.Status.Attempt + 1
 
 	// Phase 57 D-01 (T-57-07-03 mitigation, mirrors prepareDispatch): this
 	// repair attempt shares buildEnvelopeIn below, so a rung-marked sibling's
@@ -5079,6 +5089,50 @@ func (r *TaskReconciler) dispatchRepairAttempt(ctx context.Context, task *tidepr
 		return ctrl.Result{}, bErr
 	}
 
+	var secretUID string
+	if project.Spec.ProviderSecretRef != "" {
+		var secret corev1.Secret
+		if sErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: project.Spec.ProviderSecretRef}, &secret); sErr == nil {
+			secretUID = string(secret.UID)
+		}
+	}
+	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	resolvedImage := resolveTaskImage(project, task, r.Deps.HelmProviderDefaults)
+	job, buildErr := podjob.BuildJobSpecChecked(podjob.BuildOptions{
+		Kind:                 podjob.JobKindExecutor,
+		Task:                 task,
+		ParentObj:            task,
+		Level:                "task",
+		Project:              project,
+		Attempt:              attempt,
+		SignedToken:          token,
+		EnvelopeInJSON:       envInJSON,
+		SubagentImage:        resolvedImage,
+		AgentName:            agentName,
+		AgentEmail:           agentEmail,
+		CredproxyImage:       r.Deps.CredproxyImage,
+		SecretUID:            secretUID,
+		PVCName:              r.sharedPVCName(),
+		ProjectUID:           string(project.UID),
+		EstimatedCostCents:   r.Deps.ReserveEstimateCents,
+		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
+		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
+	})
+	if buildErr != nil {
+		return ctrl.Result{}, buildErr
+	}
+	if oErr := owner.EnsureOwnerRef(job, task, r.Scheme); oErr != nil {
+		return ctrl.Result{}, fmt.Errorf("ensure owner ref on repair-attempt job: %w", oErr)
+	}
+	if cErr := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); cErr != nil {
+		if !apierrors.IsAlreadyExists(cErr) {
+			return ctrl.Result{}, fmt.Errorf("create repair-attempt job: %w", cErr)
+		}
+		// AlreadyExists: idempotent success (Pitfall F / SUB-03).
+		logger.Info("repair-attempt job already exists; treating as successful dispatch", "job", job.Name)
+	}
+	// Publish Running only after Job admission succeeds. A capacity or
+	// credential failure leaves the old Verifying attempt retryable.
 	patch := client.MergeFromWithOptions(task.DeepCopy(), client.MergeFromWithOptimisticLock{})
 	// applyLoopStatus BEFORE reassigning Status.Attempt below: LastEvaluation
 	// must summarize the attempt that was JUST verified (Iteration mirrors
@@ -5106,45 +5160,6 @@ func (r *TaskReconciler) dispatchRepairAttempt(ctx context.Context, task *tidepr
 	// suppression pattern from Plan 06.
 	r.settleVerifierSpend(ctx, task, project, out)
 
-	var secretUID string
-	if project.Spec.ProviderSecretRef != "" {
-		var secret corev1.Secret
-		if sErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: project.Spec.ProviderSecretRef}, &secret); sErr == nil {
-			secretUID = string(secret.UID)
-		}
-	}
-	agentName, agentEmail := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
-	resolvedImage := resolveTaskImage(project, task, r.Deps.HelmProviderDefaults)
-	job := podjob.BuildJobSpec(podjob.BuildOptions{
-		Kind:                 podjob.JobKindExecutor,
-		Task:                 task,
-		ParentObj:            task,
-		Level:                "task",
-		Project:              project,
-		Attempt:              attempt,
-		SignedToken:          token,
-		EnvelopeInJSON:       envInJSON,
-		SubagentImage:        resolvedImage,
-		AgentName:            agentName,
-		AgentEmail:           agentEmail,
-		CredproxyImage:       r.Deps.CredproxyImage,
-		SecretUID:            secretUID,
-		PVCName:              r.sharedPVCName(),
-		ProjectUID:           string(project.UID),
-		EstimatedCostCents:   r.Deps.ReserveEstimateCents,
-		PricingOverridesJSON: r.Deps.PricingOverridesJSON,
-		EgressProxyEndpoint:  r.Deps.EgressProxyEndpoint,
-	})
-	if oErr := owner.EnsureOwnerRef(job, task, r.Scheme); oErr != nil {
-		return ctrl.Result{}, fmt.Errorf("ensure owner ref on repair-attempt job: %w", oErr)
-	}
-	if cErr := r.Create(ctx, job); cErr != nil {
-		if !apierrors.IsAlreadyExists(cErr) {
-			return ctrl.Result{}, fmt.Errorf("create repair-attempt job: %w", cErr)
-		}
-		// AlreadyExists: idempotent success (Pitfall F / SUB-03).
-		logger.Info("repair-attempt job already exists; treating as successful dispatch", "job", job.Name)
-	}
 	if r.Deps.ReserveEstimateCents > 0 {
 		r.Deps.Reservations.Reserve(string(task.UID), r.Deps.ReserveEstimateCents)
 	}
@@ -5213,7 +5228,21 @@ func readVerifierPanelEnvelopes(ctx context.Context, reader podjob.EnvelopeReade
 // flag names a model, it is not a summable quantity).
 func sumPanelUsage(results []podjob.PanelSeatResult) pkgdispatch.Usage {
 	var usage pkgdispatch.Usage
-	for _, res := range results {
+	for i, res := range results {
+		if i == 0 {
+			usage.EndpointName = res.Usage.EndpointName
+			usage.EndpointDigest = res.Usage.EndpointDigest
+			usage.CostSource = res.Usage.CostSource
+		}
+		if usage.EndpointDigest != res.Usage.EndpointDigest {
+			usage.EndpointName = ""
+			usage.EndpointDigest = ""
+			usage.CostSource = "mixed-endpoints"
+		}
+		if usage.CostSource != res.Usage.CostSource && usage.CostSource != "mixed-endpoints" {
+			usage.CostSource = "mixed-usage-sources"
+		}
+		usage.CostUnknown = usage.CostUnknown || res.Usage.CostUnknown
 		usage.InputTokens += res.Usage.InputTokens
 		usage.OutputTokens += res.Usage.OutputTokens
 		usage.EstimatedCostCents += res.Usage.EstimatedCostCents

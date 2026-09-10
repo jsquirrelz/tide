@@ -654,11 +654,14 @@ func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *
 		// rejected schema change; see docs/observability.md).
 		TraceParent: traceparentForLevel(project, project.Status.ProjectTraceSpanID, true),
 	}
-	job := podjob.BuildJobSpec(opts)
+	job, buildErr := podjob.BuildJobSpecChecked(opts)
+	if buildErr != nil {
+		return ctrl.Result{}, buildErr
+	}
 	if err := owner.EnsureOwnerRef(job, ms, r.Scheme); err != nil {
 		return ctrl.Result{}, fmt.Errorf("ensure owner ref on planner job: %w", err)
 	}
-	if err := r.Create(ctx, job); err != nil {
+	if err := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); err != nil {
 		if !apierrors.IsAlreadyExists(err) {
 			return ctrl.Result{}, fmt.Errorf("create planner job: %w", err)
 		}

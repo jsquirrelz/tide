@@ -1,0 +1,201 @@
+package dispatch
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// InferenceEndpoint is an operator-owned, immutable dispatch profile. API
+// compatibility is independent of service identity and pricing.
+type InferenceEndpoint struct {
+	Name                  string   `json:"name"`
+	Namespaces            []string `json:"namespaces"`
+	Protocol              string   `json:"protocol"`
+	BaseURL               string   `json:"baseURL"`
+	Model                 string   `json:"model"`
+	Revision              string   `json:"revision"`
+	SecretName            string   `json:"secretName"`
+	SecretKey             string   `json:"secretKey"`
+	CASecretName          string   `json:"caSecretName,omitempty"`
+	MaxConcurrent         int      `json:"maxConcurrent"`
+	ReserveCents          int64    `json:"reserveCents"`
+	UsageMode             string   `json:"usageMode"`
+	InputCentsPerMillion  *int64   `json:"inputCentsPerMillion,omitempty"`
+	OutputCentsPerMillion *int64   `json:"outputCentsPerMillion,omitempty"`
+	OpenRouterProvider    string   `json:"openRouterProvider,omitempty"`
+	Digest                string   `json:"digest,omitempty"`
+}
+
+var endpointName = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+var secretKeyName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,253}$`)
+
+func (e InferenceEndpoint) Vendor() string {
+	if e.Protocol == "anthropic" {
+		return "anthropic"
+	}
+	return "openai"
+}
+
+// Validate reports static errors: private URLs and credential references never
+// enter status or logs through a parser error.
+const ProtocolOpenAIChat = "openai-chat"
+
+func (e InferenceEndpoint) Validate() error {
+	for _, validate := range []func() error{e.validateIdentity, e.validateDestination, e.validateUsage} {
+		if err := validate(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e InferenceEndpoint) validateIdentity() error {
+	bad := errors.New("invalid inference endpoint identity or capacity")
+	if !endpointName.MatchString(e.Name) || len(e.Namespaces) == 0 || len(e.Namespaces) > 64 ||
+		!endpointName.MatchString(e.SecretName) || !secretKeyName.MatchString(e.SecretKey) ||
+		(e.CASecretName != "" && !endpointName.MatchString(e.CASecretName)) ||
+		(e.Protocol != "anthropic" && e.Protocol != ProtocolOpenAIChat) ||
+		strings.TrimSpace(e.Model) != e.Model || e.Model == "" || len(e.Model) > 256 ||
+		strings.TrimSpace(e.Revision) != e.Revision || e.Revision == "" || len(e.Revision) > 256 ||
+		e.MaxConcurrent < 1 || e.MaxConcurrent > 1024 || e.ReserveCents < 1 || e.ReserveCents > 100000000 {
+		return bad
+	}
+	seen := map[string]bool{}
+	for _, ns := range e.Namespaces {
+		if !endpointName.MatchString(ns) || seen[ns] {
+			return bad
+		}
+		seen[ns] = true
+	}
+	return nil
+}
+
+func (e InferenceEndpoint) validateDestination() error {
+	bad := errors.New("invalid inference endpoint destination")
+	u, err := url.Parse(e.BaseURL)
+	if err != nil || u == nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(e.BaseURL, "#") ||
+		u.RawPath != "" || u.Opaque != "" || strings.Contains(u.Path, "//") || strings.HasSuffix(e.BaseURL, "/") {
+		return bad
+	}
+	if len(e.BaseURL) > 2048 || u.Host != strings.ToLower(u.Host) {
+		return bad
+	}
+	for part := range strings.SplitSeq(u.Path, "/") {
+		if part == "." || part == ".." {
+			return bad
+		}
+	}
+	if e.Protocol == ProtocolOpenAIChat && !strings.HasSuffix(u.Path, "/v1") {
+		return errors.New("OpenAI chat endpoint baseURL must end in /v1")
+	}
+	return e.validateRouter(u.Hostname())
+}
+
+func (e InferenceEndpoint) validateRouter(host string) error {
+	if host == "openrouter.ai" && (e.Protocol != ProtocolOpenAIChat || e.OpenRouterProvider == "") {
+		return errors.New("OpenRouter requires an explicit provider")
+	}
+	if e.OpenRouterProvider != "" && (host != "openrouter.ai" || len(e.OpenRouterProvider) > 128 ||
+		strings.ContainsAny(e.OpenRouterProvider, " \t\r\n") || strings.Contains(e.OpenRouterProvider, "REPLACE")) {
+		return errors.New("invalid inference endpoint provider routing")
+	}
+	return nil
+}
+
+func (e InferenceEndpoint) validateUsage() error {
+	bad := errors.New("invalid inference endpoint usage policy")
+	if e.UsageMode != "unknown" && e.UsageMode != "fixed" {
+		return bad
+	}
+	if e.UsageMode == "fixed" {
+		if e.InputCentsPerMillion == nil || e.OutputCentsPerMillion == nil {
+			return bad
+		}
+		if *e.InputCentsPerMillion < 0 || *e.OutputCentsPerMillion < 0 ||
+			*e.InputCentsPerMillion > 100000000 || *e.OutputCentsPerMillion > 100000000 {
+			return bad
+		}
+	} else if e.InputCentsPerMillion != nil || e.OutputCentsPerMillion != nil {
+		return bad
+	}
+	return nil
+}
+
+func (e InferenceEndpoint) WithDigest() InferenceEndpoint {
+	e.Digest = ""
+	data, _ := json.Marshal(e)
+	sum := sha256.Sum256(data)
+	e.Digest = hex.EncodeToString(sum[:])
+	return e
+}
+
+func (e InferenceEndpoint) ValidateResolved(namespace string) error {
+	if err := e.Validate(); err != nil {
+		return err
+	}
+	if e.Digest == "" || e.WithDigest().Digest != e.Digest {
+		return errors.New("inference endpoint digest mismatch")
+	}
+	if slices.Contains(e.Namespaces, namespace) {
+		return nil
+	}
+	return errors.New("inference endpoint is not granted to this namespace")
+}
+
+// ParseInferenceEndpoints accepts an operator registry, never a Project's URL.
+// Lists make duplicate profile names explicit; unknown JSON fields fail closed.
+func ParseInferenceEndpoints(raw string) (map[string]InferenceEndpoint, error) {
+	result := map[string]InferenceEndpoint{}
+	if raw == "" {
+		return result, nil
+	}
+	if len(raw) > 65536 {
+		return nil, errors.New("inference registry exceeds size limit")
+	}
+	if err := RejectDuplicateJSONKeys([]byte(raw)); err != nil {
+		return nil, err
+	}
+	var profiles []InferenceEndpoint
+	d := json.NewDecoder(strings.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&profiles); err != nil || profiles == nil {
+		return nil, errors.New("invalid inference registry JSON")
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return nil, errors.New("trailing inference registry data")
+	}
+	for _, e := range profiles {
+		if err := e.Validate(); err != nil {
+			return nil, err
+		}
+		if _, ok := result[e.Name]; ok || e.Digest != "" {
+			return nil, errors.New("duplicate or pre-digested inference profile")
+		}
+		result[e.Name] = e.WithDigest()
+	}
+	return result, nil
+}
+
+func (p ProviderSpec) ValidateEndpoint(namespace string) error {
+	if p.EndpointRef == "" && p.Endpoint == nil {
+		return nil
+	}
+	if p.Endpoint == nil || p.EndpointRef != p.Endpoint.Name {
+		return errors.New("unknown inference endpoint reference")
+	}
+	if err := p.Endpoint.ValidateResolved(namespace); err != nil {
+		return err
+	}
+	if p.Model != p.Endpoint.Model || p.Vendor != p.Endpoint.Vendor() {
+		return errors.New("model or vendor override conflicts with inference endpoint")
+	}
+	return nil
+}

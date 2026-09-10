@@ -687,6 +687,7 @@ func reconstructTournamentDecisions(persisted []tideprojectv1alpha3.TournamentPa
 // consumes (budget.RollUpUsage + setPricingFallbackIfNeeded).
 func usageToPersisted(u pkgdispatch.Usage) *tideprojectv1alpha3.TournamentPanelUsage {
 	return &tideprojectv1alpha3.TournamentPanelUsage{
+		EndpointName: u.EndpointName, EndpointDigest: u.EndpointDigest, CostSource: u.CostSource, CostUnknown: u.CostUnknown,
 		InputTokens:          u.InputTokens,
 		OutputTokens:         u.OutputTokens,
 		EstimatedCostCents:   u.EstimatedCostCents,
@@ -709,6 +710,7 @@ func usageFromPersisted(p *tideprojectv1alpha3.TournamentPanelUsage) pkgdispatch
 		return pkgdispatch.Usage{}
 	}
 	return pkgdispatch.Usage{
+		EndpointName: p.EndpointName, EndpointDigest: p.EndpointDigest, CostSource: p.CostSource, CostUnknown: p.CostUnknown,
 		InputTokens:          p.InputTokens,
 		OutputTokens:         p.OutputTokens,
 		EstimatedCostCents:   p.EstimatedCostCents,
@@ -935,7 +937,7 @@ func (r *TaskReconciler) dispatchOneTournamentPanelSeat(ctx context.Context, tas
 		}
 	}
 
-	job := podjob.BuildJobSpec(podjob.BuildOptions{
+	job, buildErr := podjob.BuildJobSpecChecked(podjob.BuildOptions{
 		Kind:           podjob.JobKindVerifier,
 		ParentObj:      candidate,
 		Level:          filterVerifierJobLevel,
@@ -962,6 +964,9 @@ func (r *TaskReconciler) dispatchOneTournamentPanelSeat(ctx context.Context, tas
 		EstimatedCostCents: r.Deps.ReserveEstimateCents,
 		TraceParent:        traceparentForLevel(project, parentPlanSpanHex, true),
 	})
+	if buildErr != nil {
+		return buildErr
+	}
 	job.Name = jobName
 	job.Labels[owner.LabelProject] = project.Name
 	job.Labels[owner.LabelFilterVerifier] = "true"
@@ -980,7 +985,7 @@ func (r *TaskReconciler) dispatchOneTournamentPanelSeat(ctx context.Context, tas
 	if oErr := owner.EnsureOwnerRef(job, task, r.Scheme); oErr != nil {
 		return fmt.Errorf("dispatchOneTournamentPanelSeat: ensure owner ref: %w", oErr)
 	}
-	if cErr := r.Create(ctx, job); cErr != nil {
+	if cErr := r.Deps.EndpointAdmission.Create(ctx, r.Client, job); cErr != nil {
 		if !apierrors.IsAlreadyExists(cErr) {
 			return fmt.Errorf("dispatchOneTournamentPanelSeat: create tournament panel seat job %s: %w", jobName, cErr)
 		}
@@ -1006,18 +1011,15 @@ func (r *TaskReconciler) dispatchOneTournamentPanelSeat(ctx context.Context, tas
 func (r *TaskReconciler) buildTournamentVerifierEnvelopeIn(task *tideprojectv1alpha3.Task, sibling *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, token string, seat pkgdispatch.VerifyPanelSeat) (pkgdispatch.EnvelopeIn, []byte, error) {
 	uid := string(sibling.UID)
 	envIn := pkgdispatch.EnvelopeIn{
-		APIVersion: pkgdispatch.APIVersionV1Alpha1,
-		Kind:       pkgdispatch.KindTaskEnvelopeIn,
-		TaskUID:    uid,
-		Role:       "verifier",
-		Level:      "system",
-		Rung:       sibling.Spec.Rung,
-		LoopRunID:  uid,
-		AttemptID:  fmt.Sprintf("%s-1", uid),
-		Provider: pkgdispatch.ProviderSpec{
-			Vendor: seat.Vendor,
-			Model:  seat.Model,
-		},
+		APIVersion:    pkgdispatch.APIVersionV1Alpha1,
+		Kind:          pkgdispatch.KindTaskEnvelopeIn,
+		TaskUID:       uid,
+		Role:          "verifier",
+		Level:         "system",
+		Rung:          sibling.Spec.Rung,
+		LoopRunID:     uid,
+		AttemptID:     fmt.Sprintf("%s-1", uid),
+		Provider:      resolveVerifierSeatProvider(project, "task", seat, r.Deps.HelmProviderDefaults),
 		ProxyEndpoint: credproxyEndpoint,
 		SignedToken:   token,
 		// Verify: intentionally nil — no gate command/worktree for this

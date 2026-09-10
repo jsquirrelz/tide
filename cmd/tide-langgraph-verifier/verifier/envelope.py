@@ -180,7 +180,7 @@ def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
             f"read envelope {path!s}: 'verify' must be a JSON object, got {type(verify).__name__}"
         )
 
-    return EnvelopeIn(
+    env = EnvelopeIn(
         api_version=got_api_version,
         kind=got_kind,
         task_uid=raw.get("taskUID", ""),
@@ -195,6 +195,12 @@ def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
         reduce=raw.get("reduce") or None,
         raw=raw,
     )
+    from . import inference
+    try:
+        inference.profile(env)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise EnvelopeError("invalid inference endpoint contract") from exc
+    return env
 
 
 def write_envelope_out(

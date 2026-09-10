@@ -1,0 +1,66 @@
+items:
+  - apiVersion: v1
+    kind: Namespace
+    metadata: {name: test}
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: tide-subagent, namespace: test}
+  - apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata: {name: tide-projects, namespace: test}
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources: {requests: {storage: 1Gi}}
+  - apiVersion: v1
+    kind: Secret
+    metadata: {name: inference-tls, namespace: test}
+    stringData:
+      ca.crt: {{json .Certificate}}
+      tls.crt: {{json .Certificate}}
+      tls.key: {{json .Key}}
+  - apiVersion: v1
+    kind: Secret
+    metadata: {name: inference-key, namespace: test}
+    stringData: {api-key: fixture-only-key}
+  - apiVersion: v1
+    kind: Secret
+    metadata: {name: tide-signing-key, namespace: test}
+    stringData: {TIDE_SIGNING_KEY: fixture-only-signing-key-at-least-32-bytes}
+  - apiVersion: v1
+    kind: Service
+    metadata: {name: inference, namespace: test}
+    spec:
+      selector: {app: inference}
+      ports: [{port: 443, targetPort: 9443}]
+  - apiVersion: v1
+    kind: Pod
+    metadata: {name: inference, namespace: test, labels: {app: inference}}
+    spec:
+      containers:
+        - name: server
+          image: {{json .Image}}
+          imagePullPolicy: Never
+          command: [python, -c, {{json .Server}}]
+          volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
+      volumes: [{name: tls, secret: {secretName: inference-tls}}]
+  - apiVersion: batch/v1
+    kind: Job
+    metadata: {name: inference-seed, namespace: test}
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext: {fsGroup: 1000}
+          initContainers:
+            - name: prepare
+              image: busybox:stable
+              command: [sh, -c, 'mkdir -p /data/endpoint-fixture/workspace && chmod 777 /data/endpoint-fixture/workspace']
+              volumeMounts: [{name: workspace, mountPath: /data}]
+          containers:
+            - name: seed
+              image: {{json .Image}}
+              imagePullPolicy: Never
+              command: [python, -c, {{json .Seed}}]
+              volumeMounts: [{name: workspace, mountPath: /workspace, subPath: endpoint-fixture/workspace}]
+          volumes: [{name: workspace, persistentVolumeClaim: {claimName: tide-projects}}]
