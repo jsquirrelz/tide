@@ -385,10 +385,16 @@ var ErrPanelSeatLabelDuplicated = errors.New("duplicate verify-panel seat label 
 type PanelSeatResult struct {
 	Decision pkgdispatch.GateDecision
 	Usage    pkgdispatch.Usage
+	// ReceiptUnavailable fences a missing/malformed outcome separately from a
+	// valid BLOCKED vote. A quorum cannot approve an incomplete evidence set.
+	ReceiptUnavailable bool
 }
 
-// ReadVerifierPanelOut reads a judge panel's K parallel verifier verdicts for
-// a Task from the K seat pods' termination messages (Phase 58 FAN-03). It
+// ReadVerifierPanelOut is the legacy label-selected reader retained for
+// tournament and compatibility callers. Task production uses
+// ReadCompletedVerifierPanelOut with the current completed Job cohort instead:
+// highest-available-attempt selection can mix old and current seat evidence.
+// This method reads K parallel verdicts from termination messages. It
 // mirrors ReadVerifierOut's List + per-pod TerminationStub-graft loop, but —
 // RESEARCH Pitfall 2, mandatory not optional — groups by the
 // owner.LabelVerifySeat pod label instead of collapsing to a single

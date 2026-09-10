@@ -23,6 +23,7 @@ import (
 	"maps"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -45,9 +46,14 @@ import (
 func TestTaskMissingReceiptSettlement(t *testing.T) {
 	for _, role := range []string{"executor", "verifier", "panel"} {
 		for _, named := range []bool{false, true} {
-			for _, fault := range []string{"missing", "malformed", "missing_usage", "tally_failed", "tally_lost", "transport"} {
+			for _, fault := range []string{"missing", "malformed", "missing_usage", "tally_failed", "tally_lost", "transport", "mixed_missing", "mixed_malformed", "mixed_missing_usage", "mixed_tally_failed", "mixed_tally_lost", "mixed_transport", "mixed_old_attempt", "mixed_bad_outcome", "mixed_quorum_missing"} {
+				if strings.HasPrefix(fault, "mixed_") && role != "panel" {
+					continue
+				}
 				t.Run(fmt.Sprintf("%s/named=%v/%s", role, named, fault), func(t *testing.T) {
 					ctx := context.Background()
+					mixed := strings.HasPrefix(fault, "mixed_")
+					injectedFault := strings.TrimPrefix(fault, "mixed_")
 					scheme := fakeSchemeWithAll(t)
 					project := newRaceProject("missing-project", 3)
 					project.Namespace, project.UID = "test", "missing-project-uid"
@@ -81,12 +87,19 @@ func TestTaskMissingReceiptSettlement(t *testing.T) {
 					}
 					// Panels stamp their entire shared reservation on each seat;
 					// recovery must not debit that full amount once per seat.
-					wantCost := int64(25 * seats)
+					estimate := int64(25 * seats)
+					wantCost, wantTokens, wantUnknown := estimate, int64(0), int64(1)
+					if mixed {
+						wantCost, wantTokens = 225, 13
+						if injectedFault == "bad_outcome" {
+							wantCost, wantTokens, wantUnknown = 250, 18, 0
+						}
+					}
 					jobs := make([]*batchv1.Job, seats)
 					objects := []client.Object{project, task}
 					for i := range seats {
 						job, err := podjob.BuildJobSpecChecked(podjob.BuildOptions{Kind: kind, Project: project, Task: task, ParentObj: task,
-							Level: "task", Attempt: 1, SignedToken: "fixture-token", EnvelopeInJSON: in, EstimatedCostCents: wantCost,
+							Level: "task", Attempt: 1, SignedToken: "fixture-token", EnvelopeInJSON: in, EstimatedCostCents: estimate,
 							SubagentImage: "runtime:test", CredproxyImage: "proxy:test", ReadOnly: role != "executor"})
 						if err != nil {
 							t.Fatal(err)
@@ -98,34 +111,68 @@ func TestTaskMissingReceiptSettlement(t *testing.T) {
 						job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: metav1.Now()}}
 						jobs[i] = job
 						objects = append(objects, job)
-						if fault == "malformed" || fault == "missing_usage" {
-							message := "truncated receipt {"
-							if fault == "missing_usage" {
-								message = `{"exitCode":1}`
+						message := ""
+						if injectedFault == "malformed" {
+							message = "truncated receipt {"
+						}
+						if injectedFault == "missing_usage" {
+							message = `{"exitCode":1}`
+						}
+						if mixed && (i < 2 || injectedFault == "old_attempt" || injectedFault == "bad_outcome") {
+							usage := dispatch.Usage{EstimatedCostCents: 200, InputTokens: 7, OutputTokens: 3, CostSource: "fixture-reported"}
+							switch i {
+							case 1:
+								usage.EstimatedCostCents, usage.InputTokens, usage.OutputTokens = 0, 2, 1
+							case 2:
+								usage.EstimatedCostCents, usage.InputTokens, usage.OutputTokens = 50, 4, 1
+								if injectedFault == "old_attempt" {
+									usage.EstimatedCostCents = 900
+								}
 							}
+							if named {
+								usage.EndpointName, usage.EndpointDigest = provider.Endpoint.Name, provider.Endpoint.Digest
+							}
+							out := map[string]any{"exitCode": 0, "usage": usage, "gateDecision": "APPROVED"}
+							if i == 2 && injectedFault == "bad_outcome" {
+								out["exitCode"] = "malformed"
+							}
+							encoded, err := json.Marshal(out)
+							if err != nil {
+								t.Fatal(err)
+							}
+							message = string(encoded)
+						}
+						if message != "" {
 							labels := maps.Clone(job.Spec.Template.Labels)
 							if seats > 1 {
 								labels["tideproject.k8s/verify-seat"] = strconv.Itoa(i)
 							}
-							objects = append(objects, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: job.Name + "-pod", Namespace: job.Namespace,
-								Labels: labels, Annotations: job.Spec.Template.Annotations}, Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: podjob.ContainerNameSubagent,
-								State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Message: message}}}}}})
+							controlled := true
+							pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: job.Name + "-pod", Namespace: job.Namespace,
+								Labels: labels, Annotations: job.Spec.Template.Annotations,
+								OwnerReferences: []metav1.OwnerReference{{APIVersion: "batch/v1", Kind: "Job", Name: job.Name, UID: job.UID, Controller: &controlled}}}, Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: podjob.ContainerNameSubagent,
+								State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Message: message}}}}}}
+							if mixed && i == 2 && injectedFault == "old_attempt" {
+								pod.Labels["tideproject.k8s/attempt"] = "0"
+								pod.OwnerReferences[0].UID = "old-attempt-job"
+							}
+							objects = append(objects, pod)
 						}
 					}
 					base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).WithStatusSubresource(project, task, &batchv1.Job{}).Build()
 					injected := false
 					c := interceptor.NewClient(base, interceptor.Funcs{
 						List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-							if _, ok := list.(*corev1.PodList); ok && fault == "transport" && !injected {
+							if _, ok := list.(*corev1.PodList); ok && injectedFault == "transport" && !injected {
 								injected = true
 								return apierrors.NewServiceUnavailable("fixture API unavailable")
 							}
 							return cl.List(ctx, list, opts...)
 						},
 						SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
-							if p, ok := obj.(*tidev1.Project); ok && p.Status.Budget.CostSpentCents == wantCost && !injected && (fault == "tally_failed" || fault == "tally_lost") {
+							if p, ok := obj.(*tidev1.Project); ok && p.Status.Budget.CostSpentCents == wantCost && !injected && (injectedFault == "tally_failed" || injectedFault == "tally_lost") {
 								injected = true
-								if fault == "tally_lost" {
+								if injectedFault == "tally_lost" {
 									if err := cl.SubResource(sub).Patch(ctx, obj, patch, opts...); err != nil {
 										return err
 									}
@@ -139,9 +186,13 @@ func TestTaskMissingReceiptSettlement(t *testing.T) {
 					deps.EnvReader = &podjob.PodStatusEnvelopeReader{Client: c}
 					deps.CompletionReader = c
 					deps.Reservations = budget.NewReservationStore()
-					deps.Reservations.Reserve(string(task.UID), wantCost)
+					deps.Reservations.Reserve(string(task.UID), estimate)
 					if seats > 1 {
-						deps.VerifyDefaults.Levels = map[string]dispatch.LevelVerifyDefault{"task": {Panel: &dispatch.VerifyPanel{K: seats}}}
+						strategy := dispatch.ReducePanelStrategyDominance
+						if injectedFault == "quorum_missing" {
+							strategy = dispatch.ReducePanelStrategyQuorum
+						}
+						deps.VerifyDefaults.Levels = map[string]dispatch.LevelVerifyDefault{"task": {Panel: &dispatch.VerifyPanel{K: seats, Reduce: dispatch.VerifyPanelReduce{Strategy: strategy, MinSuccess: 2}}}}
 					}
 					r := &TaskReconciler{Client: c, Scheme: scheme, Deps: deps}
 					complete := func() error {
@@ -156,8 +207,8 @@ func TestTaskMissingReceiptSettlement(t *testing.T) {
 						return err
 					}
 					err = complete()
-					if fault == "tally_failed" || fault == "tally_lost" || fault == "transport" {
-						if err == nil || !injected || task.Status.Phase != initialPhase || deps.Reservations.TotalReserved() != wantCost {
+					if injectedFault == "tally_failed" || injectedFault == "tally_lost" || injectedFault == "transport" {
+						if err == nil || !injected || task.Status.Phase != initialPhase || deps.Reservations.TotalReserved() != estimate {
 							t.Errorf("uncertain completion escaped: err=%v injected=%v phase=%s reserved=%d", err, injected, task.Status.Phase, deps.Reservations.TotalReserved())
 						}
 					} else if err != nil {
@@ -171,8 +222,11 @@ func TestTaskMissingReceiptSettlement(t *testing.T) {
 					if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
 						t.Fatal(err)
 					}
+					if role == "panel" && task.Status.Phase != tidev1.LevelPhaseVerifyHalted {
+						t.Errorf("incomplete or malformed panel evidence was accepted: %s", task.Status.Phase)
+					}
 					b := project.Status.Budget
-					if b.CostSpentCents != wantCost || b.UnknownCostDispatches != 1 || b.TokensSpent != 0 || b.PendingUsage != nil || task.Status.LoopStatus.CostCents != wantCost || deps.Reservations.TotalReserved() != 0 {
+					if b.CostSpentCents != wantCost || b.UnknownCostDispatches != wantUnknown || b.TokensSpent != wantTokens || b.PendingUsage != nil || task.Status.LoopStatus.CostCents != wantCost || deps.Reservations.TotalReserved() != 0 {
 						t.Errorf("missing receipt lost its one conservative debit: budget=%+v leaf=%d reserved=%d", b, task.Status.LoopStatus.CostCents, deps.Reservations.TotalReserved())
 					}
 				})

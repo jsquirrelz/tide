@@ -9,9 +9,9 @@ production_gate: BLOCKED
 
 F-66, the three child planners and Task executor/verifier settlement are verified
 at this checkpoint (`31c15669` adds the Task paths). Task missing-receipt
-fallback is implemented in the current slice; broader F-68 recovery, eight
-higher-level verifier/reduce sites, F-67 and the combined runtime proof remain
-open. This is not an M0–M3 sign-off.
+fallback is committed in `16d4b2a7`; the subsequent Task panel slice now
+qualifies mixed receipts and Job UID binding. Broader F-68 recovery, eight
+higher-level verifier/reduce sites, F-67 and the combined runtime proof remain open. This is not an M0–M3 sign-off.
 
 | Check | Result |
 | --- | --- |
@@ -34,8 +34,8 @@ open. This is not an M0–M3 sign-off.
 | Task halt phase/metadata after a lost write response | Two RED cases lost loop exit; GREEN commits phase, condition, loop summary and completion time together. |
 | Project halt propagation after an uncertain Task terminal write | Two RED cases missed the Project halt; GREEN terminal retry restores it, then respects a later operator resume. Broader concurrent resume/stale-manager qualification remains open. |
 | Focused planner/Task settlement race run | Passed. |
-| `make lint-fix` | Final missing-receipt run exit 0, zero issues. |
-| `make test` | Final run exit 0; complete required Go unit/envtest tier, controller 76.902s and podjob 15.836s. The first run exposed the timeout contract described below. |
+| `make lint-fix` | Final mixed-panel run exit 0, zero issues. |
+| `make test` | Latest mixed-panel run exit 0; complete required Go unit/envtest tier, controller 86.398s and podjob 16.204s. Earlier missing-receipt evidence is retained below. |
 | API generation / chart reproducibility | `make manifests generate` and `make helm` passed; Project/Task base and Helm CRDs are committed. The `31c15669` commit hook passed chart reproducibility. Chart values did not change. |
 | `git diff --check` | Passed. |
 | Task missing receipts / malformed or omitted usage / failed and lost tally responses / API failure | Thirty-six focused handler cases passed. Twenty-four initial absent-Pod cases and three omitted-usage cases reproduced the defects before their respective fixes. |
@@ -97,8 +97,28 @@ final focused, lint and full-suite passes. It is not behavioral RED evidence.
 No API types or markers changed; the required test target regenerated manifests
 and deepcopy output without a tracked change.
 
-Partial panels with a mixture of available and missing receipts are not yet
-qualified. The current all-cohort fallback can omit known seat usage because
-the reader returns an error without partial results. A dedicated regression
-and recovery contract are required before accepting that path; wholly absent
-and wholly malformed/missing-usage panels are the verified cases in this slice.
+The partial-panel gap identified at `16d4b2a7` was reproduced in the next slice:
+13 of 16 added mixed cases failed. The final Job-bound Task panel reader passes
+all 54 handler cases (including two additional quorum cases) and ten direct
+ownership/accounting cases. The final fixture uses valid dominance/quorum
+configuration; its initial absent reduce strategy was insufficient to prove
+quality routing. Prior RED claims concern accounting, not a prior quorum approval.
+
+| Mixed-panel qualification | Result |
+| --- | --- |
+| Readable 200-cent/10-token seat, known-zero/3-token seat, missing receipt | 225 cents, 13 tokens, one unknown rollup; before correction: 75 cents, zero tokens. |
+| Failed/lost tally response and API read failure | Retry retains the reservation while settlement is uncertain; eventual Project and Task debit occurs once. |
+| Old 900-cent third-seat attempt | Ignored by current Job UID; before correction it contributed to a 1,100-cent current charge. |
+| Valid usage with malformed outcome | Preserves 250 cents and 18 tokens with known cost, while blocking approval. |
+| Quorum with unavailable outcome receipt | Blocks partial approval; known dissent retains existing policy semantics. |
+| Duplicate Pod / wrong owner name / invalid original profile | Error, no consumable partial results. |
+| Wrong Job UID / non-controller owner / other namespace | Cannot contribute a vote or cost; current missing seat retains its unknown estimate. |
+| Spoofed Pod profile | Original Job profile remains authoritative. |
+| Cost/token integer overflow | Rejected before settlement. |
+| Required lint / Go suite | `make lint-fix` exit 0, zero issues; `make test` exit 0 (controller 86.398s, podjob 16.204s). |
+
+Final logs: `/tmp/tide-jvl-mixed-panel-focused-2.log`,
+`/tmp/tide-jvl-mixed-panel-lint-2.log`, `/tmp/tide-jvl-mixed-panel-full.log`.
+No cluster or paid/cloud
+operation is part of this evidence. Remaining unbound readers, panel size changes,
+receipt retention, F-67 startup recovery and combined runtime gates remain open.

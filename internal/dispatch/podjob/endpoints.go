@@ -197,19 +197,7 @@ func terminationMessageWithUsage(pod *corev1.Pod, term *corev1.ContainerStateTer
 	if legacy && message == "" {
 		return message, nil
 	}
-	job := &batchv1.Job{ObjectMeta: *pod.ObjectMeta.DeepCopy()}
-	if seats > 1 && job.Labels["tideproject.k8s/estimated-cost"] != "" {
-		cents, err := strconv.ParseInt(job.Labels["tideproject.k8s/estimated-cost"], 10, 64)
-		if err != nil || cents < 0 {
-			return "", errors.New("invalid Pod reservation estimate")
-		}
-		perSeat := cents / int64(seats)
-		if cents%int64(seats) != 0 {
-			perSeat++
-		}
-		job.Labels["tideproject.k8s/estimated-cost"] = strconv.FormatInt(perSeat, 10)
-	}
-	fallback, err := UnknownCompletionUsage([]*batchv1.Job{job})
+	fallback, err := completionUsageForSeat(&batchv1.Job{ObjectMeta: pod.ObjectMeta}, seats)
 	if err != nil {
 		return "", err
 	}
@@ -246,4 +234,20 @@ func terminationMessageWithUsage(pod *corev1.Pod, term *corev1.ContainerStateTer
 	out["usage"], _ = json.Marshal(fallback)
 	encoded, _ := json.Marshal(out)
 	return string(encoded), nil
+}
+
+func completionUsageForSeat(job *batchv1.Job, seats int) (dispatch.Usage, error) {
+	job = job.DeepCopy()
+	if seats > 1 && job.Labels["tideproject.k8s/estimated-cost"] != "" {
+		cents, err := strconv.ParseInt(job.Labels["tideproject.k8s/estimated-cost"], 10, 64)
+		if err != nil || cents < 0 {
+			return dispatch.Usage{}, errors.New("invalid Job reservation estimate")
+		}
+		perSeat := cents / int64(seats)
+		if cents%int64(seats) != 0 {
+			perSeat++
+		}
+		job.Labels["tideproject.k8s/estimated-cost"] = strconv.FormatInt(perSeat, 10)
+	}
+	return UnknownCompletionUsage([]*batchv1.Job{job})
 }

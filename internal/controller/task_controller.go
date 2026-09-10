@@ -5206,7 +5206,7 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 		// GateDecision BEFORE the classification switch below — the switch
 		// itself, and everything downstream of it, is byte-identical to the
 		// k<=1 path (SC2), seeing exactly one GateDecision as it always has.
-		results, pErr := readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID), panel.K)
+		results, pErr := r.readTaskVerifierPanel(ctx, task, project, verifierJob, panel.K)
 		if pErr != nil {
 			return r.handleMissingVerifierReceipt(ctx, task, project, verifierJob, panel.K, pErr)
 		}
@@ -5215,6 +5215,12 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 			decisions[i] = res.Decision
 		}
 		reduced := reduceGateDecisions(decisions, panel.Reduce.Strategy, panel.Reduce.MinSuccess)
+		if slices.ContainsFunc(results, func(seat podjob.PanelSeatResult) bool { return seat.ReceiptUnavailable }) {
+			// Quorum handles valid dissent; it must not turn missing or
+			// malformed completion evidence into a partial approval.
+			reduced.Verdict = pkgdispatch.VerdictBlocked
+			reduced.Summary = "completed verifier panel has unavailable outcome receipts"
+		}
 		// WR-02 (Phase 58 code review): roll up every seat's real Usage, and
 		// clear the representative Job's own failure classification when the
 		// reduce is APPROVED — see synthesizePanelTerminalEnvelope's doc

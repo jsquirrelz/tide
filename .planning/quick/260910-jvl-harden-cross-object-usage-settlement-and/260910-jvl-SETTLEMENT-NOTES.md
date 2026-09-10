@@ -189,8 +189,28 @@ admission. Replacing its `status.active` filter alone would leave a recovery /
 settlement race. Named endpoint admission's terminal-Job budget exclusion and
 the subtree reservation index need the same outstanding-obligation definition.
 
-Partial panels need a separate recovery test before promotion: the current
-reader discards partial results on error, so a whole-cohort estimate can omit
-known cost/tokens from readable seats. This is a source-level finding, not a
-passing mixed-panel qualification. Preserve known per-seat usage and uncertainty
-for missing seats without double-counting the shared reservation.
+The partial-panel risk above was reproduced and corrected in the subsequent
+Task panel slice. Thirteen new cases failed: a 225-cent/13-token mixed receipt
+became 75 cents/zero tokens, or an old seat's 900-cent receipt entered the current
+attempt (1,100 total). Task production now reads the uncached completed Job
+cohort, lists that Task's verifier Pods in its namespace, and requires the
+controlling Job UID/name to match. Old/replaced/unowned Pods cannot vote or bill
+the current attempt. Multiple Pods for one Job are ambiguous and retry without
+settlement (the shipped Jobs use backoffLimit=0).
+
+Per-seat fallback and named Pod normalization share the same estimate/profile
+calculation. Readable usage is decoded independently from the outcome: malformed
+outcomes can block verification while their valid cost/tokens remain accounted.
+A missing/invalid outcome sets an explicit unavailable-receipt flag; quorum
+cannot approve that incomplete evidence set. A valid BLOCKED vote remains valid
+dissent governed by the existing reduction policy. Reported known zero remains
+zero. Aggregate signed-integer overflow fails before accounting.
+
+All 54 handler cases and ten direct ownership/accounting cases pass focused
+checks. The test panel now uses real dominance/quorum configuration; the initial
+fixture omitted reduce strategy and could not prove quality routing. The RED
+claims above concern observed accounting loss, not a proven prior quorum approval.
+Task single executor/verifier reads and tournament/higher-level readers remain
+unbound; the new complete-cohort interface is used by Task production panels.
+Pinned panel size across manager configuration changes, Job TTL/receipt retention,
+F-67 startup admission and combined runtime recovery remain open.

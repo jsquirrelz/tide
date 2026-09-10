@@ -61,22 +61,32 @@ and focused plus full checks passed afterward.
 Eight additive rollup sites remain in higher-level verifiers and reduce paths.
 Startup reservation recovery (F-67) remains open: queued and completed-but-
 unsettled Jobs are excluded, and the startup Runnable does not block controllers.
-Task missing-receipt settlement (F-68) is now implemented and passes 36 focused
+Task missing-receipt settlement (F-68) was committed in `16d4b2a7` with 36 focused
 handler cases. The original 24 absent-Pod/fault cases reproduced zero-cost
 terminal escape or panels stuck waiting for deleted receipts; three additional
 legacy cases reproduced omitted usage becoming known zero. Fallback now uses
 the completed Job estimate and pinned endpoint, records one unknown dispatch
 and Task cost through the bounded protocol, and retries API read failures.
 An uncached Job reader fences source identity, prior attempts, replacement and
-nonterminal Jobs; all six cases pass. Panels verify the terminal cohort and
-count the shared estimate once. Named
-Pod fallback apportions the group estimate per seat. Missing legacy estimates
+nonterminal Jobs; all six cases pass. Panel fallback apportions the group
+estimate per seat. Missing legacy estimates
 are explicitly unquantified, never known free. The final `make lint-fix` and `make test` passed (controller 76.902s);
 no API/generated output changed. Broader F-68 recovery remains open.
 See
 [settlement notes](260910-jvl-SETTLEMENT-NOTES.md), including an unconfirmed
 attribution risk when mutable ancestor references change after dispatch.
 The bounded protocol does not reconstruct ambiguous historical billing.
+
+The subsequent Task panel slice adds Job-bound receipt selection and preserves
+known seat usage when other receipts are absent or invalid. All 54 handler cases
+and ten ownership/overflow cases pass focused checks. Thirteen new RED cases
+reproduced lost known usage or an old seat's 900-cent charge entering the current
+attempt. Usage survives malformed outcomes; unavailable outcome receipts cannot
+win a quorum. Final `make lint-fix` reported zero issues and `make test` passed
+the required unit/envtest tier (controller 86.398s). No API or generated output
+changed; combined runtime recovery remains unqualified.
+This changes Task production panels; single/tournament/higher-level readers,
+panel configuration changes, receipt retention and startup recovery remain open.
 
 The requested turbovec assessment is recorded in the memory design. It is an
 optional future compressed retrieval index behind the independent memory
@@ -86,11 +96,10 @@ not expanded.
 
 ## Remaining work
 
-1. Qualify mixed readable/missing panel receipts without discarding known seat
-   usage, then gate startup reconciliation/admission on authoritative reservation
-   recovery (F-67). Finish F-68 across higher-level/reduce fallback, Job receipt
-   retention and dispatch-bound receipt selection. Qualify historical missing estimates
-   and panel configuration changes without inventing provider charges.
+1. Gate startup reconciliation/admission on authoritative reservation recovery
+   (F-67). Finish F-68 across higher-level/reduce fallback, Job receipt retention
+   and binding the remaining readers to their dispatches. Qualify historical
+   missing estimates and panel configuration changes without inventing provider charges.
 2. Extend the bounded protocol to the eight higher-level verifier/reduce sites,
    with handler fault injection, terminal/leaf/reservation ordering, stable
    Project attribution and recovery after every write boundary. Plan/Phase/

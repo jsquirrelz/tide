@@ -59,6 +59,16 @@ func (r *TaskReconciler) missingTaskCompletionUsage(ctx context.Context, task *t
 		// recover an estimate, but must never imply known zero usage.
 		return podjob.UnknownCompletionUsage(nil)
 	}
+	jobs, err := r.taskCompletionJobs(ctx, task, project, job, verifier, seats)
+	if err != nil {
+		return dispatch.Usage{}, err
+	}
+	return podjob.UnknownCompletionUsage(jobs)
+}
+
+// The manager supplies an uncached reader. Receipt selection and fallback both
+// use this one current Job/cohort identity check before acknowledging spend.
+func (r *TaskReconciler) taskCompletionJobs(ctx context.Context, task *tidev1.Task, project *tidev1.Project, job *batchv1.Job, verifier bool, seats int) ([]*batchv1.Job, error) {
 	name := podjob.JobName(task.UID, task.Status.Attempt)
 	if verifier {
 		name = podjob.VerifierJobName("task", string(task.UID), task.Status.Attempt)
@@ -73,14 +83,14 @@ func (r *TaskReconciler) missingTaskCompletionUsage(ctx context.Context, task *t
 		for i := range seats {
 			seat := &batchv1.Job{}
 			if err := reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: fmt.Sprintf("%s-seat%d", name, i)}, seat); err != nil {
-				return dispatch.Usage{}, fmt.Errorf("read completed verifier cohort: %w", err)
+				return nil, fmt.Errorf("read completed verifier cohort: %w", err)
 			}
 			jobs[i] = seat
 		}
 	} else {
 		fresh := &batchv1.Job{}
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(job), fresh); err != nil {
-			return dispatch.Usage{}, fmt.Errorf("read completed Job reservation: %w", err)
+			return nil, fmt.Errorf("read completed Job reservation: %w", err)
 		}
 		jobs[0] = fresh
 	}
@@ -97,14 +107,37 @@ func (r *TaskReconciler) missingTaskCompletionUsage(ctx context.Context, task *t
 			(j.Labels["tideproject.k8s/task-uid"] != "" && j.Labels["tideproject.k8s/task-uid"] != string(task.UID)) ||
 			(j.Labels["tideproject.k8s/project-uid"] != "" && j.Labels["tideproject.k8s/project-uid"] != string(project.UID)) ||
 			(j.Labels[owner.LabelAttempt] != "" && j.Labels[owner.LabelAttempt] != strconv.Itoa(task.Status.Attempt)) {
-			return dispatch.Usage{}, errors.New("completion Job does not match Task dispatch")
+			return nil, errors.New("completion Job does not match Task dispatch")
 		}
 		if !isJobTerminal(j) {
-			return dispatch.Usage{}, podjob.ErrPanelSeatsIncomplete
+			return nil, podjob.ErrPanelSeatsIncomplete
 		}
 	}
 	if !representativeFound {
-		return dispatch.Usage{}, errors.New("completion Job was replaced or belongs to another dispatch")
+		return nil, errors.New("completion Job was replaced or belongs to another dispatch")
 	}
-	return podjob.UnknownCompletionUsage(jobs)
+	return jobs, nil
+}
+
+func (r *TaskReconciler) readTaskVerifierPanel(ctx context.Context, task *tidev1.Task, project *tidev1.Project, job *batchv1.Job, seats int) ([]podjob.PanelSeatResult, error) {
+	reader, bound := r.Deps.EnvReader.(interface {
+		ReadCompletedVerifierPanelOut(context.Context, []*batchv1.Job) ([]podjob.PanelSeatResult, error)
+	})
+	if !bound || job == nil {
+		return readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID), seats)
+	}
+	jobs, err := r.taskCompletionJobs(ctx, task, project, job, true, seats)
+	if errors.Is(err, podjob.ErrPanelSeatsIncomplete) {
+		return nil, err
+	}
+	if err == nil {
+		var results []podjob.PanelSeatResult
+		results, err = reader.ReadCompletedVerifierPanelOut(ctx, jobs)
+		if err == nil {
+			return results, nil
+		}
+	}
+	// A failed authoritative read or ambiguous ownership must not fall back
+	// to an unbound cohort estimate and discard receipt evidence.
+	return nil, fmt.Errorf("%w: completed verifier panel: %w", podjob.ErrPanelSeatsUnreadable, err)
 }
