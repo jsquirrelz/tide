@@ -104,6 +104,10 @@ func (r *PhaseReconciler) sharedPVCName() string {
 
 // Reconcile implements the six-step Standard-depth Reconcile pattern.
 func (r *PhaseReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	if !r.Deps.Reservations.RecoveryReady() {
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+
 	logger := logf.FromContext(ctx)
 
 	// 1. Fetch.

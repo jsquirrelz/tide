@@ -214,3 +214,39 @@ Task single executor/verifier reads and tournament/higher-level readers remain
 unbound; the new complete-cohort interface is used by Task production panels.
 Pinned panel size across manager configuration changes, Job TTL/receipt retention,
 F-67 startup admission and combined runtime recovery remain open.
+
+
+## Startup publication barrier and group snapshots
+
+The manager creates the production reservation store in a recovering state.
+Each of the five production Reconcile entrypoints returns a bounded requeue
+before fetching or changing resources while recovery is pending. Shared Job
+admission checks readiness before MCP preparation, credentials or creation;
+HasHeadroom also fails closed. Evaluation/standalone stores retain their
+independent ready-by-default construction.
+
+Startup reconstruction uses the uncached API reader and stages a fresh map.
+Read failure leaves the old snapshot unchanged and the gate closed; the manager
+propagates that failure instead of continuing with an empty store. Success
+replaces the map under its lock and then publishes readiness. Shared keys use
+the maximum observed estimate rather than depending on Job listing order.
+Controllers are stopped at the barrier while reconstruction runs, preventing
+completion/recovery interleaving from reinserting a settled reservation.
+
+The existing ReserveGroup claim was false: a single goroutine performing many
+sync.Map writes does not prevent other goroutines from reading a prefix. The
+RED test observed 4,142 during a 4,096 ↔ 8,192 transition. A plain map protected
+by one RWMutex now supplies atomic group updates, reads, release sweeps and
+startup replacement. This remains a reservation store; the separate
+check/admit/reserve operations are not one monetary transaction.
+
+F-67 is not closed. The current startup filter still excludes status.active=0
+Jobs, including newly admitted work and completed Jobs awaiting settlement.
+Simply retaining every terminal Job would also restore already charged work.
+The shared classifier must use durable source/dispatch acknowledgements and
+Project attribution, preserve panel/derived keys, and feed startup, endpoint
+admission and subtree readers. The current global TotalReserved used by a
+Project cap also couples headroom across Projects (source-level finding; a
+dedicated regression is pending). The remaining verifier/reduce migrations are
+needed to provide reliable acknowledgement markers for every lane. Historical
+missing estimates and receipt retention across Job TTL remain open boundaries.

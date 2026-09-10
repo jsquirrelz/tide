@@ -51,7 +51,10 @@ Do not assume a status marker on another object supplies atomic settlement.
     Migrate all production RollUpUsage sites and preserve known/unknown cost,
     loop iteration semantics and existing execution/evidence boundaries. If a
     proposed mechanism cannot prove these properties, revise it before rollout.
-    Include F-67/F-68: recover outstanding reservations before dispatch starts,
+    Include F-67/F-68: gate all production reconcilers and shared Job admission until an uncached
+    reconstruction succeeds; publish the recovered map atomically and prove
+    ReserveGroup snapshots cannot be partially observed. Recover outstanding
+    reservations before dispatch starts,
     and derive missing-receipt unknown usage from the original Job's scoped
     identity, estimate and pinned endpoint rather than current configuration.
     Keep transient API/transport failures retryable. Qualify absent Pods,

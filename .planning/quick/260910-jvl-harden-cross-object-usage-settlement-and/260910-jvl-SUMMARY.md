@@ -88,6 +88,24 @@ changed; combined runtime recovery remains unqualified.
 This changes Task production panels; single/tournament/higher-level readers,
 panel configuration changes, receipt retention and startup recovery remain open.
 
+The next slice adds a startup publication barrier to all five production
+controllers and shared Job admission. Recovery uses the uncached reader; read
+failure keeps the gate closed and propagates to manager startup. Publication
+replaces one locked snapshot before releasing work. Five controller cases,
+two admission cases, blocked/failed-read recovery and reservation race checks
+pass focused verification. F-69 also reproduced partially visible ReserveGroup
+updates; a single locked map now supplies atomic group/read/release snapshots.
+The reservation race run passed (2.938s); final `make lint-fix` reported zero
+issues and `make test` passed the full required unit/envtest tier (controller
+88.168s). No API/generated output changed; no Kind or cloud resources were used.
+
+The F-67 eligibility and identity work remains open: the current active-Job
+filter is still insufficient, and startup, endpoint admission and subtree
+views need a common outstanding-obligation classifier. Reintroducing every
+terminal Job would double-reserve already charged work. Derived keys, Project
+scoping and the remaining verifier/reduce acknowledgement markers must be
+qualified together before combined restart acceptance.
+
 The requested turbovec assessment is recorded in the memory design. It is an
 optional future compressed retrieval index behind the independent memory
 service. Stable-ID filtering, empty-set behavior and single-writer limits need
@@ -96,8 +114,8 @@ not expanded.
 
 ## Remaining work
 
-1. Gate startup reconciliation/admission on authoritative reservation recovery
-   (F-67). Finish F-68 across higher-level/reduce fallback, Job receipt retention
+1. Finish F-67's outstanding-obligation classification across startup, endpoint
+   admission and subtree readers; startup gating is now implemented. Finish F-68 across higher-level/reduce fallback, Job receipt retention
    and binding the remaining readers to their dispatches. Qualify historical
    missing estimates and panel configuration changes without inventing provider charges.
 2. Extend the bounded protocol to the eight higher-level verifier/reduce sites,

@@ -93,10 +93,15 @@ func buildInferenceJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
 type EndpointAdmission struct {
 	Reader client.Reader
 	MCP    *MCPAdmission
-	mu     sync.Mutex
+	// ReadyForDispatch gates creation before any credential/grant preparation.
+	ReadyForDispatch func() bool
+	mu               sync.Mutex
 }
 
 func (a *EndpointAdmission) Create(ctx context.Context, c client.Client, job *batchv1.Job) error {
+	if a != nil && a.ReadyForDispatch != nil && !a.ReadyForDispatch() {
+		return errors.New("reservation recovery incomplete; dispatch held")
+	}
 	prepared, err := a.prepareMCP(ctx, job)
 	if err != nil {
 		return err

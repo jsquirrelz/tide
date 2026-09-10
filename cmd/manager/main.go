@@ -528,9 +528,9 @@ func main() {
 	//    b. Budget store — in-process per-Secret-UID rate-limiter cache (D-D1).
 	budgetStore := budget.NewStore()
 	//    b.2 Phase 14 D-05: in-process reservation store for pre-dispatch cost
-	//    estimation. Rederived at startup from in-flight Job labels by the runnable
-	//    registered below (same pattern as budget.PreCharge for the rate-limiter).
-	reservationStore := budget.NewReservationStore()
+	//    estimation. The recovering store gates reconciliation/admission until
+	//    the startup runnable publishes its uncached snapshot.
+	reservationStore := budget.NewRecoveringReservationStore()
 	//    b.3 Phase 55 SYS-04: a SECOND, wholly independent ReservationStore
 	//    for the System-loop eval-budget pool. Deliberately never handed to
 	//    any production reconciler (T-55-21 — the two pools must never
@@ -577,7 +577,10 @@ func main() {
 		}
 		mcpAdmission.Ledger.Client = ledgerClient
 	}
-	endpointAdmission := &podjob.EndpointAdmission{Reader: mgr.GetAPIReader(), MCP: mcpAdmission}
+	endpointAdmission := &podjob.EndpointAdmission{
+		Reader: mgr.GetAPIReader(), MCP: mcpAdmission,
+		ReadyForDispatch: reservationStore.RecoveryReady,
+	}
 	dispatcher := &podjob.PodJobBackend{
 		EndpointAdmission: endpointAdmission,
 		Client:            mgr.GetClient(),
@@ -952,16 +955,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 9.b Register Phase 14 RederiveReservations as a Manager Runnable (Pitfall 3).
-	//     Runs after cache sync (same NeedLeaderElection/cache-warm pattern as PreCharge
-	//     above). Restores in-flight reservation estimates from the tideproject.k8s/estimated-cost
-	//     labels on active Jobs so the ReservationStore is populated before the first reconcile.
-	//     Pre-Phase-14 Jobs lacking the label are treated as 0 reserved (conservative; Pitfall 5).
-	//     Best-effort: errors are logged but non-fatal (a clean restart re-arms on next reconcile).
+	// Recovery starts alongside leader-elected controllers. The shared store
+	// closes every production reconcile and Job admission until the uncached
+	// snapshot is published. A read failure stops startup; it is not an empty
+	// reservation set. F-67's outstanding-Job classification remains open.
 	if err := mgr.Add(ctrlmgr.RunnableFunc(func(ctx context.Context) error {
-		if err := budget.RederiveReservations(ctx, mgr.GetClient(), reservationStore); err != nil {
-			setupLog.Error(err, "reservation rederivation failed (non-fatal, Pitfall 3)")
-			return nil
+		if err := budget.RederiveReservations(ctx, mgr.GetAPIReader(), reservationStore); err != nil {
+			return fmt.Errorf("reservation recovery failed: %w", err)
 		}
 		setupLog.Info("reservation store rederived from in-flight jobs",
 			"totalReservedCents", reservationStore.TotalReserved())

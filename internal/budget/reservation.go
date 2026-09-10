@@ -19,9 +19,12 @@ package budget
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	batchv1 "k8s.io/api/batch/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -79,7 +82,7 @@ func ReservedCostJobSelector() labels.Selector {
 	return labels.NewSelector().Add(*req)
 }
 
-// ReservationStore is a sync.Map-backed in-process pre-charge store.
+// ReservationStore is a locked in-process pre-charge store.
 // Keys are task UIDs (string); values are estimated cost in cents (int64).
 //
 // PERSIST-02 contract: reservations are NEVER persisted in CRD status. They
@@ -92,7 +95,7 @@ func ReservedCostJobSelector() labels.Selector {
 // TotalReserved read and a subsequent Reserve call in concurrent reconcile
 // loops. This is by design — the overshoot is bounded to one session's estimate
 // per concurrent reconcile and is considered acceptable for v1 (RESEARCH §Security
-// Domain). The store itself is goroutine-safe via sync.Map.
+// Domain). Individual mutations, group reservations and read snapshots are goroutine-safe.
 //
 // Derived-key contract (F2): a task's tidepool filter/tournament dispatches
 // hold DERIVED reservation keys alongside its bare task-UID key — always
@@ -105,14 +108,27 @@ func ReservedCostJobSelector() labels.Selector {
 // below are prefix SWEEPS over a task's own key namespace, not a second copy
 // of the key-derivation formula.
 type ReservationStore struct {
-	// m maps taskUID (string) → int64 estimated cents.
-	// sync.Map is safe for concurrent use without external locking.
-	m sync.Map
+	mu              sync.RWMutex
+	m               map[string]int64
+	recoveryPending atomic.Bool
 }
 
 // NewReservationStore constructs an empty ReservationStore.
 func NewReservationStore() *ReservationStore {
-	return &ReservationStore{}
+	return &ReservationStore{m: make(map[string]int64)}
+}
+
+// NewRecoveringReservationStore closes production admission until startup
+// reconstruction succeeds. Standalone/evaluation stores remain ready by default.
+func NewRecoveringReservationStore() *ReservationStore {
+	s := NewReservationStore()
+	s.recoveryPending.Store(true)
+	return s
+}
+
+// RecoveryReady is nil-safe for callers without a configured reservation store.
+func (s *ReservationStore) RecoveryReady() bool {
+	return s == nil || !s.recoveryPending.Load()
 }
 
 // Reserve records an estimated cost reservation for taskUID. Overwrites any
@@ -121,38 +137,37 @@ func (s *ReservationStore) Reserve(taskUID string, estimatedCents int64) {
 	if s == nil {
 		return
 	}
-	s.m.Store(taskUID, estimatedCents)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = make(map[string]int64)
+	}
+	s.m[taskUID] = estimatedCents
 }
 
 // Settle removes the reservation for taskUID on task completion. The actual
 // cost has already been rolled up by RollUpUsage — the reservation is no
 // longer needed. Nil-receiver safe (no-op).
 func (s *ReservationStore) Settle(taskUID string) {
-	if s == nil {
-		return
-	}
-	s.m.Delete(taskUID)
+	s.Release(taskUID)
 }
 
-// Release removes the reservation for taskUID on terminal task failure. The
-// actual cost is effectively 0 from a failed session — release the reserved
-// headroom so other tasks can dispatch. Nil-receiver safe (no-op).
+// Release removes a reservation after cancellation or explicit release of
+// unused headroom. A failed Job does not itself prove zero cost; completion
+// handlers must settle known or unknown usage first. Nil-receiver safe.
+
 func (s *ReservationStore) Release(taskUID string) {
 	if s == nil {
 		return
 	}
-	s.m.Delete(taskUID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.m, taskUID)
 }
 
-// ReserveGroup atomically reserves cost estimates for every member of a
-// tidepool group in one call (Phase 56 D-13: whole-shape reservation). Each
-// entry in estimates becomes one Reserve call inside this single Go function
-// body — since ReservationStore's sync.Map is only visible within this
-// process, no intervening reconcile can observe a partially-reserved group
-// between the first and last Reserve in the loop (RESEARCH Pattern 5: a
-// single-goroutine, single-function-body loop needs no additional locking
-// beyond sync.Map's own per-entry safety). Nil-receiver safe (no-op),
-// matching every other ReservationStore method.
+// ReserveGroup atomically reserves every member of a tidepool group. Readers
+// see the snapshot before or after the group update, never a per-entry prefix.
+// Nil-receiver safe.
 //
 // Settle/refund contract: group members settle INDIVIDUALLY via the existing
 // Settle as each completes — there is no new ledger. A deterministic reduce
@@ -166,9 +181,12 @@ func (s *ReservationStore) ReserveGroup(estimates map[string]int64) {
 	if s == nil {
 		return
 	}
-	for uid, cents := range estimates {
-		s.Reserve(uid, cents)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = make(map[string]int64)
 	}
+	maps.Copy(s.m, estimates)
 }
 
 // ReservedFor returns the reservation currently recorded for taskUID, or 0
@@ -181,10 +199,9 @@ func (s *ReservationStore) ReservedFor(taskUID string) int64 {
 	if s == nil {
 		return 0
 	}
-	if v, ok := s.m.Load(taskUID); ok {
-		return v.(int64) //nolint:forcetypeassert // only int64 written to the map
-	}
-	return 0
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.m[taskUID]
 }
 
 // TotalReserved sums all in-flight estimated costs across the store.
@@ -193,17 +210,18 @@ func (s *ReservationStore) TotalReserved() int64 {
 	if s == nil {
 		return 0
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	var total int64
-	s.m.Range(func(_, v any) bool {
-		total += v.(int64) //nolint:forcetypeassert // only int64 written to the map
-		return true
-	})
+	for _, cents := range s.m {
+		total += cents
+	}
 	return total
 }
 
 // TotalReservedFor sums the reservations held for taskUIDs — the
 // subtree-scoped variant of TotalReserved (D-62-02c). It is a READ against
-// the SAME sync.Map-backed store every dispatch path already uses (D-10, one
+// the SAME locked store every dispatch path already uses (D-10, one
 // ledger, no second accounting mechanism); it is the subtree-scoped input to
 // the budget-envelope headroom comparison in 62-10.
 //
@@ -217,6 +235,8 @@ func (s *ReservationStore) TotalReservedFor(taskUIDs []string) int64 {
 	if s == nil {
 		return 0
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	seen := make(map[string]struct{}, len(taskUIDs))
 	var total int64
 	for _, uid := range taskUIDs {
@@ -224,7 +244,7 @@ func (s *ReservationStore) TotalReservedFor(taskUIDs []string) int64 {
 			continue
 		}
 		seen[uid] = struct{}{}
-		total += s.ReservedFor(uid)
+		total += s.m[uid]
 	}
 	return total
 }
@@ -247,39 +267,17 @@ func (s *ReservationStore) ReleaseDerived(taskUID string) int {
 	if s == nil {
 		return 0
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	prefix := taskUID + "-"
-	var keys []string
-	s.m.Range(func(k, _ any) bool {
-		key := k.(string) //nolint:forcetypeassert // only string keys written to the map
+	count := 0
+	for key := range s.m {
 		if strings.HasPrefix(key, prefix) {
-			keys = append(keys, key)
+			delete(s.m, key)
+			count++
 		}
-		return true
-	})
-	for _, key := range keys {
-		s.m.Delete(key)
 	}
-	return len(keys)
-}
-
-// derivedReservedFor sums every DERIVED reservation key held under uid's own
-// key namespace (<uid>-<suffix>) — the read-side counterpart to
-// ReleaseDerived's sweep. Not exported: TotalReservedForIncludingDerived is
-// the only sanctioned caller.
-func (s *ReservationStore) derivedReservedFor(uid string) int64 {
-	if s == nil {
-		return 0
-	}
-	prefix := uid + "-"
-	var total int64
-	s.m.Range(func(k, v any) bool {
-		key := k.(string) //nolint:forcetypeassert // only string keys written to the map
-		if strings.HasPrefix(key, prefix) {
-			total += v.(int64) //nolint:forcetypeassert // only int64 written to the map
-		}
-		return true
-	})
-	return total
+	return count
 }
 
 // TotalReservedForIncludingDerived is the derived-key-aware sibling of
@@ -306,6 +304,8 @@ func (s *ReservationStore) TotalReservedForIncludingDerived(taskUIDs []string) i
 	if s == nil {
 		return 0
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	seen := make(map[string]struct{}, len(taskUIDs))
 	var total int64
 	for _, uid := range taskUIDs {
@@ -313,8 +313,12 @@ func (s *ReservationStore) TotalReservedForIncludingDerived(taskUIDs []string) i
 			continue
 		}
 		seen[uid] = struct{}{}
-		total += s.ReservedFor(uid)
-		total += s.derivedReservedFor(uid)
+		total += s.m[uid]
+		for key, cents := range s.m {
+			if strings.HasPrefix(key, uid+"-") {
+				total += cents
+			}
+		}
 	}
 	return total
 }
@@ -339,6 +343,9 @@ func (s *ReservationStore) TotalReservedForIncludingDerived(taskUIDs []string) i
 //     zero or negative = unlimited)
 //   - s is nil (store not configured — pre-Phase-14 code paths)
 func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedCents int64) bool {
+	if !s.RecoveryReady() {
+		return false
+	}
 	if s == nil {
 		return true
 	}
@@ -362,39 +369,31 @@ func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedC
 	return committed+estimatedCents < capCents
 }
 
-// RederiveReservations scans active Jobs carrying the reservedCostLabel label
-// and pre-populates the store. Called once at manager startup before the
-// controller starts reconciling (same pattern as budget.PreCharge for rate-limiter
-// buckets).
+// RederiveReservations stages and atomically replaces the startup reservation
+// snapshot. The manager passes its uncached API reader and a recovering store;
+// controllers/admission stay gated until publication. Read failures leave the
+// old snapshot untouched and admission closed. Call only during startup.
 //
-// Jobs without the reservedCostLabel (pre-Phase-14, Pitfall 5) are silently
-// skipped — conservative restart behavior that may allow a slight overshoot on
-// first dispatch post-restart, which is no worse than pre-Phase-14 behavior.
-// Jobs with missing, zero, or malformed estimated-cost label values are also
-// skipped.
-//
-// System-loop evaluator Jobs (level=system) are skipped structurally,
-// whatever other labels they carry: their spend belongs to the eval-budget
-// pool, never this production store — absorbing one here would commingle the
-// two pools on restart (T-55-21) with a reservation no production settle
-// path ever releases.
-//
-// Tidepool groups (Phase 56 D-13/T-56-03-03) need no new rederivation logic:
-// a dispatched sibling or reduce is an ORDINARY task Job carrying its own
-// task-uid label, so a crash mid-batch is covered by the exact same scan —
-// every already-dispatched member's reservation is restored here. A
-// not-yet-dispatched member holds no Job yet (nothing to rederive) and
-// self-heals at admission instead: 56-05's admission path re-runs the
-// group's ReserveGroup call idempotently, re-establishing any reservation
-// this scan could not find.
-func RederiveReservations(ctx context.Context, c client.Client, store *ReservationStore) error {
+// The legacy active-Job eligibility and source-UID key rules remain under F-67:
+// queued/completed-unsettled Jobs, derived keys and missing estimates still need
+// a shared obligation classifier. System evaluator spend remains separate.
+func RederiveReservations(ctx context.Context, c client.Reader, store *ReservationStore) error {
+	if store == nil {
+		return errors.New("reservation recovery requires a store")
+	}
+	store.recoveryPending.Store(true)
+	if c == nil {
+		return errors.New("reservation recovery requires a reader")
+	}
+	restored := make(map[string]int64)
 	var jobs batchv1.JobList
 	// client.HasLabels filters to Jobs that have the label key present (any value).
 	if err := c.List(ctx, &jobs, client.HasLabels{reservedCostLabel}); err != nil {
 		return err
 	}
 	for _, job := range jobs.Items {
-		// Skip terminated Jobs — they no longer hold reserved cost headroom.
+		// Legacy eligibility only. F-67 must include queued and completed
+		// but unsettled obligations without restoring acknowledged charges.
 		if job.Status.Active <= 0 {
 			continue
 		}
@@ -406,14 +405,19 @@ func RederiveReservations(ctx context.Context, c client.Client, store *Reservati
 		rawCents := job.Labels[reservedCostLabel]
 		cents, err := strconv.ParseInt(rawCents, 10, 64)
 		if err != nil || cents <= 0 {
-			// Malformed or zero label value — skip (conservative: no headroom assumed).
+			// Legacy behavior; absent/malformed estimates still need an
+			// explicit unknown-obligation policy under F-67.
 			continue
 		}
 		taskUID := job.Labels[taskUIDLabel]
 		if taskUID == "" {
 			continue
 		}
-		store.Reserve(taskUID, cents)
+		restored[taskUID] = max(restored[taskUID], cents)
 	}
+	store.mu.Lock()
+	store.m = restored
+	store.mu.Unlock()
+	store.recoveryPending.Store(false)
 	return nil
 }

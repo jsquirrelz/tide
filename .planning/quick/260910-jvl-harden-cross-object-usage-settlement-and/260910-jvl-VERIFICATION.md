@@ -34,8 +34,8 @@ higher-level verifier/reduce sites, F-67 and the combined runtime proof remain o
 | Task halt phase/metadata after a lost write response | Two RED cases lost loop exit; GREEN commits phase, condition, loop summary and completion time together. |
 | Project halt propagation after an uncertain Task terminal write | Two RED cases missed the Project halt; GREEN terminal retry restores it, then respects a later operator resume. Broader concurrent resume/stale-manager qualification remains open. |
 | Focused planner/Task settlement race run | Passed. |
-| `make lint-fix` | Final mixed-panel run exit 0, zero issues. |
-| `make test` | Latest mixed-panel run exit 0; complete required Go unit/envtest tier, controller 86.398s and podjob 16.204s. Earlier missing-receipt evidence is retained below. |
+| `make lint-fix` | Final startup-recovery run exit 0, zero issues. |
+| `make test` | Latest startup-recovery run exit 0; complete required Go unit/envtest tier, controller 88.168s, budget 3.625s and podjob 16.616s. Earlier evidence is retained below. |
 | API generation / chart reproducibility | `make manifests generate` and `make helm` passed; Project/Task base and Helm CRDs are committed. The `31c15669` commit hook passed chart reproducibility. Chart values did not change. |
 | `git diff --check` | Passed. |
 | Task missing receipts / malformed or omitted usage / failed and lost tally responses / API failure | Thirty-six focused handler cases passed. Twenty-four initial absent-Pod cases and three omitted-usage cases reproduced the defects before their respective fixes. |
@@ -122,3 +122,36 @@ Final logs: `/tmp/tide-jvl-mixed-panel-focused-2.log`,
 No cluster or paid/cloud
 operation is part of this evidence. Remaining unbound readers, panel size changes,
 receipt retention, F-67 startup recovery and combined runtime gates remain open.
+
+
+## Startup recovery and atomic reservation snapshots
+
+| Check | Result |
+| --- | --- |
+| Five production Reconcile entrypoints while recovery is pending | RED fetched resources; GREEN requeues before API access and resumes after successful publication. |
+| Legacy and named Job admission while pending | RED created Jobs (and read named credentials); GREEN performs neither, then creates successfully after readiness. |
+| Blocked startup read / failed read followed by retry | GREEN keeps admission closed and preserves the old map; successful retry replaces it and releases readiness. |
+| Group update observed concurrently | RED saw 4,142 where valid totals were 4,096 or 8,192; GREEN exposes only whole snapshots. |
+| Repeated shared reservation key | Maximum estimate retained independently of Job order. |
+| Reservation race detector | Passed (2.938s). |
+| Required lint / Go suite | `make lint-fix` exit 0, zero issues; `make test` exit 0 (controller 88.168s). |
+
+The first budget test attempt had a fixture type mismatch (client.Client vs
+client.WithWatch); it was fixed before rerunning the behavioral RED. Logs:
+`/tmp/tide-jvl-startup-store-red.log`, `/tmp/tide-jvl-startup-recovery-red.log`,
+`/tmp/tide-jvl-startup-admission-red.log`,
+`/tmp/tide-jvl-startup-recovery-green.log`,
+`/tmp/tide-jvl-startup-reservations-race.log`.
+
+The gate does not fix the active-Job eligibility filter. Queued and completed-
+unsettled obligations, derived keys, Project scoping, acknowledged terminal
+Jobs, endpoint/subtree consistency, legacy missing estimates and combined
+manager restart still need qualification. Production and M0–M3 remain BLOCKED.
+No cluster, cloud/account operation or paid model call occurred in this slice.
+
+Final startup logs: `/tmp/tide-jvl-startup-recovery-lint-2.log` and
+`/tmp/tide-jvl-startup-recovery-full.log`. The initial lint run found one long
+manager wiring line; it was wrapped before final lint/full checks passed.
+No API markers/types or generated output changed. The startup gate's manager
+wiring is source-checked and compiled; actual manager restart under Cilium is
+still an independent open acceptance requirement.
