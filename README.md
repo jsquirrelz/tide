@@ -167,9 +167,9 @@ Samples live under [examples/projects](examples/projects/):
 | --- | ---: | --- | --- |
 | [small](examples/projects/small/) | $0 | Stub-subagent smoke test for install and dispatch plumbing | None |
 | [medium](examples/projects/medium/) | about $5 | Real Claude run against an in-cluster HTTP git remote | Anthropic API key |
-| [large](examples/projects/large/) | about $25 | Historical maintainer fixture; requires retargeting | Anthropic API key and GitHub PAT |
+| [large](examples/projects/large/) | about $25 | Bounded Go coding acceptance; revised workload awaiting live proof | Anthropic API key and GitHub PAT |
 
-Start with `small`. Use `medium` only after the dashboard, signing key, namespace resources, and provider Secret path are clear. The `large` sample retains an obsolete provider-scaffold goal; retarget it before a paid run.
+Start with `small`. Use `medium` only after the dashboard, signing key, namespace resources, and provider Secret path are clear. The `large` sample authors a bounded standalone Go example under a $25 cap; its revised workload still needs paid end-to-end acceptance.
 
 ## Status And Limits
 

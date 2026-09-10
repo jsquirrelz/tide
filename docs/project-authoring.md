@@ -10,7 +10,7 @@ Historical v1.0.x phase names describe earlier development milestones.
 - The `Project` CRD's `Project.Spec` field reference (the authoritative shape lives in
   [`api/v1alpha3/project_types.go`](../api/v1alpha3/project_types.go)).
 - Guidance for the **small ($0 stub)** and **medium ($5 cap)** samples,
-  plus the limitations of the historical **large ($25 cap)** fixture.
+  plus the bounded **large ($25 cap)** coding fixture and its validation status.
 - Outcome-prompt authoring guidance: Variant A (over-prescriptive), Variant B
   (recommended), Variant C (under-specified) tradeoffs.
 - Provider configuration (LLM credentials, per-level model selection) and how to
@@ -68,9 +68,11 @@ file wins — file a doc-drift issue.
 | `planAdmission.fileTouchMode` | `strict \| warn`    | optional | `warn`                        | How file-touch mismatches between a Plan's declared `<files>` and its executed diff are handled. `strict` rejects plans at admission; `warn` admits + annotates `Plan.Status` (Phase 2 D-E1..E4). |
 | `maxAttemptsPerTask`        | `int32` (1..10)       | optional | `3` (Helm chart default)      | Number of dispatch attempts per Task before it's marked failed. Bounded by CEL to `[1, 10]` to prevent runaway retries.                                                                          |
 
-> **Credentials:** the legacy `secretRefs` fields remain in the schema but are not
-> read by the current dispatch path. Use `providerSecretRef` / `providers[].secretRef`
-> for LLM credentials and `git.credsSecretRef` for git credentials.
+> **Credentials:** nonempty legacy `secretRefs` fields are rejected with migration
+> guidance. Use `providerSecretRef` or `providers[].secretRef` for LLM credentials
+> and `git.credsSecretRef` for Git credentials. Remove obsolete fields from
+> existing manifests before applying the updated CRD; no automatic migration
+> of stored Projects occurs.
 
 ### Status fields (read-only)
 
@@ -102,7 +104,7 @@ Sample cost labels are caps, not measured guarantees for a future run.
 | --- | --- | --- |
 | [small](../examples/projects/small/README.md) | $0 stub | Install, dispatch, Job lifecycle, and dashboard smoke test; no provider key. |
 | [medium](../examples/projects/medium/README.md) | $5 cap | Real Anthropic run against a disposable in-cluster HTTP git remote. Follow its bootstrap order, including the signing key and workspace resources. |
-| [large](../examples/projects/large/README.md) | $25 cap | Historical maintainer acceptance fixture. Its outcome asks for a deleted CLI-era provider layout and must be retargeted before paid use. |
+| [large](../examples/projects/large/README.md) | $25 cap | Standalone Go task-summary command with validation and tests. The revised workload awaits paid end-to-end acceptance. |
 
 For a new real repository, begin with a narrow outcome and review gates:
 

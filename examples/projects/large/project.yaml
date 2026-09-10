@@ -1,22 +1,5 @@
-# examples/projects/large/project.yaml — Phase 5 D-B2 large sample ($25 acceptance).
-#
-# This sample IS the v1 acceptance test (BOOT-04). It targets THIS TIDE repo and
-# drives TIDE to author the scaffold for `internal/subagent/openai/` mirroring
-# the existing `internal/subagent/anthropic/` layering (Phase 3 D-C1). Single
-# Phase scope (D-A1). Hard $25 cap, no bypass (D-A2). Variant B outcome prompt
-# per RESEARCH §"Topic 5" — tight scope (5-7 tasks, ONE Plan, ONE Phase) with
-# concrete deliverables + the constraint "do NOT integrate against real OpenAI
-# API" to bound budget consumption.
-#
-# Run via `make acceptance-v1` (lands in plan 05-15). DO NOT `kubectl apply`
-# this file directly — the make target sets up cluster + secrets + watch +
-# evidence capture. Direct apply would race the controller bring-up and miss
-# the run-start timestamp the 7-check verifier needs.
-#
-# Schema note: ProjectSpec.OutcomePrompt is a first-class Spec field (root-
-# cause fix landed 2026-05-23). The Variant B outcome prompt below is read
-# verbatim by the planner subagent at dispatch time.
----
+# Bounded $25 acceptance workload for the current LangGraph runtime.
+# See README.md before running; this example can push a per-run branch.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -39,50 +22,29 @@ spec:
   # Required as of Phase 40 Plan 40-03: v1alpha3 is the sole served version and
   # the controller fail-closes any object lacking this explicit opt-in.
   schemaRevision: v1alpha3
-  # D-A1: targetRepo is THIS TIDE repo. TIDE will clone it, author the openai
-  # scaffold on a per-run branch, and push back (never to main per Phase 3 D-B6).
+  # Run only against a repository you are authorized to modify.
   targetRepo: https://github.com/jsquirrelz/tide.git
 
-  # Variant B outcome prompt — Phase 5 D-B4 / RESEARCH §"Topic 5". Tight scope
-  # is the cost-control mechanism (5-7 tasks, ONE Plan, ONE Phase) — too vague
-  # and TIDE wanders and blows the budget; too prescriptive and we're hand-
-  # authoring the plan. Field is `spec.outcomePrompt` (added 2026-05-23 root-
-  # cause fix; previously carried as `tideproject.k8s/outcome-prompt` annotation
-  # in Wave 2 Plan 05-11 — that workaround is now reverted).
+  # A bounded, current-runtime workload with an independently checkable result.
   outcomePrompt: |
-    Author the scaffold for `internal/subagent/openai/` in this repository,
-    mirroring the existing `internal/subagent/anthropic/` layout.
+    Add a standalone Go example under examples/acceptance/task-summary/.
+    Keep the scope to one Phase and one Plan, with a small number of Tasks.
 
-    Concrete deliverables (tight scope — target 5-7 tasks, ONE Plan, ONE Phase):
+    Implement a command that reads a JSON array of {"name": string, "status": string}
+    from stdin and prints one JSON object containing counts for pending, running,
+    succeeded and failed tasks. Accept an empty array as zero counts. Reject
+    duplicate or empty names, unknown statuses, malformed input and trailing
+    JSON values with a nonzero exit status and a useful stderr message.
+    Emit no partial summary on invalid input. Produce deterministic output.
 
-    1. `internal/subagent/openai/client.go` — defines `Client` struct + constructor.
-       Match the shape of `internal/subagent/anthropic/client.go`. DO NOT call
-       the real OpenAI API; the constructor takes an API key string but the
-       methods are stubbed.
+    Include table-driven tests for every success and rejection case, a README
+    with runnable stdin/stdout examples, and an independent go.mod using only
+    the Go standard library. Do not modify files outside this example directory.
+    Do not change the TIDE runtime, provider integrations, dependencies or CI.
 
-    2. `internal/subagent/openai/run.go` — defines `Subagent.Run(ctx, EnvelopeIn)
-       (EnvelopeOut, error)` matching `pkg/dispatch.Subagent`. STUB implementation:
-       return a canned `EnvelopeOut{Status: "success", Artifacts: []}` envelope.
-       Add a TODO comment explaining real-API integration is v1.x scope.
-
-    3. `internal/subagent/openai/Dockerfile` — multi-stage build mirroring
-       `internal/subagent/anthropic/Dockerfile`. Final image must build clean.
-
-    4. `internal/subagent/openai/run_test.go` — ONE unit test verifying the
-       stub returns the canned envelope and matches the `Subagent` interface.
-
-    5. `internal/subagent/openai/doc.go` — package doc comment referencing
-       Phase 3 D-C1 layering pattern.
-
-    Constraints:
-    - DO NOT modify any files outside `internal/subagent/openai/`.
-    - DO NOT add the openai package to `cmd/manager`'s build (the contract is
-      authoring the scaffold, not wiring it; wiring is v1.x scope).
-    - Follow the existing repo conventions in CLAUDE.md (Apache-2.0 headers,
-      logging discipline, error handling).
-
-    Pass criterion: `go test ./internal/subagent/openai/...` is green;
-    `docker build -f internal/subagent/openai/Dockerfile .` builds without error.
+    Pass criterion: cd examples/acceptance/task-summary && go test ./...
+    The command must also produce the documented results when run with go run .
+    Build and test using the installed Go toolchain; no Docker daemon is needed.
 
   # Phase 2 D-C1..C4: credproxy reads ANTHROPIC_API_KEY from this Secret.
   # The Secret is created by `make acceptance-v1` (plan 05-15) before this
@@ -91,7 +53,7 @@ spec:
 
   # D-A2 hard $25 cap, no bypass. If hit, dispatch halts with
   # Phase=BudgetExceeded (Phase 2 D-D2 + Phase 04.1 P4.1 infra). The cap
-  # itself is one of the acceptance signals — proves the budget gate works.
+  # halting is expected budget behavior, but does not pass workload acceptance.
   budget:
     absoluteCapCents: 2500
     rollingWindowCapCents: 2500
@@ -115,9 +77,7 @@ spec:
   # Branch shape: tide/run-large-project-<unix-ts>. NEVER pushes to main.
   git:
     repoURL: https://github.com/jsquirrelz/tide.git
-    # Same anthropic-creds Secret can carry GIT_PAT alongside ANTHROPIC_API_KEY,
-    # or you can use a separate Secret. `make acceptance-v1` creates the
-    # combined `tide-secrets` Secret by convention.
+    # The runner provisions this separately from anthropic-creds.
     credsSecretRef: tide-secrets
 
   # D-A1 Single Phase scope: all gates set to `auto` so the acceptance run

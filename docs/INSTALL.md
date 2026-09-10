@@ -315,8 +315,14 @@ kubectl create secret generic tide-anthropic-creds \
 Reference the Secret through `spec.providerSecretRef` or
 `spec.providers[].secretRef`. The real key is injected into the credential-proxy
 sidecar, not the agent container or manager. The agent authenticates to the
-sidecar with a signed dispatch token. Legacy `spec.secretRefs` fields do not
-configure this dispatch path.
+sidecar with a signed dispatch token. Nonempty legacy `spec.secretRefs` fields are rejected at admission. Migrate
+provider credentials to the fields above and Git credentials to
+`spec.git.credsSecretRef`, then remove `spec.secretRefs` from the manifest.
+Existing stored Projects require this explicit migration; upgrading the CRD
+does not rewrite their configuration.
+
+Before installing an updated LangGraph runtime, verify the worker-node
+[command isolation requirements](command-isolation.md).
 
 For OpenAI, create a same-namespace Secret with the key `OPENAI_API_KEY`, set
 `spec.subagent.vendor: openai`, and supply an explicit model supported by your
@@ -517,11 +523,13 @@ Build and install matching local images and charts in a dedicated Kind cluster.
 Use the [small sample bootstrap](../examples/projects/small/README.md) for a
 zero-LLM-cost dispatch smoke test and the release checks in [releasing.md](releasing.md).
 
-The historical `make acceptance-v1-smoke` wrapper still pins image tag `1.0.1`,
-and its loader covers seven of the nine current release images. It is not a
-validated 0.0.11 installation recipe. Retarget the wrapper and reconcile its
-image inventory before using it as release evidence; see
-[development findings](development-findings.md).
+`make acceptance-v1-smoke` derives its image tag from the chart and builds all
+nine release images from the checkout. The runner uses a dedicated Kind
+cluster and private temporary kubeconfig. Run
+`bash hack/scripts/acceptance-v1.sh --check` for an offline configuration check;
+the revised zero-cost wrapper passed a fresh local run with all ten Jobs
+succeeded. This smoke proof does not establish real-model conformance or
+validate the paid workload.
 
 ### GHCR visibility (Pitfall 3 — act on first push)
 

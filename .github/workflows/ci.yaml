@@ -172,6 +172,9 @@ jobs:
       # Regenerate the charts from kubebuilder Kustomize output to verify
       # `make helm` is reproducible — any drift between the committed charts/
       # tree and what helmify+augment produce fails the lint job.
+      - name: Check acceptance runner and release image inventory
+        run: python3 hack/scripts/test_acceptance_tools.py
+
       - name: Regenerate charts via helmify
         run: make helm
 
@@ -192,7 +195,7 @@ jobs:
       - name: Verify chart tree is reproducible
         run: |
           if ! git diff --quiet charts/; then
-            echo "charts/ tree drifted from a fresh `make helm` regeneration:"
+            echo 'charts/ tree drifted from a fresh make helm regeneration:'
             git diff --stat charts/
             git diff charts/ | head -100
             exit 1

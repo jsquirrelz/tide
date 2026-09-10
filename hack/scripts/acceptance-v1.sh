@@ -35,6 +35,19 @@ REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # large (default): the $25 large-project run (D-A1..D-A4)
 # small:           the $0 stub-subagent run (D-05 / ACC-01 BOOT-04 revalidation)
 ACCEPTANCE_SAMPLE="${ACCEPTANCE_SAMPLE:-large}"
+case "${ACCEPTANCE_SAMPLE}" in small|large) ;; *) echo "ACCEPTANCE_SAMPLE must be small or large" >&2; exit 2 ;; esac
+IMAGE_TAG="$(awk '$1 == "appVersion:" {gsub(/[\042\047]/, "", $2); print $2}' "${REPO_ROOT}/charts/tide/Chart.yaml")"
+if [[ ! "${IMAGE_TAG}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.-]+)?$ ]]; then
+  echo "invalid chart appVersion" >&2; exit 2
+fi
+# Checkout acceptance builds local images by default, even when a release exists.
+export TIDE_IMAGE_SOURCE="${TIDE_IMAGE_SOURCE:-local}"
+if [ "${1:-}" = "--check" ]; then
+  bash "${REPO_ROOT}/hack/scripts/load-images-if-needed.sh" offline "${IMAGE_TAG}" --list
+  echo "acceptance configuration valid: sample=${ACCEPTANCE_SAMPLE} tag=${IMAGE_TAG}"
+  exit 0
+fi
+if [ "$#" -ne 0 ]; then echo "usage: acceptance-v1.sh [--check]" >&2; exit 2; fi
 
 # ── Env-gate (fail-fast before doing anything destructive) ──────────────────
 # Small-sample mode ($0) explicitly requires no API key or git PAT — failing
@@ -48,6 +61,11 @@ TIMESTAMP=$(date +%s)
 RUN_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 ACCEPTANCE_DIR="${REPO_ROOT}/.acceptance-runs/${TIMESTAMP}"
 mkdir -p "${ACCEPTANCE_DIR}"
+# Never switch or inherit the operator's current kubeconfig/context.
+PRIVATE_DIR=$(mktemp -d)
+chmod 700 "${PRIVATE_DIR}"
+export KUBECONFIG="${PRIVATE_DIR}/kubeconfig"
+trap 'rm -f "${PRIVATE_DIR}/kubeconfig" "${PRIVATE_DIR}/api-key" "${PRIVATE_DIR}/git-pat"; rmdir "${PRIVATE_DIR}"' EXIT
 
 CLUSTER_NAME="tide-acceptance-${TIMESTAMP}"
 
@@ -70,12 +88,11 @@ echo ""
 
 # ── Cluster bring-up ────────────────────────────────────────────────────────
 echo "==> creating fresh kind cluster ${CLUSTER_NAME}..."
-kind create cluster --name "${CLUSTER_NAME}"
+kind create cluster --name "${CLUSTER_NAME}" --kubeconfig "${KUBECONFIG}" --config "${REPO_ROOT}/test/integration/kind/cluster.yaml"
 
 # Auto-detect: pull published images or build+kind-load locally (IMG-LOAD-01 / RESEARCH Pitfall 1).
 # Uses docker manifest inspect probe; never delegates to a Makefile target that hardcodes
-# the cluster name. Ensures all 6 D-03 chart images are present before helm install.
-IMAGE_TAG="1.0.1"  # matches chart appVersion after CHART-01
+# the cluster name. Ensures all nine release images are present before helm install.
 bash "${REPO_ROOT}/hack/scripts/load-images-if-needed.sh" "${CLUSTER_NAME}" "${IMAGE_TAG}"
 
 # ── cert-manager (required by charts/tide webhook + metrics Certificates) ───
@@ -101,7 +118,7 @@ helm install tide-crds "${REPO_ROOT}/charts/tide-crds" -n tide-system --create-n
 # chart (it was silently forcing the stub in every production install). The stub is
 # now an explicit opt-in via subagent.defaults.image.
 # small ($0) mode uses the stub (no API key, no real dispatch); the real-sample mode
-# does nothing here — the chart default (real claude subagent) is correct out of the box.
+# does nothing here — the chart default (LangGraph runtime) is correct out of the box.
 HELM_EXTRA_SUBAGENT_ARGS=""
 if [ "${ACCEPTANCE_SAMPLE}" = "small" ]; then
   HELM_EXTRA_SUBAGENT_ARGS="--set subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:${IMAGE_TAG}"
@@ -119,8 +136,7 @@ helm install tide "${REPO_ROOT}/charts/tide" -n tide-system \
 kubectl wait --for=condition=Available deploy/tide-controller-manager -n tide-system --timeout=5m
 
 # ── Apply project + watch (mode-specific, D-05 / CHANGE 4) ─────────────────
-if [ "${ACCEPTANCE_SAMPLE}" = "small" ]; then
-  # $0 small-sample mode — stub-subagent, no API key, no per-run branch (D-05).
+# $0 small-sample mode — stub-subagent, no API key, no per-run branch (D-05).
   # absoluteCapCents: 0 in small/project.yaml enforces zero API cost at controller level.
 
   # ── Per-namespace resources (cascade-5) ────────────────────────────────────
@@ -153,6 +169,14 @@ type: Opaque
 data: { TIDE_SIGNING_KEY: ${SIGNING_KEY} }
 EOF
 
+  # Reuse chart RBAC definitions so both modes have the same reporter grants.
+  helm template tide "${REPO_ROOT}/charts/tide" --namespace "${PROJECT_NAMESPACE}" \
+    --show-only templates/reporter-rbac.yaml | kubectl apply -f -
+  if [ "${ACCEPTANCE_SAMPLE}" = "large" ]; then
+    helm template tide "${REPO_ROOT}/charts/tide" --namespace "${PROJECT_NAMESPACE}" \
+      --show-only templates/push-rbac.yaml | kubectl apply -f -
+  fi
+
   # Prewarm the WaitForFirstConsumer PVC — kind's rancher.io/local-path won't
   # bind until a consumer Pod is scheduled, but the reconciler's PVC-Bound gate
   # blocks dispatch until it binds (deadlock). A throwaway pause Pod breaks it.
@@ -173,9 +197,10 @@ spec:
     - name: workspace
       persistentVolumeClaim: { claimName: tide-projects }
 EOF
-  kubectl wait --for=jsonpath='{.status.phase}'=Bound pvc/tide-projects -n "${PROJECT_NAMESPACE}" --timeout=90s || true
+  kubectl wait --for=jsonpath='{.status.phase}'=Bound pvc/tide-projects -n "${PROJECT_NAMESPACE}" --timeout=90s
   kubectl delete pod tide-projects-prewarm -n "${PROJECT_NAMESPACE}" --ignore-not-found --wait=false
 
+if [ "${ACCEPTANCE_SAMPLE}" = "small" ]; then
   echo "==> applying examples/projects/small/project.yaml (\$0 stub mode — D-05)..."
   kubectl apply -f "${REPO_ROOT}/examples/projects/small/project.yaml"
 
@@ -187,23 +212,16 @@ EOF
     --timeout=10m
 
 else
-  # ── Namespace + Secret for the large sample ───────────────────────────────
-  echo "==> creating namespace + tide-secrets Secret..."
-  # The namespace ships inline with the large sample's multi-doc YAML — apply
-  # the namespace first so the Secret can land before the Project.
-  kubectl apply -f "${REPO_ROOT}/examples/projects/large/project.yaml" --dry-run=client -o yaml 2>/dev/null \
-    | awk '/^---$/{p=0} /^apiVersion: v1$/&&!p{p=1} p' \
-    | kubectl apply -f - || kubectl create namespace "${PROJECT_NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
-
-  # Build the Secret from env (never write the key to disk). Combined Secret
-  # carries both ANTHROPIC_API_KEY (for credproxy/subagent) + GIT_PAT (for the
-  # per-run-branch push).
+  # Separate provider and Git credentials; Secret names match project.yaml.
+  # Private files avoid putting secret values into kubectl's process arguments.
+  (umask 077; printf '%s' "${ANTHROPIC_API_KEY}" > "${PRIVATE_DIR}/api-key"; printf '%s' "${GH_PAT}" > "${PRIVATE_DIR}/git-pat")
+  kubectl create secret generic anthropic-creds \
+    --from-file=ANTHROPIC_API_KEY="${PRIVATE_DIR}/api-key" \
+    -n "${PROJECT_NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
   kubectl create secret generic tide-secrets \
-    --from-literal=ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY}" \
-    --from-literal=GIT_PAT="${GH_PAT}" \
-    -n "${PROJECT_NAMESPACE}" \
-    --dry-run=client -o yaml \
-    | kubectl apply -f -
+    --from-file=GIT_PAT="${PRIVATE_DIR}/git-pat" \
+    -n "${PROJECT_NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
+  rm -f "${PRIVATE_DIR}/api-key" "${PRIVATE_DIR}/git-pat"
 
   # ── Apply the large Project + watch ───────────────────────────────────────
   echo "==> applying examples/projects/large/project.yaml..."
@@ -251,7 +269,7 @@ fi
 echo ""
 echo "Acceptance evidence captured. Open dashboard at http://localhost:8080 and"
 echo "screenshot it for the release notes (manual per RESEARCH Q5)."
-echo "    kubectl port-forward -n tide-system svc/tide-dashboard 8080:8080"
+echo "    kubectl port-forward -n tide-system svc/tide-dashboard 8080:80"
 echo ""
 
 # ── 7-check verifier (large-sample only — D-06) ─────────────────────────────

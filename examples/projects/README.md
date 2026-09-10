@@ -41,12 +41,11 @@ the cluster. TIDE clones from that in-cluster remote, plans, commits artifacts
 back, and pushes — using the same pure-Go HTTP transport as production HTTPS.
 Zero external dependencies.
 
-**large** IS the v1 acceptance test (BOOT-04). It targets THIS TIDE repo and
-drives TIDE to author the scaffold for `internal/subagent/openai/` mirroring
-the existing `internal/subagent/anthropic/` layering (Phase 3 D-C1). Single
-Phase scope. Hard $25 cap, no bypass. Run via `make acceptance-v1` (lands in
-plan 05-15) — NOT directly via `kubectl apply` (the make target sets up the
-cluster, secrets, watch, and evidence capture).
+**large** asks the LangGraph runtime to author a standalone Go task-summary
+command with validation and tests. It targets this TIDE repository, uses a
+single-Phase scope and a $25 cap without bypass. Run via `make acceptance-v1`
+so the runner provisions the cluster, namespace, credentials and workspace.
+The revised workload still awaits paid end-to-end acceptance; see its README.
 
 ## Prerequisites by sample
 
