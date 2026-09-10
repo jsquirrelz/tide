@@ -539,10 +539,40 @@ type BoundaryPushStatus struct {
 	LastError string `json:"lastError,omitempty"`
 }
 
+// MCPRequest narrows an operator-owned gateway catalog. It cannot supply URLs or credentials.
+type MCPRequest struct {
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9-]{0,62}$`
+	GatewayRef string `json:"gatewayRef"`
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=8
+	Servers []MCPServerRequest `json:"servers"`
+}
+
+// MCPServerRequest grants explicitly named tools only to the listed dispatch roles.
+type MCPServerRequest struct {
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9-]{0,62}$`
+	Server string `json:"server"`
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=3
+	// +kubebuilder:validation:items:Enum=planner;executor;verifier
+	// +listType=set
+	Roles []string `json:"roles"`
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:Pattern=`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`
+	// +listType=set
+	Allow []string `json:"allow"`
+}
+
 // ProjectSpec defines the desired state of Project.
 // +kubebuilder:validation:XValidation:rule="self.targetRepo.startsWith('http://') || self.targetRepo.startsWith('https://') || self.targetRepo.startsWith('git@')",message="targetRepo must be an http(s) or SSH (git@) URL; file:// is not a supported production transport (go-git's file:// transport requires a system git binary absent from production images)"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision >= oldSelf.rescope.revision)",message="rescope revision must not move backwards"
 type ProjectSpec struct {
+	// MCP requests scoped third-party tools through an operator-approved gateway.
+	// Absent disables MCP. Requires an explicitly qualified runtime image.
+	// +optional
+	MCP *MCPRequest `json:"mcp,omitempty"`
+
 	// SchemaRevision identifies the v1alpha3 schema shape. Required in
 	// v1alpha3; its absence on a reconciled object signals a Project
 	// authored under a prior schema revision that slipped into etcd before

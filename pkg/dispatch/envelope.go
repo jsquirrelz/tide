@@ -46,6 +46,10 @@ const KindTaskEnvelopeOut = "TaskEnvelopeOut"
 // in this document (D-A4). Out-of-tree subagent image authors decode this type
 // via [ValidateAPIVersionKind] + json.Unmarshal.
 type EnvelopeIn struct {
+	// MCP is the immutable public grant resolved by trusted Job admission.
+	// Credentials are delivered separately and never written into this field.
+	MCP *MCPGrant `json:"mcp,omitempty"`
+
 	// APIVersion is pinned to [APIVersionV1Alpha1]. Harness MUST reject any
 	// other value via [ValidateAPIVersionKind] before consuming any field.
 	APIVersion string `json:"apiVersion"`

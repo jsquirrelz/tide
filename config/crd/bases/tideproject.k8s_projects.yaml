@@ -329,6 +329,53 @@ spec:
                 maximum: 10
                 minimum: 1
                 type: integer
+              mcp:
+                description: |-
+                  MCP requests scoped third-party tools through an operator-approved gateway.
+                  Absent disables MCP. Requires an explicitly qualified runtime image.
+                properties:
+                  gatewayRef:
+                    pattern: ^[a-z][a-z0-9-]{0,62}$
+                    type: string
+                  servers:
+                    items:
+                      description: MCPServerRequest grants explicitly named tools
+                        only to the listed dispatch roles.
+                      properties:
+                        allow:
+                          items:
+                            pattern: ^[a-zA-Z][a-zA-Z0-9_-]{0,63}$
+                            type: string
+                          maxItems: 16
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-type: set
+                        roles:
+                          items:
+                            enum:
+                            - planner
+                            - executor
+                            - verifier
+                            type: string
+                          maxItems: 3
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-type: set
+                        server:
+                          pattern: ^[a-z][a-z0-9-]{0,62}$
+                          type: string
+                      required:
+                      - allow
+                      - roles
+                      - server
+                      type: object
+                    maxItems: 8
+                    minItems: 1
+                    type: array
+                required:
+                - gatewayRef
+                - servers
+                type: object
               outcomePrompt:
                 description: |-
                   OutcomePrompt is the human-authored outcome statement that TIDE turns
