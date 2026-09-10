@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: local MCP qualification complete; Kubernetes ledger selected; server compatibility and adapter pending
-stopped_at: Add pinned output-schema support and qualify protocol legs; implement Kubernetes ledger and ExtMCP adapter
-last_updated: "2026-09-10T10:39:47Z"
-last_activity: 2026-09-10 — forwarding controls tested, real server assessed, Kubernetes ledger selected; production remains blocked
+status: MCP output/protocol and finite enforcement implemented; combined production qualification pending
+stopped_at: Combine manager/Job/third-party enforcement with CNI and qualify recovery fencing; production BLOCKED
+last_updated: "2026-09-10T13:47:07Z"
+last_activity: 2026-09-10 — output schemas, actual gateway protocol and finite ledger/adapter qualified locally; production BLOCKED
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** add pinned output-schema support and qualify both protocol legs for the assessed read-only server, then implement the narrow ExtMCP adapter and Kubernetes-backed finite grant ledger. Local forwarding tests passed ordering/header/cap/outage checks; physical remote work can outlive gateway request slots. Both ledger primitives met the initial measured workload; Kubernetes avoids a separate database lifecycle. Microsoft Learn's older upstream protocol and output schema require explicit compatibility work. The adapter and production ledger remain unimplemented and production remains BLOCKED. Full manager/third-party M0–M1, independent memory M2, and workload/live inference M3 remain open. Historical milestone percentages below do not describe completion of these capabilities.
+**Current focus:** qualify the implemented finite ledger/ExtMCP service together with a running manager, real executor Job, approved third-party server and CNI/proxy boundaries. Pinned output schemas and explicit legacy protocol support passed an actual TLS gateway/SDK public documentation call. The separate Kubernetes policy probe passed 22 checks, including exactly two admissions among 32 concurrent calls across two policy paths, restart/revocation/outage denial and upstream header isolation. Production remains BLOCKED: HTTP/2/resource ceilings, controller load, trust rotation and restore fencing still require combined qualification. M0–M1, independent memory M2 and workload/live inference M3 remain open. Historical milestone percentages below do not describe completion of these capabilities.
 
-Latest quick task: [260910-8s8](quick/260910-8s8-qualify-mcp-forwarding-server-compatibil/260910-8s8-SUMMARY.md). See [qualification and ledger decision](../docs/mcp-qualification.md), [adversarial review](../docs/mcp-enforcement-review.md), [revised enforcement proposal](../docs/mcp-enforcement-spike.md), [bounded MCP client](../docs/mcp-client.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
+Latest quick task: [260910-bqs](quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/260910-bqs-SUMMARY.md). See [qualification and ledger decision](../docs/mcp-qualification.md), [adversarial review](../docs/mcp-enforcement-review.md), [revised enforcement proposal](../docs/mcp-enforcement-spike.md), [bounded MCP client](../docs/mcp-client.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Local qualification complete; server compatibility, production implementation and M0–M3 remain open
-Last activity: 2026-09-10 — local forwarding and ledger checks passed; real-server compatibility gaps recorded; production BLOCKED
+Status: Output/protocol and policy/ledger implementation verified; combined deployment qualification and M0–M3 remain open
+Last activity: 2026-09-10 — full Go suite, 550 Python tests and actual two-policy gateway/ledger probe passed; production BLOCKED
 
 ## Performance Metrics
 
@@ -107,25 +107,26 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 ### Quick Tasks Completed
 
-| # | Description | Date | Commit | Directory |
-|---|-------------|------|--------|-----------|
-| 260910-8s8 | Qualify forwarding controls, assess real server and select initial Kubernetes ledger | 2026-09-10 | fb85677d | [260910-8s8](quick/260910-8s8-qualify-mcp-forwarding-server-compatibil/) |
-| 260910-8du | Three-way adversarial review; revise forwarding, recovery and store-selection contracts | 2026-09-10 | a9438606 | [260910-8du](quick/260910-8du-conduct-three-way-adversarial-review-of-/) |
-| 260910-7sc | Evaluate adopted MCP guardrails/quotas and durable SQL debit | 2026-09-10 | 3050a3f2 | [260910-7sc](quick/260910-7sc-evaluate-adopted-mcp-argument-guardrails/) |
-| 260910-1mj | Implement bounded MCP client and qualify production gateway claims/executor Job | 2026-09-10 | 6ce90e74, 44feedd3 | [260910-1mj](quick/260910-1mj-implement-bounded-mcp-client-and-qualify/) |
-| 260910-0t6 | Implement MCP grant resolution and dedicated dispatch credential issuance | 2026-09-10 | db02bb63, 82f34a23 | [260910-0t6](quick/260910-0t6-implement-mcp-binding-resolution-and-sco/) |
-| 260909-x5v | Evaluate adopted MCP gateway with authentication, Cilium boundaries and lifecycle fixtures | 2026-09-10 | 2ee90579 | [260909-x5v](quick/260909-x5v-spike-adopted-mcp-gateway-authentication/) |
-| 260909-vd9 | Bound command output; implement named inference contract and verify actual role Jobs | 2026-09-10 | 8fa697fe, 8cb1d882, 2261352b | [260909-vd9](quick/260909-vd9-bound-command-output-and-implement-named/) |
-| 260909-uc4 | Harden command/file writes, credential admission and acceptance; verify TLS/Cilium and zero-cost smoke | 2026-09-10 | e3ed8dcb, 99a15bc7, 3923e120, 355eaf48 | [260909-uc4](quick/260909-uc4-harden-workspace-evidence-isolation-cred/) |
-| 260909-tp5 | Clarify third-party MCP cluster gateway and separate memory lifecycle | 2026-09-10 | 5c090281 | [260909-tp5](quick/260909-tp5-clarify-third-party-mcp-integration-thro/) |
-| 260909-srx | Fix endpoint/egress prerequisites, add probes, design MCP/memory and assimilate research | 2026-09-10 | d9ce780a, ddb2896d, 2cb11545 | [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/) |
-| 260909-sd1 | Align release docs, fix two test races, consolidate CI | 2026-09-10 | 48ff1142, 65dbc2f0, 9a99d1be | [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/) |
-| 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](milestones/quick-archive/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
-| 260729-lge2 | Pod-side shadow-floor evidence read (evaluator PVC pre-step; manager cross-ns read removed) | 2026-07-30 | 9b45abb1 | [260729-lge-fix-winner-carrier-cli-child-channel-so-](milestones/quick-archive/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
-| 260729-lge3 | D-G1 rung gate on LangGraph planner worktree steps (ordinary planner runs worktree-free) | 2026-07-30 | 5c45630a | (inline fix, same arc) |
-| Phase 57.1 P04 | 3h10m | 3 tasks | 33 files |
-| Phase 57.1 P06 | 3h40m | 3 tasks | 34 files |
-| Phase 57.1 P08 | ~4h | 3 tasks | 0 files |
+| # | Description | Date | Commit | Directory | Status |
+|---|-------------|------|--------|-----------|--------|
+| 260910-bqs | Pin output schemas, qualify actual protocol and implement authenticated finite ledger | 2026-09-10 | 83bfa1be, 6a6f33dd, 61236c04, 0e1b4956 | [260910-bqs](quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/) | PASSED; production BLOCKED |
+| 260910-8s8 | Qualify forwarding controls, assess real server and select initial Kubernetes ledger | 2026-09-10 | fb85677d | [260910-8s8](quick/260910-8s8-qualify-mcp-forwarding-server-compatibil/) | |
+| 260910-8du | Three-way adversarial review; revise forwarding, recovery and store-selection contracts | 2026-09-10 | a9438606 | [260910-8du](quick/260910-8du-conduct-three-way-adversarial-review-of-/) | |
+| 260910-7sc | Evaluate adopted MCP guardrails/quotas and durable SQL debit | 2026-09-10 | 3050a3f2 | [260910-7sc](quick/260910-7sc-evaluate-adopted-mcp-argument-guardrails/) | |
+| 260910-1mj | Implement bounded MCP client and qualify production gateway claims/executor Job | 2026-09-10 | 6ce90e74, 44feedd3 | [260910-1mj](quick/260910-1mj-implement-bounded-mcp-client-and-qualify/) | |
+| 260910-0t6 | Implement MCP grant resolution and dedicated dispatch credential issuance | 2026-09-10 | db02bb63, 82f34a23 | [260910-0t6](quick/260910-0t6-implement-mcp-binding-resolution-and-sco/) | |
+| 260909-x5v | Evaluate adopted MCP gateway with authentication, Cilium boundaries and lifecycle fixtures | 2026-09-10 | 2ee90579 | [260909-x5v](quick/260909-x5v-spike-adopted-mcp-gateway-authentication/) | |
+| 260909-vd9 | Bound command output; implement named inference contract and verify actual role Jobs | 2026-09-10 | 8fa697fe, 8cb1d882, 2261352b | [260909-vd9](quick/260909-vd9-bound-command-output-and-implement-named/) | |
+| 260909-uc4 | Harden command/file writes, credential admission and acceptance; verify TLS/Cilium and zero-cost smoke | 2026-09-10 | e3ed8dcb, 99a15bc7, 3923e120, 355eaf48 | [260909-uc4](quick/260909-uc4-harden-workspace-evidence-isolation-cred/) | |
+| 260909-tp5 | Clarify third-party MCP cluster gateway and separate memory lifecycle | 2026-09-10 | 5c090281 | [260909-tp5](quick/260909-tp5-clarify-third-party-mcp-integration-thro/) | |
+| 260909-srx | Fix endpoint/egress prerequisites, add probes, design MCP/memory and assimilate research | 2026-09-10 | d9ce780a, ddb2896d, 2cb11545 | [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/) | |
+| 260909-sd1 | Align release docs, fix two test races, consolidate CI | 2026-09-10 | 48ff1142, 65dbc2f0, 9a99d1be | [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/) | |
+| 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](milestones/quick-archive/260729-lge-fix-winner-carrier-cli-child-channel-so-/) | |
+| 260729-lge2 | Pod-side shadow-floor evidence read (evaluator PVC pre-step; manager cross-ns read removed) | 2026-07-30 | 9b45abb1 | [260729-lge-fix-winner-carrier-cli-child-channel-so-](milestones/quick-archive/260729-lge-fix-winner-carrier-cli-child-channel-so-/) | |
+| 260729-lge3 | D-G1 rung gate on LangGraph planner worktree steps (ordinary planner runs worktree-free) | 2026-07-30 | 5c45630a | (inline fix, same arc) | |
+| Phase 57.1 P04 | 3h10m | 3 tasks | 33 files | |
+| Phase 57.1 P06 | 3h40m | 3 tasks | 34 files | |
+| Phase 57.1 P08 | ~4h | 3 tasks | 0 files | |
 
 ### Roadmap Evolution
 
@@ -156,11 +157,11 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Local qualification complete; output-schema/protocol compatibility then Kubernetes ledger/adapter
-Resume file: .planning/quick/260910-8s8-qualify-mcp-forwarding-server-compatibil/260910-8s8-SUMMARY.md
+Stopped at: Output/protocol and finite enforcement complete; combine manager/Job/CNI and recovery qualification next
+Resume file: .planning/quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/260910-bqs-SUMMARY.md
 
 ## Operator Next Steps
 
-- Add pinned output-schema support and structured-result validation; qualify the actual gateway's upstream/downstream protocol negotiation and filtered discovery for the selected read-only server. Do not strip schema metadata or silently broaden accepted versions.
-- Scaffold the production Kubernetes grant ledger and implement the narrow ExtMCP adapter with manager-only immutable registration, existing Go schema validation and fresh admission candidates. Use bounded CAS retries and conservative expiry/recovery fencing. Qualify the complete authenticated/TLS/CNI path, HTTP/2, multiple replicas, actual upstream contents/counts and full manager/Job/third-party M0–M1. Preserve five-minute credential lifetime, scoped permissions and mandatory sandbox.
-- Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration outside the public repository.
+- Qualify the complete manager → executor Job → gateway → approved third-party route with the implemented authenticated policy service and Kubernetes ledger. Combine TLS/identity, Cilium/proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve the mandatory sandbox and Git/evidence boundaries.
+- Qualify HTTP/2/resource ceilings, bounded replicas, representative controller load, expiry/revocation, trust rotation and etcd restore fencing. Keep the five-minute credential interval; do not promote a runtime image or catalog until M0–M1 evidence passes.
+- Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.
