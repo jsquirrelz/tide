@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: enforcement component spike complete; external adapter and trusted registration pending
-stopped_at: Implement ExtMCP adapter and trusted durable dispatch-grant registration; M0–M1 remain open
-last_updated: "2026-09-10T09:57:51Z"
-last_activity: 2026-09-10 — adopted enforcement evaluation and SQL primitive verified; production remains blocked
+status: adversarial review complete; forwarding qualification and ledger selection pending
+stopped_at: Qualify forwarding and server compatibility; compare bounded ledger candidates before implementation
+last_updated: "2026-09-10T10:12:26Z"
+last_activity: 2026-09-10 — three-way adversarial review reconciled; proposal revised; production remains blocked
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** implement the narrow external ExtMCP adapter and manager-only immutable-grant registration described in the enforcement decision. The adopted-component evaluation is complete: OPA's ExtMCP/schema compatibility and shared rate-window semantics do not meet the contract; the PostgreSQL conditional-debit primitive passed concurrency/crash/missing-state checks. The policy service remains unimplemented and production remains BLOCKED. The bounded client and actual executor fixture were verified previously. Next prove independent gateway enforcement, then full manager/third-party M0–M1, independent memory M2, and workload/live inference M3. Historical milestone percentages below do not describe completion of these capabilities.
+**Current focus:** qualify the complete forwarding configuration and one useful read-only server, then compare a bounded Kubernetes conditional-update ledger with the tested PostgreSQL primitive before selecting storage. The three-way review retains the narrow ExtMCP adapter, trusted immutable registration and existing fresh-candidate admission pattern; PostgreSQL is a candidate, not an established minimum. Post-check mutation, upstream headers, limit ownership and recovery now have explicit contracts. The policy service remains unimplemented and production remains BLOCKED. Next prove independent gateway enforcement and full manager/third-party M0–M1, independent memory M2, and workload/live inference M3. Historical milestone percentages below do not describe completion of these capabilities.
 
-Latest quick task: [260910-7sc](quick/260910-7sc-evaluate-adopted-mcp-argument-guardrails/260910-7sc-SUMMARY.md). See [enforcement decision](../docs/mcp-enforcement-spike.md), [bounded MCP client](../docs/mcp-client.md), [MCP grants](../docs/mcp-grants.md), [gateway adoption](../docs/mcp-gateway-spike.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
+Latest quick task: [260910-8du](quick/260910-8du-conduct-three-way-adversarial-review-of-/260910-8du-SUMMARY.md). See [adversarial review](../docs/mcp-enforcement-review.md), [revised enforcement proposal](../docs/mcp-enforcement-spike.md), [bounded MCP client](../docs/mcp-client.md), [MCP grants](../docs/mcp-grants.md), [gateway adoption](../docs/mcp-gateway-spike.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Enforcement spike complete; external policy/registration implementation and M0–M3 remain open
-Last activity: 2026-09-10 — 27 component observations and 15 SQL checks complete; production gateway qualification BLOCKED
+Status: Adversarial review complete; forwarding/store qualification, implementation and M0–M3 remain open
+Last activity: 2026-09-10 — three independent reviews reconciled; documentation revised; production qualification BLOCKED
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 260910-8du | Three-way adversarial review; revise forwarding, recovery and store-selection contracts | 2026-09-10 | a9438606 | [260910-8du](quick/260910-8du-conduct-three-way-adversarial-review-of-/) |
 | 260910-7sc | Evaluate adopted MCP guardrails/quotas and durable SQL debit | 2026-09-10 | 3050a3f2 | [260910-7sc](quick/260910-7sc-evaluate-adopted-mcp-argument-guardrails/) |
 | 260910-1mj | Implement bounded MCP client and qualify production gateway claims/executor Job | 2026-09-10 | 6ce90e74, 44feedd3 | [260910-1mj](quick/260910-1mj-implement-bounded-mcp-client-and-qualify/) |
 | 260910-0t6 | Implement MCP grant resolution and dedicated dispatch credential issuance | 2026-09-10 | db02bb63, 82f34a23 | [260910-0t6](quick/260910-0t6-implement-mcp-binding-resolution-and-sco/) |
@@ -154,9 +155,11 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Enforcement spike complete; implement external ExtMCP adapter and trusted grant registration
-Resume file: .planning/quick/260910-7sc-evaluate-adopted-mcp-argument-guardrails/260910-7sc-SUMMARY.md
+Stopped at: Adversarial review complete; qualify forwarding/server compatibility and select ledger
+Resume file: .planning/quick/260910-8du-conduct-three-way-adversarial-review-of-/260910-8du-SUMMARY.md
 
 ## Operator Next Steps
 
-- Implement the proposed ExtMCP adapter with manager-only registration, existing Go schema validation and a durable finite dispatch ledger; prove independent enforcement before real third-party/full-manager-admission M0–M1 evidence. Preserve the five-minute credential lifetime, scoped permissions and mandatory sandbox. The client is implemented; failed gateway gates must not be treated as optional. Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration outside the public repository.
+- Qualify final-check ordering, upstream header isolation and gateway resource bounds using captured upstream requests. Assess one useful read-only server's schema/protocol compatibility and replay it locally. Declare a workload ceiling, compare Kubernetes conditional updates with PostgreSQL, and select one ledger.
+- Then implement the narrow ExtMCP adapter and manager-only immutable registration using existing Go schema validation and fresh admission candidates. Prove independent enforcement with multiple replicas, actual upstream counts, retries, expiry/revocation and recovery fencing before full manager/Job/third-party M0–M1. Preserve the five-minute credential lifetime, scoped permissions and mandatory sandbox.
+- Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration outside the public repository.
