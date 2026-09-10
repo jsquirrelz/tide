@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -371,4 +372,138 @@ func TestMaybeResetWindow_TableDriven(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Both orders occur in controller-runtime: a queued reconcile may already
+// hold an expired snapshot, or another reset/charge may land after its Get.
+func TestMaybeResetWindowPreservesNewWindowUsage(t *testing.T) {
+	for _, betweenReadAndWrite := range []bool{false, true} {
+		t.Run(fmt.Sprintf("interleaved=%v", betweenReadAndWrite), func(t *testing.T) {
+			ctx := context.Background()
+			now := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+			project := expiredWindowProject(now)
+			base := newTallyFakeClient(t, project)
+			concurrentResetAndCharge := func() {
+				t.Helper()
+				current := &tidev1alpha3.Project{}
+				if err := base.Get(ctx, client.ObjectKeyFromObject(project), current); err != nil {
+					t.Fatal(err)
+				}
+				if reset, err := MaybeResetWindow(ctx, base, current, now); err != nil || !reset {
+					t.Fatalf("concurrent reset: reset=%v, err=%v", reset, err)
+				}
+				if err := RollUpProjectPlannerUsage(ctx, base, current, pkgdispatch.Usage{
+					InputTokens: 8, OutputTokens: 2, EstimatedCostCents: 7, CostUnknown: true,
+				}, "new-window-planner"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var c client.Client = base
+			if betweenReadAndWrite {
+				var once sync.Once
+				c = interceptor.NewClient(base, interceptor.Funcs{
+					SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+						once.Do(concurrentResetAndCharge)
+						return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+					},
+				})
+			} else {
+				concurrentResetAndCharge()
+			}
+			reset, err := MaybeResetWindow(ctx, c, project, now.Add(time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reset {
+				t.Error("stale reset reset the new window again")
+			}
+			var stored tidev1alpha3.Project
+			if err := base.Get(ctx, client.ObjectKeyFromObject(project), &stored); err != nil {
+				t.Fatal(err)
+			}
+			b := stored.Status.Budget
+			if b.CostSpentCents != 7 || b.TokensSpent != 10 || b.UnknownCostDispatches != 3 ||
+				b.BypassBaselineCents != 0 || b.PlannerRolledUpUID != "new-window-planner" ||
+				!b.WindowStart.Time.Equal(now) {
+				t.Errorf("reset erased or changed new-window settlement: %+v", b)
+			}
+			if !apiequality.Semantic.DeepEqual(project.Status.Budget, b) {
+				t.Errorf("caller retained stale budget: %+v; stored: %+v", project.Status.Budget, b)
+			}
+		})
+	}
+}
+
+func TestMaybeResetWindowUncertainWrite(t *testing.T) {
+	for _, persisted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("persisted=%v", persisted), func(t *testing.T) {
+			ctx := context.Background()
+			now := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+			project := expiredWindowProject(now)
+			base := newTallyFakeClient(t, project)
+			before := project.DeepCopy()
+			c := interceptor.NewClient(base, interceptor.Funcs{
+				SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+					if persisted {
+						if err := cl.SubResource(sub).Patch(ctx, obj, patch, opts...); err != nil {
+							return err
+						}
+					}
+					return fmt.Errorf("fixture lost reset response")
+				},
+			})
+			if reset, err := MaybeResetWindow(ctx, c, project, now); reset || err == nil {
+				t.Fatalf("uncertain reset: reset=%v, err=%v", reset, err)
+			}
+			if !apiequality.Semantic.DeepEqual(project, before) {
+				t.Error("failed reset mutated the caller, making its next cap check appear cheaper")
+			}
+			var expectedCents int64
+			if persisted {
+				expectedCents = 9
+				if err := RollUpUsage(ctx, base, project.DeepCopy(), pkgdispatch.Usage{EstimatedCostCents: expectedCents}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if reset, err := MaybeResetWindow(ctx, base, project, now.Add(time.Minute)); err != nil || reset == persisted {
+				t.Fatalf("retry reset=%v, persisted=%v, err=%v", reset, persisted, err)
+			}
+			if project.Status.Budget.CostSpentCents != expectedCents ||
+				project.Status.Budget.UnknownCostDispatches != 2 ||
+				project.Status.Budget.PlannerRolledUpUID != "old-window-planner" {
+				t.Fatalf("retry lost usage or durable markers: %+v", project.Status.Budget)
+			}
+		})
+	}
+}
+
+func TestMaybeResetWindowRejectsReplacedProject(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	old := expiredWindowProject(now)
+	replacement := old.DeepCopy()
+	replacement.UID = "replacement-project"
+	base := newTallyFakeClient(t, replacement)
+	if reset, err := MaybeResetWindow(ctx, base, old, now); reset || err == nil {
+		t.Fatalf("old reconcile reset replacement Project: reset=%v err=%v", reset, err)
+	}
+	var stored tidev1alpha3.Project
+	if err := base.Get(ctx, client.ObjectKeyFromObject(replacement), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if !apiequality.Semantic.DeepEqual(stored.Status.Budget, replacement.Status.Budget) {
+		t.Fatalf("replacement budget changed: %+v", stored.Status.Budget)
+	}
+}
+
+func expiredWindowProject(now time.Time) *tidev1alpha3.Project {
+	project := makeProject("expired-window")
+	project.UID = "original-project"
+	project.Spec.Budget.RollingWindowCapCents = 100
+	start := metav1.NewTime(now.Add(-48 * time.Hour))
+	project.Status.Budget = tidev1alpha3.BudgetStatus{
+		CostSpentCents: 100, TokensSpent: 200, UnknownCostDispatches: 2,
+		WindowStart: &start, BypassBaselineCents: 50, PlannerRolledUpUID: "old-window-planner",
+	}
+	return project
 }

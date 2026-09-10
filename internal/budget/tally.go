@@ -120,54 +120,62 @@ func rollUpUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Pro
 // unconfigured (zero or negative), or when WindowStart is nil.
 //
 // Called by ProjectReconciler at the start of each budget-gate evaluation so
-// the cap reflects current-window spend. Concurrent reconciles are safe
-// because the Status patch uses MergeFrom — double-resets are idempotent.
+// the cap reflects current-window spend. Re-read the window on each optimistic
+// retry: another reset may already have advanced it and accumulated new usage.
+// A delayed reset must not erase that usage or move the new window's start.
 //
 // Window duration defaults to 24h when Spec.Budget.RollingWindowDuration is nil
 // (Phase 04.1 P4.1 per locked user decision 1).
 //
 // Returns (true, nil) when the window was reset. Returns (false, nil) when the
 // window has not elapsed or no rolling cap is configured. Returns (false, err)
-// on Status patch failure.
+// on read or Status patch failure. The caller's budget is refreshed only after
+// a successful read/no-op or confirmed write; an uncertain write leaves it
+// unchanged and must stop the caller's gate evaluation until retry.
 //
 // Phase 04.1 P4.1.
 func MaybeResetWindow(ctx context.Context, c client.Client, project *tidev1alpha3.Project, now time.Time) (bool, error) {
 	if project == nil {
 		return false, nil
 	}
-	if project.Spec.Budget.RollingWindowCapCents <= 0 {
-		return false, nil
-	}
-	if project.Status.Budget.WindowStart == nil {
-		return false, nil
-	}
+	reset := false
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		latest := &tidev1alpha3.Project{}
+		if err := c.Get(ctx, client.ObjectKeyFromObject(project), latest); err != nil {
+			return err
+		}
+		if latest.UID != project.UID {
+			return fmt.Errorf("project identity changed")
+		}
+		windowDur := 24 * time.Hour
+		if latest.Spec.Budget.RollingWindowDuration != nil {
+			windowDur = latest.Spec.Budget.RollingWindowDuration.Duration
+		}
+		if latest.Spec.Budget.RollingWindowCapCents <= 0 || latest.Status.Budget.WindowStart == nil ||
+			now.Sub(latest.Status.Budget.WindowStart.Time) < windowDur {
+			project.Status.Budget = latest.Status.Budget
+			return nil
+		}
 
-	// Default window duration is 24h; use configured duration when set.
-	windowDur := 24 * time.Hour
-	if project.Spec.Budget.RollingWindowDuration != nil {
-		windowDur = project.Spec.Budget.RollingWindowDuration.Duration
-	}
-
-	if now.Sub(project.Status.Budget.WindowStart.Time) < windowDur {
-		return false, nil
-	}
-
-	// Window has elapsed — zero the tally and advance WindowStart.
-	patch := client.MergeFrom(project.DeepCopy())
-	project.Status.Budget.CostSpentCents = 0
-	project.Status.Budget.TokensSpent = 0
-	// CR-01 (Phase 27): the acknowledged-spend baseline (BYPASS-04 / D-04) is
-	// scoped to the window that incurred the spend. Once that window resets to
-	// zero, a stale high baseline would suppress a legitimate halt in the new
-	// window (newSpendSinceBypass = newSpend > staleBaseline stays false until
-	// new spend climbs past the old baseline). A never-bypassed project has
-	// baseline == 0 already, so this is a no-op for it; only post-bypass
-	// projects carry a non-zero baseline that must not survive the reset.
-	project.Status.Budget.BypassBaselineCents = 0
-	nowMeta := metav1.NewTime(now)
-	project.Status.Budget.WindowStart = &nowMeta
-	if err := c.Status().Patch(ctx, project, patch); err != nil {
+		patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		latest.Status.Budget.CostSpentCents = 0
+		latest.Status.Budget.TokensSpent = 0
+		// The bypass baseline belongs to the expired window (CR-01 / Phase 27).
+		latest.Status.Budget.BypassBaselineCents = 0
+		// UnknownCostDispatches is a cumulative diagnostic, not proof that an
+		// unknown charge became known when its budget window expired. Preserve
+		// it and all completion markers across the reset.
+		nowMeta := metav1.NewTime(now)
+		latest.Status.Budget.WindowStart = &nowMeta
+		if err := c.Status().Patch(ctx, latest, patch); err != nil {
+			return err
+		}
+		project.Status.Budget = latest.Status.Budget
+		reset = true
+		return nil
+	})
+	if err != nil {
 		return false, fmt.Errorf("budget: window reset: %w", err)
 	}
-	return true, nil
+	return reset, nil
 }

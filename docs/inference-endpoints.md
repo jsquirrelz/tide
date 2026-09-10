@@ -73,7 +73,7 @@ Every named profile requires positive `reserveCents`. Admission compares Project
 
 - `usageMode: "unknown"`: retain the positive reserve as the budget debit, emit `costUnknown: true` and `costSource: "reservation-unsettled"`. Token counts remain useful. Use this for self-hosted infrastructure or unreconciled provider charges.
 - `usageMode: "fixed"`: also require integer `inputCentsPerMillion` and `outputCentsPerMillion`. Complete SDK usage yields an upward-rounded configured token estimate with `costSource: "endpoint-fixed-rate"`. Cached tokens are included once at the stated input rate. Explicit zero rates can yield known zero **token** cost; they say nothing about infrastructure/fees.
-- Missing/partial usage, a runtime failure or a lost termination receipt retains unknown settlement and the positive reserve. Project `status.budget.unknownCostDispatches` counts unknown usage rollups (a combined panel is one rollup). Panel persistence retains endpoint/cost provenance.
+- Missing/partial usage, a runtime failure or a lost termination receipt retains unknown settlement and the positive reserve. Project `status.budget.unknownCostDispatches` counts unknown usage rollups (a combined panel is one rollup). This diagnostic is cumulative across budget-window resets; expiration of a spend window does not establish a previously unknown cost. Panel persistence retains endpoint/cost provenance.
 
 There is no automatic settlement repair or GPU idle-cost collector yet. Named endpoints never inherit public vendor prices. Existing default-provider accounting was also corrected to avoid pricing SDK-normalized cached input twice.
 

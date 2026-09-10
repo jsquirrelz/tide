@@ -18,19 +18,25 @@ The combined fixture subsequently exposed a root-planner accounting defect:
 one failed named-endpoint Job accrued two unknown-cost reservations (F-61).
 The root tally and marker now share an atomic write; regressions and the full
 Go unit tier passed. Other planner levels retain a cross-object tally/marker
-pattern that needs its own recovery audit (F-63).
+pattern that needs its own recovery audit (F-63). Executor, verifier and reduce
+paths also swallow rollup errors or advance completion before charging; those
+paths are part of the same audit. A separate deterministic regression reproduced
+a stale rolling-window reset erasing new-window spend (F-66).
 
-1. Qualify the combined manager → executor Job → gateway → approved third-party
+1. Finish bounded, recoverable usage settlement across all completion families
+   (F-63), including uncertain writes, delayed completion snapshots and reservation
+   release. The root-planner atomic fix does not close this cross-object gap.
+2. Qualify the combined manager → executor Job → gateway → approved third-party
    path under Cilium, including manager registration/Job retries, stale-manager
    fencing, trust replacement and representative controller load. F-15/F-25/
    F-30/F-31/F-39 have component evidence; F-12/F-18/F-26/F-28/F-44 remain deployment
    and trust constraints. Use deterministic inference before live model calls.
-2. Retain explicit deployment gates for physical etcd recovery and an external
+3. Retain explicit deployment gates for physical etcd recovery and an external
    fence, clock skew, production replica enforcement and resource/latency targets.
    HTTP/2 fixture ceilings and sampled memory do not clear those obligations
    (F-45/F-47/F-49/F-57). The hot-grant burst produced denial/timeouts; it is not
    representative controller capacity evidence.
-3. Implement independent memory M2, then M3 workload/live inference evidence.
+4. Implement independent memory M2, then M3 workload/live inference evidence.
    F-06/F-23 economics and F-14 serving authentication remain gates for paid or
    self-hosted deployment; they do not block deterministic MCP qualification.
 
@@ -106,6 +112,7 @@ is production-conformant, and live model performance/cloud costs remain unmeasur
 | F-60 | Confirmed qualification accounting defect; fixed and runtime-verified | Counting successful client responses undercounts upstream attempts when responses time out after forwarding. | The first HTTP/2 resource run captured 25 slow forwards but only 14 successful responses. This follows the existing no-refund contract, not a new authorization bypass. Unique attempt arguments, per-attempt results, upstream capture and durable spent counts now reconcile separately; the final run reconciled 24 resource forwards/debits, 12 completions and 12 timed-out forwards; regressions cover unforwarded debits too. Hot-grant burst denial/latency remains a measured capacity limitation, not a diagnosed controller bottleneck. |
 | F-61 | Confirmed runtime defect; atomic fix, regressions passed | A stale Project completion snapshot could charge root-planner usage twice before noticing its durable marker. | The combined diagnostic recorded one failed planner Job with a 10-cent unknown reservation as 20 cents / two unknown dispatches. A deterministic controller regression reproduced the same result. The root planner now checks, increments and marks in one optimistic Project status patch; tests also cover a failed write and a committed write whose response is lost. Other levels are not covered by this fix. |
 | F-62 | Confirmed integration failure; full hostname verified | A shortened Kubernetes Service hostname worked through the host resolver but failed through the forward proxy. | `inference.mcp-work.svc` resolved with `getent` and direct TCP succeeded, while Squid CONNECT returned repeated 503 and the sidecar returned 502. The full `.svc.cluster.local` hostname subsequently passed proxy/TLS readiness and real planner inference in two fresh Cilium clusters. Different DNS search behavior is the likely cause; no Cilium denial was established. The earlier three-role fixture had no forward proxy. |
-| F-63 | Confirmed design pattern; failure scope still being investigated | Other planner levels write the Project tally and their own completion marker separately. | Milestone, Phase and Plan completion handlers call `RollUpUsage` before patching their level-specific marker on another object. F-61's single-Project atomic fix cannot cover those transactions. Reproduce stale-snapshot and uncertain-write behavior and establish bounded idempotent settlement before claiming recovery-safe accounting. |
+| F-63 | Confirmed design pattern; failure scope still being investigated | Completion and Project usage are separate writes across planner, executor, verifier and reduce paths. | The 13 production `RollUpUsage` sites include planner tally-before-marker and executor/reduce completion-before-tally; verifier helpers swallow failed tally writes and release reservations. F-61's single-Project atomic fix cannot cover these transactions. Source comments promising leaf/Project or metric/tally agreement exceed the actual write boundaries. Reproduce each family's stale-snapshot and uncertain-write behavior, then establish bounded recoverable settlement before claiming recovery-safe accounting. |
 | F-64 | Confirmed runtime defect; correction runtime-verified | Reporter Jobs did not join the shared workspace group. | The shipped reporter image uses UID/GID 65532, while dispatch workspaces use group 1000. Actual reporters failed to create `planning/` even after the input workspace was corrected to mode 2775. The first group-only correction passed Go tests but containerd rejected sandbox creation: a primary group requires an explicit user. Pinning UID 65532 and primary/volume group 1000 then passed the fresh combined cluster: all four hierarchy reporters succeeded and created the Task. Non-root execution and dropped capabilities remain. |
 | F-65 | Confirmed runtime defect; correction runtime-verified | The obsolete controller output scan attributed all recent Project PVC writes to one Task. | The executor made one authorized MCP call and committed one declared file; the controller then rejected 17 paths including reporter artifacts and bare Git metadata. The Phase-2 mtime fallback also depended on manager filesystem visibility. It is removed in favor of the shipped runtime's complete committed/uncommitted Task Git delta check before commit. The old purported violation test asserted only that status was not Pending; replacement coverage requires the actual runtime failure to reach Failed and preserve cost, while runtime tests retain undeclared/self-committed-write denial and shared-artifact isolation. The fresh combined run passed both the actual verifier and independent committed-result check. |
+| F-66 | Confirmed by deterministic regressions; fixed, required Go checks passed | A stale rolling-window reset erased new-window usage, and a failed reset changed the caller's cap-check input. | The stale and read/write-interleaved cases reset a seven-cent new-window charge to zero. Failed/uncertain writes mutated the caller, and the controller continued gate evaluation. The correction re-reads the window, checks Project UID and uses an optimistic patch; it updates the caller only after success and returns reset errors from the gate. Focused tests pass for both race orders, failed/committed-but-lost responses and Project replacement. Completion markers and the cumulative unknown-cost diagnostic survive resets. Go lint and the full unit/envtest tier passed; combined recovery remains open. |

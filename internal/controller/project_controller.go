@@ -2386,10 +2386,10 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 func (r *ProjectReconciler) handleBudgetGate(ctx context.Context, project *tidev1alpha3.Project, now time.Time) (ctrl.Result, error) {
 	logger := logf.FromContext(ctx)
 
-	// Phase 04.1 P4.1: reset rolling window if elapsed. Failures are logged
-	// non-fatal (Pitfall C pattern) — never block dispatch on a tally op.
+	// A failed or uncertain reset must retry before evaluating the cap. Its
+	// persisted window and tally may differ from this reconcile's snapshot.
 	if _, err := budget.MaybeResetWindow(ctx, r.Client, project, now); err != nil {
-		logger.Error(err, "budget window reset failed (non-fatal)")
+		return ctrl.Result{}, fmt.Errorf("reset budget window: %w", err)
 	}
 
 	// Existing cap check follows — now sees the post-reset CostSpentCents value.

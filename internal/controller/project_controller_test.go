@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"strings"
+	"testing"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -29,13 +30,49 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
+
+func TestProjectBudgetGateRetriesFailedReset(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	start := metav1.NewTime(now.Add(-48 * time.Hour))
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "budget-reset", Namespace: "fixture", UID: "reset-project"},
+		Spec: tideprojectv1alpha3.ProjectSpec{Budget: tideprojectv1alpha3.BudgetConfig{
+			RollingWindowCapCents: 100,
+		}},
+		Status: tideprojectv1alpha3.ProjectStatus{
+			Phase:  tideprojectv1alpha3.PhaseRunning,
+			Budget: tideprojectv1alpha3.BudgetStatus{WindowStart: &start, CostSpentCents: 100},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(project).WithObjects(project).
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourcePatch: func(context.Context, client.Client, string, client.Object, client.Patch, ...client.SubResourcePatchOption) error {
+				return apierrors.NewServiceUnavailable("fixture reset unavailable")
+			},
+		}).Build()
+	r := &ProjectReconciler{Client: c, Scheme: scheme}
+	if _, err := r.handleBudgetGate(ctx, project, now); err == nil || !strings.Contains(err.Error(), "fixture reset unavailable") {
+		t.Fatalf("failed reset did not stop budget-gate evaluation: %v", err)
+	}
+	if project.Status.Budget.CostSpentCents != 100 || project.Status.Phase != tideprojectv1alpha3.PhaseRunning {
+		t.Fatalf("failed reset changed the gate input: %+v", project.Status)
+	}
+}
 
 // newTestProjectReconciler returns a ProjectReconciler wired to the shared
 // envtest k8sClient with a stub Dispatcher so the seam body executes.
