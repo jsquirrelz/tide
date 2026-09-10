@@ -1,42 +1,7 @@
-# TIDE CI gates.
-#
-# This workflow enforces Phase 1 + Phase 2 invariants before merge:
-#
-#   Phase 1 invariants:
-#   - DAG-05 (pkg/dag forbidden imports)        — make verify-dag-imports
-#   - PERSIST-01 (no DB drivers)                — make verify-no-sqlite-dep
-#   - PERSIST-02 / Pitfall 4 (no aggregates)    — make verify-no-aggregates
-#   - AUTH-03 / Pitfall 15 (RBAC manifests)     — make verify-no-rbac-wildcards
-#   - AUTH-03 (RBAC source markers)             — make verify-rbac-marker-discipline
-#   - Pitfall 1 (no blocking I/O in reconcile)  — make verify-no-blocking
-#   - POOL-03 / Pitfall 6 (cross-pool waits)    — make tide-lint
-#   - TEST-01 (<300s test budget)               — timed make test step
-#   - D-E1 / REQ-DIST-01 (chart pair lints)     — helm-lint job
-#
-#   Phase 2 invariants:
-#   - TEST-02 (Layer A envtest tier)            — test job "Layer A envtest" step (make test-int-fast)
-#
-#   Phase 40 invariants:
-#   - CRANK-07 (no legacy API-version refs)     — make verify-no-legacy-api-refs
-#
-#   Phase 48 invariants:
-#   - EVAL-02 (langgraph-verifier pins patch-exact) — make verify-langgraph-pins
-#   - EVAL-01/EVAL-02 (Python suite + hash-enforced image build + adversarial
-#     read-only proof) — langgraph-verifier job: make test-langgraph-verifier,
-#     make docker-build-langgraph-verifier, make test-verifier-readonly
-#
-# Per-push CI runs only fast gates (this workflow's test + helm-lint jobs). The
-# heavy Layer B kind integration suite (make test-int) and TIDE's real kind_e2e
-# e2e suite (make test-e2e-kind) moved OFF the per-push critical path to the
-# nightly workflow (.github/workflows/nightly-integration.yml), which also runs
-# on workflow_dispatch for on-demand verification.
-#
-#   Phase 57 invariants:
-#   - (CI hygiene, MIG-01) full golangci-lint + the three import-firewall
-#     verifies, closing the confirmed-unrun `make lint` gap (RESEARCH.md) —
-#     make lint
-#
-# Phase 5's distribution work extends this workflow with chart-publish steps.
+# Required pull-request checks: unit/Layer A, lint/architecture, dashboard,
+# Helm reproducibility, and Python/image/read-only verification.
+# Heavy Kind suites remain in nightly-integration.yml.
+# Keep job display names stable for existing branch-protection rules.
 
 name: ci
 on:
@@ -45,6 +10,10 @@ on:
   pull_request:
 
 permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -55,21 +24,18 @@ jobs:
       contents: read
     steps:
       - name: Clone the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
           cache: true
 
       # Verification gates run before tests — fast feedback if a marker discipline
       # or contract was broken. Ordered by speed (cheapest grep-based gates first).
-      - name: Verify pkg/dag imports (DAG-05)
-        run: make verify-dag-imports
-
       - name: Verify no aggregate schedule fields (PERSIST-02 / Pitfall 4)
         run: make verify-no-aggregates
 
@@ -88,23 +54,13 @@ jobs:
       - name: Verify no blocking I/O in reconcilers (Pitfall 1)
         run: make verify-no-blocking
 
-      - name: Verify pkg/dispatch imports (SUB-01)
-        run: make verify-dispatch-imports
-
       - name: Verify tide-langgraph-verifier pins are patch-exact (EVAL-02)
         run: make verify-langgraph-pins
 
-      - name: Verify import firewall (SUB-05 — alias for tide-lint providerfirewall)
-        run: make verify-import-firewall
+      # Includes DAG/dispatch import checks and the provider import firewall.
+      - name: Check linter configuration
+        run: make lint-config
 
-      - name: Run custom analyzers (POOL-03 / Pitfall 6)
-        run: make tide-lint
-
-      # Phase 57: full golangci-lint + the three import-firewall verifies
-      # (verify-dag-imports/verify-dispatch-imports/verify-import-firewall,
-      # already run standalone above) run nowhere in .github/workflows/
-      # before this — CI only ran the narrower make tide-lint. Sits next to
-      # that step so the two lint tiers read together.
       - name: golangci-lint + import firewalls
         run: make lint
 
@@ -114,8 +70,10 @@ jobs:
       - name: Verify chart images are in the release matrix (matrix<->chart coverage gate)
         run: make verify-chart-images-published
 
-      - name: go vet
-        run: go vet ./...
+      - name: Verify module tidiness
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
 
       # FIX-01: dashboard embed freshness gate.
       # Rebuilds the SPA from dashboard/web/src and fails if cmd/dashboard/embed/dist/
@@ -145,7 +103,7 @@ jobs:
       # generate/fmt/vet/setup-envtest (those ran in the prep step above), so
       # the budget measures actual test runtime — exactly what TEST-01
       # specifies. The Makefile's test target uses `-short` (skips the slow
-      # leader-election spec, Plan 08) and `-timeout 120s` (hung-test protection,
+      # leader-election spec, Plan 08) and `-timeout 360s` (hung-test protection,
       # separate from this wall-clock budget).
       #
       # UNIT-ONLY: `make test-only` now excludes the test/integration tier
@@ -196,14 +154,14 @@ jobs:
       contents: read
     steps:
       - name: Clone the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
           cache: true
 
       - name: Install Helm
@@ -252,7 +210,7 @@ jobs:
       contents: read
     steps:
       - name: Clone the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
