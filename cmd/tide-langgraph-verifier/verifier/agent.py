@@ -27,6 +27,8 @@ from langgraph.errors import GraphRecursionError
 from verifier.childcrd import ChildCRDEmission
 from verifier.executor_prompt import render_executor_system_prompt
 from verifier.planner_prompt import render_planner_system_prompt
+from contextlib import nullcontext
+
 from verifier.tools import edit_file, git_read, read_file, run_command, run_gate_command, write_file
 from verifier.verdict import GateDecision
 
@@ -173,7 +175,7 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
 
 
 def build_agent_for_role(
-    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None
+    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None
 ) -> Any:
     """Build the LangGraph agent for `role`, resolving its tool set and
     response_format from ROLE_REGISTRY exactly once (D-11).
@@ -186,6 +188,10 @@ def build_agent_for_role(
     if role not in ROLE_REGISTRY:
         raise UnknownRoleError(role)
     tools, response_format = ROLE_REGISTRY[role]
+    if mcp_tools:
+        if role == "reduce" or {t.name for t in tools} & {t.name for t in mcp_tools}:
+            raise ValueError("mcp role or tool name collision")
+        tools = [*tools, *mcp_tools]
     return create_agent(
         model,
         tools=tools,
@@ -297,6 +303,8 @@ def run_agent(
     *,
     system_prompt: str | None = None,
     usage_sink: dict[str, Any] | None = None,
+    mcp_grant: dict[str, Any] | None = None,
+    mcp_receipts: list | None = None,
 ) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
@@ -369,29 +377,36 @@ def run_agent(
         resolved_system_prompt = system_prompt
     else:
         resolved_system_prompt = prompt
-    compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt)
-    result: dict[str, Any] | None = None
-    with get_usage_metadata_callback() as usage_callback:
-        try:
+    from verifier.mcp_client import dispatch_tools, validate_grant
+    connection = nullcontext(None)
+    if mcp_grant is not None:
+        connection = dispatch_tools(validate_grant(mcp_grant, role),
+                                    mcp_receipts if mcp_receipts is not None else [])
+    with connection as remote_tools:
+        kwargs = {"mcp_tools": remote_tools} if remote_tools else {}
+        compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
+        result: dict[str, Any] | None = None
+        with get_usage_metadata_callback() as usage_callback:
             try:
-                result = compiled.invoke(
-                    {"messages": [{"role": "user", "content": prompt}]},
-                    config={"recursion_limit": RECURSION_LIMIT},
-                )
-            except GraphRecursionError as exc:
-                if role == "planner":
-                    # HARDENING (c): a schema-blind/non-converging planner
-                    # loop must fail CLOSED as a structured emission miss,
-                    # never crash as an opaque agent-error — see
-                    # EmissionExhaustedError. An executor's recursion
-                    # exhaustion is a DIFFERENT failure shape (no
-                    # child-emission contract to miss) and falls through to
-                    # the bare `raise` below, unchanged.
-                    raise EmissionExhaustedError(str(exc)) from exc
-                raise
-        finally:
-            if usage_sink is not None:
-                usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
+                try:
+                    result = compiled.invoke(
+                        {"messages": [{"role": "user", "content": prompt}]},
+                        config={"recursion_limit": RECURSION_LIMIT},
+                    )
+                except GraphRecursionError as exc:
+                    if role == "planner":
+                        # HARDENING (c): a schema-blind/non-converging planner
+                        # loop must fail CLOSED as a structured emission miss,
+                        # never crash as an opaque agent-error — see
+                        # EmissionExhaustedError. An executor's recursion
+                        # exhaustion is a DIFFERENT failure shape (no
+                        # child-emission contract to miss) and falls through to
+                        # the bare `raise` below, unchanged.
+                        raise EmissionExhaustedError(str(exc)) from exc
+                    raise
+            finally:
+                if usage_sink is not None:
+                    usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
     _, response_format = ROLE_REGISTRY[role]
     if response_format is not None:
         expected_type = response_format.schema

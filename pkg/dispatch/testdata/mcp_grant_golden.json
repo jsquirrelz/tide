@@ -1,0 +1,37 @@
+{
+  "gateway": "shared-tools",
+  "url": "https://gateway.mcp-gateway.svc.cluster.local:8443/mcp",
+  "revision": "revision-1",
+  "protocol": "2026-07-28",
+  "caSecretName": "client",
+  "namespace": "mcp-client-a",
+  "projectUID": "project-a",
+  "role": "executor",
+  "dispatchID": "dispatch-a",
+  "tools": [
+    {
+      "readOnly": true,
+      "server": "alpha",
+      "name": "read",
+      "schemaDigest": "673957d8495ab1abc9fe59e5c14179fdb14e45af68f636ff52db653221562195",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "limits": {
+    "maxCalls": 2,
+    "maxResultBytes": 4096,
+    "timeoutSeconds": 2
+  },
+  "digest": "19f638f6bf10cee8ec5c83bfb2e9f93d49ee1727bfd7c3e08770be32af8072a9"
+}

@@ -871,6 +871,17 @@ def main(
     except envelope.EnvelopeError as exc:
         return _fail(resolved_in_path, stub_path, f"envelope-invalid: {exc}")
 
+    if "mcp" in env.raw:
+        original_run_agent = run_agent_fn
+        def run_agent_fn(*args, **kwargs):
+            receipts = []
+            try:
+                return original_run_agent(*args, **kwargs, mcp_grant=env.raw["mcp"], mcp_receipts=receipts)
+            finally:
+                # Only bounded metadata; no arguments, result content or bearer.
+                receipt_path = Path(resolved_in_path).with_name("mcp-receipts.json")
+                receipt_path.write_text(json.dumps({"receipts": receipts}), encoding="utf-8")
+
     # OBS-05/D-11: register OpenInference LangChain instrumentation + a
     # redacting OTLP exporter BEFORE build_model/run_agent so every span the
     # agent run produces is born under the extracted TRACEPARENT context.
