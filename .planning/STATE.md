@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: MCP output/protocol and finite enforcement implemented; combined production qualification pending
-stopped_at: Combine manager/Job/third-party enforcement with CNI and qualify recovery fencing; production BLOCKED
-last_updated: "2026-09-10T13:47:07Z"
-last_activity: 2026-09-10 — output schemas, actual gateway protocol and finite ledger/adapter qualified locally; production BLOCKED
+status: MCP configuration and collector lifecycle qualified; recovery and combined production qualification pending
+stopped_at: Qualify recovery fencing, trust rotation and aggregate resources, then combined manager/Job/Cilium; production BLOCKED
+last_updated: "2026-09-10T15:42:49Z"
+last_activity: 2026-09-10 — checked MCP profile and scheduled collector passed 27 Kind checks; production BLOCKED
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** qualify the implemented finite ledger/ExtMCP service together with a running manager, real executor Job, approved third-party server and CNI/proxy boundaries. Pinned output schemas and explicit legacy protocol support passed an actual TLS gateway/SDK public documentation call. The separate Kubernetes policy probe passed 22 checks, including exactly two admissions among 32 concurrent calls across two policy paths, restart/revocation/outage denial and upstream header isolation. Production remains BLOCKED: HTTP/2/resource ceilings, controller load, trust rotation and restore fencing still require combined qualification. M0–M1, independent memory M2 and workload/live inference M3 remain open. Historical milestone percentages below do not describe completion of these capabilities.
+**Current focus:** qualify recovery fencing and signing/gateway-client trust rotation, HTTP/2/aggregate resource ceilings and representative controller load, then the complete manager → executor Job → gateway → approved third-party route under Cilium. The configuration/lifecycle prerequisite now passed: one pinned profile, actual quota and authenticated discovery readiness, a real scheduled collector, and 27 Kind checks including exactly two admissions from 32 calls, restart/revocation/outage denial and four isolated upstream forwards. The owned cluster is removed. Earlier output-schema/public protocol and full Go/550 Python results remain separate historical evidence. Production remains BLOCKED; combined M0–M1, independent memory M2 and workload/live inference M3 are open. Historical milestone percentages do not describe these capabilities.
 
-Latest quick task: [260910-bqs](quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/260910-bqs-SUMMARY.md). See [qualification and ledger decision](../docs/mcp-qualification.md), [adversarial review](../docs/mcp-enforcement-review.md), [revised enforcement proposal](../docs/mcp-enforcement-spike.md), [bounded MCP client](../docs/mcp-client.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
+Latest quick task: [260910-fr2](quick/260910-fr2-refresh-mcp-evidence-and-harden-reusable/260910-fr2-SUMMARY.md). See [qualification and ledger decision](../docs/mcp-qualification.md), [adversarial review](../docs/mcp-enforcement-review.md), [revised enforcement proposal](../docs/mcp-enforcement-spike.md), [bounded MCP client](../docs/mcp-client.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Output/protocol and policy/ledger implementation verified; combined deployment qualification and M0–M3 remain open
-Last activity: 2026-09-10 — full Go suite, 550 Python tests and actual two-policy gateway/ledger probe passed; production BLOCKED
+Status: Checked configuration and scheduled lifecycle verified; recovery and combined M0–M3 qualification remain open
+Last activity: 2026-09-10 — nine configuration test groups, 27 Kind checks and chart reproducibility passed; production BLOCKED
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 260910-fr2 | Refresh evidence and qualify checked MCP configuration/collector lifecycle | 2026-09-10 | 440845f5, 7d3ef131 | [260910-fr2](quick/260910-fr2-refresh-mcp-evidence-and-harden-reusable/) | PASSED; production BLOCKED |
 | 260910-bqs | Pin output schemas, qualify actual protocol and implement authenticated finite ledger | 2026-09-10 | 83bfa1be, 6a6f33dd, 61236c04, 0e1b4956 | [260910-bqs](quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/) | PASSED; production BLOCKED |
 | 260910-8s8 | Qualify forwarding controls, assess real server and select initial Kubernetes ledger | 2026-09-10 | fb85677d | [260910-8s8](quick/260910-8s8-qualify-mcp-forwarding-server-compatibil/) | |
 | 260910-8du | Three-way adversarial review; revise forwarding, recovery and store-selection contracts | 2026-09-10 | a9438606 | [260910-8du](quick/260910-8du-conduct-three-way-adversarial-review-of-/) | |
@@ -157,11 +158,11 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Output/protocol and finite enforcement complete; combine manager/Job/CNI and recovery qualification next
-Resume file: .planning/quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/260910-bqs-SUMMARY.md
+Stopped at: Checked configuration/lifecycle complete; recovery fencing, trust rotation and combined qualification next
+Resume file: .planning/quick/260910-fr2-refresh-mcp-evidence-and-harden-reusable/260910-fr2-SUMMARY.md
 
 ## Operator Next Steps
 
-- Qualify the complete manager → executor Job → gateway → approved third-party route with the implemented authenticated policy service and Kubernetes ledger. Combine TLS/identity, Cilium/proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve the mandatory sandbox and Git/evidence boundaries.
-- Qualify HTTP/2/resource ceilings, bounded replicas, representative controller load, expiry/revocation, trust rotation and etcd restore fencing. Keep the five-minute credential interval; do not promote a runtime image or catalog until M0–M1 evidence passes.
+- Qualify recovery fencing, signing/gateway-client trust rotation, HTTP/2/aggregate resource ceilings and representative controller load. The checked fixture and scheduled cleanup prerequisite passed; reuse it and qualify every contract change. Keep the five-minute credential interval and distinguish configured gateway slots from remote execution lifetime.
+- Qualify the complete manager → executor Job → gateway → approved third-party route with the authenticated policy service and Kubernetes ledger under Cilium. Combine live admission, expiry/revocation, proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve mandatory sandbox/Git/evidence boundaries. Do not promote a catalog or runtime image until M0–M1 passes.
 - Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.
