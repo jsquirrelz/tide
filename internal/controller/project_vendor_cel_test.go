@@ -89,3 +89,30 @@ var _ = Describe("Project.Spec.Subagent.Vendor — CEL enum admission (Phase 54 
 		Expect(k8sClient.Delete(ctx, project)).To(Succeed())
 	})
 })
+
+var _ = Describe("Project legacy credential admission", Label("envtest", "credential-hardening"), func() {
+	It("rejects each obsolete credential field with migration guidance", func() {
+		for _, legacy := range []tideprojectv1alpha3.SecretRefs{
+			{AnthropicAPIKey: "obsolete"}, {GitCredentials: "obsolete"},
+		} {
+			project := newVendorCELProject("legacy-credential-reject", "", "")
+			project.Spec.SecretRefs = legacy
+			err := k8sClient.Create(context.Background(), project)
+			if err == nil {
+				Expect(k8sClient.Delete(context.Background(), project)).To(Succeed())
+			}
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "obsolete credentials must be rejected: %v", err)
+			Expect(err.Error()).To(ContainSubstring("use spec."))
+		}
+	})
+
+	It("accepts empty legacy fields and current credentials, and rejects obsolete updates", func() {
+		project := newVendorCELProject("legacy-credential-empty", "", "")
+		project.Spec.ProviderSecretRef = "provider-creds"
+		Expect(k8sClient.Create(context.Background(), project)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(context.Background(), project)).To(Succeed()) })
+		project.Spec.SecretRefs.GitCredentials = "obsolete"
+		err := k8sClient.Update(context.Background(), project)
+		Expect(apierrors.IsInvalid(err)).To(BeTrue())
+	})
+})

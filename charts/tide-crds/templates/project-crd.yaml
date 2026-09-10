@@ -480,8 +480,9 @@ spec:
                 - v1alpha3
                 type: string
               secretRefs:
-                description: SecretRefs references K8s Secrets for credentials (AUTH-01
-                  — Phase 3).
+                description: |-
+                  SecretRefs is obsolete. Nonempty values are rejected at admission.
+                  Deprecated: use ProviderSecretRef/Providers and Git.CredsSecretRef.
                 properties:
                   anthropicAPIKey:
                     description: AnthropicAPIKey is the Secret name carrying the LLM
@@ -492,6 +493,13 @@ spec:
                       credentials (PAT or SSH key).
                     type: string
                 type: object
+                x-kubernetes-validations:
+                - message: secretRefs.anthropicAPIKey is obsolete; use spec.providerSecretRef
+                    or spec.providers[].secretRef
+                  rule: '!has(self.anthropicAPIKey) || size(self.anthropicAPIKey) ==
+                    0'
+                - message: secretRefs.gitCredentials is obsolete; use spec.git.credsSecretRef
+                  rule: '!has(self.gitCredentials) || size(self.gitCredentials) == 0'
               subagent:
                 description: |-
                   Subagent declares provider+model selection for planner/executor dispatch

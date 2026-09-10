@@ -20,8 +20,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// SecretRefs declares the K8s Secret names that carry credentials.
-// Per AUTH-01, populated in Phase 3; Phase 1 ships the field shape only.
+// SecretRefs retains the obsolete credential shape for actionable admission errors.
+// Deprecated: use providerSecretRef/providers[].secretRef and git.credsSecretRef.
+// +kubebuilder:validation:XValidation:rule="!has(self.anthropicAPIKey) || size(self.anthropicAPIKey) == 0",message="secretRefs.anthropicAPIKey is obsolete; use spec.providerSecretRef or spec.providers[].secretRef"
+// +kubebuilder:validation:XValidation:rule="!has(self.gitCredentials) || size(self.gitCredentials) == 0",message="secretRefs.gitCredentials is obsolete; use spec.git.credsSecretRef"
 type SecretRefs struct {
 	// AnthropicAPIKey is the Secret name carrying the LLM API key.
 	// +optional
@@ -551,7 +553,8 @@ type ProjectSpec struct {
 	// +optional
 	OutcomePrompt string `json:"outcomePrompt,omitempty"`
 
-	// SecretRefs references K8s Secrets for credentials (AUTH-01 — Phase 3).
+	// SecretRefs is obsolete. Nonempty values are rejected at admission.
+	// Deprecated: use ProviderSecretRef/Providers and Git.CredsSecretRef.
 	// +optional
 	SecretRefs SecretRefs `json:"secretRefs,omitempty"`
 
