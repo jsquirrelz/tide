@@ -39,9 +39,20 @@ docker build -t tide-mcp-spike-egress:local -f "$repo_dir/images/tide-egress-pro
 # Gateway is pulled by its digest in Kubernetes. Importing a host's partially
 # downloaded multi-architecture registry index with Kind --all-platforms can fail.
 kind load docker-image tide-mcp-spike:local tide-mcp-spike-egress:local --name "$cluster_name"
+if [ "${TIDE_MCP_QUALIFY:-0}" = 1 ]; then
+  docker build -t tide-mcp-qualified-client:local -f "$repo_dir/cmd/tide-langgraph-verifier/Dockerfile" "$repo_dir" \
+    > "$spike_dir/runtime-build.log" 2>&1
+  kind load docker-image tide-mcp-qualified-client:local --name "$cluster_name"
+  (cd "$repo_dir" && go run ./hack/probe-mcp-gateway/issue) > "$spike_dir/qualification.json"
+  export TIDE_MCP_QUALIFICATION_FILE="$spike_dir/qualification.json"
+fi
 uv run --no-project --python 3.13 --with-requirements "$probe_dir/requirements.txt" \
   python "$probe_dir/render.py" > "$spike_dir/resources.json"
 kubectl --kubeconfig "$spike_kubeconfig" apply -f "$spike_dir/resources.json"
-python3 "$probe_dir/lifecycle.py" --kubeconfig "$spike_kubeconfig" | tee "$spike_dir/receipts.jsonl"
+if [ "${TIDE_MCP_QUALIFY:-0}" = 1 ]; then
+  python3 "$probe_dir/qualify.py" --kubeconfig "$spike_kubeconfig" --evidence "$spike_dir" | tee "$spike_dir/receipts.jsonl"
+else
+  python3 "$probe_dir/lifecycle.py" --kubeconfig "$spike_kubeconfig" | tee "$spike_dir/receipts.jsonl"
+fi
 kubectl --kubeconfig "$spike_kubeconfig" get pods -A -o json > "$spike_dir/pods.json"
-printf 'Spike passed. Receipts: %s/receipts.jsonl\n' "$spike_dir"
+printf 'Experiment completed; inspect acceptance gates in %s/receipts.jsonl\n' "$spike_dir"
