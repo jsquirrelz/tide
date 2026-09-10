@@ -78,7 +78,7 @@ enforcement, full upstream header replacement and exact protocol negotiation.
 The [component adoption review](mcp-enforcement-spike.md) explains why the rejected
 policy/rate-limiter candidates were not selected.
 
-Next, reuse checked gateway/policy/collector configuration and qualify it with
+The checked gateway/policy/collector configuration is now reusable. Qualify it with
 live manager admission, an actual executor Job, Cilium/proxy bypass denial and
 one approved third-party server. Include configuration drift, input/result
 bounds, replica/HTTP/2 limits, failure/retry behavior, recovery fencing and trust

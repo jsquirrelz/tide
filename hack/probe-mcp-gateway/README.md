@@ -38,7 +38,7 @@ Names always include their server alias. Both gateway and fixtures are stateless
 
 ## What passing does not establish
 
-This is a data-plane spike, not completion of M0–M3. The follow-up foundation/client now supplies grant issuance, dispatch snapshots and bounded runtime integration. Production still needs independent argument/quota enforcement, complete manager/third-party integration and measured lifecycle bounds. No distributed rate-limit, in-flight rollout draining, stateful session affinity, OAuth refresh, performance/HA, remote DNS-rebinding or upstream redirect guarantee is inferred from these fixtures. Client timeout is not proof that remote work was cancelled. The gateway has no evidence mount, but real TIDE evidence isolation remains an integration gate.
+This is a data-plane spike, not completion of M0–M3. The follow-up foundation/client now supplies grant issuance, dispatch snapshots and bounded runtime integration. The separate [ledger/adapter qualification](../../docs/mcp-qualification.md) implements independent argument and finite-budget enforcement. Combined manager/third-party integration and representative workload qualification remain open. No distributed rate-limit, in-flight rollout draining, stateful session affinity, OAuth refresh, performance/HA, remote DNS-rebinding or upstream redirect guarantee is inferred from these fixtures. Client timeout is not proof that remote work was cancelled. The gateway has no evidence mount, but real TIDE evidence isolation remains an integration gate.
 
 See [the adoption record](../../docs/mcp-gateway-spike.md) for observed results and the next implementation slice.
 # Production grant and runtime qualification

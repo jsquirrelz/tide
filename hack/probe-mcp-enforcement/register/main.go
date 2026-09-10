@@ -47,8 +47,15 @@ func (c observedClient) Create(ctx context.Context, obj client.Object, opts ...c
 }
 
 func run() error {
-	if len(os.Args) != 3 {
-		return fmt.Errorf("requires private evidence directory and explicit registrar kubeconfig")
+	if len(os.Args) != 3 && len(os.Args) != 4 {
+		return fmt.Errorf("requires private directory, explicit registrar kubeconfig and optional recovered generation")
+	}
+	prefix := ""
+	if len(os.Args) == 4 {
+		if os.Args[3] != "recovered" {
+			return fmt.Errorf("unsupported fixture generation")
+		}
+		prefix = "recovered-"
 	}
 	dir := os.Args[1]
 	cfg, err := clientcmd.BuildConfigFromFlags("", os.Args[2])
@@ -92,13 +99,16 @@ func run() error {
 		return err
 	}
 	tokens, names := map[string]string{}, map[string]string{}
-	for _, name := range []string{"normal", "burst", "revoked", "outage", "missing"} {
+	for _, name := range []string{"normal", "burst", "revoked", "outage", "missing", "recovery", "resource", "bounds"} {
 		g := dispatch.MCPGrant{Gateway: "tools", URL: "https://gateway.mcp-ledger.svc.cluster.local:8443/mcp",
 			Revision: "v1", Protocol: "2025-11-25", CASecretName: "ca", Namespace: "fixture",
-			ProjectUID: "fixture", Role: "executor", DispatchID: name,
+			ProjectUID: "fixture", Role: "executor", DispatchID: prefix + name,
 			Tools: []dispatch.MCPTool{{ReadOnly: true, Server: "docs", Name: "read",
 				InputSchema: schema, SchemaDigest: digest}},
 			Limits: dispatch.MCPLimits{MaxCalls: 2, MaxResultBytes: 4096, TimeoutSeconds: 5}}
+		if name == "resource" || name == "bounds" {
+			g.Limits.MaxCalls = 64
+		}
 		g = g.WithDigest()
 		issued := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Second)
 		var token string
@@ -111,7 +121,7 @@ func run() error {
 			return err
 		}
 		tokens[name] = token
-		names[name] = mcp.GrantName("https://issuer.invalid", name)
+		names[name] = mcp.GrantName("https://issuer.invalid", prefix+name)
 	}
 	raw, err := json.Marshal(map[string]any{"tokens": tokens, "names": names})
 	if err != nil {

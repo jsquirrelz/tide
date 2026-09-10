@@ -64,7 +64,9 @@ contract or production capacity proof.
 Pod readiness alone does not prove client connectivity: require authenticated
 discovery through each gateway before qualification assertions. Bound rollout
 surge as well as desired replicas; the fixed fixture uses `Recreate` and accepts
-update downtime. HTTP/2 and representative aggregate load remain unqualified.
+update downtime. The fixed profile now has HTTP/2 multiplexing and sampled-memory
+evidence; representative controller load and production resource enforcement
+remain unqualified. See the [qualification results](../../docs/mcp-qualification.md#cold-recovery-trust-replacement-and-http2-follow-up).
 
 Clock skew must be bounded by one second. The policy conservatively excludes the
 first and last second of credential validity. Synchronize clocks and fail closed
@@ -74,4 +76,7 @@ wait out all prior five-minute validity plus clock margin, reject expired queued
 registrations, and verify state/trust before reopening. Merely restarting a
 policy replica does not refill counters. Public-key or client trust changes
 require coordinated process/gateway restarts; overlapping rotation is not yet a
-qualified guarantee.
+qualified guarantee. The [recovery procedure](../../docs/mcp-recovery.md) specifies
+the external fence, fresh dispatch identities, post-restore registrar replacement
+and old-authority negative controls. A fence stored only in the restored cluster
+cannot protect against restoration of its own prior state.

@@ -1,0 +1,6 @@
+# Disposable HTTP/2 qualification client. No production dependency changes.
+# Build the existing verifier fixture first; its image ID is recorded by the probe.
+FROM tide-mcp-qualified-client:local
+USER 0
+RUN pip install --no-cache-dir --no-deps h2==4.3.0 hpack==4.1.0 hyperframe==6.1.0
+USER 1000

@@ -112,8 +112,10 @@ class Upstream(BaseHTTPRequestHandler):
             record(dict(kind="upstream", params=req["params"], headers=dict(self.headers), active=now_active))
             try:
                 key = req["params"].get("arguments", {}).get("key")
-                if key == "slow":
+                if isinstance(key, str) and key.startswith("slow"):
                     time.sleep(3)
+                if key == "deadline":
+                    time.sleep(7)
                 if key == "upstream-error":
                     return self.reply(503)
                 text = "x" * 16384 if key == "large" else "fixture fact"

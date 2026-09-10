@@ -119,7 +119,7 @@ checks passed; a separate production-enablement record remains false.**
 | Service identity | A client with no certificate failed TLS; a certificate from the same CA with the wrong service URI was denied by the actual gRPC service. |
 | Raw invocation | Invalid type, extra arguments, a signed but unregistered grant and a route that stripped the policy bearer all denied. A permitted call succeeded. |
 | Shared finite budget | Exactly two of 32 concurrent raw calls across both gateway/policy paths succeeded. Every request reused the same JSON-RPC ID. |
-| Policy restart | Both policy Deployments restarted. The exhausted grant still denied on both paths; a different grant's remaining admission succeeded. |
+| Policy restart (corrected) | The calls passed, but the selector matched no Deployments: process replacement was not established. The recovery follow-up below fixes the selector and requires changed Pod UIDs. |
 | Revocation and outage | Irreversible ledger revocation denied on both paths. Scaling one policy Deployment to zero denied its gateway path without forwarding. |
 | Actual upstream | Exactly four calls arrived, with only the expected arguments. Full header replacement removed the worker bearer, cookies and caller-selected scope, and retained the fixed approved upstream headers. |
 | Cleanup | The runner removed its owned cluster, including after failed diagnostic attempts. |
@@ -171,8 +171,15 @@ production-enablement record. It reused the production policy image from the
 previous qualification and the same pinned gateway/Kind images. The added
 readiness check completed authenticated single-tool discovery through both
 gateways before raw invocation assertions. The 32-call burst still admitted
-exactly two; restart exhaustion, revocation, policy outage, mTLS identity and
+exactly two; exhaustion, revocation, policy outage, mTLS identity and
 the four-call upstream/header capture all passed.
+
+**Restart evidence correction:** both this 27-record run and the earlier
+22-record run used a Deployment selector whose labels existed only on Pod
+templates. `rollout restart` returned successfully without replacing the policy
+Pods. Their repeated exhaustion checks remain evidence, but their process-restart
+claim is withdrawn (F-58). The recovery follow-up uses explicit Deployment names
+and checks that both Pod UIDs change before testing exhaustion again.
 
 The real scheduled collector Job ran under its restricted account and reported
 one deletion. An entry twenty minutes past expiry was removed, an entry five
@@ -200,3 +207,48 @@ slice; the prior full Go/550-test Python results above are not represented as
 new runs. Production remains **BLOCKED** for the combined manager/Job/Cilium/
 third-party path, recovery/trust rotation, representative load and M0–M3. Memory
 is still independently unimplemented.
+
+## Cold recovery, trust replacement and HTTP/2 follow-up
+
+A fresh normal-policy-image Kind run passed **47 checks**, with the separate
+production-enablement record still false. It used the unchanged pinned
+gateway/Kind/profile inputs and a derived local diagnostic image with
+`h2==4.3.0`, `hpack==4.1.0`, and `hyperframe==6.1.0`; no production dependency
+changed. The full required Go suite and lint passed after extending the Go
+registration helper. Nine configuration and eight evidence regression tests,
+acceptance-tool checks and chart reproducibility passed. The prior 550 Python
+application tests remain historical; no verifier application implementation
+changed in this slice.
+
+| Check | Observed result |
+| --- | --- |
+| Real policy restart | Explicit Deployment names replaced both Pod UIDs. Exhaustion remained on both paths and remaining capacity succeeded. This supersedes the incorrect historical restart claims above (F-58). |
+| Policy readiness | Authenticated discovery plus a non-debiting invalid-argument denial through the actual adapter passed before raw assertions and after replacement. A preceding diagnostic run exposed connection refusal after Pods were Ready; discovery alone bypassed the processor (F-59). |
+| Logical rollback | An entry was captured before use, spent twice, then recreated unspent with the original immutable spec while both forwarding paths were stopped. All gateway/policy Pods were confirmed absent. This was not a physical etcd restore. |
+| Registrar fencing | The old TokenRequest credential received Unauthorized for direct Create while fenced, after the same account name was recreated/rebound, and after reopening the fixture. Fresh registration used production `RegisterAndIssue` with new dispatch identities. |
+| Signing trust | The still-unexpired old JWT denied at both gateways and at the independently authenticated adapter after RSA material replacement. Fresh JWTs and calls succeeded. The restored old entry stayed unspent. |
+| Gateway-client trust | The old certificate with the same service URI failed against replacement CA trust; the new certificate passed. All trust consumers were restarted. No overlapping-rotation or hot-reload claim. |
+| Old connection | A previously authenticated HTTP/2 connection became unusable across Pod deletion. The pinned client reported PING after GOAWAY/CLOSED; the final independent capture confirmed zero old-connection forwards. |
+| HTTP/2 request allocation | TLS ALPN required `h2`. Of 32 multiplexed requests on one connection, 16 reached processing and 16 received overload 503. Across four simultaneous connections (two per replica), 32 of 128 reached processing and 96 received overload 503: 16 per replica across its connections. |
+| Forwarding and debit accounting | Unique attempt keys correlated 24 slow upstream forwards with 24 durable resource-grant debits. Twelve completed successfully and twelve returned gateway timeout after forwarding. Each forwarded once; no policy-denied or overload-rejected attempt forwarded. Total upstream capture contained exactly 36 approved calls including baseline/recovery/bounds controls. |
+| Byte/deadline/error limits | Oversized input returned 413 with no forward; oversized output returned 502; a seven-second remote operation hit the five-second gateway deadline (5.048s observed); upstream 503 was not retried; the next positive call succeeded. |
+| Resources and collector | Four gateway/policy Pod UIDs stayed stable with zero restarts during load. Thirty-three kubelet samples showed working-set peaks summing to 43.22 MiB, each below its 256 MiB limit. The scheduled collector deleted only the old sentinel and preserved all existing specs/statuses. |
+| Cleanup | The owned Kind cluster was removed, including after diagnostic failures. Private credentials/captures stayed outside Git; no model, cloud/account or public-upstream calls occurred. |
+
+These are **component bounds, not a production capacity result**. The synthetic
+hot-grant burst produced conservative policy denials and timeouts; its exact
+bottleneck was not profiled. Client successes are not an upstream-attempt count
+(F-60), and a spent slot need not yield a response. The capturing fixture's slow
+operations have a known three-second lifetime; the probe lets them drain between
+independent bursts. Its observed slow-operation peak was ten, not evidence that
+remote work is universally capped at 32. Sampled working sets are not hard RSS
+high-watermarks, CPU throughput guarantees or representative controller load.
+
+The [recovery contract](mcp-recovery.md) requires a fence outside restored state,
+post-restore identity replacement and fresh dispatches. This logical rollback
+does not qualify physical etcd recovery, watch caches, multi-node partitions,
+clock-skew monitoring or stale-manager suppression. Combined manager → actual
+executor Job → gateway → approved third-party qualification under Cilium must
+exercise those application boundaries and representative controller load next.
+Independent memory M2 follows; M3 workload/live inference and deployment recovery
+remain open. Production remains **BLOCKED**.

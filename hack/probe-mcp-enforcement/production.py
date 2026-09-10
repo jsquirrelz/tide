@@ -15,10 +15,9 @@ import time
 import uuid
 
 import yaml
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from recovery import Authority, run as recover
+from resources import run as qualify_resources
+from workloads import restart
 from configuration import (PINS, render_gateway, render_workloads, validate_gateway,
                            validate_gateway_replicas, validate_workloads)
 from forward import GATEWAY
@@ -26,6 +25,7 @@ from run import ROOT, docker
 
 NODE = 'kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040'
 NS = 'mcp-ledger'
+CLIENT_IMAGE = 'tide-mcp-resource-client:local'
 POLICY_IMAGE = os.environ.get('TIDE_MCP_POLICY_IMAGE', 'tide-mcp-policy:local')
 
 
@@ -77,30 +77,10 @@ def main():
                    'template':{'metadata':{'labels':{'app':resource,'role':role}},'spec':spec}})
     def service(resource, port):
         return obj('Service',resource,spec={'selector':{'app':resource},'ports':[{'port':port,'targetPort':port}]})
-    def cert(dns=(), uri=None):
-        key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
-        sans=[x509.DNSName(n) for n in dns]+([x509.UniformResourceIdentifier(uri)] if uri else [])
-        crt=(x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,'anonymous-fixture')]))
-            .issuer_name(ca_name).public_key(key.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(now-timedelta(minutes=1)).not_valid_after(now+timedelta(days=1))
-            .add_extension(x509.BasicConstraints(ca=False,path_length=None),True)
-            .add_extension(x509.SubjectAlternativeName(sans),False)
-            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()),False)
-            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH if uri else ExtendedKeyUsageOID.SERVER_AUTH]),False)
-            .sign(ca_key,hashes.SHA256()))
-        return {'tls.crt':crt.public_bytes(serialization.Encoding.PEM).decode(),
-                'tls.key':key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()).decode()}
     def interrupted(*_): raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,interrupted)
-    now=datetime.now(timezone.utc)
-    ca_key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
-    ca_name=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,'anonymous-policy-ca')])
-    ca=(x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name).public_key(ca_key.public_key())
-        .serial_number(x509.random_serial_number()).not_valid_before(now-timedelta(minutes=1)).not_valid_after(now+timedelta(days=1))
-        .add_extension(x509.BasicConstraints(ca=True,path_length=0),True)
-        .add_extension(x509.KeyUsage(False,False,False,False,False,True,True,False,False),True)
-        .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()),False).sign(ca_key,hashes.SHA256()))
-    ca_pem=ca.public_bytes(serialization.Encoding.PEM).decode()
+    authority = Authority()
+    cert, ca_pem = authority.cert, authority.pem
     try:
         assert name not in command(['kind','get','clusters']).splitlines(), 'generated cluster name already exists'
         created=True  # Include partial creation in owned cleanup.
@@ -113,7 +93,7 @@ def main():
                 'kind: ClusterConfiguration\ncontrollerManager:\n  extraArgs:\n    resource-quota-sync-period: 10s\n']}]}))
         command(['kind','create','cluster','--name',name,'--image',NODE,'--config',str(kind_config),'--kubeconfig',str(kubeconfig),'--wait','90s'],timeout=150)
         record('owned-kind-created',True)
-        for image in [POLICY_IMAGE,'tide-mcp-qualified-client:local']:
+        for image in [POLICY_IMAGE,CLIENT_IMAGE]:
             command(['kind','load','docker-image',image,'--name',name],timeout=150)
         kube('apply','-f',str(ROOT.parent.parent/'config/crd/bases/tideproject.k8s_mcpgrants.yaml'))
         kube('create','namespace',NS)
@@ -150,16 +130,19 @@ def main():
         path=evidence/'registrar.kubeconfig';path.write_text(yaml.safe_dump(registrar))
         command(['go','run','./hack/probe-mcp-enforcement/register',str(evidence),str(path)],timeout=90)
         record('manager-registration-before-signing',True)
+        grants = json.loads((evidence/'grants.json').read_text())
+        snapshot = json.loads(kube('get','mcpgrant',grants['names']['recovery'],'-o','json'))
         gateway_cert=cert([f'gateway-{s}.{NS}.svc.cluster.local' for s in ('a','b')])
         policy_cert=cert([f'policy-{s}.{NS}.svc.cluster.local' for s in ('a','b')])
         peer_cert=cert(uri='spiffe://tide.invalid/gateway')
         wrong_cert=cert(uri='spiffe://tide.invalid/worker')
         resources=[obj('Secret','source',stringData={'forward_fixture.py':(ROOT/'forward_fixture.py').read_text(),
-            'production_client.py':(ROOT/'production_client.py').read_text()}),
+            'production_client.py':(ROOT/'production_client.py').read_text(),
+            'resource_client.py':(ROOT/'resource_client.py').read_text()}),
             obj('Secret','policy-tls',stringData={**policy_cert,'ca.crt':ca_pem,'public.pem':(evidence/'public.pem').read_text()}),
             obj('Secret','gateway-tls',stringData={**gateway_cert,'ca.crt':ca_pem,'peer.crt':peer_cert['tls.crt'],'peer.key':peer_cert['tls.key'],'jwks.json':(evidence/'jwks.json').read_text()}),
             obj('Secret','caller',stringData={'ca.crt':ca_pem,'grants.json':(evidence/'grants.json').read_text(),**wrong_cert})]
-        fixture=deployment('upstream','upstream','tide-mcp-qualified-client:local',['/source/forward_fixture.py'],{'source':'/source'},port=8081)
+        fixture=deployment('upstream','upstream',CLIENT_IMAGE,['/source/forward_fixture.py'],{'source':'/source'},port=8081)
         spec=fixture['spec']['template']['spec'];spec['containers'][0]['command']=['python']
         spec['volumes'].append({'name':'evidence','emptyDir':{}})
         spec['containers'][0]['volumeMounts'].append({'name':'evidence','mountPath':'/evidence'})
@@ -170,7 +153,7 @@ def main():
             validate_gateway(config, suffix)
             resources += [obj('Secret','config-'+suffix,stringData={'config.json':json.dumps(config)}),
                 deployment('gateway-'+suffix,'gateway',GATEWAY,['-f','/config/config.json'],{'gateway-tls':'/secrets','config-'+suffix:'/config'},port=8443),service('gateway-'+suffix,8443)]
-        caller=deployment('caller','caller','tide-mcp-qualified-client:local',['-c','import signal; signal.pause()'],{'source':'/source','caller':'/secrets'})
+        caller=deployment('caller','caller',CLIENT_IMAGE,['-c','import signal; signal.pause()'],{'source':'/source','caller':'/secrets'})
         caller['spec']['template']['spec']['containers'][0]['command']=['python']
         resources.append(caller)
         validate_workloads(policy_resources, POLICY_IMAGE)
@@ -183,10 +166,12 @@ def main():
         for deployment_name in ('upstream','policy-a','policy-b','gateway-a','gateway-b','caller'):
             kube('rollout','status','deployment/'+deployment_name,'--timeout=90s',timeout=100)
         record('runtime-pods-ready',True)
-        for action in ('ready','mtls','base','restarted','revoked','outage'):
+        for action in ('ready','policy-ready','mtls','base','restarted','revoked','outage'):
             if action=='restarted':
-                kube('rollout','restart','deployment','-l','role=policy')
-                for suffix in ('a','b'):kube('rollout','status','deployment/policy-'+suffix,'--timeout=60s',timeout=70)
+                changed = restart(kube, ['policy-a','policy-b'])
+                record('policy-restart-replaced-both-pods', True, **changed)
+                result = json.loads(kube('exec','deployment/caller','--','python','/source/production_client.py','policy-ready',timeout=90))
+                record('policy-ready-after-restart', result['passed'])
             if action=='revoked':
                 data=json.loads((evidence/'grants.json').read_text())
                 entry=json.loads(kube('get','mcpgrant',data['names']['revoked'],'-o','json'))
@@ -208,6 +193,8 @@ def main():
             headers={k.lower():v for k,v in row['headers'].items()}
             clean &= headers.get('authorization')=='Bearer anonymous-fixture' and headers.get('x-tenant')=='approved' and 'cookie' not in headers and 'x-unlisted-scope' not in headers
         record('worker-token-and-scope-not-forwarded',bool(clean))
+        recover(kube,command,apply,record,evidence,kubeconfig,accounts,resources,snapshot,peer_cert)
+        qualify_resources(kube,record,evidence)
         # Seed only retention metadata with the fixture admin. These are not
         # signed grants and cannot authorize a call. Preserve live ledger state.
         before = {item['metadata']['name']: item for item in
@@ -247,10 +234,15 @@ def main():
         (evidence/'collector.log').write_text('\n'.join(logs))
         record('scheduled-collector-command-completed', any('collected expired MCP grants count=1' in log for log in logs))
         (evidence/'images.json').write_text(json.dumps({'gateway':GATEWAY,'kind':NODE,
-            'policy':docker('image','inspect',POLICY_IMAGE,'--format','{{.Id}}')},indent=2))
-        record('production-enablement',False,scope='M0-M3 still open; no Cilium, manager/Job, restore or public upstream in this component run')
+            'policy':docker('image','inspect',POLICY_IMAGE,'--format','{{.Id}}'),
+            'client':docker('image','inspect',CLIENT_IMAGE,'--format','{{.Id}}')},indent=2))
+        record('production-enablement',False,scope='M0-M3 still open; no Cilium, actual manager/Job, physical etcd restore or public upstream in this component run')
     finally:
         if created:
+            try:
+                (evidence/'capture-finally.jsonl').write_text(kube('exec','deployment/upstream','--','cat','/evidence/capture.jsonl',check=False,timeout=15))
+            except (RuntimeError,subprocess.TimeoutExpired):
+                pass
             for app in ('policy-a','policy-b','gateway-a','gateway-b','upstream','caller'):
                 try:(evidence/(app+'.log')).write_text(kube('logs','-l','app='+app,'--all-containers=true','--tail=200',check=False,timeout=15))
                 except (RuntimeError,subprocess.TimeoutExpired):pass

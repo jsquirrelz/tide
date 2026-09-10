@@ -52,5 +52,7 @@ assertions, update its SHA-256 pin, and rerun both offline checks and the actual
 Kind probe. A pin edit alone is not qualification. Record the image identity and
 new evidence, including limitations; private captures stay outside Git. Recheck
 processor ordering and upstream headers for every new route or third-party
-transport. Recovery fencing, trust rotation, combined manager/Job/Cilium tests
-and M0–M3 remain required before production enablement.
+transport. The [follow-up](../../../docs/mcp-qualification.md#cold-recovery-trust-replacement-and-http2-follow-up)
+records the cold trust-replacement/logical-rollback and HTTP/2 component evidence.
+Physical recovery and external fencing, combined manager/Job/Cilium tests,
+representative controller load and M0–M3 remain required before production enablement.

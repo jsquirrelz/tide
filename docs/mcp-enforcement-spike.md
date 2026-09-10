@@ -59,8 +59,9 @@ older etcd snapshot can restore spent capacity; missing-entry denial does not
 solve rollback. Stop and fence registration, signing and forwarding, invalidate
 old authority or wait out its maximum validity with bounded clock error, reject
 expired queued registrations, then verify state/trust before reopening. This is
-an operational contract awaiting a recovery drill, not an automatic rollback
-fence implemented by the policy service. See [deployment inputs](../config/mcp/README.md).
+an operational contract: the [logical rollback and cold trust replacement](mcp-recovery.md)
+now have component evidence, but there is no automatic rollback fence in the
+policy service or physical etcd restore qualification. See [deployment inputs](../config/mcp/README.md).
 
 **Keep operations bounded.** Scale stateless policy replicas independently; serialize only updates to the same dispatch row. Bound Kubernetes clients, RPC message sizes, concurrent checks and operation deadlines. The initial implementation has no schema or allow cache; a future optimization may cache immutable compiled schemas by trusted digest, never remaining counts or revocation. Retain registration state throughout token usability plus a defined skew/retention margin. Reject expired registration retries and never extend their original expiry. Ordinary retention does not require permanent tombstones; uncertain rollback/recovery must fence queued registrations and signing as well as worker tokens. Keep only metadata receipts, not arguments or results. The selected Kubernetes ledger belongs to the optional MCP policy service and adds a dedicated resource with per-call API traffic. Its collector has separate get/list/delete permissions and retains entries ten minutes past expiry; a 2,048-object quota bounds inventory. Controller orchestration state remains in Kubernetes in either case. Memory retains its separate API, lifecycle and documented initial backend.
 
@@ -91,8 +92,10 @@ argument/missing-grant denial, exactly two admissions among 32 concurrent calls,
 restart/revocation/outage checks and upstream header/count capture. These are
 component results, separate from the earlier deterministic executor/Cilium proof.
 
-Next, make the checked configuration and collector/readiness lifecycle reusable,
-then qualify resource ceilings, recovery fencing and trust rotation together with
+The checked configuration and scheduled collector prerequisite is implemented.
+The [cold recovery procedure](mcp-recovery.md) specifies the external fence and
+trust replacement; the qualification report records its component evidence and
+limitations. Next qualify the complete route and representative resources with
 a running manager, actual executor Job and approved third-party server under Cilium.
 Include registration/Job retries, parser edge cases and route/schema changes;
 observe upstream requests and counts, not only policy responses. See the

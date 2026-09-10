@@ -175,8 +175,10 @@ jobs:
       - name: Check acceptance runner and release image inventory
         run: python3 hack/scripts/test_acceptance_tools.py
 
-      - name: Check pinned MCP qualification configuration
-        run: python3 hack/probe-mcp-enforcement/test_configuration.py
+      - name: Check pinned MCP qualification configuration and evidence
+        run: |
+          python3 hack/probe-mcp-enforcement/test_configuration.py
+          python3 hack/probe-mcp-enforcement/test_resources.py
 
       - name: Regenerate charts via helmify
         run: make helm

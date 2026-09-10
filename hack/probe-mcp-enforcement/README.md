@@ -56,7 +56,9 @@ Run sequentially with Docker, Kind, kubectl, Go and the locked Python environmen
 ```sh
 docker build -t tide-mcp-qualified-client:local -f cmd/tide-langgraph-verifier/Dockerfile .
 docker build -t tide-mcp-policy:local -f images/mcp-policy/Dockerfile .
+docker build -t tide-mcp-resource-client:local -f hack/probe-mcp-enforcement/Dockerfile.resources .
 python3 hack/probe-mcp-enforcement/test_configuration.py
+python3 hack/probe-mcp-enforcement/test_resources.py
 cmd/tide-langgraph-verifier/.venv/bin/python hack/probe-mcp-enforcement/production.py
 ```
 
@@ -74,17 +76,37 @@ The runner consumes the [checked anonymous profile](../../config/mcp/qualificati
 instead of embedding a second gateway/policy configuration. It verifies the exact
 rendering before applying it, uses two gateway Pods with 16 request slots each
 and no rollout surge, and records profile hashes. Positive authenticated
-discovery through both gateways precedes admission assertions. The approved
+discovery through both gateways precedes admission assertions. A non-debiting
+invalid-argument probe must also receive the actual adapter denial through each
+gateway, including after replacement: discovery alone bypasses ExtMCP. Policy
+restarts use explicit Deployment names and require changed Pod UIDs (F-58/F-59).
+The approved
 profile has only `/mcp`: the earlier `/stripped` diagnostic route is now rejected
 by offline mutation checks, while raw missing-bearer denial remains in the run.
 The original runtime stripped-bearer evidence is retained in the qualification
 history; a missing route's HTTP 404 must not be counted as that evidence.
 
-After raw-call checks, the runner seeds anonymous retention sentinels and applies
+After raw-call checks, the runner executes the [cold recovery drill](../../docs/mcp-recovery.md):
+exhaust an entry, close forwarding/registration, recreate the old unspent entry,
+replace trust and the registrar principal, then test old authority and fresh
+positive controls. A reused HTTP/2 connection crosses actual Pod removal. The
+diagnostic caller receives only disposable test gateway credentials for the
+independent adapter checks; this is not a worker credential arrangement.
+
+The derived test-only image adds pinned hyper-h2/HPACK/frame dependencies. The
+resource client requires TLS ALPN `h2`, sends 32 streams on one connection and
+128 streams across four connections (two per replica), and tests input/output
+caps, deadlines and no retries. Unique attempt keys correlate completions and
+timeouts with upstream forwards and durable debits; a timeout does not imply no
+forward, and a spent slot need not produce a successful response. Kubelet working-set samples and Pod restart
+checks accompany captured upstream concurrency and credential-isolation evidence.
+Sampled memory is not a hard high-watermark or representative controller load.
+
+Finally, the runner seeds anonymous retention sentinels and applies
 the profile's CronJob. It waits for the actual scheduled collector to complete,
 checks expired-only deletion, grace-period retention and unchanged existing
 ledger state, and retains its logs. The collector has separate identity, finite
-deadlines/resources and bounded Job history. This is not a restore/failover test.
+deadlines/resources and bounded Job history. Collection is independent of recovery.
 
 The private evidence directory retains disposable credentials, captures, logs
 and image identities. `TIDE_MCP_POLICY_IMAGE` selects an explicit local diagnostic
@@ -95,7 +117,7 @@ ambient kubeconfig, model API or public upstream is accessed. Owned cluster
 cleanup runs on normal exit, exceptions and handled interruption.
 
 This is a component test of production source. It does not run a real manager or
-executor Job, install Cilium, exercise etcd rollback recovery, or promote an
+executor Job, install Cilium, perform a physical etcd restore, or promote an
 operator catalog/runtime image. Its report deliberately retains
 `gate_decision: BLOCKED`, even when all expected checks pass. Follow M0–M3 before
 production. Deployment prerequisites are in [config/mcp](../../config/mcp/README.md).
