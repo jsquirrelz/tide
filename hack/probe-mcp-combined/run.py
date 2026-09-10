@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Owned Kind/Cilium qualification of shipped controller and inference paths.
+
+All credentials and full request captures remain in a private temporary folder.
+No ambient kubeconfig, cloud API or billable inference endpoint is used.
+"""
+import base64
+from copy import deepcopy
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+import yaml
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "hack/probe-mcp-enforcement"))
+from configuration import render_workloads
+from recovery import Authority
+from forward import GATEWAY
+from fixtures import SCHEMA
+from check import tasks_complete, one_authorized_forward
+from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
+
+NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
+CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
+IMAGES = {"manager": "tide-mcp-combined-manager:local", "runtime": "tide-mcp-qualified-client:local",
+          "proxy": "tide-mcp-combined-credproxy:local", "policy": "tide-mcp-policy:local",
+          "reporter": "tide-mcp-combined-reporter:local", "egress": "tide-mcp-spike-egress:local"}
+
+
+def command(args, timeout=90, check=True):
+    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, cwd=ROOT)
+    if check and p.returncode:
+        raise RuntimeError("command failed: " + args[0] + "\n" + p.stderr[-2000:])
+    return p.stdout
+
+
+def obj(kind, name, namespace=NS, **body):
+    version = {"Deployment": "apps/v1", "Job": "batch/v1", "NetworkPolicy": "networking.k8s.io/v1",
+               "RoleBinding": "rbac.authorization.k8s.io/v1", "ClusterRoleBinding": "rbac.authorization.k8s.io/v1",
+               "Role": "rbac.authorization.k8s.io/v1", "Project": "tideproject.k8s/v1alpha3"}.get(kind, "v1")
+    return {"apiVersion": version, "kind": kind, "metadata": {"name": name, **({"namespace": namespace} if namespace else {})}, **body}
+
+
+def deployment(name, image, namespace=NS, *, command_line=None, args=None, secrets=None, env=None, account="default", port=None):
+    secrets = secrets or {}
+    container = {"name": name, "image": image, "imagePullPolicy": "IfNotPresent",
+                 "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}},
+                 "resources": {"requests": {"cpu": "50m", "memory": "64Mi"}, "limits": {"cpu": "1", "memory": "512Mi"}},
+                 "volumeMounts": [{"name": n, "mountPath": p, "readOnly": True} for n, p in secrets.items()]}
+    if command_line:
+        container["command"] = command_line
+    if args:
+        container["args"] = args
+    if env:
+        container["env"] = [{"name": n, "value": str(v)} for n, v in env.items()]
+    if port:
+        container["readinessProbe"] = {"tcpSocket": {"port": port}, "periodSeconds": 1}
+    spec = {"serviceAccountName": account, "automountServiceAccountToken": account in ("manager", "tide-reporter", "policy"),
+            "securityContext": {"runAsUser": 1000, "runAsGroup": 1000, "fsGroup": 1000, "runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
+            "containers": [container], "volumes": [{"name": n, "secret": {"secretName": n}} for n in secrets], "terminationGracePeriodSeconds": 5}
+    return obj("Deployment", name, namespace, spec={"replicas": 1, "strategy": {"type": "Recreate"},
+        "selector": {"matchLabels": {"app": name}}, "template": {"metadata": {"labels": {"app": name}}, "spec": spec}})
+
+
+def service(name, port, target=None, namespace=NS):
+    return obj("Service", name, namespace, spec={"selector": {"app": name}, "ports": [{"port": port, "targetPort": target or port}]})
+
+
+def binding(name, role, account, namespace=NS, account_namespace=None, cluster=False):
+    return obj("ClusterRoleBinding" if cluster else "RoleBinding", name, None if cluster else namespace,
+               roleRef={"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole" if cluster else "Role", "name": role},
+               subjects=[{"kind": "ServiceAccount", "name": account, "namespace": account_namespace or namespace}])
+
+
+def network_policies():
+    result = []
+    def peer(namespace, labels=None):
+        return {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": namespace}}, "podSelector": {"matchLabels": labels or {}}}
+    def rule(namespace, name, source, destinations, ingress=False):
+        # Only explicit endpoint/port pairs; no external IP range grants.
+        direction = "ingress" if ingress else "egress"
+        rules = [{"from" if ingress else "to": [peer(ns, labels)], "ports": [{"protocol": "TCP", "port": port}]} for ns, labels, port in destinations]
+        result.append(obj("NetworkPolicy", name, namespace, spec={"podSelector": source, "policyTypes": [direction.title()], direction: rules}))
+    for ns in (NS, LEDGER, UPSTREAM):
+        result.append(obj("NetworkPolicy", "default-deny", ns, spec={"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}))
+        dns = peer("kube-system", {"k8s-app": "kube-dns"})
+        result.append(obj("NetworkPolicy", "dns", ns, spec={"podSelector": {}, "policyTypes": ["Egress"],
+            "egress": [{"to": [dns], "ports": [{"protocol": p, "port": 53} for p in ("UDP", "TCP")]}]}))
+    workers = {"matchExpressions": [{"key": "tideproject.k8s/role", "operator": "In", "values": ["planner", "executor", "verifier"]}]}
+    rule(NS, "workers", workers, [(LEDGER, {"app": "gateway-" + s}, 8443) for s in ("a", "b")] + [(NS, {"app": "egress"}, 3128)])
+    rule(NS, "egress-in", {"matchLabels": {"app": "egress"}}, [(NS, {}, 3128)], True)
+    rule(NS, "egress-out", {"matchLabels": {"app": "egress"}}, [(NS, {"app": "inference"}, 9443)])
+    rule(NS, "inference-in", {"matchLabels": {"app": "inference"}}, [(NS, {"app": "egress"}, 9443)], True)
+    for suffix in ("a", "b"):
+        gw, policy = {"app": "gateway-" + suffix}, {"app": "policy-" + suffix}
+        rule(LEDGER, "gateway-in-" + suffix, {"matchLabels": gw}, [(NS, {}, 8443)], True)
+        rule(LEDGER, "gateway-out-" + suffix, {"matchLabels": gw}, [(LEDGER, policy, 9443)] + [(UPSTREAM, {"app": a}, 9443) for a in ("alpha", "beta")])
+        rule(LEDGER, "policy-in-" + suffix, {"matchLabels": policy}, [(LEDGER, gw, 9443)], True)
+    rule(UPSTREAM, "gateway-in", {}, [(LEDGER, {"app": "gateway-" + s}, 9443) for s in ("a", "b")], True)
+    # Service translation and host identity are enforced by Cilium's API entity.
+    for ns, name, selector in [(NS, "manager", {"matchLabels": {"app": "manager"}}),
+                               (NS, "reporter", {"matchLabels": {"tideproject.k8s/role": "reporter"}}),
+                               (LEDGER, "policy", {"matchLabels": {"role": "policy"}})]:
+        result.append({"apiVersion": "cilium.io/v2", "kind": "CiliumNetworkPolicy", "metadata": {"name": name + "-api", "namespace": ns},
+                       "spec": {"endpointSelector": selector, "egress": [{"toEntities": ["kube-apiserver"]}],
+                                **({"ingress": [{"fromEntities": ["kube-apiserver"], "toPorts": [{"ports": [{"port": "9443", "protocol": "TCP"}]}]}]} if name == "manager" else {})}})
+    return result
+
+
+def main():
+    os.umask(0o077)
+    evidence = Path(tempfile.mkdtemp(prefix="tide-mcp-combined-"))
+    sources = {p.name: p.read_text() for p in Path(__file__).parent.glob("*.py")}
+    source_dir = evidence / "source"
+    source_dir.mkdir()
+    for filename, contents in sources.items():
+        (source_dir / filename).write_text(contents)
+    print("Private qualification evidence: " + str(evidence), flush=True)
+    cluster = "tide-mcp-combined-" + uuid.uuid4().hex[:12]
+    kubeconfig = evidence / "kubeconfig"
+    records, owned = [], False
+    def kube(*args, namespace=NS, **kw):
+        scope = ["-n", namespace] if namespace else []
+        return command(["kubectl", "--kubeconfig", str(kubeconfig), *scope, *args], **kw)
+    def apply(items, name):
+        path = evidence / (name + ".json")
+        path.write_text(json.dumps({"apiVersion": "v1", "kind": "List", "items": items}))
+        kube("apply", "-f", str(path), namespace=None)
+    def record(name, passed, **detail):
+        records.append({"check": name, "passed": passed, **detail})
+        (evidence / "report.json").write_text(json.dumps({"gate_decision": "BLOCKED", "records": records}, indent=2))
+        print(json.dumps(records[-1]), flush=True)
+        if not passed:
+            raise AssertionError(name)
+    def wait_for(description, predicate, seconds=180):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if predicate():
+                return
+            time.sleep(2)
+        raise TimeoutError(description)
+    def interrupted(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, interrupted)
+    try:
+        info = {k: json.loads(command(["docker", "image", "inspect", v]))[0] for k, v in IMAGES.items()}
+        runtime_ref = next(d for d in info["runtime"]["RepoDigests"] if d.startswith("tide-mcp-qualified-client@sha256:"))
+        (evidence / "images.json").write_text(json.dumps({k: {"id": v["Id"], "digests": v["RepoDigests"]} for k, v in info.items()}, indent=2))
+        if cluster in command(["kind", "get", "clusters"]).splitlines():
+            raise RuntimeError("generated cluster already exists")
+        config = {"kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4", "networking": {"disableDefaultCNI": True},
+                  "nodes": [{"role": "control-plane", "kubeadmConfigPatches": ["kind: ClusterConfiguration\ncontrollerManager:\n  extraArgs:\n    resource-quota-sync-period: 10s\n"]}]}
+        (evidence / "kind.yaml").write_text(yaml.safe_dump(config))
+        owned = True
+        command(["kind", "create", "cluster", "--name", cluster, "--image", NODE, "--config", str(evidence / "kind.yaml"), "--kubeconfig", str(kubeconfig)], timeout=180)
+        chart = evidence / "cilium.tgz"
+        command(["curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "120", "https://helm.cilium.io/cilium-1.20.1.tgz", "-o", str(chart)], timeout=130)
+        assert hashlib.sha256(chart.read_bytes()).hexdigest() == CILIUM_SHA
+        command(["helm", "install", "cilium", str(chart), "--namespace", "kube-system", "--kubeconfig", str(kubeconfig),
+                 "--set", "operator.replicas=1", "--set", "ipam.mode=kubernetes", "--set", "kubeProxyReplacement=false"], timeout=120)
+        command(["kind", "load", "docker-image", *IMAGES.values(), "--name", cluster], timeout=240)
+        # Kind's archive import retains the OCI manifest digest. Ensure the
+        # exact catalog reference is resolvable without changing the Job image.
+        command(["docker", "exec", cluster + "-control-plane", "ctr", "-n", "k8s.io", "images", "tag", "docker.io/library/" + IMAGES["runtime"], "docker.io/library/" + runtime_ref])
+        kube("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=120s", timeout=130)
+        record("owned-kind-cilium-ready", True)
+        kube("apply", "-f", str(ROOT / "config/crd/bases"))
+        for ns in (NS, LEDGER, UPSTREAM):
+            kube("create", "namespace", ns)
+        kube("apply", "-f", str(ROOT / "config/mcp/roles.yaml"), namespace=LEDGER)
+        wait_for("ledger quota initialization", lambda: "count/mcpgrants.tideproject.k8s" in json.loads(kube("get", "resourcequota", "mcp-ledger-count", "-o", "json", namespace=LEDGER)).get("status", {}).get("used", {}), 450)
+        authority = Authority()
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        private = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+        public = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+        numbers = key.public_key().public_numbers()
+        encode_int = lambda n: base64.urlsafe_b64encode(n.to_bytes((n.bit_length()+7)//8, "big")).rstrip(b"=").decode()
+        jwks = {"keys": [{"kty": "RSA", "kid": "fixture", "use": "sig", "alg": "RS256", "n": encode_int(numbers.n), "e": encode_int(numbers.e)}]}
+        nonce = uuid.uuid4().hex
+        endpoint = {"name": "fixture", "namespaces": [NS], "protocol": "openai-chat", "baseURL": f"https://inference.{NS}.svc.cluster.local/api/v1",
+                    "model": "fixture-coder", "revision": "fixture-r1", "secretName": "inference-key", "secretKey": "api-key", "caSecretName": "inference-tls",
+                    "maxConcurrent": 3, "reserveCents": 10, "usageMode": "fixed", "inputCentsPerMillion": 20, "outputCentsPerMillion": 40}
+        setup = [obj("ServiceAccount", a) for a in ("manager", "tide-subagent", "tide-reporter")]
+        setup += [obj("PersistentVolumeClaim", "tide-projects", spec={"accessModes": ["ReadWriteOnce"], "resources": {"requests": {"storage": "1Gi"}}}),
+                  obj("Secret", "tide-signing-key", stringData={"TIDE_SIGNING_KEY": "fixture-only-signing-key-at-least-32-bytes"}),
+                  obj("Secret", "inference-key", stringData={"api-key": "fixture-only-key"}),
+                  obj("Secret", "gateway-ca", stringData={"ca.crt": authority.pem})]
+        manager_role = yaml.safe_load((ROOT / "config/rbac/role.yaml").read_text())
+        manager_role["metadata"] = {"name": "combined-manager"}
+        leader_role = yaml.safe_load((ROOT / "config/rbac/leader_election_role.yaml").read_text())
+        leader_role["metadata"] = {"name": "leader", "namespace": NS}
+        setup += [manager_role, leader_role, binding("combined-manager", "combined-manager", "manager", cluster=True), binding("leader", "leader", "manager"),
+                  binding("registrar", "mcp-registrar", "manager", LEDGER, NS),
+                  obj("Role", "reporter", rules=[{"apiGroups": ["tideproject.k8s"], "resources": ["milestones", "phases", "plans", "tasks", "waves"], "verbs": ["create", "get", "list"]},
+                                                    {"apiGroups": ["tideproject.k8s"], "resources": ["projects"], "verbs": ["get"]}]),
+                  binding("reporter", "reporter", "tide-reporter")]
+        project = obj("Project", "combined", spec={"schemaRevision": "v1alpha3", "targetRepo": "https://git.example.invalid/fixture.git", "outcomePrompt": "Read approved MCP evidence and persist it as result.txt.",
+            "budget": {"absoluteCapCents": 10000}, "maxAttemptsPerTask": 1,
+            "subagent": {"image": runtime_ref, "endpoint": "fixture", "verifierEndpoint": "fixture"},
+            "mcp": {"gatewayRef": "tools", "servers": [{"server": "alpha", "roles": ["executor"], "allow": ["read"]}]},
+            "gates": {"milestone": "auto", "phase": "auto", "plan": "auto", "task": "auto", "pauseBetweenWaves": False}})
+        apply(setup + [project], "bootstrap")
+        project_uid = json.loads(kube("get", "project", "combined", "-o", "json"))["metadata"]["uid"]
+        tool = {"server": "alpha", "name": "read", "readOnly": True, "inputSchema": SCHEMA,
+                "schemaDigest": hashlib.sha256(json.dumps(SCHEMA, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
+        catalog = [{"name": "tools", "url": f"https://gateway-a.{LEDGER}.svc.cluster.local:8443/mcp", "revision": "v1", "protocol": "2025-11-25",
+                    "caSecretName": "gateway-ca", "runtimeImages": [runtime_ref], "tools": [tool],
+                    "permissions": [{"namespace": NS, "projectUID": project_uid, "role": "executor", "tools": ["alpha_read"]}],
+                    "limits": {"maxCalls": 2, "maxResultBytes": 4096, "timeoutSeconds": 5}}]
+        resources = []
+        for mode, ns in [("inference", NS), ("alpha", UPSTREAM), ("beta", UPSTREAM)]:
+            hostname = f"{mode}.{ns}.svc.cluster.local"
+            tls = {**authority.cert([hostname, f"{mode}.{ns}.svc"]), "ca.crt": authority.pem}
+            resources += [obj("Secret", mode + "-tls", ns, stringData=tls), obj("Secret", "source-" + mode, ns, stringData={"fixtures.py": sources["fixtures.py"]})]
+            dep = deployment(mode, runtime_ref, ns, command_line=["python", "/source/fixtures.py"], secrets={mode + "-tls": "/tls", "source-" + mode: "/source"},
+                             env={"FIXTURE_MODE": mode, "FIXTURE_NONCE": nonce}, port=9443)
+            dep["spec"]["template"]["spec"]["volumes"].append({"name": "evidence", "emptyDir": {}})
+            dep["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "evidence", "mountPath": "/evidence"})
+            resources += [dep, service(mode, 443 if mode == "inference" else 9443, 9443, ns)]
+        peer_cert = authority.cert(uri="spiffe://tide.invalid/gateway")
+        resources += [obj("Secret", "policy-tls", LEDGER, stringData={**authority.cert([f"policy-{s}.{LEDGER}.svc.cluster.local" for s in ("a", "b")]), "ca.crt": authority.pem, "public.pem": public}),
+                      obj("Secret", "gateway-tls", LEDGER, stringData={**authority.cert([f"gateway-{s}.{LEDGER}.svc.cluster.local" for s in ("a", "b")]), "ca.crt": authority.pem,
+                                "peer.crt": peer_cert["tls.crt"], "peer.key": peer_cert["tls.key"], "jwks.json": json.dumps(jwks)})]
+        resources += [r for r in render_workloads(IMAGES["policy"]) if r["kind"] != "CronJob"]
+        for suffix in ("a", "b"):
+            config = gateway_config(suffix, project_uid)
+            resources += [obj("Secret", "config-" + suffix, LEDGER, stringData={"config.json": json.dumps(config)}),
+                          deployment("gateway-" + suffix, GATEWAY, LEDGER, args=["-f", "/config/config.json"], secrets={"gateway-tls": "/secrets", "config-" + suffix: "/config"}, port=8443),
+                          service("gateway-" + suffix, 8443, namespace=LEDGER)]
+        proxy = deployment("egress", IMAGES["egress"], env={"TIDE_EGRESS_ALLOWED_HOSTS": f"inference.{NS}.svc.cluster.local"}, port=3128)
+        proxy_spec = proxy["spec"]["template"]["spec"]
+        proxy_spec["securityContext"].update(runAsUser=31, runAsGroup=31, fsGroup=31)
+        proxy_spec["volumes"].append({"name": "cache", "emptyDir": {}})
+        proxy_spec["containers"][0]["volumeMounts"].append({"name": "cache", "mountPath": "/var/cache/squid"})
+        resources += [proxy, service("egress", 3128)]
+        apply(resources + network_policies(), "services")
+        for ns, names in [(NS, ["inference", "egress"]), (UPSTREAM, ["alpha", "beta"]), (LEDGER, ["gateway-a", "gateway-b", "policy-a", "policy-b"])]:
+            for name in names:
+                kube("rollout", "status", "deployment/" + name, "--timeout=120s", namespace=ns, timeout=130)
+        record("combined-services-ready", True)
+        # Seed only repository input. No dispatch envelope, grant, Job result or
+        # Task status is authored by the fixture. Real planners create the DAG.
+        seed = '''import os, subprocess
+from pathlib import Path
+root = Path('/data') / os.environ['PROJECT_UID'] / 'workspace'
+root.mkdir(parents=True)
+repo = root / 'seed'
+def git(*args): subprocess.run(['git', *args], check=True, capture_output=True)
+git('init', '-b', 'main', str(repo))
+git('-C', str(repo), 'config', 'user.name', 'Fixture')
+git('-C', str(repo), 'config', 'user.email', 'fixture@example.invalid')
+(repo / 'README.md').write_text('Anonymous deterministic qualification repository.\\n')
+git('-C', str(repo), 'add', '.')
+git('-C', str(repo), 'commit', '-m', 'fixture input')
+git('clone', '--bare', str(repo), str(root / 'repo.git'))
+for path in [root, *root.rglob('*')]:
+    if not path.is_symlink():
+        os.chown(path, 1000, 1000)
+        os.chmod(path, 0o2775 if path.is_dir() else path.stat().st_mode | 0o020)
+print('repository seeded')
+'''
+        seed_pod = {"restartPolicy": "Never", "automountServiceAccountToken": False, "containers": [{"name": "seed", "image": runtime_ref, "command": ["python", "-c", seed],
+                    "securityContext": {"runAsUser": 0}, "env": [{"name": "PROJECT_UID", "value": project_uid}], "volumeMounts": [{"name": "workspace", "mountPath": "/data"}]}],
+                    "volumes": [{"name": "workspace", "persistentVolumeClaim": {"claimName": "tide-projects"}}]}
+        apply([obj("Job", "seed", spec={"backoffLimit": 0, "template": {"spec": seed_pod}})], "seed")
+        kube("wait", "--for=condition=Complete", "job/seed", "--timeout=120s", timeout=130)
+        caller = deployment("caller", runtime_ref, command_line=["python", "-c", "import signal; signal.pause()"], secrets={"gateway-ca": "/trust"})
+        caller["spec"]["template"]["metadata"]["labels"]["tideproject.k8s/role"] = "executor"
+        apply([caller], "caller")
+        kube("rollout", "status", "deployment/caller", "--timeout=60s", timeout=65)
+        # TCP readiness does not prove Cilium/Squid/TLS are ready together. This
+        # deliberately unauthenticated request must reach the fixture's 403;
+        # it neither carries a provider key nor consumes inference/ledger work.
+        probe = '''import json, ssl, urllib.request, urllib.error
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({'https': 'http://egress.mcp-work.svc:3128'}),
+    urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile='/trust/ca.crt')))
+try:
+    opener.open(urllib.request.Request('https://inference.mcp-work.svc.cluster.local/api/v1/chat/completions', data=b'{}'), timeout=5)
+except urllib.error.HTTPError as e:
+    print(json.dumps({'status': e.code}))
+except Exception as e:
+    print(json.dumps({'error': str(e)}))
+'''
+        def ready():
+            result = kube("exec", "deployment/caller", "--", "python", "-c", probe)
+            with (evidence / "inference-readiness.jsonl").open("a") as log:
+                log.write(result)
+            return json.loads(result).get("status") == 403
+        wait_for("proxy/TLS denial readiness", ready, 90)
+        record("inference-proxy-tls-path-ready", True)
+        # The run branch describes the repository input seeded above. Clone and
+        # import are outside this fixture; no model/controller result is seeded.
+        kube("patch", "project", "combined", "--subresource=status", "--type=merge", "-p", json.dumps({"status": {"git": {"branchName": "main"}}}))
+        webhook = {**authority.cert([f"manager.{NS}.svc"]), "ca.crt": authority.pem}
+        env = {"TIDE_SIGNING_KEY": "fixture-only-signing-key-at-least-32-bytes", "TIDE_INFERENCE_ENDPOINTS": json.dumps([endpoint]),
+               "TIDE_MCP_CATALOG_FILE": "/config/catalog.json", "TIDE_MCP_SIGNING_KEY_FILE": "/config/signing.pem", "TIDE_MCP_ISSUER": "https://issuer.invalid",
+               "TIDE_MCP_KEY_ID": "fixture", "TIDE_MCP_LEDGER_NAMESPACE": LEDGER, "CLAUDE_SUBAGENT_IMAGE": runtime_ref,
+               "TIDE_VERIFIER_IMAGE": runtime_ref, "TIDE_REPORTER_IMAGE": IMAGES["reporter"], "TIDE_EGRESS_PROXY_ENDPOINT": f"http://egress.{NS}.svc:3128",
+               "TIDE_AGENT_NAME": "Fixture", "TIDE_AGENT_EMAIL": "fixture@example.invalid", "POD_NAMESPACE": NS}
+        manager = deployment("manager", IMAGES["manager"], args=["--config=/config/config.yaml", "--leader-elect=true", "--metrics-bind-address=0", "--webhook-cert-path=/tls",
+                              "--credproxy-image=" + IMAGES["proxy"], '--verify-levels-json={"task":{"enabled":true}}'],
+                             secrets={"manager-config": "/config", "manager-tls": "/tls"}, env=env, account="manager", port=9443)
+        manager["spec"]["template"]["spec"]["volumes"].append({"name": "workspace", "persistentVolumeClaim": {"claimName": "tide-projects"}})
+        manager["spec"]["template"]["spec"]["containers"][0]["readinessProbe"] = {"httpGet": {"path": "/readyz", "port": 8081}, "periodSeconds": 2}
+        manager["spec"]["replicas"] = 0
+        manager["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "workspace", "mountPath": "/workspaces"})
+        apply([obj("Secret", "manager-config", stringData={"config.yaml": "plannerConcurrency: 2\nexecutorConcurrency: 2\n", "catalog.json": json.dumps(catalog), "signing.pem": private}),
+               obj("Secret", "manager-tls", stringData=webhook), manager, service("manager", 443, 9443)], "manager")
+        hooks = list(yaml.safe_load_all((ROOT / "config/webhook/manifests.yaml").read_text()))
+        for resource in hooks:
+            for hook in resource["webhooks"]:
+                hook["clientConfig"]["service"].update(name="manager", namespace=NS)
+                hook["clientConfig"]["caBundle"] = base64.b64encode(authority.pem.encode()).decode()
+        apply(hooks, "webhooks")
+        kube("scale", "deployment/manager", "--replicas=1")
+        kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
+        record("shipped-manager-running", True)
+        observed_jobs, observed_pods = {}, {}
+        def task_done():
+            for kind, history in [("jobs", observed_jobs), ("pods", observed_pods)]:
+                for resource in json.loads(kube("get", kind, "-o", "json"))["items"]:
+                    history[resource["metadata"]["uid"]] = resource
+                (evidence / ("observed-" + kind + ".json")).write_text(json.dumps(list(history.values()), indent=2))
+            for job in observed_jobs.values():
+                if any(c.get("type") == "Failed" and c.get("status") == "True" for c in job.get("status", {}).get("conditions", [])):
+                    raise AssertionError("dispatched Job failed: " + job["metadata"]["name"])
+            tasks = json.loads(kube("get", "tasks", "-o", "json"))["items"]
+            (evidence / "tasks.json").write_text(json.dumps(tasks, indent=2))
+            return tasks_complete(tasks)
+        wait_for("manager Task completion", task_done, 600)
+        record("manager-task-succeeded", True)
+        grants = json.loads(kube("get", "mcpgrants", "-o", "json", namespace=LEDGER))["items"]
+        (evidence / "grants.json").write_text(json.dumps(grants, indent=2))
+        record("production-ledger-debited-once", len(grants) == 1 and grants[0].get("status", {}).get("spent") == 1)
+        for ns, mode in [(NS, "inference"), (UPSTREAM, "alpha"), (UPSTREAM, "beta")]:
+            capture = kube("exec", "deployment/" + mode, "--", "cat", "/evidence/requests.jsonl", namespace=ns)
+            (evidence / (mode + "-requests.jsonl")).write_text(capture)
+        alpha = [json.loads(line) for line in (evidence / "alpha-requests.jsonl").read_text().splitlines()]
+        beta = [json.loads(line) for line in (evidence / "beta-requests.jsonl").read_text().splitlines()]
+        record("one-correlated-authorized-upstream-attempt", one_authorized_forward(alpha + beta))
+        record("backend-credentials-replaced", all(r["headers"].get("authorization", r["headers"].get("Authorization")) == "Bearer fixture-" + r["mode"] for r in alpha + beta))
+        task = json.loads((evidence / "tasks.json").read_text())[0]
+        task_uid = task["metadata"]["uid"]
+        checker = deepcopy(seed_pod)
+        checker["containers"][0].update(name="checker", command=["python", "-c", sources["check.py"]],
+            securityContext={"runAsUser": 1000, "runAsGroup": 1000, "allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}},
+            env=[{"name": "TASK_UID", "value": task_uid}, {"name": "EXPECTED_RESULT", "value": "alpha:" + nonce}],
+            volumeMounts=[{"name": "workspace", "mountPath": "/workspace", "subPath": project_uid + "/workspace", "readOnly": True}])
+        apply([obj("Job", "check", spec={"backoffLimit": 0, "activeDeadlineSeconds": 60, "template": {"spec": checker}})], "check")
+        kube("wait", "--for=condition=Complete", "job/check", "--timeout=75s", timeout=80)
+        receipt = json.loads(kube("logs", "job/check"))
+        (evidence / "artifact-receipt.json").write_text(json.dumps(receipt, indent=2))
+        record("independent-committed-result-check", receipt["upstreamResultMatched"] and receipt["cleanWorktree"])
+        record("production-enablement-remains-blocked", True, remaining="combined negative/recovery matrix, public third-party, memory, M3/live evidence")
+    finally:
+        if owned:
+            # Capture before cleanup even if a foreground assertion failed.
+            for ns, mode in [(NS, "inference"), (UPSTREAM, "alpha"), (UPSTREAM, "beta")]:
+                try:
+                    (evidence / (mode + "-requests.jsonl")).write_text(kube("exec", "deployment/" + mode, "--", "cat", "/evidence/requests.jsonl", namespace=ns, timeout=15))
+                except (RuntimeError, subprocess.TimeoutExpired):
+                    pass
+            for ns in (NS, LEDGER, UPSTREAM):
+                try:
+                    (evidence / (ns + "-objects.json")).write_text(kube("get", "projects,milestones,phases,plans,tasks,jobs,mcpgrants", "-o", "json", namespace=ns, timeout=15, check=False))
+                    (evidence / (ns + "-pods.json")).write_text(kube("get", "pods", "-o", "json", namespace=ns, timeout=15, check=False))
+                    (evidence / (ns + "-events.json")).write_text(kube("get", "events", "-o", "json", namespace=ns, timeout=15, check=False))
+                    pods = json.loads((evidence / (ns + "-pods.json")).read_text()).get("items", [])
+                    for pod in pods:
+                        for c in pod["spec"].get("initContainers", []) + pod["spec"]["containers"]:
+                            (evidence / (pod["metadata"]["name"] + "-" + c["name"] + ".log")).write_text(kube("logs", pod["metadata"]["name"], "-c", c["name"], namespace=ns, timeout=10, check=False))
+                except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+                    pass
+            command(["kind", "delete", "cluster", "--name", cluster], timeout=120)
+            print("Owned cluster removed", flush=True)
+
+
+if __name__ == "__main__":
+    main()

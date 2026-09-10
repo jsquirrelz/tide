@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: MCP cold recovery and HTTP2 component qualification passed; combined production qualification pending
-stopped_at: Combine manager/Job/gateway/third-party under Cilium with recovery/trust and representative load; production BLOCKED
-last_updated: "2026-09-10T16:43:41Z"
-last_activity: 2026-09-10 — cold recovery/trust and HTTP2 passed 47 Kind checks; F-58–F-60 fixed; production BLOCKED
+status: Local combined manager path passed; combined negatives/recovery/third-party and M0–M3 remain open
+stopped_at: Resolve accounting recovery gaps and qualify combined negative/recovery/third-party matrix
+last_updated: "2026-09-10T18:04:28Z"
+last_activity: 2026-09-10 — local combined path and independent committed-result receipt passed; Go checks passed; production BLOCKED
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** qualify the complete manager → executor Job → gateway → approved third-party route under Cilium, combining registration/Job retries, stale-manager fencing, trust replacement and representative controller load. Cold recovery/trust and HTTP/2 component qualification passed 47 checks: logical rollback plus old-authority denial, verified Pod replacement, actual policy-path readiness, per-replica HTTP/2 processing caps, 24 resource forwards/debits with 12 completions and 12 timeouts, bounded memory samples and scheduled collection. F-58–F-60 are fixed; earlier 22/27-record restart claims are withdrawn because their selector matched no Deployments. All owned test clusters are removed. Required Go lint/unit and chart checks passed; prior 550 Python application results remain historical. Production remains BLOCKED: physical recovery/external fencing, representative load, combined M0–M1, independent memory M2 and workload/live inference M3 are open. Historical milestone percentages do not describe these capabilities.
+**Current focus:** complete the manager → Job → gateway → approved third-party path under Cilium. The active combined fixture uses real planner/executor/verifier SDKs, reporters and credential routing with deterministic inference. It exposed root usage duplication (F-61), reporter workspace/sandbox failures (F-64) and the obsolete Project-wide output scan (F-65). All three corrections are committed. The final local run passed ten shipped Jobs plus the independent committed-result checker, with one MCP forward/debit and matching usage. The owned cluster was removed. Go lint/unit-envtest, 15 executor and 14 fixture tests passed. Cross-object settlement (F-63), combined negative/recovery/resource cases, actual third-party execution, independent memory M2 and M3/live inference remain open. Production remains BLOCKED; historical milestone percentages do not describe these capabilities.
 
-Latest quick task: [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/260910-gsp-SUMMARY.md). See [qualification and ledger decision](../docs/mcp-qualification.md), [adversarial review](../docs/mcp-enforcement-review.md), [revised enforcement proposal](../docs/mcp-enforcement-spike.md), [bounded MCP client](../docs/mcp-client.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
+Active quick task: [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-SUMMARY.md). Previous 47-check component evidence remains recorded in [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/260910-gsp-SUMMARY.md). See [qualification](../docs/mcp-qualification.md), [findings](../docs/development-findings.md) and [M0–M3](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Cold recovery/trust and HTTP2 component evidence verified; combined M0–M3 and production recovery remain open
-Last activity: 2026-09-10 — 47 Kind checks, Go lint/unit, nine configuration/eight evidence groups and chart reproducibility passed; production BLOCKED
+Status: Combined manager/Job qualification active; M0–M3 and production recovery remain open
+Last activity: 2026-09-10 — local combined receipt and required Go checks passed; remaining combined matrix open
 
 ## Performance Metrics
 
@@ -159,11 +159,12 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Cold recovery/trust/HTTP2 component qualification complete; combined manager/Job/Cilium and representative load next
-Resume file: .planning/quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/260910-gsp-SUMMARY.md
+Stopped at: Complete active combined qualification and accounting recovery hardening
+Resume file: .planning/quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-SUMMARY.md
 
 ## Operator Next Steps
 
+- Continue active 260910-hvk from its verified local combined path. Resolve F-63 cross-object settlement before claiming recovery-safe accounting, then add combined negative/recovery/trust and public third-party cases. The local happy path does not pass M0–M1.
 - Reuse the checked profile and 47-check component runner; requalify every contract change. Cold trust replacement/logical rollback and HTTP/2 processing limits passed. Keep physical etcd recovery, external fencing, clock skew, production resource enforcement and representative controller load as explicit gates. Keep the five-minute credential interval and distinguish gateway slots, durable debits, forwards and successful responses.
 - Qualify the complete manager → executor Job → gateway → approved third-party route with the authenticated policy service and Kubernetes ledger under Cilium. Combine live admission, expiry/revocation, proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve mandatory sandbox/Git/evidence boundaries. Do not promote a catalog or runtime image until M0–M1 passes.
 - Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.

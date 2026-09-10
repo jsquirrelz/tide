@@ -1,0 +1,53 @@
+---
+id: 260910-hvk
+status: partial
+gate_decision: BLOCKED
+production_gate: BLOCKED
+---
+
+# Verification checkpoint
+
+The local combined path passed. The quick task is incomplete because its
+combined negative/recovery/third-party matrix has not run. M0–M3 remain open.
+
+| Requirement | Observed evidence | Result |
+| --- | --- | --- |
+| Shipped dispatch path | Four planner Jobs emitted children through the actual SDK; four reporter Jobs materialized them; executor and independent verifier Jobs succeeded | PASS, local fixture |
+| Named endpoint and proxy | Actual HTTPS SDK requests passed the credential sidecar, Squid and Cilium; all six inference Job receipts retained the same endpoint name/digest | PASS, deterministic inference only |
+| Manager-created MCP grant | One Kubernetes grant, one durable debit, one captured `alpha/read` forward with exact arguments | PASS, local fixture |
+| Backend credential replacement | Both TLS fixtures observed only their own configured backend bearer | PASS, local fixture |
+| Independent product receipt | Separate read-only Job compared the unpredictable upstream value with both `result.txt` and `HEAD:result.txt`; clean worktree; commit `f2ec957a856d51860a09ff1b4e33533d8f26be5a` | PASS |
+| Usage reconciliation | Six inference-bearing Jobs reported 6 fixture cents and 80 tokens; final Project tally matched | PASS, happy path only; F-63 remains open |
+| Cleanup | Runner exited 0 and deleted its unique owned cluster; subsequent Kind membership check confirmed absence | PASS |
+| Required Go checks | Final `make lint-fix` reported zero issues; final `make test` exited 0 | PASS, unit/envtest tier; `test-int` not rerun |
+| Runtime output enforcement | 15 executor tests, including undeclared and self-committed writes and unrelated shared artifacts | PASS |
+| Probe regressions | 14 combined fixture tests, 9 configuration groups and 8 resource-evidence groups | PASS |
+| Combined negative/recovery, public MCP, memory, M3 | Not yet executed in this runner | OPEN |
+
+Manager image: `sha256:cfd0815a6a96841af7d6cda89fb899fe7dd08d8b1986040ba439715aed2514fa`.
+Runtime image: `sha256:e89dbed8590f07a57b9a36999324d7265491836f905a4e412a48ea0556040135`.
+The runner pins Kind 1.33.7, Cilium 1.20.1 and agentgateway 1.5.0 by digest/checksum.
+These local image identities do not approve a production catalog or deployment.
+The checked Python runner/fixture sources were compared byte-for-byte with the
+successful run's saved source snapshot and matched.
+
+## Diagnostic history and false-positive controls
+
+- The root-planner stale-snapshot regression failed before the atomic tally
+  correction. Failed-write and committed-write/lost-response cases passed after.
+- Reporter group omission and missing explicit user each failed a regression;
+  the combined run, not the initial Go suite, exposed containerd's UID/GID rule.
+- The earlier combined run failed 17 shared-PVC output paths despite a correct
+  executor commit. Removing the obsolete global scan allowed the actual
+  verifier and independent artifact checker to complete.
+- Strengthening the controller violation test exposed a swallowed Kubernetes
+  422: its completed Job lacked required status fields. It now checks API
+  errors, uses valid completion status and requires the Failed condition/cost.
+- The first successful Task run stopped at the evidence comparator because the
+  SDK sent `_meta: {}`. The final comparator accepts only absent/empty metadata;
+  nonempty/null metadata, changed tools/arguments and duplicate forwards fail.
+
+Full source snapshots, Kubernetes objects, logs and request captures remain in
+private temporary evidence because they include disposable credentials. The
+checked-in runner and regressions reproduce the public observations without
+publishing those credentials. No model provider or cloud account was called.

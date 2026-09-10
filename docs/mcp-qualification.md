@@ -4,6 +4,12 @@
 
 This follows the [three-way review](mcp-enforcement-review.md). Reproducible local runners are in [the component probe](../hack/probe-mcp-enforcement/README.md). They add evidence to the proposal, not an installation surface.
 
+The [combined manager runner](../hack/probe-mcp-combined/README.md) passed its
+local deterministic path under Cilium: ten shipped TIDE Jobs, one MCP debit and
+forward, and an independent exact committed-result receipt. Combined negative,
+recovery and actual third-party qualification remain open; see the follow-up
+below and [verification](../.planning/quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-VERIFICATION.md).
+
 ## Forwarding evidence
 
 Pinned agentgateway v1.5.0 ran against a real ExtMCP fixture and an HTTP upstream that captured anonymous requests. Fourteen expected observations passed; the fifteenth record explicitly marks production BLOCKED.
@@ -252,3 +258,36 @@ executor Job → gateway → approved third-party qualification under Cilium mus
 exercise those application boundaries and representative controller load next.
 Independent memory M2 follows; M3 workload/live inference and deployment recovery
 remain open. Production remains **BLOCKED**.
+
+
+## Combined manager and Job follow-up
+
+The checked local runner now drives four actual planner SDK calls, four reporter
+Jobs, an MCP-enabled executor and an independent verifier through the shipped
+manager. It uses the named endpoint/credential sidecar/Squid path, verified TLS,
+Cilium default-deny policies, agentgateway and the authenticated Kubernetes
+ledger. Two upstream fixtures expose overlapping names and require different
+credentials. No dispatch envelope, MCP grant or successful Task status is
+manufactured by the fixture.
+
+The final run passed nine positive checks plus an explicit production-blocked
+record. One captured `alpha/read` call with exact arguments matched one durable
+debit. A separate read-only Job verified the unpredictable upstream value in
+both the worktree file and its Git commit, with no uncommitted changes. Six
+inference-bearing Jobs' 6 fixture cents / 80 tokens matched Project accounting;
+no paid model calls occurred. The owned cluster was removed, and a separate
+membership check confirmed its absence.
+
+Runtime qualification exposed and drove fixes for root usage duplication,
+reporter UID/GID/workspace access, and an obsolete controller scan that attributed
+recent writes across the entire Project PVC to one Task (F-61, F-64, F-65).
+The shipped runtime still enforces declared paths against its complete Git delta,
+and retains sandbox/Git/evidence isolation. Required Go lint/unit-envtest,
+15 executor tests and 14 combined-fixture tests passed. The full integration
+suite was not rerun by this quick task.
+
+This is a local successful path. Combined cross-scope/proxy-bypass negatives,
+errors/limits, registration and Job retries, recovery/trust rotation, actual
+public third-party execution and representative resource load remain open.
+Cross-object usage settlement (F-63) requires fault qualification and hardening.
+Memory M2 and workload/live-inference M3 follow; **production remains BLOCKED**.

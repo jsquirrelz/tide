@@ -1,0 +1,116 @@
+"""Local services for combined qualification; never forward inference requests."""
+import json
+import os
+from pathlib import Path
+import ssl
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+SCHEMA = {"type": "object", "properties": {"key": {"type": "string", "maxLength": 64}},
+          "required": ["key"], "additionalProperties": False}
+
+
+def inference(body):
+    """Drive the real planner/executor/verifier SDK using its exposed tools."""
+    if body.get("model") != "fixture-coder":
+        raise ValueError("unexpected fixture model")
+    tools = {t["function"]["name"] for t in body.get("tools", [])}
+    messages = body["messages"]
+    calls = {call["id"]: call["function"]["name"] for m in messages
+             for call in m.get("tool_calls", [])}
+    completed = [{**m, "name": calls[m["tool_call_id"]]} for m in messages if m.get("role") == "tool"]
+    call = None
+    if "ChildCRDEmission" in tools:
+        prompt = "\n".join(str(m.get("content", "")) for m in messages if m["role"] == "system")
+        child_kind = next(k for k in ("Milestone", "Phase", "Plan", "Task")
+                          if f'"kind" set to the exact string "{k}"' in prompt)
+        parent_ref = {"Milestone": "projectRef", "Phase": "milestoneRef", "Plan": "phaseRef", "Task": "planRef"}[child_kind]
+        spec = {parent_ref: "combined"}  # Reporter binds the actual parent.
+        child = {"kind": child_kind, "name": "combined-" + child_kind.lower(), "spec": spec}
+        if child_kind == "Task":
+            spec.update(filesTouched=["result.txt"], declaredOutputPaths=["result.txt"], promptPath="pending",
+                        caps={"wallClockSeconds": 240, "iterations": 8},
+                        verification={"phase": "Locked", "version": 1, "maxIterations": 1,
+                                      "gateCommand": "python -c 'from pathlib import Path; assert Path(\"result.txt\").read_text().startswith(\"alpha:\")'"})
+            child["prompt"] = "Call alpha_read with key combined, then write its returned text exactly to result.txt."
+        call = ("ChildCRDEmission", {"planning_markdown": "# Combined qualification\n\nRead approved MCP evidence and persist the returned value.\n", "children": [child]})
+    elif "GateDecision" in tools:
+        call = ("GateDecision", {"verdict": "APPROVED", "summary": "Fixture judge; independent command determines correctness.", "findings": []})
+    elif not completed:
+        if "alpha_read" not in tools:
+            raise ValueError("approved MCP tool absent from executor")
+        call = ("alpha_read", {"key": "combined"})
+    elif not any(m.get("name") == "write_file" for m in completed):
+        result = next(m["content"] for m in completed if m.get("name") == "alpha_read")
+        # The actual bridge returns bounded text. Preserve the value supplied
+        # by the service, never synthesize the unknown per-run nonce here.
+        call = ("write_file", {"path": "result.txt", "content": result})
+    message = {"role": "assistant", "content": "completed"}
+    if call:
+        name, args = call
+        if name not in tools:
+            raise ValueError("fixture selected an unavailable tool")
+        message = {"role": "assistant", "content": None, "tool_calls": [{"id": "fixture-" + str(len(messages)),
+                   "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+    return {"id": "fixture", "object": "chat.completion", "created": 1, "model": "fixture-coder",
+            "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if call else "stop"}],
+            "usage": {"prompt_tokens": 8, "completion_tokens": 2, "total_tokens": 10}}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= 2 * 1024 * 1024:
+            self.send_error(413)
+            return
+        body = json.loads(self.rfile.read(length))
+        mode = os.environ["FIXTURE_MODE"]
+        if mode == "inference":
+            if self.path != "/api/v1/chat/completions" or self.headers.get("Authorization") != "Bearer fixture-only-key":
+                self.send_error(403)
+                return
+            try:
+                result = inference(body)
+            except (ValueError, KeyError, StopIteration):
+                self.send_error(422)
+                return
+            record = {"mode": mode, "model": body["model"], "tools": [t["function"]["name"] for t in body.get("tools", [])],
+                      "response": result, "messages": body["messages"]}
+        else:
+            if self.path != "/mcp" or self.headers.get("Authorization") != "Bearer fixture-" + mode:
+                self.send_error(403)
+                return
+            method = body.get("method")
+            record = {"mode": mode, "method": method, "params": body.get("params"), "headers": dict(self.headers)}
+            if method == "initialize":
+                value = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": mode, "version": "1"}}
+            elif method == "tools/list":
+                value = {"tools": [{"name": "read", "inputSchema": SCHEMA}, {"name": "forbidden", "inputSchema": SCHEMA}]}
+            elif method == "tools/call":
+                value = {"content": [{"type": "text", "text": mode + ":" + os.environ["FIXTURE_NONCE"]}]}
+            elif method == "notifications/initialized":
+                self.send_response(202)
+                self.end_headers()
+                return
+            else:
+                self.send_error(400)
+                return
+            result = {"jsonrpc": "2.0", "id": body.get("id"), "result": value}
+        with Path("/evidence/requests.jsonl").open("a") as output:
+            output.write(json.dumps(record) + "\n")
+        encoded = json.dumps(result).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+
+if __name__ == "__main__":
+    server = ThreadingHTTPServer(("0.0.0.0", 9443), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain("/tls/tls.crt", "/tls/tls.key")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()

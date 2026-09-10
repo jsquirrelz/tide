@@ -56,6 +56,13 @@ The worker SDK uses only the authenticated loopback TLS sidecar, regardless of a
 
 The optional endpoint CA is mounted only into the sidecar. Upstream traffic retains the existing forward-proxy environment and TLS verification. Endpoint selection does **not** grant network access: configure the destination in the existing egress proxy allowlist and enforced NetworkPolicy separately. There is no broad `.svc` bypass. Prior isolated Cilium/Kind evidence established sidecar → Squid → fake TLS upstream allow/deny and direct-access denial; the new three-role fixture uses ordinary Kind networking and does not replace that network acceptance gate.
 
+For cluster inference services behind the forward proxy, use the full Service
+hostname, such as `inference.example.svc.cluster.local`, consistently in the
+endpoint, certificate and allowlist. The combined fixture's shorter `.svc`
+hostname resolved through the container's host resolver but failed through
+Squid; the full hostname passed actual planner inference under Cilium. Check the
+complete proxy/TLS route before dispatch; Pod TCP readiness alone is insufficient.
+
 ## Capacity and accounting
 
 A shared admission coordinator serializes uncached Job list/create across all production dispatch roles. Nonterminal Jobs are durable capacity reservations keyed by the stable alias across granted namespaces. A manager restart retains them; profile revision changes do not erase them. Named configuration requires leader election. Each sidecar allows one inference request in flight; overlapping requests receive 429. Limits count whole Jobs, including workspace setup/tool execution, so they conservatively bound inference concurrency.

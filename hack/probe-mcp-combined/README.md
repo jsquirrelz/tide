@@ -1,0 +1,66 @@
+# Combined manager/MCP qualification
+
+Status: local combined path passed; remaining qualification in progress;
+**production remains BLOCKED**. This runner
+exercises the shipped manager, reporter, LangGraph runtime, credential sidecar,
+agentgateway and policy adapter in one owned Cilium/Kind cluster. It uses local
+deterministic HTTPS inference and two anonymous TLS MCP fixtures. It does not
+call a model provider, access a cloud account or create cloud resources.
+
+Run from the repository root with Docker, Kind, Helm, kubectl and the existing
+locked Python environment used by the component qualification:
+
+```sh
+docker build -t tide-mcp-combined-manager:local -f Dockerfile .
+docker build -t tide-mcp-qualified-client:local -f cmd/tide-langgraph-verifier/Dockerfile .
+docker build -t tide-mcp-combined-credproxy:local -f images/credproxy/Dockerfile .
+docker build -t tide-mcp-combined-reporter:local -f images/tide-reporter/Dockerfile .
+docker build -t tide-mcp-policy:local -f images/mcp-policy/Dockerfile .
+docker build -t tide-mcp-spike-egress:local -f images/tide-egress-proxy/Dockerfile .
+python3 -m unittest discover -s hack/probe-mcp-combined -p 'test_*.py'
+cmd/tide-langgraph-verifier/.venv/bin/python hack/probe-mcp-combined/run.py
+```
+
+The runner generates a unique cluster name and private kubeconfig. It captures
+source, image identities, manifests, request bodies, logs and receipts outside
+the repository with restrictive permissions. Those files contain disposable
+credentials and must remain private. It cleans up only its owned cluster on
+normal exit, exceptions and handled interrupts; SIGKILL cannot run cleanup.
+Do not edit the runner during a qualification run. Inspect its saved source
+alongside diagnostic tracebacks if an earlier run overlapped source edits.
+
+The input Git repository is seeded locally and its existing `main` branch is
+declared in Project status. Clone, import and remote push are outside this
+fixture. The fixture does not manufacture dispatch envelopes, MCP grants,
+planner output files or Task completion status. Actual planner Jobs emit the
+hierarchy through their SDK; actual reporters materialize it. The executor must
+use the MCP bridge to retrieve a fresh upstream value and commit it. A separate
+read-only checker compares the output and Git content with that value.
+
+The runtime uses its actual local OCI digest in the catalog and Job specification.
+The component profile's authentication, final request-only processor, bounds and
+no-retry policy are retained; `policy_profile.py` explicitly changes Project
+scope and the two TLS backends. Each backend requires its own disposable key.
+This derived profile requires its own qualification and does not promote the
+component profile or any production catalog.
+
+The named endpoint and Squid allowlist use the full Service hostname. A TCP-ready
+Pod is insufficient: the preflight must receive the inference fixture's actual
+403 through Squid and verified TLS, without a provider key or inference work.
+The task explicitly requests 240 seconds plus the existing 60-second Job grace,
+fitting the fixed five-minute MCP credential window. Other roles receive no MCP
+grant in this profile.
+
+Current acceptance is incomplete. Combined scope/bypass/error/recovery tests,
+one actual approved public third-party MCP server, representative load, memory
+and M3/live model evidence remain required. A green local happy path cannot
+clear [M0–M3](../../docs/mcp-memory-design.md#delivery-sequence-and-release-gates).
+New production defects and limits are tracked in
+[development findings](../../docs/development-findings.md).
+
+The recorded local run completed ten shipped TIDE Jobs and a separate read-only
+checker: four planners, four reporters, executor and independent verifier. One
+authorized upstream call matched one durable debit, and the checker matched
+the exact returned value in the clean committed worktree. Fourteen offline
+fixture tests cover inference tool correlation, exact evidence and failure
+propagation. See the [verification checkpoint](../../.planning/quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-VERIFICATION.md).
