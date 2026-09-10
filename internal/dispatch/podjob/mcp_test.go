@@ -1,0 +1,294 @@
+package podjob
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	mcpauth "github.com/jsquirrelz/tide/internal/mcp"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+)
+
+func mcpFixture(t *testing.T, kind JobKind) (BuildOptions, *EndpointAdmission, client.Client, *rsa.PrivateKey) {
+	t.Helper()
+	opts := buildTestOptions()
+	opts.Kind = kind
+	opts.ReadOnly = kind == JobKindVerifier
+	opts.SubagentImage = "example.invalid/runtime@sha256:" + strings.Repeat("a", 64)
+	opts.Task.Spec.Caps.WallClockSeconds = 120
+	opts.Caps = opts.Task.Spec.Caps
+	opts.Project.Spec.MCP = &tidev1.MCPRequest{GatewayRef: "tools", Servers: []tidev1.MCPServerRequest{{Server: "docs", Roles: []string{string(kind)}, Allow: []string{"read"}}}}
+	opts.EnvelopeInJSON, _ = json.Marshal(dispatch.EnvelopeIn{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: string(opts.Task.UID), Role: string(kind)})
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := mcpauth.NewIssuer(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), "https://issuer.invalid", "mcp-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "fixture"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "gateway-ca", Namespace: opts.Project.Namespace}, Data: map[string][]byte{"ca.crt": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})}}
+	schema := json.RawMessage(`{"type":"object","properties":{"key":{"type":"string"}},"required":["key"],"additionalProperties":false}`)
+	digest, err := mcpauth.SchemaDigest(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := mcpauth.Binding{Name: "tools", URL: "https://gateway.tools.svc.cluster.local:8443/mcp", Revision: "revision-1", Protocol: "2025-11-25", CASecretName: "gateway-ca", RuntimeImages: []string{opts.SubagentImage},
+		Tools:       []dispatch.MCPTool{{ReadOnly: true, Server: "docs", Name: "read", InputSchema: schema, SchemaDigest: digest}},
+		Permissions: []mcpauth.Permission{{Namespace: opts.Project.Namespace, ProjectUID: string(opts.Project.UID), Role: string(kind), Tools: []string{"docs_read"}}}, Limits: dispatch.MCPLimits{MaxCalls: 4, MaxResultBytes: 65536, TimeoutSeconds: 10}}
+	raw, _ := json.Marshal([]mcpauth.Binding{b})
+	path := filepath.Join(t.TempDir(), "catalog.json")
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	scheme := runtime.NewScheme()
+	_ = tidev1.AddToScheme(scheme)
+	_ = batchv1.AddToScheme(scheme)
+	_ = corev1.AddToScheme(scheme)
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(opts.Project, ca).Build()
+	return opts, &EndpointAdmission{Reader: c, MCP: &MCPAdmission{CatalogPath: path, Issuer: signer}}, c, key
+}
+
+func jobGrant(t *testing.T, job *batchv1.Job) (*dispatch.MCPGrant, string) {
+	t.Helper()
+	var in dispatch.EnvelopeIn
+	for _, c := range job.Spec.Template.Spec.InitContainers {
+		for _, e := range c.Env {
+			if e.Name == mcpTokenEnv {
+				t.Fatal("credential leaked to init/sidecar")
+			}
+			if e.Name == "ENVELOPE_IN_B64" {
+				raw, err := base64.StdEncoding.DecodeString(e.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal(raw, &in); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	token := ""
+	for _, c := range job.Spec.Template.Spec.Containers {
+		for _, e := range c.Env {
+			if e.Name == mcpTokenEnv {
+				token = e.Value
+			}
+		}
+	}
+	if in.MCP == nil || token == "" {
+		t.Fatal("missing scoped grant/credential")
+	}
+	raw, _ := json.Marshal(in)
+	if strings.Contains(string(raw), token) {
+		t.Fatal("credential persisted to envelope")
+	}
+	for _, v := range job.Annotations {
+		if strings.Contains(v, token) {
+			t.Fatal("credential in annotation")
+		}
+	}
+	return in.MCP, token
+}
+
+func TestMCPAdmissionAcrossRoles(t *testing.T) {
+	for _, kind := range []JobKind{JobKindPlanner, JobKindExecutor, JobKindVerifier} {
+		t.Run(string(kind), func(t *testing.T) {
+			opts, a, c, key := mcpFixture(t, kind)
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original := job.DeepCopy()
+			if err := a.Create(context.Background(), c, job); err != nil {
+				t.Fatal(err)
+			}
+			g, signed := jobGrant(t, job)
+			token, err := jwt.ParseWithClaims(signed, &mcpauth.Claims{}, func(*jwt.Token) (any, error) { return &key.PublicKey, nil }, jwt.WithAudience(mcpauth.Audience), jwt.WithIssuer("https://issuer.invalid"), jwt.WithValidMethods([]string{"RS256"}), jwt.WithExpirationRequired())
+			if err != nil {
+				t.Fatal(err)
+			}
+			claims := token.Claims.(*mcpauth.Claims)
+			if g.Digest != claims.Grant || g.Role != string(kind) || g.ProjectUID != string(opts.Project.UID) || g.DispatchID != claims.Dispatch || job.Annotations[MCPGrantAnnotation] != g.Digest {
+				t.Fatal("grant/identity drift")
+			}
+			if err := a.Create(context.Background(), c, original); !apierrors.IsAlreadyExists(err) {
+				t.Fatalf("retry: %v", err)
+			}
+			var persisted batchv1.Job
+			if err := c.Get(context.Background(), client.ObjectKeyFromObject(job), &persisted); err != nil {
+				t.Fatal(err)
+			}
+			_, oldToken := jobGrant(t, &persisted)
+			if oldToken != signed {
+				t.Fatal("retry reissued credential")
+			}
+			if err := c.Delete(context.Background(), &persisted); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.Create(context.Background(), c, original); err != nil {
+				t.Fatal(err)
+			}
+			next, _ := jobGrant(t, original)
+			if next.DispatchID == g.DispatchID {
+				t.Fatal("recreated Job reused dispatch identity")
+			}
+			for i, container := range job.Spec.Template.Spec.Containers {
+				if container.Name == ContainerNameSubagent {
+					before := BuildJobSpec(opts).Spec.Template.Spec.Containers[i]
+					aJSON, _ := json.Marshal(container.SecurityContext)
+					bJSON, _ := json.Marshal(before.SecurityContext)
+					if string(aJSON) != string(bJSON) {
+						t.Fatal("security context changed")
+					}
+					for j, mount := range before.VolumeMounts {
+						if container.VolumeMounts[j] != mount {
+							t.Fatal("workspace/evidence mount changed")
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+type rejectCreateClient struct{ client.Client }
+
+func (c rejectCreateClient) Create(context.Context, client.Object, ...client.CreateOption) error {
+	return errors.New("fixture Create failure")
+}
+
+func TestMCPAdmissionFailureAndRevocation(t *testing.T) {
+	for _, tc := range []string{"disabled", "catalog revoked", "Project revoked", "Project recreated", "unknown image", "long deadline", "missing CA", "malformed envelope", "spoofed role", "Create failed"} {
+		t.Run(tc, func(t *testing.T) {
+			opts, a, c, _ := mcpFixture(t, JobKindExecutor)
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			writer := c
+			switch tc {
+			case "disabled":
+				a.MCP = nil
+			case "catalog revoked":
+				if err := os.WriteFile(a.MCP.CatalogPath, []byte("[]"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "Project revoked":
+				p := opts.Project.DeepCopy()
+				p.Spec.MCP = nil
+				if err := c.Update(ctx, p); err != nil {
+					t.Fatal(err)
+				}
+			case "Project recreated":
+				if err := c.Delete(ctx, opts.Project); err != nil {
+					t.Fatal(err)
+				}
+				p := opts.Project.DeepCopy()
+				p.UID = "new-uid"
+				p.ResourceVersion = ""
+				if err := c.Create(ctx, p); err != nil {
+					t.Fatal(err)
+				}
+			case "unknown image":
+				job.Spec.Template.Spec.Containers[0].Image = "runtime:latest"
+			case "long deadline":
+				job.Spec.ActiveDeadlineSeconds = new(int64(3600))
+			case "missing CA":
+				if err := c.Delete(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "gateway-ca", Namespace: job.Namespace}}); err != nil {
+					t.Fatal(err)
+				}
+			case "malformed envelope":
+				for i := range job.Spec.Template.Spec.InitContainers {
+					for j := range job.Spec.Template.Spec.InitContainers[i].Env {
+						if job.Spec.Template.Spec.InitContainers[i].Env[j].Name == "ENVELOPE_IN_B64" {
+							job.Spec.Template.Spec.InitContainers[i].Env[j].Value = "invalid"
+						}
+					}
+				}
+			case "spoofed role":
+				job.Labels["tideproject.k8s/role"] = "planner"
+			case "Create failed":
+				writer = rejectCreateClient{c}
+			}
+			before, _ := json.Marshal(job)
+			if err := a.Create(ctx, writer, job); err == nil {
+				t.Fatal("invalid dispatch accepted")
+			}
+			after, _ := json.Marshal(job)
+			if string(before) != string(after) {
+				t.Fatal("failed admission mutated retry input")
+			}
+			var jobs batchv1.JobList
+			if err := c.List(ctx, &jobs); err != nil || len(jobs.Items) != 0 {
+				t.Fatal("failed admission created Job")
+			}
+		})
+	}
+}
+
+func TestMCPPreResolvedGrantRejected(t *testing.T) {
+	opts := buildTestOptions()
+	opts.EnvelopeInJSON = []byte(`{"mcp":null}`)
+	if _, err := BuildJobSpecChecked(opts); err == nil {
+		t.Fatal("pre-injected grant accepted")
+	}
+}
+
+func TestMCPReducerRemainsToolFree(t *testing.T) {
+	opts, a, c, _ := mcpFixture(t, JobKindPlanner)
+	var in dispatch.EnvelopeIn
+	if err := json.Unmarshal(opts.EnvelopeInJSON, &in); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(in)
+	var document map[string]any
+	_ = json.Unmarshal(raw, &document)
+	document["reduce"] = map[string]any{}
+	opts.EnvelopeInJSON, _ = json.Marshal(document)
+	job, err := BuildJobSpecChecked(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Create(context.Background(), c, job); err == nil {
+		t.Fatal("reducer received external tools")
+	}
+}
+
+func TestMCPConfigurationDefaultsAndPartialConfig(t *testing.T) {
+	config, err := LoadMCPAdmission("", "", "", "")
+	if err != nil || config != nil {
+		t.Fatal("MCP not disabled by default")
+	}
+	if _, err := LoadMCPAdmission("private-path", "", "", ""); err == nil || strings.Contains(err.Error(), "private-path") {
+		t.Fatal("partial configuration accepted or exposed")
+	}
+}

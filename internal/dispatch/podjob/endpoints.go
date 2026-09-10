@@ -23,7 +23,7 @@ const EndpointAnnotation = "tideproject.k8s/inference-profile"
 // BuildJobSpecChecked is the production entry point. Legacy BuildJobSpec is
 // retained for existing fixture builders; all controller dispatches use this
 // checked boundary before credentials or Jobs are created.
-func BuildJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
+func buildInferenceJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
 	var in dispatch.EnvelopeIn
 	if len(opts.EnvelopeInJSON) > 0 {
 		if err := json.Unmarshal(opts.EnvelopeInJSON, &in); err != nil {
@@ -92,10 +92,23 @@ func BuildJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
 // Kubernetes Jobs are the durable reservations, so restart needs no lease repair.
 type EndpointAdmission struct {
 	Reader client.Reader
+	MCP    *MCPAdmission
 	mu     sync.Mutex
 }
 
 func (a *EndpointAdmission) Create(ctx context.Context, c client.Client, job *batchv1.Job) error {
+	prepared, err := a.prepareMCP(ctx, job)
+	if err != nil {
+		return err
+	}
+	if err := a.createEndpointJob(ctx, c, prepared); err != nil {
+		return err
+	}
+	*job = *prepared
+	return nil
+}
+
+func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Client, job *batchv1.Job) error {
 	if job.Labels[EndpointLabel] == "" {
 		return c.Create(ctx, job)
 	}

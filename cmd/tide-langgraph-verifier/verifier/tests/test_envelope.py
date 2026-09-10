@@ -844,3 +844,13 @@ def test_write_gate_output_content_is_redacted_before_persistence(tmp_path: Path
     written_bytes = target.read_bytes()
     assert secret.encode() not in written_bytes
     assert b"[REDACTED]" in written_bytes
+
+
+@pytest.mark.parametrize("grant", [None, {}, {"gateway": "tools"}])
+def test_unqualified_runtime_rejects_mcp_before_model_use(tmp_path, envelope_in_dict, grant):
+    payload = envelope_in_dict()
+    payload["mcp"] = grant
+    path = tmp_path / "in.json"
+    path.write_text(json.dumps(payload))
+    with pytest.raises(envelope.EnvelopeError, match="qualified bounded client"):
+        envelope.read_envelope_in(path)

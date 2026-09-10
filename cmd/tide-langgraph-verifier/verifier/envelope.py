@@ -166,6 +166,9 @@ def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
     if got_kind != KIND_IN:
         raise EnvelopeError(f"unrecognized kind: expected {KIND_IN!r}, got {got_kind!r}")
 
+    if "mcp" in raw:
+        raise EnvelopeError("MCP requires a qualified bounded client; this runtime does not support it yet")
+
     provider = raw.get("provider")
     if provider is None:
         provider = {}

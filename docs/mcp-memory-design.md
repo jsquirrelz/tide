@@ -1,12 +1,12 @@
 # Third-party MCP integration and memory for TIDE
 
-Status: proposed design, researched 2026-09-10 UTC against source release 0.0.11. MCP and durable recall are **not implemented** by this change. The compatibility experiment below is narrower than production conformance. All deployment examples and requirements are anonymous.
+Status: design and partial implementation, updated 2026-09-10 UTC against source release 0.0.11. The [MCP grant foundation](mcp-grants.md) implements Project requests, operator resolution and scoped credential issuance. The shipped runtime client and durable recall remain **unimplemented**; M0–M3 are open. All deployment examples and requirements are anonymous.
 
 ## Recommendation
 
 **TIDE is an MCP client. Its Jobs consume third-party MCP servers through a shared, private gateway for the cluster.** Adopt an existing MCP gateway, with agentgateway conditionally selected by the isolated compatibility spike. TIDE owns Project/role grants and its LangChain client bridge; the gateway owns upstream routing, authentication and enforcement. Exposing TIDE's orchestration APIs as MCP tools is outside this design.
 
-**Spike update (2026-09-10):** [agentgateway v1.5.0 data-plane evaluation](mcp-gateway-spike.md) passed 361 scoped authentication, protocol, network and lifecycle checks in isolated Kind/Cilium. Conditional adoption is recommended with strict JWT mode, explicit token time checks and separate catalog failure domains. Gateway authorization did not enforce tool argument schemas by itself. TIDE grant issuance/resolution, bounded runtime bridge and real third-party executor integration are still unimplemented; M0–M3 are not complete.
+**Spike update (2026-09-10):** [agentgateway v1.5.0 data-plane evaluation](mcp-gateway-spike.md) passed 361 scoped authentication, protocol, network and lifecycle checks in isolated Kind/Cilium. Conditional adoption is recommended with strict JWT mode, explicit token time checks and separate catalog failure domains. Gateway authorization did not enforce tool argument schemas by itself. TIDE grant issuance/resolution now has a [production admission implementation](mcp-grants.md); bounded runtime bridge and real third-party executor integration are still unimplemented. Production-issued claims still require gateway/Job qualification; M0–M3 are not complete.
 
 Keep memory as a separate optional capability with its own private store and lifecycle. It does not need to be an MCP server, and gateway availability must not depend on a single memory writer or its PVC. Retain the existing controllers, Jobs, role registry, envelopes, verification loops and approval gates. Start with explicitly granted remote tools and bounded, evidence-linked recall.
 
@@ -29,7 +29,7 @@ The LLM credential proxy continues to handle inference separately. MCP credentia
 
 | Candidate | Evidence and fit | Decision |
 | --- | --- | --- |
-| agentgateway | Open-source MCP federation and transports with Kubernetes deployment support; Kubernetes policies can authorize by validated JWT claims and MCP tool names. [Project](https://github.com/agentgateway/agentgateway), [authorization](https://agentgateway.dev/docs/kubernetes/latest/documentation/security/authorization/). | Conditionally selected for the in-cluster data plane after the [v1.5.0 spike](mcp-gateway-spike.md). Production grant issuance, bounded schema/result handling and actual TIDE Job integration remain gates. |
+| agentgateway | Open-source MCP federation and transports with Kubernetes deployment support; Kubernetes policies can authorize by validated JWT claims and MCP tool names. [Project](https://github.com/agentgateway/agentgateway), [authorization](https://agentgateway.dev/docs/kubernetes/latest/documentation/security/authorization/). | Conditionally selected for the in-cluster data plane after the [v1.5.0 spike](mcp-gateway-spike.md). Production-issued claim qualification, bounded schema/result handling and actual TIDE Job integration remain gates. |
 | ContextForge | Its Kubernetes chart documents a gateway stack with PostgreSQL and Redis. [Chart](https://github.com/IBM/mcp-context-forge/blob/main/charts/README.md). | Consider if a persistent registry/admin workflow becomes necessary; greater operational footprint for the initial routing requirement. |
 | Docker MCP Gateway | Manages server lifecycle, credentials and routing around Docker containers and profiles. [Gateway](https://docs.docker.com/ai/mcp-catalog-and-toolkit/mcp-gateway/). | Useful local-development option; avoid introducing a Docker daemon dependency into the cluster solely for MCP. |
 | AWS AgentCore Gateway | Supports third-party MCP server targets. [MCP targets](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-MCPservers.html). | Managed alternative behind the same client contract if later chosen; not a prerequisite for a portable cluster gateway. No account inspection or provisioning. |
@@ -102,10 +102,10 @@ This resolves transient dependencies afresh and makes no model or remote MCP cal
 
 ### Two configuration owners, one resolver
 
-Use a platform-owned gateway/catalog and a namespace-local approved gateway binding, plus independent Project MCP and memory settings. These are proposed fields, not YAML accepted by the current CRD:
+Use a platform-owned gateway/catalog and a namespace-local approved gateway binding, plus independent Project MCP and memory settings. The MCP request fields are now accepted; the memory fields below remain proposed and must be omitted from applied YAML:
 
 ```yaml
-# Illustrative future Project fragment; not installable in 0.0.11.
+# Combined design sketch: omit memory from applied YAML until M2.
 spec:
   mcp:
     gatewayRef: shared-tools
@@ -119,7 +119,7 @@ spec:
     maxPromptTokens: 1500
 ```
 
-The catalog owns canonical HTTPS origins, protocol ranges, authentication bindings, allowed tools/resources, schema digests, server concurrency and timeouts. Project authors can narrow grants, not introduce arbitrary URLs or Secrets. Resolve once into an immutable dispatch snapshot. Catalog updates apply to new dispatches; revocation overrides snapshots immediately within the documented revocation bound.
+The [implemented grant contract](mcp-grants.md) now accepts the `mcp` request shape above; `memory` remains illustrative and unsupported. The catalog owns canonical HTTPS origins, protocol ranges, authentication bindings, allowed tools/resources, schema digests, server concurrency and timeouts. Project authors can narrow grants, not introduce arbitrary URLs or Secrets. Resolve once into an immutable dispatch snapshot. Catalog updates apply to new dispatches; revocation overrides snapshots immediately within the documented revocation bound.
 
 Use one resolver, parallel to provider resolution, rather than adding fallback chains at each controller dispatch site. The resulting grant is the intersection of operator policy, Project permission, role permission and dispatch budget. Unknown role/server/tool, stale schema digest or missing required binding is an error. Distinguish an optional server outage from invalid authorization.
 

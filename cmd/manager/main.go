@@ -558,7 +558,14 @@ func main() {
 	//       Without this, plan_controller.go:121 and task_controller.go:167 short-circuit
 	//       and no Job is ever created in production.
 
-	endpointAdmission := &podjob.EndpointAdmission{Reader: mgr.GetAPIReader()}
+	mcpAdmission, mcpErr := podjob.LoadMCPAdmission(
+		os.Getenv("TIDE_MCP_CATALOG_FILE"), os.Getenv("TIDE_MCP_SIGNING_KEY_FILE"),
+		os.Getenv("TIDE_MCP_ISSUER"), os.Getenv("TIDE_MCP_KEY_ID"))
+	if mcpErr != nil {
+		fmt.Fprintln(os.Stderr, "invalid MCP admission configuration:", mcpErr)
+		os.Exit(1)
+	}
+	endpointAdmission := &podjob.EndpointAdmission{Reader: mgr.GetAPIReader(), MCP: mcpAdmission}
 	dispatcher := &podjob.PodJobBackend{
 		EndpointAdmission: endpointAdmission,
 		Client:            mgr.GetClient(),
