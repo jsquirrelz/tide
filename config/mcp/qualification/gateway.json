@@ -1,0 +1,131 @@
+{
+  "frontendPolicies": {
+    "http": {
+      "maxConcurrentRequests": 16
+    }
+  },
+  "binds": [
+    {
+      "port": 8443,
+      "listeners": [
+        {
+          "protocol": "HTTPS",
+          "tls": {
+            "cert": "/secrets/tls.crt",
+            "key": "/secrets/tls.key"
+          },
+          "routes": [
+            {
+              "matches": [
+                {
+                  "path": {
+                    "exact": "/mcp"
+                  }
+                }
+              ],
+              "policies": {
+                "jwtAuth": {
+                  "mode": "strict",
+                  "preserveToken": true,
+                  "issuer": "https://issuer.invalid",
+                  "audiences": [
+                    "tide-mcp"
+                  ],
+                  "jwks": {
+                    "file": "/secrets/jwks.json"
+                  },
+                  "jwtValidationOptions": {
+                    "requiredClaims": [
+                      "iss",
+                      "aud",
+                      "sub",
+                      "exp",
+                      "nbf"
+                    ]
+                  }
+                },
+                "authorization": {
+                  "rules": [
+                    "timestamp(int(jwt.nbf)) <= request.startTime && timestamp(int(jwt.exp)) > request.startTime && jwt.gateway == \"tools\" && jwt.revision == \"v1\" && jwt.namespace == \"fixture\" && jwt.project == \"fixture\" && jwt.role == \"executor\" && size(jwt.grant) == 64 && jwt.dispatch == jwt.jti"
+                  ]
+                },
+                "mcpAuthorization": {
+                  "rules": [
+                    "mcp.tool.target == \"docs\" && mcp.tool.name == \"read\" && \"docs_read\" in jwt.tools"
+                  ]
+                },
+                "mcpGuardrails": {
+                  "processors": [
+                    {
+                      "kind": "remote",
+                      "host": "policy.mcp-ledger.svc.cluster.local:9443",
+                      "failureMode": "failClosed",
+                      "requestHeaders": {
+                        "allowed": [
+                          "authorization"
+                        ]
+                      },
+                      "methods": {
+                        "tools/call": "request"
+                      },
+                      "policies": {
+                        "backendTLS": {
+                          "root": "/secrets/ca.crt",
+                          "cert": "/secrets/peer.crt",
+                          "key": "/secrets/peer.key",
+                          "hostname": "policy.mcp-ledger.svc.cluster.local"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "retry": {
+                  "attempts": 1,
+                  "codes": []
+                },
+                "timeout": {
+                  "requestTimeout": "5s",
+                  "backendRequestTimeout": "5s"
+                },
+                "buffer": {
+                  "request": {
+                    "maxBytes": 24576,
+                    "failureMode": "failClosed"
+                  },
+                  "response": {
+                    "maxBytes": 4096,
+                    "failureMode": "failClosed"
+                  }
+                }
+              },
+              "backends": [
+                {
+                  "mcp": {
+                    "targets": [
+                      {
+                        "name": "docs",
+                        "mcp": {
+                          "host": "http://upstream.mcp-ledger.svc.cluster.local:8081/mcp"
+                        },
+                        "policies": {
+                          "transformations": {
+                            "request": {
+                              "replace": "{\"content-type\":\"application/json\",\"accept\":\"application/json, text/event-stream\",\"authorization\":\"Bearer anonymous-fixture\",\"x-tenant\":\"approved\",\"mcp-protocol-version\":\"2025-11-25\"}"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "prefixMode": "always",
+                    "statefulMode": "stateless",
+                    "failureMode": "failClosed"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

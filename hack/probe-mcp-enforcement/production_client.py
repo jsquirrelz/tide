@@ -4,21 +4,23 @@ import json
 from pathlib import Path
 import ssl
 import sys
+import time
 import urllib.error
 import urllib.request
 
 DATA = json.loads(Path('/secrets/grants.json').read_text())
 
-def call(grant, key='fact', target='a', params=None, path='mcp'):
+def request(grant, method, params, target='a', authenticated=True):
     tls = ssl.create_default_context(cafile='/secrets/ca.crt')
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=tls))
-    request = urllib.request.Request(f'https://gateway-{target}.mcp-ledger.svc.cluster.local:8443/{path}',
-        data=json.dumps({'jsonrpc':'2.0','id':1,'method':'tools/call','params':params or {'name':'docs_read','arguments':{'key':key}}}).encode(),
-        headers={'Authorization':'Bearer '+DATA['tokens'][grant], 'Content-Type':'application/json',
+    headers={'Content-Type':'application/json',
             'Accept':'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25',
-            'X-Tenant':'untrusted','X-Unlisted-Scope':'untrusted','Cookie':'untrusted=scope'})
+            'X-Tenant':'untrusted','X-Unlisted-Scope':'untrusted','Cookie':'untrusted=scope'}
+    if authenticated: headers['Authorization']='Bearer '+DATA['tokens'][grant]
+    message = urllib.request.Request(f'https://gateway-{target}.mcp-ledger.svc.cluster.local:8443/mcp',
+        data=json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}).encode(), headers=headers)
     try:
-        response=opener.open(request,timeout=12)
+        response=opener.open(message,timeout=12)
     except urllib.error.HTTPError as error:
         response=error
     with response:
@@ -28,10 +30,30 @@ def call(grant, key='fact', target='a', params=None, path='mcp'):
             raw=next(line[5:].strip() for line in raw.splitlines() if line.startswith(b'data:'))
         try: body=json.loads(raw)
         except ValueError: body={}
-        return response.status==200 and 'result' in body and not body['result'].get('isError',False)
+        return response.status, body
+
+
+def call(grant, key='fact', target='a', params=None, authenticated=True):
+    status, body = request(grant, 'tools/call', params or {'name':'docs_read','arguments':{'key':key}}, target, authenticated)
+    return status==200 and 'result' in body and not body['result'].get('isError',False)
 
 action=sys.argv[1]
-if action=='mtls':
+if action=='ready':
+    # Retry only this positive, non-debiting discovery readiness check. The
+    # subsequent admission assertions must pass once, with no harness retries.
+    for target in ('a','b'):
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline:
+            try:
+                status, body=request('normal','tools/list',{},target)
+                if status==200 and [tool['name'] for tool in body.get('result',{}).get('tools',[])]==['docs_read']:
+                    break
+            except (urllib.error.URLError, TimeoutError):
+                pass
+            time.sleep(0.5)
+        else: raise AssertionError('authenticated gateway discovery not ready')
+    print(json.dumps({'check':'ready','passed':True,'gateways':2}))
+elif action=='mtls':
     import grpc
     from forward_fixture import Request
     message=Request(service_names=['docs'],method='tools/call',mcp_request=b'{"name":"read","arguments":{"key":"fact"}}',
@@ -52,7 +74,7 @@ if action=='mtls':
             pass
     print(json.dumps({'check':'mtls','passed':True}))
 elif action=='base':
-    assert not call('normal',path='stripped'), 'missing policy bearer accepted'
+    assert not call('normal',authenticated=False), 'missing gateway bearer accepted'
     assert not call('normal',42), 'invalid argument forwarded'
     assert not call('normal',params={'name':'docs_read','arguments':{'key':'fact','extra':True}}), 'extra argument forwarded'
     assert not call('missing'), 'missing registration created by invocation'

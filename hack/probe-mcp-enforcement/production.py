@@ -19,6 +19,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from configuration import (PINS, render_gateway, render_workloads, validate_gateway,
+                           validate_gateway_replicas, validate_workloads)
 from forward import GATEWAY
 from run import ROOT, docker
 
@@ -35,6 +37,12 @@ def command(args, timeout=90, check=True):
 
 
 def main():
+    # Fail before creating anything if the reviewed profile or a rendering drifts.
+    policy_resources = render_workloads(POLICY_IMAGE)
+    validate_workloads(policy_resources, POLICY_IMAGE)
+    gateway_configs = {suffix: render_gateway(suffix) for suffix in ('a', 'b')}
+    for suffix, config in gateway_configs.items():
+        validate_gateway(config, suffix)
     os.umask(0o077)
     evidence = Path(tempfile.mkdtemp(prefix='tide-mcp-production-'))
     name = 'tide-mcp-production-' + uuid.uuid4().hex[:12]
@@ -58,14 +66,14 @@ def main():
     def deployment(resource, role, image, args, mounts, env=None, account='default', replicas=1, port=None):
         volumes=[{'name':n,'secret':{'secretName':n}} for n in mounts]
         spec={'serviceAccountName':account,'automountServiceAccountToken':account=='policy',
-            'securityContext':{'runAsUser':1000,'runAsGroup':1000,'fsGroup':1000,'runAsNonRoot':True},
+            'securityContext':{'runAsUser':1000,'runAsGroup':1000,'fsGroup':1000,'runAsNonRoot':True,'seccompProfile':{'type':'RuntimeDefault'}},
             'containers':[{'name':resource,'image':image,'imagePullPolicy':'IfNotPresent','args':args,
                 'env':env or [],'securityContext':{'allowPrivilegeEscalation':False,'readOnlyRootFilesystem':True,'capabilities':{'drop':['ALL']}},
                 'resources':{'requests':{'cpu':'50m','memory':'64Mi'},'limits':{'cpu':'1','memory':'256Mi'}},
                 'volumeMounts':[{'name':n,'mountPath':p,'readOnly':True} for n,p in mounts.items()]}],
             'volumes':volumes,'terminationGracePeriodSeconds':5}
         if port: spec['containers'][0]['readinessProbe']={'tcpSocket':{'port':port},'periodSeconds':1}
-        return obj('Deployment',resource,spec={'replicas':replicas,'selector':{'matchLabels':{'app':resource}},
+        return obj('Deployment',resource,spec={'replicas':replicas,'strategy':{'type':'Recreate'},'selector':{'matchLabels':{'app':resource}},
                    'template':{'metadata':{'labels':{'app':resource,'role':role}},'spec':spec}})
     def service(resource, port):
         return obj('Service',resource,spec={'selector':{'app':resource},'ports':[{'port':port,'targetPort':port}]})
@@ -110,10 +118,11 @@ def main():
         kube('apply','-f',str(ROOT.parent.parent/'config/crd/bases/tideproject.k8s_mcpgrants.yaml'))
         kube('create','namespace',NS)
         kube('apply','-f',str(ROOT.parent.parent/'config/mcp/roles.yaml'))
-        accounts=[obj('ServiceAccount',a) for a in ('registrar','policy','collector')]
-        bindings=[obj('RoleBinding',a,roleRef={'apiGroup':'rbac.authorization.k8s.io','kind':'Role','name':role},
-                      subjects=[{'kind':'ServiceAccount','name':a,'namespace':NS}]) for a,role in [('registrar','mcp-registrar'),('policy','mcp-policy'),('collector','mcp-collector')]]
-        apply(accounts+bindings,'accounts.json')
+        accounts=[obj('ServiceAccount','registrar'),
+            obj('RoleBinding','registrar',roleRef={'apiGroup':'rbac.authorization.k8s.io','kind':'Role','name':'mcp-registrar'},
+                subjects=[{'kind':'ServiceAccount','name':'registrar','namespace':NS}])]
+        accounts += [item for item in policy_resources if item['kind'] in ('ServiceAccount','RoleBinding')]
+        apply(accounts,'accounts.json')
         # A newly installed CRD's object-count quota can initially have unknown
         # status. Wait for the quota controller; never bypass quota admission.
         deadline = time.monotonic() + 450
@@ -155,41 +164,26 @@ def main():
         spec['volumes'].append({'name':'evidence','emptyDir':{}})
         spec['containers'][0]['volumeMounts'].append({'name':'evidence','mountPath':'/evidence'})
         resources += [fixture,service('upstream',8081)]
+        resources += [item for item in policy_resources if item['kind'] in ('Deployment','Service')]
         for suffix in ('a','b'):
-            policy_env={'TIDE_MCP_LEDGER_NAMESPACE':NS,'TIDE_MCP_ISSUER':'https://issuer.invalid','TIDE_MCP_KEY_ID':'fixture',
-                'TIDE_MCP_VERIFY_KEY_FILE':'/secrets/public.pem','TIDE_MCP_GATEWAY_URI':'spiffe://tide.invalid/gateway',
-                'TIDE_MCP_TLS_CERT_FILE':'/secrets/tls.crt','TIDE_MCP_TLS_KEY_FILE':'/secrets/tls.key','TIDE_MCP_CLIENT_CA_FILE':'/secrets/ca.crt'}
-            resources += [deployment('policy-'+suffix,'policy',POLICY_IMAGE,[],{'policy-tls':'/secrets'},
-                env=[{'name':k,'value':v} for k,v in policy_env.items()],account='policy',port=9443),service('policy-'+suffix,9443)]
-            processor={'kind':'remote','host':f'policy-{suffix}.{NS}.svc.cluster.local:9443','failureMode':'failClosed',
-                'requestHeaders':{'allowed':['authorization']},'methods':{'tools/call':'request'},
-                'policies':{'backendTLS':{'root':'/secrets/ca.crt','cert':'/secrets/peer.crt','key':'/secrets/peer.key',
-                    'hostname':f'policy-{suffix}.{NS}.svc.cluster.local'}}}
-            policies={'jwtAuth':{'mode':'strict','preserveToken':True,'issuer':'https://issuer.invalid','audiences':['tide-mcp'],'jwks':{'file':'/secrets/jwks.json'},
-                'jwtValidationOptions':{'requiredClaims':['iss','aud','sub','exp','nbf']}},
-                'authorization':{'rules':['timestamp(int(jwt.nbf)) <= request.startTime && timestamp(int(jwt.exp)) > request.startTime && jwt.gateway == "tools" && jwt.revision == "v1" && jwt.namespace == "fixture" && jwt.project == "fixture" && jwt.role == "executor" && size(jwt.grant) == 64 && jwt.dispatch == jwt.jti']},
-                'mcpAuthorization':{'rules':['mcp.tool.target == "docs" && mcp.tool.name == "read" && "docs_read" in jwt.tools']},
-                'mcpGuardrails':{'processors':[processor]},'retry':{'attempts':1,'codes':[]},'timeout':{'requestTimeout':'5s','backendRequestTimeout':'5s'},
-                'buffer':{'request':{'maxBytes':24576,'failureMode':'failClosed'},'response':{'maxBytes':4096,'failureMode':'failClosed'}}}
-            target={'name':'docs','mcp':{'host':f'http://upstream.{NS}.svc.cluster.local:8081/mcp'},'policies':{
-                'transformations':{'request':{'replace':'{"content-type":"application/json","accept":"application/json, text/event-stream","authorization":"Bearer anonymous-fixture","x-tenant":"approved","mcp-protocol-version":"2025-11-25"}'}}}}
-            config={'frontendPolicies':{'http':{'maxConcurrentRequests':32}},'binds':[{'port':8443,'listeners':[{'protocol':'HTTPS',
-                'tls':{'cert':'/secrets/tls.crt','key':'/secrets/tls.key'},'routes':[{'matches':[{'path':{'exact':'/mcp'}}],
-                'policies':policies,'backends':[{'mcp':{'targets':[target],'prefixMode':'always','statefulMode':'stateless','failureMode':'failClosed'}}]}]}]}]}
-            stripped=json.loads(json.dumps(config['binds'][0]['listeners'][0]['routes'][0]))
-            stripped['matches']=[{'path':{'exact':'/stripped'}}]
-            stripped['policies']['jwtAuth']['preserveToken']=False
-            config['binds'][0]['listeners'][0]['routes'].append(stripped)
+            config = gateway_configs[suffix]
+            validate_gateway(config, suffix)
             resources += [obj('Secret','config-'+suffix,stringData={'config.json':json.dumps(config)}),
                 deployment('gateway-'+suffix,'gateway',GATEWAY,['-f','/config/config.json'],{'gateway-tls':'/secrets','config-'+suffix:'/config'},port=8443),service('gateway-'+suffix,8443)]
         caller=deployment('caller','caller','tide-mcp-qualified-client:local',['-c','import signal; signal.pause()'],{'source':'/source','caller':'/secrets'})
         caller['spec']['template']['spec']['containers'][0]['command']=['python']
         resources.append(caller)
+        validate_workloads(policy_resources, POLICY_IMAGE)
+        validate_gateway_replicas([item for item in resources if item['kind']=='Deployment'
+                                  and item['metadata']['name'].startswith('gateway-')])
+        (evidence/'configuration.json').write_text(json.dumps({'pins':PINS,'gatewayReplicas':2,
+            'requestsPerGateway':16,'policyReplicas':2},indent=2))
+        record('checked-configuration-and-replica-allocation',True)
         apply(resources,'runtime.json')
         for deployment_name in ('upstream','policy-a','policy-b','gateway-a','gateway-b','caller'):
             kube('rollout','status','deployment/'+deployment_name,'--timeout=90s',timeout=100)
-        record('two-authenticated-policy-paths-ready',True)
-        for action in ('mtls','base','restarted','revoked','outage'):
+        record('runtime-pods-ready',True)
+        for action in ('ready','mtls','base','restarted','revoked','outage'):
             if action=='restarted':
                 kube('rollout','restart','deployment','-l','role=policy')
                 for suffix in ('a','b'):kube('rollout','status','deployment/policy-'+suffix,'--timeout=60s',timeout=70)
@@ -214,6 +208,44 @@ def main():
             headers={k.lower():v for k,v in row['headers'].items()}
             clean &= headers.get('authorization')=='Bearer anonymous-fixture' and headers.get('x-tenant')=='approved' and 'cookie' not in headers and 'x-unlisted-scope' not in headers
         record('worker-token-and-scope-not-forwarded',bool(clean))
+        # Seed only retention metadata with the fixture admin. These are not
+        # signed grants and cannot authorize a call. Preserve live ledger state.
+        before = {item['metadata']['name']: item for item in
+                  json.loads(kube('get','mcpgrants','-o','json'))['items']}
+        collector_now = datetime.now(timezone.utc)
+        sentinels = []
+        for resource, age in [('collector-old',20),('collector-recent',5)]:
+            expiry = collector_now - timedelta(minutes=age)
+            stamp = lambda value: value.strftime('%Y-%m-%dT%H:%M:%SZ')
+            sentinels.append(dict(apiVersion='tideproject.k8s/v1alpha3',kind='MCPGrant',
+                metadata={'name':resource,'namespace':NS},spec={'issuer':'https://issuer.invalid',
+                'snapshot':'{}','digest':'a'*64,'limit':2,'issuedAt':stamp(expiry-timedelta(minutes=1)),
+                'expiresAt':stamp(expiry)}))
+        apply(sentinels,'collector-sentinels.json')
+        # Exercise the scheduler as well as the actual collect subcommand. Do
+        # not create a manual Job: CronJob Forbid does not serialize manual Jobs.
+        cron = next(item for item in policy_resources if item['kind']=='CronJob')
+        apply([cron],'collector.json')
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            status = json.loads(kube('get','cronjob','mcp-collector','-o','json'))
+            if status.get('status',{}).get('lastSuccessfulTime'):
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError('scheduled collector did not complete')
+        after = {item['metadata']['name']: item for item in
+                 json.loads(kube('get','mcpgrants','-o','json'))['items']}
+        record('collector-deleted-expired-only', 'collector-old' not in after and 'collector-recent' in after)
+        record('collector-preserved-existing-ledger', all(name in after and
+            all(after[name].get(field)==entry.get(field) for field in ('spec','status'))
+            for name,entry in before.items()))
+        jobs = json.loads(kube('get','jobs','-o','json'))['items']
+        logs = [kube('logs','job/'+job['metadata']['name']) for job in jobs
+                if any(ref['uid']==status['metadata']['uid'] for ref in job['metadata'].get('ownerReferences',[]))
+                and job.get('status',{}).get('succeeded')==1]
+        (evidence/'collector.log').write_text('\n'.join(logs))
+        record('scheduled-collector-command-completed', any('collected expired MCP grants count=1' in log for log in logs))
         (evidence/'images.json').write_text(json.dumps({'gateway':GATEWAY,'kind':NODE,
             'policy':docker('image','inspect',POLICY_IMAGE,'--format','{{.Id}}')},indent=2))
         record('production-enablement',False,scope='M0-M3 still open; no Cilium, manager/Job, restore or public upstream in this component run')

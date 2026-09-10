@@ -55,9 +55,12 @@ The experimental CRD was CLI-scaffolded outside the production API. Its immutabl
 
 The service must use bounded retries, connection pools, request deadlines and conservative clock handling; an uncertain write consumes capacity without a free pass. Check absolute validity again after persistence before returning pass. Preserve fresh Job admission candidates and idempotent retries of the same registration. Retention must outlast every usable credential. Restoring etcd can restore spent capacity, so the [reviewed recovery fence](mcp-enforcement-spike.md) must stop issuance, registration and forwarding and invalidate or wait out old authority before reopening. Kubernetes storage is not a recovery exemption.
 
-## Next implementation slice
+## Remaining qualification sequence
 
-1. Qualify the combined route with TLS/identity/CNI, parser/resource bounds, HTTP/2 and bounded replicas; capture upstream request contents and counts. Include expiry, trust rotation and restore fencing.
+The checked configuration and collector prerequisite is qualified below. Continue
+with [the findings priorities](development-findings.md#current-priorities):
+
+1. Qualify recovery fencing and signing/gateway-client trust rotation, plus parser/resource bounds, HTTP/2 and representative aggregate load. The fixed fixture's replica allocation is not a production capacity proof.
 2. Complete real manager → executor Job → gateway → approved third-party M0–M1 evidence. Exercise live admission and Job retries together with the ledger, using deterministic inference first.
 3. Memory M2 and workload/live inference M3 follow independently. No deployment promotion follows from component checks alone.
 
@@ -152,3 +155,48 @@ rotation and recovery fencing, before enabling a catalog/runtime image. Memory
 remains independently unimplemented. No cloud/account operations or paid model
 calls occurred; private captures, disposable credentials and deployment values
 were kept outside Git.
+
+## Checked configuration and scheduled lifecycle follow-up
+
+The [anonymous profile](../config/mcp/qualification/README.md) now supplies one
+reusable gateway policy and policy/collector workload definition to the actual
+Kind runner. Byte pins and exact rendering checks reject unexpected fields,
+routes and processors; independent safety assertions and dangerous mutation
+tests cover the known configuration failures. This narrow fixture check is not
+a production configuration compiler or an admission policy for arbitrary
+Deployments. The existing CI chart job runs the lightweight regression checks.
+
+A fresh normal-image Kind run passed **27 checks**, with a separate false
+production-enablement record. It reused the production policy image from the
+previous qualification and the same pinned gateway/Kind images. The added
+readiness check completed authenticated single-tool discovery through both
+gateways before raw invocation assertions. The 32-call burst still admitted
+exactly two; restart exhaustion, revocation, policy outage, mTLS identity and
+the four-call upstream/header capture all passed.
+
+The real scheduled collector Job ran under its restricted account and reported
+one deletion. An entry twenty minutes past expiry was removed, an entry five
+minutes past expiry was retained, and all existing grant specs/statuses were
+unchanged. The CronJob has finite scheduling/run deadlines, no retries, bounded
+history/TTL and explicit resource limits. Quota hard and used status initialized
+before registration; the 2,048-object ceiling stayed in place.
+
+The profile configures two gateway Pods with 16 active-request slots each and
+two policy Pods, using `Recreate` to avoid rolling-update surge. This accepts
+update downtime; it does not prove HA, HTTP/2 capacity, administrator-enforced
+scaling limits or remote cancellation. CronJob `Forbid` does not serialize manual
+Jobs. These lifecycle limits are documented as configuration constraints,
+separately from the observed runtime checks.
+
+The approved route has only `/mcp`; the historical `/stripped` diagnostic is no
+longer installed. Offline mutations reject bearer stripping, while the live run
+still rejects an unauthenticated caller. The earlier actual stripped-bearer
+observation above remains historical evidence, not a new HTTP 404 assertion.
+
+Nine offline configuration test groups, the existing acceptance-tool tests,
+Python syntax/CI wiring and chart reproducibility passed. The runner removed its
+owned cluster. No application Go or verifier implementation changed in this
+slice; the prior full Go/550-test Python results above are not represented as
+new runs. Production remains **BLOCKED** for the combined manager/Job/Cilium/
+third-party path, recovery/trust rotation, representative load and M0–M3. Memory
+is still independently unimplemented.

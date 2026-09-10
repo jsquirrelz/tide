@@ -1,0 +1,277 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+        "name": "policy",
+        "namespace": "mcp-ledger"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+        "name": "collector",
+        "namespace": "mcp-ledger"
+      }
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "policy",
+        "namespace": "mcp-ledger"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "mcp-policy"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "policy",
+          "namespace": "mcp-ledger"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "collector",
+        "namespace": "mcp-ledger"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "mcp-collector"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "collector",
+          "namespace": "mcp-ledger"
+        }
+      ]
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "policy",
+        "namespace": "mcp-ledger"
+      },
+      "spec": {
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app": "policy"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "policy",
+              "role": "policy"
+            }
+          },
+          "spec": {
+            "serviceAccountName": "policy",
+            "automountServiceAccountToken": true,
+            "securityContext": {
+              "runAsUser": 1000,
+              "runAsGroup": 1000,
+              "fsGroup": 1000,
+              "runAsNonRoot": true,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "containers": [
+              {
+                "name": "policy",
+                "image": "tide-mcp-policy:local",
+                "imagePullPolicy": "IfNotPresent",
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "readOnlyRootFilesystem": true,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "resources": {
+                  "requests": {
+                    "cpu": "50m",
+                    "memory": "64Mi"
+                  },
+                  "limits": {
+                    "cpu": "1",
+                    "memory": "256Mi"
+                  }
+                },
+                "env": [
+                  {
+                    "name": "TIDE_MCP_LEDGER_NAMESPACE",
+                    "value": "mcp-ledger"
+                  },
+                  {
+                    "name": "TIDE_MCP_ISSUER",
+                    "value": "https://issuer.invalid"
+                  },
+                  {
+                    "name": "TIDE_MCP_KEY_ID",
+                    "value": "fixture"
+                  },
+                  {
+                    "name": "TIDE_MCP_VERIFY_KEY_FILE",
+                    "value": "/secrets/public.pem"
+                  },
+                  {
+                    "name": "TIDE_MCP_GATEWAY_URI",
+                    "value": "spiffe://tide.invalid/gateway"
+                  },
+                  {
+                    "name": "TIDE_MCP_TLS_CERT_FILE",
+                    "value": "/secrets/tls.crt"
+                  },
+                  {
+                    "name": "TIDE_MCP_TLS_KEY_FILE",
+                    "value": "/secrets/tls.key"
+                  },
+                  {
+                    "name": "TIDE_MCP_CLIENT_CA_FILE",
+                    "value": "/secrets/ca.crt"
+                  }
+                ],
+                "volumeMounts": [
+                  {
+                    "name": "policy-tls",
+                    "mountPath": "/secrets",
+                    "readOnly": true
+                  }
+                ],
+                "readinessProbe": {
+                  "tcpSocket": {
+                    "port": 9443
+                  },
+                  "periodSeconds": 1
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "policy-tls",
+                "secret": {
+                  "secretName": "policy-tls"
+                }
+              }
+            ],
+            "terminationGracePeriodSeconds": 5
+          }
+        },
+        "strategy": {
+          "type": "Recreate"
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "policy",
+        "namespace": "mcp-ledger"
+      },
+      "spec": {
+        "selector": {
+          "app": "policy"
+        },
+        "ports": [
+          {
+            "port": 9443,
+            "targetPort": 9443
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "batch/v1",
+      "kind": "CronJob",
+      "metadata": {
+        "name": "mcp-collector",
+        "namespace": "mcp-ledger"
+      },
+      "spec": {
+        "schedule": "* * * * *",
+        "concurrencyPolicy": "Forbid",
+        "startingDeadlineSeconds": 30,
+        "successfulJobsHistoryLimit": 1,
+        "failedJobsHistoryLimit": 1,
+        "jobTemplate": {
+          "spec": {
+            "activeDeadlineSeconds": 45,
+            "backoffLimit": 0,
+            "ttlSecondsAfterFinished": 120,
+            "template": {
+              "spec": {
+                "serviceAccountName": "collector",
+                "automountServiceAccountToken": true,
+                "restartPolicy": "Never",
+                "securityContext": {
+                  "runAsUser": 1000,
+                  "runAsGroup": 1000,
+                  "fsGroup": 1000,
+                  "runAsNonRoot": true,
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
+                },
+                "terminationGracePeriodSeconds": 5,
+                "containers": [
+                  {
+                    "name": "collector",
+                    "image": "tide-mcp-policy:local",
+                    "imagePullPolicy": "IfNotPresent",
+                    "args": [
+                      "collect"
+                    ],
+                    "env": [
+                      {
+                        "name": "TIDE_MCP_LEDGER_NAMESPACE",
+                        "value": "mcp-ledger"
+                      }
+                    ],
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false,
+                      "readOnlyRootFilesystem": true,
+                      "capabilities": {
+                        "drop": [
+                          "ALL"
+                        ]
+                      }
+                    },
+                    "resources": {
+                      "requests": {
+                        "cpu": "25m",
+                        "memory": "32Mi"
+                      },
+                      "limits": {
+                        "cpu": "500m",
+                        "memory": "128Mi"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

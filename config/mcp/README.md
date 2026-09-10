@@ -4,12 +4,20 @@ Production remains **BLOCKED**. This is a source integration and role definition
 not an enabled installation. Keep deployment-specific values and credentials out
 of this repository. The fixed Helm values contract is unchanged.
 
+The [checked anonymous profile](qualification/README.md) supplies the reusable
+gateway policy, bounded policy workloads and scheduled collector for the owned
+Kind probe. Its byte pins and mutation checks protect that fixed qualification
+input; they do not validate arbitrary production configuration.
+
 Install the generated MCPGrant CRD and apply `roles.yaml` **in a dedicated ledger
 namespace**, with no worker/tenant RoleBindings there. Bind the manager service
 account to `mcp-registrar`; bind separate policy and collector accounts to
 `mcp-policy` and `mcp-collector`. Do not bind the generic scaffolded grant editor
 or admin roles to workers or the policy service. Keep the 2,048-object quota;
 exhaustion blocks new registrations. Run collection at least once a minute.
+Wait for both quota hard and used status before treating registration as ready.
+An unknown usage counter correctly denies new grants; do not bypass quota
+admission during startup.
 
 Build with `docker build -f images/mcp-policy/Dockerfile -t tide-mcp-policy:local .`.
 The service accepts no HTTP registration: the manager's authenticated Kubernetes
@@ -42,6 +50,8 @@ UID/resourceVersion preconditions. It never creates or debits entries. Grant
 objects deliberately have no owner reference: Project/Job garbage collection
 must not remove a still-usable budget. Revocation uses a conditional status
 update to `revoked: true`; it cannot be undone.
+The qualification CronJob uses `Forbid`, finite start/run deadlines, no retries,
+and bounded Job history/TTL. Manual Jobs are outside CronJob concurrency control.
 
 Use a read-only root filesystem, non-root UID 1000, dropped capabilities,
 no privilege escalation, seccomp, CPU/memory limits and a maximum of two initial
@@ -51,6 +61,10 @@ The process admits at most 32 simultaneous checks, 16 connections, eight streams
 per connection and 64 KiB protobuf messages. Kubernetes clients and operation
 lifetimes are bounded. These settings are not a remote-execution cancellation
 contract or production capacity proof.
+Pod readiness alone does not prove client connectivity: require authenticated
+discovery through each gateway before qualification assertions. Bound rollout
+surge as well as desired replicas; the fixed fixture uses `Recreate` and accepts
+update downtime. HTTP/2 and representative aggregate load remain unqualified.
 
 Clock skew must be bounded by one second. The policy conservatively excludes the
 first and last second of credential validity. Synchronize clocks and fail closed

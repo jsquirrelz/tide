@@ -39,9 +39,9 @@ Run separately for timing comparisons. `forward.py` owns a Docker bridge, six pi
 
 `compatibility.py` targets only the public Microsoft Learn endpoint with a fixed documentation query, disabled ambient proxies/redirects, byte limits and a 60-second absolute collection deadline. It saves third-party wire data outside the repository. Its `--replay-evidence /private/capture/directory` option repeats SDK compatibility checks without network access. The extra supported-handshake replay is synthetic and isolates output-schema compatibility; it does not establish gateway protocol translation or M1. A compatibility failure is an expected report, not a reason to strip schemas or silently change versions.
 
-`compare.py` scaffolds an experimental Grant API using Kubebuilder in its temporary directory, regenerates manifests with controller-gen, and creates exactly one fresh digest-pinned Kind cluster with a dedicated kubeconfig. It compares conditional status updates against the existing PostgreSQL SQL fixture over persistent client connections. The PostgreSQL container publishes only a loopback port with a random password and removes its anonymous data volume. CEL rejects registration changes, decreasing spent counts, removed status and reversal of revocation. Impersonated fixture principals test registrar/policy RBAC; timed primitive operations use the test administrator. No production CRD is added. The pool/clock/recovery/admission service contract still needs implementation.
+`compare.py` scaffolds an experimental Grant API using Kubebuilder in its temporary directory, regenerates manifests with controller-gen, and creates exactly one fresh digest-pinned Kind cluster with a dedicated kubeconfig. It compares conditional status updates against the existing PostgreSQL SQL fixture over persistent client connections. The PostgreSQL container publishes only a loopback port with a random password and removes its anonymous data volume. CEL rejects registration changes, decreasing spent counts, removed status and reversal of revocation. Impersonated fixture principals test registrar/policy RBAC; timed primitive operations use the test administrator. This historical comparison adds no production CRD. The later ledger/adapter implementation below supplies the admission service; recovery fencing and representative combined qualification remain open.
 
-The experimental envelope is 32 active dispatches, 20 calls each, five-minute validity, a 32-call burst and 10 admissions/second (320 measured calls over 32 seconds per store). A concurrent ConfigMap read/update loop is an orchestration-like API probe, not a TIDE controller workload. A 250 ms p95 sustained-admission target is a selection criterion, not a production SLO. Cold burst timings include connection establishment; PostgreSQL is loopback TCP and Kubernetes uses TLS. Do not extrapolate these samples into a general database ranking or HA guarantee.
+The experimental envelope is 32 active dispatches, 20 calls each, five-minute validity, a 32-call burst and 10 admissions/second (320 measured calls over 32 seconds per store). A concurrent ConfigMap read/update loop is an orchestration-like API probe, not a TIDE controller workload. A 250 ms p95 sustained-admission target is a selection criterion, not a production SLO. Cold burst timings include connection establishment; PostgreSQL is loopback TCP and Kubernetes uses TLS. Do not extrapolate these samples into a general database ranking or HA guarantee. The later production implementation below adopts Kubernetes; the comparison runner remains a historical store experiment.
 
 Cleanup runs on normal exit, exceptions and SIGTERM/interrupt; SIGKILL cannot execute cleanup. Inspect only the runner's reported resource names and private logs after abnormal termination. No existing Kubernetes context is used. Store choice, runtime compatibility and production admission are distinct acceptance decisions.
 
@@ -56,6 +56,7 @@ Run sequentially with Docker, Kind, kubectl, Go and the locked Python environmen
 ```sh
 docker build -t tide-mcp-qualified-client:local -f cmd/tide-langgraph-verifier/Dockerfile .
 docker build -t tide-mcp-policy:local -f images/mcp-policy/Dockerfile .
+python3 hack/probe-mcp-enforcement/test_configuration.py
 cmd/tide-langgraph-verifier/.venv/bin/python hack/probe-mcp-enforcement/production.py
 ```
 
@@ -68,6 +69,22 @@ IDs, and attempt invalid arguments, missing registration, budget exhaustion,
 restart, revocation and policy outage. An anonymous upstream captures exact
 forward counts and headers. Wrong service URI and missing client certificate
 checks exercise the real gRPC listener. Fixture callers have no Kubernetes token.
+
+The runner consumes the [checked anonymous profile](../../config/mcp/qualification/README.md)
+instead of embedding a second gateway/policy configuration. It verifies the exact
+rendering before applying it, uses two gateway Pods with 16 request slots each
+and no rollout surge, and records profile hashes. Positive authenticated
+discovery through both gateways precedes admission assertions. The approved
+profile has only `/mcp`: the earlier `/stripped` diagnostic route is now rejected
+by offline mutation checks, while raw missing-bearer denial remains in the run.
+The original runtime stripped-bearer evidence is retained in the qualification
+history; a missing route's HTTP 404 must not be counted as that evidence.
+
+After raw-call checks, the runner seeds anonymous retention sentinels and applies
+the profile's CronJob. It waits for the actual scheduled collector to complete,
+checks expired-only deletion, grace-period retention and unchanged existing
+ledger state, and retains its logs. The collector has separate identity, finite
+deadlines/resources and bounded Job history. This is not a restore/failover test.
 
 The private evidence directory retains disposable credentials, captures, logs
 and image identities. `TIDE_MCP_POLICY_IMAGE` selects an explicit local diagnostic
