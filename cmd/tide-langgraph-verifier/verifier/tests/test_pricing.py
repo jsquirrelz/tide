@@ -390,3 +390,15 @@ class TestEffectiveTableOverrides:
         assert got == base
         captured = capsys.readouterr()
         assert "claude-haiku-4-5" in captured.err
+
+
+def test_normalized_sdk_input_counts_do_not_double_charge_cache():
+    """LangChain input_tokens includes cached input for both shipped SDKs."""
+    table = {"fixture": {"inputCentsPerMTok": 1000, "outputCentsPerMTok": 2000,
+                         "cacheReadCentsPerMTok": 100, "cacheWriteCentsPerMTok": 1250}}
+    result = pricing.build_usage("openai", "fixture", {
+        "input_tokens": 1_000_000, "output_tokens": 0,
+        "cache_read_tokens": 500_000, "cache_creation_tokens": 0,
+    }, table)
+    assert result["inputTokens"] == 1_000_000
+    assert result["estimatedCostCents"] == 550

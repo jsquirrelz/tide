@@ -241,8 +241,11 @@ def build_usage(
     cache_creation_tokens = _as_count(raw_usage.get("cache_creation_tokens"))
     iterations = _as_count(raw_usage.get("iterations"))
 
+    # LangChain normalizes input_tokens to include cached input. The price
+    # formula takes uncached input plus separately priced cache categories.
     cents, ok = cost(
-        price_table, vendor, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens
+        price_table, vendor, model, max(0, input_tokens - cache_read_tokens - cache_creation_tokens),
+        output_tokens, cache_read_tokens, cache_creation_tokens
     )
     savings = cache_savings(price_table, vendor, model, cache_read_tokens)
 
