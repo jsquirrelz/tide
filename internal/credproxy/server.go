@@ -25,7 +25,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httputil"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,10 +89,10 @@ type Proxy struct {
 	ProviderKeys map[string]string
 
 	// UpstreamOverrides optionally overrides a provider route's compiled
-	// Upstream base URL, keyed by the same Prefix. Empty/absent entries fall
+	// Upstream base URL, keyed by the same Prefix. Absent entries fall
 	// back to the route table's compiled default. Exists so tests and
 	// operator-configured stub endpoints can redirect a route without
-	// touching the compiled table.
+	// touching the compiled table. Invalid or empty entries fail startup.
 	UpstreamOverrides map[string]string
 
 	ListenAddr        string // "127.0.0.1:8443"
@@ -217,6 +216,9 @@ func (p *Proxy) teeBody(body []byte) {
 // to that route's own key; Host is set to that route's upstream Host; all
 // other headers (including anthropic-version) pass through unchanged.
 func (p *Proxy) Handler() (http.Handler, error) {
+	if err := validateUpstreamOverrides(p.UpstreamOverrides); err != nil {
+		return nil, err
+	}
 	// One reverse proxy per KEYED provider route, built once at construction
 	// time. A route with no configured key (absent from p.ProviderKeys) gets
 	// no entry here — Handler refuses a request to that route rather than
@@ -233,12 +235,9 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		if override := p.UpstreamOverrides[route.Prefix]; override != "" {
 			upstreamURL = override
 		}
-		upstream, err := url.Parse(upstreamURL)
+		upstream, err := parseUpstreamURL(upstreamURL)
 		if err != nil {
-			return nil, fmt.Errorf("credproxy: invalid upstream URL %q for %s: %w", upstreamURL, route.Prefix, err)
-		}
-		if upstream.Host == "" {
-			return nil, fmt.Errorf("credproxy: invalid upstream URL %q for %s: missing host", upstreamURL, route.Prefix)
+			return nil, err
 		}
 
 		rp := httputil.NewSingleHostReverseProxy(upstream)

@@ -182,12 +182,10 @@ func main() {
 	// prefix -> upstream URL, for pointing a route at a stub endpoint in
 	// tests/fixtures. A route with no entry here uses the compiled route
 	// table's default upstream.
-	var upstreamOverrides map[string]string
-	if upstreamOverridesRaw != "" {
-		if err := json.Unmarshal([]byte(upstreamOverridesRaw), &upstreamOverrides); err != nil {
-			log.Error(err, "failed to parse -upstream-overrides; falling back to compiled route table defaults")
-			upstreamOverrides = nil
-		}
+	upstreamOverrides, err := credproxy.ParseUpstreamOverrides(upstreamOverridesRaw)
+	if err != nil {
+		log.Error(err, "failed to parse -upstream-overrides; refusing to start")
+		os.Exit(1)
 	}
 
 	// 3. Mint self-signed TLS cert + key into certDir.
