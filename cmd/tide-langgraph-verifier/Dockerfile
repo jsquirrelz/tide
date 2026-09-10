@@ -93,6 +93,7 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 # context has it available; this explicit per-file COPY (not a blanket
 # `verifier/`) is what actually keeps the dev lockfile and test suite out of
 # the shipped image layers.
+COPY cmd/tide-langgraph-verifier/verifier/command_capture.py /app/verifier/command_capture.py
 COPY cmd/tide-langgraph-verifier/verifier/sandbox.py \
      cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/__main__.py \

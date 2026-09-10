@@ -14,6 +14,10 @@ Docker's default seccomp policy blocks namespace creation in the tested environm
 
 The PID namespace is torn down when the command ends or times out, including background children. Filesystem isolation does not authenticate model claims: verify outputs independently, and keep accepted memory and trusted receipts outside agent-controlled storage. Custom runtime images require their own equivalent isolation proof.
 
+## Command output limits
+
+Git reads, model commands and staged gates share a 1 MiB combined stdout/stderr capture limit. Pipes are read concurrently in bounded binary chunks. Exceeding the limit terminates the sandbox, returns exit code 125 and marks the retained output incomplete; a gate cannot pass on overflow. Invalid UTF-8 is replaced during decoding after the byte limit is enforced. A monotonic deadline also covers commands that close their pipes before exiting. Timeout returns 124, and termination reaps the supervisor and closes pipes without an unbounded cleanup read.
+
 ## Local proof
 
 This creates only a disposable container and tmpfs workspace; it makes no model requests:

@@ -26,7 +26,7 @@ Findings from the September 2026 release and inference review. Status distinguis
 
 | F-19 | Fixed; workflow lint passed | The CI chart-drift diagnostic embedded backticks inside double quotes, executing `make helm` again when reporting drift. | Use a literal diagnostic; the new acceptance inventory check shares the existing CI job. |
 
-| F-20 | Open resource-control footgun | Command tools use `subprocess.run(capture_output=True)` without an output-byte limit. A noisy command can grow the runtime buffer before any later trace truncation. | Follow up with bounded streaming/draining and an explicit truncation or overflow result. Timeouts and pod memory limits do not bound the capture buffer. No OOM exploit was run. |
+| F-20 | Fixed; regression and Linux image probe passed | Command tools captured unbounded stdout/stderr before trace truncation. | A red regression returned success after a 2 MiB gate output. All three command paths now share a 1 MiB combined byte bound, explicit overflow failure (125), monotonic timeout and process cleanup. Real subprocess tests and the built-image sandbox probe pass, including background-child cleanup after overflow. |
 
 Live model performance and cloud costs have not been measured. No self-hosted configuration is production-conformant yet.
 

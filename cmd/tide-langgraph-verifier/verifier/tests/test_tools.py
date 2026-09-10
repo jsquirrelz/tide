@@ -48,7 +48,7 @@ def test_git_read_rejects_mutating_subcommands(monkeypatch, git_args: str) -> No
     def _boom(*args, **kwargs):
         raise AssertionError("subprocess must never be spawned for a rejected subcommand")
 
-    monkeypatch.setattr(tools.subprocess, "run", _boom)
+    monkeypatch.setattr(tools.command_capture, "run", _boom)
 
     output = tools.git_read.invoke(git_args)
 
@@ -67,7 +67,7 @@ def test_git_read_rejects_option_injection(monkeypatch, git_args: str) -> None:
     def _boom(*args, **kwargs):
         raise AssertionError("subprocess must never be spawned for an injected option")
 
-    monkeypatch.setattr(tools.subprocess, "run", _boom)
+    monkeypatch.setattr(tools.command_capture, "run", _boom)
 
     output = tools.git_read.invoke(git_args)
 
@@ -94,7 +94,7 @@ def test_git_read_rejects_confinement_escape_options(monkeypatch, git_args: str)
     def _boom(*args, **kwargs):
         raise AssertionError("subprocess must never be spawned for a confinement-escape option")
 
-    monkeypatch.setattr(tools.subprocess, "run", _boom)
+    monkeypatch.setattr(tools.command_capture, "run", _boom)
 
     output = tools.git_read.invoke(git_args)
 
@@ -113,7 +113,7 @@ def test_git_read_allows_diff_copy_detection_after_subcommand(
         captured["args"] = args
         return subprocess.CompletedProcess(args, 0, stdout="ok", stderr="")
 
-    monkeypatch.setattr(tools.subprocess, "run", _fake_run)
+    monkeypatch.setattr(tools.command_capture, "run", _fake_run)
 
     output = tools.git_read.invoke("diff -C HEAD~1")
 
@@ -145,7 +145,7 @@ def test_run_gate_command_fails_closed_when_env_unset(monkeypatch) -> None:
     def _boom(*args, **kwargs):
         raise AssertionError("subprocess must never be spawned when TIDE_GATE_COMMAND is unset")
 
-    monkeypatch.setattr(tools.subprocess, "run", _boom)
+    monkeypatch.setattr(tools.command_capture, "run", _boom)
 
     output = tools.run_gate_command.invoke({})
 
@@ -164,7 +164,7 @@ def test_run_gate_command_ignores_model_supplied_command(monkeypatch) -> None:
         captured["command"] = command
         return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
 
-    monkeypatch.setattr(tools.subprocess, "run", _fake_run)
+    monkeypatch.setattr(tools.command_capture, "run", _fake_run)
 
     tools.run_gate_command.invoke({"command": "printenv ANTHROPIC_API_KEY"})
 
@@ -180,7 +180,7 @@ def test_git_read_pins_cwd_and_timeout(monkeypatch, fixture_worktree: Path) -> N
         captured["kwargs"] = kwargs
         return subprocess.CompletedProcess(args, 0, stdout="ok", stderr="")
 
-    monkeypatch.setattr(tools.subprocess, "run", _fake_run)
+    monkeypatch.setattr(tools.command_capture, "run", _fake_run)
 
     tools.git_read.invoke("status")
 
@@ -202,7 +202,7 @@ def test_run_gate_command_pins_cwd_and_timeout(monkeypatch, fixture_worktree: Pa
         captured["kwargs"] = kwargs
         return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
 
-    monkeypatch.setattr(tools.subprocess, "run", _fake_run)
+    monkeypatch.setattr(tools.command_capture, "run", _fake_run)
 
     tools.run_gate_command.invoke({})
 
@@ -235,7 +235,7 @@ def test_git_read_returns_error_string_when_no_worktree_exists(
     def _boom(*args, **kwargs):
         raise AssertionError("subprocess must never be spawned when the worktree dir is absent")
 
-    monkeypatch.setattr(tools.subprocess, "run", _boom)
+    monkeypatch.setattr(tools.command_capture, "run", _boom)
 
     output = tools.git_read.invoke("log --oneline -1")
 
@@ -254,7 +254,7 @@ def test_run_gate_command_returns_error_string_when_no_worktree_exists(
     def _boom(*args, **kwargs):
         raise AssertionError("subprocess must never be spawned when the worktree dir is absent")
 
-    monkeypatch.setattr(tools.subprocess, "run", _boom)
+    monkeypatch.setattr(tools.command_capture, "run", _boom)
 
     output = tools.run_gate_command.invoke({})
 
@@ -272,7 +272,7 @@ def test_git_read_returns_error_string_on_subprocess_oserror(
     def _raise(*args, **kwargs):
         raise OSError("simulated exec failure")
 
-    monkeypatch.setattr(tools.subprocess, "run", _raise)
+    monkeypatch.setattr(tools.command_capture, "run", _raise)
 
     output = tools.git_read.invoke("log --oneline -1")
 
@@ -293,7 +293,7 @@ def test_git_read_returns_error_string_on_subprocess_timeout(
             cmd="git log", timeout=tools.GIT_READ_TIMEOUT_SECONDS
         )
 
-    monkeypatch.setattr(tools.subprocess, "run", _raise)
+    monkeypatch.setattr(tools.command_capture, "run", _raise)
 
     output = tools.git_read.invoke("log --oneline -1")
 
@@ -313,7 +313,7 @@ def test_run_gate_command_returns_exit_124_on_subprocess_timeout(
             cmd="sleep 999", timeout=tools.GATE_COMMAND_TIMEOUT_SECONDS
         )
 
-    monkeypatch.setattr(tools.subprocess, "run", _raise)
+    monkeypatch.setattr(tools.command_capture, "run", _raise)
 
     output = tools.run_gate_command.invoke({})
 
@@ -467,7 +467,7 @@ def test_run_command_refuses_without_running_when_no_worktree_exists(
     def _boom(*args, **kwargs):
         raise AssertionError("subprocess must never be spawned when the worktree dir is absent")
 
-    monkeypatch.setattr(tools.subprocess, "run", _boom)
+    monkeypatch.setattr(tools.command_capture, "run", _boom)
 
     output = tools.run_command.invoke({"command": "echo should-not-run"})
 
@@ -485,7 +485,7 @@ def test_run_command_returns_exit_124_on_subprocess_timeout(
     def _raise(*args, **kwargs):
         raise subprocess.TimeoutExpired(cmd="sleep 999", timeout=tools.RUN_COMMAND_TIMEOUT_SECONDS)
 
-    monkeypatch.setattr(tools.subprocess, "run", _raise)
+    monkeypatch.setattr(tools.command_capture, "run", _raise)
 
     output = tools.run_command.invoke({"command": "sleep 999"})
 
@@ -499,7 +499,7 @@ def test_run_command_returns_error_string_on_subprocess_oserror(
     def _raise(*args, **kwargs):
         raise OSError("simulated exec failure")
 
-    monkeypatch.setattr(tools.subprocess, "run", _raise)
+    monkeypatch.setattr(tools.command_capture, "run", _raise)
 
     output = tools.run_command.invoke({"command": "echo hi"})
 
@@ -518,7 +518,7 @@ def test_run_command_pins_cwd_and_dedicated_timeout(monkeypatch, fixture_worktre
         captured["kwargs"] = kwargs
         return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
 
-    monkeypatch.setattr(tools.subprocess, "run", _fake_run)
+    monkeypatch.setattr(tools.command_capture, "run", _fake_run)
 
     tools.run_command.invoke({"command": "echo hi"})
 
@@ -557,7 +557,7 @@ def test_run_command_refuses_git_state_mutation_without_running(
     def _boom(*args, **kwargs):
         raise AssertionError("subprocess must never be spawned for a git state mutation")
 
-    monkeypatch.setattr(tools.subprocess, "run", _boom)
+    monkeypatch.setattr(tools.command_capture, "run", _boom)
 
     output = tools.run_command.invoke({"command": command})
 
@@ -648,14 +648,14 @@ def test_run_command_records_on_timeout_and_oserror_too(
     def _raise_timeout(*args, **kwargs):
         raise subprocess.TimeoutExpired(cmd="sleep 999", timeout=tools.RUN_COMMAND_TIMEOUT_SECONDS)
 
-    monkeypatch.setattr(tools.subprocess, "run", _raise_timeout)
+    monkeypatch.setattr(tools.command_capture, "run", _raise_timeout)
     tools.run_command.invoke({"command": "sleep 999"})
     assert "exit=124" in tools.drain_command_trace()[-1]
 
     def _raise_oserror(*args, **kwargs):
         raise OSError("simulated exec failure")
 
-    monkeypatch.setattr(tools.subprocess, "run", _raise_oserror)
+    monkeypatch.setattr(tools.command_capture, "run", _raise_oserror)
     tools.run_command.invoke({"command": "echo hi"})
     assert "exit=1" in tools.drain_command_trace()[-1]
 

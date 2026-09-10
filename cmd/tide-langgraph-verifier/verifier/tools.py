@@ -31,6 +31,8 @@ import shlex
 import shutil
 import stat
 import subprocess
+
+from . import command_capture
 import tempfile
 import time
 
@@ -356,13 +358,10 @@ def git_read(git_args: str) -> str:
         return f"git_read: {_worktree_unavailable_message()}"
 
     try:
-        result = subprocess.run(  # noqa: S603 — fixed argv, no shell, allowlisted subcommand
+        result = command_capture.run(  # noqa: S603 — fixed argv, no shell, allowlisted subcommand
             sandbox.wrap(["git", *tokens], worktree_dir, writable=False),
             cwd=worktree_dir,
-            capture_output=True,
-            text=True,
             timeout=GIT_READ_TIMEOUT_SECONDS,
-            check=False,
         )
     except subprocess.TimeoutExpired:
         # TimeoutExpired is a SubprocessError, NOT an OSError — uncaught it
@@ -372,6 +371,8 @@ def git_read(git_args: str) -> str:
         return f"git_read: command timed out after {GIT_READ_TIMEOUT_SECONDS}s"
     except OSError as exc:
         return f"git_read: could not run git in {worktree_dir!r}: {exc}"
+    if result.returncode == command_capture.OUTPUT_LIMIT_EXIT_CODE:
+        return f"git_read: {result.stderr}\n{result.stdout}"
     return result.stdout or result.stderr
 
 
@@ -457,14 +458,11 @@ def run_command_in_staged_copy(command: str, source_dir: str, timeout: float) ->
         # of staging (production read-only-ness is mount-level, but
         # file-mode read-only-ness must not matter either).
         _ensure_owner_writable(staged_copy)
-        result = subprocess.run(  # noqa: S603 — repository gate command executes inside the required sandbox
+        result = command_capture.run(  # noqa: S603 — repository gate command executes inside the required sandbox
             sandbox.wrap(["/bin/sh", "-c", command], staged_copy),
             shell=False,
             cwd=staged_copy,
-            capture_output=True,
-            text=True,
             timeout=timeout,
-            check=False,
         )
         return (
             result.returncode,
@@ -655,14 +653,11 @@ def run_command(command: str) -> str:
         )
     started_at = time.monotonic()
     try:
-        result = subprocess.run(  # noqa: S603 — model command executes only inside the required sandbox
+        result = command_capture.run(  # noqa: S603 — model command executes only inside the required sandbox
             sandbox.wrap(["/bin/sh", "-c", command], worktree_dir),
             shell=False,
             cwd=worktree_dir,
-            capture_output=True,
-            text=True,
             timeout=RUN_COMMAND_TIMEOUT_SECONDS,
-            check=False,
         )
     except subprocess.TimeoutExpired:
         # See run_gate_command's identical handler above: TimeoutExpired is

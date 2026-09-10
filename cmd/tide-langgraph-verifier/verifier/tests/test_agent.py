@@ -232,14 +232,14 @@ def test_run_agent_ignores_model_supplied_gate_command(monkeypatch, fixture_work
 
     from verifier import tools as verifier_tools
 
-    real_run = verifier_tools.subprocess.run
+    real_run = verifier_tools.command_capture.run
 
     def _spy_run(command, **kwargs):
         if isinstance(command, list) and command[:2] == ["/bin/sh", "-c"]:
             captured["command"] = command[2]
         return real_run(command, **kwargs)
 
-    monkeypatch.setattr(verifier_tools.subprocess, "run", _spy_run)
+    monkeypatch.setattr(verifier_tools.command_capture, "run", _spy_run)
 
     model = _fake_model(
         [

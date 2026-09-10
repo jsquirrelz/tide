@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from verifier import commit, sandbox, tools
+from verifier import command_capture, commit, sandbox, tools
 
 
 def git(*args):
@@ -39,7 +39,7 @@ receipt.write_text("trusted")
 sandbox.check()
 
 def command(text, expected=0):
-    result = subprocess.run(sandbox.wrap(["/bin/sh", "-c", text], str(worktree)), capture_output=True, text=True, timeout=30)
+    result = command_capture.run(sandbox.wrap(["/bin/sh", "-c", text], str(worktree)), cwd=str(worktree), timeout=30)
     assert (result.returncode == 0) == (expected == 0), (text, result.returncode, result.stderr)
     return result
 
@@ -68,13 +68,21 @@ command("(sleep 2; echo late > late.txt) >/dev/null 2>&1 &")
 time.sleep(3)
 assert not (worktree / "late.txt").exists(), "background process survived sandbox teardown"
 try:
-    subprocess.run(sandbox.wrap(["/bin/sh", "-c", "(sleep 2; echo late > late.txt) & sleep 20"], str(worktree)), capture_output=True, timeout=0.5)
+    command_capture.run(sandbox.wrap(["/bin/sh", "-c", "(sleep 2; echo late > late.txt) & sleep 20"], str(worktree)), cwd=str(worktree), timeout=0.5)
 except subprocess.TimeoutExpired:
     pass
 else:
     raise AssertionError("timeout probe did not time out")
 time.sleep(3)
 assert not (worktree / "late.txt").exists(), "background process survived timeout"
+
+# Overflow must terminate even detached descendants inside the PID namespace.
+result = tools.run_command.invoke({"command": "(sleep 2; echo late > overflow-late.txt) >/dev/null 2>&1 & head -c 2097152 /dev/zero"})
+assert "exit_code=125" in result and "output limit exceeded" in result
+code, output = tools.run_command_in_staged_copy("head -c 2097152 /dev/zero", str(worktree), 10)
+assert code == 125 and "output limit exceeded" in output
+time.sleep(3)
+assert not (worktree / "overflow-late.txt").exists(), "background process survived overflow"
 
 # Trusted finalization still updates the shared task branch after the sandbox.
 sha, empty = commit.commit_worktree(str(worktree), "task")
@@ -86,4 +94,4 @@ assert not empty and sha == git("-C", str(repo), "rev-parse", "tide/wt-task")
 code, output = tools.run_command_in_staged_copy("go test ./...", str(worktree), 90)
 assert code == 0, output
 assert not (worktree / "go.sum").exists()
-print("PASS: write isolation, Git protection, process cleanup, trusted commit and staged Go gate")
+print("PASS: write isolation, Git protection, process cleanup, bounded output, trusted commit and staged Go gate")
