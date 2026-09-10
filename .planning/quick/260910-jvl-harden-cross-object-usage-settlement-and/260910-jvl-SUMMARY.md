@@ -60,8 +60,9 @@ and focused plus full checks passed afterward.
 
 At that checkpoint, eight additive rollup sites remained. Higher-level verifiers
 were subsequently migrated; the final reduce migration is recorded below.
-Startup reservation recovery (F-67) remains open: queued and completed-but-
-unsettled Jobs are excluded, and the startup Runnable does not block controllers.
+At that earlier checkpoint, startup reservation recovery (F-67) excluded queued
+and completed-but-unsettled Jobs and did not block controllers. The subsequent
+startup barrier fixes the dispatch race; obligation classification remains open.
 Task missing-receipt settlement (F-68) was committed in `16d4b2a7` with 36 focused
 handler cases. The original 24 absent-Pod/fault cases reproduced zero-cost
 terminal escape or panels stuck waiting for deleted receipts; three additional
@@ -133,6 +134,8 @@ recorded attempt transition, while the production stale-attempt fence remains.
 
 ## Reduce settlement — all additive production callers migrated
 
+Committed as `971f260e`; its chart reproducibility hook passed.
+
 The six judge/filter/tournament charge branches now use recoverable settlement.
 Judge Jobs reuse executor acknowledgement; aggregate filter/tournament usage
 has one finite reduce marker and contributes its cost to the reduce Task.
@@ -157,6 +160,9 @@ checkpoint; this slice does not enable indiscriminate rung retries. F-68 receipt
 collection can still lose evidence before settlement and remains open.
 
 ## Remaining work
+
+Paused at the user's request after the verified reduce checkpoint. Resume from
+[the handoff](../../.continue-here.md); this task remains incomplete.
 
 1. Finish F-67's outstanding-obligation classification across startup, endpoint
    admission and subtree readers; startup gating is now implemented. Finish F-68 across remaining planner/reduce fallback, Job receipt retention

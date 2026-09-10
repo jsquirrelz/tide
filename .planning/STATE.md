@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: All production charge sites migrated; receipt completeness and shared recovery classification remain open
-stopped_at: Qualify receipt completeness and shared reservations, repair outcome recovery including F-70, then combined qualification
-last_updated: "2026-09-10T22:12:54Z"
-last_activity: 2026-09-10 — All six reduce charge branches migrated; actual API recovery and required Go/race checks passed; F-67/F-68/F-70 and M0–M3 open
+status: Paused after verified reduce settlement; receipt completeness and shared recovery classification remain open
+stopped_at: User-requested pause after 971f260e; resume from HANDOFF.json and .continue-here.md
+last_updated: "2026-09-10T22:21:35Z"
+last_activity: 2026-09-10 — Reduce settlement committed as 971f260e; Go/race/lint/chart checks passed; handoff preserves F-67/F-68/F-70 and M0–M3
 progress:
   total_phases: 13
   completed_phases: 13
@@ -15,6 +15,12 @@ progress:
 ---
 
 # Project State
+
+User requested a pause after wrapping up the current work. The verified code
+checkpoint is `971f260e`; resume context is in
+[.continue-here.md](.continue-here.md) and the local, Git-ignored `HANDOFF.json`.
+Continue implementation when the user
+resumes. The long-horizon goal is incomplete and production remains BLOCKED.
 
 ## Project Reference
 
@@ -37,8 +43,8 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Combined manager/Job qualification active; M0–M3 and production recovery remain open
-Last activity: 2026-09-10 — Reduce migration and actual API recovery verified; receipt completeness, shared classifier and outcome/combined recovery open
+Status: Paused in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
+Last activity: 2026-09-10 — Verified reduce migration committed; user-requested handoff records receipt completeness, shared classifier and outcome/combined recovery
 
 ## Performance Metrics
 
