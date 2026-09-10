@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Child-planner and Task settlement verified; F-63/F-67/F-68 and combined recovery remain open
-stopped_at: Fix startup/missing-envelope accounting and migrate eight higher-level verifier/reduce sites, then combined recovery
-last_updated: "2026-09-10T19:49:00Z"
-last_activity: 2026-09-10 — Task settlement and halt recovery committed; required Go/chart checks passed; F-63/F-67/F-68 and M0–M3 open
+status: Task missing-receipt fallback verified; F-63/F-67/F-68 and combined recovery remain open
+stopped_at: Preserve mixed-panel receipt usage, gate startup reservation recovery, then migrate eight verifier/reduce sites and qualify combined recovery
+last_updated: "2026-09-10T20:27:03Z"
+last_activity: 2026-09-10 — Task missing-receipt and uncached Job fencing tests passed; required Go checks passed; broader accounting and M0–M3 open
 progress:
   total_phases: 13
   completed_phases: 13
@@ -23,7 +23,7 @@ See: .planning/PROJECT.md (updated 2026-08-14)
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
 **Current focus:** complete the manager → Job → gateway → approved third-party path under Cilium. The active combined fixture uses real planner/executor/verifier SDKs, reporters and credential routing with deterministic inference. It exposed root usage duplication (F-61), reporter workspace/sandbox failures (F-64) and the obsolete Project-wide output scan (F-65). All three corrections are committed. The final local run passed ten shipped Jobs plus the independent committed-result checker, with one MCP forward/debit and matching usage. The owned cluster was removed. Go lint/unit-envtest, 15 executor and 14 fixture tests passed. Cross-object settlement (F-63), combined negative/recovery/resource cases, actual third-party execution, independent memory M2 and M3/live inference remain open. Production remains BLOCKED; historical milestone percentages do not describe these capabilities.
 
-Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md). F-66 is fixed (`e1a8aa4f`). F-63's three child planners now use bounded pending settlement (`4f7680ea`); interrupted-write, stale-cache, concurrency/race, real API, required Go and chart reproducibility checks passed. Task executor/verifier settlement and atomic halt metadata are verified in `31c15669`, including reservation handoff and Project halt retry. Eight additive higher-level verifier/reduce sites remain, plus startup reservation reconstruction (F-67), missing-envelope cost (F-68) and an unconfirmed historical Project-attribution risk from mutable references. Combined runtime recovery still needs qualification after migration. Turbovec remains an optional future memory-index experiment.
+Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md). F-66 is fixed (`e1a8aa4f`). F-63's three child planners now use bounded pending settlement (`4f7680ea`); interrupted-write, stale-cache, concurrency/race, real API, required Go and chart reproducibility checks passed. Task executor/verifier settlement and atomic halt metadata are verified in `31c15669`, including reservation handoff and Project halt retry. Task missing-receipt fallback now passes 36 handler cases plus six uncached Job identity cases; required Go lint/unit-envtest passed. F-68 remains open for mixed readable/missing panels, higher-level/reduce fallback, receipt retention and dispatch-bound reads. Eight additive verifier/reduce sites, startup reservation reconstruction/admission (F-67) and an unconfirmed historical Project-attribution risk from mutable references also remain. Combined runtime recovery still needs qualification after migration. Turbovec remains an optional future memory-index experiment.
 
 Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-SUMMARY.md). Previous 47-check component evidence remains recorded in [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/260910-gsp-SUMMARY.md). See [qualification](../docs/mcp-qualification.md), [findings](../docs/development-findings.md) and [M0–M3](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
@@ -32,7 +32,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Combined manager/Job qualification active; M0–M3 and production recovery remain open
-Last activity: 2026-09-10 — Task settlement/halt recovery and required Go/chart checks passed; remaining accounting and combined matrix open
+Last activity: 2026-09-10 — Task missing-receipt fallback and required Go checks passed; mixed panels, startup recovery and combined matrix open
 
 ## Performance Metrics
 

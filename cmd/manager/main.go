@@ -757,6 +757,7 @@ func main() {
 		// Mirrors HelmProviderDefaults precedent on Milestone/Phase/Plan reconcilers.
 		Deps: controller.TaskReconcilerDeps{
 			EndpointAdmission: endpointAdmission,
+			CompletionReader:  mgr.GetAPIReader(),
 			Dispatcher:        dispatcher,
 			Budget:            budgetStore,
 			Defaults:          defaults,

@@ -8,9 +8,10 @@ production_gate: BLOCKED
 # Verification scope
 
 F-66, the three child planners and Task executor/verifier settlement are verified
-at this checkpoint (`31c15669` adds the Task paths). Eight higher-level verifier/
-reduce sites, F-67/F-68 and the combined runtime proof remain open; this is not
-an M0–M3 sign-off.
+at this checkpoint (`31c15669` adds the Task paths). Task missing-receipt
+fallback is implemented in the current slice; broader F-68 recovery, eight
+higher-level verifier/reduce sites, F-67 and the combined runtime proof remain
+open. This is not an M0–M3 sign-off.
 
 | Check | Result |
 | --- | --- |
@@ -33,10 +34,13 @@ an M0–M3 sign-off.
 | Task halt phase/metadata after a lost write response | Two RED cases lost loop exit; GREEN commits phase, condition, loop summary and completion time together. |
 | Project halt propagation after an uncertain Task terminal write | Two RED cases missed the Project halt; GREEN terminal retry restores it, then respects a later operator resume. Broader concurrent resume/stale-manager qualification remains open. |
 | Focused planner/Task settlement race run | Passed. |
-| `make lint-fix` | Exit 0, zero issues. |
-| `make test` | Latest run exit 0; complete Go unit/envtest tier, controller 86.431s. The earlier run failed only the newly added approval fixture, corrected as described below. |
+| `make lint-fix` | Final missing-receipt run exit 0, zero issues. |
+| `make test` | Final run exit 0; complete required Go unit/envtest tier, controller 76.902s and podjob 15.836s. The first run exposed the timeout contract described below. |
 | API generation / chart reproducibility | `make manifests generate` and `make helm` passed; Project/Task base and Helm CRDs are committed. The `31c15669` commit hook passed chart reproducibility. Chart values did not change. |
 | `git diff --check` | Passed. |
+| Task missing receipts / malformed or omitted usage / failed and lost tally responses / API failure | Thirty-six focused handler cases passed. Twenty-four initial absent-Pod cases and three omitted-usage cases reproduced the defects before their respective fixes. |
+| Original estimate and pinned endpoint / panel reserve floors / malformed metadata | Focused tests passed; conservative estimates retain uncertainty, while explicit known zero stays known zero. |
+| Uncached Job identity / source / prior attempt / replacement / nonterminal / unavailable API | All six cases passed; a stale cached completion cannot override the configured authoritative reader. |
 | Combined Kind/Cilium recovery after this code change | Not run; remains open. |
 
 Initial post-fix comparisons failed because the fake client stamps object
@@ -75,5 +79,26 @@ a second envelope; previously it described a repair without changing identity.
 
 This slice created no Kind cluster and made no cloud/account operation or paid
 model call. The combined runtime image still needs rebuilding and qualification
-after the remaining accounting migrations. F-67/F-68 are open findings, not
-covered by the passing Task settlement cases.
+after the remaining accounting migrations. F-67 remains open; F-68 now has
+Task fallback coverage but does not yet cover the broader recovery boundaries.
+
+The first full missing-receipt run failed one existing envtest that injected
+`context.DeadlineExceeded` and expected a permanent verifier halt. The updated
+case requires a timeout to preserve Verifying, then injects a confirmed missing
+receipt and requires fail-closed halt. The transport contract is deliberately
+changed; the old test was not treated as an unrelated failure.
+
+
+Final logs: `/tmp/tide-jvl-missing-receipt-focused-4.log`,
+`/tmp/tide-jvl-missing-receipt-lint-3.log`, and
+`/tmp/tide-jvl-missing-receipt-full-2.log`. An intermediate lint attempt caught
+an unmatched brace in a newly added test; the syntax was fixed before the
+final focused, lint and full-suite passes. It is not behavioral RED evidence.
+No API types or markers changed; the required test target regenerated manifests
+and deepcopy output without a tracked change.
+
+Partial panels with a mixture of available and missing receipts are not yet
+qualified. The current all-cohort fallback can omit known seat usage because
+the reader returns an error without partial results. A dedicated regression
+and recovery contract are required before accepting that path; wholly absent
+and wholly malformed/missing-usage panels are the verified cases in this slice.

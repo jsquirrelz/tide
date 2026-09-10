@@ -188,36 +188,62 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 	return errors.New("inference endpoint Project unavailable")
 }
 
-// A killed runtime may have spent tokens without writing its receipt. Preserve
-// that uncertainty instead of settling a named endpoint as a zero-cost Job.
-func namedTerminationMessage(pod *corev1.Pod, term *corev1.ContainerStateTerminated) string {
+// A killed runtime may have spent tokens without writing its receipt. Recover
+// usage uncertainty and endpoint provenance from pinned Pod metadata. Panel reservation
+// labels hold the whole group's estimate, so apportion that estimate per seat.
+func terminationMessageWithUsage(pod *corev1.Pod, term *corev1.ContainerStateTerminated, seats int) (string, error) {
 	message := strings.TrimSpace(term.Message)
-	raw := pod.Annotations[EndpointAnnotation]
-	if raw == "" {
-		return message
+	legacy := pod.Annotations[EndpointAnnotation] == "" && pod.Labels[EndpointLabel] == ""
+	if legacy && message == "" {
+		return message, nil
 	}
-	var e dispatch.InferenceEndpoint
-	if err := json.Unmarshal([]byte(raw), &e); err != nil {
-		return message
+	job := &batchv1.Job{ObjectMeta: *pod.ObjectMeta.DeepCopy()}
+	if seats > 1 && job.Labels["tideproject.k8s/estimated-cost"] != "" {
+		cents, err := strconv.ParseInt(job.Labels["tideproject.k8s/estimated-cost"], 10, 64)
+		if err != nil || cents < 0 {
+			return "", errors.New("invalid Pod reservation estimate")
+		}
+		perSeat := cents / int64(seats)
+		if cents%int64(seats) != 0 {
+			perSeat++
+		}
+		job.Labels["tideproject.k8s/estimated-cost"] = strconv.FormatInt(perSeat, 10)
 	}
-	if err := e.ValidateResolved(pod.Namespace); err != nil {
-		return message
+	fallback, err := UnknownCompletionUsage([]*batchv1.Job{job})
+	if err != nil {
+		return "", err
 	}
 	var out map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(message), &out); err != nil || out == nil {
-		out = map[string]json.RawMessage{"exitCode": json.RawMessage(`1`), "reason": json.RawMessage(`"named endpoint runtime ended without a readable receipt"`)}
+		if legacy {
+			return "", errors.New("runtime ended without a readable receipt")
+		}
+		out = map[string]json.RawMessage{"exitCode": json.RawMessage(`1`), "reason": json.RawMessage(`"runtime ended without a readable receipt"`)}
 	}
 	var usage dispatch.Usage
-	if err := json.Unmarshal(out["usage"], &usage); err == nil && usage.EndpointName == e.Name &&
-		usage.EndpointDigest == e.Digest && usage.EstimatedCostCents >= 0 && usage.CostSource != "" {
-		return message
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(out["usage"], &fields)
+	if err := json.Unmarshal(out["usage"], &usage); err == nil && string(fields["estimatedCostCents"]) != "null" && len(fields["estimatedCostCents"]) > 0 &&
+		usage.EstimatedCostCents >= 0 && usage.InputTokens >= 0 && usage.OutputTokens >= 0 &&
+		(legacy || (usage.EndpointName == fallback.EndpointName && usage.EndpointDigest == fallback.EndpointDigest && usage.CostSource != "")) {
+		if usage.CostUnknown && usage.EstimatedCostCents < fallback.EstimatedCostCents {
+			// An explicitly unreconciled runtime report must retain the
+			// dispatch estimate even when the endpoint's own floor was lower.
+			usage.EstimatedCostCents = fallback.EstimatedCostCents
+			out["usage"], _ = json.Marshal(usage)
+			encoded, _ := json.Marshal(out)
+			return string(encoded), nil
+		}
+		return message, nil
 	}
-	usage.EndpointName = e.Name
-	usage.EndpointDigest = e.Digest
-	usage.CostUnknown = true
-	usage.CostSource = "reservation-unsettled"
-	usage.EstimatedCostCents = e.ReserveCents
-	out["usage"], _ = json.Marshal(usage)
+	if len(out["exitCode"]) == 0 && len(out["gateDecision"]) == 0 && len(out["verdict"]) == 0 {
+		out["exitCode"] = json.RawMessage(`1`)
+		out["reason"] = json.RawMessage(`"runtime receipt omitted usage and outcome"`)
+	}
+	if len(out["completedAt"]) == 0 && !term.FinishedAt.IsZero() {
+		out["completedAt"], _ = json.Marshal(term.FinishedAt.Time)
+	}
+	out["usage"], _ = json.Marshal(fallback)
 	encoded, _ := json.Marshal(out)
-	return string(encoded)
+	return string(encoded), nil
 }

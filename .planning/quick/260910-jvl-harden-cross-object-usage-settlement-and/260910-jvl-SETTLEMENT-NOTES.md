@@ -155,3 +155,42 @@ cleared by this design note.
   a later resume without re-halting. This is eventual cross-object recovery,
   not an atomic Task/Project condition transaction; broader concurrent resume
   and stale-manager fencing remain in combined qualification.
+
+
+## Task missing-receipt recovery
+
+Task executor and verifier fallback derives unknown usage from the completed
+Job's persisted estimate and pinned endpoint profile. Current manager endpoint
+configuration and the in-memory reservation map are not recovery authorities.
+Malformed persisted estimates/profiles fail closed; a historical legacy Job
+with no estimate records explicit unknown/unquantified usage. Missing receipt
+cost is a conservative debit, not a reconciled provider bill.
+
+A panel repeats its group estimate on each seat Job. For a wholly unreadable
+panel, recovery verifies each expected Job is terminal and debits the maximum
+shared estimate or the sum of individual endpoint reserve floors, whichever is
+larger. Pod receipt normalization apportions the shared estimate per seat,
+rounding up. A partially running cohort remains retryable. API read errors do
+not establish missing receipts and must not advance terminal state or release
+reservations. The existing bounded settlement handles failed/lost tally writes
+and deduplicates retries before terminal completion.
+
+Open recovery boundaries: panel size/profile changes after dispatch need a
+pinned cohort contract; the ten-minute Job TTL can erase unconsumed estimates
+and receipts; highest-available-attempt Pod selection is not a request bound to
+one dispatch and may choose older evidence when the current receipt is absent.
+That last case is a source-level risk pending a dedicated regression, not a
+new runtime qualification result. Higher-level/reduce fallback and historical
+missing estimates remain outside this verified Task slice.
+
+The F-67 audit also found that the manager's recovery Runnable starts alongside
+controllers under controller-runtime v0.24.1 and logs failure without closing
+admission. Replacing its `status.active` filter alone would leave a recovery /
+settlement race. Named endpoint admission's terminal-Job budget exclusion and
+the subtree reservation index need the same outstanding-obligation definition.
+
+Partial panels need a separate recovery test before promotion: the current
+reader discards partial results on error, so a whole-cohort estimate can omit
+known cost/tokens from readable seats. This is a source-level finding, not a
+passing mixed-panel qualification. Preserve known per-seat usage and uncertainty
+for missing seats without double-counting the shared reservation.

@@ -154,11 +154,15 @@ type PodStatusEnvelopeReader struct {
 	Fallback EnvelopeReader
 }
 
+// ErrEnvelopeReadUnavailable distinguishes an unavailable Pod API from an
+// absent or malformed receipt. Callers must retry without settling usage.
+var ErrEnvelopeReadUnavailable = errors.New("termination envelope API unavailable")
+
 func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error) {
 	var pods corev1.PodList
 	if r.Client != nil {
 		if err := r.Client.List(ctx, &pods, client.MatchingLabels{"tideproject.k8s/task-uid": taskUID}); err != nil {
-			return pkgdispatch.EnvelopeOut{}, fmt.Errorf("list pods for task %s: %w", taskUID, err)
+			return pkgdispatch.EnvelopeOut{}, fmt.Errorf("%w: list pods for task %s: %w", ErrEnvelopeReadUnavailable, taskUID, err)
 		}
 		// Phase 58-06: a retried Task leaves one terminated executor pod PER
 		// attempt coexisting under the same task-uid label for up to the
@@ -186,7 +190,10 @@ func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskU
 				if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
 					continue
 				}
-				msg := namedTerminationMessage(&pod, status.State.Terminated)
+				msg, err := terminationMessageWithUsage(&pod, status.State.Terminated, 1)
+				if err != nil {
+					return pkgdispatch.EnvelopeOut{}, fmt.Errorf("invalid termination usage metadata: %w", err)
+				}
 				if msg == "" {
 					continue
 				}
@@ -280,14 +287,14 @@ func (r *PodStatusEnvelopeReader) readVerifierTermination(ctx context.Context, t
 		kind = "filter-" + string(JobKindVerifier)
 	}
 	if r.Client == nil {
-		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("no client configured to read %s termination envelope for task %s", kind, taskUID)
+		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("%w: no client configured to read %s termination envelope for task %s", ErrEnvelopeReadUnavailable, kind, taskUID)
 	}
 	var pods corev1.PodList
 	if err := r.Client.List(ctx, &pods, client.MatchingLabels{
 		"tideproject.k8s/task-uid": taskUID,
 		"tideproject.k8s/role":     string(JobKindVerifier),
 	}); err != nil {
-		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("list %s pods for task %s: %w", kind, taskUID, err)
+		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("%w: list %s pods for task %s: %w", ErrEnvelopeReadUnavailable, kind, taskUID, err)
 	}
 
 	bestAttempt := -1
@@ -300,7 +307,10 @@ func (r *PodStatusEnvelopeReader) readVerifierTermination(ctx context.Context, t
 			if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
 				continue
 			}
-			msg := namedTerminationMessage(&pod, status.State.Terminated)
+			msg, err := terminationMessageWithUsage(&pod, status.State.Terminated, 1)
+			if err != nil {
+				return pkgdispatch.EnvelopeOut{}, fmt.Errorf("invalid termination usage metadata: %w", err)
+			}
 			if msg == "" {
 				continue
 			}
@@ -452,7 +462,10 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 			if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
 				continue
 			}
-			msg := namedTerminationMessage(&pod, status.State.Terminated)
+			msg, err := terminationMessageWithUsage(&pod, status.State.Terminated, expectedSeats)
+			if err != nil {
+				return nil, fmt.Errorf("invalid termination usage metadata: %w", err)
+			}
 			if msg == "" {
 				continue
 			}

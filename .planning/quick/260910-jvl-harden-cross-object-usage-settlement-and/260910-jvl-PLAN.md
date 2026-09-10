@@ -39,7 +39,7 @@ Do not assume a status marker on another object supplies atomic settlement.
 
 <task type="auto">
   <name>2. Introduce bounded recoverable cross-object settlement</name>
-  <files>api/v1alpha3/*_types.go; internal/budget/; internal/controller/; cmd/manager/main.go; generated CRDs/deepcopies through make only</files>
+  <files>api/v1alpha3/*_types.go; internal/budget/; internal/controller/; internal/dispatch/podjob/; cmd/manager/main.go; generated CRDs/deepcopies through make only</files>
   <action>
     Specify the transaction and fault boundaries before implementation. Carry
     source UID, dispatch identity and an authoritative completion fence. Prefer
@@ -51,6 +51,11 @@ Do not assume a status marker on another object supplies atomic settlement.
     Migrate all production RollUpUsage sites and preserve known/unknown cost,
     loop iteration semantics and existing execution/evidence boundaries. If a
     proposed mechanism cannot prove these properties, revise it before rollout.
+    Include F-67/F-68: recover outstanding reservations before dispatch starts,
+    and derive missing-receipt unknown usage from the original Job's scoped
+    identity, estimate and pinned endpoint rather than current configuration.
+    Keep transient API/transport failures retryable. Qualify absent Pods,
+    malformed receipts, verifier panels and interrupted fallback settlement.
   </action>
   <verify>Fault-injection tests cover tally/marker/ack boundaries and every migrated family; API generation, lint and full Go tests pass.</verify>
 </task>

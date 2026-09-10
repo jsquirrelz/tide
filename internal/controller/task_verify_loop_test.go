@@ -34,6 +34,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -395,6 +396,15 @@ var _ = Describe("Task loop: verifier verdict consumption (Phase 51 Plan 07, Ver
 		r := newVerifyDispatchTaskReconciler(envReader)
 		name := types.NamespacedName{Name: taskName, Namespace: "default"}
 		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+		Expect(err).To(MatchError(context.DeadlineExceeded))
+		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())
+		Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseVerifying),
+			"a read timeout must remain retryable without consuming the verdict")
+
+		// A later successful read establishes that the receipt is missing.
+		// Transport failure alone is not evidence of a failed verifier.
+		envReader.SetErr(string(task.UID), errors.New("verifier receipt missing"))
+		_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(k8sClient.Get(ctx, name, task)).To(Succeed())

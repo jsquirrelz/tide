@@ -211,6 +211,9 @@ var ErrParentUnresolved = errors.New("no parent Project found via label or owner
 // dispatch with" — they're concurrency limiters, not dispatch-tier deps.
 type TaskReconcilerDeps struct {
 	EndpointAdmission *podjob.EndpointAdmission
+	// CompletionReader is uncached in the manager. Missing receipts must be
+	// reconciled against the original Job/cohort before recording fallback cost.
+	CompletionReader client.Reader
 
 	Dispatcher     dispatch.Dispatcher
 	Budget         *budget.Store
@@ -2050,7 +2053,13 @@ func synthesizeNoEnvelopeOut(task *tideprojectv1alpha3.Task, completedJob *batch
 	if completedJob == nil {
 		return out
 	}
+	if completedJob.Status.CompletionTime != nil {
+		out.CompletedAt = completedJob.Status.CompletionTime.Time
+	}
 	for _, c := range completedJob.Status.Conditions {
+		if (c.Type == batchv1.JobComplete || c.Type == batchv1.JobFailed) && c.Status == corev1.ConditionTrue && !c.LastTransitionTime.IsZero() {
+			out.CompletedAt = c.LastTransitionTime.Time
+		}
 		if c.Type == batchv1.JobFailed && c.Status == corev1.ConditionTrue {
 			if c.Reason == jobReasonDeadlineExceeded {
 				out.TerminalReason = pkgdispatch.TerminalReasonCapExceeded
@@ -2082,12 +2091,27 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 	// Read the EnvelopeOut from the PVC-backed reader (Blocker #2/#3 path).
 	out, err := r.Deps.EnvReader.ReadOut(ctx, string(project.UID), string(task.UID))
 	if err != nil {
+		if retryableReceiptRead(err) {
+			return ctrl.Result{}, err
+		}
 		// 50-06 Task 2: synthesize a terminal envelope so span identity
 		// (LoopRunID/AttemptID) survives envelope loss and, for a wall-clock
 		// (ActiveDeadlineSeconds) Job kill, TerminalReason is classified as
 		// cap_exceeded — the only place that classification can ever happen,
 		// since the SIGKILLed pod never wrote out.json.
 		synthOut := synthesizeNoEnvelopeOut(task, completedJob)
+		var usageErr error
+		synthOut.Usage, usageErr = r.missingTaskCompletionUsage(ctx, task, project, completedJob, false, 1)
+		if usageErr != nil {
+			return ctrl.Result{}, usageErr
+		}
+		if usageErr = budget.RollUpExecutorUsage(ctx, r.Client, project, task, synthOut.Usage, podjob.JobName(task.UID, task.Status.Attempt)); usageErr != nil {
+			return ctrl.Result{}, usageErr
+		}
+		if task.Status.Phase != tideprojectv1alpha3.LevelPhaseRunning && task.Status.Phase != "" {
+			return ctrl.Result{}, nil
+		}
+		settleExecutorReservation = true
 
 		// TRACE-01/D-07: EnvelopeReadFailed is the only Task terminal path
 		// reachable with envReadOK=false — the degraded-envelope span (Option B,
@@ -2107,8 +2131,9 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 			message = synthOut.Reason + ": " + message
 		}
 
-		patch := client.MergeFrom(task.DeepCopy())
+		patch := client.MergeFromWithOptions(task.DeepCopy(), client.MergeFromWithOptimisticLock{})
 		task.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
+		task.Status.CompletedAt = &metav1.Time{Time: synthOut.CompletedAt}
 		meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
 			Type:               tideprojectv1alpha3.ConditionFailed,
 			Status:             metav1.ConditionTrue,
@@ -2119,11 +2144,8 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 		if patchErr := r.Status().Patch(ctx, task, patch); patchErr != nil {
 			return ctrl.Result{}, patchErr
 		}
-		settleExecutorReservation = true
-		// Deliberate exclusion: EnvelopeReadFailed performs no budget.RollUpUsage
-		// and no emitTaskMetrics — task counters keep strict parity with the D-12
-		// budget-rollup commit points (seams 1 and 2 only, per CR-02 scope). Widening
-		// to envelope-less failures is a deliberate non-goal of this gap closure.
+		// Usage is durable before the terminal transition. Metrics remain a
+		// separate delivery channel and are not the accounting authority.
 		return ctrl.Result{}, nil
 	}
 
@@ -5186,24 +5208,7 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 		// k<=1 path (SC2), seeing exactly one GateDecision as it always has.
 		results, pErr := readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID), panel.K)
 		if pErr != nil {
-			if errors.Is(pErr, podjob.ErrPanelSeatsIncomplete) {
-				// Ordinary requeue — never a partial reduce (mirrors
-				// computeTidepoolReadiness's own "not all terminal yet"
-				// discipline). checkVerifyingState's own all-K-terminal gate
-				// normally prevents this from firing; this is defense-in-depth
-				// against the reader's own notion of "terminal" (Pod
-				// termination messages) lagging the Job-terminal check.
-				return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
-			}
-			synthOut := synthesizeNoEnvelopeOut(task, verifierJob)
-			r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, synthOut, false)
-			if err := r.settleVerifierSpend(ctx, task, project, synthOut); err != nil {
-				return ctrl.Result{}, err
-			}
-			if task.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifying {
-				return ctrl.Result{}, nil
-			}
-			return r.haltVerify(ctx, task, project, synthOut, pErr.Error(), "VerifierEnvelopeUnreadable", tideprojectv1alpha3.ExitEscalated)
+			return r.handleMissingVerifierReceipt(ctx, task, project, verifierJob, panel.K, pErr)
 		}
 		decisions := make([]pkgdispatch.GateDecision, len(results))
 		for i, res := range results {
@@ -5216,24 +5221,11 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 		// comment.
 		out = synthesizePanelTerminalEnvelope(task, verifierJob, reduced, sumPanelUsage(results))
 	} else {
-		// ---- EVERYTHING BELOW THIS LINE IS THE ORIGINAL k<=1 single-verifier read, UNCHANGED ----
+		// Read the single verifier receipt before interpreting its verdict.
 		var err error
 		out, err = readVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID))
 		if err != nil {
-			// Fail-closed (mirrors handleJobCompletion's EnvelopeReadFailed path,
-			// :1251): a Task whose verifier envelope cannot be read is never
-			// Succeeded. synthesizeNoEnvelopeOut preserves LoopRunID/AttemptID
-			// identity through the degraded envelope (same task.UID+Attempt tuple
-			// buildVerifierEnvelopeIn stamped at dispatch time).
-			synthOut := synthesizeNoEnvelopeOut(task, verifierJob)
-			r.emitEvaluatorSpanForVerifier(ctx, task, project, verifierJob, synthOut, false)
-			if err := r.settleVerifierSpend(ctx, task, project, synthOut); err != nil {
-				return ctrl.Result{}, err
-			}
-			if task.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifying {
-				return ctrl.Result{}, nil
-			}
-			return r.haltVerify(ctx, task, project, synthOut, err.Error(), "VerifierEnvelopeUnreadable", tideprojectv1alpha3.ExitEscalated)
+			return r.handleMissingVerifierReceipt(ctx, task, project, verifierJob, 1, err)
 		}
 	}
 

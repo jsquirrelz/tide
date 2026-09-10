@@ -59,10 +59,20 @@ OnExhaustion without GateCommand; it was corrected to use a real contract,
 and focused plus full checks passed afterward.
 
 Eight additive rollup sites remain in higher-level verifiers and reduce paths.
-Startup reservation recovery (F-67) and missing-envelope cost (F-68) also remain
-open: inactive Jobs are excluded from reconstruction, and a missing envelope
-has no conservative usage debit. These findings are confirmed from source/test
-behavior; complete startup/missing-envelope fault qualification still needs work.
+Startup reservation recovery (F-67) remains open: queued and completed-but-
+unsettled Jobs are excluded, and the startup Runnable does not block controllers.
+Task missing-receipt settlement (F-68) is now implemented and passes 36 focused
+handler cases. The original 24 absent-Pod/fault cases reproduced zero-cost
+terminal escape or panels stuck waiting for deleted receipts; three additional
+legacy cases reproduced omitted usage becoming known zero. Fallback now uses
+the completed Job estimate and pinned endpoint, records one unknown dispatch
+and Task cost through the bounded protocol, and retries API read failures.
+An uncached Job reader fences source identity, prior attempts, replacement and
+nonterminal Jobs; all six cases pass. Panels verify the terminal cohort and
+count the shared estimate once. Named
+Pod fallback apportions the group estimate per seat. Missing legacy estimates
+are explicitly unquantified, never known free. The final `make lint-fix` and `make test` passed (controller 76.902s);
+no API/generated output changed. Broader F-68 recovery remains open.
 See
 [settlement notes](260910-jvl-SETTLEMENT-NOTES.md), including an unconfirmed
 attribution risk when mutable ancestor references change after dispatch.
@@ -76,8 +86,11 @@ not expanded.
 
 ## Remaining work
 
-1. Reproduce and fix F-67/F-68's startup reservation and missing-envelope
-   accounting, preserving dispatch/endpoint provenance and unknown cost.
+1. Qualify mixed readable/missing panel receipts without discarding known seat
+   usage, then gate startup reconciliation/admission on authoritative reservation
+   recovery (F-67). Finish F-68 across higher-level/reduce fallback, Job receipt
+   retention and dispatch-bound receipt selection. Qualify historical missing estimates
+   and panel configuration changes without inventing provider charges.
 2. Extend the bounded protocol to the eight higher-level verifier/reduce sites,
    with handler fault injection, terminal/leaf/reservation ordering, stable
    Project attribution and recovery after every write boundary. Plan/Phase/
