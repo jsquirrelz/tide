@@ -59,7 +59,7 @@ OnExhaustion without GateCommand; it was corrected to use a real contract,
 and focused plus full checks passed afterward.
 
 At that checkpoint, eight additive rollup sites remained. Higher-level verifiers
-are now migrated below; six judge/filter/tournament sites remain.
+were subsequently migrated; the final reduce migration is recorded below.
 Startup reservation recovery (F-67) remains open: queued and completed-but-
 unsettled Jobs are excluded, and the startup Runnable does not block controllers.
 Task missing-receipt settlement (F-68) was committed in `16d4b2a7` with 36 focused
@@ -131,16 +131,40 @@ generation completed. The first full run exposed a fixture reading the previous
 Plan attempt through its cache: its next explicit reconcile now waits for the
 recorded attempt transition, while the production stale-attempt fence remains.
 
+## Reduce settlement — all additive production callers migrated
+
+The six judge/filter/tournament charge branches now use recoverable settlement.
+Judge Jobs reuse executor acknowledgement; aggregate filter/tournament usage
+has one finite reduce marker and contributes its cost to the reduce Task.
+Reservations release after acknowledgement. Winner labels and unscoped failed
+outcomes can retry after a lost bookkeeping response. Ambiguous legacy winner
+markers and missing persisted tournament usage require reconciliation.
+
+The initial 36 handler cases reproduced failed/lost charge and marker writes.
+The final 38-case matrix includes two missing-persisted-usage regressions;
+12 before/after-write cases, three legacy ambiguity cases and an older-attempt
+case pass. A real envtest API case observes `lane=reduce` plus its pending cost,
+recovers without an envelope, then replays a stale source without recharging.
+Lint reports zero issues; `make test` passed (controller 108.331s); settlement
+race checks passed (4.617s); manifests, DeepCopy and Helm generation passed.
+Three fake-client fixtures needed Project status-subresource registration:
+the old non-fatal rollup had swallowed their write errors. The legacy additive
+helper remains available for tests, with no production controller callers.
+
+F-70 records a separate source-level filter-regeneration recovery risk. Parent
+iteration, next-round creation and old-reduce parking still need a bounded
+checkpoint; this slice does not enable indiscriminate rung retries. F-68 receipt
+collection can still lose evidence before settlement and remains open.
+
 ## Remaining work
 
 1. Finish F-67's outstanding-obligation classification across startup, endpoint
    admission and subtree readers; startup gating is now implemented. Finish F-68 across remaining planner/reduce fallback, Job receipt retention
    and binding the remaining readers to their dispatches. Qualify historical
    missing estimates and panel configuration changes without inventing provider charges.
-2. Extend the bounded protocol to the six additive judge/filter/tournament
-   sites, with handler fault injection, terminal/leaf/reservation ordering,
-   stable Project attribution and recovery after every write boundary. Qualify
-   the remaining higher-level terminal/loop/halt recovery separately.
+2. Qualify stable Project attribution and the remaining higher-level
+   terminal/loop/halt recovery. Reproduce and fix F-70 with a bounded filter
+   regeneration decision before advancing the parent iteration.
 3. Rebuild the manager and rerun affected combined accounting/recovery cases in
    an owned Kind/Cilium cluster (Task 3); continue 260910-hvk's negative/recovery,
    trust, resource and approved third-party matrix afterward.

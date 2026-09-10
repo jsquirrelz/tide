@@ -63,6 +63,10 @@ Do not assume a status marker on another object supplies atomic settlement.
     readable seat usage and estimate only missing receipts. Reject ambiguous
     duplicate Pods, old-attempt evidence and transport failures. Quorum may
     reduce valid dissent but must not approve unavailable outcome receipts.
+    Track F-70 separately: reproduce interrupted rung-filter regeneration
+    after parent iteration changes and before next-round creation/old-round
+    parking. Persist a bounded source/target decision before progressing the
+    iteration and qualify retries without extra rounds or silent holds.
   </action>
   <verify>Fault-injection tests cover tally/marker/ack boundaries and every migrated family; API generation, lint and full Go tests pass.</verify>
 </task>

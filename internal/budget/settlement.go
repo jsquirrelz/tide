@@ -18,6 +18,7 @@ package budget
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
@@ -29,6 +30,11 @@ import (
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
+
+// ErrLegacyReduceSettlement requires explicit accounting reconciliation. The
+// historical winner marker could precede either a failed or a successful charge;
+// neither charging again nor acknowledging without a charge is justified.
+var ErrLegacyReduceSettlement = errors.New("budget: legacy reduce outcome has no billing acknowledgement; accounting reconciliation required")
 
 // RollUpPlannerUsage settles one child planner using a bounded Project recovery
 // record. Project tally + pending record commit together; source acknowledgement
@@ -59,6 +65,35 @@ func RollUpExecutorUsage(ctx context.Context, c client.Client, project *tidev1al
 // of the executor marker for the same attempt.
 func RollUpTaskVerifierUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, task *tidev1alpha3.Task, usage pkgdispatch.Usage, dispatchID string) error {
 	return rollUpSourceUsage(ctx, c, project, task, usage, dispatchID, "verifier")
+}
+
+// ReduceDispatchID identifies one aggregate filter/tournament charge. Candidate
+// verifier Jobs have separate UIDs; the bounded acknowledgement lives on the
+// reduce Task and is independent of any later merge executor charge.
+func ReduceDispatchID(task *tidev1alpha3.Task) string {
+	return fmt.Sprintf("tide-reduce-%s-%d", task.UID, task.Status.Attempt)
+}
+
+// RollUpReduceUsage settles aggregate filter/tournament usage before routing.
+func RollUpReduceUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, task *tidev1alpha3.Task, usage pkgdispatch.Usage) error {
+	if task == nil {
+		return fmt.Errorf("budget: reduce settlement requires a Task")
+	}
+	return rollUpSourceUsage(ctx, c, project, task, usage, ReduceDispatchID(task), "reduce")
+}
+
+func legacyReduceOutcome(source client.Object, lane, marker, dispatchID string) bool {
+	if marker == dispatchID {
+		return false
+	}
+	task, ok := source.(*tidev1alpha3.Task)
+	if !ok || task.Status.TidepoolWinnerSettledUID != fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt) {
+		return false
+	}
+	if lane == "reduce" {
+		return true
+	}
+	return lane == "executor" && task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil && task.Spec.Tidepool.Reduce.Strategy == "judge"
 }
 
 // RollUpVerifierUsage acknowledges higher-level verifier usage before outcomes
@@ -157,6 +192,9 @@ func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alph
 			}
 			if *marker != dispatchID && !apiequality.Semantic.DeepEqual(settlementSpec(current), settlementSpec(source)) {
 				return fmt.Errorf("source spec changed; retry current completion")
+			}
+			if legacyReduceOutcome(current, lane, *marker, dispatchID) {
+				return ErrLegacyReduceSettlement
 			}
 			// Even an apparent no-op must validate the cached marker/attempt.
 			fence := client.MergeFromWithOptions(current.DeepCopyObject().(client.Object), client.MergeFromWithOptimisticLock{})
@@ -312,6 +350,8 @@ func settlementSource(source client.Object, lane string) (kind string, marker *s
 			return "Task", &v.Status.ExecutorRolledUpUID, fmt.Sprintf("tide-task-%s-%d", v.UID, v.Status.Attempt), nil
 		case "verifier":
 			return "Task", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-task-%s-%d", v.UID, v.Status.Attempt), nil
+		case "reduce":
+			return "Task", &v.Status.ReduceRolledUpUID, ReduceDispatchID(v), nil
 		}
 	}
 	if lane != "" {

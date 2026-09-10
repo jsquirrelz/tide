@@ -471,7 +471,7 @@ func TestHandleTidepoolFilterCompletion_TwoClearers_LowerScoreWins_CarriesOnlyWi
 
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(project, reduce, sib0, sib1, sib2).
-		WithStatusSubresource(reduce, sib0, sib1, sib2).
+		WithStatusSubresource(project, reduce, sib0, sib1, sib2).
 		Build()
 
 	envReader := newMapEnvReader()
@@ -543,7 +543,7 @@ func TestHandleTidepoolFilterCompletion_UnparseableVerdict_ClassifiesBlocked_Nev
 
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(project, reduce, sib0).
-		WithStatusSubresource(reduce, sib0).
+		WithStatusSubresource(project, reduce, sib0).
 		Build()
 
 	envReader := newMapEnvReader()
@@ -585,7 +585,7 @@ func TestHandleTidepoolFilterCompletion_ZeroFloorClearers_NoWinnerStamped(t *tes
 
 	c := fake.NewClientBuilder().WithScheme(s).
 		WithObjects(project, reduce, sib0).
-		WithStatusSubresource(reduce, sib0).
+		WithStatusSubresource(project, reduce, sib0).
 		Build()
 
 	envReader := newMapEnvReader()
@@ -1413,7 +1413,7 @@ func TestGenerateFilterHardFail_ScopeGuard_NonFilterOrRungEmpty_KeepsBareFailTid
 
 		c := fake.NewClientBuilder().WithScheme(s).
 			WithObjects(project, reduce, sib0, sib1).
-			WithStatusSubresource(reduce, sib0, sib1).
+			WithStatusSubresource(project, reduce, sib0, sib1).
 			Build()
 
 		r := &TaskReconciler{
@@ -1458,7 +1458,7 @@ func TestGenerateFilterHardFail_ScopeGuard_NonFilterOrRungEmpty_KeepsBareFailTid
 
 		c := fake.NewClientBuilder().WithScheme(s).
 			WithObjects(project, reduce, sib0).
-			WithStatusSubresource(reduce, sib0).
+			WithStatusSubresource(project, reduce, sib0).
 			Build()
 
 		r := &TaskReconciler{

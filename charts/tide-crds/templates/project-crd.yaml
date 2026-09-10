@@ -1402,8 +1402,9 @@ spec:
                       source acknowledgement. It is bounded recovery state, not a dispatch log.
                     properties:
                       dispatchID:
-                        description: DispatchID is the deterministic Job name (or verifier
-                          panel prefix).
+                        description: |-
+                          DispatchID is the deterministic Job name, verifier panel prefix, or
+                          logical filter/tournament aggregate identity (tide-reduce-<UID>-<attempt>).
                         maxLength: 253
                         minLength: 1
                         type: string
@@ -1414,6 +1415,7 @@ spec:
                         enum:
                         - executor
                         - verifier
+                        - reduce
                         type: string
                       previousDispatchID:
                         description: |-

@@ -525,7 +525,7 @@ type PendingUsageSettlement struct {
 	SourceKind string `json:"sourceKind"`
 	// Lane selects a finite source marker. Omitted means a child planner,
 	// preserving recovery of transactions written before Task settlement.
-	// +kubebuilder:validation:Enum=executor;verifier
+	// +kubebuilder:validation:Enum=executor;verifier;reduce
 	// +optional
 	Lane string `json:"lane,omitempty"`
 	// SourceCostCents is committed with the Task acknowledgement. Recovery
@@ -539,7 +539,8 @@ type PendingUsageSettlement struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128
 	SourceUID string `json:"sourceUID"`
-	// DispatchID is the deterministic Job name (or verifier panel prefix).
+	// DispatchID is the deterministic Job name, verifier panel prefix, or
+	// logical filter/tournament aggregate identity (tide-reduce-<UID>-<attempt>).
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253
 	DispatchID string `json:"dispatchID"`

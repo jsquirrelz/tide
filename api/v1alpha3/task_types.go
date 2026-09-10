@@ -649,6 +649,13 @@ type TaskStatus struct {
 	// +optional
 	VerifierRolledUpUID string `json:"verifierRolledUpUID,omitempty"`
 
+	// ReduceRolledUpUID acknowledges aggregate filter/tournament verifier
+	// usage for this reduce attempt. Judge Jobs use ExecutorRolledUpUID;
+	// tournament merge executors retain their own executor acknowledgement.
+	// +kubebuilder:validation:MaxLength=253
+	// +optional
+	ReduceRolledUpUID string `json:"reduceRolledUpUID,omitempty"`
+
 	// +optional
 	Phase string `json:"phase,omitempty"`
 
@@ -727,18 +734,11 @@ type TaskStatus struct {
 	// +optional
 	TidepoolWinnerCarriedUID string `json:"tidepoolWinnerCarriedUID,omitempty"`
 
-	// TidepoolWinnerSettledUID (Plan 57-19) records that THIS reduce Task's
-	// judge-completion settlement — the winner stamp + budget roll-up +
-	// completion metric emitted by handleTidepoolJudgeCompletion — has
-	// already run for the given attempt key ("{taskUID}-{attempt}"), so the
-	// async winner-carrier wait re-entering handleTidepoolJudgeCompletion via
-	// checkRunningState (every 10s while the winner-carrier reporter Job is
-	// non-terminal) cannot re-roll the same out.Usage into
-	// Project.Status.Budget.CostSpentCents — the T-52-15 double-count class,
-	// now closed on this new pending window. Mirrors
-	// TaskTraceReporterSpawnedUID's durable per-attempt marker shape; only
-	// ever set on a tidepool judge reduce CR (Spec.Tidepool.Reduce.Strategy
-	// == "judge"), never on an ordinary Task.
+	// TidepoolWinnerSettledUID gates winner/routing bookkeeping and best-effort
+	// metrics for a reduce attempt ("<taskUID>-<attempt>"). It does not prove
+	// that usage was charged: historical versions wrote this marker first.
+	// ExecutorRolledUpUID (judge) or ReduceRolledUpUID (filter/tournament)
+	// independently acknowledges billing before this marker is written.
 	// +optional
 	TidepoolWinnerSettledUID string `json:"tidepoolWinnerSettledUID,omitempty"`
 
@@ -753,9 +753,9 @@ type TaskStatus struct {
 	// below — never a re-dispatch (re-bill) of the whole N*K panel, and
 	// never a re-ranked winner drifting from the merge member's own
 	// provenance. Fires EARLIER than — and is DISTINCT from —
-	// TidepoolWinnerSettledUID above: that one gates the once-only
-	// budget/reservation settlement at round finalize; this one gates the
-	// once-only panel fold at round landing (they are not conflated).
+	// TidepoolWinnerSettledUID above: that one gates outcome bookkeeping;
+	// ReduceRolledUpUID separately acknowledges the charge. This marker gates
+	// the panel fold at round landing.
 	// Mirrors TaskTraceReporterSpawnedUID's durable per-attempt marker
 	// shape — the SAME "name-only spawn gate re-opens after TTL-GC" defect
 	// class, generalized from a single reporter Job to a whole N*K verifier
@@ -791,7 +791,7 @@ type TaskStatus struct {
 	// populated exactly once, alongside PersistedPanelDecisions above, by
 	// persistTournamentPanelDecisions (Phase 61 61-18 WR-02). Lets a
 	// matched-marker reconcile settle the round's REAL spend via
-	// budget.RollUpUsage instead of a zero — the fix that lets the
+	// budget.RollUpReduceUsage instead of a zero — the fix that lets the
 	// dispatchTournamentReduce skip gate on TournamentPanelLandedUID ALONE
 	// (not also TidepoolWinnerSettledUID), closing the crash window where a
 	// manager restart between the two markers used to fall through and

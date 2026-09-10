@@ -107,7 +107,6 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 	// of the SAME attempt short-circuits.
 	attemptKey := fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt)
 	panelLanded := task.Status.TournamentPanelLandedUID == attemptKey
-	alreadySettled := task.Status.TidepoolWinnerSettledUID == attemptKey
 
 	var decisions map[string]pkgdispatch.GateDecision
 	var usage pkgdispatch.Usage
@@ -120,7 +119,8 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 		// persisted state, never re-reading (or re-dispatching) the panel's
 		// own seat Jobs. TournamentPanelLandedUID and TidepoolWinnerSettledUID
 		// are deliberately INDEPENDENT markers — landing gates the panel,
-		// settlement (below) gates the budget roll-up/metrics — which is
+		// winner processing gates outcome bookkeeping. The independent billing
+		// acknowledgement below makes charging recoverable; this is
 		// exactly what makes a manager crash between them harmless: this
 		// branch never depends on alreadySettled, so a crash before the
 		// settlement patch ever ran still skips the panel on the next
@@ -135,6 +135,9 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 				attemptKey)
 		}
 		decisions = reconstructTournamentDecisions(task.Status.PersistedPanelDecisions)
+		if task.Status.PersistedPanelUsage == nil {
+			return taskGateResult{}, fmt.Errorf("dispatchTournamentReduce: panel usage missing; accounting reconciliation required")
+		}
 		usage = usageFromPersisted(task.Status.PersistedPanelUsage)
 	} else {
 		allLanded, err := r.dispatchTournamentPanel(ctx, task, project, siblings, seats)
@@ -174,10 +177,14 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 	// 61-12 CR-01: the round's real N*K panel spend settles into the budget
 	// and every seat reservation releases EXACTLY ONCE, on both the
 	// zero-clear and winner paths below — mirrors handleTidepoolFilterCompletion's
-	// settlement block (task_controller.go) via the SAME attempt-keyed
-	// TidepoolWinnerSettledUID marker, so a re-reconcile against the same
-	// landed decisions never double-rolls usage or double-releases a slot.
+	// aggregate settlement lane. The financial acknowledgement is independent
+	// of TidepoolWinnerSettledUID, which only gates outcome bookkeeping.
 	settleKey := attemptKey
+	if err := budget.RollUpReduceUsage(ctx, r.Client, project, task, usage); err != nil {
+		return taskGateResult{}, err
+	}
+	releaseTournamentVerifierReservations(r.Deps.Reservations, siblings, len(seats))
+	alreadySettled := task.Status.TidepoolWinnerSettledUID == attemptKey
 
 	ranked := rankTournamentCandidates(siblings, decisions)
 	if len(ranked) == 0 {
@@ -185,10 +192,6 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 			if mErr := r.stampTidepoolWinnerSettledUID(ctx, task, settleKey); mErr != nil {
 				return taskGateResult{}, fmt.Errorf("dispatchTournamentReduce: stamp settled marker (zero-clear): %w", mErr)
 			}
-			if rErr := budget.RollUpUsage(ctx, r.Client, project, usage); rErr != nil {
-				logger.Error(rErr, "failed to roll up budget usage (tournament reduce, zero-clear)", "task", task.Name)
-			}
-			releaseTournamentVerifierReservations(r.Deps.Reservations, siblings, len(seats))
 			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
 				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 			}
@@ -243,14 +246,10 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 		if mErr := r.stampTidepoolWinnerSettledUID(ctx, task, settleKey); mErr != nil {
 			return taskGateResult{}, fmt.Errorf("dispatchTournamentReduce: stamp settled marker: %w", mErr)
 		}
-		if rErr := budget.RollUpUsage(ctx, r.Client, project, usage); rErr != nil {
-			logger.Error(rErr, "failed to roll up budget usage (tournament reduce)", "task", task.Name)
-		}
 		// The seat slots release here; the reduce's OWN merge-stage "+1" slot
 		// (keyed on the bare reduce UID) is deliberately left held — it is
 		// still owed to the graft-merge stage below and releases at that
 		// stage's own close-out, never here.
-		releaseTournamentVerifierReservations(r.Deps.Reservations, siblings, len(seats))
 		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
 			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 		}

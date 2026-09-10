@@ -5,13 +5,15 @@ The root planner uses an atomic Project patch (F-61). The three child planners
 now use the bounded protocol below, committed as `4f7680ea` with required checks
 passed. Task executor/verifier migration is implemented in this slice; focused
 faults, race checks, required lint/unit-envtest and Helm generation passed.
-Higher-level verifier migration is also verified; six additive reduce sites remain.
+Higher-level verifier and reduce migration are verified. All production charge
+sites now use acknowledgements; receipt and outcome recovery remain open.
 
 ## Production call inventory
 
 The original inventory contained 13 additive sites. Three child-planner sites
 now call `RollUpPlannerUsage`. Task executor/verifier migration passed required
-verification. Higher-level verifiers now use independent acknowledgements; six additive sites remain in reduce paths:
+verification. Higher-level verifiers and all six reduce branches now use
+independent financial acknowledgements; no production additive caller remains:
 
 | Family | Source | Current ordering / risk to test |
 | --- | --- | --- |
@@ -20,9 +22,9 @@ verification. Higher-level verifiers now use independent acknowledgements; six a
 | Task verifier | `settleVerifierSpend` | Migrated at envelope consumption, before verdict/repair progression and reservation release. Its independent lane includes summed panel usage in the Task cumulative cost. |
 | Plan-check verifier | `settlePlanVerifierSpend` | Migrated before verdict processing, child deletion and iteration changes. Independent verifier lane; errors retry before progression. |
 | Upper-level verifier | `settleLevelVerifierSpend` | Phase/Milestone use the pending protocol. Project commits tally and its own verifier marker together, without a self-referencing pending record. |
-| Tidepool judge | two branches in `handleTidepoolJudgeCompletion` | Durable winner-settled marker precedes tally; interruption can lose the charge. |
-| Generate/filter | two branches in `handleTidepoolFilterCompletion` | Marker precedes tally; then reservations release and winner/zero-clear routing proceeds. |
-| Tournament | two branches in `dispatchTournamentReduce` | Panel evidence is durable, but the settled marker still precedes the Project tally. Routing retry does not itself repair settlement. |
+| Tidepool judge | two branches in `handleTidepoolJudgeCompletion` | Migrated to executor acknowledgement, shared with missing-receipt recovery, before winner/terminal writes. |
+| Generate/filter | two branches in `handleTidepoolFilterCompletion` | Migrated to aggregate reduce acknowledgement before derived reservation release and outcome bookkeeping. Rung regeneration recovery is F-70. |
+| Tournament | two branches in `dispatchTournamentReduce` | Migrated to aggregate reduce acknowledgement from persisted panel usage. Missing usage fails closed; merge executor billing remains separate. |
 
 The table identifies observable ordering in source, not confirmed loss in every
 runtime family. Add failure injection at the actual handler boundaries before
@@ -276,4 +278,35 @@ legacy estimates remain explicitly unknown; they do not establish free usage.
 Higher-level exhaustion still uses separate terminal/loop/halt writes. Charging
 now precedes those writes, but their full recovery behavior is not qualified by
 this settlement change. Historical attribution and Job/receipt retention remain
-open alongside the six reduce sites and the shared obligation classifier.
+open alongside receipt collection, the shared obligation classifier and F-70.
+
+## Reduce transaction and remaining outcome boundaries
+
+Judge Jobs use the executor lane, including missing-receipt recovery, so a late
+readable receipt cannot create a second charge through another lane. Aggregated
+filter/tournament verifier usage uses `lane=reduce` and the logical dispatch
+identity `tide-reduce-<TaskUID>-<attempt>`. Its finite `ReduceRolledUpUID` marker
+and Task cumulative cost commit together during acknowledgement. A later merge
+executor has a separate executor marker/charge. No history list is added.
+
+All six branches acknowledge before releasing their relevant reservations or
+writing winner/routing markers. Winner labels and unscoped failed outcomes are
+retryable after uncertain bookkeeping writes. Legacy winner markers do not
+prove billing: `ErrLegacyReduceSettlement` holds ambiguous historical attempts
+without either guessing a new charge or asserting a free acknowledgement.
+A landed tournament panel without persisted usage similarly requires explicit
+accounting reconciliation. Do not infer a per-dispatch charge from a Project
+aggregate or manually set an acknowledgement to make a gate green.
+
+F-70 is a source-level risk, not runtime-qualified here. Rung filter regeneration
+writes the parent iteration before creating the next seed and parking the old
+reduce. Re-driving that whole sequence blindly can use the next iteration;
+retaining the old winner-marker hold can leave incomplete work. Keep a bounded
+routing decision tied to source/target UIDs before progressing the iteration,
+then qualify interruption at each write. Existing higher-level halt metadata
+and historical Project attribution also remain independent recovery work.
+
+F-68 still covers collectors that can lose usage before these settlement
+helpers receive it: filter nil/unreadable outcomes, candidate/panel ownership,
+missing receipts, changed panel configuration and retention. The ledger migration
+does not prove receipt completeness or reconcile an actual provider bill.

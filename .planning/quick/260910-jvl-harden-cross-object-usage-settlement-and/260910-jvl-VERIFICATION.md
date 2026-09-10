@@ -189,3 +189,36 @@ receipt binding/retention, historical attribution and higher-level halt recovery
 remain open. Combined runtime, actual third-party, M2 and M3 gates remain open;
 production is BLOCKED. No cloud/account operations, paid inference or cluster
 operations occurred in this slice.
+
+## Reduce settlement — verified slice
+
+| Evidence | Observed result |
+| --- | --- |
+| Original six-branch handler RED | 36 failing cases; marker/charge interruption lost usage, swallowed errors or released reservations before acknowledgement. |
+| Final handler matrix | 38 cases pass: six branches across stale snapshots and interrupted charge/ack/outcome writes, plus missing persisted tournament usage. |
+| Shared protocol faults | 12 before/after-write cases pass, including receipt-free pending recovery and a separate merge executor charge. |
+| Legacy/attempt fencing | Three legacy winner-marker cases stop without inventing a charge; an earlier aggregate attempt is rejected after advancement. |
+| Actual API | The new envtest case persists the reduce lane/cost on Project, interrupts source acknowledgement, recovers and replays the stale source for exactly one charge and one Task cost increment. |
+| Required Go | Final lint reports zero issues; `make test` exits 0, controller 108.331s. |
+| Race detector | Aggregate and Task settlement checks pass (4.617s). |
+| Generation | `make manifests generate` and `make helm` pass; new lane/Task marker generated in raw and Helm CRDs. |
+
+Logs: `/tmp/tide-jvl-reduce-red.log`,
+`/tmp/tide-jvl-reduce-missing-red.log`,
+`/tmp/tide-jvl-reduce-focused-2.log`,
+`/tmp/tide-jvl-reduce-lint-3.log`, `/tmp/tide-jvl-reduce-full.log`,
+`/tmp/tide-jvl-reduce-race.log`.
+
+Broad focused testing exposed three fake clients without the Project status
+subresource. Their fixtures were corrected rather than restoring swallowed
+write errors. Lint required extracting the legacy-ambiguity predicate from the
+transaction's already large control flow; final checks pass. The two missing
+persisted-usage cases first reproduced an intermediate migrated implementation
+acknowledging zero; the final code refuses that unsupported acknowledgement.
+
+There are no production additive RollUpUsage callers. That fact does not close
+F-63: receipt completeness (F-68), shared obligation reconstruction (F-67),
+historical attribution, higher-level outcome recovery and F-70 remain open.
+F-70 is source-level evidence pending a dedicated interrupted-routing test.
+Combined manager/Cilium recovery, third-party, memory and live inference gates
+remain open. No cluster/cloud/account operations or paid inference occurred.

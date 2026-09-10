@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Higher-level verifier settlement verified; reduce migration and shared recovery classification remain open
-stopped_at: Migrate six reduce settlement sites, classify shared outstanding reservations, finish receipt recovery and combined qualification
-last_updated: "2026-09-10T21:46:35Z"
-last_activity: 2026-09-10 — Higher-level verifier settlement, missing-receipt recovery and required Go/race checks passed; reduce/classifier and M0–M3 open
+status: All production charge sites migrated; receipt completeness and shared recovery classification remain open
+stopped_at: Qualify receipt completeness and shared reservations, repair outcome recovery including F-70, then combined qualification
+last_updated: "2026-09-10T22:12:54Z"
+last_activity: 2026-09-10 — All six reduce charge branches migrated; actual API recovery and required Go/race checks passed; F-67/F-68/F-70 and M0–M3 open
 progress:
   total_phases: 13
   completed_phases: 13
@@ -23,7 +23,13 @@ See: .planning/PROJECT.md (updated 2026-08-14)
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
 **Current focus:** complete the manager → Job → gateway → approved third-party path under Cilium. The active combined fixture uses real planner/executor/verifier SDKs, reporters and credential routing with deterministic inference. It exposed root usage duplication (F-61), reporter workspace/sandbox failures (F-64) and the obsolete Project-wide output scan (F-65). All three corrections are committed. The final local run passed ten shipped Jobs plus the independent committed-result checker, with one MCP forward/debit and matching usage. The owned cluster was removed. Go lint/unit-envtest, 15 executor and 14 fixture tests passed. Cross-object settlement (F-63), combined negative/recovery/resource cases, actual third-party execution, independent memory M2 and M3/live inference remain open. Production remains BLOCKED; historical milestone percentages do not describe these capabilities.
 
-Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md). F-66 is fixed (`e1a8aa4f`). F-63's three child planners now use bounded pending settlement (`4f7680ea`); interrupted-write, stale-cache, concurrency/race, real API, required Go and chart reproducibility checks passed. Task executor/verifier settlement and atomic halt metadata are verified in `31c15669`, including reservation handoff and Project halt retry. Task receipt recovery now passes 54 handler cases, six uncached Job identity cases and ten panel ownership/accounting cases; required Go lint/unit-envtest passed. Task production panels bind receipts to current Job UIDs, preserve readable usage and reject quorum approval with unavailable outcomes. F-68 remains open for remaining planner/reduce fallback, receipt retention and the remaining unbound single/tournament readers. Six additive judge/filter/tournament sites, startup reservation reconstruction/admission (F-67) and an unconfirmed historical Project-attribution risk from mutable references also remain. Startup now gates all five production reconcilers and shared admission until an uncached reservation snapshot is published; read failures stop startup. F-69 fixes non-atomic ReserveGroup updates with a locked map. Focused, race and required Go checks passed. F-67 still needs a shared classifier for queued/completed-unsettled Jobs, acknowledged charges, derived keys and Project scoping across startup/admission/subtree views. Combined runtime recovery still needs qualification after migration. Higher-level verifier settlement now uses independent acknowledgements before outcome changes and Plan repair; Project tally/marker commit together. Confirmed missing verifier receipts retain an unknown original Job debit; transport failures retry. The 92 handler cases, 38 interrupted-write cases, seven identity cases, required Go lint/unit-envtest, race checks and CRD/Helm generation passed. Higher-level halt metadata recovery remains separately open. Turbovec remains an optional future memory-index experiment.
+Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md). All production charge sites now use recoverable acknowledgements; no additive `RollUpUsage` caller remains. Child planners, Task executor/verifier, higher-level verifiers and judge/filter/tournament paths are migrated. Judge Jobs share executor settlement; filter/tournament aggregates have a finite reduce marker separate from merge execution. Latest evidence: 38 reduce handler cases, 12 interrupted-write cases, legacy/attempt fences, actual API pending recovery, required Go lint/unit-envtest, race checks and generated Helm CRDs passed. Legacy winner markers without billing acknowledgement and missing persisted panel usage stop for reconciliation. F-63 remains open for complete recovery, not charge-site migration.
+
+F-67 remains open. Startup gates all five reconcilers and shared admission until an uncached reservation snapshot is published; failed reads stop startup. F-69 fixed partial group snapshots with a locked map. Recovery still uses the insufficient active-Job filter. One shared classifier must represent queued/completed-unsettled Jobs, acknowledged charges, derived keys and original Project scope across startup, endpoint admission and subtree views.
+
+F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Remaining planner/reduce receipt collection, unbound single/tournament readers, changed panel configuration and Job/receipt retention can still lose evidence before settlement. Historical Project attribution remains an unconfirmed risk.
+
+F-70 records a source-level filter-regeneration recovery gap: parent iteration, next-round creation and old-reduce parking need a bounded decision checkpoint and interrupted-write qualification. Higher-level terminal/loop/halt recovery remains separately open. Combined runtime recovery still needs qualification with rebuilt images. Turbovec remains an optional future memory-index experiment.
 
 Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-SUMMARY.md). Previous 47-check component evidence remains recorded in [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/260910-gsp-SUMMARY.md). See [qualification](../docs/mcp-qualification.md), [findings](../docs/development-findings.md) and [M0–M3](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
@@ -32,7 +38,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Combined manager/Job qualification active; M0–M3 and production recovery remain open
-Last activity: 2026-09-10 — Higher-level verifier settlement and missing-receipt recovery verified; six reduce sites, shared classifier and combined matrix open
+Last activity: 2026-09-10 — Reduce migration and actual API recovery verified; receipt completeness, shared classifier and outcome/combined recovery open
 
 ## Performance Metrics
 
