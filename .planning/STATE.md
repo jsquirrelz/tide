@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Awaiting next milestone
-stopped_at: Phase 63 context gathered
-last_updated: "2026-08-14T02:42:50.497Z"
-last_activity: 2026-08-14 — Milestone v1.0.10 completed and archived
+status: Preparing inference endpoint work
+stopped_at: Release baseline verified; inference endpoint work next
+last_updated: "2026-09-10T00:33:09.087336+00:00"
+last_activity: 2026-09-10 — Release baseline verified; inference endpoint work next
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,14 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** v1.0.10 closed — next milestone scoping (/gsd-new-milestone); v1.0.10 release tag pending (rc-gated recipe, appVersion bump first)
+**Current focus:** release baseline cleanup for source version 0.0.11, then named inference endpoints and local/OpenRouter/cloud validation. Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified.
+
+Active quick task: [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/260909-sd1-PLAN.md).
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-08-14 — Milestone v1.0.10 completed and archived
+Status: Release baseline verified; inference endpoint work next
+Last activity: 2026-09-10 — Release baseline verified; inference endpoint work next
 
 ## Performance Metrics
 
@@ -107,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 260909-sd1 | Align release docs, fix two test races, consolidate CI | 2026-09-10 | 48ff1142, 65dbc2f0, 9a99d1be | [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/) |
 | 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
 | 260729-lge2 | Pod-side shadow-floor evidence read (evaluator PVC pre-step; manager cross-ns read removed) | 2026-07-30 | 9b45abb1 | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
 | 260729-lge3 | D-G1 rung gate on LangGraph planner worktree steps (ordinary planner runs worktree-free) | 2026-07-30 | 5c45630a | (inline fix, same arc) |
@@ -133,19 +136,19 @@ Items acknowledged and deferred at v1.0.10 close (2026-08-13) — 3 open todos, 
 | Category | Item | Status |
 |----------|------|--------|
 | todos | 2026-07-03-signed-commits-verified-badge | pending (GPG scope, Future Requirements) |
-| todos | 2026-08-07-boundary-push-test9-flake | pending (structural fix shape recorded in the todo) |
+| todos | 2026-08-07-boundary-push-test9-flake | completed (quick task 260909-sd1; focused and full checks passed) |
 | todos | cache-f1-direct-sdk-cross-pod-caching | pending (vNext+ optimization seed) |
 
-Tech-debt still carried forward: `LoopPolicy.Autonomy` + `LoopPolicy.EvaluatorRef` are dead schema scheduled for REMOVAL in Phase 62 (OVR-04 — zero consumers / carried-never-resolved; Go↔Python envelope golden co-bump), `level_verify_dispatch_test.go:682` Eventually-wrap advisory, no SECURITY.md for Phases 52/53 (`/gsd:secure-phase` recommended), W-4 agentName/agentEmail CRD pattern locks not re-established post-crank, Phase 36 residual 'bot' vocabulary (7 comment/fixture refs), 37-REVIEW advisory warnings (secrets RBAC blast radius, gitfetch timeouts, settings-match determinism, Job-name coupling) + GIT_PAT fetch-path allowance.
+Historical advisories awaiting a fresh source audit: verifier-dispatch timing patterns, Phase 52/53 security artifacts, agent identity validation markers, and Phase 37 review follow-ups. The previously listed `LoopPolicy.Autonomy` / `EvaluatorRef` removal is complete in Phase 62; it is not pending work. Current observed findings are tracked in [development findings](../docs/development-findings.md).
 | Phase 57 P14 | ~4h | 2 tasks | 9 files |
 | Phase 57 P17 | ~40min+65min-verify | 2 tasks | 5 files |
 
 ## Session Continuity
 
-Last session: 2026-08-08T23:13:02.495Z
-Stopped at: Phase 63 context gathered
-Resume file: .planning/phases/63-multi-provider-endgame-cli-deprecation-decision/63-CONTEXT.md
+Last session: 2026-09-10
+Stopped at: Release baseline verified; inference endpoint work next
+Resume file: .planning/quick/260909-sd1-align-release-documentation-repair-bound/260909-sd1-SUMMARY.md
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Continue named inference endpoint routing and conformance preparation; no live provider promotion without a passing record.
