@@ -773,9 +773,14 @@ var _ = Describe("ProjectReconciler — boundary-push bounded auto-retry (debug 
 			markJobSucceeded(jn)
 
 			r := newReconciler("tide-projects-bp13b-9")
-			reconcileN(r, name, 3)
 
 			Eventually(func(g Gomega) {
+				// Keep driving the state machine while API/cache observations
+				// converge; polling alone cannot finish a delayed reconcile.
+				_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: types.NamespacedName{
+					Name: name, Namespace: "default",
+				}})
+				g.Expect(err).NotTo(HaveOccurred())
 				got := getProject(name)
 				c := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionBoundaryPushed)
 				g.Expect(c).NotTo(BeNil())

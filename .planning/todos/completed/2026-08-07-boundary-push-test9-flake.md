@@ -14,3 +14,7 @@ area: internal/controller/project_boundary_push_test.go
 **Mechanism:** the spec calls `reconcileN(r, name, 3)` (exactly 3 reconcile passes) and then `Eventually` only *polls* `getProject` for 5s — nothing reconciles during the poll window. If the fake-pod-success/Job-succeeded writes aren't observed within those 3 passes (slow apiserver under 351-spec load), the condition can never flip and the timeout is guaranteed.
 
 **Fix shape:** move the reconcile inside the `Eventually` loop (reconcile-then-assert per poll), matching the robust pattern used elsewhere in the envtest suites; alternatively `reconcileN` inside the poll. Test-only change. Route via `/gsd-quick`.
+
+## Resolution — 2026-09-10
+
+Completed in quick task 260909-sd1: drive reconciliation inside Eventually and assert its error. Five focused envtest runs, the full unit tier, and Layer A integration/heavy-controller gates passed. The old implementation also passed three isolated baseline runs; this session did not freshly reproduce its load-sensitive failure.

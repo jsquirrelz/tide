@@ -411,6 +411,16 @@ func completeExecutorJob(ctx context.Context, task *tideprojectv1alpha3.Task) in
 	jobPatch := client.MergeFrom(job.DeepCopy())
 	completeJobStatus(&job)
 	ExpectWithOffset(1, k8sClient.Status().Patch(ctx, &job, jobPatch)).To(Succeed())
+	// The reconciler reads through the manager cache. API-server writes above
+	// do not guarantee that its next read sees either status update yet.
+	EventuallyWithOffset(1, func(g Gomega) {
+		var cachedTask tideprojectv1alpha3.Task
+		g.Expect(mgrClient.Get(ctx, client.ObjectKeyFromObject(task), &cachedTask)).To(Succeed())
+		g.Expect(cachedTask.ResourceVersion).To(Equal(task.ResourceVersion))
+		var cachedJob batchv1.Job
+		g.Expect(mgrClient.Get(ctx, client.ObjectKeyFromObject(&job), &cachedJob)).To(Succeed())
+		g.Expect(cachedJob.ResourceVersion).To(Equal(job.ResourceVersion))
+	}, 5*time.Second, 50*time.Millisecond).Should(Succeed())
 	return attempt
 }
 
