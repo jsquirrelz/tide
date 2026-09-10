@@ -674,6 +674,14 @@ func TestBuildReporterJob_SecurityContext(t *testing.T) {
 	if sc.RunAsNonRoot == nil || !*sc.RunAsNonRoot {
 		t.Error("expected RunAsNonRoot=true")
 	}
+	// The shipped reporter image uses UID/GID 65532; the workspace is shared
+	// with UID/GID 1000 dispatch Jobs. It must join that primary group to
+	// create durable planning and prompt artifacts without world-writable data.
+	podSC := job.Spec.Template.Spec.SecurityContext
+	if podSC == nil || podSC.RunAsGroup == nil || *podSC.RunAsGroup != 1000 ||
+		podSC.FSGroup == nil || *podSC.FSGroup != 1000 {
+		t.Error("reporter must use workspace primary group and fsGroup 1000")
+	}
 	if sc.Capabilities == nil {
 		t.Fatal("expected Capabilities to be set")
 	}

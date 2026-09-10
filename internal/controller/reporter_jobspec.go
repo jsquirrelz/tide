@@ -596,6 +596,13 @@ func BuildReporterJob(
 				Spec: corev1.PodSpec{
 					RestartPolicy:      corev1.RestartPolicyNever,
 					ServiceAccountName: reporterSAName,
+					// The shipped reporter runs as UID 65532. Join the same
+					// primary and volume group as dispatch Jobs so its trusted
+					// planning/prompt writes work on the shared 2775 workspace.
+					SecurityContext: &corev1.PodSecurityContext{
+						RunAsGroup: new(int64(1000)),
+						FSGroup:    new(int64(1000)),
+					},
 					Volumes: []corev1.Volume{
 						{
 							Name: reporterWorkspaceVolume,
