@@ -19,8 +19,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -29,6 +27,8 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -989,7 +989,7 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 		})
 	})
 
-	Describe("TestTaskReconciler_OnJobSucceeded_FlagsOutputPathsViolation", func() {
+	Describe("TestTaskReconciler_RejectsRuntimeOutputPathsViolation", func() {
 		const planRef = "plan-opv"
 		const taskA = "task-alpha-opv"
 		const projectName = "proj-opv"
@@ -1003,14 +1003,7 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 			cleanupProject(projectName)
 		})
 
-		It("should flag OutputPathsViolation when a file is written outside declared paths", func() {
-			// Set up a temp workspace directory.
-			tmpDir := GinkgoT().TempDir()
-
-			// Create a file outside the declared output path.
-			violationFile := filepath.Join(tmpDir, "unauthorized.txt")
-			Expect(os.WriteFile(violationFile, []byte("violation"), 0o644)).To(Succeed())
-
+		It("rejects the runtime output violation even when the Job completed", func() {
 			envReader := newMapEnvReader()
 			r := newTaskReconciler(envReader)
 			name := types.NamespacedName{Name: taskA, Namespace: "default"}
@@ -1021,20 +1014,15 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 			var task tideprojectv1alpha3.Task
 			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
 
-			// Set up a clean envelope (exitCode=0, result=success).
+			// The runtime is the declared-output enforcement owner. A completed
+			// Job must not override its failure or drop the incurred usage.
 			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
-				TaskUID:     string(task.UID),
-				ExitCode:    0,
-				Result:      "success",
-				CompletedAt: time.Now(),
+				TaskUID: string(task.UID), ExitCode: 1, Result: outputPathsViolation,
+				Reason: "undeclared output", CompletedAt: time.Now(),
+				Usage: pkgdispatch.Usage{EstimatedCostCents: 3},
 			})
-
-			// Set Task Running with StartedAt BEFORE the file was created.
 			patch := client.MergeFrom(task.DeepCopy())
 			task.Status.Phase = "Running"
-			past := metav1.NewTime(time.Now().Add(-1 * time.Second))
-			task.Status.StartedAt = &past
-			task.Spec.DeclaredOutputPaths = []string{"artifacts/"} // not tmpDir/
 			Expect(k8sClient.Status().Patch(ctx, &task, patch)).To(Succeed())
 
 			// Create and complete the Job.
@@ -1054,26 +1042,33 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 					},
 				},
 			}
-			_ = k8sClient.Create(ctx, job)
+			if err := k8sClient.Create(ctx, job); apierrors.IsAlreadyExists(err) {
+				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(job), job)).To(Succeed())
+			} else {
+				Expect(err).NotTo(HaveOccurred())
+			}
 			jobPatch := client.MergeFrom(job.DeepCopy())
-			job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
-			_ = k8sClient.Status().Patch(ctx, job, jobPatch)
+			job.Status = batchv1.JobStatus{
+				StartTime:      new(metav1.NewTime(time.Now().Add(-time.Second))),
+				CompletionTime: new(metav1.Now()), Succeeded: 1,
+				Conditions: []batchv1.JobCondition{
+					{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue},
+					{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
+				},
+			}
+			Expect(k8sClient.Status().Patch(ctx, job, jobPatch)).To(Succeed())
 
-			// Override the workspace root so Validate sees our tmpDir.
-			// We do this by calling handleJobCompletion directly with a modified project UID
-			// that maps to tmpDir. Since Validate is called with /workspaces/<UID>/workspace,
-			// we use a UID that resolves to GinkgoT().TempDir() by setting it as project UID.
-			// Instead, we just check that the reconciler does NOT crash on an inaccessible path.
-			// The key behavioral test is that outputs.Validate IS called (Warning #5 wiring).
-			_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
+			Eventually(func(g Gomega) {
+				_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
+				g.Expect(task.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseFailed))
+			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
+			condition := meta.FindStatusCondition(task.Status.Conditions, tideprojectv1alpha3.ConditionFailed)
+			Expect(condition).NotTo(BeNil())
+			Expect(condition.Reason).To(Equal("OutputPathsViolation"))
+			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(3)))
 
-			// After reconcile, task should be terminal (Failed or Succeeded).
-			// If the workspace path doesn't exist, harness.Validate returns an error
-			// leading to OutputValidationError. Either way, task moves to terminal state.
-			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
-			// Task should have moved to a terminal or running state (not still Pending).
-			Expect(task.Status.Phase).NotTo(Equal("Pending"))
 		})
 	})
 })

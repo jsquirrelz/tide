@@ -4,6 +4,14 @@ The LangGraph runtime uses Bubblewrap for model-selected commands, read-only Git
 
 File-writing tools reject `.git` paths and use directory file descriptors with no-follow traversal and atomic replacement. This prevents parent-symlink races and avoids changing another file through a planted hard link. Commands cannot alter sibling evidence or the runtime's code. These restrictions protect writes; they do not establish per-task confidentiality within a Project. Accepted memory must remain in a separate service/store.
 
+Before committing, the executor checks its complete Git delta (committed changes
+since the checkout base plus uncommitted changes) against declared output paths.
+An undeclared write fails even if it was committed during the agent loop. The
+controller honors that runtime failure; it does not attribute recent writes
+elsewhere on the shared Project PVC to the Task. Reporter artifacts, sibling
+worktrees and Git transport metadata are separate from the Task's output delta.
+Custom runtimes must enforce the same declared-output contract.
+
 ## Runtime requirements
 
 The image includes Bubblewrap. Linux and the container runtime must permit unprivileged user, mount and PID namespaces. No root container, added capabilities, privileged mode or service-account permission is required. A startup probe runs before model construction and fails closed when isolation is unavailable; there is no unrestricted-shell fallback or production disable switch.

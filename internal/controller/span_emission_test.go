@@ -1192,7 +1192,7 @@ var _ = Describe("SpanEmission — Project level", Label("envtest", "heavy"), fu
 // one) — the generalized Option B decision (43-05-PLAN.md) places two
 // emitTaskSpanOnce call sites so every one is covered: the EnvelopeReadFailed
 // branch (envReadOK=false) and a single site immediately after a successful
-// envelope read, BEFORE the OutputValidationError/OutputPathsViolation/
+// envelope read, BEFORE runtime-failure/
 // standard-result branch divergence (envReadOK=true).
 var _ = Describe("SpanEmission — Task level", Label("envtest", "heavy"), func() {
 	ctx := context.Background()
@@ -1544,22 +1544,8 @@ var _ = Describe("SpanEmission — Task level", Label("envtest", "heavy"), func(
 		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 	})
 
-	It("output-path-validation block entered → call-site-2 span already persisted through the skipped-validation fallback", func() {
+	It("runtime-validated output emits one span without a manager filesystem scan", func() {
 		createTaskPlan()
-		// setStartedAt=true activates the output-path-validation block
-		// (task_controller.go ~962: DeclaredOutputPaths non-empty AND
-		// Status.StartedAt != nil). The hardcoded taskWorkspaceRoot
-		// ("/workspaces/<project.UID>/workspace") does not exist in envtest
-		// and cannot be created here (this sandbox's root filesystem is
-		// read-only outside /tmp and the repo checkout), so
-		// validateControllerOutputPaths degrades to skipped=true
-		// (errors.Is(err, fs.ErrNotExist)) rather than a real vErr or
-		// violations — the same environmental limit the pre-existing
-		// TestTaskReconciler_OnJobSucceeded_FlagsOutputPathsViolation test
-		// already hedges on (task_controller_test.go, "Either way, task
-		// moves to terminal state"). What IS provable here: call site 2 sits
-		// BEFORE this block, so entering and falling through it neither
-		// duplicates nor loses the already-emitted span.
 		task := createSETask(true)
 
 		var proj tideprojectv1alpha3.Project
@@ -1586,7 +1572,7 @@ var _ = Describe("SpanEmission — Task level", Label("envtest", "heavy"), func(
 
 		spans := exp.GetSpans()
 		Expect(spans).To(HaveLen(1),
-			"call site 2 must emit exactly one span even when the output-path-validation block subsequently runs")
+			"call site 2 must emit exactly one span for runtime-validated output")
 		span := spans[0]
 		Expect(span.Status.Code).To(Equal(codes.Ok))
 
@@ -1601,8 +1587,7 @@ var _ = Describe("SpanEmission — Task level", Label("envtest", "heavy"), func(
 			Expect(found).To(BeFalse(), "succeeded span must not carry token-count attribute %q (46 D-03)", key)
 		}
 
-		// Task still reaches a terminal phase — the validation block's
-		// skipped fallback does not wedge the reconcile.
+		// Successful runtime output still reaches the terminal phase.
 		Eventually(func(g Gomega) {
 			var fresh tideprojectv1alpha3.Task
 			g.Expect(mgrClient.Get(ctx, types.NamespacedName{Name: seTaskName, Namespace: "default"}, &fresh)).To(Succeed())

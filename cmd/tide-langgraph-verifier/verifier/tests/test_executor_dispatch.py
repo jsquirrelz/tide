@@ -285,6 +285,31 @@ def test_declared_output_paths_allows_a_descendant_of_a_declared_directory(
     assert _commit_count(fixture_worktree) == 2
 
 
+def test_executor_scope_excludes_shared_reporter_and_sibling_artifacts(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """Recent shared-PVC writes are not outputs of this Task (F-65)."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_WORKSPACE_ROOT", str(tmp_path))
+    for path in ("planning/other/PLAN.md", "prompts/other/task.json", "worktrees/sibling/output.txt"):
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("other dispatch evidence\n")
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("approved output\n")
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict)))
+    assert entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("completed"),
+    ) == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["exitCode"] == 0
+    assert _commit_count(fixture_worktree) == 2
+    assert [p["path"] for p in out["runEvidence"]["changedFiles"]] == ["EXECUTOR_WROTE_THIS.txt"]
+
+
 # ---------------------------------------------------------------------------
 # CR-01 (60-REVIEW.md): the chokepoint validates the COMPLETE branch state —
 # commits the agent smuggled onto the task branch during the loop PLUS the

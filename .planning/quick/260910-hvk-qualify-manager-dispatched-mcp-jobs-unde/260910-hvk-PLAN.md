@@ -27,6 +27,13 @@ Files: a bounded `hack/probe-mcp-combined/` runner and fixtures; reuse checked
 component helpers where their exact contracts apply. Changes to production
 code require a reproducing regression and root-cause fix.
 
+Runtime finding F-65: the legacy controller mtime scan walks the entire Project
+PVC, so reporter/sibling/Git writes fail an otherwise valid executor. Retire that
+Phase-2 fallback: the shipped executor's complete committed/uncommitted Git
+delta check is the declared-output enforcement owner. Preserve its sandbox and
+protected evidence controls. Verify the real emitted failure at the controller,
+shared-artifact isolation at the runtime, and the fresh combined cluster path.
+
 ## Task 2 — Exercise M0–M1 integration and recovery
 
 Start with local deterministic MCP fixtures, then the selected anonymous public

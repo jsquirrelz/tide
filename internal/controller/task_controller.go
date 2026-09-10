@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -62,7 +61,6 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/finalizer"
 	"github.com/jsquirrelz/tide/internal/gates"
-	"github.com/jsquirrelz/tide/internal/harness"
 	tidemetrics "github.com/jsquirrelz/tide/internal/metrics"
 	"github.com/jsquirrelz/tide/internal/owner"
 	"github.com/jsquirrelz/tide/internal/pool"
@@ -76,7 +74,7 @@ const taskFinalizer = "tideproject.k8s/task-cleanup"
 
 // metricReasonInternal is the bounded metrics-label reason for a
 // controller-side policy failure (goconst: a shared literal used across
-// OutputValidationError, OutputPathsViolation, metricFailureReason's
+// runtime output violations, metricFailureReason's
 // defensive default, and the tidepool judge's invalid-winner path — one
 // constant, not five independently-drifting literals).
 const metricReasonInternal = "internal"
@@ -1788,9 +1786,9 @@ func (r *TaskReconciler) patchTaskAwaitingApproval(ctx context.Context, task *ti
 // method is called from BOTH of handleJobCompletion's envelope-dependent
 // terminal sites — once from the EnvelopeReadFailed branch with
 // envReadOK=false, once immediately after a successful envelope read
-// (before the OutputValidationError/OutputPathsViolation/standard-result
-// branch divergence) with envReadOK=true — so every one of Task's four
-// terminal paths gets exactly one span.
+// (before the runtime-failure/standard-result
+// branch divergence) with envReadOK=true — so every Task terminal path
+// gets exactly one span.
 //
 // Returns the sampled bit (D-02, Phase 46): the real value from
 // synthesizePlannerSpan when this call emitted a span, or true on every
@@ -2132,14 +2130,10 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 		return ctrl.Result{}, nil
 	}
 
-	// TRACE-01/D-07: call site 2, positioned BEFORE the OutputValidationError/
-	// OutputPathsViolation/standard-result branch divergence (Option B,
-	// generalized — 43-05-PLAN.md) — one call covers all three post-read
-	// terminal paths uniformly with envReadOK=true.
+	// TRACE-01/D-07: emit the post-read span before interpreting the runtime
+	// result, including declared-output violations and other failures.
 	sampled := r.emitTaskSpanOnce(ctx, task, project, completedJob, out, true)
-	// MSG-01: covers the three post-read terminal paths uniformly (standard
-	// result, OutputValidationError, OutputPathsViolation) — one call, same
-	// D-06-gated idempotent spawn as the EnvelopeReadFailed call site above.
+	// MSG-01: the same idempotent reporter spawn covers every readable result.
 	r.spawnTaskTraceReporterIfNeeded(ctx, task, project, completedJob, sampled)
 
 	// Phase 56 FAN-01 D-04: a judge reduce Task's completion is NOT the
@@ -2155,97 +2149,11 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 		return r.handleTidepoolJudgeCompletion(ctx, task, project, out)
 	}
 
-	// Output-path validation (Warning #5 — wires HARN-05 into dispatch chain).
-	// Performed controller-side in Phase 2 (RESEARCH.md Responsibility Map deviation).
-	// Phase 3 moves validation into the Pod once the harness-wrapped runtime lands.
-	if out.Result != outputPathsViolation && len(task.Spec.DeclaredOutputPaths) > 0 && task.Status.StartedAt != nil {
-		taskWorkspaceRoot := fmt.Sprintf("/workspaces/%s/workspace", string(project.UID))
-		violations, skipped, vErr := validateControllerOutputPaths(taskWorkspaceRoot, task.Status.StartedAt.Time, task.Spec.DeclaredOutputPaths)
-		if vErr != nil {
-			patch := client.MergeFrom(task.DeepCopy())
-			task.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
-			meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
-				Type:               tideprojectv1alpha3.ConditionFailed,
-				Status:             metav1.ConditionTrue,
-				Reason:             "OutputValidationError",
-				Message:            vErr.Error(),
-				LastTransitionTime: metav1.Now(),
-			})
-			// Phase 62 OVR-03 (D-62-07b): leaf settled cost lives in the SAME
-			// status patch as the terminal Phase transition above, so it
-			// commits at the exact once-only point that precedes
-			// budget.RollUpUsage's own write of this same envelope's cost
-			// into Project.Status.Budget — the leaf and the project roll-up
-			// can never diverge (Phase-16 D-12 rule, third consumer).
-			task.Status.LoopStatus.CostCents += out.Usage.EstimatedCostCents
-			if patchErr := r.Status().Patch(ctx, task, patch); patchErr != nil {
-				return ctrl.Result{}, patchErr
-			}
-			// The envelope was read successfully — the session burned real
-			// tokens before the validation error, so its usage still counts
-			// against the cap (non-fatal, same pattern as the terminal roll-up
-			// below). Skipping this silently dropped spend on failure-heavy runs.
-			if rollErr := budget.RollUpUsage(ctx, r.Client, project, out.Usage); rollErr != nil {
-				logger.Error(rollErr, "failed to roll up budget usage", "task", task.Name)
-			}
-			// Phase 38 COST-02: surface an unknown-model pricing fallback carried
-			// on the envelope — condition + metric. Non-fatal: informational only.
-			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
-				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
-			}
-			// Emit six locked metrics at the same once-only terminal commit point as
-			// budget.RollUpUsage — guarantees Prometheus cost totals never diverge from
-			// Budget accounting (Phase 16 D-12). Non-fatal: task is already terminal.
-			// OutputValidationError is a controller-side policy failure → "internal" reason.
-			if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricReasonInternal, true); emitErr != nil {
-				logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
-			}
-			return ctrl.Result{}, nil
-		}
-		if skipped {
-			logger.V(1).Info("skipped controller-side output validation; workspace root not visible", "task", task.Name, "workspaceRoot", taskWorkspaceRoot)
-		}
-		if len(violations) > 0 {
-			msg := buildViolationMessage(violations)
-			logger.Info("output path violations detected", "task", task.Name, "violations", len(violations))
-			patch := client.MergeFrom(task.DeepCopy())
-			task.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
-			meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
-				Type:               tideprojectv1alpha3.ConditionFailed,
-				Status:             metav1.ConditionTrue,
-				Reason:             "OutputPathsViolation",
-				Message:            msg,
-				LastTransitionTime: metav1.Now(),
-			})
-			// Phase 62 OVR-03 (D-62-07b): leaf settled cost lives in the SAME
-			// status patch as the terminal Phase transition above — see the
-			// OutputValidationError branch above for the full rationale.
-			task.Status.LoopStatus.CostCents += out.Usage.EstimatedCostCents
-			if patchErr := r.Status().Patch(ctx, task, patch); patchErr != nil {
-				return ctrl.Result{}, patchErr
-			}
-			// Real token spend precedes the violation — roll it up so the cap
-			// does not under-count on failure-heavy runs (non-fatal, same
-			// pattern as the terminal roll-up below).
-			if rollErr := budget.RollUpUsage(ctx, r.Client, project, out.Usage); rollErr != nil {
-				logger.Error(rollErr, "failed to roll up budget usage", "task", task.Name)
-			}
-			// Phase 38 COST-02: surface an unknown-model pricing fallback carried
-			// on the envelope — condition + metric. Non-fatal: informational only.
-			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
-				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
-			}
-			// Emit six locked metrics at the same once-only terminal commit point as
-			// budget.RollUpUsage — guarantees Prometheus cost totals never diverge from
-			// Budget accounting (Phase 16 D-12). Non-fatal: task is already terminal.
-			// OutputPathsViolation is a controller-side policy failure → "internal" reason.
-			if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricReasonInternal, true); emitErr != nil {
-				logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
-			}
-			return ctrl.Result{}, nil
-		}
-	}
-
+	// Declared-output enforcement belongs to the runtime's complete Task Git
+	// delta check before commit. A controller mtime scan of the Project PVC
+	// mixes sibling/reporter/transport writes with this Task and depends on
+	// whether the manager can mount that namespace's volume. Honor the runtime
+	// failure below; sandbox and protected-evidence checks remain independent.
 	// Standard result interpretation.
 	patch := client.MergeFrom(task.DeepCopy())
 	//nolint:goconst // "cap-hit" is a well-known EnvelopeOut.Result value shared across
@@ -5494,35 +5402,6 @@ func (r *TaskReconciler) directNameDependents(ctx context.Context, task *tidepro
 		}
 	}
 	return reqs
-}
-
-// buildViolationMessage builds a truncated human-readable message listing output
-// path violations. Truncated to keep K8s Event message size manageable.
-func buildViolationMessage(violations []string) string {
-	const maxList = 5
-	listed := violations
-	suffix := ""
-	if len(listed) > maxList {
-		listed = violations[:maxList]
-		suffix = fmt.Sprintf(" ... and %d more", len(violations)-maxList)
-	}
-	var msg strings.Builder
-	fmt.Fprintf(&msg, "Output path violations (%d total):", len(violations))
-	for _, v := range listed {
-		msg.WriteString("\n  " + v)
-	}
-	return msg.String() + suffix
-}
-
-func validateControllerOutputPaths(workspaceRoot string, runStart time.Time, declared []string) ([]string, bool, error) {
-	violations, err := harness.Validate(workspaceRoot, runStart, declared)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, true, nil
-		}
-		return nil, false, err
-	}
-	return violations, false, nil
 }
 
 func conditionReasonFromEnvelopeResult(result string, exitCode int) string {
