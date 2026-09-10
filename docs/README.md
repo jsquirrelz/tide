@@ -29,6 +29,8 @@
 
 Maintainers: see the [release checklist](releasing.md) and [development findings](development-findings.md) for current validation and known limitations.
 
+Upcoming capabilities: [inference endpoints and hosting](inference-endpoints.md), [MCP and memory design](mcp-memory-design.md), and [agent learning review](agent-learning-review.md). These distinguish proposed interfaces and pending live evidence from shipped support.
+
 New here? Walk these three docs in order — install, mental model, first Project — and you have the full v1 on-ramp:
 
 - [INSTALL.md](INSTALL.md) — prerequisites + Helm install + first sample

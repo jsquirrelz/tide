@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Preparing inference endpoint work
-stopped_at: Release baseline verified; inference endpoint work next
-last_updated: "2026-09-10T00:33:09.087336+00:00"
-last_activity: 2026-09-10 — Release baseline verified; inference endpoint work next
+status: Endpoint preparation and MCP/memory design complete
+stopped_at: Design ready; named endpoint and context implementation next
+last_updated: "2026-09-10T01:19:01Z"
+last_activity: 2026-09-10 — Proxy fixes and probes verified; MCP/memory research complete
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** release baseline cleanup for source version 0.0.11, then named inference endpoints and local/OpenRouter/cloud validation. Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified.
+**Current focus:** implement named inference endpoints and the scoped MCP/memory design, then isolated network and live workload validation. Release baseline cleanup and endpoint preparation are verified. Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified. The historical milestone percentages below do not describe completion of these new capabilities.
 
-Active quick task: [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/260909-sd1-PLAN.md).
+Latest completed quick task: [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/260909-srx-SUMMARY.md). Implementation gates: [MCP/memory](../docs/mcp-memory-design.md) and [inference endpoints](../docs/inference-endpoints.md).
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Release baseline verified; inference endpoint work next
-Last activity: 2026-09-10 — Release baseline verified; inference endpoint work next
+Status: Preparation/design complete; implementation and live evidence pending
+Last activity: 2026-09-10 — Proxy fixes and probes verified; MCP/memory research complete
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 260909-srx | Fix endpoint/egress prerequisites, add probes, design MCP/memory and assimilate research | 2026-09-10 | d9ce780a, ddb2896d, 2cb11545 | [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/) |
 | 260909-sd1 | Align release docs, fix two test races, consolidate CI | 2026-09-10 | 48ff1142, 65dbc2f0, 9a99d1be | [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/) |
 | 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
 | 260729-lge2 | Pod-side shadow-floor evidence read (evaluator PVC pre-step; manager cross-ns read removed) | 2026-07-30 | 9b45abb1 | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
@@ -146,9 +147,9 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Release baseline verified; inference endpoint work next
-Resume file: .planning/quick/260909-sd1-align-release-documentation-repair-bound/260909-sd1-SUMMARY.md
+Stopped at: Design ready; named endpoint and context implementation next
+Resume file: .planning/quick/260909-srx-prepare-named-inference-endpoint-routing/260909-srx-SUMMARY.md
 
 ## Operator Next Steps
 
-- Continue named inference endpoint routing and conformance preparation; no live provider promotion without a passing record.
+- Implement the endpoint contract and context M0–M2, then run isolated network/conformance and held-out workload gates. No live provider promotion without a passing record; deployment remains separate.
