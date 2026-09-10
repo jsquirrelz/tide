@@ -57,14 +57,16 @@ Do not assume a status marker on another object supplies atomic settlement.
 
 <task type="auto">
   <name>3. Verify integration and update the open qualification gates</name>
-  <files>hack/probe-mcp-combined/; docs/development-findings.md; docs/mcp-qualification.md; .planning/STATE.md; this task's artifacts</files>
+  <files>hack/probe-mcp-combined/; docs/development-findings.md; docs/inference-endpoints.md; docs/mcp-qualification.md; docs/mcp-memory-design.md; .planning/STATE.md; this task's artifacts</files>
   <action>
     Rebuild the manager and run the affected combined accounting/restart path
     in an owned isolated Kind/Cilium cluster. Record exact observed usage and
     dispatch identities. Remove only owned test resources. Keep production
     blocked and accurately identify remaining combined, third-party, memory
     and live-inference gates. Record any partial verification without claiming
-    the full task complete.
+    the full task complete. Record the user's requested turbovec assessment as
+    an optional future memory-index experiment, with adoption evidence required;
+    do not install it or make it another deployment prerequisite.
   </action>
   <verify>Shipped-path evidence agrees with durable usage; offline and required checks pass; tracked work is committed and user-owned files untouched.</verify>
 </task>
