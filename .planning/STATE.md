@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Hardening verified
-stopped_at: Named inference endpoint implementation next
-last_updated: "2026-09-10T02:27:15Z"
-last_activity: 2026-09-10 — hardening and zero-cost acceptance verified
+status: Named inference integration verified
+stopped_at: Third-party MCP gateway M0 next; live inference qualification pending
+last_updated: "2026-09-10T03:40:45Z"
+last_activity: 2026-09-10 — bounded commands and named inference role fixtures verified
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** implement named inference endpoints and TIDE client access to third-party MCP servers through an adopted cluster gateway; memory is independent. Run gateway compatibility, isolated network and live workload validation. Release baseline cleanup, command/file write hardening, credential admission, local TLS/Cilium proof and zero-cost acceptance are verified. Unbounded command-output capture remains a tracked resource-control follow-up (F-20). Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified. The historical milestone percentages below do not describe completion of these new capabilities.
+**Current focus:** implement TIDE client access to third-party MCP servers through an adopted cluster gateway (agentgateway evaluation first), then independent memory. Named inference profiles now span configuration, dispatch, restricted credentials, SDKs, usage and capacity, with deterministic planner/executor/verifier Jobs verified in Kind. F-20 command output capture, repair Create/status ordering and cached-input double charging are fixed. Real-model quality, billing/capacity measurements and MCP/memory M0–M3 remain gates. Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified. The historical milestone percentages below do not describe completion of these new capabilities.
 
-Latest completed quick task: [260909-uc4](quick/260909-uc4-harden-workspace-evidence-isolation-cred/260909-uc4-SUMMARY.md). Implementation gates remain [third-party MCP gateway/memory](../docs/mcp-memory-design.md) and [inference endpoints](../docs/inference-endpoints.md); the gateway and memory retain separate lifecycles.
+Latest quick task: [260909-vd9](quick/260909-vd9-bound-command-output-and-implement-named/260909-vd9-SUMMARY.md). Next implementation gates are [third-party MCP gateway/memory](../docs/mcp-memory-design.md); [inference endpoint qualification](../docs/inference-endpoints.md) still requires live evidence. Gateway and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Hardening complete; endpoint/gateway/memory implementation and real-model evidence pending
-Last activity: 2026-09-10 — hardening and zero-cost acceptance verified
+Status: Named inference implemented; gateway/memory implementation and real-model evidence pending
+Last activity: 2026-09-10 — bounded commands and named inference role fixtures verified
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 260909-vd9 | Bound command output; implement named inference contract and verify actual role Jobs | 2026-09-10 | 8fa697fe, 8cb1d882, 2261352b | [260909-vd9](quick/260909-vd9-bound-command-output-and-implement-named/) |
 | 260909-uc4 | Harden command/file writes, credential admission and acceptance; verify TLS/Cilium and zero-cost smoke | 2026-09-10 | e3ed8dcb, 99a15bc7, 3923e120, 355eaf48 | [260909-uc4](quick/260909-uc4-harden-workspace-evidence-isolation-cred/) |
 | 260909-tp5 | Clarify third-party MCP cluster gateway and separate memory lifecycle | 2026-09-10 | 5c090281 | [260909-tp5](quick/260909-tp5-clarify-third-party-mcp-integration-thro/) |
 | 260909-srx | Fix endpoint/egress prerequisites, add probes, design MCP/memory and assimilate research | 2026-09-10 | d9ce780a, ddb2896d, 2cb11545 | [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/) |
@@ -149,9 +150,9 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Named inference endpoint implementation next
-Resume file: .planning/quick/260909-uc4-harden-workspace-evidence-isolation-cred/260909-uc4-SUMMARY.md
+Stopped at: Third-party MCP gateway M0 next; live inference qualification pending
+Resume file: .planning/quick/260909-vd9-bound-command-output-and-implement-named/260909-vd9-SUMMARY.md
 
 ## Operator Next Steps
 
-- Implement the endpoint contract, adopted gateway/TIDE client M0–M1 and independent memory M2, then run isolated network/conformance and held-out workload gates. No live provider promotion without a passing record; deployment remains separate.
+- Implement the adopted gateway/TIDE client M0–M1 and independent memory M2, then complete M3 network/conformance and held-out workload gates. Qualify named endpoints with actual models, usage reconciliation and measured capacity before live promotion. No paid calls or cloud/account operations are authorized. Keep deployment identities/configuration outside the public repository.
