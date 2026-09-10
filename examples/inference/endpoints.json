@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "endpoints": [
+    {
+      "name": "local",
+      "protocol": "openai-chat",
+      "baseURL": "http://127.0.0.1:11434/v1"
+    },
+    {
+      "name": "openrouter",
+      "protocol": "openai-chat",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "providerOrder": ["REPLACE_WITH_EXPLICIT_PROVIDER"]
+    }
+  ]
+}
