@@ -1,6 +1,6 @@
 ---
 id: 260910-gsp
-status: in_progress
+status: completed
 mode: quick-validate-inline
 production_gate: BLOCKED
 ---
@@ -59,3 +59,11 @@ and negative controls. A logical state rollback and cold replacement can qualify
 this narrower operational procedure, but do not establish disaster-recovery
 automation, overlapping rotation, multi-node availability or production capacity.
 Combined M0–M1, independent memory M2 and workload/live inference M3 stay open.
+
+## Completion
+
+All three scoped tasks completed in `c4abfa27`. Actual testing found and corrected
+F-58/F-59/F-60; the final 47-check run passed. See the
+[summary](260910-gsp-SUMMARY.md) and [verification](260910-gsp-VERIFICATION.md).
+Physical recovery, combined qualification, representative controller load and
+M0–M3 remain open; production is BLOCKED.

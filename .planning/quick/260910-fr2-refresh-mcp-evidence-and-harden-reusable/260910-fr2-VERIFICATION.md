@@ -15,7 +15,7 @@ date: 2026-09-10
 | Narrow contract | Exact scopes, tool/backend, JWT time mitigation, preserved bearer plus full upstream header replacement, final request-only mTLS ExtMCP, disabled retries and finite resources; no new policy language/compiler | PASS |
 | Actual readiness | Real quota hard/used initialization and authenticated single-tool discovery through both gateways before raw admission assertions | PASS |
 | Separate identities | Nine real Kubernetes privilege checks; wrong service URI denied and absent client certificate fails TLS | PASS |
-| Finite ledger preserved | Exactly two of 32 concurrent raw calls; exhausted grant remains denied after both policy restarts; remaining capacity succeeds; revocation/outage deny | PASS |
+| Finite ledger preserved | Exactly two of 32 concurrent raw calls; repeated exhausted grant denies; remaining capacity succeeds; revocation/outage deny. Correction F-58: the restart selector matched no Deployments, so this run did not prove process replacement | PASS for admission; restart evidence withdrawn |
 | Upstream contents/count | Four expected calls, exact approved argument set, worker bearer/cookies/scope absent and fixed trusted headers retained | PASS |
 | Scheduled cleanup | Real CronJob under collector account completed and logged one deletion; old expired sentinel removed, recent expiry retained, all existing specs/statuses preserved | PASS |
 | Resource lifecycle | Two one-replica gateway/policy paths with Recreate; finite CronJob start/run deadlines, zero retries, history/TTL and CPU/memory limits; mutation checks reject deviations | PASS within fixture scope |

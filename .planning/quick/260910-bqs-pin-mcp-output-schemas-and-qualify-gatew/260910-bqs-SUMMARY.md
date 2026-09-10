@@ -46,7 +46,10 @@ BLOCKED; this quick task does not complete M0–M3 or durable memory.
   production-enablement record. Separate registrar/policy/collector RBAC, real mTLS
   missing/wrong-peer denial, invalid arguments and missing grants, exactly two
   admissions among 32 concurrent raw calls across two policy paths, no refill
-  after both policy replicas restarted, revocation and outage denial all passed.
+  on repeated exhausted-grant calls, revocation and outage denial all passed.
+  Correction from quick 260910-gsp (F-58): the restart selector matched no
+  Deployments; this run did not prove process replacement. The follow-up requires
+  explicit Deployment names and changed Pod UIDs before asserting persistence.
   Exactly four approved calls reached the capturing upstream, with no worker
   bearer, cookies or caller-selected scope headers.
 

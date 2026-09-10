@@ -8,6 +8,11 @@ date: 2026-09-10
 
 # Checked MCP configuration and lifecycle qualification
 
+Correction from quick 260910-gsp: the 27-record run below did not prove policy
+process replacement. Its Deployment label selector matched no objects (F-58).
+Repeated exhaustion still denied; restart evidence is superseded by explicit
+Deployment operations with changed Pod UIDs in the recovery follow-up.
+
 The authorized prerequisite is complete. Current findings and MCP/inference
 references now distinguish implemented components, historical failed candidates
 and remaining combined qualification. The same checked anonymous gateway and
