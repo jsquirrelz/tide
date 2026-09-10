@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Endpoint preparation and MCP/memory design complete
-stopped_at: Design ready; named endpoint and context implementation next
-last_updated: "2026-09-10T01:19:01Z"
-last_activity: 2026-09-10 — Proxy fixes and probes verified; MCP/memory research complete
+status: Third-party MCP gateway design clarified
+stopped_at: Adopted gateway compatibility and TIDE client integration next
+last_updated: "2026-09-10T01:28:43Z"
+last_activity: 2026-09-10 — MCP client/gateway scope corrected; memory lifecycle separated
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** implement named inference endpoints and the scoped MCP/memory design, then isolated network and live workload validation. Release baseline cleanup and endpoint preparation are verified. Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified. The historical milestone percentages below do not describe completion of these new capabilities.
+**Current focus:** implement named inference endpoints and TIDE client access to third-party MCP servers through an adopted cluster gateway; memory is independent. Run gateway compatibility, isolated network and live workload validation. Release baseline cleanup and endpoint preparation are verified. Historical v1.0.10 is closed; chart/image versioning restarted at 0.0.11 in commit 115d2e7d. Publication has not been verified. The historical milestone percentages below do not describe completion of these new capabilities.
 
-Latest completed quick task: [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/260909-srx-SUMMARY.md). Implementation gates: [MCP/memory](../docs/mcp-memory-design.md) and [inference endpoints](../docs/inference-endpoints.md).
+Latest completed quick task: [260909-tp5](quick/260909-tp5-clarify-third-party-mcp-integration-thro/260909-tp5-SUMMARY.md). Implementation gates: [third-party MCP gateway/memory](../docs/mcp-memory-design.md) and [inference endpoints](../docs/inference-endpoints.md). The combined context-service recommendation from 260909-srx is superseded.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Preparation/design complete; implementation and live evidence pending
-Last activity: 2026-09-10 — Proxy fixes and probes verified; MCP/memory research complete
+Last activity: 2026-09-10 — MCP client/gateway scope corrected; memory lifecycle separated
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 260909-tp5 | Clarify third-party MCP cluster gateway and separate memory lifecycle | 2026-09-10 | 5c090281 | [260909-tp5](quick/260909-tp5-clarify-third-party-mcp-integration-thro/) |
 | 260909-srx | Fix endpoint/egress prerequisites, add probes, design MCP/memory and assimilate research | 2026-09-10 | d9ce780a, ddb2896d, 2cb11545 | [260909-srx](quick/260909-srx-prepare-named-inference-endpoint-routing/) |
 | 260909-sd1 | Align release docs, fix two test races, consolidate CI | 2026-09-10 | 48ff1142, 65dbc2f0, 9a99d1be | [260909-sd1](quick/260909-sd1-align-release-documentation-repair-bound/) |
 | 260729-lge | Fix winner-carrier CLI child channel so git-emitting plan-rung winner materializes (57-15 lap4) | 2026-07-29 | de11ef3e | [260729-lge-fix-winner-carrier-cli-child-channel-so-](./quick/260729-lge-fix-winner-carrier-cli-child-channel-so-/) |
@@ -147,9 +148,9 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: Design ready; named endpoint and context implementation next
-Resume file: .planning/quick/260909-srx-prepare-named-inference-endpoint-routing/260909-srx-SUMMARY.md
+Stopped at: Adopted gateway compatibility and TIDE client integration next
+Resume file: .planning/quick/260909-tp5-clarify-third-party-mcp-integration-thro/260909-tp5-SUMMARY.md
 
 ## Operator Next Steps
 
-- Implement the endpoint contract and context M0–M2, then run isolated network/conformance and held-out workload gates. No live provider promotion without a passing record; deployment remains separate.
+- Implement the endpoint contract, adopted gateway/TIDE client M0–M1 and independent memory M2, then run isolated network/conformance and held-out workload gates. No live provider promotion without a passing record; deployment remains separate.
