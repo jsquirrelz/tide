@@ -7,9 +7,10 @@ production_gate: BLOCKED
 
 # Verification scope
 
-F-66 and the three child-planner settlement paths are verified at this checkpoint.
-Ten executor/verifier/reduce sites and the combined runtime proof remain open;
-this is not an M0–M3 sign-off.
+F-66, the three child planners and Task executor/verifier settlement are verified
+at this checkpoint (`31c15669` adds the Task paths). Eight higher-level verifier/
+reduce sites, F-67/F-68 and the combined runtime proof remain open; this is not
+an M0–M3 sign-off.
 
 | Check | Result |
 | --- | --- |
@@ -26,9 +27,15 @@ this is not an M0–M3 sign-off.
 | Spec changes, prior Plan attempts, deletion/recreation, cached absence, window reset | Passed; no replacement acknowledgement, duplicate charge or discarded pending record from cached absence. |
 | Real Kubernetes API conditional source write / deleted-source recovery via Project reconcile | Passed in isolated envtest. |
 | Existing Milestone/Phase/Plan rollup envtest cases | All three passed after waiting for fixture status-write versions. |
+| Thirty Task handler stale/failed/uncertain-write cases | Passed across executor success/failure/anti-gaming and verifier approval/blocking/approval parking. Original RED showed duplicate charges, terminal escape after failed tally, released reservations and omitted verifier leaf cost. |
+| Task executor → verifier → repair handoff | Passed; failed settlement blocks repair creation; repair sees both durable debits; stale executor/verifier completion preserves the current reservation. |
+| Two Task lanes × six write boundaries × before/after commit | All 24 cases passed, with source-cost recovery without the original envelope. Independent attempts and stale cached leaf rejection passed. |
+| Task halt phase/metadata after a lost write response | Two RED cases lost loop exit; GREEN commits phase, condition, loop summary and completion time together. |
+| Project halt propagation after an uncertain Task terminal write | Two RED cases missed the Project halt; GREEN terminal retry restores it, then respects a later operator resume. Broader concurrent resume/stale-manager qualification remains open. |
+| Focused planner/Task settlement race run | Passed. |
 | `make lint-fix` | Exit 0, zero issues. |
-| `make test` | Exit 0; complete Go unit/envtest tier, including budget and controller packages. |
-| API generation / chart reproducibility | `make manifests generate` passed; the commit hook regenerated the Helm CRD, which was staged and passed the subsequent reproducibility check. Chart values did not change. |
+| `make test` | Latest run exit 0; complete Go unit/envtest tier, controller 86.431s. The earlier run failed only the newly added approval fixture, corrected as described below. |
+| API generation / chart reproducibility | `make manifests generate` and `make helm` passed; Project/Task base and Helm CRDs are committed. The `31c15669` commit hook passed chart reproducibility. Chart values did not change. |
 | `git diff --check` | Passed. |
 | Combined Kind/Cilium recovery after this code change | Not run; remains open. |
 
@@ -57,3 +64,16 @@ Raw logs are retained in private temporary storage. The new reset checks use
 the fake Kubernetes client with injected write boundaries. The full required
 tier also exercises controller/envtest cases; no new cluster recovery claim is
 derived from these unit checks.
+
+The first full Task-migration run passed the existing Ginkgo suite but failed
+five cases of the new approval fixture. That fixture authored OnExhaustion
+without GateCommand, so the resolver correctly selected the default escalation
+policy. The corrected fixture carries a locked contract with a gate command;
+the focused tests and entire required Go tier passed on rerun. The legacy
+cost-accumulation fixture now persists a distinct second attempt before charging
+a second envelope; previously it described a repair without changing identity.
+
+This slice created no Kind cluster and made no cloud/account operation or paid
+model call. The combined runtime image still needs rebuilding and qualification
+after the remaining accounting migrations. F-67/F-68 are open findings, not
+covered by the passing Task settlement cases.
