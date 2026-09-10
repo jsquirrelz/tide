@@ -1,0 +1,10 @@
+domain: tide-component-probe
+descriptors:
+  - key: dispatch
+    rate_limit:
+      unit: minute
+      requests_per_unit: 2
+  - key: short-window-dispatch
+    rate_limit:
+      unit: second
+      requests_per_unit: 2
