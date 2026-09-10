@@ -1,6 +1,6 @@
 # MCP dispatch grants
 
-The manager now resolves operator-approved MCP bindings and issues short-lived dispatch credentials through the shared Job admission path. This is the credential foundation for [the adopted gateway](mcp-gateway-spike.md), **not M0/M1 completion**. The shipped Python runtime deliberately rejects envelopes containing `mcp` until its bounded client is implemented. There are no qualified shipped runtime images yet.
+The manager now resolves operator-approved MCP bindings and issues short-lived dispatch credentials through the shared Job admission path. This is the credential foundation for [the adopted gateway](mcp-gateway-spike.md), **not M0/M1 completion**. The [bounded Python client](mcp-client.md) now consumes these envelopes and is verified with deterministic SDK/Job fixtures. There are no production-qualified runtime images yet: independent gateway argument validation and dispatch quotas remain blockers.
 
 ## Request and authority
 
@@ -29,7 +29,7 @@ The operator catalog is a JSON array of bindings. Each binding requires:
 | `runtimeImages` | Explicitly qualified image references pinned by SHA-256 digest. A tag is insufficient. |
 | `tools` | Entries containing `server`, `name`, `readOnly: true`, `inputSchema`, and `schemaDigest`. Read-only is an operator attestation, not a server annotation. |
 | `permissions` | Exact `namespace`, `projectUID`, `role`, and gateway-visible `tools` such as `documentation_read`. No wildcard identities. |
-| `limits` | `maxCalls` (1–64), `maxResultBytes` (1–1,048,576), `timeoutSeconds` (1–60). The future client/gateway must enforce these limits. |
+| `limits` | `maxCalls` (1–64), `maxResultBytes` (1–1,048,576), `timeoutSeconds` (1–60). The client enforces these limits; independent gateway enforcement remains an enabling gate. |
 
 Use one route/catalog per intended permission and failure domain. Combining unrelated upstreams in one gateway catalog still couples discovery availability; naming two TIDE bindings does not change the gateway's actual routing configuration.
 
@@ -77,8 +77,8 @@ Combine time validation with the approved namespace/Project UID/role, route-spec
 
 Still required before enabling the shipped runtime:
 
-1. A bounded official SDK client with schema validation, live schema/protocol pin checks, result limits before parsing, deadlines, receipt handling and explicit redirect/connection-time destination enforcement.
-2. Independent gateway argument-schema and quota enforcement, plus actual policy tests using these production-issued claims.
+1. Qualify the [implemented bounded SDK client](mcp-client.md) against the approved third-party schema and deployment network. Its finite-response, text-only schema subset is narrower than the entire MCP specification.
+2. Independent gateway argument-schema and quota enforcement. Production-issued claim tests now exist; they confirm these two controls are missing in the tested gateway configuration.
 3. Actual executor Job evidence through the gateway, Cilium and forward-proxy allow/deny proof, and one approved real read-only third-party server.
 4. Measured revocation/rotation and lifecycle behavior, then the independent memory M2 and workload M3 gates.
 

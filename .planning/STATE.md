@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: MCP grant and credential foundation verified; bounded client next
-stopped_at: Implement bounded MCP client and qualify production-issued gateway claims; M0–M1 remain open
-last_updated: "2026-09-10T05:01:12Z"
-last_activity: 2026-09-10 — MCP grant/issuer admission foundation verified
+status: bounded MCP client verified; gateway argument and quota enforcement blocked
+stopped_at: Qualify independent gateway argument enforcement and shared dispatch quotas; M0–M1 remain open
+last_updated: "2026-09-10T05:44:00Z"
+last_activity: 2026-09-10 — bounded MCP client and actual executor verified; gateway enabling gates blocked
 progress:
   total_phases: 13
   completed_phases: 13
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-14)
 
 **Core value:** The five-level paradigm (Milestone → Phase → Plan → Task → Wave) runs as a real K8s orchestrator that can drive its own next milestone end-to-end.
-**Current focus:** implement the bounded MCP SDK/LangChain client and qualify gateway policy using production-issued claims, then actual executor/third-party proof and independent memory. Project grant resolution and dedicated short-lived RS256 issuance now run at shared Job admission with deterministic tests across all roles. The shipped runtime explicitly rejects MCP until the bounded client is implemented. The agentgateway v1.5.0 spike passed 361 checks and a clean rerun; schema enforcement, measured revocation, actual evidence integration and M0–M3 remain gates. Named inference and prior hardening are verified with fixtures; live model quality/billing/capacity remain unqualified. Historical milestone percentages below do not describe completion of these new capabilities.
+**Current focus:** close independent gateway argument-validation and shared dispatch-quota gaps before production MCP qualification. The bounded official SDK/LangChain client now runs in the actual executor Job and uses a gateway result to produce a committed declared output. Production-issued JWTs passed scoped identity/network/replica tests, but invalid arguments and excess raw calls still reached the upstream. The final local experiment completed with 81 passing records and three failed enabling-gate observations; production remains BLOCKED. Next evaluate adopted `mcpGuardrails`/quota enforcement, then real third-party and full manager admission evidence, independent memory M2, and M3/live inference gates. Historical milestone percentages below do not describe completion of these capabilities.
 
-Latest quick task: [260910-0t6](quick/260910-0t6-implement-mcp-binding-resolution-and-sco/260910-0t6-SUMMARY.md). See [MCP grants](../docs/mcp-grants.md), [gateway adoption](../docs/mcp-gateway-spike.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway and memory retain separate lifecycles.
+Latest quick task: [260910-1mj](quick/260910-1mj-implement-bounded-mcp-client-and-qualify/260910-1mj-SUMMARY.md). See [bounded MCP client](../docs/mcp-client.md), [MCP grants](../docs/mcp-grants.md), [gateway adoption](../docs/mcp-gateway-spike.md) and [M0–M3 design](../docs/mcp-memory-design.md). Gateway and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Named inference, gateway spike and MCP grant foundation verified; bounded client/memory and live evidence pending
-Last activity: 2026-09-10 — MCP grant/issuer admission foundation verified
+Status: Bounded MCP client and executor fixtures verified; independent gateway enforcement and M0–M3 remain open
+Last activity: 2026-09-10 — MCP client verification complete; production gateway qualification BLOCKED
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 260910-1mj | Implement bounded MCP client and qualify production gateway claims/executor Job | 2026-09-10 | 6ce90e74, 44feedd3 | [260910-1mj](quick/260910-1mj-implement-bounded-mcp-client-and-qualify/) |
 | 260910-0t6 | Implement MCP grant resolution and dedicated dispatch credential issuance | 2026-09-10 | db02bb63, 82f34a23 | [260910-0t6](quick/260910-0t6-implement-mcp-binding-resolution-and-sco/) |
 | 260909-x5v | Evaluate adopted MCP gateway with authentication, Cilium boundaries and lifecycle fixtures | 2026-09-10 | 2ee90579 | [260909-x5v](quick/260909-x5v-spike-adopted-mcp-gateway-authentication/) |
 | 260909-vd9 | Bound command output; implement named inference contract and verify actual role Jobs | 2026-09-10 | 8fa697fe, 8cb1d882, 2261352b | [260909-vd9](quick/260909-vd9-bound-command-output-and-implement-named/) |
@@ -152,9 +153,9 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-10
-Stopped at: MCP grant foundation complete; bounded client and production gateway claim qualification next
-Resume file: .planning/quick/260910-0t6-implement-mcp-binding-resolution-and-sco/260910-0t6-SUMMARY.md
+Stopped at: Bounded client implemented; independent gateway arguments/quotas block production qualification
+Resume file: .planning/quick/260910-1mj-implement-bounded-mcp-client-and-qualify/260910-1mj-SUMMARY.md
 
 ## Operator Next Steps
 
-- Implement the bounded MCP client and qualify production-issued claims at the gateway, then actual executor/third-party M0–M1 evidence. Preserve the five-minute credential lifetime, scoped permissions and mandatory sandbox. Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration outside the public repository.
+- Evaluate adopted gateway guardrail and shared-quota enforcement, then real third-party/full-manager-admission M0–M1 evidence. Preserve the five-minute credential lifetime, scoped permissions and mandatory sandbox. The client is implemented; failed gateway gates must not be treated as optional. Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration outside the public repository.
