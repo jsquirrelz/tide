@@ -595,6 +595,8 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		},
 	}
 
+	credproxy.Env = append(credproxy.Env, buildCredproxyEgressEnv(opts)...)
+
 	// 7. Build the main subagent container. The subagent receives only the signed token
 	// (not the raw provider secret) — D-C4 secret isolation contract.
 	subagentEnv := []corev1.EnvVar{
@@ -990,6 +992,19 @@ func buildOTLPEnv(opts BuildOptions) []corev1.EnvVar {
 				},
 			},
 		})
+	}
+	return env
+}
+
+// buildCredproxyEgressEnv routes the sidecar's upstream connection through
+// the allowed egress path. Only loopback bypasses it; private inference
+// Services must use the proxy too because NetworkPolicy covers the whole pod.
+func buildCredproxyEgressEnv(opts BuildOptions) []corev1.EnvVar {
+	env := buildEgressProxyEnv(opts)
+	for i := range env {
+		if env[i].Name == "NO_PROXY" || env[i].Name == "no_proxy" {
+			env[i].Value = "127.0.0.1,localhost,::1"
+		}
 	}
 	return env
 }

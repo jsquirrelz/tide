@@ -2348,3 +2348,40 @@ func TestMarshalAllowedRoutes_TagsProvider(t *testing.T) {
 		t.Errorf("marshalAllowedRoutes(...) = %q; want it to carry \"provider\":\"anthropic\"", got)
 	}
 }
+
+// The sidecar's upstream leg crosses the pod boundary too. Test every
+// dispatch class, including disabled egress, without changing chart defaults.
+func TestBuildJobSpec_CredproxyUpstreamUsesEgressProxy(t *testing.T) {
+	for _, opts := range []BuildOptions{buildTestOptions(), buildPlannerTestOptions(), buildVerifierTestOptions()} {
+		for _, endpoint := range []string{"", "http://tide-egress-proxy.tide-system.svc:3128"} {
+			opts.EgressProxyEndpoint = endpoint
+			job := BuildJobSpec(opts)
+			found := false
+			for _, c := range job.Spec.Template.Spec.InitContainers {
+				if c.Name != ContainerNameCredproxy {
+					continue
+				}
+				found = true
+				for _, name := range proxyEnvVarNames {
+					value, present := findEnvVar(c.Env, name)
+					if endpoint == "" {
+						if present {
+							t.Errorf("disabled egress injected %s", name)
+						}
+						continue
+					}
+					want := endpoint
+					if name == "NO_PROXY" || name == "no_proxy" {
+						want = "127.0.0.1,localhost,::1"
+					}
+					if !present || value != want {
+						t.Errorf("sidecar %s = %q, want %q", name, value, want)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("fixture must contain the credential sidecar")
+			}
+		}
+	}
+}

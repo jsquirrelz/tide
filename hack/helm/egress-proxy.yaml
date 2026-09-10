@@ -3,13 +3,11 @@
 script needs only one new copy line and the shared enabled/backend guard
 lives in exactly one place.
 
-Scope fence (T-57-09 threat register): this proxy is the sanctioned path for
-the write-capable authoring image's bash/gate-command SUBPROCESS network
-traffic ONLY. LLM API traffic already terminates at the localhost credproxy
-sidecar (a K8s 1.33 native sidecar in the SAME pod) and never reaches this
-proxy — never add an allow rule for an LLM provider host here; that traffic
-never leaves the pod, so such a rule is always a no-op and a tell the
-credproxy topology was misread.
+This proxy handles subprocess traffic and the credential sidecar's onward
+LLM connection. The sidecar receives HTTP(S)_PROXY too; encrypted provider
+traffic uses CONNECT, so API credentials remain inside TLS. Operators must
+include the chosen upstream hostname in an allowedHosts list. An empty
+allowlist still denies all traffic; no provider hosts are added implicitly.
 
 Cross-plan contract: this Service's rendered name,
 "{{ include "tide.fullname" . }}-egress-proxy", reachable cluster-wide as

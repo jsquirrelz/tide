@@ -6,12 +6,10 @@
 # file is never used directly as a runtime config — only the rendered copy
 # under /var/cache/squid/squid.conf is.
 #
-# This proxy is the sanctioned path for the write-capable image's
-# bash/gate-command subprocess network traffic ONLY (T-57-05-01). LLM API
-# traffic already terminates at the localhost credproxy sidecar and never
-# reaches this proxy — do not add an allow rule for an LLM provider's API
-# host here; that traffic never leaves the pod, so such a rule is always a
-# no-op and a tell the credproxy topology was misread (Pitfall 3).
+# This proxy handles subprocess egress and the credential sidecar's
+# upstream leg. HTTPS provider traffic uses CONNECT; its API key stays
+# inside the TLS tunnel. Operators explicitly allow upstream hostnames.
+# An empty allowlist continues to deny all outbound traffic.
 
 # Single listener port, configurable via TIDE_EGRESS_PROXY_PORT (default
 # 3128) and substituted by entrypoint.sh below.
