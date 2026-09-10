@@ -2287,36 +2287,16 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 	// CR-01 re-fix, isFirstCompletion is true only on the single reconcile that
 	// spawns, so a transient RollUpUsage failure there would never be retried and
 	// the spend would be silently lost. The durable PlannerRolledUpUID marker is
-	// the sole exactly-once guard: every later reconcile retries until RollUpUsage
-	// succeeds, then latches.
+	// guard. The root planner's tally and marker share one Project status patch;
+	// checking and setting the marker in that transaction also fences stale
+	// reconcile snapshots and retries after an uncertain write.
 	if project.Spec.ImportSource != nil {
 		logger.V(1).Info("skipping budget rollup: project has importSource (D-11)", "project", project.Name)
 	} else if envReadOK {
 		if project.Status.Budget.PlannerRolledUpUID != plannerJobName {
-			if rollErr := budget.RollUpUsage(ctx, r.Client, project, out.Usage); rollErr != nil {
+			if rollErr := budget.RollUpProjectPlannerUsage(ctx, r.Client, project, out.Usage, plannerJobName); rollErr != nil {
 				logger.Error(rollErr, "project planner budget rollup failed (non-fatal)", "project", project.Name)
-			} else {
-				// Stamp the durable marker only after a successful rollup (Pitfall-2 ordering:
-				// leaving the marker unset on error lets the next reconcile retry).
-				// WR-02: re-fetch + RetryOnConflict + MergeFromWithOptimisticLock mirrors the
-				// milestone/phase/plan pattern, making the stamp durable against concurrent status
-				// writes on the Project. On retry-budget exhaustion return the error to requeue —
-				// the marker must be durably set before the reporter Job's TTL-GC window reopens
-				// rollup (PREFLIGHT-02 / T-34-03).
-				if mErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-					latest := &tidev1alpha3.Project{}
-					if err := r.Get(ctx, client.ObjectKeyFromObject(project), latest); err != nil {
-						return err
-					}
-					if latest.Status.Budget.PlannerRolledUpUID == plannerJobName {
-						return nil // already set by a concurrent reconcile — idempotent
-					}
-					markerPatch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
-					latest.Status.Budget.PlannerRolledUpUID = plannerJobName
-					return r.Status().Patch(ctx, latest, markerPatch)
-				}); mErr != nil {
-					return ctrl.Result{}, fmt.Errorf("patch PlannerRolledUpUID: %w", mErr)
-				}
+				return ctrl.Result{}, rollErr
 			}
 			// Phase 38 COST-02: surface an unknown-model pricing fallback carried
 			// on the envelope — condition + metric, bounded by the same

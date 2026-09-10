@@ -54,12 +54,32 @@ import (
 //
 // Returns nil on success. Wraps Get/Status().Patch errors with context.
 func RollUpUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, usage pkgdispatch.Usage) error {
+	return rollUpUsage(ctx, c, project, usage, "")
+}
+
+// RollUpProjectPlannerUsage records the root planner's tally and its durable
+// completion marker in the same optimistic status patch. Checking the marker
+// inside the retry prevents a stale reconcile or uncertain write from counting
+// the dispatch twice. Other levels' markers live on different objects and are
+// not covered by this single-object transaction.
+func RollUpProjectPlannerUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, usage pkgdispatch.Usage, jobName string) error {
+	if jobName == "" {
+		return fmt.Errorf("budget: project planner roll-up requires a dispatch identity")
+	}
+	return rollUpUsage(ctx, c, project, usage, jobName)
+}
+
+func rollUpUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, usage pkgdispatch.Usage, plannerJobName string) error {
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		// Re-fetch so the increment applies to the latest tally, not a stale
 		// read captured before a concurrent completion's patch landed.
 		latest := &tidev1alpha3.Project{}
 		if err := c.Get(ctx, client.ObjectKeyFromObject(project), latest); err != nil {
 			return err
+		}
+		if plannerJobName != "" && latest.Status.Budget.PlannerRolledUpUID == plannerJobName {
+			project.Status.Budget = latest.Status.Budget
+			return nil
 		}
 		// The patch carries latest's resourceVersion: a concurrent roll-up
 		// that landed in between returns a Conflict and this closure re-runs
@@ -72,6 +92,9 @@ func RollUpUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Pro
 		}
 		latest.Status.Budget.TokensSpent += usage.InputTokens + usage.OutputTokens
 		latest.Status.Budget.CostSpentCents += usage.EstimatedCostCents
+		if plannerJobName != "" {
+			latest.Status.Budget.PlannerRolledUpUID = plannerJobName
+		}
 
 		// Set WindowStart on first call; preserve once set.
 		if latest.Status.Budget.WindowStart == nil {

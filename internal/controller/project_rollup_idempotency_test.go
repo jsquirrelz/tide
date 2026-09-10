@@ -40,18 +40,51 @@ package controller
 import (
 	"context"
 	"fmt"
+	"testing"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
+
+// A queued reconcile can hold a Project snapshot from before the previous
+// completion marked its rollup. Re-fetching only when stamping the marker is
+// too late: the preceding tally has already counted the same dispatch again.
+func TestProjectPlannerRollupRejectsStaleCompletionSnapshot(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "rollup", Namespace: "fixture", UID: "project-uid"}}
+	stale := project.DeepCopy()
+	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(project).WithObjects(project).Build()
+	reader := newMapEnvReader()
+	reader.SetOut(string(project.UID), pkgdispatch.EnvelopeOut{TaskUID: string(project.UID),
+		Usage: pkgdispatch.Usage{EstimatedCostCents: 10, CostUnknown: true}})
+	r := &ProjectReconciler{Client: c, Scheme: scheme, Deps: PlannerReconcilerDeps{EnvReader: reader}}
+	for _, snapshot := range []*tideprojectv1alpha3.Project{project, stale} {
+		if _, err := r.handleProjectJobCompletion(ctx, snapshot, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stored tideprojectv1alpha3.Project
+	if err := c.Get(ctx, client.ObjectKeyFromObject(project), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status.Budget.CostSpentCents != 10 || stored.Status.Budget.UnknownCostDispatches != 1 {
+		t.Fatalf("one planner dispatch counted repeatedly: %+v", stored.Status.Budget)
+	}
+}
 
 var _ = Describe("ProjectRollupIdempotency — project-level PlannerRolledUpUID stamp (PREFLIGHT-02 / DEBT-01 W1)", Label("envtest", "heavy"), func() {
 	ctx := context.Background()

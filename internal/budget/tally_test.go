@@ -40,7 +40,7 @@ import (
 
 // newTallyFakeClient builds a fake client that honors Status subresource patches
 // for Project objects.
-func newTallyFakeClient(t *testing.T, objs ...client.Object) client.Client {
+func newTallyFakeClient(t *testing.T, objs ...client.Object) client.WithWatch {
 	t.Helper()
 	s := runtime.NewScheme()
 	if err := clientgoscheme.AddToScheme(s); err != nil {
@@ -167,6 +167,53 @@ func TestRollUpUsage_RetriesOnConflict(t *testing.T) {
 	}
 	if got, want := final.Status.Budget.CostSpentCents, int64(7+25); got != want {
 		t.Errorf("CostSpentCents: got %d; want %d (concurrent completion's cost was clobbered)", got, want)
+	}
+}
+
+func TestProjectPlannerRollupUncertainWrite(t *testing.T) {
+	for _, persisted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("write persisted=%v", persisted), func(t *testing.T) {
+			ctx := context.Background()
+			project := makeProject("uncertain-planner")
+			base := newTallyFakeClient(t, project)
+			failFirst := true
+			c := interceptor.NewClient(base, interceptor.Funcs{
+				SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+					if failFirst {
+						failFirst = false
+						if persisted {
+							if err := cl.SubResource(sub).Patch(ctx, obj, patch, opts...); err != nil {
+								return err
+							}
+						}
+						return fmt.Errorf("fixture lost write response")
+					}
+					return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+				},
+			})
+			usage := pkgdispatch.Usage{InputTokens: 8, OutputTokens: 2, EstimatedCostCents: 10, CostUnknown: true}
+			if err := RollUpProjectPlannerUsage(ctx, c, project, usage, "planner-dispatch"); err == nil {
+				t.Fatal("expected uncertain write to return an error")
+			}
+			var stored tidev1alpha3.Project
+			if err := base.Get(ctx, client.ObjectKeyFromObject(project), &stored); err != nil {
+				t.Fatal(err)
+			}
+			// There must never be a stored tally without its matching marker.
+			if (stored.Status.Budget.CostSpentCents == 10) != persisted ||
+				(stored.Status.Budget.PlannerRolledUpUID == "planner-dispatch") != persisted {
+				t.Fatalf("partial planner settlement: %+v", stored.Status.Budget)
+			}
+			if err := RollUpProjectPlannerUsage(ctx, c, project, usage, "planner-dispatch"); err != nil {
+				t.Fatal(err)
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(project), &stored); err != nil {
+				t.Fatal(err)
+			}
+			if stored.Status.Budget.CostSpentCents != 10 || stored.Status.Budget.TokensSpent != 10 || stored.Status.Budget.UnknownCostDispatches != 1 {
+				t.Fatalf("retry did not settle exactly once: %+v", stored.Status.Budget)
+			}
+		})
 	}
 }
 
