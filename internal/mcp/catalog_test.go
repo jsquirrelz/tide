@@ -166,6 +166,7 @@ func TestSchemaRejectsClientUnsupportedKeywords(t *testing.T) {
 
 func TestOutputSchemaPinningAndGolden(t *testing.T) {
 	b := testBinding(t)
+	b.Revision = "revision:1"
 	b.Tools[0].OutputSchema = json.RawMessage(`{"type":"object","properties":{"fact":{"type":"string"}},"required":["fact"],"additionalProperties":false}`)
 	b.Tools[0].OutputSchemaDigest, _ = SchemaDigest(b.Tools[0].OutputSchema)
 	catalog := parseBinding(t, b)

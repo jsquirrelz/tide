@@ -103,7 +103,7 @@ def validate_grant(raw, role):
         for key in ("gateway", "namespace", "caSecretName"):
             _match(NAME, grant[key])
         for key in ("revision", "projectUID", "dispatchID"):
-            _match(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", grant[key])
+            _match(r"[a-zA-Z0-9][a-zA-Z0-9._:-]{0,252}", grant[key])
         _match(HEX, grant["digest"])
         if role not in ("planner", "executor", "verifier") or grant["role"] != role:
             raise MCPError("mcp role mismatch")

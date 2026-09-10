@@ -1,7 +1,7 @@
 {
   "gateway": "tools",
   "url": "https://gateway.tools.svc.cluster.local:8443/mcp",
-  "revision": "revision-1",
+  "revision": "revision:1",
   "protocol": "2025-11-25",
   "caSecretName": "gateway-ca",
   "namespace": "test",
@@ -46,5 +46,5 @@
     "maxResultBytes": 65536,
     "timeoutSeconds": 10
   },
-  "digest": "517bce54dfbd3c7bc864c436b63aca9e2497ff7d39e924c1f32b82a5e7e11cba"
+  "digest": "a6b9726d98f79985649a8fefea94297c220b1fc54ac939bd3f3cdfef5fea286f"
 }

@@ -141,6 +141,17 @@ def test_output_grant_requires_valid_pair(fields):
         m.validate_grant(snapshot, "executor")
 
 
+@pytest.mark.parametrize("value,allowed", [("revision:1", True), ("a" * 253, True), ("a" * 254, False), ("a/b", False)])
+def test_opaque_identity_matches_go_contract(value, allowed):
+    snapshot = grant()
+    snapshot["revision"] = value
+    if allowed:
+        assert m.validate_grant(snapshot, "executor")["revision"] == value
+    else:
+        with pytest.raises(m.MCPError):
+            m.validate_grant(snapshot, "executor")
+
+
 @pytest.mark.parametrize("case", ["schema", "rename", "extra", "pagination", "output-schema", "is-error", "image", "overflow", "input-required", "arguments", "timeout"])
 def test_sdk_failures_are_terminal_without_continuation_or_raw_errors(case):
     async def run():
