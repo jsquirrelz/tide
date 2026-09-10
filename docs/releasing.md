@@ -1,63 +1,54 @@
 # Release checklist
 
-Steps to verify before tagging a TIDE release. This is a reference; the
-authoritative install and production guidance lives in
-[docs/INSTALL.md](INSTALL.md) and [docs/production.md](production.md).
+The current source version is **0.0.11**. Git tags have a `v` prefix; chart
+versions and image tags do not. Historical `v1.0.x` milestones predate the
+version-number restart and should not be renamed or treated as pending releases.
+A version in source does not prove that its images or OCI charts are published.
 
-## Pre-tag checks
+## Before tagging
 
-1. **Tests green.** `make test-int` exits 0 and the Ginkgo summary shows no
-   failures. Read the `MAKE_EXIT` line AND `grep -nE '^--- FAIL|^FAIL\s'` the
-   log — a red Go test fails the package even when the Ginkgo summary prints
-   `SUCCESS` (Phase 7 lesson).
+1. Run `make test`, `make test-int-fast`, and `make lint`. Run `make test-int`
+   against a dedicated Kind cluster. Check the command exit status as well as
+   the Ginkgo summary: plain Go tests in the same package can still fail.
+2. Run `make verify-version-consistency verify-chart-images-published` and
+   `go mod tidy`; confirm `git diff --exit-code -- go.mod go.sum` passes.
+3. Run `make helm` and confirm `git diff --exit-code -- charts/` passes.
+   Run `helm lint charts/tide` and `helm lint charts/tide-crds`.
+4. Run `make test-langgraph-verifier verify-langgraph-schema` and the image's
+   read-only behavioral check (`make docker-build-langgraph-verifier test-verifier-readonly`).
+5. Check both pricing sources using `hack/check-pricing-drift.sh` and
+   `hack/check-pricing-drift-openai.sh`. Resolve drift in
+   `internal/pricing/pricing.go`, regenerate its Go golden, and update the
+   Python pricing table in the same change. Exit 2 means fetch/parse failure,
+   not a successful price check. See `internal/pricing/testdata/README.md`.
+6. Run `make release-snapshot` for the five platform CLI binaries. Component
+   images are built separately by the nine-entry `build-images` matrix in
+   `.github/workflows/release.yaml`; GoReleaser does not build those images.
 
-2. **Lint clean.** `golangci-lint run ./...` exits 0 (gosec, errcheck,
-   staticcheck all on per `CLAUDE.md` stack conventions).
+## Release candidates and publication
 
-3. **Pricing table verified (D-03).** Run the drift check against the live
-   Anthropic pricing page and resolve any drift in
-   `internal/subagent/anthropic/pricing.go` before tagging:
+The release workflow requires a successful matching release-candidate dry run
+before publishing a full release. Use the RC flow documented in
+[the install guide](INSTALL.md#maintainer-image-publish-pipeline) and
+`.github/workflows/dry-run.yaml`; check its actual result before creating the
+full release tag. Tagging and pushing a release is a separate publication action.
 
-   ```sh
-   ./hack/check-pricing-drift.sh
-   ```
+The full release pipeline verifies chart reproducibility, builds and publishes
+nine component images, publishes CLI archives and checksums, and publishes both
+OCI charts. Verify anonymous pulls for the exact version before advertising it
+as available. Keep executable examples aligned with the chart `appVersion`.
 
-   Exit 0 means the compiled table matches the live page — safe to tag.
-   Exit 1 means drift — update `internal/subagent/anthropic/pricing.go` with
-   the quoted model/dimension/cents values and re-run until exit 0.
-   Exit 2 means the fetch failed — resolve network access and retry before
-   tagging; do not skip this step.
+## CI ownership and required checks
 
-   The weekly `.github/workflows/pricing-drift.yaml` automation opens a
-   `pricing-drift`-labeled issue when drift is detected between releases.
-   Resolve any open `pricing-drift` issue before tagging.
+`.github/workflows/ci.yaml` owns main-push/pull-request validation: module
+tidiness, linter configuration, lint and architecture checks, dashboard embed
+freshness, unit tests, Layer A envtest, chart reproducibility, and the Python
+runtime/image/read-only checks. Nightly Kind and intentional live-cost workflows
+remain separate. Superseded runs on the same branch or PR are cancelled.
 
-4. **Chart contract intact.** The rendered default must not point any image
-   field at the stub subagent:
-
-   ```sh
-   helm template charts/tide | grep -cE '(image:|value:).*tide-stub-subagent'
-   ```
-
-   Must print `0` (grep exits 1 on zero matches — read the count, not the
-   exit code). Don't grep `values.yaml` for `stub`: it legitimately mentions
-   the stub in comments and in the `images.stubSubagent` build-tooling keys,
-   and the rendered template also carries a stub opt-in *comment* — only an
-   `image:`/`value:` field referencing the stub is a contract break. The
-   binary catches up to the chart — never change chart defaults to match a
-   broken binary.
-
-5. **go.mod tidy.** `go mod tidy && git diff --exit-code go.mod go.sum` exits 0.
-
-6. **goreleaser dry-run.** `goreleaser release --snapshot --skip=publish --clean`
-   builds all 5 platform binaries and 7 component images without errors.
-
-## Tagging
-
-```sh
-git tag -a vX.Y.Z -m "vX.Y.Z"
-git push origin vX.Y.Z
-```
-
-The `release.yaml` workflow fires on the tag push and handles GHCR image
-pushes, Helm chart packaging, and GitHub release asset uploads.
+The duplicate `Tests` and `Lint` workflows have been removed. Their unique
+`go mod tidy` and `make lint-config` gates moved into `ci.yaml`; its existing
+job display names are preserved. Before merging, repository administrators must
+replace any required `Tests / Run on Ubuntu` or `Lint / Run on Ubuntu` contexts
+with the corresponding surviving `ci` checks. No remote branch-protection
+settings are changed by this source update.

@@ -1,5 +1,9 @@
 # TIDE Large Sample ($25 v1 acceptance test)
 
+> Historical fixture: the outcome in `project.yaml` asks for the removed CLI-era
+> provider layout. Retarget the goal before any paid run; this is not a current
+> OpenAI integration recipe. See [development findings](../../../docs/development-findings.md).
+
 **Audience:** Maintainers running the $25 v1 acceptance ritual on a dev laptop.
 
 **Status:** v1.0. This sample IS the BOOT-04 acceptance test — TIDE authors the

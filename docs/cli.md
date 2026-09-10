@@ -33,7 +33,7 @@ If you do not use kubectl plugins, download the archive directly:
 ```bash
 # Pick the right archive for your OS/arch. Release assets use the bare
 # version (no v prefix) in the filename; the tag path keeps it.
-TAG=v1.0.0
+TAG=v0.0.11
 VER=${TAG#v}
 OS=linux            # linux | darwin | windows
 ARCH=amd64          # amd64 | arm64 (windows: amd64 only)

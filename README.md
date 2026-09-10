@@ -1,14 +1,16 @@
 # TIDE
 
 [![CI](https://github.com/jsquirrelz/tide/actions/workflows/ci.yaml/badge.svg)](https://github.com/jsquirrelz/tide/actions/workflows/ci.yaml)
-[![Tests](https://github.com/jsquirrelz/tide/actions/workflows/test.yml/badge.svg)](https://github.com/jsquirrelz/tide/actions/workflows/test.yml)
-[![Lint](https://github.com/jsquirrelz/tide/actions/workflows/lint.yml/badge.svg)](https://github.com/jsquirrelz/tide/actions/workflows/lint.yml)
 [![Release](https://github.com/jsquirrelz/tide/actions/workflows/release.yaml/badge.svg)](https://github.com/jsquirrelz/tide/actions/workflows/release.yaml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 TIDE is a Kubernetes-native control plane for autonomous coding work. It turns an outcome into CRD-backed planning and execution DAGs, dispatches subagents in dependency-safe waves, tracks cost, gates progress, and pushes reviewable run branches.
 
 TIDE stands for **Topologically-Indexed Dependency Execution**. The important part is practical: work is ordered by declared dependencies, not by prose, convention, or a single long prompt.
+
+The current source release version is **0.0.11** (chart and image tags). Historical
+`v1.0.x` milestone records predate the version-number restart; they remain design
+and verification history. See [release guidance](docs/releasing.md) for publication checks.
 
 ## Why TIDE
 
@@ -43,7 +45,7 @@ This path installs TIDE into a local kind cluster and runs the checked-in `small
 Prerequisites: `docker` or compatible runtime, `kubectl`, `helm`, and `kind`. See [docs/INSTALL.md](docs/INSTALL.md) for per-OS setup and troubleshooting.
 
 ```bash
-VERSION=1.0.3
+VERSION=0.0.11
 
 kind create cluster --name tide-demo
 
@@ -125,7 +127,7 @@ spec:
     rollingWindowDuration: 24h
 
   subagent:
-    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:1.0.9
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:0.0.11
     model: claude-sonnet-4-6
     levels:
       task:
@@ -165,15 +167,15 @@ Samples live under [examples/projects](examples/projects/):
 | --- | ---: | --- | --- |
 | [small](examples/projects/small/) | $0 | Stub-subagent smoke test for install and dispatch plumbing | None |
 | [medium](examples/projects/medium/) | about $5 | Real Claude run against an in-cluster HTTP git remote | Anthropic API key |
-| [large](examples/projects/large/) | about $25 | Maintainer acceptance run against this TIDE repo | Anthropic API key and GitHub PAT |
+| [large](examples/projects/large/) | about $25 | Historical maintainer fixture; requires retargeting | Anthropic API key and GitHub PAT |
 
-Start with `small`. Use `medium` only after the dashboard, signing key, namespace resources, and provider Secret path are clear. Treat `large` as a maintainer acceptance ritual, not a casual first run.
+Start with `small`. Use `medium` only after the dashboard, signing key, namespace resources, and provider Secret path are clear. The `large` sample retains an obsolete provider-scaffold goal; retarget it before a paid run.
 
 ## Status And Limits
 
 TIDE is useful today, but the boundaries are intentional:
 
-- The concrete in-tree real subagent is Claude-backed. The subagent interface is pluggable, but other concrete providers are v1.x work.
+- The shared LangGraph runtime supports Anthropic and OpenAI, gated by recorded provider conformance. OpenRouter and self-hosted endpoints are not enabled yet.
 - Production git transport is HTTPS plus PAT. `file://` is rejected, and SSH support has host-key caveats.
 - Concurrent execution requires a ReadWriteMany workspace PVC. The `$0` small sample uses ReadWriteOnce because it is serialized for kind/minikube smoke testing.
 - One namespace per Project is the supported multi-tenant pattern. Cross-namespace Secret refs are not supported.

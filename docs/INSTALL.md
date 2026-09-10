@@ -2,7 +2,7 @@
 
 **Audience:** Operators installing TIDE into a Kubernetes cluster — local kind/minikube for evaluation, or a real cluster (EKS / GKE / AKS / on-prem) for shared use.
 
-**Status:** v1.0; ships the Helm chart pair (`tide` + `tide-crds`) via OCI registry (`ghcr.io/jsquirrelz/tide-charts/...`). The cloned-repo install path (`helm install ./charts/...`) is also documented for contributors and air-gapped users. Both surfaces ship the same chart bundle at the same version (`1.0.0`).
+**Status:** source version 0.0.11; distributes the Helm chart pair (`tide` + `tide-crds`) via OCI registry (`ghcr.io/jsquirrelz/tide-charts/...`). The cloned-repo install path (`helm install ./charts/...`) is also documented for contributors and air-gapped users. Both surfaces use chart version `0.0.11`. Confirm that the matching release is published before using the OCI install; a source version alone does not prove registry availability.
 
 **Scope of this doc:**
 
@@ -127,9 +127,9 @@ cert-manager's broader role in the cluster — beyond the chart's own Certificat
 ```bash
 kind create cluster --name tide
 helm install tide-crds oci://ghcr.io/jsquirrelz/tide-charts/tide-crds \
-    --version 1.0.0 -n tide-system --create-namespace
+    --version 0.0.11 -n tide-system --create-namespace
 helm install tide oci://ghcr.io/jsquirrelz/tide-charts/tide \
-    --version 1.0.0 -n tide-system
+    --version 0.0.11 -n tide-system
 kubectl wait --for=condition=Available deploy/tide-controller-manager \
     -n tide-system --timeout=5m
 ```
@@ -153,7 +153,7 @@ kubectl wait --for=condition=Available deploy/tide-controller-manager \
     -n tide-system --timeout=5m
 ```
 
-Both paths ship identical chart bundles at the same `--version 1.0.0`; the OCI path is preferred for fresh installs because it avoids cloning the entire repo just to get the charts.
+Both paths ship identical chart bundles at the same `--version 0.0.11`; the OCI path is preferred for fresh installs because it avoids cloning the entire repo just to get the charts.
 
 ### Verifying the install
 
@@ -293,19 +293,14 @@ open http://localhost:6006
 
 Log in and confirm the projects page loads. Traces appear after your next Project run completes a dispatch — Phoenix ingests retroactively, one span per completed level/call, not streamed live. Once `otel.exporter.endpoint` is set, the `helm upgrade tide` output above also stops printing the "tracing is dark" warning from `NOTES.txt`.
 
-## Provider Secret (`ANTHROPIC_API_KEY`)
+## Provider credentials (Anthropic or OpenAI)
 
-> **The Claude Code CLI subagent runtime was removed in this release** (Phase 63,
-> `.planning/notes/cli-deprecation-decision-2026-08.md`). New installs get the
-> LangGraph authoring/executor image (`ghcr.io/jsquirrelz/tide-langgraph-verifier`)
-> as the `subagent.image` default — set nothing to use it. Already-published
-> `ghcr.io/jsquirrelz/tide-claude-subagent` images remain pullable, so an
-> existing `Project.Spec.subagent.image` pin keeps resolving unchanged; there
-> is no forced migration for pins already in place. See
-> [docs/project-authoring.md](project-authoring.md#projectspec-field-reference)
-> for the `subagent.vendor` field this release also adds (Anthropic + OpenAI).
+> The shared LangGraph runtime supports Anthropic and OpenAI. The Claude Code
+> CLI runtime was removed in Phase 63. Old image pins are historical artifacts;
+> validate and migrate them before upgrading. OpenRouter and self-hosted
+> endpoints are not enabled in this release.
 
-The medium and large sample Projects drive real Claude calls and require an `ANTHROPIC_API_KEY`. The small sample uses the stub-subagent and skips this entirely.
+The medium sample drives real Anthropic calls and requires an `ANTHROPIC_API_KEY`. The small sample uses the stub-subagent and skips this entirely.
 
 Create the Secret in the **Project's namespace** (not `tide-system`). The convention used by the bundled samples is `tide-sample-<size>`:
 
@@ -317,7 +312,17 @@ kubectl create secret generic tide-anthropic-creds \
     --from-literal=ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY"
 ```
 
-The Project CRD references this Secret via the top-level `spec.providerSecretRef` (the convenience alias for `spec.secretRefs.anthropicAPIKey`) — NOT under `spec.subagent`. The controller pod itself **never sees the key** — it's mounted via `envFrom: secretRef:` directly into the subagent Job pod's container (the same pattern used for git PATs; see [docs/git-hosts.md](git-hosts.md) for the equivalent threat-model argument).
+Reference the Secret through `spec.providerSecretRef` or
+`spec.providers[].secretRef`. The real key is injected into the credential-proxy
+sidecar, not the agent container or manager. The agent authenticates to the
+sidecar with a signed dispatch token. Legacy `spec.secretRefs` fields do not
+configure this dispatch path.
+
+For OpenAI, create a same-namespace Secret with the key `OPENAI_API_KEY`, set
+`spec.subagent.vendor: openai`, and supply an explicit model supported by your
+account. The same LangGraph image runs either provider. See
+[provider configuration](project-authoring.md#provider-configuration).
+
 
 **Never paste the raw key into a YAML manifest** — using `--from-literal` keeps the key out of source control and out of `helm install --dry-run` output. See [docs/project-authoring.md](project-authoring.md) for which `Project.Spec` fields reference this Secret.
 
@@ -351,7 +356,7 @@ spec:
   targetRepo: https://github.com/my-org/my-repo.git   # CEL: http(s):// or git@ only — file:// is rejected
   providerSecretRef: tide-anthropic-creds              # top-level; carries ANTHROPIC_API_KEY
   subagent:
-    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:1.0.0   # REAL Claude (omit → falls back to the chart's LangGraph default, NOT the stub)
+    image: ghcr.io/jsquirrelz/tide-langgraph-verifier:0.0.11   # REAL Claude (omit → falls back to the chart's LangGraph default, NOT the stub)
     model: claude-haiku-4-5                            # cheap default; override per level below
     levels:
       milestone: { model: claude-sonnet-4-6 }          # stronger model for planning bounds task count
@@ -470,11 +475,11 @@ If you're still here, the [first Project apply](#first-project-apply) above is t
 
 ## Maintainer: image-publish pipeline
 
-This section is for maintainers who are cutting releases or verifying the pre-publish local path. Operators installing from an already-published `v1.0.0` tag can skip to [Next steps](#next-steps).
+This section is for maintainers who are cutting releases or verifying the pre-publish local path. Operators installing from an already-published `v0.0.11` tag can skip to [Next steps](#next-steps).
 
 ### What publishes
 
-The 6 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch (`linux/amd64` + `linux/arm64`) OCI images:
+The 9 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch (`linux/amd64` + `linux/arm64`) OCI images:
 
 | Image name | Source Dockerfile |
 |------------|-------------------|
@@ -483,41 +488,40 @@ The 6 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch
 | `ghcr.io/jsquirrelz/tide-stub-subagent` | `images/stub-subagent/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-credproxy` | `images/credproxy/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-push` | `images/tide-push/Dockerfile` |
+| `ghcr.io/jsquirrelz/tide-reporter` | `images/tide-reporter/Dockerfile` |
+| `ghcr.io/jsquirrelz/tide-import` | `images/tide-import/Dockerfile` |
+| `ghcr.io/jsquirrelz/tide-langgraph-verifier` | `cmd/tide-langgraph-verifier/Dockerfile` |
+| `ghcr.io/jsquirrelz/tide-egress-proxy` | `images/tide-egress-proxy/Dockerfile` |
 
 ### CI pipeline (IMG-01)
 
 Images publish automatically via the `build-images` matrix job in `.github/workflows/release.yaml` when a `v*` tag is pushed. Release-candidate tags (`v*-rc.*`) do **not** trigger image publish — they only fire the chart-tree reproducibility gate (`helmify-verify`).
 
-Run order for a full release tag (e.g. `v1.0.0`):
+Run order for a full release tag (e.g. `v0.0.11`):
 
 ```
 helmify-verify
-    ├── build-images   (parallel with pre-flight — builds + pushes all 6 images)
+    ├── build-images   (parallel with pre-flight — builds + pushes all 9 images)
     └── pre-flight
             └── release
                     └── chart-publish   (after both build-images and release succeed)
 ```
 
-The chart is only published after all 6 `build-images` matrix legs succeed — images are always pushed before the chart (D-04).
+The chart is only published after all 9 `build-images` matrix legs succeed — images are always pushed before the chart (D-04).
 
-**Image tag convention:** The `build-images` job strips the `v` prefix from the git tag via `${GITHUB_REF_NAME#v}`, so `v1.0.0` produces image tag `1.0.0`. This matches the Helm chart `appVersion` exactly — the chart's `| default .Chart.AppVersion` fallback and the published image tags resolve to the same string without any manual alignment.
+**Image tag convention:** The `build-images` job strips the `v` prefix from the git tag via `${GITHUB_REF_NAME#v}`, so `v0.0.11` produces image tag `0.0.11`. This matches the Helm chart `appVersion` exactly — the chart's `| default .Chart.AppVersion` fallback and the published image tags resolve to the same string without any manual alignment.
 
-### Local pre-publish path (IMG-LOAD-01)
+### Local pre-publish path
 
-Before cutting the `v1.0.0` tag, verify the full TIDE boot path at $0 cost using locally-built images:
+Build and install matching local images and charts in a dedicated Kind cluster.
+Use the [small sample bootstrap](../examples/projects/small/README.md) for a
+zero-LLM-cost dispatch smoke test and the release checks in [releasing.md](releasing.md).
 
-```bash
-make acceptance-v1-smoke
-```
-
-This runs `ACCEPTANCE_SAMPLE=small hack/scripts/acceptance-v1.sh`, which:
-
-1. Calls `hack/scripts/load-images-if-needed.sh <cluster_name> 1.0.0` for each of the 6 images.
-2. For each image, probes `docker manifest inspect ghcr.io/jsquirrelz/<name>:1.0.0`. If absent (pre-publish), builds the image locally via `docker build` and loads it into the kind cluster via `kind load docker-image ... --name <cluster>`.
-3. Installs cert-manager, the `tide-crds` chart, and the `tide` chart against the locally-loaded images.
-4. Applies `examples/projects/small/project.yaml` (the $0 stub-subagent sample) and waits up to 10 minutes for `status.phase=Complete`.
-
-No `ANTHROPIC_API_KEY` is required for `acceptance-v1-smoke`. The stub-subagent exercises TIDE's full dispatch path (Project → Phase → Plan → Task → Wave reconciler) against a canned envelope at zero LLM cost.
+The historical `make acceptance-v1-smoke` wrapper still pins image tag `1.0.1`,
+and its loader covers seven of the nine current release images. It is not a
+validated 0.0.11 installation recipe. Retarget the wrapper and reconcile its
+image inventory before using it as release evidence; see
+[development findings](development-findings.md).
 
 ### GHCR visibility (Pitfall 3 — act on first push)
 
@@ -533,7 +537,7 @@ Until this is done, `docker manifest inspect` returns `401 Unauthorized` even th
 Verify a specific image is published and public:
 
 ```bash
-docker manifest inspect ghcr.io/jsquirrelz/tide-controller:1.0.0
+docker manifest inspect ghcr.io/jsquirrelz/tide-controller:0.0.11
 ```
 
 Exits `0` if the image is published and publicly accessible; non-zero if absent or private. Run for each of the 7 images before announcing a release.
