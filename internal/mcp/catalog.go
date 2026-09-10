@@ -85,7 +85,7 @@ func ParseCatalog(raw []byte) (*Catalog, error) {
 
 func validateBinding(b Binding) error {
 	if !namePattern.MatchString(b.Name) || !identityPattern.MatchString(b.Revision) || !namePattern.MatchString(b.CASecretName) ||
-		(b.Protocol != "2025-11-25" && b.Protocol != "2026-07-28") {
+		(b.Protocol != "2025-06-18" && b.Protocol != "2025-11-25" && b.Protocol != "2026-07-28") {
 		return errors.New("invalid MCP binding identity")
 	}
 	if err := ValidateURL(b.URL); err != nil {

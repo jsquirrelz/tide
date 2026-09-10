@@ -69,7 +69,7 @@ class Wire:
         return httpx2.Response(200, headers={"content-type": "application/json"}, content=payload)
 
 
-@pytest.mark.parametrize("protocol", ["2025-11-25", "2026-07-28"])
+@pytest.mark.parametrize("protocol", ["2025-06-18", "2025-11-25", "2026-07-28"])
 def test_official_sdk_discovery_sse_and_call_budget(protocol):
     async def run():
         snapshot = grant(protocol)

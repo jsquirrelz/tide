@@ -89,7 +89,8 @@ def main():
             "namespace": "fixture", "projectUID": "fixture", "role": "executor", "dispatchID": "fixture",
             "digest": "a" * 64, "limits": {"maxCalls": 1, "maxResultBytes": 1024 * 1024, "timeoutSeconds": 5},
             "tools": [{"readOnly": True, "server": "learn", "name": selected["name"],
-                       "schemaDigest": "b" * 64, "inputSchema": selected["inputSchema"]}]}
+                       "schemaDigest": "b" * 64, "inputSchema": selected["inputSchema"],
+                       **({"outputSchemaDigest": "c" * 64, "outputSchema": selected["outputSchema"]} if "outputSchema" in selected else {})}]}
         replayed = []
         gateway_handshake = False
         def wire(req):

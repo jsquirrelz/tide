@@ -24,7 +24,7 @@ The operator catalog is a JSON array of bindings. Each binding requires:
 | --- | --- |
 | `name`, `revision` | Binding identity and policy revision. |
 | `url` | Exact HTTPS route at `<service>.<namespace>.svc.cluster.local`, port 443 or 8443. No userinfo, query, fragment, escaped path or traversal. Custom cluster DNS suffixes are not supported in this slice. |
-| `protocol` | Exactly `2025-11-25` or `2026-07-28`; the future client must verify negotiation. |
+| `protocol` | Exactly `2025-06-18`, `2025-11-25` or `2026-07-28`; the client verifies the exact negotiated version. |
 | `caSecretName` | Namespace-local Secret containing `ca.crt`; only that key is mounted in the worker. |
 | `runtimeImages` | Explicitly qualified image references pinned by SHA-256 digest. A tag is insufficient. |
 | `tools` | Entries containing `server`, `name`, `readOnly: true`, `inputSchema`, and `schemaDigest`, with an optional paired `outputSchema` and `outputSchemaDigest`. Read-only is an operator attestation, not a server annotation. |
@@ -77,7 +77,7 @@ Combine time validation with the approved namespace/Project UID/role, route-spec
 
 Still required before enabling the shipped runtime:
 
-1. Qualify the [implemented bounded SDK client](mcp-client.md) against the approved third-party schema and deployment network. Its finite-response, text-only schema subset is narrower than the entire MCP specification.
+1. Qualify the [implemented bounded SDK client](mcp-client.md) against the approved third-party schema and deployment network. Its finite-response, bounded schema/result subset is narrower than the entire MCP specification.
 2. Independent gateway argument-schema and quota enforcement. Production-issued claim tests confirm these two controls are missing. The [component evaluation](mcp-enforcement-spike.md) recommends manager-only registration of the immutable snapshot before token issuance, then a narrow ExtMCP adapter and durable debit; neither registration nor that service is implemented yet.
 3. Actual executor Job evidence through the gateway, Cilium and forward-proxy allow/deny proof, and one approved real read-only third-party server.
 4. Measured revocation/rotation and lifecycle behavior, then the independent memory M2 and workload M3 gates.

@@ -205,3 +205,16 @@ func TestOutputSchemaPinningAndGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogProtocolVersions(t *testing.T) {
+	for _, version := range []string{"2025-06-18", "2025-11-25", "2026-07-28", "2024-11-05", "unknown"} {
+		b := testBinding(t)
+		b.Protocol = version
+		raw, _ := json.Marshal([]Binding{b})
+		_, err := ParseCatalog(raw)
+		allowed := version == "2025-06-18" || version == "2025-11-25" || version == "2026-07-28"
+		if (err == nil) != allowed {
+			t.Fatalf("incorrect protocol decision for %s", version)
+		}
+	}
+}

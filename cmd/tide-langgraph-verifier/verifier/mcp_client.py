@@ -107,7 +107,7 @@ def validate_grant(raw, role):
         _match(HEX, grant["digest"])
         if role not in ("planner", "executor", "verifier") or grant["role"] != role:
             raise MCPError("mcp role mismatch")
-        if grant["protocol"] not in ("2025-11-25", "2026-07-28"):
+        if grant["protocol"] not in ("2025-06-18", "2025-11-25", "2026-07-28"):
             raise MCPError("mcp unsupported protocol")
         url = urlsplit(grant["url"])
         _match(NAME + r"\." + NAME + r"\.svc\.cluster\.local", url.hostname)
@@ -265,7 +265,7 @@ class MCPBridge:
             async with asyncio.timeout(self.grant["limits"]["timeoutSeconds"]):
                 await stack.enter_async_context(http)
                 client = await stack.enter_async_context(Client(streamable_http_client(self.grant["url"], http_client=http, terminate_on_close=False),
-                    mode="legacy" if self.grant["protocol"] == "2025-11-25" else "auto",
+                    mode="auto" if self.grant["protocol"] == "2026-07-28" else "legacy",
                     cache=None, read_timeout_seconds=self.grant["limits"]["timeoutSeconds"]))
                 self.client = client
                 if client.protocol_version != self.grant["protocol"]:
