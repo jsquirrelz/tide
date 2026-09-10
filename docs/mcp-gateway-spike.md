@@ -60,15 +60,27 @@ Combine that allow condition with the complete scope predicate. Missing fields, 
 
 Malformed/unprefixed tool guesses returned HTTP 500, while valid but unauthorized tool/resource/prompt identities returned HTTP 400/MCP errors. No forbidden result was returned. The bridge must classify denial and malformed-input failures without treating every non-401 response as a retryable outage.
 
-## Smallest next implementation slice
+## Implementation follow-up and remaining gates
 
-Follow-up: the [grant and credential foundation](mcp-grants.md) now implements operator catalog resolution, Project/role/tool narrowing, an immutable envelope snapshot, and dedicated RS256 issuance in shared Job admission. The [bounded client and production-claim qualification](mcp-client.md) now exercise a real deterministic executor Job. Independent argument validation and dispatch quotas failed qualification, so adoption remains conditional. The original spike claims below are historical fixture claims, not the production claim contract.
+The [grant foundation](mcp-grants.md) now resolves operator-approved Project/role/
+tool scope, pins the envelope and registers a finite grant before signing through
+shared Job admission. The [bounded client](mcp-client.md) has deterministic
+executor Job evidence. The [subsequent qualification](mcp-qualification.md) added
+pinned output-schema support, actual TLS gateway/SDK public-server compatibility,
+and an authenticated ExtMCP service with a Kubernetes finite ledger. Raw calls
+now pass independent argument validation and shared-budget checks in the policy
+component fixture, including across replica restarts.
 
-The [subsequent enforcement evaluation](mcp-enforcement-spike.md) retains agentgateway conditionally and recommends a narrow external ExtMCP adapter with trusted grant registration and a durable finite ledger. Evaluated OPA/Envoy/Kyverno/ContextForge/Limitador/AxonFlow options did not establish a complete drop-in solution. Component evidence is separate from the gateway enabling gates.
+The original gateway-only findings remain valid upstream limitations. TIDE's
+adapter and route configuration mitigate them; they are no longer missing TIDE
+implementations. Keep explicit JWT time/scope checks, independent argument/debit
+enforcement, full upstream header replacement and exact protocol negotiation.
+The [component adoption review](mcp-enforcement-spike.md) explains why the rejected
+policy/rate-limiter candidates were not selected.
 
-1. Resolve an operator-approved gateway binding and the intersection of Project/role/tool grants once into the dispatch envelope. Pin server aliases, expected protocol and schemas. Unknown or inconsistent configuration fails before dispatch.
-2. Bind trusted workload identity to that immutable grant with a separate MCP audience and supported JWT mechanism. Implement issuance, short lifetime and revocation propagation; never accept self-asserted worker headers or reuse an inference token. The fixture proves custom-claim enforcement, not this identity lifecycle.
-3. Qualify the implemented official SDK/LangChain bridge against a real third-party server. Bound discovery, pagination, schemas, responses and deadlines; disable unsolicited sampling, prompts/resources and mutation capabilities. Validate schemas at both required enforcement points and qualify redirects/SSRF.
-4. Extend the existing Job/network configuration with only the approved gateway destination. Run a real executor Job against one approved read-only third-party HTTP server, preserving mandatory sandbox and protected Git/evidence boundaries. Include outage, result overflow and denied-call fixtures.
-
-M0 remains open for production-issued claim qualification, measured revocation bounds and actual evidence integration. M1 remains open for the bounded bridge and real third-party executor proof. Distributed quotas, workload/performance/HA tests, stateful sessions and gateway-controller upgrades have not been qualified. Memory retains its own lifecycle and follows M1; live inference and M2–M3 remain deployment gates.
+Next, reuse checked gateway/policy/collector configuration and qualify it with
+live manager admission, an actual executor Job, Cilium/proxy bypass denial and
+one approved third-party server. Include configuration drift, input/result
+bounds, replica/HTTP/2 limits, failure/retry behavior, recovery fencing and trust
+rotation. The separate successful experiments do not collectively clear M0–M1.
+Memory M2 and workload/live inference M3 remain independent deployment gates.
