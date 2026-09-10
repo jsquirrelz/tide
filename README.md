@@ -154,7 +154,7 @@ See [docs/project-authoring.md](docs/project-authoring.md) for the full `Project
 
 TIDE ships four main operator surfaces:
 
-- **CRDs:** `Project`, `Milestone`, `Phase`, `Plan`, `Task`, and `Wave` under `tideproject.k8s`.
+- **CRDs:** `Project`, `Milestone`, `Phase`, `Plan`, `Task`, and `Wave` under `tideproject.k8s`, plus `SystemExperiment`, `SystemCandidate`, and the optional [MCPGrant ledger](docs/mcp-grants.md).
 - **Helm charts:** `tide-crds` for CRDs and `tide` for controller, dashboard, RBAC, webhooks, metrics, and runtime config.
 - **CLI:** `tide` and `kubectl tide` manage Projects, watch status, inspect waves and budgets, stream task logs, drive gates, and export/import envelope bundles for run resumption. See [docs/cli.md](docs/cli.md).
 - **Dashboard:** read-only UI for project status, planning and execution DAGs, logs, budget state, and telemetry. Mutating actions are shown as CLI commands instead of browser-side writes. See [docs/dashboard.md](docs/dashboard.md).

@@ -22,6 +22,9 @@ resources:
 # default, aiding admins in cluster management. Those roles are
 # not used by the tide itself. You can comment the following lines
 # if you do not want those helpers be installed with your Project.
+- mcpgrant_admin_role.yaml
+- mcpgrant_editor_role.yaml
+- mcpgrant_viewer_role.yaml
 - wave_admin_role.yaml
 - wave_editor_role.yaml
 - wave_viewer_role.yaml

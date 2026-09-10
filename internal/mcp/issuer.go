@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
@@ -37,11 +38,10 @@ type Claims struct {
 
 func NewIssuer(pem []byte, issuer, keyID string) (*Issuer, error) {
 	key, err := jwt.ParseRSAPrivateKeyFromPEM(pem)
-	u, urlErr := url.Parse(issuer)
 	if err != nil || key == nil || key.N.BitLen() < 2048 || key.N.BitLen() > 4096 || key.Validate() != nil {
 		return nil, errors.New("MCP issuer requires a valid dedicated RSA private key (2048-4096 bits)")
 	}
-	if urlErr != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || !identityPattern.MatchString(keyID) {
+	if !validIssuer(issuer) || !identityPattern.MatchString(keyID) {
 		return nil, errors.New("invalid MCP issuer identity")
 	}
 	return &Issuer{key: key, issuer: issuer, keyID: keyID}, nil
@@ -85,4 +85,22 @@ func (i *Issuer) JWKS() ([]byte, error) {
 	enc := base64.RawURLEncoding.EncodeToString
 	return json.Marshal(map[string]any{"keys": []any{map[string]string{"kty": "RSA", "alg": "RS256", "use": "sig", "kid": i.keyID,
 		"n": enc(i.key.N.Bytes()), "e": enc(big.NewInt(int64(i.key.E)).Bytes())}}})
+}
+
+// RegisterAndIssue is the trusted manager admission path. The Kubernetes API
+// authenticates registration, and RBAC separates it from status debits.
+func (i *Issuer) RegisterAndIssue(ctx context.Context, ledger *Ledger, g *dispatch.MCPGrant, issued time.Time, lifetime time.Duration) (string, error) {
+	if i == nil || ledger == nil || lifetime < time.Second || lifetime > MaxTokenSeconds*time.Second {
+		return "", ErrDenied
+	}
+	issued = issued.UTC().Truncate(time.Second)
+	if err := ledger.Register(ctx, g, i.issuer, issued, issued.Add(lifetime)); err != nil {
+		return "", err
+	}
+	return i.Issue(g, issued, lifetime)
+}
+
+func validIssuer(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && len(raw) > 0 && len(raw) <= 2048 && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
 }

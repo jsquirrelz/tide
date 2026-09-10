@@ -72,8 +72,8 @@ func mcpFixture(t *testing.T, kind JobKind) (BuildOptions, *EndpointAdmission, c
 	_ = tidev1.AddToScheme(scheme)
 	_ = batchv1.AddToScheme(scheme)
 	_ = corev1.AddToScheme(scheme)
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(opts.Project, ca).Build()
-	return opts, &EndpointAdmission{Reader: c, MCP: &MCPAdmission{CatalogPath: path, Issuer: signer}}, c, key
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(opts.Project, ca).WithStatusSubresource(&tidev1.MCPGrant{}).Build()
+	return opts, &EndpointAdmission{Reader: c, MCP: &MCPAdmission{CatalogPath: path, Issuer: signer, Ledger: &mcpauth.Ledger{Client: c, Namespace: "ledger"}}}, c, key
 }
 
 func jobGrant(t *testing.T, job *batchv1.Job) (*dispatch.MCPGrant, string) {
@@ -136,6 +136,13 @@ func TestMCPAdmissionAcrossRoles(t *testing.T) {
 				t.Fatal(err)
 			}
 			claims := token.Claims.(*mcpauth.Claims)
+			var registration tidev1.MCPGrant
+			if err := c.Get(context.Background(), client.ObjectKey{Namespace: "ledger", Name: mcpauth.GrantName(claims.Issuer, g.DispatchID)}, &registration); err != nil {
+				t.Fatal("Job credential was not preceded by registration")
+			}
+			if registration.Spec.Digest != g.Digest || !registration.Spec.IssuedAt.Time.Equal(claims.IssuedAt.Time) || !registration.Spec.ExpiresAt.Time.Equal(claims.ExpiresAt.Time) {
+				t.Fatal("registration and credential validity drifted")
+			}
 			if g.Digest != claims.Grant || g.Role != string(kind) || g.ProjectUID != string(opts.Project.UID) || g.DispatchID != claims.Dispatch || job.Annotations[MCPGrantAnnotation] != g.Digest {
 				t.Fatal("grant/identity drift")
 			}
@@ -186,7 +193,7 @@ func (c rejectCreateClient) Create(context.Context, client.Object, ...client.Cre
 }
 
 func TestMCPAdmissionFailureAndRevocation(t *testing.T) {
-	for _, tc := range []string{"disabled", "catalog revoked", "Project revoked", "Project recreated", "unknown image", "long deadline", "missing CA", "malformed envelope", "spoofed role", "Create failed"} {
+	for _, tc := range []string{"disabled", "registration failed", "catalog revoked", "Project revoked", "Project recreated", "unknown image", "long deadline", "missing CA", "malformed envelope", "spoofed role", "Create failed"} {
 		t.Run(tc, func(t *testing.T) {
 			opts, a, c, _ := mcpFixture(t, JobKindExecutor)
 			job, err := BuildJobSpecChecked(opts)
@@ -198,6 +205,8 @@ func TestMCPAdmissionFailureAndRevocation(t *testing.T) {
 			switch tc {
 			case "disabled":
 				a.MCP = nil
+			case "registration failed":
+				a.MCP.Ledger.Client = rejectCreateClient{Client: c}
 			case "catalog revoked":
 				if err := os.WriteFile(a.MCP.CatalogPath, []byte("[]"), 0600); err != nil {
 					t.Fatal(err)
@@ -284,11 +293,11 @@ func TestMCPReducerRemainsToolFree(t *testing.T) {
 }
 
 func TestMCPConfigurationDefaultsAndPartialConfig(t *testing.T) {
-	config, err := LoadMCPAdmission("", "", "", "")
+	config, err := LoadMCPAdmission("", "", "", "", "")
 	if err != nil || config != nil {
 		t.Fatal("MCP not disabled by default")
 	}
-	if _, err := LoadMCPAdmission("private-path", "", "", ""); err == nil || strings.Contains(err.Error(), "private-path") {
+	if _, err := LoadMCPAdmission("private-path", "", "", "", ""); err == nil || strings.Contains(err.Error(), "private-path") {
 		t.Fatal("partial configuration accepted or exposed")
 	}
 }

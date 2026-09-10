@@ -1,0 +1,112 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.20.1
+  name: mcpgrants.tideproject.k8s
+spec:
+  group: tideproject.k8s
+  names:
+    kind: MCPGrant
+    listKind: MCPGrantList
+    plural: mcpgrants
+    singular: mcpgrant
+  scope: Namespaced
+  versions:
+  - name: v1alpha3
+    schema:
+      openAPIV3Schema:
+        description: |-
+          MCPGrant is an expiring, finite admission ledger entry. Deleting a usable
+          grant can restore capacity if re-registered, so only the expired-entry
+          collector and recovery operators may delete entries.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec defines the desired state of MCPGrant
+            properties:
+              digest:
+                pattern: ^[a-f0-9]{64}$
+                type: string
+              expiresAt:
+                format: date-time
+                type: string
+              issuedAt:
+                format: date-time
+                type: string
+              issuer:
+                maxLength: 2048
+                minLength: 1
+                type: string
+              limit:
+                format: int32
+                maximum: 64
+                minimum: 1
+                type: integer
+              snapshot:
+                maxLength: 262144
+                minLength: 1
+                type: string
+            required:
+            - digest
+            - expiresAt
+            - issuedAt
+            - issuer
+            - limit
+            - snapshot
+            type: object
+            x-kubernetes-validations:
+            - message: registration is immutable
+              rule: self == oldSelf
+            - message: validity must be positive and at most five minutes
+              rule: self.expiresAt > self.issuedAt && self.expiresAt <= self.issuedAt
+                + duration('300s')
+          status:
+            description: status defines the observed state of MCPGrant
+            properties:
+              revoked:
+                type: boolean
+                x-kubernetes-validations:
+                - message: revocation is irreversible
+                  rule: '!oldSelf || self'
+              spent:
+                format: int32
+                maximum: 64
+                minimum: 0
+                type: integer
+                x-kubernetes-validations:
+                - message: spent capacity cannot decrease
+                  rule: self >= oldSelf
+            required:
+            - revoked
+            - spent
+            type: object
+        required:
+        - spec
+        type: object
+        x-kubernetes-validations:
+        - message: status cannot be removed
+          rule: '!has(oldSelf.status) || has(self.status)'
+        - message: spent cannot exceed the registered limit
+          rule: '!has(self.status) || self.status.spent <= self.spec.limit'
+    served: true
+    storage: true
+    subresources:
+      status: {}

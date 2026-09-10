@@ -1,0 +1,16 @@
+apiVersion: tideproject.k8s/v1alpha3
+kind: MCPGrant
+metadata:
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: kustomize
+  name: mcpgrant-sample
+spec:
+  # Shape example only: the manager creates usable registrations. This expired
+  # entry has no valid snapshot and cannot authorize a call.
+  issuer: https://issuer.invalid
+  snapshot: '{}'
+  digest: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  issuedAt: '2000-01-01T00:00:00Z'
+  expiresAt: '2000-01-01T00:01:00Z'
+  limit: 2

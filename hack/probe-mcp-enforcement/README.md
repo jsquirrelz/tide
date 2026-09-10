@@ -19,7 +19,7 @@ See the [adoption decision and next implementation contract](../../docs/mcp-enfo
 
 ## Forwarding, compatibility and ledger qualification
 
-The follow-up [qualification and ledger decision](../../docs/mcp-qualification.md) records observed outcomes and limits. These runners do not install the production adapter.
+The follow-up [qualification and ledger decision](../../docs/mcp-qualification.md) records observed outcomes and limits. The original runners below do not install the production adapter; `production.py` is the separate source integration probe described at the end.
 
 ```sh
 # Build the fixture's Python runtime from the repository's hashed dependencies.
@@ -48,3 +48,37 @@ Cleanup runs on normal exit, exceptions and SIGTERM/interrupt; SIGKILL cannot ex
 ## Actual public-server protocol qualification
 
 Run `cmd/tide-langgraph-verifier/.venv/bin/python hack/probe-mcp-enforcement/protocol.py` with Docker and the existing local `tide-mcp-qualified-client:local` image. It mounts the current verifier source over that image's locked dependencies, records the image ID, creates a dedicated bridge and verified temporary TLS, and calls only the fixed public documentation search. No model API or credentials are used. It cleans up its containers/network and leaves private temporary evidence outside Git. `compatibilityPassed` is distinct from `gate_decision: BLOCKED`: this does not qualify authentication, ledger, CNI or manager/Job integration. The public endpoint negotiates `2025-06-18`; no translation or fallback is inserted.
+
+## Production ledger and authenticated ExtMCP integration
+
+Run sequentially with Docker, Kind, kubectl, Go and the locked Python environment:
+
+```sh
+docker build -t tide-mcp-qualified-client:local -f cmd/tide-langgraph-verifier/Dockerfile .
+docker build -t tide-mcp-policy:local -f images/mcp-policy/Dockerfile .
+cmd/tide-langgraph-verifier/.venv/bin/python hack/probe-mcp-enforcement/production.py
+```
+
+`production.py` installs the generated MCPGrant CRD into one fresh digest-pinned
+Kind cluster with a dedicated kubeconfig. It checks separate registrar/policy/
+collector privileges, registers anonymous grants through production Go code,
+then runs two actual TLS gateway paths targeting separate mTLS policy replicas
+against one Kubernetes ledger. Raw callers bypass the friendly SDK, reuse RPC
+IDs, and attempt invalid arguments, missing registration, budget exhaustion,
+restart, revocation and policy outage. An anonymous upstream captures exact
+forward counts and headers. Wrong service URI and missing client certificate
+checks exercise the real gRPC listener. Fixture callers have no Kubernetes token.
+
+The private evidence directory retains disposable credentials, captures, logs
+and image identities. `TIDE_MCP_POLICY_IMAGE` selects an explicit local diagnostic
+image if needed; qualification must identify the actual tested image. The Kind
+fixture shortens quota resync to ten seconds and waits for both hard and used
+status, without changing the quota ceiling or bypassing admission. No cloud,
+ambient kubeconfig, model API or public upstream is accessed. Owned cluster
+cleanup runs on normal exit, exceptions and handled interruption.
+
+This is a component test of production source. It does not run a real manager or
+executor Job, install Cilium, exercise etcd rollback recovery, or promote an
+operator catalog/runtime image. Its report deliberately retains
+`gate_decision: BLOCKED`, even when all expected checks pass. Follow M0–M3 before
+production. Deployment prerequisites are in [config/mcp](../../config/mcp/README.md).

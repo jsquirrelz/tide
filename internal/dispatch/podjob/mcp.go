@@ -15,6 +15,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -33,6 +34,7 @@ const mcpCAPath = "/etc/tide/mcp/ca.crt"
 type MCPAdmission struct {
 	CatalogPath string
 	Issuer      *mcpauth.Issuer
+	Ledger      *mcpauth.Ledger
 }
 
 func ReadMCPCatalog(path string) (*mcpauth.Catalog, error) {
@@ -58,12 +60,15 @@ func readMCPFile(path string, limit int64) ([]byte, error) {
 
 // LoadMCPAdmission fails startup on partial configuration. The dedicated key is
 // read only by the manager, independently of inference signing credentials.
-func LoadMCPAdmission(catalogPath, keyPath, issuer, keyID string) (*MCPAdmission, error) {
-	if catalogPath == "" && keyPath == "" && issuer == "" && keyID == "" {
+func LoadMCPAdmission(catalogPath, keyPath, issuer, keyID, ledgerNamespace string) (*MCPAdmission, error) {
+	if catalogPath == "" && keyPath == "" && issuer == "" && keyID == "" && ledgerNamespace == "" {
 		return nil, nil
 	}
-	if catalogPath == "" || keyPath == "" || issuer == "" || keyID == "" {
+	if catalogPath == "" || keyPath == "" || issuer == "" || keyID == "" || ledgerNamespace == "" {
 		return nil, errors.New("incomplete MCP issuer configuration")
+	}
+	if len(validation.IsDNS1035Label(ledgerNamespace)) != 0 {
+		return nil, errors.New("invalid MCP ledger namespace")
 	}
 	if _, err := ReadMCPCatalog(catalogPath); err != nil {
 		return nil, err
@@ -76,7 +81,7 @@ func LoadMCPAdmission(catalogPath, keyPath, issuer, keyID string) (*MCPAdmission
 	if err != nil {
 		return nil, err
 	}
-	return &MCPAdmission{CatalogPath: catalogPath, Issuer: signer}, nil
+	return &MCPAdmission{CatalogPath: catalogPath, Issuer: signer, Ledger: &mcpauth.Ledger{Namespace: ledgerNamespace}}, nil
 }
 
 // BuildJobSpecChecked guards both endpoint and MCP inputs for every role.
@@ -135,7 +140,7 @@ func (a *EndpointAdmission) prepareMCP(ctx context.Context, job *batchv1.Job) (*
 	if string(request) != job.Annotations[MCPRequestAnnotation] {
 		return nil, errors.New("MCP Project request changed before admission")
 	}
-	if a.MCP == nil || a.MCP.Issuer == nil {
+	if a.MCP == nil || a.MCP.Issuer == nil || a.MCP.Ledger == nil {
 		return nil, errors.New("MCP gateway admission is not configured")
 	}
 	return a.bindMCP(ctx, job, project)
@@ -192,7 +197,10 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 	if len(ca.Data["ca.crt"]) > 65536 || !pool.AppendCertsFromPEM(ca.Data["ca.crt"]) {
 		return nil, errors.New("invalid MCP gateway trust bundle")
 	}
-	token, err := a.MCP.Issuer.Issue(grant, time.Now(), time.Duration(*job.Spec.ActiveDeadlineSeconds)*time.Second)
+	// Capture a single validity interval before durable registration. Scheduling,
+	// retries and signing consume this interval rather than extending it.
+	issued := time.Now().UTC().Truncate(time.Second)
+	token, err := a.MCP.Issuer.RegisterAndIssue(ctx, a.MCP.Ledger, grant, issued, time.Duration(*job.Spec.ActiveDeadlineSeconds)*time.Second)
 	if err != nil {
 		return nil, err
 	}

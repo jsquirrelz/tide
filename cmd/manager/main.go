@@ -33,7 +33,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	ctrlmgr "sigs.k8s.io/controller-runtime/pkg/manager"
@@ -560,10 +562,20 @@ func main() {
 
 	mcpAdmission, mcpErr := podjob.LoadMCPAdmission(
 		os.Getenv("TIDE_MCP_CATALOG_FILE"), os.Getenv("TIDE_MCP_SIGNING_KEY_FILE"),
-		os.Getenv("TIDE_MCP_ISSUER"), os.Getenv("TIDE_MCP_KEY_ID"))
+		os.Getenv("TIDE_MCP_ISSUER"), os.Getenv("TIDE_MCP_KEY_ID"), os.Getenv("TIDE_MCP_LEDGER_NAMESPACE"))
 	if mcpErr != nil {
 		fmt.Fprintln(os.Stderr, "invalid MCP admission configuration:", mcpErr)
 		os.Exit(1)
+	}
+	if mcpAdmission != nil {
+		ledgerConfig := rest.CopyConfig(mgr.GetConfig())
+		ledgerConfig.QPS, ledgerConfig.Burst, ledgerConfig.Timeout = 10, 32, 5*time.Second
+		ledgerClient, err := client.New(ledgerConfig, client.Options{Scheme: mgr.GetScheme()})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "MCP registration client unavailable")
+			os.Exit(1)
+		}
+		mcpAdmission.Ledger.Client = ledgerClient
 	}
 	endpointAdmission := &podjob.EndpointAdmission{Reader: mgr.GetAPIReader(), MCP: mcpAdmission}
 	dispatcher := &podjob.PodJobBackend{

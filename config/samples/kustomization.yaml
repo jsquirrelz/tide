@@ -34,4 +34,5 @@ resources:
   - tide_v1alpha3_task_eta.yaml
   - tide_v1alpha3_task_epsilon.yaml
   - tide_v1alpha3_task_theta.yaml
+- tideproject_v1alpha3_mcpgrant.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

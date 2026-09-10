@@ -69,4 +69,12 @@ resources:
   webhooks:
     validation: true
     webhookVersion: v1
+- api:
+    crdVersion: v1
+    namespaced: true
+  domain: k8s
+  group: tideproject
+  kind: MCPGrant
+  path: github.com/jsquirrelz/tide/api/v1alpha3
+  version: v1alpha3
 version: "3"

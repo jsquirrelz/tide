@@ -10,6 +10,7 @@ resources:
 - bases/tideproject.k8s_waves.yaml
 - bases/tideproject.k8s_systemcandidates.yaml
 - bases/tideproject.k8s_systemexperiments.yaml
+- bases/tideproject.k8s_mcpgrants.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:

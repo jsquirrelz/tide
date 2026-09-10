@@ -1,6 +1,6 @@
 # MCP forwarding qualification and ledger selection
 
-2026-09-10. **Use a Kubernetes-backed finite grant ledger for the initial implementation. Keep agentgateway conditionally adopted.** Both counter primitives met the initial experimental envelope; Kubernetes avoids adding a database lifecycle at this scale. The adapter and production ledger are not implemented. Microsoft Learn exposes two compatibility gaps, so no real-server or production gate is approved.
+2026-09-10. **The Kubernetes finite grant ledger and authenticated ExtMCP adapter are implemented; agentgateway remains conditionally adopted. Production remains BLOCKED.** Pinned output schemas and explicit legacy protocol support passed an actual gateway/SDK call to Microsoft Learn. The historical experiments below explain the store and integration decisions; follow-up sections record implementation evidence. Complete manager/Job/CNI/recovery qualification and M0–M3 remain open.
 
 This follows the [three-way review](mcp-enforcement-review.md). Reproducible local runners are in [the component probe](../hack/probe-mcp-enforcement/README.md). They add evidence to the proposal, not an installation surface.
 
@@ -27,13 +27,13 @@ The tested backend transformation replaces all headers from trusted configuratio
 
 The public [Microsoft Learn MCP server](https://learn.microsoft.com/en-us/training/support/mcp) documents free, unauthenticated access to documentation search/fetch tools. The probe made one initialization, one initialized notification, one discovery and one fixed anonymous documentation search. No model API, account credentials or private query was used. Live metadata and result content remain in private temporary evidence, outside the repository.
 
-Observed on this date:
+Initial observations, before the output-schema/protocol follow-up below:
 
-- The server negotiated `2025-06-18` after a `2025-11-25` request. TIDE currently grants only `2025-11-25` and `2026-07-28` for the gateway leg. Direct replay correctly failed grant validation. The upstream and gateway protocol legs must be qualified separately; this does not by itself prove a gateway translation failure.
+- The server negotiated `2025-06-18` after a `2025-11-25` request. TIDE then granted only `2025-11-25` and `2026-07-28` for the gateway leg. Direct replay correctly failed grant validation. The upstream and gateway protocol legs must be qualified separately; this does not by itself prove a gateway translation failure.
 - Discovery exposed three tools; the selected documentation search tool had an input object schema and an output schema. One live call returned finite SSE with text content, about 40 KiB including framing.
-- Offline replay with a synthetic supported gateway handshake reached the actual SDK discovery path and failed with `mcp unpinned output schema`. No tool call escaped that failure. Output schemas remain deliberately unsupported by the current grant/client contract.
+- Offline replay with a synthetic supported gateway handshake reached the actual SDK discovery path and failed with `mcp unpinned output schema`. No tool call escaped that failure. Output schemas were unsupported by the grant/client contract at that point.
 
-**This server is not yet a qualified TIDE integration.** Preserve the schema and add an explicit pinned output-schema contract, with structured-result validation and cross-language parity, before enabling it. Prove the actual gateway's protocol negotiation and filtered discovery against this server, then run the full manager/Job path. Do not strip output schemas or silently broaden protocol acceptance to make the probe pass. The current fixed fixture's 4 KiB response ceiling also needs an explicitly approved larger route class for this server.
+**This server is not yet a production-qualified TIDE integration.** The follow-up added pinned structured-result validation and actual gateway protocol evidence without stripping schemas or silently changing versions. The full manager/Job path remains required. This server uses an explicitly larger response route class than the original 4 KiB fixture.
 
 ## Bounded store comparison
 
@@ -51,18 +51,17 @@ PostgreSQL was faster in the sustained sample; both met the stated selection tar
 
 **Choose Kubernetes for this initial envelope.** It supplies adequate measured latency and existing persistence operations without a separate database, password rotation or migration/backup service. Implement one backend. Reconsider PostgreSQL if representative controller workloads, higher admitted traffic, contention or availability requirements invalidate this choice; do not build a storage abstraction for hypothetical migration.
 
-The experimental CRD was CLI-scaffolded outside the production API. Its immutable spec holds digest, finite limit and absolute expiry. Status holds monotonically increasing `spent` and irreversible revocation. Conditional writes prevent lost debits; CEL rejects refill, registration changes, status removal and reversal of revocation. RBAC permits the policy principal to read/debit, denies registration/deletion, and denies the registrar status writes. Missing, wrong, expired and revoked grants deny. Production still needs the authoritative snapshot/schema identity, authenticated manager registration, size/retention bounds and generated API integration.
+The experimental CRD was CLI-scaffolded outside the production API. Its immutable spec holds digest, finite limit and absolute expiry. Status holds monotonically increasing `spent` and irreversible revocation. Conditional writes prevent lost debits; CEL rejects refill, registration changes, status removal and reversal of revocation. RBAC permits the policy principal to read/debit, denies registration/deletion, and denies the registrar status writes. Missing, wrong, expired and revoked grants deny. The subsequent production API adds the authoritative snapshot/schema identity, authenticated manager registration, size/retention bounds and generated API integration.
 
 The service must use bounded retries, connection pools, request deadlines and conservative clock handling; an uncertain write consumes capacity without a free pass. Check absolute validity again after persistence before returning pass. Preserve fresh Job admission candidates and idempotent retries of the same registration. Retention must outlast every usable credential. Restoring etcd can restore spent capacity, so the [reviewed recovery fence](mcp-enforcement-spike.md) must stop issuance, registration and forwarding and invalidate or wait out old authority before reopening. Kubernetes storage is not a recovery exemption.
 
 ## Next implementation slice
 
-1. Add the smallest pinned output-schema contract and qualify both protocol legs for the selected read-only server. Preserve mandatory client transport, sandbox and evidence boundaries.
-2. Scaffold the production grant ledger and implement the narrow authenticated ExtMCP adapter plus trusted manager registration. Use the existing Go validator and fresh-candidate admission seam.
-3. Qualify the combined route with TLS/identity/CNI, parser/resource bounds, HTTP/2 and multiple replicas; capture upstream request contents and counts. Cover registration/Job retries, expiry/revocation and restart/restore fencing.
-4. Complete real manager → executor Job → gateway → third-party M0–M1 evidence. Memory M2 and workload/live inference M3 follow independently.
+1. Qualify the combined route with TLS/identity/CNI, parser/resource bounds, HTTP/2 and bounded replicas; capture upstream request contents and counts. Include expiry, trust rotation and restore fencing.
+2. Complete real manager → executor Job → gateway → approved third-party M0–M1 evidence. Exercise live admission and Job retries together with the ledger, using deterministic inference first.
+3. Memory M2 and workload/live inference M3 follow independently. No deployment promotion follows from component checks alone.
 
-No cloud resources or account operations occurred. All owned local containers, networks, data volumes and Kind clusters were removed. Application code and generated production manifests remain unchanged; 46 existing MCP-client regression tests passed. Live-model and deployment authorization remain separate.
+The original comparison changed no application code or generated production manifests; 46 existing MCP-client regression tests passed then. Later implementation and verification are recorded below. Live-model and deployment authorization remain separate.
 
 ## Output-schema and actual protocol follow-up
 
@@ -73,3 +72,83 @@ A subsequent disposable Docker experiment used pinned agentgateway v1.5.0, dedic
 The final run passed four observations: actual gateway initialization, filtered single-tool discovery with both schemas, a public documentation search producing ten validated results (19,522 JSON bytes), and denial of a known ungranted tool. The gateway hides that tool as unknown with HTTP 400. A fixed 128 KiB response route class was used, with request bytes/deadline/retry and active-request caps. An intermediate harness assertion expected HTTP 403 and was corrected after reading gateway logs; the denial was effective. Initial local certificate fixtures failed strict TLS until their authority identifiers were corrected. No TLS verification was relaxed.
 
 This is compatibility evidence, **not production enablement**. Schemas were selected from live metadata solely for this fixed anonymous probe, with opaque fixture digests; no operator catalog/image was promoted. Gateway authentication, ledger enforcement, CNI, real manager admission and a Job were outside this run. Public content and ephemeral certificates remain outside Git. All owned Docker containers/networks were removed. The prior Go suite and 545 Python tests passed for the output contract; the protocol extension additionally has focused Go/SDK regression coverage. Use `hack/probe-mcp-enforcement/protocol.py` to reproduce; inspect `compatibilityPassed` separately from the always-blocked production gate.
+
+## Production ledger and authenticated adapter follow-up
+
+The source now implements the reviewed Kubernetes design. `MCPGrant` was
+CLI-scaffolded and its CRD, DeepCopy methods and chart templates generated with
+the repository tools. Its immutable spec holds a bounded serialized grant
+snapshot, digest, issuer, original validity interval and finite limit. CEL
+requires monotone spent capacity and irreversible revocation, prohibits status
+removal, and caps validity at five minutes. Serialized snapshot JSON preserves
+approved schema keywords without Kubernetes pruning them.
+
+The manager uses a direct authenticated Kubernetes client to register before
+signing or creating a Job. Existing Jobs are not reissued credentials, and
+failed admission/Create does not mutate the retry candidate. The policy service
+uses separate read/status-update permissions, independently verifies the JWT
+and exact gateway mTLS URI, validates arguments with the existing Go 2020-12
+engine, and commits a conditional debit before returning a bare ExtMCP Pass.
+There is no invocation-driven registration, refund, allow cache, generic store
+interface or TIDE MCP server. Ambiguous writes consume capacity without a pass;
+conflict retries and operation/client/resource bounds are finite. A separate
+collector removes entries ten minutes after expiry under UID/resourceVersion
+preconditions; grants have no Job/Project owner reference. The namespace quota
+caps retained entries at 2,048.
+
+The ExtMCP protocol and published Go stubs are exact, checksummed copies from
+the pinned agentgateway revision, with its license and an update script. The
+upstream API module also includes unrelated Istio types and attempted to resolve
+a Go 1.27 dependency; importing only the published wire files avoided a
+toolchain change. Existing gRPC/protobuf versions were retained. See
+[deployment inputs and recovery fence](../config/mcp/README.md). Default
+installations do not enable the service; chart values are unchanged.
+
+`production.py` then tested the normal policy image and pinned gateway in one
+fresh Kind cluster with a dedicated kubeconfig. Two gateway paths deliberately
+targeted separate policy replicas sharing one real Kubernetes ledger. **Twenty-two
+checks passed; a separate production-enablement record remains false.**
+
+| Check | Observed result |
+| --- | --- |
+| Registrar/policy/collector RBAC | Nine positive/negative checks passed; policy could debit but could not register or delete. Worker account could not read grants. |
+| Registration | Production `RegisterAndIssue` succeeded using only the registrar account before runtime creation. |
+| Service identity | A client with no certificate failed TLS; a certificate from the same CA with the wrong service URI was denied by the actual gRPC service. |
+| Raw invocation | Invalid type, extra arguments, a signed but unregistered grant and a route that stripped the policy bearer all denied. A permitted call succeeded. |
+| Shared finite budget | Exactly two of 32 concurrent raw calls across both gateway/policy paths succeeded. Every request reused the same JSON-RPC ID. |
+| Policy restart | Both policy Deployments restarted. The exhausted grant still denied on both paths; a different grant's remaining admission succeeded. |
+| Revocation and outage | Irreversible ledger revocation denied on both paths. Scaling one policy Deployment to zero denied its gateway path without forwarding. |
+| Actual upstream | Exactly four calls arrived, with only the expected arguments. Full header replacement removed the worker bearer, cookies and caller-selected scope, and retained the fixed approved upstream headers. |
+| Cleanup | The runner removed its owned cluster, including after failed diagnostic attempts. |
+
+The first positive control exposed a configuration defect: gateway JWT
+authentication strips the bearer by default before ExtMCP sees headers. Setting
+`jwtAuth.preserveToken: true` is necessary for this adapter and must be paired
+with full backend header replacement. The final normal-image run includes both
+the stripped-token negative case and upstream credential-isolation capture.
+Another observed footgun is that `requiredClaims` ignores custom names; explicit
+authorization expressions and independent adapter verification cover them.
+Fresh CRD quota accounting initially rejected registration until its usage
+counter initialized. The fixture now shortens quota resync to ten seconds and
+waits for both status fields; it never disables quota admission. A temporary
+diagnostic image was used only to locate the header boundary and is not the
+qualified image.
+
+Final verification passed `make lint-fix`, the full `make test` Go suite
+(including real API CEL/contention tests), all **550 Python tests**, generated
+chart checks, exact ExtMCP file hashes and changed-file privacy checks. Regression
+coverage includes post-commit expiry, uncertain acknowledgments, bounded
+conflicts, missing/mismatched/revoked grants, expiry collection/replay, exact
+large JSON numbers, 2020-12 composition and registration/Job failure boundaries.
+The shared Go-emitted golden also reproduced and fixed Python's narrower opaque
+identity syntax (F-52).
+
+**These results do not pass M0–M3.** This enforcement run used raw anonymous
+callers and a capturing fixture, without Cilium, a running manager, an executor
+Job, public upstream access, etcd rollback/restore, full HTTP/2 resource stress or
+representative controller load. The separate public-server protocol run lacks
+ledger/manager/Job integration. Qualify those controls together, plus trust
+rotation and recovery fencing, before enabling a catalog/runtime image. Memory
+remains independently unimplemented. No cloud/account operations or paid model
+calls occurred; private captures, disposable credentials and deployment values
+were kept outside Git.

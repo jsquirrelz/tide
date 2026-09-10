@@ -85,7 +85,7 @@ func ParseCatalog(raw []byte) (*Catalog, error) {
 
 func validateBinding(b Binding) error {
 	if !namePattern.MatchString(b.Name) || !identityPattern.MatchString(b.Revision) || !namePattern.MatchString(b.CASecretName) ||
-		(b.Protocol != "2025-06-18" && b.Protocol != "2025-11-25" && b.Protocol != "2026-07-28") {
+		!validProtocol(b.Protocol) {
 		return errors.New("invalid MCP binding identity")
 	}
 	if err := ValidateURL(b.URL); err != nil {
@@ -336,4 +336,8 @@ func resolveTools(req *tidev1.MCPRequest, b Binding, ns, uid, role string) ([]di
 		return selected[i].Server+"_"+selected[i].Name < selected[j].Server+"_"+selected[j].Name
 	})
 	return selected, nil
+}
+
+func validProtocol(version string) bool {
+	return version == "2025-06-18" || version == "2025-11-25" || version == "2026-07-28"
 }
