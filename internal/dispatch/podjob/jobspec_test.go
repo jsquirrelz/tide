@@ -562,7 +562,7 @@ func TestBuildJobSpec_EnvelopeWriterCommand_DecodesB64ToInJson(t *testing.T) {
 	// Should have ENVELOPE_IN_B64 env set to a valid base64 string
 	var envB64 string
 	for _, e := range ew.Env {
-		if e.Name == "ENVELOPE_IN_B64" {
+		if e.Name == envelopeInBase64Env {
 			envB64 = e.Value
 			break
 		}

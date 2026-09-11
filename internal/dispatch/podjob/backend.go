@@ -391,7 +391,7 @@ type PanelSeatResult struct {
 }
 
 // ReadVerifierPanelOut is the legacy label-selected reader retained for
-// tournament and compatibility callers. Task production uses
+// compatibility callers. Task and reduce production use
 // ReadCompletedVerifierPanelOut with the current completed Job cohort instead:
 // highest-available-attempt selection can mix old and current seat evidence.
 // This method reads K parallel verdicts from termination messages. It

@@ -81,7 +81,7 @@ func (r *PodStatusEnvelopeReader) ReadCompletedVerifierPanelOut(ctx context.Cont
 			}
 		}
 	}
-	if err := validateCompletedPanelUsage(results); err != nil {
+	if err := ValidateCompletedPanelUsage(results); err != nil {
 		return nil, err
 	}
 	return results, nil
@@ -128,7 +128,8 @@ func decodeCompletedPanelReceipt(message string, fallback dispatch.Usage) PanelS
 	return result
 }
 
-func validateCompletedPanelUsage(results []PanelSeatResult) error {
+// ValidateCompletedPanelUsage rejects invalid or overflowing usage before aggregation.
+func ValidateCompletedPanelUsage(results []PanelSeatResult) error {
 	var totals [4]int64
 	for _, result := range results {
 		u := result.Usage

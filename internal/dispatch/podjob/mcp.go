@@ -213,7 +213,7 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 		return nil, errors.New("invalid MCP dispatch encoding")
 	}
 	for i := range writer.Env {
-		if writer.Env[i].Name == "ENVELOPE_IN_B64" {
+		if writer.Env[i].Name == envelopeInBase64Env {
 			writer.Env[i].Value = base64.StdEncoding.EncodeToString(encoded)
 		}
 	}
@@ -250,7 +250,7 @@ func mcpEnvelope(job *batchv1.Job) (*corev1.Container, *corev1.Container, map[st
 	var raw map[string]json.RawMessage
 	count := 0
 	for _, e := range writer.Env {
-		if e.Name != "ENVELOPE_IN_B64" {
+		if e.Name != envelopeInBase64Env {
 			continue
 		}
 		count++

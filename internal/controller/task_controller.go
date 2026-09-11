@@ -4317,52 +4317,39 @@ func readFilterVerifierEnvelope(ctx context.Context, reader podjob.EnvelopeReade
 	return readVerifierEnvelope(ctx, reader, projectUID, taskUID)
 }
 
-// collectFilterDecisions reads every terminal-Succeeded sibling's own K=1
-// filter-verifier verdict via the filter-aware read seam
-// (readFilterVerifierEnvelope — WR-02: never the candidate's own
-// task-verify verdict) — keyed by the SIBLING's own UID
-// (dispatchOneFilterVerifier's task-uid label), never the reduce CR's UID. A
-// Failed sibling is skipped entirely (never verified, never a candidate). An
-// unreadable envelope or a nil Verdict classifies BLOCKED (fail-closed,
-// D-04/D-08) — a crashed or unreachable filter-verifier is a BLOCKED vote,
-// never silently dropped from the tally. A landed verdict is re-derived
-// through the canonical fail-closed ClassifyVerdict (mirrors
-// handleVerifierCompletion's own identical re-derivation) rather than
-// trusted as decoded — an unparseable/unrecognized verdict string collapses
-// to BLOCKED here too. Also sums every landed candidate's real Usage (via
-// sumPanelUsage's existing accumulator) for the caller's once-only budget
-// roll-up — these are real billable K=1 Jobs, not the zero-spend quorum
-// class.
-func (r *TaskReconciler) collectFilterDecisions(ctx context.Context, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (map[string]pkgdispatch.GateDecision, pkgdispatch.Usage) {
+// collectFilterDecisions reads each succeeded candidate's original filter Job.
+// Missing outcomes block selection while readable usage remains accountable.
+// API failures and ambiguous ownership abort collection before settlement.
+// Non-Pod readers retain the filter-aware compatibility seam.
+func (r *TaskReconciler) collectFilterDecisions(ctx context.Context, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (map[string]pkgdispatch.GateDecision, pkgdispatch.Usage, error) {
 	decisions := make(map[string]pkgdispatch.GateDecision, len(siblings))
-	var seatResults []podjob.PanelSeatResult
+	var allSeats []podjob.PanelSeatResult
 	for i := range siblings {
 		s := &siblings[i]
 		if s.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
 			continue
 		}
-		out, err := readFilterVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(s.UID))
-		if err != nil || out.Verdict == nil {
-			decisions[s.Name] = pkgdispatch.GateDecision{
-				Verdict: pkgdispatch.VerdictBlocked,
-				Summary: "filter-verifier envelope unreadable or carried no verdict (fail-closed BLOCKED)",
+		results, err := r.readReduceCandidateReceipts(ctx, project, s, 1, false)
+		if err != nil {
+			if retryableReceiptRead(err) || errors.Is(err, podjob.ErrPanelSeatsIncomplete) {
+				return nil, pkgdispatch.Usage{}, err
 			}
-			continue
+			unknown, _ := podjob.UnknownCompletionUsage(nil)
+			results = []podjob.PanelSeatResult{{Usage: unknown, ReceiptUnavailable: true, Decision: pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked}}}
 		}
-		raw, mErr := json.Marshal(out.Verdict)
-		if mErr != nil {
-			decisions[s.Name] = pkgdispatch.GateDecision{
-				Verdict: pkgdispatch.VerdictBlocked,
-				Summary: "filter-verifier verdict marshal failed (fail-closed BLOCKED)",
-			}
-			continue
+		gd := pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked}
+		if len(results) == 1 && !results[0].ReceiptUnavailable {
+			gd = results[0].Decision
+			raw, _ := json.Marshal(gd)
+			gd.Verdict = pkgdispatch.ClassifyVerdict(raw)
 		}
-		gd := *out.Verdict
-		gd.Verdict = pkgdispatch.ClassifyVerdict(raw)
 		decisions[s.Name] = gd
-		seatResults = append(seatResults, podjob.PanelSeatResult{Decision: gd, Usage: out.Usage})
+		allSeats = append(allSeats, results...)
 	}
-	return decisions, sumPanelUsage(seatResults)
+	if err := podjob.ValidateCompletedPanelUsage(allSeats); err != nil {
+		return nil, pkgdispatch.Usage{}, err
+	}
+	return decisions, sumPanelUsage(allSeats), nil
 }
 
 // handleTidepoolFilterCompletion folds every candidate's landed
@@ -4379,7 +4366,10 @@ func (r *TaskReconciler) collectFilterDecisions(ctx context.Context, project *ti
 // clearly commented as the 59-08 handoff point — never a false Succeeded.
 func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
 	logger := logf.FromContext(ctx)
-	decisions, usage := r.collectFilterDecisions(ctx, project, siblings)
+	decisions, usage, readErr := r.collectFilterDecisions(ctx, project, siblings)
+	if readErr != nil {
+		return taskGateResult{}, readErr
+	}
 	winner := pickFilterWinner(siblings, decisions)
 	if err := budget.RollUpReduceUsage(ctx, r.Client, project, task, usage); err != nil {
 		return taskGateResult{}, err

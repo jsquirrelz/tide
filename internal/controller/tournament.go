@@ -502,43 +502,11 @@ func rankTournamentCandidates(siblings []tideprojectv1alpha3.Task, decisions map
 	return clearers
 }
 
-// collectTournamentDecisions reads every terminal-Succeeded candidate's own
-// K-seat panel verdict via the EXISTING readVerifierPanelEnvelopes seam
-// (task_controller.go, Phase 58, reused UNMODIFIED) called with the
-// CANDIDATE's own UID as taskUID — dispatchTournamentPanel stamps every seat
-// Job with task-uid=candidateUID + owner.LabelVerifySeat=<i>, the SAME
-// convention readVerifierPanelEnvelopes/ReadVerifierPanelOut already groups
-// by for a Task-level K>1 verify panel (Pattern 2's "composing the existing
-// EnvelopeSeatSuffix convention" reuse — a NEW caller of existing plumbing,
-// not a new interface). Each candidate's K seats fold to ONE GateDecision via
-// reduceGateDecisions (verify_panel.go, Phase 58, UNMODIFIED), reused ONCE
-// per candidate.
-//
-// FAIL-CLOSED (Pitfall 6) vs RETRYABLE (WR-04, 61-VERIFICATION.md gap 4,
-// Phase 61 Plan 61-20) — TWO distinct error classes at the read boundary,
-// deliberately handled differently:
-//   - TRANSPORT/CONFIG (errors.Is podjob.ErrPanelSeatsUnreadable — no
-//     client, a failed pod List) or LAG (errors.Is
-//     podjob.ErrPanelSeatsIncomplete — pod status hasn't caught up to the
-//     Job's own terminal state yet) are evidence about the CLUSTER, never
-//     about a candidate's quality. Either ABORTS the whole collect and
-//     returns the error to the caller — never a partial map, never a
-//     persisted fold — so dispatchTournamentReduce propagates it and
-//     controller-runtime performs its ordinary backoff retry. Making a
-//     network blip durable (via dispatchTournamentReduce's own
-//     persistTournamentPanelDecisions, Plan 61-13) would permanently convert
-//     a paid, genuinely-APPROVED candidate into a BLOCKED one.
-//   - Every OTHER error (a genuinely unparseable seat envelope, a duplicated
-//     seat label) and a zero-seat read all still fold THAT candidate's
-//     decision to VerdictBlocked via reduceGateDecisions' own empty-slice
-//     branch — a plumbing bug can never masquerade as a false APPROVED. The
-//     non-panel readVerifierEnvelope fallback path (readVerifierPanelEnvelopes'
-//     own doc comment) carries no panel sentinel and therefore keeps this
-//     fail-closed behavior unchanged too.
-//
-// Also sums every landed candidate's real seat Usage (sumPanelUsage,
-// task_controller.go) for the caller's once-only budget roll-up — these are
-// real billable K-seat Jobs, not the zero-spend quorum class.
+// collectTournamentDecisions reads each succeeded candidate's original seat
+// Jobs and preserves every seat's usage independently of outcome availability.
+// Unavailable outcomes block quorum approval; valid dissent follows the selected
+// reduction policy. Transport or identity failures abort the whole collection
+// before the caller can persist decisions or acknowledge usage.
 func (r *TaskReconciler) collectTournamentDecisions(ctx context.Context, project *tideprojectv1alpha3.Project, candidates []tideprojectv1alpha3.Task, k int, reduceStrategy string, minSuccess int) (map[string]pkgdispatch.GateDecision, pkgdispatch.Usage, error) {
 	decisions := make(map[string]pkgdispatch.GateDecision, len(candidates))
 	var allSeats []podjob.PanelSeatResult
@@ -547,9 +515,9 @@ func (r *TaskReconciler) collectTournamentDecisions(ctx context.Context, project
 		if c.Status.Phase != tideprojectv1alpha3.LevelPhaseSucceeded {
 			continue // never verified — never a candidate (mirrors collectFilterDecisions)
 		}
-		results, err := readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(c.UID), k)
+		results, err := r.readReduceCandidateReceipts(ctx, project, c, k, true)
 		if err != nil {
-			if errors.Is(err, podjob.ErrPanelSeatsUnreadable) || errors.Is(err, podjob.ErrPanelSeatsIncomplete) {
+			if retryableReceiptRead(err) || errors.Is(err, podjob.ErrPanelSeatsIncomplete) {
 				return nil, pkgdispatch.Usage{}, fmt.Errorf("collectTournamentDecisions: candidate %q: %w", c.Name, err)
 			}
 			decisions[c.Name] = pkgdispatch.GateDecision{
@@ -570,7 +538,18 @@ func (r *TaskReconciler) collectTournamentDecisions(ctx context.Context, project
 			seatDecisions[j] = res.Decision
 			allSeats = append(allSeats, res)
 		}
-		decisions[c.Name] = reduceGateDecisions(seatDecisions, reduceStrategy, minSuccess)
+		gd := reduceGateDecisions(seatDecisions, reduceStrategy, minSuccess)
+		for _, result := range results {
+			if result.ReceiptUnavailable {
+				gd.Verdict = pkgdispatch.VerdictBlocked
+				gd.Summary = "completed tournament panel has unavailable outcome receipts"
+				break
+			}
+		}
+		decisions[c.Name] = gd
+	}
+	if err := podjob.ValidateCompletedPanelUsage(allSeats); err != nil {
+		return nil, pkgdispatch.Usage{}, err
 	}
 	return decisions, sumPanelUsage(allSeats), nil
 }

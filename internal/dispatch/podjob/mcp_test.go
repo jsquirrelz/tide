@@ -84,7 +84,7 @@ func jobGrant(t *testing.T, job *batchv1.Job) (*dispatch.MCPGrant, string) {
 			if e.Name == mcpTokenEnv {
 				t.Fatal("credential leaked to init/sidecar")
 			}
-			if e.Name == "ENVELOPE_IN_B64" {
+			if e.Name == envelopeInBase64Env {
 				raw, err := base64.StdEncoding.DecodeString(e.Value)
 				if err != nil {
 					t.Fatal(err)
@@ -238,7 +238,7 @@ func TestMCPAdmissionFailureAndRevocation(t *testing.T) {
 			case "malformed envelope":
 				for i := range job.Spec.Template.Spec.InitContainers {
 					for j := range job.Spec.Template.Spec.InitContainers[i].Env {
-						if job.Spec.Template.Spec.InitContainers[i].Env[j].Name == "ENVELOPE_IN_B64" {
+						if job.Spec.Template.Spec.InitContainers[i].Env[j].Name == envelopeInBase64Env {
 							job.Spec.Template.Spec.InitContainers[i].Env[j].Value = "invalid"
 						}
 					}

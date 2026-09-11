@@ -720,7 +720,10 @@ func TestCollectFilterDecisions_PrefersFilterAwareSeam(t *testing.T) {
 		},
 	}
 
-	decisions, _ := r.collectFilterDecisions(context.Background(), project, []tideprojectv1alpha3.Task{*sib0})
+	decisions, _, err := r.collectFilterDecisions(context.Background(), project, []tideprojectv1alpha3.Task{*sib0})
+	if err != nil {
+		t.Fatal(err)
+	}
 	got, ok := decisions[sib0.Name]
 	if !ok {
 		t.Fatalf("no decision collected for %s", sib0.Name)

@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Paused after verified reduce settlement; receipt completeness and shared recovery classification remain open
-stopped_at: User-requested pause after 971f260e; resume from HANDOFF.json and .continue-here.md
-last_updated: "2026-09-10T22:21:35Z"
-last_activity: 2026-09-10 — Reduce settlement committed as 971f260e; Go/race/lint/chart checks passed; handoff preserves F-67/F-68/F-70 and M0–M3
+status: Active after verified filter/tournament receipt collection; broader recovery remains open
+stopped_at: Verified F-68 filter/tournament collectors; continue F-67 and remaining receipt/outcome recovery
+last_updated: "2026-09-11"
+last_activity: 2026-09-11 — Filter/tournament receipt regression slice passed 30 collector cases, required lint and full Go unit/envtest
 progress:
   total_phases: 13
   completed_phases: 13
@@ -16,11 +16,10 @@ progress:
 
 # Project State
 
-User requested a pause after wrapping up the current work. The verified code
-checkpoint is `971f260e`; resume context is in
-[.continue-here.md](.continue-here.md) and the local, Git-ignored `HANDOFF.json`.
-Continue implementation when the user
-resumes. The long-horizon goal is incomplete and production remains BLOCKED.
+Implementation resumed on 2026-09-11. Filter/tournament receipt collection now
+preserves readable usage and binds evidence to original terminal Jobs; required
+checks pass. The active task and production qualification remain incomplete.
+Continue from [.continue-here.md](.continue-here.md).
 
 ## Project Reference
 
@@ -33,7 +32,7 @@ Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-objec
 
 F-67 remains open. Startup gates all five reconcilers and shared admission until an uncached reservation snapshot is published; failed reads stop startup. F-69 fixed partial group snapshots with a locked map. Recovery still uses the insufficient active-Job filter. One shared classifier must represent queued/completed-unsettled Jobs, acknowledged charges, derived keys and original Project scope across startup, endpoint admission and subtree views.
 
-F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Remaining planner/reduce receipt collection, unbound single/tournament readers, changed panel configuration and Job/receipt retention can still lose evidence before settlement. Historical Project attribution remains an unconfirmed risk.
+F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Remaining planner/single readers, changed panel configuration and Job/receipt retention still need qualification. Historical Project attribution remains an unconfirmed risk.
 
 F-70 records a source-level filter-regeneration recovery gap: parent iteration, next-round creation and old-reduce parking need a bounded decision checkpoint and interrupted-write qualification. Higher-level terminal/loop/halt recovery remains separately open. Combined runtime recovery still needs qualification with rebuilt images. Turbovec remains an optional future memory-index experiment.
 
@@ -43,8 +42,8 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Paused in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-10 — Verified reduce migration committed; user-requested handoff records receipt completeness, shared classifier and outcome/combined recovery
+Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
+Last activity: 2026-09-11 — Verified filter/tournament collection; shared classifier and remaining receipt/outcome recovery are next
 
 ## Performance Metrics
 

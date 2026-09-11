@@ -161,7 +161,7 @@ collection can still lose evidence before settlement and remains open.
 
 ## Remaining work
 
-Paused at the user's request after the verified reduce checkpoint. Resume from
+Resumed on 2026-09-11 with filter/tournament receipt collection. Continue from
 [the handoff](../../.continue-here.md); this task remains incomplete.
 
 1. Finish F-67's outstanding-obligation classification across startup, endpoint
@@ -178,3 +178,36 @@ Paused at the user's request after the verified reduce checkpoint. Resume from
 M2 memory and M3 representative/live inference remain subsequent requirements.
 No paid calls or cloud/account operations occurred. No cluster was created or
 modified in this slice. User-owned `.playwright-mcp/` remains untouched.
+
+## Filter and tournament receipt completeness — 2026-09-11
+
+Production filter and tournament collectors now read original terminal Jobs
+through the uncached completion reader and bind Pods to their controlling Job
+UIDs. Job checks include candidate, Project, filter role, fixed dispatch attempt,
+seat index and current controlling reduce Task. Every readable seat retains its
+usage independently of its outcome. Missing Pods use the original per-Job
+estimate as explicitly unknown usage; tournament estimates are individual seat
+estimates, unlike ordinary Task panels' shared estimate.
+
+Unavailable outcomes block candidate approval, including quorum. Valid dissent
+still follows the configured reduction policy. Failed API reads, missing Jobs,
+nonterminal Jobs and ownership ambiguity return no consumable partial results.
+Filter collection now propagates retryable errors before settlement and outcome
+processing. Combined candidate usage is checked for accounting overflow.
+
+Eight of ten initial production-reader collector cases failed before the fix:
+filter missing/malformed outcomes lost known usage, stale Pods could vote and
+bill, tournament quorum could approve a missing outcome, and a missing current
+Pod prevented collection despite its terminal Job. All 30 final collector cases
+pass, including transport errors, mismatched candidate/Project/reduce ownership,
+missing/nonterminal Jobs, duplicate Pods, known zero and valid dissent. Existing
+filter/tournament/reduce and completed-panel tests pass too. Required lint reports
+zero issues; full `make test` exits 0 (controller 107.411s, podjob 24.766s).
+Generation made no tracked changes. Lint also required consolidating the existing
+ENVELOPE_IN_B64 literals into one constant; its value and behavior are unchanged.
+
+This is collector and unit/envtest evidence, not a manager restart or provider
+bill reconciliation. Original Job retention, pinned panel configuration,
+unbound single/planner readers, historical attribution, F-67, F-70 and combined
+runtime qualification remain open. No Kind cluster, cloud/account operation or
+paid inference was used.

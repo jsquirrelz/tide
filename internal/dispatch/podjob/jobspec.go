@@ -42,6 +42,8 @@ const (
 	// EnvelopeIn JSON to the per-Project PVC slice before the subagent starts.
 	ContainerNameEnvelopeWriter = "envelope-writer"
 
+	envelopeInBase64Env = "ENVELOPE_IN_B64"
+
 	// ContainerNameCredproxy is the name of the K8s 1.33 native-sidecar init
 	// container that runs the HTTPS credential proxy (Plan 05). Its RestartPolicy
 	// is Always — this is the marker that makes it a native sidecar.
@@ -491,7 +493,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		Env: []corev1.EnvVar{
 			{Name: "TIDE_TASK_UID", Value: envelopeUID},
 			{Name: "TIDE_ENVELOPE_DIR", Value: envelopeDir},
-			{Name: "ENVELOPE_IN_B64", Value: envelopeB64},
+			{Name: envelopeInBase64Env, Value: envelopeB64},
 		},
 		VolumeMounts: []corev1.VolumeMount{
 			{
