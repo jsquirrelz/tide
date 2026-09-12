@@ -184,8 +184,14 @@ def tournament_settled_snapshot(boundary, missing, project, tasks, jobs, pods):
     if verdicts[loser] == "APPROVED":
         raise AssertionError("candidate with an unavailable outcome was approved")
     winners = [name for name, verdict in verdicts.items() if verdict == "APPROVED"]
-    if len(winners) != 1 or status.get("tidepoolWinnerCarriedUID") != boundary["candidates"][winners[0]]:
+    if len(winners) != 1 or winners[0] == loser:
         raise AssertionError("winner was not the remaining valid candidate")
+    # The tournament winner integrates through its merge Task; the carried
+    # marker records the merge output, not the candidate itself.
+    merge = next((t for t in tasks if t["metadata"]["name"] == boundary["reduceName"] + "-merge"), None)
+    if merge is None or merge.get("status", {}).get("phase") != "Succeeded" \
+            or status.get("tidepoolWinnerCarriedUID") != merge["metadata"]["uid"]:
+        raise AssertionError("winner merge output was not carried")
     cost, tokens = tournament_panel_math(boundary, missing)
     usage = status.get("persistedPanelUsage") or {}
     if (usage.get("estimatedCostCents"), usage.get("inputTokens", 0) + usage.get("outputTokens", 0), usage.get("costUnknown", False)) != (cost, tokens, True):
@@ -200,7 +206,8 @@ def tournament_settled_snapshot(boundary, missing, project, tasks, jobs, pods):
         owned = controlled_pods(pods, original[0])
         if key == missing and owned or key != missing and (len(owned) != 1 or owned[0]["metadata"]["uid"] != seat["podUID"]):
             raise AssertionError("remaining original tournament receipts changed")
-    return {"budget": budget, "verdicts": verdicts, "winner": status["tidepoolWinnerCarriedUID"], "cohort": boundary["cohort"]}
+    return {"budget": budget, "verdicts": verdicts, "winner": winners[0],
+            "carried": status["tidepoolWinnerCarriedUID"], "cohort": boundary["cohort"]}
 
 
 def recover_tournament(kube, evidence, record, wait_for):

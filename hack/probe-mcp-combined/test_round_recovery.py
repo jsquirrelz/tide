@@ -56,8 +56,10 @@ class TournamentRecoveryTests(unittest.TestCase):
     def settle(self):
         boundary = self.boundary()
         self.pods = [p for p in self.pods if p["metadata"]["uid"] != "pod-tide-tourn-panel-cand1-s2"]
+        self.tasks.append({"metadata": {"name": "round-merge", "uid": "merge0", "labels": {}},
+                           "spec": {}, "status": {"phase": "Succeeded"}})
         self.reduce["status"].update(tournamentPanelLandedUID="reduce-0", tidepoolWinnerSettledUID="reduce-0",
-            reduceRolledUpUID="tide-reduce-reduce-0", tidepoolWinnerCarriedUID="cand0",
+            reduceRolledUpUID="tide-reduce-reduce-0", tidepoolWinnerCarriedUID="merge0",
             persistedPanelDecisions=[{"candidateName": "round-s0", "verdict": "APPROVED"},
                                      {"candidateName": "round-s1", "verdict": "BLOCKED"}],
             persistedPanelUsage={"estimatedCostCents": 105, "inputTokens": 40, "outputTokens": 10, "costUnknown": True})
@@ -109,11 +111,21 @@ class TournamentRecoveryTests(unittest.TestCase):
 
     def test_settled_snapshot_blocks_approved_missing_candidate(self):
         boundary = self.settle()
-        self.assertEqual(self.snapshot(boundary)["winner"], "cand0")
+        self.assertEqual(self.snapshot(boundary)["winner"], "round-s0")
         self.reduce["status"]["persistedPanelDecisions"][1]["verdict"] = "APPROVED"
         with self.assertRaises(AssertionError): self.snapshot(boundary)
         self.reduce["status"]["persistedPanelDecisions"][1]["verdict"] = "BLOCKED"
-        self.reduce["status"]["tidepoolWinnerCarriedUID"] = "cand1"
+        self.reduce["status"]["tidepoolWinnerCarriedUID"] = "cand0"
+        with self.assertRaises(AssertionError): self.snapshot(boundary)
+
+    def test_settled_snapshot_requires_carried_merge_output(self):
+        boundary = self.settle()
+        self.assertEqual(self.snapshot(boundary)["carried"], "merge0")
+        merge = self.tasks[-1]
+        merge["status"]["phase"] = "Failed"
+        with self.assertRaises(AssertionError): self.snapshot(boundary)
+        merge["status"]["phase"] = "Succeeded"
+        self.tasks.pop()
         with self.assertRaises(AssertionError): self.snapshot(boundary)
 
     def test_settled_snapshot_rejects_replaced_receipts(self):
