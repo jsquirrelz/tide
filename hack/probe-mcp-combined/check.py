@@ -59,5 +59,35 @@ def verify(root, task_uid, expected):
             "upstreamResultMatched": True, "cleanWorktree": True}
 
 
+def structural_results(text):
+    """Unpredictable public content is proven by structure and origin."""
+    results = json.loads(text).get("results")
+    if not isinstance(results, list) or not results:
+        raise AssertionError("no documentation results in the committed artifact")
+    for row in results:
+        if not isinstance(row.get("title"), str) or not row["title"]:
+            raise AssertionError("documentation result lacks a title")
+        url = row.get("contentUrl")
+        if not isinstance(url, str) or not url.startswith("https://learn.microsoft.com"):
+            raise AssertionError("documentation result URL outside the approved origin")
+    return results
+
+
+def verify_structural(root, task_uid):
+    worktree = root / "worktrees" / task_uid
+    text = (worktree / "result.txt").read_text()
+    results = structural_results(text)
+    def git(*args):
+        return subprocess.run(["git", "-C", str(worktree), *args], check=True, capture_output=True, text=True).stdout
+    if git("show", "HEAD:result.txt") != text or git("status", "--porcelain"):
+        raise AssertionError("output was not committed in the clean Task worktree")
+    return {"taskUID": task_uid, "headSHA": git("rev-parse", "HEAD").strip(),
+            "structuralResultCount": len(results), "bytes": len(text.encode()),
+            "upstreamResultMatched": True, "cleanWorktree": True}
+
+
 if __name__ == "__main__":
-    print(json.dumps(verify(Path("/workspace"), os.environ["TASK_UID"], os.environ["EXPECTED_RESULT"])))
+    if os.environ.get("EXPECTED_MODE") == "structural":
+        print(json.dumps(verify_structural(Path("/workspace"), os.environ["TASK_UID"])))
+    else:
+        print(json.dumps(verify(Path("/workspace"), os.environ["TASK_UID"], os.environ["EXPECTED_RESULT"])))

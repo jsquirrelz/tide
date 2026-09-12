@@ -153,6 +153,20 @@ debit, and each round must have forwarded exactly once with nothing reaching
 the overlapping upstream. Gateway-client old-certificate denial remains
 component-level evidence (`hack/probe-mcp-enforcement`).
 
+`--third-party` drives the one approved anonymous public read-only
+documentation server (Microsoft Learn) through the shipped manager → executor
+Job → gateway path. Before cluster creation the runner performs anonymous
+discovery only, pins the live search tool's input/output schemas through the
+production digest engine as per-run probe inputs, and requires the assessed
+`2025-06-18` negotiation. The catalog and route authorize exactly that one
+tool with a deliberate 128 KiB response/15-second deadline class, gateway
+pods receive bounded public 443 egress for this lap only, and the fixed
+anonymous query carries no private information. The executor commits the
+validated structured JSON, and the independent checker proves it structurally:
+non-empty results whose URLs stay on the approved origin, committed in a
+clean worktree. Local alpha/beta fixtures must receive zero calls. Live
+metadata acceptance is never a production catalog approval.
+
 New production defects and limits are tracked in
 [development findings](../../docs/development-findings.md).
 

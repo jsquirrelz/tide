@@ -2,7 +2,21 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from check import verify, tasks_complete, one_authorized_forward, imported_image_digest, artifact_task
+from check import (verify, tasks_complete, one_authorized_forward, imported_image_digest,
+                   artifact_task, structural_results)
+
+
+class StructuralResultTests(unittest.TestCase):
+    def test_valid_documentation_results_pass(self):
+        text = '{"results": [{"title": "Concepts", "contentUrl": "https://learn.microsoft.com/x"}]}'
+        self.assertEqual(len(structural_results(text)), 1)
+
+    def test_empty_missing_or_offsite_results_raise(self):
+        for text in ('{"results": []}', '{}',
+                     '{"results": [{"title": "", "contentUrl": "https://learn.microsoft.com/x"}]}',
+                     '{"results": [{"title": "T", "contentUrl": "https://attacker.invalid/x"}]}'):
+            with self.assertRaises(AssertionError):
+                structural_results(text)
 
 
 class ImageIdentityTests(unittest.TestCase):

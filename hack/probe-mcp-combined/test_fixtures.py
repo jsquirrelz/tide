@@ -72,6 +72,32 @@ class InferenceFixtureTests(unittest.TestCase):
         self.assertEqual(json.loads(call["arguments"])["verdict"], "APPROVED")
 
 
+class ThirdPartyDriveTests(unittest.TestCase):
+    def body(self, messages, tools):
+        return {"model": "fixture-coder", "messages": messages,
+                "tools": [{"type": "function", "function": {"name": n}} for n in tools]}
+
+    def test_executor_calls_the_configured_learn_tool_with_the_fixed_query(self):
+        tool = "learn_microsoft_docs_search"
+        response = inference(self.body([{"role": "user", "content": "run"}], (tool, "write_file")), mcp_tool=tool)
+        call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(call["name"], tool)
+        self.assertEqual(json.loads(call["arguments"]), {"query": "Kubernetes concepts"})
+
+    def test_missing_configured_tool_cannot_return_success(self):
+        with self.assertRaises(ValueError):
+            inference(self.body([], ("alpha_read", "write_file")), mcp_tool="learn_microsoft_docs_search")
+
+    def test_learn_task_child_carries_a_structural_gate(self):
+        body = self.body([{"role": "system", "content": '"kind" set to the exact string "Task"'}], ("ChildCRDEmission",))
+        spec = json.loads(inference(body, mcp_tool="learn_microsoft_docs_search")
+                          ["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])["children"][0]["spec"]
+        self.assertIn("json.loads", spec["verification"]["gateCommand"])
+        body = self.body([{"role": "system", "content": '"kind" set to the exact string "Task"'}], ("ChildCRDEmission",))
+        spec = json.loads(inference(body)["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])["children"][0]["spec"]
+        self.assertIn("alpha:", spec["verification"]["gateCommand"])
+
+
 class MCPFixtureTests(unittest.TestCase):
     def test_error_key_is_an_upstream_fault(self):
         self.assertEqual(mcp_value("alpha", "tools/call", {"name": "read", "arguments": {"key": "error"}}), 503)

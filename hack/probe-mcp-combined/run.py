@@ -43,6 +43,8 @@ from negative_matrix import (job_create_fault, hold_and_release_retry, retry_led
                              run_negative_battery, qualify_negative_restart)
 from trust_recovery import (begin_rotation, replace_registrar, qualify_stale_registrar,
                             superseded_project_removed, qualify_settled_history, round2_captures)
+from third_party import (LEARN_TOOL, pin_live_learn_tool, learn_catalog, learn_gateway_config,
+                         learn_world_egress, learn_captures_clean)
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -142,6 +144,7 @@ def main():
     parser.add_argument("--regen-recovery", action="store_true", help="drive a real zero-clear regeneration with a held seed create and qualify the recorded decision replay")
     parser.add_argument("--negative-matrix", action="store_true", help="qualify combined scope/alias/bypass/limit denials, exhaustion, upstream error, Job-create retry and settled restart")
     parser.add_argument("--trust-recovery", action="store_true", help="qualify stale registrar fencing and cold signing/peer trust replacement with a second full dispatch")
+    parser.add_argument("--third-party", action="store_true", help="drive the approved anonymous public documentation server through the shipped manager/Job/gateway path")
     parser.add_argument("--runtime-archive", type=Path, help="reuse a Docker-saved runtime archive after verifying it matches the current built image")
     args = parser.parse_args()
     if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
@@ -156,6 +159,10 @@ def main():
     if args.trust_recovery and (args.negative_matrix or args.round_baseline or args.round_recovery or args.regen_recovery
                                 or args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
         parser.error("trust recovery uses a separate run")
+    if args.third_party and (args.trust_recovery or args.negative_matrix or args.round_baseline or args.round_recovery
+                             or args.regen_recovery or args.receipt_recovery or args.settlement_recovery
+                             or args.missing_executor_receipt or args.panel_recovery):
+        parser.error("the third-party path uses a separate run")
     round_mode = args.round_baseline or args.round_recovery or ("filter" if args.regen_recovery else None)
     if args.missing_executor_receipt and (args.receipt_recovery or args.settlement_recovery):
         parser.error("missing executor receipt uses a separate expected-failure run")
@@ -219,6 +226,13 @@ def main():
         archive_digest = verify_archive(runtime_archive, IMAGES["runtime"], info["runtime"]["Id"])
         record("runtime-archive-matches-built-image", True, sha256=archive_digest,
                reused=args.runtime_archive is not None, elapsedSeconds=round(time.monotonic() - started, 2))
+        pinned = None
+        if args.third_party:
+            # Anonymous discovery only; live schemas are per-run probe inputs
+            # digested by the production engine, never catalog approval.
+            pinned = pin_live_learn_tool(evidence, command)
+            record("live-third-party-tool-pinned", True, negotiated=pinned["negotiated"],
+                   inputDigest=pinned["input"]["digest"], outputDigest=pinned["output"]["digest"])
         if cluster in command(["kind", "get", "clusters"]).splitlines():
             raise RuntimeError("generated cluster already exists")
         config = {"kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4", "networking": {"disableDefaultCNI": True},
@@ -288,10 +302,13 @@ def main():
                                                     {"apiGroups": ["tideproject.k8s"], "resources": ["projects"], "verbs": ["get"]}]),
                   binding("reporter", "reporter", "tide-reporter")]
         def make_project(name):
+            servers = [{"server": "alpha", "roles": ["executor"], "allow": ["read"]}]
+            if args.third_party:
+                servers = [{"server": "learn", "roles": ["executor"], "allow": [LEARN_TOOL]}]
             return obj("Project", name, spec={"schemaRevision": "v1alpha3", "targetRepo": "https://git.example.invalid/fixture.git", "outcomePrompt": "Read approved MCP evidence and persist it as result.txt.",
                 "budget": {"absoluteCapCents": 10000}, "maxAttemptsPerTask": 1,
                 "subagent": {"image": runtime_ref, "endpoint": "fixture", "verifierEndpoint": "fixture"},
-                "mcp": {"gatewayRef": "tools", "servers": [{"server": "alpha", "roles": ["executor"], "allow": ["read"]}]},
+                "mcp": {"gatewayRef": "tools", "servers": servers},
                 "gates": {"milestone": "auto", "phase": "auto", "plan": "auto", "task": "auto", "pauseBetweenWaves": False}})
         apply(setup + [make_project("combined")], "bootstrap")
         project_uid = json.loads(kube("get", "project", "combined", "-o", "json"))["metadata"]["uid"]
@@ -302,7 +319,7 @@ def main():
                      "caSecretName": "gateway-ca", "runtimeImages": [runtime_ref], "tools": [tool],
                      "permissions": [{"namespace": NS, "projectUID": uid, "role": "executor", "tools": ["alpha_read"]}],
                      "limits": {"maxCalls": 2, "maxResultBytes": 4096, "timeoutSeconds": 5}}]
-        catalog = build_catalog(project_uid)
+        catalog = learn_catalog(pinned, runtime_ref, project_uid, NS) if args.third_party else build_catalog(project_uid)
         resources = []
         for mode, ns in [("inference", NS), ("alpha", UPSTREAM), ("beta", UPSTREAM)]:
             hostname = f"{mode}.{ns}.svc.cluster.local"
@@ -310,7 +327,8 @@ def main():
             resources += [obj("Secret", mode + "-tls", ns, stringData=tls), obj("Secret", "source-" + mode, ns, stringData={"fixtures.py": sources["fixtures.py"]})]
             dep = deployment(mode, runtime_ref, ns, command_line=["python", "/source/fixtures.py"], secrets={mode + "-tls": "/tls", "source-" + mode: "/source"},
                              env={"FIXTURE_MODE": mode, "FIXTURE_NONCE": nonce, "FIXTURE_ROUND": round_mode or "",
-                                  "FIXTURE_BLOCK_FIRST_ROUND": "1" if args.regen_recovery else ""}, port=9443)
+                                  "FIXTURE_BLOCK_FIRST_ROUND": "1" if args.regen_recovery else "",
+                                  "FIXTURE_MCP_TOOL": "learn_" + LEARN_TOOL if args.third_party else ""}, port=9443)
             dep["spec"]["template"]["spec"]["volumes"].append({"name": "evidence", "emptyDir": {}})
             dep["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "evidence", "mountPath": "/evidence"})
             resources += [dep, service(mode, 443 if mode == "inference" else 9443, 9443, ns)]
@@ -324,7 +342,8 @@ def main():
             return obj("Secret", "gateway-tls", LEDGER, stringData={**authority.cert([f"gateway-{s}.{LEDGER}.svc.cluster.local" for s in ("a", "b")]),
                        "ca.crt": backend_roots, "peer.crt": peer["tls.crt"], "peer.key": peer["tls.key"], "jwks.json": json.dumps(jwks_object)})
         def gateway_config_secret(suffix, uid):
-            return obj("Secret", "config-" + suffix, LEDGER, stringData={"config.json": json.dumps(gateway_config(suffix, uid))})
+            config = learn_gateway_config(suffix, uid) if args.third_party else gateway_config(suffix, uid)
+            return obj("Secret", "config-" + suffix, LEDGER, stringData={"config.json": json.dumps(config)})
         resources += [policy_tls_secret(authority, public), gateway_tls_secret(authority, jwks, authority.pem)]
         resources += [r for r in render_workloads(IMAGES["policy"]) if r["kind"] != "CronJob"]
         for suffix in ("a", "b"):
@@ -337,7 +356,7 @@ def main():
         proxy_spec["volumes"].append({"name": "cache", "emptyDir": {}})
         proxy_spec["containers"][0]["volumeMounts"].append({"name": "cache", "mountPath": "/var/cache/squid"})
         resources += [proxy, service("egress", 3128)]
-        apply(resources + network_policies(), "services")
+        apply(resources + network_policies() + (learn_world_egress(LEDGER) if args.third_party else []), "services")
         for ns, names in [(NS, ["inference", "egress"]), (UPSTREAM, ["alpha", "beta"]), (LEDGER, ["gateway-a", "gateway-b", "policy-a", "policy-b"])]:
             for name in names:
                 kube("rollout", "status", "deployment/" + name, "--timeout=120s", namespace=ns, timeout=130)
@@ -516,13 +535,17 @@ except Exception as e:
             (evidence / (mode + "-requests.jsonl")).write_text(capture)
         alpha = [json.loads(line) for line in (evidence / "alpha-requests.jsonl").read_text().splitlines()]
         beta = [json.loads(line) for line in (evidence / "beta-requests.jsonl").read_text().splitlines()]
-        record("one-correlated-authorized-upstream-attempt", one_authorized_forward(alpha + beta))
+        if args.third_party:
+            record("no-local-upstream-calls-in-third-party-mode", learn_captures_clean(alpha, beta))
+        else:
+            record("one-correlated-authorized-upstream-attempt", one_authorized_forward(alpha + beta))
         record("backend-credentials-replaced", all(r["headers"].get("authorization", r["headers"].get("Authorization")) == "Bearer fixture-" + r["mode"] for r in alpha + beta))
         def make_check_job(job_name, checked_task_uid, workspace_uid):
             checker = deepcopy(make_seed_pod(workspace_uid))
+            expectation = {"name": "EXPECTED_MODE", "value": "structural"} if args.third_party else {"name": "EXPECTED_RESULT", "value": "alpha:" + nonce}
             checker["containers"][0].update(name="checker", command=["python", "-c", sources["check.py"]],
                 securityContext={"runAsUser": 1000, "runAsGroup": 1000, "allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}},
-                env=[{"name": "TASK_UID", "value": checked_task_uid}, {"name": "EXPECTED_RESULT", "value": "alpha:" + nonce}],
+                env=[{"name": "TASK_UID", "value": checked_task_uid}, expectation],
                 volumeMounts=[{"name": "workspace", "mountPath": "/workspace", "subPath": workspace_uid + "/workspace", "readOnly": True}])
             return obj("Job", job_name, spec={"backoffLimit": 0, "activeDeadlineSeconds": 60, "template": {"spec": checker}})
         task = artifact_task(json.loads((evidence / "tasks.json").read_text()))
@@ -531,7 +554,8 @@ except Exception as e:
         kube("wait", "--for=condition=Complete", "job/check", "--timeout=75s", timeout=80)
         receipt = json.loads(kube("logs", "job/check"))
         (evidence / "artifact-receipt.json").write_text(json.dumps(receipt, indent=2))
-        record("independent-committed-result-check", receipt["upstreamResultMatched"] and receipt["cleanWorktree"])
+        record("independent-committed-result-check", receipt["upstreamResultMatched"] and receipt["cleanWorktree"],
+               **{k: receipt[k] for k in ("structuralResultCount", "bytes") if k in receipt})
         if missing_boundary:
             qualify_missing_restart(kube, evidence, record, missing_boundary)
         if panel_boundary:
@@ -626,6 +650,8 @@ except Exception as e:
                 captures[mode] = [json.loads(line) for line in raw.splitlines()]
             record("one-authorized-forward-per-rotation-round", round2_captures(captures["alpha"], captures["beta"]))
             remaining = "public third-party, memory, M2/M3 live evidence"
+        if args.third_party:
+            remaining = "memory M2, M3/live evidence, representative load"
         record("production-enablement-remains-blocked", True, remaining=remaining)
     finally:
         if owned:

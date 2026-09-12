@@ -9,7 +9,7 @@ SCHEMA = {"type": "object", "properties": {"key": {"type": "string", "maxLength"
           "required": ["key"], "additionalProperties": False}
 
 
-def inference(body, round_mode=None, block_first_round=False):
+def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_read"):
     """Drive the real planner/executor/verifier SDK using its exposed tools."""
     if round_mode not in (None, "filter", "tournament"):
         raise ValueError("unexpected fixture round")
@@ -32,11 +32,13 @@ def inference(body, round_mode=None, block_first_round=False):
             field = "generateFilter" if round_mode == "filter" else "tournament"
             spec[field] = {"n": 2, "prompt": "Decompose into one Task that calls alpha_read with key combined and writes its returned text exactly to result.txt."}
         if child_kind == "Task":
+            gate = "python -c 'from pathlib import Path; assert Path(\"result.txt\").read_text().startswith(\"alpha:\")'"
+            if mcp_tool != "alpha_read":
+                gate = "python -c 'import json; from pathlib import Path; assert json.loads(Path(\"result.txt\").read_text())[\"results\"]'"
             spec.update(filesTouched=["result.txt"], declaredOutputPaths=["result.txt"], promptPath="pending",
                         caps={"wallClockSeconds": 240, "iterations": 8},
-                        verification={"phase": "Locked", "version": 1, "maxIterations": 1,
-                                      "gateCommand": "python -c 'from pathlib import Path; assert Path(\"result.txt\").read_text().startswith(\"alpha:\")'"})
-            child["prompt"] = "Call alpha_read with key combined, then write its returned text exactly to result.txt."
+                        verification={"phase": "Locked", "version": 1, "maxIterations": 1, "gateCommand": gate})
+            child["prompt"] = "Call %s, then write its returned text exactly to result.txt." % mcp_tool
         call = ("ChildCRDEmission", {"planning_markdown": "# Combined qualification\n\nRead approved MCP evidence and persist the returned value.\n", "children": [child]})
     elif "GateDecision" in tools:
         decision = {"verdict": "APPROVED", "summary": "Fixture judge; independent command determines correctness.", "findings": []}
@@ -48,9 +50,10 @@ def inference(body, round_mode=None, block_first_round=False):
             decision = {"verdict": "BLOCKED", "summary": "Fixture floor: first-round candidates are below the floor by design.", "findings": []}
         call = ("GateDecision", decision)
     elif not completed:
-        if "alpha_read" not in tools:
+        if mcp_tool not in tools:
             raise ValueError("approved MCP tool absent from executor")
-        call = ("alpha_read", {"key": "combined"})
+        arguments = {"key": "combined"} if mcp_tool == "alpha_read" else {"query": "Kubernetes concepts"}
+        call = (mcp_tool, arguments)
     elif not any(m.get("name") == "write_file" for m in completed):
         result = next(m["content"] for m in completed if m.get("name") == "alpha_read")
         # The actual bridge returns bounded text. Preserve the value supplied
@@ -98,7 +101,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 result = inference(body, os.environ.get("FIXTURE_ROUND") or None,
-                                   bool(os.environ.get("FIXTURE_BLOCK_FIRST_ROUND")))
+                                   bool(os.environ.get("FIXTURE_BLOCK_FIRST_ROUND")),
+                                   os.environ.get("FIXTURE_MCP_TOOL") or "alpha_read")
             except (ValueError, KeyError, StopIteration):
                 self.send_error(422)
                 return
