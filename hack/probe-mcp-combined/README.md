@@ -28,6 +28,14 @@ tokens, a changed Ready manager Pod UID, and unchanged evidence beyond the forme
 600-second TTL. It adds up to eleven minutes. It does not qualify interruption
 during settlement, legacy TTL migration, or panel/reduce runtime recovery.
 
+`--settlement-recovery` installs an owned admission fault that rejects a new
+executor acknowledgement while permitting the pre-charge source check. The
+runner requires a real charged Project pending record and an unacknowledged
+Running Task, stops the manager, removes the fault, and restarts. It checks
+recovered acknowledgement, exact final usage and original dispatch identities,
+then performs another settled restart. It does not synthesize pending usage or
+completion receipts. Combine both flags to include the historical TTL wait.
+
 The runner generates a unique cluster name and private kubeconfig. It captures
 source, image identities, manifests, request bodies, logs and receipts outside
 the repository with restrictive permissions. Those files contain disposable

@@ -57,7 +57,7 @@ def manager_uid(pods):
     return live[0]["metadata"]["uid"]
 
 
-def qualify_receipt_recovery(kube, evidence, record, wait_for):
+def qualify_receipt_recovery(kube, evidence, record, wait_for, *, wait_for_ttl=True):
     def snapshot(name):
         jobs = json.loads(kube("get", "jobs", "-o", "json"))["items"]
         pods = json.loads(kube("get", "pods", "-o", "json"))["items"]
@@ -71,6 +71,8 @@ def qualify_receipt_recovery(kube, evidence, record, wait_for):
     after, new_uid = snapshot("receipt-after-restart")
     record("manager-process-replaced-with-original-receipts", old_uid != new_uid and before == after,
            previousPodUID=old_uid, currentPodUID=new_uid)
+    if not wait_for_ttl:
+        return
     latest = max(datetime.fromisoformat(r["completedAt"].replace("Z", "+00:00")) for r in before["receipts"].values())
     def aged():
         return (datetime.now(timezone.utc) - latest).total_seconds() > 610

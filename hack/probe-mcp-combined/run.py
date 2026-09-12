@@ -31,6 +31,7 @@ from fixtures import SCHEMA
 from check import tasks_complete, one_authorized_forward, imported_image_digest
 from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
 from receipt_recovery import qualify_receipt_recovery
+from settlement_recovery import acknowledgement_fault, interrupt_executor_settlement, recovered_executor
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -122,6 +123,7 @@ def network_policies():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--receipt-recovery", action="store_true", help="qualify settled manager restart and receipt retention beyond 600 seconds")
+    parser.add_argument("--settlement-recovery", action="store_true", help="restart after a real executor charge but before its source acknowledgement")
     args = parser.parse_args()
     os.umask(0o077)
     evidence = Path(tempfile.mkdtemp(prefix="tide-mcp-combined-"))
@@ -335,9 +337,14 @@ except Exception as e:
                 hook["clientConfig"]["service"].update(name="manager", namespace=NS)
                 hook["clientConfig"]["caBundle"] = base64.b64encode(authority.pem.encode()).decode()
         apply(hooks, "webhooks")
+        if args.settlement_recovery:
+            apply(acknowledgement_fault(NS), "executor-ack-fault")
         kube("scale", "deployment/manager", "--replicas=1")
         kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
         record("shipped-manager-running", True)
+        pending_boundary = None
+        if args.settlement_recovery:
+            pending_boundary = interrupt_executor_settlement(kube, evidence, record, wait_for)
         observed_jobs, observed_pods = {}, {}
         def task_done():
             for kind, history in [("jobs", observed_jobs), ("pods", observed_pods)]:
@@ -352,6 +359,11 @@ except Exception as e:
             return tasks_complete(tasks)
         wait_for("manager Task completion", task_done, 600)
         record("manager-task-succeeded", True)
+        if pending_boundary:
+            project = json.loads(kube("get", "project", "combined", "-o", "json"))
+            tasks = json.loads(kube("get", "tasks", "-o", "json"))["items"]
+            jobs = json.loads(kube("get", "jobs", "-o", "json"))["items"]
+            record("pending-executor-recovered-once-before-success", recovered_executor(pending_boundary, project, tasks, jobs))
         grants = json.loads(kube("get", "mcpgrants", "-o", "json", namespace=LEDGER))["items"]
         (evidence / "grants.json").write_text(json.dumps(grants, indent=2))
         record("production-ledger-debited-once", len(grants) == 1 and grants[0].get("status", {}).get("spent") == 1)
@@ -374,8 +386,8 @@ except Exception as e:
         receipt = json.loads(kube("logs", "job/check"))
         (evidence / "artifact-receipt.json").write_text(json.dumps(receipt, indent=2))
         record("independent-committed-result-check", receipt["upstreamResultMatched"] and receipt["cleanWorktree"])
-        if args.receipt_recovery:
-            qualify_receipt_recovery(kube, evidence, record, wait_for)
+        if args.receipt_recovery or args.settlement_recovery:
+            qualify_receipt_recovery(kube, evidence, record, wait_for, wait_for_ttl=args.receipt_recovery)
         record("production-enablement-remains-blocked", True, remaining="combined negative/recovery matrix, public third-party, memory, M3/live evidence")
     finally:
         if owned:
