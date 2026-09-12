@@ -15,6 +15,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -166,6 +167,15 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 	if err != nil {
 		return nil, err
 	}
+	var in dispatch.EnvelopeIn
+	encodedInput, _ := json.Marshal(raw)
+	if json.Unmarshal(encodedInput, &in) != nil {
+		return nil, errors.New("invalid MCP dispatch envelope")
+	}
+	role, err := a.mcpRuntimeRole(ctx, job, p, in)
+	if err != nil {
+		return nil, err
+	}
 	catalog, err := ReadMCPCatalog(a.MCP.CatalogPath)
 	if err != nil {
 		return nil, err
@@ -174,16 +184,14 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 	if _, err = rand.Read(nonce); err != nil {
 		return nil, errors.New("MCP dispatch identity unavailable")
 	}
-	grant, err := catalog.Resolve(p.Spec.MCP, job.Namespace, string(p.UID), job.Labels["tideproject.k8s/role"], hex.EncodeToString(nonce), runtime.Image)
+	grant, err := catalog.Resolve(p.Spec.MCP, job.Namespace, string(p.UID), role, hex.EncodeToString(nonce), runtime.Image)
 	if err != nil {
 		return nil, err
 	}
 	if grant == nil {
 		return prepared, nil
 	}
-	var in dispatch.EnvelopeIn
-	encodedInput, _ := json.Marshal(raw)
-	if json.Unmarshal(encodedInput, &in) != nil || in.Reduce != nil {
+	if in.Reduce != nil {
 		return nil, errors.New("MCP tools are disabled for reducer dispatches")
 	}
 	if job.Spec.ActiveDeadlineSeconds == nil || *job.Spec.ActiveDeadlineSeconds < 1 || *job.Spec.ActiveDeadlineSeconds > mcpauth.MaxTokenSeconds {
@@ -268,8 +276,42 @@ func mcpEnvelope(job *batchv1.Job) (*corev1.Container, *corev1.Container, map[st
 	var in dispatch.EnvelopeIn
 	encoded, _ := json.Marshal(raw)
 	if json.Unmarshal(encoded, &in) != nil || in.APIVersion != dispatch.APIVersionV1Alpha1 || in.Kind != dispatch.KindTaskEnvelopeIn ||
-		in.Role != job.Labels["tideproject.k8s/role"] || in.TaskUID == "" || in.TaskUID != job.Labels["tideproject.k8s/task-uid"] {
+		in.TaskUID == "" || in.TaskUID != job.Labels["tideproject.k8s/task-uid"] {
 		return nil, nil, nil, errors.New("MCP envelope identity mismatch")
 	}
 	return writer, runtime, raw, nil
+}
+
+// Planner-rung Tasks use executor Jobs for lifecycle and receipt accounting.
+// Their MCP authority follows the actual runtime role, validated against the
+// current owning Task; the executor accounting label must never grant tools to
+// a planner. Other dispatches retain the exact role match requirement.
+func (a *EndpointAdmission) mcpRuntimeRole(ctx context.Context, job *batchv1.Job, project *tidev1.Project, in dispatch.EnvelopeIn) (string, error) {
+	jobRole := job.Labels["tideproject.k8s/role"]
+	if jobRole == in.Role && (jobRole != "executor" || in.Rung == "" || in.Rung == "task") {
+		return in.Role, nil
+	}
+	fail := func() (string, error) { return "", errors.New("MCP envelope identity mismatch") }
+	if jobRole != "executor" || in.Role != "planner" || in.Level != in.Rung || in.Dispatch == nil || in.Reduce != nil {
+		return fail()
+	}
+	switch in.Rung {
+	case "plan", "phase", "milestone", "project":
+	default:
+		return fail()
+	}
+	ref := metav1.GetControllerOf(job)
+	if ref == nil || ref.APIVersion != tidev1.GroupVersion.String() || ref.Kind != "Task" || string(ref.UID) != in.TaskUID || ref.Name != in.Dispatch.ParentName ||
+		job.Labels["tideproject.k8s/attempt"] == "" || in.AttemptID != in.TaskUID+"-"+job.Labels["tideproject.k8s/attempt"] {
+		return fail()
+	}
+	var task tidev1.Task
+	if err := a.Reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: ref.Name}, &task); err != nil {
+		return "", errors.New("MCP planner-rung source lookup failed")
+	}
+	if task.UID != ref.UID || !task.DeletionTimestamp.IsZero() || task.Spec.Rung != in.Rung ||
+		task.Labels["tideproject.k8s/project"] != project.Name || (task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil) {
+		return fail()
+	}
+	return in.Role, nil
 }

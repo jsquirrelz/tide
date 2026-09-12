@@ -862,3 +862,23 @@ log `/tmp/tide-f68-filter-baseline.log`; report SHA256
 `896f62e744679ea0d379630ff936010afab1869d674a930488748636131a55c3`.
 All six fixture images were rebuilt successfully before this run. No paid
 inference, account access or production operation occurred.
+
+## F-71 planner-rung MCP authority correction (2026-09-12)
+
+Eight local RED cases reproduced the filter runtime admission failure across
+all four planner rungs with executor-only and planner-authorized catalogs.
+Admission now validates a planner-rung envelope against the current controlling
+Task (UID, Project label, rung, non-reduce source, dispatch parent and Job attempt)
+and resolves MCP permissions using its actual planner role. The executor Job
+label remains unchanged for lifecycle/receipt accounting. Executor-only requests
+produce no planner grant; explicit planner permission produces a planner grant.
+Other role mismatches remain rejected. Fourteen negative cases cover absent or
+recreated source, other Project, changed/unknown rung, reduce source/envelope,
+missing or incorrect owner, parent, attempt, level and executor impersonation;
+rejections create neither Job nor grant.
+
+All MCP admission tests pass. `make lint-fix` reports zero issues; `make test`
+exits 0 (controller 112.510s, podjob 24.825s), and focused MCP race tests pass
+(22.862s). `git diff --check` passes; required generation caused no drift.
+Logs: `/tmp/tide-f71-{red,focused,lint,full,race}.log`. Runtime confirmation with
+a rebuilt manager is still required before resuming F-68 receipt faults.
