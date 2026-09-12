@@ -390,8 +390,24 @@ interval from R3.
 This closes the combined M0–M1 evidence sequence: happy path, receipt/
 settlement fault matrices, negative/limit matrix, registration/Job retries,
 stale-registrar fencing, cold trust replacement and one actual approved
-third-party tool, all through production entry points. Still open for M0–M3:
-independent memory M2, M3 representative workload/live-inference evidence,
-representative controller load, and the deployment gates (physical etcd
-recovery, external fence, clock skew, replica enforcement).
+third-party tool, all through production entry points.
+
+## Memory M2 follow-up
+
+2026-09-12: the independent scoped memory service is implemented and
+`--memory` passed all 31 records on an owned cluster: the real executor
+recalled and proposed through its dedicated scoped credential, the
+marker-gated bounded ingest Job delivered the deterministic handoff, and the
+gate list held — exact accepted-generation recovery across service kills,
+ingest deduplication and conflict rejection, poisoning/foreign-scope/
+wrong-key denials, expiration after index rebuild, preconditioned deletion
+blocking resurrection, tamper fail-closed behavior with scope isolation, and
+no duplicate ingest across a manager restart. Two integration defects the
+lap exposed (memory/MCP admission composition; the runtime image's per-file
+copy list) were root-fixed RED-first. Evidence and hashes:
+[260912-kzu verification](../.planning/quick/260912-kzu-implement-memory-m2-handoff-and-recall/260912-kzu-VERIFICATION.md). Still open for M0–M3:
+M3 representative workload/live-inference evidence, representative
+controller load, and the deployment gates (physical etcd recovery,
+external fence, clock skew, replica enforcement); memory M2 is qualified
+(see the follow-up below).
 **Production remains BLOCKED**.

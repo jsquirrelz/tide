@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: 260910-hvk COMPLETE — combined M0-M1 matrix fully executed (negative/limit, trust replacement, public third-party); memory M2 next
-stopped_at: combined qualification closed with all-green laps; begin memory M2 per docs/mcp-memory-design.md
+status: memory M2 COMPLETE (260912-kzu) — service implemented and 31-record lap qualified; M3 workload/live evidence and deployment gates remain
+stopped_at: M2 qualified all-green on an owned cluster; next is M3 representative workload/live evidence (requires its own paid-call authorization)
 last_updated: "2026-09-12"
-last_activity: 2026-09-12 — negative matrix 29/29, trust replacement 27/27, Microsoft Learn third-party 19/19 all passed on owned clusters; production BLOCKED behind M2/M3 and deployment gates
+last_activity: 2026-09-12 — M0-M1 combined matrix closed (29/27/19-record laps) AND memory M2 implemented+qualified (31 records); production BLOCKED behind M3 and deployment gates
 progress:
   total_phases: 13
   completed_phases: 13
@@ -42,7 +42,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: 260910-jvl and 260910-hvk COMPLETE; combined M0-M1 evidence closed; memory M2, M3/live evidence and deployment gates remain open; production BLOCKED
+Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
 Last activity: 2026-09-12 — combined negative/limit matrix (29 records), stale-registrar fencing + cold trust replacement with a second full dispatch (27 records), and the approved public documentation server live through the shipped path (19 records) all passed on owned Kind/Cilium clusters
 
 ## Performance Metrics
@@ -124,6 +124,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 |---|-------------|------|--------|-----------|--------|
 | 260910-jvl | Harden cross-object usage settlement; F-66..F-73 fixes; filter/tournament + regen runtime qualification | 2026-09-12 | e5929136, 9cfc99c4, b73730a5, 67ffd860 | [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/) | COMPLETE; production BLOCKED |
 | 260910-hvk | Combined manager/MCP qualification: negative/limit matrix, trust replacement, public third-party | 2026-09-12 | f35f38ab, 4009d249, f0696b61, be8eb591 | [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/) | COMPLETE; production BLOCKED |
+| 260912-kzu | Memory M2: independent scoped service, deterministic handoff, executor recall, 31-record lap | 2026-09-12 | aa45b298, 2593a383, 5ac56fd3, 00f0fed6, 2aea16c1 | [260912-kzu](quick/260912-kzu-implement-memory-m2-handoff-and-recall/) | COMPLETE; production BLOCKED |
 | 260910-fr2 | Refresh evidence and qualify checked MCP configuration/collector lifecycle | 2026-09-10 | 440845f5, 7d3ef131 | [260910-fr2](quick/260910-fr2-refresh-mcp-evidence-and-harden-reusable/) | PASSED; production BLOCKED |
 | 260910-gsp | Qualify cold MCP recovery/trust and HTTP2; fix F-58–F-60 | 2026-09-10 | c4abfa27 | Verified; production BLOCKED | [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/) |
 | 260910-bqs | Pin output schemas, qualify actual protocol and implement authenticated finite ledger | 2026-09-10 | 83bfa1be, 6a6f33dd, 61236c04, 0e1b4956 | [260910-bqs](quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/) | PASSED; production BLOCKED |
@@ -174,11 +175,11 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-12
-Stopped at: 260910-hvk closed — combined M0-M1 matrix complete; next is memory M2 (docs/mcp-memory-design.md)
+Stopped at: memory M2 closed (260912-kzu); next is M3 workload/live-inference evidence — paid calls need their own explicit authorization
 Resume file: .planning/.continue-here.md
 
 ## Operator Next Steps
 
 - Combined M0-M1 evidence is COMPLETE (260910-hvk): negative/limit matrix incl. foreign-scope denials and Job-create retries (29 records), stale-registrar fencing + cold trust replacement with a second full dispatch under only new trust (27 records), and the approved anonymous public documentation server driven live through the shipped manager/executor/gateway path with per-run pinned schemas and an independent structural receipt (19 records). Evidence hashes and lap histories are in 260910-hvk-VERIFICATION.md; docs/mcp-qualification.md carries the follow-ups.
-- Implement independent memory M2 next (docs/mcp-memory-design.md §M2 gate list: restart recovery of exact accepted record generation, dedup, poisoning/tampering rejection, namespace isolation, expiration after index rebuild), then M3 representative workload/live-inference evidence. No paid calls or cloud/account operations are authorized without their own explicit approval.
+- Memory M2 is COMPLETE (260912-kzu: service + deterministic handoff + executor recall, 31-record owned-cluster lap covering the full gate list). Next is M3: read-only MCP plus memory on representative coding work through actual inference/egress, baseline/no-memory comparison at fixed versions, independent receipts and the quality/cost gates — paid model calls and any cloud use need their own explicit authorization before that lap. Chart integration of the memory service is a separate reviewed change.
 - Keep the deployment gates explicit: physical etcd recovery with an external fence, clock skew, replica/resource enforcement, representative controller load, and operator catalog trust decisions with the R3 requalification interval. Do not promote a catalog or runtime image from qualification laps. Keep deployment configuration and associations outside the public repository.

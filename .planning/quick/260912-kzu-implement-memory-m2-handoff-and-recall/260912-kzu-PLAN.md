@@ -1,7 +1,7 @@
 ---
 quick: 260912-kzu
 title: Implement memory M2 handoff and recall
-status: in-progress
+status: complete
 mode: quick-validate-inline
 production_gate: BLOCKED
 ---
