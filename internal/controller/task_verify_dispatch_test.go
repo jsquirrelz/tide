@@ -43,6 +43,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -194,7 +196,7 @@ func TestResolveVerifyPanelSeats_Degenerate_OneSeatNoOverride(t *testing.T) {
 					"task": {Enabled: true, Panel: tc.panel},
 				},
 			}
-			seats := resolveVerifyPanelSeats(nil, "task", chartDefaults, ProviderDefaults{})
+			seats := resolveVerifyPanelSeats(nil, chartDefaults, ProviderDefaults{})
 			if len(seats) != 1 {
 				t.Fatalf("resolveVerifyPanelSeats returned %d seats, want 1 (degenerate)", len(seats))
 			}
@@ -227,7 +229,7 @@ func TestResolveVerifyPanelSeats_K3_FillsVendorModelFromResolver_CarriesLens(t *
 			"task": {Enabled: true, Panel: panel},
 		},
 	}
-	seats := resolveVerifyPanelSeats(nil, "task", chartDefaults, ProviderDefaults{})
+	seats := resolveVerifyPanelSeats(nil, chartDefaults, ProviderDefaults{})
 	if len(seats) != 3 {
 		t.Fatalf("resolveVerifyPanelSeats returned %d seats, want 3", len(seats))
 	}
@@ -1326,3 +1328,113 @@ var _ = Describe("Task loop: onExhaustion differentiation at MaxIterations exhau
 		Expect(meta.IsStatusConditionTrue(project.Status.Conditions, tideprojectv1alpha3.ConditionVerifyHalt)).To(BeTrue())
 	})
 })
+
+func TestVerifierCohortCheckpoint(t *testing.T) {
+	for _, fault := range []string{"none", "write_failed", "response_lost", "read_failed", "replaced", "attempt_changed", "legacy_jobs", "invalid_pin", "wrong_project"} {
+		t.Run(fault, func(t *testing.T) {
+			ctx := context.Background()
+			project := newRaceProject("project", 3)
+			project.Namespace, project.UID = "test", "project-uid"
+			task := newRaceTask("task-uid", "task")
+			task.Namespace, task.Status.Attempt = "test", 1
+			task.Status.Phase = tideprojectv1alpha3.LevelPhaseVerifying
+			original := task.DeepCopy()
+			scheme := fakeSchemeWithAll(t)
+			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, task).WithStatusSubresource(task).Build()
+			if fault == "replaced" {
+				task.UID = "replacement"
+				if err := base.Update(ctx, task); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if fault == "attempt_changed" {
+				task.Status.Attempt = 2
+				if err := base.Status().Update(ctx, task); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if fault == "legacy_jobs" {
+				job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "legacy", Namespace: task.Namespace, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(task, tideprojectv1alpha3.GroupVersion.WithKind("Task"))}, Labels: map[string]string{"tideproject.k8s/role": "verifier", "tideproject.k8s/attempt": "1"}}}
+				if err := base.Create(ctx, job); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if fault == "invalid_pin" || fault == "wrong_project" {
+				raw := "broken"
+				if fault == "wrong_project" {
+					b, err := json.Marshal(verifierCohort{SourceUID: string(task.UID), ProjectUID: "other", Attempt: 1, Panel: pkgdispatch.VerifyPanel{K: 1, Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1}}})
+					if err != nil {
+						t.Fatal(err)
+					}
+					raw = string(b)
+				}
+				task.Annotations = map[string]string{verifierCohortAnnotation: raw}
+				if err := base.Update(ctx, task); err != nil {
+					t.Fatal(err)
+				}
+			}
+			injected := false
+			c := interceptor.NewClient(base, interceptor.Funcs{
+				Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if fault == "read_failed" {
+						return fmt.Errorf("fixture read unavailable")
+					}
+					return cl.Get(ctx, key, obj, opts...)
+				},
+				Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+					if !injected && (fault == "write_failed" || fault == "response_lost") {
+						injected = true
+						if fault == "response_lost" {
+							if err := cl.Patch(ctx, obj, patch, opts...); err != nil {
+								return err
+							}
+						}
+						return fmt.Errorf("fixture interrupted checkpoint")
+					}
+					return cl.Patch(ctx, obj, patch, opts...)
+				},
+			})
+			deps := newRaceReconcilerDeps()
+			deps.EnvReader = &podjob.PodStatusEnvelopeReader{Client: c}
+			deps.CompletionReader = c
+			deps.VerifyDefaults.Levels = map[string]pkgdispatch.LevelVerifyDefault{"task": {Panel: &pkgdispatch.VerifyPanel{K: 3, Seats: []pkgdispatch.VerifyPanelSeat{{Lens: "correctness"}, {Lens: "security"}, {Lens: "tests"}}, Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 3}}}}
+			r := &TaskReconciler{Client: c, Scheme: scheme, Deps: deps}
+			panel, err := r.pinVerifierCohort(ctx, original, project)
+			if fault != "none" && err == nil {
+				t.Fatalf("unproven checkpoint accepted: %+v", panel)
+			}
+			if fault != "none" && fault != "write_failed" && fault != "response_lost" {
+				return
+			}
+			if fault == "write_failed" || fault == "response_lost" {
+				if fault == "response_lost" {
+					r.Deps.VerifyDefaults.Levels = nil
+				}
+				panel, err = r.pinVerifierCohort(ctx, original, project)
+			}
+			if err != nil || panel.K != 3 {
+				t.Fatalf("checkpoint recovery failed: %+v %v", panel, err)
+			}
+			first, err := json.Marshal(panel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Deps.VerifyDefaults.Levels = nil
+			panel, err = r.pinVerifierCohort(ctx, original, project)
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, err := json.Marshal(panel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(first) != string(second) {
+				t.Fatalf("configuration changed after checkpoint: %s => %s", first, second)
+			}
+			panel, err = r.taskVerifierCohort(ctx, original, string(project.UID), true)
+			if err != nil || panel.K != 3 || panel.Reduce.MinSuccess != 3 {
+				t.Fatalf("completion lost checkpoint: %+v %v", panel, err)
+			}
+		})
+	}
+}

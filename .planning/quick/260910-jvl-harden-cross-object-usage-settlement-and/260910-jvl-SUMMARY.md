@@ -269,3 +269,17 @@ F-68 stays active for pinned cohort configuration, Job/receipt retention and
 legacy evidence qualification. Current dispatch Jobs retain a ten-minute TTL;
 Task panel completion still consumes current configuration. Preserve receipts
 through outcome consumption as well as billing acknowledgement.
+
+## F-68 Task verifier cohort checkpoint — 2026-09-12
+
+Task verifier dispatch now persists original source/Project/attempt, K, resolved
+panel seats and reduction policy before Job creation. Authoritative readiness,
+retry and completion use that bounded checkpoint. Existing Jobs with no original
+checkpoint fail closed instead of adopting current defaults. Two config-removal
+RED cases now pass; nine checkpoint fault cases, the 56-case receipt/settlement
+matrix, zero-issue lint, full Go/unit-envtest and focused race checks pass. Exact
+commands/results are in VERIFICATION.
+
+F-68 remains active for Job/receipt retention through outcome consumption,
+shared panel/reduce and legacy metadata completeness, reduce-cohort configuration
+qualification and combined restart evidence. No live operations occurred.

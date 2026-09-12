@@ -393,3 +393,47 @@ alone does not prove outcome consumption; the retention design must preserve
 both. Next: reproduce configuration-change and TTL recovery failures, pin the
 original cohort decision, and implement receipt retention through consumption.
 F-70 and combined runtime qualification remain separate; production is BLOCKED.
+
+## F-68 Task verifier cohort checkpoint — 2026-09-12
+
+Production Task verifier dispatch now writes one bounded
+`tideproject.k8s/verifier-cohort` annotation before creating any seat Job. It
+binds source UID, Project UID and attempt to K, resolved panel seats and the
+reduction policy. Writes use fresh Task identity/phase and optimistic concurrency.
+Read failures and failed/uncertain writes return before dispatch. A retry uses an
+existing checkpoint; a later attempt replaces it only at dispatch. Existing Jobs
+without a checkpoint cannot establish historical policy and fail closed.
+
+Readiness and completion read the authoritative checkpoint. Removing or changing
+manager defaults cannot shrink an existing panel or change its reduction policy.
+Explicit in-process readers retain their test seam; the manager's Pod reader
+uses the checkpoint. This does not pin unrelated live dispatch policy or grant
+configuration. The Task-only seat resolver no longer accepts a redundant level
+argument (required lint's unparam finding).
+
+RED: the two named/legacy endpoint cases in
+`TestTaskMissingReceiptSettlement/panel/.*/mixed_config_removed` treated a panel
+seat as a single verifier after defaults were removed and failed original Job
+identity validation (`/tmp/tide-f68-cohort-red.log`). Both now settle all original
+seat usage. The full 56-case receipt/settlement matrix passes.
+
+`TestVerifierCohortCheckpoint` has nine cases: normal, failed write, lost write
+response, failed read, replaced Task, changed attempt, legacy Jobs, malformed pin
+and wrong Project. The lost-response case changes manager defaults before retry
+and recovers the saved cohort. Repeated checkpoint/readback preserves K, resolved
+seats and reduction policy.
+
+Final checks:
+- `make lint-fix`: exit 0, zero issues (`/tmp/tide-f68-cohort-lint.log`).
+- `make test`: exit 0, full short Go/unit-envtest tier; controller 115.827s
+  (`/tmp/tide-f68-cohort-full.log`).
+- `go test -race ./internal/controller -run 'Test(VerifierCohortCheckpoint|TaskMissingReceiptSettlement)$' -count=1`:
+  exit 0, 12.483s (`/tmp/tide-f68-cohort-race.log`).
+- `git diff --check`: passed; generation produced no tracked drift.
+
+F-68 remains active. Dispatch Jobs still have a ten-minute TTL; retention must
+preserve receipts through billing AND outcome consumption. Shared panel/reduce
+reader metadata and legacy-estimate behavior still need a final completeness
+audit, and reduce-cohort configuration needs qualification separately from this
+Task verifier checkpoint. Combined restart proof is still open. No cluster,
+cloud, paid provider or deployment operation occurred; production is BLOCKED.

@@ -1339,7 +1339,11 @@ func (r *TaskReconciler) checkVerifyingState(ctx context.Context, task *tideproj
 	// all-K-terminal gate (checkVerifyingPanelState) so it never touches a
 	// single byte of the k<=1 code below — mirrors dispatchVerifier's own
 	// early K>1 branch point (task_controller.go:2565-2573).
-	if panel := r.Deps.VerifyDefaults.Levels["task"].Panel; panel != nil && panel.K > 1 {
+	panel, cohortErr := r.taskVerifierCohort(ctx, task, "", false)
+	if cohortErr != nil {
+		return taskGateResult{}, cohortErr
+	}
+	if panel != nil && panel.K > 1 {
 		return r.checkVerifyingPanelState(ctx, task, jobName, panel.K)
 	}
 
@@ -2951,7 +2955,18 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 	// touches a single byte of the k<=1 code below — the must_have
 	// byte-identical guarantee (Assumption A3) holds because this is the
 	// ONLY new branch point, positioned before every other check runs.
-	seats := resolveVerifyPanelSeats(project, "task", r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	seats := resolveVerifyPanelSeats(project, r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
+	if r.usesBoundReceipts() {
+		panel, pinErr := r.pinVerifierCohort(ctx, task, project)
+		if pinErr != nil {
+			return ctrl.Result{}, false, pinErr
+		}
+		if panel.K > 1 {
+			seats = panel.Seats
+		} else {
+			seats = nil
+		}
+	}
 	if len(seats) > 1 {
 		return r.dispatchVerifyPanel(ctx, task, project, attempt, verifierJobName, seats)
 	}
@@ -5183,7 +5198,10 @@ func synthesizePanelTerminalEnvelope(task *tideprojectv1alpha3.Task, verifierJob
 // gate-command Finding dominates -> repairOrHalt; BLOCKED (and
 // ClassifyVerdict's own fail-closed default) -> haltVerify.
 func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, verifierJob *batchv1.Job) (ctrl.Result, error) {
-	panel := r.Deps.VerifyDefaults.Levels["task"].Panel
+	panel, cohortErr := r.taskVerifierCohort(ctx, task, string(project.UID), true)
+	if cohortErr != nil {
+		return ctrl.Result{}, fmt.Errorf("%w: %w", podjob.ErrEnvelopeReadUnavailable, cohortErr)
+	}
 
 	var out pkgdispatch.EnvelopeOut
 	if panel != nil && panel.K > 1 {

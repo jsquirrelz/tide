@@ -46,7 +46,7 @@ import (
 func TestTaskMissingReceiptSettlement(t *testing.T) {
 	for _, role := range []string{"executor", "verifier", "panel"} {
 		for _, named := range []bool{false, true} {
-			for _, fault := range []string{"missing", "malformed", "missing_usage", "tally_failed", "tally_lost", "transport", "mixed_missing", "mixed_malformed", "mixed_missing_usage", "mixed_tally_failed", "mixed_tally_lost", "mixed_transport", "mixed_old_attempt", "mixed_bad_outcome", "mixed_quorum_missing"} {
+			for _, fault := range []string{"missing", "malformed", "missing_usage", "tally_failed", "tally_lost", "transport", "mixed_missing", "mixed_malformed", "mixed_missing_usage", "mixed_tally_failed", "mixed_tally_lost", "mixed_transport", "mixed_old_attempt", "mixed_bad_outcome", "mixed_quorum_missing", "mixed_config_removed"} {
 				if strings.HasPrefix(fault, "mixed_") && role != "panel" {
 					continue
 				}
@@ -195,6 +195,27 @@ func TestTaskMissingReceiptSettlement(t *testing.T) {
 							strategy = dispatch.ReducePanelStrategyQuorum
 						}
 						deps.VerifyDefaults.Levels = map[string]dispatch.LevelVerifyDefault{"task": {Panel: &dispatch.VerifyPanel{K: seats, Reduce: dispatch.VerifyPanelReduce{Strategy: strategy, MinSuccess: 2}}}}
+					}
+					if role != "executor" {
+						panel := dispatch.VerifyPanel{K: seats, Reduce: dispatch.VerifyPanelReduce{Strategy: dispatch.ReducePanelStrategyDominance, MinSuccess: 1}}
+						if seats > 1 {
+							panel = *deps.VerifyDefaults.Levels["task"].Panel
+							panel.Seats = make([]dispatch.VerifyPanelSeat, seats)
+						}
+						pin, err := json.Marshal(map[string]any{"sourceUID": string(task.UID), "projectUID": string(project.UID), "attempt": task.Status.Attempt, "panel": panel})
+						if err != nil {
+							t.Fatal(err)
+						}
+						if task.Annotations == nil {
+							task.Annotations = map[string]string{}
+						}
+						task.Annotations["tideproject.k8s/verifier-cohort"] = string(pin)
+						if err := base.Update(ctx, task); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if injectedFault == "config_removed" {
+						deps.VerifyDefaults.Levels = nil
 					}
 					r := &TaskReconciler{Client: c, Scheme: scheme, Deps: deps}
 					complete := func() error {

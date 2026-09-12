@@ -1039,14 +1039,14 @@ func resolveVerifierVendor(project *tideprojectv1alpha3.Project, level string, c
 // borrow); Lens carries through verbatim regardless of vendor/model source
 // (empty Lens renders the byte-identical prompt per 58-02's
 // {{if .Verify.Lens}} block).
-func resolveVerifyPanelSeats(project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) []pkgdispatch.VerifyPanelSeat {
-	panel := chartDefaults.Levels[level].Panel
+func resolveVerifyPanelSeats(project *tideprojectv1alpha3.Project, chartDefaults VerifyDefaults, helmDefaults ProviderDefaults) []pkgdispatch.VerifyPanelSeat {
+	panel := chartDefaults.Levels["task"].Panel
 	if panel == nil || panel.K <= 1 {
 		return []pkgdispatch.VerifyPanelSeat{{}}
 	}
 
-	fallbackVendor := resolveVerifierVendor(project, level, chartDefaults, helmDefaults)
-	fallbackModel := resolveVerifierModel(project, level, chartDefaults, helmDefaults)
+	fallbackVendor := resolveVerifierVendor(project, "task", chartDefaults, helmDefaults)
+	fallbackModel := resolveVerifierModel(project, "task", chartDefaults, helmDefaults)
 
 	seats := make([]pkgdispatch.VerifyPanelSeat, panel.K)
 	for i := 0; i < panel.K; i++ {
