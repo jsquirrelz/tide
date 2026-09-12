@@ -33,10 +33,14 @@ limitations under the License.
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -45,6 +49,59 @@ import (
 
 	"github.com/jsquirrelz/tide/internal/memory"
 )
+
+// ingest delivers one handoff receipt from the bounded post-completion Job.
+// The service deduplicates by dispatch and artifact digest, so retries and
+// Job backoff are safe; a conflict is a hard failure, never a retry.
+func ingest() error {
+	receipt := os.Getenv("TIDE_MEMORY_RECEIPT")
+	token := os.Getenv("TIDE_MEMORY_TOKEN")
+	url := os.Getenv("TIDE_MEMORY_URL")
+	if receipt == "" || token == "" || url == "" {
+		return errors.New("TIDE_MEMORY_RECEIPT, TIDE_MEMORY_TOKEN and TIDE_MEMORY_URL are required")
+	}
+	ca, err := os.ReadFile(os.Getenv("TIDE_MEMORY_CA_FILE"))
+	if err != nil {
+		return fmt.Errorf("memory trust bundle: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca) {
+		return errors.New("invalid memory trust bundle")
+	}
+	client := &http.Client{Timeout: 15 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}
+	var last error
+	for attempt := range 3 {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 2 * time.Second)
+		}
+		request, err := http.NewRequest(http.MethodPost, url+"/v1/ingest", bytes.NewReader([]byte(receipt)))
+		if err != nil {
+			return err
+		}
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Authorization", "Bearer "+token)
+		response, err := client.Do(request)
+		if err != nil {
+			last = err
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+		_ = response.Body.Close()
+		switch {
+		case response.StatusCode == http.StatusOK:
+			fmt.Println(string(body))
+			return nil
+		case response.StatusCode == http.StatusConflict:
+			return fmt.Errorf("memory ingest conflict: %s", body)
+		case response.StatusCode >= 500:
+			last = fmt.Errorf("memory service unavailable: %d", response.StatusCode)
+		default:
+			return fmt.Errorf("memory ingest rejected: %d %s", response.StatusCode, body)
+		}
+	}
+	return last
+}
 
 func run(ctx context.Context) error {
 	base := os.Getenv("TIDE_MEMORY_BASE")
@@ -85,6 +142,15 @@ func run(ctx context.Context) error {
 }
 
 func main() {
+	ingestMode := flag.Bool("ingest", false, "deliver one receipt from TIDE_MEMORY_RECEIPT and exit")
+	flag.Parse()
+	if *ingestMode {
+		if err := ingest(); err != nil {
+			fmt.Fprintln(os.Stderr, "memory ingest failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {

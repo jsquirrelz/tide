@@ -378,6 +378,41 @@ spec:
                 - gatewayRef
                 - servers
                 type: object
+              memory:
+                description: |-
+                  Memory opts into the independent scoped memory service. Absent
+                  disables memory; the gateway and inference paths never depend on it.
+                properties:
+                  maxPromptTokens:
+                    default: 1500
+                    description: |-
+                      MaxPromptTokens caps recalled content offered to the model per
+                      dispatch. The runtime may cap further from the model context budget.
+                    maximum: 8192
+                    minimum: 0
+                    type: integer
+                  mode:
+                    description: |-
+                      Mode selects the memory scope. Only project-scoped memory exists;
+                      "off" is equivalent to omitting the field and keeps the shape
+                      forward-compatible with narrower modes.
+                    enum:
+                    - project
+                    - "off"
+                    type: string
+                  recall:
+                    default: optional
+                    description: |-
+                      Recall declares whether missing memory fails the dispatch. Optional
+                      recall degrades with a visible receipt when the service is
+                      unavailable; required recall fails closed.
+                    enum:
+                    - optional
+                    - required
+                    type: string
+                required:
+                - mode
+                type: object
               outcomePrompt:
                 description: |-
                   OutcomePrompt is the human-authored outcome statement that TIDE turns

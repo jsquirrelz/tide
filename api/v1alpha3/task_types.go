@@ -703,6 +703,15 @@ type TaskStatus struct {
 	// +optional
 	TaskTraceReporterSpawnedUID string `json:"taskTraceReporterSpawnedUID,omitempty"`
 
+	// MemoryHandoffSpawnedUID records the attempt key whose deterministic
+	// memory handoff ingest Job has been spawned, closing the same re-spawn
+	// window the trace-reporter marker closes: the bounded ingest Job is
+	// TTL-collected, so a name-only gate would re-open on a later reconcile.
+	// Ingest is server-side idempotent, so a duplicate would be harmless but
+	// wasteful; the marker keeps spawn exactly-once per verified attempt.
+	// +optional
+	MemoryHandoffSpawnedUID string `json:"memoryHandoffSpawnedUID,omitempty"`
+
 	// RoundPromptStagedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
 	// that THIS Task's Spec.PromptPath has already been staged to the
 	// project PVC by its own in-namespace prompt-writer Job, so the

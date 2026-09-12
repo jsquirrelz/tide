@@ -577,8 +577,15 @@ func main() {
 		}
 		mcpAdmission.Ledger.Client = ledgerClient
 	}
+	memoryAdmission, memoryErr := podjob.LoadMemoryAdmission(
+		os.Getenv("TIDE_MEMORY_SIGNING_KEY_FILE"), os.Getenv("TIDE_MEMORY_ISSUER"),
+		os.Getenv("TIDE_MEMORY_KEY_ID"), os.Getenv("TIDE_MEMORY_URL"), os.Getenv("TIDE_MEMORY_CA_SECRET"))
+	if memoryErr != nil {
+		fmt.Fprintln(os.Stderr, "invalid memory admission configuration:", memoryErr)
+		os.Exit(1)
+	}
 	endpointAdmission := &podjob.EndpointAdmission{
-		Reader: mgr.GetAPIReader(), MCP: mcpAdmission,
+		Reader: mgr.GetAPIReader(), MCP: mcpAdmission, MemoryService: memoryAdmission,
 		ReadyForDispatch: reservationStore.RecoveryReady,
 	}
 	dispatcher := &podjob.PodJobBackend{
@@ -781,6 +788,7 @@ func main() {
 			// Phase 44 MSG-01/TRACE-03/D-06: trace-only reporter spawn deps —
 			// mirrors plannerDeps' ReporterImage/OTLPEndpoint above.
 			ReporterImage:     reporterImage,
+			MemoryIngestImage: os.Getenv("TIDE_MEMORY_INGEST_IMAGE"),
 			OTLPEndpoint:      otlpEndpoint,
 			OTLPHeadersSecret: otlpHeadersSecret,
 			// Phase 53 CFG-01/D-04: chart-supplied verify-tier defaults, mirroring

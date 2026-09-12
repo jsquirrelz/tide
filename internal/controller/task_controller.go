@@ -249,6 +249,11 @@ type TaskReconcilerDeps struct {
 	// mirrors PlannerReconcilerDeps.ReporterImage.
 	ReporterImage string
 
+	// MemoryIngestImage runs the bounded post-completion handoff ingest Job
+	// (docs/mcp-memory-design.md M2); empty = spawn skipped — memory is an
+	// optional capability and completion never gates on it.
+	MemoryIngestImage string
+
 	// OTLPEndpoint is the D-06 spawn gate + Job-env forwarding value; empty =
 	// no trace-only spawns, zero Job churn on plain clusters.
 	OTLPEndpoint string
@@ -678,8 +683,11 @@ func (r *TaskReconciler) reconcileDispatch(ctx context.Context, task *tideprojec
 // Phase 04.1 P3.1 — extracted from reconcileDispatch steps 1-4 (plus the
 // Running-branch and gate-policy checks that logically belong to the gate layer).
 func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alpha3.Task) (taskGateResult, error) {
-	// Step 1: Terminal short-circuit.
+	// Step 1: Terminal short-circuit. The memory handoff spawner rides this
+	// choke point so every verified Task passes it at least once; it is
+	// marker-gated, nil-safe and never delays the short-circuit.
 	if task.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded {
+		r.spawnMemoryHandoffIfNeeded(ctx, task)
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 	}
 	// Step 1a (Phase 51 ESC-03/HI-01): VerifyHalted is a DISTINCT terminal

@@ -383,7 +383,11 @@ def run_agent(
         connection = dispatch_tools(validate_grant(mcp_grant, role),
                                     mcp_receipts if mcp_receipts is not None else [])
     with connection as remote_tools:
-        kwargs = {"mcp_tools": remote_tools} if remote_tools else {}
+        role_tools = list(remote_tools or [])
+        if role == "executor":
+            from verifier.memory_client import memory_tools
+            role_tools.extend(memory_tools())
+        kwargs = {"mcp_tools": role_tools} if role_tools else {}
         compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
         result: dict[str, Any] | None = None
         with get_usage_metadata_callback() as usage_callback:

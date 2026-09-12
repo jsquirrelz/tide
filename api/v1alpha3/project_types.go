@@ -603,6 +603,34 @@ type MCPServerRequest struct {
 	Allow []string `json:"allow"`
 }
 
+// MemoryRequest opts a Project into the independent scoped memory service
+// (docs/mcp-memory-design.md, M2). It cannot name service URLs, stores or
+// credentials; the operator configures the service and trust once per
+// installation. Absent disables memory entirely.
+type MemoryRequest struct {
+	// Mode selects the memory scope. Only project-scoped memory exists;
+	// "off" is equivalent to omitting the field and keeps the shape
+	// forward-compatible with narrower modes.
+	// +kubebuilder:validation:Enum=project;off
+	Mode string `json:"mode"`
+
+	// Recall declares whether missing memory fails the dispatch. Optional
+	// recall degrades with a visible receipt when the service is
+	// unavailable; required recall fails closed.
+	// +kubebuilder:validation:Enum=optional;required
+	// +kubebuilder:default=optional
+	// +optional
+	Recall string `json:"recall,omitempty"`
+
+	// MaxPromptTokens caps recalled content offered to the model per
+	// dispatch. The runtime may cap further from the model context budget.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=8192
+	// +kubebuilder:default=1500
+	// +optional
+	MaxPromptTokens int `json:"maxPromptTokens,omitempty"`
+}
+
 // ProjectSpec defines the desired state of Project.
 // +kubebuilder:validation:XValidation:rule="self.targetRepo.startsWith('http://') || self.targetRepo.startsWith('https://') || self.targetRepo.startsWith('git@')",message="targetRepo must be an http(s) or SSH (git@) URL; file:// is not a supported production transport (go-git's file:// transport requires a system git binary absent from production images)"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision >= oldSelf.rescope.revision)",message="rescope revision must not move backwards"
@@ -611,6 +639,11 @@ type ProjectSpec struct {
 	// Absent disables MCP. Requires an explicitly qualified runtime image.
 	// +optional
 	MCP *MCPRequest `json:"mcp,omitempty"`
+
+	// Memory opts into the independent scoped memory service. Absent
+	// disables memory; the gateway and inference paths never depend on it.
+	// +optional
+	Memory *MemoryRequest `json:"memory,omitempty"`
 
 	// SchemaRevision identifies the v1alpha3 schema shape. Required in
 	// v1alpha3; its absence on a reconciled object signals a Project
