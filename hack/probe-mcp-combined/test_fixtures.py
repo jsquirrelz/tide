@@ -33,6 +33,26 @@ class InferenceFixtureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inference(body)
 
+    def test_round_request_is_only_emitted_on_plan_and_never_supplies_seats(self):
+        for mode, field in (("filter", "generateFilter"), ("tournament", "tournament")):
+            for kind in ("Milestone", "Phase", "Plan", "Task"):
+                with self.subTest(mode=mode, kind=kind):
+                    body = self.body([{"role": "system", "content": f'"kind" set to the exact string "{kind}"'}], ("ChildCRDEmission",))
+                    response = inference(body, mode)
+                    call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+                    spec = json.loads(call["arguments"])["children"][0]["spec"]
+                    if kind == "Plan":
+                        self.assertEqual(set(spec[field]), {"n", "prompt"})
+                        self.assertEqual(spec[field]["n"], 2)
+                        self.assertTrue(spec[field]["prompt"])
+                    else:
+                        self.assertNotIn(field, spec)
+                    self.assertNotIn("tournament" if mode == "filter" else "generateFilter", spec)
+
+    def test_unknown_round_is_rejected(self):
+        with self.assertRaises(ValueError):
+            inference(self.body([]), "typo")
+
 
 if __name__ == "__main__":
     unittest.main()

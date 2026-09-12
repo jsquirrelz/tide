@@ -2,7 +2,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from check import verify, tasks_complete, one_authorized_forward, imported_image_digest
+from check import verify, tasks_complete, one_authorized_forward, imported_image_digest, artifact_task
 
 
 class ImageIdentityTests(unittest.TestCase):
@@ -18,6 +18,13 @@ class ImageIdentityTests(unittest.TestCase):
 
 
 class CompletionTests(unittest.TestCase):
+    def test_artifact_selection_rejects_missing_or_ambiguous_contracts(self):
+        leaf = {"spec": {"declaredOutputPaths": ["result.txt"], "verification": {"phase": "Locked"}}}
+        self.assertIs(artifact_task([{"spec": {"tidepool": {"rung": "plan"}}}, leaf]), leaf)
+        for tasks in ([], [{"spec": {"declaredOutputPaths": ["result.txt"]}}], [leaf, leaf]):
+            with self.assertRaises(AssertionError):
+                artifact_task(tasks)
+
     def test_missing_or_running_task_does_not_complete(self):
         self.assertFalse(tasks_complete([]))
         self.assertFalse(tasks_complete([{"status": {"phase": "Running"}}]))

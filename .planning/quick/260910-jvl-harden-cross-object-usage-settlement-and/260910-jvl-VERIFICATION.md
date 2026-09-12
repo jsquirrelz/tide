@@ -822,3 +822,14 @@ This qualifies Task-panel API retry, unlabelled ownership ambiguity, pinned
 configuration recovery, mixed known/unknown usage, unavailable-quorum rejection
 and restart idempotence. Filter/tournament receipt/cohort runtime requirements
 remain open; F-70 outcome routing remains separate.
+
+## F-68 round fixture preparation (2026-09-12)
+
+The combined runner now accepts separate `--round-baseline filter|tournament`
+runs. Real phase-planner responses carry Plan requests with N=2 and an inline
+prompt; the manager supplies tournament K=3/quorum=2. The independent artifact
+checker selects the single locked output-contract Task rather than the first
+Task returned by Kubernetes. Expected evaluator counts prevent an ordinary
+Plan run from passing as a round. All 47 offline tests, CLI import/help and
+`git diff --check` pass. Runtime baseline and receipt-fault qualification remain
+unproven at this preparation checkpoint; no F-68 closure is claimed.

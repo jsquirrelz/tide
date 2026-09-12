@@ -16,6 +16,14 @@ def imported_image_digest(listing, reference):
     return matches[0][2]
 
 
+def artifact_task(tasks):
+    matches = [task for task in tasks if task.get("spec", {}).get("declaredOutputPaths") == ["result.txt"]
+               and task.get("spec", {}).get("verification", {}).get("phase") == "Locked"]
+    if len(matches) != 1:
+        raise AssertionError("expected exactly one artifact Task with the locked output contract")
+    return matches[0]
+
+
 def tasks_complete(tasks):
     for task in tasks:
         if task.get("status", {}).get("phase") == "Failed":

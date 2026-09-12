@@ -9,8 +9,10 @@ SCHEMA = {"type": "object", "properties": {"key": {"type": "string", "maxLength"
           "required": ["key"], "additionalProperties": False}
 
 
-def inference(body):
+def inference(body, round_mode=None):
     """Drive the real planner/executor/verifier SDK using its exposed tools."""
+    if round_mode not in (None, "filter", "tournament"):
+        raise ValueError("unexpected fixture round")
     if body.get("model") != "fixture-coder":
         raise ValueError("unexpected fixture model")
     tools = {t["function"]["name"] for t in body.get("tools", [])}
@@ -26,6 +28,9 @@ def inference(body):
         parent_ref = {"Milestone": "projectRef", "Phase": "milestoneRef", "Plan": "phaseRef", "Task": "planRef"}[child_kind]
         spec = {parent_ref: "combined"}  # Reporter binds the actual parent.
         child = {"kind": child_kind, "name": "combined-" + child_kind.lower(), "spec": spec}
+        if child_kind == "Plan" and round_mode:
+            field = "generateFilter" if round_mode == "filter" else "tournament"
+            spec[field] = {"n": 2, "prompt": "Decompose into one Task that calls alpha_read with key combined and writes its returned text exactly to result.txt."}
         if child_kind == "Task":
             spec.update(filesTouched=["result.txt"], declaredOutputPaths=["result.txt"], promptPath="pending",
                         caps={"wallClockSeconds": 240, "iterations": 8},
@@ -72,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(403)
                 return
             try:
-                result = inference(body)
+                result = inference(body, os.environ.get("FIXTURE_ROUND") or None)
             except (ValueError, KeyError, StopIteration):
                 self.send_error(422)
                 return

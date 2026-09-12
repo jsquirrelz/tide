@@ -87,6 +87,12 @@ Current acceptance is incomplete. Combined scope/bypass/error/recovery tests,
 one actual approved public third-party MCP server, representative load, memory
 and M3/live model evidence remain required. A green local happy path cannot
 clear [M0–M3](../../docs/mcp-memory-design.md#delivery-sequence-and-release-gates).
+
+`--round-baseline filter` and `--round-baseline tournament` request a two-candidate
+Plan round through the real phase-planner SDK response. Tournament seats come
+from the manager's three-seat quorum configuration. These separate baseline
+runs check the expected evaluator count and select the final artifact Task by
+its locked output contract. They do not inject receipt faults or prove recovery.
 New production defects and limits are tracked in
 [development findings](../../docs/development-findings.md).
 

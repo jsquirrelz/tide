@@ -28,7 +28,7 @@ from configuration import render_workloads
 from recovery import Authority
 from forward import GATEWAY
 from fixtures import SCHEMA
-from check import tasks_complete, one_authorized_forward, imported_image_digest
+from check import tasks_complete, one_authorized_forward, imported_image_digest, artifact_task
 from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
 from receipt_recovery import qualify_receipt_recovery
 from settlement_recovery import acknowledgement_fault, interrupt_executor_settlement, recovered_executor
@@ -128,7 +128,10 @@ def main():
     parser.add_argument("--settlement-recovery", action="store_true", help="restart after a real executor charge but before its source acknowledgement")
     parser.add_argument("--missing-executor-receipt", action="store_true", help="remove a real uncharged executor Pod and qualify original-estimate fallback and legacy TTL migration")
     parser.add_argument("--panel-recovery", action="store_true", help="qualify pinned quorum panel under API denial, ownership ambiguity and missing receipt")
+    parser.add_argument("--round-baseline", choices=("filter", "tournament"), help="exercise a real planner-requested two-candidate round before fault qualification")
     args = parser.parse_args()
+    if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
+        parser.error("round baseline uses a separate run")
     if args.missing_executor_receipt and (args.receipt_recovery or args.settlement_recovery):
         parser.error("missing executor receipt uses a separate expected-failure run")
     if args.panel_recovery and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt):
@@ -250,7 +253,7 @@ def main():
             tls = {**authority.cert([hostname, f"{mode}.{ns}.svc"]), "ca.crt": authority.pem}
             resources += [obj("Secret", mode + "-tls", ns, stringData=tls), obj("Secret", "source-" + mode, ns, stringData={"fixtures.py": sources["fixtures.py"]})]
             dep = deployment(mode, runtime_ref, ns, command_line=["python", "/source/fixtures.py"], secrets={mode + "-tls": "/tls", "source-" + mode: "/source"},
-                             env={"FIXTURE_MODE": mode, "FIXTURE_NONCE": nonce}, port=9443)
+                             env={"FIXTURE_MODE": mode, "FIXTURE_NONCE": nonce, "FIXTURE_ROUND": args.round_baseline or ""}, port=9443)
             dep["spec"]["template"]["spec"]["volumes"].append({"name": "evidence", "emptyDir": {}})
             dep["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "evidence", "mountPath": "/evidence"})
             resources += [dep, service(mode, 443 if mode == "inference" else 9443, 9443, ns)]
@@ -339,6 +342,13 @@ except Exception as e:
                              secrets={"manager-config": "/config", "manager-tls": "/tls"}, env=env, account="manager", port=9443)
         if args.panel_recovery:
             manager["spec"]["template"]["spec"]["containers"][0]["args"][-1] = "--verify-levels-json=" + json.dumps(panel_configuration())
+        if args.round_baseline:
+            config = {"enabled": True, "n": 2}
+            flag = "--generate-filter-levels-json="
+            if args.round_baseline == "tournament":
+                config["panel"] = panel_configuration()["task"]["panel"]
+                flag = "--tournament-levels-json="
+            manager["spec"]["template"]["spec"]["containers"][0]["args"].append(flag + json.dumps({"plan": config}))
         manager["spec"]["template"]["spec"]["volumes"].append({"name": "workspace", "persistentVolumeClaim": {"claimName": "tide-projects"}})
         manager["spec"]["template"]["spec"]["containers"][0]["readinessProbe"] = {"httpGet": {"path": "/readyz", "port": 8081}, "periodSeconds": 2}
         manager["spec"]["replicas"] = 0
@@ -387,6 +397,12 @@ except Exception as e:
         outcome_check = "manager-panel-halted-without-original-outcome" if panel_boundary else (
             "manager-task-failed-without-original-outcome" if missing_boundary else "manager-task-succeeded")
         record(outcome_check, True)
+        if args.round_baseline:
+            evaluators = [j for j in observed_jobs.values() if j["metadata"].get("labels", {}).get("tideproject.k8s/filter-verifier") == "true"]
+            expected_seats = 6 if args.round_baseline == "tournament" else 2
+            record("requested-round-evaluators-completed", len(evaluators) == expected_seats and all(
+                any(c.get("type") == "Complete" and c.get("status") == "True" for c in j.get("status", {}).get("conditions", [])) for j in evaluators),
+                round=args.round_baseline, expectedSeats=expected_seats, observedSeats=len(evaluators))
         if pending_boundary:
             project = json.loads(kube("get", "project", "combined", "-o", "json"))
             tasks = json.loads(kube("get", "tasks", "-o", "json"))["items"]
@@ -402,7 +418,7 @@ except Exception as e:
         beta = [json.loads(line) for line in (evidence / "beta-requests.jsonl").read_text().splitlines()]
         record("one-correlated-authorized-upstream-attempt", one_authorized_forward(alpha + beta))
         record("backend-credentials-replaced", all(r["headers"].get("authorization", r["headers"].get("Authorization")) == "Bearer fixture-" + r["mode"] for r in alpha + beta))
-        task = json.loads((evidence / "tasks.json").read_text())[0]
+        task = artifact_task(json.loads((evidence / "tasks.json").read_text()))
         task_uid = task["metadata"]["uid"]
         checker = deepcopy(seed_pod)
         checker["containers"][0].update(name="checker", command=["python", "-c", sources["check.py"]],
