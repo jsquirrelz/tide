@@ -1497,10 +1497,45 @@ var _ = Describe("SpanEmission — Task level", Label("envtest", "heavy"), func(
 		var proj tideprojectv1alpha3.Project
 		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: seTaskProjName, Namespace: "default"}, &proj)).To(Succeed())
 
+		// Real completions always carry a dispatch attempt >= 1; the
+		// settlement fence rejects attempt zero as an invalid dispatch.
+		attemptPatch := client.MergeFrom(task.DeepCopy())
+		task.Status.Attempt = 1
+		Expect(k8sClient.Status().Patch(ctx, task, attemptPatch)).To(Succeed())
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: seTaskName, Namespace: "default"}, task)).To(Succeed())
+		// The settlement fallback charges the Project, so both objects must
+		// be fresh uncached reads, not the manager cache's older revisions.
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: seTaskProjName, Namespace: "default"}, &proj)).To(Succeed())
+
 		start := time.Now().Add(-5 * time.Minute)
 		end := time.Now()
-		jobName := fmt.Sprintf("tide-task-%s-1", task.UID)
+		jobName := fmt.Sprintf("tide-task-%s-%d", task.UID, task.Status.Attempt)
 		job := succeededPlannerJob(jobName, start, end)
+		// Since 16d4b2a7 the EnvelopeReadFailed settlement fallback re-reads
+		// the completed Job reservation uncached and fail-closes when the
+		// original dispatch identity is unreadable — the Job must exist in
+		// the API with the exact dispatch identity, unlike this file's other
+		// in-memory-only fixtures.
+		job.Namespace = task.Namespace
+		job.Labels = map[string]string{
+			"tideproject.k8s/task-uid":       string(task.UID),
+			"tideproject.k8s/project-uid":    string(proj.UID),
+			"tideproject.k8s/role":           "executor",
+			"tideproject.k8s/attempt":        fmt.Sprintf("%d", task.Status.Attempt),
+			"tideproject.k8s/estimated-cost": "75",
+		}
+		job.OwnerReferences = []metav1.OwnerReference{
+			*metav1.NewControllerRef(task, tideprojectv1alpha3.GroupVersion.WithKind("Task"))}
+		job.Spec = batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+			RestartPolicy: corev1.RestartPolicyNever,
+			Containers:    []corev1.Container{{Name: "runtime", Image: "example.invalid/fixture"}}}}}
+		terminalStatus := job.Status
+		terminalStatus.Conditions = append([]batchv1.JobCondition{
+			{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue}}, terminalStatus.Conditions...)
+		job.UID = ""
+		Expect(k8sClient.Create(ctx, job)).To(Succeed())
+		job.Status = terminalStatus
+		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 
 		// Deliberately no SetOut for task.UID: ReadOut returns "no envelope
 		// out for task UID" — the ONLY Task terminal path reachable with
@@ -1508,8 +1543,20 @@ var _ = Describe("SpanEmission — Task level", Label("envtest", "heavy"), func(
 		// branch), generalized Option B (43-05-PLAN.md).
 
 		r := newTaskReconcilerForSpanEmission()
-		_, err := r.handleJobCompletion(ctx, task, &proj, job)
-		Expect(err).NotTo(HaveOccurred())
+		// The settlement fallback writes task and Project in separate
+		// optimistic transactions; a conflict is a NORMAL retriable outcome
+		// absorbed by requeue in production. Mirror that here — settlement
+		// is idempotent and the span stays marker-gated exactly-once.
+		Eventually(func() error {
+			if err := k8sClient.Get(ctx, types.NamespacedName{Name: seTaskName, Namespace: "default"}, task); err != nil {
+				return err
+			}
+			if err := k8sClient.Get(ctx, types.NamespacedName{Name: seTaskProjName, Namespace: "default"}, &proj); err != nil {
+				return err
+			}
+			_, err := r.handleJobCompletion(ctx, task, &proj, job)
+			return err
+		}, "15s", "250ms").Should(Succeed())
 
 		spans := exp.GetSpans()
 		Expect(spans).To(HaveLen(1))

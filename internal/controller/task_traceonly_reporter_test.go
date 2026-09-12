@@ -324,7 +324,10 @@ var _ = Describe("Task trace-only reporter spawn", Label("envtest", "heavy"), fu
 		}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 
 		var fresh tideprojectv1alpha3.Task
-		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: ttrTaskName, Namespace: "default"}, &fresh)).To(Succeed())
+		// Uncached read: the assertion is about PERSISTED terminal state.
+		// The manager cache can lag the spec's own Succeeded patch and
+		// transiently serve Running, which flaked this spec.
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: ttrTaskName, Namespace: "default"}, &fresh)).To(Succeed())
 		Expect(fresh.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
 	})
 })
