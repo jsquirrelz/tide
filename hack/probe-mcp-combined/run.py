@@ -182,7 +182,11 @@ def main():
         assert hashlib.sha256(chart.read_bytes()).hexdigest() == CILIUM_SHA
         command(["helm", "install", "cilium", str(chart), "--namespace", "kube-system", "--kubeconfig", str(kubeconfig),
                  "--set", "operator.replicas=1", "--set", "ipam.mode=kubernetes", "--set", "kubeProxyReplacement=false"], timeout=120)
-        command(["kind", "load", "docker-image", *IMAGES.values(), "--name", cluster], timeout=240)
+        for image_name, image_ref in IMAGES.items():
+            print("Loading fixture image: " + image_name, flush=True)
+            started = time.monotonic()
+            command(["kind", "load", "docker-image", image_ref, "--name", cluster], timeout=360)
+            record("fixture-image-loaded", True, image=image_name, elapsedSeconds=round(time.monotonic() - started, 2))
         # Read the manifest actually imported into Kind. Classic Docker stores
         # expose only config IDs for local builds, not repository digests.
         imported_ref = "docker.io/library/" + IMAGES["runtime"]
