@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -336,7 +337,11 @@ func TestPanelCompletionRequiresOriginalJob(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(fakeSchemeWithAll(t)).WithObjects(objects...).Build()
 	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{EnvReader: &podjob.PodStatusEnvelopeReader{Client: c}, CompletionReader: c}}
 	results, err := r.readTaskVerifierPanel(context.Background(), task, project, nil, 3)
-	if err == nil || !retryableReceiptRead(err) || len(results) != 0 {
+	// The fence: unbound seat Pods must never become a consumable panel. The
+	// classification: a nil original Job is authoritative absence — terminal
+	// (handleMissingVerifierReceipt synthesizes and halts), never a retryable
+	// error that wedges the Verifying Task behind exponential backoff.
+	if err == nil || !errors.Is(err, podjob.ErrCompletionJobGone) || retryableReceiptRead(err) || len(results) != 0 {
 		t.Fatalf("missing original Job produced consumable panel: %+v %v", results, err)
 	}
 }

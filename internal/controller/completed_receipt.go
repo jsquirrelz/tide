@@ -10,6 +10,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	batchv1 "k8s.io/api/batch/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -35,8 +36,21 @@ func readBoundReceipt(ctx context.Context, reader client.Reader, env podjob.Enve
 	fail := func(err error) (dispatch.EnvelopeOut, error) {
 		return dispatch.EnvelopeOut{}, fmt.Errorf("%w: original completion Job: %w", podjob.ErrEnvelopeReadUnavailable, err)
 	}
-	if reader == nil || job == nil || job.UID == "" || source.GetUID() == "" || projectUID == "" {
+	// Authoritative absence is terminal, not retryable: a nil Job means the
+	// caller is on its designed no-Job completion path (planner Job TTL-GC'd
+	// before completion handling, stub hierarchy, adopted/imported level), and
+	// a NotFound from the uncached completion reader means the Job is deleted.
+	// No retry can ever re-bind the receipt — the caller's no-receipt fallback
+	// (children-based succession / synthesized missing-usage settlement) must
+	// fire instead of wedging the level behind exponential backoff.
+	gone := func(err error) (dispatch.EnvelopeOut, error) {
+		return dispatch.EnvelopeOut{}, fmt.Errorf("%w: %w", podjob.ErrCompletionJobGone, err)
+	}
+	if reader == nil || source.GetUID() == "" || projectUID == "" {
 		return fail(fmt.Errorf("missing dispatch identity"))
+	}
+	if job == nil || job.UID == "" {
+		return gone(fmt.Errorf("no original completion Job was observed"))
 	}
 	kind, attempt, err := completionSourceIdentity(source)
 	if err != nil {
@@ -44,6 +58,9 @@ func readBoundReceipt(ctx context.Context, reader client.Reader, env podjob.Enve
 	}
 	current := &batchv1.Job{}
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(job), current); err != nil {
+		if apierrors.IsNotFound(err) {
+			return gone(err)
+		}
 		return fail(err)
 	}
 	role := "planner"

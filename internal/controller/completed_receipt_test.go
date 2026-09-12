@@ -29,7 +29,7 @@ func TestVerifierReceiptSourceBinding(t *testing.T) {
 func testReceiptSourceBinding(t *testing.T, verifier bool) {
 	t.Helper()
 	for _, kind := range []string{"Project", "Milestone", "Phase", "Plan", "Task"} {
-		for _, scenario := range []string{"current", "wrong_project", "wrong_attempt", "wrong_source", "replaced_job", "nonterminal", "missing_job", "get_failure"} {
+		for _, scenario := range []string{"current", "wrong_project", "wrong_attempt", "wrong_source", "replaced_job", "nonterminal", "missing_job", "nil_job", "get_failure"} {
 			t.Run(kind+"/"+scenario, func(t *testing.T) {
 				var source client.Object
 				switch kind {
@@ -88,7 +88,22 @@ func testReceiptSourceBinding(t *testing.T, verifier bool) {
 					}})
 				}
 
-				out, err := readBoundReceipt(context.Background(), reader, &podjob.PodStatusEnvelopeReader{Client: c}, projectUID, source, original, verifier)
+				passed := original
+				if scenario == "nil_job" {
+					passed = nil
+				}
+				out, err := readBoundReceipt(context.Background(), reader, &podjob.PodStatusEnvelopeReader{Client: c}, projectUID, source, passed, verifier)
+				if scenario == "missing_job" || scenario == "nil_job" {
+					// Authoritative absence — the uncached completion reader answered
+					// NotFound, or the caller never had a Job (TTL-GC'd / stub /
+					// adopted level). Retrying can never re-bind the receipt; the
+					// caller's fallback (children-based succession or synthesized
+					// missing-usage settlement) must be allowed to fire.
+					if err == nil || !errors.Is(err, podjob.ErrCompletionJobGone) || retryableReceiptRead(err) {
+						t.Fatalf("authoritative Job absence must be terminal, not retryable: %+v %v", out, err)
+					}
+					return
+				}
 				if scenario != "current" {
 					if err == nil || !retryableReceiptRead(err) {
 						t.Fatalf("invalid identity must remain retryable: %+v %v", out, err)
@@ -100,6 +115,63 @@ func testReceiptSourceBinding(t *testing.T, verifier bool) {
 				}
 			})
 		}
+	}
+}
+
+// TestNilJobCompletionStillAscends reproduces the 2026-09-12 kind-lap wedge:
+// a level whose planner Job is authoritatively gone (TTL-GC'd, stub, or
+// adopted via import) reaches handleJobCompletion with a nil Job. Under the
+// production bound reader that read must classify as terminal absence and
+// defer to children-based succession — not return a retryable error that
+// wedges the ascent behind exponential backoff forever.
+func TestNilJobCompletionStillAscends(t *testing.T) {
+	for _, kind := range []string{"Milestone", "Phase"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := context.Background()
+			p := &tide.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid"}, Spec: tide.ProjectSpec{Gates: tide.Gates{Milestone: "auto"}}}
+			ms := &tide.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "milestone", Namespace: "test", UID: "milestone-uid"}, Spec: tide.MilestoneSpec{ProjectRef: p.Name}, Status: tide.MilestoneStatus{Phase: tide.LevelPhaseRunning}}
+			ph := &tide.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase", Namespace: "test", UID: "phase-uid"}, Spec: tide.PhaseSpec{MilestoneRef: ms.Name}, Status: tide.PhaseStatus{Phase: tide.LevelPhaseRunning}}
+			plan := &tide.Plan{ObjectMeta: metav1.ObjectMeta{Name: "plan", Namespace: "test", UID: "plan-uid"}, Spec: tide.PlanSpec{PhaseRef: ph.Name}, Status: tide.PlanStatus{Phase: tide.LevelPhaseSucceeded}}
+			if kind == "Milestone" {
+				ph.Status.Phase = tide.LevelPhaseSucceeded
+				ph.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(ms, tide.GroupVersion.WithKind("Milestone"))}
+			} else {
+				plan.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(ph, tide.GroupVersion.WithKind("Phase"))}
+			}
+			scheme := runtime.NewScheme()
+			_ = tide.AddToScheme(scheme)
+			_ = batchv1.AddToScheme(scheme)
+			_ = corev1.AddToScheme(scheme)
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p, ms, ph, plan).WithStatusSubresource(p, ms, ph, plan).WithIndex(&tide.Task{}, taskPlanRefIndexKey, func(obj client.Object) []string { return []string{obj.(*tide.Task).Spec.PlanRef} }).Build()
+			deps := PlannerReconcilerDeps{EnvReader: &podjob.PodStatusEnvelopeReader{Client: c}, CompletionReader: c}
+
+			var err error
+			var source client.Object
+			switch kind {
+			case "Milestone":
+				source = ms
+				_, err = (&MilestoneReconciler{Client: c, Scheme: scheme, Deps: deps}).handleJobCompletion(ctx, ms, nil)
+			case "Phase":
+				source = ph
+				_, err = (&PhaseReconciler{Client: c, Scheme: scheme, Deps: deps}).handleJobCompletion(ctx, ph, nil)
+			}
+			if err != nil {
+				t.Fatalf("nil-Job completion must not error (ascent wedge): %v", err)
+			}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(source), source); err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			switch kind {
+			case "Milestone":
+				got = source.(*tide.Milestone).Status.Phase
+			case "Phase":
+				got = source.(*tide.Phase).Status.Phase
+			}
+			if got != tide.LevelPhaseSucceeded {
+				t.Fatalf("children-based succession must fire on authoritative Job absence: got %q", got)
+			}
+		})
 	}
 }
 

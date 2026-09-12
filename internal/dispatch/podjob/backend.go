@@ -158,6 +158,15 @@ type PodStatusEnvelopeReader struct {
 // absent or malformed receipt. Callers must retry without settling usage.
 var ErrEnvelopeReadUnavailable = errors.New("termination envelope API unavailable")
 
+// ErrCompletionJobGone marks AUTHORITATIVE absence of the original completion
+// Job: the caller never observed one (TTL-GC'd before completion handling,
+// stub hierarchy, adopted/imported level) or the uncached completion reader
+// answered NotFound. Unlike ErrEnvelopeReadUnavailable, retrying can never
+// re-bind the receipt — callers must fall through to their designed
+// no-receipt path (children-based succession at planner levels, synthesized
+// missing-usage settlement at task/verifier) instead of requeueing forever.
+var ErrCompletionJobGone = errors.New("original completion Job gone")
+
 func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error) {
 	var pods corev1.PodList
 	if r.Client != nil {

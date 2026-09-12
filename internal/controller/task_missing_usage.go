@@ -21,7 +21,14 @@ import (
 
 // A failed read is not evidence that a receipt is absent. Preserve both the
 // completion and its reservation until the API can answer authoritatively.
+// ErrCompletionJobGone IS that authoritative answer — the original Job is
+// verifiably absent, so it must be checked before the apierrors arm (the
+// wrapped NotFound would otherwise re-classify permanent absence as
+// retryable and wedge the level's ascent behind exponential backoff).
 func retryableReceiptRead(err error) bool {
+	if errors.Is(err, podjob.ErrCompletionJobGone) {
+		return false
+	}
 	return errors.Is(err, podjob.ErrEnvelopeReadUnavailable) || errors.Is(err, podjob.ErrPanelSeatsUnreadable) ||
 		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
 		apierrors.ReasonForError(err) != metav1.StatusReasonUnknown
@@ -141,7 +148,10 @@ func (r *TaskReconciler) readTaskVerifierPanel(ctx context.Context, task *tidev1
 		return readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID), seats)
 	}
 	if job == nil {
-		return nil, fmt.Errorf("%w: missing original panel Job", podjob.ErrPanelSeatsUnreadable)
+		// Authoritative absence (TTL-GC'd before completion handling): terminal,
+		// not retryable — handleMissingVerifierReceipt synthesizes the unknown
+		// debit and halts fail-closed instead of wedging the Verifying Task.
+		return nil, fmt.Errorf("%w: missing original panel Job", podjob.ErrCompletionJobGone)
 	}
 	jobs, err := r.taskCompletionJobs(ctx, task, project, job, true, seats)
 	if errors.Is(err, podjob.ErrPanelSeatsIncomplete) {

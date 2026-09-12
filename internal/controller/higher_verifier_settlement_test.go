@@ -87,6 +87,43 @@ func TestHigherVerifierMissingReceiptIdentity(t *testing.T) {
 	}
 }
 
+// TestHigherVerifierBoundReceiptGone covers the bound-reader arm of the
+// 2026-09-12 ascent-wedge class one seam over: a level verifier whose
+// original Job is authoritatively gone (nil after TTL-GC, or deleted per the
+// uncached reader) must degrade to the synthesized unknown-debit envelope —
+// (rErr non-nil, readErr nil) so the caller settles and exhausts fail-closed
+// — never surface a retryable error that wedges the Verifying level forever.
+// The stale cached Job's estimated-cost label must not supply the debit.
+func TestHigherVerifierBoundReceiptGone(t *testing.T) {
+	for _, fault := range []string{"nil_job", "deleted_job"} {
+		t.Run(fault, func(t *testing.T) {
+			ctx := context.Background()
+			p := &tide.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "fixture", UID: "project-uid"}}
+			source := &tide.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase", Namespace: p.Namespace, UID: "phase-uid"}}
+			original := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: podjob.VerifierJobName("phase", string(source.UID), 1), Namespace: p.Namespace, UID: "job-uid",
+				Labels: map[string]string{"tideproject.k8s/task-uid": string(source.UID), "tideproject.k8s/project-uid": string(p.UID), "tideproject.k8s/role": "verifier", "tideproject.k8s/attempt": "1", "tideproject.k8s/estimated-cost": "999"}},
+				Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: "True"}}}}
+			job := original
+			if fault == "nil_job" {
+				job = nil
+			}
+			c := newLevelVerifyFakeClient(t, p, source) // the Job is gone from the API either way
+			deps := PlannerReconcilerDeps{EnvReader: &podjob.PodStatusEnvelopeReader{Client: c}, CompletionReader: c}
+
+			out, rErr, readErr := readHigherVerifierCompletion(ctx, c, deps, p, source, job)
+			if rErr == nil {
+				t.Fatal("missing receipt was not preserved")
+			}
+			if readErr != nil {
+				t.Fatalf("authoritative Job absence must degrade, not retry forever: %v", readErr)
+			}
+			if !out.Usage.CostUnknown || out.Usage.EstimatedCostCents != 0 {
+				t.Fatalf("stale cached Job must not supply the debit: %+v", out.Usage)
+			}
+		})
+	}
+}
+
 // Exercise the shipped completion handlers, including their terminal writes.
 // A failed charge must leave the current attempt retryable and reserved. An
 // acknowledged charge releases its reservation even if outcome writes fail;

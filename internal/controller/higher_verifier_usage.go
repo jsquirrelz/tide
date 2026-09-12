@@ -33,7 +33,27 @@ import (
 func readHigherVerifierCompletion(ctx context.Context, c client.Client, deps PlannerReconcilerDeps, project *tide.Project, source client.Object, job *batchv1.Job) (dispatch.EnvelopeOut, error, error) {
 	if _, bound := deps.EnvReader.(podjob.CompletedEnvelopeReader); bound {
 		out, err := readCompletedVerifierReceipt(ctx, completionAPIReader(deps.CompletionReader, c), deps.EnvReader, string(project.UID), source, job)
-		return out, err, err
+		if err == nil || retryableReceiptRead(err) {
+			return out, err, err
+		}
+		// Authoritative absence of the original Job (nil after TTL-GC, or
+		// NotFound from the uncached reader): degrade like the unbound path —
+		// synthesized envelope, unknown debit — so the caller settles and
+		// exhausts fail-closed instead of retrying a read that can never
+		// succeed again. The stale cached Job must not supply the debit
+		// (the same fence TestHigherVerifierMissingReceiptIdentity pins for
+		// the unbound arm), so the synthesis runs job-less.
+		usage, uErr := podjob.UnknownCompletionUsage(nil)
+		if uErr != nil {
+			return out, err, uErr
+		}
+		if plan, ok := source.(*tide.Plan); ok {
+			out = synthesizeNoPlanEnvelopeOut(plan, nil)
+		} else {
+			out = synthesizeNoLevelVerifyEnvelopeOut(source, nil)
+		}
+		out.Usage = usage
+		return out, err, nil
 	}
 	out, receiptErr := readVerifierEnvelope(ctx, deps.EnvReader, string(project.UID), string(source.GetUID()))
 	if receiptErr == nil {
