@@ -1014,3 +1014,64 @@ The F-73 manager must be rebuilt and the full filter baseline rerun. No receipt
 faults were injected; filter/tournament F-68 recovery remains open. No run remains
 active. The runtime archive /tmp/tide-f72-runtime.tar is reusable only while its
 config matches the current local runtime image (the runner enforces this).
+
+## F-68 filter runtime baseline passed with F-73 manager (2026-09-12)
+
+The manager was rebuilt from 1fff9583 (new image config ee029264f4c1) and the
+51 offline runner tests passed first. The initial launch used the README's
+langgraph interpreter and stopped at a cryptography import error before any
+cluster or evidence operation; the recorded hash-locked qualification
+environment (locator /tmp/tide-f68-qualification-env-path) ran the baseline.
+
+Runner 1fff9583 reused the verified runtime archive (identity check 2.67s,
+SHA256 6592b2437b9719df6fda4db437f8f7879287b76a3cacb313b9ba836b82f2db56) and
+imported all six fixture images before Cilium bootstrap (manager 7.74s, runtime
+32.65s). Cilium/service readiness, the inference proxy TLS preflight and the
+shipped manager checks passed. The real Plan retained its authored N=2 filter
+request, both candidate Tasks succeeded, and both filter evaluators completed
+through the configured egress proxy — requested-round-evaluators-completed
+observed 2 of 2 expected seats, where the prior manager failed both evaluators
+with HTTP 502 direct inference dial timeouts. This confirms F-73's filter
+dispatch path in runtime.
+
+The production ledger debited exactly once with one correlated authorized
+upstream attempt; backend credentials were replaced; the independent
+committed-result checker passed. All 20 report records passed and
+gate_decision remains BLOCKED: the combined negative/recovery matrix, public
+third-party, memory and M3/live evidence remain required. The runner exited 0
+and removed its owned cluster; an independent kind query reports no clusters.
+All 19 source snapshots match committed runner 1fff9583. Private log:
+/tmp/tide-f72-filter-runtime-f73.log; evidence:
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-bcqd7hc4.
+Report SHA256: bd9c0ed6b824d9b60686aba9d2ed6a6b24922e8de71193639adfbd74e7c8c44f.
+
+No receipt faults were injected. The tournament baseline and filter/tournament
+F-68 receipt-fault recovery remain open; F-73's tournament half has only local
+dispatch-matrix coverage so far.
+
+## F-68 tournament runtime baseline passed (2026-09-12)
+
+The same rebuilt 1fff9583 manager and verified runtime archive then ran the
+tournament baseline (archive identity check 2.15s; manager import 6.7s,
+runtime 28.83s). Startup, Cilium/service readiness, the inference proxy TLS
+preflight and the shipped-manager checks passed. The authored Plan round
+request was preserved and all six tournament evaluator seats completed through
+the configured egress proxy — two candidates across the manager's three-seat
+quorum configuration, the second dispatch site F-73 corrected. The production
+ledger debited exactly once with one correlated authorized upstream attempt;
+backend credentials were replaced; the independent committed-result checker
+passed.
+
+All 20 report records passed and gate_decision remains BLOCKED: the combined
+negative/recovery matrix, public third-party, memory and M3/live evidence
+remain required. The runner exited 0 and removed its owned cluster; an
+independent kind query reports no clusters. All 19 source snapshots match
+committed runner 1fff9583. Private log:
+/tmp/tide-f72-tournament-runtime-f73.log; evidence:
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-zy15seam.
+Report SHA256: 6419b0fd0eeda58335ad2b5cb1896dfc80f7e9d03d3e194bb471074f600459df.
+
+Both F-73 dispatch halves now have runtime confirmation on the happy path.
+These baselines inject no faults: filter/tournament receipt-fault recovery
+(F-68), F-70 regeneration recovery and combined restart qualification remain
+open.

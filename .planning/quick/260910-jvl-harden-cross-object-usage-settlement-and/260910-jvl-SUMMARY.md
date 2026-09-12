@@ -326,3 +326,22 @@ settles all seats. Thirteen checkpoint fault cases, required zero-issue lint,
 full Go/unit-envtest and focused race checks pass. Exact evidence and the 64 KiB
 metadata bound are in VERIFICATION. F-68 remains active for final legacy audit
 and runtime/restart qualification; no cluster or live provider operation occurred.
+
+## F-73 runtime confirmation — filter and tournament baselines — 2026-09-12
+
+The manager was rebuilt from the committed F-73 correction and both round
+baselines passed end-to-end on owned Kind/Cilium clusters with the staged
+runtime archive. The filter round completed 2 of 2 evaluator seats and the
+tournament round 6 of 6, where the prior manager failed every evaluator with
+HTTP 502 direct inference dial timeouts. Both runs preserved the authored Plan
+request, debited the production ledger exactly once against one correlated
+authorized upstream attempt, replaced backend credentials and passed the
+independent committed-result checker. All 20 report records passed in each
+run; cluster removal and source-snapshot integrity were independently
+confirmed. The 51 offline runner tests passed before either run. Exact
+evidence, timings and report hashes are in VERIFICATION.
+
+These baselines inject no faults. F-68 filter/tournament receipt-fault
+recovery, F-70 regeneration recovery, combined restart qualification and the
+260910-hvk matrix remain open. Production stays BLOCKED; no paid inference or
+cloud/account operation was used.
