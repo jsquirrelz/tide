@@ -1,11 +1,11 @@
 ---
 gsd_state_version: 1.0
 milestone: v1.0.10
-milestone_name: King Tide
-status: memory M2 COMPLETE (260912-kzu) — service implemented and 31-record lap qualified; M3 workload/live evidence and deployment gates remain
-stopped_at: M2 qualified all-green on an owned cluster; next is M3 representative workload/live evidence (requires its own paid-call authorization)
-last_updated: "2026-09-12"
-last_activity: 2026-09-12 — M0-M1 combined matrix closed (29/27/19-record laps) AND memory M2 implemented+qualified (31 records); production BLOCKED behind M3 and deployment gates
+milestone_name: milestone
+status: completed
+stopped_at: context exhaustion at 75% (2026-09-12)
+last_updated: "2026-09-12T21:00:39.811Z"
+last_activity: 2026-09-12 — combined negative/limit matrix (29 records), stale-registrar fencing + cold trust replacement with a second full dispatch (27 records), and the approved public documentation server live through the shipped path (19 records) all passed on owned Kind/Cilium clusters
 progress:
   total_phases: 13
   completed_phases: 13
@@ -125,6 +125,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 | 260910-jvl | Harden cross-object usage settlement; F-66..F-73 fixes; filter/tournament + regen runtime qualification | 2026-09-12 | e5929136, 9cfc99c4, b73730a5, 67ffd860 | [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/) | COMPLETE; production BLOCKED |
 | 260910-hvk | Combined manager/MCP qualification: negative/limit matrix, trust replacement, public third-party | 2026-09-12 | f35f38ab, 4009d249, f0696b61, be8eb591 | [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/) | COMPLETE; production BLOCKED |
 | 260912-kzu | Memory M2: independent scoped service, deterministic handoff, executor recall, 31-record lap | 2026-09-12 | aa45b298, 2593a383, 5ac56fd3, 00f0fed6, 2aea16c1 | [260912-kzu](quick/260912-kzu-implement-memory-m2-handoff-and-recall/) | COMPLETE; production BLOCKED |
+| 260912-mq2 | Physical etcd recovery drill (27 records) + M3 comparison harness dry run | 2026-09-12 | 4145c14a, a51b95b3, 879be0b8 | [260912-mq2](quick/260912-mq2-etcd-recovery-drill-and-m3-harness-dry-run/) | COMPLETE; production BLOCKED |
 | 260910-fr2 | Refresh evidence and qualify checked MCP configuration/collector lifecycle | 2026-09-10 | 440845f5, 7d3ef131 | [260910-fr2](quick/260910-fr2-refresh-mcp-evidence-and-harden-reusable/) | PASSED; production BLOCKED |
 | 260910-gsp | Qualify cold MCP recovery/trust and HTTP2; fix F-58–F-60 | 2026-09-10 | c4abfa27 | Verified; production BLOCKED | [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/) |
 | 260910-bqs | Pin output schemas, qualify actual protocol and implement authenticated finite ledger | 2026-09-10 | 83bfa1be, 6a6f33dd, 61236c04, 0e1b4956 | [260910-bqs](quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/) | PASSED; production BLOCKED |
@@ -174,9 +175,9 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 
 ## Session Continuity
 
-Last session: 2026-09-12
-Stopped at: memory M2 closed (260912-kzu); next is M3 workload/live-inference evidence — paid calls need their own explicit authorization
-Resume file: .planning/.continue-here.md
+Last session: 2026-09-12T21:00:39.789Z
+Stopped at: context exhaustion at 75% (2026-09-12)
+Resume file: None
 
 ## Operator Next Steps
 
