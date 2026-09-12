@@ -112,6 +112,18 @@ elif action == "trust":
                             trust["oldToken"], url=url)
         statuses.append(status)
     print(json.dumps({"check": "trust", "passed": all(s == 401 for s in statuses), "statuses": statuses}))
+elif action == "spend-token":
+    # One authorized call with an argv-supplied credential; the ledger and
+    # upstream consequences are asserted runner-side.
+    ok, status, parsed = call("exhaust", key="drill", token=sys.argv[2])
+    print(json.dumps({"check": "spend-token", "passed": ok, "status": status}))
+elif action == "deny-token":
+    statuses = []
+    for gateway in ("a", "b"):
+        status, _ = request("tools/call", {"name": "alpha_read", "arguments": {"key": "drill"}}, sys.argv[2],
+                            url="https://gateway-%s.mcp-ledger.svc.cluster.local:8443/mcp" % gateway)
+        statuses.append(status)
+    print(json.dumps({"check": "deny-token", "passed": all(s == 401 for s in statuses), "statuses": statuses}))
 elif action == "bypass":
     try:
         with socket.create_connection((ALPHA, 9443), timeout=6):

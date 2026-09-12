@@ -48,6 +48,7 @@ from third_party import (LEARN_TOOL, pin_live_learn_tool, learn_catalog, learn_g
 from memory_qualification import (SERVICE_URL as MEMORY_URL, ISSUER as MEMORY_ISSUER,
                                   memory_signing_material, memory_repo_id,
                                   memory_network_policies, qualify_memory)
+from etcd_recovery import qualify_etcd_recovery
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -149,6 +150,7 @@ def main():
     parser.add_argument("--trust-recovery", action="store_true", help="qualify stale registrar fencing and cold signing/peer trust replacement with a second full dispatch")
     parser.add_argument("--third-party", action="store_true", help="drive the approved anonymous public documentation server through the shipped manager/Job/gateway path")
     parser.add_argument("--memory", action="store_true", help="qualify the M2 memory service: handoff, recall, restart recovery, dedup, poisoning, isolation, expiration and deletion")
+    parser.add_argument("--etcd-recovery", action="store_true", help="physical etcd snapshot restore drill: fence, restore spent capacity, replace identity/signing, deny stale authority")
     parser.add_argument("--runtime-archive", type=Path, help="reuse a Docker-saved runtime archive after verifying it matches the current built image")
     args = parser.parse_args()
     if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
@@ -171,6 +173,11 @@ def main():
                         or args.round_recovery or args.regen_recovery or args.receipt_recovery
                         or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
         parser.error("memory qualification uses a separate run")
+    if args.etcd_recovery and (args.memory or args.third_party or args.trust_recovery or args.negative_matrix
+                               or args.round_baseline or args.round_recovery or args.regen_recovery
+                               or args.receipt_recovery or args.settlement_recovery
+                               or args.missing_executor_receipt or args.panel_recovery):
+        parser.error("the etcd recovery drill uses a separate run")
     round_mode = args.round_baseline or args.round_recovery or ("filter" if args.regen_recovery else None)
     if args.missing_executor_receipt and (args.receipt_recovery or args.settlement_recovery):
         parser.error("missing executor receipt uses a separate expected-failure run")
@@ -692,6 +699,83 @@ except Exception as e:
             remaining = "public third-party, memory, M2/M3 live evidence"
         if args.third_party:
             remaining = "memory M2, M3/live evidence, representative load"
+        if args.etcd_recovery:
+            caller = deployment("negative", runtime_ref, command_line=["python", "-c", "import signal; signal.pause()"],
+                                secrets={"gateway-ca": "/trust", "negative-caller": "/negative"})
+            caller["spec"]["template"]["metadata"]["labels"]["tideproject.k8s/role"] = "executor"
+            apply([obj("Secret", "negative-caller", stringData={"negative_client.py": sources["negative_client.py"]}), caller], "drill-caller")
+            kube("rollout", "status", "deployment/negative", "--timeout=90s", timeout=100)
+            (evidence / "signing.pem").write_text(private)
+            drill_state = {}
+
+            def register_into(directory, key_path, issue_only=False):
+                directory.mkdir(exist_ok=True)
+                registrar_path = directory / "registrar.kubeconfig"
+                if issue_only:
+                    registrar_path.write_text(kubeconfig.read_text())
+                else:
+                    token = kube("create", "token", "manager", "--duration=10m").strip()
+                    registrar = yaml.safe_load(kubeconfig.read_text())
+                    registrar["users"] = [{"name": "registrar", "user": {"token": token}}]
+                    for context in registrar["contexts"]:
+                        context["context"]["user"] = "registrar"
+                    registrar_path.write_text(yaml.safe_dump(registrar))
+                command(["go", "run", "./hack/probe-mcp-combined/register", str(directory), str(registrar_path),
+                         str(key_path), project_uid] + (["issue-only"] if issue_only else []), timeout=180)
+                return json.loads((directory / "negative-grants.json").read_text())
+
+            def caller_action(action, token):
+                return json.loads(kube("exec", "deployment/negative", "--", "python",
+                                       "/negative/negative_client.py", action, token, timeout=60))
+
+            def register_drill_grant():
+                data = register_into(evidence / "drill", evidence / "signing.pem")
+                drill_state["token"] = data["tokens"]["exhaust"]
+                return data["names"]["exhaust"]
+
+            def spend_drill_grant(expect_ok):
+                result = caller_action("spend-token", drill_state["token"])
+                if expect_ok and not result["passed"]:
+                    raise AssertionError("authorized drill spend failed: %r" % result)
+                return bool(result["passed"])
+
+            def rotate_trust():
+                old_uid = json.loads(kube("get", "serviceaccount", "manager", "-o", "json"))["metadata"]["uid"]
+                kube("delete", "serviceaccount", "manager")
+                kube("create", "serviceaccount", "manager")
+                private2, public2, jwks2 = signing_material()
+                (evidence / "signing-new.pem").write_text(private2)
+                apply([manager_config_secret(private2, catalog), policy_tls_secret(authority, public2),
+                       gateway_tls_secret(authority, jwks2, authority.pem)], "drill-rotated")
+                for name in ("policy-a", "policy-b", "gateway-a", "gateway-b"):
+                    kube("scale", "deployment/" + name, "--replicas=1", namespace=LEDGER)
+                for name in ("gateway-a", "gateway-b", "policy-a", "policy-b"):
+                    kube("rollout", "status", "deployment/" + name, "--timeout=120s", namespace=LEDGER, timeout=130)
+                kube("scale", "deployment/manager", "--replicas=1")
+                kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
+                if json.loads(kube("get", "serviceaccount", "manager", "-o", "json"))["metadata"]["uid"] == old_uid:
+                    raise AssertionError("registrar identity not replaced")
+
+            def stale_denied():
+                # A freshly minted old-key credential with valid claims proves
+                # the denial is the replaced signing authority, not expiry.
+                data = register_into(evidence / "stale", evidence / "signing.pem", issue_only=True)
+                result = caller_action("deny-token", data["tokens"]["unregistered"])
+                if not result["passed"]:
+                    raise AssertionError("stale signing authority accepted: %r" % result)
+
+            def fresh_positive():
+                data = register_into(evidence / "fresh", evidence / "signing-new.pem")
+                result = caller_action("spend-token", data["tokens"]["exhaust"])
+                if not result["passed"]:
+                    raise AssertionError("fresh-trust positive control failed: %r" % result)
+                return data["names"]["exhaust"]
+
+            qualify_etcd_recovery(kube, command, cluster + "-control-plane", evidence, record, wait_for,
+                                  {"registerDrillGrant": register_drill_grant, "spendDrillGrant": spend_drill_grant,
+                                   "rotateTrust": rotate_trust, "staleDenied": stale_denied,
+                                   "freshPositive": fresh_positive})
+            remaining = "M3 workload/live evidence (paid-call authorization required), representative load, external-fence operations"
         if args.memory:
             caller = deployment("negative", runtime_ref, command_line=["python", "-c", "import signal; signal.pause()"],
                                 secrets={"gateway-ca": "/trust", "negative-caller": "/negative"})
