@@ -354,3 +354,42 @@ Original RED evidence is in `/tmp/tide-f68-single-red.log`,
 `/tmp/tide-f68-emission-red.log`, `/tmp/tide-f68-backend-cache-red.log` and
 `/tmp/tide-f68-deadline-red.log`. Test source retains the regression cases;
 temporary logs are supporting local evidence rather than durable artifacts.
+
+## F-68 single-verifier receipt binding — 2026-09-12
+
+Task, Plan, Phase, Milestone and Project single-verifier production reads now
+validate the freshly read original Job before collecting its controlling Pod's
+receipt. They reuse the executor/planner identity fence and namespace-scoped
+ownership reader. Source/Project/attempt/Job replacement and API ambiguity return
+retryable errors before settlement. Missing Pods retain original unknown usage;
+valid usage survives malformed outcomes. Full verdicts retain their evidence,
+compact stubs relay verdicts only with an explicit successful exit code, and
+failed/missing/null exit codes cannot yield approval.
+
+RED evidence: `/tmp/tide-f68-verifier-red.log` reproduced missing owner/attempt
+validation in the higher-verifier fallback and lack of verifier support in the
+bound reader. The lasting source matrix adds 40 verifier identity cases; the
+shared reader matrix now has 23 cases each for executor and verifier, including
+six outcome-format cases. Existing Task missing-receipt and higher-verifier
+settlement fault matrices remain green.
+
+Final checks:
+- `make lint-fix`: exit 0, zero issues (`/tmp/tide-f68-verifier-lint.log`).
+- `make test`: exit 0, full short Go/unit-envtest tier, controller 134.153s and
+  podjob 22.551s (`/tmp/tide-f68-verifier-full.log`).
+- `go test -race ./internal/controller ./internal/dispatch/podjob -run 'Test(Completed.*|VerifierReceiptSourceBinding|TaskMissingReceiptSettlement|HigherVerifier.*)$' -count=1`:
+  exit 0, controller 22.393s and podjob 5.808s (`/tmp/tide-f68-verifier-race.log`).
+- `git diff --check`: passed; required generation produced no tracked drift.
+
+The first lint pass reported reader complexity; extracting verifier outcome
+decoding resolved it without suppressions. Sandbox dependency/cache failures
+required rerunning the required targets with approved cache/network access.
+No cluster, paid provider or deployment operation occurred.
+
+F-68 remains active: dispatch Jobs still have a ten-minute TTL, Task verifier
+panel readiness/reduction still reads current configuration, and historical Jobs
+without sufficient metadata remain reconciliation conditions. Billing retention
+alone does not prove outcome consumption; the retention design must preserve
+both. Next: reproduce configuration-change and TTL recovery failures, pin the
+original cohort decision, and implement receipt retention through consumption.
+F-70 and combined runtime qualification remain separate; production is BLOCKED.

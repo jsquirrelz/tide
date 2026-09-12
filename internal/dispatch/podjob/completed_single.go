@@ -18,7 +18,7 @@ type CompletedEnvelopeReader interface {
 	ReadCompletedOut(context.Context, *batchv1.Job) (dispatch.EnvelopeOut, error)
 }
 
-// ReadCompletedOut reads one original terminal executor/planner Job. The caller
+// ReadCompletedOut reads one original terminal executor/planner/verifier Job. The caller
 // must freshly validate the Job against its source and current dispatch. Missing
 // outcome data yields a failed outcome with retained usage; ambiguous ownership
 // or unavailable API data yields no consumable result.
@@ -30,7 +30,7 @@ func (r *PodStatusEnvelopeReader) ReadCompletedOut(ctx context.Context, job *bat
 		return invalid("completed receipt requires an identified terminal Job and reader")
 	}
 	role := job.Labels["tideproject.k8s/role"]
-	if (role != "executor" && role != "planner") || job.Labels["tideproject.k8s/task-uid"] == "" || job.Labels["tideproject.k8s/project-uid"] == "" || job.Labels["tideproject.k8s/estimated-cost"] == "" {
+	if (role != "executor" && role != "planner" && role != "verifier") || job.Labels["tideproject.k8s/task-uid"] == "" || job.Labels["tideproject.k8s/project-uid"] == "" || job.Labels["tideproject.k8s/estimated-cost"] == "" {
 		return invalid("completed receipt has incomplete original dispatch metadata")
 	}
 	fallback, err := UnknownCompletionUsage([]*batchv1.Job{job})
@@ -68,9 +68,28 @@ func (r *PodStatusEnvelopeReader) ReadCompletedOut(ctx context.Context, job *bat
 		if err != nil || message == "" {
 			return out, nil
 		}
-		return decodeCompletedSingleReceipt(message, out)
+		decoded, err := decodeCompletedSingleReceipt(message, out)
+		if role == "verifier" && err == nil {
+			bindVerifierOutcome(message, &decoded)
+		}
+		return decoded, err
 	}
 	return out, nil
+}
+
+// bindVerifierOutcome preserves full verdict evidence and relays compact stubs
+// only when the outcome contains an explicit successful exit code.
+func bindVerifierOutcome(message string, out *dispatch.EnvelopeOut) {
+	if out.ExitCode != 0 {
+		out.Verdict = nil
+		return
+	}
+	if out.Verdict == nil {
+		var stub dispatch.TerminationStub
+		if json.Unmarshal([]byte(message), &stub) == nil && stub.GateDecision != "" {
+			out.Verdict = &dispatch.GateDecision{Verdict: dispatch.Verdict(stub.GateDecision), Summary: "verdict relayed via original Job receipt"}
+		}
+	}
 }
 
 func decodeCompletedSingleReceipt(message string, fallback dispatch.EnvelopeOut) (dispatch.EnvelopeOut, error) {

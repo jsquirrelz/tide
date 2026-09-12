@@ -17,9 +17,18 @@ import (
 )
 
 func TestCompletedSingleReceiptBinding(t *testing.T) {
-	for _, scenario := range []string{"current", "stale_higher_attempt", "duplicate", "wrong_owner_name", "missing_pod", "missing_usage", "malformed_outcome", "known_zero", "pod_read_failure", "duplicate_unlabelled", "other_namespace", "noncontroller", "missing_estimate", "invalid_profile", "pod_estimate_spoof", "token_overflow", "deadline"} {
+	testCompletedReceiptBinding(t, "executor")
+}
+
+func TestCompletedVerifierReceiptBinding(t *testing.T) {
+	testCompletedReceiptBinding(t, "verifier")
+}
+
+func testCompletedReceiptBinding(t *testing.T, role string) {
+	t.Helper()
+	for _, scenario := range []string{"current", "stale_higher_attempt", "duplicate", "wrong_owner_name", "missing_pod", "missing_usage", "malformed_outcome", "known_zero", "pod_read_failure", "duplicate_unlabelled", "other_namespace", "noncontroller", "missing_estimate", "invalid_profile", "pod_estimate_spoof", "token_overflow", "deadline", "stub_approved", "full_repairable", "failed_approved", "missing_exit", "null_exit", "malformed_verdict"} {
 		t.Run(scenario, func(t *testing.T) {
-			job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "tide-task-source-1", Namespace: "test", UID: "original-job", Labels: map[string]string{"tideproject.k8s/task-uid": "source", "tideproject.k8s/project-uid": "project", "tideproject.k8s/role": "executor", "tideproject.k8s/attempt": "1", "tideproject.k8s/estimated-cost": "75"}}, Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}}}
+			job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "tide-task-source-1", Namespace: "test", UID: "original-job", Labels: map[string]string{"tideproject.k8s/task-uid": "source", "tideproject.k8s/project-uid": "project", "tideproject.k8s/role": role, "tideproject.k8s/attempt": "1", "tideproject.k8s/estimated-cost": "75"}}, Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}}}
 			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "current", Namespace: job.Namespace, Labels: job.Labels, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(job, batchv1.SchemeGroupVersion.WithKind("Job"))}}, Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: ContainerNameSubagent, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Message: `{"exitCode":0,"result":"current","usage":{"estimatedCostCents":7}}`}}}}}}
 			objects := []client.Object{pod}
 			wantCost := int64(7)
@@ -83,6 +92,18 @@ func TestCompletedSingleReceiptBinding(t *testing.T) {
 			case "pod_read_failure":
 				wantError = true
 
+			case "stub_approved":
+				pod.Status.ContainerStatuses[0].State.Terminated.Message = `{"exitCode":0,"gateDecision":"APPROVED","usage":{"estimatedCostCents":7}}`
+			case "full_repairable":
+				pod.Status.ContainerStatuses[0].State.Terminated.Message = `{"exitCode":0,"verdict":{"verdict":"REPAIRABLE","summary":"repair required"},"usage":{"estimatedCostCents":7}}`
+			case "failed_approved":
+				pod.Status.ContainerStatuses[0].State.Terminated.Message = `{"exitCode":1,"verdict":{"verdict":"APPROVED"},"usage":{"estimatedCostCents":7}}`
+			case "missing_exit":
+				pod.Status.ContainerStatuses[0].State.Terminated.Message = `{"gateDecision":"APPROVED","usage":{"estimatedCostCents":7}}`
+			case "null_exit":
+				pod.Status.ContainerStatuses[0].State.Terminated.Message = `{"exitCode":null,"gateDecision":"APPROVED","usage":{"estimatedCostCents":7}}`
+			case "malformed_verdict":
+				pod.Status.ContainerStatuses[0].State.Terminated.Message = `{"exitCode":0,"verdict":42,"usage":{"estimatedCostCents":7}}`
 			case "known_zero":
 				pod.Status.ContainerStatuses[0].State.Terminated.Message = `{"exitCode":0,"usage":{"estimatedCostCents":0}}`
 				wantCost = 0
@@ -112,6 +133,22 @@ func TestCompletedSingleReceiptBinding(t *testing.T) {
 			}
 			if (scenario == "missing_pod" || scenario == "malformed_outcome") && out.ExitCode == 0 {
 				t.Fatal("unavailable outcome accepted as success")
+			}
+			if role == "verifier" {
+				switch scenario {
+				case "stub_approved":
+					if out.Verdict == nil || out.Verdict.Verdict != "APPROVED" {
+						t.Fatalf("stub verdict lost: %+v", out)
+					}
+				case "full_repairable":
+					if out.Verdict == nil || out.Verdict.Verdict != "REPAIRABLE" || out.Verdict.Summary != "repair required" {
+						t.Fatalf("full verdict lost: %+v", out)
+					}
+				case "failed_approved", "missing_exit", "null_exit", "malformed_verdict":
+					if out.Verdict != nil {
+						t.Fatalf("unavailable outcome produced a verdict: %+v", out)
+					}
+				}
 			}
 			if scenario == "deadline" && (out.TerminalReason != "cap_exceeded" || out.CompletedAt.IsZero()) {
 				t.Fatalf("deadline classification lost: %+v", out)

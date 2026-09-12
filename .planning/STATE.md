@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Active after F-68 single-executor/planner binding; broader recovery remains open
-stopped_at: F-68 single-executor/planner binding implemented; continue verifier binding, retention and F-70
+status: Active after F-68 single-verifier binding; retention remains open
+stopped_at: F-68 single-verifier binding verified; continue cohort configuration, retention and F-70
 last_updated: "2026-09-12"
 last_activity: 2026-09-12 — F-68 single-executor/planner receipt binding; final evidence in active verification record
 progress:
@@ -32,7 +32,7 @@ Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-objec
 
 F-67 shared obligation classification is implemented across startup, endpoint admission and subtree accounting. Original Project scope and derived keys survive atomic publication; queued/completed-unsettled Jobs remain reserved and acknowledged Jobs are excluded. Failed reads and ambiguous legacy evidence keep recovery closed. Local verification is recorded in the active task; combined restart qualification remains open.
 
-F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Remaining planner/single readers, changed panel configuration and Job/receipt retention still need qualification. Historical Project attribution remains an unconfirmed risk.
+F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Single-executor/planner and single-verifier readers now bind original Jobs; changed panel configuration and Job/receipt retention still need qualification. Historical Project attribution remains an unconfirmed risk.
 
 F-70 records a source-level filter-regeneration recovery gap: parent iteration, next-round creation and old-reduce parking need a bounded decision checkpoint and interrupted-write qualification. Higher-level terminal/loop/halt recovery remains separately open. Combined runtime recovery still needs qualification with rebuilt images. Turbovec remains an optional future memory-index experiment.
 
@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-68 single-executor/planner binding verified locally; remaining verifier binding, retention and F-70 are next
+Last activity: 2026-09-12 — F-68 single-executor/planner binding verified locally; cohort configuration, retention and F-70 are next
 
 ## Performance Metrics
 
@@ -177,7 +177,7 @@ Resume file: .planning/quick/260910-jvl-harden-cross-object-usage-settlement-and
 
 ## Operator Next Steps
 
-- Continue 260910-jvl with remaining F-68 receipt binding/retention and F-70 interrupted outcome recovery. All production charge families and the F-67 shared obligation projection are implemented. Preserve original Project attribution and terminal/reservation ordering. Then resume 260910-hvk combined negative/recovery/trust and approved third-party cases. The local happy path does not pass M0–M1.
+- Continue 260910-jvl with remaining F-68 cohort configuration/retention and F-70 interrupted outcome recovery. All production charge families and the F-67 shared obligation projection are implemented. Preserve original Project attribution and terminal/reservation ordering. Then resume 260910-hvk combined negative/recovery/trust and approved third-party cases. The local happy path does not pass M0–M1.
 - Reuse the checked profile and 47-check component runner; requalify every contract change. Cold trust replacement/logical rollback and HTTP/2 processing limits passed. Keep physical etcd recovery, external fencing, clock skew, production resource enforcement and representative controller load as explicit gates. Keep the five-minute credential interval and distinguish gateway slots, durable debits, forwards and successful responses.
 - Qualify the complete manager → executor Job → gateway → approved third-party route with the authenticated policy service and Kubernetes ledger under Cilium. Combine live admission, expiry/revocation, proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve mandatory sandbox/Git/evidence boundaries. Do not promote a catalog or runtime image until M0–M1 passes.
 - Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.

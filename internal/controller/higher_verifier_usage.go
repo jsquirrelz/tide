@@ -31,6 +31,10 @@ import (
 // receipt, preserve an unknown debit from the original completed Job. A second
 // error return distinguishes unavailable evidence from an unavailable API.
 func readHigherVerifierCompletion(ctx context.Context, c client.Client, deps PlannerReconcilerDeps, project *tide.Project, source client.Object, job *batchv1.Job) (dispatch.EnvelopeOut, error, error) {
+	if _, bound := deps.EnvReader.(podjob.CompletedEnvelopeReader); bound {
+		out, err := readCompletedVerifierReceipt(ctx, completionAPIReader(deps.CompletionReader, c), deps.EnvReader, string(project.UID), source, job)
+		return out, err, err
+	}
 	out, receiptErr := readVerifierEnvelope(ctx, deps.EnvReader, string(project.UID), string(source.GetUID()))
 	if receiptErr == nil {
 		return out, nil, nil

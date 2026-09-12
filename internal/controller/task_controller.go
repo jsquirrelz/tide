@@ -5214,7 +5214,7 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 	} else {
 		// Read the single verifier receipt before interpreting its verdict.
 		var err error
-		out, err = readVerifierEnvelope(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID))
+		out, err = readCompletedVerifierReceipt(ctx, completionAPIReader(r.Deps.CompletionReader, r.Client), r.Deps.EnvReader, string(project.UID), task, verifierJob)
 		if err != nil {
 			return r.handleMissingVerifierReceipt(ctx, task, project, verifierJob, 1, err)
 		}

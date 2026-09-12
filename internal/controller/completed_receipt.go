@@ -17,8 +17,19 @@ import (
 // readCompletedReceipt binds production reads to a freshly fetched original
 // Job. In-process readers keep their existing explicit test/filesystem seam.
 func readCompletedReceipt(ctx context.Context, reader client.Reader, env podjob.EnvelopeReader, projectUID string, source client.Object, job *batchv1.Job) (dispatch.EnvelopeOut, error) {
+	return readBoundReceipt(ctx, reader, env, projectUID, source, job, false)
+}
+
+func readCompletedVerifierReceipt(ctx context.Context, reader client.Reader, env podjob.EnvelopeReader, projectUID string, source client.Object, job *batchv1.Job) (dispatch.EnvelopeOut, error) {
+	return readBoundReceipt(ctx, reader, env, projectUID, source, job, true)
+}
+
+func readBoundReceipt(ctx context.Context, reader client.Reader, env podjob.EnvelopeReader, projectUID string, source client.Object, job *batchv1.Job, verifier bool) (dispatch.EnvelopeOut, error) {
 	bound, ok := env.(podjob.CompletedEnvelopeReader)
 	if !ok {
+		if verifier {
+			return readVerifierEnvelope(ctx, env, projectUID, string(source.GetUID()))
+		}
 		return env.ReadOut(ctx, projectUID, string(source.GetUID()))
 	}
 	fail := func(err error) (dispatch.EnvelopeOut, error) {
@@ -40,6 +51,10 @@ func readCompletedReceipt(ctx context.Context, reader client.Reader, env podjob.
 	if kind == "Task" {
 		role = "executor"
 		name = podjob.JobName(source.GetUID(), attempt)
+	}
+	if verifier {
+		role = "verifier"
+		name = podjob.VerifierJobName(strings.ToLower(kind), string(source.GetUID()), attempt)
 	}
 	ref := metav1.GetControllerOf(current)
 	if current.UID != job.UID || current.Name != name || current.Namespace != source.GetNamespace() ||

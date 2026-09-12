@@ -255,3 +255,17 @@ Final validation passed: zero-issue `make lint-fix`, full `make test` (controlle
 podjob 5.447s). Generation produced no tracked drift. The bounded
 single-executor/planner goal is complete at this checkpoint; broader gates above
 remain open.
+
+## F-68 single-verifier binding — 2026-09-12
+
+All five single-verifier levels now use the original-Job/controlling-Pod reader
+before settlement. Missing usage retains original estimates; malformed outcomes
+retain readable usage and cannot approve. Identity/API ambiguity retries.
+Forty added verifier source cases and the expanded receipt matrix pass, along
+with required zero-issue lint, full Go/unit-envtest and focused race checks.
+Exact evidence is in VERIFICATION. No generated drift or live operations.
+
+F-68 stays active for pinned cohort configuration, Job/receipt retention and
+legacy evidence qualification. Current dispatch Jobs retain a ten-minute TTL;
+Task panel completion still consumes current configuration. Preserve receipts
+through outcome consumption as well as billing acknowledgement.

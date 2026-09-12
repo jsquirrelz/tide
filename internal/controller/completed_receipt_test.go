@@ -19,6 +19,15 @@ import (
 )
 
 func TestCompletedReceiptSourceBinding(t *testing.T) {
+	testReceiptSourceBinding(t, false)
+}
+
+func TestVerifierReceiptSourceBinding(t *testing.T) {
+	testReceiptSourceBinding(t, true)
+}
+
+func testReceiptSourceBinding(t *testing.T, verifier bool) {
+	t.Helper()
 	for _, kind := range []string{"Project", "Milestone", "Phase", "Plan", "Task"} {
 		for _, scenario := range []string{"current", "wrong_project", "wrong_attempt", "wrong_source", "replaced_job", "nonterminal", "missing_job", "get_failure"} {
 			t.Run(kind+"/"+scenario, func(t *testing.T) {
@@ -47,6 +56,10 @@ func TestCompletedReceiptSourceBinding(t *testing.T) {
 					role = "executor"
 				}
 				job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: podjob.PlannerJobName(strings.ToLower(kind), string(source.GetUID()), 1), Namespace: "test", UID: "job-uid", OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(source, tide.GroupVersion.WithKind(kind))}, Labels: map[string]string{"tideproject.k8s/task-uid": "source-uid", "tideproject.k8s/project-uid": projectUID, "tideproject.k8s/role": role, "tideproject.k8s/attempt": "1", "tideproject.k8s/estimated-cost": "75"}}, Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}}}
+				if verifier {
+					job.Name = podjob.VerifierJobName(strings.ToLower(kind), string(source.GetUID()), 1)
+					job.Labels["tideproject.k8s/role"] = "verifier"
+				}
 				original := job.DeepCopy()
 				switch scenario {
 				case "wrong_project":
@@ -75,7 +88,7 @@ func TestCompletedReceiptSourceBinding(t *testing.T) {
 					}})
 				}
 
-				out, err := readCompletedReceipt(context.Background(), reader, &podjob.PodStatusEnvelopeReader{Client: c}, projectUID, source, original)
+				out, err := readBoundReceipt(context.Background(), reader, &podjob.PodStatusEnvelopeReader{Client: c}, projectUID, source, original, verifier)
 				if scenario != "current" {
 					if err == nil || !retryableReceiptRead(err) {
 						t.Fatalf("invalid identity must remain retryable: %+v %v", out, err)
