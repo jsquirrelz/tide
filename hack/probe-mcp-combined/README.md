@@ -124,7 +124,8 @@ accumulate unspent with no executor Job, and after release exactly one fresh
 grant is debited once. After the Task succeeds, production-issued raw
 credentials drive the gateway/policy path from an executor-scoped pod: missing
 bearer, ungranted tool, both overlapping-alias directions, an unregistered
-signed grant, invalid/extra/oversized arguments and an oversized transport body
+signed grant, foreign-project and foreign-namespace claims,
+invalid/extra/oversized arguments and an oversized transport body
 deny without debits — except the overlapping-alias grant's own in-snapshot
 call, which the independent adapter debits once before the route's
 authorization denies it without any upstream forward (commit-before-pass;
