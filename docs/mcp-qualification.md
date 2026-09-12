@@ -348,3 +348,26 @@ must keep catalog permissions and route authorization aligned.
 Still open after this matrix: combined stale-registrar fencing and cold trust
 replacement, the approved public third-party server on the manager path,
 memory M2 and M3/live evidence. **Production remains BLOCKED**.
+
+## Combined trust replacement follow-up
+
+2026-09-12: `--trust-recovery` passed 27 records and exited 0. After a settled
+first dispatch, the manager, gateways and policy replicas stopped together;
+the registrar ServiceAccount, signing trust and the gateway-to-policy CA were
+replaced; and a second complete shipped dispatch — including executor grant
+registration under the new registrar identity — finished green through the
+independent committed-result check. A pre-rotation registrar token received
+the API's Unauthorized without creating a ledger entry, an unexpired old-key
+JWT denied 401 at both gateways, the pre-rotation debit stayed exactly as
+settled beside exactly one fresh debit, and each round forwarded exactly once.
+
+Two product behaviors were characterized on the way: Project/Task cleanup
+finalizers require the running manager for cascade removal, and a Project
+created under a live manager is initialized and planned immediately — its
+workspace/repository input must exist before the manager can observe it,
+which the [combined runner](../hack/probe-mcp-combined/README.md) now
+reproduces and deployment documentation must preserve. Adapter-level old-JWT
+and old gateway-client certificate denials remain component drill evidence;
+physical etcd restore remains a deployment gate. Remaining: the approved
+public third-party server, memory M2, M3/live evidence. **Production remains
+BLOCKED**.

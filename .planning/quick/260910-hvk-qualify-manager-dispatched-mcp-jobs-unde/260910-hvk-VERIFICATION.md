@@ -158,3 +158,41 @@ before any product logic (environment transient) and cleaned up.
 Remaining in this matrix: combined stale-registrar fencing/cold trust
 replacement, the approved public third-party server, memory M2 and M3/live
 evidence. Production remains BLOCKED.
+
+
+## Combined stale-registrar fencing and cold trust replacement — 2026-09-12
+
+Runner `10e2cd48` / `--trust-recovery` passed all 27 records and exited 0.
+Evidence `tide-mcp-combined-lg3a89ka`, report SHA256
+`8167edb48d2b2bd3f5643da1db693a8567442666277c8ae843a79b80acf216ae`, log
+`/tmp/tide-hvk-trust-lap4.log`; sources match the commit and owned-cluster
+absence was independently confirmed.
+
+Observed: the first full dispatch settled one debit; the superseded Project's
+cascade was removed under old trust (cleanup finalizers require the running
+manager); the manager, both gateways and both policy replicas then stopped
+together. The registrar ServiceAccount was recreated, the signing key/JWKS/
+policy verification key replaced, and the gateway-to-policy authority rotated
+to a new CA while the worker-facing gateway identity kept the original trust.
+The second Project, its seeded repository and declared branch were created
+under the fence before any manager could observe them, reproducing round-one
+bootstrap ordering. Under only the new trust: a pre-rotation registrar token
+received the API's canonical Unauthorized on create with no ledger object; an
+unexpired old-key JWT received 401 at both gateways; a second full shipped
+dispatch (planners, reporters, executor grant registered by the new registrar
+identity, verifier) completed green through the independent committed-result
+checker; the pre-rotation debit remained exactly as settled beside exactly one
+fresh debit; and each round forwarded exactly once with nothing reaching the
+overlapping upstream.
+
+Scope: adapter-level old-JWT denial and old same-URI gateway-client
+certificate denial remain component evidence (`hack/probe-mcp-enforcement`
+47-check drill); physical etcd restore stays a deployment gate. Lap history:
+lap 2 (RED) exposed the manager's init Job racing the runner seed and the root
+planner dispatching before the repository existed when a Project is created
+under a live manager — the branch now seeds before manager observation
+(`fbcb5def`); lap 3 (RED) surfaced the fenced token denial as a client-side
+openapi validation error — the create now records the API's own denial
+(`10e2cd48`); lap 1 hit the Docker Desktop name-index desync, repaired by
+re-tagging the identical image ID. Remaining: public third-party server,
+memory M2, M3/live evidence. Production remains BLOCKED.
