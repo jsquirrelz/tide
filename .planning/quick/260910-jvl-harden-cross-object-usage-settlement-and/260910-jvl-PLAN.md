@@ -69,6 +69,10 @@ Do not assume a status marker on another object supplies atomic settlement.
     authorization to validated runtime/source identity, preserve accounting and
     forbid executor-only grants to planners. Run required Go checks and a fresh
     owned round baseline before injecting receipt faults.
+    Resolve the observed F-72 schema prerequisite through the existing model
+    generator: preserve authored round requests in SDK validation, reproduce
+    all three child kinds and both request types, verify generation and the
+    runtime Python suite, then rebuild the runtime image for the next baseline.
     Track F-70 separately: reproduce interrupted rung-filter regeneration
     after parent iteration changes and before next-round creation/old-round
     parking. Persist a bounded source/target decision before progressing the

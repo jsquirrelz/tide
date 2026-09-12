@@ -249,3 +249,13 @@ def test_serialize_children_output_is_json_serializable_and_identical_for_both_c
     reparsed_out_json = json.loads(out_json_payload)
     for child in reparsed_out_json["childCRDs"]:
         assert json.loads(children_dir_payloads[child["name"]]) == child
+
+
+@pytest.mark.parametrize("kind,parent", [("Plan", "phaseRef"), ("Phase", "milestoneRef"), ("Milestone", "projectRef")])
+@pytest.mark.parametrize("field", ["generateFilter", "tournament"])
+def test_planner_round_request_survives_validation_and_serialization(kind, parent, field):
+    request = {"n": 2, "prompt": "Decompose this round into independently verifiable work."}
+    emission = childcrd.parse_emission({"children": [
+        {"kind": kind, "name": "round-child", "spec": {parent: "parent", field: request}}
+    ]})
+    assert childcrd.serialize_children(emission)[0]["spec"][field] == request

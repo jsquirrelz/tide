@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, Field, conint, constr
+from pydantic import AwareDatetime, BaseModel, Field, conint, constr
 
 
 class Caps(BaseModel):
@@ -24,6 +24,17 @@ class Caps(BaseModel):
     wallClockSeconds: conint(ge=1) | None = Field(
         None,
         description='WallClockSeconds is the maximum wall-clock time for the subagent execution.',
+    )
+
+
+class Culled(BaseModel):
+    reason: str | None = Field(
+        None,
+        description='Reason is an optional operator note explaining the cull decision.\nFree text, never interpreted by the controller.',
+    )
+    requestedAt: AwareDatetime = Field(
+        ...,
+        description="RequestedAt is when the operator set this marker. Combined with the\nnode's UID it forms the idempotency keys (CullCascadeKey/\nCullRefundKey, Task 2) that make the cascade and refund fire exactly\nonce.",
     )
 
 
@@ -114,11 +125,14 @@ class Rung(Enum):
     milestone = 'milestone'
     phase = 'phase'
     plan = 'plan'
+    task = 'task'
 
 
 class Strategy(Enum):
     quorum = 'quorum'
     judge = 'judge'
+    filter = 'filter'
+    tournament = 'tournament'
 
 
 class Reduce(BaseModel):
@@ -157,7 +171,7 @@ class Tidepool(BaseModel):
     )
     rung: Rung | None = Field(
         None,
-        description='Rung makes EVERY sibling in this group dispatch as a PLANNER at the\nnamed rung (Phase 57 D-01 operator-approved extension) — envelope\nRole="planner", Level=<rung>, planner caps — so a shadow-pair sibling\nexercises the SHIPPED planner path rather than an executor look-alike\n(the "wired but never ran the shipped path" defect class this\nmilestone exists to stop repeating).\n\nThis field sits on the GROUP, deliberately, never on\nDispatchOverride: a shadow pair compares two runtimes at ONE rung, so\na cross-rung pair is structurally unrepresentable here rather than\nexpressible-then-rejected — which is why there is deliberately NO CEL\nuniformity rule, and adding one later would be a regression in the\nwrong direction.\n\nRung names the DISPATCH level, not the config key: a "plan" rung\nresolves through Levels.Plan, and a "project" rung through\nLevels.Milestone, per levelOverrideKey (internal/controller/\ndispatch_helpers.go) — adding a Levels.Project key is the tell that\nthis convention was misread.',
+        description='Rung makes EVERY sibling in this group dispatch at the named rung\n(Phase 57 D-01 operator-approved extension, widened by Phase 60\nD-02) — but the resulting Role is rung-TYPED, not uniformly\nplanner: the four planner rungs (project/milestone/phase/plan)\ndispatch Role="planner", Level=<rung>, planner caps, so a\nshadow-pair sibling exercises the SHIPPED planner path rather than\nan executor look-alike; the "task" rung dispatches Role="executor",\nLevel="task" instead, so a task-rung shadow-pair sibling exercises\nthe SHIPPED executor path (the "wired but never ran the shipped\npath" defect class this milestone exists to stop repeating).\n\nThis field sits on the GROUP, deliberately, never on\nDispatchOverride: a shadow pair compares two runtimes at ONE rung, so\na cross-rung pair is structurally unrepresentable here rather than\nexpressible-then-rejected — which is why there is deliberately NO CEL\nuniformity rule, and adding one later would be a regression in the\nwrong direction.\n\nRung names the DISPATCH level, not the config key: a "plan" rung\nresolves through Levels.Plan, and a "project" rung through\nLevels.Milestone, per levelOverrideKey (internal/controller/\ndispatch_helpers.go) — adding a Levels.Project key is the tell that\nthis convention was misread. The "task" rung resolves through\nLevels.Task like an ordinary executor dispatch — no new config key.',
     )
     siblingOverrides: list[SiblingOverride] | None = Field(
         None,
@@ -180,10 +194,6 @@ class Verification(BaseModel):
     commands: list[str] | None = Field(
         None,
         description='Commands lists additional acceptance-signal commands beyond\nGateCommand. Plan 06 resolves this list onto the transported\nVerifyContext.Commands list; the Plan 02 verifier executes EACH\ncommand out-of-band (exit codes parsed, any non-zero dominates any\nLLM APPROVED — TASK-04). Not decorative.',
-    )
-    evaluator: str | None = Field(
-        None,
-        description='Evaluator names the evaluator config this verification contract\nresolves against (same-namespace name ref, plain string — not\ncorev1.LocalObjectReference).',
     )
     gateCommand: str | None = Field(
         None,
@@ -215,6 +225,10 @@ class TaskSpec(BaseModel):
     caps: Caps | None = Field(
         None,
         description='Caps optionally restricts subagent resource usage (Phase 2+).',
+    )
+    culled: Culled | None = Field(
+        None,
+        description="Culled declares that a human has permanently ended this Task (OVR-01)\n— either directly, or cascaded from an ancestor's cull. See\nCullMarker's doc comment for the irreversible-once-set contract\n(D-06) the CEL rule above enforces.",
     )
     declaredOutputPaths: list[str] = Field(
         ...,

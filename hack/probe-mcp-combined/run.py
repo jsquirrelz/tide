@@ -398,6 +398,11 @@ except Exception as e:
             "manager-task-failed-without-original-outcome" if missing_boundary else "manager-task-succeeded")
         record(outcome_check, True)
         if args.round_baseline:
+            plan = json.loads(kube("get", "plan", "combined-plan", "-o", "json"))
+            (evidence / "round-plan.json").write_text(json.dumps(plan, indent=2))
+            field = "tournament" if args.round_baseline == "tournament" else "generateFilter"
+            request = plan["spec"].get(field, {})
+            record("authored-round-request-preserved", request.get("n") == 2 and bool(request.get("prompt")))
             evaluators = [j for j in observed_jobs.values() if j["metadata"].get("labels", {}).get("tideproject.k8s/filter-verifier") == "true"]
             expected_seats = 6 if args.round_baseline == "tournament" else 2
             record("requested-round-evaluators-completed", len(evaluators) == expected_seats and all(

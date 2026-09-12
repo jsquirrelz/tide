@@ -3,19 +3,93 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, constr
+from pydantic import AwareDatetime, BaseModel, Field, conint, constr
+
+
+class Budget(BaseModel):
+    allocatedCents: conint(ge=0) = Field(
+        ...,
+        description="AllocatedCents is this node's LEAF-EXECUTOR spend ceiling in USD\ncents — see the type doc's SCOPE note: verify/panel/reduce and level\nplanner spend are NOT metered against it. A breach parks exactly this\nsubtree (the scoped BudgetExhausted condition, mirroring the\nproject-wide BillingHalt/EvalBudgetHalt class) — it never blocks\ndispatch elsewhere in the tree.",
+    )
+
+
+class Culled(BaseModel):
+    reason: str | None = Field(
+        None,
+        description='Reason is an optional operator note explaining the cull decision.\nFree text, never interpreted by the controller.',
+    )
+    requestedAt: AwareDatetime = Field(
+        ...,
+        description="RequestedAt is when the operator set this marker. Combined with the\nnode's UID it forms the idempotency keys (CullCascadeKey/\nCullRefundKey, Task 2) that make the cascade and refund fire exactly\nonce.",
+    )
+
+
+class GenerateFilter(BaseModel):
+    n: conint(ge=2) = Field(
+        ...,
+        description='N is the requested fan-out width for this generate-and-filter round.\n\nT-59-01-01 (DoS mitigation): N\'s floor is CEL-enforced (Minimum=2) but\nits CEILING is deliberately NOT expressed in CEL — mirrors\nTidepoolSpec.N\'s T-56-01-01 discipline: the maxShape rail is\nconfig-resolved and enforced at dispatch admission (D-14), never a\nhard-coded CEL max. Do not "helpfully" add one later.',
+    )
+    prompt: str | None = Field(
+        None,
+        description='Prompt carries this round\'s candidate decomposition prompt INLINE\nwith the request (Phase 59 Plan 13) — the way an ordinary\nplanner-authored Task already carries its own instruction inline in\nits emitted children/*.json .spec.prompt field, never a\nseparately-staged file. A generate-and-filter round has no authoring\nplanner of its own to write that file at request time, so the prompt\nrides the request instead; ExpandTidepool\n(internal/reporter/materialize.go) is the write site that turns it\ninto the PVC-resident generate-filter/<round>/prompt.md file every\ncandidate reads in-pod (readPromptArtifact). Empty is valid at the\nschema level (a chart-default-only round with no per-request\noverride); an empty prompt fails closed downstream at the candidate\'s\nown read, never a silent empty-prompt dispatch (mirrors\nreadPromptArtifact\'s existing ".spec.prompt is empty" guard).',
+    )
+
+
+class Rescope(BaseModel):
+    note: str | None = Field(
+        None,
+        description='Note is an optional operator note explaining the rescope. Free text,\nnever interpreted by the controller — the actual goal edit lives in\nthe artifact (D-03), not here.',
+    )
+    requestedAt: AwareDatetime = Field(
+        ..., description='RequestedAt is when the operator set this marker.'
+    )
+    revision: conint(ge=1) = Field(
+        ...,
+        description="Revision is the monotonically increasing invocation counter for this\nnode's rescope history. The per-spec CEL rule landed in Task 2\nrejects a revision that moves backwards, so a stale replay cannot\nre-trigger an already-applied hold/kill cycle.",
+    )
+
+
+class Tournament(BaseModel):
+    n: conint(ge=2) = Field(
+        ...,
+        description='N is the requested number of candidate generators for this\ntournament round.\n\nT-61-01 (DoS mitigation): N\'s floor is CEL-enforced (Minimum=2) but\nits CEILING is deliberately NOT expressed in CEL — mirrors\nGenerateFilterRequest.N\'s T-59-01-01 discipline (itself mirroring\nTidepoolSpec.N\'s T-56-01-01 discipline): the maxShape rail is\nconfig-resolved and enforced at dispatch admission (plan 61-05),\nnever a hard-coded CEL max. Do not "helpfully" add one later.',
+    )
+    prompt: str | None = Field(
+        None,
+        description="Prompt carries this round's candidate decomposition prompt INLINE\nwith the request (mirrors GenerateFilterRequest.Prompt) — a\ntournament round has no authoring planner of its own to write a\nseparately-staged prompt file at request time, so the prompt rides\nthe request instead. Empty is valid at the schema level (a\nchart-default-only round with no per-request override); an empty\nprompt fails closed downstream at the candidate's own read, never a\nsilent empty-prompt dispatch.",
+    )
 
 
 class PhaseSpec(BaseModel):
+    budget: Budget | None = Field(
+        None,
+        description="Budget optionally caps this Phase's subtree spend (OVR-03).\nIndependent ceiling — overcommit against the parent/project cap is\npermitted (D-12b); unset means this Phase draws from the nearest\nancestor's residual.",
+    )
+    culled: Culled | None = Field(
+        None,
+        description="Culled declares that a human has permanently ended this Phase's\nsubtree (OVR-01). See CullMarker's doc comment for the irreversible-\nonce-set contract (D-06) the CEL rule above enforces.",
+    )
     dependsOn: list[constr(min_length=1)] | None = Field(
         None,
         description="DependsOn lists any level node (Milestone/Phase/Plan/Task) in this Project\nthat this Phase's execution depends on. Entries may target any node at any\nhierarchy level within the Project (any-level targets, D-02). Coarse scope\nrefs are fan-out expanded by the Phase 24 assembler (D-06).",
+    )
+    generateFilter: GenerateFilter | None = Field(
+        None,
+        description="GenerateFilter is a generate-and-filter round request (Phase 59\nFAN-04/D-04) this Phase's parent planner may attach when emitting this\nchild. Presence alone does not fire a round — the chart-config gate\n(subagent.generateFilter.levels.phase.enabled) plus rails resolution at\ndispatch admission decide whether it fires, exactly as tidepool.n does\nnot self-admit. Mutually exclusive with Tournament (61-CONTEXT.md\nD-12) — authoring both on the same child is a config error parked at\nadmission, never a silent precedence pick.",
     )
     milestoneRef: constr(min_length=1) = Field(
         ...,
         description='MilestoneRef is the name of the owning Milestone (same namespace).',
     )
+    rescope: Rescope | None = Field(
+        None,
+        description="Rescope declares that a human has revised the goal governing this\nPhase's subtree (OVR-02). The addressed node IS the blast radius\n(D-62-01a); the edited goal text itself lives in the phase brief, not\nhere (D-03). The CEL rule above enforces monotonic revisions.",
+    )
     sharedContext: str | None = Field(
         None,
         description="SharedContext is the wave-scoped shared context string stamped by the\norchestrator at object creation time (Phase 20 D-05). Byte-identical\nacross all objects in the same wave. Read by BuildPlannerEnvelope when\ndispatching this object's planner Job (D-07 uniform path).",
+    )
+    tournament: Tournament | None = Field(
+        None,
+        description="Tournament is a tournament-round request (Phase 61 FAN-05/D-10) this\nPhase's parent planner may attach when emitting this child. Presence\nalone does not fire a round — the chart-config gate\n(subagent.tournament.levels.phase.enabled) plus rails resolution at\ndispatch admission decide whether it fires, exactly as tidepool.n\ndoes not self-admit. Mutually exclusive with GenerateFilter\n(61-CONTEXT.md D-12) — authoring both on the same child is a config\nerror parked at admission, never a silent precedence pick.",
     )

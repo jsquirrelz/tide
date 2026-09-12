@@ -882,3 +882,43 @@ exits 0 (controller 112.510s, podjob 24.825s), and focused MCP race tests pass
 (22.862s). `git diff --check` passes; required generation caused no drift.
 Logs: `/tmp/tide-f71-{red,focused,lint,full,race}.log`. Runtime confirmation with
 a rebuilt manager is still required before resuming F-68 receipt faults.
+
+## F-71 runtime confirmation; F-72 generated schema drift (2026-09-12)
+
+The owned filter run with manager `2871c74f` passed the original dispatch
+boundary. Both executor-labeled candidate Jobs contained planner/plan envelopes
+without MCP grants, and captured manager logs contain zero MCP envelope identity
+mismatch errors. Manager image config:
+`sha256:836f1cfe44b2a48daa462b5a4bb7632a88fbe2f72326a204ebbebf5c6f45e831`.
+
+The baseline then failed because both candidate termination receipts reported
+`prompt-unresolved` and `empty .spec.prompt in promptArtifact`. The captured Plan
+had no generateFilter request, and all three round Tasks lacked SharedContext.
+The generated SDK Plan/Phase/Milestone models omitted generateFilter/tournament;
+ChildCRDSpec canonicalization silently dropped those authored fields. Manager
+level defaults created the round despite the lost request. Six local RED cases
+reproduce loss across all three child kinds and both request types (F-72).
+
+Regenerated all models using the repository's actual scripts/gen_models.py and
+installed pinned datamodel-code-generator 0.71.0; four model files drifted from
+the CRDs. No generated file was hand-edited. Fresh generation in a separate
+environment installed from both hash-locked requirement files matches exactly.
+Direct generator/pytest commands preserve the existing development environment;
+they execute the same script/suite as the Make targets without mutating .venv.
+The 24 child-emission tests pass, including six new request round trips. Full
+Python suite: 557 passed in 70.80s. The initial full run stopped after 213 passes
+because the sandbox denied a local fake HTTP listener; the authorized rerun
+passed. Combined offline tests: 47 passed; git diff --check passes. The runner
+now checks the persisted Plan request explicitly in addition to evaluator count.
+
+Runtime 14779 exited 1 after the prompt failure. Capture/cleanup completed and
+owned cluster absence was independently confirmed. All 15 snapshotted runner
+sources matched before subsequent edits. Private evidence:
+`/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-bom0bv6u`;
+log `/tmp/tide-f71-filter-runtime.log`; report SHA256
+`f42e18369af42844c7c78f20a9ea78c51e56ea67361d43538624529e7285f796`.
+F-72 logs: `/tmp/tide-f72-{red,childcrd,reproducible,python-full-retry}.log`.
+Temporary test environment locator: `/tmp/tide-f72-env-path`.
+The runtime image must be rebuilt with the regenerated models before another
+filter baseline. Neither this failed baseline nor local schema checks close
+F-68 receipt-fault qualification. No owned run remains active.

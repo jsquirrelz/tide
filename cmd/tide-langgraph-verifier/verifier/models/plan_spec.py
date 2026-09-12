@@ -5,7 +5,54 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, Field, conint, constr
+from pydantic import AwareDatetime, BaseModel, Field, conint, constr
+
+
+class Culled(BaseModel):
+    reason: str | None = Field(
+        None,
+        description='Reason is an optional operator note explaining the cull decision.\nFree text, never interpreted by the controller.',
+    )
+    requestedAt: AwareDatetime = Field(
+        ...,
+        description="RequestedAt is when the operator set this marker. Combined with the\nnode's UID it forms the idempotency keys (CullCascadeKey/\nCullRefundKey, Task 2) that make the cascade and refund fire exactly\nonce.",
+    )
+
+
+class GenerateFilter(BaseModel):
+    n: conint(ge=2) = Field(
+        ...,
+        description='N is the requested fan-out width for this generate-and-filter round.\n\nT-59-01-01 (DoS mitigation): N\'s floor is CEL-enforced (Minimum=2) but\nits CEILING is deliberately NOT expressed in CEL — mirrors\nTidepoolSpec.N\'s T-56-01-01 discipline: the maxShape rail is\nconfig-resolved and enforced at dispatch admission (D-14), never a\nhard-coded CEL max. Do not "helpfully" add one later.',
+    )
+    prompt: str | None = Field(
+        None,
+        description='Prompt carries this round\'s candidate decomposition prompt INLINE\nwith the request (Phase 59 Plan 13) — the way an ordinary\nplanner-authored Task already carries its own instruction inline in\nits emitted children/*.json .spec.prompt field, never a\nseparately-staged file. A generate-and-filter round has no authoring\nplanner of its own to write that file at request time, so the prompt\nrides the request instead; ExpandTidepool\n(internal/reporter/materialize.go) is the write site that turns it\ninto the PVC-resident generate-filter/<round>/prompt.md file every\ncandidate reads in-pod (readPromptArtifact). Empty is valid at the\nschema level (a chart-default-only round with no per-request\noverride); an empty prompt fails closed downstream at the candidate\'s\nown read, never a silent empty-prompt dispatch (mirrors\nreadPromptArtifact\'s existing ".spec.prompt is empty" guard).',
+    )
+
+
+class Rescope(BaseModel):
+    note: str | None = Field(
+        None,
+        description='Note is an optional operator note explaining the rescope. Free text,\nnever interpreted by the controller — the actual goal edit lives in\nthe artifact (D-03), not here.',
+    )
+    requestedAt: AwareDatetime = Field(
+        ..., description='RequestedAt is when the operator set this marker.'
+    )
+    revision: conint(ge=1) = Field(
+        ...,
+        description="Revision is the monotonically increasing invocation counter for this\nnode's rescope history. The per-spec CEL rule landed in Task 2\nrejects a revision that moves backwards, so a stale replay cannot\nre-trigger an already-applied hold/kill cycle.",
+    )
+
+
+class Tournament(BaseModel):
+    n: conint(ge=2) = Field(
+        ...,
+        description='N is the requested number of candidate generators for this\ntournament round.\n\nT-61-01 (DoS mitigation): N\'s floor is CEL-enforced (Minimum=2) but\nits CEILING is deliberately NOT expressed in CEL — mirrors\nGenerateFilterRequest.N\'s T-59-01-01 discipline (itself mirroring\nTidepoolSpec.N\'s T-56-01-01 discipline): the maxShape rail is\nconfig-resolved and enforced at dispatch admission (plan 61-05),\nnever a hard-coded CEL max. Do not "helpfully" add one later.',
+    )
+    prompt: str | None = Field(
+        None,
+        description="Prompt carries this round's candidate decomposition prompt INLINE\nwith the request (mirrors GenerateFilterRequest.Prompt) — a\ntournament round has no authoring planner of its own to write a\nseparately-staged prompt file at request time, so the prompt rides\nthe request instead. Empty is valid at the schema level (a\nchart-default-only round with no per-request override); an empty\nprompt fails closed downstream at the candidate's own read, never a\nsilent empty-prompt dispatch.",
+    )
 
 
 class OnExhaustion(Enum):
@@ -23,10 +70,6 @@ class Verification(BaseModel):
     commands: list[str] | None = Field(
         None,
         description='Commands lists additional acceptance-signal commands beyond\nGateCommand. Plan 06 resolves this list onto the transported\nVerifyContext.Commands list; the Plan 02 verifier executes EACH\ncommand out-of-band (exit codes parsed, any non-zero dominates any\nLLM APPROVED — TASK-04). Not decorative.',
-    )
-    evaluator: str | None = Field(
-        None,
-        description='Evaluator names the evaluator config this verification contract\nresolves against (same-namespace name ref, plain string — not\ncorev1.LocalObjectReference).',
     )
     gateCommand: str | None = Field(
         None,
@@ -55,16 +98,32 @@ class Verification(BaseModel):
 
 
 class PlanSpec(BaseModel):
+    culled: Culled | None = Field(
+        None,
+        description="Culled declares that a human has permanently ended this Plan's\nsubtree (OVR-01). See CullMarker's doc comment for the irreversible-\nonce-set contract (D-06) the CEL rule above enforces.",
+    )
     dependsOn: list[constr(min_length=1)] | None = Field(
         None,
         description='DependsOn lists hierarchy nodes (Task/Plan/Phase/Milestone names) in this\nProject that this Plan\'s Tasks implicitly depend on (DEPS-02). Used at\nassembly time (Phase 24) for fan-out: a dep on a Plan means "all Tasks in\nthat Plan must complete before any Task in this Plan may dispatch."\nProgressive refinement (D-03) may narrow this to a specific Task-level dep\nas planning descends: MB requires MA → MB requires MA-P3 → MB requires\nMA-P3-PB → MB requires MA-P3-PB-task-07. Resolved in-memory at assembly\ntime (D-05); authored coarse dependsOn is the only persisted truth.',
     )
+    generateFilter: GenerateFilter | None = Field(
+        None,
+        description="GenerateFilter is a generate-and-filter round request (Phase 59\nFAN-04/D-04) this Plan's parent planner may attach when emitting this\nchild. Presence alone does not fire a round — the chart-config gate\n(subagent.generateFilter.levels.plan.enabled) plus rails resolution at\ndispatch admission decide whether it fires, exactly as tidepool.n does\nnot self-admit. Mutually exclusive with Tournament (61-CONTEXT.md\nD-12) — authoring both on the same child is a config error parked at\nadmission, never a silent precedence pick.",
+    )
     phaseRef: constr(min_length=1) = Field(
         ..., description='PhaseRef is the name of the owning Phase (same namespace).'
+    )
+    rescope: Rescope | None = Field(
+        None,
+        description="Rescope declares that a human has revised the goal governing this\nPlan's subtree (OVR-02). The addressed node IS the blast radius\n(D-62-01a); the edited goal text itself lives in PLAN.md, not here\n(D-03). The CEL rule above enforces monotonic revisions.",
     )
     sharedContext: str | None = Field(
         None,
         description="SharedContext is the wave-scoped shared context string stamped by the\norchestrator at object creation time (Phase 20 D-05). Byte-identical\nacross all siblings in the same wave. Read by BuildPlannerEnvelope when\ndispatching this object's planner Job (D-07 uniform path).",
+    )
+    tournament: Tournament | None = Field(
+        None,
+        description="Tournament is a tournament-round request (Phase 61 FAN-05/D-10) this\nPlan's parent planner may attach when emitting this child. Presence\nalone does not fire a round — the chart-config gate\n(subagent.tournament.levels.plan.enabled) plus rails resolution at\ndispatch admission decide whether it fires, exactly as tidepool.n\ndoes not self-admit. Mutually exclusive with GenerateFilter\n(61-CONTEXT.md D-12) — authoring both on the same child is a config\nerror parked at admission, never a silent precedence pick.",
     )
     verification: Verification | None = Field(
         None,
