@@ -496,3 +496,103 @@ func TestObligationProjectReadsStayInJobNamespace(t *testing.T) {
 		t.Fatalf("namespaced reader could not project its own Jobs: amount=%d err=%v", amount, err)
 	}
 }
+
+func TestReceiptRetentionBeforeRecovery(t *testing.T) {
+	for _, state := range []string{"queued", "completed", "acknowledged", "write_failed", "response_lost", "read_failed", "identity_changed", "missing_estimate"} {
+		t.Run(state, func(t *testing.T) {
+			ctx := context.Background()
+			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "default", UID: "project-uid"}}
+			task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", Namespace: "default", UID: "task-uid"}, Status: tidev1.TaskStatus{Attempt: 1}}
+			job := makeJobWithCostLabel("tide-task-task-uid-1", string(task.UID), 250, 0)
+			job.UID = "job-uid"
+			job.Labels[projectUIDLabel] = string(project.UID)
+			job.Labels["tideproject.k8s/role"] = "executor"
+			job.Labels["tideproject.k8s/attempt"] = "1"
+			job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(task, tidev1.GroupVersion.WithKind("Task"))}
+			job.Spec.TTLSecondsAfterFinished = new(int32(600))
+			if state != "queued" {
+				job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: "True"}}
+			}
+			if state == "acknowledged" {
+				task.Status.ExecutorRolledUpUID = job.Name
+			}
+			if state == "identity_changed" {
+				job.OwnerReferences[0].UID = "other"
+			}
+			if state == "missing_estimate" {
+				delete(job.Labels, reservedCostLabel)
+			}
+			scheme := runtime.NewScheme()
+			_ = batchv1.AddToScheme(scheme)
+			_ = tidev1.AddToScheme(scheme)
+			unrelated := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "reporter", Namespace: "default"}, Spec: batchv1.JobSpec{TTLSecondsAfterFinished: new(int32(300))}}
+			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, task, job, unrelated).Build()
+			injected := false
+			c := interceptor.NewClient(base, interceptor.Funcs{
+				List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if state == "read_failed" && !injected {
+						injected = true
+						return errors.New("fixture list unavailable")
+					}
+					return cl.List(ctx, list, opts...)
+				},
+				Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+					if !injected && (state == "write_failed" || state == "response_lost") {
+						injected = true
+						if state == "response_lost" {
+							if err := cl.Patch(ctx, obj, patch, opts...); err != nil {
+								return err
+							}
+						}
+						return errors.New("fixture retention write interrupted")
+					}
+					return cl.Patch(ctx, obj, patch, opts...)
+				},
+			})
+			store := NewReservationStore()
+			store.Reserve("prior", 99)
+			err := RecoverRetainedReservations(ctx, c, c, store)
+			fault := state == "write_failed" || state == "response_lost" || state == "read_failed" || state == "identity_changed" || state == "missing_estimate"
+			if fault {
+				if err == nil || store.RecoveryReady() || store.TotalReserved() != 99 {
+					t.Fatalf("failed retention opened admission: %v", err)
+				}
+				if state == "identity_changed" {
+					return
+				}
+				if state == "missing_estimate" {
+					if err := base.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil {
+						t.Fatal(err)
+					}
+					if job.Spec.TTLSecondsAfterFinished != nil {
+						t.Fatal("legacy estimate error left evidence expiring")
+					}
+					return
+				}
+				err = RecoverRetainedReservations(ctx, c, c, store)
+			}
+			if err != nil || !store.RecoveryReady() {
+				t.Fatalf("retention recovery failed: %v", err)
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil {
+				t.Fatal(err)
+			}
+			if job.Spec.TTLSecondsAfterFinished != nil {
+				t.Fatal("receipt still expires")
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(unrelated), unrelated); err != nil {
+				t.Fatal(err)
+			}
+			if unrelated.Spec.TTLSecondsAfterFinished == nil || *unrelated.Spec.TTLSecondsAfterFinished != 300 {
+				t.Fatal("unrelated Job lifecycle changed")
+			}
+			want := int64(250)
+			if state == "acknowledged" {
+				want = 0
+			}
+			if store.TotalReserved() != want {
+				t.Fatalf("reservation=%d want %d", store.TotalReserved(), want)
+			}
+		})
+	}
+}

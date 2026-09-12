@@ -283,3 +283,18 @@ commands/results are in VERIFICATION.
 F-68 remains active for Job/receipt retention through outcome consumption,
 shared panel/reduce and legacy metadata completeness, reduce-cohort configuration
 qualification and combined restart evidence. No live operations occurred.
+
+## F-68 dispatch receipt retention — 2026-09-12
+
+The shared dispatch Job builder now omits completion TTLs; owning resources
+control cleanup. Startup removes legacy non-System dispatch TTLs with uncached
+identity checks and optimistic patches before publishing reservations. Failed or
+uncertain operations preserve the closed barrier and prior snapshot. A billing
+acknowledgement alone never enables receipt expiry. Long-lived sources retain
+more Job/Pod history; source deletion still follows ordinary garbage collection.
+
+Three Job-spec RED cases and eight recovery cases pass, as do required lint,
+full Go/unit-envtest and focused race checks. Exact evidence is in VERIFICATION.
+No generated drift or live operations. Remaining F-68 work: tournament cohort
+configuration, shared panel-reader completeness, legacy reconciliation and actual
+combined TTL/restart qualification. Already deleted receipts cannot be restored.

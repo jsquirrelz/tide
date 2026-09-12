@@ -14,6 +14,8 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
+const reduceLane = "reduce"
+
 const projectUIDLabel = "tideproject.k8s/project-uid"
 
 // ReduceDispatchAnnotation pins a candidate verifier to its original reduce attempt.
@@ -247,7 +249,7 @@ func reduceObligationIdentity(job *batchv1.Job, o Obligation) (Obligation, strin
 			return fail("invalid pinned reduce dispatch")
 		}
 	}
-	return o, "reduce", nil
+	return o, reduceLane, nil
 }
 
 func classifyObligation(ctx context.Context, reader client.Reader, job *batchv1.Job, project *tidev1.Project) (Obligation, bool, error) {
@@ -295,7 +297,7 @@ func classifyObligation(ctx context.Context, reader client.Reader, job *batchv1.
 		}
 		marker, expected = *m, id
 	}
-	if lane == "reduce" && o.DispatchID == "" {
+	if lane == reduceLane && o.DispatchID == "" {
 		if source.(*tidev1.Task).Status.Attempt != 0 {
 			return invalid("historical reduce dispatch is not pinned")
 		}

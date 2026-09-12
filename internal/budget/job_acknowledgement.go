@@ -47,7 +47,7 @@ func retainJobAcknowledgements(ctx context.Context, c client.Client, reader clie
 		if jobLane != lane {
 			continue
 		}
-		filter := jobLane == "reduce"
+		filter := jobLane == reduceLane
 		id := o.DispatchID
 		if filter && id == "" {
 			task, ok := source.(*tidev1.Task)

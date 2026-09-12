@@ -960,9 +960,9 @@ func main() {
 	// Recovery starts alongside leader-elected controllers. The shared store
 	// closes every production reconcile and Job admission until the uncached
 	// snapshot is published. A read failure stops startup; it is not an empty
-	// reservation set. F-67's outstanding-Job classification remains open.
+	// reservation set. Legacy receipt TTLs are removed before publication.
 	if err := mgr.Add(ctrlmgr.RunnableFunc(func(ctx context.Context) error {
-		if err := budget.RederiveReservations(ctx, mgr.GetAPIReader(), reservationStore); err != nil {
+		if err := budget.RecoverRetainedReservations(ctx, mgr.GetClient(), mgr.GetAPIReader(), reservationStore); err != nil {
 			return fmt.Errorf("reservation recovery failed: %w", err)
 		}
 		setupLog.Info("reservation store rederived from in-flight jobs",

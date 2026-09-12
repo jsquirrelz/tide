@@ -437,3 +437,51 @@ reader metadata and legacy-estimate behavior still need a final completeness
 audit, and reduce-cohort configuration needs qualification separately from this
 Task verifier checkpoint. Combined restart proof is still open. No cluster,
 cloud, paid provider or deployment operation occurred; production is BLOCKED.
+
+## F-68 dispatch receipt retention — 2026-09-12
+
+New executor/planner/verifier Jobs built by the shared builder no longer have a
+completion TTL. Their original owner references govern cleanup. Receipts remain
+available through billing and outcome consumption without treating a financial
+acknowledgement as proof that all outcome writes completed. The historical
+600-second constant remains deprecated for compatibility. This increases retained
+Job/Pod history for long-lived source resources; this slice adds no timer-based
+cleanup after acknowledgement.
+
+The manager now calls `budget.RecoverRetainedReservations` before opening the
+shared recovery/admission barrier. It lists through the uncached reader, validates
+original dispatch metadata, and removes TTLs from identifiable legacy non-System
+dispatch Jobs with resourceVersion-fenced patches. It then invokes the established
+atomic reservation reconstruction. A failed/uncertain write, unavailable read or
+invalid identity leaves admission closed and the previous snapshot intact.
+Unknown legacy estimates still block accounting, but valid identified Jobs have
+their TTL removed first so the retained evidence does not expire while blocked.
+Unrelated Job TTLs and the existing separate System recovery scope are unchanged.
+Already deleting/deleted receipts cannot be restored by this migration; source
+or namespace deletion still follows ordinary Kubernetes garbage collection.
+
+RED evidence: `TestDispatchReceiptRetention` failed for executor, planner and
+verifier with the existing 600-second TTL (`/tmp/tide-f68-retention-red.log`). This
+is a generated Job-spec regression, not a claim that a live TTL controller ran.
+Eight recovery cases cover queued/completed/acknowledged Jobs, failed writes,
+lost responses, failed reads, changed identity and missing estimates. They verify
+preserved prior snapshots on failure, successful retry, retained acknowledged
+receipts, unchanged unrelated TTLs and correct recovered reservations.
+
+Final checks:
+- `make lint-fix`: exit 0, zero issues (`/tmp/tide-f68-retention-lint.log`). The
+  initial pass required naming the repeated reduce-lane constant; values and
+  accounting behavior are unchanged.
+- `make test`: exit 0, full short Go/unit-envtest tier; budget 12.170s, controller
+  115.703s, podjob 21.512s (`/tmp/tide-f68-retention-full.log`).
+- `go test -race ./internal/budget ./internal/dispatch/podjob -run 'Test(ReceiptRetentionBeforeRecovery|ReservationRecoveryPublication|DispatchReceiptRetention|Completed.*)$' -count=1`:
+  exit 0, budget 3.886s, podjob 6.165s (`/tmp/tide-f68-retention-race.log`).
+- `git diff --check`: passed; generation produced no tracked drift.
+
+F-68 remains active for tournament cohort configuration, shared panel-reader
+metadata/ownership completeness and legacy reconciliation qualification. Source
+inspection confirms tournament dispatch/collection still resolves current panel
+defaults. The panel reader also needs parity with the single reader's strict
+metadata and controlling-owner checks. Actual TTL/restart evidence belongs to
+combined qualification; no cluster, cloud, paid or deployment operation occurred.
+Production remains BLOCKED; this checkpoint does not complete the active goal.

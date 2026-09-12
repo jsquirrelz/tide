@@ -79,7 +79,7 @@ func RollUpReduceUsage(ctx context.Context, c client.Client, project *tidev1alph
 	if task == nil {
 		return fmt.Errorf("budget: reduce settlement requires a Task")
 	}
-	return rollUpSourceUsage(ctx, c, project, task, usage, ReduceDispatchID(task), "reduce")
+	return rollUpSourceUsage(ctx, c, project, task, usage, ReduceDispatchID(task), reduceLane)
 }
 
 func legacyReduceOutcome(source client.Object, lane, marker, dispatchID string) bool {
@@ -90,7 +90,7 @@ func legacyReduceOutcome(source client.Object, lane, marker, dispatchID string) 
 	if !ok || task.Status.TidepoolWinnerSettledUID != fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt) {
 		return false
 	}
-	if lane == "reduce" {
+	if lane == reduceLane {
 		return true
 	}
 	return lane == "executor" && task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil && task.Spec.Tidepool.Reduce.Strategy == "judge"
@@ -356,7 +356,7 @@ func settlementSource(source client.Object, lane string) (kind string, marker *s
 			return "Task", &v.Status.ExecutorRolledUpUID, fmt.Sprintf("tide-task-%s-%d", v.UID, v.Status.Attempt), nil
 		case "verifier":
 			return "Task", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-task-%s-%d", v.UID, v.Status.Attempt), nil
-		case "reduce":
+		case reduceLane:
 			return "Task", &v.Status.ReduceRolledUpUID, ReduceDispatchID(v), nil
 		}
 	}

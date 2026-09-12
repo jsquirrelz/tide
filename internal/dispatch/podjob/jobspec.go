@@ -78,7 +78,8 @@ const (
 	// kills the pod (per Claude's-Discretion in 02-RESEARCH.md Open Question #3).
 	DefaultWallClockGraceSeconds = 60
 
-	// DefaultTTLSecondsAfterFinished is the Job TTL after completion.
+	// DefaultTTLSecondsAfterFinished is the historical dispatch Job TTL.
+	// Deprecated: new dispatch Jobs retain receipts for their source lifetime.
 	DefaultTTLSecondsAfterFinished = 600
 )
 
@@ -867,9 +868,10 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			Labels:    labels,
 		},
 		Spec: batchv1.JobSpec{
-			BackoffLimit:            new(int32(0)),
-			TTLSecondsAfterFinished: new(int32(DefaultTTLSecondsAfterFinished)),
-			ActiveDeadlineSeconds:   new(activeDeadline),
+			BackoffLimit: new(int32(0)),
+			// Retain receipts through billing and outcome consumption. The source
+			// owner reference governs cleanup; a completion timer cannot do so.
+			ActiveDeadlineSeconds: new(activeDeadline),
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: labels,

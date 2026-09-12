@@ -2385,3 +2385,24 @@ func TestBuildJobSpec_CredproxyUpstreamUsesEgressProxy(t *testing.T) {
 		}
 	}
 }
+
+// Completion receipts must survive an arbitrarily delayed manager. Billing
+// acknowledgement alone does not prove that outcome writes have completed.
+func TestDispatchReceiptRetention(t *testing.T) {
+	for _, kind := range []JobKind{JobKindExecutor, JobKindPlanner, JobKindVerifier} {
+		t.Run(string(kind), func(t *testing.T) {
+			opts := buildTestOptions()
+			if kind == JobKindPlanner {
+				opts = buildPlannerTestOptions()
+			}
+			opts.Kind = kind
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if job.Spec.TTLSecondsAfterFinished != nil {
+				t.Fatalf("unconsumed receipt expires after %d seconds", *job.Spec.TTLSecondsAfterFinished)
+			}
+		})
+	}
+}
