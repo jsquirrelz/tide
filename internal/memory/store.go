@@ -121,6 +121,10 @@ type Receipt struct {
 	DispatchUID    string   `json:"dispatchUID"`
 	ArtifactDigest string   `json:"artifactDigest"`
 	Records        []Record `json:"records"`
+	// TTLSeconds optionally NARROWS the stamped expiry for every record in
+	// this trusted receipt. Zero means the service retention; a value past
+	// the retention bound is rejected, never widened.
+	TTLSeconds int `json:"ttlSeconds,omitempty"`
 }
 
 func recordPath(dir, id string) string {
@@ -279,7 +283,7 @@ func (s *Store) prune(dir string, current *manifest) {
 	}
 }
 
-func (s *Store) stamp(r Record, status string) (Record, error) {
+func (s *Store) stamp(r Record, status string, ttl time.Duration) (Record, error) {
 	nonce := make([]byte, 16)
 	if _, err := rand.Read(nonce); err != nil {
 		return r, errors.New("memory identity unavailable")
@@ -288,11 +292,11 @@ func (s *Store) stamp(r Record, status string) (Record, error) {
 	r.ID = hex.EncodeToString(nonce)
 	r.Status = status
 	r.CreatedAt = now
-	r.ExpiresAt = now.Add(s.retention())
+	r.ExpiresAt = now.Add(ttl)
 	return r, nil
 }
 
-func (s *Store) admit(dir string, m *manifest, records []Record, status string, scope Scope) ([]string, map[string][]byte, error) {
+func (s *Store) admit(dir string, m *manifest, records []Record, status string, scope Scope, ttl time.Duration) ([]string, map[string][]byte, error) {
 	live := len(m.Records)
 	var liveBytes int64
 	for id := range m.Records {
@@ -311,7 +315,7 @@ func (s *Store) admit(dir string, m *manifest, records []Record, status string, 
 			ids = append(ids, existing)
 			continue
 		}
-		stamped, err := s.stamp(record, status)
+		stamped, err := s.stamp(record, status, ttl)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -352,7 +356,7 @@ func (s *Store) Propose(scope Scope, records []Record) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	ids, added, err := s.admit(dir, m, records, StatusProposed, scope)
+	ids, added, err := s.admit(dir, m, records, StatusProposed, scope, s.retention())
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +384,9 @@ func (s *Store) Ingest(scope Scope, receipt Receipt) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	receiptDigest := fmt.Sprintf("%x", sha256.Sum256(payload))
+	// The TTL is part of the receipt's semantics: a replay that changes it
+	// must surface as a conflict, never collapse into a no-op.
+	receiptDigest := fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(payload, "\x1f%d", receipt.TTLSeconds)))
 	key := receipt.DispatchUID + "\x1f" + receipt.ArtifactDigest
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -402,7 +408,15 @@ func (s *Store) Ingest(scope Scope, receipt Receipt) ([]string, error) {
 		}
 		return ids, nil
 	}
-	ids, added, err := s.admit(dir, m, receipt.Records, StatusAccepted, scope)
+	ttl := s.retention()
+	if receipt.TTLSeconds != 0 {
+		narrowed := time.Duration(receipt.TTLSeconds) * time.Second
+		if narrowed < time.Second || narrowed > ttl {
+			return nil, errors.New("memory receipt ttl outside the retention bound")
+		}
+		ttl = narrowed
+	}
+	ids, added, err := s.admit(dir, m, receipt.Records, StatusAccepted, scope, ttl)
 	if err != nil {
 		return nil, err
 	}

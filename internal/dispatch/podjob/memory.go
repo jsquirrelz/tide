@@ -228,8 +228,10 @@ func BuildMemoryIngestJob(task *tidev1.Task, receipt memory.Receipt, opts Memory
 			VolumeMounts: []corev1.VolumeMount{{Name: "memory-ca", MountPath: "/etc/tide/memory", ReadOnly: true}}}},
 		Volumes: []corev1.Volume{{Name: "memory-ca", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
 			SecretName: opts.CA, Items: []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}}}}}}}
-	return &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: task.Namespace,
-		Labels: map[string]string{"tideproject.k8s/role": "memory-ingest", "tideproject.k8s/task-uid": string(task.UID)}},
+	labels := map[string]string{"tideproject.k8s/role": "memory-ingest", "tideproject.k8s/task-uid": string(task.UID)}
+	return &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: task.Namespace, Labels: labels},
 		Spec: batchv1.JobSpec{BackoffLimit: &backoff, ActiveDeadlineSeconds: &deadline, TTLSecondsAfterFinished: &ttl,
-			Template: corev1.PodTemplateSpec{Spec: pod}}}, nil
+			// NetworkPolicy selects POD labels; the Job-level copy is for
+			// list/inventory ergonomics only.
+			Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: pod}}}, nil
 }

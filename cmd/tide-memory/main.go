@@ -44,6 +44,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -119,7 +120,17 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	service := &memory.Service{Store: &memory.Store{Base: base}, Verifier: verifier}
+	store := &memory.Store{Base: base}
+	// Retention may be narrowed for qualification fixtures, never widened
+	// past the package ceiling.
+	if raw := os.Getenv("TIDE_MEMORY_RETENTION_SECONDS"); raw != "" {
+		seconds, err := strconv.Atoi(raw)
+		if err != nil || seconds < 1 {
+			return errors.New("invalid TIDE_MEMORY_RETENTION_SECONDS")
+		}
+		store.Retention = time.Duration(seconds) * time.Second
+	}
+	service := &memory.Service{Store: store, Verifier: verifier}
 	address := os.Getenv("TIDE_MEMORY_LISTEN_ADDR")
 	if address == "" {
 		address = ":9443"

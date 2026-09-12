@@ -210,6 +210,30 @@ func TestForgetGenerationPreconditionRefusesStaleOperators(t *testing.T) {
 	}
 }
 
+func TestTrustedIngestMayNarrowExpiryNeverWiden(t *testing.T) {
+	now := time.Now().UTC()
+	clock := now
+	store := &Store{Base: t.TempDir(), Now: func() time.Time { return clock }}
+	short := receipt(handoff("short-lived sentinel"))
+	short.TTLSeconds = 15
+	ids, err := store.Ingest(testScope(), short)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.Get(testScope(), ids); len(got) != 1 || !got[0].ExpiresAt.Equal(now.Add(15*time.Second)) {
+		t.Fatalf("narrowed expiry not stamped: %+v", got)
+	}
+	clock = now.Add(16 * time.Second)
+	if got, _ := store.Get(testScope(), ids); len(got) != 0 {
+		t.Fatal("narrowed expiry did not hide the record")
+	}
+	wide := Receipt{DispatchUID: "dispatch-2", ArtifactDigest: strings.Repeat("f", 64),
+		Records: []Record{handoff("widening attempt")}, TTLSeconds: int(MaxRetention/time.Second) * 2}
+	if _, err = store.Ingest(testScope(), wide); err == nil {
+		t.Fatal("a receipt widened retention past the service bound")
+	}
+}
+
 func TestQuotaRefusesGrowthBeyondTheScopeBound(t *testing.T) {
 	store := &Store{Base: t.TempDir(), MaxRecords: 2}
 	first := proposal()

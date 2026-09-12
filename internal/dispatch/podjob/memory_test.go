@@ -244,6 +244,9 @@ func TestIngestJobIsBoundedAndLabeled(t *testing.T) {
 	if len(job.Name) > 63 || job.Labels["tideproject.k8s/role"] != "memory-ingest" {
 		t.Fatalf("job identity out of bounds: %s %v", job.Name, job.Labels)
 	}
+	if job.Spec.Template.Labels["tideproject.k8s/role"] != "memory-ingest" {
+		t.Fatal("network-policy-selectable pod label missing")
+	}
 	container := job.Spec.Template.Spec.Containers[0]
 	if container.Args[0] != "-ingest" {
 		t.Fatal("ingest mode not selected")
