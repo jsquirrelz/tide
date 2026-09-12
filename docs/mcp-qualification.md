@@ -10,6 +10,19 @@ forward, and an independent exact committed-result receipt. Combined negative,
 recovery and actual third-party qualification remain open; see the follow-up
 below and [verification](../.planning/quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-VERIFICATION.md).
 
+## Receipt retention and settled restart
+
+2026-09-12: a fresh owned Kind/Cilium run passed the combined shipped path and
+then replaced the manager Pod. Six original dispatch Job/Pod receipt identities
+and message hashes, plus the 6-cent/80-token fixture tally, remained unchanged
+through restart and beyond the former 600-second TTL. The independent committed
+result and single MCP forward/debit checks passed. The runner exited 0; its
+source snapshot matched and owned-cluster removal was confirmed.
+
+This qualifies settled restart and retention of new dispatch Jobs. Interrupted
+settlement, missing/ambiguous receipts, legacy TTL migration and panel/reduce
+runtime recovery remain open. See the [F-68 verification record](../.planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-VERIFICATION.md).
+
 ## Forwarding evidence
 
 Pinned agentgateway v1.5.0 ran against a real ExtMCP fixture and an HTTP upstream that captured anonymous requests. Fourteen expected observations passed; the fifteenth record explicitly marks production BLOCKED.

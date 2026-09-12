@@ -651,3 +651,32 @@ missing-receipt, legacy migration or panel/reduce runtime proof.
 Operator documentation was corrected to describe implemented receipt binding,
 cohort pinning, retention and shared obligation accounting accurately, while
 keeping the unexecuted runtime requirements open.
+
+
+### Settled restart and former-TTL qualification — PASS, 2026-09-12
+
+The owned run using runner checkpoint `76f00af3` exited **0**. All thirteen
+recorded checks passed; `gate_decision` deliberately remains BLOCKED for the
+unexecuted overall qualification matrix. Six original dispatch Job/Pod receipt
+identities and exact termination-message hashes survived a confirmed manager
+Pod replacement and the latest Job completion time plus more than 610 seconds.
+Project accounting remained exactly **6 fixture cents / 80 tokens**, with no
+pending transaction or unknown-cost count. No new inference work was introduced
+by the restart. The independent committed-result check and one-forward/one-debit
+checks also passed.
+
+The final receipt/accounting snapshot exactly equals the pre-restart snapshot.
+Its SHA256 is
+`7722f8fa320dc2793a6035ea3b5295d97d4f63e8eebc16c20c9c07d0fd539b5d`.
+All nine saved Python source files match the checked-in runner byte-for-byte.
+The runner reported owned-cluster cleanup, and a separate `kind get clusters`
+check confirmed that exact generated name is absent. No active runtime session
+or owned cluster remains. Full evidence remains private; the console log is
+`/tmp/tide-f68-combined-runtime.log`.
+
+This proves settled manager restart and new-Job retention under the actual TTL
+controller. It does not prove interrupted pending settlement, missing receipts,
+legacy TTL migration, API/ownership ambiguity or panel/reduce runtime recovery.
+Those requirements remain open in the completion audit. The next fault-boundary
+plan is in SETTLEMENT-NOTES.md; source inspection ruled out blanket Task status
+RBAC denial because it also prevents the pre-charge source fence.

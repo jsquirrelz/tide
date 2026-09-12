@@ -483,3 +483,51 @@ settles all seats. Thirteen checkpoint fault cases, required zero-issue lint,
 full Go/unit-envtest and focused race checks pass. Exact evidence and the 64 KiB
 metadata bound are in VERIFICATION. F-68 remains active for final legacy audit
 and runtime/restart qualification; no cluster or live provider operation occurred.
+
+
+## Remaining F-68 runtime fault boundaries — 2026-09-12
+
+The first owned runtime lap has passed settled restart and is waiting for the
+former TTL. Keep its runner source fixed until cleanup. Subsequent fault modes
+belong in the same combined runner; do not create synthetic completion receipts.
+
+1. Hold the deterministic executor inference response after the manager has
+   dispatched its real Job and recorded Task Running. The fixture records a
+   barrier arrival, uses a finite wait and requires an explicit release. This
+   controls timing without replacing SDK model construction or receipt writing.
+2. For interrupted settlement, use an owned, namespace-scoped validating
+   admission policy that allows the unchanged Task executor acknowledgement but
+   rejects adding/changing it. A blanket tasks/status RBAC denial is unsuitable:
+   settlement.go performs a conditional no-op source status patch BEFORE the
+   Project charge, so RBAC would prevent reaching the intended fault boundary.
+   The policy must admit that fence and reject only the later acknowledgement.
+   Release inference and observe the real terminal Job, Project pendingUsage,
+   and absent Task executor acknowledgement. Stop the manager, preserve a before
+   snapshot, remove the owned fault policy, and restart. Require a new Ready Pod
+   UID, one eventual acknowledgement, cleared pending usage, six cents/eighty
+   tokens after verifier completion and unchanged original dispatch identities.
+   A repeated settled restart must not add another charge. This targets the
+   actual tally-to-source-ack boundary without fabricating a pending record.
+3. For missing executor receipts, stop the manager at the same inference
+   barrier, release the actual runtime and wait for Job completion. Save the
+   original Job's UID, source/Project/attempt, estimate and endpoint digest;
+   delete only its controlling Pod while the manager is stopped. Add a legacy
+   TTL to this owned Job and change the manager endpoint default reserve, then
+   restart. Require startup TTL removal, an explicit unknown debit from the
+   original estimate/profile (not the new default), durable source ack and
+   terminal failure without unavailable-outcome approval. Restart again and
+   prove the fallback was not charged twice. Check actual outcome reason from
+   code/runtime rather than assuming the legacy EnvelopeReadFailed branch:
+   the bound reader can return a failed envelope with retained unknown usage.
+4. Preserve exact fixture role/count/token expectations separately for success
+   and missing-receipt runs; an expected failure cannot pass the happy-path
+   tasks_complete checker. Independent Git/MCP result checks still verify work
+   actually happened before evidence was removed. Keep absent original Jobs,
+   ambiguous Pod ownership, API transport and panel/reduce cases explicit in
+   the audit until their matching runtime evidence exists.
+
+All mutations affect only the runner-owned namespace, fault admission policy
+and Jobs. Save original Deployment specs privately, remove the owned policy
+and restore configuration before recovery,
+and keep finally cleanup authoritative. Never clear Project pendingUsage,
+set source completion/ack markers, or manufacture an EnvelopeOut as a fixture.

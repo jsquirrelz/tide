@@ -51,3 +51,19 @@ Full source snapshots, Kubernetes objects, logs and request captures remain in
 private temporary evidence because they include disposable credentials. The
 checked-in runner and regressions reproduce the public observations without
 publishing those credentials. No model provider or cloud account was called.
+
+
+## F-68 settled restart and receipt lifetime — 2026-09-12
+
+A fresh owned Kind/Cilium run with rebuilt shipped images and runner checkpoint
+`76f00af3` passed thirteen checks and exited 0. After actual planner/executor/
+verifier completion, a new Ready manager Pod preserved six original Job/Pod
+receipt identities and exact message hashes, with unchanged 6-cent/80-token
+accounting. The same receipts survived beyond the latest Job completion plus
+610 seconds. Independent Git/result and one-forward/one-debit checks passed.
+All saved runner sources match; owned-cluster absence was independently checked.
+
+This adds settled restart and new-Job TTL-controller retention evidence only.
+The broader interrupted-settlement/negative/recovery/public-third-party matrix
+is still open, as are memory/M3 and production. Detailed F-68 evidence is in
+`260910-jvl-VERIFICATION.md`; private captures were not committed.
