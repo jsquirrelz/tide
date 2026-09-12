@@ -36,7 +36,9 @@ from receipt_recovery import qualify_receipt_recovery
 from settlement_recovery import acknowledgement_fault, interrupt_executor_settlement, recovered_executor
 from missing_receipt_recovery import charge_fault, remove_executor_receipt, missing_task_terminal, qualify_missing_restart
 from panel_recovery import panel_configuration, panel_charge_fault, recover_panel, qualify_panel_restart, panel_task_terminal
-from round_recovery import landed_fault, reduce_ack_fault, recover_tournament, recover_filter, qualify_tournament_restart, qualify_filter_restart
+from round_recovery import (landed_fault, reduce_ack_fault, recover_tournament, recover_filter,
+                            qualify_tournament_restart, qualify_filter_restart,
+                            regen_seed_fault, recover_regen, regen_tasks_complete, qualify_regen_restart)
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -133,13 +135,16 @@ def main():
     parser.add_argument("--panel-recovery", action="store_true", help="qualify pinned quorum panel under API denial, ownership ambiguity and missing receipt")
     parser.add_argument("--round-baseline", choices=("filter", "tournament"), help="exercise a real planner-requested two-candidate round before fault qualification")
     parser.add_argument("--round-recovery", choices=("filter", "tournament"), help="qualify reduce receipt faults: held landing/acknowledgement, receipt loss and settled restart")
+    parser.add_argument("--regen-recovery", action="store_true", help="drive a real zero-clear regeneration with a held seed create and qualify the recorded decision replay")
     parser.add_argument("--runtime-archive", type=Path, help="reuse a Docker-saved runtime archive after verifying it matches the current built image")
     args = parser.parse_args()
     if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
         parser.error("round baseline uses a separate run")
     if args.round_recovery and (args.round_baseline or args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
         parser.error("round recovery uses a separate run")
-    round_mode = args.round_baseline or args.round_recovery
+    if args.regen_recovery and (args.round_baseline or args.round_recovery or args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
+        parser.error("regeneration recovery uses a separate run")
+    round_mode = args.round_baseline or args.round_recovery or ("filter" if args.regen_recovery else None)
     if args.missing_executor_receipt and (args.receipt_recovery or args.settlement_recovery):
         parser.error("missing executor receipt uses a separate expected-failure run")
     if args.panel_recovery and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt):
@@ -282,7 +287,8 @@ def main():
             tls = {**authority.cert([hostname, f"{mode}.{ns}.svc"]), "ca.crt": authority.pem}
             resources += [obj("Secret", mode + "-tls", ns, stringData=tls), obj("Secret", "source-" + mode, ns, stringData={"fixtures.py": sources["fixtures.py"]})]
             dep = deployment(mode, runtime_ref, ns, command_line=["python", "/source/fixtures.py"], secrets={mode + "-tls": "/tls", "source-" + mode: "/source"},
-                             env={"FIXTURE_MODE": mode, "FIXTURE_NONCE": nonce, "FIXTURE_ROUND": round_mode or ""}, port=9443)
+                             env={"FIXTURE_MODE": mode, "FIXTURE_NONCE": nonce, "FIXTURE_ROUND": round_mode or "",
+                                  "FIXTURE_BLOCK_FIRST_ROUND": "1" if args.regen_recovery else ""}, port=9443)
             dep["spec"]["template"]["spec"]["volumes"].append({"name": "evidence", "emptyDir": {}})
             dep["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "evidence", "mountPath": "/evidence"})
             resources += [dep, service(mode, 443 if mode == "inference" else 9443, 9443, ns)]
@@ -400,6 +406,8 @@ except Exception as e:
             apply(landed_fault(NS), "tournament-landed-fault")
         if args.round_recovery == "filter":
             apply(reduce_ack_fault(NS), "reduce-ack-fault")
+        if args.regen_recovery:
+            apply(regen_seed_fault(NS), "regen-seed-fault")
         kube("scale", "deployment/manager", "--replicas=1")
         kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
         record("shipped-manager-running", True)
@@ -417,6 +425,9 @@ except Exception as e:
             round_boundary = recover_tournament(kube, evidence, record, wait_for)
         if args.round_recovery == "filter":
             round_boundary = recover_filter(kube, evidence, record, wait_for)
+        regen_state = None
+        if args.regen_recovery:
+            regen_state = recover_regen(kube, evidence, record, wait_for)
         observed_jobs, observed_pods = {}, {}
         def task_done():
             for kind, history in [("jobs", observed_jobs), ("pods", observed_pods)]:
@@ -430,6 +441,8 @@ except Exception as e:
             (evidence / "tasks.json").write_text(json.dumps(tasks, indent=2))
             if panel_boundary:
                 return panel_task_terminal(tasks)
+            if regen_state:
+                return regen_tasks_complete(tasks, regen_state["reduceName"])
             return missing_task_terminal(tasks) if missing_boundary else tasks_complete(tasks)
         wait_for("manager Task completion", task_done, 600)
         outcome_check = "manager-panel-halted-without-original-outcome" if panel_boundary else (
@@ -442,7 +455,7 @@ except Exception as e:
             request = plan["spec"].get(field, {})
             record("authored-round-request-preserved", request.get("n") == 2 and bool(request.get("prompt")))
             evaluators = [j for j in observed_jobs.values() if j["metadata"].get("labels", {}).get("tideproject.k8s/filter-verifier") == "true"]
-            expected_seats = 6 if round_mode == "tournament" else 2
+            expected_seats = 6 if round_mode == "tournament" else (4 if args.regen_recovery else 2)
             record("requested-round-evaluators-completed", len(evaluators) == expected_seats and all(
                 any(c.get("type") == "Complete" and c.get("status") == "True" for c in j.get("status", {}).get("conditions", [])) for j in evaluators),
                 round=round_mode, expectedSeats=expected_seats, observedSeats=len(evaluators))
@@ -481,6 +494,8 @@ except Exception as e:
             qualify_tournament_restart(kube, evidence, record, round_boundary)
         if round_boundary and args.round_recovery == "filter":
             qualify_filter_restart(kube, evidence, record, round_boundary)
+        if regen_state:
+            qualify_regen_restart(kube, evidence, record, regen_state)
         if args.receipt_recovery or args.settlement_recovery:
             qualify_receipt_recovery(kube, evidence, record, wait_for, wait_for_ttl=args.receipt_recovery)
         record("production-enablement-remains-blocked", True, remaining="combined negative/recovery matrix, public third-party, memory, M3/live evidence")

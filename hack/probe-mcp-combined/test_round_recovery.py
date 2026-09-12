@@ -4,7 +4,8 @@ import unittest
 from round_recovery import (landed_fault, reduce_ack_fault, round_tasks, held_round, tournament_boundary,
                             tournament_landed_once, tournament_settled_snapshot, filter_boundary,
                             filter_acknowledged_once, filter_settled_snapshot, COHORT, SEAT, GROUP,
-                            LANDED_POLICY, ACK_POLICY)
+                            LANDED_POLICY, ACK_POLICY, REGEN_POLICY, REGEN_DECISION, regen_seed_fault,
+                            regen_decision, held_regen, regen_tasks_complete, regen_settled_snapshot)
 from missing_receipt_recovery import PROFILE
 
 
@@ -208,3 +209,79 @@ class FilterRecoveryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RegenRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.plan = {"status": {"loopStatus": {"iteration": 1}}}
+        decision = {"settleKey": "reduce-0", "kind": "regenerate", "round": "round-regen1", "iteration": 1, "rung": "plan"}
+        self.reduce = {"metadata": {"name": "round", "uid": "reduce",
+                                    "annotations": {REGEN_DECISION: json.dumps(decision)}},
+                       "spec": {"tidepool": {"n": 2}},
+                       "status": {"phase": "Verifying", "tidepoolWinnerSettledUID": "reduce-0"}}
+        self.tasks = [self.reduce]
+        self.project = {"metadata": {"uid": "project"}, "status": {"budget": {"costSpentCents": 7, "tokensSpent": 70}}}
+
+    def held(self, budget=None):
+        return held_regen(self.plan, self.reduce, self.tasks, budget, self.project)
+
+    def test_seed_fault_denies_only_regen_task_creates(self):
+        policy, binding = regen_seed_fault("owned")
+        rule = policy["spec"]["matchConstraints"]["resourceRules"][0]
+        self.assertEqual(rule["operations"], ["CREATE"])
+        self.assertEqual(rule["resources"], ["tasks"])
+        self.assertIn("'-regen'", policy["spec"]["validations"][0]["expression"])
+        self.assertEqual(binding["spec"]["policyName"], REGEN_POLICY)
+
+    def test_held_requires_recorded_decision_and_single_iteration(self):
+        self.assertTrue(self.held())
+        self.plan["status"]["loopStatus"]["iteration"] = 2
+        with self.assertRaises(AssertionError): self.held()
+        self.plan["status"]["loopStatus"]["iteration"] = 1
+        self.tasks.append({"metadata": {"name": "round-regen1"}})
+        with self.assertRaises(AssertionError): self.held()
+        self.tasks.pop()
+        self.reduce["metadata"]["annotations"] = {}
+        self.assertFalse(self.held())
+
+    def test_held_rejects_budget_drift_and_terminal_reduce(self):
+        self.assertTrue(self.held({"costSpentCents": 7, "tokensSpent": 70}))
+        with self.assertRaises(AssertionError):
+            self.held({"costSpentCents": 6, "tokensSpent": 70})
+        self.reduce["status"]["phase"] = "Failed"
+        with self.assertRaises(AssertionError): self.held()
+
+    def test_terminal_predicate_tolerates_only_the_parked_reduce(self):
+        parked = {"metadata": {"name": "round"}, "status": {"phase": "Pending", "conditions": [
+            {"type": "Reconciling", "reason": "AwaitingDispatch", "message": "re-generation round \"round-regen1\" triggered"}]}}
+        rest = [{"metadata": {"name": "round-regen1"}, "status": {"phase": "Succeeded"}},
+                {"metadata": {"name": "combined-task"}, "status": {"phase": "Succeeded"}}]
+        self.assertTrue(regen_tasks_complete([parked] + rest, "round"))
+        parked["status"]["conditions"] = []
+        self.assertFalse(regen_tasks_complete([parked] + rest, "round"))
+        parked["status"] = {"phase": "Succeeded"}
+        with self.assertRaises(AssertionError):
+            regen_tasks_complete([parked] + rest, "round")
+        with self.assertRaises(AssertionError):
+            regen_tasks_complete(rest, "round")
+
+    def test_settled_snapshot_requires_completed_round_and_original_decision(self):
+        decision = regen_decision(self.reduce)
+        state = {"reduceName": "round", "decision": decision}
+        self.reduce["status"]["phase"] = "Pending"
+        round_task = {"metadata": {"name": "round-regen1", "uid": "regen"},
+                      "status": {"phase": "Succeeded", "reduceRolledUpUID": "tide-reduce-regen-0",
+                                 "tidepoolWinnerSettledUID": "regen-0", "tidepoolWinnerCarriedUID": "rc0"}}
+        candidates = [{"metadata": {"name": "round-regen1-s%d" % i, "uid": "rc%d" % i,
+                                    "labels": {GROUP: "round-regen1", "tideproject.k8s/tidepool-role": "sibling"}}} for i in range(2)]
+        jobs = [evaluator_job("eval-%d" % i, "any") for i in range(4)]
+        tasks = [self.reduce, round_task] + candidates
+        snapshot = regen_settled_snapshot(state, self.project, tasks, jobs, [])
+        self.assertEqual(snapshot["winner"], "rc0")
+        round_task["status"]["tidepoolWinnerCarriedUID"] = "foreign"
+        with self.assertRaises(AssertionError):
+            regen_settled_snapshot(state, self.project, tasks, jobs, [])
+        round_task["status"]["tidepoolWinnerCarriedUID"] = "rc0"
+        self.reduce["metadata"]["annotations"] = {}
+        with self.assertRaises(AssertionError):
+            regen_settled_snapshot(state, self.project, tasks, jobs, [])

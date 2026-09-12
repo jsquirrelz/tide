@@ -9,7 +9,7 @@ SCHEMA = {"type": "object", "properties": {"key": {"type": "string", "maxLength"
           "required": ["key"], "additionalProperties": False}
 
 
-def inference(body, round_mode=None):
+def inference(body, round_mode=None, block_first_round=False):
     """Drive the real planner/executor/verifier SDK using its exposed tools."""
     if round_mode not in (None, "filter", "tournament"):
         raise ValueError("unexpected fixture round")
@@ -39,7 +39,14 @@ def inference(body, round_mode=None):
             child["prompt"] = "Call alpha_read with key combined, then write its returned text exactly to result.txt."
         call = ("ChildCRDEmission", {"planning_markdown": "# Combined qualification\n\nRead approved MCP evidence and persist the returned value.\n", "children": [child]})
     elif "GateDecision" in tools:
-        call = ("GateDecision", {"verdict": "APPROVED", "summary": "Fixture judge; independent command determines correctness.", "findings": []})
+        decision = {"verdict": "APPROVED", "summary": "Fixture judge; independent command determines correctness.", "findings": []}
+        # Seam evaluators name the candidate Task they judge; a regeneration
+        # round's candidates carry the "-regen" suffix. Ordinary Task
+        # verifiers have no blind-seam wording and stay approved.
+        joined = " ".join(str(m.get("content", "")) for m in messages)
+        if block_first_round and "judged BLIND" in joined and "-regen" not in joined:
+            decision = {"verdict": "BLOCKED", "summary": "Fixture floor: first-round candidates are below the floor by design.", "findings": []}
+        call = ("GateDecision", decision)
     elif not completed:
         if "alpha_read" not in tools:
             raise ValueError("approved MCP tool absent from executor")
@@ -77,7 +84,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(403)
                 return
             try:
-                result = inference(body, os.environ.get("FIXTURE_ROUND") or None)
+                result = inference(body, os.environ.get("FIXTURE_ROUND") or None,
+                                   bool(os.environ.get("FIXTURE_BLOCK_FIRST_ROUND")))
             except (ValueError, KeyError, StopIteration):
                 self.send_error(422)
                 return

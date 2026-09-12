@@ -53,6 +53,23 @@ class InferenceFixtureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inference(self.body([]), "typo")
 
+    def test_first_round_block_targets_only_first_round_seam_evaluators(self):
+        seam = "judged BLIND against the seam's own spec"
+        cases = [
+            ({"role": "system", "content": seam + " tide-genfilter-plan-x-s0"}, "BLOCKED"),
+            ({"role": "system", "content": seam + " tide-genfilter-plan-x-regen1-s0"}, "APPROVED"),
+            ({"role": "system", "content": "ordinary task verifier"}, "APPROVED"),
+        ]
+        for message, want in cases:
+            with self.subTest(want=want, content=message["content"][:40]):
+                response = inference(self.body([message], ("GateDecision",)), "filter", block_first_round=True)
+                call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+                self.assertEqual(json.loads(call["arguments"])["verdict"], want)
+        # The block is inert unless explicitly requested.
+        response = inference(self.body([cases[0][0]], ("GateDecision",)), "filter")
+        call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(json.loads(call["arguments"])["verdict"], "APPROVED")
+
 
 if __name__ == "__main__":
     unittest.main()

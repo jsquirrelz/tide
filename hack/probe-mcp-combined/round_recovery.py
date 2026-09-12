@@ -1,6 +1,7 @@
 """Filter/tournament reduce receipt faults: held landing, loss, settlement."""
 import json
 
+from check import tasks_complete
 from missing_receipt_recovery import controlled_pods, fetch, PROFILE
 from receipt_recovery import manager_uid
 from settlement_recovery import acknowledgement_fault
@@ -382,3 +383,152 @@ def qualify_filter_restart(kube, evidence, record, boundary):
     after = filter_settled_snapshot(boundary, *objects)
     (evidence / "filter-after-restart.json").write_text(json.dumps(after, indent=2))
     record("filter-restart-does-not-recharge", before == after and old_uid != manager_uid(objects[3]))
+
+
+REGEN_POLICY = "combined-regen-seed-fault"
+REGEN_DENIAL = "F-70 injected regeneration seed failure"
+REGEN_DECISION = "tideproject.k8s/filter-regen-decision"
+
+
+def regen_seed_fault(namespace):
+    policy, binding = acknowledgement_fault(namespace)
+    policy["metadata"]["name"] = binding["metadata"]["name"] = REGEN_POLICY
+    binding["spec"]["policyName"] = REGEN_POLICY
+    rule = policy["spec"]["matchConstraints"]["resourceRules"][0]
+    rule["operations"] = ["CREATE"]
+    rule["resources"] = ["tasks"]
+    policy["spec"]["validations"] = [{"expression": "!object.metadata.name.contains('-regen')", "message": REGEN_DENIAL}]
+    return [policy, binding]
+
+
+def regen_decision(reduce_task):
+    raw = reduce_task["metadata"].get("annotations", {}).get(REGEN_DECISION, "")
+    return json.loads(raw) if raw else None
+
+
+def held_regen(plan, reduce_task, tasks, held_budget, project):
+    """Recorded regeneration decision held: durable checkpoint, one advanced
+    seam iteration, and no seed while its create stays denied."""
+    status = reduce_task.get("status", {})
+    settle = "%s-0" % reduce_task["metadata"]["uid"]
+    if status.get("tidepoolWinnerSettledUID") != settle:
+        return False
+    decision = regen_decision(reduce_task)
+    if decision is None:
+        return False
+    round_name = reduce_task["metadata"]["name"] + "-regen1"
+    expected = {"settleKey": settle, "kind": "regenerate", "round": round_name, "iteration": 1, "rung": "plan"}
+    if decision != expected:
+        raise AssertionError("recorded regeneration decision mismatch")
+    loop = plan.get("status", {}).get("loopStatus", {})
+    if loop.get("iteration") != 1 or loop.get("exitReason"):
+        raise AssertionError("seam iteration/exit drifted from the recorded decision")
+    if any(t["metadata"]["name"] == round_name for t in tasks):
+        raise AssertionError("regen seed exists while its create is denied")
+    if status.get("phase") in ("Succeeded", "Failed"):
+        raise AssertionError("held reduce reached a terminal phase")
+    budget = project.get("status", {}).get("budget", {})
+    if held_budget and (budget.get("costSpentCents"), budget.get("tokensSpent")) != (held_budget.get("costSpentCents"), held_budget.get("tokensSpent")):
+        raise AssertionError("held regeneration budget drifted")
+    return True
+
+
+def regen_tasks_complete(tasks, reduce_name):
+    """Every Task Succeeded except the superseded round-one reduce, which
+    stays parked Pending for the regeneration round it triggered."""
+    rest, parked = [], None
+    for task in tasks:
+        if task["metadata"]["name"] == reduce_name:
+            parked = task
+        else:
+            rest.append(task)
+    if parked is None:
+        raise AssertionError("round-one reduce disappeared")
+    phase = parked.get("status", {}).get("phase")
+    if phase in ("Succeeded", "Failed"):
+        raise AssertionError("superseded round-one reduce reached a terminal phase")
+    conditions = parked.get("status", {}).get("conditions", [])
+    if not any(c.get("type") == "Reconciling" and c.get("reason") == "AwaitingDispatch" and "-regen1" in c.get("message", "")
+               for c in conditions):
+        return False
+    return tasks_complete(rest)
+
+
+def recover_regen(kube, evidence, record, wait_for):
+    state = {}
+    def held():
+        project, tasks, jobs, pods = fetch(kube)
+        reduce_task = next((t for t in tasks if t.get("spec", {}).get("tidepool")), None)
+        if reduce_task is None:
+            return False
+        plan = json.loads(kube("get", "plan", "combined-plan", "-o", "json"))
+        if not held_regen(plan, reduce_task, tasks, state.get("heldBudget"), project):
+            return False
+        if "heldBudget" not in state:
+            state["heldBudget"] = project.get("status", {}).get("budget", {})
+        state["reduceName"] = reduce_task["metadata"]["name"]
+        state["reduceUID"] = reduce_task["metadata"]["uid"]
+        state["decision"] = regen_decision(reduce_task)
+        return REGEN_DENIAL in kube("logs", "deployment/manager")
+    wait_for("regeneration decision held before seed create", held, 600)
+    (evidence / "regen-held-objects.json").write_text(json.dumps(fetch(kube), indent=2))
+    (evidence / "regen-held.log").write_text(kube("logs", "deployment/manager"))
+    record("regen-decision-held-before-seed-create", True, decision=state["decision"], heldBudget=state["heldBudget"])
+    old_uid = manager_uid(fetch(kube)[3])
+    kube("rollout", "restart", "deployment/manager")
+    kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
+    wait_for("held denial continues after restart", lambda: REGEN_DENIAL in kube("logs", "deployment/manager"), 180)
+    project, tasks, jobs, pods = fetch(kube)
+    reduce_task = next(t for t in tasks if t["metadata"]["name"] == state["reduceName"])
+    plan = json.loads(kube("get", "plan", "combined-plan", "-o", "json"))
+    if not held_regen(plan, reduce_task, tasks, state["heldBudget"], project) or manager_uid(pods) == old_uid:
+        raise AssertionError("held regeneration changed across the manager restart")
+    if regen_decision(reduce_task) != state["decision"]:
+        raise AssertionError("recorded regeneration decision changed across restart")
+    record("held-regen-stable-across-restart", True)
+    kube("delete", "validatingadmissionpolicybinding", REGEN_POLICY, namespace=None)
+    kube("delete", "validatingadmissionpolicy", REGEN_POLICY, namespace=None)
+    return state
+
+
+def regen_settled_snapshot(state, project, tasks, jobs, pods):
+    reduce_task = next((t for t in tasks if t["metadata"]["name"] == state["reduceName"]), None)
+    round_task = next((t for t in tasks if t["metadata"]["name"] == state["decision"]["round"]), None)
+    if reduce_task is None or round_task is None:
+        raise AssertionError("round-one reduce or replayed regeneration round missing")
+    if regen_decision(reduce_task) != state["decision"]:
+        raise AssertionError("recorded regeneration decision changed after completion")
+    if reduce_task["status"].get("phase") != "Pending":
+        raise AssertionError("superseded round-one reduce is not parked Pending")
+    round_status = round_task.get("status", {})
+    round_settle = "%s-0" % round_task["metadata"]["uid"]
+    if round_status.get("phase") != "Succeeded" or round_status.get("reduceRolledUpUID") != "tide-reduce-" + round_settle \
+            or round_status.get("tidepoolWinnerSettledUID") != round_settle:
+        raise AssertionError("regeneration round did not complete and settle exactly once")
+    candidates = {t["metadata"]["uid"] for t in tasks
+                  if t["metadata"].get("labels", {}).get(GROUP) == round_task["metadata"]["name"]
+                  and t["metadata"]["labels"].get("tideproject.k8s/tidepool-role") == "sibling"}
+    if len(candidates) != 2 or round_status.get("tidepoolWinnerCarriedUID") not in candidates:
+        raise AssertionError("regeneration winner is not one of its own two candidates")
+    evaluators = [j for j in jobs if j["metadata"].get("labels", {}).get("tideproject.k8s/filter-verifier") == "true"]
+    if len(evaluators) != 4:
+        raise AssertionError("expected two first-round and two regeneration evaluators")
+    budget = project["status"]["budget"]
+    if budget.get("pendingUsage"):
+        raise AssertionError("completed regeneration left pending settlement behind")
+    return {"budget": budget, "decision": regen_decision(reduce_task), "winner": round_status["tidepoolWinnerCarriedUID"],
+            "roundUID": round_task["metadata"]["uid"]}
+
+
+def qualify_regen_restart(kube, evidence, record, state):
+    objects = fetch(kube)
+    before = regen_settled_snapshot(state, *objects)
+    old_uid = manager_uid(objects[3])
+    (evidence / "regen-settled.json").write_text(json.dumps(before, indent=2))
+    record("regen-replayed-round-completed-with-winner", True, winner=before["winner"], budget=before["budget"])
+    kube("rollout", "restart", "deployment/manager")
+    kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
+    objects = fetch(kube)
+    after = regen_settled_snapshot(state, *objects)
+    (evidence / "regen-after-restart.json").write_text(json.dumps(after, indent=2))
+    record("regen-restart-preserves-decision-and-outcome", before == after and old_uid != manager_uid(objects[3]))

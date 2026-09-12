@@ -107,6 +107,16 @@ and the run completes. A final restart proves nothing is recharged.
 charge has committed its bounded pending record, proves the held settlement is
 stable across restart, then releases the fault and requires acknowledgement to
 clear the pending record without adding the committed cost again.
+
+`--regen-recovery` drives a real zero-clear regeneration: the inference
+fixture returns BLOCKED verdicts for first-round seam evaluators only, and an
+owned admission fault denies the regeneration seed Task create. The recorded
+decision checkpoint must be durable with exactly one advanced seam iteration
+and no seed while held, survive a manager restart unchanged, then replay after
+release: the same recorded round dispatches, its regeneration candidates are
+approved, the superseded first reduce stays parked, and the run completes
+green through the winner and independent checker. A final restart preserves
+the decision, iteration and settled outcome.
 New production defects and limits are tracked in
 [development findings](../../docs/development-findings.md).
 
