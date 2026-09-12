@@ -531,7 +531,9 @@ except Exception as e:
         else:
             record("production-ledger-debited-once", len(grants) == 1 and grants[0].get("status", {}).get("spent") == 1)
         for ns, mode in [(NS, "inference"), (UPSTREAM, "alpha"), (UPSTREAM, "beta")]:
-            capture = kube("exec", "deployment/" + mode, "--", "cat", "/evidence/requests.jsonl", namespace=ns)
+            # An untouched fixture has no capture file; that absence is itself
+            # evidence. Exec-level failures still surface as errors.
+            capture = kube("exec", "deployment/" + mode, "--", "sh", "-c", "cat /evidence/requests.jsonl 2>/dev/null || true", namespace=ns)
             (evidence / (mode + "-requests.jsonl")).write_text(capture)
         alpha = [json.loads(line) for line in (evidence / "alpha-requests.jsonl").read_text().splitlines()]
         beta = [json.loads(line) for line in (evidence / "beta-requests.jsonl").read_text().splitlines()]
