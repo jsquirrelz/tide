@@ -13,7 +13,9 @@ import time
 import urllib.error
 import urllib.request
 
-DATA = json.loads(Path("/negative/negative-grants.json").read_text())
+# Token-by-argv actions run without a grants file mounted.
+_DATA_PATH = Path("/negative/negative-grants.json")
+DATA = json.loads(_DATA_PATH.read_text()) if _DATA_PATH.exists() else {"tokens": {}, "names": {}, "expiries": {}}
 GATEWAY = "https://gateway-a.mcp-ledger.svc.cluster.local:8443/mcp"
 ALPHA = "alpha.mcp-upstream.svc.cluster.local"
 PROXY = "http://egress.mcp-work.svc:3128"
