@@ -345,3 +345,26 @@ These baselines inject no faults. F-68 filter/tournament receipt-fault
 recovery, F-70 regeneration recovery, combined restart qualification and the
 260910-hvk matrix remain open. Production stays BLOCKED; no paid inference or
 cloud/account operation was used.
+
+## F-68 filter/tournament receipt-fault recovery — 2026-09-12
+
+The combined runner gained `--round-recovery {filter,tournament}` and both
+modes passed all 25 checks on owned Kind/Cilium clusters. Tournament: six real
+seat receipts held uncharged before the panel-landed write, hold stable across
+a manager restart, one original seat Pod removed, settlement adding exactly
+the persisted panel usage once (known seats kept their usage; only the missing
+seat used its per-Job estimate as one unknown dispatch), the candidate with
+the unavailable outcome BLOCKED, the remaining valid candidate winning with
+its merge output carried, and a final restart changing nothing. Filter: the
+reduce charge held with its bounded pending record, stable across restart,
+then acknowledged once without re-adding the committed cost.
+
+Two tournament laps failed on harness defects fixed RED-first (the carried
+winner is the merge output Task, not the candidate; settlement observers must
+wait out the write between acknowledgement and pending clear) — the product
+passed every stage in all laps. Offline runner suite: 64 passing. Exact
+evidence, hashes and lap history are in VERIFICATION.
+
+Filter/tournament runtime qualification is COMPLETE. F-70, combined
+restart/negative/trust cases (260910-hvk), M0–M3 and production remain open.
+No paid inference or cloud/account operation was used.

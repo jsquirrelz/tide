@@ -1075,3 +1075,61 @@ Both F-73 dispatch halves now have runtime confirmation on the happy path.
 These baselines inject no faults: filter/tournament receipt-fault recovery
 (F-68), F-70 regeneration recovery and combined restart qualification remain
 open.
+
+## F-68 filter/tournament receipt-fault recovery passed (2026-09-12)
+
+The combined runner gained `--round-recovery {filter,tournament}` (committed
+7b48d261 with 11 offline tests; README documents both shapes). The tournament
+mode denies the reduce Task's panel-landed status write with an owned
+ValidatingAdmissionPolicy — the write that precedes Project charging — and the
+filter mode denies the reduce acknowledgement after the charge has committed
+its bounded pending record. Both modes reuse the verified runtime archive and
+the full baseline check set.
+
+Two tournament laps failed on harness defects, never the product; each was
+fixed RED-first offline before the next lap. Lap 1 (runner 7b48d261) passed
+every recovery stage live but asserted the carried winner equals the winning
+candidate's UID; captured evidence showed s0 APPROVED/s1 BLOCKED correctly and
+TidepoolWinnerCarriedUID holding the winner's MERGE output Task UID (the
+filter flow, with no merge step, carries the candidate UID). Fixed in
+655c3317. Lap 2 (655c3317) raised inside the settlement window when polling
+landed between the acknowledgement marker write and the later pending-clear
+write; captured evidence showed the final tally exactly right (110 cents, 100
+tokens, one unknown dispatch). Both observers now wait out marker-set-with-
+pending-present while still raising on any wrong tally (9cfc99c4, offline
+suite 64 passing). An initial launch attempt also failed on a transient Docker
+"No such image" for the present manager image; a retry inspected it fine.
+
+Tournament lap 3 (runner 9cfc99c4) PASSED all 25 report records: six real
+seat receipts held uncharged before the panel-landed write (held budget 5
+cents/50 tokens), hold stable across a manager restart, one original seat Pod
+of candidate s1 removed before releasing the fault, settlement adding exactly
+the persisted panel usage once (105 cents = five known 1-cent seats + the
+missing seat's own 100-cent per-Job estimate; costSource mixed-usage-sources,
+costUnknown true, one unknown dispatch), s1 BLOCKED by its unavailable
+outcome, s0 the sole APPROVED winner with its merge output carried, full green
+completion (6/6 evaluators, single ledger debit, independent committed-result
+checker), and a final restart changing nothing. Evidence:
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-xuwjq058;
+report SHA256
+86426d133cba9de9fa248641bbc7aea6125209258fa05deb1734a333135c1555; log
+/tmp/tide-f68-tournament-recovery.log (all three laps). All 21 source
+snapshots match 9cfc99c4; cluster removal independently confirmed each lap.
+
+The filter lap (runner 9cfc99c4) PASSED all 25 records first try: the reduce
+charge held with its bounded pending record (lane reduce, sourceCostCents 2,
+dispatchID tide-reduce-<uid>-0), held settlement stable across restart,
+acknowledgement clearing pending without adding the committed cost again,
+full green completion (2/2 evaluators, ledger, checker), winner and original
+evaluator receipts preserved, and no recharge on final restart. Evidence:
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-06dym9dg;
+report SHA256
+18e4f16bc8c78aadae6dd41c1ce852892385daca29c26d78bbfbc44cd67c9383; log
+/tmp/tide-f68-filter-recovery.log.
+
+Filter/tournament runtime qualification is COMPLETE: happy-path baselines plus
+held-landing, interrupted-settlement, receipt-loss, blocked-candidate and
+restart-stability faults all carry owned-cluster evidence on the F-73 manager.
+gate_decision remains BLOCKED: F-70, combined negative/recovery/trust and
+approved third-party cases (260910-hvk), memory and M3/live evidence remain.
+No paid inference or cloud operation was used in any lap.

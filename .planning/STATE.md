@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Active F-68 receipt-fault recovery; filter/tournament runtime baselines passed
-stopped_at: Filter (2/2) and tournament (6/6) baselines passed on the F-73 manager; continue receipt-fault recovery
+status: F-68 filter/tournament runtime qualification COMPLETE; F-70 recovery next
+stopped_at: Both round-recovery fault matrices passed (25/25 each); next F-70 bounded regeneration checkpoint
 last_updated: "2026-09-12"
-last_activity: 2026-09-12 — F-73 manager rebuilt; filter and tournament runtime baselines passed end-to-end; evidence in active verification record
+last_activity: 2026-09-12 — filter/tournament receipt-fault recovery passed on owned clusters; two harness defects fixed RED-first; evidence in active verification record
 progress:
   total_phases: 13
   completed_phases: 13
@@ -32,7 +32,7 @@ Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-objec
 
 F-67 shared obligation classification is implemented across startup, endpoint admission and subtree accounting. Original Project scope and derived keys survive atomic publication; queued/completed-unsettled Jobs remain reserved and acknowledged Jobs are excluded. Failed reads and ambiguous legacy evidence keep recovery closed. Local verification is recorded in the active task; combined restart qualification remains open.
 
-F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Single-executor/planner and single-verifier readers now bind original Jobs; Task verifier cohort configuration is now pinned and locally verified; source-lifetime receipt retention is now implemented and locally verified. Shared panel metadata/ownership completeness is also verified. Tournament configuration is now pinned and locally verified. The rebuilt F-73 manager passed both happy-path round baselines in runtime (filter 2/2, tournament 6/6 evaluator seats; 20/20 report records each). Receipt-fault injection, final legacy/restart/TTL qualification remain. Historical Project attribution remains an unconfirmed risk.
+F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Single-executor/planner and single-verifier readers now bind original Jobs; Task verifier cohort configuration is now pinned and locally verified; source-lifetime receipt retention is now implemented and locally verified. Shared panel metadata/ownership completeness is also verified. Tournament configuration is now pinned and locally verified. Filter/tournament runtime qualification is COMPLETE on the F-73 manager: both happy-path baselines and both `--round-recovery` fault matrices passed on owned clusters (held panel-landing, interrupted settlement, receipt loss with the missing seat as one unknown estimate, blocked unavailable-outcome candidate, restart-no-recharge). Historical Project attribution remains an unconfirmed risk.
 
 F-70 records a source-level filter-regeneration recovery gap: parent iteration, next-round creation and old-reduce parking need a bounded decision checkpoint and interrupted-write qualification. Higher-level terminal/loop/halt recovery remains separately open. Combined runtime recovery still needs qualification with rebuilt images. Turbovec remains an optional future memory-index experiment.
 
@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-73 manager rebuilt; filter (2/2) and tournament (6/6) runtime baselines passed end-to-end; F-68 receipt-fault recovery remains
+Last activity: 2026-09-12 — filter/tournament receipt-fault recovery passed (25/25 both modes); F-68 round qualification complete; F-70 next
 
 ## Performance Metrics
 
@@ -172,12 +172,12 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-12
-Stopped at: Filter and tournament runtime baselines passed on the F-73 manager; next is filter/tournament receipt-fault recovery
+Stopped at: F-68 filter/tournament qualification complete (baselines + receipt-fault recovery); next is F-70 bounded regeneration checkpoint
 Resume file: .planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md
 
 ## Operator Next Steps
 
-- Continue 260910-jvl with F-68 filter/tournament receipt-fault recovery; both happy-path baselines passed on the rebuilt F-73 manager (filter 2/2, tournament 6/6). Hold tournament before its panel-landed status write; preserve one valid candidate, original cohort/Job/Project identities and stable usage across restart. Track F-70 interrupted outcome recovery separately. Then resume 260910-hvk combined negative/recovery/trust and approved third-party cases. The local happy path does not pass M0–M1.
+- Continue 260910-jvl with F-70: reproduce and fix the filter-regeneration recovery gap with a bounded decision checkpoint and interrupted-write tests before advancing the parent iteration; preserve the existing rung hold. F-68 filter/tournament qualification is complete (baselines + both fault matrices, 25/25 each, evidence in the active verification record). Then resume 260910-hvk combined negative/recovery/trust and approved third-party cases. The local happy path does not pass M0–M1.
 - Reuse the checked profile and 47-check component runner; requalify every contract change. Cold trust replacement/logical rollback and HTTP/2 processing limits passed. Keep physical etcd recovery, external fencing, clock skew, production resource enforcement and representative controller load as explicit gates. Keep the five-minute credential interval and distinguish gateway slots, durable debits, forwards and successful responses.
 - Qualify the complete manager → executor Job → gateway → approved third-party route with the authenticated policy service and Kubernetes ledger under Cilium. Combine live admission, expiry/revocation, proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve mandatory sandbox/Git/evidence boundaries. Do not promote a catalog or runtime image until M0–M1 passes.
 - Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.
