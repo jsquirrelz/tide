@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Active after F-67 obligation accounting; broader recovery remains open
-stopped_at: F-67 shared projection implemented; continue remaining F-68 and F-70
+status: Active after F-68 single-executor/planner binding; broader recovery remains open
+stopped_at: F-68 single-executor/planner binding implemented; continue verifier binding, retention and F-70
 last_updated: "2026-09-12"
-last_activity: 2026-09-12 — F-67 shared obligation projection; final evidence in active verification record
+last_activity: 2026-09-12 — F-68 single-executor/planner receipt binding; final evidence in active verification record
 progress:
   total_phases: 13
   completed_phases: 13
@@ -16,9 +16,9 @@ progress:
 
 # Project State
 
-F-67 now shares outstanding-obligation accounting across startup, endpoint
-admission and subtree views, with original Project scope and retained Job
-acknowledgements. The active task and production qualification remain incomplete.
+F-68 now binds single-executor/planner receipts to original dispatch Jobs,
+preserves usage independently of outcome parsing and retries ambiguous/API
+evidence. F-67 shared obligation accounting and retained acknowledgements remain. The active task and production qualification remain incomplete.
 Continue from [.continue-here.md](.continue-here.md).
 
 ## Project Reference
@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-67 obligation accounting implemented; remaining F-68 and F-70 are next
+Last activity: 2026-09-12 — F-68 single-executor/planner binding verified locally; remaining verifier binding, retention and F-70 are next
 
 ## Performance Metrics
 

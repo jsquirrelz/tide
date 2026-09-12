@@ -302,3 +302,55 @@ Final required checks:
 chart schema changed. No Kind cluster, paid inference or cloud/account operation
 was used. Combined manager restart, remaining F-68 receipt/cohort retention and
 binding, and F-70 outcome recovery remain open.
+
+## F-68 original single-executor/planner receipts — 2026-09-12
+
+The bounded goal covers Task executor and Project/Milestone/Phase/Plan planner
+receipt binding, conservative missing-usage recovery and local verification.
+Single-verifier binding, Job TTL/cohort retention, F-70 and combined runtime
+qualification are not closed by this slice. Production remains BLOCKED.
+
+| Check | Evidence |
+| --- | --- |
+| Original Pod ownership | Initial RED consumed a higher-attempt stale Pod and accepted duplicate/wrong-name owners. Bound collection selects the controlling original Job UID, including unlabelled duplicates, and rejects ambiguity. |
+| Independent usage/outcome | Initial RED lost readable usage with malformed outcomes and could not recover a missing Pod. The bound reader preserves usage, estimates only missing/invalid usage from the original Job, and marks absent outcomes failed. Known zero remains known. |
+| Five source kinds | Forty source-binding cases validate original Job/source/Project/attempt/terminal identity and retry missing/replaced Jobs and unavailable authoritative reads. |
+| Four planner handlers | Each actual planner handler records its original 75-cent estimate when the Pod is absent. |
+| Planner emission retry | RED advanced through the retry branch while a valid seven-cent receipt remained uncharged. GREEN settles the original planner dispatch before that early-return branch advances the source iteration. |
+| Synchronous backend | RED accepted a replaced Job when its cached original remained visible. GREEN uses the manager's uncached CompletionReader and rejects replacement. Backend and candidate salvage no longer use label-only production receipt selection. |
+| Deadline compatibility | RED lost cap_exceeded classification and completion time for a deadline-killed Job with no Pod. GREEN preserves both from original Job conditions. |
+| API/profile/overflow | Seventeen reader cases cover unavailable Pod reads, missing estimates, invalid pinned profiles, spoofed Pod estimates, namespace/owner ambiguity, overflow and receipt lifecycle behavior. |
+| Settlement retries | Existing Task missing-receipt, before/after tally-write and API fault matrices pass with production-equivalent Job owner and panel-seat metadata. |
+
+The final focused run passed: podjob 2.191s, controller 2.432s
+(`/tmp/tide-f68-final-focused.log`). An earlier full `make test` passed before the
+final backend cache/deadline corrections; final required checks follow below.
+The first lint pass identified excess backend method complexity; receipt
+collection was extracted without relaxing lint policy.
+
+No API schema, chart contract, dependency or live cluster changed. The manager
+now wires an uncached backend completion reader. Missing original Jobs and
+legacy estimates remain reconciliation conditions; Job retention is separate.
+
+Final required checks:
+
+- `make lint-fix`: exit 0, zero issues (`/tmp/tide-f68-lint.log`).
+- `make test`: exit 0 (`/tmp/tide-f68-full.log`); controller 114.828s,
+  podjob 20.688s, manager 3.151s, System-loop 17.647s. Generation, formatting,
+  vet and the complete short Go/unit-envtest tier passed; no generated drift.
+- `go test -race ./internal/controller ./internal/dispatch/podjob -run 'Test(Completed.*|BackendRunReceiptUsesOriginalJob|PlannerMissingReceipt.*|TaskMissingReceiptSettlement|ChildPlannerRollupRecovery)$' -count=1`:
+  exit 0; controller 16.404s, podjob 5.447s (`/tmp/tide-f68-race.log`).
+- `git diff --check`: passed. No generated manifest/deepcopy drift.
+
+Completion audit: all five production controller call sites use original-Job
+binding; synchronous backend and candidate salvage use the bound interface too.
+The manager supplies authoritative completion readers. Forty source-identity
+cases, seventeen reader cases, five planner completion cases, two backend cases
+and the existing Task settlement fault matrix pass. Required lint, full Go and
+focused race checks pass. The bounded implementation is ready to commit; this
+does not complete broader F-68 or the active multi-task recovery plan.
+
+Original RED evidence is in `/tmp/tide-f68-single-red.log`,
+`/tmp/tide-f68-emission-red.log`, `/tmp/tide-f68-backend-cache-red.log` and
+`/tmp/tide-f68-deadline-red.log`. Test source retains the regression cases;
+temporary logs are supporting local evidence rather than durable artifacts.

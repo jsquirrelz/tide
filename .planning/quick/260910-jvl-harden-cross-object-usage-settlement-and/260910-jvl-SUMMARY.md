@@ -232,3 +232,26 @@ Required lint (zero issues), full Go/unit-envtest and budget/endpoint race check
 passed. This completes the bounded F-67 implementation slice; Task 2 remains in progress for remaining F-68 and F-70 work. Combined
 restart qualification, M0–M3 and production remain open. No deployment or paid
 operation occurred.
+
+## F-68 single-executor/planner receipts — 2026-09-12
+
+Task executor and all four planner levels now bind production receipts to freshly
+read original Jobs and controlling Pod UIDs. Higher-attempt stale Pods cannot
+supply receipts; duplicate ownership and API/identity ambiguity retry without
+settling. Missing usage retains original estimates/profiles, known usage survives
+malformed outcomes, and missing outcomes cannot report success. The synchronous
+backend uses an uncached completion reader; candidate salvage also binds Jobs.
+
+RED tests additionally exposed planner emission retry skipping a seven-cent
+receipt, stale backend cache accepting replacement and lost deadline metadata.
+Each correction has a passing regression. VERIFICATION records the five-source
+identity matrix, reader cases, actual planner handlers, existing Task settlement
+faults and required final checks. Task 2 stays in progress: single-verifier
+binding, cohort/Job retention, F-70 and combined restart qualification remain.
+Production stays BLOCKED; no live cluster or paid operation was used.
+
+Final validation passed: zero-issue `make lint-fix`, full `make test` (controller
+114.828s), and focused receipt/settlement race checks (controller 16.404s,
+podjob 5.447s). Generation produced no tracked drift. The bounded
+single-executor/planner goal is complete at this checkpoint; broader gates above
+remain open.

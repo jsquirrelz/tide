@@ -559,6 +559,9 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 // Calling Run from inside Reconcile() is forbidden (Pitfall 1 — blocks the
 // reconciler goroutine on long-running I/O).
 type PodJobBackend struct {
+	// CompletionReader is uncached in the manager so a stale Job snapshot
+	// cannot authorize collection from a replaced dispatch.
+	CompletionReader  client.Reader
 	EndpointAdmission *EndpointAdmission
 
 	Client         client.Client
@@ -730,12 +733,28 @@ func (b *PodJobBackend) Run(ctx context.Context, in pkgdispatch.EnvelopeIn) (pkg
 		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("wait for job terminal state: %w", pollErr)
 	}
 
-	// 9. Read EnvelopeOut from PVC via the injected reader.
-	out, err := b.EnvReader.ReadOut(ctx, string(project.UID), in.TaskUID)
-	if err != nil {
-		return pkgdispatch.EnvelopeOut{}, err
+	// 9. Bind production receipts to the original dispatched Job.
+	return b.readRunReceipt(ctx, project, task, job, attempt)
+}
+
+func (b *PodJobBackend) readRunReceipt(ctx context.Context, project *tidev1alpha3.Project, task *tidev1alpha3.Task, job *batchv1.Job, attempt int) (pkgdispatch.EnvelopeOut, error) {
+	if bound, ok := b.EnvReader.(CompletedEnvelopeReader); ok {
+		reader := b.CompletionReader
+		if reader == nil {
+			reader = b.Client
+		}
+		current := &batchv1.Job{}
+		if err := reader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: JobName(task.UID, attempt)}, current); err != nil {
+			return pkgdispatch.EnvelopeOut{}, err
+		}
+		ref := metav1.GetControllerOf(current)
+		if (job.UID != "" && current.UID != job.UID) || ref == nil || ref.UID != task.UID || ref.Name != task.Name || ref.Kind != "Task" || ref.APIVersion != tidev1alpha3.GroupVersion.String() ||
+			current.Labels["tideproject.k8s/project-uid"] != string(project.UID) || current.Labels["tideproject.k8s/task-uid"] != string(task.UID) || current.Labels[owner.LabelAttempt] != strconv.Itoa(attempt) {
+			return pkgdispatch.EnvelopeOut{}, fmt.Errorf("original dispatch Job identity changed")
+		}
+		return bound.ReadCompletedOut(ctx, current)
 	}
-	return out, nil
+	return b.EnvReader.ReadOut(ctx, string(project.UID), string(task.UID))
 }
 
 // isJobTerminal returns true if the Job has a Complete or Failed condition with Status=True.

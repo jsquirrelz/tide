@@ -582,6 +582,7 @@ func main() {
 		ReadyForDispatch: reservationStore.RecoveryReady,
 	}
 	dispatcher := &podjob.PodJobBackend{
+		CompletionReader:  mgr.GetAPIReader(),
 		EndpointAdmission: endpointAdmission,
 		Client:            mgr.GetClient(),
 		Scheme:            mgr.GetScheme(),

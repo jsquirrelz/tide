@@ -382,3 +382,33 @@ historical proof retention, failed reads/writes, stale cache, overflow, reduce
 attempt zero and repair-before-status admission. The verification record contains
 final check results. This is local Go/unit/envtest evidence; Job retention, remaining
 F-68 binding, F-70 outcome recovery and combined runtime qualification remain open.
+
+## F-68 single/planner binding — 2026-09-12
+
+The active goal binds single-executor and all four planner receipt paths to their
+original dispatch Jobs. Initial RED reader cases consumed a stale higher-attempt
+Pod, accepted duplicate/mismatched ownership, and discarded accounting evidence
+when a Pod or outcome was unavailable. The new production reader selects by the
+controlling original Job UID, preserves usage independently of outcome decoding,
+and uses the original estimate/profile for missing usage. Missing outcomes become
+failed outcomes; API/identity ambiguity returns no consumable receipt.
+
+Controller reads now fetch the original Job through CompletionReader and validate
+source UID/name/kind, Project UID, attempt, Job UID/name and terminal state before
+reading Pods. The synchronous backend and candidate salvage collection also use
+the bound path. In-process test/filesystem readers retain their explicit seam.
+Five-source identity matrices, seventeen reader cases, all four planner missing-Pod
+handlers and the existing Task receipt/write-fault matrix pass focused checks.
+Task fixtures needed the owner references and panel-seat metadata that production
+Jobs carry. No production identity checks were relaxed for those fixtures.
+
+Additional RED cases exposed a seven-cent planner receipt skipped by the
+emission-retry early return, a stale backend Job cache accepting replacement,
+and lost deadline classification/time for a missing Pod. Settlement now precedes
+emission retry; the manager supplies an uncached backend CompletionReader; missing
+receipt synthesis retains original terminal Job deadline metadata. Expanded
+API/profile/ownership and overflow checks pass. Required lint reports zero issues;
+final full Go/race outcomes and the checkpoint are recorded in VERIFICATION.
+
+Remaining single-verifier binding, Job TTL/cohort-configuration retention, F-70
+outcome recovery and combined runtime qualification remain separate work.

@@ -687,8 +687,11 @@ func (r *PhaseReconciler) handleJobCompletion(ctx context.Context, ph *tideproje
 	envReaderPresent := r.Deps.EnvReader != nil
 	if r.Deps.EnvReader != nil {
 		var readErr error
-		out, readErr = r.Deps.EnvReader.ReadOut(ctx, projectUID, string(ph.UID))
+		out, readErr = readCompletedReceipt(ctx, completionAPIReader(r.Deps.CompletionReader, r.Client), r.Deps.EnvReader, projectUID, ph, completedJob)
 		if readErr != nil {
+			if retryableReceiptRead(readErr) {
+				return ctrl.Result{}, readErr
+			}
 			// Non-fatal: log and defer to hasChildPlans fallback.
 			logger.Error(readErr, "phase planner envelope tiny-status read failed (non-fatal); deferring to children-based succession", "phase", ph.Name)
 		} else {

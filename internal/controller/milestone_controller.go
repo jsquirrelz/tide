@@ -739,8 +739,11 @@ func (r *MilestoneReconciler) handleJobCompletion(ctx context.Context, ms *tidep
 	envReaderPresent := r.Deps.EnvReader != nil
 	if r.Deps.EnvReader != nil {
 		var readErr error
-		out, readErr = r.Deps.EnvReader.ReadOut(ctx, projectUID, string(ms.UID))
+		out, readErr = readCompletedReceipt(ctx, completionAPIReader(r.Deps.CompletionReader, r.Client), r.Deps.EnvReader, projectUID, ms, completedJob)
 		if readErr != nil {
+			if retryableReceiptRead(readErr) {
+				return ctrl.Result{}, readErr
+			}
 			// Non-fatal: log and defer to the hasChildPhases fallback below.
 			// The fallback uses BoundaryDetected (all-children-Succeeded) as the succession
 			// signal, which is safe regardless of the envelope — it does not depend on ChildCount.

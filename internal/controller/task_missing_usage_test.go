@@ -106,8 +106,10 @@ func TestTaskMissingReceiptSettlement(t *testing.T) {
 						}
 						if seats > 1 {
 							job.Name += fmt.Sprintf("-seat%d", i)
+							job.Labels["tideproject.k8s/verify-seat"] = strconv.Itoa(i)
 						}
 						job.UID = types.UID(fmt.Sprintf("missing-job-%d", i))
+						job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(task, tidev1.GroupVersion.WithKind("Task"))}
 						job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: metav1.Now()}}
 						jobs[i] = job
 						objects = append(objects, job)

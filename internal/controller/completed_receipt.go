@@ -1,0 +1,76 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	tide "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	batchv1 "k8s.io/api/batch/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// readCompletedReceipt binds production reads to a freshly fetched original
+// Job. In-process readers keep their existing explicit test/filesystem seam.
+func readCompletedReceipt(ctx context.Context, reader client.Reader, env podjob.EnvelopeReader, projectUID string, source client.Object, job *batchv1.Job) (dispatch.EnvelopeOut, error) {
+	bound, ok := env.(podjob.CompletedEnvelopeReader)
+	if !ok {
+		return env.ReadOut(ctx, projectUID, string(source.GetUID()))
+	}
+	fail := func(err error) (dispatch.EnvelopeOut, error) {
+		return dispatch.EnvelopeOut{}, fmt.Errorf("%w: original completion Job: %w", podjob.ErrEnvelopeReadUnavailable, err)
+	}
+	if reader == nil || job == nil || job.UID == "" || source.GetUID() == "" || projectUID == "" {
+		return fail(fmt.Errorf("missing dispatch identity"))
+	}
+	kind, attempt, err := completionSourceIdentity(source)
+	if err != nil {
+		return fail(err)
+	}
+	current := &batchv1.Job{}
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(job), current); err != nil {
+		return fail(err)
+	}
+	role := "planner"
+	name := podjob.PlannerJobName(strings.ToLower(kind), string(source.GetUID()), attempt)
+	if kind == "Task" {
+		role = "executor"
+		name = podjob.JobName(source.GetUID(), attempt)
+	}
+	ref := metav1.GetControllerOf(current)
+	if current.UID != job.UID || current.Name != name || current.Namespace != source.GetNamespace() ||
+		current.Labels["tideproject.k8s/task-uid"] != string(source.GetUID()) || current.Labels["tideproject.k8s/project-uid"] != projectUID ||
+		current.Labels["tideproject.k8s/attempt"] != strconv.Itoa(attempt) || current.Labels["tideproject.k8s/role"] != role ||
+		ref == nil || ref.APIVersion != tide.GroupVersion.String() || ref.Kind != kind || ref.UID != source.GetUID() || ref.Name != source.GetName() {
+		return fail(fmt.Errorf("source, Project, attempt or ownership mismatch"))
+	}
+	return bound.ReadCompletedOut(ctx, current)
+}
+
+func completionSourceIdentity(source client.Object) (string, int, error) {
+	switch v := source.(type) {
+	case *tide.Project:
+		return "Project", 1, nil
+	case *tide.Milestone:
+		return "Milestone", 1, nil
+	case *tide.Phase:
+		return "Phase", 1, nil
+	case *tide.Plan:
+		return "Plan", int(v.Status.LoopStatus.Iteration) + 1, nil
+	case *tide.Task:
+		return "Task", v.Status.Attempt, nil
+	default:
+		return "", 0, fmt.Errorf("unsupported completion source %T", source)
+	}
+}
+
+func completionAPIReader(reader client.Reader, fallback client.Reader) client.Reader {
+	if reader != nil {
+		return reader
+	}
+	return fallback
+}

@@ -2087,8 +2087,11 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 		// use project.UID as both projectUID and parentUID (the envelope is keyed by
 		// the parent's UID, and the Project IS the parent at the project level).
 		var readErr error
-		out, readErr = r.Deps.EnvReader.ReadOut(ctx, string(project.UID), string(project.UID))
+		out, readErr = readCompletedReceipt(ctx, completionAPIReader(r.Deps.CompletionReader, r.Client), r.Deps.EnvReader, string(project.UID), project, completedJob)
 		if readErr != nil {
+			if retryableReceiptRead(readErr) {
+				return ctrl.Result{}, readErr
+			}
 			logger.Error(readErr, "project planner envelope tiny-status read failed (non-fatal)", "project", project.Name)
 		} else {
 			envReadOK = true

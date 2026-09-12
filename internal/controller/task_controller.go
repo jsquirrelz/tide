@@ -2093,7 +2093,7 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 	}()
 
 	// Read the EnvelopeOut from the PVC-backed reader (Blocker #2/#3 path).
-	out, err := r.Deps.EnvReader.ReadOut(ctx, string(project.UID), string(task.UID))
+	out, err := readCompletedReceipt(ctx, completionAPIReader(r.Deps.CompletionReader, r.Client), r.Deps.EnvReader, string(project.UID), task, completedJob)
 	if err != nil {
 		if retryableReceiptRead(err) {
 			return ctrl.Result{}, err

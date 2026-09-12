@@ -785,8 +785,11 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 	}
 
 	var readErr error
-	out, readErr = r.Deps.EnvReader.ReadOut(ctx, projectUID, string(plan.UID))
+	out, readErr = readCompletedReceipt(ctx, completionAPIReader(r.Deps.CompletionReader, r.Client), r.Deps.EnvReader, projectUID, plan, completedJob)
 	if readErr != nil {
+		if retryableReceiptRead(readErr) {
+			return ctrl.Result{}, readErr
+		}
 		// Non-fatal: log and defer to children-based succession (Pitfall-1 parity with
 		// milestone_controller.go:535-539 and phase_controller.go:476-479). A transient
 		// read error must not permanently wedge the Plan — the envelope is a status
@@ -808,6 +811,14 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 	// stays planner-authored: this synthesizes a Finding FROM the miss
 	// detail, it never fabricates children.
 	if isEmissionMiss(out, envReadOK) {
+		// This branch returns before normal planner settlement and can advance
+		// the source iteration. A valid bound receipt must be acknowledged first.
+		if project != nil {
+			dispatchID := podjob.PlannerJobName("plan", string(plan.UID), int(plan.Status.LoopStatus.Iteration)+1)
+			if err := budget.RollUpPlannerUsage(ctx, r.Client, project, plan, out.Usage, dispatchID); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
 		syntheticOut := pkgdispatch.EnvelopeOut{
 			CompletedAt: time.Now(),
 			Verdict: &pkgdispatch.GateDecision{

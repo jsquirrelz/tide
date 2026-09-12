@@ -1,0 +1,126 @@
+package podjob
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+)
+
+// CompletedEnvelopeReader consumes a caller-validated original terminal Job.
+type CompletedEnvelopeReader interface {
+	ReadCompletedOut(context.Context, *batchv1.Job) (dispatch.EnvelopeOut, error)
+}
+
+// ReadCompletedOut reads one original terminal executor/planner Job. The caller
+// must freshly validate the Job against its source and current dispatch. Missing
+// outcome data yields a failed outcome with retained usage; ambiguous ownership
+// or unavailable API data yields no consumable result.
+func (r *PodStatusEnvelopeReader) ReadCompletedOut(ctx context.Context, job *batchv1.Job) (dispatch.EnvelopeOut, error) {
+	invalid := func(message string) (dispatch.EnvelopeOut, error) {
+		return dispatch.EnvelopeOut{}, fmt.Errorf("%w: %s", ErrEnvelopeReadUnavailable, message)
+	}
+	if r.Client == nil || job == nil || job.UID == "" || job.Name == "" || job.Namespace == "" || !isJobTerminal(job) {
+		return invalid("completed receipt requires an identified terminal Job and reader")
+	}
+	role := job.Labels["tideproject.k8s/role"]
+	if (role != "executor" && role != "planner") || job.Labels["tideproject.k8s/task-uid"] == "" || job.Labels["tideproject.k8s/project-uid"] == "" || job.Labels["tideproject.k8s/estimated-cost"] == "" {
+		return invalid("completed receipt has incomplete original dispatch metadata")
+	}
+	fallback, err := UnknownCompletionUsage([]*batchv1.Job{job})
+	if err != nil {
+		return invalid(err.Error())
+	}
+	var pods corev1.PodList
+	// Ownership is authoritative, so missing or changed Pod labels cannot hide a
+	// second Pod belonging to this Job or replace the original dispatch profile.
+	if err := r.Client.List(ctx, &pods, client.InNamespace(job.Namespace)); err != nil {
+		return dispatch.EnvelopeOut{}, fmt.Errorf("%w: list original Job Pods: %w", ErrEnvelopeReadUnavailable, err)
+	}
+	var selected *corev1.Pod
+	for i := range pods.Items {
+		pod := &pods.Items[i]
+		ref := metav1.GetControllerOf(pod)
+		if ref == nil || ref.UID != job.UID {
+			continue
+		}
+		if ref.APIVersion != "batch/v1" || ref.Kind != "Job" || ref.Name != job.Name || selected != nil {
+			return invalid("completed receipt has ambiguous Pod ownership")
+		}
+		selected = pod
+	}
+	out := missingCompletedOut(job, fallback)
+	if selected == nil {
+		return out, nil
+	}
+	for _, status := range selected.Status.ContainerStatuses {
+		if status.Name != ContainerNameSubagent || status.State.Terminated == nil {
+			continue
+		}
+		bound := &corev1.Pod{ObjectMeta: job.ObjectMeta}
+		message, err := terminationMessageWithUsage(bound, status.State.Terminated, 1)
+		if err != nil || message == "" {
+			return out, nil
+		}
+		return decodeCompletedSingleReceipt(message, out)
+	}
+	return out, nil
+}
+
+func decodeCompletedSingleReceipt(message string, fallback dispatch.EnvelopeOut) (dispatch.EnvelopeOut, error) {
+	var receipt struct {
+		Usage dispatch.Usage `json:"usage"`
+	}
+	if err := json.Unmarshal([]byte(message), &receipt); err != nil {
+		return fallback, nil
+	}
+	if err := ValidateCompletedPanelUsage([]PanelSeatResult{{Usage: receipt.Usage}}); err != nil {
+		return dispatch.EnvelopeOut{}, fmt.Errorf("%w: %w", ErrEnvelopeReadUnavailable, err)
+	}
+	fallback.Usage = receipt.Usage
+	var fields map[string]json.RawMessage
+	var out dispatch.EnvelopeOut
+	if err := json.Unmarshal([]byte(message), &out); err != nil {
+		return fallback, nil
+	}
+	_ = json.Unmarshal([]byte(message), &fields)
+	if len(fields["exitCode"]) == 0 || string(fields["exitCode"]) == "null" {
+		return fallback, nil
+	}
+	if out.CompletedAt.IsZero() {
+		out.CompletedAt = fallback.CompletedAt
+	}
+	if out.Reduce == nil {
+		var stub dispatch.TerminationStub
+		if err := json.Unmarshal([]byte(message), &stub); err == nil && stub.ReduceWinner != "" {
+			out.Reduce = &dispatch.ReduceOutcome{Winner: stub.ReduceWinner}
+		}
+	}
+	return out, nil
+}
+
+func missingCompletedOut(job *batchv1.Job, usage dispatch.Usage) dispatch.EnvelopeOut {
+	out := dispatch.EnvelopeOut{ExitCode: 1, Reason: "original Job has no readable outcome receipt", Usage: usage}
+	if job.Status.CompletionTime != nil {
+		out.CompletedAt = job.Status.CompletionTime.Time
+	}
+	for _, condition := range job.Status.Conditions {
+		if condition.Status != corev1.ConditionTrue || (condition.Type != batchv1.JobComplete && condition.Type != batchv1.JobFailed) {
+			continue
+		}
+		if !condition.LastTransitionTime.IsZero() {
+			out.CompletedAt = condition.LastTransitionTime.Time
+		}
+		if condition.Type == batchv1.JobFailed && condition.Reason == "DeadlineExceeded" {
+			out.TerminalReason = dispatch.TerminalReasonCapExceeded
+			out.Reason = "wall-clock cap exceeded (ActiveDeadlineSeconds): pod was SIGKILLed before it could write out.json"
+		}
+	}
+	return out
+}

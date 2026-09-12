@@ -57,6 +57,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/harness/redact"
 	"github.com/jsquirrelz/tide/internal/owner"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
@@ -512,7 +513,14 @@ func (r *TaskReconciler) collectCandidateChildCRDs(ctx context.Context, projectU
 	}
 	for i := range siblings {
 		s := &siblings[i]
-		envOut, err := r.Deps.EnvReader.ReadOut(ctx, projectUID, string(s.UID))
+		reader := completionAPIReader(r.Deps.CompletionReader, r.Client)
+		job := &batchv1.Job{}
+		if _, bound := r.Deps.EnvReader.(podjob.CompletedEnvelopeReader); bound {
+			if err := reader.Get(ctx, client.ObjectKey{Namespace: s.Namespace, Name: podjob.JobName(s.UID, s.Status.Attempt)}, job); err != nil {
+				continue
+			}
+		}
+		envOut, err := readCompletedReceipt(ctx, reader, r.Deps.EnvReader, projectUID, s, job)
 		if err != nil {
 			continue
 		}
