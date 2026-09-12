@@ -28,6 +28,7 @@ from configuration import render_workloads
 from recovery import Authority
 from forward import GATEWAY
 from fixtures import SCHEMA
+from api_reads import read_with_retry
 from check import tasks_complete, one_authorized_forward, imported_image_digest, artifact_task
 from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
 from receipt_recovery import qualify_receipt_recovery
@@ -149,7 +150,16 @@ def main():
     records, owned = [], False
     def kube(*args, namespace=NS, **kw):
         scope = ["-n", namespace] if namespace else []
-        return command(["kubectl", "--kubeconfig", str(kubeconfig), *scope, *args], **kw)
+        def execute():
+            return command(["kubectl", "--kubeconfig", str(kubeconfig), *scope, *args], **kw)
+        if args and args[0] == "get":
+            kw.setdefault("timeout", 30)
+            def retried(attempt, error):
+                with (evidence / "api-read-retries.jsonl").open("a") as output:
+                    output.write(json.dumps({"attempt": attempt, "error": error}) + "\n")
+                print("Retrying read-only Kubernetes get after TLS handshake timeout", flush=True)
+            return read_with_retry(execute, retried)
+        return execute()
     def apply(items, name):
         path = evidence / (name + ".json")
         path.write_text(json.dumps({"apiVersion": "v1", "kind": "List", "items": items}))

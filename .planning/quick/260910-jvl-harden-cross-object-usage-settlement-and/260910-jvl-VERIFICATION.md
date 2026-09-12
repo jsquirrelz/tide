@@ -922,3 +922,23 @@ Temporary test environment locator: `/tmp/tide-f72-env-path`.
 The runtime image must be rebuilt with the regenerated models before another
 filter baseline. Neither this failed baseline nor local schema checks close
 F-68 receipt-fault qualification. No owned run remains active.
+
+## F-68 baseline polling correction (2026-09-12)
+
+Runner a4debb34 with rebuilt model schemas stopped on a kubectl get TLS
+handshake timeout before the candidate round. Final capture subsequently read
+six objects, eight Pods and 73 events; no captured Job was Failed. This is a
+transport-interrupted baseline, not evidence for or against F-72 completion.
+After the three differing baseline failures, the harness was reassessed rather
+than repeating an unchanged run. Only read-only get calls now retry the observed
+`net/http: TLS handshake timeout`, at most three attempts with two-second pauses
+and a 30-second per-process default. Errors are captured privately. Forbidden,
+NotFound, other failures and all mutations retain their prior failure behavior.
+All 50 offline tests and git diff --check pass.
+
+Runtime 21347 exited 1, its capture/cleanup completed, and owned cluster absence
+was independently confirmed. All 15 saved Python sources match committed
+runner a4debb34. Private log: /tmp/tide-f72-filter-runtime.log; evidence:
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-1xdzk12n.
+Report SHA256: 56de00369bc59a78c63790db8ada32cdc049d6d28a804ee7d4f9d8600743e890.
+A fresh run with bounded read retries is still required; F-68 remains active.
