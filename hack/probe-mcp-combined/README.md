@@ -45,6 +45,14 @@ usage from the original Job estimate/profile, fail the unavailable outcome
 without a verifier dispatch, and retain identical accounting after another
 restart. Independent Git/MCP checks still prove the executor performed its work.
 
+`--panel-recovery` qualifies a three-seat quorum panel. After all real seats
+approve, a Pod-list RBAC denial must cause retry without charge or outcome
+advancement. After access is restored, changed manager defaults and an unlabelled
+duplicate Pod must preserve the original pinned cohort and block collection.
+Removing one original receipt must retain the other seats' known usage, estimate
+only the missing seat, and fail the unavailable outcome despite quorum. Another
+manager restart checks that the aggregate is not charged again.
+
 The runner generates a unique cluster name and private kubeconfig. It captures
 source, image identities, manifests, request bodies, logs and receipts outside
 the repository with restrictive permissions. Those files contain disposable

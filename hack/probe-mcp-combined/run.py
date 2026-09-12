@@ -33,6 +33,7 @@ from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
 from receipt_recovery import qualify_receipt_recovery
 from settlement_recovery import acknowledgement_fault, interrupt_executor_settlement, recovered_executor
 from missing_receipt_recovery import charge_fault, remove_executor_receipt, missing_task_terminal, qualify_missing_restart
+from panel_recovery import panel_configuration, panel_charge_fault, recover_panel, qualify_panel_restart
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -126,9 +127,12 @@ def main():
     parser.add_argument("--receipt-recovery", action="store_true", help="qualify settled manager restart and receipt retention beyond 600 seconds")
     parser.add_argument("--settlement-recovery", action="store_true", help="restart after a real executor charge but before its source acknowledgement")
     parser.add_argument("--missing-executor-receipt", action="store_true", help="remove a real uncharged executor Pod and qualify original-estimate fallback and legacy TTL migration")
+    parser.add_argument("--panel-recovery", action="store_true", help="qualify pinned quorum panel under API denial, ownership ambiguity and missing receipt")
     args = parser.parse_args()
     if args.missing_executor_receipt and (args.receipt_recovery or args.settlement_recovery):
         parser.error("missing executor receipt uses a separate expected-failure run")
+    if args.panel_recovery and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt):
+        parser.error("panel recovery uses a separate expected-failure run")
     os.umask(0o077)
     evidence = Path(tempfile.mkdtemp(prefix="tide-mcp-combined-"))
     sources = {p.name: p.read_text() for p in Path(__file__).parent.glob("*.py")}
@@ -329,6 +333,8 @@ except Exception as e:
         manager = deployment("manager", IMAGES["manager"], args=["--config=/config/config.yaml", "--leader-elect=true", "--metrics-bind-address=0", "--webhook-cert-path=/tls",
                               "--credproxy-image=" + IMAGES["proxy"], '--verify-levels-json={"task":{"enabled":true}}'],
                              secrets={"manager-config": "/config", "manager-tls": "/tls"}, env=env, account="manager", port=9443)
+        if args.panel_recovery:
+            manager["spec"]["template"]["spec"]["containers"][0]["args"][-1] = "--verify-levels-json=" + json.dumps(panel_configuration())
         manager["spec"]["template"]["spec"]["volumes"].append({"name": "workspace", "persistentVolumeClaim": {"claimName": "tide-projects"}})
         manager["spec"]["template"]["spec"]["containers"][0]["readinessProbe"] = {"httpGet": {"path": "/readyz", "port": 8081}, "periodSeconds": 2}
         manager["spec"]["replicas"] = 0
@@ -345,6 +351,8 @@ except Exception as e:
             apply(acknowledgement_fault(NS), "executor-ack-fault")
         if args.missing_executor_receipt:
             apply(charge_fault(NS), "executor-charge-fault")
+        if args.panel_recovery:
+            apply(panel_charge_fault(NS), "panel-charge-fault")
         kube("scale", "deployment/manager", "--replicas=1")
         kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
         record("shipped-manager-running", True)
@@ -354,6 +362,9 @@ except Exception as e:
         missing_boundary = None
         if args.missing_executor_receipt:
             missing_boundary = remove_executor_receipt(kube, evidence, record, wait_for)
+        panel_boundary = None
+        if args.panel_recovery:
+            panel_boundary = recover_panel(kube, apply, evidence, record, wait_for, runtime_ref, NS)
         observed_jobs, observed_pods = {}, {}
         def task_done():
             for kind, history in [("jobs", observed_jobs), ("pods", observed_pods)]:
@@ -365,9 +376,9 @@ except Exception as e:
                     raise AssertionError("dispatched Job failed: " + job["metadata"]["name"])
             tasks = json.loads(kube("get", "tasks", "-o", "json"))["items"]
             (evidence / "tasks.json").write_text(json.dumps(tasks, indent=2))
-            return missing_task_terminal(tasks) if missing_boundary else tasks_complete(tasks)
+            return missing_task_terminal(tasks) if missing_boundary or panel_boundary else tasks_complete(tasks)
         wait_for("manager Task completion", task_done, 600)
-        record("manager-task-failed-without-original-outcome" if missing_boundary else "manager-task-succeeded", True)
+        record("manager-task-failed-without-original-outcome" if missing_boundary or panel_boundary else "manager-task-succeeded", True)
         if pending_boundary:
             project = json.loads(kube("get", "project", "combined", "-o", "json"))
             tasks = json.loads(kube("get", "tasks", "-o", "json"))["items"]
@@ -397,6 +408,8 @@ except Exception as e:
         record("independent-committed-result-check", receipt["upstreamResultMatched"] and receipt["cleanWorktree"])
         if missing_boundary:
             qualify_missing_restart(kube, evidence, record, missing_boundary)
+        if panel_boundary:
+            qualify_panel_restart(kube, evidence, record, panel_boundary)
         if args.receipt_recovery or args.settlement_recovery:
             qualify_receipt_recovery(kube, evidence, record, wait_for, wait_for_ttl=args.receipt_recovery)
         record("production-enablement-remains-blocked", True, remaining="combined negative/recovery matrix, public third-party, memory, M3/live evidence")
