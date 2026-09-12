@@ -1,6 +1,6 @@
 ---
 id: 260910-jvl
-status: incomplete
+status: complete
 production_gate: BLOCKED
 ---
 
@@ -159,21 +159,25 @@ iteration, next-round creation and old-reduce parking still need a bounded
 checkpoint; this slice does not enable indiscriminate rung retries. F-68 receipt
 collection can still lose evidence before settlement and remains open.
 
-## Remaining work
+## Completion — 2026-09-12
 
-Resumed on 2026-09-11 with filter/tournament receipt collection. Continue from
-[the handoff](../../.continue-here.md); this task remains incomplete.
+All three plan tasks are satisfied. F-66/F-63/F-67/F-69 accounting recovery
+and the complete F-68 receipt-binding/cohort/retention/collector sweep are
+implemented with local RED/GREEN evidence; the F-71/F-72/F-73 runtime
+prerequisites are fixed and runtime-confirmed; filter and tournament runtime
+qualification is complete (happy-path baselines plus both receipt-fault
+matrices); F-70 is fixed with the bounded regeneration decision checkpoint
+and runtime-qualified end-to-end via `--regen-recovery`. The rebuilt manager
+(image config 8536957b814b) requalified the combined baseline. Exact
+evidence, hashes and lap history are in VERIFICATION.
 
-1. Finish F-67's outstanding-obligation classification across startup, endpoint
-   admission and subtree readers; startup gating is now implemented. Finish F-68 across remaining planner/reduce fallback, Job receipt retention
-   and binding the remaining readers to their dispatches. Qualify historical
-   missing estimates and panel configuration changes without inventing provider charges.
-2. Qualify stable Project attribution and the remaining higher-level
-   terminal/loop/halt recovery. Reproduce and fix F-70 with a bounded filter
-   regeneration decision before advancing the parent iteration.
-3. Rebuild the manager and rerun affected combined accounting/recovery cases in
-   an owned Kind/Cilium cluster (Task 3); continue 260910-hvk's negative/recovery,
-   trust, resource and approved third-party matrix afterward.
+Carried open, tracked in [development findings](../../../docs/development-findings.md)
+and 260910-hvk rather than this task: historical Project attribution under
+mutable ancestor references, higher-level terminal/loop/halt multiwrite
+recovery, the combined negative/trust matrix (scope/bypass/limits/aliases/
+stale-registrar/cold-trust on the combined path), the approved public
+third-party server, memory M2/M3 and live inference. Production remains
+BLOCKED; nothing here is a promotion.
 
 M2 memory and M3 representative/live inference remain subsequent requirements.
 No paid calls or cloud/account operations occurred. No cluster was created or

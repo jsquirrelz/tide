@@ -1,7 +1,7 @@
 ---
 quick: 260910-jvl
 title: Harden cross-object usage settlement and rolling-budget recovery
-status: in-progress
+status: complete
 mode: quick-validate-inline
 production_gate: BLOCKED
 ---

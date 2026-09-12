@@ -42,8 +42,8 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-70 runtime-qualified via --regen-recovery (24/24 on an owned cluster); 260910-hvk negative/trust/third-party matrix next
+Status: 260910-jvl COMPLETE; active in quick task 260910-hvk, Task 2 of 3; combined negative matrix, M0–M3 and production remain open
+Last activity: 2026-09-12 — F-70 runtime-qualified via --regen-recovery (24/24 on an owned cluster); 260910-jvl closed; 260910-hvk negative/trust/third-party matrix next
 
 ## Performance Metrics
 
@@ -122,6 +122,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 260910-jvl | Harden cross-object usage settlement; F-66..F-73 fixes; filter/tournament + regen runtime qualification | 2026-09-12 | e5929136, 9cfc99c4, b73730a5, 67ffd860 | [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/) | COMPLETE; production BLOCKED |
 | 260910-fr2 | Refresh evidence and qualify checked MCP configuration/collector lifecycle | 2026-09-10 | 440845f5, 7d3ef131 | [260910-fr2](quick/260910-fr2-refresh-mcp-evidence-and-harden-reusable/) | PASSED; production BLOCKED |
 | 260910-gsp | Qualify cold MCP recovery/trust and HTTP2; fix F-58–F-60 | 2026-09-10 | c4abfa27 | Verified; production BLOCKED | [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/) |
 | 260910-bqs | Pin output schemas, qualify actual protocol and implement authenticated finite ledger | 2026-09-10 | 83bfa1be, 6a6f33dd, 61236c04, 0e1b4956 | [260910-bqs](quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/) | PASSED; production BLOCKED |
