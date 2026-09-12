@@ -551,28 +551,38 @@ except Exception as e:
             qualify_negative_restart(kube, evidence, record, wait_for)
             remaining = "trust replacement/registrar fencing, public third-party, memory, M2/M3 live evidence"
         if args.trust_recovery:
+            # Deletion needs the running manager's cleanup finalizers and is
+            # not part of the trust proof: clear the superseded Project and
+            # runner-owned Jobs under the old trust before fencing.
+            kube("delete", "project", "combined", timeout=90)
+            kube("delete", "job", "seed", "check", "--ignore-not-found=true")
+            wait_for("superseded project cascade removed", lambda: superseded_project_removed(kube), 240)
             trust_state = begin_rotation(kube, evidence, record, wait_for)
             replace_registrar(kube, record, trust_state)
             (evidence / "signing-old.pem").write_text(private)
             private2, public2, jwks2 = signing_material()
             rotation_authority = Authority()
-            apply([manager_config_secret(private2, catalog), policy_tls_secret(rotation_authority, public2),
-                   gateway_tls_secret(rotation_authority, jwks2, authority.pem + rotation_authority.pem)], "rotated-trust")
-            kube("scale", "deployment/manager", "--replicas=1")
-            kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
-            kube("delete", "project", "combined", timeout=90)
-            kube("delete", "job", "seed", "check", "--ignore-not-found=true")
-            wait_for("superseded project cascade removed", lambda: superseded_project_removed(kube), 180)
+            # Recreate round-one bootstrap ordering under the fence: the new
+            # Project, its seeded repository and its declared branch all exist
+            # before any manager can observe them, exactly as round one did
+            # (whose Project even predated the webhook installation).
+            kube("delete", "validatingwebhookconfiguration", "validating-webhook-configuration", namespace=None)
             apply([make_project("combined-2")], "project-2")
             project2_uid = json.loads(kube("get", "project", "combined-2", "-o", "json"))["metadata"]["uid"]
-            apply([manager_config_secret(private2, build_catalog(project2_uid))], "manager-config-2")
+            apply([manager_config_secret(private2, build_catalog(project2_uid)),
+                   policy_tls_secret(rotation_authority, public2),
+                   gateway_tls_secret(rotation_authority, jwks2, authority.pem + rotation_authority.pem)], "rotated-trust")
             apply([obj("Job", "seed-2", spec={"backoffLimit": 0, "template": {"spec": make_seed_pod(project2_uid)}})], "seed-2")
             kube("wait", "--for=condition=Complete", "job/seed-2", "--timeout=120s", timeout=130)
+            kube("patch", "project", "combined-2", "--subresource=status", "--type=merge", "-p", json.dumps({"status": {"git": {"branchName": "main"}}}))
+            apply(hooks, "webhooks-2")
             apply([gateway_config_secret(s, project2_uid) for s in ("a", "b")], "gateway-config-2")
             for name in ("policy-a", "policy-b", "gateway-a", "gateway-b"):
                 kube("scale", "deployment/" + name, "--replicas=1", namespace=LEDGER)
             for name in ("gateway-a", "gateway-b", "policy-a", "policy-b"):
                 kube("rollout", "status", "deployment/" + name, "--timeout=120s", namespace=LEDGER, timeout=130)
+            kube("scale", "deployment/manager", "--replicas=1")
+            kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
             record("trust-rotated-and-services-restarted", True)
             qualify_stale_registrar(kube, evidence, record, kubeconfig, trust_state)
             registrar_unused = evidence / "registrar-unused.kubeconfig"
@@ -588,10 +598,6 @@ except Exception as e:
             kube("rollout", "status", "deployment/negative", "--timeout=90s", timeout=100)
             result = json.loads(kube("exec", "deployment/negative", "--", "python", "/negative/negative_client.py", "trust", timeout=90))
             record("stale-signing-authority-denied-at-both-gateways", result["passed"], statuses=result["statuses"])
-            def catalog_visible():
-                return project2_uid in kube("exec", "deployment/manager", "--", "cat", "/config/catalog.json")
-            wait_for("rotated catalog visible to the manager", catalog_visible, 240)
-            kube("patch", "project", "combined-2", "--subresource=status", "--type=merge", "-p", json.dumps({"status": {"git": {"branchName": "main"}}}))
             observed2 = {}
             def task2_done():
                 for job_item in json.loads(kube("get", "jobs", "-o", "json"))["items"]:
