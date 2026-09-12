@@ -921,21 +921,21 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 			task.Status.StartedAt = &now
 			Expect(k8sClient.Status().Patch(ctx, &task, statusPatch)).To(Succeed())
 
-			// handleJobCompletion is called directly below (mirrors the
-			// child_rollup_idempotency_test.go precedent for Milestone/Phase/
-			// Plan) — it only reads completedJob.CreationTimestamp, so this
-			// object never needs to exist in the API server.
-			jobName := podjob.JobName(task.UID, task.Status.Attempt)
-			if task.Status.Attempt == 0 {
-				jobName = podjob.JobName(task.UID, 1)
-			}
-			job := &batchv1.Job{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:              jobName,
-					Namespace:         "default",
-					CreationTimestamp: metav1.Now(),
+			// Completion must observe the original terminal Job in the API,
+			// including the manager cache used by settlement acknowledgement.
+			job := &batchv1.Job{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: podjob.JobName(task.UID, task.Status.Attempt)}, job)).To(Succeed())
+			jobPatch := client.MergeFrom(job.DeepCopy())
+			job.Status = batchv1.JobStatus{
+				StartTime:      new(metav1.NewTime(time.Now().Add(-time.Second))),
+				CompletionTime: new(metav1.Now()), Succeeded: 1,
+				Conditions: []batchv1.JobCondition{
+					{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue},
+					{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
 				},
 			}
+			Expect(k8sClient.Status().Patch(ctx, job, jobPatch)).To(Succeed())
+			waitForChildRollupVersion(ctx, job)
 
 			// First terminal envelope.
 			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{

@@ -195,7 +195,7 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
 				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 			}
-			if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); bErr != nil {
+			if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); bErr != nil {
 				logger.Error(bErr, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 			}
 			// D-04/WARNING-3: zero floor-clearers is a failed verification
@@ -256,7 +256,7 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 		if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), "", true); emitErr != nil {
 			logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
 		}
-		if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); bErr != nil {
+		if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); bErr != nil {
 			logger.Error(bErr, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 		}
 	}
@@ -948,6 +948,10 @@ func (r *TaskReconciler) dispatchOneTournamentPanelSeat(ctx context.Context, tas
 	job.Name = jobName
 	job.Labels[owner.LabelProject] = project.Name
 	job.Labels[owner.LabelFilterVerifier] = "true"
+	if job.Annotations == nil {
+		job.Annotations = make(map[string]string)
+	}
+	job.Annotations[budget.ReduceDispatchAnnotation] = budget.ReduceDispatchID(task)
 	job.Labels[owner.LabelVerifySeat] = strconv.Itoa(seatIdx)
 	if job.Spec.Template.Labels == nil {
 		job.Spec.Template.Labels = map[string]string{}

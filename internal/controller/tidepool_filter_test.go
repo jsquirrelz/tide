@@ -310,6 +310,7 @@ func TestDispatchTidepoolReduce_Filter_CreatesThreeReadOnlyVerifierJobs(t *testi
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).WithStatusSubresource(reduce).Build()
 
 	r := newFilterTestReconciler(c, s)
+	r.Deps.ReserveEstimateCents = 10
 	siblings := []tideprojectv1alpha3.Task{*cands[0], *cands[1], *cands[2]}
 
 	if _, err := r.dispatchTidepoolReduce(context.Background(), reduce, project, siblings); err != nil {
@@ -336,6 +337,21 @@ func TestDispatchTidepoolReduce_Filter_CreatesThreeReadOnlyVerifierJobs(t *testi
 	}
 	if len(jobs.Items) != 3 {
 		t.Fatalf("got %d jobs, want 3 (one K=1 filter-verifier per succeeded sibling)", len(jobs.Items))
+	}
+
+	// Kubernetes assigns these UIDs on create; the fake client does not.
+	for i := range jobs.Items {
+		jobs.Items[i].UID = types.UID(fmt.Sprintf("filter-job-%d", i))
+		if err := c.Update(context.Background(), &jobs.Items[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recovered := budget.NewRecoveringReservationStore()
+	if err := budget.RederiveReservations(context.Background(), c, recovered); err != nil {
+		t.Fatalf("original reducer attempt zero did not recover: %v", err)
+	}
+	if recovered.TotalReservedForProject(project) != 30 {
+		t.Fatalf("queued and terminal-unsettled filter Jobs lost reservations: %d", recovered.TotalReservedForProject(project))
 	}
 
 	seenCandidateUIDs := make(map[string]bool, 3)

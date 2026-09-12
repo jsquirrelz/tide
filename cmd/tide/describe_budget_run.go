@@ -212,7 +212,7 @@ func renderEnvelopeRow(
 	if err != nil {
 		return fmt.Errorf("compute settled spend for %s/%s: %w", kind, name, err)
 	}
-	uids, err := budget.DescendantTaskUIDs(ctx, c, ns, kind, name)
+	uids, err := budget.DescendantReservationUIDs(ctx, c, ns, kind, name)
 	if err != nil {
 		return fmt.Errorf("compute descendant tasks for %s/%s: %w", kind, name, err)
 	}

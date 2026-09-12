@@ -39,7 +39,7 @@ Do not assume a status marker on another object supplies atomic settlement.
 
 <task type="auto">
   <name>2. Introduce bounded recoverable cross-object settlement</name>
-  <files>api/v1alpha3/*_types.go; internal/budget/; internal/controller/; internal/dispatch/podjob/; cmd/manager/main.go; generated CRDs/deepcopies through make only</files>
+  <files>api/v1alpha3/*_types.go; internal/budget/; internal/controller/; internal/dispatch/podjob/; cmd/manager/main.go; cmd/tide/budget.go; cmd/tide/describe_budget_run.go; generated CRDs/deepcopies through make only</files>
   <action>
     Specify the transaction and fault boundaries before implementation. Carry
     source UID, dispatch identity and an authoritative completion fence. Prefer

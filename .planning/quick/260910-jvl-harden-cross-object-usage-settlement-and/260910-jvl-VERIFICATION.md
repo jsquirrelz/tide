@@ -261,3 +261,44 @@ Logs: `/tmp/tide-jvl-receipts-red.log`,
 `/tmp/tide-jvl-receipts-full.log`. Initial sandbox/cache and tool-download
 failures were retried with approved access and are not behavioral RED evidence.
 The final required suite passed after both lint findings were corrected.
+
+## F-67 shared outstanding obligations — 2026-09-12
+
+This bounded implementation slice covers shared financial projection and local
+recovery checks. Task 2 and the production gate remain incomplete/BLOCKED.
+
+| Boundary | Observed result |
+| --- | --- |
+| Queued/running/completed/failed versus acknowledged | Initial RED lifecycle cases lost queued and terminal-unsettled reservations; shared classifier preserves them and excludes acknowledgements. |
+| Cross-family identities | Root/child planners, higher verifiers, Task executor/verifier/panel, filter and tournament exercise outstanding and paid states. Ordinary panels share an estimate; tournament seats retain individual derived estimates. |
+| Project isolation and atomic publication | RED global headroom coupled two Projects. Scoped totals now publish with reservation amounts under one lock; failed reads preserve the previous snapshot and closed startup gate. |
+| Missing/invalid evidence | Missing/malformed estimates, absent/replaced sources, malformed dispatch identities and read faults reject the complete projection. Explicit zero remains valid. |
+| Historical acknowledgement | Two settled attempts retain Job-bound proof after the source marker advances and the source is deleted. Before/after metadata write failures retain pending state and retry without an additional debit. |
+| Cache lag | Deterministic RED rejected a stale reread after a successful source status write. Retention now uses the confirmed returned source. Focused controller envtest passed. |
+| Reduce attempt zero | Family and actual filter dispatch recovery RED exposed reduce attempt zero versus verifier Job attempt one. Pinned original reduce IDs preserve queued and completed-unsettled derived reservations. |
+| Repair Job before source status | RED rejected named endpoint attempt two while source remained attempt one. Validated later Jobs remain outstanding; admission and restart reconstruction now retain the ten-cent repair obligation. |
+| Endpoint/subtree/CLI | RED admitted completed-unsettled cost under a fifteen-cent cap, double-counted panel estimates, or omitted derived/intermediate-rung reservations. Shared projection and expanded descendant identities correct those views. |
+| Overflow | RED arithmetic wrap opened headroom. Invalid/overflowing totals now fail closed. |
+
+The full Go suite initially exposed a System-pool estimate-label compatibility
+regression and a controller fixture whose actual Job was not terminal. Both were
+corrected; the latter then exposed the production cache-lag issue above. System
+Jobs stay outside production accounting. Envtest fixtures now persist actual
+terminal Job status and wait for the controller cache where required.
+
+Final required checks:
+
+- `make lint-fix`: exit 0, zero issues (`/tmp/tide-f67-lint.log`).
+- `make test`: exit 0 (`/tmp/tide-f67-full.log`); controller 144.739s,
+  System-loop 21.808s, budget 19.661s, podjob 20.910s, CLI 8.663s.
+  Generation, formatting, vet and the complete short Go/unit-envtest tier passed.
+- The first final rerun stopped before tests because controller-gen could not
+  read a Go cache entry. The permitted retry above passed without code changes.
+- `go test -race ./internal/budget ./internal/dispatch/podjob -count=1`: exit 0;
+  budget 24.815s, podjob 23.131s (`/tmp/tide-f67-race.log`).
+- `git diff --check`: passed. Generated manifests/deepcopies have no tracked drift.
+
+ No API or
+chart schema changed. No Kind cluster, paid inference or cloud/account operation
+was used. Combined manager restart, remaining F-68 receipt/cohort retention and
+binding, and F-70 outcome recovery remain open.

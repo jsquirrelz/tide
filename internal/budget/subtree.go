@@ -27,7 +27,6 @@ package budget
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -58,6 +57,16 @@ import (
 // result — a caller comparing spend against a cap must never authorize
 // against an undercount.
 func DescendantTaskUIDs(ctx context.Context, c client.Client, ns, kind, name string) ([]string, error) {
+	return descendantSpendUIDs(ctx, c, ns, kind, name, false)
+}
+
+// DescendantReservationUIDs includes planner and verifier sources at every rung,
+// as well as Task leaves. Reservations follow the same ownership tree as spend.
+func DescendantReservationUIDs(ctx context.Context, c client.Client, ns, kind, name string) ([]string, error) {
+	return descendantSpendUIDs(ctx, c, ns, kind, name, true)
+}
+
+func descendantSpendUIDs(ctx context.Context, c client.Client, ns, kind, name string, includeRungs bool) ([]string, error) {
 	var phases tidev1alpha3.PhaseList
 	if err := c.List(ctx, &phases, client.InNamespace(ns)); err != nil {
 		return nil, fmt.Errorf("budget: DescendantTaskUIDs: list phases: %w", err)
@@ -72,8 +81,11 @@ func DescendantTaskUIDs(ctx context.Context, c client.Client, ns, kind, name str
 	}
 
 	phaseExists := make(map[string]struct{}, len(phases.Items))
+	phaseUIDs := make(map[string]string, len(phases.Items))
+	planUIDs := make(map[string]string, len(plans.Items))
 	for i := range phases.Items {
 		phaseExists[phases.Items[i].Name] = struct{}{}
+		phaseUIDs[phases.Items[i].Name] = string(phases.Items[i].UID)
 	}
 
 	planExists := make(map[string]struct{}, len(plans.Items))
@@ -83,6 +95,7 @@ func DescendantTaskUIDs(ctx context.Context, c client.Client, ns, kind, name str
 	for i := range plans.Items {
 		p := &plans.Items[i]
 		planExists[p.Name] = struct{}{}
+		planUIDs[p.Name] = string(p.UID)
 		if _, ok := phaseExists[p.Spec.PhaseRef]; ok {
 			plansByPhase[p.Spec.PhaseRef] = append(plansByPhase[p.Spec.PhaseRef], p.Name)
 		}
@@ -103,18 +116,24 @@ func DescendantTaskUIDs(ctx context.Context, c client.Client, ns, kind, name str
 	seen := make(map[string]struct{})
 	out := make([]string, 0, len(tasks.Items))
 	addTask := func(uid string) {
-		if _, dup := seen[uid]; dup {
+		if _, dup := seen[uid]; dup || uid == "" {
 			return
 		}
 		seen[uid] = struct{}{}
 		out = append(out, uid)
 	}
 	addPlan := func(planName string) {
+		if includeRungs {
+			addTask(planUIDs[planName])
+		}
 		for _, uid := range tasksByPlan[planName] {
 			addTask(uid)
 		}
 	}
 	addPhase := func(phaseName string) {
+		if includeRungs {
+			addTask(phaseUIDs[phaseName])
+		}
 		for _, planName := range plansByPhase[phaseName] {
 			addPlan(planName)
 		}
@@ -141,6 +160,17 @@ func DescendantTaskUIDs(ctx context.Context, c client.Client, ns, kind, name str
 			addPhase(name)
 		}
 	case "milestone":
+		if includeRungs {
+			var milestones tidev1alpha3.MilestoneList
+			if err := c.List(ctx, &milestones, client.InNamespace(ns)); err != nil {
+				return nil, err
+			}
+			for _, ms := range milestones.Items {
+				if ms.Name == name && ms.UID != "" {
+					addTask(string(ms.UID))
+				}
+			}
+		}
 		for _, phaseName := range phasesByMilestone[name] {
 			addPhase(phaseName)
 		}
@@ -219,50 +249,16 @@ func subtreeSettledAndUIDs(ctx context.Context, c client.Client, ns, kind, name 
 	return settled, uids, nil
 }
 
-// SubtreeCommittedCents returns (settled, reserved) for the named node's
-// subtree — settled from the same derivation as SubtreeSettledCents,
-// reserved from the live in-process ReservationStore (D-10, the manager's
-// own ledger; store.TotalReservedFor already collapses duplicate UIDs). This
-// is the MANAGER-path derivation, the authoritative source while the
-// process is up; SubtreeReservedFromJobs is the out-of-process (dashboard)
-// equivalent reading the SAME source RederiveReservations itself rebuilds
-// the store from on restart (D-62-07e) — never a second ledger.
-//
-// EXACT-MATCH BY DESIGN (F2): reserved is computed via TotalReservedFor,
-// which does exact-match lookups against bare Task UIDs and does not see a
-// tidepool sibling's derived filter/tournament-seat reservation keys. This
-// is deliberate — every OVR-03 per-node budget envelope and `tide
-// describe-budget` keep their current headroom behavior; generalizing
-// derived-key awareness to all subtree accounting is a separate decision
-// (RESEARCH Open Question 2, deferred). ONLY the cull refund — which must
-// measure exactly what it is about to release — uses
-// SubtreeCommittedCentsIncludingDerived below.
+// SubtreeCommittedCents returns Task leaf settled spend and outstanding
+// reservations for every source in the named ownership subtree, including
+// planners, higher-level verifiers and derived filter/tournament keys. The live
+// store holds the same projection rebuilt by RederiveReservations.
 func SubtreeCommittedCents(ctx context.Context, c client.Client, store *ReservationStore, ns, kind, name string) (settled, reserved int64, err error) {
-	settled, uids, err := subtreeSettledAndUIDs(ctx, c, ns, kind, name)
+	settled, err = SubtreeSettledCents(ctx, c, ns, kind, name)
 	if err != nil {
 		return 0, 0, err
 	}
-	reserved = store.TotalReservedFor(uids)
-	return settled, reserved, nil
-}
-
-// SubtreeCommittedCentsIncludingDerived is the CULL-PATH variant (F2) of
-// SubtreeCommittedCents: identical settled derivation (shared via
-// subtreeSettledAndUIDs, so the two can never drift on descendant
-// resolution or settled spend), but reserved additionally includes the
-// subtree's derived verifier-slot reservation keys via
-// store.TotalReservedForIncludingDerived.
-//
-// Only the cull refund calls this — cullRefund's buildCullRefundPlan must
-// measure committed spend against exactly what refundSeed is about to
-// release with ReleaseDerived, or the refund arithmetic under-counts
-// committed spend and over-refunds the ancestor envelope. Every other
-// consumer of subtree accounting (OVR-03 envelopes, `tide describe-budget`,
-// the dashboard) keeps using the exact-match SubtreeCommittedCents on
-// purpose — see that function's own doc comment for why generalizing this
-// is deferred (RESEARCH Open Question 2).
-func SubtreeCommittedCentsIncludingDerived(ctx context.Context, c client.Client, store *ReservationStore, ns, kind, name string) (settled, reserved int64, err error) {
-	settled, uids, err := subtreeSettledAndUIDs(ctx, c, ns, kind, name)
+	uids, err := DescendantReservationUIDs(ctx, c, ns, kind, name)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -270,28 +266,16 @@ func SubtreeCommittedCentsIncludingDerived(ctx context.Context, c client.Client,
 	return settled, reserved, nil
 }
 
-// eligibleReservedJob is the SOLE Job-filter predicate for reserved-headroom
-// accounting — factored out of SubtreeReservedFromJobs so SubtreeSpendIndex
-// (Task 1, Phase 62-11) shares it verbatim instead of re-deriving the same
-// rules a second time (the two paths must never drift). Mirrors
-// RederiveReservations' scan EXACTLY: same Status.Active>0 in-flight filter,
-// same system-level evaluator Job skip, same malformed/zero-label skip.
-// Returns ok=false when the Job should not count toward any node's reserved
-// total; callers apply their own taskUID-membership filter on top, since
-// that varies per node/subtree while eligibility does not.
-func eligibleReservedJob(job *batchv1.Job) (taskUID string, cents int64, ok bool) {
-	if job.Status.Active <= 0 {
-		return "", 0, false // completed — no longer holds reserved headroom
+// SubtreeCommittedCentsIncludingDerived is the cull refund measurement. It
+// includes only the Task keys (bare and derived) that the existing refund path
+// releases. General subtree enforcement additionally includes planner sources.
+func SubtreeCommittedCentsIncludingDerived(ctx context.Context, c client.Client, store *ReservationStore, ns, kind, name string) (settled, reserved int64, err error) {
+	settled, uids, err := subtreeSettledAndUIDs(ctx, c, ns, kind, name)
+	if err != nil {
+		return 0, 0, err
 	}
-	if job.Labels[levelLabel] == systemLevel {
-		return "", 0, false // eval-budget pool spend, never production (T-55-21)
-	}
-	rawCents := job.Labels[reservedCostLabel]
-	cents, err := strconv.ParseInt(rawCents, 10, 64)
-	if err != nil || cents <= 0 {
-		return "", 0, false // malformed or zero — conservative: no headroom assumed
-	}
-	return job.Labels[taskUIDLabel], cents, true
+	reserved = store.TotalReservedForIncludingDerived(uids)
+	return settled, reserved, nil
 }
 
 // SubtreeReservedFromJobs is the SAME source of truth the in-process
@@ -310,19 +294,18 @@ func SubtreeReservedFromJobs(ctx context.Context, c client.Client, ns string, ta
 		want[u] = struct{}{}
 	}
 	var jobs batchv1.JobList
-	if err := c.List(ctx, &jobs, client.InNamespace(ns), client.HasLabels{reservedCostLabel}); err != nil {
+	if err := c.List(ctx, &jobs, client.InNamespace(ns)); err != nil {
 		return 0, fmt.Errorf("budget: SubtreeReservedFromJobs: list jobs: %w", err)
 	}
+	obligations, err := OutstandingObligations(ctx, c, jobs.Items)
+	if err != nil {
+		return 0, err
+	}
 	var total int64
-	for i := range jobs.Items {
-		taskUID, cents, ok := eligibleReservedJob(&jobs.Items[i])
-		if !ok {
-			continue
+	for _, o := range obligations {
+		if _, wanted := want[o.SourceUID]; wanted {
+			total += o.Cents
 		}
-		if _, wanted := want[taskUID]; !wanted {
-			continue
-		}
-		total += cents
 	}
 	return total, nil
 }
@@ -387,6 +370,10 @@ func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.R
 	if jobsReader == nil {
 		jobsReader = c
 	}
+	var milestones tidev1alpha3.MilestoneList
+	if err := c.List(ctx, &milestones, client.InNamespace(ns)); err != nil {
+		return nil, err
+	}
 	var phases tidev1alpha3.PhaseList
 	if err := c.List(ctx, &phases, client.InNamespace(ns)); err != nil {
 		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list phases: %w", err)
@@ -400,7 +387,7 @@ func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.R
 		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list tasks: %w", err)
 	}
 	var jobs batchv1.JobList
-	if err := jobsReader.List(ctx, &jobs, client.InNamespace(ns), client.HasLabels{reservedCostLabel}); err != nil {
+	if err := jobsReader.List(ctx, &jobs, client.InNamespace(ns)); err != nil {
 		return nil, fmt.Errorf("budget: SubtreeSpendIndex: list jobs: %w", err)
 	}
 
@@ -431,20 +418,19 @@ func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.R
 	}
 
 	// Per-Task leaf actuals — settled from LoopStatus.CostCents, reserved
-	// from the IDENTICAL Job predicate SubtreeReservedFromJobs applies
-	// (eligibleReservedJob), so the two paths cannot drift (D-62-11a).
+	// from the same obligation projection used by startup and admission.
 	settledByUID := make(map[string]int64, len(tasks.Items))
 	for i := range tasks.Items {
 		t := &tasks.Items[i]
 		settledByUID[string(t.UID)] = t.Status.LoopStatus.CostCents
 	}
 	reservedByUID := make(map[string]int64, len(jobs.Items))
-	for i := range jobs.Items {
-		taskUID, cents, ok := eligibleReservedJob(&jobs.Items[i])
-		if !ok {
-			continue
-		}
-		reservedByUID[taskUID] += cents
+	obligations, err := OutstandingObligations(ctx, jobsReader, jobs.Items)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range obligations {
+		reservedByUID[o.SourceUID] += o.Cents
 	}
 
 	totals := make(map[string]nodeTotals, len(tasks.Items)+len(plans.Items)+len(phases.Items))
@@ -463,7 +449,8 @@ func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.R
 	// addressable by its own name per DescendantTaskUIDs semantics).
 	for i := range plans.Items {
 		p := &plans.Items[i]
-		var s, r int64
+		var s int64
+		r := reservedByUID[string(p.UID)]
 		for _, uid := range tasksByPlan[p.Name] {
 			s += settledByUID[uid]
 			r += reservedByUID[uid]
@@ -474,7 +461,8 @@ func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.R
 	// Phase level — sum of member (non-orphan) Plans' totals.
 	for i := range phases.Items {
 		ph := &phases.Items[i]
-		var s, r int64
+		var s int64
+		r := reservedByUID[string(ph.UID)]
 		for _, planName := range plansByPhase[ph.Name] {
 			pt := totals[spendIndexKey("plan", planName)]
 			s += pt.settled
@@ -488,8 +476,16 @@ func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.R
 	for i := range phases.Items {
 		milestoneNames[phases.Items[i].Spec.MilestoneRef] = struct{}{}
 	}
+	for _, ms := range milestones.Items {
+		milestoneNames[ms.Name] = struct{}{}
+	}
 	for msName := range milestoneNames {
 		var s, r int64
+		for _, ms := range milestones.Items {
+			if ms.Name == msName {
+				r += reservedByUID[string(ms.UID)]
+			}
+		}
 		for _, phaseName := range phasesByMilestone[msName] {
 			pt := totals[spendIndexKey("phase", phaseName)]
 			s += pt.settled

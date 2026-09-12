@@ -50,7 +50,7 @@ func newSubtreeFakeClient(t *testing.T, objs ...client.Object) client.Client {
 	if err := tidev1alpha3.AddToScheme(s); err != nil {
 		t.Fatalf("AddToScheme tidev1alpha3: %v", err)
 	}
-	return fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).Build()
+	return fake.NewClientBuilder().WithScheme(s).WithObjects(reservationFixtureObjects(objs...)...).Build()
 }
 
 func makeMilestoneForSubtreeTest(name string) *tidev1alpha3.Milestone {
@@ -306,11 +306,7 @@ func TestSubtreeCommittedCents_ReturnsSettledAndReservedSeparately(t *testing.T)
 	}
 }
 
-// TestSubtreeCommittedCentsIncludingDerived_IncludesDerivedReserved proves
-// the cull-path variant (F2) reports a reserved total that additionally
-// includes the subtree's derived verifier-slot keys, while
-// SubtreeCommittedCents keeps its original exact-match reserved total
-// unchanged — the two must never drift on settled, only on reserved.
+// Both enforcement and cull measurement include derived Task reservations.
 func TestSubtreeCommittedCentsIncludingDerived_IncludesDerivedReserved(t *testing.T) {
 	ms := makeMilestoneForSubtreeTest("ms1")
 	ph := makePhaseForSubtreeTest("ph1", "ms1")
@@ -327,8 +323,8 @@ func TestSubtreeCommittedCentsIncludingDerived_IncludesDerivedReserved(t *testin
 	if err != nil {
 		t.Fatalf("SubtreeCommittedCents: %v", err)
 	}
-	if exactSettled != 500 || exactReserved != 300 {
-		t.Fatalf("SubtreeCommittedCents: settled=%d reserved=%d; want 500/300 (derived key excluded)", exactSettled, exactReserved)
+	if exactSettled != 500 || exactReserved != 400 {
+		t.Fatalf("SubtreeCommittedCents: settled=%d reserved=%d; want 500/400 (derived verifier included)", exactSettled, exactReserved)
 	}
 
 	derivedSettled, derivedReserved, err := SubtreeCommittedCentsIncludingDerived(context.Background(), c, store, "default", "Milestone", "ms1")
@@ -391,17 +387,21 @@ func makeReservedJob(name, taskUID, level string, active int32, reservedCents st
 
 // TestSubtreeReservedFromJobs_MirrorsRederiveReservationsSkipRules proves
 // this is the SAME source of truth RederiveReservations rebuilds the store
-// from: only active, non-system, well-labeled Jobs for a wanted task UID
+// from: only outstanding, non-system Jobs for a wanted source UID
 // are counted.
 func TestSubtreeReservedFromJobs_MirrorsRederiveReservationsSkipRules(t *testing.T) {
 	active := makeReservedJob("j-active", "uid-t1", "task", 1, "600")
-	inactive := makeReservedJob("j-done", "uid-t1", "task", 0, "999")      // Active=0 — skipped
+	inactive := makeReservedJob("j-done", "uid-done", "task", 0, "999")    // terminal and acknowledged by the fixture
 	systemJob := makeReservedJob("j-system", "uid-t1", "system", 1, "888") // system level — skipped
 	malformed := makeReservedJob("j-malformed", "uid-t1", "task", 1, "not-a-number")
-	zero := makeReservedJob("j-zero", "uid-t1", "task", 1, "0")
+	zero := makeReservedJob("j-zero", "uid-zero", "task", 1, "0")
 	notWanted := makeReservedJob("j-other-task", "uid-not-in-set", "task", 1, "777")
 
-	c := newSubtreeFakeClient(t, active, inactive, systemJob, malformed, zero, notWanted)
+	c := newSubtreeFakeClient(t, active, inactive, systemJob, zero, notWanted)
+	invalid := newSubtreeFakeClient(t, malformed)
+	if _, err := SubtreeReservedFromJobs(context.Background(), invalid, "default", []string{"uid-t1"}); err == nil {
+		t.Fatal("malformed estimate opened headroom")
+	}
 
 	got, err := SubtreeReservedFromJobs(context.Background(), c, "default", []string{"uid-t1"})
 	if err != nil {
@@ -478,7 +478,7 @@ func spendIndexFixtureObjects() []client.Object {
 	orphanTask := makeTaskForSubtreeTest("orphan-t", "orphan-pl", "uid-orphan", 50)
 
 	jActive := makeReservedJob("j-active-t1", "uid-t1", "task", 1, "200")
-	jDone := makeReservedJob("j-done-t2", "uid-t2", "task", 0, "999")       // Active=0 — skipped
+	jDone := makeReservedJob("j-done-t2", "uid-t2", "task", 0, "999")       // terminal and acknowledged by the fixture
 	jSystem := makeReservedJob("j-system-t3", "uid-t3", "system", 1, "888") // system level — skipped
 	jOrphan := makeReservedJob("j-active-orphan", "uid-orphan", "task", 1, "25")
 
@@ -741,5 +741,42 @@ func TestReservedCostJobSelectorMatchesLabelFilter(t *testing.T) {
 	}}
 	if !sel.Matches(k8slabels.Set(arbitraryValue.Labels)) {
 		t.Errorf("selector did not match a Job with an arbitrary label value, want Exists-only match")
+	}
+}
+
+func TestSubtreeIncludesPlannerLevelObligations(t *testing.T) {
+	objects := reservationFixtureObjects(spendIndexFixtureObjects()...)
+	var plan *tidev1alpha3.Plan
+	for _, obj := range objects {
+		if p, ok := obj.(*tidev1alpha3.Plan); ok && p.Name == "pl1" {
+			plan = p
+		}
+	}
+	plan.UID = "plan-uid"
+	job := makeReservedJob("tide-verifier-plan-plan-uid-1", "plan-uid", "plan", 1, "30")
+	job.UID = "plan-verifier-job"
+	job.Labels["tideproject.k8s/role"] = "verifier"
+	job.Labels["tideproject.k8s/attempt"] = "1"
+	job.Labels[projectUIDLabel] = "reservation-project-uid"
+	job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(plan, tidev1alpha3.GroupVersion.WithKind("Plan"))}
+	objects = append(objects, job)
+	c := newSubtreeFakeClient(t, objects...)
+	store := NewRecoveringReservationStore()
+	if err := RederiveReservations(context.Background(), c, store); err != nil {
+		t.Fatal(err)
+	}
+	idx, err := SubtreeSpendIndex(context.Background(), c, nil, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range [][2]string{{"Plan", "pl1"}, {"Phase", "ph1"}, {"Milestone", "ms1"}} {
+		_, reserved, err := SubtreeCommittedCents(context.Background(), c, store, "default", node[0], node[1])
+		if err != nil || reserved != 230 {
+			t.Errorf("live %v reserved=%d err=%v, want230", node, reserved, err)
+		}
+		_, reserved = idx.For(node[0], node[1])
+		if reserved != 230 {
+			t.Errorf("index %v reserved=%d want230", node, reserved)
+		}
 	}
 }

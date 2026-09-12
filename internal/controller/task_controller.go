@@ -837,7 +837,7 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 	// 14-RESEARCH.md §Root Cause). setBudgetBlockedIfNeeded is bidirectional and
 	// also handles cap-raise recovery: when IsCapExceeded becomes false it
 	// clears the condition so dispatch can resume.
-	if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+	if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); err != nil {
 		logf.FromContext(ctx).Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)")
 	}
 
@@ -899,7 +899,7 @@ func (r *TaskReconciler) gateChecks(ctx context.Context, task *tideprojectv1alph
 		logf.FromContext(ctx).V(1).Info("dispatch held: insufficient reservation headroom",
 			"task", task.Name,
 			"spent", project.Status.Budget.CostSpentCents,
-			"reserved", r.Deps.Reservations.TotalReserved(),
+			"reserved", r.Deps.Reservations.TotalReservedForProject(project),
 			"estimate", r.Deps.ReserveEstimateCents,
 			"cap", project.Spec.Budget.AbsoluteCapCents)
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 30 * time.Second}}, nil
@@ -1724,7 +1724,7 @@ func (r *TaskReconciler) createDispatchJob(ctx context.Context, task *tideprojec
 	// (including AlreadyExists-as-success). Reserve only when a non-zero estimate
 	// is configured; same-key re-Reserve on retry dispatch is an intentional overwrite.
 	if r.Deps.ReserveEstimateCents > 0 {
-		r.Deps.Reservations.Reserve(string(task.UID), r.Deps.ReserveEstimateCents)
+		r.Deps.Reservations.ReserveForProject(project, string(task.UID), r.Deps.ReserveEstimateCents)
 	}
 
 	// Step 12: Patch Status.Phase=Running + Condition Running=True, Reason=Dispatched.
@@ -2324,7 +2324,7 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 	// is the first moment where CostSpentCents may cross the cap (RESEARCH §Root Cause,
 	// Architecture diagram). Bidirectional: also clears the condition when a cap raise
 	// brings IsCapExceeded back to false. Non-fatal: the task is already terminal.
-	if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+	if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); err != nil {
 		logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 	}
 
@@ -2985,7 +2985,7 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 	}
 
 	if r.Deps.ReserveEstimateCents > 0 {
-		r.Deps.Reservations.Reserve(string(task.UID), r.Deps.ReserveEstimateCents)
+		r.Deps.Reservations.ReserveForProject(project, string(task.UID), r.Deps.ReserveEstimateCents)
 		reserved = true
 	}
 	releaseOnError := func() {
@@ -3189,7 +3189,7 @@ func (r *TaskReconciler) dispatchVerifyPanel(
 				"desired", desired, "already", already, "incremental", incremental, "task", task.Name)
 			return ctrl.Result{RequeueAfter: 30 * time.Second}, false, nil
 		}
-		r.Deps.Reservations.Reserve(string(task.UID), desired)
+		r.Deps.Reservations.ReserveForProject(project, string(task.UID), desired)
 		reserved = true
 	}
 	releaseOnError := func() {
@@ -3917,7 +3917,7 @@ func (r *TaskReconciler) handleTidepoolJudgeCompletion(ctx context.Context, task
 			if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricReasonInternal, true); emitErr != nil {
 				logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
 			}
-			if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+			if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); err != nil {
 				logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 			}
 			return ctrl.Result{}, nil
@@ -3934,7 +3934,7 @@ func (r *TaskReconciler) handleTidepoolJudgeCompletion(ctx context.Context, task
 		if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, "", true); emitErr != nil {
 			logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
 		}
-		if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+		if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); err != nil {
 			logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 		}
 	}
@@ -4200,6 +4200,10 @@ func (r *TaskReconciler) dispatchOneFilterVerifier(ctx context.Context, task *ti
 	// partition key readVerifierTermination (podjob/backend.go) splits on:
 	// ReadVerifierOut skips it, ReadFilterVerifierOut requires it.
 	job.Labels[owner.LabelFilterVerifier] = "true"
+	if job.Annotations == nil {
+		job.Annotations = make(map[string]string)
+	}
+	job.Annotations[budget.ReduceDispatchAnnotation] = budget.ReduceDispatchID(task)
 	job.Spec.Template.Labels[owner.LabelFilterVerifier] = "true"
 
 	// Owned by the REDUCE task (not the sibling): TaskReconciler's
@@ -4387,7 +4391,7 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
 				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 			}
-			if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+			if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); err != nil {
 				logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 			}
 			// Phase 59-08 D-07: zero floor-clearers routes through
@@ -4437,7 +4441,7 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 		if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), "", true); emitErr != nil {
 			logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
 		}
-		if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+		if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); err != nil {
 			logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 		}
 	}
@@ -4531,7 +4535,7 @@ func (r *TaskReconciler) finishVerifierTerminal(ctx context.Context, task *tidep
 	if emitErr := r.emitTaskMetrics(ctx, task, project, out.Usage, out.CompletedAt, metricFailureReason, true); emitErr != nil {
 		logger.Error(emitErr, "failed to emit verifier task metrics (non-fatal)", "task", task.Name)
 	}
-	if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReserved()); err != nil {
+	if err := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); err != nil {
 		logger.Error(err, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 	}
 }
@@ -5048,7 +5052,7 @@ func (r *TaskReconciler) dispatchRepairAttempt(ctx context.Context, task *tidepr
 	// repair path. Only the admitted fresh attempt receives this reservation.
 
 	if r.Deps.ReserveEstimateCents > 0 {
-		r.Deps.Reservations.Reserve(string(task.UID), r.Deps.ReserveEstimateCents)
+		r.Deps.Reservations.ReserveForProject(project, string(task.UID), r.Deps.ReserveEstimateCents)
 	}
 
 	logger.Info("dispatched quality-iteration repair attempt", "task", task.Name, "attempt", attempt, "job", job.Name, "evidencePacketPath", packetPath)

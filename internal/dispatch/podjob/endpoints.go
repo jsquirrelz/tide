@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
@@ -39,7 +41,12 @@ func buildInferenceJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
 	}
 	e := in.Provider.Endpoint
 	if e == nil {
-		return BuildJobSpec(opts), nil
+		job := BuildJobSpec(opts)
+		if opts.Level != "system" {
+			job.Labels["tideproject.k8s/estimated-cost"] = strconv.FormatInt(opts.EstimatedCostCents, 10)
+			job.Spec.Template.Labels["tideproject.k8s/estimated-cost"] = job.Labels["tideproject.k8s/estimated-cost"]
+		}
+		return job, nil
 	}
 	if opts.Project == nil || in.SignedToken == "" || in.SignedToken != opts.SignedToken {
 		return nil, errors.New("inference endpoint requires a bound dispatch token and Project")
@@ -152,30 +159,39 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 		return err
 	}
 	active := 0
-	var reserved int64
 	projectUID := job.Labels["tideproject.k8s/project-uid"]
+	var scopedJobs []batchv1.Job
 	for i := range jobs.Items {
 		j := &jobs.Items[i]
-		if isJobTerminal(j) {
-			continue
-		}
-		if j.Labels[EndpointLabel] == e.Name {
+		if !isJobTerminal(j) && j.Labels[EndpointLabel] == e.Name {
 			active++
 		}
 		if j.Namespace == job.Namespace && j.Labels["tideproject.k8s/project-uid"] == projectUID {
-			amount, _ := strconv.ParseInt(j.Labels["tideproject.k8s/estimated-cost"], 10, 64)
-			if amount > 0 {
-				reserved += amount
-			}
+			scopedJobs = append(scopedJobs, *j)
 		}
+	}
+	obligations, err := budget.ProjectedObligations(ctx, a.Reader, scopedJobs, job)
+	if err != nil {
+		return err
+	}
+	var reserved int64
+	for _, o := range obligations {
+		reserved += o.Cents
 	}
 	if active >= e.MaxConcurrent {
 		return errors.New("inference endpoint capacity exhausted; dispatch held")
 	}
+	if err := checkEndpointProjectBudget(ctx, a.Reader, job.Namespace, projectUID, reserved); err != nil {
+		return err
+	}
+	return c.Create(ctx, job)
+}
+
+func checkEndpointProjectBudget(ctx context.Context, reader client.Reader, namespace, projectUID string, reserved int64) error {
 	// Named endpoints retain a positive conservative debit when settlement is
 	// unknown; they cannot gain unlimited budget by claiming zero token price.
 	var projects tidev1.ProjectList
-	if err := a.Reader.List(ctx, &projects, client.InNamespace(job.Namespace)); err != nil {
+	if err := reader.List(ctx, &projects, client.InNamespace(namespace)); err != nil {
 		return err
 	}
 	for i := range projects.Items {
@@ -183,12 +199,14 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 		if string(p.UID) != projectUID {
 			continue
 		}
-		amount, _ := strconv.ParseInt(job.Labels["tideproject.k8s/estimated-cost"], 10, 64)
-		committed := p.Status.Budget.CostSpentCents + reserved + amount
+		if p.Status.Budget.CostSpentCents < 0 || reserved > math.MaxInt64-p.Status.Budget.CostSpentCents {
+			return errors.New("inference endpoint reservation budget overflow")
+		}
+		committed := p.Status.Budget.CostSpentCents + reserved
 		if (p.Spec.Budget.AbsoluteCapCents > 0 && committed > p.Spec.Budget.AbsoluteCapCents) || (p.Spec.Budget.RollingWindowCapCents > 0 && committed > p.Spec.Budget.RollingWindowCapCents) {
 			return errors.New("inference endpoint reservation exceeds Project budget")
 		}
-		return c.Create(ctx, job)
+		return nil
 	}
 	return errors.New("inference endpoint Project unavailable")
 }

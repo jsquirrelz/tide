@@ -33,6 +33,8 @@ import (
 	"testing"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -56,6 +58,9 @@ func TestChildPlannerRollupRecovery(t *testing.T) {
 			t.Run(level+"/"+failure, func(t *testing.T) {
 				ctx := context.Background()
 				scheme := runtime.NewScheme()
+				if err := batchv1.AddToScheme(scheme); err != nil {
+					t.Fatal(err)
+				}
 				if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
 					t.Fatal(err)
 				}

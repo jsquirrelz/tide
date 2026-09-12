@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Active after verified filter/tournament receipt collection; broader recovery remains open
-stopped_at: Verified F-68 filter/tournament collectors; continue F-67 and remaining receipt/outcome recovery
-last_updated: "2026-09-11"
-last_activity: 2026-09-11 — Filter/tournament receipt regression slice passed 30 collector cases, required lint and full Go unit/envtest
+status: Active after F-67 obligation accounting; broader recovery remains open
+stopped_at: F-67 shared projection implemented; continue remaining F-68 and F-70
+last_updated: "2026-09-12"
+last_activity: 2026-09-12 — F-67 shared obligation projection; final evidence in active verification record
 progress:
   total_phases: 13
   completed_phases: 13
@@ -16,9 +16,9 @@ progress:
 
 # Project State
 
-Implementation resumed on 2026-09-11. Filter/tournament receipt collection now
-preserves readable usage and binds evidence to original terminal Jobs; required
-checks pass. The active task and production qualification remain incomplete.
+F-67 now shares outstanding-obligation accounting across startup, endpoint
+admission and subtree views, with original Project scope and retained Job
+acknowledgements. The active task and production qualification remain incomplete.
 Continue from [.continue-here.md](.continue-here.md).
 
 ## Project Reference
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-08-14)
 
 Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md). All production charge sites now use recoverable acknowledgements; no additive `RollUpUsage` caller remains. Child planners, Task executor/verifier, higher-level verifiers and judge/filter/tournament paths are migrated. Judge Jobs share executor settlement; filter/tournament aggregates have a finite reduce marker separate from merge execution. Latest evidence: 38 reduce handler cases, 12 interrupted-write cases, legacy/attempt fences, actual API pending recovery, required Go lint/unit-envtest, race checks and generated Helm CRDs passed. Legacy winner markers without billing acknowledgement and missing persisted panel usage stop for reconciliation. F-63 remains open for complete recovery, not charge-site migration.
 
-F-67 remains open. Startup gates all five reconcilers and shared admission until an uncached reservation snapshot is published; failed reads stop startup. F-69 fixed partial group snapshots with a locked map. Recovery still uses the insufficient active-Job filter. One shared classifier must represent queued/completed-unsettled Jobs, acknowledged charges, derived keys and original Project scope across startup, endpoint admission and subtree views.
+F-67 shared obligation classification is implemented across startup, endpoint admission and subtree accounting. Original Project scope and derived keys survive atomic publication; queued/completed-unsettled Jobs remain reserved and acknowledged Jobs are excluded. Failed reads and ambiguous legacy evidence keep recovery closed. Local verification is recorded in the active task; combined restart qualification remains open.
 
 F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Remaining planner/single readers, changed panel configuration and Job/receipt retention still need qualification. Historical Project attribution remains an unconfirmed risk.
 
@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-11 — Verified filter/tournament collection; shared classifier and remaining receipt/outcome recovery are next
+Last activity: 2026-09-12 — F-67 obligation accounting implemented; remaining F-68 and F-70 are next
 
 ## Performance Metrics
 
@@ -177,7 +177,7 @@ Resume file: .planning/quick/260910-jvl-harden-cross-object-usage-settlement-and
 
 ## Operator Next Steps
 
-- Continue 260910-jvl with the shared outstanding-reservation classifier (F-67; startup publication barriers are implemented), the remaining F-68 receipt-binding/retention cases and the eight higher-level verifier/reduce sites, including stable Project attribution and terminal/leaf/reservation ordering. F-66, child planners and Task executor/verifier settlement plus halt recovery (`31c15669`) are committed and verified. Then resume 260910-hvk's combined negative/recovery/trust and public third-party cases. The local happy path does not pass M0–M1.
+- Continue 260910-jvl with remaining F-68 receipt binding/retention and F-70 interrupted outcome recovery. All production charge families and the F-67 shared obligation projection are implemented. Preserve original Project attribution and terminal/reservation ordering. Then resume 260910-hvk combined negative/recovery/trust and approved third-party cases. The local happy path does not pass M0–M1.
 - Reuse the checked profile and 47-check component runner; requalify every contract change. Cold trust replacement/logical rollback and HTTP/2 processing limits passed. Keep physical etcd recovery, external fencing, clock skew, production resource enforcement and representative controller load as explicit gates. Keep the five-minute credential interval and distinguish gateway slots, durable debits, forwards and successful responses.
 - Qualify the complete manager → executor Job → gateway → approved third-party route with the authenticated policy service and Kubernetes ledger under Cilium. Combine live admission, expiry/revocation, proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve mandatory sandbox/Git/evidence boundaries. Do not promote a catalog or runtime image until M0–M1 passes.
 - Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.

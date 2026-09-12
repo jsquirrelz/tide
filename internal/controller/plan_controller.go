@@ -1384,7 +1384,7 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 	}
 
 	if r.Deps.ReserveEstimateCents > 0 {
-		r.Deps.Reservations.Reserve(string(plan.UID), r.Deps.ReserveEstimateCents)
+		r.Deps.Reservations.ReserveForProject(project, string(plan.UID), r.Deps.ReserveEstimateCents)
 		reserved = true
 	}
 	releaseOnError := func() {

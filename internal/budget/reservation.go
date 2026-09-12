@@ -21,7 +21,7 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"strconv"
+	"math"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,20 +55,9 @@ const levelLabel = "tideproject.k8s/level"
 // than rederiving; see cmd/manager/main.go's evalReservations wiring.
 const systemLevel = "system"
 
-// ReservedCostJobSelector returns a labels.Selector matching any Job
-// carrying reservedCostLabel, regardless of value — the out-of-process
-// reader's equivalent of the client.HasLabels{reservedCostLabel} filter
-// SubtreeSpendIndex/SubtreeReservedFromJobs use at read time. Exported so a
-// consumer can scope a watch or List to the same Job set those read-time
-// filters already select, without the reservedCostLabel constant itself
-// leaking outside this package. (The dashboard's Phase 62-17 informer
-// ByObject scope was the original consumer; 62 WR-01 replaced that informer
-// with a direct APIReader List, so today the seam is pinned by
-// TestReservedCostJobSelectorMatchesLabelFilter and stays available for the
-// next out-of-process reader.) Uses Exists rather than a value match:
-// eligibleReservedJob still validates the label's value at read time, so a
-// selector any looser than "the label is present" would just mean caching a
-// Job this package's own read path is going to reject anyway.
+// ReservedCostJobSelector is the legacy estimate-label selector. Financial
+// projections must list all production dispatch Jobs so missing estimates fail
+// closed; this selector alone is insufficient for recovery or admission.
 func ReservedCostJobSelector() labels.Selector {
 	req, err := labels.NewRequirement(reservedCostLabel, selection.Exists, nil)
 	if err != nil {
@@ -99,9 +88,7 @@ func ReservedCostJobSelector() labels.Selector {
 //
 // Derived-key contract (F2): a task's tidepool filter/tournament dispatches
 // hold DERIVED reservation keys alongside its bare task-UID key — always
-// <taskUID> + "-" + <suffix>, where the suffix is owned by
-// internal/controller (filterVerifierReservationKey and its "-seat<i>"
-// extension in tidepool_rails.go; this package never re-derives it). A K8s
+// <taskUID> + "-" + <suffix>, using FilterReservationKey and TournamentReservationKey in this package. A K8s
 // UUID is never a prefix of another UUID, so "keys beginning with
 // <taskUID>-" is EXACTLY that task's own derived reservations — no other
 // task's keys can match. ReleaseDerived and TotalReservedForIncludingDerived
@@ -110,6 +97,7 @@ func ReservedCostJobSelector() labels.Selector {
 type ReservationStore struct {
 	mu              sync.RWMutex
 	m               map[string]int64
+	projects        map[string]string
 	recoveryPending atomic.Bool
 }
 
@@ -134,6 +122,22 @@ func (s *ReservationStore) RecoveryReady() bool {
 // Reserve records an estimated cost reservation for taskUID. Overwrites any
 // existing reservation for the same UID. Nil-receiver safe (no-op).
 func (s *ReservationStore) Reserve(taskUID string, estimatedCents int64) {
+	s.reserveScoped("", taskUID, estimatedCents)
+}
+
+// ReserveForProject retains the dispatch's original Project scope in memory.
+func (s *ReservationStore) ReserveForProject(project *tidev1alpha3.Project, key string, cents int64) {
+	s.reserveScoped(reservationProjectScope(project), key, cents)
+}
+
+func reservationProjectScope(project *tidev1alpha3.Project) string {
+	if project == nil || project.UID == "" {
+		return ""
+	}
+	return project.Namespace + "/" + string(project.UID)
+}
+
+func (s *ReservationStore) reserveScoped(scope, taskUID string, estimatedCents int64) {
 	if s == nil {
 		return
 	}
@@ -143,6 +147,10 @@ func (s *ReservationStore) Reserve(taskUID string, estimatedCents int64) {
 		s.m = make(map[string]int64)
 	}
 	s.m[taskUID] = estimatedCents
+	if s.projects == nil {
+		s.projects = make(map[string]string)
+	}
+	s.projects[taskUID] = scope
 }
 
 // Settle removes the reservation for taskUID on task completion. The actual
@@ -163,6 +171,7 @@ func (s *ReservationStore) Release(taskUID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.m, taskUID)
+	delete(s.projects, taskUID)
 }
 
 // ReserveGroup atomically reserves every member of a tidepool group. Readers
@@ -178,6 +187,15 @@ func (s *ReservationStore) Release(taskUID string) {
 // ReserveGroup twice with the same estimates map is idempotent — Reserve is
 // a Store overwrite, not an accumulate.
 func (s *ReservationStore) ReserveGroup(estimates map[string]int64) {
+	s.reserveGroupScoped("", estimates)
+}
+
+// ReserveGroupForProject publishes scope and all group members atomically.
+func (s *ReservationStore) ReserveGroupForProject(project *tidev1alpha3.Project, estimates map[string]int64) {
+	s.reserveGroupScoped(reservationProjectScope(project), estimates)
+}
+
+func (s *ReservationStore) reserveGroupScoped(scope string, estimates map[string]int64) {
 	if s == nil {
 		return
 	}
@@ -187,6 +205,12 @@ func (s *ReservationStore) ReserveGroup(estimates map[string]int64) {
 		s.m = make(map[string]int64)
 	}
 	maps.Copy(s.m, estimates)
+	if s.projects == nil {
+		s.projects = make(map[string]string)
+	}
+	for key := range estimates {
+		s.projects[key] = scope
+	}
 }
 
 // ReservedFor returns the reservation currently recorded for taskUID, or 0
@@ -214,7 +238,25 @@ func (s *ReservationStore) TotalReserved() int64 {
 	defer s.mu.RUnlock()
 	var total int64
 	for _, cents := range s.m {
-		total += cents
+		total = addReservationCents(total, cents)
+	}
+	return total
+}
+
+// TotalReservedForProject excludes reservations owned by other Projects.
+// Unscoped compatibility entries remain conservative until released.
+func (s *ReservationStore) TotalReservedForProject(project *tidev1alpha3.Project) int64 {
+	if s == nil {
+		return 0
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	scope := reservationProjectScope(project)
+	var total int64
+	for key, cents := range s.m {
+		if s.projects[key] == "" || s.projects[key] == scope {
+			total = addReservationCents(total, cents)
+		}
 	}
 	return total
 }
@@ -244,7 +286,7 @@ func (s *ReservationStore) TotalReservedFor(taskUIDs []string) int64 {
 			continue
 		}
 		seen[uid] = struct{}{}
-		total += s.m[uid]
+		total = addReservationCents(total, s.m[uid])
 	}
 	return total
 }
@@ -274,32 +316,17 @@ func (s *ReservationStore) ReleaseDerived(taskUID string) int {
 	for key := range s.m {
 		if strings.HasPrefix(key, prefix) {
 			delete(s.m, key)
+			delete(s.projects, key)
 			count++
 		}
 	}
 	return count
 }
 
-// TotalReservedForIncludingDerived is the derived-key-aware sibling of
-// TotalReservedFor: it sums each taskUID's bare key PLUS every derived key
-// in that UID's own namespace (<uid>-<suffix> — see the ReservationStore
-// type comment for the exact-prefix contract). This is a prefix SWEEP over
-// each UID's own key namespace, not a second copy of the key-derivation
-// formula; the derivation stays sole-sourced in
-// internal/controller/tidepool_rails.go.
-//
-// Used ONLY by the cull-path committed measurement (F2,
-// SubtreeCommittedCentsIncludingDerived) — the cull refund must measure
-// exactly what ReleaseDerived is about to release, or the refund would be
-// computed against an undercount and over-refund the ancestor envelope.
-// General-purpose subtree accounting keeps using the exact-match
-// TotalReservedFor on purpose (RESEARCH Open Question 2 — generalizing
-// derived-key awareness to every OVR-03 budget envelope is a separate
-// decision, deferred).
-//
-// Duplicate UIDs in taskUIDs are collapsed before summing, matching
-// TotalReservedFor's own dedup discipline. Returns 0 for a nil receiver or a
-// nil/empty taskUIDs.
+// TotalReservedForIncludingDerived sums each source UID's bare and derived
+// reservations. Subtree enforcement and cull refund measurements share this
+// snapshot; FilterReservationKey and TournamentReservationKey define the keys.
+// Duplicate UIDs are ignored. Nil receivers and empty sets return zero.
 func (s *ReservationStore) TotalReservedForIncludingDerived(taskUIDs []string) int64 {
 	if s == nil {
 		return 0
@@ -313,10 +340,10 @@ func (s *ReservationStore) TotalReservedForIncludingDerived(taskUIDs []string) i
 			continue
 		}
 		seen[uid] = struct{}{}
-		total += s.m[uid]
+		total = addReservationCents(total, s.m[uid])
 		for key, cents := range s.m {
 			if strings.HasPrefix(key, uid+"-") {
-				total += cents
+				total = addReservationCents(total, cents)
 			}
 		}
 	}
@@ -365,8 +392,12 @@ func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedC
 	default:
 		return true
 	}
-	committed := project.Status.Budget.CostSpentCents + s.TotalReserved()
-	return committed+estimatedCents < capCents
+	spent := project.Status.Budget.CostSpentCents
+	reserved := s.TotalReservedForProject(project)
+	if spent < 0 || estimatedCents < 0 || spent >= capCents || reserved >= capCents-spent {
+		return false
+	}
+	return estimatedCents < capCents-spent-reserved
 }
 
 // RederiveReservations stages and atomically replaces the startup reservation
@@ -374,9 +405,8 @@ func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedC
 // controllers/admission stay gated until publication. Read failures leave the
 // old snapshot untouched and admission closed. Call only during startup.
 //
-// The legacy active-Job eligibility and source-UID key rules remain under F-67:
-// queued/completed-unsettled Jobs, derived keys and missing estimates still need
-// a shared obligation classifier. System evaluator spend remains separate.
+// OutstandingObligations supplies the same identities, estimates and durable
+// acknowledgements consumed by endpoint admission and Job-based subtree reads.
 func RederiveReservations(ctx context.Context, c client.Reader, store *ReservationStore) error {
 	if store == nil {
 		return errors.New("reservation recovery requires a store")
@@ -386,38 +416,32 @@ func RederiveReservations(ctx context.Context, c client.Reader, store *Reservati
 		return errors.New("reservation recovery requires a reader")
 	}
 	restored := make(map[string]int64)
+	projects := make(map[string]string)
 	var jobs batchv1.JobList
-	// client.HasLabels filters to Jobs that have the label key present (any value).
-	if err := c.List(ctx, &jobs, client.HasLabels{reservedCostLabel}); err != nil {
+	// Do not prefilter on estimate presence: a missing estimate must block recovery.
+	if err := c.List(ctx, &jobs); err != nil {
 		return err
 	}
-	for _, job := range jobs.Items {
-		// Legacy eligibility only. F-67 must include queued and completed
-		// but unsettled obligations without restoring acknowledged charges.
-		if job.Status.Active <= 0 {
-			continue
-		}
-		// Skip System-loop evaluator Jobs — eval-pool spend, never
-		// production (T-55-21; see the doc comment above).
-		if job.Labels[levelLabel] == systemLevel {
-			continue
-		}
-		rawCents := job.Labels[reservedCostLabel]
-		cents, err := strconv.ParseInt(rawCents, 10, 64)
-		if err != nil || cents <= 0 {
-			// Legacy behavior; absent/malformed estimates still need an
-			// explicit unknown-obligation policy under F-67.
-			continue
-		}
-		taskUID := job.Labels[taskUIDLabel]
-		if taskUID == "" {
-			continue
-		}
-		restored[taskUID] = max(restored[taskUID], cents)
+	obligations, err := OutstandingObligations(ctx, c, jobs.Items)
+	if err != nil {
+		return err
+	}
+	for _, obligation := range obligations {
+		restored[obligation.Key] = obligation.Cents
+		projects[obligation.Key] = obligation.Namespace + "/" + obligation.ProjectUID
 	}
 	store.mu.Lock()
 	store.m = restored
+	store.projects = projects
 	store.mu.Unlock()
 	store.recoveryPending.Store(false)
 	return nil
+}
+
+// Invalid or overflowing live estimates must never open budget headroom.
+func addReservationCents(total, cents int64) int64 {
+	if cents < 0 || cents > math.MaxInt64-total {
+		return math.MaxInt64
+	}
+	return total + cents
 }

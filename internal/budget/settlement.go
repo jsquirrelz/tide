@@ -298,6 +298,9 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 			if *marker != pending.PreviousDispatchID {
 				return fmt.Errorf("budget: source settlement marker changed")
 			}
+			if err := retainJobAcknowledgements(ctx, c, reader, project, source, pending.Lane, *marker); err != nil {
+				return err
+			}
 			patch := client.MergeFromWithOptions(source.DeepCopyObject().(client.Object), client.MergeFromWithOptimisticLock{})
 			*marker = pending.DispatchID
 			if task, ok := source.(*tidev1alpha3.Task); ok {
@@ -306,6 +309,9 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 			if err := c.Status().Patch(ctx, source, patch); err != nil {
 				return err
 			}
+		}
+		if err := retainJobAcknowledgements(ctx, c, reader, project, source, pending.Lane, pending.DispatchID); err != nil {
+			return err
 		}
 	}
 	next := project.DeepCopy()

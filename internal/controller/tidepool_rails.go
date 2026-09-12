@@ -39,7 +39,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -489,7 +488,7 @@ func ensureTidepoolGroupReservation(
 		// filter slot above.
 		if reduceIsTournament && !isNeverVerifiedSiblingPhase(phase) {
 			for seat := 0; seat < resolvedK; seat++ {
-				estimates[filterVerifierReservationKey(string(s.UID))+"-seat"+strconv.Itoa(seat)] = reserveEstimateCents
+				estimates[budget.TournamentReservationKey(string(s.UID), seat)] = reserveEstimateCents
 			}
 		}
 	}
@@ -530,13 +529,13 @@ func ensureTidepoolGroupReservation(
 	incremental := max(total-groupAlreadyReserved, 0)
 
 	if incremental > 0 && !reservations.HasHeadroom(project, incremental) {
-		if pErr := setTidepoolGroupBudgetBlocked(ctx, c, project, total, reservations.TotalReserved()); pErr != nil {
+		if pErr := setTidepoolGroupBudgetBlocked(ctx, c, project, total, reservations.TotalReservedForProject(project)); pErr != nil {
 			return true, fmt.Errorf("ensureTidepoolGroupReservation: %w", pErr)
 		}
 		return true, nil
 	}
 
-	reservations.ReserveGroup(estimates)
+	reservations.ReserveGroupForProject(project, estimates)
 	return false, nil
 }
 
@@ -548,7 +547,7 @@ func ensureTidepoolGroupReservation(
 // candidate's own completion settle (keyed on the bare UID) can never free
 // the verifier's headroom before the verifier dispatches.
 func filterVerifierReservationKey(siblingUID string) string {
-	return siblingUID + filterVerifierEnvelopeSuffix
+	return budget.FilterReservationKey(siblingUID)
 }
 
 // releaseFilterVerifierReservations releases every sibling's
@@ -583,7 +582,7 @@ func releaseTournamentVerifierReservations(reservations *budget.ReservationStore
 	for i := range siblings {
 		uid := string(siblings[i].UID)
 		for seat := range k {
-			reservations.Release(filterVerifierReservationKey(uid) + "-seat" + strconv.Itoa(seat))
+			reservations.Release(budget.TournamentReservationKey(uid, seat))
 		}
 	}
 }

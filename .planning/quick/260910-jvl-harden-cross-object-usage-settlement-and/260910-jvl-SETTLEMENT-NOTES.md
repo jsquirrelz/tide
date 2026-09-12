@@ -343,3 +343,42 @@ bill reconciliation. Original Job retention, pinned panel configuration,
 unbound single/planner readers, historical attribution, F-67, F-70 and combined
 runtime qualification remain open. No Kind cluster, cloud/account operation or
 paid inference was used.
+
+## F-67 shared obligation projection — 2026-09-12
+
+Startup reconstruction, named-endpoint admission and Job-derived subtree views
+now share one outstanding-obligation classifier. Queued, running, completed and
+failed Jobs retain their original estimates until acknowledged. Ordinary panel
+seats share the maximum cohort estimate; filter and tournament reservations use
+candidate-derived keys. Amounts and original namespace/Project UID scopes publish
+under the existing snapshot lock. Production headroom uses that Project scope.
+Subtree and CLI views include planner/verifier sources at intermediate rungs.
+
+A missing estimate, ambiguous identity, unavailable original Project/source or
+failed authoritative read rejects the entire projection. Explicit zero remains
+known zero. Invalid/overflowing live totals cannot open headroom. System-pool
+Jobs remain outside production budgeting. Endpoint capacity counts nonterminal
+Jobs separately from outstanding financial obligations.
+
+Each original terminal Job retains one acknowledgement bound to Job UID, source
+UID, Project UID and dispatch ID. Settlement preserves the preceding proof before
+replacing a source marker and the new proof before clearing Project pending state.
+Failed or uncertain metadata writes leave settlement pending for retry without
+another debit. The source returned by the successful status write supplies the
+marker; a stale cache read cannot invalidate that confirmed write. Retained proof
+survives source deletion/replacement. Older Jobs without sufficient proof require
+reconciliation; aggregate totals and operational winner markers do not prove payment.
+
+Filter/tournament Jobs pin the original reduce dispatch: reduce attempts begin at
+zero, while their verifier Jobs use attempt one. Unpinned legacy reduce Jobs are
+inferable only at source attempt zero. Repair Jobs can precede the source status
+advance; validated later-attempt Jobs remain outstanding during that gap. Older
+unacknowledged dispatches still fail closed, and overlapping obligations sharing
+a reservation key require reconciliation.
+
+Observed RED cases covered lifecycle omissions, Project coupling, endpoint
+oversubscription, shared-panel double counting, lost derived/rung reservations,
+historical proof retention, failed reads/writes, stale cache, overflow, reduce
+attempt zero and repair-before-status admission. The verification record contains
+final check results. This is local Go/unit/envtest evidence; Job retention, remaining
+F-68 binding, F-70 outcome recovery and combined runtime qualification remain open.

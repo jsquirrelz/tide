@@ -181,7 +181,7 @@ func budgetMoveRun(
 	// against the source's own allocation), never a cross-object sum. The
 	// out-of-process read (D-62-09/D-62-07e): SubtreeSettledCents +
 	// SubtreeReservedFromJobs, not the manager's in-process ReservationStore.
-	uids, err := budget.DescendantTaskUIDs(ctx, c, ns, fromKN.Kind, fromKN.Name)
+	uids, err := budget.DescendantReservationUIDs(ctx, c, ns, fromKN.Kind, fromKN.Name)
 	if err != nil {
 		return fmt.Errorf("tide: budget move: compute committed spend: %w", err)
 	}

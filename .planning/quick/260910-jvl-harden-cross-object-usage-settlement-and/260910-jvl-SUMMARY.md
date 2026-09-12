@@ -211,3 +211,24 @@ bill reconciliation. Original Job retention, pinned panel configuration,
 unbound single/planner readers, historical attribution, F-67, F-70 and combined
 runtime qualification remain open. No Kind cluster, cloud/account operation or
 paid inference was used.
+
+## F-67 obligation accounting — 2026-09-12
+
+One classifier now supplies startup reconstruction, named-endpoint admission and
+Job-derived subtree accounting. It retains queued and terminal-unsettled estimates,
+excludes durable acknowledgements, deduplicates ordinary panels and preserves
+filter/tournament keys. Project-scoped costs publish atomically behind the existing
+uncached startup gate. CLI and subtree views include intermediate planner/verifier
+sources. Missing or ambiguous evidence and failed reads keep accounting closed.
+
+Settlement retains one original Job-bound acknowledgement before replacing source
+markers and clearing pending state. Interrupted writes retry without another debit;
+retained proof survives later attempts and source deletion. Regression work also
+corrected stale-cache acknowledgement retention, reduce attempt-zero identity and
+repair admission before source status advances. See VERIFICATION for RED/GREEN,
+required lint/full Go and race evidence.
+
+Required lint (zero issues), full Go/unit-envtest and budget/endpoint race checks
+passed. This completes the bounded F-67 implementation slice; Task 2 remains in progress for remaining F-68 and F-70 work. Combined
+restart qualification, M0–M3 and production remain open. No deployment or paid
+operation occurred.

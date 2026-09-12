@@ -264,40 +264,59 @@ func TestBudgetMove_SecondPatchFailureReportsLandedPatchAndCompletingCommand(t *
 }
 
 func TestBudgetMove_ValidationAccountsForReservedFromJobs(t *testing.T) {
-	// A 1000-cent envelope with a 400-cent in-flight Job reservation (owned
-	// by a real descendant Task under the Milestone's ownership chain) leaves
-	// only 600 remaining — a move of 700 must be refused even though the
-	// envelope's own AllocatedCents (1000) would otherwise appear to cover it.
-	msA := budgetFixtureMilestone("ms-a", 1_000)
-	phA := &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: "ph-a", Namespace: "default"},
-		Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: "ms-a"},
-	}
-	plA := &tidev1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{Name: "pl-a", Namespace: "default"},
-		Spec:       tidev1alpha3.PlanSpec{PhaseRef: "ph-a"},
-	}
-	tkX := &tidev1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{Name: "tk-x", Namespace: "default", UID: types.UID("task-uid-x")},
-		Spec:       tidev1alpha3.TaskSpec{PlanRef: "pl-a"},
-	}
-	phB := budgetFixturePhase("ph-b", 0)
-	inFlightJob := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "job-inflight",
-			Namespace: "default",
-			Labels: map[string]string{
-				budgetTestReservedCostLabel: strconv.Itoa(400),
-				budgetTestTaskUIDLabel:      "task-uid-x",
-			},
-		},
-		Status: batchv1.JobStatus{Active: 1},
-	}
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(msA, phA, plA, tkX, phB, inFlightJob).Build()
+	for _, kind := range []string{"Task", "Plan"} {
+		t.Run(kind, func(t *testing.T) {
+			// A 1000-cent envelope with a 400-cent in-flight Job reservation (owned
+			// by a real descendant Task under the Milestone's ownership chain) leaves
+			// only 600 remaining — a move of 700 must be refused even though the
+			// envelope's own AllocatedCents (1000) would otherwise appear to cover it.
+			msA := budgetFixtureMilestone("ms-a", 1_000)
+			phA := &tidev1alpha3.Phase{
+				ObjectMeta: metav1.ObjectMeta{Name: "ph-a", Namespace: "default"},
+				Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: "ms-a"},
+			}
+			plA := &tidev1alpha3.Plan{
+				ObjectMeta: metav1.ObjectMeta{Name: "pl-a", Namespace: "default"},
+				Spec:       tidev1alpha3.PlanSpec{PhaseRef: "ph-a"},
+			}
+			tkX := &tidev1alpha3.Task{
+				ObjectMeta: metav1.ObjectMeta{Name: "tk-x", Namespace: "default", UID: types.UID("task-uid-x")},
+				Spec:       tidev1alpha3.TaskSpec{PlanRef: "pl-a"},
+			}
+			phB := budgetFixturePhase("ph-b", 0)
+			inFlightJob := &batchv1.Job{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "tide-task-task-uid-x-1",
+					UID:       "reserved-job",
+					Namespace: "default",
+					Labels: map[string]string{
+						budgetTestReservedCostLabel: strconv.Itoa(400),
+						budgetTestTaskUIDLabel:      "task-uid-x",
+					},
+				},
+				Status: batchv1.JobStatus{Active: 1},
+			}
+			project := projectFixture("project", 10000, 0, 0)
+			project.UID = "project-uid"
+			tkX.Status.Attempt = 1
+			inFlightJob.Labels["tideproject.k8s/project-uid"] = string(project.UID)
+			inFlightJob.Labels["tideproject.k8s/attempt"] = "1"
+			inFlightJob.Labels["tideproject.k8s/role"] = "executor"
+			inFlightJob.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(tkX, tidev1alpha3.GroupVersion.WithKind("Task"))}
+			if kind == "Plan" {
+				plA.UID = "plan-uid"
+				inFlightJob.Name = "tide-plan-plan-uid-1"
+				inFlightJob.Labels[budgetTestTaskUIDLabel] = string(plA.UID)
+				inFlightJob.Labels["tideproject.k8s/role"] = "planner"
+				inFlightJob.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(plA, tidev1alpha3.GroupVersion.WithKind("Plan"))}
+			}
+			c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(project, msA, phA, plA, tkX, phB, inFlightJob).Build()
 
-	err := budgetMoveRun(context.Background(), c, "default", "milestone/ms-a", "phase/ph-b", 700, io.Discard)
-	if err == nil {
-		t.Fatal("expected the move to be refused: only 600 cents remain after the 400-cent reservation")
+			err := budgetMoveRun(context.Background(), c, "default", "milestone/ms-a", "phase/ph-b", 700, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "has only $6.00 remaining") {
+				t.Fatalf("expected reservation-based refusal with 600 cents remaining, got %v", err)
+			}
+		})
 	}
 }
 

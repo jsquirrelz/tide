@@ -260,6 +260,19 @@ func TestTaskUsageVerifierRepairHandoff(t *testing.T) {
 	if task.Status.Phase != tidev1alpha3.LevelPhaseVerifying || project.Status.Budget.CostSpentCents != 10 || deps.Reservations.TotalReserved() != 20 {
 		t.Fatalf("stale executor changed verifier handoff: phase=%s cost=%d reserved=%d", task.Status.Phase, project.Status.Budget.CostSpentCents, deps.Reservations.TotalReserved())
 	}
+	verifierJob := &batchv1.Job{}
+	if err := base.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: "tide-verifier-task-handoff-task-uid-1"}, verifierJob); err != nil {
+		t.Fatal(err)
+	}
+	verifierJob.UID = "handoff-verifier-job"
+	verifierJob.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: "True"}}
+	if err := base.Update(ctx, verifierJob); err != nil {
+		t.Fatal(err)
+	}
+	verifierJob.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: "True"}}
+	if err := base.Status().Update(ctx, verifierJob); err != nil {
+		t.Fatal(err)
+	}
 	staleVerifier := task.DeepCopy()
 	reader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{TaskUID: string(task.UID), Usage: pkgdispatch.Usage{EstimatedCostCents: 4},
 		Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictRepairable}})
