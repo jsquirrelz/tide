@@ -49,6 +49,7 @@ from memory_qualification import (SERVICE_URL as MEMORY_URL, ISSUER as MEMORY_IS
                                   memory_signing_material, memory_repo_id,
                                   memory_network_policies, qualify_memory)
 from etcd_recovery import qualify_etcd_recovery
+from workload_compare import collect as collect_workload
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -191,6 +192,7 @@ def main():
     for filename, contents in sources.items():
         (source_dir / filename).write_text(contents)
     print("Private qualification evidence: " + str(evidence), flush=True)
+    run_started = time.monotonic()
     cluster = "tide-mcp-combined-" + uuid.uuid4().hex[:12]
     kubeconfig = evidence / "kubeconfig"
     records, owned = [], False
@@ -827,6 +829,14 @@ except Exception as e:
                    marker == attempt_key and len(ingest_jobs) <= 1 and new_manager != old_manager,
                    marker=marker, ingestJobs=len(ingest_jobs))
             remaining = "M3 workload/live inference evidence, representative load, deployment gates"
+        try:
+            inference_rows = [json.loads(line) for line in (evidence / "inference-requests.jsonl").read_text().splitlines()]
+            metrics = collect_workload(records, json.loads(kube("get", "project", "combined", "-o", "json", check=False) or "{}"),
+                                       json.loads((evidence / "tasks.json").read_text()) if (evidence / "tasks.json").exists() else [],
+                                       inference_rows, time.monotonic() - run_started, bool(args.memory))
+            (evidence / "workload-metrics.json").write_text(json.dumps(metrics, indent=2))
+        except (OSError, ValueError, RuntimeError):
+            pass  # metrics are additive evidence; they never fail a lap
         record("production-enablement-remains-blocked", True, remaining=remaining)
     finally:
         if owned:
