@@ -138,6 +138,33 @@ func TestMemoryCredentialAttachesToExecutorJobs(t *testing.T) {
 	}
 }
 
+func TestMemoryComposesAfterMCPAdmission(t *testing.T) {
+	// Create runs prepareMCP first; the memory preparer must accept a Job
+	// that already carries the admission-issued MCP credential (the combined
+	// lap failed exactly here: mcpEnvelope's origin guard is MCP-specific).
+	opts, admission, verifier := memoryFixture(t, JobKindExecutor)
+	job, err := BuildJobSpecChecked(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mcpCarrying := runtimeContainer(t, job)
+	mcpCarrying.Env = append(mcpCarrying.Env,
+		corev1.EnvVar{Name: "TIDE_MCP_TOKEN", Value: "admission-issued"},
+		corev1.EnvVar{Name: "TIDE_MCP_CA_FILE", Value: "/etc/tide/mcp/ca.crt"})
+	prepared, err := admission.prepareMemory(context.Background(), job)
+	if err != nil {
+		t.Fatalf("memory refused an MCP-credentialed Job: %v", err)
+	}
+	subagent := runtimeContainer(t, prepared)
+	token := envValue(subagent, memoryTokenEnv)
+	if token == "" || envValue(subagent, "TIDE_MCP_TOKEN") != "admission-issued" {
+		t.Fatal("memory credential missing or MCP credential disturbed")
+	}
+	if _, err := verifier.Verify(token, time.Now()); err != nil {
+		t.Fatalf("composed credential does not verify: %v", err)
+	}
+}
+
 func TestMemoryLeavesNonExecutorAndDisabledProjectsUntouched(t *testing.T) {
 	opts, admission, _ := memoryFixture(t, JobKindVerifier)
 	job, err := BuildJobSpecChecked(opts)

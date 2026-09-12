@@ -137,9 +137,22 @@ func (a *EndpointAdmission) prepareMemory(ctx context.Context, job *batchv1.Job)
 		return nil, err
 	}
 	prepared := job.DeepCopy()
-	_, runtime, _, err := mcpEnvelope(prepared)
-	if err != nil {
-		return nil, err
+	// mcpEnvelope's origin guard rejects MCP-credentialed Jobs by design;
+	// memory composes AFTER MCP admission and needs only the runtime
+	// container, with its own credential-origin guard.
+	var runtime *corev1.Container
+	for i := range prepared.Spec.Template.Spec.Containers {
+		if prepared.Spec.Template.Spec.Containers[i].Name == ContainerNameSubagent {
+			runtime = &prepared.Spec.Template.Spec.Containers[i]
+		}
+	}
+	if runtime == nil {
+		return nil, errors.New("memory requires the standard dispatch runtime container")
+	}
+	for _, e := range runtime.Env {
+		if e.Name == memoryTokenEnv {
+			return nil, errors.New("memory credentials must originate at admission")
+		}
 	}
 	budget := project.Spec.Memory.MaxPromptTokens
 	recall := project.Spec.Memory.Recall
