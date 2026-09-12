@@ -93,6 +93,20 @@ Plan round through the real phase-planner SDK response. Tournament seats come
 from the manager's three-seat quorum configuration. These separate baseline
 runs check the expected evaluator count and select the final artifact Task by
 its locked output contract. They do not inject receipt faults or prove recovery.
+
+`--round-recovery tournament` holds the round with an owned admission fault on
+the reduce Task's panel-landed status write, which precedes Project charging.
+It requires six real completed seat receipts held uncharged, proves the hold is
+stable across a manager restart, then removes one original seat Pod before
+releasing the fault. Settlement must add exactly the persisted panel usage
+once — readable seats keep their known usage, only the missing seat uses its
+own per-Job estimate as one unknown dispatch — and the candidate with the
+unavailable outcome can never be approved: the remaining valid candidate wins
+and the run completes. A final restart proves nothing is recharged.
+`--round-recovery filter` instead denies the reduce acknowledgement after the
+charge has committed its bounded pending record, proves the held settlement is
+stable across restart, then releases the fault and requires acknowledgement to
+clear the pending record without adding the committed cost again.
 New production defects and limits are tracked in
 [development findings](../../docs/development-findings.md).
 
