@@ -88,6 +88,17 @@ class ThirdPartyDriveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inference(self.body([], ("alpha_read", "write_file")), mcp_tool="learn_microsoft_docs_search")
 
+    def test_learn_result_correlates_into_write_file(self):
+        tool = "learn_microsoft_docs_search"
+        first = inference(self.body([{"role": "user", "content": "run"}], (tool, "write_file")), mcp_tool=tool)
+        call = first["choices"][0]["message"]
+        structured = '{"results": [{"title": "Concepts", "contentUrl": "https://learn.microsoft.com/x"}]}'
+        response = inference(self.body([call, {"role": "tool", "tool_call_id": call["tool_calls"][0]["id"],
+                                               "content": structured}], (tool, "write_file")), mcp_tool=tool)
+        next_call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(next_call["name"], "write_file")
+        self.assertEqual(json.loads(next_call["arguments"])["content"], structured)
+
     def test_learn_task_child_carries_a_structural_gate(self):
         body = self.body([{"role": "system", "content": '"kind" set to the exact string "Task"'}], ("ChildCRDEmission",))
         spec = json.loads(inference(body, mcp_tool="learn_microsoft_docs_search")

@@ -55,7 +55,7 @@ def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_re
         arguments = {"key": "combined"} if mcp_tool == "alpha_read" else {"query": "Kubernetes concepts"}
         call = (mcp_tool, arguments)
     elif not any(m.get("name") == "write_file" for m in completed):
-        result = next(m["content"] for m in completed if m.get("name") == "alpha_read")
+        result = next(m["content"] for m in completed if m.get("name") == mcp_tool)
         # The actual bridge returns bounded text. Preserve the value supplied
         # by the service, never synthesize the unknown per-run nonce here.
         call = ("write_file", {"path": "result.txt", "content": result})
