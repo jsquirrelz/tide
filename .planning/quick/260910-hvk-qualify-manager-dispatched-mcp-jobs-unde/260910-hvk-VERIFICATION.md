@@ -67,3 +67,19 @@ This adds settled restart and new-Job TTL-controller retention evidence only.
 The broader interrupted-settlement/negative/recovery/public-third-party matrix
 is still open, as are memory/M3 and production. Detailed F-68 evidence is in
 `260910-jvl-VERIFICATION.md`; private captures were not committed.
+
+
+## Interrupted executor settlement — 2026-09-12
+
+Fresh owned runtime run `8a31cf9e` / `--settlement-recovery`: 15 checks PASS,
+exit 0, source snapshot matched, cleanup independently confirmed. A scoped
+admission fault denied the executor acknowledgement after the real Project
+charge reached 5 cents/70 tokens. Manager replacement recovered the pending
+record and source ack; independent verification finished at 6 cents/80 tokens.
+Another settled restart preserved all six original receipts and accounting.
+One MCP forward/debit and the independent committed-result check passed.
+
+This is executor tally-to-ack recovery evidence, not full negative/recovery
+matrix completion. Missing receipts, legacy migration, panel/reduce runtime,
+public third-party and memory/M3 remain open. Details and private evidence
+fingerprint are in the active `260910-jvl` verification record.

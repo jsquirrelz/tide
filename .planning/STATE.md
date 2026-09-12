@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Active F-68 runtime qualification; settled restart and TTL retention passed
-stopped_at: Owned combined run passed and cleaned up; implement pending-settlement and missing-receipt fault modes
+status: Active F-68 runtime qualification; executor pending-settlement restart passed
+stopped_at: Interrupted executor settlement passed and cleaned up; implement missing-receipt and legacy-TTL mode
 last_updated: "2026-09-12"
 last_activity: 2026-09-12 — F-68 single-executor/planner receipt binding; final evidence in active verification record
 progress:
@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-68 settled restart and former-TTL retention passed with six original receipts and 6 cents/80 tokens; owned cluster removed
+Last activity: 2026-09-12 — F-68 interrupted executor settlement recovered once; settled restart and former-TTL retention also passed; owned clusters removed
 
 ## Performance Metrics
 

@@ -19,9 +19,14 @@ through restart and beyond the former 600-second TTL. The independent committed
 result and single MCP forward/debit checks passed. The runner exited 0; its
 source snapshot matched and owned-cluster removal was confirmed.
 
-This qualifies settled restart and retention of new dispatch Jobs. Interrupted
-settlement, missing/ambiguous receipts, legacy TTL migration and panel/reduce
-runtime recovery remain open. See the [F-68 verification record](../.planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-VERIFICATION.md).
+A subsequent owned run also passed interrupted executor settlement: a scoped
+admission fault denied the Task acknowledgement after the Project charge, and
+manager replacement recovered the real pending transaction. Verification
+finished at 6 cents/80 tokens; another restart preserved receipts and accounting.
+
+This qualifies settled restart, retention of new dispatch Jobs and the executor
+tally-to-ack interruption. Missing/ambiguous receipts, legacy TTL migration and
+panel/reduce runtime recovery remain open. See the [F-68 verification record](../.planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-VERIFICATION.md).
 
 ## Forwarding evidence
 

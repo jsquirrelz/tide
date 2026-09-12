@@ -589,9 +589,9 @@ plan's full receipt/recovery scope; local evidence does not close runtime gates.
 | Known usage survives unavailable outcomes; fallback uses original estimate/endpoint | Single and panel readers, `completion_usage.go`, Task/higher-verifier/reduce handler tests | Shipped missing-receipt fallback and restart |
 | API errors remain retryable; no partial collection/approval | Binding/collector error paths and fault tests; quorum tests distinguish dissent from unavailable outcomes | Runtime transport interruption |
 | Configuration changes cannot shrink paid cohorts | Task and tournament metadata checkpoints; lost-write and changed-default tests | Restart/configuration-change runtime cohort |
-| Receipts survive settlement/outcome recovery | Shared Job builder omits TTL; startup retention migration precedes reservation publication; eight migration cases | Actual TTL-controller lifetime and legacy migration |
+| Receipts survive settlement/outcome recovery | Shared Job builder omits TTL; startup retention migration precedes reservation publication; eight migration cases | New-Job TTL-controller lifetime passed below; legacy migration remains |
 | Legacy ambiguity stays explicit | Existing Jobs without cohort checkpoints stop; missing estimates retain evidence while startup stays closed; deleted original Jobs cannot provide trusted receipts | Runtime legacy rejection; no claim of reconstructing deleted evidence |
-| Bounded accounting and no double charge after interrupted writes | Project pending record, per-source markers/per-Job acknowledgements, full fault-boundary tests | Combined interrupted-settlement qualification |
+| Bounded accounting and no double charge after interrupted writes | Project pending record, per-source markers/per-Job acknowledgements, full fault-boundary tests | Executor tally-to-ack runtime interruption passed below; remaining receipt/family cases stay open |
 
 Added optional `--receipt-recovery` mode to the existing combined runner. It
 checks six actual dispatch Job identities and original controlling Pod receipt
@@ -680,3 +680,39 @@ legacy TTL migration, API/ownership ambiguity or panel/reduce runtime recovery.
 Those requirements remain open in the completion audit. The next fault-boundary
 plan is in SETTLEMENT-NOTES.md; source inspection ruled out blanket Task status
 RBAC denial because it also prevents the pre-charge source fence.
+
+
+## Interrupted executor settlement runtime — PASS, 2026-09-12
+
+Runner checkpoint `8a31cf9e` adds `--settlement-recovery`. Twenty-seven offline
+fixture tests pass, including seven fault-scope/pending/recovery checks. No Go
+or image source changed after the prior verified manager build.
+
+A fresh owned Kind/Cilium run exited **0**, with all **15** recorded checks
+passing. The namespace/manager-scoped native admission policy type-checked with
+no warnings. It permitted the pre-charge Task fence and denied only adding the
+executor acknowledgement. Actual manager execution produced:
+
+- One terminal original executor Job and an unacknowledged **Running** Task.
+- A real Project pendingUsage record identifying that Task UID/Job dispatch,
+  with **5 cents / 70 tokens** charged and no unknown-cost count.
+- The exact injected acknowledgement denial in the manager's captured log.
+- A changed Ready manager Pod after stopping the old manager and removing only
+  the owned fault policy. The runner never wrote pending usage or a source ack.
+- Recovered executor acknowledgement, cleared pending usage, independent
+  verifier completion and Task success at **6 cents / 80 tokens**.
+- A further settled manager replacement with unchanged six original Job/Pod
+  receipt identities/hashes and unchanged accounting.
+
+One MCP forward/debit and the independent clean committed-result check passed.
+All **11** saved Python files match the committed runner byte-for-byte. Report
+SHA256: `f9d338c449af891a31febf92e2f64747dc65f5669dc119929e9ac362318a1fee`.
+The runner reported cleanup and a separate Kind membership check confirmed its
+owned cluster absent. Runtime session 71902 is terminal; no owned run remains.
+Private console evidence: `/tmp/tide-f68-settlement-runtime.log`; its first
+line identifies the private object/log/source captures.
+
+This closes the actual executor tally-to-source-ack restart boundary. It does
+not replace the missing-receipt/original-estimate, legacy migration, ambiguity,
+or panel/reduce runtime evidence still required by the completion audit. F-70,
+third-party integration, memory/M3 and production gates remain separate/open.
