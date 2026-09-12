@@ -26,7 +26,8 @@ const expiredLifetime = 10 * time.Second
 
 func run() error {
 	if len(os.Args) != 5 && len(os.Args) != 6 {
-		return fmt.Errorf("requires private directory, registrar kubeconfig, signing key file, project UID and optional issue-only mode")
+		return fmt.Errorf("requires private directory, registrar kubeconfig, signing key file, " +
+			"project UID and optional issue-only mode")
 	}
 	issueOnly := len(os.Args) == 6
 	if issueOnly && os.Args[5] != "issue-only" {
@@ -58,7 +59,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	schema := json.RawMessage(`{"type":"object","properties":{"key":{"type":"string","maxLength":64}},"required":["key"],"additionalProperties":false}`)
+	schema := json.RawMessage(`{"type":"object","properties":{"key":{"type":"string","maxLength":64}},` +
+		`"required":["key"],"additionalProperties":false}`)
 	digest, err := mcp.SchemaDigest(schema)
 	if err != nil {
 		return err

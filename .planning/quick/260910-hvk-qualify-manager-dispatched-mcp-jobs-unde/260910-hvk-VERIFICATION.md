@@ -1,6 +1,6 @@
 ---
 id: 260910-hvk
-status: partial
+status: complete
 gate_decision: BLOCKED
 production_gate: BLOCKED
 ---
@@ -228,3 +228,20 @@ throughout (`832c89ce`); lap 2 (RED) proved full Task success and single
 debit, failing only on the harness's assumption that untouched fixtures had
 written a capture file (`552c4b8f`). Remaining for M0–M3: memory M2, M3/live
 inference evidence, representative load. Production remains BLOCKED.
+
+
+## Foreign-scope denial completion and required Go checks — 2026-09-12
+
+Runner `be8eb591` / `--negative-matrix` lap 4 passed all 29 records and
+exited 0 (evidence `tide-mcp-combined-94l1ll2x`, report SHA256
+`2784166de621235af110ff0130c8f44cd52cb162835451cde94c38c3f89a8fbf`, log
+`/tmp/tide-hvk-negative-lap4.log`; sources match, cluster absence confirmed).
+Issue-only credentials carrying a foreign project UID and a foreign namespace
+each denied 403 at the pinned route authorization with no ledger interaction,
+completing the M0 cross-project/namespace/role denial line on the combined
+path alongside every earlier lap-3 case (all reproduced).
+
+Required checks after this task's Go additions (hack-only mains): final
+`make lint-fix` reports zero issues (two long-line offenses in the register
+helper were wrapped) and the full `make test` tier exited 0 with 44 packages
+ok (`/tmp/tide-hvk-{lint,gotest}.log`). The 116 offline runner tests pass.

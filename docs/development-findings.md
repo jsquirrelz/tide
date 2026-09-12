@@ -31,11 +31,14 @@ erased new-window spend is fixed (F-66). Startup reservation reconstruction
    (F-63), including uncertain writes, delayed completion snapshots and reservation
    release. Include startup reservation reconstruction (F-67) and conservative
    missing-envelope settlement (F-68). Combined recovery remains unqualified.
-2. Qualify the combined manager → executor Job → gateway → approved third-party
-   path under Cilium, including manager registration/Job retries, stale-manager
-   fencing, trust replacement and representative controller load. F-15/F-25/
-   F-30/F-31/F-39 have component evidence; F-12/F-18/F-26/F-28/F-44 remain deployment
-   and trust constraints. Use deterministic inference before live model calls.
+2. COMPLETE 2026-09-12 except representative controller load: the combined
+   manager → executor Job → gateway → approved third-party path passed under
+   Cilium, including the negative/limit matrix, manager registration/Job
+   retries, stale-registrar fencing, cold trust replacement with a second
+   full dispatch, and one live anonymous public documentation call with an
+   independent structural receipt (see mcp-qualification.md follow-ups).
+   F-12/F-18/F-26/F-28/F-44 remain deployment and trust constraints;
+   representative controller load remains open under item 3.
 3. Retain explicit deployment gates for physical etcd recovery and an external
    fence, clock skew, production replica enforcement and resource/latency targets.
    HTTP/2 fixture ceilings and sampled memory do not clear those obligations

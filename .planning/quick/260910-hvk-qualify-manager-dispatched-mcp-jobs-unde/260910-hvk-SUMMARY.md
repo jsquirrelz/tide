@@ -1,10 +1,10 @@
 ---
 id: 260910-hvk
-status: incomplete
+status: complete
 production_gate: BLOCKED
 ---
 
-# Combined manager qualification — active checkpoint
+# Combined manager qualification — complete; production BLOCKED
 
 The reproducible local runner uses the shipped manager, reporters, LangGraph
 runtime and credential sidecar with deterministic HTTPS inference, two TLS MCP
@@ -59,10 +59,28 @@ unique cluster names and private kubeconfigs, capturing evidence and deleting
 only their own clusters. The unrelated existing cluster and user-owned
 `.playwright-mcp/` are untouched.
 
-## Remaining work
+## Completion — 2026-09-12
 
-Qualify combined scope/bypass, errors, resource bounds, admission/retries,
-recovery fencing/trust replacement and one selected public third-party tool.
-Resolve F-63 before claiming recovery-safe usage accounting. Independent memory
-M2 and representative M3/live inference evidence remain subsequent requirements.
-No paid calls or cloud/account operations are authorized. M0–M3 remain open.
+The full combined matrix is executed through production entry points. On top
+of the happy path and the F-63/F-68 settlement/receipt fault matrices
+(recorded under 260910-jvl): the negative/limit matrix (26 checks — scope/
+alias/bypass/limit denials, exhaustion, upstream-error no-retry accounting,
+manager Job-create retries with fresh candidate registrations, verifier
+no-grant, settled-restart stability); stale-registrar fencing and cold trust
+replacement with a second complete dispatch under only the new trust
+(27 records); and the approved anonymous public documentation server driven
+live through the shipped manager/executor/gateway path with per-run pinned
+schemas and an independent structural receipt (19 records). Detailed
+evidence, lap histories and report hashes are in
+[verification](260910-hvk-VERIFICATION.md); all laps' product failures were
+zero — every RED lap was harness machinery, and two product behaviors were
+characterized (route-denied adapter debit after commit-before-pass; immediate
+Project initialization under a live manager).
+
+## Remaining beyond this task
+
+Independent memory M2, M3 representative workload/live-inference evidence,
+representative controller load and the deployment gates (physical etcd
+recovery, external fence, clock skew, replica enforcement) remain open.
+No paid calls or cloud/account operations were used. Production remains
+BLOCKED until M0–M3 actually pass.
