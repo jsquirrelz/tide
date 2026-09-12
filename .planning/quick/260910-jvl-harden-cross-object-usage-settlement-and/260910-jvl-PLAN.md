@@ -63,6 +63,12 @@ Do not assume a status marker on another object supplies atomic settlement.
     readable seat usage and estimate only missing receipts. Reject ambiguous
     duplicate Pods, old-attempt evidence and transport failures. Quorum may
     reduce valid dissent but must not approve unavailable outcome receipts.
+    Resolve the observed F-71 runtime prerequisite before filter/tournament
+    receipt qualification: planner-rung Task Jobs use executor lifecycle labels,
+    while MCP admission requires equal runtime roles. Reproduce locally, bind
+    authorization to validated runtime/source identity, preserve accounting and
+    forbid executor-only grants to planners. Run required Go checks and a fresh
+    owned round baseline before injecting receipt faults.
     Track F-70 separately: reproduce interrupted rung-filter regeneration
     after parent iteration changes and before next-round creation/old-round
     parking. Persist a bounded source/target decision before progressing the

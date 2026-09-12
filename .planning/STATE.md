@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-68 pinned Task panel recovered mixed usage and halted unavailable quorum; restart unchanged; owned run removed; filter/tournament runtime remains
+Last activity: 2026-09-12 — F-68 real filter baseline exposed F-71 MCP planner-rung role mismatch before candidate dispatch; evidence captured, owned cluster removed; correction and receipt qualification remain
 
 ## Performance Metrics
 

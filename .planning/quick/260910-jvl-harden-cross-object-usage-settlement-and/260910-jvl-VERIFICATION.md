@@ -833,3 +833,32 @@ Task returned by Kubernetes. Expected evaluator counts prevent an ordinary
 Plan run from passing as a round. All 47 offline tests, CLI import/help and
 `git diff --check` pass. Runtime baseline and receipt-fault qualification remain
 unproven at this preparation checkpoint; no F-68 closure is claimed.
+
+## F-68 filter baseline exposed MCP rung admission failure (2026-09-12)
+
+Runner `42088879` reached real Project, Milestone and Phase planner completion;
+the Phase reporter materialized the authored Plan generateFilter request. The
+controller created the reduce Task and two plan-rung candidate Tasks. Neither
+candidate Job could be created: manager logs repeatedly reported
+`create job: MCP envelope identity mismatch`. Project usage remained 3 cents,
+30 tokens, with no pending transaction. Receipt faults were not injected.
+
+Source inspection locates the mismatch: Task dispatch uses JobKindExecutor
+for lifecycle/accounting while buildEnvelopeIn selects planner/plan for a
+plan-rung candidate. MCP admission compares the envelope role with the Job role
+label and uses that label for catalog authorization. Do not fix this by merely
+relaxing the comparison: planner candidates must not inherit executor-only
+permissions. Track the prerequisite as F-71 and preserve billing/source identity.
+Tournament additionally persists panel decisions/usage before Project charging;
+its future missing-receipt fault must hold that earlier status write.
+
+The runner was deliberately stopped with SIGTERM after capturing the repeated
+failure. Its finally block captured objects/logs and removed the owned cluster;
+process 48919 exited 130 and a separate Kind membership check confirmed absence.
+All 15 saved Python sources exactly match the committed runner. This is failed
+baseline evidence, not recovery qualification. Private evidence:
+`/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-rix7qvrv`;
+log `/tmp/tide-f68-filter-baseline.log`; report SHA256
+`896f62e744679ea0d379630ff936010afab1869d674a930488748636131a55c3`.
+All six fixture images were rebuilt successfully before this run. No paid
+inference, account access or production operation occurred.
