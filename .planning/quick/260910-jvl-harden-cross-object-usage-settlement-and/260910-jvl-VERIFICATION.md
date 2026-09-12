@@ -760,3 +760,65 @@ This proves original-estimate fallback for a missing executor Pod, changed
 manager endpoint configuration, legacy TTL migration and repeat-restart
 idempotence. It does not close the remaining API/ownership ambiguity and
 panel/reduce runtime matrix or F-70 outcome recovery.
+
+
+## Pinned Task panel runtime — PASS, 2026-09-12
+
+Runner checkpoints: `89bdaf5e` introduced panel faults; `cffc62ec` supplied
+required distinct lenses; `21a6f638` corrected the expected verification halt;
+`3951b210` staged images individually with timings. All **44** offline fixture
+tests pass. No production Go code changed in this qualification slice.
+
+Observed failures were investigated before corrections:
+
+1. Three identical seats were rejected by the manager's existing diversity
+   validator. Added distinct lenses; the owned failed run was cleaned up.
+2. The next run reached the correct **VerifyHalted** phase with Failed=True,
+   reason VerifyBlocked and an unavailable-outcome message. Its accounting was
+   correct at 107 cents / 90 tokens, but the fixture waited for phase Failed.
+   Corrected the specific terminal predicate and replayed all recovery assertions
+   against the saved actual API objects before another run. Cleanup confirmed.
+3. A later attempt exceeded the aggregate 240-second image-import timeout,
+   before dispatch. After reassessment, switched to individual bounded imports
+   with timings. The successful run measured runtime-image import at **234.40s**
+   alone (manager 35.58s, proxy 9.08s, policy 19.06s, reporter 32.07s, egress
+   13.29s), explaining the insufficient aggregate limit. No unrelated Docker
+   images, volumes or cache were removed. That failed owned cluster was removed.
+
+Final fresh owned Kind/Cilium run, source `3951b210`, exited **0** with all
+**22** records passing (six image-staging checks plus sixteen fixture/recovery
+checks):
+
+- Three real verifier Jobs approved with known usage under a pinned K=3,
+  quorum/minSuccess=2 configuration. The Project was held at 5 cents/70 tokens
+  before any panel charge.
+- Removing only the manager's Pod-list permission produced authoritative
+  completed-panel API errors. A further retry after the charge-denial policy
+  was removed left both charge and Task outcome unchanged.
+- With access restored, a manager restart using default K=1 still consumed the
+  pinned three-seat cohort. An unlabelled, unscheduled duplicate Pod with the
+  original seat Job owner caused explicit ambiguous-ownership rejection. It had
+  no fabricated completion receipt and made no inference request.
+- Removing that duplicate and one original seat Pod left two readable approvals.
+  The controller preserved their known usage and estimated only the missing
+  seat: **107 Project cents / 90 tokens / one unknown aggregate**, Task cumulative
+  cost **103 cents**. It acknowledged the original panel and reached
+  **VerifyHalted / VerifyBlocked**, so quorum did not approve unavailable evidence.
+- The independent clean committed-result check and one MCP forward/debit passed.
+  A further changed manager Pod retained the exact recovered panel/accounting
+  snapshot, original Job identities and remaining Pod identities: no recharge.
+
+All **15** saved Python files match the checked-in sources byte-for-byte.
+Report SHA256:
+`235fc04662574fe88ff364841c2b2bac41671d890025416449c742a4fac406b7`.
+Runtime session 11524 exited 0; the runner reported cleanup and a separate Kind
+membership check confirmed its owned cluster absent. Earlier panel sessions
+4245, 1615 and 29457 are terminal and cleaned up. No owned run remains.
+Private console logs are `/tmp/tide-f68-panel-runtime.log`,
+`/tmp/tide-f68-panel-runtime-retry.log`, `/tmp/tide-f68-panel-runtime-final.log`
+and the successful `/tmp/tide-f68-panel-runtime-staged.log`.
+
+This qualifies Task-panel API retry, unlabelled ownership ambiguity, pinned
+configuration recovery, mixed known/unknown usage, unavailable-quorum rejection
+and restart idempotence. Filter/tournament receipt/cohort runtime requirements
+remain open; F-70 outcome routing remains separate.

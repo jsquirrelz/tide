@@ -101,3 +101,21 @@ independent committed-result and one-forward/one-debit checks also passed.
 Missing/ambiguous panel/reduce and API-failure runtime cases remain open.
 Detailed evidence and the initial missing-image preflight failure are recorded
 in `260910-jvl-VERIFICATION.md`. Production remains BLOCKED.
+
+
+## Pinned Task panel recovery — 2026-09-12
+
+Fresh owned run `3951b210` passed 22 checks and exited 0. The real K=3 quorum
+panel retained its original cohort after manager defaults changed to K=1.
+Authoritative Pod-list denial and an unlabelled duplicate owner each blocked
+collection without charging. After one original receipt was removed, the two
+readable seats retained their usage, only the missing seat received its original
+estimate, and unavailable quorum evidence produced VerifyHalted/VerifyBlocked.
+Accounting was 107 cents / 90 tokens / one unknown aggregate; a further manager
+restart preserved the full snapshot. Independent committed-result and one MCP
+forward/debit checks passed. Source snapshots match and owned-cluster absence
+was independently verified.
+
+The 44 offline tests and failed-attempt diagnoses are recorded in the active
+`260910-jvl` verification. Filter/tournament runtime, F-70, remaining combined
+qualification, public third-party and memory/M3 stay open. Production BLOCKED.

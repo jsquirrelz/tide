@@ -32,8 +32,13 @@ original 100-cent estimate once as unknown usage. The Project held 104 cents /
 Independent Git/MCP checks passed, and another restart preserved accounting.
 
 This qualifies settled restart, new-Job retention, executor tally-to-ack
-interruption, missing executor Pod fallback and legacy TTL migration. Remaining
-API/ownership ambiguity and panel/reduce runtime recovery stay open. See the [F-68 verification record](../.planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-VERIFICATION.md).
+interruption, missing executor Pod fallback and legacy TTL migration. A Task-panel run also qualified authoritative Pod-list denial, unlabelled
+ownership ambiguity and changed manager defaults against a pinned three-seat
+quorum cohort. With one original receipt missing, known usage was retained,
+only the missing seat was estimated, and the Task reached VerifyHalted instead
+of approval. Its 107-cent/90-token tally remained unchanged after another
+manager restart. Filter/tournament receipt and cohort runtime recovery remain
+open. See the [F-68 verification record](../.planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-VERIFICATION.md).
 
 ## Forwarding evidence
 
