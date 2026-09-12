@@ -83,3 +83,21 @@ This is executor tally-to-ack recovery evidence, not full negative/recovery
 matrix completion. Missing receipts, legacy migration, panel/reduce runtime,
 public third-party and memory/M3 remain open. Details and private evidence
 fingerprint are in the active `260910-jvl` verification record.
+
+
+## Missing executor Pod and legacy TTL migration — 2026-09-12
+
+Runner `d0b07fe9` / `--missing-executor-receipt` passed 16 owned Kind/Cilium
+checks, exited 0 and cleaned up; source snapshot and cluster absence were
+independently verified. The real executor completed while its charge was
+blocked. With the manager stopped, its controlling Pod was removed, a legacy
+TTL was added, and the default endpoint reserve changed from the original
+Job's 100-cent estimate to 1100 cents. Startup removed the TTL; the controller
+acknowledged the original 100-cent unknown estimate once, leaving 104 cents /
+40 tokens / one unknown dispatch and a Failed Task without verifier dispatch.
+A second restart preserved the complete fallback accounting snapshot. The
+independent committed-result and one-forward/one-debit checks also passed.
+
+Missing/ambiguous panel/reduce and API-failure runtime cases remain open.
+Detailed evidence and the initial missing-image preflight failure are recorded
+in `260910-jvl-VERIFICATION.md`. Production remains BLOCKED.

@@ -589,7 +589,7 @@ plan's full receipt/recovery scope; local evidence does not close runtime gates.
 | Known usage survives unavailable outcomes; fallback uses original estimate/endpoint | Single and panel readers, `completion_usage.go`, Task/higher-verifier/reduce handler tests | Shipped missing-receipt fallback and restart |
 | API errors remain retryable; no partial collection/approval | Binding/collector error paths and fault tests; quorum tests distinguish dissent from unavailable outcomes | Runtime transport interruption |
 | Configuration changes cannot shrink paid cohorts | Task and tournament metadata checkpoints; lost-write and changed-default tests | Restart/configuration-change runtime cohort |
-| Receipts survive settlement/outcome recovery | Shared Job builder omits TTL; startup retention migration precedes reservation publication; eight migration cases | New-Job TTL-controller lifetime passed below; legacy migration remains |
+| Receipts survive settlement/outcome recovery | Shared Job builder omits TTL; startup retention migration precedes reservation publication; eight migration cases | New-Job TTL lifetime and executor legacy-TTL migration passed below; remaining cohort/runtime cases stay open |
 | Legacy ambiguity stays explicit | Existing Jobs without cohort checkpoints stop; missing estimates retain evidence while startup stays closed; deleted original Jobs cannot provide trusted receipts | Runtime legacy rejection; no claim of reconstructing deleted evidence |
 | Bounded accounting and no double charge after interrupted writes | Project pending record, per-source markers/per-Job acknowledgements, full fault-boundary tests | Executor tally-to-ack runtime interruption passed below; remaining receipt/family cases stay open |
 
@@ -716,3 +716,47 @@ This closes the actual executor tally-to-source-ack restart boundary. It does
 not replace the missing-receipt/original-estimate, legacy migration, ambiguity,
 or panel/reduce runtime evidence still required by the completion audit. F-70,
 third-party integration, memory/M3 and production gates remain separate/open.
+
+
+## Missing executor receipt and legacy TTL runtime — PASS, 2026-09-12
+
+Runner checkpoint `d0b07fe9` adds `--missing-executor-receipt`. All **34** offline
+fixture tests pass, including seven new identity, prior-charge, unknown-usage,
+TTL/profile, unavailable-outcome and fault-scope checks. No production Go change.
+
+The first attempt exited during image inspection, before cluster creation:
+all six local fixture tags were absent. Rebuilt all six sequentially from the
+existing Dockerfiles; the manager config ID remained
+`sha256:080d5529265d32cf10b1809be355d6dd245a3cbd8837587cfb5e6113d91574b9`.
+The second owned Kind/Cilium run exited **0**, with all **16** checks passing:
+
+- Scoped Project-status admission fault allowed the four planner cents and
+  denied the actual executor charge. The real executor Job completed, with
+  Task Running/unacknowledged and Project at **4 cents / 40 tokens**.
+- With the manager stopped, the runner saved original Job/Pod evidence, added
+  a **3600-second legacy TTL**, and removed only the controlling executor Pod.
+  Original Job estimate was **100 cents**; the manager default reserve changed
+  to **1100 cents** with a new endpoint revision.
+- Replacement manager startup removed the legacy TTL. Recovery preserved the
+  original Job UID/profile and charged its **100-cent original estimate** as
+  unknown cost, yielding **104 cents / 40 tokens / one unknown dispatch**.
+- Task cumulative cost was 100 cents, its executor ack matched the original
+  Job, pending usage was clear, Task was Failed, and no verifier was dispatched.
+  The missing Pod stayed absent; no replacement inference Job appeared.
+- Independent Git/MCP validation still proved the executor committed the exact
+  upstream result before its receipt was removed. One forward matched one debit.
+- Another manager Pod replacement preserved exactly the recovered fallback
+  snapshot, including unknown count and original acknowledgement: no recharge.
+
+All **13** saved Python sources match the committed runner byte-for-byte. Report
+SHA256: `de8bf6df68fc12780c8aa236681904a884febcde7a99427199fc5de5fd33d3eb`.
+The runner reported cleanup; a separate Kind membership check confirmed the
+owned cluster absent. Sessions 21278 (builds) and 68592 (runtime) are terminal.
+No owned run remains. Private logs: `/tmp/tide-f68-missing-runtime.log` (preflight
+failure) and `/tmp/tide-f68-missing-runtime-retry.log` (successful run); build logs
+use `/tmp/tide-f68-missing-<image>-build.log`.
+
+This proves original-estimate fallback for a missing executor Pod, changed
+manager endpoint configuration, legacy TTL migration and repeat-restart
+idempotence. It does not close the remaining API/ownership ambiguity and
+panel/reduce runtime matrix or F-70 outcome recovery.

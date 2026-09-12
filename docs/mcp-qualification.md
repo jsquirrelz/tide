@@ -24,9 +24,16 @@ admission fault denied the Task acknowledgement after the Project charge, and
 manager replacement recovered the real pending transaction. Verification
 finished at 6 cents/80 tokens; another restart preserved receipts and accounting.
 
-This qualifies settled restart, retention of new dispatch Jobs and the executor
-tally-to-ack interruption. Missing/ambiguous receipts, legacy TTL migration and
-panel/reduce runtime recovery remain open. See the [F-68 verification record](../.planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-VERIFICATION.md).
+A missing-executor-receipt run also passed: after the real Job completed, its
+Pod was removed while charging was held, a legacy TTL was added and the manager
+endpoint reserve changed. Recovery removed the TTL and acknowledged the
+original 100-cent estimate once as unknown usage. The Project held 104 cents /
+40 tokens / one unknown dispatch; the Task failed without verifier approval.
+Independent Git/MCP checks passed, and another restart preserved accounting.
+
+This qualifies settled restart, new-Job retention, executor tally-to-ack
+interruption, missing executor Pod fallback and legacy TTL migration. Remaining
+API/ownership ambiguity and panel/reduce runtime recovery stay open. See the [F-68 verification record](../.planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-VERIFICATION.md).
 
 ## Forwarding evidence
 
