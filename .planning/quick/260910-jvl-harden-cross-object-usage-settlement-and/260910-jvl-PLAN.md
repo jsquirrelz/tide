@@ -73,6 +73,10 @@ Do not assume a status marker on another object supplies atomic settlement.
     generator: preserve authored round requests in SDK validation, reproduce
     all three child kinds and both request types, verify generation and the
     runtime Python suite, then rebuild the runtime image for the next baseline.
+    Resolve observed F-73 evaluator transport wiring as a runtime prerequisite:
+    reproduce missing proxy settings at filter/tournament Job construction,
+    forward the configured endpoint without changing egress policy, verify
+    configured/disabled cases and required Go checks, then rebuild the manager.
     Track F-70 separately: reproduce interrupted rung-filter regeneration
     after parent iteration changes and before next-round creation/old-round
     parking. Persist a bounded source/target decision before progressing the

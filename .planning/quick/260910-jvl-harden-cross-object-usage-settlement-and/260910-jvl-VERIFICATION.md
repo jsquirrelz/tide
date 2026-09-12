@@ -978,3 +978,39 @@ Logs/evidence: /tmp/tide-f72-filter-runtime-retry.log →
 /var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-bszg8nen
 (report SHA256 ecdcf95053b70bf23eaee0812daebc67805634f56fbdd8234eb714c935e92068).
 Node disk measurements are in node-resources.txt under each evidence directory.
+
+## F-68 staged runtime progress; F-73 evaluator proxy correction (2026-09-12)
+
+Runner 03be4ed2 reused the verified runtime archive and imported it in 59.36s;
+the manager import took 14.46s. All image identity, Cilium/service readiness and
+inference proxy checks passed. The real Plan retained its authored N=2 filter
+request and inline prompt, and both candidate Tasks succeeded with non-empty
+shared prompt content. This confirms the F-72 Plan request correction in runtime.
+
+Both filter evaluators then failed before reaching inference, with HTTP 502
+termination reasons. Their credential proxy logs reported a direct inference
+Service :443 dial timeout. Captured evaluator Job specs lacked proxy env vars.
+Source inspection found filter and tournament seat builders omitted
+EgressProxyEndpoint; the other Task dispatch builders already forwarded it.
+
+F-73 correction forwards the existing configured endpoint at those two sites.
+A four-case dispatch matrix covers both strategies with proxy configured and
+disabled. The configured cases reproduced missing HTTP/HTTPS proxy env in both
+runtime and credential proxy containers and missing loopback exemptions. The
+initial test fixture omitted ProviderSecretRef and therefore did not construct
+a sidecar; it was corrected before the authoritative RED run or production edit.
+Configured/disabled cases and existing filter/tournament dispatch tests now pass.
+`make lint-fix`: zero issues. `make test`: exit 0, controller 121.065s. Focused
+race checks: pass, 4.385s. No generated drift; git diff --check passes.
+Logs: /tmp/tide-f73-{red,focused,lint,full,race}.log.
+
+Runtime 59950 exited 1 after the evaluator failure. Capture/cleanup completed;
+a transient independent Kind query failure was retried, and cluster absence
+was then confirmed. All 19 source snapshots match runner 03be4ed2. Private
+log: /tmp/tide-f72-filter-runtime-archive.log; evidence:
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-kodnebaz.
+Report SHA256: 7f0697c2a1e256aa132b6261b67855e1bad6cd5d221e1ca0b18fc3b7254c9ea8.
+The F-73 manager must be rebuilt and the full filter baseline rerun. No receipt
+faults were injected; filter/tournament F-68 recovery remains open. No run remains
+active. The runtime archive /tmp/tide-f72-runtime.tar is reusable only while its
+config matches the current local runtime image (the runner enforces this).

@@ -1694,3 +1694,62 @@ func TestTournamentCohortCheckpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestReduceVerifierDispatchPreservesEgressProxy(t *testing.T) {
+	for _, strategy := range []string{"filter", "tournament"} {
+		for _, endpoint := range []string{"", "http://egress.default.svc:3128"} {
+			t.Run(strategy+"/"+endpoint, func(t *testing.T) {
+				s := fakeSchemeWithAll(t)
+				project := newTournamentTestProject("proxy-project")
+				project.Spec.ProviderSecretRef = "provider-key"
+				reduce := newTournamentReduceFixture("proxy-reduce", 2)
+				reduce.Spec.Tidepool.Reduce.Strategy = strategy
+				candidate := newTournamentCandidateFixture("proxy-candidate", 0)
+				secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "provider-key", Namespace: "default", UID: "provider-key-uid"}}
+				c := fake.NewClientBuilder().WithScheme(s).WithObjects(project, reduce, candidate, secret).WithStatusSubresource(reduce).Build()
+				r := newTournamentTestReconciler(c, s, nil)
+				r.Deps.EgressProxyEndpoint = endpoint
+				var err error
+				if strategy == "filter" {
+					err = r.dispatchOneFilterVerifier(context.Background(), reduce, project, candidate, podjob.VerifierJobName(filterVerifierJobLevel, string(candidate.UID), 1))
+				} else {
+					err = r.dispatchOneTournamentPanelSeat(context.Background(), reduce, project, candidate, pkgdispatch.VerifyPanelSeat{Vendor: "anthropic", Model: "fixture"}, 0, tournamentPanelSeatJobName(string(candidate.UID), 0))
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				var jobs batchv1.JobList
+				if err := c.List(context.Background(), &jobs); err != nil {
+					t.Fatal(err)
+				}
+				if len(jobs.Items) != 1 {
+					t.Fatalf("got %d Jobs, want one", len(jobs.Items))
+				}
+				pod := jobs.Items[0].Spec.Template.Spec
+				containers := append(append([]corev1.Container{}, pod.InitContainers...), pod.Containers...)
+				found := 0
+				for _, container := range containers {
+					if container.Name != "tide-credproxy" && container.Name != "subagent" {
+						continue
+					}
+					found++
+					env := map[string]string{}
+					for _, variable := range container.Env {
+						env[variable.Name] = variable.Value
+					}
+					for _, key := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
+						if env[key] != endpoint {
+							t.Errorf("%s %s = %q, want %q", container.Name, key, env[key], endpoint)
+						}
+					}
+					if endpoint != "" && (!strings.Contains(env["NO_PROXY"], "127.0.0.1") || env["NO_PROXY"] != env["no_proxy"]) {
+						t.Errorf("%s lost loopback proxy exemption", container.Name)
+					}
+				}
+				if found != 2 {
+					t.Fatalf("checked %d containers, want runtime and credential proxy", found)
+				}
+			})
+		}
+	}
+}

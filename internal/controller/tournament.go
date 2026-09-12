@@ -946,9 +946,10 @@ func (r *TaskReconciler) dispatchOneTournamentPanelSeat(ctx context.Context, tas
 		// EnvelopeSeatSuffix (composed from Phase 58 FAN-03): keeps THIS
 		// seat's own in.json/out.json distinct from both the candidate's
 		// own product AND every other seat's envelope directory.
-		EnvelopeSeatSuffix: filterVerifierEnvelopeSuffix + "-seat" + strconv.Itoa(seatIdx),
-		EstimatedCostCents: r.Deps.ReserveEstimateCents,
-		TraceParent:        traceparentForLevel(project, parentPlanSpanHex, true),
+		EnvelopeSeatSuffix:  filterVerifierEnvelopeSuffix + "-seat" + strconv.Itoa(seatIdx),
+		EstimatedCostCents:  r.Deps.ReserveEstimateCents,
+		TraceParent:         traceparentForLevel(project, parentPlanSpanHex, true),
+		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
 	if buildErr != nil {
 		return buildErr

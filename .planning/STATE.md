@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-71 verified in candidate dispatch; F-72 lost round requests reproduced and generated models corrected; 557 Python tests pass; rebuilt baseline and F-68 receipt faults remain
+Last activity: 2026-09-12 — staged runtime imported; F-72 Plan request/candidates verified; F-73 evaluator proxy omission reproduced and locally fixed; rebuilt manager baseline and F-68 receipt faults remain
 
 ## Performance Metrics
 
@@ -177,7 +177,7 @@ Resume file: .planning/quick/260910-jvl-harden-cross-object-usage-settlement-and
 
 ## Operator Next Steps
 
-- Continue 260910-jvl with remaining F-68 cohort configuration/retention and F-70 interrupted outcome recovery. All production charge families and the F-67 shared obligation projection are implemented. Preserve original Project attribution and terminal/reservation ordering. Then resume 260910-hvk combined negative/recovery/trust and approved third-party cases. The local happy path does not pass M0–M1.
+- Continue 260910-jvl with F-68 filter/tournament runtime qualification after rebuilding the F-73 manager; cohort configuration and retention are implemented. Track F-70 interrupted outcome recovery separately. All production charge families and the F-67 shared obligation projection are implemented. Preserve original Project attribution and terminal/reservation ordering. Then resume 260910-hvk combined negative/recovery/trust and approved third-party cases. The local happy path does not pass M0–M1.
 - Reuse the checked profile and 47-check component runner; requalify every contract change. Cold trust replacement/logical rollback and HTTP/2 processing limits passed. Keep physical etcd recovery, external fencing, clock skew, production resource enforcement and representative controller load as explicit gates. Keep the five-minute credential interval and distinguish gateway slots, durable debits, forwards and successful responses.
 - Qualify the complete manager → executor Job → gateway → approved third-party route with the authenticated policy service and Kubernetes ledger under Cilium. Combine live admission, expiry/revocation, proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve mandatory sandbox/Git/evidence boundaries. Do not promote a catalog or runtime image until M0–M1 passes.
 - Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.

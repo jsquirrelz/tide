@@ -4197,9 +4197,10 @@ func (r *TaskReconciler) dispatchOneFilterVerifier(ctx context.Context, task *ti
 		// EnvelopeSeatSuffix keeps this verifier's own in.json/out.json out
 		// of the candidate's own /workspace/envelopes/<sibling-uid>/
 		// directory (see filterVerifierEnvelopeSuffix's own doc comment).
-		EnvelopeSeatSuffix: filterVerifierEnvelopeSuffix,
-		EstimatedCostCents: r.Deps.ReserveEstimateCents,
-		TraceParent:        traceparentForLevel(project, parentPlanSpanHex, true),
+		EnvelopeSeatSuffix:  filterVerifierEnvelopeSuffix,
+		EstimatedCostCents:  r.Deps.ReserveEstimateCents,
+		TraceParent:         traceparentForLevel(project, parentPlanSpanHex, true),
+		EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
 	if buildErr != nil {
 		return buildErr
