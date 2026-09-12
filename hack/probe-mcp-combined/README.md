@@ -36,6 +36,15 @@ recovered acknowledgement, exact final usage and original dispatch identities,
 then performs another settled restart. It does not synthesize pending usage or
 completion receipts. Combine both flags to include the historical TTL wait.
 
+`--missing-executor-receipt` is a separate expected-failure run. An owned
+Project-status admission fault allows the four planner charges and holds the
+executor charge. After its real Job completes, the runner stops the manager,
+removes only the original executor Pod, adds a legacy Job TTL and changes the
+manager endpoint reserve. Recovery must migrate the TTL, acknowledge unknown
+usage from the original Job estimate/profile, fail the unavailable outcome
+without a verifier dispatch, and retain identical accounting after another
+restart. Independent Git/MCP checks still prove the executor performed its work.
+
 The runner generates a unique cluster name and private kubeconfig. It captures
 source, image identities, manifests, request bodies, logs and receipts outside
 the repository with restrictive permissions. Those files contain disposable
