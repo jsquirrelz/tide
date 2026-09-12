@@ -12,7 +12,8 @@ SEAT = "tideproject.k8s/verify-seat"
 
 
 def panel_configuration():
-    return {"task": {"enabled": True, "panel": {"k": 3, "seats": [{}, {}, {}],
+    return {"task": {"enabled": True, "panel": {"k": 3, "seats": [
+        {"lens": "check artifact accuracy"}, {"lens": "check declared output compliance"}, {"lens": "check verification evidence"}],
         "reduce": {"strategy": "quorum", "minSuccess": 2}}}}
 
 

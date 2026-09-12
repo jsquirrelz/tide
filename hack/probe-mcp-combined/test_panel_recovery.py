@@ -93,6 +93,11 @@ class PanelRecoveryTests(unittest.TestCase):
         self.assertIn("<= 5", policy["spec"]["validations"][0]["expression"])
         self.assertEqual(binding["spec"]["policyName"], policy["metadata"]["name"])
 
+    def test_configured_seats_have_required_diversity(self):
+        panel = panel_configuration()["task"]["panel"]
+        self.assertEqual(len(panel["seats"]), panel["k"])
+        self.assertGreater(len({json.dumps(s, sort_keys=True) for s in panel["seats"]}), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
