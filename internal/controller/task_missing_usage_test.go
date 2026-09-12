@@ -261,7 +261,7 @@ func TestTaskMissingReceiptSettlement(t *testing.T) {
 // The completion snapshot can outlive the Job. Recovery must use an uncached
 // read and reject a replacement, a still-running Job, or a different attempt.
 func TestMissingReceiptUsesAuthoritativeJobIdentity(t *testing.T) {
-	for _, scenario := range []string{"current", "replacement", "nonterminal", "previous_attempt", "wrong_project", "api_unavailable"} {
+	for _, scenario := range []string{"current", "replacement", "nonterminal", "previous_attempt", "wrong_project", "api_unavailable", "missing_project", "missing_source", "missing_attempt", "wrong_owner", "wrong_owner_kind", "noncontroller", "missing_uid", "missing_estimate", "wrong_role"} {
 		t.Run(scenario, func(t *testing.T) {
 			scheme := fakeSchemeWithAll(t)
 			project := newRaceProject("identity-project", 3)
@@ -274,10 +274,29 @@ func TestMissingReceiptUsesAuthoritativeJobIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			job.UID = "original-job-uid"
+			job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(task, tidev1.GroupVersion.WithKind("Task"))}
 			job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
 			cached := fake.NewClientBuilder().WithScheme(scheme).WithObjects(job).Build()
 			actual := job.DeepCopy()
 			switch scenario {
+			case "missing_project":
+				delete(actual.Labels, "tideproject.k8s/project-uid")
+			case "missing_source":
+				delete(actual.Labels, "tideproject.k8s/task-uid")
+			case "missing_attempt":
+				delete(actual.Labels, "tideproject.k8s/attempt")
+			case "wrong_owner":
+				actual.OwnerReferences[0].UID = "other"
+			case "wrong_owner_kind":
+				actual.OwnerReferences[0].Kind = "Other"
+			case "noncontroller":
+				actual.OwnerReferences[0].Controller = nil
+			case "missing_uid":
+				actual.UID = ""
+			case "missing_estimate":
+				delete(actual.Labels, "tideproject.k8s/estimated-cost")
+			case "wrong_role":
+				actual.Labels["tideproject.k8s/role"] = "verifier"
 			case "replacement":
 				actual.UID = "replacement-job-uid"
 			case "nonterminal":
@@ -304,5 +323,20 @@ func TestMissingReceiptUsesAuthoritativeJobIdentity(t *testing.T) {
 				t.Fatal("stale completion escaped the authoritative Job fence")
 			}
 		})
+	}
+}
+
+func TestPanelCompletionRequiresOriginalJob(t *testing.T) {
+	task := newRaceTask("panel-source", "panel-source")
+	project := newRaceProject("project", 3)
+	objects := make([]client.Object, 0, 3)
+	for i := range 3 {
+		objects = append(objects, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("seat-%d", i), Namespace: task.Namespace, Labels: map[string]string{"tideproject.k8s/task-uid": string(task.UID), "tideproject.k8s/role": "verifier", "tideproject.k8s/attempt": "1", "tideproject.k8s/verify-seat": strconv.Itoa(i), "tideproject.k8s/estimated-cost": "75"}}, Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: podjob.ContainerNameSubagent, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Message: `{"exitCode":0,"gateDecision":"APPROVED","usage":{"estimatedCostCents":1}}`}}}}}})
+	}
+	c := fake.NewClientBuilder().WithScheme(fakeSchemeWithAll(t)).WithObjects(objects...).Build()
+	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{EnvReader: &podjob.PodStatusEnvelopeReader{Client: c}, CompletionReader: c}}
+	results, err := r.readTaskVerifierPanel(context.Background(), task, project, nil, 3)
+	if err == nil || !retryableReceiptRead(err) || len(results) != 0 {
+		t.Fatalf("missing original Job produced consumable panel: %+v %v", results, err)
 	}
 }

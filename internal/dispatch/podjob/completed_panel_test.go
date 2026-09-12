@@ -19,7 +19,7 @@ import (
 )
 
 func TestCompletedPanelOwnershipAndAccounting(t *testing.T) {
-	for _, scenario := range []string{"current", "duplicate_pod", "wrong_owner_name", "wrong_owner_uid", "noncontroller_owner", "other_namespace", "pod_profile_spoof", "invalid_job_profile", "cost_overflow", "token_overflow"} {
+	for _, scenario := range []string{"current", "duplicate_pod", "wrong_owner_name", "wrong_owner_uid", "noncontroller_owner", "other_namespace", "pod_profile_spoof", "invalid_job_profile", "cost_overflow", "token_overflow", "unlabelled_duplicate", "wrong_owner_api", "wrong_owner_kind", "missing_project", "mixed_project", "missing_estimate", "missing_exit", "null_exit"} {
 		t.Run(scenario, func(t *testing.T) {
 			scheme := runtime.NewScheme()
 			if err := corev1.AddToScheme(scheme); err != nil {
@@ -62,13 +62,46 @@ func TestCompletedPanelOwnershipAndAccounting(t *testing.T) {
 				pods[i] = pod
 				objects = append(objects, pod)
 			}
-			wantError, wantMissing := false, false
+			wantError, wantMissing, wantUnavailable := false, false, false
 			switch scenario {
-			case "duplicate_pod":
+			case "duplicate_pod", "unlabelled_duplicate":
 				duplicate := pods[0].DeepCopy()
 				duplicate.Name += "-duplicate"
+				if scenario == "unlabelled_duplicate" {
+					duplicate.Labels = nil
+				}
 				objects = append(objects, duplicate)
 				wantError = true
+			case "wrong_owner_api":
+				pods[0].OwnerReferences[0].APIVersion = "other/v1"
+				wantError = true
+			case "wrong_owner_kind":
+				pods[0].OwnerReferences[0].Kind = "Other"
+				wantError = true
+			case "missing_project":
+				delete(jobs[0].Labels, "tideproject.k8s/project-uid")
+				wantError = true
+			case "mixed_project":
+				jobs[1].Labels["tideproject.k8s/project-uid"] = "other"
+				wantError = true
+			case "missing_estimate":
+				delete(jobs[0].Labels, "tideproject.k8s/estimated-cost")
+				wantError = true
+			case "missing_exit", "null_exit":
+				var message map[string]any
+				if err := json.Unmarshal([]byte(pods[0].Status.ContainerStatuses[0].State.Terminated.Message), &message); err != nil {
+					t.Fatal(err)
+				}
+				delete(message, "exitCode")
+				if scenario == "null_exit" {
+					message["exitCode"] = nil
+				}
+				raw, err := json.Marshal(message)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pods[0].Status.ContainerStatuses[0].State.Terminated.Message = string(raw)
+				wantUnavailable = true
 			case "wrong_owner_name":
 				pods[0].OwnerReferences[0].Name = "other"
 				wantError = true
@@ -105,7 +138,10 @@ func TestCompletedPanelOwnershipAndAccounting(t *testing.T) {
 				if i == 0 && wantMissing {
 					cost, decision, unknown = 25, dispatch.VerdictBlocked, true
 				}
-				if result.Usage.EstimatedCostCents != cost || result.Usage.CostUnknown != unknown || result.Usage.EndpointName != "fixture" || result.Decision.Verdict != decision || result.ReceiptUnavailable != (i == 0 && wantMissing) {
+				if i == 0 && wantUnavailable {
+					decision = dispatch.VerdictBlocked
+				}
+				if result.Usage.EstimatedCostCents != cost || result.Usage.CostUnknown != unknown || result.Usage.EndpointName != "fixture" || result.Decision.Verdict != decision || result.ReceiptUnavailable != (i == 0 && (wantMissing || wantUnavailable)) {
 					t.Errorf("wrong seat %d recovery: %+v", i, result)
 				}
 			}

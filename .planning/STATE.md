@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Active after F-68 receipt retention; remaining completeness audit open
-stopped_at: F-68 receipt retention verified locally; continue tournament configuration and shared panel/legacy audit
+status: Active after F-68 shared panel completeness; tournament/runtime qualification open
+stopped_at: F-68 shared panel checks verified; continue tournament configuration and legacy/runtime qualification
 last_updated: "2026-09-12"
 last_activity: 2026-09-12 — F-68 single-executor/planner receipt binding; final evidence in active verification record
 progress:
@@ -32,7 +32,7 @@ Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-objec
 
 F-67 shared obligation classification is implemented across startup, endpoint admission and subtree accounting. Original Project scope and derived keys survive atomic publication; queued/completed-unsettled Jobs remain reserved and acknowledged Jobs are excluded. Failed reads and ambiguous legacy evidence keep recovery closed. Local verification is recorded in the active task; combined restart qualification remains open.
 
-F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Single-executor/planner and single-verifier readers now bind original Jobs; Task verifier cohort configuration is now pinned and locally verified; source-lifetime receipt retention is now implemented and locally verified. Tournament configuration, shared panel/legacy completeness and actual restart/TTL qualification remain. Historical Project attribution remains an unconfirmed risk.
+F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Single-executor/planner and single-verifier readers now bind original Jobs; Task verifier cohort configuration is now pinned and locally verified; source-lifetime receipt retention is now implemented and locally verified. Shared panel metadata/ownership completeness is also verified. Tournament configuration and final legacy/restart/TTL qualification remain. Historical Project attribution remains an unconfirmed risk.
 
 F-70 records a source-level filter-regeneration recovery gap: parent iteration, next-round creation and old-reduce parking need a bounded decision checkpoint and interrupted-write qualification. Higher-level terminal/loop/halt recovery remains separately open. Combined runtime recovery still needs qualification with rebuilt images. Turbovec remains an optional future memory-index experiment.
 

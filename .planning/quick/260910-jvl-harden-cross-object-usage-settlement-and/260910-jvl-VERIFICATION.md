@@ -485,3 +485,47 @@ defaults. The panel reader also needs parity with the single reader's strict
 metadata and controlling-owner checks. Actual TTL/restart evidence belongs to
 combined qualification; no cluster, cloud, paid or deployment operation occurred.
 Production remains BLOCKED; this checkpoint does not complete the active goal.
+
+## F-68 shared panel reader completeness — 2026-09-12
+
+Shared Task-panel and filter/tournament reads now enumerate Pods in the original
+Job namespace without trusting mutable Pod labels. A controlling reference with
+the original Job UID but wrong API version, kind or name is ambiguous, as is any
+second owned Pod, including an unlabelled one. Such errors return no consumable
+partial results. Jobs require consistent source, Project and canonical attempt
+metadata and an explicit original estimate. Missing/null exitCode cannot approve
+a seat; independently readable usage is retained while the outcome is blocked.
+
+Task completion cohort reads additionally require exact Task ownership,
+source/Project/attempt/role/seat labels, Job UID and original estimate. Missing
+metadata is no longer accepted by optional-label checks. Production panel reads
+with a nil representative Job cannot fall back to label-selected receipts.
+Explicit in-process readers retain their existing seam.
+
+RED evidence:
+- `/tmp/tide-f68-panel-red.log`: eight new cases reproduced accepted unlabelled
+  duplicates, wrong owner API/kind, missing/mixed Project, missing estimate and
+  approval from missing/null exitCode. The expanded reader matrix has 18 cases.
+- `/tmp/tide-f68-panel-source-red.log`: eight failures exposed absent metadata
+  and Task ownership checks; the authoritative-source matrix now has 16 cases.
+- `/tmp/tide-f68-panel-missing-job-red.log`: three approved votes were consumed
+  from label-only Pods without any original Job. The regression now requires a
+  retryable error with no results.
+
+The 56-case Task receipt/settlement matrix and 30 filter/tournament collector
+cases also pass. No further fixtures needed adjustment in the full suite.
+Final checks:
+- `make lint-fix`: exit 0, zero issues (`/tmp/tide-f68-panel-lint.log`); the first
+  pass required preallocating the new three-Pod test fixture.
+- `make test`: exit 0, full short Go/unit-envtest tier, controller 117.519s and
+  podjob 20.251s (`/tmp/tide-f68-panel-full.log`).
+- `go test -race ./internal/controller ./internal/dispatch/podjob -run 'Test(MissingReceiptUsesAuthoritativeJobIdentity|PanelCompletionRequiresOriginalJob|TaskMissingReceiptSettlement|ReduceReceiptCompleteness|CompletedPanelOwnershipAndAccounting)$' -count=1`:
+  exit 0, controller 19.717s and podjob 5.503s (`/tmp/tide-f68-panel-race.log`).
+- `git diff --check`: passed; generation produced no tracked drift.
+
+F-68 remains active for tournament cohort configuration and final legacy/runtime
+qualification. Tournament dispatch and collection still resolve current panel
+defaults; pin the original cohort before seat creation and use it on retry and
+collection. Legacy incomplete metadata now fails closed, but its reconciliation
+and actual TTL/restart behavior still need qualification. No cluster, paid,
+cloud or deployment operations occurred. Production remains BLOCKED.

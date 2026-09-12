@@ -103,10 +103,11 @@ func (r *TaskReconciler) taskCompletionJobs(ctx context.Context, task *tidev1.Ta
 		if seats > 1 {
 			expectedName = fmt.Sprintf("%s-seat%d", name, i)
 		}
-		if j.Namespace != task.Namespace || j.Name != expectedName ||
-			(j.Labels["tideproject.k8s/task-uid"] != "" && j.Labels["tideproject.k8s/task-uid"] != string(task.UID)) ||
-			(j.Labels["tideproject.k8s/project-uid"] != "" && j.Labels["tideproject.k8s/project-uid"] != string(project.UID)) ||
-			(j.Labels[owner.LabelAttempt] != "" && j.Labels[owner.LabelAttempt] != strconv.Itoa(task.Status.Attempt)) {
+		seat := ""
+		if seats > 1 {
+			seat = strconv.Itoa(i)
+		}
+		if !taskCompletionJobMatches(j, task, project, expectedName, verifier, seat) {
 			return nil, errors.New("completion Job does not match Task dispatch")
 		}
 		if !isJobTerminal(j) {
@@ -119,12 +120,28 @@ func (r *TaskReconciler) taskCompletionJobs(ctx context.Context, task *tidev1.Ta
 	return jobs, nil
 }
 
+func taskCompletionJobMatches(job *batchv1.Job, task *tidev1.Task, project *tidev1.Project, name string, verifier bool, seat string) bool {
+	role := "executor"
+	if verifier {
+		role = "verifier"
+	}
+	ref := metav1.GetControllerOf(job)
+	return job.UID != "" && task.UID != "" && project.UID != "" && job.Namespace == task.Namespace && job.Name == name &&
+		job.Labels["tideproject.k8s/task-uid"] == string(task.UID) && job.Labels["tideproject.k8s/project-uid"] == string(project.UID) &&
+		job.Labels[owner.LabelAttempt] == strconv.Itoa(task.Status.Attempt) && job.Labels["tideproject.k8s/role"] == role &&
+		job.Labels[owner.LabelVerifySeat] == seat && job.Labels["tideproject.k8s/estimated-cost"] != "" &&
+		ref != nil && ref.APIVersion == tidev1.GroupVersion.String() && ref.Kind == "Task" && ref.Name == task.Name && ref.UID == task.UID
+}
+
 func (r *TaskReconciler) readTaskVerifierPanel(ctx context.Context, task *tidev1.Task, project *tidev1.Project, job *batchv1.Job, seats int) ([]podjob.PanelSeatResult, error) {
 	reader, bound := r.Deps.EnvReader.(interface {
 		ReadCompletedVerifierPanelOut(context.Context, []*batchv1.Job) ([]podjob.PanelSeatResult, error)
 	})
-	if !bound || job == nil {
+	if !bound {
 		return readVerifierPanelEnvelopes(ctx, r.Deps.EnvReader, string(project.UID), string(task.UID), seats)
+	}
+	if job == nil {
+		return nil, fmt.Errorf("%w: missing original panel Job", podjob.ErrPanelSeatsUnreadable)
 	}
 	jobs, err := r.taskCompletionJobs(ctx, task, project, job, true, seats)
 	if errors.Is(err, podjob.ErrPanelSeatsIncomplete) {

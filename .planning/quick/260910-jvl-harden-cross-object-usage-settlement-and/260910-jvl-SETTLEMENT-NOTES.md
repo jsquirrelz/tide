@@ -455,3 +455,17 @@ full Go/unit-envtest and focused race checks. Exact evidence is in VERIFICATION.
 No generated drift or live operations. Remaining F-68 work: tournament cohort
 configuration, shared panel-reader completeness, legacy reconciliation and actual
 combined TTL/restart qualification. Already deleted receipts cannot be restored.
+
+## F-68 shared panel completeness — 2026-09-12
+
+Shared panel reads now reject hidden duplicate Pods, malformed controlling
+owners, incomplete/inconsistent original Job metadata and unavailable exit codes.
+Task cohort reads require exact owner/source/Project/attempt/role/seat identity.
+A missing representative Job cannot enable a production label-reader fallback.
+Readable usage survives unavailable outcomes; identity/API ambiguity retries.
+
+Seventeen new observed failures are covered by lasting regressions. The expanded
+reader/source matrices, existing Task and reduce settlement coverage, required
+zero-issue lint, full Go/unit-envtest and focused race checks pass. VERIFICATION
+records exact evidence. F-68 remains active for tournament cohort configuration
+and final legacy/runtime qualification. No live operations occurred.
