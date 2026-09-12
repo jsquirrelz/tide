@@ -29,9 +29,18 @@ func run() error {
 		return fmt.Errorf("requires private directory, registrar kubeconfig, signing key file, " +
 			"project UID and optional issue-only mode")
 	}
-	issueOnly := len(os.Args) == 6
-	if issueOnly && os.Args[5] != "issue-only" {
-		return fmt.Errorf("unsupported fixture mode")
+	issueOnly, prefix := false, ""
+	if len(os.Args) == 6 {
+		switch os.Args[5] {
+		case "issue-only":
+			issueOnly = true
+		case "recovered":
+			// Post-recovery registrations must use fresh dispatch
+			// identities; restored entries keep their original names.
+			prefix = "recovered-"
+		default:
+			return fmt.Errorf("unsupported fixture mode")
+		}
 	}
 	dir, kubeconfigPath, keyPath, projectUID := os.Args[1], os.Args[2], os.Args[3], os.Args[4]
 	pem, err := os.ReadFile(keyPath)
@@ -100,7 +109,7 @@ func run() error {
 		}
 		g := dispatch.MCPGrant{Gateway: "tools", URL: "https://gateway-a.mcp-ledger.svc.cluster.local:8443/mcp",
 			Revision: "v1", Protocol: "2025-11-25", CASecretName: "gateway-ca", Namespace: grantNamespace,
-			ProjectUID: grantProject, Role: "executor", DispatchID: "negative-" + family.name,
+			ProjectUID: grantProject, Role: "executor", DispatchID: prefix + "negative-" + family.name,
 			Tools: family.tools, Limits: dispatch.MCPLimits{MaxCalls: 2, MaxResultBytes: 4096, TimeoutSeconds: 5}}
 		g = g.WithDigest()
 		issued := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Second)

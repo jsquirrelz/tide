@@ -708,10 +708,10 @@ except Exception as e:
             (evidence / "signing.pem").write_text(private)
             drill_state = {}
 
-            def register_into(directory, key_path, issue_only=False):
+            def register_into(directory, key_path, mode=None):
                 directory.mkdir(exist_ok=True)
                 registrar_path = directory / "registrar.kubeconfig"
-                if issue_only:
+                if mode == "issue-only":
                     registrar_path.write_text(kubeconfig.read_text())
                 else:
                     token = kube("create", "token", "manager", "--duration=10m").strip()
@@ -721,7 +721,7 @@ except Exception as e:
                         context["context"]["user"] = "registrar"
                     registrar_path.write_text(yaml.safe_dump(registrar))
                 command(["go", "run", "./hack/probe-mcp-combined/register", str(directory), str(registrar_path),
-                         str(key_path), project_uid] + (["issue-only"] if issue_only else []), timeout=180)
+                         str(key_path), project_uid] + ([mode] if mode else []), timeout=180)
                 return json.loads((directory / "negative-grants.json").read_text())
 
             def caller_action(action, token):
@@ -782,13 +782,13 @@ except Exception as e:
             def stale_denied():
                 # A freshly minted old-key credential with valid claims proves
                 # the denial is the replaced signing authority, not expiry.
-                data = register_into(evidence / "stale", evidence / "signing.pem", issue_only=True)
+                data = register_into(evidence / "stale", evidence / "signing.pem", mode="issue-only")
                 result = caller_action("deny-token", data["tokens"]["unregistered"])
                 if not result["passed"]:
                     raise AssertionError("stale signing authority accepted: %r" % result)
 
             def fresh_positive():
-                data = register_into(evidence / "fresh", evidence / "signing-new.pem")
+                data = register_into(evidence / "fresh", evidence / "signing-new.pem", mode="recovered")
                 result = caller_action("spend-token", data["tokens"]["exhaust"])
                 if not result["passed"]:
                     raise AssertionError("fresh-trust positive control failed: %r" % result)
