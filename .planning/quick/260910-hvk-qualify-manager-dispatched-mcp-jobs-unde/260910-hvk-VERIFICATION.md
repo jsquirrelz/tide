@@ -119,3 +119,42 @@ was independently verified.
 The 44 offline tests and failed-attempt diagnoses are recorded in the active
 `260910-jvl` verification. Filter/tournament runtime, F-70, remaining combined
 qualification, public third-party and memory/M3 stay open. Production BLOCKED.
+
+
+## Combined negative/limit matrix — 2026-09-12
+
+Runner `177d68a9` / `--negative-matrix` passed all 26 named checks (29 records)
+and exited 0 on a fresh owned Kind/Cilium cluster. Evidence
+`tide-mcp-combined-eyx7bg8g`, report SHA256
+`c485d9cf42978d83078c5cb21b55163d86c4e3843eba3e6db35c9d698c4fecf6`, log
+`/tmp/tide-hvk-negative-lap3.log`; saved runner sources match the commit and
+owned-cluster absence was independently confirmed.
+
+Observed on the combined path with the shipped manager (image config
+`8536957b814b`): an owned admission fault denying the executor Job create drove
+eight fresh unspent candidate registrations with no executor Job and no Task
+failure; after release exactly one fresh grant was debited once (9 total
+registrations) and the dispatch completed green through the independent
+committed-result checker. Production-issued raw credentials then proved:
+missing bearer 401; ungranted tool, unregistered signed grant, invalid-type,
+extra-argument and schema-oversize all adapter-denied without debit;
+transport-oversize 413 at the 24 KiB route buffer; expired grant 403 at the
+gateway claim check; two-call exhaustion exact with hostile caller headers
+never reaching the upstream; upstream 503 forwarded exactly once, never
+retried, with its committed debit retained; direct-upstream and Squid CONNECT
+bypasses blocked by Cilium/proxy boundaries; beta received zero calls in both
+overlapping-alias directions; the verifier Job carried no MCP credential; and
+a settled manager restart preserved the exact ledger, Job set and Project
+accounting over a 20-second observation window.
+
+Lap 1 (evidence `tide-mcp-combined-wzxcsp74`) failed only on a harness
+expectation: the independent adapter debits a call that is valid against its
+own grant snapshot before the route's authorization denies it (commit-before-
+pass, zero forwards). The contract is now pinned as overlap spent == 1; trusted
+catalog resolution never issues a grant outside route scope, so the pairing is
+unreachable via the shipped manager. Lap 2 failed at Kind node readiness
+before any product logic (environment transient) and cleaned up.
+
+Remaining in this matrix: combined stale-registrar fencing/cold trust
+replacement, the approved public third-party server, memory M2 and M3/live
+evidence. Production remains BLOCKED.

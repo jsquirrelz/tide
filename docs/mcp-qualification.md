@@ -321,3 +321,30 @@ errors/limits, registration and Job retries, recovery/trust rotation, actual
 public third-party execution and representative resource load remain open.
 Cross-object usage settlement (F-63) requires fault qualification and hardening.
 Memory M2 and workload/live-inference M3 follow; **production remains BLOCKED**.
+
+## Combined negative/limit matrix follow-up
+
+2026-09-12: `--negative-matrix` passed 26 checks and exited 0 on a fresh owned
+Kind/Cilium cluster with the shipped manager. A held executor Job create drove
+eight fresh unspent candidate registrations and no Task failure; release
+produced exactly one debited fresh grant and a green dispatch. Raw negatives
+with production-issued credentials denied without debits (missing bearer,
+ungranted tool, unregistered grant, invalid/extra/oversized arguments), the
+24 KiB route buffer rejected an oversized body with 413, an expired grant
+denied at the gateway claim check, a two-call grant exhausted exactly with
+hostile caller headers never forwarded, an upstream 503 forwarded exactly once
+without retry while keeping its committed debit, and direct/proxy bypasses
+were blocked. Zero calls reached the overlapping-alias upstream in either
+direction, the verifier Job carried no MCP credential, and a settled restart
+preserved ledger/dispatch/accounting state over an observation window.
+
+One layered-contract boundary is now pinned: the independent policy adapter
+debits a call that is valid against its own grant snapshot even when the
+route's authorization later denies it (commit-before-pass, no refunds, zero
+forwards). Trusted catalog resolution never issues a grant outside route
+scope, so only fixture-minted credentials can reach that pairing; operators
+must keep catalog permissions and route authorization aligned.
+
+Still open after this matrix: combined stale-registrar fencing and cold trust
+replacement, the approved public third-party server on the manager path,
+memory M2 and M3/live evidence. **Production remains BLOCKED**.
