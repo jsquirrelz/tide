@@ -942,3 +942,39 @@ runner a4debb34. Private log: /tmp/tide-f72-filter-runtime.log; evidence:
 /var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-1xdzk12n.
 Report SHA256: 56de00369bc59a78c63790db8ada32cdc049d6d28a804ee7d4f9d8600743e890.
 A fresh run with bounded read retries is still required; F-68 remains active.
+
+## F-68 image staging and storage reassessment (2026-09-12)
+
+Two ed848d75 runs timed out during the combined runtime image load (360s),
+before controller workload qualification. The first owned node measured 96%
+disk usage with 2.6 GB available. Reclaiming unused build cache and two untagged,
+unused obsolete fixture images increased usable Docker space from 7.12 GiB
+after cluster cleanup to 12.62 GiB; statvfs confirmed 3 GiB reserved blocks.
+No unrelated image, container or volume was removed. Removed image config IDs
+were the recorded old manager 080d5529... and runtime efdbde25..., verified to
+have no tags, digests or container references. Cache logs:
+/tmp/tide-f68-cache-reclaim{,-second,-final}.log.
+
+The subsequent owned node measured 83% usage with 9.5 GB available but still
+hit the image-load timeout. Disk pressure alone therefore does not explain the
+staging failure. A standalone export with no cluster running succeeded in
+113.86s, producing /tmp/tide-f72-runtime.tar (620741632 bytes), config digest
+65b9119674e46491d19ef7147c472209af1229bbe883438cfa246733d38ff7f4.
+
+The runner now stages and validates this archive before cluster creation and
+imports images before Cilium bootstrap. Archive export and import have separate
+bounded timeouts/timings; reuse requires the exact current image reference and
+config hash. The existing imported manifest/config check remains. Node readiness
+now allows the actual Cilium bootstrap after import, rather than relying on its
+implicit overlap with image loading. All 51 offline tests pass; runtime proof
+of this staging change and the filter baseline remain open.
+
+Both timed-out runners are terminal and owned cluster absence was independently
+confirmed. All 17 saved source files matched ed848d75 before staging edits.
+Logs/evidence: /tmp/tide-f72-filter-runtime-retry.log →
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-z0yne7u0
+(report SHA256 9bee012a030f2a1aa3791a853a585f5230ee821045e834ca4fddf80009b7da31);
+/tmp/tide-f72-filter-runtime-space.log →
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-bszg8nen
+(report SHA256 ecdcf95053b70bf23eaee0812daebc67805634f56fbdd8234eb714c935e92068).
+Node disk measurements are in node-resources.txt under each evidence directory.

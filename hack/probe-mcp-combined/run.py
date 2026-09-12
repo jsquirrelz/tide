@@ -29,6 +29,7 @@ from recovery import Authority
 from forward import GATEWAY
 from fixtures import SCHEMA
 from api_reads import read_with_retry
+from image_archive import verify_archive
 from check import tasks_complete, one_authorized_forward, imported_image_digest, artifact_task
 from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
 from receipt_recovery import qualify_receipt_recovery
@@ -130,6 +131,7 @@ def main():
     parser.add_argument("--missing-executor-receipt", action="store_true", help="remove a real uncharged executor Pod and qualify original-estimate fallback and legacy TTL migration")
     parser.add_argument("--panel-recovery", action="store_true", help="qualify pinned quorum panel under API denial, ownership ambiguity and missing receipt")
     parser.add_argument("--round-baseline", choices=("filter", "tournament"), help="exercise a real planner-requested two-candidate round before fault qualification")
+    parser.add_argument("--runtime-archive", type=Path, help="reuse a Docker-saved runtime archive after verifying it matches the current built image")
     args = parser.parse_args()
     if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
         parser.error("round baseline uses a separate run")
@@ -183,6 +185,14 @@ def main():
     try:
         info = {k: json.loads(command(["docker", "image", "inspect", v]))[0] for k, v in IMAGES.items()}
         (evidence / "images.json").write_text(json.dumps({k: {"id": v["Id"], "digests": v["RepoDigests"]} for k, v in info.items()}, indent=2))
+        runtime_archive = (args.runtime_archive or evidence / "runtime.tar").resolve()
+        started = time.monotonic()
+        if args.runtime_archive is None:
+            print("Exporting runtime image before cluster startup", flush=True)
+            command(["docker", "image", "save", "--output", str(runtime_archive), IMAGES["runtime"]], timeout=300)
+        archive_digest = verify_archive(runtime_archive, IMAGES["runtime"], info["runtime"]["Id"])
+        record("runtime-archive-matches-built-image", True, sha256=archive_digest,
+               reused=args.runtime_archive is not None, elapsedSeconds=round(time.monotonic() - started, 2))
         if cluster in command(["kind", "get", "clusters"]).splitlines():
             raise RuntimeError("generated cluster already exists")
         config = {"kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4", "networking": {"disableDefaultCNI": True},
@@ -193,12 +203,13 @@ def main():
         chart = evidence / "cilium.tgz"
         command(["curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "120", "https://helm.cilium.io/cilium-1.20.1.tgz", "-o", str(chart)], timeout=130)
         assert hashlib.sha256(chart.read_bytes()).hexdigest() == CILIUM_SHA
-        command(["helm", "install", "cilium", str(chart), "--namespace", "kube-system", "--kubeconfig", str(kubeconfig),
-                 "--set", "operator.replicas=1", "--set", "ipam.mode=kubernetes", "--set", "kubeProxyReplacement=false"], timeout=120)
         for image_name, image_ref in IMAGES.items():
             print("Loading fixture image: " + image_name, flush=True)
             started = time.monotonic()
-            command(["kind", "load", "docker-image", image_ref, "--name", cluster], timeout=360)
+            if image_name == "runtime":
+                command(["kind", "load", "image-archive", str(runtime_archive), "--name", cluster], timeout=360)
+            else:
+                command(["kind", "load", "docker-image", image_ref, "--name", cluster], timeout=360)
             record("fixture-image-loaded", True, image=image_name, elapsedSeconds=round(time.monotonic() - started, 2))
         # Read the manifest actually imported into Kind. Classic Docker stores
         # expose only config IDs for local builds, not repository digests.
@@ -212,7 +223,10 @@ def main():
         runtime_ref = "tide-mcp-qualified-client@" + runtime_digest
         # Resolve the exact catalog reference without changing the Job image.
         command(["docker", "exec", cluster + "-control-plane", "ctr", "-n", "k8s.io", "images", "tag", "docker.io/library/" + IMAGES["runtime"], "docker.io/library/" + runtime_ref])
-        kube("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=120s", timeout=130)
+        # Avoid competing with Cilium bootstrap while importing image layers.
+        command(["helm", "install", "cilium", str(chart), "--namespace", "kube-system", "--kubeconfig", str(kubeconfig),
+                 "--set", "operator.replicas=1", "--set", "ipam.mode=kubernetes", "--set", "kubeProxyReplacement=false"], timeout=120)
+        kube("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=300s", timeout=310)
         record("owned-kind-cilium-ready", True)
         kube("apply", "-f", str(ROOT / "config/crd/bases"))
         for ns in (NS, LEDGER, UPSTREAM):

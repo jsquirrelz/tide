@@ -102,3 +102,9 @@ authorized upstream call matched one durable debit, and the checker matched
 the exact returned value in the clean committed worktree. Fourteen offline
 fixture tests cover inference tool correlation, exact evidence and failure
 propagation. See the [verification checkpoint](../../.planning/quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-VERIFICATION.md).
+
+The runner exports and verifies the runtime archive before cluster creation,
+then imports images before Cilium bootstrap. `--runtime-archive PATH` can reuse
+an existing Docker-saved archive; its sole image reference and config digest
+must match the current local runtime image. Export/import timings are recorded
+separately. The imported manifest/config identity check remains mandatory.
