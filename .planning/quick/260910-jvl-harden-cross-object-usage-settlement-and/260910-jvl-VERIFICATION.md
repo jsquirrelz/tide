@@ -1166,3 +1166,17 @@ tracked drift (/tmp/tide-f70-gen.log). No API schema changed — the checkpoint
 is bounded metadata. Combined runtime/restart qualification of this path
 remains open with the rest of the 260910-hvk matrix; the manager must be
 rebuilt before the next combined run.
+
+The manager was then rebuilt from e5929136 (image config 8536957b814b) and
+requalified: the full filter baseline passed all 20 report records on an
+owned cluster with the reused runtime archive (evaluators 2/2, single ledger
+debit, independent committed-result check, gate BLOCKED as intended). All
+source snapshots match; owned-cluster absence independently confirmed.
+Evidence:
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-a0obbv6p;
+report SHA256
+df716f020527915bf79821be53e145ad39b0b9bab43b72a5c82e6c8c00dda066; log
+/tmp/tide-f72-filter-runtime-f73.log. The zero-clear regeneration path itself
+is not exercised by the deterministic happy-path fixture (its evaluators
+approve); its runtime case belongs to the combined negative matrix, where a
+fixture mode returning BLOCKED verdicts can drive a real zero-clear round.
