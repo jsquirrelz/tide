@@ -725,8 +725,15 @@ except Exception as e:
                 return json.loads((directory / "negative-grants.json").read_text())
 
             def caller_action(action, token):
-                return json.loads(kube("exec", "deployment/negative", "--", "python",
-                                       "/negative/negative_client.py", action, token, timeout=60))
+                last = None
+                for _ in range(6):
+                    try:
+                        return json.loads(kube("exec", "deployment/negative", "--", "python",
+                                               "/negative/negative_client.py", action, token, timeout=60))
+                    except (RuntimeError, ValueError) as error:
+                        last = error
+                        time.sleep(10)
+                raise last
 
             def register_drill_grant():
                 data = register_into(evidence / "drill", evidence / "signing.pem")
@@ -740,6 +747,19 @@ except Exception as e:
                 return bool(result["passed"])
 
             def rotate_trust():
+                # The restore resurrects pre-fence replicas and ghost Pod
+                # objects — the documented reason an in-snapshot fence is
+                # insufficient. The external coordinator (this runner)
+                # re-fences on the RESTORED state before trust replacement.
+                fenced = [("manager", None)] + [(n, LEDGER) for n in ("gateway-a", "gateway-b", "policy-a", "policy-b")]
+                for name, ns in fenced:
+                    kube("scale", "deployment/" + name, "--replicas=0", **({"namespace": ns} if ns else {}))
+                def gone():
+                    pods = json.loads(kube("get", "pods", "-o", "json"))["items"]
+                    pods += json.loads(kube("get", "pods", "-o", "json", namespace=LEDGER))["items"]
+                    return not [p for p in pods if (p["metadata"].get("labels") or {}).get("app") in
+                                {"manager", "gateway-a", "gateway-b", "policy-a", "policy-b"}]
+                wait_for("resurrected consumers re-fenced after restore", gone, 180)
                 old_uid = json.loads(kube("get", "serviceaccount", "manager", "-o", "json"))["metadata"]["uid"]
                 kube("delete", "serviceaccount", "manager")
                 kube("create", "serviceaccount", "manager")
@@ -747,12 +767,11 @@ except Exception as e:
                 (evidence / "signing-new.pem").write_text(private2)
                 apply([manager_config_secret(private2, catalog), policy_tls_secret(authority, public2),
                        gateway_tls_secret(authority, jwks2, authority.pem)], "drill-rotated")
-                for name in ("policy-a", "policy-b", "gateway-a", "gateway-b"):
-                    kube("scale", "deployment/" + name, "--replicas=1", namespace=LEDGER)
-                for name in ("gateway-a", "gateway-b", "policy-a", "policy-b"):
-                    kube("rollout", "status", "deployment/" + name, "--timeout=120s", namespace=LEDGER, timeout=130)
-                kube("scale", "deployment/manager", "--replicas=1")
-                kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
+                for name, ns in reversed(fenced):
+                    kube("scale", "deployment/" + name, "--replicas=1", **({"namespace": ns} if ns else {}))
+                for name, ns in reversed(fenced):
+                    kube("rollout", "status", "deployment/" + name, "--timeout=120s",
+                         **({"namespace": ns} if ns else {}), timeout=130)
                 if json.loads(kube("get", "serviceaccount", "manager", "-o", "json"))["metadata"]["uid"] == old_uid:
                     raise AssertionError("registrar identity not replaced")
 
