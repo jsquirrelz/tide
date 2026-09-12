@@ -609,3 +609,21 @@ Environment inspection found Docker Desktop stopped and all six fixture tags
 absent. Started installed Docker Desktop; daemon 29.5.2 reports 8,218,746,880
 bytes memory. Kind v0.31.0, kubectl v1.34.1, Helm v3.16.3, Python 3.13.0 are
 installed. Manager rebuild started; no cluster has been created yet.
+
+
+Runtime preparation follow-up: all six images built successfully (manager log
+`/tmp/tide-f68-manager-build.log`; other logs use runtime/credproxy/reporter/policy/
+egress in place of manager). The manager image config digest is
+`sha256:080d5529265d32cf10b1809be355d6dd245a3cbd8837587cfb5e6113d91574b9`.
+The documented host Python environment failed its runner import because
+`cryptography` is absent. A disposable private environment installs only the
+hash-locked cryptography/cffi/pycparser/PyYAML entries from the runtime lock file;
+the existing development environment is preserved.
+
+Docker uses its classic overlay2 store: the local runtime image has an empty
+RepoDigests list. The runner now obtains the actual manifest digest after Kind
+imports the image, hashes the raw manifest and checks its config digest against
+the locally built image ID before catalog/Job use. This preserves exact image
+identity without confusing a Docker config ID with an OCI manifest digest.
+Twenty offline tests pass, including rejecting malformed/ambiguous image
+listings. This preparation still provides no actual cluster qualification.

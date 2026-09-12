@@ -3,6 +3,17 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import re
+
+
+def imported_image_digest(listing, reference):
+    rows = [line.split() for line in listing.splitlines() if line.strip()]
+    if not rows or rows[0][:3] != ["REF", "TYPE", "DIGEST"]:
+        raise AssertionError("unrecognized containerd image listing")
+    matches = [row for row in rows[1:] if row[0] == reference]
+    if len(matches) != 1 or len(matches[0]) < 3 or not re.fullmatch(r"sha256:[0-9a-f]{64}", matches[0][2]):
+        raise AssertionError("missing or ambiguous imported runtime digest")
+    return matches[0][2]
 
 
 def tasks_complete(tasks):

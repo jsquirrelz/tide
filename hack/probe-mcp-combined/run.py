@@ -28,7 +28,7 @@ from configuration import render_workloads
 from recovery import Authority
 from forward import GATEWAY
 from fixtures import SCHEMA
-from check import tasks_complete, one_authorized_forward
+from check import tasks_complete, one_authorized_forward, imported_image_digest
 from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
 from receipt_recovery import qualify_receipt_recovery
 
@@ -159,7 +159,6 @@ def main():
     signal.signal(signal.SIGTERM, interrupted)
     try:
         info = {k: json.loads(command(["docker", "image", "inspect", v]))[0] for k, v in IMAGES.items()}
-        runtime_ref = next(d for d in info["runtime"]["RepoDigests"] if d.startswith("tide-mcp-qualified-client@sha256:"))
         (evidence / "images.json").write_text(json.dumps({k: {"id": v["Id"], "digests": v["RepoDigests"]} for k, v in info.items()}, indent=2))
         if cluster in command(["kind", "get", "clusters"]).splitlines():
             raise RuntimeError("generated cluster already exists")
@@ -174,8 +173,17 @@ def main():
         command(["helm", "install", "cilium", str(chart), "--namespace", "kube-system", "--kubeconfig", str(kubeconfig),
                  "--set", "operator.replicas=1", "--set", "ipam.mode=kubernetes", "--set", "kubeProxyReplacement=false"], timeout=120)
         command(["kind", "load", "docker-image", *IMAGES.values(), "--name", cluster], timeout=240)
-        # Kind's archive import retains the OCI manifest digest. Ensure the
-        # exact catalog reference is resolvable without changing the Job image.
+        # Read the manifest actually imported into Kind. Classic Docker stores
+        # expose only config IDs for local builds, not repository digests.
+        imported_ref = "docker.io/library/" + IMAGES["runtime"]
+        listing = command(["docker", "exec", cluster + "-control-plane", "ctr", "-n", "k8s.io", "images", "list", "name==" + imported_ref])
+        runtime_digest = imported_image_digest(listing, imported_ref)
+        manifest_text = command(["docker", "exec", cluster + "-control-plane", "ctr", "-n", "k8s.io", "content", "get", runtime_digest])
+        record("imported-runtime-matches-built-config", hashlib.sha256(manifest_text.encode()).hexdigest() == runtime_digest.split(":", 1)[1]
+               and json.loads(manifest_text).get("config", {}).get("digest") == info["runtime"]["Id"])
+        (evidence / "runtime-manifest.json").write_text(manifest_text)
+        runtime_ref = "tide-mcp-qualified-client@" + runtime_digest
+        # Resolve the exact catalog reference without changing the Job image.
         command(["docker", "exec", cluster + "-control-plane", "ctr", "-n", "k8s.io", "images", "tag", "docker.io/library/" + IMAGES["runtime"], "docker.io/library/" + runtime_ref])
         kube("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=120s", timeout=130)
         record("owned-kind-cilium-ready", True)

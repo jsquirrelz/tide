@@ -2,7 +2,19 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from check import verify, tasks_complete, one_authorized_forward
+from check import verify, tasks_complete, one_authorized_forward, imported_image_digest
+
+
+class ImageIdentityTests(unittest.TestCase):
+    def test_exact_imported_manifest_digest(self):
+        digest = "sha256:" + "a" * 64
+        listing = "REF TYPE DIGEST SIZE PLATFORMS LABELS\nfixture:local application/vnd.oci.image.manifest.v1+json " + digest + " 1MiB linux/amd64 -\n"
+        self.assertEqual(imported_image_digest(listing, "fixture:local"), digest)
+        for invalid in ("", listing.replace("REF TYPE DIGEST", "unexpected"), listing.replace(digest, "invalid"), listing + listing.splitlines()[1]):
+            with self.assertRaises(AssertionError):
+                imported_image_digest(invalid, "fixture:local")
+        with self.assertRaises(AssertionError):
+            imported_image_digest(listing, "other:local")
 
 
 class CompletionTests(unittest.TestCase):
