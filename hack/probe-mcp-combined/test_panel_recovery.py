@@ -2,7 +2,7 @@ from copy import deepcopy
 import json
 import unittest
 
-from panel_recovery import panel_configuration, panel_charge_fault, held_panel, panel_boundary, panel_recovery_snapshot, without_pod_list, panel_read_denials, COHORT, SEAT, PROFILE
+from panel_recovery import panel_configuration, panel_charge_fault, held_panel, panel_boundary, panel_recovery_snapshot, panel_task_terminal, without_pod_list, panel_read_denials, COHORT, SEAT, PROFILE
 
 
 class PanelRecoveryTests(unittest.TestCase):
@@ -31,7 +31,8 @@ class PanelRecoveryTests(unittest.TestCase):
     def settle(self):
         boundary = self.boundary()
         self.project["status"]["budget"] = {"costSpentCents": 41, "tokensSpent": 90, "unknownCostDispatches": 1}
-        self.tasks[0]["status"] = {"phase": "Failed", "verifierRolledUpUID": "verifier", "loopStatus": {"costCents": 37}}
+        self.tasks[0]["status"] = {"phase": "VerifyHalted", "verifierRolledUpUID": "verifier", "loopStatus": {"costCents": 37, "lastEvaluation": {"decision": "BLOCKED"}},
+            "conditions": [{"type": "Failed", "status": "True", "reason": "VerifyBlocked", "message": "completed verifier panel has unavailable outcome receipts"}]}
         self.pods.pop()
         return boundary
 
@@ -59,7 +60,7 @@ class PanelRecoveryTests(unittest.TestCase):
         boundary = self.settle()
         self.tasks[0]["status"]["phase"] = "Succeeded"
         with self.assertRaises(AssertionError): self.recovered(boundary)
-        self.tasks[0]["status"]["phase"] = "Failed"
+        self.tasks[0]["status"]["phase"] = "VerifyHalted"
         self.pods[0]["metadata"]["uid"] = "replacement"
         with self.assertRaises(AssertionError): self.recovered(boundary)
 
@@ -97,6 +98,13 @@ class PanelRecoveryTests(unittest.TestCase):
         panel = panel_configuration()["task"]["panel"]
         self.assertEqual(len(panel["seats"]), panel["k"])
         self.assertGreater(len({json.dumps(s, sort_keys=True) for s in panel["seats"]}), 1)
+
+    def test_unrelated_halt_cannot_pass_missing_outcome_check(self):
+        self.settle()
+        self.assertTrue(panel_task_terminal(self.tasks))
+        self.tasks[0]["status"]["conditions"][0]["message"] = "different failure"
+        with self.assertRaises(AssertionError): panel_task_terminal(self.tasks)
+        self.assertFalse(panel_task_terminal([]))
 
 
 if __name__ == "__main__":

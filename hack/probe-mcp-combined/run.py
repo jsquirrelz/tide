@@ -33,7 +33,7 @@ from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
 from receipt_recovery import qualify_receipt_recovery
 from settlement_recovery import acknowledgement_fault, interrupt_executor_settlement, recovered_executor
 from missing_receipt_recovery import charge_fault, remove_executor_receipt, missing_task_terminal, qualify_missing_restart
-from panel_recovery import panel_configuration, panel_charge_fault, recover_panel, qualify_panel_restart
+from panel_recovery import panel_configuration, panel_charge_fault, recover_panel, qualify_panel_restart, panel_task_terminal
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -376,9 +376,13 @@ except Exception as e:
                     raise AssertionError("dispatched Job failed: " + job["metadata"]["name"])
             tasks = json.loads(kube("get", "tasks", "-o", "json"))["items"]
             (evidence / "tasks.json").write_text(json.dumps(tasks, indent=2))
-            return missing_task_terminal(tasks) if missing_boundary or panel_boundary else tasks_complete(tasks)
+            if panel_boundary:
+                return panel_task_terminal(tasks)
+            return missing_task_terminal(tasks) if missing_boundary else tasks_complete(tasks)
         wait_for("manager Task completion", task_done, 600)
-        record("manager-task-failed-without-original-outcome" if missing_boundary or panel_boundary else "manager-task-succeeded", True)
+        outcome_check = "manager-panel-halted-without-original-outcome" if panel_boundary else (
+            "manager-task-failed-without-original-outcome" if missing_boundary else "manager-task-succeeded")
+        record(outcome_check, True)
         if pending_boundary:
             project = json.loads(kube("get", "project", "combined", "-o", "json"))
             tasks = json.loads(kube("get", "tasks", "-o", "json"))["items"]

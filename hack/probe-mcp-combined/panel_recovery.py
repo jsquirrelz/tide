@@ -2,7 +2,7 @@
 from copy import deepcopy
 import json
 
-from missing_receipt_recovery import charge_fault, controlled_pods, fetch, missing_task_terminal, PROFILE
+from missing_receipt_recovery import charge_fault, controlled_pods, fetch, PROFILE
 from receipt_recovery import manager_uid
 
 POLICY = "combined-panel-charge-fault"
@@ -87,6 +87,25 @@ def panel_read_denials(log):
                for line in log.replace('\\"', '"').splitlines())
 
 
+def panel_task_terminal(tasks):
+    if not tasks:
+        return False
+    if len(tasks) != 1:
+        raise AssertionError("expected one panel Task")
+    status = tasks[0].get("status", {})
+    phase = status.get("phase")
+    if phase in ("Succeeded", "Failed"):
+        raise AssertionError("panel did not take the expected unavailable-outcome halt")
+    if phase != "VerifyHalted":
+        return False
+    if not any(c.get("type") == "Failed" and c.get("status") == "True" and c.get("reason") == "VerifyBlocked"
+               and "unavailable outcome receipts" in c.get("message", "") for c in status.get("conditions", [])):
+        raise AssertionError("verification halt lacks unavailable-outcome evidence")
+    if status.get("loopStatus", {}).get("lastEvaluation", {}).get("decision") != "BLOCKED":
+        raise AssertionError("unavailable panel outcome was not blocked")
+    return True
+
+
 def recover_panel(kube, apply, evidence, record, wait_for, runtime_ref, namespace):
     boundary = None
     def complete():
@@ -138,7 +157,7 @@ def recover_panel(kube, apply, evidence, record, wait_for, runtime_ref, namespac
 
 
 def panel_recovery_snapshot(boundary, project, tasks, jobs, pods):
-    if not missing_task_terminal(tasks):
+    if not panel_task_terminal(tasks):
         raise AssertionError("quorum approved an unavailable outcome")
     task = tasks[0]
     known = [boundary["seats"][str(i)]["usage"] for i in (0, 1)]
