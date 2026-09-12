@@ -117,6 +117,22 @@ release: the same recorded round dispatches, its regeneration candidates are
 approved, the superseded first reduce stays parked, and the run completes
 green through the winner and independent checker. A final restart preserves
 the decision, iteration and settled outcome.
+`--negative-matrix` runs the combined denial/limit battery around one real
+dispatch. An owned admission fault first denies the executor Job create while
+the shipped manager retries: at least two fresh candidate registrations must
+accumulate unspent with no executor Job, and after release exactly one fresh
+grant is debited once. After the Task succeeds, production-issued raw
+credentials drive the gateway/policy path from an executor-scoped pod: missing
+bearer, ungranted tool, both overlapping-alias directions, an unregistered
+signed grant, invalid/extra/oversized arguments and an oversized transport body
+all deny without debits; a two-call grant exhausts exactly at its limit with
+hostile caller headers never reaching the upstream; an upstream 503 forwards
+once, is not retried, and keeps its committed debit; an expired grant denies.
+Direct upstream and Squid CONNECT bypasses must be blocked by the network
+boundaries. The verifier Job must carry no MCP credential, and a final settled
+manager restart must preserve the exact ledger, Job set and Project accounting
+over an observation window.
+
 New production defects and limits are tracked in
 [development findings](../../docs/development-findings.md).
 

@@ -39,6 +39,8 @@ from panel_recovery import panel_configuration, panel_charge_fault, recover_pane
 from round_recovery import (landed_fault, reduce_ack_fault, recover_tournament, recover_filter,
                             qualify_tournament_restart, qualify_filter_restart,
                             regen_seed_fault, recover_regen, regen_tasks_complete, qualify_regen_restart)
+from negative_matrix import (job_create_fault, hold_and_release_retry, retry_ledger_settled,
+                             run_negative_battery, qualify_negative_restart)
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -136,6 +138,7 @@ def main():
     parser.add_argument("--round-baseline", choices=("filter", "tournament"), help="exercise a real planner-requested two-candidate round before fault qualification")
     parser.add_argument("--round-recovery", choices=("filter", "tournament"), help="qualify reduce receipt faults: held landing/acknowledgement, receipt loss and settled restart")
     parser.add_argument("--regen-recovery", action="store_true", help="drive a real zero-clear regeneration with a held seed create and qualify the recorded decision replay")
+    parser.add_argument("--negative-matrix", action="store_true", help="qualify combined scope/alias/bypass/limit denials, exhaustion, upstream error, Job-create retry and settled restart")
     parser.add_argument("--runtime-archive", type=Path, help="reuse a Docker-saved runtime archive after verifying it matches the current built image")
     args = parser.parse_args()
     if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
@@ -144,6 +147,9 @@ def main():
         parser.error("round recovery uses a separate run")
     if args.regen_recovery and (args.round_baseline or args.round_recovery or args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
         parser.error("regeneration recovery uses a separate run")
+    if args.negative_matrix and (args.round_baseline or args.round_recovery or args.regen_recovery or args.receipt_recovery
+                                 or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
+        parser.error("the negative matrix uses a separate run")
     round_mode = args.round_baseline or args.round_recovery or ("filter" if args.regen_recovery else None)
     if args.missing_executor_receipt and (args.receipt_recovery or args.settlement_recovery):
         parser.error("missing executor receipt uses a separate expected-failure run")
@@ -412,6 +418,9 @@ except Exception as e:
             apply(reduce_ack_fault(NS), "reduce-ack-fault")
         if args.regen_recovery:
             apply(regen_seed_fault(NS), "regen-seed-fault")
+        if args.negative_matrix:
+            (evidence / "signing.pem").write_text(private)
+            apply(job_create_fault(NS), "executor-create-fault")
         kube("scale", "deployment/manager", "--replicas=1")
         kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
         record("shipped-manager-running", True)
@@ -432,6 +441,9 @@ except Exception as e:
         regen_state = None
         if args.regen_recovery:
             regen_state = recover_regen(kube, evidence, record, wait_for)
+        negative_state = None
+        if args.negative_matrix:
+            negative_state = hold_and_release_retry(kube, evidence, record, wait_for)
         observed_jobs, observed_pods = {}, {}
         def task_done():
             for kind, history in [("jobs", observed_jobs), ("pods", observed_pods)]:
@@ -470,7 +482,11 @@ except Exception as e:
             record("pending-executor-recovered-once-before-success", recovered_executor(pending_boundary, project, tasks, jobs))
         grants = json.loads(kube("get", "mcpgrants", "-o", "json", namespace=LEDGER))["items"]
         (evidence / "grants.json").write_text(json.dumps(grants, indent=2))
-        record("production-ledger-debited-once", len(grants) == 1 and grants[0].get("status", {}).get("spent") == 1)
+        if negative_state:
+            record("production-ledger-debited-once", retry_ledger_settled(grants, negative_state["heldGrantNames"]),
+                   heldCandidates=len(negative_state["heldGrantNames"]), registrations=len(grants))
+        else:
+            record("production-ledger-debited-once", len(grants) == 1 and grants[0].get("status", {}).get("spent") == 1)
         for ns, mode in [(NS, "inference"), (UPSTREAM, "alpha"), (UPSTREAM, "beta")]:
             capture = kube("exec", "deployment/" + mode, "--", "cat", "/evidence/requests.jsonl", namespace=ns)
             (evidence / (mode + "-requests.jsonl")).write_text(capture)
@@ -502,7 +518,13 @@ except Exception as e:
             qualify_regen_restart(kube, evidence, record, regen_state)
         if args.receipt_recovery or args.settlement_recovery:
             qualify_receipt_recovery(kube, evidence, record, wait_for, wait_for_ttl=args.receipt_recovery)
-        record("production-enablement-remains-blocked", True, remaining="combined negative/recovery matrix, public third-party, memory, M3/live evidence")
+        remaining = "combined negative/recovery matrix, public third-party, memory, M3/live evidence"
+        if args.negative_matrix:
+            run_negative_battery(kube, apply, command, evidence, record, obj, deployment,
+                                 runtime_ref, project_uid, kubeconfig, sources)
+            qualify_negative_restart(kube, evidence, record, wait_for)
+            remaining = "trust replacement/registrar fencing, public third-party, memory, M2/M3 live evidence"
+        record("production-enablement-remains-blocked", True, remaining=remaining)
     finally:
         if owned:
             # Capture before cleanup even if a foreground assertion failed.

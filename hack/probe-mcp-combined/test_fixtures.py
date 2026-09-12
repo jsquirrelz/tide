@@ -1,6 +1,7 @@
 import json
+import os
 import unittest
-from fixtures import inference
+from fixtures import inference, mcp_value
 
 
 class InferenceFixtureTests(unittest.TestCase):
@@ -69,6 +70,20 @@ class InferenceFixtureTests(unittest.TestCase):
         response = inference(self.body([cases[0][0]], ("GateDecision",)), "filter")
         call = response["choices"][0]["message"]["tool_calls"][0]["function"]
         self.assertEqual(json.loads(call["arguments"])["verdict"], "APPROVED")
+
+
+class MCPFixtureTests(unittest.TestCase):
+    def test_error_key_is_an_upstream_fault(self):
+        self.assertEqual(mcp_value("alpha", "tools/call", {"name": "read", "arguments": {"key": "error"}}), 503)
+
+    def test_other_keys_return_the_per_run_evidence_value(self):
+        os.environ["FIXTURE_NONCE"] = "n0"
+        value = mcp_value("alpha", "tools/call", {"name": "read", "arguments": {"key": "combined"}})
+        self.assertEqual(value["content"][0]["text"], "alpha:n0")
+
+    def test_unknown_method_and_absent_params_stay_protocol_errors(self):
+        self.assertIsNone(mcp_value("alpha", "unknown/method", {}))
+        self.assertEqual(mcp_value("beta", "tools/call", None)["content"][0]["text"][:5], "beta:")
 
 
 if __name__ == "__main__":

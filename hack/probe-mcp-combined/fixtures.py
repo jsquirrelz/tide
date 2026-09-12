@@ -68,6 +68,19 @@ def inference(body, round_mode=None, block_first_round=False):
             "usage": {"prompt_tokens": 8, "completion_tokens": 2, "total_tokens": 10}}
 
 
+def mcp_value(mode, method, params):
+    """Fixture MCP semantics; an int is the HTTP status of an injected fault."""
+    if method == "initialize":
+        return {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": mode, "version": "1"}}
+    if method == "tools/list":
+        return {"tools": [{"name": "read", "inputSchema": SCHEMA}, {"name": "forbidden", "inputSchema": SCHEMA}]}
+    if method == "tools/call":
+        if ((params or {}).get("arguments") or {}).get("key") == "error":
+            return 503
+        return {"content": [{"type": "text", "text": mode + ":" + os.environ["FIXTURE_NONCE"]}]}
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -97,18 +110,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             method = body.get("method")
             record = {"mode": mode, "method": method, "params": body.get("params"), "headers": dict(self.headers)}
-            if method == "initialize":
-                value = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": mode, "version": "1"}}
-            elif method == "tools/list":
-                value = {"tools": [{"name": "read", "inputSchema": SCHEMA}, {"name": "forbidden", "inputSchema": SCHEMA}]}
-            elif method == "tools/call":
-                value = {"content": [{"type": "text", "text": mode + ":" + os.environ["FIXTURE_NONCE"]}]}
-            elif method == "notifications/initialized":
+            if method == "notifications/initialized":
                 self.send_response(202)
                 self.end_headers()
                 return
-            else:
+            value = mcp_value(mode, method, body.get("params"))
+            if value is None:
                 self.send_error(400)
+                return
+            if isinstance(value, int):
+                # An injected upstream fault is still a real forward attempt;
+                # record it so exactly-once accounting can be proven.
+                with Path("/evidence/requests.jsonl").open("a") as output:
+                    output.write(json.dumps(record) + "\n")
+                self.send_error(value)
                 return
             result = {"jsonrpc": "2.0", "id": body.get("id"), "result": value}
         with Path("/evidence/requests.jsonl").open("a") as output:
