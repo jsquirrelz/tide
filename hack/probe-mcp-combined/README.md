@@ -21,6 +21,13 @@ python3 -m unittest discover -s hack/probe-mcp-combined -p 'test_*.py'
 cmd/tide-langgraph-verifier/.venv/bin/python hack/probe-mcp-combined/run.py
 ```
 
+Add `--receipt-recovery` to qualify settled manager restart and source-lifetime
+receipt retention. This mode requires six original planner/executor/verifier
+Jobs and their exact controlling Pod receipt bytes, six fixture cents and eighty
+tokens, a changed Ready manager Pod UID, and unchanged evidence beyond the former
+600-second TTL. It adds up to eleven minutes. It does not qualify interruption
+during settlement, legacy TTL migration, or panel/reduce runtime recovery.
+
 The runner generates a unique cluster name and private kubeconfig. It captures
 source, image identities, manifests, request bodies, logs and receipts outside
 the repository with restrictive permissions. Those files contain disposable

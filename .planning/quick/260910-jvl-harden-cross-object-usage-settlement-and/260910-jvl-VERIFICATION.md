@@ -576,3 +576,36 @@ Docker, Kind and kubectl are installed, and the existing owned-cluster runner
 and its plan/verification have been inspected. No cluster was created or changed;
 no cloud, paid provider or deployment operation occurred. F-70 and broader
 M0–M3/production gates remain separate and open.
+
+
+## F-68 completion audit and runtime harness — 2026-09-12
+
+Tournament checkpoint committed as `c96c74e7`. This audit preserves the active
+plan's full receipt/recovery scope; local evidence does not close runtime gates.
+
+| Requirement | Current authoritative evidence | Remaining proof |
+| --- | --- | --- |
+| Original source/Project/attempt/Job/Pod identity | `completed_receipt.go`, `completed_single.go`, `completed_panel.go`; binding and ambiguity matrices recorded above | Combined runtime missing/ambiguous receipt cases |
+| Known usage survives unavailable outcomes; fallback uses original estimate/endpoint | Single and panel readers, `completion_usage.go`, Task/higher-verifier/reduce handler tests | Shipped missing-receipt fallback and restart |
+| API errors remain retryable; no partial collection/approval | Binding/collector error paths and fault tests; quorum tests distinguish dissent from unavailable outcomes | Runtime transport interruption |
+| Configuration changes cannot shrink paid cohorts | Task and tournament metadata checkpoints; lost-write and changed-default tests | Restart/configuration-change runtime cohort |
+| Receipts survive settlement/outcome recovery | Shared Job builder omits TTL; startup retention migration precedes reservation publication; eight migration cases | Actual TTL-controller lifetime and legacy migration |
+| Legacy ambiguity stays explicit | Existing Jobs without cohort checkpoints stop; missing estimates retain evidence while startup stays closed; deleted original Jobs cannot provide trusted receipts | Runtime legacy rejection; no claim of reconstructing deleted evidence |
+| Bounded accounting and no double charge after interrupted writes | Project pending record, per-source markers/per-Job acknowledgements, full fault-boundary tests | Combined interrupted-settlement qualification |
+
+Added optional `--receipt-recovery` mode to the existing combined runner. It
+checks six actual dispatch Job identities and original controlling Pod receipt
+hashes, exact fixture accounting (6 cents / 80 tokens), a changed Ready manager
+Pod UID, and unchanged receipts/accounting beyond the former 600-second TTL.
+This first runtime slice covers **settled** restart and retention only. It does
+not stand in for missing-receipt, interrupted settlement, legacy migration or
+panel/reduce runtime cases. No envelopes or completion statuses are synthesized.
+
+`python3 -m unittest discover -s hack/probe-mcp-combined -p 'test_*.py'`
+passes 19 tests, including five new receipt/restart evidence tests. `git diff
+--check` passes. These are harness checks, not runtime evidence.
+
+Environment inspection found Docker Desktop stopped and all six fixture tags
+absent. Started installed Docker Desktop; daemon 29.5.2 reports 8,218,746,880
+bytes memory. Kind v0.31.0, kubectl v1.34.1, Helm v3.16.3, Python 3.13.0 are
+installed. Manager rebuild started; no cluster has been created yet.

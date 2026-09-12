@@ -5,6 +5,7 @@ All credentials and full request captures remain in a private temporary folder.
 No ambient kubeconfig, cloud API or billable inference endpoint is used.
 """
 import base64
+import argparse
 from copy import deepcopy
 import hashlib
 import json
@@ -29,6 +30,7 @@ from forward import GATEWAY
 from fixtures import SCHEMA
 from check import tasks_complete, one_authorized_forward
 from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
+from receipt_recovery import qualify_receipt_recovery
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -118,6 +120,9 @@ def network_policies():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--receipt-recovery", action="store_true", help="qualify settled manager restart and receipt retention beyond 600 seconds")
+    args = parser.parse_args()
     os.umask(0o077)
     evidence = Path(tempfile.mkdtemp(prefix="tide-mcp-combined-"))
     sources = {p.name: p.read_text() for p in Path(__file__).parent.glob("*.py")}
@@ -361,6 +366,8 @@ except Exception as e:
         receipt = json.loads(kube("logs", "job/check"))
         (evidence / "artifact-receipt.json").write_text(json.dumps(receipt, indent=2))
         record("independent-committed-result-check", receipt["upstreamResultMatched"] and receipt["cleanWorktree"])
+        if args.receipt_recovery:
+            qualify_receipt_recovery(kube, evidence, record, wait_for)
         record("production-enablement-remains-blocked", True, remaining="combined negative/recovery matrix, public third-party, memory, M3/live evidence")
     finally:
         if owned:
