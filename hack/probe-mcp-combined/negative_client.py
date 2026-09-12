@@ -71,6 +71,8 @@ if action == "denials":
         denied("overlap-target", family="overlap", name="beta_read"),
         denied("overlap-cross", family="overlap", name="alpha_read"),
         denied("unregistered", family="unregistered"),
+        denied("foreign-project", family="foreign-project"),
+        denied("foreign-namespace", family="foreign-namespace"),
         denied("invalid-type", family="exhaust", params={"name": "alpha_read", "arguments": {"key": 42}}),
         denied("extra-argument", family="exhaust", params={"name": "alpha_read", "arguments": {"key": "combined", "extra": True}}),
         denied("schema-oversize", family="exhaust", key="x" * 65),

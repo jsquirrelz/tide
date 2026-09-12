@@ -60,8 +60,9 @@ def retry_ledger_settled(grants, held_names):
 
 def battery_ledger(grants, names):
     by_name = {g["metadata"]["name"]: g for g in grants}
-    if names["unregistered"] in by_name:
-        raise AssertionError("an unregistered credential appeared in the ledger")
+    for unregistered in ("unregistered", "foreign-project", "foreign-namespace"):
+        if names.get(unregistered) in by_name:
+            raise AssertionError("an unregistered credential appeared in the ledger: " + unregistered)
     # The adapter enforces independently against its own grant snapshot and
     # commits before pass, so the overlap grant's in-snapshot beta call debits
     # once before the route's authorization denies it without any forward.

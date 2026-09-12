@@ -79,14 +79,26 @@ func run() error {
 		{"overlap", tool("beta"), true, 300 * time.Second},
 		{"unregistered", tool("alpha"), false, 300 * time.Second},
 		{"expired", tool("alpha"), true, expiredLifetime},
+		// Foreign scope claims deny at the pinned route authorization before
+		// any ledger interaction; issuing without registration keeps the
+		// ledger clean and still exercises the exact rule clauses.
+		{"foreign-project", tool("alpha"), false, 300 * time.Second},
+		{"foreign-namespace", tool("alpha"), false, 300 * time.Second},
 	}
 	if issueOnly {
 		families = families[3:4]
 	}
 	for _, family := range families {
+		grantNamespace, grantProject := "mcp-work", projectUID
+		switch family.name {
+		case "foreign-project":
+			grantProject = "11111111-2222-4333-8444-555555555555"
+		case "foreign-namespace":
+			grantNamespace = "mcp-foreign"
+		}
 		g := dispatch.MCPGrant{Gateway: "tools", URL: "https://gateway-a.mcp-ledger.svc.cluster.local:8443/mcp",
-			Revision: "v1", Protocol: "2025-11-25", CASecretName: "gateway-ca", Namespace: "mcp-work",
-			ProjectUID: projectUID, Role: "executor", DispatchID: "negative-" + family.name,
+			Revision: "v1", Protocol: "2025-11-25", CASecretName: "gateway-ca", Namespace: grantNamespace,
+			ProjectUID: grantProject, Role: "executor", DispatchID: "negative-" + family.name,
 			Tools: family.tools, Limits: dispatch.MCPLimits{MaxCalls: 2, MaxResultBytes: 4096, TimeoutSeconds: 5}}
 		g = g.WithDigest()
 		issued := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Second)

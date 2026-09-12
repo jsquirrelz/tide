@@ -24,7 +24,8 @@ def forward(key, mode="alpha", headers=None):
 
 
 NAMES = {"exhaust": "g-exhaust", "error": "g-error", "overlap": "g-overlap",
-         "expired": "g-expired", "unregistered": "g-unregistered"}
+         "expired": "g-expired", "unregistered": "g-unregistered",
+         "foreign-project": "g-foreign-project", "foreign-namespace": "g-foreign-namespace"}
 
 
 class JobCreateFaultTests(unittest.TestCase):
@@ -85,8 +86,9 @@ class BatteryLedgerTests(unittest.TestCase):
         self.assertTrue(battery_ledger(self.ledger(), NAMES))
 
     def test_unregistered_grant_in_ledger_raises(self):
-        with self.assertRaises(AssertionError):
-            battery_ledger(self.ledger() + [grant(NAMES["unregistered"])], NAMES)
+        for family in ("unregistered", "foreign-project", "foreign-namespace"):
+            with self.assertRaises(AssertionError):
+                battery_ledger(self.ledger() + [grant(NAMES[family])], NAMES)
 
     def test_route_denied_overlap_call_debits_exactly_once(self):
         # Commit-before-pass: the adapter debits the in-snapshot beta call and
