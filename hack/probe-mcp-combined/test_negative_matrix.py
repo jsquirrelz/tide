@@ -78,7 +78,7 @@ class RetryLedgerTests(unittest.TestCase):
 
 class BatteryLedgerTests(unittest.TestCase):
     def ledger(self, **overrides):
-        spent = {"exhaust": 2, "error": 1, "overlap": 0, "expired": 0, **overrides}
+        spent = {"exhaust": 2, "error": 1, "overlap": 1, "expired": 0, **overrides}
         return [grant(NAMES[f], s) for f, s in spent.items()]
 
     def test_exact_expected_debits_pass(self):
@@ -88,9 +88,13 @@ class BatteryLedgerTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             battery_ledger(self.ledger() + [grant(NAMES["unregistered"])], NAMES)
 
-    def test_unexpected_debit_count_raises(self):
+    def test_route_denied_overlap_call_debits_exactly_once(self):
+        # Commit-before-pass: the adapter debits the in-snapshot beta call and
+        # the route authorization then denies it; zero or two debits both fail.
         with self.assertRaises(AssertionError):
-            battery_ledger(self.ledger(overlap=1), NAMES)
+            battery_ledger(self.ledger(overlap=0), NAMES)
+        with self.assertRaises(AssertionError):
+            battery_ledger(self.ledger(overlap=2), NAMES)
 
     def test_missing_registered_family_raises(self):
         with self.assertRaises(AssertionError):

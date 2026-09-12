@@ -62,7 +62,11 @@ def battery_ledger(grants, names):
     by_name = {g["metadata"]["name"]: g for g in grants}
     if names["unregistered"] in by_name:
         raise AssertionError("an unregistered credential appeared in the ledger")
-    expected = {"exhaust": 2, "error": 1, "overlap": 0, "expired": 0}
+    # The adapter enforces independently against its own grant snapshot and
+    # commits before pass, so the overlap grant's in-snapshot beta call debits
+    # once before the route's authorization denies it without any forward.
+    # Trusted catalog resolution never issues a grant outside route scope.
+    expected = {"exhaust": 2, "error": 1, "overlap": 1, "expired": 0}
     for family, count in expected.items():
         entry = by_name.get(names[family])
         if entry is None:

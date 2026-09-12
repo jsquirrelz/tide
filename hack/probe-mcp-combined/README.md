@@ -125,7 +125,11 @@ grant is debited once. After the Task succeeds, production-issued raw
 credentials drive the gateway/policy path from an executor-scoped pod: missing
 bearer, ungranted tool, both overlapping-alias directions, an unregistered
 signed grant, invalid/extra/oversized arguments and an oversized transport body
-all deny without debits; a two-call grant exhausts exactly at its limit with
+deny without debits — except the overlapping-alias grant's own in-snapshot
+call, which the independent adapter debits once before the route's
+authorization denies it without any upstream forward (commit-before-pass;
+trusted catalog resolution never issues a grant outside route scope); a
+two-call grant exhausts exactly at its limit with
 hostile caller headers never reaching the upstream; an upstream 503 forwards
 once, is not retried, and keeps its committed debit; an expired grant denies.
 Direct upstream and Squid CONNECT bypasses must be blocked by the network
