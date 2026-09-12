@@ -45,6 +45,9 @@ from trust_recovery import (begin_rotation, replace_registrar, qualify_stale_reg
                             superseded_project_removed, qualify_settled_history, round2_captures)
 from third_party import (LEARN_TOOL, pin_live_learn_tool, learn_catalog, learn_gateway_config,
                          learn_world_egress, learn_captures_clean)
+from memory_qualification import (SERVICE_URL as MEMORY_URL, ISSUER as MEMORY_ISSUER,
+                                  memory_signing_material, memory_repo_id,
+                                  memory_network_policies, qualify_memory)
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -145,6 +148,7 @@ def main():
     parser.add_argument("--negative-matrix", action="store_true", help="qualify combined scope/alias/bypass/limit denials, exhaustion, upstream error, Job-create retry and settled restart")
     parser.add_argument("--trust-recovery", action="store_true", help="qualify stale registrar fencing and cold signing/peer trust replacement with a second full dispatch")
     parser.add_argument("--third-party", action="store_true", help="drive the approved anonymous public documentation server through the shipped manager/Job/gateway path")
+    parser.add_argument("--memory", action="store_true", help="qualify the M2 memory service: handoff, recall, restart recovery, dedup, poisoning, isolation, expiration and deletion")
     parser.add_argument("--runtime-archive", type=Path, help="reuse a Docker-saved runtime archive after verifying it matches the current built image")
     args = parser.parse_args()
     if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
@@ -163,6 +167,10 @@ def main():
                              or args.regen_recovery or args.receipt_recovery or args.settlement_recovery
                              or args.missing_executor_receipt or args.panel_recovery):
         parser.error("the third-party path uses a separate run")
+    if args.memory and (args.third_party or args.trust_recovery or args.negative_matrix or args.round_baseline
+                        or args.round_recovery or args.regen_recovery or args.receipt_recovery
+                        or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
+        parser.error("memory qualification uses a separate run")
     round_mode = args.round_baseline or args.round_recovery or ("filter" if args.regen_recovery else None)
     if args.missing_executor_receipt and (args.receipt_recovery or args.settlement_recovery):
         parser.error("missing executor receipt uses a separate expected-failure run")
@@ -216,7 +224,10 @@ def main():
             with (evidence / "docker-inspect-retries.jsonl").open("a") as output:
                 output.write(json.dumps({"attempt": attempt, "error": error}) + "\n")
             print("Retrying read-only docker image inspect after transient missing-image response", flush=True)
-        info = {k: inspect_image(command, v, retried=inspect_retried) for k, v in IMAGES.items()}
+        images = dict(IMAGES)
+        if args.memory:
+            images["memory"] = "tide-memory:local"
+        info = {k: inspect_image(command, v, retried=inspect_retried) for k, v in images.items()}
         (evidence / "images.json").write_text(json.dumps({k: {"id": v["Id"], "digests": v["RepoDigests"]} for k, v in info.items()}, indent=2))
         runtime_archive = (args.runtime_archive or evidence / "runtime.tar").resolve()
         started = time.monotonic()
@@ -243,7 +254,7 @@ def main():
         chart = evidence / "cilium.tgz"
         command(["curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "120", "https://helm.cilium.io/cilium-1.20.1.tgz", "-o", str(chart)], timeout=130)
         assert hashlib.sha256(chart.read_bytes()).hexdigest() == CILIUM_SHA
-        for image_name, image_ref in IMAGES.items():
+        for image_name, image_ref in images.items():
             print("Loading fixture image: " + image_name, flush=True)
             started = time.monotonic()
             if image_name == "runtime":
@@ -305,11 +316,14 @@ def main():
             servers = [{"server": "alpha", "roles": ["executor"], "allow": ["read"]}]
             if args.third_party:
                 servers = [{"server": "learn", "roles": ["executor"], "allow": [LEARN_TOOL]}]
-            return obj("Project", name, spec={"schemaRevision": "v1alpha3", "targetRepo": "https://git.example.invalid/fixture.git", "outcomePrompt": "Read approved MCP evidence and persist it as result.txt.",
+            spec = {"schemaRevision": "v1alpha3", "targetRepo": "https://git.example.invalid/fixture.git", "outcomePrompt": "Read approved MCP evidence and persist it as result.txt.",
                 "budget": {"absoluteCapCents": 10000}, "maxAttemptsPerTask": 1,
                 "subagent": {"image": runtime_ref, "endpoint": "fixture", "verifierEndpoint": "fixture"},
                 "mcp": {"gatewayRef": "tools", "servers": servers},
-                "gates": {"milestone": "auto", "phase": "auto", "plan": "auto", "task": "auto", "pauseBetweenWaves": False}})
+                "gates": {"milestone": "auto", "phase": "auto", "plan": "auto", "task": "auto", "pauseBetweenWaves": False}}
+            if args.memory:
+                spec["memory"] = {"mode": "project", "recall": "optional", "maxPromptTokens": 1500}
+            return obj("Project", name, spec=spec)
         apply(setup + [make_project("combined")], "bootstrap")
         project_uid = json.loads(kube("get", "project", "combined", "-o", "json"))["metadata"]["uid"]
         tool = {"server": "alpha", "name": "read", "readOnly": True, "inputSchema": SCHEMA,
@@ -328,7 +342,8 @@ def main():
             dep = deployment(mode, runtime_ref, ns, command_line=["python", "/source/fixtures.py"], secrets={mode + "-tls": "/tls", "source-" + mode: "/source"},
                              env={"FIXTURE_MODE": mode, "FIXTURE_NONCE": nonce, "FIXTURE_ROUND": round_mode or "",
                                   "FIXTURE_BLOCK_FIRST_ROUND": "1" if args.regen_recovery else "",
-                                  "FIXTURE_MCP_TOOL": "learn_" + LEARN_TOOL if args.third_party else ""}, port=9443)
+                                  "FIXTURE_MCP_TOOL": "learn_" + LEARN_TOOL if args.third_party else "",
+                                  "FIXTURE_MEMORY": "1" if args.memory else ""}, port=9443)
             dep["spec"]["template"]["spec"]["volumes"].append({"name": "evidence", "emptyDir": {}})
             dep["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "evidence", "mountPath": "/evidence"})
             resources += [dep, service(mode, 443 if mode == "inference" else 9443, 9443, ns)]
@@ -350,14 +365,30 @@ def main():
             resources += [gateway_config_secret(suffix, project_uid),
                           deployment("gateway-" + suffix, GATEWAY, LEDGER, args=["-f", "/config/config.json"], secrets={"gateway-tls": "/secrets", "config-" + suffix: "/config"}, port=8443),
                           service("gateway-" + suffix, 8443, namespace=LEDGER)]
+        memory_private = None
+        if args.memory:
+            memory_private, memory_public = memory_signing_material()
+            (evidence / "memory-signing.pem").write_text(memory_private)
+            memory_tls = {**authority.cert([f"memory.{NS}.svc.cluster.local", f"memory.{NS}.svc"]), "ca.crt": authority.pem}
+            resources += [obj("PersistentVolumeClaim", "memory-store", spec={"accessModes": ["ReadWriteOnce"], "resources": {"requests": {"storage": "256Mi"}}}),
+                          obj("Secret", "memory-tls", stringData=memory_tls),
+                          obj("Secret", "memory-auth", stringData={"public.pem": memory_public})]
+            memory_dep = deployment("memory", images["memory"], secrets={"memory-tls": "/tls", "memory-auth": "/auth"},
+                                    env={"TIDE_MEMORY_BASE": "/memory-store", "TIDE_MEMORY_PUBLIC_KEY": "/auth/public.pem",
+                                         "TIDE_MEMORY_ISSUER": MEMORY_ISSUER, "TIDE_MEMORY_TLS_CERT": "/tls/tls.crt",
+                                         "TIDE_MEMORY_TLS_KEY": "/tls/tls.key"}, port=9443)
+            memory_dep["spec"]["template"]["spec"]["volumes"].append({"name": "store", "persistentVolumeClaim": {"claimName": "memory-store"}})
+            memory_dep["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "store", "mountPath": "/memory-store"})
+            resources += [memory_dep, service("memory", 9443)]
         proxy = deployment("egress", IMAGES["egress"], env={"TIDE_EGRESS_ALLOWED_HOSTS": f"inference.{NS}.svc.cluster.local"}, port=3128)
         proxy_spec = proxy["spec"]["template"]["spec"]
         proxy_spec["securityContext"].update(runAsUser=31, runAsGroup=31, fsGroup=31)
         proxy_spec["volumes"].append({"name": "cache", "emptyDir": {}})
         proxy_spec["containers"][0]["volumeMounts"].append({"name": "cache", "mountPath": "/var/cache/squid"})
         resources += [proxy, service("egress", 3128)]
-        apply(resources + network_policies() + (learn_world_egress(LEDGER) if args.third_party else []), "services")
-        for ns, names in [(NS, ["inference", "egress"]), (UPSTREAM, ["alpha", "beta"]), (LEDGER, ["gateway-a", "gateway-b", "policy-a", "policy-b"])]:
+        apply(resources + network_policies() + (learn_world_egress(LEDGER) if args.third_party else [])
+              + (memory_network_policies(NS) if args.memory else []), "services")
+        for ns, names in [(NS, ["inference", "egress"] + (["memory"] if args.memory else [])), (UPSTREAM, ["alpha", "beta"]), (LEDGER, ["gateway-a", "gateway-b", "policy-a", "policy-b"])]:
             for name in names:
                 kube("rollout", "status", "deployment/" + name, "--timeout=120s", namespace=ns, timeout=130)
         record("combined-services-ready", True)
@@ -422,6 +453,10 @@ except Exception as e:
                "TIDE_MCP_KEY_ID": "fixture", "TIDE_MCP_LEDGER_NAMESPACE": LEDGER, "CLAUDE_SUBAGENT_IMAGE": runtime_ref,
                "TIDE_VERIFIER_IMAGE": runtime_ref, "TIDE_REPORTER_IMAGE": IMAGES["reporter"], "TIDE_EGRESS_PROXY_ENDPOINT": f"http://egress.{NS}.svc:3128",
                "TIDE_AGENT_NAME": "Fixture", "TIDE_AGENT_EMAIL": "fixture@example.invalid", "POD_NAMESPACE": NS}
+        if args.memory:
+            env.update({"TIDE_MEMORY_SIGNING_KEY_FILE": "/config/memory-signing.pem", "TIDE_MEMORY_ISSUER": MEMORY_ISSUER,
+                        "TIDE_MEMORY_KEY_ID": "memory-fixture", "TIDE_MEMORY_URL": MEMORY_URL,
+                        "TIDE_MEMORY_CA_SECRET": "gateway-ca", "TIDE_MEMORY_INGEST_IMAGE": images["memory"]})
         manager = deployment("manager", IMAGES["manager"], args=["--config=/config/config.yaml", "--leader-elect=true", "--metrics-bind-address=0", "--webhook-cert-path=/tls",
                               "--credproxy-image=" + IMAGES["proxy"], '--verify-levels-json={"task":{"enabled":true}}'],
                              secrets={"manager-config": "/config", "manager-tls": "/tls"}, env=env, account="manager", port=9443)
@@ -439,8 +474,11 @@ except Exception as e:
         manager["spec"]["replicas"] = 0
         manager["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "workspace", "mountPath": "/workspaces"})
         def manager_config_secret(signing_pem, catalog_list):
-            return obj("Secret", "manager-config", stringData={"config.yaml": "plannerConcurrency: 2\nexecutorConcurrency: 2\n",
-                       "catalog.json": json.dumps(catalog_list), "signing.pem": signing_pem})
+            data = {"config.yaml": "plannerConcurrency: 2\nexecutorConcurrency: 2\n",
+                    "catalog.json": json.dumps(catalog_list), "signing.pem": signing_pem}
+            if memory_private is not None:
+                data["memory-signing.pem"] = memory_private
+            return obj("Secret", "manager-config", stringData=data)
         apply([manager_config_secret(private, catalog),
                obj("Secret", "manager-tls", stringData=webhook), manager, service("manager", 443, 9443)], "manager")
         hooks = list(yaml.safe_load_all((ROOT / "config/webhook/manifests.yaml").read_text()))
@@ -654,6 +692,34 @@ except Exception as e:
             remaining = "public third-party, memory, M2/M3 live evidence"
         if args.third_party:
             remaining = "memory M2, M3/live evidence, representative load"
+        if args.memory:
+            caller = deployment("negative", runtime_ref, command_line=["python", "-c", "import signal; signal.pause()"],
+                                secrets={"gateway-ca": "/trust", "negative-caller": "/negative"})
+            caller["spec"]["template"]["metadata"]["labels"]["tideproject.k8s/role"] = "executor"
+            apply([obj("Secret", "negative-caller", stringData={"memory_probe.py": sources["memory_probe.py"]}), caller], "memory-caller")
+            kube("rollout", "status", "deployment/negative", "--timeout=90s", timeout=100)
+            (evidence / "signing.pem").write_text(private)
+            memory_scope = {"namespace": NS, "projectUID": project_uid,
+                            "repoID": memory_repo_id("https://git.example.invalid/fixture.git")}
+            qualify_memory(kube, command, apply, obj, evidence, record, wait_for, memory_scope,
+                           evidence / "memory-signing.pem", evidence / "signing.pem", runtime_ref, task)
+            manager_pods = json.loads(kube("get", "pods", "-l", "app=manager", "-o", "json"))["items"]
+            old_manager = manager_pods[0]["metadata"]["uid"]
+            kube("scale", "deployment/manager", "--replicas=0")
+            wait_for("old manager stopped", lambda: not json.loads(kube("get", "pods", "-l", "app=manager", "-o", "json"))["items"], 90)
+            kube("scale", "deployment/manager", "--replicas=1")
+            kube("rollout", "status", "deployment/manager", "--timeout=120s", timeout=130)
+            time.sleep(20)
+            latest_task = json.loads(kube("get", "task", task["metadata"]["name"], "-o", "json"))
+            ingest_jobs = [j for j in json.loads(kube("get", "jobs", "-o", "json"))["items"]
+                           if (j["metadata"].get("labels") or {}).get("tideproject.k8s/role") == "memory-ingest"]
+            marker = latest_task.get("status", {}).get("memoryHandoffSpawnedUID")
+            attempt_key = "%s-%d" % (task["metadata"]["uid"], task.get("status", {}).get("attempt", 0))
+            new_manager = json.loads(kube("get", "pods", "-l", "app=manager", "-o", "json"))["items"][0]["metadata"]["uid"]
+            record("memory-manager-restart-does-not-duplicate-ingest",
+                   marker == attempt_key and len(ingest_jobs) <= 1 and new_manager != old_manager,
+                   marker=marker, ingestJobs=len(ingest_jobs))
+            remaining = "M3 workload/live inference evidence, representative load, deployment gates"
         record("production-enablement-remains-blocked", True, remaining=remaining)
     finally:
         if owned:

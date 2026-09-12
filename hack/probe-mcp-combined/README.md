@@ -168,6 +168,21 @@ non-empty results whose URLs stay on the approved origin, committed in a
 clean worktree. Local alpha/beta fixtures must receive zero calls. Live
 metadata acceptance is never a production catalog approval.
 
+`--memory` qualifies the M2 memory service on the combined path (build
+`tide-memory:local` from `images/tide-memory/Dockerfile` first). The service
+fixture runs one writer over a private PVC with its own signing trust. The
+real executor recalls, reads the approved tool and proposes an observation;
+after verified completion the marker-gated bounded ingest Job delivers the
+deterministic handoff. Checks: accepted handoff with attempt provenance and
+the observation still proposed; product-receipt replay a no-op and a
+conflicting replay rejected; service pod replacement recovering the exact
+record set and generation; a TTL sentinel expiring after the rebuild;
+self-accepted and foreign-evidence proposals rejected; a wrong-key
+credential and a foreign scope denied; operator forget preconditioned on
+generation, surviving another rebuild and blocking re-ingest of the deleted
+content; tampered record bytes never served while a foreign scope stays
+functional; and a manager restart spawning no duplicate ingest.
+
 New production defects and limits are tracked in
 [development findings](../../docs/development-findings.md).
 

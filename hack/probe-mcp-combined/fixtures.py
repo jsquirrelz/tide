@@ -9,7 +9,7 @@ SCHEMA = {"type": "object", "properties": {"key": {"type": "string", "maxLength"
           "required": ["key"], "additionalProperties": False}
 
 
-def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_read"):
+def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_read", memory_drive=False):
     """Drive the real planner/executor/verifier SDK using its exposed tools."""
     if round_mode not in (None, "filter", "tournament"):
         raise ValueError("unexpected fixture round")
@@ -49,16 +49,25 @@ def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_re
         if block_first_round and "judged BLIND" in joined and "-regen" not in joined:
             decision = {"verdict": "BLOCKED", "summary": "Fixture floor: first-round candidates are below the floor by design.", "findings": []}
         call = ("GateDecision", decision)
-    elif not completed:
+    else:
+        done = {m.get("name") for m in completed}
         if mcp_tool not in tools:
             raise ValueError("approved MCP tool absent from executor")
-        arguments = {"key": "combined"} if mcp_tool == "alpha_read" else {"query": "Kubernetes concepts"}
-        call = (mcp_tool, arguments)
-    elif not any(m.get("name") == "write_file" for m in completed):
-        result = next(m["content"] for m in completed if m.get("name") == mcp_tool)
-        # The actual bridge returns bounded text. Preserve the value supplied
-        # by the service, never synthesize the unknown per-run nonce here.
-        call = ("write_file", {"path": "result.txt", "content": result})
+        if memory_drive and ("memory_search" not in tools or "memory_propose" not in tools):
+            raise ValueError("memory recall tools absent from executor")
+        if memory_drive and "memory_search" not in done:
+            call = ("memory_search", {"query": "prior facts before writing result.txt"})
+        elif mcp_tool not in done:
+            arguments = {"key": "combined"} if mcp_tool == "alpha_read" else {"query": "Kubernetes concepts"}
+            call = (mcp_tool, arguments)
+        elif memory_drive and "memory_propose" not in done:
+            call = ("memory_propose", {"claim": "The alpha_read fixture returns the per-run evidence value.",
+                                       "paths": ["result.txt"], "signature": "combined-observation"})
+        elif "write_file" not in done:
+            result = next(m["content"] for m in completed if m.get("name") == mcp_tool)
+            # The actual bridge returns bounded text. Preserve the value
+            # supplied by the service, never synthesize the nonce here.
+            call = ("write_file", {"path": "result.txt", "content": result})
     message = {"role": "assistant", "content": "completed"}
     if call:
         name, args = call
@@ -102,7 +111,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = inference(body, os.environ.get("FIXTURE_ROUND") or None,
                                    bool(os.environ.get("FIXTURE_BLOCK_FIRST_ROUND")),
-                                   os.environ.get("FIXTURE_MCP_TOOL") or "alpha_read")
+                                   os.environ.get("FIXTURE_MCP_TOOL") or "alpha_read",
+                                   bool(os.environ.get("FIXTURE_MEMORY")))
             except (ValueError, KeyError, StopIteration):
                 self.send_error(422)
                 return

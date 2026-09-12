@@ -109,6 +109,39 @@ class ThirdPartyDriveTests(unittest.TestCase):
         self.assertIn("alpha:", spec["verification"]["gateCommand"])
 
 
+class MemoryDriveTests(unittest.TestCase):
+    TOOLS = ("alpha_read", "write_file", "memory_search", "memory_get", "memory_propose")
+
+    def body(self, messages, tools=None):
+        return {"model": "fixture-coder", "messages": messages,
+                "tools": [{"type": "function", "function": {"name": n}} for n in (tools or self.TOOLS)]}
+
+    def step(self, messages):
+        response = inference(self.body(messages), memory_drive=True)
+        call = response["choices"][0]["message"]
+        return call, call["tool_calls"][0]["function"]["name"]
+
+    def test_executor_recalls_reads_proposes_then_writes(self):
+        messages = [{"role": "user", "content": "run"}]
+        sequence = []
+        for expected_result in ("No applicable memory records.", "alpha:nonce", "proposed record ids: r1"):
+            call, name = self.step(messages)
+            sequence.append(name)
+            messages += [call, {"role": "tool", "tool_call_id": call["tool_calls"][0]["id"], "content": expected_result}]
+        call, name = self.step(messages)
+        sequence.append(name)
+        self.assertEqual(sequence, ["memory_search", "alpha_read", "memory_propose", "write_file"])
+        self.assertEqual(json.loads(call["tool_calls"][0]["function"]["arguments"])["content"], "alpha:nonce")
+
+    def test_memory_drive_requires_the_recall_tools(self):
+        with self.assertRaises(ValueError):
+            inference(self.body([{"role": "user", "content": "run"}], ("alpha_read", "write_file")), memory_drive=True)
+
+    def test_plain_drive_is_unchanged_by_the_memory_flag_default(self):
+        response = inference(self.body([{"role": "user", "content": "run"}], ("alpha_read", "write_file")))
+        self.assertEqual(response["choices"][0]["message"]["tool_calls"][0]["function"]["name"], "alpha_read")
+
+
 class MCPFixtureTests(unittest.TestCase):
     def test_error_key_is_an_upstream_fault(self):
         self.assertEqual(mcp_value("alpha", "tools/call", {"name": "read", "arguments": {"key": "error"}}), 503)
