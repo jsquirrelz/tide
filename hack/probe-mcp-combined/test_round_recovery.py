@@ -109,6 +109,13 @@ class TournamentRecoveryTests(unittest.TestCase):
             self.project["status"]["budget"]["costSpentCents"] = cents
             with self.assertRaises(AssertionError): tournament_landed_once(boundary, "round-s1/2", self.project, self.tasks)
 
+    def test_landed_once_waits_out_the_pending_clear(self):
+        boundary = self.settle()
+        self.project["status"]["budget"]["pendingUsage"] = {"lane": "reduce"}
+        self.assertFalse(tournament_landed_once(boundary, "round-s1/2", self.project, self.tasks))
+        self.project["status"]["budget"]["pendingUsage"] = None
+        self.assertTrue(tournament_landed_once(boundary, "round-s1/2", self.project, self.tasks))
+
     def test_settled_snapshot_blocks_approved_missing_candidate(self):
         boundary = self.settle()
         self.assertEqual(self.snapshot(boundary)["winner"], "round-s0")
@@ -172,13 +179,13 @@ class FilterRecoveryTests(unittest.TestCase):
         self.project["status"]["budget"]["pendingUsage"] = {"lane": "executor"}
         with self.assertRaises(AssertionError): self.boundary()
 
-    def test_acknowledged_once_rejects_recharge_and_retained_pending(self):
+    def test_acknowledged_once_rejects_recharge_and_waits_out_pending(self):
         boundary = self.settle()
         self.assertTrue(filter_acknowledged_once(boundary, self.project, self.tasks))
         self.project["status"]["budget"]["costSpentCents"] = 12
         with self.assertRaises(AssertionError): filter_acknowledged_once(boundary, self.project, self.tasks)
         self.project["status"]["budget"] = {"costSpentCents": 10, "tokensSpent": 100, "pendingUsage": {"lane": "reduce"}}
-        with self.assertRaises(AssertionError): filter_acknowledged_once(boundary, self.project, self.tasks)
+        self.assertFalse(filter_acknowledged_once(boundary, self.project, self.tasks))
 
     def test_settled_snapshot_preserves_winner_and_receipts(self):
         boundary = self.settle()

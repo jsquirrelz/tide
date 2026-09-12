@@ -160,9 +160,11 @@ def tournament_landed_once(boundary, missing, project, tasks):
     budget = project["status"]["budget"]
     held = boundary["heldBudget"]
     expected = (held.get("costSpentCents", 0) + cost, held.get("tokensSpent", 0) + tokens, held.get("unknownCostDispatches", 0) + 1)
-    if (budget.get("costSpentCents"), budget.get("tokensSpent"), budget.get("unknownCostDispatches", 0)) != expected or budget.get("pendingUsage"):
+    if (budget.get("costSpentCents"), budget.get("tokensSpent"), budget.get("unknownCostDispatches", 0)) != expected:
         raise AssertionError("tournament settlement did not add exactly the persisted panel usage once")
-    return True
+    # The tally and its pending record commit together before the marker; the
+    # pending record clears in a later write. Mid-protocol is not a defect.
+    return not budget.get("pendingUsage")
 
 
 def tournament_settled_snapshot(boundary, missing, project, tasks, jobs, pods):
@@ -305,11 +307,10 @@ def filter_acknowledged_once(boundary, project, tasks):
         return False
     budget = project["status"]["budget"]
     held = boundary["heldBudget"]
-    if budget.get("pendingUsage"):
-        raise AssertionError("acknowledged reduce retained its pending record")
     if (budget.get("costSpentCents"), budget.get("tokensSpent")) != (held.get("costSpentCents"), held.get("tokensSpent")):
         raise AssertionError("filter acknowledgement recharged the already committed reduce cost")
-    return True
+    # The acknowledgement precedes the pending clear; wait out that write.
+    return not budget.get("pendingUsage")
 
 
 def filter_settled_snapshot(boundary, project, tasks, jobs, pods):
