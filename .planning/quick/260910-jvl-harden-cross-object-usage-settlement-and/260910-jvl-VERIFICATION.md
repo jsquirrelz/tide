@@ -627,3 +627,27 @@ the locally built image ID before catalog/Job use. This preserves exact image
 identity without confusing a Docker config ID with an OCI manifest digest.
 Twenty offline tests pass, including rejecting malformed/ambiguous image
 listings. This preparation still provides no actual cluster qualification.
+
+
+### Live run in progress
+
+Runner source checkpoint: `76f00af3`. The disposable host environment also
+required locked grpcio/typing-extensions through the reused enforcement helper.
+Its imports and 20 offline tests pass. The original development venv is intact.
+
+The owned combined run has observed PASS for imported image identity, Kind/Cilium
+readiness, combined services, proxy/TLS readiness, shipped manager start, Task
+success, one ledger debit, one correlated upstream call, backend credential
+replacement, and the independent committed-result check. The settled-restart
+check observed a different Ready manager Pod UID with the exact six original
+Job/Pod receipt identities/hashes and unchanged 6-cent/80-token Project budget.
+
+The runner is still waiting past the former 600-second TTL. Its final retention
+record, exit status and owned-cluster cleanup are not yet established. Resume
+session 68449; private console evidence is /tmp/tide-f68-combined-runtime.log.
+Do not count this partial run as the remaining interrupted-settlement,
+missing-receipt, legacy migration or panel/reduce runtime proof.
+
+Operator documentation was corrected to describe implemented receipt binding,
+cohort pinning, retention and shared obligation accounting accurately, while
+keeping the unexecuted runtime requirements open.

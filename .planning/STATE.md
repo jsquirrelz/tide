@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: Active after F-68 tournament checkpoint; final legacy/runtime qualification open
-stopped_at: F-68 tournament checkpoint verified; continue final legacy audit and runtime qualification
+status: Active F-68 runtime qualification; settled restart passed, TTL check running
+stopped_at: Owned combined session 68449 is waiting past the former receipt TTL; resume it
 last_updated: "2026-09-12"
 last_activity: 2026-09-12 — F-68 single-executor/planner receipt binding; final evidence in active verification record
 progress:
@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-68 single-executor/planner binding verified locally; Task verifier cohort configuration is pinned; retention and remaining completeness audit are next
+Last activity: 2026-09-12 — F-68 settled manager restart preserved six original receipts and 6 cents/80 tokens; former-TTL check is running
 
 ## Performance Metrics
 
