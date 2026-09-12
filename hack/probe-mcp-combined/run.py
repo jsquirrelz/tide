@@ -594,6 +594,7 @@ except Exception as e:
                                       secrets={"gateway-ca": "/trust", "negative-caller": "/negative"})
             trust_caller["spec"]["template"]["metadata"]["labels"]["tideproject.k8s/role"] = "executor"
             apply([obj("Secret", "negative-caller", stringData={"trust.json": json.dumps({"oldToken": stale_tokens["tokens"]["unregistered"]}),
+                                                                "negative-grants.json": (evidence / "negative-grants.json").read_text(),
                                                                 "negative_client.py": sources["negative_client.py"]}), trust_caller], "trust-caller")
             kube("rollout", "status", "deployment/negative", "--timeout=90s", timeout=100)
             result = json.loads(kube("exec", "deployment/negative", "--", "python", "/negative/negative_client.py", "trust", timeout=90))

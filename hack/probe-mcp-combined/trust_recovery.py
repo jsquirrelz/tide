@@ -67,9 +67,13 @@ def qualify_stale_registrar(kube, evidence, record, kubeconfig, state):
                       "issuedAt": "2026-01-01T00:00:00Z", "expiresAt": "2026-01-01T00:05:00Z"}}
     manifest = evidence / "stale-registrar-attempt.json"
     manifest.write_text(json.dumps(entry))
-    attempt = subprocess.run(["kubectl", "--kubeconfig", str(path), "create", "-f", str(manifest)],
+    # Client-side validation would fail first on the fenced token's denied
+    # openapi download; disable it so the create itself reaches the API and
+    # returns the canonical Unauthorized denial.
+    attempt = subprocess.run(["kubectl", "--kubeconfig", str(path), "create", "--validate=false", "-f", str(manifest)],
                              capture_output=True, text=True, timeout=30)
-    denied = attempt.returncode != 0 and ("Unauthorized" in attempt.stderr or "401" in attempt.stderr)
+    denied = attempt.returncode != 0 and ("Unauthorized" in attempt.stderr or "401" in attempt.stderr
+                                          or "provide credentials" in attempt.stderr)
     grants = json.loads(kube("get", "mcpgrants", "-o", "json", namespace=LEDGER))["items"]
     absent = all(g["metadata"]["name"] != "stale-registrar-attempt" for g in grants)
     record("stale-registrar-token-cannot-register", denied and absent, stderr=attempt.stderr[-300:])
