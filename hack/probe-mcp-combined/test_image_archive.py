@@ -6,7 +6,7 @@ import tarfile
 import tempfile
 import unittest
 
-from image_archive import verify_archive
+from image_archive import inspect_image, verify_archive
 
 
 class ImageArchiveTests(unittest.TestCase):
@@ -25,3 +25,32 @@ class ImageArchiveTests(unittest.TestCase):
             for reference, expected in (("other:local", identity), ("runtime:local", "sha256:" + "0" * 64)):
                 with self.assertRaises(AssertionError):
                     verify_archive(path, reference, expected)
+
+
+class InspectImageRetryTests(unittest.TestCase):
+    def test_transient_missing_image_retries_then_returns(self):
+        calls, retries = [], []
+        def run(args):
+            calls.append(args)
+            if len(calls) == 1:
+                raise RuntimeError("command failed: docker\nNo such image: x:local")
+            return json.dumps([{"Id": "sha256:abc"}])
+        info = inspect_image(run, "x:local", pause=0, retried=lambda a, e: retries.append(a))
+        self.assertEqual(info["Id"], "sha256:abc")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(retries, [0])
+
+    def test_persistently_missing_image_still_fails(self):
+        def run(args):
+            raise RuntimeError("No such image: x:local")
+        with self.assertRaises(RuntimeError):
+            inspect_image(run, "x:local", attempts=3, pause=0)
+
+    def test_other_errors_never_retry(self):
+        calls = []
+        def run(args):
+            calls.append(args)
+            raise RuntimeError("permission denied")
+        with self.assertRaises(RuntimeError):
+            inspect_image(run, "x:local", pause=0)
+        self.assertEqual(len(calls), 1)

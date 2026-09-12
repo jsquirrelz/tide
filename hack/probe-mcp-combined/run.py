@@ -29,7 +29,7 @@ from recovery import Authority
 from forward import GATEWAY
 from fixtures import SCHEMA
 from api_reads import read_with_retry
-from image_archive import verify_archive
+from image_archive import inspect_image, verify_archive
 from check import tasks_complete, one_authorized_forward, imported_image_digest, artifact_task
 from policy_profile import gateway_config, NS, LEDGER, UPSTREAM
 from receipt_recovery import qualify_receipt_recovery
@@ -193,7 +193,11 @@ def main():
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, interrupted)
     try:
-        info = {k: json.loads(command(["docker", "image", "inspect", v]))[0] for k, v in IMAGES.items()}
+        def inspect_retried(attempt, error):
+            with (evidence / "docker-inspect-retries.jsonl").open("a") as output:
+                output.write(json.dumps({"attempt": attempt, "error": error}) + "\n")
+            print("Retrying read-only docker image inspect after transient missing-image response", flush=True)
+        info = {k: inspect_image(command, v, retried=inspect_retried) for k, v in IMAGES.items()}
         (evidence / "images.json").write_text(json.dumps({k: {"id": v["Id"], "digests": v["RepoDigests"]} for k, v in info.items()}, indent=2))
         runtime_archive = (args.runtime_archive or evidence / "runtime.tar").resolve()
         started = time.monotonic()
