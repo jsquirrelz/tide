@@ -115,6 +115,7 @@ COPY cmd/tide-langgraph-verifier/verifier/sandbox.py \
      cmd/tide-langgraph-verifier/verifier/params.py \
      cmd/tide-langgraph-verifier/verifier/reduce_prompt.py \
      cmd/tide-langgraph-verifier/verifier/pricing.py \
+     cmd/tide-langgraph-verifier/verifier/memory_client.py \
      /app/verifier/
 
 # verifier/models/ is a directory COPY — the one deliberate exception to
