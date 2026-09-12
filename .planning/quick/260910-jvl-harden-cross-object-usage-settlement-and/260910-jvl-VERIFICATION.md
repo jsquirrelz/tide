@@ -1180,3 +1180,51 @@ df716f020527915bf79821be53e145ad39b0b9bab43b72a5c82e6c8c00dda066; log
 is not exercised by the deterministic happy-path fixture (its evaluators
 approve); its runtime case belongs to the combined negative matrix, where a
 fixture mode returning BLOCKED verdicts can drive a real zero-clear round.
+
+## F-70 runtime qualification — zero-clear regeneration recovery (2026-09-12)
+
+The combined runner gained `--regen-recovery` (committed eebdf042): the
+inference fixture returns BLOCKED verdicts for FIRST-ROUND seam evaluators
+only — keyed on the blind-seam wording plus the absence of a "-regen"
+candidate name, both verified against real captured evaluator requests — and
+an owned ValidatingAdmissionPolicy denies the regeneration seed Task create.
+The mode has its own terminal predicate: every Task Succeeded except the
+superseded first reduce, which must stay parked Pending naming its
+regeneration round. Offline suite: 70 tests at eebdf042.
+
+Lap 1 failed before any cluster operation on the recurring Docker Desktop
+transient: `docker image inspect` reported the demonstrably present manager
+image missing (second occurrence; the image listing recovered within
+minutes both times, and dangling history shows only the expected re-tags).
+The runner preflight now retries ONLY the read-only inspect, only on that
+exact response, three bounded attempts with retries logged to evidence
+(b73730a5, mirroring the read-only kubectl TLS retry precedent; 73 offline
+tests).
+
+Lap 2 (runner b73730a5, manager 8536957b814b) PASSED all 24 report records
+end-to-end on an owned cluster: both first-round candidates completed and
+both evaluators returned BLOCKED; the real zero-clear recorded the
+regeneration decision on the reduce CR (settleKey <reduceUID>-0, kind
+regenerate, round ...-regen1, iteration 1, rung plan) with the seam advanced
+exactly once and NO seed while the create stayed denied, held at 7 cents/70
+tokens; the hold survived a manager restart with the decision byte-identical;
+after fault release the manager replayed the SAME recorded round — the seed
+dispatched, both regeneration candidates were approved, the superseded first
+reduce stayed parked Pending, and the flow completed green (4/4 evaluators
+across both rounds, single ledger debit, one correlated authorized upstream
+attempt, independent committed-result checker) at 13 cents/150 tokens with
+the winner one of the regeneration round's own two candidates. A final
+manager restart preserved the decision, iteration and settled outcome
+exactly. Evidence:
+/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-mcp-combined-rphifwbw;
+report SHA256
+3c3538715bc9691872ec64283c33e083cff85df93c8be4ba41650bcb3ecb0c21; log
+/tmp/tide-f70-regen-recovery.log (both laps). All 21 source snapshots match
+b73730a5; owned-cluster absence independently confirmed.
+
+F-70 now has BOTH local interrupted-write regressions and owned-cluster
+runtime recovery evidence. This lap is also the first combined negative-path
+case (BLOCKED verdicts driving the loop machinery live). The remaining
+260910-hvk matrix — combined scope/bypass/limit/trust negative cases, the
+approved public third-party server, memory and M3/live — stays open;
+production remains BLOCKED.

@@ -383,6 +383,15 @@ adopted; only genuinely ambiguous legacy evidence still holds closed.
 Four interrupted-write regressions failed against the prior hold and pass
 with the checkpoint; a fifth pins the ambiguous-legacy hold. Zero-issue lint,
 full Go/unit-envtest (controller 104.694s), focused race checks and clean
-generation are recorded in VERIFICATION. Combined runtime/restart
-qualification of this path folds into the remaining 260910-hvk matrix; the
-manager needs a rebuild before the next combined run.
+generation are recorded in VERIFICATION.
+
+F-70 then passed OWNED-CLUSTER RUNTIME qualification via the new
+`--regen-recovery` mode: fixture-blocked first-round evaluators drove a real
+zero-clear; the recorded decision held uncharged while the seed create was
+denied, survived a manager restart byte-identical, replayed the same round
+after release, and the regeneration candidates' winner carried the run to a
+green completion — with a final restart preserving decision, iteration and
+outcome. The rebuilt F-70 manager also requalified the plain filter baseline
+(20/20). A recurring Docker Desktop missing-image transient wasted two lap
+starts and is now retried boundedly in the runner preflight. All evidence,
+hashes and lap history are in VERIFICATION.

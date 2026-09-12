@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0.10
 milestone_name: King Tide
-status: F-68 round qualification COMPLETE; F-70 checkpoint FIXED; combined matrix next
-stopped_at: F-70 bounded regeneration decision checkpoint landed with RED-proven interrupted-write tests; rebuild manager, resume 260910-hvk
+status: F-68 round qualification and F-70 (fix + runtime) COMPLETE; hvk negative matrix next
+stopped_at: F-70 regen-recovery lap passed end-to-end on an owned cluster; continue 260910-hvk negative/trust/third-party matrix
 last_updated: "2026-09-12"
-last_activity: 2026-09-12 — F-70 fixed (decision checkpoint before seam advance, idempotent replay, legacy adoption); full Go tier, race and generation clean
+last_activity: 2026-09-12 — F-70 runtime-qualified live (--regen-recovery 24/24); runner preflight hardened against Docker missing-image transient
 progress:
   total_phases: 13
   completed_phases: 13
@@ -34,7 +34,7 @@ F-67 shared obligation classification is implemented across startup, endpoint ad
 
 F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Single-executor/planner and single-verifier readers now bind original Jobs; Task verifier cohort configuration is now pinned and locally verified; source-lifetime receipt retention is now implemented and locally verified. Shared panel metadata/ownership completeness is also verified. Tournament configuration is now pinned and locally verified. Filter/tournament runtime qualification is COMPLETE on the F-73 manager: both happy-path baselines and both `--round-recovery` fault matrices passed on owned clusters (held panel-landing, interrupted settlement, receipt loss with the missing seat as one unknown estimate, blocked unavailable-outcome candidate, restart-no-recharge). Historical Project attribution remains an unconfirmed risk.
 
-F-70 is FIXED: filter regeneration now persists a bounded per-attempt decision checkpoint (regenerate-with-round or exhaust) on the reduce CR before the seam iteration advances; recovery replays it idempotently, adopts demonstrable legacy rounds, and holds only ambiguous legacy evidence. Four interrupted-write regressions proved RED against the prior permanent hold. Higher-level terminal/loop/halt recovery remains separately open. Combined runtime recovery still needs qualification with rebuilt images. Turbovec remains an optional future memory-index experiment.
+F-70 is FIXED and RUNTIME-QUALIFIED: filter regeneration persists a bounded per-attempt decision checkpoint (regenerate-with-round or exhaust) on the reduce CR before the seam iteration advances; recovery replays it idempotently, adopts demonstrable legacy rounds, and holds only ambiguous legacy evidence. Four interrupted-write regressions proved RED against the prior permanent hold, and the owned-cluster `--regen-recovery` lap proved the full cycle live (held decision across a manager restart, replayed round, regeneration winner, no-change final restart). Higher-level terminal/loop/halt recovery remains separately open. Turbovec remains an optional future memory-index experiment.
 
 Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-SUMMARY.md). Previous 47-check component evidence remains recorded in [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/260910-gsp-SUMMARY.md). See [qualification](../docs/mcp-qualification.md), [findings](../docs/development-findings.md) and [M0–M3](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
@@ -43,7 +43,7 @@ Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-m
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: Active in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-12 — F-70 bounded regeneration checkpoint fixed RED-first; F-68 round qualification complete; combined 260910-hvk matrix next
+Last activity: 2026-09-12 — F-70 runtime-qualified via --regen-recovery (24/24 on an owned cluster); 260910-hvk negative/trust/third-party matrix next
 
 ## Performance Metrics
 
@@ -172,12 +172,12 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 ## Session Continuity
 
 Last session: 2026-09-12
-Stopped at: F-70 checkpoint fixed and verified; next is manager rebuild + 260910-hvk combined matrix
+Stopped at: F-70 runtime-qualified end-to-end; next is the 260910-hvk negative/trust/third-party matrix
 Resume file: .planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md
 
 ## Operator Next Steps
 
-- Continue 260910-jvl Task 3: rebuild the manager (F-70 changed production controller code) and resume 260910-hvk's combined negative/recovery/trust, resource and approved third-party matrix, including a restart case exercising the new regeneration-recovery path. F-68 filter/tournament qualification and the F-70 checkpoint are complete with evidence in the active verification record. The local happy path does not pass M0–M1.
+- Continue 260910-jvl Task 3 / 260910-hvk: the remaining combined negative/trust matrix (scope denials, raw/proxy bypass, argument/call/resource limits, overlapping aliases, stale registrar fencing, cold trust replacement on the combined path) and the approved public third-party documentation server, then memory M2/M3. F-68 round qualification and F-70 (fix + owned-cluster runtime lap) are complete with evidence in the active verification record; the F-70 manager (8536957b814b) is requalified. The local happy path does not pass M0–M1.
 - Reuse the checked profile and 47-check component runner; requalify every contract change. Cold trust replacement/logical rollback and HTTP/2 processing limits passed. Keep physical etcd recovery, external fencing, clock skew, production resource enforcement and representative controller load as explicit gates. Keep the five-minute credential interval and distinguish gateway slots, durable debits, forwards and successful responses.
 - Qualify the complete manager → executor Job → gateway → approved third-party route with the authenticated policy service and Kubernetes ledger under Cilium. Combine live admission, expiry/revocation, proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve mandatory sandbox/Git/evidence boundaries. Do not promote a catalog or runtime image until M0–M1 passes.
 - Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.
