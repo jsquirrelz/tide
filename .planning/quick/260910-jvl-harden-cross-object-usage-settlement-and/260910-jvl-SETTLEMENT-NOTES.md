@@ -469,3 +469,17 @@ reader/source matrices, existing Task and reduce settlement coverage, required
 zero-issue lint, full Go/unit-envtest and focused race checks pass. VERIFICATION
 records exact evidence. F-68 remains active for tournament cohort configuration
 and final legacy/runtime qualification. No live operations occurred.
+
+## F-68 tournament cohort checkpoint — 2026-09-12
+
+Tournament dispatch/collection now uses a bounded source checkpoint for original
+source/Project/attempt, resolved seats, reduction policy and candidate identities
+and eligibility. Uncached reads and optimistic writes precede Job creation;
+changed membership/identity and legacy Jobs without configuration fail closed.
+Already-landed decisions/usage retain their existing recovery path.
+
+A RED handler case charged 7 cents instead of the original cohort's 21; it now
+settles all seats. Thirteen checkpoint fault cases, required zero-issue lint,
+full Go/unit-envtest and focused race checks pass. Exact evidence and the 64 KiB
+metadata bound are in VERIFICATION. F-68 remains active for final legacy audit
+and runtime/restart qualification; no cluster or live provider operation occurred.

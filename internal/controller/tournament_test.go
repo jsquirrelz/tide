@@ -31,8 +31,10 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -48,6 +50,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
@@ -1525,5 +1528,169 @@ func TestResolveTournamentPanelSeats_DegenerateBranch_VendorGateRunsOnRealVendor
 	got := distinctSeatVendors(seats)
 	if len(got) != 1 || got[0] == "" {
 		t.Fatalf("distinctSeatVendors(degenerate seat) = %v, want exactly one non-empty vendor (the vendor gate must see it, not skip it)", got)
+	}
+}
+
+func TestTournamentCompletionUsesPinnedCohort(t *testing.T) {
+	ctx := context.Background()
+	p := newTournamentTestProject("pinned-project")
+	reduce := newTournamentReduceFixture("pinned-reduce", 1)
+	candidate := newTournamentCandidateFixture("pinned-candidate", 0)
+	candidate.Labels[owner.LabelTidepoolGroup] = reduce.Name
+	seats := []pkgdispatch.VerifyPanelSeat{{Vendor: "anthropic", Model: "fixture", Lens: "one"}, {Vendor: "anthropic", Model: "fixture", Lens: "two"}, {Vendor: "anthropic", Model: "fixture", Lens: "three"}}
+	raw, err := json.Marshal(map[string]any{"sourceUID": string(reduce.UID), "projectUID": string(p.UID), "attempt": reduce.Status.Attempt, "rung": "", "seats": seats, "reduce": pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 3}, "candidates": []map[string]string{{"name": candidate.Name, "uid": string(candidate.UID), "phase": candidate.Status.Phase}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reduce.Annotations = map[string]string{"tideproject.k8s/tournament-cohort": string(raw)}
+	objects := make([]client.Object, 0, 9)
+	objects = append(objects, p, reduce, candidate)
+	for i := range 3 {
+		name := tournamentPanelSeatJobName(string(candidate.UID), i)
+		job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: reduce.Namespace, UID: types.UID(fmt.Sprintf("seat-job-%d", i)), OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(reduce, tideprojectv1alpha3.GroupVersion.WithKind("Task"))}, Labels: map[string]string{"tideproject.k8s/task-uid": string(candidate.UID), "tideproject.k8s/project-uid": string(p.UID), "tideproject.k8s/role": "verifier", "tideproject.k8s/attempt": "1", "tideproject.k8s/estimated-cost": "25", owner.LabelFilterVerifier: "true", owner.LabelVerifySeat: strconv.Itoa(i)}}, Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}}}
+		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name + "-pod", Namespace: reduce.Namespace, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(job, batchv1.SchemeGroupVersion.WithKind("Job"))}}, Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: podjob.ContainerNameSubagent, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Message: `{"exitCode":0,"gateDecision":"BLOCKED","usage":{"estimatedCostCents":7}}`}}}}}}
+		objects = append(objects, job, pod)
+	}
+	scheme := fakeSchemeWithAll(t)
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).WithStatusSubresource(p, reduce, candidate).Build()
+	r := newTournamentTestReconciler(c, scheme, &podjob.PodStatusEnvelopeReader{Client: c})
+	r.Deps.CompletionReader = c
+	r.Deps.HelmProviderDefaults = ProviderDefaults{Models: map[string]string{"": "fixture"}}
+	_, err = r.dispatchTournamentReduce(ctx, reduce, p, []tideprojectv1alpha3.Task{*candidate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Status.Budget.CostSpentCents != 21 {
+		t.Fatalf("changed defaults discarded original seats: spent=%d want 21", p.Status.Budget.CostSpentCents)
+	}
+}
+
+func TestTournamentCohortCheckpoint(t *testing.T) {
+	for _, fault := range []string{"none", "write_failed", "response_lost", "read_failed", "source_replaced", "attempt_changed", "legacy_jobs", "invalid_pin", "oversized_pin", "candidate_replaced", "candidate_phase_changed", "wrong_project", "membership_changed"} {
+		t.Run(fault, func(t *testing.T) {
+			ctx := context.Background()
+			p := newTournamentTestProject("checkpoint-project")
+			reduce := newTournamentReduceFixture("checkpoint-reduce", 2)
+			a, b := newTournamentCandidateFixture("candidate-a", 0), newTournamentCandidateFixture("candidate-b", 1)
+			a.Labels[owner.LabelTidepoolGroup], b.Labels[owner.LabelTidepoolGroup] = reduce.Name, reduce.Name
+			b.Status.Phase = tideprojectv1alpha3.LevelPhaseFailed
+			candidates := []tideprojectv1alpha3.Task{*b, *a} // API/list order is not identity.
+			scheme := fakeSchemeWithAll(t)
+			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p, reduce, a, b).WithStatusSubresource(reduce, a, b, p).Build()
+			if fault == "source_replaced" || fault == "attempt_changed" {
+				changed := reduce.DeepCopy()
+				if fault == "source_replaced" {
+					changed.UID = "replacement"
+					if err := base.Update(ctx, changed); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					changed.Status.Attempt++
+					if err := base.Status().Update(ctx, changed); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if fault == "legacy_jobs" {
+				job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "legacy", Namespace: reduce.Namespace, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(reduce, tideprojectv1alpha3.GroupVersion.WithKind("Task"))}, Labels: map[string]string{"tideproject.k8s/role": "verifier"}}}
+				if err := base.Create(ctx, job); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if fault == "invalid_pin" || fault == "oversized_pin" {
+				raw := "broken"
+				if fault == "oversized_pin" {
+					encoded, err := json.Marshal(tournamentCohort{
+						SourceUID: string(reduce.UID), ProjectUID: string(p.UID), Attempt: reduce.Status.Attempt,
+						Seats:      []pkgdispatch.VerifyPanelSeat{{Lens: strings.Repeat("x", maxTournamentCohortBytes)}},
+						Reduce:     pkgdispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1},
+						Candidates: []tournamentCandidateIdentity{{Name: a.Name, UID: string(a.UID), Phase: a.Status.Phase}, {Name: b.Name, UID: string(b.UID), Phase: b.Status.Phase}},
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					raw = string(encoded)
+				}
+				reduce.Annotations = map[string]string{tournamentCohortAnnotation: raw}
+				if err := base.Update(ctx, reduce); err != nil {
+					t.Fatal(err)
+				}
+			}
+			injected := false
+			c := interceptor.NewClient(base, interceptor.Funcs{
+				Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if fault == "read_failed" && !injected {
+						injected = true
+						return errors.New("fixture read unavailable")
+					}
+					return cl.Get(ctx, key, obj, opts...)
+				},
+				Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+					if !injected && (fault == "write_failed" || fault == "response_lost") {
+						injected = true
+						if fault == "response_lost" {
+							if err := cl.Patch(ctx, obj, patch, opts...); err != nil {
+								return err
+							}
+						}
+						return errors.New("fixture checkpoint response unavailable")
+					}
+					return cl.Patch(ctx, obj, patch, opts...)
+				},
+			})
+			r := newTournamentTestReconciler(c, scheme, &podjob.PodStatusEnvelopeReader{Client: c})
+			r.Deps.CompletionReader = c
+			r.Deps.TournamentDefaults = map[string]pkgdispatch.TournamentLevelDefault{"": {Panel: &pkgdispatch.VerifyPanel{K: 3, Seats: []pkgdispatch.VerifyPanelSeat{{Lens: "one"}, {Lens: "two"}, {Lens: "three"}}, Reduce: pkgdispatch.VerifyPanelReduce{Strategy: "quorum", MinSuccess: 2}}}}
+			saved, current, err := r.pinTournamentCohort(ctx, reduce, p, candidates)
+			switch fault {
+			case "source_replaced", "attempt_changed", "legacy_jobs", "invalid_pin", "oversized_pin":
+				if err == nil {
+					t.Fatalf("invalid cohort accepted: %+v", saved)
+				}
+				return
+			case "write_failed", "response_lost", "read_failed":
+				if err == nil {
+					t.Fatal("failed checkpoint authorized dispatch")
+				}
+				if fault == "response_lost" {
+					r.Deps.TournamentDefaults = nil
+				}
+				saved, current, err = r.pinTournamentCohort(ctx, reduce, p, candidates)
+			}
+			if err != nil || len(saved.Seats) != 3 || saved.Reduce.Strategy != "quorum" || saved.Reduce.MinSuccess != 2 || len(current) != 2 {
+				t.Fatalf("checkpoint failed: %+v %v", saved, err)
+			}
+			r.Deps.TournamentDefaults = nil
+			candidates[0], candidates[1] = candidates[1], candidates[0]
+			switch fault {
+			case "candidate_replaced":
+				b.UID = "replacement"
+				if err := base.Update(ctx, b); err != nil {
+					t.Fatal(err)
+				}
+			case "candidate_phase_changed":
+				b.Status.Phase = tideprojectv1alpha3.LevelPhaseSucceeded
+				if err := base.Status().Update(ctx, b); err != nil {
+					t.Fatal(err)
+				}
+			case "wrong_project":
+				p.UID = "other-project"
+			case "membership_changed":
+				candidates = candidates[:1]
+			}
+			again, _, err := r.pinTournamentCohort(ctx, reduce, p, candidates)
+			if fault == "candidate_replaced" || fault == "candidate_phase_changed" || fault == "wrong_project" || fault == "membership_changed" {
+				if err == nil {
+					t.Fatal("original electorate changed")
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(saved, again) {
+				t.Fatalf("configuration changed after checkpoint: %+v %v", again, err)
+			}
+		})
 	}
 }

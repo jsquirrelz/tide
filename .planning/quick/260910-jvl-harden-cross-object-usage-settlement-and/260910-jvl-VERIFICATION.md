@@ -529,3 +529,50 @@ defaults; pin the original cohort before seat creation and use it on retry and
 collection. Legacy incomplete metadata now fails closed, but its reconciliation
 and actual TTL/restart behavior still need qualification. No cluster, paid,
 cloud or deployment operations occurred. Production remains BLOCKED.
+
+## F-68 tournament cohort checkpoint — 2026-09-12
+
+Before production tournament seat creation or collection, the reduce Task now
+persists one `tideproject.k8s/tournament-cohort` checkpoint. It binds source and
+Project UID, attempt, rung, resolved evaluator seats, reduction policy and the
+canonical candidate name/UID/terminal-eligibility set. Source and candidates are
+read through CompletionReader; source identity/spec changes and changed candidate
+identity, membership or eligibility stop before dispatch/collection. Candidate
+list ordering is not identity. The encoded checkpoint is capped at 64 KiB and
+the panel at seven seats, retaining bounded per-source metadata.
+
+Writes use optimistic concurrency. Failed reads/writes return before seat
+creation; a lost response retries against the saved checkpoint even if manager
+defaults changed. Existing evaluator Jobs without an original checkpoint fail
+closed. The already-landed branch continues using its persisted decisions/usage;
+this slice does not reinterpret previously acknowledged historical charges or
+change the later ranking/merge/outcome protocol. Task Tidepool spec immutability
+already exists in the API; no schema or dependency change was needed.
+
+RED: `TestTournamentCompletionUsesPinnedCohort` reproduced only 7 cents charged
+from an original three-seat cohort with 21 readable cents when current defaults
+collapsed to one seat (`/tmp/tide-f68-tournament-red.log`). The production handler
+now collects and settles all three original seats. Thirteen checkpoint cases
+cover normal retry, failed/lost writes, failed reads, source replacement, attempt
+changes, legacy Jobs, invalid/oversized metadata, candidate replacement,
+eligibility changes, wrong Project and changed membership. Retries also reverse
+candidate list order; the size-limit case uses otherwise-valid oversized JSON.
+
+Final checks:
+- `make lint-fix`: exit 0, zero issues (`/tmp/tide-f68-tournament-lint.log`).
+  Fixture preallocation and redundant conversions were corrected. A missed
+  whitespace-sensitive replacement was corrected with an exact patch.
+- `make test`: exit 0, full short Go/unit-envtest tier; controller 100.134s
+  (`/tmp/tide-f68-tournament-full.log`). This final run includes the strengthened
+  valid-JSON size limit and candidate-order checks.
+- `go test -race ./internal/controller -run 'Test(Tournament.*|DispatchTournamentReduce.*|ReduceReceiptCompleteness|ReduceSettlementRecovery)$' -count=1`:
+  exit 0, controller 5.890s (`/tmp/tide-f68-tournament-race.log`).
+- `git diff --check`: passed; generation produced no tracked drift.
+
+F-68 remains active for a final legacy-behavior audit and actual runtime/restart
+qualification. Derive the final acceptance matrix from F-68 and this task before
+claiming completion; local tests do not substitute for combined runtime proof.
+Docker, Kind and kubectl are installed, and the existing owned-cluster runner
+and its plan/verification have been inspected. No cluster was created or changed;
+no cloud, paid provider or deployment operation occurred. F-70 and broader
+M0–M3/production gates remain separate and open.

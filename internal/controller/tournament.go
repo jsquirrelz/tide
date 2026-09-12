@@ -140,6 +140,15 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 		}
 		usage = usageFromPersisted(task.Status.PersistedPanelUsage)
 	} else {
+		panelStrategy, panelMinSuccess := tournamentPanelReduceConfig(project, level, r.Deps.TournamentDefaults)
+		if r.usesBoundReceipts() {
+			cohort, current, err := r.pinTournamentCohort(ctx, task, project, siblings)
+			if err != nil {
+				return taskGateResult{}, err
+			}
+			seats, siblings = cohort.Seats, current
+			panelStrategy, panelMinSuccess = cohort.Reduce.Strategy, cohort.Reduce.MinSuccess
+		}
 		allLanded, err := r.dispatchTournamentPanel(ctx, task, project, siblings, seats)
 		if err != nil {
 			return taskGateResult{}, err
@@ -148,7 +157,6 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 			return r.parkTournamentReducePending(ctx, task)
 		}
 
-		panelStrategy, panelMinSuccess := tournamentPanelReduceConfig(project, level, r.Deps.TournamentDefaults)
 		var collectErr error
 		decisions, usage, collectErr = r.collectTournamentDecisions(ctx, project, siblings, len(seats), panelStrategy, panelMinSuccess)
 		if collectErr != nil {
