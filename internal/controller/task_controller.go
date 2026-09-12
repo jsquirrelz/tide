@@ -4424,12 +4424,14 @@ func (r *TaskReconciler) handleTidepoolFilterCompletion(ctx context.Context, tas
 		if task.Status.Phase == tideprojectv1alpha3.LevelPhaseFailed || task.Status.Phase == tideprojectv1alpha3.LevelPhaseSucceeded || meta.IsStatusConditionTrue(task.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused) {
 			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 		}
-		// Rung regeneration has its own multi-object recovery gap: blindly
-		// re-driving it after the parent iteration advanced can spend another
-		// iteration. Preserve its existing hold until that checkpoint is made
-		// recoverable; an unscoped group's Failed patch is safe to retry.
+		// F-70: rung regeneration's multi-object writes recover through the
+		// bounded decision checkpoint — a recorded branch replays
+		// idempotently, an unadvanced seam derives fresh, a demonstrable
+		// legacy round is adopted, and only genuinely ambiguous legacy
+		// evidence still holds closed. An unscoped group's Failed patch
+		// remains safe to retry directly.
 		if len(siblings) > 0 && siblings[0].Spec.Rung != "" {
-			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+			return r.recoverFilterZeroClearDecision(ctx, task, project, siblings, decisions, usage, settleKey)
 		}
 		return r.routeFilterZeroClear(ctx, task, project, siblings, decisions, usage)
 	}

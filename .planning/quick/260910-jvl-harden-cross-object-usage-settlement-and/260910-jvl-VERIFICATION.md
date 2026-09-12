@@ -1133,3 +1133,36 @@ restart-stability faults all carry owned-cluster evidence on the F-73 manager.
 gate_decision remains BLOCKED: F-70, combined negative/recovery/trust and
 approved third-party cases (260910-hvk), memory and M3/live evidence remain.
 No paid inference or cloud operation was used in any lap.
+
+## F-70 bounded regeneration decision checkpoint (2026-09-12)
+
+triggerFilterRegeneration advanced the seam iteration as its FIRST write, so
+a crash before the seed/park writes left the retry reading an already
+advanced iteration — and the settled-marker hold (task_controller.go) then
+kept every interrupted rung round closed forever. The fix records ONE bounded
+decision per settled attempt on the reduce CR
+(tideproject.k8s/filter-regen-decision, ≤4096 bytes): regenerate with its
+deterministic round name and iteration, or exhaust — persisted BEFORE the
+seam patch through a fresh identity-fenced read and optimistic lock (the
+pinTournamentCohort idiom). driveFilterRegeneration replays idempotently:
+the seam advances only while behind the recorded lap, the hosting chain and
+seed create are AlreadyExists-safe, and the park re-stamps the same
+condition. Recovery resolves a recorded decision first; with none, an
+unadvanced seam derives fresh (checkpointing this time), a demonstrable
+legacy "-regen<iteration>" round owned by the seam is adopted — never the
+exhausted round's own reduce CR, which carries that very name — and only
+genuinely ambiguous legacy evidence still holds closed.
+
+RED evidence: four interrupted-write regressions failed against the prior
+hold exactly as designed (injected seed-create failure, injected seam-patch
+failure proving decision-before-advance ordering, injected escalation failure
+replaying the exhaust decision, legacy seed adoption) and pass with the
+checkpoint; a fifth pins the ambiguous-legacy fail-closed hold and a stable
+iteration of exactly one across recovery. Final checks: make lint-fix zero
+issues (/tmp/tide-f70-lint.log); full make test exit 0, controller 104.694s,
+zero FAIL lines across 44 packages (/tmp/tide-f70-full.log); focused race run
+pass 3.846s (/tmp/tide-f70-race.log); make manifests generate produced no
+tracked drift (/tmp/tide-f70-gen.log). No API schema changed — the checkpoint
+is bounded metadata. Combined runtime/restart qualification of this path
+remains open with the rest of the 260910-hvk matrix; the manager must be
+rebuilt before the next combined run.

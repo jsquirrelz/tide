@@ -368,3 +368,21 @@ evidence, hashes and lap history are in VERIFICATION.
 Filter/tournament runtime qualification is COMPLETE. F-70, combined
 restart/negative/trust cases (260910-hvk), M0–M3 and production remain open.
 No paid inference or cloud/account operation was used.
+
+## F-70 bounded regeneration decision checkpoint — 2026-09-12
+
+Rung filter regeneration now records one bounded per-attempt decision on the
+reduce CR — regenerate with its round and iteration, or exhaust — before the
+seam iteration ever advances. Recovery replays the recorded branch
+idempotently instead of holding forever or spending a second lap: the seam
+advances only while behind, the seed create is AlreadyExists-safe, and
+exhaustion re-escalates the same terminal. An unadvanced seam with no
+checkpoint derives fresh; a demonstrable legacy round owned by the seam is
+adopted; only genuinely ambiguous legacy evidence still holds closed.
+
+Four interrupted-write regressions failed against the prior hold and pass
+with the checkpoint; a fifth pins the ambiguous-legacy hold. Zero-issue lint,
+full Go/unit-envtest (controller 104.694s), focused race checks and clean
+generation are recorded in VERIFICATION. Combined runtime/restart
+qualification of this path folds into the remaining 260910-hvk matrix; the
+manager needs a rebuild before the next combined run.

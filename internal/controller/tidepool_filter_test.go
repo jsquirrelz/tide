@@ -26,6 +26,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -41,6 +43,7 @@ import (
 	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
@@ -2087,4 +2090,353 @@ func TestExpandConfigDeclared_NonRoundTidepool_NoWriterGate(t *testing.T) {
 		}
 		assertNonRoundExpandedImmediately(t, c, seed.Name, 2)
 	})
+}
+
+// ============================================================
+// F-70: bounded regeneration decision checkpoint + interrupted-write recovery
+// ============================================================
+
+// newRegenRecoveryFixture builds the plan-seam zero-clear shape the D-07
+// regeneration tests use: a real target Plan, its reduce CR and two BLOCKED
+// rung candidates — the deterministic regen round name derives from the
+// seam ("tide-genfilter-plan-<planUID>-regen<i>").
+func newRegenRecoveryFixture(projName, planName string) (*tideprojectv1alpha3.Project, *tideprojectv1alpha3.Plan, *tideprojectv1alpha3.Task, *tideprojectv1alpha3.Task, *tideprojectv1alpha3.Task) {
+	project := newFilterTestProject(projName)
+	targetPlan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: planName, Namespace: "default", UID: types.UID(planName + "-uid")},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "some-phase"},
+	}
+	base := "tide-genfilter-plan-" + planName + "-uid"
+	reduce := newFilterReduceFixture(base, 2)
+	sib0 := newRungCandidateFixture(base+"-s0", 0, "plan", planName)
+	sib1 := newRungCandidateFixture(base+"-s1", 1, "plan", planName)
+	return project, targetPlan, reduce, sib0, sib1
+}
+
+func newRegenRecoveryReconciler(c client.Client, s *runtime.Scheme, sibs ...*tideprojectv1alpha3.Task) *TaskReconciler {
+	envReader := newMapEnvReader()
+	for _, sib := range sibs {
+		envReader.SetOut(string(sib.UID), pkgdispatch.EnvelopeOut{
+			Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked, Summary: "below floor"},
+		})
+	}
+	return &TaskReconciler{
+		Client: c,
+		Scheme: s,
+		Deps: TaskReconcilerDeps{
+			EnvReader:    envReader,
+			Reservations: budget.NewReservationStore(),
+		},
+	}
+}
+
+func reloadFilterRound(t *testing.T, c client.Client, reduce *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, sibs ...*tideprojectv1alpha3.Task) (*tideprojectv1alpha3.Task, *tideprojectv1alpha3.Project, []tideprojectv1alpha3.Task) {
+	t.Helper()
+	var freshReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &freshReduce); err != nil {
+		t.Fatalf("reload reduce: %v", err)
+	}
+	var freshProject tideprojectv1alpha3.Project
+	if err := c.Get(context.Background(), types.NamespacedName{Name: project.Name, Namespace: "default"}, &freshProject); err != nil {
+		t.Fatalf("reload project: %v", err)
+	}
+	siblings := make([]tideprojectv1alpha3.Task, 0, len(sibs))
+	for _, sib := range sibs {
+		var fresh tideprojectv1alpha3.Task
+		if err := c.Get(context.Background(), types.NamespacedName{Name: sib.Name, Namespace: "default"}, &fresh); err != nil {
+			t.Fatalf("reload sibling %s: %v", sib.Name, err)
+		}
+		siblings = append(siblings, fresh)
+	}
+	return &freshReduce, &freshProject, siblings
+}
+
+func assertRegenRecovered(t *testing.T, c client.Client, planName, roundName string) {
+	t.Helper()
+	var gotSeed tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: roundName, Namespace: "default"}, &gotSeed); err != nil {
+		t.Fatalf("recovered regen seed %q: %v", roundName, err)
+	}
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: planName, Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get plan: %v", err)
+	}
+	if gotPlan.Status.LoopStatus.Iteration != 1 {
+		t.Errorf("plan LoopStatus.Iteration = %d, want exactly 1 — recovery must never spend a second iteration", gotPlan.Status.LoopStatus.Iteration)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != "" {
+		t.Errorf("plan LoopStatus.ExitReason = %q, want empty — an interrupted regeneration must recover, never exhaust", gotPlan.Status.LoopStatus.ExitReason)
+	}
+	var seedList tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &seedList, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	for i := range seedList.Items {
+		if strings.Contains(seedList.Items[i].Name, "regen2") {
+			t.Errorf("unexpected second regeneration round %q — recovery replays the recorded round, never a fresh lap", seedList.Items[i].Name)
+		}
+	}
+}
+
+func assertReduceParkedRegenerating(t *testing.T, c client.Client, reduceName string) {
+	t.Helper()
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduceName, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase != tideprojectv1alpha3.LevelPhasePending {
+		t.Errorf("reduce phase = %q, want Pending (parked for the regeneration round)", gotReduce.Status.Phase)
+	}
+	cond := meta.FindStatusCondition(gotReduce.Status.Conditions, tideprojectv1alpha3.ConditionReconciling)
+	if cond == nil || cond.Reason != tideprojectv1alpha3.ReasonAwaitingDispatch {
+		t.Errorf("reduce park condition = %+v, want ConditionReconciling/ReasonAwaitingDispatch", cond)
+	}
+}
+
+// TestGenerateFilterZeroClear_InterruptedSeedCreate_ReplaysRecordedRound is
+// the core F-70 reproduction: the manager crashes after the seam iteration
+// advanced but before the regen seed exists — the next reconcile must REPLAY
+// the recorded regeneration decision (create the same round, park the
+// reduce), never route the already-advanced iteration to exhaustion and never
+// hold forever.
+func TestGenerateFilterZeroClear_InterruptedSeedCreate_ReplaysRecordedRound(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, targetPlan, reduce, sib0, sib1 := newRegenRecoveryFixture("genfilter-int-seed-proj", "int-seed-plan")
+	failSeed := true
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0, sib1).
+		WithStatusSubresource(targetPlan, reduce, sib0, sib1, project).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Create: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+				if task, ok := obj.(*tideprojectv1alpha3.Task); ok && strings.HasSuffix(task.Name, "-regen1") && failSeed {
+					failSeed = false
+					return apierrors.NewInternalError(errors.New("injected seed create failure"))
+				}
+				return cl.Create(ctx, obj, opts...)
+			},
+		}).Build()
+	r := newRegenRecoveryReconciler(c, s, sib0, sib1)
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+
+	if _, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings); err == nil {
+		t.Fatal("first call: want the injected seed-create failure to surface, got nil")
+	}
+
+	freshReduce, freshProject, freshSiblings := reloadFilterRound(t, c, reduce, project, sib0, sib1)
+	gate, err := r.handleTidepoolFilterCompletion(context.Background(), freshReduce, freshProject, freshSiblings)
+	if err != nil {
+		t.Fatalf("second call (recovery): %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("recovery: shouldHalt = false, want true")
+	}
+	assertRegenRecovered(t, c, "int-seed-plan", "tide-genfilter-plan-int-seed-plan-uid-regen1")
+	assertReduceParkedRegenerating(t, c, reduce.Name)
+}
+
+// TestGenerateFilterZeroClear_InterruptedSeamAdvance_DecisionPersistsFirst
+// pins the checkpoint ordering: the regeneration decision must be durable on
+// the reduce BEFORE the seam iteration advances, so an interruption between
+// them replays the SAME round with exactly one iteration spent.
+func TestGenerateFilterZeroClear_InterruptedSeamAdvance_DecisionPersistsFirst(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, targetPlan, reduce, sib0, sib1 := newRegenRecoveryFixture("genfilter-int-seam-proj", "int-seam-plan")
+	failSeam := true
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0, sib1).
+		WithStatusSubresource(targetPlan, reduce, sib0, sib1, project).
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourcePatch: func(ctx context.Context, cl client.Client, subResourceName string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+				if _, ok := obj.(*tideprojectv1alpha3.Plan); ok && failSeam {
+					failSeam = false
+					return apierrors.NewInternalError(errors.New("injected seam patch failure"))
+				}
+				return cl.SubResource(subResourceName).Patch(ctx, obj, patch, opts...)
+			},
+		}).Build()
+	r := newRegenRecoveryReconciler(c, s, sib0, sib1)
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+
+	if _, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings); err == nil {
+		t.Fatal("first call: want the injected seam-patch failure to surface, got nil")
+	}
+
+	var heldReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &heldReduce); err != nil {
+		t.Fatalf("get reduce after interruption: %v", err)
+	}
+	if heldReduce.Annotations[filterRegenDecisionAnnotation] == "" {
+		t.Error("regeneration decision was not durable before the seam iteration patch (F-70 checkpoint ordering)")
+	}
+	var heldPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "int-seam-plan", Namespace: "default"}, &heldPlan); err != nil {
+		t.Fatalf("get plan after interruption: %v", err)
+	}
+	if heldPlan.Status.LoopStatus.Iteration != 0 {
+		t.Fatalf("plan iteration advanced to %d despite the injected seam-patch failure", heldPlan.Status.LoopStatus.Iteration)
+	}
+
+	freshReduce, freshProject, freshSiblings := reloadFilterRound(t, c, reduce, project, sib0, sib1)
+	if _, err := r.handleTidepoolFilterCompletion(context.Background(), freshReduce, freshProject, freshSiblings); err != nil {
+		t.Fatalf("second call (recovery): %v", err)
+	}
+	assertRegenRecovered(t, c, "int-seam-plan", "tide-genfilter-plan-int-seam-plan-uid-regen1")
+	assertReduceParkedRegenerating(t, c, reduce.Name)
+}
+
+// TestGenerateFilterZeroClear_InterruptedExhaustion_ReplaysExhaustDecision
+// proves the checkpoint records the EXHAUST branch too: a crash between the
+// settled marker and the seam escalation must replay the recorded exhaustion
+// on the next reconcile — never a fresh regeneration lap, never a permanent
+// hold.
+func TestGenerateFilterZeroClear_InterruptedExhaustion_ReplaysExhaustDecision(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, targetPlan, reduce, sib0, sib1 := newRegenRecoveryFixture("genfilter-int-exhaust-proj", "int-exhaust-plan")
+	targetPlan.Status.LoopStatus.Iteration = 1 // the one bounded lap already spent
+	failSeam := true
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0, sib1).
+		WithStatusSubresource(targetPlan, reduce, sib0, sib1, project).
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourcePatch: func(ctx context.Context, cl client.Client, subResourceName string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+				if _, ok := obj.(*tideprojectv1alpha3.Plan); ok && failSeam {
+					failSeam = false
+					return apierrors.NewInternalError(errors.New("injected escalation patch failure"))
+				}
+				return cl.SubResource(subResourceName).Patch(ctx, obj, patch, opts...)
+			},
+		}).Build()
+	r := newRegenRecoveryReconciler(c, s, sib0, sib1)
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+
+	if _, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings); err == nil {
+		t.Fatal("first call: want the injected escalation failure to surface, got nil")
+	}
+
+	freshReduce, freshProject, freshSiblings := reloadFilterRound(t, c, reduce, project, sib0, sib1)
+	if _, err := r.handleTidepoolFilterCompletion(context.Background(), freshReduce, freshProject, freshSiblings); err != nil {
+		t.Fatalf("second call (recovery): %v", err)
+	}
+
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "int-exhaust-plan", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get plan: %v", err)
+	}
+	if gotPlan.Status.Phase != tideprojectv1alpha3.LevelPhaseVerifyHalted || gotPlan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
+		t.Errorf("plan phase/exit = %q/%q, want VerifyHalted/Escalated (recovered exhaustion)", gotPlan.Status.Phase, gotPlan.Status.LoopStatus.ExitReason)
+	}
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Status.Phase != tideprojectv1alpha3.LevelPhaseFailed {
+		t.Errorf("reduce phase = %q, want Failed (recovered exhaustion terminal)", gotReduce.Status.Phase)
+	}
+	var seedList tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &seedList, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	for i := range seedList.Items {
+		if strings.Contains(seedList.Items[i].Name, "-regen") {
+			t.Errorf("unexpected regeneration round %q after a recorded exhaust decision", seedList.Items[i].Name)
+		}
+	}
+}
+
+// TestGenerateFilterZeroClear_LegacyAdvancedIteration_NoCheckpoint_StaysHeld
+// pins the fail-closed posture for genuinely ambiguous legacy evidence: a
+// settled reduce with an already-advanced seam iteration, no decision
+// checkpoint and no regen seed cannot distinguish an interrupted legacy
+// regeneration from an interrupted exhaustion — it must hold, never guess.
+func TestGenerateFilterZeroClear_LegacyAdvancedIteration_NoCheckpoint_StaysHeld(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, targetPlan, reduce, sib0, sib1 := newRegenRecoveryFixture("genfilter-legacy-hold-proj", "legacy-hold-plan")
+	targetPlan.Status.LoopStatus.Iteration = 1
+	reduce.Status.TidepoolWinnerSettledUID = string(reduce.UID) + "-0"
+	reduce.Status.ReduceRolledUpUID = "tide-reduce-" + string(reduce.UID) + "-0"
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0, sib1).
+		WithStatusSubresource(targetPlan, reduce, sib0, sib1, project).
+		Build()
+	r := newRegenRecoveryReconciler(c, s, sib0, sib1)
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+
+	gate, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings)
+	if err != nil {
+		t.Fatalf("handleTidepoolFilterCompletion: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("ambiguous legacy state: shouldHalt = false, want true (fail-closed hold)")
+	}
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "legacy-hold-plan", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get plan: %v", err)
+	}
+	if gotPlan.Status.LoopStatus.ExitReason != "" || gotPlan.Status.LoopStatus.Iteration != 1 {
+		t.Errorf("plan exit/iteration = %q/%d, want \"\"/1 — the hold must not guess a branch", gotPlan.Status.LoopStatus.ExitReason, gotPlan.Status.LoopStatus.Iteration)
+	}
+	var seedList tideprojectv1alpha3.TaskList
+	if err := c.List(context.Background(), &seedList, client.InNamespace("default")); err != nil {
+		t.Fatalf("list tasks: %v", err)
+	}
+	for i := range seedList.Items {
+		if strings.Contains(seedList.Items[i].Name, "-regen") {
+			t.Errorf("hold created regeneration round %q", seedList.Items[i].Name)
+		}
+	}
+}
+
+// TestGenerateFilterZeroClear_LegacySeedExists_AdoptsAndParks covers the
+// legacy interruption whose regeneration round DEMONSTRABLY exists: the
+// exact "-regen<iteration>" seed owned by the seam is unambiguous evidence
+// of the taken branch, so recovery adopts it — reconstructing the decision
+// checkpoint and parking the reduce — instead of holding forever.
+func TestGenerateFilterZeroClear_LegacySeedExists_AdoptsAndParks(t *testing.T) {
+	s := fakeSchemeWithAll(t)
+	project, targetPlan, reduce, sib0, sib1 := newRegenRecoveryFixture("genfilter-legacy-adopt-proj", "legacy-adopt-plan")
+	targetPlan.Status.LoopStatus.Iteration = 1
+	reduce.Status.TidepoolWinnerSettledUID = string(reduce.UID) + "-0"
+	reduce.Status.ReduceRolledUpUID = "tide-reduce-" + string(reduce.UID) + "-0"
+	seed := &tideprojectv1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "tide-genfilter-plan-legacy-adopt-plan-uid-regen1", Namespace: "default", UID: types.UID("legacy-seed-uid")},
+		Spec: tideprojectv1alpha3.TaskSpec{
+			PlanRef: "legacy-adopt-plan",
+			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
+				N: 2, Rung: "plan",
+				Reduce: &tideprojectv1alpha3.ReduceSpec{Strategy: reduceStrategyFilter, MinSuccess: 1},
+			},
+		},
+	}
+	if err := owner.EnsureOwnerRef(seed, targetPlan, s); err != nil {
+		t.Fatalf("owner ref on legacy seed: %v", err)
+	}
+	c := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(project, targetPlan, reduce, sib0, sib1, seed).
+		WithStatusSubresource(targetPlan, reduce, sib0, sib1, project).
+		Build()
+	r := newRegenRecoveryReconciler(c, s, sib0, sib1)
+	siblings := []tideprojectv1alpha3.Task{*sib0, *sib1}
+
+	gate, err := r.handleTidepoolFilterCompletion(context.Background(), reduce, project, siblings)
+	if err != nil {
+		t.Fatalf("handleTidepoolFilterCompletion: %v", err)
+	}
+	if !gate.shouldHalt {
+		t.Error("adoption: shouldHalt = false, want true")
+	}
+	assertReduceParkedRegenerating(t, c, reduce.Name)
+	var gotReduce tideprojectv1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Name: reduce.Name, Namespace: "default"}, &gotReduce); err != nil {
+		t.Fatalf("get reduce: %v", err)
+	}
+	if gotReduce.Annotations[filterRegenDecisionAnnotation] == "" {
+		t.Error("adoption must reconstruct the decision checkpoint from the existing round")
+	}
+	var gotPlan tideprojectv1alpha3.Plan
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "legacy-adopt-plan", Namespace: "default"}, &gotPlan); err != nil {
+		t.Fatalf("get plan: %v", err)
+	}
+	if gotPlan.Status.LoopStatus.Iteration != 1 {
+		t.Errorf("plan iteration = %d, want 1 unchanged (adoption never spends another lap)", gotPlan.Status.LoopStatus.Iteration)
+	}
 }

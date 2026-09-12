@@ -47,6 +47,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -1291,8 +1292,103 @@ func (r *TaskReconciler) routeFilterZeroClear(ctx context.Context, task *tidepro
 		emitMetrics(false)
 		return r.triggerFilterRegeneration(ctx, task, project, obj, loopStatus, siblings, decisions, rung, iteration+1)
 	}
+	// F-70: the exhaust branch checkpoints too — an interruption between the
+	// settled marker and the seam escalation replays the recorded exhaustion,
+	// never a guessed branch and never a permanent hold.
+	exhaustDecision := filterRegenDecision{
+		SettleKey: fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt),
+		Kind:      filterRegenDecisionExhaust,
+		Rung:      rung,
+	}
+	if pErr := r.persistFilterRegenDecision(ctx, task, exhaustDecision); pErr != nil {
+		return taskGateResult{}, fmt.Errorf("routeFilterZeroClear: persist exhaust decision: %w", pErr)
+	}
 	emitMetrics(true)
 	return r.exhaustFilterZeroClear(ctx, task, project, obj, conditions, phasePtr, loopStatus, siblings, rung, policy)
+}
+
+// filterRegenDecisionAnnotation is the F-70 bounded zero-clear decision
+// checkpoint: ONE durable record per settled attempt of WHICH branch the
+// routed zero-clear took (a regeneration round, or exhaustion), written on
+// the reduce CR BEFORE any downstream seam/hosting-chain/seed/park write.
+// Recovery after an interruption replays the recorded decision idempotently
+// instead of re-deriving from a seam iteration the crashed lap may already
+// have advanced (which would silently exhaust the bounded lap) — and never
+// holds a checkpointed round forever.
+const filterRegenDecisionAnnotation = "tideproject.k8s/filter-regen-decision"
+const maxFilterRegenDecisionBytes = 4096
+
+const (
+	filterRegenDecisionRegenerate = "regenerate"
+	filterRegenDecisionExhaust    = "exhaust"
+)
+
+type filterRegenDecision struct {
+	SettleKey string `json:"settleKey"`
+	Kind      string `json:"kind"`
+	Round     string `json:"round,omitempty"`
+	Iteration int32  `json:"iteration,omitempty"`
+	Rung      string `json:"rung"`
+}
+
+// readFilterRegenDecision parses the reduce CR's recorded zero-clear
+// decision. Absent is nil (no decision was ever durable); a recorded
+// decision that does not match the settled attempt, or an unparseable one,
+// fails closed — never a guessed branch.
+func readFilterRegenDecision(task *tideprojectv1alpha3.Task, settleKey string) (*filterRegenDecision, error) {
+	raw := task.Annotations[filterRegenDecisionAnnotation]
+	if raw == "" {
+		return nil, nil
+	}
+	if len(raw) > maxFilterRegenDecisionBytes {
+		return nil, fmt.Errorf("filter regeneration decision exceeds metadata limit")
+	}
+	var decision filterRegenDecision
+	if err := json.Unmarshal([]byte(raw), &decision); err != nil {
+		return nil, fmt.Errorf("filter regeneration decision unparseable: %w", err)
+	}
+	if decision.SettleKey != settleKey || decision.Rung == "" ||
+		(decision.Kind != filterRegenDecisionRegenerate && decision.Kind != filterRegenDecisionExhaust) ||
+		(decision.Kind == filterRegenDecisionRegenerate && (decision.Round == "" || decision.Iteration < 1)) {
+		return nil, fmt.Errorf("filter regeneration decision does not match the settled attempt; reconciliation required")
+	}
+	return &decision, nil
+}
+
+// persistFilterRegenDecision durably records the routed zero-clear decision
+// on the reduce CR — freshly read, identity-fenced against the settled
+// attempt, optimistically locked (the pinTournamentCohort checkpoint idiom).
+// A conflicting existing record fails closed; an identical one is a no-op.
+func (r *TaskReconciler) persistFilterRegenDecision(ctx context.Context, task *tideprojectv1alpha3.Task, decision filterRegenDecision) error {
+	encoded, err := json.Marshal(decision)
+	if err != nil {
+		return err
+	}
+	reader := completionAPIReader(r.Deps.CompletionReader, r.Client)
+	fresh := &tideprojectv1alpha3.Task{}
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(task), fresh); err != nil {
+		return err
+	}
+	if fresh.UID == "" || fresh.UID != task.UID || fresh.Status.TidepoolWinnerSettledUID != decision.SettleKey {
+		return fmt.Errorf("filter regeneration source identity changed")
+	}
+	if existing := fresh.Annotations[filterRegenDecisionAnnotation]; existing != "" {
+		if existing != string(encoded) {
+			return fmt.Errorf("conflicting filter regeneration decision already recorded; reconciliation required")
+		}
+		task.ObjectMeta = fresh.ObjectMeta
+		return nil
+	}
+	patch := client.MergeFromWithOptions(fresh.DeepCopy(), client.MergeFromWithOptimisticLock{})
+	if fresh.Annotations == nil {
+		fresh.Annotations = map[string]string{}
+	}
+	fresh.Annotations[filterRegenDecisionAnnotation] = string(encoded)
+	if err := r.Patch(ctx, fresh, patch); err != nil {
+		return err
+	}
+	task.ObjectMeta = fresh.ObjectMeta
+	return nil
 }
 
 // triggerFilterRegeneration fires the Phase 59 D-07 bounded re-generation
@@ -1306,6 +1402,11 @@ func (r *TaskReconciler) routeFilterZeroClear(ctx context.Context, task *tidepro
 // context-string channel (task_types.go's SharedContext doc) every
 // sibling's own dispatch already reads into EnvelopeIn.SharedContext,
 // rather than inventing a new CRD field.
+//
+// F-70: the regeneration decision is durable on the reduce CR BEFORE the
+// seam iteration advances — an interruption anywhere downstream replays the
+// SAME recorded round (driveFilterRegeneration is idempotent throughout)
+// with exactly one iteration spent.
 func (r *TaskReconciler) triggerFilterRegeneration(
 	ctx context.Context,
 	task *tideprojectv1alpha3.Task,
@@ -1317,23 +1418,53 @@ func (r *TaskReconciler) triggerFilterRegeneration(
 	rung string,
 	nextIteration int32,
 ) (taskGateResult, error) {
-	base, ok := seamObj.DeepCopyObject().(client.Object)
-	if !ok {
-		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: %T does not implement client.Object", seamObj)
+	decision := filterRegenDecision{
+		SettleKey: fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt),
+		Kind:      filterRegenDecisionRegenerate,
+		Round:     fmt.Sprintf("%s-regen%d", generateFilterRoundName(rung, seamObj), nextIteration),
+		Iteration: nextIteration,
+		Rung:      rung,
 	}
-	// D-07: the loop continues — ExitReason stays empty (mirrors
-	// dispatchPlanRepair's applyPlanLoopStatus(plan, out, "") + Iteration++
-	// shape, plan_controller.go:2025-2026), never stamped as converged.
-	loopStatus.Iteration = nextIteration
-	loopStatus.ExitReason = ""
-	if pErr := r.Status().Patch(ctx, seamObj, client.MergeFrom(base)); pErr != nil {
-		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: patch seam iteration: %w", pErr)
+	if pErr := r.persistFilterRegenDecision(ctx, task, decision); pErr != nil {
+		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: persist decision checkpoint: %w", pErr)
+	}
+	return r.driveFilterRegeneration(ctx, task, project, seamObj, loopStatus, siblings, decisions, decision)
+}
+
+// driveFilterRegeneration executes (or replays) a recorded regeneration
+// decision. Every step is idempotent: the seam iteration advances only if
+// still behind the recorded lap, the hosting chain and seed create are
+// AlreadyExists-safe, and the park re-stamps the same condition.
+func (r *TaskReconciler) driveFilterRegeneration(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	project *tideprojectv1alpha3.Project,
+	seamObj client.Object,
+	loopStatus *tideprojectv1alpha3.LoopStatus,
+	siblings []tideprojectv1alpha3.Task,
+	decisions map[string]pkgdispatch.GateDecision,
+	decision filterRegenDecision,
+) (taskGateResult, error) {
+	rung := decision.Rung
+	if loopStatus.Iteration < decision.Iteration {
+		base, ok := seamObj.DeepCopyObject().(client.Object)
+		if !ok {
+			return taskGateResult{}, fmt.Errorf("driveFilterRegeneration: %T does not implement client.Object", seamObj)
+		}
+		// D-07: the loop continues — ExitReason stays empty (mirrors
+		// dispatchPlanRepair's applyPlanLoopStatus(plan, out, "") + Iteration++
+		// shape, plan_controller.go:2025-2026), never stamped as converged.
+		loopStatus.Iteration = decision.Iteration
+		loopStatus.ExitReason = ""
+		if pErr := r.Status().Patch(ctx, seamObj, client.MergeFrom(base)); pErr != nil {
+			return taskGateResult{}, fmt.Errorf("driveFilterRegeneration: patch seam iteration: %w", pErr)
+		}
 	}
 
-	roundName := fmt.Sprintf("%s-regen%d", generateFilterRoundName(rung, seamObj), nextIteration)
+	roundName := decision.Round
 	planRef, hErr := ensureRungHostingChain(ctx, r.Client, r.Scheme, rung, seamObj, project.GetName(), roundName)
 	if hErr != nil {
-		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: ensure hosting chain: %w", hErr)
+		return taskGateResult{}, fmt.Errorf("driveFilterRegeneration: ensure hosting chain: %w", hErr)
 	}
 
 	n := int32(len(siblings))
@@ -1372,13 +1503,14 @@ func (r *TaskReconciler) triggerFilterRegeneration(
 	}
 	owner.StampProjectLabel(seed, project.GetName())
 	if oErr := owner.EnsureOwnerRef(seed, seamObj, r.Scheme); oErr != nil {
-		return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: ensure owner ref on seed task %q: %w", roundName, oErr)
+		return taskGateResult{}, fmt.Errorf("driveFilterRegeneration: ensure owner ref on seed task %q: %w", roundName, oErr)
 	}
 	if cErr := r.Create(ctx, seed); cErr != nil {
 		if !apierrors.IsAlreadyExists(cErr) {
-			return taskGateResult{}, fmt.Errorf("triggerFilterRegeneration: create seed task %q: %w", roundName, cErr)
+			return taskGateResult{}, fmt.Errorf("driveFilterRegeneration: create seed task %q: %w", roundName, cErr)
 		}
-		// AlreadyExists: idempotent success (a concurrent reconcile won the race).
+		// AlreadyExists: idempotent success (a concurrent reconcile won the
+		// race, or this is a recovery replay of the recorded round).
 	}
 
 	// The exhausted round's own reservation slot is done (its budget already
@@ -1388,6 +1520,111 @@ func (r *TaskReconciler) triggerFilterRegeneration(
 	r.Deps.Reservations.Release(string(task.UID))
 
 	return r.parkTidepoolFilterRegenerating(ctx, task, roundName)
+}
+
+// recoverFilterZeroClearDecision resumes an interrupted zero-clear routing
+// for an already-settled rung round (F-70). A recorded decision replays
+// idempotently (regenerate → driveFilterRegeneration; exhaust →
+// exhaustFilterZeroClear). With no recorded decision: an unadvanced seam
+// proves nothing downstream ever ran, so the routing derives fresh; an
+// advanced seam adopts a demonstrably-existing "-regen<iteration>" round or
+// — when an interrupted legacy regeneration and an interrupted exhaustion
+// are indistinguishable — holds closed rather than guessing.
+func (r *TaskReconciler) recoverFilterZeroClearDecision(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	project *tideprojectv1alpha3.Project,
+	siblings []tideprojectv1alpha3.Task,
+	decisions map[string]pkgdispatch.GateDecision,
+	usage pkgdispatch.Usage,
+	settleKey string,
+) (taskGateResult, error) {
+	decision, dErr := readFilterRegenDecision(task, settleKey)
+	if dErr != nil {
+		return taskGateResult{}, fmt.Errorf("recoverFilterZeroClearDecision: %w", dErr)
+	}
+	rung := siblings[0].Spec.Rung
+	_, _, parentObj, _, rErr := r.resolveRungWinnerParent(ctx, &siblings[0], project)
+	if rErr != nil {
+		return taskGateResult{}, fmt.Errorf("recoverFilterZeroClearDecision: resolve seam: %w", rErr)
+	}
+	obj, ok := parentObj.(client.Object)
+	if !ok {
+		return taskGateResult{}, fmt.Errorf("recoverFilterZeroClearDecision: resolved seam for rung %q is not a client.Object", rung)
+	}
+	conditions, phasePtr, loopStatus, ok := rungSeamPointers(obj)
+	if !ok || loopStatus == nil {
+		return taskGateResult{}, fmt.Errorf("recoverFilterZeroClearDecision: rung %q has no seam LoopStatus shape", rung)
+	}
+
+	if decision == nil {
+		if loopStatus.Iteration == 0 {
+			// Nothing was ever decided or advanced (the interruption fell
+			// between the settled marker and the decision checkpoint) —
+			// deriving fresh is safe and checkpoints this time.
+			return r.routeFilterZeroClear(ctx, task, project, siblings, decisions, usage)
+		}
+		adopted, aErr := r.adoptLegacyFilterRegenRound(ctx, task, obj, loopStatus, rung, settleKey)
+		if aErr != nil {
+			return taskGateResult{}, fmt.Errorf("recoverFilterZeroClearDecision: %w", aErr)
+		}
+		if adopted == nil {
+			return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
+		}
+		decision = adopted
+	}
+
+	if decision.Kind == filterRegenDecisionRegenerate {
+		return r.driveFilterRegeneration(ctx, task, project, obj, loopStatus, siblings, decisions, *decision)
+	}
+	policy := ResolveLoopPolicy(project, nil, nil, rung, r.Deps.VerifyDefaults)
+	return r.exhaustFilterZeroClear(ctx, task, project, obj, conditions, phasePtr, loopStatus, siblings, rung, policy)
+}
+
+// adoptLegacyFilterRegenRound reconstructs a pre-checkpoint regeneration
+// decision when its round DEMONSTRABLY exists: the exact
+// "-regen<iteration>" seed owned by this seam is unambiguous evidence the
+// legacy lap took the regeneration branch. The exhausted second round's own
+// reduce CR is ITSELF named "-regen<iteration>" — never adoptable as its
+// own next round. Anything less than exact-match evidence returns nil (the
+// caller holds closed).
+func (r *TaskReconciler) adoptLegacyFilterRegenRound(
+	ctx context.Context,
+	task *tideprojectv1alpha3.Task,
+	seamObj client.Object,
+	loopStatus *tideprojectv1alpha3.LoopStatus,
+	rung string,
+	settleKey string,
+) (*filterRegenDecision, error) {
+	iteration := loopStatus.Iteration
+	seedName := fmt.Sprintf("%s-regen%d", generateFilterRoundName(rung, seamObj), iteration)
+	if seedName == task.GetName() {
+		return nil, nil
+	}
+	reader := completionAPIReader(r.Deps.CompletionReader, r.Client)
+	seed := &tideprojectv1alpha3.Task{}
+	if err := reader.Get(ctx, client.ObjectKey{Namespace: task.GetNamespace(), Name: seedName}, seed); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	ref := metav1.GetControllerOf(seed)
+	if ref == nil || ref.UID != seamObj.GetUID() || seed.Spec.Tidepool == nil || seed.Spec.Tidepool.Rung != rung ||
+		seed.Spec.Tidepool.Reduce == nil || seed.Spec.Tidepool.Reduce.Strategy != reduceStrategyFilter {
+		return nil, nil
+	}
+	decision := filterRegenDecision{
+		SettleKey: settleKey,
+		Kind:      filterRegenDecisionRegenerate,
+		Round:     seedName,
+		Iteration: iteration,
+		Rung:      rung,
+	}
+	if err := r.persistFilterRegenDecision(ctx, task, decision); err != nil {
+		return nil, err
+	}
+	return &decision, nil
 }
 
 // exhaustFilterZeroClear routes a zero-floor-clearing round whose rung has
