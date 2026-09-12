@@ -25,28 +25,35 @@ import (
 const expiredLifetime = 10 * time.Second
 
 func run() error {
-	if len(os.Args) != 5 {
-		return fmt.Errorf("requires private directory, registrar kubeconfig, signing key file and project UID")
+	if len(os.Args) != 5 && len(os.Args) != 6 {
+		return fmt.Errorf("requires private directory, registrar kubeconfig, signing key file, project UID and optional issue-only mode")
+	}
+	issueOnly := len(os.Args) == 6
+	if issueOnly && os.Args[5] != "issue-only" {
+		return fmt.Errorf("unsupported fixture mode")
 	}
 	dir, kubeconfigPath, keyPath, projectUID := os.Args[1], os.Args[2], os.Args[3], os.Args[4]
 	pem, err := os.ReadFile(keyPath)
 	if err != nil {
 		return err
 	}
-	cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfigPath)
-	if err != nil {
-		return err
+	var ledger *mcp.Ledger
+	if !issueOnly {
+		cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfigPath)
+		if err != nil {
+			return err
+		}
+		cfg.Timeout = 5 * time.Second
+		scheme := runtime.NewScheme()
+		if err = tidev1.AddToScheme(scheme); err != nil {
+			return err
+		}
+		c, err := client.New(cfg, client.Options{Scheme: scheme})
+		if err != nil {
+			return err
+		}
+		ledger = &mcp.Ledger{Client: c, Namespace: "mcp-ledger"}
 	}
-	cfg.Timeout = 5 * time.Second
-	scheme := runtime.NewScheme()
-	if err = tidev1.AddToScheme(scheme); err != nil {
-		return err
-	}
-	c, err := client.New(cfg, client.Options{Scheme: scheme})
-	if err != nil {
-		return err
-	}
-	ledger := &mcp.Ledger{Client: c, Namespace: "mcp-ledger"}
 	signer, err := mcp.NewIssuer(pem, "https://issuer.invalid", "fixture")
 	if err != nil {
 		return err
@@ -61,7 +68,7 @@ func run() error {
 	}
 	tokens, names := map[string]string{}, map[string]string{}
 	expiries := map[string]string{}
-	for _, family := range []struct {
+	families := []struct {
 		name       string
 		tools      []dispatch.MCPTool
 		registered bool
@@ -72,7 +79,11 @@ func run() error {
 		{"overlap", tool("beta"), true, 300 * time.Second},
 		{"unregistered", tool("alpha"), false, 300 * time.Second},
 		{"expired", tool("alpha"), true, expiredLifetime},
-	} {
+	}
+	if issueOnly {
+		families = families[3:4]
+	}
+	for _, family := range families {
 		g := dispatch.MCPGrant{Gateway: "tools", URL: "https://gateway-a.mcp-ledger.svc.cluster.local:8443/mcp",
 			Revision: "v1", Protocol: "2025-11-25", CASecretName: "gateway-ca", Namespace: "mcp-work",
 			ProjectUID: projectUID, Role: "executor", DispatchID: "negative-" + family.name,

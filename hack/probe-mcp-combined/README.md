@@ -137,6 +137,22 @@ boundaries. The verifier Job must carry no MCP credential, and a final settled
 manager restart must preserve the exact ledger, Job set and Project accounting
 over an observation window.
 
+`--trust-recovery` proves stale registrar fencing and cold trust replacement
+on the combined path. After the first dispatch settles, the manager, both
+gateways and both policy replicas stop together; the manager ServiceAccount is
+recreated, the signing key/JWKS/policy verification key are replaced, and the
+gateway-to-policy authority rotates to a new CA (the worker-facing gateway
+server identity keeps the original trust). The superseded Project's cascade is
+removed and a second full shipped dispatch — planners, reporters, executor
+grant registration under the new registrar identity, verifier and the
+independent committed-result check — must complete under only the new trust.
+A pre-rotation registrar token must receive Unauthorized without creating a
+ledger entry, an unexpired old-key JWT must deny at both gateways, the
+pre-rotation debit must remain exactly as settled beside exactly one fresh
+debit, and each round must have forwarded exactly once with nothing reaching
+the overlapping upstream. Gateway-client old-certificate denial remains
+component-level evidence (`hack/probe-mcp-enforcement`).
+
 New production defects and limits are tracked in
 [development findings](../../docs/development-findings.md).
 

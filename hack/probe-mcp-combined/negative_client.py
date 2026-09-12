@@ -19,7 +19,7 @@ ALPHA = "alpha.mcp-upstream.svc.cluster.local"
 PROXY = "http://egress.mcp-work.svc:3128"
 
 
-def request(method, params, token, hostile=False, body=None, timeout=12):
+def request(method, params, token, hostile=False, body=None, timeout=12, url=GATEWAY):
     tls = ssl.create_default_context(cafile="/trust/ca.crt")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=tls))
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
@@ -29,7 +29,7 @@ def request(method, params, token, hostile=False, body=None, timeout=12):
     if token:
         headers["Authorization"] = "Bearer " + token
     payload = body if body is not None else json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
-    message = urllib.request.Request(GATEWAY, data=payload, headers=headers)
+    message = urllib.request.Request(url, data=payload, headers=headers)
     try:
         response = opener.open(message, timeout=timeout)
     except urllib.error.HTTPError as error:
@@ -99,6 +99,17 @@ elif action == "expired":
         time.sleep(min(remaining, 30))
     ok, status, parsed = call("expired")
     print(json.dumps({"check": "expired", "passed": not ok, "status": status}))
+elif action == "trust":
+    # The old signing authority's token carries valid unexpired claims; only
+    # the replaced gateway trust can deny it. Both gateways must refuse.
+    trust = json.loads(Path("/negative/trust.json").read_text())
+    statuses = []
+    for gateway in ("a", "b"):
+        url = "https://gateway-%s.mcp-ledger.svc.cluster.local:8443/mcp" % gateway
+        status, _ = request("tools/call", {"name": "alpha_read", "arguments": {"key": "combined"}},
+                            trust["oldToken"], url=url)
+        statuses.append(status)
+    print(json.dumps({"check": "trust", "passed": all(s == 401 for s in statuses), "statuses": statuses}))
 elif action == "bypass":
     try:
         with socket.create_connection((ALPHA, 9443), timeout=6):
