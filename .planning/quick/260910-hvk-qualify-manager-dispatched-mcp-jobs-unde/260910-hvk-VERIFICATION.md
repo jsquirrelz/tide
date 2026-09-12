@@ -196,3 +196,35 @@ openapi validation error — the create now records the API's own denial
 (`10e2cd48`); lap 1 hit the Docker Desktop name-index desync, repaired by
 re-tagging the identical image ID. Remaining: public third-party server,
 memory M2, M3/live evidence. Production remains BLOCKED.
+
+
+## Approved public third-party server on the combined path — 2026-09-12
+
+Runner `552c4b8f` / `--third-party` passed all 19 records and exited 0.
+Evidence `tide-mcp-combined-1i0drj9k`, report SHA256
+`7c25d86a1159cc5d63d581a46272e2cb1b0da759b7c2bfca231551595c718532`, log
+`/tmp/tide-hvk-learn-lap3.log`; sources match the commit and owned-cluster
+absence was independently confirmed.
+
+Observed end to end with the shipped manager: anonymous pre-cluster discovery
+pinned the live Microsoft Learn search tool's input/output schemas through the
+production digest engine (negotiated `2025-06-18`, input digest
+`b1d7589b…`, output digest `83747c82…`) as per-run probe inputs; the catalog
+and route authorized exactly that one tool on the deliberate 128 KiB/15-second
+class with bounded gateway-only public 443 egress; the manager registered the
+executor grant, the executor's bridge called the public server once through
+the gateway with the fixed anonymous query, and the validated
+`structuredContent` JSON was committed. The independent checker proved the
+result structurally — 10 documentation results, 19,522 bytes, every URL on
+the approved origin, clean committed worktree (bytes identical to the earlier
+component assessment). Exactly one durable ledger debit; the local alpha/beta
+fixtures received zero calls; live metadata acceptance approved no production
+catalog.
+
+Lap history: lap 1 (RED, evidence `tide-mcp-combined-6yc8h0nx`) completed the
+live third-party call and its single debit but my fixture's result correlation
+was still pinned to alpha_read and 422'd the loop — the product path was green
+throughout (`832c89ce`); lap 2 (RED) proved full Task success and single
+debit, failing only on the harness's assumption that untouched fixtures had
+written a capture file (`552c4b8f`). Remaining for M0–M3: memory M2, M3/live
+inference evidence, representative load. Production remains BLOCKED.

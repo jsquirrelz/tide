@@ -371,3 +371,27 @@ and old gateway-client certificate denials remain component drill evidence;
 physical etcd restore remains a deployment gate. Remaining: the approved
 public third-party server, memory M2, M3/live evidence. **Production remains
 BLOCKED**.
+
+## Combined third-party follow-up
+
+2026-09-12: `--third-party` passed 19 records and exited 0. The shipped
+manager → executor Job → gateway → Microsoft Learn path ran end to end in an
+owned Kind/Cilium cluster: live schemas pinned per run through the production
+digest engine (negotiated `2025-06-18`), one route class of 128 KiB/15 seconds
+authorizing exactly the one search tool, bounded gateway-only public egress,
+one anonymous fixed query, one durable ledger debit, the validated
+`structuredContent` committed and proven independently by structure and
+origin (10 results, 19,522 bytes — identical to the component assessment),
+and zero calls to the local fixtures. Per-run schema pinning is probe input
+only: production integration still requires an operator-approved catalog with
+a reviewed schema/revision trust decision and the measured requalification
+interval from R3.
+
+This closes the combined M0–M1 evidence sequence: happy path, receipt/
+settlement fault matrices, negative/limit matrix, registration/Job retries,
+stale-registrar fencing, cold trust replacement and one actual approved
+third-party tool, all through production entry points. Still open for M0–M3:
+independent memory M2, M3 representative workload/live-inference evidence,
+representative controller load, and the deployment gates (physical etcd
+recovery, external fence, clock skew, replica enforcement).
+**Production remains BLOCKED**.
