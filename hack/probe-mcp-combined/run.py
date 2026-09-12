@@ -754,6 +754,10 @@ except Exception as e:
                 fenced = [("manager", None)] + [(n, LEDGER) for n in ("gateway-a", "gateway-b", "policy-a", "policy-b")]
                 for name, ns in fenced:
                     kube("scale", "deployment/" + name, "--replicas=0", **({"namespace": ns} if ns else {}))
+                    # Restored ghost Pod objects reference containers that died
+                    # at the original fence; force-remove the stale API objects.
+                    kube("delete", "pod", "-l", "app=" + name, "--force", "--grace-period=0",
+                         "--ignore-not-found=true", **({"namespace": ns} if ns else {}))
                 def gone():
                     pods = json.loads(kube("get", "pods", "-o", "json"))["items"]
                     pods += json.loads(kube("get", "pods", "-o", "json", namespace=LEDGER))["items"]
