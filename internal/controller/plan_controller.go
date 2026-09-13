@@ -1694,6 +1694,34 @@ func applyPlanLoopStatus(plan *tideprojectv1alpha3.Plan, out pkgdispatch.Envelop
 	plan.Status.LoopStatus.LastEvaluation = &summary
 }
 
+// clearWavePausedLabels removes owner.LabelWavePaused from every Task in the
+// wave that still carries it. Idempotent by construction — Tasks without the
+// label are skipped — which is what lets the approved short-circuit re-run it
+// to repair a partially-applied approval. This is the ONLY site in the
+// repository that deletes that label, and task_controller.go gates dispatch on
+// its presence, so an unfinished clear is unrecoverable without it.
+func (r *PlanReconciler) clearWavePausedLabels(
+	ctx context.Context,
+	waveTaskNames []string,
+	taskByName map[string]*tideprojectv1alpha3.Task,
+) error {
+	for _, name := range waveTaskNames {
+		t := taskByName[name]
+		if t == nil || t.Labels == nil {
+			continue
+		}
+		if _, has := t.Labels[owner.LabelWavePaused]; !has {
+			continue
+		}
+		tPatch := client.MergeFrom(t.DeepCopy())
+		delete(t.Labels, owner.LabelWavePaused)
+		if err := r.Patch(ctx, t, tPatch); err != nil {
+			return fmt.Errorf("clear wave-paused on task %s: %w", t.Name, err)
+		}
+	}
+	return nil
+}
+
 // planVerifyResolvedByOperator reports whether an exhausted plan-check loop
 // (LoopStatus.ExitReason=escalated) was subsequently resolved by the
 // operator — consumeApproveAndResume's ApprovedByUser/ResumedByUser record
@@ -2837,10 +2865,20 @@ func (r *PlanReconciler) maybePauseForWaveApprove(ctx context.Context, plan *tid
 
 	approvedLabelKey := fmt.Sprintf("%s%d", planWaveApprovedLabelPrefix, pendingWave)
 
-	// Prior-approval short-circuit: if we already marked this wave approved,
-	// skip — tasks are mid-flight and we must not re-pause.
+	// Prior-approval short-circuit: this wave is already approved, so we must
+	// never fall through to the pause arm below — tasks are mid-flight.
+	//
+	// It re-runs the (idempotent) unpause instead of returning immediately.
+	// The approval is ONE Plan patch but unpausing is a patch per Task, and
+	// those are not atomic with it: a single resourceVersion conflict partway
+	// through the loop — no crash required — used to leave the rest of the
+	// wave labelled wave-paused forever. Nothing else in the repository
+	// deletes that label, task_controller.go blocks dispatch on it, and
+	// re-annotating could not help because this short-circuit precedes the
+	// approval check. Re-running the clear makes a partial application
+	// self-heal on the next reconcile.
 	if plan.Labels[approvedLabelKey] == "true" {
-		return ctrl.Result{}, nil
+		return ctrl.Result{}, r.clearWavePausedLabels(ctx, layers[pendingWave], taskByName)
 	}
 
 	if gates.CheckWaveApprove(plan, pendingWave) {
@@ -2857,19 +2895,8 @@ func (r *PlanReconciler) maybePauseForWaveApprove(ctx context.Context, plan *tid
 			return ctrl.Result{}, err
 		}
 		// Remove wave-paused labels from tasks in this wave (unblock TaskReconciler).
-		for _, name := range layers[pendingWave] {
-			t := taskByName[name]
-			if t == nil || t.Labels == nil {
-				continue
-			}
-			if _, has := t.Labels[owner.LabelWavePaused]; !has {
-				continue
-			}
-			tPatch := client.MergeFrom(t.DeepCopy())
-			delete(t.Labels, owner.LabelWavePaused)
-			if err := r.Patch(ctx, t, tPatch); err != nil {
-				return ctrl.Result{}, fmt.Errorf("clear wave-paused on task %s: %w", t.Name, err)
-			}
+		if err := r.clearWavePausedLabels(ctx, layers[pendingWave], taskByName); err != nil {
+			return ctrl.Result{}, err
 		}
 		// Flip Plan Condition to False (resumed).
 		statusPatch := client.MergeFrom(plan.DeepCopy())
