@@ -23,6 +23,7 @@ trusted before the live lap runs.
 """
 
 import json
+import re
 
 # Seeded record text is deliberately specific and unguessable from the repo, so
 # a memory-helps pass cannot be explained by the model reasoning it out.
@@ -84,6 +85,25 @@ def workload_script(fixtures=None):
 # count as a recall, which makes precision meaningless.
 RECALL_TOOLS = ("memory_search", "memory_get")
 
+# The shipped recall tool renders prose, not JSON: each record appears as
+# "... (id <hex>, dispatch <ref>, revision <rev>)". Assuming the structured
+# shape made a correct run report zero recall hits — retrievalRecall would have
+# read 0 on a working system. The "id " prefix is required so ordinary prose
+# mentioning an id cannot invent a recall.
+_RENDERED_ID = re.compile(r"\(id ([0-9a-f]{16,})[,)]")
+
+
+def _ids_in(content):
+    """Record ids from a recall result, whichever surface it arrives on."""
+    if not content:
+        return set()
+    try:
+        payload = json.loads(content)
+    except (TypeError, ValueError):
+        return set(_RENDERED_ID.findall(str(content)))
+    records = (payload or {}).get("records") if isinstance(payload, dict) else None
+    return {r["id"] for r in (records or []) if isinstance(r, dict) and r.get("id")}
+
 
 def recalled_ids(inference_rows, count_searches=False):
     """Memory record ids the runtime actually pulled back, from the transcript.
@@ -112,13 +132,7 @@ def recalled_ids(inference_rows, count_searches=False):
                 continue
             if call_tools.get(message.get("tool_call_id")) not in RECALL_TOOLS:
                 continue
-            try:
-                payload = json.loads(message.get("content") or "")
-            except (TypeError, ValueError):
-                continue
-            for record in (payload or {}).get("records") or []:
-                if isinstance(record, dict) and record.get("id"):
-                    ids.add(record["id"])
+            ids |= _ids_in(message.get("content"))
     return (ids, searches) if count_searches else ids
 
 

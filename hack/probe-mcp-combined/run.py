@@ -865,8 +865,18 @@ except Exception as e:
             (evidence / "signing.pem").write_text(private)
             memory_scope = {"namespace": NS, "projectUID": project_uid,
                             "repoID": memory_repo_id("https://git.example.invalid/fixture.git")}
-            qualify_memory(kube, command, apply, obj, evidence, record, wait_for, memory_scope,
-                           evidence / "memory-signing.pem", evidence / "signing.pem", runtime_ref, task)
+            if args.workload:
+                # M2's recall expectations describe a CLEAN lap: exactly one
+                # accepted handoff and one proposed observation, both produced
+                # by the run itself. A workload lap is deliberately pre-seeded
+                # with labelled fixture records, so that invariant does not
+                # describe it and re-asserting it here would be a category
+                # error. M2 is qualified by its own `--memory` lap.
+                record("m2-recall-expectations-skipped-on-preseeded-workload", True,
+                       fixture=workload_fixture["id"])
+            else:
+                qualify_memory(kube, command, apply, obj, evidence, record, wait_for, memory_scope,
+                               evidence / "memory-signing.pem", evidence / "signing.pem", runtime_ref, task)
             manager_pods = json.loads(kube("get", "pods", "-l", "app=manager", "-o", "json"))["items"]
             old_manager = manager_pods[0]["metadata"]["uid"]
             kube("scale", "deployment/manager", "--replicas=0")
