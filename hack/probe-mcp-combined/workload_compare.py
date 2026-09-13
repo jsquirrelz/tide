@@ -6,9 +6,73 @@ The authorized live M3 lap reuses this exact shape — only the inference
 endpoint changes. Retrieval precision/recall fields are live-lap-only and
 recorded as unmeasured here.
 """
+import datetime
 import json
+import math
 import pathlib
 import sys
+
+# Gate-list fields with no data source yet. Emitting them as a bare None reads
+# as "measured, came out empty"; naming the reason keeps a lap from being
+# mistaken for having covered them. See docs/mcp-memory-design.md §"Delivery
+# sequence and release gates".
+UNMEASURED = {
+    "retrievalPrecision": "needs held-out fixtures labelled with the memory record ids that SHOULD be recalled",
+    "retrievalRecall": "needs held-out fixtures labelled with the memory record ids that SHOULD be recalled",
+    "falseSuccessRate": "needs fixtures with a known-correct outcome so a Succeeded Task can be independently judged wrong",
+    "recurrentDefectRate": "needs repeated trials plus a defect identity to recur against",
+    "staleMemoryIncidents": "needs the memory-misleads fixture family (a seeded record contradicted by the repo)",
+    "mcpLatencySeconds": "no per-call timing is recorded; MCPGrant carries issuedAt/expiresAt/spent only",
+    "mcpErrors": "no per-call outcome is recorded; needs adapter or gateway instrumentation",
+    "peakResources": "needs a metrics source in-cluster; pod status alone does not carry usage",
+}
+
+
+def _parse_time(stamp):
+    if not stamp:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _percentile(ordered, pct):
+    # Nearest-rank, not interpolation: every figure reported is then a duration
+    # that actually occurred, which matters at the small N a qualification lap
+    # produces.
+    rank = max(1, math.ceil(pct / 100.0 * len(ordered)))
+    return ordered[rank - 1]
+
+
+def _distribution(values):
+    ordered = sorted(v for v in values if v is not None)
+    if not ordered:
+        return {"n": 0, "min": None, "max": None, "p50": None, "p95": None}
+    return {"n": len(ordered), "min": ordered[0], "max": ordered[-1],
+            "p50": _percentile(ordered, 50), "p95": _percentile(ordered, 95)}
+
+
+def _task_timings(tasks):
+    """Queue and execution durations per Task, in seconds.
+
+    status.startedAt is stamped when the reconciler dispatches the Job, so
+    startedAt - creationTimestamp is queue time and completedAt - startedAt is
+    execution wall time. A Task missing either end is EXCLUDED from that
+    distribution rather than counted as zero — a still-running Task scored as a
+    0-second one drags every percentile down.
+    """
+    queue, wall = [], []
+    for task in tasks:
+        created = _parse_time((task.get("metadata") or {}).get("creationTimestamp"))
+        status = task.get("status") or {}
+        started = _parse_time(status.get("startedAt"))
+        completed = _parse_time(status.get("completedAt"))
+        if created and started:
+            queue.append((started - created).total_seconds())
+        if started and completed:
+            wall.append((completed - started).total_seconds())
+    return _distribution(queue), _distribution(wall)
 
 
 def collect(records, project, tasks, inference_rows, wall_seconds, memory_enabled):
@@ -17,14 +81,26 @@ def collect(records, project, tasks, inference_rows, wall_seconds, memory_enable
     calls = [c for row in inference_rows for m in [row.get("response", {}).get("choices", [{}])[0].get("message", {})]
              for c in m.get("tool_calls") or []]
     names = [c.get("function", {}).get("name", "") for c in calls]
-    return {"schemaVersion": 1, "memoryEnabled": memory_enabled,
-            "independentlyVerifiedCompletion": verified and all(r.get("passed") for r in records),
-            "costCents": budget.get("costSpentCents"), "tokens": budget.get("tokensSpent"),
+    verified_completion = verified and all(r.get("passed") for r in records)
+    queue_dist, wall_dist = _task_timings(tasks)
+    succeeded = [t for t in tasks if (t.get("status") or {}).get("phase") == "Succeeded"]
+    cost = budget.get("costSpentCents")
+    # Only meaningful against INDEPENDENTLY VERIFIED successes. Dividing by
+    # tasks that were never verified would invent a cost-per-success the
+    # evidence does not support.
+    per_task = round(cost / len(succeeded), 2) if (verified_completion and succeeded and cost is not None) else None
+    return {"schemaVersion": 2, "memoryEnabled": memory_enabled,
+            "independentlyVerifiedCompletion": verified_completion,
+            "costCents": cost, "tokens": budget.get("tokensSpent"),
             "unknownCostDispatches": budget.get("unknownCostDispatches", 0),
+            "verifiedTasks": len(succeeded) if verified_completion else 0,
+            "costCentsPerVerifiedTask": per_task,
             "inferenceCalls": len(inference_rows), "wallSeconds": round(wall_seconds, 1),
+            "taskQueueSeconds": queue_dist, "taskWallSeconds": wall_dist,
             "recallSearches": names.count("memory_search"), "memoryProposals": names.count("memory_propose"),
             "retrievalPrecision": None, "retrievalRecall": None,
-            "scope": "deterministic fixture inference; live-lap-only metrics unmeasured"}
+            "unmeasured": dict(UNMEASURED),
+            "scope": "deterministic fixture inference; fields in `unmeasured` have no data source yet"}
 
 
 def emit(evidence, records, project, wall_seconds, memory_enabled, warn=None):
@@ -64,26 +140,51 @@ def emit(evidence, records, project, wall_seconds, memory_enabled, warn=None):
         return None
 
 
-def compare(baseline, candidate):
+def compare(baseline, candidate, trials=1):
+    """Pair a memory-off baseline against a memory-on candidate.
+
+    The verdict is DERIVED from what is still unmeasured, never hardcoded. A
+    fixed "BLOCKED" could not distinguish "we measured and it failed" from "we
+    never measured", so the report could never change meaning as the harness
+    grew. Nor can it ever read as an approval: promotion is the operator's
+    decision, so a fully measured pair reports MEASURED_PENDING_REVIEW.
+    """
     if baseline.get("memoryEnabled") or not candidate.get("memoryEnabled"):
         raise AssertionError("compare expects a memory-off baseline and a memory-on candidate")
     for run in (baseline, candidate):
         if not run.get("independentlyVerifiedCompletion"):
             raise AssertionError("unverified run cannot enter the comparison")
+
     def delta(field):
         a, b = baseline.get(field), candidate.get(field)
         return {"baseline": a, "withMemory": b,
                 "delta": (b - a) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else None}
-    return {"schemaVersion": 1, "gate_decision": "BLOCKED",
+
+    blockers = sorted(set(baseline.get("unmeasured") or {}) | set(candidate.get("unmeasured") or {}))
+    if trials < 2:
+        # The gate list requires repeated paired trials with disclosed
+        # uncertainty; one pair is a point estimate wearing a conclusion's
+        # clothes.
+        blockers.append("repeatedPairedTrials: %d pair(s) cannot disclose uncertainty" % trials)
+    return {"schemaVersion": 2,
+            "gate_decision": "BLOCKED" if blockers else "MEASURED_PENDING_REVIEW",
+            "blockers": blockers,
+            "trials": trials,
             "pairedAtFixedInputs": True,
             "completion": {"baseline": True, "withMemory": True},
             "costCents": delta("costCents"), "tokens": delta("tokens"),
+            "costCentsPerVerifiedTask": delta("costCentsPerVerifiedTask"),
             "inferenceCalls": delta("inferenceCalls"), "wallSeconds": delta("wallSeconds"),
+            "taskWallSecondsP50": {"baseline": (baseline.get("taskWallSeconds") or {}).get("p50"),
+                                   "withMemory": (candidate.get("taskWallSeconds") or {}).get("p50")},
+            "taskWallSecondsP95": {"baseline": (baseline.get("taskWallSeconds") or {}).get("p95"),
+                                   "withMemory": (candidate.get("taskWallSeconds") or {}).get("p95")},
+            "taskQueueSecondsP50": {"baseline": (baseline.get("taskQueueSeconds") or {}).get("p50"),
+                                    "withMemory": (candidate.get("taskQueueSeconds") or {}).get("p50")},
             "recallActivity": {"searches": candidate.get("recallSearches"),
                                "proposals": candidate.get("memoryProposals")},
-            "liveOnly": ["retrievalPrecision", "retrievalRecall", "recurrentDefectRate", "falseSuccessRate"],
-            "scope": ("deterministic dry run proving the harness shape; quality/cost conclusions "
-                      "require the authorized live M3 lap at fixed model/repo/prompt versions")}
+            "scope": ("quality/cost conclusions require the live M3 lap at fixed model/repo/prompt "
+                      "versions AND every field in `blockers` resolved")}
 
 
 if __name__ == "__main__":

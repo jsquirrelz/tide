@@ -34,7 +34,28 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(report["gate_decision"], "BLOCKED")
         self.assertEqual(report["costCents"]["delta"], 1)
         self.assertEqual(report["inferenceCalls"]["delta"], 2)
-        self.assertIn("retrievalPrecision", report["liveOnly"])
+        # `blockers` replaces the old static `liveOnly` list: same fields, but
+        # derived from the runs rather than restated by hand.
+        self.assertIn("retrievalPrecision", report["blockers"])
+
+    def test_verdict_is_derived_from_blockers_not_hardcoded(self):
+        # A hardcoded BLOCKED can never become anything else, so the report
+        # could not tell "we measured and it failed" from "we never measured".
+        report = compare(run_fixture(False), run_fixture(True))
+        self.assertEqual(report["gate_decision"], "BLOCKED")
+        self.assertIn("retrievalPrecision", report["blockers"])
+        self.assertTrue(any(b.startswith("repeatedPairedTrials") for b in report["blockers"]),
+                        "a single pair cannot disclose uncertainty and must block")
+
+    def test_measured_pairs_over_repeated_trials_stop_blocking(self):
+        baseline, candidate = run_fixture(False), run_fixture(True)
+        for run in (baseline, candidate):
+            run["unmeasured"] = {}
+        report = compare(baseline, candidate, trials=3)
+        self.assertEqual(report["blockers"], [])
+        # Still not an approval: promotion is a human decision, never a
+        # harness output.
+        self.assertEqual(report["gate_decision"], "MEASURED_PENDING_REVIEW")
 
     def test_ordering_and_verification_enforced(self):
         with self.assertRaises(AssertionError):
@@ -43,6 +64,73 @@ class CompareTests(unittest.TestCase):
         bad["independentlyVerifiedCompletion"] = False
         with self.assertRaises(AssertionError):
             compare(bad, run_fixture(True))
+
+
+def timed_task(created, started, completed, phase="Succeeded"):
+    """A Task CR carrying the three timestamps the distributions derive from."""
+    def stamp(offset):
+        return "2026-09-13T10:%02d:%02dZ" % divmod(offset, 60)
+    task = {"metadata": {"creationTimestamp": stamp(created)},
+            "status": {"phase": phase}}
+    if started is not None:
+        task["status"]["startedAt"] = stamp(started)
+    if completed is not None:
+        task["status"]["completedAt"] = stamp(completed)
+    return task
+
+
+class TimingTests(unittest.TestCase):
+    """The gate list requires p50/p95 wall time and queue time per Task.
+
+    Both are derivable from evidence every lap already captures: Task
+    .status.startedAt is stamped when the reconciler dispatches the Job, so
+    queue time is startedAt - creationTimestamp and execution wall time is
+    completedAt - startedAt. Reporting only the lap's own wall clock, as the
+    harness did, says nothing about either.
+    """
+
+    def test_wall_and_queue_distributions_are_reported(self):
+        tasks = [timed_task(0, 2, 12), timed_task(0, 4, 24), timed_task(0, 6, 36)]
+        metrics = collect([{"passed": True}], {"status": {"budget": {"costSpentCents": 30}}},
+                          tasks, [], 100.0, True)
+        self.assertEqual(metrics["taskWallSeconds"]["n"], 3)
+        self.assertEqual(metrics["taskWallSeconds"]["min"], 10)
+        self.assertEqual(metrics["taskWallSeconds"]["max"], 30)
+        self.assertEqual(metrics["taskWallSeconds"]["p50"], 20)
+        self.assertEqual(metrics["taskQueueSeconds"]["p50"], 4)
+
+    def test_cost_is_reported_per_verified_task(self):
+        tasks = [timed_task(0, 1, 11), timed_task(0, 1, 11)]
+        metrics = collect([{"passed": True}], {"status": {"budget": {"costSpentCents": 30}}},
+                          tasks, [], 100.0, True)
+        self.assertEqual(metrics["costCentsPerVerifiedTask"], 15)
+
+    def test_unverified_run_reports_no_per_task_cost(self):
+        # Dividing by tasks that were never independently verified would invent
+        # a cost-per-success that no evidence supports.
+        tasks = [timed_task(0, 1, 11, phase="Failed")]
+        metrics = collect([{"passed": True}], {"status": {"budget": {"costSpentCents": 30}}},
+                          tasks, [], 100.0, True)
+        self.assertIsNone(metrics["costCentsPerVerifiedTask"])
+
+    def test_incomplete_tasks_are_excluded_not_zeroed(self):
+        # A Task still running has no completedAt. Treating that as a 0-second
+        # task would drag every percentile toward zero.
+        tasks = [timed_task(0, 2, 12), timed_task(0, 2, None)]
+        metrics = collect([{"passed": True}], {"status": {"budget": {}}},
+                          tasks, [], 100.0, True)
+        self.assertEqual(metrics["taskWallSeconds"]["n"], 1)
+        self.assertEqual(metrics["taskQueueSeconds"]["n"], 2)
+
+    def test_unmeasured_fields_carry_a_reason(self):
+        metrics = collect([{"passed": True}], {"status": {"budget": {}}}, [], [], 1.0, True)
+        for field in ("retrievalPrecision", "retrievalRecall", "falseSuccessRate",
+                      "recurrentDefectRate", "staleMemoryIncidents",
+                      "mcpLatencySeconds", "peakResources"):
+            self.assertIn(field, metrics["unmeasured"])
+            self.assertTrue(metrics["unmeasured"][field],
+                            "an unmeasured gate field must say WHY, so a lap is never "
+                            "mistaken for having covered it")
 
 
 class EmitTests(unittest.TestCase):
