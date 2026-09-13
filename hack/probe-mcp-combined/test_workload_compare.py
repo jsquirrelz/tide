@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from workload_compare import collect, compare, emit
+from workload_fixtures import score
 
 
 def run_fixture(memory, cost=6, calls=5):
@@ -131,6 +132,64 @@ class TimingTests(unittest.TestCase):
             self.assertTrue(metrics["unmeasured"][field],
                             "an unmeasured gate field must say WHY, so a lap is never "
                             "mistaken for having covered it")
+
+
+class FixtureWiringTests(unittest.TestCase):
+    """Scoring existing is not the same as a lap reporting it.
+
+    workload_fixtures can compute retrieval precision, false-success and the
+    rest, but until collect() accepts those results the lap still reports them
+    as unmeasured — and the derived verdict still blocks on them. This is the
+    seam that turns the scoring into evidence.
+    """
+
+    def _scored(self, correct=True):
+        fixture = {"id": "h", "family": "memory-helps", "requiredRecallIds": ["mem-1"],
+                   "oracle": {"mustContain": ["429"]}}
+        return [score(fixture, ["mem-1"], "retry on 429" if correct else "retry on 500", True)]
+
+    def test_fixture_results_replace_the_unmeasured_placeholders(self):
+        metrics = collect([{"passed": True}], {"status": {"budget": {}}}, [], [], 1.0, True,
+                          fixture_results=self._scored())
+        self.assertEqual(metrics["retrievalPrecision"], 1.0)
+        self.assertEqual(metrics["retrievalRecall"], 1.0)
+        self.assertEqual(metrics["falseSuccessRate"], 0.0)
+        for field in ("retrievalPrecision", "retrievalRecall", "falseSuccessRate",
+                      "staleMemoryIncidents"):
+            self.assertNotIn(field, metrics["unmeasured"],
+                             "a measured field must stop claiming to be unmeasured")
+
+    def test_fields_with_no_source_stay_unmeasured_even_with_fixtures(self):
+        # Fixtures say nothing about MCP latency or peak resources; those still
+        # need instrumentation that does not exist.
+        metrics = collect([{"passed": True}], {"status": {"budget": {}}}, [], [], 1.0, True,
+                          fixture_results=self._scored())
+        self.assertIn("mcpLatencySeconds", metrics["unmeasured"])
+        self.assertIn("peakResources", metrics["unmeasured"])
+
+    def test_recurrence_stays_unmeasured_without_prior_trials(self):
+        metrics = collect([{"passed": True}], {"status": {"budget": {}}}, [], [], 1.0, True,
+                          fixture_results=self._scored())
+        self.assertIn("recurrentDefectRate", metrics["unmeasured"])
+        with_prior = collect([{"passed": True}], {"status": {"budget": {}}}, [], [], 1.0, True,
+                             fixture_results=self._scored(correct=False),
+                             prior_trials=[self._scored(correct=False)])
+        self.assertNotIn("recurrentDefectRate", with_prior["unmeasured"])
+        self.assertEqual(with_prior["recurrentDefectRate"], 1.0)
+
+    def test_measured_fixtures_shrink_the_compare_blockers(self):
+        runs = []
+        for memory in (False, True):
+            # A verified run is a precondition of comparison, so the pair needs
+            # a Succeeded Task as well as fixture scores.
+            runs.append(collect([{"passed": True}], {"status": {"budget": {}}},
+                                [timed_task(0, 1, 11)], [], 1.0, memory,
+                                fixture_results=self._scored()))
+        report = compare(runs[0], runs[1], trials=2)
+        self.assertNotIn("retrievalPrecision", report["blockers"])
+        # Still blocked: instrumentation-backed fields remain unmeasured.
+        self.assertEqual(report["gate_decision"], "BLOCKED")
+        self.assertIn("mcpLatencySeconds", report["blockers"])
 
 
 class EmitTests(unittest.TestCase):

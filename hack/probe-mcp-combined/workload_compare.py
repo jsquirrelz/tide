@@ -12,6 +12,14 @@ import math
 import pathlib
 import sys
 
+from workload_fixtures import aggregate as aggregate_fixtures
+
+# Gate fields the held-out fixtures can measure. Anything outside this set stays
+# unmeasured no matter how many fixtures ran — fixtures say nothing about MCP
+# latency or peak resources.
+FIXTURE_MEASURED = ("retrievalPrecision", "retrievalRecall", "falseSuccessRate",
+                    "staleMemoryIncidents", "recurrentDefectRate")
+
 # Gate-list fields with no data source yet. Emitting them as a bare None reads
 # as "measured, came out empty"; naming the reason keeps a lap from being
 # mistaken for having covered them. See docs/mcp-memory-design.md §"Delivery
@@ -75,7 +83,17 @@ def _task_timings(tasks):
     return _distribution(queue), _distribution(wall)
 
 
-def collect(records, project, tasks, inference_rows, wall_seconds, memory_enabled):
+def collect(records, project, tasks, inference_rows, wall_seconds, memory_enabled,
+            fixture_results=None, prior_trials=None):
+    """Roll one lap's evidence into a workload-metrics record.
+
+    fixture_results are per-fixture scores from workload_fixtures. Supplying
+    them is what turns retrieval precision, false-success and stale-memory
+    incidents from declared-unmeasured into actual evidence: each field the
+    fixtures measure is filled in AND dropped from `unmeasured`, so the derived
+    gate verdict stops blocking on it. Fields no fixture can speak to stay
+    unmeasured regardless.
+    """
     budget = (project.get("status") or {}).get("budget") or {}
     verified = bool(tasks) and all((t.get("status") or {}).get("phase") == "Succeeded" for t in tasks)
     calls = [c for row in inference_rows for m in [row.get("response", {}).get("choices", [{}])[0].get("message", {})]
@@ -89,6 +107,17 @@ def collect(records, project, tasks, inference_rows, wall_seconds, memory_enable
     # tasks that were never verified would invent a cost-per-success the
     # evidence does not support.
     per_task = round(cost / len(succeeded), 2) if (verified_completion and succeeded and cost is not None) else None
+
+    unmeasured = dict(UNMEASURED)
+    measured = {}
+    if fixture_results:
+        totals = aggregate_fixtures(fixture_results, prior_trials)
+        for field in FIXTURE_MEASURED:
+            if totals.get(field) is not None:
+                measured[field] = totals[field]
+                unmeasured.pop(field, None)
+        measured["fixturesEvaluated"] = totals["fixtures"]
+
     return {"schemaVersion": 2, "memoryEnabled": memory_enabled,
             "independentlyVerifiedCompletion": verified_completion,
             "costCents": cost, "tokens": budget.get("tokensSpent"),
@@ -98,8 +127,10 @@ def collect(records, project, tasks, inference_rows, wall_seconds, memory_enable
             "inferenceCalls": len(inference_rows), "wallSeconds": round(wall_seconds, 1),
             "taskQueueSeconds": queue_dist, "taskWallSeconds": wall_dist,
             "recallSearches": names.count("memory_search"), "memoryProposals": names.count("memory_propose"),
-            "retrievalPrecision": None, "retrievalRecall": None,
-            "unmeasured": dict(UNMEASURED),
+            "retrievalPrecision": measured.get("retrievalPrecision"),
+            "retrievalRecall": measured.get("retrievalRecall"),
+            **measured,
+            "unmeasured": unmeasured,
             "scope": "deterministic fixture inference; fields in `unmeasured` have no data source yet"}
 
 
