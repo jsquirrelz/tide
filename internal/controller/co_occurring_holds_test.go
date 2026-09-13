@@ -137,6 +137,60 @@ func TestCheckDispatchHolds_ImportAlone_FiresWithShortInterval(t *testing.T) {
 	}
 }
 
+// A terminally failed import is not a pending one. Both hold sites tested only
+// `Status != True`, so `ImportFailed` took the in-flight arm: every child of the
+// project re-reconciled every 5 seconds forever, logging "import pending" about
+// an import that had permanently failed. Holding is right — the artifact tree is
+// not there — but the cadence and the wording belong with the other terminal
+// holds, all of which park at 30s and point at their recovery verb.
+func TestCheckDispatchHolds_ImportTerminallyFailed_BacksOff(t *testing.T) {
+	for _, reason := range []string{
+		tideprojectv1alpha3.ReasonImportFailed,
+		tideprojectv1alpha3.ReasonCyclicPlanDetected,
+	} {
+		t.Run(reason, func(t *testing.T) {
+			project := projectWithBudget("proj-import-failed", 0)
+			project.Spec.ImportSource = &tideprojectv1alpha3.ImportSourceRef{
+				SeedManifestConfigMap: "seed-cm", SalvagedPVCSubPath: "seed-pvc/workspace"}
+			meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
+				Type: tideprojectv1alpha3.ConditionImportComplete, Status: metav1.ConditionFalse,
+				Reason: reason, Message: "seed manifest JSON parse error: unexpected EOF",
+				LastTransitionTime: metav1.Now(),
+			})
+
+			held, result := checkDispatchHolds(context.Background(), project, "milestone", "ms-3")
+			if !held {
+				t.Fatal("a failed import must still hold dispatch — the artifact tree is not there")
+			}
+			if result.RequeueAfter != 30*time.Second {
+				t.Errorf("RequeueAfter = %s; want 30s (a terminal import is not in flight)", result.RequeueAfter)
+			}
+		})
+	}
+}
+
+// The control: a genuinely in-flight import keeps the responsive 5s cadence.
+// ReasonCopyingEnvelopes is the one in-progress marker the state machine
+// actually writes (setImportPhaseCondition).
+func TestCheckDispatchHolds_ImportInFlight_KeepsShortInterval(t *testing.T) {
+	project := projectWithBudget("proj-import-inflight", 0)
+	project.Spec.ImportSource = &tideprojectv1alpha3.ImportSourceRef{
+		SeedManifestConfigMap: "seed-cm", SalvagedPVCSubPath: "seed-pvc/workspace"}
+	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
+		Type: tideprojectv1alpha3.ConditionImportComplete, Status: metav1.ConditionFalse,
+		Reason: string(importStateCopyingEnvelopes), Message: "seed CRs materialized; dispatching import Job",
+		LastTransitionTime: metav1.Now(),
+	})
+
+	held, result := checkDispatchHolds(context.Background(), project, "milestone", "ms-4")
+	if !held {
+		t.Fatal("expected held=true (import still copying envelopes)")
+	}
+	if result.RequeueAfter != 5*time.Second {
+		t.Errorf("RequeueAfter = %s; want 5s (in-flight imports stay responsive)", result.RequeueAfter)
+	}
+}
+
 // ---------- gateChecks (Task tier, delegated) co-occurring proof ----------
 
 // TestCoOccurringHolds_GateChecks_BillingWinsOverImport is the

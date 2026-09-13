@@ -1766,8 +1766,16 @@ func (r *ProjectReconciler) reconcileProjectPlannerDispatch(ctx context.Context,
 	// Position: after terminal short-circuit and all earlier holds (Step 1),
 	// BEFORE pool acquire (Pitfall 2 — parking after acquire leaks a slot).
 	if project.Spec.ImportSource != nil {
-		c := meta.FindStatusCondition(project.Status.Conditions, tidev1alpha3.ConditionImportComplete)
-		if c == nil || c.Status != metav1.ConditionTrue {
+		switch importStateOf(project) {
+		case importStateComplete:
+			// Import landed; nothing to hold.
+		case importStateFailed:
+			// Terminal, not pending — matches checkDispatchHolds' arm.
+			logf.FromContext(ctx).V(1).Info(
+				"dispatch held: project import failed terminally; annotate the Project with retry-import to restart it",
+				"project", project.Name)
+			return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		default:
 			logf.FromContext(ctx).V(1).Info("import pending; holding planner dispatch", "project", project.Name)
 			return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 		}

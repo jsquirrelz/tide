@@ -46,7 +46,6 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -1651,8 +1650,19 @@ func checkDispatchHolds(ctx context.Context, project *tideprojectv1alpha3.Projec
 	// Phase 28 IMPORT-01: park planner dispatch until import completes.
 	// Position: BEFORE pool acquire (Pitfall 2 — parking after acquire leaks a slot).
 	if project.Spec.ImportSource != nil {
-		c := meta.FindStatusCondition(project.Status.Conditions, tideprojectv1alpha3.ConditionImportComplete)
-		if c == nil || c.Status != metav1.ConditionTrue {
+		switch importStateOf(project) {
+		case importStateComplete:
+			// Import landed; nothing to hold.
+		case importStateFailed:
+			// Terminal, not pending. Park at the same 30s as the other holds
+			// that only an operator can clear, and say so — "import pending"
+			// implied progress that will never come, while the 5s cadence
+			// re-reconciled every child of the project forever.
+			logf.FromContext(ctx).V(1).Info(
+				"dispatch held: project import failed terminally; annotate the Project with retry-import to restart it",
+				"level", level, "name", objName, "project", project.Name)
+			return true, ctrl.Result{RequeueAfter: 30 * time.Second}
+		default:
 			logf.FromContext(ctx).V(1).Info("import pending; holding planner dispatch",
 				"level", level, "name", objName, "project", project.Name)
 			return true, ctrl.Result{RequeueAfter: 5 * time.Second}

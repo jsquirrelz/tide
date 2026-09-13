@@ -288,6 +288,25 @@ func (r *ImportReconciler) restartImport(ctx context.Context, project *tideproje
 }
 
 func (r *ImportReconciler) currentImportState(project *tideprojectv1alpha3.Project) importStatePhase {
+	return importStateOf(project)
+}
+
+// importStateOf classifies a Project's import from its status alone, so any
+// component can ask. The dispatch holds need it: they gate child and
+// project-planner dispatch on "import not complete", and without a shared
+// classifier they could only test `Status != True`, which lumps a terminally
+// failed import in with one still running.
+//
+// The reason-vs-message split below is the state machine's own (see the IN-01
+// TODO above): the only in-progress marker any writer actually emits is
+// Reason=CopyingEnvelopes, so the message-matching arms are dead. Left byte-for-
+// byte as-is — this change moves the classifier, it does not re-decide it — and
+// unrecognised reasons keep falling through to Failed, which is the fail-closed
+// direction for a hold.
+func importStateOf(project *tideprojectv1alpha3.Project) importStatePhase {
+	if project == nil {
+		return ""
+	}
 	cond := meta.FindStatusCondition(project.Status.Conditions, tideprojectv1alpha3.ConditionImportComplete)
 	if cond == nil {
 		return "" // Pending
