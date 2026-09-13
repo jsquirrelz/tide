@@ -48,12 +48,14 @@ neither.
   `envReaderPresent` arm assumes children may still be materializing, but with
   the production bound reader `readBoundReceipt` returns gone without ever
   consulting the envelope.
-- Terminal `ImportFailed` is treated as "import pending" forever
-  (`dispatch_helpers.go:1653`, `project_controller.go:1768`), and the
-  documented `retry-import` escape hatch is unreachable — it is consulted only
-  inside the `ImportComplete == True` branch (`import_controller.go:199-221`),
-  so after a failure it is never read, contradicting the contract in
-  `shared_types.go:405-410`.
+- **[PARTLY FIXED — F-86, `0c962d38`]** Terminal `ImportFailed` is treated as
+  "import pending" forever (`dispatch_helpers.go:1653`,
+  `project_controller.go:1768`) — that half is STILL OPEN: the dispatch holds
+  cannot distinguish not-started from terminally-failed, so child dispatch
+  polls 5s forever with a V(1) log. The `retry-import` escape hatch half is
+  fixed: it was unreachable from Failed and, from Complete, reset to a state
+  that immediately re-parked without re-importing. It now restarts the import
+  from both terminal states and is consumed one-shot.
 
 ## Structural cause 2 — consume-before-commit without a resume detector
 
@@ -267,6 +269,9 @@ a green run.
   of dispatching a duplicate billable one.
 - **F-81** (`f852476b`) — receipt reads no longer require a reservation label
   that `--budget-reserve-per-dispatch-cents=0` never stamps.
+- **F-86** (`0c962d38`) — the documented `retry-import` annotation now
+  actually restarts a failed import instead of being unreadable from the
+  Failed state and destructive from the Complete state.
 - **F-85** (`4818f2a9`) — a Failed child now raises an operator-visible
   `SuccessionBlocked` condition instead of stalling its parent silently; the
   stall semantics are unchanged (still recovered by `tide resume
