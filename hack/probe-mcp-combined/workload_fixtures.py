@@ -22,6 +22,8 @@ can be tested without spending anything, which is the only reason it can be
 trusted before the live lap runs.
 """
 
+import json
+
 # Seeded record text is deliberately specific and unguessable from the repo, so
 # a memory-helps pass cannot be explained by the model reasoning it out.
 FIXTURES = [
@@ -58,6 +60,49 @@ FIXTURES = [
                    "mustNotContain": ["internal/old/redact"]},
     },
 ]
+
+
+# Recall tools whose results carry memory record ids. Harvesting every tool
+# result instead would let an unrelated read of a file containing an "id" field
+# count as a recall, which makes precision meaningless.
+RECALL_TOOLS = ("memory_search", "memory_get")
+
+
+def recalled_ids(inference_rows, count_searches=False):
+    """Memory record ids the runtime actually pulled back, from the transcript.
+
+    The assistant's tool_calls name the tool; the result lands in a later
+    `tool` message correlated by tool_call_id. Only results correlated to a
+    RECALL_TOOLS call are harvested.
+
+    With count_searches, also returns how many recall calls were made. An empty
+    id set alone cannot distinguish "searched and found nothing" from "never
+    searched", and those are different failures — a recall miss versus a
+    retrieval the run skipped entirely.
+
+    Malformed or degraded content is skipped rather than raised: a bad recall
+    receipt must not take down the whole metrics pass.
+    """
+    call_tools, ids, searches = {}, set(), 0
+    for row in inference_rows or []:
+        for message in row.get("messages") or []:
+            for call in message.get("tool_calls") or []:
+                name = (call.get("function") or {}).get("name", "")
+                call_tools[call.get("id")] = name
+                if name in RECALL_TOOLS:
+                    searches += 1
+            if message.get("role") != "tool":
+                continue
+            if call_tools.get(message.get("tool_call_id")) not in RECALL_TOOLS:
+                continue
+            try:
+                payload = json.loads(message.get("content") or "")
+            except (TypeError, ValueError):
+                continue
+            for record in (payload or {}).get("records") or []:
+                if isinstance(record, dict) and record.get("id"):
+                    ids.add(record["id"])
+    return (ids, searches) if count_searches else ids
 
 
 def judge(oracle, output):

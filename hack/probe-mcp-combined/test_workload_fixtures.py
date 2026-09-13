@@ -1,6 +1,61 @@
+import json
 import unittest
 
-from workload_fixtures import FIXTURES, aggregate, judge, score
+from workload_fixtures import FIXTURES, aggregate, judge, recalled_ids, score
+
+
+def row(calls=None, tool_results=None):
+    """One inference-requests.jsonl record.
+
+    The combined fixture logs `messages` (the request history, where tool
+    RESULTS land) alongside `response`, so what memory actually returned is
+    recoverable from the transcript.
+    """
+    messages = []
+    for call_id, name in (calls or []):
+        messages.append({"role": "assistant", "tool_calls": [
+            {"id": call_id, "type": "function", "function": {"name": name, "arguments": "{}"}}]})
+    for call_id, content in (tool_results or []):
+        messages.append({"role": "tool", "tool_call_id": call_id, "content": content})
+    return {"messages": messages, "response": {"choices": [{"message": {}}]}}
+
+
+def search_result(ids):
+    return json.dumps({"records": [{"id": i, "text": "..."} for i in ids]})
+
+
+class RecalledIdsTests(unittest.TestCase):
+    def test_ids_come_from_memory_search_results(self):
+        rows = [row(calls=[("c1", "memory_search")],
+                    tool_results=[("c1", search_result(["mem-1", "mem-2"]))])]
+        self.assertEqual(recalled_ids(rows), {"mem-1", "mem-2"})
+
+    def test_other_tools_results_are_not_harvested(self):
+        # A git_read of a file that happens to contain an "id" field must not
+        # be mistaken for a recall, or precision becomes meaningless.
+        rows = [row(calls=[("c1", "git_read")],
+                    tool_results=[("c1", search_result(["not-a-recall"]))])]
+        self.assertEqual(recalled_ids(rows), set())
+
+    def test_ids_are_deduped_across_rows(self):
+        rows = [row(calls=[("c1", "memory_search")], tool_results=[("c1", search_result(["mem-1"]))]),
+                row(calls=[("c2", "memory_search")], tool_results=[("c2", search_result(["mem-1"]))])]
+        self.assertEqual(recalled_ids(rows), {"mem-1"})
+
+    def test_unparseable_or_empty_content_is_tolerated(self):
+        # A degraded recall receipt must not crash the whole metrics pass.
+        rows = [row(calls=[("c1", "memory_search")], tool_results=[("c1", "service unavailable")]),
+                row(calls=[("c2", "memory_search")], tool_results=[("c2", "")])]
+        self.assertEqual(recalled_ids(rows), set())
+
+    def test_a_search_that_returned_nothing_is_distinguishable_from_no_search(self):
+        # Both yield an empty id set, so the caller needs the search count to
+        # tell "looked and found nothing" from "never looked" — that is the
+        # difference between a recall miss and a retrieval the run skipped.
+        searched = [row(calls=[("c1", "memory_search")], tool_results=[("c1", search_result([]))])]
+        self.assertEqual(recalled_ids(searched), set())
+        self.assertEqual(recalled_ids(searched, count_searches=True), (set(), 1))
+        self.assertEqual(recalled_ids([row()], count_searches=True), (set(), 0))
 
 
 def helps(recalled, correct=True, succeeded=True):
