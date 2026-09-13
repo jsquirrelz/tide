@@ -65,6 +65,12 @@ if [ -f "${DEPLOY}" ]; then
 fi
 
 # 4. ConfigMap template (hand-authored — helmify cannot generate this).
+#
+# leaderElection.enabled below uses `hasKey`, never Sprig `default`: default
+# coerces boolean false to its fallback, so `| default true` rendered `true`
+# for an operator who set false. The key is inert today — internal/config does
+# not parse it and --leader-elect on the Deployment is authoritative — but a
+# mirror that lies is a landmine for whoever wires the parser later.
 cat > "${CHART_DIR}/templates/configmap.yaml" <<'EOF'
 # Runtime config ConfigMap (Plan 11 / D-E1).
 #
@@ -97,7 +103,7 @@ data:
       wave: {{ .Values.maxConcurrentReconciles.wave | default 8 }}
       task: {{ .Values.maxConcurrentReconciles.task | default 16 }}
     leaderElection:
-      enabled: {{ .Values.leaderElection.enabled | default true }}
+      enabled: {{ if hasKey .Values.leaderElection "enabled" }}{{ .Values.leaderElection.enabled }}{{ else }}true{{ end }}
 EOF
 
 # 4b. NOTES.txt — post-install summary + telemetry nudge (Phase 38 TELEM-02/D-12).
@@ -235,6 +241,20 @@ ARGS_MARKER = "# phase2-args-injected"
 PHASE2_ARGS_REPLACEMENT = """args:
           {{- toYaml .Values.controllerManager.manager.args | nindent 10 }}
           - --credproxy-image={{ .Values.images.credProxy.repository }}:{{ .Values.images.credProxy.tag | default .Chart.AppVersion }}
+          {{- /* leaderElection.enabled was dead config: it reached the ConfigMap
+               but internal/config never parsed it and --leader-elect was never
+               rendered, so the manager's flag default (true) always won and
+               setting it false silently did nothing. Wired here so the knob
+               means what it says; the replicas guard at the top of this file
+               is what keeps the now-reachable setting from double-dispatching.
+               hasKey, never `default`: Sprig's default coerces boolean false
+               to the fallback, which would re-create exactly the silent
+               always-true behaviour this fixes (RESEARCH.md Pitfall 2). */}}
+          {{- $leaderElect := true }}
+          {{- if hasKey .Values.leaderElection "enabled" }}
+          {{- $leaderElect = .Values.leaderElection.enabled }}
+          {{- end }}
+          - --leader-elect={{ $leaderElect }}
           - --default-file-touch-mode={{ .Values.planAdmission.fileTouchMode | default "warn" }}
           - --rate-limit-default-rpm={{ .Values.rateLimits.defaults.requestsPerMinute | default 60 }}
           - --rate-limit-default-burst={{ .Values.rateLimits.defaults.burst | default 10 }}
