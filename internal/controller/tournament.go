@@ -781,6 +781,10 @@ func (r *TaskReconciler) dispatchTournamentPanel(ctx context.Context, task *tide
 		}
 	}
 
+	unlockAdmission := lockVerifierAdmission(task.Namespace, project.Name)
+	defer unlockAdmission()
+	admissionReader := completionAPIReader(r.Deps.CompletionReader, r.Client)
+
 	allLanded = true
 	var pending []tournamentPanelSeatDispatch
 	for i := range candidates {
@@ -795,7 +799,7 @@ func (r *TaskReconciler) dispatchTournamentPanel(ctx context.Context, task *tide
 		for seatIdx := range seats {
 			jobName := tournamentPanelSeatJobName(string(c.UID), seatIdx)
 			var existing batchv1.Job
-			getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &existing)
+			getErr := admissionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &existing)
 			switch {
 			case getErr == nil:
 				if !isJobTerminal(&existing) {
@@ -821,7 +825,7 @@ func (r *TaskReconciler) dispatchTournamentPanel(ctx context.Context, task *tide
 	// tidepool_rails.go) — this function makes no reservation-store call of
 	// its own (concurrency-cap admission only, a distinct gate from budget).
 	admissionCap := effectiveVerifierConcurrencyCap(len(pending))
-	otherInFlight, cErr := tournamentPanelAdmissionInFlight(ctx, r.Client, task.Namespace, project.Name, task.UID)
+	otherInFlight, cErr := tournamentPanelAdmissionInFlight(ctx, admissionReader, task.Namespace, project.Name, task.UID)
 	if cErr != nil {
 		return false, fmt.Errorf("dispatchTournamentPanel: admission in-flight count: %w", cErr)
 	}
@@ -849,7 +853,7 @@ func (r *TaskReconciler) dispatchTournamentPanel(ctx context.Context, task *tide
 // dispatch. Every tournament panel seat Job is owned by the REDUCE task
 // (dispatchOneTournamentPanelSeat), so ownership — not a name prefix — is
 // the correct "is this MY round's own seat" test here.
-func tournamentPanelAdmissionInFlight(ctx context.Context, c client.Client, ns, projectName string, reduceUID types.UID) (int, error) {
+func tournamentPanelAdmissionInFlight(ctx context.Context, c client.Reader, ns, projectName string, reduceUID types.UID) (int, error) {
 	var jobs batchv1.JobList
 	if err := c.List(ctx, &jobs,
 		client.InNamespace(ns),

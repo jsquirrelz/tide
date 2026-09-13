@@ -307,10 +307,14 @@ func dispatchLevelVerifier(
 		return ctrl.Result{}, nil
 	}
 
+	unlockAdmission := lockVerifierAdmission(ns, project.Name)
+	defer unlockAdmission()
+	admissionReader := completionAPIReader(deps.CompletionReader, c)
+
 	// ESC-04/D-10: cap-before-acquire (Pitfall 6), self-excluding the
 	// deterministic Job name so a re-reconcile of an already-dispatched
 	// verifier never counts itself.
-	inFlight, cErr := verifierInFlightCount(ctx, c, ns, project.Name, verifierJobName)
+	inFlight, cErr := verifierInFlightCount(ctx, admissionReader, ns, project.Name, verifierJobName)
 	if cErr != nil {
 		return ctrl.Result{}, fmt.Errorf("level verifier in-flight count: %w", cErr)
 	}

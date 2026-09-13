@@ -213,6 +213,7 @@ type TaskReconcilerDeps struct {
 	EndpointAdmission *podjob.EndpointAdmission
 	// CompletionReader is uncached in the manager. Missing receipts must be
 	// reconciled against the original Job/cohort before recording fallback cost.
+	// Verifier admission also uses it to count newly-created Jobs without cache lag.
 	CompletionReader client.Reader
 
 	Dispatcher     dispatch.Dispatcher
@@ -2989,13 +2990,17 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 		return r.dispatchVerifyPanel(ctx, task, project, attempt, verifierJobName, seats)
 	}
 
+	unlockAdmission := lockVerifierAdmission(task.Namespace, project.Name)
+	defer unlockAdmission()
+	admissionReader := completionAPIReader(r.Deps.CompletionReader, r.Client)
+
 	// ---- EVERYTHING BELOW THIS LINE IS THE ORIGINAL k<=1 single-verifier path, UNCHANGED ----
 
 	// ESC-04/D-10: cap-before-acquire (Pitfall 6). Self-excludes
 	// verifierJobName so a re-reconcile of an already-dispatched verifier
 	// (checkVerifyingState's NotFound-retry path never reaches here once the
 	// Job exists) never counts itself.
-	inFlight, cErr := verifierInFlightCount(ctx, r.Client, task.Namespace, project.Name, verifierJobName)
+	inFlight, cErr := verifierInFlightCount(ctx, admissionReader, task.Namespace, project.Name, verifierJobName)
 	if cErr != nil {
 		return ctrl.Result{}, false, fmt.Errorf("verifier in-flight count: %w", cErr)
 	}
@@ -3193,12 +3198,16 @@ func (r *TaskReconciler) dispatchVerifyPanel(
 		}
 	}
 
+	unlockAdmission := lockVerifierAdmission(task.Namespace, project.Name)
+	defer unlockAdmission()
+	admissionReader := completionAPIReader(r.Deps.CompletionReader, r.Client)
+
 	// Pitfall 1: admit the WHOLE panel atomically — never a partial
 	// dispatch. sharedPrefix (verifierJobName) distinguishes this panel's
 	// own (potentially already-dispatched, idempotent re-reconcile) seats
 	// from every OTHER project verifier Job in flight.
 	admissionCap := effectiveVerifierConcurrencyCap(k)
-	otherInFlight, cErr := panelAdmissionInFlight(ctx, r.Client, task.Namespace, project.Name, verifierJobName)
+	otherInFlight, cErr := panelAdmissionInFlight(ctx, admissionReader, task.Namespace, project.Name, verifierJobName)
 	if cErr != nil {
 		return ctrl.Result{}, false, fmt.Errorf("verify panel admission in-flight count: %w", cErr)
 	}
@@ -4086,6 +4095,10 @@ func (r *TaskReconciler) dispatchTidepoolFilter(ctx context.Context, task *tidep
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{RequeueAfter: 10 * time.Second}}, nil
 	}
 
+	unlockAdmission := lockVerifierAdmission(task.Namespace, project.Name)
+	defer unlockAdmission()
+	admissionReader := completionAPIReader(r.Deps.CompletionReader, r.Client)
+
 	allLanded := true
 	for i := range siblings {
 		sibling := &siblings[i]
@@ -4099,7 +4112,7 @@ func (r *TaskReconciler) dispatchTidepoolFilter(ctx context.Context, task *tidep
 
 		jobName := podjob.VerifierJobName(filterVerifierJobLevel, string(sibling.UID), 1)
 		var existing batchv1.Job
-		getErr := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &existing)
+		getErr := admissionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &existing)
 		switch {
 		case getErr == nil:
 			if !isJobTerminal(&existing) {
@@ -4114,7 +4127,7 @@ func (r *TaskReconciler) dispatchTidepoolFilter(ctx context.Context, task *tidep
 
 		allLanded = false // about to dispatch (or defer) — not terminal yet either way
 
-		inFlight, cErr := verifierInFlightCount(ctx, r.Client, task.Namespace, project.Name, jobName)
+		inFlight, cErr := verifierInFlightCount(ctx, admissionReader, task.Namespace, project.Name, jobName)
 		if cErr != nil {
 			return taskGateResult{}, fmt.Errorf("dispatchTidepoolFilter: verifier in-flight count: %w", cErr)
 		}

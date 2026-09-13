@@ -16,6 +16,16 @@ progress:
 
 # Project State
 
+## Latest continuation — 2026-09-13
+
+F-92 verifier admission is fixed and passed mutation, race, unit, lint and the
+live Kind cap/panel/tournament/filter checks. Full integration lap 18 is RED:
+MAKE_EXIT=2, Kind 36/37, with the chaos-resume release-writer helper failure
+tracked as F-93. Next action is to preserve that Job's terminal status before
+TTL/namespace cleanup and diagnose it. Read [.continue-here.md](.continue-here.md)
+and [F-93](debug/chaos-release-writer.md). Production remains BLOCKED.
+The older milestone/accounting status below is historical.
+
 F-68 now binds single-executor/planner receipts to original dispatch Jobs,
 preserves usage independently of outcome parsing and retries ambiguous/API
 evidence. F-67 shared obligation accounting and retained acknowledgements remain. The active task and production qualification remain incomplete.

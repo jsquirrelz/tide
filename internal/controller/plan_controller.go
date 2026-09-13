@@ -1408,10 +1408,14 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 		return ctrl.Result{}, false, nil
 	}
 
+	unlockAdmission := lockVerifierAdmission(plan.Namespace, project.Name)
+	defer unlockAdmission()
+	admissionReader := completionAPIReader(r.Deps.CompletionReader, r.Client)
+
 	// ESC-04/D-10: cap-before-acquire (Pitfall 6). Self-excludes
 	// verifierJobName so a re-reconcile of an already-dispatched verifier
 	// never counts itself.
-	inFlight, cErr := verifierInFlightCount(ctx, r.Client, plan.Namespace, project.Name, verifierJobName)
+	inFlight, cErr := verifierInFlightCount(ctx, admissionReader, plan.Namespace, project.Name, verifierJobName)
 	if cErr != nil {
 		return ctrl.Result{}, false, fmt.Errorf("plan verifier in-flight count: %w", cErr)
 	}

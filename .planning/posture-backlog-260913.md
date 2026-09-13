@@ -20,6 +20,24 @@ below so the structural grouping stays readable; everything unmarked is
 invisible. Items are grouped by the structural cause they share, because
 fixing the cause is cheaper than fixing the instances.
 
+## Latest verification — F-92 fixed; F-93 open
+
+**[FIXED — F-92]** Lap 16 observed three concurrent verifier Jobs against cap
+two. Cached count-then-create had no serialization. A shared per-project lock
+and authoritative Job reads now protect every verifier admission tier.
+Independent mutations reproduce both failure mechanisms; unit, race and lint
+checks pass. Lap 18 passed the live cap case (max 2, drain 0), three-seat panels,
+tournaments and all-level filters. See [F-92](debug/verifier-cap-race.md).
+
+**[OPEN — F-93]** Lap 18 is still RED (MAKE_EXIT=2, Kind 36/37): the
+chaos-resume release-writer helper Job never reported Complete within the
+120s observer budget. Containerd timed out repeatedly during its startup;
+kubelet reported 48s startup against a 60s Job deadline. The terminal Job
+reason was lost to TTL/namespace cleanup, so the cause remains unconfirmed.
+Capture Job/Pod status BEFORE deletion on the next focused investigation;
+do not silently retry away the failure or widen a timeout on a hypothesis.
+See [F-93](debug/chaos-release-writer.md).
+
 ## Structural cause 1 — child-succession has no failure or exhaustion arm
 
 Every "children not yet satisfied" answer routes to the same unbounded

@@ -42,6 +42,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"sync"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -280,7 +281,8 @@ type VerifyDefaults struct {
 // field" bug class (cascade-8) this carrier exists to prevent.
 type PlannerReconcilerDeps struct {
 	// CompletionReader authoritatively binds missing-receipt estimates to Jobs.
-	// Production uses the API reader; isolated fixtures may use the client.
+	// Also used by verifier admission: production uses the API reader so newly
+	// created Jobs count immediately; isolated fixtures may use the client.
 	CompletionReader  client.Reader
 	EndpointAdmission *podjob.EndpointAdmission
 
@@ -1111,7 +1113,7 @@ func effectiveVerifierConcurrencyCap(k int) int {
 // seats all share sharedPrefix (VerifierJobName(...)) and must never
 // count against their OWN panel's admission (idempotent re-reconcile
 // after a partial dispatch must not self-block).
-func panelAdmissionInFlight(ctx context.Context, c client.Client, ns, projectName, sharedPrefix string) (int, error) {
+func panelAdmissionInFlight(ctx context.Context, c client.Reader, ns, projectName, sharedPrefix string) (int, error) {
 	var jobs batchv1.JobList
 	if err := c.List(ctx, &jobs,
 		client.InNamespace(ns),
@@ -1494,6 +1496,42 @@ func plannerInFlightCount(ctx context.Context, c client.Client, watchNamespace s
 	return n, nil
 }
 
+// Verifier admission shares a lock across all verifier tiers for each project.
+// Hold it from the authoritative Job read through creation of the whole group.
+// Jobs hold capacity durably; no in-memory slot needs release or restart repair.
+// The chart enforces leader election for multiple manager replicas.
+var verifierAdmissionLocks = struct {
+	sync.Mutex
+	scopes map[types.NamespacedName]*verifierAdmissionScope
+}{scopes: make(map[types.NamespacedName]*verifierAdmissionScope)}
+
+type verifierAdmissionScope struct {
+	sync.Mutex
+	users int
+}
+
+func lockVerifierAdmission(namespace, project string) func() {
+	key := types.NamespacedName{Namespace: namespace, Name: project}
+	verifierAdmissionLocks.Lock()
+	scope := verifierAdmissionLocks.scopes[key]
+	if scope == nil {
+		scope = &verifierAdmissionScope{}
+		verifierAdmissionLocks.scopes[key] = scope
+	}
+	scope.users++
+	verifierAdmissionLocks.Unlock()
+	scope.Lock()
+	return func() {
+		scope.Unlock()
+		verifierAdmissionLocks.Lock()
+		scope.users--
+		if scope.users == 0 {
+			delete(verifierAdmissionLocks.scopes, key)
+		}
+		verifierAdmissionLocks.Unlock()
+	}
+}
+
 // verifierInFlightCount returns the count of non-terminal verifier Jobs
 // (label tideproject.k8s/role=verifier, tideproject.k8s/project=projectName)
 // in namespace ns, EXCLUDING the Job named excludeJobName. Mirrors
@@ -1511,7 +1549,7 @@ func plannerInFlightCount(ctx context.Context, c client.Client, watchNamespace s
 // Same DeletionTimestamp + isJobTerminal exclusions as plannerInFlightCount /
 // gitWriterInFlightCount: a Job on its way out (GC-pending) must not hold a
 // cap slot, and only non-terminal Jobs count.
-func verifierInFlightCount(ctx context.Context, c client.Client, ns, projectName, excludeJobName string) (int, error) {
+func verifierInFlightCount(ctx context.Context, c client.Reader, ns, projectName, excludeJobName string) (int, error) {
 	var jobs batchv1.JobList
 	if err := c.List(ctx, &jobs,
 		client.InNamespace(ns),

@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -302,6 +303,155 @@ func TestPanelAdmission_SecondPanelHeldUnderCap(t *testing.T) {
 }
 
 // ---------- verifier dispatch envtest (Plan 06 Task 2, FORWARD half) ----------
+
+// A manager cache can omit every newly-created Job until its watch catches up.
+// Admission must use the authoritative reader even across sequential dispatches.
+func TestVerifierAdmissionCacheLag(t *testing.T) {
+	ctx := context.Background()
+	p := newRaceProject("project", 3)
+	p.UID = "project-uid"
+	base := fake.NewClientBuilder().WithScheme(newFakeClientForController(t).Scheme()).WithObjects(p).Build()
+	cached := interceptor.NewClient(base, interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if jobs, ok := list.(*batchv1.JobList); ok {
+				jobs.Items = nil
+				return nil
+			}
+			return c.List(ctx, list, opts...)
+		},
+	})
+	deps := newRaceReconcilerDeps()
+	deps.VerifierImage = "verifier:test"
+	deps.CompletionReader = base
+	r := &TaskReconciler{Client: cached, Scheme: base.Scheme(), Deps: deps}
+	for i := range 3 {
+		task := newRaceTask(types.UID(fmt.Sprintf("task-%d", i)), fmt.Sprintf("task-%d", i))
+		task.Status.Attempt = 1
+		result, _, err := r.dispatchVerifier(ctx, task, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 2 && result.RequeueAfter == 0 {
+			t.Error("third verifier was not deferred under cache lag")
+		}
+	}
+	var jobs batchv1.JobList
+	if err := base.List(ctx, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 2 {
+		t.Fatalf("admitted %d verifier Jobs, want 2", len(jobs.Items))
+	}
+}
+
+// Delaying Create opens the List/Create race even with an uncached reader.
+func TestVerifierAdmissionConcurrent(t *testing.T) {
+	ctx := context.Background()
+	p := newRaceProject("project", 3)
+	p.UID = "project-uid"
+	base := fake.NewClientBuilder().WithScheme(newFakeClientForController(t).Scheme()).WithObjects(p).Build()
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if _, ok := obj.(*batchv1.Job); ok {
+				time.Sleep(50 * time.Millisecond)
+			}
+			return c.Create(ctx, obj, opts...)
+		},
+	})
+	deps := newRaceReconcilerDeps()
+	deps.VerifierImage = "verifier:test"
+	deps.CompletionReader = base
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range 3 {
+		wg.Go(func() {
+			<-start
+			r := &TaskReconciler{Client: c, Scheme: base.Scheme(), Deps: deps}
+			task := newRaceTask(types.UID(fmt.Sprintf("task-%d", i)), fmt.Sprintf("task-%d", i))
+			task.Status.Attempt = 1
+			if _, _, err := r.dispatchVerifier(ctx, task, p); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	var jobs batchv1.JobList
+	if err := base.List(ctx, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 2 {
+		t.Fatalf("admitted %d concurrent verifier Jobs, want 2", len(jobs.Items))
+	}
+}
+
+func TestVerifierAdmissionOtherTiersCacheLag(t *testing.T) {
+	for _, tier := range []string{"plan", "level", "panel", "filter", "tournament"} {
+		t.Run(tier, func(t *testing.T) {
+			ctx := context.Background()
+			p := newTournamentTestProject("project")
+			reduce := newTournamentReduceFixture("reduce", 2)
+			candidates := []tideprojectv1alpha3.Task{
+				*newTournamentCandidateFixture("candidate-0", 0),
+				*newTournamentCandidateFixture("candidate-1", 1),
+			}
+			base := fake.NewClientBuilder().WithScheme(fakeSchemeWithAll(t)).WithObjects(
+				p, reduce, &candidates[0], &candidates[1],
+				makeVerifierJob("busy-0", "default", p.Name, false),
+				makeVerifierJob("busy-1", "default", p.Name, false),
+			).WithStatusSubresource(reduce).Build()
+			cached := interceptor.NewClient(base, interceptor.Funcs{
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if jobs, ok := list.(*batchv1.JobList); ok {
+						jobs.Items = nil
+						return nil
+					}
+					return c.List(ctx, list, opts...)
+				},
+			})
+			r := newTournamentTestReconciler(cached, base.Scheme(), nil)
+			r.Deps.CompletionReader = base
+			r.Deps.ReserveEstimateCents = 25
+			plannerDeps := PlannerReconcilerDeps{
+				VerifierImage: "verifier:test", CompletionReader: base, SigningKey: r.Deps.SigningKey,
+				ReserveEstimateCents: 25, Reservations: r.Deps.Reservations,
+			}
+			seats := []pkgdispatch.VerifyPanelSeat{{Vendor: "anthropic"}, {Vendor: "anthropic"}}
+			var err error
+			var reserved bool
+			switch tier {
+			case "plan":
+				plan := &tideprojectv1alpha3.Plan{ObjectMeta: metav1.ObjectMeta{Name: "plan", Namespace: "default", UID: "plan-uid"}}
+				pr := &PlanReconciler{Client: cached, Scheme: base.Scheme(), Deps: plannerDeps}
+				_, reserved, err = pr.dispatchPlanVerifier(ctx, plan, p)
+			case "level":
+				phase := &tideprojectv1alpha3.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase", Namespace: "default", UID: "phase-uid"}}
+				_, err = dispatchLevelVerifier(ctx, cached, base.Scheme(), plannerDeps, p,
+					levelVerifyTarget{Obj: phase, Level: "phase", Conditions: &phase.Status.Conditions,
+						PhasePtr: &phase.Status.Phase, LoopStatus: &phase.Status.LoopStatus}, lockedVerificationSpec())
+			case "panel":
+				_, reserved, err = r.dispatchVerifyPanel(ctx, reduce, p, 1, "panel", seats)
+			case "filter":
+				_, err = r.dispatchTidepoolFilter(ctx, reduce, p, candidates)
+			case "tournament":
+				_, err = r.dispatchTournamentPanel(ctx, reduce, p, candidates, seats)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reserved || r.Deps.Reservations.TotalReserved() != 0 {
+				t.Fatal("cap-hit dispatch reserved budget")
+			}
+			var jobs batchv1.JobList
+			if err := base.List(ctx, &jobs); err != nil {
+				t.Fatal(err)
+			}
+			if len(jobs.Items) != 2 {
+				t.Fatalf("%s admitted new verifier Jobs through a saturated cap: got %d total", tier, len(jobs.Items))
+			}
+		})
+	}
+}
 
 // newVerifyDispatchTaskReconciler mirrors task_controller_test.go's
 // newTaskReconciler but adds the Phase 51 fields dispatchVerifier needs
