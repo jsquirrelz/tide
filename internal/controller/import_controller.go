@@ -182,8 +182,6 @@ func (r *ImportReconciler) sharedPVCNameForImport() string {
 //	Any → Failed: cycle detected or unresolved ref → ConditionImportComplete=False with
 //	              ReasonCyclicPlanDetected or ReasonImportFailed; zero CRs created.
 func (r *ImportReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	logger := logf.FromContext(ctx)
-
 	// 1. Fetch.
 	var project tideprojectv1alpha3.Project
 	if err := r.Get(ctx, req.NamespacedName, &project); err != nil {
@@ -196,24 +194,29 @@ func (r *ImportReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 	}
 
 	// Idempotency guard (D-12): ConditionImportComplete=True → no-op.
-	// Honor AnnotationRetryImport to reset on operator retry.
 	cond := meta.FindStatusCondition(project.Status.Conditions, tideprojectv1alpha3.ConditionImportComplete)
-	if cond != nil && cond.Status == metav1.ConditionTrue {
-		// Check for retry annotation: if present, reset and continue.
-		if _, hasRetry := project.Annotations[tideprojectv1alpha3.AnnotationRetryImport]; !hasRetry {
-			return ctrl.Result{}, nil
-		}
-		// Retry annotation present: clear the condition and proceed.
-		logger.Info("import retry annotation detected; resetting ImportComplete", "project", project.Name)
-		if err := r.setImportCondition(ctx, &project, metav1.ConditionFalse,
-			tideprojectv1alpha3.ReasonImportFailed, "retrying import per operator annotation"); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{Requeue: true}, nil
-	}
+	_, hasRetry := project.Annotations[tideprojectv1alpha3.AnnotationRetryImport]
 
 	// Determine current import state from conditions.
 	state := r.currentImportState(&project)
+
+	// AnnotationRetryImport is honored from BOTH terminal states. It used to
+	// be read only inside the ImportComplete==True branch, which made the
+	// documented contract ("operator must investigate and optionally apply
+	// AnnotationRetryImport" after ReasonImportFailed) unreachable: a failed
+	// import has a FALSE condition, so the reconcile fell through to the
+	// 60s park below and never looked at the annotation. The Complete branch
+	// was broken too — it reset the condition to False/ReasonImportFailed,
+	// which currentImportState reads as importStateFailed, so the retry
+	// parked instead of re-importing and destroyed a completed import's
+	// state on the way.
+	if hasRetry && (state == importStateFailed || state == importStateComplete) {
+		return r.restartImport(ctx, &project)
+	}
+
+	if cond != nil && cond.Status == metav1.ConditionTrue {
+		return ctrl.Result{}, nil
+	}
 
 	switch state {
 	case importStateFailed:
@@ -247,6 +250,43 @@ func (r *ImportReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 // Status.Import.Phase enum) instead. Deferred from the Phase 28 fix pass to
 // avoid destabilizing the state machine; the reason-checks below are also
 // partly unreachable.
+// restartImport implements AnnotationRetryImport: consume the one-shot
+// annotation, then REMOVE ConditionImportComplete so currentImportState
+// reports Pending and the state machine re-enters reconcileCreatingCRs.
+//
+// Removing the condition is the load-bearing part. The previous
+// implementation set it to False/ReasonImportFailed, which
+// currentImportState classifies as importStateFailed — so the "retry"
+// immediately parked at 60s and the import never re-ran.
+//
+// Consume-before-reset follows the codebase's one-shot annotation discipline
+// (T-04-G2): an interruption after the consume leaves the terminal condition
+// intact and the annotation gone, which is visible and re-annotatable. The
+// opposite order would leave a surviving annotation that re-triggers an
+// import every time one completes.
+func (r *ImportReconciler) restartImport(ctx context.Context, project *tideprojectv1alpha3.Project) (ctrl.Result, error) {
+	logf.FromContext(ctx).Info("import retry annotation detected; restarting import", "project", project.Name)
+
+	annoBase := project.DeepCopy()
+	annotations := make(map[string]string, len(project.Annotations))
+	for k, v := range project.Annotations {
+		if k != tideprojectv1alpha3.AnnotationRetryImport {
+			annotations[k] = v
+		}
+	}
+	project.Annotations = annotations
+	if err := r.Patch(ctx, project, client.MergeFrom(annoBase)); err != nil {
+		return ctrl.Result{}, fmt.Errorf("consume retry-import annotation: %w", err)
+	}
+
+	statusBase := client.MergeFrom(project.DeepCopy())
+	meta.RemoveStatusCondition(&project.Status.Conditions, tideprojectv1alpha3.ConditionImportComplete)
+	if err := r.Status().Patch(ctx, project, statusBase); err != nil {
+		return ctrl.Result{}, fmt.Errorf("reset import condition for retry: %w", err)
+	}
+	return ctrl.Result{Requeue: true}, nil
+}
+
 func (r *ImportReconciler) currentImportState(project *tideprojectv1alpha3.Project) importStatePhase {
 	cond := meta.FindStatusCondition(project.Status.Conditions, tideprojectv1alpha3.ConditionImportComplete)
 	if cond == nil {

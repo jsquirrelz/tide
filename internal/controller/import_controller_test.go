@@ -558,6 +558,106 @@ var _ = Describe("ImportReconciler", Label("envtest", "phase28"), func() {
 	// names, that dependent Task may be permanently blocked. This test exercises
 	// Plan-level DependsOn only (the common case; Pitfall 4 is documented separately).
 	// -------------------------------------------------------------------------
+	// shared_types.go documents AnnotationRetryImport as the operator's
+	// escape hatch "after ImportFailed", but the annotation was consulted
+	// ONLY inside the ImportComplete==True branch. After a failure the
+	// condition is False, so currentImportState returns importStateFailed and
+	// the reconcile parks at 60s forever without ever reading it — a
+	// documented recovery verb that could not fire.
+	Describe("Test 6: retry-import annotation recovers a failed import", func() {
+		const projName = "import-test-retry"
+		const seedCMName = "import-seed-retry"
+		const msRetryName = "ms-import-retry"
+
+		BeforeEach(func() {
+			manifest := seedManifest{
+				Milestones: []seedEntry{
+					{Name: msRetryName, FQName: msRetryName, OldUID: "old-ms-retry", ProjectRef: projName},
+				},
+			}
+			Expect(makeSeedConfigMap(ctx, ns, seedCMName, manifest)).To(Succeed())
+			Expect(makeImportProject(ctx, projName, ns, seedCMName)).To(Succeed())
+			waitForCacheSync(projName, ns, &tideprojectv1alpha3.Project{})
+		})
+
+		AfterEach(func() {
+			proj := &tideprojectv1alpha3.Project{}
+			if err := k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, proj); err == nil {
+				proj.Finalizers = nil
+				_ = k8sClient.Update(ctx, proj)
+				_ = k8sClient.Delete(ctx, proj)
+			}
+			ms := &tideprojectv1alpha3.Milestone{}
+			if err := k8sClient.Get(ctx, types.NamespacedName{Name: msRetryName, Namespace: ns}, ms); err == nil {
+				ms.Finalizers = nil
+				_ = k8sClient.Update(ctx, ms)
+				_ = k8sClient.Delete(ctx, ms)
+			}
+		})
+
+		It("re-runs the import instead of parking forever, and consumes the annotation", func() {
+			r := newImportReconciler()
+
+			// Drive the project into the terminal ImportFailed state.
+			proj := &tideprojectv1alpha3.Project{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, proj)).To(Succeed())
+			Expect(r.setImportCondition(ctx, proj, metav1.ConditionFalse,
+				tideprojectv1alpha3.ReasonImportFailed, "seed unreadable")).To(Succeed())
+			// waitForCacheSync only proves the OBJECT is gettable, not that
+			// this condition has propagated — the reconciler reads through
+			// the manager cache, so poll for the condition itself or the
+			// first assertion races a stale Pending snapshot.
+			Eventually(func(g Gomega) {
+				var cached tideprojectv1alpha3.Project
+				g.Expect(mgrClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, &cached)).To(Succeed())
+				c := apimeta.FindStatusCondition(cached.Status.Conditions, tideprojectv1alpha3.ConditionImportComplete)
+				g.Expect(c).NotTo(BeNil())
+				g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
+				g.Expect(c.Reason).To(Equal(tideprojectv1alpha3.ReasonImportFailed))
+			}, "5s", "50ms").Should(Succeed())
+
+			// Without the annotation this is a 60s park — the documented
+			// terminal state.
+			res, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: projName, Namespace: ns}})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(res.RequeueAfter).To(BeNumerically(">", 0), "a failed import with no retry annotation must park")
+
+			// Operator applies the documented escape hatch.
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, proj)).To(Succeed())
+			annoPatch := client.MergeFrom(proj.DeepCopy())
+			if proj.Annotations == nil {
+				proj.Annotations = map[string]string{}
+			}
+			proj.Annotations[tideprojectv1alpha3.AnnotationRetryImport] = "true"
+			Expect(k8sClient.Patch(ctx, proj, annoPatch)).To(Succeed())
+			Eventually(func(g Gomega) {
+				var cached tideprojectv1alpha3.Project
+				g.Expect(mgrClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, &cached)).To(Succeed())
+				g.Expect(cached.Annotations).To(HaveKey(tideprojectv1alpha3.AnnotationRetryImport))
+			}, "5s", "50ms").Should(Succeed())
+
+			_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: projName, Namespace: ns}})
+			Expect(err).NotTo(HaveOccurred())
+
+			// The import must actually re-run: drive reconciles until the
+			// seed's Milestone exists again, proving the state machine
+			// re-entered rather than parking.
+			Eventually(func(g Gomega) {
+				_, rErr := r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: projName, Namespace: ns}})
+				g.Expect(rErr).NotTo(HaveOccurred())
+				ms := &tideprojectv1alpha3.Milestone{}
+				g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: msRetryName, Namespace: ns}, ms)).To(Succeed())
+			}, "10s", "200ms").Should(Succeed(), "retry-import must re-enter the import state machine")
+
+			// One-shot: the annotation must not survive to re-trigger a
+			// second import once this one completes.
+			var after tideprojectv1alpha3.Project
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, &after)).To(Succeed())
+			Expect(after.Annotations).NotTo(HaveKey(tideprojectv1alpha3.AnnotationRetryImport),
+				"retry-import is one-shot; a surviving annotation re-imports forever")
+		})
+	})
+
 	Describe("Test 5 (RESUME-PARTIAL-04): partial-tree materialization — complete adopts, incomplete stays fresh", func() {
 		const projName = "import-test-partial"
 		const seedCMName = "import-seed-partial"
