@@ -1196,6 +1196,15 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 			if observed < expected {
 				logger.V(1).Info("requeue: reporter still materializing Task children",
 					"plan", plan.Name, "expected", expected, "observed", observed)
+				// Same signal the other three levels carry: succession has no
+				// failure arm by design, but a Failed Task child — or a dead
+				// reporter Job that means the Tasks will never appear at all —
+				// parks this Plan here indefinitely with no operator-visible
+				// trace. Surface it; never change the phase.
+				if sErr := setSuccessionBlockedIfNeeded(ctx, r.Client, plan, &plan.Status.Conditions,
+					"Task", &tideprojectv1alpha3.TaskList{}); sErr != nil {
+					logger.Error(sErr, "setSuccessionBlockedIfNeeded failed (non-fatal)", "plan", plan.Name)
+				}
 				return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 			}
 		}

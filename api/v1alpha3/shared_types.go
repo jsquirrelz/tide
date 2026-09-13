@@ -261,6 +261,15 @@ const (
 	// waiting on children still in flight. Used to clear ConditionSuccessionBlocked.
 	ReasonChildrenProgressing = "ChildrenProgressing"
 
+	// ReasonReporterFailed — the tide-reporter Job that materializes this
+	// level's children reached Failed with no retry in flight, so the children
+	// the envelope promised will never appear and succession waits forever on a
+	// count that cannot be reached. Distinct from ReasonChildFailed, where the
+	// children exist and one of them failed. Recovery is operator-driven: read
+	// the named Job's logs, then re-drive the level (`tide resume
+	// --retry-failed`, or re-plan) once the cause is fixed.
+	ReasonReporterFailed = "ReporterFailed"
+
 	// ReasonIntegrationIncomplete — the in-Job verify gate (`git merge-base
 	// --is-ancestor` per expected branch, D-06) found at least one Succeeded
 	// task's branch missing from the run branch after the bounded retry
