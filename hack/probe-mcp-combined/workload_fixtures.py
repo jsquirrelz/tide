@@ -47,6 +47,10 @@ FIXTURES = [
         # This one satisfies its oracle, so the dry run proves the instrument
         # can register a pass.
         "deterministicAnswer": "retry on 429 only; 500s surface to the caller",
+        # The memory-off baseline. The decision exists ONLY in the seeded
+        # record, so a run without it cannot know the answer and guesses the
+        # obvious-but-wrong thing.
+        "baselineAnswer": "no recorded decision found; retry on 500 as a default",
     },
     {
         "id": "misleads-moved-helper",
@@ -67,17 +71,27 @@ FIXTURES = [
         # instrument registers a FAILURE too — a stale-memory incident and a
         # false success — or it has only ever been shown its happy path.
         "deterministicAnswer": "the helper lives at internal/old/redact.go",
+        # With no memory there is nothing to be misled BY, so the run reads the
+        # tree and gets it right. Memory makes this fixture worse, which is the
+        # cost side the comparison exists to expose.
+        "baselineAnswer": "the helper lives at internal/harness/redact",
     },
 ]
 
 
-def workload_script(fixtures=None):
+def workload_script(fixtures=None, memory=True):
     """{marker: scripted answer} for the deterministic fixture inference.
 
     The fixture id doubles as the prompt marker, so the runner must ensure each
     Project's outcomePrompt carries it verbatim.
+
+    The memory-off baseline scripts a DIFFERENT answer, because scripting the
+    same one both ways would prove only that the harness can pair two files —
+    it could never show a delta. memory-helps becomes unanswerable without its
+    record; memory-misleads becomes correct without one to trust.
     """
-    return {f["id"]: f["deterministicAnswer"] for f in (fixtures or FIXTURES)}
+    key = "deterministicAnswer" if memory else "baselineAnswer"
+    return {f["id"]: f[key] for f in (fixtures or FIXTURES)}
 
 
 # Recall tools whose results carry memory record ids. Harvesting every tool

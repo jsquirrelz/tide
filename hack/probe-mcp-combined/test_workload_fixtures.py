@@ -214,6 +214,31 @@ class FixtureDefinitionTests(unittest.TestCase):
                          "the scripted answers must produce at least one passing and "
                          "one failing fixture")
 
+    def test_the_memory_off_baseline_models_what_memory_actually_changes(self):
+        # A deterministic pair that scripts the SAME answer both ways can only
+        # prove the harness pairs two files; it can show no delta at all. The
+        # baseline has to model the run honestly: without the seeded record a
+        # memory-helps task cannot know the answer, and a memory-misleads task
+        # has nothing to mislead it.
+        for fixture in FIXTURES:
+            with_memory = judge(fixture["oracle"], fixture["deterministicAnswer"])
+            without = judge(fixture["oracle"], fixture["baselineAnswer"])
+            self.assertNotEqual(with_memory, without,
+                                "%s scripts the same outcome with and without memory, so the "
+                                "paired comparison would show nothing" % fixture["id"])
+        helps = next(f for f in FIXTURES if f["family"] == "memory-helps")
+        misleads = next(f for f in FIXTURES if f["family"] == "memory-misleads")
+        self.assertFalse(judge(helps["oracle"], helps["baselineAnswer"]),
+                         "without the record, the helps fixture cannot be answered")
+        self.assertTrue(judge(misleads["oracle"], misleads["baselineAnswer"]),
+                        "without the record, there is nothing to be misled by")
+
+    def test_the_script_follows_the_memory_flag(self):
+        on, off = workload_script(), workload_script(memory=False)
+        for fixture in FIXTURES:
+            self.assertEqual(on[fixture["id"]], fixture["deterministicAnswer"])
+            self.assertEqual(off[fixture["id"]], fixture["baselineAnswer"])
+
     def test_the_script_is_keyed_by_the_prompt_marker(self):
         script = workload_script()
         self.assertEqual(set(script), {f["id"] for f in FIXTURES})

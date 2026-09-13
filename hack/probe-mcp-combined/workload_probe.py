@@ -82,6 +82,24 @@ def resolve_fixture_ids(fixture, mapping):
     return resolved
 
 
+def baseline_fixture(fixture):
+    """The same fixture with its retrieval ground truth removed.
+
+    A memory-off baseline seeds nothing, so there is no id that SHOULD have
+    been recalled. Keeping requiredRecallIds would score the baseline as a
+    total recall miss and drag the paired retrieval numbers down for a run that
+    had no memory to recall from — the pairing would then measure the absence
+    of the service rather than the effect of using it.
+
+    The oracle is untouched: whether the answer is CORRECT is exactly what the
+    baseline exists to measure.
+    """
+    baseline = dict(fixture)
+    baseline["requiredRecallIds"] = []
+    baseline["staleRecallIds"] = []
+    return baseline
+
+
 def evaluate(fixture, mapping, inference_rows, output, task_succeeded):
     """Score one fixture run against the lap transcript.
 

@@ -73,6 +73,17 @@ class WorkloadFixtureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inference(self.body([], prompt="no fixture marker here"), workload=self.script())
 
+    def test_the_memory_off_baseline_runs_without_recall_tools(self):
+        # The paired baseline has no memory service, so the executor is given
+        # no recall tools. Demanding them would make a baseline lap impossible
+        # and there would be nothing to compare against.
+        body = self.body(self.turn("c1", "alpha_read", "alpha:nonce"),
+                         tools=("alpha_read", "write_file"))
+        response = inference(body, workload=self.script())
+        call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(call["name"], "write_file")
+        self.assertEqual(json.loads(call["arguments"])["content"], "retry on 429 only")
+
     def planner_body(self, prompt="solve fixture helps-x now"):
         system = ('You are the plan planner. Every child MUST have "kind" set to '
                   'the exact string "Task".')

@@ -2,7 +2,7 @@ import json
 import unittest
 
 from workload_fixtures import FIXTURES
-from workload_probe import evaluate, resolve_fixture_ids, seed_fixture
+from workload_probe import baseline_fixture, evaluate, resolve_fixture_ids, seed_fixture
 
 
 class FakeProbe:
@@ -88,6 +88,32 @@ class ResolveTests(unittest.TestCase):
                    "requiredRecallIds": ["mem-missing"], "staleRecallIds": []}
         with self.assertRaises(AssertionError):
             resolve_fixture_ids(fixture, {"mem-a": "svc-1"})
+
+
+class BaselineTests(unittest.TestCase):
+    def test_the_memory_off_baseline_has_no_retrieval_ground_truth(self):
+        # Nothing was seeded, so there is no id that SHOULD have been recalled.
+        # Keeping requiredRecallIds would score the baseline as a total recall
+        # miss and drag the paired retrieval numbers down for a run that had no
+        # memory to recall from.
+        fixture = {"id": "f", "family": "memory-helps", "oracle": {"mustContain": ["x"]},
+                   "requiredRecallIds": ["mem-a"], "staleRecallIds": ["mem-b"],
+                   "seed": [{"id": "mem-a", "kind": "handoff", "text": "t"}]}
+        baseline = baseline_fixture(fixture)
+        self.assertEqual(baseline["requiredRecallIds"], [])
+        self.assertEqual(baseline["staleRecallIds"], [])
+        # The oracle is untouched: correctness is exactly what the baseline is
+        # there to measure.
+        self.assertEqual(baseline["oracle"], fixture["oracle"])
+
+    def test_a_baseline_is_still_scoreable_with_an_empty_mapping(self):
+        fixture = {"id": "f", "family": "memory-helps", "oracle": {"mustContain": ["429"]},
+                   "requiredRecallIds": ["mem-a"], "staleRecallIds": [],
+                   "seed": [{"id": "mem-a", "kind": "handoff", "text": "t"}]}
+        result = evaluate(baseline_fixture(fixture), {}, [], "retry on 500", True)
+        self.assertFalse(result["outputCorrect"])
+        self.assertTrue(result["falseSuccess"])
+        self.assertFalse(result["scoresRetrieval"])
 
 
 class EvaluateTests(unittest.TestCase):

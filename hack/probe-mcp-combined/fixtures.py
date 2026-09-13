@@ -86,14 +86,14 @@ def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_re
             # Writing a blank artifact instead would score as a wrong answer and
             # be indistinguishable from a real model failure.
             raise ValueError("workload prompt carries no known fixture marker")
-        if "memory_search" not in tools:
-            raise ValueError("memory recall tools absent from executor")
         if mcp_tool not in tools:
             raise ValueError("approved MCP tool absent from executor")
         # M3 is "read-only MCP PLUS memory on representative coding work", so
-        # the workload exercises both legs. It also keeps the lap's existing
-        # upstream-forward and ledger-debit assertions meaningful.
-        if "memory_search" not in done:
+        # the workload exercises both legs when memory is on. The paired
+        # memory-off BASELINE has no memory service and so no recall tools;
+        # demanding them would make a baseline lap impossible and leave
+        # nothing to compare against.
+        if "memory_search" in tools and "memory_search" not in done:
             call = ("memory_search", {"query": "prior recorded decisions for this task"})
         elif mcp_tool not in done:
             call = (mcp_tool, {"key": "combined"})

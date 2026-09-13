@@ -51,7 +51,7 @@ from memory_qualification import (SERVICE_URL as MEMORY_URL, ISSUER as MEMORY_IS
 from etcd_recovery import qualify_etcd_recovery
 from workload_compare import emit as emit_workload
 from workload_fixtures import FIXTURES as WORKLOAD_FIXTURES, workload_script
-from workload_probe import evaluate as evaluate_workload, seed_fixture
+from workload_probe import baseline_fixture, evaluate as evaluate_workload, seed_fixture
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -159,11 +159,9 @@ def main():
                         help="M3 held-out workload fixture: seed its labelled memory records, drive its prompt, "
                              "and judge the committed artifact independently for retrieval and false-success metrics")
     args = parser.parse_args()
-    if args.workload:
-        # The fixtures are about recall, so the memory service is not optional.
-        # Pair a run with its memory-off baseline by invoking two laps; compare()
-        # takes the two metric files.
-        args.memory = True
+    # --workload with --memory is the candidate; without it, the memory-off
+    # BASELINE. compare() pairs the two metric files. Forcing memory on would
+    # make a baseline lap impossible and leave nothing to compare against.
     if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
         parser.error("round baseline uses a separate run")
     if args.round_recovery and (args.round_baseline or args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
@@ -371,7 +369,8 @@ def main():
                                   "FIXTURE_BLOCK_FIRST_ROUND": "1" if args.regen_recovery else "",
                                   "FIXTURE_MCP_TOOL": "learn_" + LEARN_TOOL if args.third_party else "",
                                   "FIXTURE_MEMORY": "1" if args.memory else "",
-                                  "FIXTURE_WORKLOAD": json.dumps(workload_script()) if args.workload else ""}, port=9443)
+                                  "FIXTURE_WORKLOAD": json.dumps(workload_script(memory=bool(args.memory)))
+                                  if args.workload else ""}, port=9443)
             dep["spec"]["template"]["spec"]["volumes"].append({"name": "evidence", "emptyDir": {}})
             dep["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "evidence", "mountPath": "/evidence"})
             resources += [dep, service(mode, 443 if mode == "inference" else 9443, 9443, ns)]
@@ -420,7 +419,7 @@ def main():
             for name in names:
                 kube("rollout", "status", "deployment/" + name, "--timeout=120s", namespace=ns, timeout=130)
         record("combined-services-ready", True)
-        if args.workload:
+        if args.workload and args.memory:
             # Seed HERE, in the only deterministic window: the Project exists
             # (bootstrap) and memory is Ready (just above), but the manager is
             # not deployed until later, so nothing is reconciling yet and the
@@ -902,13 +901,16 @@ except Exception as e:
         except (RuntimeError, ValueError, subprocess.TimeoutExpired):
             project_json = {}
         fixture_results = None
-        if args.workload and workload_mapping:
+        if args.workload:
             try:
                 rows = [json.loads(line) for line
                         in (evidence / "inference-requests.jsonl").read_text().splitlines() if line.strip()]
                 artifact = json.loads((evidence / "artifact-receipt.json").read_text())
                 succeeded = tasks_complete(json.loads((evidence / "tasks.json").read_text()))
-                scored = evaluate_workload(workload_fixture, workload_mapping, rows,
+                # The memory-off baseline seeded nothing, so it has no
+                # retrieval ground truth — only its correctness is comparable.
+                scoring_fixture = workload_fixture if args.memory else baseline_fixture(workload_fixture)
+                scored = evaluate_workload(scoring_fixture, workload_mapping or {}, rows,
                                            artifact.get("content", ""), succeeded)
                 fixture_results = [scored]
                 (evidence / "workload-fixture-score.json").write_text(json.dumps(scored, indent=2))
