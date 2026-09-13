@@ -4,6 +4,71 @@ import unittest
 from fixtures import inference, mcp_value
 
 
+class WorkloadFixtureTests(unittest.TestCase):
+    """The M3 workload lap needs per-fixture answers from a deterministic model.
+
+    Its purpose is to prove the measurement PLUMBING end to end -- seed,
+    recall, artifact, score -- not model quality, which only the live lap can
+    speak to. So the answers are scripted, and one of them is deliberately
+    wrong: an instrument that has only ever been shown a pass has not been
+    shown it can detect a failure.
+
+    Every workload behaviour is gated on the `workload` argument. The existing
+    modes never pass it, so their responses stay byte-identical -- the other
+    laps' assertions depend on those canned replies.
+    """
+
+    TOOLS = ("memory_search", "memory_propose", "write_file")
+
+    def body(self, messages, tools=TOOLS, prompt="solve fixture helps-x now"):
+        return {"model": "fixture-coder",
+                "messages": [{"role": "system", "content": prompt}] + messages,
+                "tools": [{"type": "function", "function": {"name": n}} for n in tools]}
+
+    def script(self):
+        return {"helps-x": "retry on 429 only", "misleads-y": "internal/old/redact.go"}
+
+    def test_recall_is_driven_before_any_answer_is_written(self):
+        # An answer written without searching would score as a recall miss on
+        # a run that never had the chance to recall.
+        response = inference(self.body([]), workload=self.script())
+        call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(call["name"], "memory_search")
+
+    def test_the_scripted_answer_for_the_matched_fixture_is_written(self):
+        searched = {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "c1", "type": "function", "function": {"name": "memory_search", "arguments": "{}"}}]}
+        result = {"role": "tool", "tool_call_id": "c1", "content": json.dumps({"records": [{"id": "svc-1"}]})}
+        response = inference(self.body([searched, result]), workload=self.script())
+        call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(call["name"], "write_file")
+        self.assertEqual(json.loads(call["arguments"])["content"], "retry on 429 only")
+
+    def test_a_deliberately_wrong_answer_is_scriptable(self):
+        response = inference(self.body([], prompt="solve fixture misleads-y now"), workload=self.script())
+        searched = {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "c1", "type": "function", "function": {"name": "memory_search", "arguments": "{}"}}]}
+        result = {"role": "tool", "tool_call_id": "c1", "content": "{}"}
+        response = inference(self.body([searched, result], prompt="solve fixture misleads-y now"),
+                            workload=self.script())
+        call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(json.loads(call["arguments"])["content"], "internal/old/redact.go")
+
+    def test_an_unmatched_prompt_is_refused_rather_than_answered_blankly(self):
+        # Silently writing an empty artifact would score as a wrong answer and
+        # be indistinguishable from a real model failure.
+        with self.assertRaises(ValueError):
+            inference(self.body([], prompt="no fixture marker here"), workload=self.script())
+
+    def test_without_the_workload_script_behaviour_is_unchanged(self):
+        # The guard that keeps every other lap's canned responses intact.
+        plain = inference({"model": "fixture-coder", "messages": [{"role": "user", "content": "run"}],
+                           "tools": [{"type": "function", "function": {"name": n}}
+                                     for n in ("alpha_read", "write_file")]})
+        call = plain["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(call["name"], "alpha_read")
+
+
 class InferenceFixtureTests(unittest.TestCase):
     def body(self, messages, tools=("alpha_read", "write_file")):
         return {"model": "fixture-coder", "messages": messages,

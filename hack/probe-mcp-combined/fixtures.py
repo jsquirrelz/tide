@@ -9,8 +9,20 @@ SCHEMA = {"type": "object", "properties": {"key": {"type": "string", "maxLength"
           "required": ["key"], "additionalProperties": False}
 
 
-def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_read", memory_drive=False):
-    """Drive the real planner/executor/verifier SDK using its exposed tools."""
+def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_read", memory_drive=False,
+              workload=None):
+    """Drive the real planner/executor/verifier SDK using its exposed tools.
+
+    `workload` is the M3 held-out-fixture script: {marker: answer}. When set,
+    the executor branch recalls memory and then writes the scripted answer for
+    whichever marker the prompt carries, so the workload lap can exercise the
+    whole measurement path — seed, recall, artifact, score — deterministically
+    and at zero cost. One scripted answer is deliberately wrong: an instrument
+    only ever shown a pass has not been shown it can detect a failure.
+
+    Every other mode leaves it None and is unaffected; their canned responses
+    are what the rest of the lap's assertions read.
+    """
     if round_mode not in (None, "filter", "tournament"):
         raise ValueError("unexpected fixture round")
     if body.get("model") != "fixture-coder":
@@ -49,6 +61,20 @@ def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_re
         if block_first_round and "judged BLIND" in joined and "-regen" not in joined:
             decision = {"verdict": "BLOCKED", "summary": "Fixture floor: first-round candidates are below the floor by design.", "findings": []}
         call = ("GateDecision", decision)
+    elif workload:
+        done = {m.get("name") for m in completed}
+        prompt = " ".join(str(m.get("content", "")) for m in messages)
+        marker = next((m for m in workload if m in prompt), None)
+        if marker is None:
+            # Writing a blank artifact instead would score as a wrong answer and
+            # be indistinguishable from a real model failure.
+            raise ValueError("workload prompt carries no known fixture marker")
+        if "memory_search" not in tools:
+            raise ValueError("memory recall tools absent from executor")
+        if "memory_search" not in done:
+            call = ("memory_search", {"query": "prior recorded decisions for this task"})
+        elif "write_file" not in done:
+            call = ("write_file", {"path": "result.txt", "content": workload[marker]})
     else:
         done = {m.get("name") for m in completed}
         if mcp_tool not in tools:
@@ -112,7 +138,9 @@ class Handler(BaseHTTPRequestHandler):
                 result = inference(body, os.environ.get("FIXTURE_ROUND") or None,
                                    bool(os.environ.get("FIXTURE_BLOCK_FIRST_ROUND")),
                                    os.environ.get("FIXTURE_MCP_TOOL") or "alpha_read",
-                                   bool(os.environ.get("FIXTURE_MEMORY")))
+                                   bool(os.environ.get("FIXTURE_MEMORY")),
+                                   json.loads(os.environ["FIXTURE_WORKLOAD"])
+                                   if os.environ.get("FIXTURE_WORKLOAD") else None)
             except (ValueError, KeyError, StopIteration):
                 self.send_error(422)
                 return
