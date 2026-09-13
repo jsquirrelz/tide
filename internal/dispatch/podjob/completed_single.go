@@ -30,7 +30,15 @@ func (r *PodStatusEnvelopeReader) ReadCompletedOut(ctx context.Context, job *bat
 		return invalid("completed receipt requires an identified terminal Job and reader")
 	}
 	role := job.Labels["tideproject.k8s/role"]
-	if (role != "executor" && role != "planner" && role != "verifier") || job.Labels["tideproject.k8s/task-uid"] == "" || job.Labels["tideproject.k8s/project-uid"] == "" || job.Labels["tideproject.k8s/estimated-cost"] == "" {
+	// Identity only. The estimated-cost label is deliberately NOT required:
+	// jobspec.go omits it whenever the reservation is 0 ("absence treated as
+	// 0 reserved — Pitfall 5"), which the documented and validated
+	// --budget-reserve-per-dispatch-cents=0 ("disables pre-charge") produces
+	// on every dispatch Job. Requiring it turned that supported configuration
+	// into a total liveness failure — an unsatisfiable retryable read at all
+	// five completion sites. UnknownCompletionUsage, the helper this gate
+	// guards, already treats the absence as 0.
+	if (role != "executor" && role != "planner" && role != "verifier") || job.Labels["tideproject.k8s/task-uid"] == "" || job.Labels["tideproject.k8s/project-uid"] == "" {
 		return invalid("completed receipt has incomplete original dispatch metadata")
 	}
 	fallback, err := UnknownCompletionUsage([]*batchv1.Job{job})

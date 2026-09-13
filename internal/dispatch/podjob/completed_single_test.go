@@ -76,8 +76,19 @@ func testCompletedReceiptBinding(t *testing.T, role string) {
 				wantCost = 75
 				unknown = true
 			case "missing_estimate":
+				// An absent estimated-cost label means "0 reserved", NOT a
+				// broken receipt. jobspec.go omits the label whenever
+				// EstimatedCostCents is 0 ("absence treated as 0 reserved —
+				// Pitfall 5"), which is exactly what the documented,
+				// validated --budget-reserve-per-dispatch-cents=0 ("disables
+				// pre-charge") produces on every Job. Rejecting it here made
+				// that supported configuration wedge every level: the read
+				// fails retryably, forever, at all five completion sites.
+				// UnknownCompletionUsage already tolerates the absence, so
+				// this gate was stricter than the helper it guards. The Pod's
+				// own reported usage still supplies the cost.
 				delete(job.Labels, "tideproject.k8s/estimated-cost")
-				wantError = true
+				delete(pod.Labels, "tideproject.k8s/estimated-cost")
 			case "invalid_profile":
 				job.Annotations = map[string]string{EndpointAnnotation: "broken"}
 				wantError = true
