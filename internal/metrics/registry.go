@@ -37,6 +37,35 @@ var dispatchLatencyBuckets = []float64{0.1, 0.5, 1, 5, 10, 30, 60, 300, 1800}
 // agentic tasks that routinely run for tens of minutes to hours.
 var taskDurationBuckets = []float64{30, 60, 120, 300, 600, 1200, 1800, 3600, 7200}
 
+// LevelsSuccessionBlocked and ProjectsBlocked are the package's first GAUGES.
+//
+// Everything else here is a counter or a histogram, which can only answer "how
+// many times did X happen". The states that actually page someone are levels —
+// "how many objects are stuck right now" — and a counter structurally cannot
+// express one: a run that blocks, is repaired, and blocks again looks identical
+// to a run wedged since yesterday. That blind spot covers precisely the failure
+// class this codebase's history is made of, including three states added while
+// hardening: a blocked succession, a level held at a non-approved verify exit,
+// and a terminally failed import holding every child.
+//
+// Both are refreshed wholesale from a periodic List rather than incremented at
+// each condition site. Increment/decrement bookkeeping drifts the moment a
+// reconcile is interrupted and resets to zero on every manager restart, which
+// would make the gauge lie in exactly the situations it exists to report.
+// Cardinality stays bounded: one series per level kind, one per blocked reason,
+// never per object.
+var (
+	LevelsSuccessionBlocked = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tide_levels_succession_blocked",
+		Help: "Levels whose succession is blocked right now (failed child or dead reporter Job), by level kind.",
+	}, []string{"level"})
+
+	ProjectsBlocked = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tide_projects_blocked",
+		Help: "Projects currently holding dispatch, by reason (billing_halt, failure_halt, verify_halt, budget_blocked, import_failed).",
+	}, []string{"reason"})
+)
+
 // WavesDispatchedTotal counts the number of Waves the orchestrator dispatched
 // to the executor pool, surfaced by Project / Phase / Plan (D-O2).
 //
@@ -292,6 +321,9 @@ func init() {
 		// Phase 21 OBSV-02:
 		CacheSavingsCentsTotal,
 		TaskDurationSeconds,
+		// Stuck-state gauges:
+		LevelsSuccessionBlocked,
+		ProjectsBlocked,
 	)
 
 	// Re-export Phase 2's ProviderRateLimitHitsTotal. The variable is a

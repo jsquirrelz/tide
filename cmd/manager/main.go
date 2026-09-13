@@ -1011,6 +1011,16 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Stuck-state gauges. Every other metric is a counter or histogram, which
+	// can only say how many times something happened; the states that page
+	// someone are levels ("N objects are stuck right now"). Refreshed from a
+	// List rather than incremented at each condition site, so it cannot drift
+	// on an interrupted reconcile or reset to zero on restart.
+	if err := mgr.Add(&controller.StuckGaugeRefresher{Client: mgr.GetClient()}); err != nil {
+		setupLog.Error(err, "unable to register stuck-gauge refresher")
+		os.Exit(1)
+	}
+
 	setupLog.Info("starting manager")
 	if err := mgr.Start(signalCtx); err != nil {
 		setupLog.Error(err, "problem running manager")
