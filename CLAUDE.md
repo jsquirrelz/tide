@@ -201,6 +201,7 @@ Established patterns, verified against the codebase 2026-07-30. Per-phase patter
 - **Prompt-template byte ratchets are STRICT** — trim a template, update its ratchet in the same commit. Ratchets cover the five planner/executor templates only (recorded decision: verifier/reduce/shadow templates are pinned by render tests instead).
 - **Every new loop-closing path gets ONE live billable proof** on a fresh kind cluster; cheap-tier laps shake out mechanics first. Evidence informs, the human decides (SYS-01 park; `tide approve --system`).
 - **Go's `-run` filter silently no-ops on zero matches; `pytest` hard-errors on a missing file target.** Cite test names that exist (grep first), and prefer directory-scoped pytest commands where a file is authored later in the same plan.
+- **A test filename ending in a GOOS/GOARCH suffix is silently excluded from the build.** `plan_park_arm_test.go` never compiled (`_arm` is a GOARCH), so `go test -run` said "no tests to run" and even `go vet` ignored a deliberate syntax error in it. Avoid `_arm`/`_arm64`/`_amd64`/`_linux`/`_darwin`/`_windows`/`_unix`/`_js`/`_wasm` before `_test.go`; when a new test "passes" without running, check `go list -f '{{range .IgnoredGoFiles}}{{.}}{{end}}' ./pkg/`. Same family as the `-run` no-op: both let a suite stay green without executing the assertion — which is why every new regression here is proven by mutation (revert the fix, expect RED).
 <!-- GSD:conventions-end -->
 
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->
