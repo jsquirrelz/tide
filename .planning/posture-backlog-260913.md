@@ -106,7 +106,32 @@ subresources make annotation↔status writes necessarily two calls.
 - The reporter declares success on a truncated child batch
   (`materialize.go:423` + `ChildrenAlreadyMaterialized:191` returning true on
   the first match) — dying after child 1 of N exits 0 and children 2..N never
-  exist. The `WinnerCarry` path skips that pre-check for exactly this reason.
+  exist, leaving the parent polling `observed < expected` forever. The
+  `WinnerCarry` path already skips that pre-check and relies on
+  `MaterializeChildCRDs`'s per-child `AlreadyExists` idempotency, which its
+  own comment calls "genuinely retry-safe without a higher-level pre-check".
+
+  **Investigated 2026-09-13; deliberately NOT fixed yet — the obvious fix is
+  wrong.** The pre-check is not a count guard, it is a PROVENANCE guard
+  (cascade-11, `materialize.go:156`): it stops a planner-Job completion from
+  materializing a spurious stub subtree for a parent whose real children were
+  applied out-of-band (the multi-doc `kubectl apply` race), and 62-15 later
+  taught it to ignore rescope-superseded children so a fresh re-plan is not
+  silently dropped. Replacing "≥1 child exists" with "expected count matches"
+  would re-open cascade-11 exactly: one real out-of-band child plus an
+  envelope wanting three would read as "incomplete" and author the stubs.
+
+  The discriminator that actually separates the two cases is NAME PROVENANCE,
+  not cardinality: on a truncated retry the existing children are a strict
+  subset of the names THIS envelope intends, whereas in cascade-11 the
+  existing child is not among them. A correct fix compares the envelope's
+  intended child names against what exists — skip when all are present,
+  proceed when the existing set is a subset of them, and keep the cascade-11
+  refusal when an unrelated child occupies the parent. That needs its own
+  plan and regressions covering cascade-11, the 62-15 rescope case, and
+  bare-Project bootstrap, all of which have hard-won behavior. Note the
+  current failure mode is fail-CLOSED (a visible stall), so shipping a rushed
+  guard change would trade a stall for silent subtree corruption.
 
 ## Discrete high-severity items
 
@@ -199,6 +224,13 @@ a green run.
   of dispatching a duplicate billable one.
 - **F-81** (`f852476b`) — receipt reads no longer require a reservation label
   that `--budget-reserve-per-dispatch-cents=0` never stamps.
+- **F-82** (`88eae722`) — the Plan's wave-arming stamp now commits in the SAME
+  write as its approval park, closing unapproved billable Task dispatch after
+  a lost park. Note the near-miss that found it: the regression initially
+  "passed" because the file was named `*_arm_test.go` and `_arm` is a GOARCH
+  suffix, so Go silently excluded it from the build — recorded in CLAUDE.md
+  beside the `-run` no-op gotcha, and the reason every fix here is proven by
+  mutation rather than by a green run.
 
 **Still open:** everything else above, most importantly the rest of structural
 cause 1 (child-succession has no failure or exhaustion arm), the remaining
