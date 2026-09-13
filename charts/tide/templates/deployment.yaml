@@ -1,3 +1,11 @@
+{{- /* Fail-closed replica/leader-election guard. The dispatch pools and the
+     budget reservation store are per-process, so concurrent reconcilers
+     double-dispatch billable Jobs and enforce every cap once per replica.
+     Standby replicas WITH leader election are fine and unaffected. */}}
+{{- if and (gt (int .Values.controllerManager.replicas) 1) (not .Values.leaderElection.enabled) }}
+{{- fail (printf "controllerManager.replicas=%d requires leaderElection.enabled=true: the dispatch pools and budget reservation store are per-process, so concurrent reconcilers double-dispatch billable Jobs and enforce each budget cap once per replica" (int .Values.controllerManager.replicas)) }}
+{{- end }}
+# replica-safety-guard-injected
 apiVersion: apps/v1
 kind: Deployment
 metadata:

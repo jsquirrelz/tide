@@ -197,6 +197,53 @@ func TestHelmDeploymentTemplateEmptyImageFailsRender(t *testing.T) {
 	}
 }
 
+// TestHelmDeploymentTemplateReplicasRequireLeaderElection pins the fail-open
+// that "replica enforcement" as a deployment gate was really hiding.
+//
+// The dispatch pools and the budget reservation store are per-process, so
+// scaling the manager past one replica with leader election off gives
+// concurrent reconcilers: the same Task dispatches a billable Job from every
+// replica, and each budget cap is enforced N times independently rather than
+// once. Neither half looks wrong alone — the replica count reads as ordinary
+// HA, and disabling leader election reads as a single-pod simplification — so
+// the combination has to be refused at render time.
+//
+// Standby replicas WITH leader election are correct and must keep rendering;
+// a guard that blocked those would push operators back to a single replica.
+func TestHelmDeploymentTemplateReplicasRequireLeaderElection(t *testing.T) {
+	chartDir := filepath.Join("..", "..", "..", "charts", "tide")
+
+	unsafe := exec.Command("helm", "template", "tide", chartDir,
+		"--set", "controllerManager.replicas=3",
+		"--set", "leaderElection.enabled=false",
+	)
+	out, err := unsafe.CombinedOutput()
+	if err == nil {
+		t.Fatal("replicas>1 with leaderElection.enabled=false must fail to render " +
+			"(concurrent reconcilers double-dispatch billable Jobs); it succeeded instead")
+	}
+	const wantFragment = "requires leaderElection.enabled=true"
+	if !strings.Contains(string(out), wantFragment) {
+		t.Fatalf("render error must explain the hazard (%q); got:\n%s", wantFragment, out)
+	}
+
+	for _, safe := range []struct {
+		name string
+		args []string
+	}{
+		{"standby replicas with leader election", []string{"--set", "controllerManager.replicas=3"}},
+		{"single replica without leader election", []string{"--set", "leaderElection.enabled=false"}},
+		{"defaults", nil},
+	} {
+		t.Run(safe.name, func(t *testing.T) {
+			cmd := exec.Command("helm", append([]string{"template", "tide", chartDir}, safe.args...)...)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("safe configuration must still render: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
 // TestHelmDeploymentTemplateBudgetReserveDefaultArg verifies that helm template
 // with default values renders --budget-reserve-per-dispatch-cents=100 in the
 // manager args and does NOT render --pricing-overrides-json (D-02/D-05, Phase 14-05).

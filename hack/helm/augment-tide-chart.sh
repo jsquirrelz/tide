@@ -311,6 +311,30 @@ if ARGS53_MARKER not in content:
         count=1,
     )
 
+# ── 8h-bis: replicas>1 with leader election OFF is a fail-open ──────────────
+# Scaling the manager past one replica with leaderElection.enabled=false
+# yields concurrent reconcilers, and the dispatch pools and the budget
+# reservation store are PER-PROCESS: the same Task dispatches a billable Job
+# from each replica, and every cap is enforced N times independently rather
+# than once. Nothing caught this combination, and neither half looks wrong
+# alone — the replica count reads as ordinary HA and disabling leader
+# election reads as a single-pod simplification.
+# Render-fail loudly, the same discipline as the verify-posture guard above:
+# a spend-bearing misconfiguration must never resolve silently. replicas>1
+# WITH leader election on is untouched and correct (standby replicas).
+REPLICA_MARKER = "# replica-safety-guard-injected"
+REPLICA_BLOCK = """{{- /* Fail-closed replica/leader-election guard. The dispatch pools and the
+     budget reservation store are per-process, so concurrent reconcilers
+     double-dispatch billable Jobs and enforce every cap once per replica.
+     Standby replicas WITH leader election are fine and unaffected. */}}
+{{- if and (gt (int .Values.controllerManager.replicas) 1) (not .Values.leaderElection.enabled) }}
+{{- fail (printf "controllerManager.replicas=%d requires leaderElection.enabled=true: the dispatch pools and budget reservation store are per-process, so concurrent reconcilers double-dispatch billable Jobs and enforce each budget cap once per replica" (int .Values.controllerManager.replicas)) }}
+{{- end }}
+# replica-safety-guard-injected
+"""
+if REPLICA_MARKER not in content:
+    content = REPLICA_BLOCK + content
+
 # ── 8i: Phase 59 (D-02/D-14/D-15) — generate-filter-levels-json arg ─────────
 # Adds the --generate-filter-levels-json manager arg carrying the chart's
 # subagent.generateFilter.levels map (mirrors --verify-levels-json's
