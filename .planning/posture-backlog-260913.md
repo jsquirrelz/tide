@@ -142,10 +142,43 @@ subresources make annotation↔status writes necessarily two calls.
   dispatch billable executor Jobs unapproved**, defeating the Phase 62 OVR-02
   invariant, unconditionally for a rescoped re-plan. F-82 made the arming and
   the park ONE write, so that specific fail-open is closed (the residual crash
-  state is now fail-closed: not armed, the Plan stalls). The guard ORDERING is
-  still unfixed — it is what turns any torn write in this handler from
-  self-healing into permanent, and Phase/Milestone place the equivalent guard
-  after their terminal/Running short-circuits with a comment explaining why.
+  state is now fail-closed: not armed, the Plan stalls).
+
+  **[FIXED — F-87, this entry's recommended fix was WRONG; do not retry it.]**
+  This entry said to fix the guard ORDERING, matching Phase/Milestone. That was
+  tried and reverted: moving the tasks-exist guard below the Running arm re-enters
+  the completion handler on EVERY Running reconcile, which drives ChildCount
+  succession early and clears an approved Plan straight out of Running. It fails
+  12 specs (`plan_gates_test.go:483` "after approval Plan must return to Running",
+  plus the Phase-52 replan and plan-check suites). Milestone gets away with that
+  placement because its completion handler IS its succession driver; Plan's also
+  owns the replan loop, plan-check entry and gate park, so it must run once per
+  planner completion, not once per reconcile. The `CR-03 partial-fix note` in
+  `plan_controller.go` was right that the plan path is "structurally different".
+
+  The real defect was the write ORDER inside the handler, and it was worse than
+  "torn writes become permanent": `budget.RollUpPlannerUsage` sat AFTER the
+  reporter spawn. The reporter materializes the Tasks that make the handler
+  unreachable, so an interruption between the two — a manager restart is enough,
+  no crash-during-write needed — meant the settlement was never ENTERED. Since it
+  never started it wrote no pending record, so its own documented recovery ("any
+  later completion or Project reconcile can help finish an interrupted
+  acknowledgement") had nothing to resume: the planner charge was dropped
+  permanently, and F-76's `budget.EffectiveCaps` then enforced the install-wide
+  spend cap against an undercount. Fixed by settling (and classifying billing
+  halt) BEFORE the spawn — an interruption now leaves the charge recorded and the
+  reporter un-spawned, which the marker-guarded retry completes. Regression
+  `TestPlanPlannerSettlementPrecedesReporterSpawn` fails the reporter Create and
+  requires the charge to already be recorded; mutation-proven.
+
+  **Milestone/Phase share the ordering but are NOT defective — do not "fix" them.**
+  Their children guard sits after their Running arm (`milestone:413` vs `:396`,
+  `phase:377` vs `:360`), so an interrupted reconcile re-enters and completes the
+  settlement; that recovery is exactly what `TestChildPlannerRollupRecovery`
+  exercises. Plan (`:357` vs `:375`) was the only level where that recovery arm
+  was structurally unreachable. The live hazard now is the inverse of this
+  entry's original advice: moving Milestone's or Phase's guard ABOVE their Running
+  arm for "symmetry" would reproduce this money bug at two more levels.
 - **[FIXED — F-84, `d8b79e9a`]** The reporter declared success on a truncated child batch
   (`materialize.go:423` + `ChildrenAlreadyMaterialized:191` returning true on
   the first match) — dying after child 1 of N exits 0 and children 2..N never
