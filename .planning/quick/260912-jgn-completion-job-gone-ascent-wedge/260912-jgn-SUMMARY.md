@@ -1,7 +1,7 @@
 ---
 quick: 260912-jgn
 title: Nil/deleted completion Job wedges level ascent after receipt binding
-status: in-progress
+status: complete
 ---
 
 # What happened
