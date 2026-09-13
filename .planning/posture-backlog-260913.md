@@ -176,9 +176,36 @@ subresources make annotation↔status writes necessarily two calls.
 - `docs/production.md` still says "at v1.0" / "Known limitations at v1.0" while
   the charts ship 0.0.11.
 
-## What was fixed today
+## What was fixed on 2026-09-13
 
-F-76 (chart-tier budget caps enforced; metrics TLS; watchNamespace cache
-scoping; readyz cache-sync) and F-77 (completion-Job absence terminal at the
-reader boundary, closing the half of the 260912-jgn wedge that reopened one
-frame later in the fallback).
+Every item below was verified against source first, fixed RED-first, and
+proven by mutation (reverting the fix turns its test red) rather than trusting
+a green run.
+
+- **F-76** (`c053c6a8`) — chart-tier budget caps enforced; metrics TLS;
+  watchNamespace cache scoping; readyz cache-sync.
+- **F-77** (`c053c6a8`) — completion-Job absence terminal at the reader
+  boundary, closing the half of the 260912-jgn wedge that reopened one frame
+  later inside the fallback's own re-Get.
+- **F-78** (`569177ad`) — blocked level-verify verdicts are HELD instead of
+  laundered into Succeeded/Complete-and-published; `tide resume` gained the
+  planner-level halt recovery it never had, so the hold is releasable rather
+  than a dead end. Strikes the "uncovered half of F-75" and the
+  "VerifyHalted laundered into Complete" items from cause 3, and closes the
+  "higher-level halt recovery" item F-63 carried open.
+- **F-79** (`ff99f3ce`) — an interrupted wave approval self-heals; strikes the
+  top item of structural cause 2.
+- **F-80** (`c324c616`) — the reduce judge re-adopts its in-flight Job instead
+  of dispatching a duplicate billable one.
+- **F-81** (`f852476b`) — receipt reads no longer require a reservation label
+  that `--budget-reserve-per-dispatch-cents=0` never stamps.
+
+**Still open:** everything else above, most importantly the rest of structural
+cause 1 (child-succession has no failure or exhaustion arm), the remaining
+consume-before-commit sites in cause 2 (System-loop rollback, the two budget
+bypasses, `checkReadinessGates`), the Plan completion handler's single-entry
+guard ordering in cause 3 — including the lost-park race that dispatches
+billable Tasks unapproved — the reporter's truncated-batch success, and the
+operator posture gaps (no gauges, no PDB, no alerting rules, unauthenticated
+metrics, egress-proxy resources, the helmify placeholder cert, the
+signing-secret re-render, and the missing `replicas > 1` guard).
