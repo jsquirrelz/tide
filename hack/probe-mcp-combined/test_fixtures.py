@@ -18,7 +18,7 @@ class WorkloadFixtureTests(unittest.TestCase):
     laps' assertions depend on those canned replies.
     """
 
-    TOOLS = ("memory_search", "memory_propose", "write_file")
+    TOOLS = ("memory_search", "memory_propose", "write_file", "alpha_read")
 
     def body(self, messages, tools=TOOLS, prompt="solve fixture helps-x now"):
         return {"model": "fixture-coder",
@@ -35,22 +35,35 @@ class WorkloadFixtureTests(unittest.TestCase):
         call = response["choices"][0]["message"]["tool_calls"][0]["function"]
         self.assertEqual(call["name"], "memory_search")
 
+    def turn(self, call_id, name, content):
+        return [{"role": "assistant", "content": None, "tool_calls": [
+                    {"id": call_id, "type": "function", "function": {"name": name, "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": call_id, "content": content}]
+
+    def test_mcp_is_exercised_alongside_memory(self):
+        # M3 is "read-only MCP plus memory on representative coding work", and
+        # the lap's upstream-forward and ledger-debit assertions still have to
+        # mean something on a workload run.
+        history = self.turn("c1", "memory_search", json.dumps({"records": [{"id": "svc-1"}]}))
+        response = inference(self.body(history), workload=self.script())
+        call = response["choices"][0]["message"]["tool_calls"][0]["function"]
+        self.assertEqual(call["name"], "alpha_read")
+
     def test_the_scripted_answer_for_the_matched_fixture_is_written(self):
-        searched = {"role": "assistant", "content": None, "tool_calls": [
-            {"id": "c1", "type": "function", "function": {"name": "memory_search", "arguments": "{}"}}]}
-        result = {"role": "tool", "tool_call_id": "c1", "content": json.dumps({"records": [{"id": "svc-1"}]})}
-        response = inference(self.body([searched, result]), workload=self.script())
+        history = (self.turn("c1", "memory_search", json.dumps({"records": [{"id": "svc-1"}]}))
+                   + self.turn("c2", "alpha_read", "alpha:nonce"))
+        response = inference(self.body(history), workload=self.script())
         call = response["choices"][0]["message"]["tool_calls"][0]["function"]
         self.assertEqual(call["name"], "write_file")
+        # The answer is the fixture's, NOT the MCP value -- a workload run is
+        # judged on the recalled decision, not on echoing the upstream read.
         self.assertEqual(json.loads(call["arguments"])["content"], "retry on 429 only")
 
     def test_a_deliberately_wrong_answer_is_scriptable(self):
-        response = inference(self.body([], prompt="solve fixture misleads-y now"), workload=self.script())
-        searched = {"role": "assistant", "content": None, "tool_calls": [
-            {"id": "c1", "type": "function", "function": {"name": "memory_search", "arguments": "{}"}}]}
-        result = {"role": "tool", "tool_call_id": "c1", "content": "{}"}
-        response = inference(self.body([searched, result], prompt="solve fixture misleads-y now"),
-                            workload=self.script())
+        history = (self.turn("c1", "memory_search", "{}")
+                   + self.turn("c2", "alpha_read", "alpha:nonce"))
+        response = inference(self.body(history, prompt="solve fixture misleads-y now"),
+                             workload=self.script())
         call = response["choices"][0]["message"]["tool_calls"][0]["function"]
         self.assertEqual(json.loads(call["arguments"])["content"], "internal/old/redact.go")
 
@@ -59,6 +72,37 @@ class WorkloadFixtureTests(unittest.TestCase):
         # be indistinguishable from a real model failure.
         with self.assertRaises(ValueError):
             inference(self.body([], prompt="no fixture marker here"), workload=self.script())
+
+    def planner_body(self, prompt="solve fixture helps-x now"):
+        system = ('You are the plan planner. Every child MUST have "kind" set to '
+                  'the exact string "Task".')
+        return {"model": "fixture-coder",
+                "messages": [{"role": "system", "content": system},
+                             {"role": "user", "content": prompt}],
+                "tools": [{"type": "function", "function": {"name": "ChildCRDEmission"}}]}
+
+    def test_the_planner_propagates_the_marker_into_the_child_task_prompt(self):
+        # The marker reaches the PLANNER via outcomePrompt, but the executor
+        # gets whatever prompt the planner emitted. Without propagation the
+        # executor's request carries no marker and is refused, which is exactly
+        # how the first workload lap failed.
+        response = inference(self.planner_body(), workload=self.script())
+        args = json.loads(response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])
+        self.assertIn("helps-x", args["children"][0]["prompt"])
+
+    def test_the_task_gate_does_not_encode_the_fixture_oracle(self):
+        # The gate is the system's own notion of done. If it asserted the
+        # oracle, a wrong answer could never reach Succeeded and
+        # falseSuccessRate would be structurally 0.
+        response = inference(self.planner_body(), workload=self.script())
+        args = json.loads(response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])
+        gate = args["children"][0]["spec"]["verification"]["gateCommand"]
+        self.assertNotIn("429", gate)
+        self.assertNotIn("alpha:", gate)
+
+    def test_a_planner_prompt_without_a_marker_is_refused(self):
+        with self.assertRaises(ValueError):
+            inference(self.planner_body(prompt="no marker"), workload=self.script())
 
     def test_without_the_workload_script_behaviour_is_unchanged(self):
         # The guard that keeps every other lap's canned responses intact.

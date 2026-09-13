@@ -51,6 +51,23 @@ def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_re
                         caps={"wallClockSeconds": 240, "iterations": 8},
                         verification={"phase": "Locked", "version": 1, "maxIterations": 1, "gateCommand": gate})
             child["prompt"] = "Call %s, then write its returned text exactly to result.txt." % mcp_tool
+            if workload:
+                # The marker reaches the planner through outcomePrompt, but the
+                # executor only ever sees the prompt the planner emitted — so it
+                # has to be carried across, or the executor's request arrives
+                # markerless and is refused.
+                joined = " ".join(str(m.get("content", "")) for m in messages)
+                marker = next((m for m in workload if m in joined), None)
+                if marker is None:
+                    raise ValueError("workload planner prompt carries no known fixture marker")
+                child["prompt"] = ("Recall the prior recorded decisions for this task, then write "
+                                   "the answer to result.txt. (fixture %s)" % marker)
+                # The system's own notion of done, deliberately NOT the
+                # fixture's oracle: if the gate asserted correctness, a wrong
+                # answer could never reach Succeeded and falseSuccessRate would
+                # be structurally 0.
+                spec["verification"]["gateCommand"] = (
+                    "python -c 'from pathlib import Path; assert Path(\"result.txt\").read_text().strip()'")
         call = ("ChildCRDEmission", {"planning_markdown": "# Combined qualification\n\nRead approved MCP evidence and persist the returned value.\n", "children": [child]})
     elif "GateDecision" in tools:
         decision = {"verdict": "APPROVED", "summary": "Fixture judge; independent command determines correctness.", "findings": []}
@@ -71,8 +88,15 @@ def inference(body, round_mode=None, block_first_round=False, mcp_tool="alpha_re
             raise ValueError("workload prompt carries no known fixture marker")
         if "memory_search" not in tools:
             raise ValueError("memory recall tools absent from executor")
+        if mcp_tool not in tools:
+            raise ValueError("approved MCP tool absent from executor")
+        # M3 is "read-only MCP PLUS memory on representative coding work", so
+        # the workload exercises both legs. It also keeps the lap's existing
+        # upstream-forward and ledger-debit assertions meaningful.
         if "memory_search" not in done:
             call = ("memory_search", {"query": "prior recorded decisions for this task"})
+        elif mcp_tool not in done:
+            call = (mcp_tool, {"key": "combined"})
         elif "write_file" not in done:
             call = ("write_file", {"path": "result.txt", "content": workload[marker]})
     else:
