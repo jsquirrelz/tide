@@ -948,6 +948,53 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 		}
 	}
 
+	// Phase 52 D-04/OQ3 (Rule 1 fix): must use the SAME Iteration-derived
+	// attempt formula as reconcilePlannerDispatch's own jobName/attempt sites
+	// — a hardcoded "-1" here silently broke PlanRolledUpUID's exactly-once
+	// budget-rollup marker comparison for any re-planned (attempt>1)
+	// completion, since planJobName would never match the attempt-2+ Job
+	// that was actually just processed.
+	planJobName := fmt.Sprintf("tide-plan-%s-%d", plan.UID, int(plan.Status.LoopStatus.Iteration)+1)
+
+	// Settle this planner attempt BEFORE the reporter spawn below, which is this
+	// handler's point of no return: the reporter materializes the Task children,
+	// and reconcilePlannerDispatch's tasks-exist guard short-circuits above the
+	// Running arm, so the first child to land makes this handler unreachable for
+	// the rest of the Plan's life. Settling downstream of that meant an
+	// interrupted reconcile — a manager restart is enough — never entered the
+	// settlement at all: with no pending record written, RollUpPlannerUsage's
+	// "any later completion or Project reconcile can help finish an interrupted
+	// acknowledgement" had nothing to resume, so the planner charge was dropped
+	// permanently and budget.EffectiveCaps enforced the install-wide cap against
+	// an undercount. Ordered first, an interruption leaves the charge recorded
+	// and the reporter un-spawned, which the marker-guarded retry then completes.
+	//
+	// A child marker and the Project tally are different API objects. The
+	// bounded settlement helper charges and records recovery state together,
+	// then acknowledges the source before allowing completion to advance.
+	if envReadOK && project != nil {
+		if err := budget.RollUpPlannerUsage(ctx, r.Client, project, plan, out.Usage, planJobName); err != nil {
+			return ctrl.Result{}, err
+		}
+		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
+			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "plan", plan.Name)
+		}
+	}
+
+	// Phase 13 D-04 layer 2: backstop — classify planner-envelope failure Reason.
+	// Guard on envReadOK: out.ExitCode/Reason are only valid when the envelope read succeeded.
+	// Kept beside the settlement, ahead of the reporter spawn, for the same
+	// reachability reason.
+	if envReadOK && out.ExitCode != 0 && project != nil {
+		var jobStart time.Time
+		if completedJob != nil {
+			jobStart = completedJob.CreationTimestamp.Time
+		}
+		if hErr := setBillingHaltIfNeeded(ctx, r.Client, project, out.Reason, jobStart); hErr != nil {
+			logger.Error(hErr, "setBillingHaltIfNeeded failed (non-fatal)", "plan", plan.Name)
+		}
+	}
+
 	// Spawn the tide-reporter reader Job in the project namespace (Option C).
 	// The reporter reads out.json from the PVC and materializes Task children.
 	// Children arrive via the Owns(&Task{}) / Owns(&Wave{}) watch once created.
@@ -960,13 +1007,6 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 	// durable per-attempt guard: the completed planner Job's UID, falling back to
 	// the deterministic planJobName when completedJob is nil (already TTL-GC'd or
 	// never observed).
-	// Phase 52 D-04/OQ3 (Rule 1 fix): must use the SAME Iteration-derived
-	// attempt formula as reconcilePlannerDispatch's own jobName/attempt sites
-	// — a hardcoded "-1" here silently broke PlanRolledUpUID's exactly-once
-	// budget-rollup marker comparison below for any re-planned (attempt>1)
-	// completion, since planJobName would never match the attempt-2+ Job
-	// that was actually just processed.
-	planJobName := fmt.Sprintf("tide-plan-%s-%d", plan.UID, int(plan.Status.LoopStatus.Iteration)+1)
 	spawnKey := planJobName
 	if completedJob != nil {
 		spawnKey = string(completedJob.UID)
@@ -1054,30 +1094,6 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 		}
 	} else if r.Deps.ReporterImage == "" {
 		logger.V(1).Info("skipping reporter Job spawn: ReporterImage not configured", "plan", plan.Name)
-	}
-
-	// A child marker and the Project tally are different API objects. The
-	// bounded settlement helper charges and records recovery state together,
-	// then acknowledges the source before allowing completion to advance.
-	if envReadOK && project != nil {
-		if err := budget.RollUpPlannerUsage(ctx, r.Client, project, plan, out.Usage, planJobName); err != nil {
-			return ctrl.Result{}, err
-		}
-		if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, out.Usage.PricingFallbackModel); fbErr != nil {
-			logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "plan", plan.Name)
-		}
-	}
-
-	// Phase 13 D-04 layer 2: backstop — classify planner-envelope failure Reason.
-	// Guard on envReadOK: out.ExitCode/Reason are only valid when the envelope read succeeded.
-	if envReadOK && out.ExitCode != 0 && project != nil {
-		var jobStart time.Time
-		if completedJob != nil {
-			jobStart = completedJob.CreationTimestamp.Time
-		}
-		if hErr := setBillingHaltIfNeeded(ctx, r.Client, project, out.Reason, jobStart); hErr != nil {
-			logger.Error(hErr, "setBillingHaltIfNeeded failed (non-fatal)", "plan", plan.Name)
-		}
 	}
 
 	// REQ-7a: stamp ValidationState=Validated so reconcileWaveMaterialization

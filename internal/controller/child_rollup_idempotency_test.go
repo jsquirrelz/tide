@@ -662,3 +662,94 @@ var _ = Describe("ChildRollupIdempotency — Plan level ADOPT-02+04 (D-03a new m
 		}, 2*time.Second, 200*time.Millisecond).Should(Succeed())
 	})
 })
+
+// TestPlanPlannerSettlementPrecedesReporterSpawn pins the ORDER the Plan
+// settlement depends on, which TestChildPlannerRollupRecovery cannot see: it
+// calls handlePlannerJobCompletion directly and repeatedly, so it proves the
+// rollup never double-charges when re-run — never that the handler is still
+// reachable to be re-run at all.
+//
+// It is not. reconcilePlannerDispatch's tasks-exist guard short-circuits ABOVE
+// the Running arm, so the first Task the reporter materializes makes this
+// handler unreachable for the rest of the Plan's life. (That guard placement is
+// load-bearing elsewhere — moving it re-enters the handler on every Running
+// reconcile and drives ChildCount succession early, which breaks the approved-
+// Plan-stays-Running contract in plan_gates_test.go. The order of the writes is
+// the fix, not the guard.)
+//
+// So every write downstream of the reporter spawn is a last chance. The planner
+// settlement was downstream of it: an interrupted reconcile — a manager restart
+// suffices — never entered RollUpPlannerUsage, and because it never started, no
+// pending record existed for its own "any later completion or Project reconcile
+// can help finish an interrupted acknowledgement" to resume. The charge was
+// dropped permanently, and budget.EffectiveCaps then enforced the install-wide
+// cap against an undercount.
+//
+// The spawn is failed here to stand in for any interruption at that seam: the
+// charge must already be recorded when the point of no return is reached.
+func TestPlanPlannerSettlementPrecedesReporterSpawn(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := batchv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
+	project := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "fixture", UID: "project-uid"}}
+	ms := &tideprojectv1alpha3.Milestone{
+		ObjectMeta: metav1.ObjectMeta{Name: "milestone", Namespace: "fixture", UID: "milestone-uid"},
+		Spec:       tideprojectv1alpha3.MilestoneSpec{ProjectRef: project.Name}}
+	ph := &tideprojectv1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "phase", Namespace: "fixture", UID: "phase-uid"},
+		Spec:       tideprojectv1alpha3.PhaseSpec{MilestoneRef: ms.Name}}
+	plan := &tideprojectv1alpha3.Plan{
+		ObjectMeta: metav1.ObjectMeta{Name: "plan", Namespace: "fixture", UID: "plan-uid"},
+		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: ph.Name},
+		Status:     tideprojectv1alpha3.PlanStatus{Phase: tideprojectv1alpha3.LevelPhaseRunning}}
+
+	base := fake.NewClientBuilder().WithScheme(scheme).
+		WithObjects(project, ms, ph, plan).
+		WithStatusSubresource(project, ms, ph, plan).
+		WithIndex(&tideprojectv1alpha3.Task{}, taskPlanRefIndexKey, func(obj client.Object) []string {
+			return []string{obj.(*tideprojectv1alpha3.Task).Spec.PlanRef}
+		}).Build()
+	c := interceptor.NewClient(base, interceptor.Funcs{
+		Create: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if _, ok := obj.(*batchv1.Job); ok {
+				return fmt.Errorf("fixture lost the reporter spawn")
+			}
+			return cl.Create(ctx, obj, opts...)
+		},
+	})
+
+	reader := newMapEnvReader()
+	reader.SetOut(string(plan.UID), pkgdispatch.EnvelopeOut{
+		TaskUID: string(plan.UID),
+		Usage:   pkgdispatch.Usage{InputTokens: 8, OutputTokens: 2, EstimatedCostCents: 10, CostUnknown: true}})
+
+	r := &PlanReconciler{Client: c, Scheme: scheme,
+		Deps: PlannerReconcilerDeps{EnvReader: reader, ReporterImage: "tide-reporter:test"}}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(plan), plan); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.handlePlannerJobCompletion(ctx, plan, nil); err == nil {
+		t.Fatal("fixture must fail the reporter spawn so the interruption is observable")
+	}
+
+	if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+		t.Fatal(err)
+	}
+	if project.Status.Budget.CostSpentCents != 10 || project.Status.Budget.TokensSpent != 10 {
+		t.Fatalf("planner charge was not settled before the reporter spawn, so an interruption there drops it permanently (budget=%+v)",
+			project.Status.Budget)
+	}
+	if err := base.Get(ctx, client.ObjectKeyFromObject(plan), plan); err != nil {
+		t.Fatal(err)
+	}
+	if plan.Status.PlanRolledUpUID != "tide-plan-plan-uid-1" {
+		t.Fatalf("settlement acknowledgement missing on the Plan: %q", plan.Status.PlanRolledUpUID)
+	}
+}
