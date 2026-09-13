@@ -88,6 +88,37 @@ func resolveTideBinary() string {
 	return p
 }
 
+// runImportEnvelopes execs `tide import-envelopes <bundle>` from dir so the
+// CLI's designed CWD write of project.yaml (D-05: the operator applies it)
+// lands there instead of the repo tree. cmd.Dir changes what relative paths
+// resolve against, so the kubeconfig and bundle are absolutized first; the
+// binary too, unless it is a bare name (which stays a PATH lookup).
+func runImportEnvelopes(dir, bundle, namespace string) ([]byte, error) {
+	tideBin := resolveTideBinary()
+	if filepath.Base(tideBin) != tideBin {
+		abs, err := filepath.Abs(tideBin)
+		if err != nil {
+			return nil, err
+		}
+		tideBin = abs
+	}
+	absKubeconfig, err := filepath.Abs(kubeconfigPath)
+	if err != nil {
+		return nil, err
+	}
+	absBundle, err := filepath.Abs(bundle)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, tideBin,
+		"--kubeconfig", absKubeconfig,
+		"import-envelopes", absBundle,
+		"--namespace", namespace,
+	)
+	cmd.Dir = dir
+	return cmd.CombinedOutput()
+}
+
 var _ = Describe("Import resume E2E", Label("kind", "long"), func() {
 
 	// -----------------------------------------------------------------------
@@ -135,12 +166,7 @@ var _ = Describe("Import resume E2E", Label("kind", "long"), func() {
 			// ----------------------------------------------------------------
 			smallFixtureDir := filepath.Join("testdata", "import-small-fixture")
 			By("Importing small fixture via tide import-envelopes (real CLI)")
-			importCmd := exec.CommandContext(ctx, tideBin,
-				"--kubeconfig", kubeconfigPath,
-				"import-envelopes", smallFixtureDir,
-				"--namespace", importResumeNS,
-			)
-			importOut, err := importCmd.CombinedOutput()
+			importOut, err := runImportEnvelopes(GinkgoT().TempDir(), smallFixtureDir, importResumeNS)
 			Expect(err).NotTo(HaveOccurred(),
 				"tide import-envelopes of small fixture: %s", importOut)
 			GinkgoWriter.Printf("import-envelopes (small fixture): %s\n", importOut)
@@ -219,22 +245,17 @@ var _ = Describe("Import resume E2E", Label("kind", "long"), func() {
 
 			// (4c) import the freshly-exported bundle into a FRESH namespace.
 			By("(4c) tide import-envelopes of freshly-exported bundle into fresh namespace")
-			importRTCmd := exec.CommandContext(ctx, tideBin,
-				"--kubeconfig", kubeconfigPath,
-				"import-envelopes", exportedBundle,
-				"--namespace", importResumeRoundtripNS,
-			)
-			importRTOut, err := importRTCmd.CombinedOutput()
+			importRTDir := GinkgoT().TempDir()
+			importRTOut, err := runImportEnvelopes(importRTDir, exportedBundle, importResumeRoundtripNS)
 			Expect(err).NotTo(HaveOccurred(),
 				"tide import-envelopes of exported bundle: %s", importRTOut)
 			GinkgoWriter.Printf("import-envelopes (round-trip): %s\n", importRTOut)
 
-			// The import-envelopes writes project.yaml to CWD. Register cleanup
-			// BEFORE the apply so a failed apply doesn't leak the file into the repo.
-			defer func() { _ = os.Remove("project.yaml") }()
+			// import-envelopes writes project.yaml to its CWD — importRTDir here,
+			// so the repo tree never sees it; apply it from there.
 			By("(4c) Applying the project.yaml written by import-envelopes to the round-trip namespace")
 			applyRTCmd := exec.CommandContext(ctx, "kubectl", "--kubeconfig", kubeconfigPath,
-				"apply", "-f", "project.yaml",
+				"apply", "-f", filepath.Join(importRTDir, "project.yaml"),
 				"-n", importResumeRoundtripNS,
 				"--timeout=30s",
 			)
@@ -290,7 +311,6 @@ var _ = Describe("Import resume E2E", Label("kind", "long"), func() {
 		})
 
 		It("imports salvage fixture, asserts 0 {milestone,phase} planner Jobs + $0 re-paid cost (D-11b/D-14/D-17)", func() {
-			tideBin := resolveTideBinary()
 
 			// ----------------------------------------------------------------
 			// Step 1: import the salvage-20260618 bundle into importResumeSalvageNS.
@@ -301,12 +321,7 @@ var _ = Describe("Import resume E2E", Label("kind", "long"), func() {
 			// ----------------------------------------------------------------
 			salvageFixtureDir := filepath.Join("..", "..", "..", "examples", "projects", "dogfood", "salvage-20260618")
 			By("Importing salvage-20260618 fixture via tide import-envelopes (real CLI)")
-			importCmd := exec.CommandContext(ctx, tideBin,
-				"--kubeconfig", kubeconfigPath,
-				"import-envelopes", salvageFixtureDir,
-				"--namespace", importResumeSalvageNS,
-			)
-			importOut, err := importCmd.CombinedOutput()
+			importOut, err := runImportEnvelopes(GinkgoT().TempDir(), salvageFixtureDir, importResumeSalvageNS)
 			Expect(err).NotTo(HaveOccurred(),
 				"tide import-envelopes of salvage fixture: %s", importOut)
 			GinkgoWriter.Printf("import-envelopes (salvage): %s\n", importOut)
@@ -461,7 +476,6 @@ var _ = Describe("Import resume E2E", Label("kind", "long"), func() {
 		})
 
 		It("imports partial fixture, re-plans incomplete plan, drains to Project=Complete (RESUME-PARTIAL-03)", func() {
-			tideBin := resolveTideBinary()
 
 			partialFixtureDir := filepath.Join("testdata", "import-partial-fixture")
 
@@ -474,12 +488,7 @@ var _ = Describe("Import resume E2E", Label("kind", "long"), func() {
 			//     NO envelope for plan-incomplete (eeeeeeee UID absent from tgz)
 			// ----------------------------------------------------------------
 			By("Importing partial fixture via tide import-envelopes (real CLI)")
-			importCmd := exec.CommandContext(ctx, tideBin,
-				"--kubeconfig", kubeconfigPath,
-				"import-envelopes", partialFixtureDir,
-				"--namespace", importResumePartialNS,
-			)
-			importOut, err := importCmd.CombinedOutput()
+			importOut, err := runImportEnvelopes(GinkgoT().TempDir(), partialFixtureDir, importResumePartialNS)
 			Expect(err).NotTo(HaveOccurred(),
 				"tide import-envelopes of partial fixture: %s", importOut)
 			GinkgoWriter.Printf("import-envelopes (partial fixture): %s\n", importOut)
