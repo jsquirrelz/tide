@@ -1,7 +1,7 @@
 ---
 quick: 260913-pyl
 title: Stop the kind import specs leaking project.yaml into the repo tree
-status: in-progress
+status: complete
 mode: quick-inline
 production_gate: BLOCKED
 ---

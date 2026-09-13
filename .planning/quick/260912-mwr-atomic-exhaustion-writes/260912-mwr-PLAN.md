@@ -1,7 +1,7 @@
 ---
 quick: 260912-mwr
 title: Commit exhaustion phase + ExitReason in one status write at every level
-status: in-progress
+status: complete
 mode: quick-validate-inline
 production_gate: BLOCKED
 ---
