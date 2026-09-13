@@ -66,17 +66,38 @@ arm.**
   conflict partway through the loop strands those Tasks permanently. Needs no
   crash. The idempotent clear is now re-run by the short-circuit instead of
   being skipped, so a partial application self-heals.
-- System-loop rollback (`experiment_controller.go:1034`) consumes its trigger
-  before writing `Phase=RolledBack`; the Project spec reverts but the
-  experiment still reads Succeeded. `Status.RolledBackAt` is persisted before
-  the consume and would be the perfect detector — it has zero non-test readers.
-- One-shot budget bypass (`project_controller.go:2425`) and the push-lease
-  bypass (`:1495`, which also deletes the failed Job before clearing the phase)
-  have the same shape. The TTL bypass form is immune, which is why `cap.go:73`
-  already calls it "raceless".
-- `checkReadinessGates` (`task_controller.go:1278`) spends the approval several
-  frames before dispatch is durable, reachable without a crash via the vendor
-  gate or slot acquisition parking.
+- **[FIXED — F-83, `a3cd499d`]** System-loop rollback
+  (`experiment_controller.go:1034`) consumed its trigger before writing
+  `Phase=RolledBack`; the Project spec reverted but the experiment read
+  Succeeded forever. `Status.RolledBackAt` is persisted before the consume and
+  was the perfect detector with zero readers — the arm now enters on it, skips
+  re-applying the revert, and completes the terminal write. This was the ONLY
+  genuinely permanent member of this cause.
+
+**The other three in this cause were investigated 2026-09-13 and are NOT
+defects — do not "fix" them.** They are the deliberate T-04-G2 trade that
+`level_status.go:173` documents: consume the one-shot annotation before the
+status write, explicitly preferring a LOST approval over a DOUBLE-FIRED one.
+Each keeps the two properties that make that trade sound — accurate persisted
+state and a self-evident recovery prompt — so the cost is one wasted operator
+round-trip, not a wedge. Recording the verification so a later pass does not
+mistake intent for a bug and reintroduce double-fire risk:
+
+- `checkReadinessGates` (`task_controller.go:1276`) consumes `approve-task`
+  and can then park at the vendor gate or on slot acquisition. The inline
+  comment's claim that a gated Task "never reaches this point without also
+  being dispatch-ready" is false — but the next reconcile re-parks it at
+  AwaitingApproval via `patchTaskAwaitingApproval`, which is visible and
+  re-approvable.
+- One-shot budget bypass (`project_controller.go:2425`): the phase stays
+  `BudgetExceeded` and re-annotating makes `IsBypassed` true again, so the arm
+  re-enters and clears. The TTL form is immune, which is why `cap.go` already
+  calls it "raceless".
+- Push-lease bypass (`project_controller.go:1495`): consumes, deletes the
+  terminal failed push Job, then clears the phase. An interruption leaves the
+  phase `PushLeaseFailed` (halted and visible); re-annotating re-enters, and
+  the already-deleted Job is a tolerated NotFound. Evidence loss is real but
+  recovery is not blocked.
 
 ## Structural cause 3 — cross-object and metadata↔status splits
 
@@ -116,7 +137,7 @@ subresources make annotation↔status writes necessarily two calls.
   still unfixed — it is what turns any torn write in this handler from
   self-healing into permanent, and Phase/Milestone place the equivalent guard
   after their terminal/Running short-circuits with a comment explaining why.
-- The reporter declares success on a truncated child batch
+- **[FIXED — F-84, `d8b79e9a`]** The reporter declared success on a truncated child batch
   (`materialize.go:423` + `ChildrenAlreadyMaterialized:191` returning true on
   the first match) — dying after child 1 of N exits 0 and children 2..N never
   exist, leaving the parent polling `observed < expected` forever. The
@@ -124,8 +145,8 @@ subresources make annotation↔status writes necessarily two calls.
   `MaterializeChildCRDs`'s per-child `AlreadyExists` idempotency, which its
   own comment calls "genuinely retry-safe without a higher-level pre-check".
 
-  **Investigated 2026-09-13; deliberately NOT fixed yet — the obvious fix is
-  wrong.** The pre-check is not a count guard, it is a PROVENANCE guard
+  **Fixed with the provenance discriminator, NOT a count compare.** The
+  pre-check is not a count guard, it is a PROVENANCE guard
   (cascade-11, `materialize.go:156`): it stops a planner-Job completion from
   materializing a spurious stub subtree for a parent whose real children were
   applied out-of-band (the multi-doc `kubectl apply` race), and 62-15 later
@@ -142,9 +163,11 @@ subresources make annotation↔status writes necessarily two calls.
   proceed when the existing set is a subset of them, and keep the cascade-11
   refusal when an unrelated child occupies the parent. That needs its own
   plan and regressions covering cascade-11, the 62-15 rescope case, and
-  bare-Project bootstrap, all of which have hard-won behavior. Note the
-  current failure mode is fail-CLOSED (a visible stall), so shipping a rushed
-  guard change would trade a stall for silent subtree corruption.
+  bare-Project bootstrap — all of which the shipped fix now carries. The
+  pre-check takes the intended child names, refuses when any live child is
+  unclaimed by the envelope (cascade-11 unchanged), skips only when every
+  intended name is present, and otherwise proceeds so the per-child
+  AlreadyExists idempotency fills the gap.
 
 ## Discrete high-severity items
 
@@ -237,6 +260,12 @@ a green run.
   of dispatching a duplicate billable one.
 - **F-81** (`f852476b`) — receipt reads no longer require a reservation label
   that `--budget-reserve-per-dispatch-cents=0` never stamps.
+- **F-83** (`a3cd499d`) — an interrupted System-loop rollback now completes via
+  its own durable `RolledBackAt` marker instead of reporting an applied
+  promotion forever.
+- **F-84** (`d8b79e9a`) — the reporter completes a truncated child batch
+  instead of reporting it materialized, using name provenance so cascade-11's
+  spurious-stub refusal is preserved exactly.
 - **F-82** (`88eae722`) — the Plan's wave-arming stamp now commits in the SAME
   write as its approval park, closing unapproved billable Task dispatch after
   a lost park. Note the near-miss that found it: the regression initially
@@ -245,12 +274,11 @@ a green run.
   beside the `-run` no-op gotcha, and the reason every fix here is proven by
   mutation rather than by a green run.
 
-**Still open:** everything else above, most importantly the rest of structural
-cause 1 (child-succession has no failure or exhaustion arm), the remaining
-consume-before-commit sites in cause 2 (System-loop rollback, the two budget
-bypasses, `checkReadinessGates`), the Plan completion handler's single-entry
-guard ordering in cause 3 — including the lost-park race that dispatches
-billable Tasks unapproved — the reporter's truncated-batch success, and the
-operator posture gaps (no gauges, no PDB, no alerting rules, unauthenticated
+**Still open:** structural cause 1 in full (child-succession has no failure or
+exhaustion arm) — now the largest remaining item; the Plan completion
+handler's single-entry guard ordering in cause 3 (the lost-park race itself is
+closed by F-82, but the ordering is what makes any torn write there permanent
+rather than self-healing); the non-atomic cross-object `setVerifyHaltIfNeeded`
+write whose error is swallowed; and the operator posture gaps (no gauges, no PDB, no alerting rules, unauthenticated
 metrics, egress-proxy resources, the helmify placeholder cert, the
 signing-secret re-render, and the missing `replicas > 1` guard).
