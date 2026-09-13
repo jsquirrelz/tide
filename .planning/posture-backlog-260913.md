@@ -28,10 +28,17 @@ authoritatively permanent. Boundary-push and wave-integration both solved this
 with a `.status` attempt tally plus a declared terminal; succession has
 neither.
 
-- A **Failed** child leaves Milestone/Phase polling forever
+- **[PARTLY FIXED — F-85, `4818f2a9`]** A **Failed** child leaves Milestone/Phase polling forever
   (`milestone_controller.go:1074`, `phase_controller.go:988`);
   `boundarySatisfiedBy` accepts only Succeeded/Culled and nothing rolls a child
-  failure up. Human-only escape.
+  failure up. Human-only escape — which is DELIBERATE (`tide resume
+  --retry-failed` resets Failed levels at all four kinds, and auto-failing the
+  parent would cascade a recoverable stall into a terminal one). What was
+  actually broken was visibility: planner-level failures raise no FailureHalt,
+  so the only trace was a V(1) log. F-85 adds `ConditionSuccessionBlocked`
+  (naming the failed children and the recovery verb) at the three planner
+  deferral arms. Still open: the same signal for Plan→Task, and whether a
+  conservative-profile run should escalate rather than wait.
 - `observed < expected` children polls forever at four levels
   (`project_controller.go:2379`, `milestone:1047`, `phase:963`, `plan:1164`)
   and **nothing handles a failed reporter Job** at those levels, though the
@@ -260,6 +267,10 @@ a green run.
   of dispatching a duplicate billable one.
 - **F-81** (`f852476b`) — receipt reads no longer require a reservation label
   that `--budget-reserve-per-dispatch-cents=0` never stamps.
+- **F-85** (`4818f2a9`) — a Failed child now raises an operator-visible
+  `SuccessionBlocked` condition instead of stalling its parent silently; the
+  stall semantics are unchanged (still recovered by `tide resume
+  --retry-failed`), only the invisibility is fixed.
 - **F-83** (`a3cd499d`) — an interrupted System-loop rollback now completes via
   its own durable `RolledBackAt` marker instead of reporting an applied
   promotion forever.
