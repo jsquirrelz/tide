@@ -275,10 +275,17 @@ subresources make annotation↔status writes necessarily two calls.
 
 ## Operator posture gaps (chart/manager, beyond F-76)
 
-- **No gauges anywhere** — every metric is a counter or histogram, so
+- **No gauges anywhere** — CONFIRMED 2026-09-13 by count: `internal/metrics/
+  registry.go` has 14 `NewCounterVec` and 2 `NewHistogramVec`, zero gauges. So
   budget-blocked, halted-verification, stuck-wave and pool-saturation are
   invisible to alerting. This is exactly the failure class this codebase's own
-  history is made of.
+  history is made of — and this session added three MORE states that a gauge
+  would surface and a counter will not: `ConditionSuccessionBlocked` (F-85/F-88),
+  a level held at a non-approved verify exit (F-78), and a terminally failed
+  import holding every child (F-89). Each is a LEVEL, not an event: the useful
+  alert is "N objects are stuck right now", which a counter cannot express.
+  Next engineering item; not started — it needs new metrics plus wiring at each
+  condition site plus a verification lap, so it wants a clean context.
 - No `PodDisruptionBudget`, no `PrometheusRule`, no on-call runbook; a node
   drain takes down the only `failurePolicy: Fail` webhook backend.
 - Metrics are unauthenticated (the `metrics-auth` RBAC grant has no consumer);
@@ -288,9 +295,24 @@ subresources make annotation↔status writes necessarily two calls.
   ResourceQuota requiring limits.
 - `metrics-certs.yaml` ships unsubstituted `SERVICE_NAME`/`SERVICE_NAMESPACE`
   helmify placeholders, creating a garbage Certificate on every install.
-- `signing-secret.yaml` guards on `lookup`, which returns nil under
-  `helm template` and Argo CD's default render path — the HMAC key regenerates
-  on every sync, invalidating in-flight credproxy tokens.
+- **`signing-secret.yaml` — CONFIRMED, and it is a FIX-SHAPE FORK, not a
+  mechanical fix. Do not pick one unilaterally.** The template guards on
+  `lookup`, which returns nil with no cluster, so `helm template` (and Argo CD's
+  default render path) mints a FRESH `randAlphaNum 64` every sync and the applied
+  manifest overwrites the live Secret, invalidating in-flight credproxy tokens.
+  `helm.sh/resource-policy: keep` does not help — Argo applies the manifest
+  directly. Investigated 2026-09-13; the options each cost something visible:
+  (a) add a `signingKey.value` so GitOps supplies the key explicitly — correct,
+  but `values.yaml` is a FIXED contract and additions need the user's call;
+  (b) render-`fail` when `lookup` is unavailable — fail-closed and needs no
+  values change, but breaks EVERY Argo render rather than silently corrupting,
+  which is a large unilateral behaviour change;
+  (c) stop shipping the Secret and require it out-of-band — cleanest, most
+  breaking.
+  REJECTED while investigating: deriving the key deterministically from
+  release/namespace so re-renders are stable. It removes the rotation but makes
+  an HMAC signing key guessable from public inputs — a security regression
+  traded for an availability fix.
 - **[FIXED — F-90 `422b81c2` + F-91 `b510aee2`]** Nothing guarded `replicas > 1`
   with leader election disabled; the pools and reservation store are
   per-process, so N replicas means N× the concurrency cap and N× reservation
