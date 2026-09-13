@@ -188,69 +188,120 @@ type tidepoolProbe struct {
 // parent must be one of *Project, *Milestone, *Phase, or *Plan. Any other type
 // (or a List error) returns (false, err-or-nil) so the caller proceeds to
 // materialize — fail-open preserves bare-Project bootstrap.
-func ChildrenAlreadyMaterialized(ctx context.Context, c client.Client, parent metav1.Object) (bool, error) {
+func ChildrenAlreadyMaterialized(ctx context.Context, c client.Client, parent metav1.Object, intended []string) (bool, error) {
+	existing, err := existingChildNames(ctx, c, parent)
+	if err != nil {
+		return false, err
+	}
+	if len(existing) == 0 {
+		// Fresh bootstrap (including bare-Project self-bootstrap): nothing to
+		// be idempotent about.
+		return false, nil
+	}
+
+	want := make(map[string]struct{}, len(intended))
+	for _, n := range intended {
+		want[n] = struct{}{}
+	}
+
+	// cascade-11 refusal, unchanged in effect: a live child this envelope does
+	// NOT claim means the parent's real children came from somewhere else (the
+	// multi-doc kubectl apply race). Authoring on top of them is exactly the
+	// spurious stub subtree this guard exists to prevent, so report
+	// already-materialized and let the caller skip.
+	for _, n := range existing {
+		if _, ours := want[n]; !ours {
+			return true, nil
+		}
+	}
+
+	// Every live child is one this envelope intends, so the only question left
+	// is whether the previous run finished. A STRICT SUBSET means it did not —
+	// the reporter died partway through its per-child Create loop — and the old
+	// "≥1 child exists" test reported that truncated batch as complete, exited
+	// 0, and left the remaining children uncreated with the parent polling
+	// observed<expected forever. Proceed instead; MaterializeChildCRDs is
+	// per-child AlreadyExists-idempotent, so the overlap is free.
+	have := make(map[string]struct{}, len(existing))
+	for _, n := range existing {
+		have[n] = struct{}{}
+	}
+	for _, n := range intended {
+		if _, present := have[n]; !present {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// existingChildNames returns the names of parent's live (non-rescope-superseded)
+// children of its expected child kind. Membership is the parent-specRef field —
+// set synchronously at child-apply time, so it is race-free — with
+// metav1.IsControlledBy as a belt-and-suspenders fallback for the ownerRef the
+// child's own reconciler sets asynchronously.
+//
+// An unknown parent type returns no names, which makes the caller fail open
+// (proceed to materialize) and preserves bare-Project bootstrap.
+func existingChildNames(ctx context.Context, c client.Client, parent metav1.Object) ([]string, error) {
 	ns := parent.GetNamespace()
 	name := parent.GetName()
+	var names []string
 
 	switch p := parent.(type) {
 	case *tideprojectv1alpha3.Project:
 		var children tideprojectv1alpha3.MilestoneList
 		if err := c.List(ctx, &children, client.InNamespace(ns)); err != nil {
-			return false, fmt.Errorf("idempotency: list milestones: %w", err)
+			return nil, fmt.Errorf("idempotency: list milestones: %w", err)
 		}
 		for i := range children.Items {
 			if rescopeSupersededChild(&children.Items[i]) {
 				continue
 			}
 			if children.Items[i].Spec.ProjectRef == name || metav1.IsControlledBy(&children.Items[i], p) {
-				return true, nil
+				names = append(names, children.Items[i].Name)
 			}
 		}
 	case *tideprojectv1alpha3.Milestone:
 		var children tideprojectv1alpha3.PhaseList
 		if err := c.List(ctx, &children, client.InNamespace(ns)); err != nil {
-			return false, fmt.Errorf("idempotency: list phases: %w", err)
+			return nil, fmt.Errorf("idempotency: list phases: %w", err)
 		}
 		for i := range children.Items {
 			if rescopeSupersededChild(&children.Items[i]) {
 				continue
 			}
 			if children.Items[i].Spec.MilestoneRef == name || metav1.IsControlledBy(&children.Items[i], p) {
-				return true, nil
+				names = append(names, children.Items[i].Name)
 			}
 		}
 	case *tideprojectv1alpha3.Phase:
 		var children tideprojectv1alpha3.PlanList
 		if err := c.List(ctx, &children, client.InNamespace(ns)); err != nil {
-			return false, fmt.Errorf("idempotency: list plans: %w", err)
+			return nil, fmt.Errorf("idempotency: list plans: %w", err)
 		}
 		for i := range children.Items {
 			if rescopeSupersededChild(&children.Items[i]) {
 				continue
 			}
 			if children.Items[i].Spec.PhaseRef == name || metav1.IsControlledBy(&children.Items[i], p) {
-				return true, nil
+				names = append(names, children.Items[i].Name)
 			}
 		}
 	case *tideprojectv1alpha3.Plan:
 		var children tideprojectv1alpha3.TaskList
 		if err := c.List(ctx, &children, client.InNamespace(ns)); err != nil {
-			return false, fmt.Errorf("idempotency: list tasks: %w", err)
+			return nil, fmt.Errorf("idempotency: list tasks: %w", err)
 		}
 		for i := range children.Items {
 			if rescopeSupersededChild(&children.Items[i]) {
 				continue
 			}
 			if children.Items[i].Spec.PlanRef == name || metav1.IsControlledBy(&children.Items[i], p) {
-				return true, nil
+				names = append(names, children.Items[i].Name)
 			}
 		}
-	default:
-		// Unknown parent type — fail open (proceed to materialize). Should
-		// not happen; the four reconcilers pass concrete typed pointers.
-		return false, nil
 	}
-	return false, nil
+	return names, nil
 }
 
 // rescopeSupersededChild reports whether obj carries

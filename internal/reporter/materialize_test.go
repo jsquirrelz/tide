@@ -311,7 +311,7 @@ func TestChildrenAlreadyMaterialized_RescopeSupersededChildExcluded(t *testing.T
 		t.Fatalf("create old plan: %v", err)
 	}
 
-	already, err := ChildrenAlreadyMaterialized(context.Background(), c, anchor)
+	already, err := ChildrenAlreadyMaterialized(context.Background(), c, anchor, []string{"fresh-plan"})
 	if err != nil {
 		t.Fatalf("ChildrenAlreadyMaterialized: %v", err)
 	}
@@ -338,7 +338,10 @@ func TestChildrenAlreadyMaterialized_OrdinaryChildStillGuards(t *testing.T) {
 		t.Fatalf("create plan: %v", err)
 	}
 
-	already, err := ChildrenAlreadyMaterialized(context.Background(), c, anchor)
+	// The envelope wants to author DIFFERENT children — the cascade-11 shape:
+	// the parent's real child arrived out-of-band, so materializing would
+	// create a spurious stub subtree on top of it.
+	already, err := ChildrenAlreadyMaterialized(context.Background(), c, anchor, []string{"stub-plan-1"})
 	if err != nil {
 		t.Fatalf("ChildrenAlreadyMaterialized: %v", err)
 	}
@@ -1982,5 +1985,54 @@ func TestMaterializeChildCRDsMixedFleetParity(t *testing.T) {
 	}
 	if gotLG.Spec.PromptPath != lgSourcePath {
 		t.Errorf("LangGraph-sourced Task.Spec.PromptPath = %q, want %q (wired from SourcePath)", gotLG.Spec.PromptPath, lgSourcePath)
+	}
+}
+
+// A reporter that dies partway through its per-child Create loop used to be
+// reported as complete: the pre-check returned true on the FIRST match, the
+// reporter exited 0, children 2..N were never created, and the parent polled
+// observed<expected forever. The discriminator is name provenance, not
+// cardinality — a strict subset of the envelope's OWN names is a truncated
+// run, while a child the envelope does not claim is the cascade-11 case and
+// must still refuse.
+func TestChildrenAlreadyMaterialized_TruncatedBatchIsNotComplete(t *testing.T) {
+	intended := []string{"plan-a", "plan-b", "plan-c"}
+	for _, tc := range []struct {
+		name     string
+		existing []string
+		want     bool
+	}{
+		{name: "none_yet", existing: nil, want: false},
+		{name: "truncated_after_first", existing: []string{"plan-a"}, want: false},
+		{name: "truncated_before_last", existing: []string{"plan-a", "plan-b"}, want: false},
+		{name: "complete", existing: []string{"plan-a", "plan-b", "plan-c"}, want: true},
+		// cascade-11: an unrelated live child means the real children came
+		// from elsewhere; authoring the envelope's stubs on top is the bug
+		// this guard exists to prevent.
+		{name: "unrelated_child_still_refuses", existing: []string{"applied-by-operator"}, want: true},
+		{name: "unrelated_alongside_ours_still_refuses", existing: []string{"plan-a", "applied-by-operator"}, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fakeClientForTest(t)
+			anchor := &tideprojectv1alpha3.Phase{
+				ObjectMeta: metav1.ObjectMeta{Name: "trunc-phase", Namespace: "default"},
+			}
+			for _, n := range tc.existing {
+				plan := &tideprojectv1alpha3.Plan{
+					ObjectMeta: metav1.ObjectMeta{Name: n, Namespace: "default"},
+					Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "trunc-phase"},
+				}
+				if err := c.Create(context.Background(), plan); err != nil {
+					t.Fatalf("create %s: %v", n, err)
+				}
+			}
+			got, err := ChildrenAlreadyMaterialized(context.Background(), c, anchor, intended)
+			if err != nil {
+				t.Fatalf("ChildrenAlreadyMaterialized: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("ChildrenAlreadyMaterialized = %v, want %v (existing=%v)", got, tc.want, tc.existing)
+			}
+		})
 	}
 }

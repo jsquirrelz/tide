@@ -462,7 +462,15 @@ func runWithClient(
 			"pre-check (Plan 57-23 DEFECT-3 fix); relying on MaterializeChildCRDs's per-child "+
 			"AlreadyExists idempotency\n")
 	} else {
-		already, err := reporter.ChildrenAlreadyMaterialized(ctx, c, parent)
+		// The intended child names make the pre-check provenance-aware: an
+		// unrelated live child still refuses (cascade-11), but a strict
+		// SUBSET of our own names is a truncated prior run and must be
+		// completed, not reported as success.
+		intended := make([]string, 0, len(envOut.ChildCRDs))
+		for i := range envOut.ChildCRDs {
+			intended = append(intended, envOut.ChildCRDs[i].Name)
+		}
+		already, err := reporter.ChildrenAlreadyMaterialized(ctx, c, parent, intended)
 		if err != nil {
 			fmt.Fprintf(stderr, "tide-reporter: idempotency check: %v\n", err)
 			return exitGenericFail

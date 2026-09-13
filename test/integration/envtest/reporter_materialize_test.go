@@ -146,7 +146,11 @@ var _ = Describe("Phase 9 — reporter materialize (envtest)", Label("envtest", 
 			firstUID := phase.UID
 
 			// Second materialize — must not error (idempotent).
-			already, err := reporter.ChildrenAlreadyMaterialized(ctx, k8sClient, milestone)
+			intended := make([]string, 0, len(children))
+			for i := range children {
+				intended = append(intended, children[i].Name)
+			}
+			already, err := reporter.ChildrenAlreadyMaterialized(ctx, k8sClient, milestone, intended)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(already).To(BeTrue(), "ChildrenAlreadyMaterialized must return true after first materialize")
 
