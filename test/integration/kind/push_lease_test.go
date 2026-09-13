@@ -334,10 +334,17 @@ spec:
 	}
 
 	// Step 3: patch the Job itself to Failed so isJobFailed() returns true.
-	// K8s 1.31+ requires FailureTarget=True before Failed=True.
+	// K8s 1.31+ requires FailureTarget=True before Failed=True. The pod
+	// counters must be zeroed IN THE SAME merge patch: the push pod may still
+	// be terminating when this runs, and a merge that leaves the Job's current
+	// status.terminating=1 alongside Failed=True fails API validation
+	// ("terminating>0 is invalid for finished job").
 	jobPatch := map[string]any{
 		"status": map[string]any{
-			"failed": 1,
+			"failed":      1,
+			"active":      0,
+			"ready":       0,
+			"terminating": 0,
 			"conditions": []map[string]any{
 				{
 					"type":               string(batchv1.JobFailureTarget),
