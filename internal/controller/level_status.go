@@ -80,6 +80,30 @@ func patchLevelStatus(
 	cond metav1.Condition,
 	extra ...metav1.Condition,
 ) (ctrl.Result, error) {
+	return patchLevelStatusMutating(ctx, c, obj, conditions, nil, fieldPtr, newValue, optimisticLock, result, cond, extra...)
+}
+
+// patchLevelStatusMutating is patchLevelStatus with a final mutate hook,
+// applied AFTER the primary+extra conditions and inside the same patch base
+// — for callers that must commit caller-specific terminal metadata
+// (LoopStatus/ExitReason, a dominating ConditionFailed reason) atomically
+// with the phase transition. Hook placement is load-bearing: a condition the
+// hook sets on the same Type REPLACES the primary one (meta.SetStatusCondition
+// semantics), preserving the precedence the exhaustion callers' former
+// second write established.
+func patchLevelStatusMutating(
+	ctx context.Context,
+	c client.Client,
+	obj client.Object,
+	conditions *[]metav1.Condition,
+	mutate func(),
+	fieldPtr *string,
+	newValue string,
+	optimisticLock bool,
+	result ctrl.Result,
+	cond metav1.Condition,
+	extra ...metav1.Condition,
+) (ctrl.Result, error) {
 	base, ok := obj.DeepCopyObject().(client.Object)
 	if !ok {
 		return ctrl.Result{}, nil
@@ -98,6 +122,9 @@ func patchLevelStatus(
 	for _, ec := range extra {
 		ec.LastTransitionTime = metav1.Now()
 		meta.SetStatusCondition(conditions, ec)
+	}
+	if mutate != nil {
+		mutate()
 	}
 	if err := c.Status().Patch(ctx, obj, patch); err != nil {
 		return ctrl.Result{}, err
@@ -167,17 +194,18 @@ func consumeApproveAndResume(
 // exhaustion — Task 1's own "uniform: every terminal non-APPROVED exit
 // consults the policy" instruction).
 //
-// This function performs its OWN mutate-then-patch cycle via patchLevelStatus
-// (the same self-contained shape as consumeApproveAndResume/
-// patchTaskAwaitingApproval) — callers MUST invoke it BEFORE mutating
-// anything else on obj's Status (e.g. LoopStatus/CompletedAt), or those
-// earlier mutations would silently be dropped: patchLevelStatus captures its
-// diff base via obj.DeepCopyObject() at call time, so an in-memory mutation
-// made before this call is already "baked into" that base and never reaches
-// the eventual JSON merge patch. A caller needing to ALSO stamp other fields
-// must capture its patch base before those mutations. Task uses the shared
-// verifyExhaustionState decision directly to commit all terminal fields together;
-// the remaining higher-level callers still have separate metadata writes.
+// This function performs its OWN mutate-then-patch cycle via
+// patchLevelStatusMutating (the same self-contained shape as
+// consumeApproveAndResume/patchTaskAwaitingApproval) — callers MUST NOT
+// mutate obj's Status before invoking it (the patch base is captured via
+// obj.DeepCopyObject() inside the cycle, so earlier in-memory mutations are
+// baked into the base and silently dropped). Caller-specific terminal
+// metadata (LoopStatus/ExitReason, a dominating ConditionFailed reason)
+// goes through the stamp hook instead: it runs inside the patch cycle,
+// after the exhaustion condition, so everything lands in ONE status write —
+// the same atomic shape Task's haltVerify commits directly. A crash can
+// therefore never persist a terminal phase without its ExitReason (the
+// pre-Phase-64 two-step left exactly that unrepairable state behind).
 //
 // policy.EscalationPolicy differentiates:
 //   - EscalationRequireApproval: parks obj at LevelPhaseAwaitingApproval
@@ -204,9 +232,14 @@ func exhaustVerifyLoop(
 	policy tideprojectv1alpha3.LoopPolicy,
 	completedAt time.Time,
 	message string,
+	stamp func(phase string),
 ) (ctrl.Result, error) {
 	phase, condition := verifyExhaustionState(policy, message)
-	result, err := patchLevelStatus(ctx, c, obj, conditions, phasePtr, phase, false, ctrl.Result{}, condition)
+	var mutate func()
+	if stamp != nil {
+		mutate = func() { stamp(phase) }
+	}
+	result, err := patchLevelStatusMutating(ctx, c, obj, conditions, mutate, phasePtr, phase, false, ctrl.Result{}, condition)
 	if err != nil {
 		return ctrl.Result{}, err
 	}

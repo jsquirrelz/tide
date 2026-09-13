@@ -1748,22 +1748,14 @@ func (r *TaskReconciler) escalateFilterSeamExhausted(
 		return taskGateResult{shouldHalt: true, result: ctrl.Result{}}, nil
 	}
 
-	result, err := exhaustVerifyLoop(ctx, r.Client, project, seamObj, conditions, phasePtr, rung, policy, time.Now(), message)
+	// The seam's ExitEscalated rides the stamp hook into exhaustVerifyLoop's
+	// single status write — the re-entry guard above and the operator-resume
+	// machinery both read it, so it must never be separable from the park/
+	// halt phase by a crash.
+	result, err := exhaustVerifyLoop(ctx, r.Client, project, seamObj, conditions, phasePtr, rung, policy, time.Now(), message,
+		func(string) { loopStatus.ExitReason = tideprojectv1alpha3.ExitEscalated })
 	if err != nil {
 		return taskGateResult{}, fmt.Errorf("escalateFilterSeamExhausted: %w", err)
-	}
-
-	// exhaustVerifyLoop already captured its OWN patch base via
-	// DeepCopyObject() before the call above — the LoopStatus stamp below
-	// MUST land in a separate patch or it is silently dropped (mirrors
-	// exhaustLevelVerify's own documented two-step shape, level_verify.go).
-	base, ok := seamObj.DeepCopyObject().(client.Object)
-	if !ok {
-		return taskGateResult{}, fmt.Errorf("escalateFilterSeamExhausted: %T does not implement client.Object", seamObj)
-	}
-	loopStatus.ExitReason = tideprojectv1alpha3.ExitEscalated
-	if pErr := r.Status().Patch(ctx, seamObj, client.MergeFrom(base)); pErr != nil {
-		return taskGateResult{}, fmt.Errorf("escalateFilterSeamExhausted: patch seam LoopStatus: %w", pErr)
 	}
 
 	if policy.EscalationPolicy == tideprojectv1alpha3.EscalationRequireApproval {

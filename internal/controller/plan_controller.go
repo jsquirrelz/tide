@@ -1756,35 +1756,29 @@ func (r *PlanReconciler) exhaustPlanVerifyLoop(ctx context.Context, plan *tidepr
 		completedAt = out.CompletedAt
 	}
 
-	// exhaustVerifyLoop performs its own mutate-then-patch cycle and MUST run
-	// before this function's own Status mutations below — an earlier
-	// in-memory mutation would be silently dropped by its DeepCopy-based
-	// patch base (see its doc comment).
+	// The ConditionFailed reason + LoopStatus/ExitReason ride the stamp hook
+	// into exhaustVerifyLoop's single status write — an ExitEscalated the
+	// operator-resume detector (planVerifyResolvedByOperator) can rely on
+	// even across a crash. ConditionFailed is skipped on the requireApproval
+	// leg: the park's own WaveOrLevelPaused/ReasonVerifyExhausted condition
+	// already landed, and stamping ConditionFailed=True on a merely-parked
+	// (not failed) Plan would contradict that state.
 	policy := ResolveLoopPolicy(project, plan, nil, "plan", r.Deps.VerifyDefaults)
-	result, err := exhaustVerifyLoop(ctx, r.Client, project, plan, &plan.Status.Conditions, &plan.Status.Phase, "plan", policy, completedAt, message)
+	result, err := exhaustVerifyLoop(ctx, r.Client, project, plan, &plan.Status.Conditions, &plan.Status.Phase, "plan", policy, completedAt, message,
+		func(phase string) {
+			if phase != tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+				meta.SetStatusCondition(&plan.Status.Conditions, metav1.Condition{
+					Type:               tideprojectv1alpha3.ConditionFailed,
+					Status:             metav1.ConditionTrue,
+					Reason:             "PlanCheckExhausted",
+					Message:            message,
+					LastTransitionTime: metav1.Now(),
+				})
+			}
+			applyPlanLoopStatus(plan, out, tideprojectv1alpha3.ExitEscalated)
+		})
 	if err != nil {
 		return ctrl.Result{}, err
-	}
-
-	// The caller-agnostic ConditionFailed reason + LoopStatus/ExitReason — a
-	// second, focused patch (mirrors haltVerify's own two-step shape).
-	// Skipped on the requireApproval leg: exhaustVerifyLoop already parked
-	// the Plan with its own WaveOrLevelPaused/ReasonVerifyExhausted
-	// condition, and stamping ConditionFailed=True on a merely-parked (not
-	// failed) Plan would contradict that state.
-	patch := client.MergeFrom(plan.DeepCopy())
-	if policy.EscalationPolicy != tideprojectv1alpha3.EscalationRequireApproval {
-		meta.SetStatusCondition(&plan.Status.Conditions, metav1.Condition{
-			Type:               tideprojectv1alpha3.ConditionFailed,
-			Status:             metav1.ConditionTrue,
-			Reason:             "PlanCheckExhausted",
-			Message:            message,
-			LastTransitionTime: metav1.Now(),
-		})
-	}
-	applyPlanLoopStatus(plan, out, tideprojectv1alpha3.ExitEscalated)
-	if pErr := r.Status().Patch(ctx, plan, patch); pErr != nil {
-		return ctrl.Result{}, pErr
 	}
 
 	return result, nil

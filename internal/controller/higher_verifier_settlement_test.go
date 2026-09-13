@@ -289,3 +289,87 @@ func higherVerifierTarget(obj client.Object, level string) levelVerifyTarget {
 	}
 	return target
 }
+
+// A crash between the exhaustion phase write and a separate ConditionFailed/
+// LoopStatus write would persist a terminal level with an empty ExitReason —
+// unrepairable (terminal phases short-circuit), and on the requireApproval
+// leg invisible to planVerifyResolvedByOperator (which requires
+// ExitReason==ExitEscalated), recreating the DEFECT-C endless
+// approve→re-verify→re-park cycle. The invariant, matching Task haltVerify's
+// atomic shape: every status patch that shows a level in a verify-exhaustion
+// terminal also shows LoopStatus.ExitReason in the same payload.
+func TestExhaustionCommitsExitReasonAtomically(t *testing.T) {
+	for _, level := range []string{"milestone", "phase", "plan"} {
+		for _, leg := range []string{"escalate", "requireApproval"} {
+			t.Run(level+"/"+leg, func(t *testing.T) {
+				ctx := context.Background()
+				scheme := runtime.NewScheme()
+				if err := tide.AddToScheme(scheme); err != nil {
+					t.Fatal(err)
+				}
+				if err := batchv1.AddToScheme(scheme); err != nil {
+					t.Fatal(err)
+				}
+				p := &tide.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "fixture", UID: "project-uid"}}
+				ms := &tide.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "milestone", Namespace: p.Namespace, UID: "milestone-uid"}}
+				ph := &tide.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase", Namespace: p.Namespace, UID: "phase-uid"}}
+				plan := &tide.Plan{ObjectMeta: metav1.ObjectMeta{Name: "plan", Namespace: p.Namespace, UID: "plan-uid"}}
+				ms.Status.Phase, ph.Status.Phase, plan.Status.Phase = "Verifying", "Verifying", "Verifying"
+				source := map[string]client.Object{"milestone": ms, "phase": ph, "plan": plan}[level]
+				base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p, ms, ph, plan).
+					WithStatusSubresource(p, ms, ph, plan).
+					WithIndex(&tide.Task{}, taskPlanRefIndexKey, func(obj client.Object) []string { return []string{obj.(*tide.Task).Spec.PlanRef} }).Build()
+				if err := base.Get(ctx, client.ObjectKeyFromObject(source), source); err != nil {
+					t.Fatal(err)
+				}
+				exitReasonOf := func(obj client.Object) tide.ExitReason {
+					if v, ok := obj.(*tide.Plan); ok {
+						return v.Status.LoopStatus.ExitReason
+					}
+					return higherVerifierTarget(obj, level).LoopStatus.ExitReason
+				}
+				sawTerminal := false
+				c := interceptor.NewClient(base, interceptor.Funcs{SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+					if obj.GetUID() == source.GetUID() {
+						if phase := higherVerifierPhase(obj); phase == tide.LevelPhaseVerifyHalted || phase == tide.LevelPhaseAwaitingApproval {
+							sawTerminal = true
+							if exitReasonOf(obj) == "" {
+								t.Errorf("exhaustion patch persists phase %s without ExitReason in the same payload", phase)
+							}
+						}
+					}
+					return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+				}})
+				reader := newMapEnvReader()
+				reader.SetOut(string(source.GetUID()), dispatch.EnvelopeOut{TaskUID: string(source.GetUID()),
+					Usage:   dispatch.Usage{EstimatedCostCents: 10},
+					Verdict: &dispatch.GateDecision{Verdict: dispatch.VerdictBlocked}})
+				store := budget.NewReservationStore()
+				store.Reserve(string(source.GetUID()), 25)
+				deps := PlannerReconcilerDeps{EnvReader: reader, Reservations: store,
+					VerifyDefaults: VerifyDefaults{Levels: map[string]dispatch.LevelVerifyDefault{level: {Enabled: true, OnExhaustion: leg}}}}
+				job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: podjob.VerifierJobName(level, string(source.GetUID()), 1), Namespace: p.Namespace}}
+				if v, ok := source.(*tide.Plan); ok {
+					r := &PlanReconciler{Client: c, Scheme: scheme, Deps: deps}
+					if _, err := r.handlePlanVerifierCompletion(ctx, v, p, job); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					target := higherVerifierTarget(source, level)
+					if _, _, err := handleLevelVerifierCompletion(ctx, c, deps, p, target, job); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if !sawTerminal {
+					t.Fatal("fixture never reached a verify-exhaustion terminal patch")
+				}
+				if err := base.Get(ctx, client.ObjectKeyFromObject(source), source); err != nil {
+					t.Fatal(err)
+				}
+				if exitReasonOf(source) == "" {
+					t.Error("persisted exhaustion state is missing LoopStatus.ExitReason")
+				}
+			})
+		}
+	}
+}

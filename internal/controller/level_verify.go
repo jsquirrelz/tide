@@ -557,15 +557,14 @@ func handleLevelVerifierCompletion(
 // level-verify loop — an unreadable envelope, a missing Verdict, a
 // classified BLOCKED/REPAIRABLE verdict, or an APPROVED verdict a
 // deterministic gate-command Finding dominates. Mirrors haltVerify
-// (task_controller.go:2605-2659) exactly: the terminal patch delegates to
-// exhaustVerifyLoop (level_status.go) — Phase 52 D-08's ONE branch point —
-// which differentiates requireApproval (park at AwaitingApproval) from
-// escalate (VerifyHalted + project-wide ConditionVerifyHalt). A SECOND,
-// focused patch then stamps the caller-specific conditionReason + LoopStatus
-// — exhaustVerifyLoop's own patch base is captured via DeepCopyObject()
-// BEFORE this function's mutations, so those mutations must land in a
-// separate patch or they would be silently dropped (see exhaustVerifyLoop's
-// own doc comment).
+// (task_controller.go): the terminal patch delegates to exhaustVerifyLoop
+// (level_status.go) — Phase 52 D-08's ONE branch point — which
+// differentiates requireApproval (park at AwaitingApproval) from escalate
+// (VerifyHalted + project-wide ConditionVerifyHalt). The caller-specific
+// conditionReason + LoopStatus ride the stamp hook, landing in the SAME
+// status write as the phase — a crash can never persist a terminal level
+// whose ExitReason is still empty (terminal short-circuits would make that
+// state unrepairable).
 //
 // exitReason is always tideprojectv1alpha3.ExitEscalated — unlike Task's
 // haltVerify (which also reaches ExitIterationsExhausted via repairOrHalt),
@@ -588,31 +587,25 @@ func exhaustLevelVerify(
 	}
 
 	policy := ResolveLoopPolicy(project, nil, nil, target.Level, deps.VerifyDefaults)
-	result, err := exhaustVerifyLoop(ctx, c, project, target.Obj, target.Conditions, target.PhasePtr, target.Level, policy, completedAt, message)
+	result, err := exhaustVerifyLoop(ctx, c, project, target.Obj, target.Conditions, target.PhasePtr, target.Level, policy, completedAt, message,
+		func(phase string) {
+			// ConditionFailed is skipped on the requireApproval leg, mirroring
+			// haltVerify: the park's own WaveOrLevelPaused/ReasonVerifyExhausted
+			// condition already landed, and stamping ConditionFailed=True on a
+			// merely-parked (not failed) level would contradict that state.
+			if phase != tideprojectv1alpha3.LevelPhaseAwaitingApproval {
+				meta.SetStatusCondition(target.Conditions, metav1.Condition{
+					Type:               tideprojectv1alpha3.ConditionFailed,
+					Status:             metav1.ConditionTrue,
+					Reason:             conditionReason,
+					Message:            message,
+					LastTransitionTime: metav1.Now(),
+				})
+			}
+			applyLevelLoopStatus(target.LoopStatus, out, exitReason)
+		})
 	if err != nil {
 		return ctrl.Result{}, err
-	}
-
-	base, ok := target.Obj.DeepCopyObject().(client.Object)
-	if !ok {
-		return result, nil
-	}
-	// Skipped on the requireApproval leg, mirroring haltVerify: exhaustVerifyLoop
-	// already parked the level with its own WaveOrLevelPaused/ReasonVerifyExhausted
-	// condition, and stamping ConditionFailed=True on a merely-parked (not
-	// failed) level would contradict that state.
-	if policy.EscalationPolicy != tideprojectv1alpha3.EscalationRequireApproval {
-		meta.SetStatusCondition(target.Conditions, metav1.Condition{
-			Type:               tideprojectv1alpha3.ConditionFailed,
-			Status:             metav1.ConditionTrue,
-			Reason:             conditionReason,
-			Message:            message,
-			LastTransitionTime: metav1.Now(),
-		})
-	}
-	applyLevelLoopStatus(target.LoopStatus, out, exitReason)
-	if pErr := c.Status().Patch(ctx, target.Obj, client.MergeFrom(base)); pErr != nil {
-		return ctrl.Result{}, pErr
 	}
 
 	return result, nil
