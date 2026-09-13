@@ -47,9 +47,11 @@ from third_party import (LEARN_TOOL, pin_live_learn_tool, learn_catalog, learn_g
                          learn_world_egress, learn_captures_clean)
 from memory_qualification import (SERVICE_URL as MEMORY_URL, ISSUER as MEMORY_ISSUER,
                                   memory_signing_material, memory_repo_id,
-                                  memory_network_policies, qualify_memory)
+                                  memory_network_policies, qualify_memory, MemoryProbe)
 from etcd_recovery import qualify_etcd_recovery
 from workload_compare import emit as emit_workload
+from workload_fixtures import FIXTURES as WORKLOAD_FIXTURES, workload_script
+from workload_probe import evaluate as evaluate_workload, seed_fixture
 
 NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
@@ -153,7 +155,15 @@ def main():
     parser.add_argument("--memory", action="store_true", help="qualify the M2 memory service: handoff, recall, restart recovery, dedup, poisoning, isolation, expiration and deletion")
     parser.add_argument("--etcd-recovery", action="store_true", help="physical etcd snapshot restore drill: fence, restore spent capacity, replace identity/signing, deny stale authority")
     parser.add_argument("--runtime-archive", type=Path, help="reuse a Docker-saved runtime archive after verifying it matches the current built image")
+    parser.add_argument("--workload", choices=[f["id"] for f in WORKLOAD_FIXTURES],
+                        help="M3 held-out workload fixture: seed its labelled memory records, drive its prompt, "
+                             "and judge the committed artifact independently for retrieval and false-success metrics")
     args = parser.parse_args()
+    if args.workload:
+        # The fixtures are about recall, so the memory service is not optional.
+        # Pair a run with its memory-off baseline by invoking two laps; compare()
+        # takes the two metric files.
+        args.memory = True
     if args.round_baseline and (args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
         parser.error("round baseline uses a separate run")
     if args.round_recovery and (args.round_baseline or args.receipt_recovery or args.settlement_recovery or args.missing_executor_receipt or args.panel_recovery):
@@ -321,11 +331,19 @@ def main():
                   obj("Role", "reporter", rules=[{"apiGroups": ["tideproject.k8s"], "resources": ["milestones", "phases", "plans", "tasks", "waves"], "verbs": ["create", "get", "list"]},
                                                     {"apiGroups": ["tideproject.k8s"], "resources": ["projects"], "verbs": ["get"]}]),
                   binding("reporter", "reporter", "tide-reporter")]
+        workload_fixture = next((f for f in WORKLOAD_FIXTURES if f["id"] == args.workload), None)
+        workload_mapping = None
         def make_project(name):
             servers = [{"server": "alpha", "roles": ["executor"], "allow": ["read"]}]
             if args.third_party:
                 servers = [{"server": "learn", "roles": ["executor"], "allow": [LEARN_TOOL]}]
-            spec = {"schemaRevision": "v1alpha3", "targetRepo": "https://git.example.invalid/fixture.git", "outcomePrompt": "Read approved MCP evidence and persist it as result.txt.",
+            outcome = "Read approved MCP evidence and persist it as result.txt."
+            if args.workload:
+                # The fixture id must appear verbatim: it is the marker the
+                # scripted inference matches to pick this fixture's answer.
+                outcome = "%s (fixture %s) Write the answer to result.txt." % (
+                    workload_fixture["prompt"], workload_fixture["id"])
+            spec = {"schemaRevision": "v1alpha3", "targetRepo": "https://git.example.invalid/fixture.git", "outcomePrompt": outcome,
                 "budget": {"absoluteCapCents": 10000}, "maxAttemptsPerTask": 1,
                 "subagent": {"image": runtime_ref, "endpoint": "fixture", "verifierEndpoint": "fixture"},
                 "mcp": {"gatewayRef": "tools", "servers": servers},
@@ -352,7 +370,8 @@ def main():
                              env={"FIXTURE_MODE": mode, "FIXTURE_NONCE": nonce, "FIXTURE_ROUND": round_mode or "",
                                   "FIXTURE_BLOCK_FIRST_ROUND": "1" if args.regen_recovery else "",
                                   "FIXTURE_MCP_TOOL": "learn_" + LEARN_TOOL if args.third_party else "",
-                                  "FIXTURE_MEMORY": "1" if args.memory else ""}, port=9443)
+                                  "FIXTURE_MEMORY": "1" if args.memory else "",
+                                  "FIXTURE_WORKLOAD": json.dumps(workload_script()) if args.workload else ""}, port=9443)
             dep["spec"]["template"]["spec"]["volumes"].append({"name": "evidence", "emptyDir": {}})
             dep["spec"]["template"]["spec"]["containers"][0]["volumeMounts"].append({"name": "evidence", "mountPath": "/evidence"})
             resources += [dep, service(mode, 443 if mode == "inference" else 9443, 9443, ns)]
@@ -401,6 +420,26 @@ def main():
             for name in names:
                 kube("rollout", "status", "deployment/" + name, "--timeout=120s", namespace=ns, timeout=130)
         record("combined-services-ready", True)
+        if args.workload:
+            # Seed HERE, in the only deterministic window: the Project exists
+            # (bootstrap) and memory is Ready (just above), but the manager is
+            # not deployed until later, so nothing is reconciling yet and the
+            # records are certainly in place before any executor can recall.
+            # Seeding after the manager starts would race the planner chain.
+            seeder = deployment("negative", runtime_ref,
+                                command_line=["python", "-c", "import signal; signal.pause()"],
+                                secrets={"gateway-ca": "/trust", "negative-caller": "/negative"})
+            seeder["spec"]["template"]["metadata"]["labels"]["tideproject.k8s/role"] = "executor"
+            apply([obj("Secret", "negative-caller", stringData={"memory_probe.py": sources["memory_probe.py"]}),
+                   seeder], "workload-seeder")
+            kube("rollout", "status", "deployment/negative", "--timeout=90s", timeout=100)
+            workload_probe = MemoryProbe(kube, command, evidence, record,
+                                         {"namespace": NS, "projectUID": project_uid,
+                                          "repoID": memory_repo_id("https://git.example.invalid/fixture.git")},
+                                         evidence / "memory-signing.pem")
+            workload_mapping = seed_fixture(workload_probe, workload_fixture)
+            record("workload-fixture-seeded", True, fixture=workload_fixture["id"],
+                   seeded=len(workload_mapping))
         # Seed only repository input. No dispatch envelope, grant, Job result or
         # Task status is authored by the fixture. Real planners create the DAG.
         seed = '''import os, subprocess
@@ -591,7 +630,16 @@ except Exception as e:
         record("backend-credentials-replaced", all(r["headers"].get("authorization", r["headers"].get("Authorization")) == "Bearer fixture-" + r["mode"] for r in alpha + beta))
         def make_check_job(job_name, checked_task_uid, workspace_uid):
             checker = deepcopy(make_seed_pod(workspace_uid))
-            expectation = {"name": "EXPECTED_MODE", "value": "structural"} if args.third_party else {"name": "EXPECTED_RESULT", "value": "alpha:" + nonce}
+            if args.workload:
+                # Return the text and judge it runner-side. Expressing the
+                # fixture's oracle as the Task's own gateCommand would mean a
+                # wrong answer could never reach Succeeded, making
+                # falseSuccessRate structurally 0 and meaningless.
+                expectation = {"name": "EXPECTED_MODE", "value": "artifact"}
+            elif args.third_party:
+                expectation = {"name": "EXPECTED_MODE", "value": "structural"}
+            else:
+                expectation = {"name": "EXPECTED_RESULT", "value": "alpha:" + nonce}
             checker["containers"][0].update(name="checker", command=["python", "-c", sources["check.py"]],
                 securityContext={"runAsUser": 1000, "runAsGroup": 1000, "allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}},
                 env=[{"name": "TASK_UID", "value": checked_task_uid}, expectation],
@@ -603,8 +651,15 @@ except Exception as e:
         kube("wait", "--for=condition=Complete", "job/check", "--timeout=75s", timeout=80)
         receipt = json.loads(kube("logs", "job/check"))
         (evidence / "artifact-receipt.json").write_text(json.dumps(receipt, indent=2))
-        record("independent-committed-result-check", receipt["upstreamResultMatched"] and receipt["cleanWorktree"],
-               **{k: receipt[k] for k in ("structuralResultCount", "bytes") if k in receipt})
+        if args.workload:
+            # The receipt proves the artifact was committed in a clean
+            # worktree; whether it is CORRECT is judged below against the
+            # fixture's oracle, independently of the gate the run passed.
+            record("independent-artifact-receipt", receipt["cleanWorktree"],
+                   bytes=receipt["bytes"], truncated=receipt["truncated"])
+        else:
+            record("independent-committed-result-check", receipt["upstreamResultMatched"] and receipt["cleanWorktree"],
+                   **{k: receipt[k] for k in ("structuralResultCount", "bytes") if k in receipt})
         if missing_boundary:
             qualify_missing_restart(kube, evidence, record, missing_boundary)
         if panel_boundary:
@@ -836,8 +891,29 @@ except Exception as e:
             project_json = json.loads(kube("get", "project", "combined", "-o", "json", check=False) or "{}")
         except (RuntimeError, ValueError, subprocess.TimeoutExpired):
             project_json = {}
+        fixture_results = None
+        if args.workload and workload_mapping:
+            try:
+                rows = [json.loads(line) for line
+                        in (evidence / "inference-requests.jsonl").read_text().splitlines() if line.strip()]
+                artifact = json.loads((evidence / "artifact-receipt.json").read_text())
+                succeeded = tasks_complete(json.loads((evidence / "tasks.json").read_text()))
+                scored = evaluate_workload(workload_fixture, workload_mapping, rows,
+                                           artifact.get("content", ""), succeeded)
+                fixture_results = [scored]
+                (evidence / "workload-fixture-score.json").write_text(json.dumps(scored, indent=2))
+                # The fixture's verdict is EVIDENCE, not a lap assertion: a
+                # memory-misleads fixture is expected to fail its oracle, and
+                # failing the lap on it would make the harness unable to record
+                # the very failure it exists to measure.
+                record("workload-fixture-scored", True, fixture=scored["id"],
+                       outputCorrect=scored["outputCorrect"], recallHits=scored["recallHits"],
+                       recallSearches=scored["recallSearches"], staleIncident=scored["staleIncident"])
+            except (OSError, ValueError, AssertionError, KeyError) as exc:
+                record("workload-fixture-scored", False, error="%s: %s" % (type(exc).__name__, exc))
         emit_workload(evidence, records, project_json,
-                      time.monotonic() - run_started, bool(args.memory))
+                      time.monotonic() - run_started, bool(args.memory),
+                      fixture_results=fixture_results)
         record("production-enablement-remains-blocked", True, remaining=remaining)
     finally:
         if owned:

@@ -134,7 +134,8 @@ def collect(records, project, tasks, inference_rows, wall_seconds, memory_enable
             "scope": "deterministic fixture inference; fields in `unmeasured` have no data source yet"}
 
 
-def emit(evidence, records, project, wall_seconds, memory_enabled, warn=None):
+def emit(evidence, records, project, wall_seconds, memory_enabled, warn=None,
+         fixture_results=None, prior_trials=None):
     """Collect one lap's workload metrics and write workload-metrics.json.
 
     Depends on inference-requests.jsonl, which the lap exec's out of the
@@ -163,7 +164,8 @@ def emit(evidence, records, project, wall_seconds, memory_enabled, warn=None):
         rows = [json.loads(line) for line in rows_path.read_text().splitlines() if line.strip()]
         tasks_path = evidence / "tasks.json"
         tasks = json.loads(tasks_path.read_text()) if tasks_path.exists() else []
-        metrics = collect(records, project, tasks, rows, wall_seconds, memory_enabled)
+        metrics = collect(records, project, tasks, rows, wall_seconds, memory_enabled,
+                          fixture_results=fixture_results, prior_trials=prior_trials)
         (evidence / "workload-metrics.json").write_text(json.dumps(metrics, indent=2))
         return metrics
     except (OSError, ValueError) as exc:

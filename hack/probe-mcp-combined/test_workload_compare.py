@@ -223,6 +223,19 @@ class EmitTests(unittest.TestCase):
         self.assertEqual(written["recallSearches"], 1)
         self.assertTrue(written["independentlyVerifiedCompletion"])
 
+    def test_emit_carries_fixture_scores_into_the_written_record(self):
+        # The runner scores the fixture and hands the result to emit; if that
+        # did not reach collect, the written record would still claim the
+        # metrics were unmeasured on a lap that measured them.
+        fixture = {"id": "h", "family": "memory-helps", "requiredRecallIds": ["mem-1"],
+                   "oracle": {"mustContain": ["429"]}}
+        evidence = self._evidence()
+        emit(evidence, [{"passed": True}], {"status": {"budget": {}}}, 1.0, True,
+             fixture_results=[score(fixture, ["mem-1"], "retry on 429", True)])
+        written = json.loads((evidence / "workload-metrics.json").read_text())
+        self.assertEqual(written["retrievalPrecision"], 1.0)
+        self.assertNotIn("retrievalPrecision", written["unmeasured"])
+
     def test_missing_capture_warns_instead_of_passing_silently(self):
         evidence = self._evidence(with_rows=False)
         warnings = []
