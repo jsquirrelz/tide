@@ -291,13 +291,27 @@ subresources make annotation↔status writes necessarily two calls.
 - `signing-secret.yaml` guards on `lookup`, which returns nil under
   `helm template` and Argo CD's default render path — the HMAC key regenerates
   on every sync, invalidating in-flight credproxy tokens.
-- Nothing guards `replicas > 1` with leader election explicitly disabled; the
-  pools and reservation store are per-process, so N replicas means N× the
-  concurrency cap and N× reservation headroom. The chart already `fail`s on bad
-  enum values; this guard is the matching shape.
-- `leaderElection.enabled` is dead config (nothing parses it), and the
-  lease/renew/retry invariant is validated only inside `mgr.Start`, so a typo
-  CrashLoops after a green install rather than failing at render.
+- **[FIXED — F-90 `422b81c2` + F-91 `b510aee2`]** Nothing guarded `replicas > 1`
+  with leader election disabled; the pools and reservation store are
+  per-process, so N replicas means N× the concurrency cap and N× reservation
+  headroom. **This was carried as a USER-OWNED deployment gate ("replica
+  enforcement") and should not have been** — it is an enforceable invariant, not
+  an operator decision. The chart now render-`fail`s on the combination, the
+  same fail-closed shape as the verify-posture enum guard; standby replicas WITH
+  leader election keep rendering.
+  Investigating it surfaced the entry below as a prerequisite:
+  `leaderElection.enabled` WAS dead config. It reached the ConfigMap, but
+  `internal/config` never parsed it and `--leader-elect` was never rendered at
+  all, so the manager's flag default (true) always won and setting it false
+  silently did nothing — which also meant the new guard was protecting an
+  unreachable state. Now wired to `--leader-elect`, via `hasKey` and NEVER Sprig
+  `default` (default coerces boolean false to its fallback, which is exactly how
+  the always-true behaviour would return while looking correct). The ConfigMap
+  mirror carried the same coercion bug, inert but a landmine for whoever wires
+  the parser; truthful now too.
+  Still open from the original entry: the lease/renew/retry invariant is
+  validated only inside `mgr.Start`, so a timing typo CrashLoops after a green
+  install rather than failing at render.
 - `terminationGracePeriodSeconds: 10` is hardcoded below controller-runtime's
   30s graceful-shutdown default, truncating drain and the OTel span flush.
 - `docs/production.md` still says "at v1.0" / "Known limitations at v1.0" while
