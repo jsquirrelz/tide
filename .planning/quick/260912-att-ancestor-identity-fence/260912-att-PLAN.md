@@ -1,7 +1,7 @@
 ---
 quick: 260912-att
 title: Fence historical Project attribution against mutable ancestor identity
-status: in-progress
+status: complete
 mode: quick-validate-inline
 production_gate: BLOCKED
 ---
