@@ -125,10 +125,16 @@ const (
 	// levelVerifyInactive: no resolved-and-Locked contract for this level —
 	// the off-switch; caller proceeds to patch{Level}Succeeded unchanged.
 	levelVerifyInactive levelVerifyDecisionKind = iota
-	// levelVerifyConverged: LoopStatus.ExitReason is already set — the
-	// post-approval convergence guard (T-52-25); caller proceeds to
-	// patch{Level}Succeeded unchanged.
+	// levelVerifyConverged: the loop concluded APPROVED (or an escalation the
+	// operator has since resolved) — the post-approval convergence guard
+	// (T-52-25); caller proceeds to patch{Level}Succeeded unchanged.
 	levelVerifyConverged
+	// levelVerifyHeld: the loop concluded NON-approved and no operator has
+	// resolved it. Never re-dispatches (same as converged) but the caller
+	// must NOT stamp Succeeded — pre-260913-vhl this shared the converged
+	// arm, so a BLOCKED verdict reached Succeeded/Complete and, at Project
+	// level, published to the remote via the post-Complete boundary push.
+	levelVerifyHeld
 	// levelVerifyNeedsDispatch: active, not concluded, not yet
 	// Phase==Verifying — patch the transition and dispatch a fresh verifier
 	// Job.
@@ -150,17 +156,47 @@ const (
 // early-return (Phase 53 D-04): a chart-disabled level with no authored
 // Project-scope entry is byte-identical to the "no contract" off-switch —
 // it never dispatches a verifier, exactly like today's no-contract path.
-func levelVerifyDecision(spec tideprojectv1alpha3.VerificationSpec, loopStatus *tideprojectv1alpha3.LoopStatus, phase string, project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults) levelVerifyDecisionKind {
+func levelVerifyDecision(spec tideprojectv1alpha3.VerificationSpec, loopStatus *tideprojectv1alpha3.LoopStatus, conditions []metav1.Condition, phase string, project *tideprojectv1alpha3.Project, level string, chartDefaults VerifyDefaults) levelVerifyDecisionKind {
 	if spec.GateCommand == "" || spec.Phase != verificationPhaseLocked || !verificationEnabledForLevel(project, level, chartDefaults) {
 		return levelVerifyInactive
 	}
 	if loopStatus != nil && loopStatus.ExitReason != "" {
-		return levelVerifyConverged
+		// APPROVED is the ONLY reason that may proceed to Succeeded. Every
+		// other exit — and any future one — is held unless the operator has
+		// resolved it, so a blocked verdict can never be laundered into
+		// Succeeded/Complete (and, at Project level, published to the remote
+		// by the boundary push that follows Complete).
+		if loopStatus.ExitReason == tideprojectv1alpha3.ExitApproved ||
+			levelVerifyResolvedByOperator(conditions, loopStatus) {
+			return levelVerifyConverged
+		}
+		return levelVerifyHeld
 	}
 	if phase != tideprojectv1alpha3.LevelPhaseVerifying {
 		return levelVerifyNeedsDispatch
 	}
 	return levelVerifyAlreadyVerifying
+}
+
+// levelVerifyResolvedByOperator reports whether a non-approved verify loop has
+// been resolved by a human, making it safe for the level to proceed.
+//
+// The signal is the one `tide resume` and the approve machinery already write:
+// WaveOrLevelPaused=False with ReasonApprovedByUser (consumeApproveAndResume,
+// the requireApproval park's own resume) or ReasonResumedByUser (the CLI's
+// verify-halt reset). Neither clears LoopStatus.ExitReason, which is why the
+// exit reason alone cannot distinguish "blocked" from "blocked, then resolved".
+//
+// This is the single definition of "the operator resolved this";
+// planVerifyResolvedByOperator delegates here so the Plan level and the
+// Milestone/Phase/Project levels can never drift apart on it.
+func levelVerifyResolvedByOperator(conditions []metav1.Condition, loopStatus *tideprojectv1alpha3.LoopStatus) bool {
+	if loopStatus == nil || loopStatus.ExitReason == "" {
+		return false
+	}
+	c := meta.FindStatusCondition(conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused)
+	return c != nil && c.Status == metav1.ConditionFalse &&
+		(c.Reason == tideprojectv1alpha3.ReasonApprovedByUser || c.Reason == tideprojectv1alpha3.ReasonResumedByUser)
 }
 
 // maybeRunLevelVerify is the single entry point the pre-Succeeded seams call
@@ -186,9 +222,20 @@ func maybeRunLevelVerify(
 		phase = *target.PhasePtr
 	}
 
-	switch levelVerifyDecision(spec, target.LoopStatus, phase, project, target.Level, deps.VerifyDefaults) {
+	var conditions []metav1.Condition
+	if target.Conditions != nil {
+		conditions = *target.Conditions
+	}
+
+	switch levelVerifyDecision(spec, target.LoopStatus, conditions, phase, project, target.Level, deps.VerifyDefaults) {
 	case levelVerifyInactive, levelVerifyConverged:
 		return false, ctrl.Result{}, nil
+
+	case levelVerifyHeld:
+		// Terminal hold: no requeue. The operator's `tide resume` writes the
+		// level's status, which re-triggers this reconcile through the
+		// existing watch — the same shape the AwaitingApproval parks rely on.
+		return true, ctrl.Result{}, nil
 
 	case levelVerifyNeedsDispatch:
 		if _, pErr := patchLevelStatus(ctx, c, target.Obj, target.Conditions, target.PhasePtr,

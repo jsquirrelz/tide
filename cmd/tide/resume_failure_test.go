@@ -264,3 +264,95 @@ func TestResumeLeavesFailedTaskUnderVerifyHaltRecovery(t *testing.T) {
 		t.Errorf("expected Failed task untouched by plain resume (needs --retry-failed); got %q", gotTask.Status.Phase)
 	}
 }
+
+// Before 260913-vhl, `tide resume` reset only VerifyHalted TASKS, so a
+// VerifyHalted Milestone/Phase/Plan had no CLI recovery whatsoever. That went
+// unnoticed because the controller's pre-Succeeded seam quietly treated any
+// concluded loop as converged and stamped Succeeded/Complete over the blocked
+// verdict. Now that the seam holds such a level, this is the release valve —
+// without it the fix would trade a bad publish for a permanent stall.
+func TestResumeResetsVerifyHaltedPlannerLevels(t *testing.T) {
+	const proj = "level-halt-proj"
+	p := makeProject(proj)
+	p.Status.Conditions = append(p.Status.Conditions, metav1.Condition{
+		Type:               tidev1alpha3.ConditionVerifyHalt,
+		Status:             metav1.ConditionTrue,
+		Reason:             tidev1alpha3.ReasonVerifyExhausted,
+		LastTransitionTime: metav1.Now(),
+	})
+
+	ms := makeMilestoneAwaiting("halted-ms", proj)
+	ms.Status.Phase = tidev1alpha3.LevelPhaseVerifyHalted
+	ms.Status.LoopStatus.ExitReason = tidev1alpha3.ExitEscalated
+	ph := &tidev1alpha3.Phase{
+		ObjectMeta: metav1.ObjectMeta{Name: "halted-ph", Namespace: "default",
+			Labels: map[string]string{"tideproject.k8s/project": proj}},
+		Spec:   tidev1alpha3.PhaseSpec{MilestoneRef: "halted-ms"},
+		Status: tidev1alpha3.PhaseStatus{Phase: tidev1alpha3.LevelPhaseVerifyHalted},
+	}
+	plan := makePlan("halted-plan", proj)
+	plan.Status.Phase = tidev1alpha3.LevelPhaseVerifyHalted
+	// A Succeeded sibling must never be disturbed by the reset.
+	untouched := makePlan("done-plan", proj)
+	untouched.Status.Phase = tidev1alpha3.LevelPhaseSucceeded
+
+	c := fake.NewClientBuilder().
+		WithScheme(testScheme(t)).
+		WithObjects(p, ms, ph, plan, untouched).
+		WithStatusSubresource(&tidev1alpha3.Project{}, &tidev1alpha3.Milestone{}, &tidev1alpha3.Phase{}, &tidev1alpha3.Plan{}, &tidev1alpha3.Task{}).
+		Build()
+
+	var buf bytes.Buffer
+	if err := resumeRun(context.Background(), c, "default", proj, false, "", &buf); err != nil {
+		t.Fatalf("resumeRun: %v", err)
+	}
+
+	ctx := context.Background()
+	key := func(n string) types.NamespacedName {
+		return types.NamespacedName{Namespace: "default", Name: n}
+	}
+	var gotMS tidev1alpha3.Milestone
+	var gotPH tidev1alpha3.Phase
+	var gotPlan, gotUntouched tidev1alpha3.Plan
+	for _, e := range []struct {
+		name string
+		err  error
+	}{
+		{"halted-ms", c.Get(ctx, key("halted-ms"), &gotMS)},
+		{"halted-ph", c.Get(ctx, key("halted-ph"), &gotPH)},
+		{"halted-plan", c.Get(ctx, key("halted-plan"), &gotPlan)},
+		{"done-plan", c.Get(ctx, key("done-plan"), &gotUntouched)},
+	} {
+		if e.err != nil {
+			t.Fatalf("get %s: %v", e.name, e.err)
+		}
+	}
+
+	for _, tc := range []struct {
+		kind       string
+		phase      string
+		conditions []metav1.Condition
+	}{
+		{"Milestone", gotMS.Status.Phase, gotMS.Status.Conditions},
+		{"Phase", gotPH.Status.Phase, gotPH.Status.Conditions},
+		{"Plan", gotPlan.Status.Phase, gotPlan.Status.Conditions},
+	} {
+		if tc.phase != "" {
+			t.Errorf("%s: VerifyHalted phase must reset to \"\"; got %q", tc.kind, tc.phase)
+		}
+		// This condition is exactly what levelVerifyResolvedByOperator reads,
+		// so the controller lets the level proceed on the next reconcile.
+		cond := meta.FindStatusCondition(tc.conditions, tidev1alpha3.ConditionWaveOrLevelPaused)
+		if cond == nil || cond.Status != metav1.ConditionFalse || cond.Reason != tidev1alpha3.ReasonResumedByUser {
+			t.Errorf("%s: want WaveOrLevelPaused=False/ResumedByUser, got %+v", tc.kind, cond)
+		}
+	}
+	// ExitReason is history, not state — the reset records the resolution in
+	// the condition rather than erasing what happened.
+	if gotMS.Status.LoopStatus.ExitReason != tidev1alpha3.ExitEscalated {
+		t.Errorf("ExitReason must be preserved as the record; got %q", gotMS.Status.LoopStatus.ExitReason)
+	}
+	if gotUntouched.Status.Phase != tidev1alpha3.LevelPhaseSucceeded {
+		t.Errorf("a Succeeded sibling must not be touched; got %q", gotUntouched.Status.Phase)
+	}
+}

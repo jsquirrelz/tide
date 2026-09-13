@@ -72,7 +72,7 @@ func chartEnabledPhase() VerifyDefaults {
 func TestLevelVerifyDecision(t *testing.T) {
 	t.Run("inactive_no_gate_command", func(t *testing.T) {
 		spec := tideprojectv1alpha3.VerificationSpec{Phase: verificationPhaseLocked}
-		got := levelVerifyDecision(spec, nil, "", nil, "phase", chartEnabledPhase())
+		got := levelVerifyDecision(spec, nil, nil, "", nil, "phase", chartEnabledPhase())
 		if got != levelVerifyInactive {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyInactive", got)
 		}
@@ -80,7 +80,7 @@ func TestLevelVerifyDecision(t *testing.T) {
 
 	t.Run("inactive_not_locked", func(t *testing.T) {
 		spec := tideprojectv1alpha3.VerificationSpec{Phase: "Draft", GateCommand: "make test"}
-		got := levelVerifyDecision(spec, nil, "", nil, "phase", chartEnabledPhase())
+		got := levelVerifyDecision(spec, nil, nil, "", nil, "phase", chartEnabledPhase())
 		if got != levelVerifyInactive {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyInactive (Draft contract must never activate)", got)
 		}
@@ -89,25 +89,49 @@ func TestLevelVerifyDecision(t *testing.T) {
 	t.Run("converged", func(t *testing.T) {
 		spec := lockedVerificationSpec()
 		ls := &tideprojectv1alpha3.LoopStatus{ExitReason: tideprojectv1alpha3.ExitApproved}
-		got := levelVerifyDecision(spec, ls, tideprojectv1alpha3.LevelPhaseVerifying, nil, "phase", chartEnabledPhase())
+		got := levelVerifyDecision(spec, ls, nil, tideprojectv1alpha3.LevelPhaseVerifying, nil, "phase", chartEnabledPhase())
 		if got != levelVerifyConverged {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyConverged (post-approval convergence guard, T-52-25)", got)
 		}
 	})
 
-	t.Run("converged_escalated_still_never_redispatches", func(t *testing.T) {
+	// An escalated loop still never re-dispatches (the original guarantee of
+	// this case) but it must NOT be treated as converged: converged tells the
+	// caller to proceed to patch{Level}Succeeded, which laundered a BLOCKED
+	// verdict into Succeeded/Complete — and at Project level published it to
+	// the remote via the post-Complete boundary push (260913-vhl).
+	t.Run("escalated_is_held_never_converged_or_redispatched", func(t *testing.T) {
 		spec := lockedVerificationSpec()
 		ls := &tideprojectv1alpha3.LoopStatus{ExitReason: tideprojectv1alpha3.ExitEscalated}
-		got := levelVerifyDecision(spec, ls, tideprojectv1alpha3.LevelPhaseAwaitingApproval, nil, "phase", chartEnabledPhase())
-		if got != levelVerifyConverged {
-			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyConverged", got)
+		got := levelVerifyDecision(spec, ls, nil, tideprojectv1alpha3.LevelPhaseAwaitingApproval, nil, "phase", chartEnabledPhase())
+		if got != levelVerifyHeld {
+			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyHeld", got)
+		}
+	})
+
+	// ...but once the operator resolves it (`tide resume` / approve both write
+	// WaveOrLevelPaused=False, and neither clears ExitReason), the level must
+	// proceed — otherwise the fix would convert every recoverable park into a
+	// permanent stall.
+	t.Run("escalated_then_resolved_by_operator_converges", func(t *testing.T) {
+		spec := lockedVerificationSpec()
+		ls := &tideprojectv1alpha3.LoopStatus{ExitReason: tideprojectv1alpha3.ExitEscalated}
+		for _, reason := range []string{tideprojectv1alpha3.ReasonApprovedByUser, tideprojectv1alpha3.ReasonResumedByUser} {
+			conds := []metav1.Condition{{
+				Type:   tideprojectv1alpha3.ConditionWaveOrLevelPaused,
+				Status: metav1.ConditionFalse,
+				Reason: reason,
+			}}
+			if got := levelVerifyDecision(spec, ls, conds, tideprojectv1alpha3.LevelPhaseRunning, nil, "phase", chartEnabledPhase()); got != levelVerifyConverged {
+				t.Fatalf("levelVerifyDecision(%s) = %v, want levelVerifyConverged", reason, got)
+			}
 		}
 	})
 
 	t.Run("engaging_needs_dispatch", func(t *testing.T) {
 		spec := lockedVerificationSpec()
 		ls := &tideprojectv1alpha3.LoopStatus{} // ExitReason empty: loop not yet concluded
-		got := levelVerifyDecision(spec, ls, "", nil, "phase", chartEnabledPhase())
+		got := levelVerifyDecision(spec, ls, nil, "", nil, "phase", chartEnabledPhase())
 		if got != levelVerifyNeedsDispatch {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyNeedsDispatch", got)
 		}
@@ -116,7 +140,7 @@ func TestLevelVerifyDecision(t *testing.T) {
 	t.Run("engaging_already_verifying", func(t *testing.T) {
 		spec := lockedVerificationSpec()
 		ls := &tideprojectv1alpha3.LoopStatus{}
-		got := levelVerifyDecision(spec, ls, tideprojectv1alpha3.LevelPhaseVerifying, nil, "phase", chartEnabledPhase())
+		got := levelVerifyDecision(spec, ls, nil, tideprojectv1alpha3.LevelPhaseVerifying, nil, "phase", chartEnabledPhase())
 		if got != levelVerifyAlreadyVerifying {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyAlreadyVerifying", got)
 		}
@@ -124,7 +148,7 @@ func TestLevelVerifyDecision(t *testing.T) {
 
 	t.Run("engaging_nil_loop_status_is_not_converged", func(t *testing.T) {
 		spec := lockedVerificationSpec()
-		got := levelVerifyDecision(spec, nil, "", nil, "phase", chartEnabledPhase())
+		got := levelVerifyDecision(spec, nil, nil, "", nil, "phase", chartEnabledPhase())
 		if got != levelVerifyNeedsDispatch {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyNeedsDispatch (nil LoopStatus must not be treated as converged)", got)
 		}
@@ -143,14 +167,14 @@ func TestLevelVerifyDecision_Enablement(t *testing.T) {
 	ls := &tideprojectv1alpha3.LoopStatus{}
 
 	t.Run("locked contract, no chart default, no authored entry -> inactive", func(t *testing.T) {
-		got := levelVerifyDecision(spec, ls, "", nil, "phase", VerifyDefaults{})
+		got := levelVerifyDecision(spec, ls, nil, "", nil, "phase", VerifyDefaults{})
 		if got != levelVerifyInactive {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyInactive (chart-disabled, no authored entry)", got)
 		}
 	})
 
 	t.Run("locked contract, chart Enabled:true -> needs dispatch", func(t *testing.T) {
-		got := levelVerifyDecision(spec, ls, "", nil, "phase", chartEnabledPhase())
+		got := levelVerifyDecision(spec, ls, nil, "", nil, "phase", chartEnabledPhase())
 		if got != levelVerifyNeedsDispatch {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyNeedsDispatch (chart-enabled)", got)
 		}
@@ -163,7 +187,7 @@ func TestLevelVerifyDecision_Enablement(t *testing.T) {
 			},
 		}}
 		chartDisabled := VerifyDefaults{Levels: map[string]pkgdispatch.LevelVerifyDefault{"phase": {Enabled: false}}}
-		got := levelVerifyDecision(spec, ls, "", project, "phase", chartDisabled)
+		got := levelVerifyDecision(spec, ls, nil, "", project, "phase", chartDisabled)
 		if got != levelVerifyNeedsDispatch {
 			t.Fatalf("levelVerifyDecision() = %v, want levelVerifyNeedsDispatch (authored entry outranks chart-disabled)", got)
 		}
@@ -482,12 +506,12 @@ func TestFilterWinnerLoopSubstitution(t *testing.T) {
 		t.Errorf("LastEvaluation.HighSeverityCount = %d, want 1", gotPhase.Status.LoopStatus.LastEvaluation.HighSeverityCount)
 	}
 
-	// The EXISTING level-verify call site self-skips: a non-empty ExitReason
+	// The EXISTING level-verify call site self-skips: an APPROVED ExitReason
 	// is levelVerifyConverged regardless of whether the level's verify tier
 	// is separately enabled (chartEnabledPhase proves this is not merely the
 	// off-switch masking the result).
 	spec := lockedVerificationSpec()
-	got := levelVerifyDecision(spec, &gotPhase.Status.LoopStatus, gotPhase.Status.Phase, nil, "phase", chartEnabledPhase())
+	got := levelVerifyDecision(spec, &gotPhase.Status.LoopStatus, gotPhase.Status.Conditions, gotPhase.Status.Phase, nil, "phase", chartEnabledPhase())
 	if got != levelVerifyConverged {
 		t.Fatalf("levelVerifyDecision() = %v, want levelVerifyConverged (D-08 self-skip)", got)
 	}
@@ -707,5 +731,46 @@ func TestLevelVerifyMaybeRun_CapHit_Requeues(t *testing.T) {
 	}
 	if res.RequeueAfter != 10*time.Second {
 		t.Errorf("res.RequeueAfter = %v, want 10s (ESC-04 cap-hit deferred dispatch)", res.RequeueAfter)
+	}
+}
+
+// The defect this closes, asserted at the seam that caused the damage: a
+// Project whose level-verify escalated must not be stamped Complete. Complete
+// fast-paths into reconcileBoundaryPush, so laundering the verdict here
+// publishes a BLOCKED run branch to the operator's real repository — the exact
+// outcome checkProjectComplete's own comment ("an unverified outcome must not
+// publish") exists to prevent. checkVerifyHalt gates dispatch only; nothing on
+// this path consults it.
+func TestBlockedProjectVerifyNeverReachesComplete(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		exitReason   tideprojectv1alpha3.ExitReason
+		resolved     bool
+		wantComplete bool
+	}{
+		{name: "escalated_holds", exitReason: tideprojectv1alpha3.ExitEscalated, wantComplete: false},
+		{name: "approved_completes", exitReason: tideprojectv1alpha3.ExitApproved, wantComplete: true},
+		{name: "escalated_then_resolved_completes", exitReason: tideprojectv1alpha3.ExitEscalated, resolved: true, wantComplete: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := lockedVerificationSpec()
+			ls := &tideprojectv1alpha3.LoopStatus{ExitReason: tc.exitReason}
+			var conds []metav1.Condition
+			if tc.resolved {
+				conds = []metav1.Condition{{
+					Type:   tideprojectv1alpha3.ConditionWaveOrLevelPaused,
+					Status: metav1.ConditionFalse,
+					Reason: tideprojectv1alpha3.ReasonResumedByUser,
+				}}
+			}
+			got := levelVerifyDecision(spec, ls, conds, tideprojectv1alpha3.LevelPhaseVerifyHalted, nil,
+				"project", VerifyDefaults{Levels: map[string]pkgdispatch.LevelVerifyDefault{"project": {Enabled: true}}})
+			// converged is precisely the value that lets checkProjectComplete
+			// fall through and patch PhaseComplete.
+			completes := got == levelVerifyConverged
+			if completes != tc.wantComplete {
+				t.Errorf("decision = %v (proceeds-to-Complete=%v), want proceeds-to-Complete=%v", got, completes, tc.wantComplete)
+			}
+		})
 	}
 }

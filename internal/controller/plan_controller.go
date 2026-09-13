@@ -1710,9 +1710,7 @@ func planVerifyResolvedByOperator(plan *tideprojectv1alpha3.Plan) bool {
 	if plan.Status.LoopStatus.ExitReason != tideprojectv1alpha3.ExitEscalated {
 		return false
 	}
-	c := meta.FindStatusCondition(plan.Status.Conditions, tideprojectv1alpha3.ConditionWaveOrLevelPaused)
-	return c != nil && c.Status == metav1.ConditionFalse &&
-		(c.Reason == tideprojectv1alpha3.ReasonApprovedByUser || c.Reason == tideprojectv1alpha3.ReasonResumedByUser)
+	return levelVerifyResolvedByOperator(plan.Status.Conditions, &plan.Status.LoopStatus)
 }
 
 // markPlanVerifiedApproved is the sole path that clears a contract-bearing

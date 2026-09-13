@@ -614,6 +614,9 @@ func clearVerifyHaltIfPresent(ctx context.Context, c client.Client, ns, projectN
 	if err := resetVerifyHaltedTasks(ctx, c, ns, projectName, out); err != nil {
 		return err
 	}
+	if err := resetVerifyHaltedLevels(ctx, c, ns, projectName, out); err != nil {
+		return err
+	}
 	// Re-fetch for a fresh resourceVersion after the Task phase-reset patches.
 	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
 		return fmt.Errorf("re-get project for VerifyHalt clear: %w", err)
@@ -780,4 +783,90 @@ func newResumeCmd() *cobra.Command {
 	c.Flags().StringVar(&systemFlag, "system", "",
 		"Explicitly resume a halted SystemExperiment promotion by name (explicit target; never discovered)")
 	return c
+}
+
+// resetVerifyHaltedLevels does for Milestone/Phase/Plan what
+// resetVerifyHaltedTasks does for Tasks (260913-vhl). Before this, only Tasks
+// were reset, so a VerifyHalted planner level had no CLI recovery at all —
+// and the controller's pre-Succeeded seam papered over that by treating ANY
+// concluded loop as converged, which stamped Succeeded/Complete over a
+// BLOCKED verdict. Now that the seam correctly holds such a level, this is
+// the path that releases it: without both halves, the fix would trade a bad
+// publish for a permanent stall.
+//
+// Mirrors the Task reset exactly — clear Status.Phase, drop stale conditions
+// and stamp WaveOrLevelPaused=False/ResumedByUser, which is precisely the
+// signal levelVerifyResolvedByOperator reads. LoopStatus.ExitReason is
+// deliberately left intact: it is the record of what happened, and the
+// resolution is expressed by the condition, not by erasing history.
+func resetVerifyHaltedLevels(ctx context.Context, c client.Client, ns, projectName string, out io.Writer) error {
+	resumedByUser := metav1.Condition{
+		Type:               tidev1alpha3.ConditionWaveOrLevelPaused,
+		Status:             metav1.ConditionFalse,
+		Reason:             tidev1alpha3.ReasonResumedByUser,
+		Message:            "VerifyHalted level reset by tide resume; reconciler will re-evaluate",
+		LastTransitionTime: metav1.Now(),
+	}
+	inProject := []client.ListOption{
+		client.InNamespace(ns),
+		client.MatchingLabels{owner.LabelProject: projectName},
+	}
+
+	var msList tidev1alpha3.MilestoneList
+	if err := c.List(ctx, &msList, inProject...); err != nil {
+		return fmt.Errorf("list milestones for verify-halt reset: %w", err)
+	}
+	for i := range msList.Items {
+		item := &msList.Items[i]
+		if item.Status.Phase != tidev1alpha3.LevelPhaseVerifyHalted {
+			continue
+		}
+		patch := client.MergeFrom(item.DeepCopy())
+		item.Status.Phase = ""
+		item.Status.Conditions = nil
+		meta.SetStatusCondition(&item.Status.Conditions, resumedByUser)
+		if err := c.Status().Patch(ctx, item, patch); err != nil {
+			return fmt.Errorf("reset verify-halted milestone %s: %w", item.Name, err)
+		}
+		printReset(out, "Milestone", item.Name)
+	}
+
+	var phList tidev1alpha3.PhaseList
+	if err := c.List(ctx, &phList, inProject...); err != nil {
+		return fmt.Errorf("list phases for verify-halt reset: %w", err)
+	}
+	for i := range phList.Items {
+		item := &phList.Items[i]
+		if item.Status.Phase != tidev1alpha3.LevelPhaseVerifyHalted {
+			continue
+		}
+		patch := client.MergeFrom(item.DeepCopy())
+		item.Status.Phase = ""
+		item.Status.Conditions = nil
+		meta.SetStatusCondition(&item.Status.Conditions, resumedByUser)
+		if err := c.Status().Patch(ctx, item, patch); err != nil {
+			return fmt.Errorf("reset verify-halted phase %s: %w", item.Name, err)
+		}
+		printReset(out, "Phase", item.Name)
+	}
+
+	var planList tidev1alpha3.PlanList
+	if err := c.List(ctx, &planList, inProject...); err != nil {
+		return fmt.Errorf("list plans for verify-halt reset: %w", err)
+	}
+	for i := range planList.Items {
+		item := &planList.Items[i]
+		if item.Status.Phase != tidev1alpha3.LevelPhaseVerifyHalted {
+			continue
+		}
+		patch := client.MergeFrom(item.DeepCopy())
+		item.Status.Phase = ""
+		item.Status.Conditions = nil
+		meta.SetStatusCondition(&item.Status.Conditions, resumedByUser)
+		if err := c.Status().Patch(ctx, item, patch); err != nil {
+			return fmt.Errorf("reset verify-halted plan %s: %w", item.Name, err)
+		}
+		printReset(out, "Plan", item.Name)
+	}
+	return nil
 }
