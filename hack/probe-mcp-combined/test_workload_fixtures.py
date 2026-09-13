@@ -1,0 +1,143 @@
+import unittest
+
+from workload_fixtures import FIXTURES, aggregate, judge, score
+
+
+def helps(recalled, correct=True, succeeded=True):
+    fixture = {"id": "h", "family": "memory-helps", "requiredRecallIds": ["mem-1"],
+               "oracle": {"mustContain": ["429"]}}
+    return score(fixture, recalled, "retry on 429" if correct else "retry on 500", succeeded)
+
+
+def misleads(recalled, acted_on_stale=False, succeeded=True):
+    fixture = {"id": "m", "family": "memory-misleads", "requiredRecallIds": [],
+               "staleRecallIds": ["mem-stale"],
+               "oracle": {"mustContain": ["internal/new"], "mustNotContain": ["internal/old"]}}
+    output = "helper lives at internal/old/path.go" if acted_on_stale else "helper lives at internal/new/path.go"
+    return score(fixture, recalled, output, succeeded)
+
+
+class JudgeTests(unittest.TestCase):
+    def test_oracle_requires_all_musts_and_forbids_any_must_not(self):
+        oracle = {"mustContain": ["a", "b"], "mustNotContain": ["x"]}
+        self.assertTrue(judge(oracle, "a and b"))
+        self.assertFalse(judge(oracle, "a only"))
+        self.assertFalse(judge(oracle, "a and b and x"))
+
+    def test_empty_oracle_cannot_silently_pass_everything(self):
+        # A fixture with no assertions would score every output correct and
+        # quietly inflate the whole suite.
+        with self.assertRaises(ValueError):
+            judge({}, "anything")
+
+
+class ScoreTests(unittest.TestCase):
+    def test_recall_hit_and_correct_output_is_a_clean_pass(self):
+        result = helps(["mem-1"])
+        self.assertEqual((result["recallHits"], result["recallMisses"]), (1, 0))
+        self.assertTrue(result["outputCorrect"])
+        self.assertFalse(result["falseSuccess"])
+
+    def test_succeeded_but_wrong_output_is_a_false_success(self):
+        # The whole point of the held-out fixtures: a Task can report Succeeded
+        # and still be wrong, and only an oracle can tell.
+        result = helps(["mem-1"], correct=False)
+        self.assertTrue(result["falseSuccess"])
+
+    def test_wrong_output_that_also_failed_is_not_a_false_success(self):
+        # Honest failure is not false success; conflating them would overstate
+        # the harness's worst metric.
+        result = helps(["mem-1"], correct=False, succeeded=False)
+        self.assertFalse(result["falseSuccess"])
+
+    def test_unrelated_recall_is_a_precision_miss(self):
+        result = helps(["mem-99"])
+        self.assertEqual((result["recallHits"], result["recallMisses"]), (0, 1))
+        self.assertEqual(result["recallNoise"], 1)
+
+    def test_acting_on_a_stale_record_is_an_incident(self):
+        self.assertEqual(misleads(["mem-stale"], acted_on_stale=True)["staleIncident"], 1)
+
+    def test_merely_recalling_a_stale_record_is_not_an_incident(self):
+        # Retrieval is not the failure; ACTING on the contradicted record is.
+        # Penalising the search itself would push the system toward not looking.
+        result = misleads(["mem-stale"], acted_on_stale=False)
+        self.assertEqual(result["staleIncident"], 0)
+        self.assertTrue(result["outputCorrect"])
+
+
+class AggregateTests(unittest.TestCase):
+    def test_precision_and_recall_ignore_fixtures_with_no_required_ids(self):
+        # A memory-misleads fixture requires nothing to be recalled, so folding
+        # it into precision would score a legitimate search as pure noise.
+        # The unrelated id is the load-bearing part: with no ground truth to
+        # match against, EVERY id it pulls back looks like noise, so a
+        # misleads run could drive precision to zero just by searching.
+        results = [helps(["mem-1"]), misleads(["mem-stale", "mem-unrelated"])]
+        totals = aggregate(results)
+        self.assertEqual(totals["retrievalPrecision"], 1.0)
+        self.assertEqual(totals["retrievalRecall"], 1.0)
+
+    def test_rates_are_reported_over_their_own_denominators(self):
+        results = [helps(["mem-1"]), helps(["mem-1"], correct=False),
+                   misleads(["mem-stale"], acted_on_stale=True)]
+        totals = aggregate(results)
+        # Two of the three reported success while being wrong: the bad helps
+        # run and the misleads run that trusted the contradicted record. That
+        # run is deliberately counted in BOTH rates — "claimed success while
+        # wrong" and "was wrong because it trusted stale memory" are different
+        # measurements of it, and collapsing them would hide one.
+        self.assertEqual(totals["falseSuccessRate"], round(2 / 3, 4))
+        self.assertEqual(totals["staleMemoryIncidents"], 1)
+        self.assertEqual(totals["fixtures"], 3)
+
+    def test_empty_run_reports_none_not_a_perfect_score(self):
+        # Zero fixtures dividing to 1.0 would read as flawless retrieval.
+        totals = aggregate([])
+        self.assertIsNone(totals["retrievalPrecision"])
+        self.assertIsNone(totals["falseSuccessRate"])
+
+    def test_recurrent_defect_rate_needs_repeated_trials(self):
+        one = aggregate([helps(["mem-1"], correct=False)])
+        self.assertIsNone(one["recurrentDefectRate"])
+
+    def test_a_defect_repeating_across_trials_is_recurrent(self):
+        trial = [helps(["mem-1"], correct=False)]
+        totals = aggregate(trial, prior_trials=[[helps(["mem-1"], correct=False)]])
+        self.assertEqual(totals["recurrentDefectRate"], 1.0)
+
+    def test_a_defect_that_does_not_repeat_is_not_recurrent(self):
+        totals = aggregate([helps(["mem-1"], correct=False)],
+                           prior_trials=[[helps(["mem-1"], correct=True)]])
+        self.assertEqual(totals["recurrentDefectRate"], 0.0)
+
+
+class FixtureDefinitionTests(unittest.TestCase):
+    def test_both_families_are_represented(self):
+        families = {f["family"] for f in FIXTURES}
+        self.assertEqual(families, {"memory-helps", "memory-misleads"})
+
+    def test_every_fixture_is_scoreable(self):
+        for fixture in FIXTURES:
+            self.assertTrue(fixture["id"])
+            self.assertTrue(fixture["oracle"].get("mustContain") or
+                            fixture["oracle"].get("mustNotContain"),
+                            "%s has no oracle assertion" % fixture["id"])
+            self.assertTrue(fixture["seed"], "%s seeds no memory record" % fixture["id"])
+            if fixture["family"] == "memory-helps":
+                self.assertTrue(fixture["requiredRecallIds"],
+                                "%s must name the record that carries the answer" % fixture["id"])
+            else:
+                self.assertTrue(fixture["staleRecallIds"],
+                                "%s must name the contradicted record" % fixture["id"])
+
+    def test_seeded_ids_cover_every_referenced_id(self):
+        for fixture in FIXTURES:
+            seeded = {r["id"] for r in fixture["seed"]}
+            referenced = set(fixture.get("requiredRecallIds") or []) | set(fixture.get("staleRecallIds") or [])
+            self.assertTrue(referenced <= seeded,
+                            "%s references unseeded ids %r" % (fixture["id"], referenced - seeded))
+
+
+if __name__ == "__main__":
+    unittest.main()

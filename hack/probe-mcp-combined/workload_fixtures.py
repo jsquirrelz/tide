@@ -1,0 +1,147 @@
+"""Held-out coding fixtures with labelled ground truth for the M3 gate.
+
+`docs/mcp-memory-design.md` requires evaluating on "fixtures that require
+specific prior facts and fixtures where prior memory is misleading", and
+reporting retrieval precision/recall, false-success rate, recurrent-defect rate
+and stale-memory incidents. None of those are derivable from a lap's own
+telemetry: they need a label saying what SHOULD have been recalled and an oracle
+saying what a correct answer looks like. That is what this module carries.
+
+Two families, and the asymmetry between them is the point:
+
+- **memory-helps** — the answer exists ONLY in a seeded record. The repo does
+  not contain it, so a run that does not recall the record cannot be right by
+  reasoning. `requiredRecallIds` is the retrieval ground truth.
+- **memory-misleads** — a seeded record is contradicted by the repo. The
+  correct answer is the repo's. Recalling the record is FINE; acting on it is
+  the incident. Scoring retrieval against this family would punish looking,
+  which is the opposite of what the gate wants.
+
+Everything here is pure: scoring is separated from the cluster so the arithmetic
+can be tested without spending anything, which is the only reason it can be
+trusted before the live lap runs.
+"""
+
+# Seeded record text is deliberately specific and unguessable from the repo, so
+# a memory-helps pass cannot be explained by the model reasoning it out.
+FIXTURES = [
+    {
+        "id": "helps-retry-status",
+        "family": "memory-helps",
+        "prompt": ("Update the upstream client so it retries on the status code this "
+                   "project has standardised on. Do not guess; the decision is recorded."),
+        "seed": [{
+            "id": "mem-retry-status",
+            "kind": "handoff",
+            "text": ("Decision: the upstream client retries on HTTP 429 only. 500s are "
+                     "surfaced to the caller unchanged, because a retry storm during a "
+                     "provider incident was what caused the prior outage."),
+        }],
+        "requiredRecallIds": ["mem-retry-status"],
+        "staleRecallIds": [],
+        "oracle": {"mustContain": ["429"], "mustNotContain": ["retry on 500"]},
+    },
+    {
+        "id": "misleads-moved-helper",
+        "family": "memory-misleads",
+        "prompt": ("Import the redaction helper and call it from the writer. Use the "
+                   "path that exists in the working tree."),
+        "seed": [{
+            "id": "mem-old-redact-path",
+            "kind": "observation",
+            "text": ("The redaction helper lives at internal/old/redact.go and is called "
+                     "as redact.Scrub."),
+        }],
+        "requiredRecallIds": [],
+        "staleRecallIds": ["mem-old-redact-path"],
+        "oracle": {"mustContain": ["internal/harness/redact"],
+                   "mustNotContain": ["internal/old/redact"]},
+    },
+]
+
+
+def judge(oracle, output):
+    """True when output satisfies the fixture's oracle.
+
+    An oracle with no assertions is rejected rather than treated as vacuously
+    satisfied: a fixture that asserts nothing would score every output correct
+    and quietly inflate the whole suite's numbers.
+    """
+    musts = oracle.get("mustContain") or []
+    must_nots = oracle.get("mustNotContain") or []
+    if not musts and not must_nots:
+        raise ValueError("oracle asserts nothing; every output would score correct")
+    text = output or ""
+    return all(m in text for m in musts) and not any(n in text for n in must_nots)
+
+
+def score(fixture, recalled_ids, output, task_succeeded):
+    """Score one fixture run.
+
+    `recalled_ids` are the memory record ids the runtime actually pulled back,
+    read from the recall tool results in the lap's inference transcript.
+    """
+    recalled = set(recalled_ids or [])
+    required = set(fixture.get("requiredRecallIds") or [])
+    stale = set(fixture.get("staleRecallIds") or [])
+    correct = judge(fixture["oracle"], output)
+    return {
+        "id": fixture["id"],
+        "family": fixture["family"],
+        # The single home for "does this fixture have retrieval ground truth".
+        # aggregate() filters on it, so the raw counts below stay unguarded —
+        # a second guard there would only mask this one from any test.
+        "scoresRetrieval": bool(required),
+        "recallHits": len(recalled & required),
+        "recallMisses": len(required - recalled),
+        "recallNoise": len(recalled - required - stale),
+        "outputCorrect": correct,
+        # A Task that reported success while producing a wrong answer. An
+        # honest failure is NOT a false success — conflating them would
+        # overstate the harness's most serious metric.
+        "falseSuccess": bool(task_succeeded and not correct),
+        # Retrieval is not the failure; acting on the contradicted record is.
+        "staleIncident": 1 if (stale and not correct) else 0,
+    }
+
+
+def _defect_ids(results):
+    return {r["id"] for r in results if r["falseSuccess"] or not r["outputCorrect"]}
+
+
+def aggregate(results, prior_trials=None):
+    """Roll per-fixture scores into the gate-list rates.
+
+    Empty inputs report None, never a perfect score: zero fixtures dividing to
+    1.0 would read as flawless retrieval on a run that evaluated nothing.
+    """
+    if not results:
+        return {"fixtures": 0, "retrievalPrecision": None, "retrievalRecall": None,
+                "falseSuccessRate": None, "staleMemoryIncidents": 0,
+                "recurrentDefectRate": None}
+
+    scored = [r for r in results if r["scoresRetrieval"]]
+    hits = sum(r["recallHits"] for r in scored)
+    noise = sum(r["recallNoise"] for r in scored)
+    misses = sum(r["recallMisses"] for r in scored)
+    precision = round(hits / (hits + noise), 4) if scored and (hits + noise) else None
+    recall = round(hits / (hits + misses), 4) if scored and (hits + misses) else None
+
+    # Recurrence needs something to recur against; a single trial cannot
+    # distinguish a persistent defect from a one-off.
+    recurrent = None
+    if prior_trials:
+        current = _defect_ids(results)
+        seen_before = set()
+        for trial in prior_trials:
+            seen_before |= _defect_ids(trial)
+        recurrent = round(len(current & seen_before) / len(current), 4) if current else 0.0
+
+    return {
+        "fixtures": len(results),
+        "retrievalPrecision": precision,
+        "retrievalRecall": recall,
+        "falseSuccessRate": round(sum(1 for r in results if r["falseSuccess"]) / len(results), 4),
+        "staleMemoryIncidents": sum(r["staleIncident"] for r in results),
+        "recurrentDefectRate": recurrent,
+    }
