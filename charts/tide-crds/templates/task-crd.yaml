@@ -245,6 +245,9 @@ spec:
                   ownership and Task listing; NOT a dep constraint.
                 minLength: 1
                 type: string
+                x-kubernetes-validations:
+                - message: parent Plan reference is immutable
+                  rule: self == oldSelf
               promptPath:
                 description: |-
                   PromptPath is the PVC-relative path (under the per-Project workspace root)

@@ -1173,6 +1173,9 @@ func (r *PhaseReconciler) resolveProject(ctx context.Context, ph *tideprojectv1a
 	if err := r.Get(ctx, client.ObjectKey{Namespace: ph.Namespace, Name: ms.Spec.ProjectRef}, &p); err != nil {
 		return nil
 	}
+	if projectIdentityMismatch(ph, &p) {
+		return nil
+	}
 	return &p
 }
 

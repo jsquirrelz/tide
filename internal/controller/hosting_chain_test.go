@@ -77,7 +77,7 @@ func TestEnsureRungHostingChain_Plan_NoSynthesis(t *testing.T) {
 	plan := hostingChainTestPlan("target-plan", "some-phase")
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan).Build()
 
-	planRef, err := ensureRungHostingChain(context.Background(), c, s, "plan", plan, "proj", "round-1")
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "plan", plan, "proj", "proj-uid", "round-1")
 	if err != nil {
 		t.Fatalf("ensureRungHostingChain: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestEnsureRungHostingChain_Phase_OneScratchPlan(t *testing.T) {
 	phase := hostingChainTestPhase("target-phase", "some-milestone")
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(phase).Build()
 
-	planRef, err := ensureRungHostingChain(context.Background(), c, s, "phase", phase, "proj", "round-2")
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "phase", phase, "proj", "proj-uid", "round-2")
 	if err != nil {
 		t.Fatalf("ensureRungHostingChain: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestEnsureRungHostingChain_Milestone_ScratchPhaseAndPlan(t *testing.T) {
 	ms := hostingChainTestMilestone("target-ms", "some-project")
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(ms).Build()
 
-	planRef, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "round-3")
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "proj-uid", "round-3")
 	if err != nil {
 		t.Fatalf("ensureRungHostingChain: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestEnsureRungHostingChain_Project_OneScratchPlan(t *testing.T) {
 	project := hostingChainTestProject("target-proj")
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(project).Build()
 
-	planRef, err := ensureRungHostingChain(context.Background(), c, s, "project", project, "proj", "round-4")
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "project", project, "proj", "proj-uid", "round-4")
 	if err != nil {
 		t.Fatalf("ensureRungHostingChain: %v", err)
 	}
@@ -223,12 +223,12 @@ func TestEnsureRungHostingChain_Idempotent_ReRunCreatesNothingNew(t *testing.T) 
 	ms := hostingChainTestMilestone("target-ms-2", "some-project")
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(ms).Build()
 
-	if _, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "round-5"); err != nil {
+	if _, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "proj-uid", "round-5"); err != nil {
 		t.Fatalf("first ensureRungHostingChain: %v", err)
 	}
 	// Re-run: AlreadyExists must be treated as success, and must create no
 	// additional CRs.
-	planRef, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "round-5")
+	planRef, err := ensureRungHostingChain(context.Background(), c, s, "milestone", ms, "proj", "proj-uid", "round-5")
 	if err != nil {
 		t.Fatalf("second ensureRungHostingChain: %v", err)
 	}
@@ -254,7 +254,7 @@ func TestEnsureRungHostingChain_UnknownRung_FailsClosed(t *testing.T) {
 	plan := hostingChainTestPlan("target-plan-2", "some-phase")
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(plan).Build()
 
-	if _, err := ensureRungHostingChain(context.Background(), c, s, "bogus-rung", plan, "proj", "round-6"); err == nil {
+	if _, err := ensureRungHostingChain(context.Background(), c, s, "bogus-rung", plan, "proj", "proj-uid", "round-6"); err == nil {
 		t.Error("ensureRungHostingChain with an unknown rung: got nil error, want a fail-closed error")
 	}
 }

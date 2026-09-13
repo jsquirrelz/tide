@@ -499,6 +499,7 @@ func TestMaterializeChildCRDsStampsProjectLabel(t *testing.T) {
 		name         string
 		parentLabels map[string]string
 		wantLabel    string // empty = label must be absent (fail-open)
+		wantUIDLabel string // empty = anchor must be absent (fail-open)
 	}{
 		{
 			name:         "parent labeled tideproject.k8s/project=demo — child inherits label (finding-6 fix)",
@@ -509,6 +510,12 @@ func TestMaterializeChildCRDsStampsProjectLabel(t *testing.T) {
 			name:         "parent has no project label — child created without label (fail-open)",
 			parentLabels: nil,
 			wantLabel:    "",
+		},
+		{
+			name:         "parent carries the project-uid identity anchor — child inherits it (historical-attribution fence)",
+			parentLabels: map[string]string{"tideproject.k8s/project": "demo", "tideproject.k8s/project-uid": "demo-project-uid"},
+			wantLabel:    "demo",
+			wantUIDLabel: "demo-project-uid",
 		},
 	}
 
@@ -550,6 +557,10 @@ func TestMaterializeChildCRDsStampsProjectLabel(t *testing.T) {
 			gotLabel := got.GetLabels()["tideproject.k8s/project"]
 			if gotLabel != tc.wantLabel {
 				t.Errorf("labels[tideproject.k8s/project] = %q; want %q (CUTS-01 finding-6 regression)", gotLabel, tc.wantLabel)
+			}
+			gotUID := got.GetLabels()["tideproject.k8s/project-uid"]
+			if gotUID != tc.wantUIDLabel {
+				t.Errorf("labels[tideproject.k8s/project-uid] = %q; want %q (identity anchor inheritance)", gotUID, tc.wantUIDLabel)
 			}
 		})
 	}
@@ -604,6 +615,9 @@ func TestMaterializeChildCRDsProjectParentStampsLabelAtCreateSite(t *testing.T) 
 	gotLabel := got.GetLabels()["tideproject.k8s/project"]
 	if gotLabel != projectName {
 		t.Errorf("labels[tideproject.k8s/project] = %q; want %q (15-WR-03: Project→Milestone edge must stamp label at create-site from parent.GetName())", gotLabel, projectName)
+	}
+	if gotUID := got.GetLabels()["tideproject.k8s/project-uid"]; gotUID != "proj-uid-create-site" {
+		t.Errorf("labels[tideproject.k8s/project-uid] = %q; want the Project's own UID (identity-anchor create-site stamp)", gotUID)
 	}
 }
 

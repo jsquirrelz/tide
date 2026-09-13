@@ -53,6 +53,9 @@ spec:
                 description: ProjectRef is the name of the owning Project (same namespace).
                 minLength: 1
                 type: string
+                x-kubernetes-validations:
+                - message: parent Project reference is immutable
+                  rule: self == oldSelf
               waveIndex:
                 description: |-
                   WaveIndex is the global monotonic 0-indexed wave position derived by

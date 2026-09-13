@@ -149,6 +149,9 @@ spec:
                 description: PhaseRef is the name of the owning Phase (same namespace).
                 minLength: 1
                 type: string
+                x-kubernetes-validations:
+                - message: parent Phase reference is immutable
+                  rule: self == oldSelf
               rescope:
                 description: |-
                   Rescope declares that a human has revised the goal governing this

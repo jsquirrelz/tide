@@ -255,6 +255,26 @@ func (r *MilestoneReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	return ctrl.Result{}, nil
 }
 
+// resolveProject returns the Milestone's Project via Spec.ProjectRef, or nil
+// when the ref is empty, the Get fails, or the resolved Project contradicts
+// the Milestone's project-uid identity anchor (projectIdentityMismatch — a
+// recreated same-name Project must resolve as an orphan, never as the
+// original). Extracted from the inline Get pattern the dispatch/park arms
+// repeated so the fence applies at every site.
+func (r *MilestoneReconciler) resolveProject(ctx context.Context, ms *tideprojectv1alpha3.Milestone) *tideprojectv1alpha3.Project {
+	if ms.Spec.ProjectRef == "" {
+		return nil
+	}
+	var p tideprojectv1alpha3.Project
+	if err := r.Get(ctx, client.ObjectKey{Namespace: ms.Namespace, Name: ms.Spec.ProjectRef}, &p); err != nil {
+		return nil
+	}
+	if projectIdentityMismatch(ms, &p) {
+		return nil
+	}
+	return &p
+}
+
 // resolveProjectNameForMilestone returns the Project name for a Milestone via
 // Milestone.Spec.ProjectRef (1 Get). Returns "" if the chain cannot be
 // resolved (orphan) — caller should skip the backfill silently.

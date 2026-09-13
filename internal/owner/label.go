@@ -32,6 +32,16 @@ import (
 // first call (CUTS-01 run-1 finding-6).
 const LabelProject = "tideproject.k8s/project"
 
+// LabelProjectUID pins the owning Project's IDENTITY, not just its name —
+// the same key the dispatch Jobs have always carried for receipt binding.
+// Names survive delete-and-recreate; UIDs never do. Resolvers refuse a
+// name-resolved Project whose UID contradicts this anchor (260910-jvl open
+// finding: historical attribution under mutable ancestor references), so a
+// recreated or re-pointed ancestor can never inherit the original's gate
+// policy, budget, memory scope or git push target. Absent on legacy
+// objects → resolvers keep the historical name-trusting behavior.
+const LabelProjectUID = "tideproject.k8s/project-uid"
+
 // LabelWavePaused is stamped on Tasks by PlanReconciler's wave-pause gate
 // (value is the paused wave index) and read by the Task dispatch gate and
 // git_writer's cumulative-branch scan to hold dispatch/integration at an
@@ -134,5 +144,22 @@ func StampProjectLabel(obj metav1.Object, projectName string) {
 		labels = make(map[string]string)
 	}
 	labels[LabelProject] = projectName
+	obj.SetLabels(labels)
+}
+
+// StampProjectUIDLabel stamps the LabelProjectUID identity anchor. Same
+// semantics as StampProjectLabel: no-op on empty (fail-open at creation
+// windows where the UID is not in hand), lazily initialises, and overwrites
+// any pre-existing value — the authoritative parent identity wins over an
+// LLM-authored label (T-15-01 doctrine).
+func StampProjectUIDLabel(obj metav1.Object, projectUID string) {
+	if projectUID == "" {
+		return
+	}
+	labels := obj.GetLabels()
+	if labels == nil {
+		labels = make(map[string]string)
+	}
+	labels[LabelProjectUID] = projectUID
 	obj.SetLabels(labels)
 }

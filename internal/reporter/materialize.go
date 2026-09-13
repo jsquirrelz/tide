@@ -404,10 +404,17 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 			// tideproject.k8s/project pointing at itself, so resolve the project
 			// name from parent.GetName() when the parent IS a Project.
 			projectName := parent.GetLabels()[owner.LabelProject]
+			projectUID := parent.GetLabels()[owner.LabelProjectUID]
 			if _, isProject := parent.(*tideprojectv1alpha3.Project); isProject {
 				projectName = parent.GetName()
+				projectUID = string(parent.GetUID())
 			}
 			owner.StampProjectLabel(obj, projectName)
+			// The identity anchor propagates by inheritance exactly like the name
+			// label: children of a Project get its real UID; children of any lower
+			// level carry the parent's own anchor forward. A parent without one
+			// (legacy) leaves the child unanchored — never guess from a name.
+			owner.StampProjectUIDLabel(obj, projectUID)
 
 			if err := owner.EnsureOwnerRef(obj, parent, scheme); err != nil {
 				return fmt.Errorf("MaterializeChildCRDs: ensure owner ref on %s/%s: %w", child.Kind, obj.GetName(), err)

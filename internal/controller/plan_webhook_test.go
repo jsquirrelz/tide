@@ -77,13 +77,19 @@ var _ = Describe("PlanCustomValidator (Phase 1 no-op)", func() {
 		Expect(k8sClient.Create(ctx, plan)).To(Succeed())
 
 		// Re-fetch then mutate to avoid resource-version conflicts with the
-		// PlanReconciler's finalizer/owner-ref stamping.
+		// PlanReconciler's finalizer/owner-ref stamping. The mutation vehicle
+		// is an annotation: Spec.PhaseRef is CEL-immutable (F-74 ancestor
+		// identity fence), and this spec's contract is about the WEBHOOK being
+		// a no-op — any update passes through ValidateUpdate.
 		Eventually(func() error {
 			fresh := &tideprojectv1alpha3.Plan{}
 			if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(plan), fresh); err != nil {
 				return err
 			}
-			fresh.Spec.PhaseRef = "phase-b"
+			if fresh.Annotations == nil {
+				fresh.Annotations = map[string]string{}
+			}
+			fresh.Annotations["tideproject.k8s/webhook-noop-probe"] = "updated"
 			return k8sClient.Update(ctx, fresh)
 		}, "5s", "100ms").Should(Succeed(),
 			"Plan update should succeed — Phase 1 validator is no-op")

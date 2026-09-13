@@ -27,6 +27,7 @@ import (
 type PlanSpec struct {
 	// PhaseRef is the name of the owning Phase (same namespace).
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="parent Phase reference is immutable"
 	PhaseRef string `json:"phaseRef"`
 
 	// DependsOn lists hierarchy nodes (Task/Plan/Phase/Milestone names) in this

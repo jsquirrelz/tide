@@ -1462,7 +1462,7 @@ func (r *TaskReconciler) driveFilterRegeneration(
 	}
 
 	roundName := decision.Round
-	planRef, hErr := ensureRungHostingChain(ctx, r.Client, r.Scheme, rung, seamObj, project.GetName(), roundName)
+	planRef, hErr := ensureRungHostingChain(ctx, r.Client, r.Scheme, rung, seamObj, project.GetName(), string(project.GetUID()), roundName)
 	if hErr != nil {
 		return taskGateResult{}, fmt.Errorf("driveFilterRegeneration: ensure hosting chain: %w", hErr)
 	}
@@ -1502,6 +1502,7 @@ func (r *TaskReconciler) driveFilterRegeneration(
 		},
 	}
 	owner.StampProjectLabel(seed, project.GetName())
+	owner.StampProjectUIDLabel(seed, string(project.GetUID()))
 	if oErr := owner.EnsureOwnerRef(seed, seamObj, r.Scheme); oErr != nil {
 		return taskGateResult{}, fmt.Errorf("driveFilterRegeneration: ensure owner ref on seed task %q: %w", roundName, oErr)
 	}

@@ -495,6 +495,7 @@ func (r *TaskReconciler) createTournamentMergeMember(ctx context.Context, reduce
 		},
 	}
 	owner.StampProjectLabel(member, project.GetName())
+	owner.StampProjectUIDLabel(member, string(project.GetUID()))
 	// Plan 61-11 T-61-11-01/T-61-11-02 (Defect A / WR-03): stamp the merge
 	// member a sibling-role tidepool member so it is routed through the
 	// EXISTING winner/rung exclusion in succeededTaskBranches

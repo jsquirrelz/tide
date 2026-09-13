@@ -27,6 +27,7 @@ import (
 type PhaseSpec struct {
 	// MilestoneRef is the name of the owning Milestone (same namespace).
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="parent Milestone reference is immutable"
 	MilestoneRef string `json:"milestoneRef"`
 
 	// DependsOn lists any level node (Milestone/Phase/Plan/Task) in this Project

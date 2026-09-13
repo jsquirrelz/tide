@@ -224,5 +224,8 @@ func resolveProjectForOversightSpan(ctx context.Context, c client.Client, node c
 	if err := c.Get(ctx, client.ObjectKey{Namespace: node.GetNamespace(), Name: projectName}, &project); err != nil {
 		return nil
 	}
+	if projectIdentityMismatch(node, &project) {
+		return nil
+	}
 	return &project
 }

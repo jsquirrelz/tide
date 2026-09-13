@@ -376,6 +376,7 @@ type TaskSpec struct {
 	// PlanRef is the name of the owning Plan (same namespace). Used for
 	// ownership and Task listing; NOT a dep constraint.
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="parent Plan reference is immutable"
 	PlanRef string `json:"planRef"`
 
 	// DependsOn lists the names of Tasks (or Plan/Phase/Milestone scope nodes)

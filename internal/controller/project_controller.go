@@ -3013,7 +3013,7 @@ func (r *ProjectReconciler) deriveGlobalWaves(
 	// Stamp global wave-index labels on Tasks (EXEC-03 bidirectional index).
 	// assembledTasks is threaded from assembleProjectDepGraph — no redundant List
 	// needed for the same project-labeled Tasks (IN-02 — comment now matches code).
-	return r.stampGlobalTaskLabels(ctx, assembledTasks, globalWaves, project.Name)
+	return r.stampGlobalTaskLabels(ctx, assembledTasks, globalWaves, project.Name, string(project.UID))
 }
 
 // stampGlobalTaskLabels patches each Task with its global tideproject.k8s/wave-index
@@ -3028,6 +3028,7 @@ func (r *ProjectReconciler) stampGlobalTaskLabels(
 	tasks []tidev1alpha3.Task,
 	globalWaves [][]dag.NodeID,
 	projectName string,
+	projectUID string,
 ) error {
 	// Build a task-name → global wave index map.
 	taskWave := make(map[string]int, len(tasks))
@@ -3044,9 +3045,14 @@ func (r *ProjectReconciler) stampGlobalTaskLabels(
 			continue
 		}
 		waveIndexStr := fmt.Sprintf("%d", waveIdx)
-		// Skip patch if both labels are already correct — no churn on re-derivation.
+		// Skip patch if all labels are already correct — no churn on re-derivation.
+		// The project-uid identity anchor is stamped here because THIS reconciler
+		// runs under the authoritative Project object — a back-fill point that
+		// progressively anchors pre-fence Tasks on the first wave re-derivation
+		// (projectIdentityMismatch doc; name-walked resolvers must never stamp it).
 		if t.Labels[owner.LabelWaveIndex] == waveIndexStr &&
-			(projectName == "" || t.Labels[owner.LabelProject] == projectName) {
+			(projectName == "" || t.Labels[owner.LabelProject] == projectName) &&
+			(projectUID == "" || t.Labels[owner.LabelProjectUID] == projectUID) {
 			continue
 		}
 		patch := client.MergeFrom(t.DeepCopy())
@@ -3056,6 +3062,9 @@ func (r *ProjectReconciler) stampGlobalTaskLabels(
 		t.Labels[owner.LabelWaveIndex] = waveIndexStr
 		if projectName != "" {
 			t.Labels[owner.LabelProject] = projectName
+		}
+		if projectUID != "" {
+			t.Labels[owner.LabelProjectUID] = projectUID
 		}
 		if err := r.Patch(ctx, t, patch); err != nil {
 			return fmt.Errorf("stamp global wave label on task %s: %w", t.Name, err)

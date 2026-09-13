@@ -74,7 +74,7 @@ import (
 // ordinary tidepool hull node.
 //
 // Fails closed on an unknown rung — never a silent empty chain.
-func ensureRungHostingChain(ctx context.Context, c client.Client, scheme *runtime.Scheme, rung string, targetObj client.Object, projectName, roundName string) (planRef string, err error) {
+func ensureRungHostingChain(ctx context.Context, c client.Client, scheme *runtime.Scheme, rung string, targetObj client.Object, projectName, projectUID, roundName string) (planRef string, err error) {
 	switch rung {
 	case "plan":
 		// The round's real target IS the Plan — no synthesis needed
@@ -86,7 +86,7 @@ func ensureRungHostingChain(ctx context.Context, c client.Client, scheme *runtim
 			ObjectMeta: metav1.ObjectMeta{Name: roundName + "-host-plan", Namespace: targetObj.GetNamespace()},
 			Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: targetObj.GetName()},
 		}
-		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName); cErr != nil {
+		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName, projectUID); cErr != nil {
 			return "", cErr
 		}
 		return scratchPlan.Name, nil
@@ -96,14 +96,14 @@ func ensureRungHostingChain(ctx context.Context, c client.Client, scheme *runtim
 			ObjectMeta: metav1.ObjectMeta{Name: roundName + "-host-phase", Namespace: targetObj.GetNamespace()},
 			Spec:       tideprojectv1alpha3.PhaseSpec{MilestoneRef: targetObj.GetName()},
 		}
-		if cErr := createHostingScratchCR(ctx, c, scheme, "Phase", scratchPhase, targetObj, projectName); cErr != nil {
+		if cErr := createHostingScratchCR(ctx, c, scheme, "Phase", scratchPhase, targetObj, projectName, projectUID); cErr != nil {
 			return "", cErr
 		}
 		scratchPlan := &tideprojectv1alpha3.Plan{
 			ObjectMeta: metav1.ObjectMeta{Name: roundName + "-host-plan", Namespace: targetObj.GetNamespace()},
 			Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: scratchPhase.Name},
 		}
-		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName); cErr != nil {
+		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName, projectUID); cErr != nil {
 			return "", cErr
 		}
 		return scratchPlan.Name, nil
@@ -118,7 +118,7 @@ func ensureRungHostingChain(ctx context.Context, c client.Client, scheme *runtim
 				PhaseRef: roundName + "-host-plan-placeholder-phase",
 			},
 		}
-		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName); cErr != nil {
+		if cErr := createHostingScratchCR(ctx, c, scheme, "Plan", scratchPlan, targetObj, projectName, projectUID); cErr != nil {
 			return "", cErr
 		}
 		return scratchPlan.Name, nil
@@ -133,8 +133,9 @@ func ensureRungHostingChain(ctx context.Context, c client.Client, scheme *runtim
 // D-17, never under another scratch object), and Creates it —
 // AlreadyExists is idempotent success (mirrors
 // expandConfigDeclaredTidepool's Create+IsAlreadyExists idiom exactly).
-func createHostingScratchCR(ctx context.Context, c client.Client, scheme *runtime.Scheme, kind string, obj client.Object, targetObj client.Object, projectName string) error {
+func createHostingScratchCR(ctx context.Context, c client.Client, scheme *runtime.Scheme, kind string, obj client.Object, targetObj client.Object, projectName, projectUID string) error {
 	owner.StampProjectLabel(obj, projectName)
+	owner.StampProjectUIDLabel(obj, projectUID)
 	labels := obj.GetLabels()
 	if labels == nil {
 		labels = make(map[string]string, 1)
@@ -321,7 +322,7 @@ func triggerGenerateFilterRound(
 		}
 	}
 
-	planRef, hErr := ensureRungHostingChain(ctx, c, scheme, level, targetObj, project.GetName(), roundName)
+	planRef, hErr := ensureRungHostingChain(ctx, c, scheme, level, targetObj, project.GetName(), string(project.GetUID()), roundName)
 	if hErr != nil {
 		return false, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: ensure hosting chain: %w", hErr)
 	}
@@ -355,6 +356,7 @@ func triggerGenerateFilterRound(
 		},
 	}
 	owner.StampProjectLabel(seed, project.GetName())
+	owner.StampProjectUIDLabel(seed, string(project.GetUID()))
 	if oErr := owner.EnsureOwnerRef(seed, targetObj, scheme); oErr != nil {
 		return false, ctrl.Result{}, fmt.Errorf("triggerGenerateFilterRound: ensure owner ref on seed task %q: %w", roundName, oErr)
 	}
@@ -525,7 +527,7 @@ func triggerTournamentRound(
 		}
 	}
 
-	planRef, hErr := ensureRungHostingChain(ctx, c, scheme, level, targetObj, project.GetName(), roundName)
+	planRef, hErr := ensureRungHostingChain(ctx, c, scheme, level, targetObj, project.GetName(), string(project.GetUID()), roundName)
 	if hErr != nil {
 		return false, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: ensure hosting chain: %w", hErr)
 	}
@@ -558,6 +560,7 @@ func triggerTournamentRound(
 		},
 	}
 	owner.StampProjectLabel(seed, project.GetName())
+	owner.StampProjectUIDLabel(seed, string(project.GetUID()))
 	if oErr := owner.EnsureOwnerRef(seed, targetObj, scheme); oErr != nil {
 		return false, ctrl.Result{}, fmt.Errorf("triggerTournamentRound: ensure owner ref on seed task %q: %w", roundName, oErr)
 	}

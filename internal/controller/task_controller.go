@@ -575,6 +575,7 @@ func (r *TaskReconciler) expandConfigDeclaredTidepool(ctx context.Context, task 
 		}
 		obj.SetNamespace(task.Namespace)
 		owner.StampProjectLabel(obj, project.Name)
+		owner.StampProjectUIDLabel(obj, string(project.UID))
 		if oErr := owner.EnsureOwnerRef(obj, &plan, r.Scheme); oErr != nil {
 			return ctrl.Result{}, fmt.Errorf("expandConfigDeclaredTidepool: ensure owner ref on sibling %q: %w", obj.GetName(), oErr)
 		}
@@ -2367,14 +2368,18 @@ func (r *TaskReconciler) handleJobCompletion(ctx context.Context, task *tideproj
 // silently mis-routed Tasks in multi-Project namespaces.
 func (r *TaskReconciler) resolveProject(ctx context.Context, task *tideprojectv1alpha3.Task) (*tideprojectv1alpha3.Project, error) {
 	// Fast path: PlanReconciler stamps tideproject.k8s/project=<name> on all Tasks.
+	// The name label alone cannot fence a recreated same-name Project — the
+	// project-uid anchor (when stamped) must agree, else fall through to the
+	// UID-fenced owner-chain walk (projectIdentityMismatch doc).
 	if projectName, ok := task.Labels[owner.LabelProject]; ok && projectName != "" {
 		var project tideprojectv1alpha3.Project
-		if err := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: projectName}, &project); err == nil {
+		if err := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: projectName}, &project); err == nil && !projectIdentityMismatch(task, &project) {
 			return &project, nil
 		}
 	}
-	// Owner-ref chain walk: Task→Plan→Phase→Milestone→Project (bounded depth 5).
-	if parent, err := r.walkOwnerChainToProject(ctx, task); err == nil && parent != nil {
+	// Owner-ref chain walk: Task→Plan→Phase→Milestone→Project (bounded depth 5,
+	// every hop UID-fenced against its ownerRef).
+	if parent, err := r.walkOwnerChainToProject(ctx, task); err == nil && parent != nil && !projectIdentityMismatch(task, parent) {
 		return parent, nil
 	}
 	return nil, ErrParentUnresolved
@@ -2535,15 +2540,20 @@ func (r *TaskReconciler) walkOwnerChainToProjectDepth(ctx context.Context, obj c
 	for _, ref := range obj.GetOwnerReferences() {
 		if ref.Kind == "Project" && ref.APIVersion == tideprojectv1alpha3.GroupVersion.String() {
 			var p tideprojectv1alpha3.Project
-			if err := r.Get(ctx, client.ObjectKey{Namespace: obj.GetNamespace(), Name: ref.Name}, &p); err == nil {
+			// The ownerRef pins the original UID; a Get by name alone would
+			// resolve a deleted-and-recreated Project as the original
+			// (260910-jvl historical-attribution finding). Identity mismatch →
+			// this hop is an orphan, not the pinned ancestor.
+			if err := r.Get(ctx, client.ObjectKey{Namespace: obj.GetNamespace(), Name: ref.Name}, &p); err == nil && p.UID == ref.UID {
 				return &p, nil
 			}
 			continue
 		}
 		// Recurse: fetch the parent by Kind and walk from there. Supported
-		// intermediate Kinds: Plan, Phase, Milestone, Wave.
+		// intermediate Kinds: Plan, Phase, Milestone, Wave. Same UID fence as
+		// the Project arm — every hop follows a pinned identity, not a name.
 		parent, err := r.fetchTaskOwnerParent(ctx, obj.GetNamespace(), ref)
-		if err != nil || parent == nil {
+		if err != nil || parent == nil || parent.GetUID() != ref.UID {
 			continue
 		}
 		if p, err := r.walkOwnerChainToProjectDepth(ctx, parent, depth-1); err == nil && p != nil {

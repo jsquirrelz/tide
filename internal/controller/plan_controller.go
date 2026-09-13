@@ -2322,9 +2322,12 @@ func (r *PlanReconciler) resolveProjectForPlan(ctx context.Context, plan *tidepr
 	// Fast path: if the Plan carries the tideproject.k8s/project label (stamped
 	// by stampTaskLabels), use it directly to avoid the Phase→Milestone→Project
 	// chain walk. This is the same label fast-path resolveProjectName uses.
+	// A project-uid anchor mismatch skips the fast path AND the walk below is
+	// fenced too — a recreated same-name Project resolves as an orphan
+	// (projectIdentityMismatch doc).
 	if projectName, ok := plan.Labels[owner.LabelProject]; ok && projectName != "" {
 		var p tideprojectv1alpha3.Project
-		if err := r.Get(ctx, client.ObjectKey{Namespace: plan.Namespace, Name: projectName}, &p); err == nil {
+		if err := r.Get(ctx, client.ObjectKey{Namespace: plan.Namespace, Name: projectName}, &p); err == nil && !projectIdentityMismatch(plan, &p) {
 			return &p
 		}
 	}
@@ -2348,6 +2351,9 @@ func (r *PlanReconciler) resolveProjectForPlan(ctx context.Context, plan *tidepr
 	}
 	var p tideprojectv1alpha3.Project
 	if err := r.Get(ctx, client.ObjectKey{Namespace: plan.Namespace, Name: ms.Spec.ProjectRef}, &p); err != nil {
+		return nil
+	}
+	if projectIdentityMismatch(plan, &p) {
 		return nil
 	}
 	return &p
