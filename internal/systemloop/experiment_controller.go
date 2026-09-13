@@ -1000,39 +1000,70 @@ func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, ex
 // stays Succeeded; this arm never inspects the approve annotation (a stray
 // or replayed approve-system=true against an already-Succeeded experiment is
 // silently ignored, satisfying the T-04-G2 replay-defense behavior row).
+// rollbackAlreadyAppliedMessage describes a rollback recovered by the resume
+// detector — the revert is durable, only its terminal write was outstanding.
+func rollbackAlreadyAppliedMessage(exp *tideprojectv1alpha3.SystemExperiment) string {
+	when := ""
+	if exp.Status.RolledBackAt != nil {
+		when = exp.Status.RolledBackAt.UTC().Format(time.RFC3339)
+	}
+	return fmt.Sprintf("rollback already applied at %s; completing the terminal status write", when)
+}
+
 func (r *ExperimentReconciler) reconcileSucceeded(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (ctrl.Result, error) {
-	if exp.GetAnnotations()[tideprojectv1alpha3.AnnotationSystemRollback] != "true" {
+	requested := exp.GetAnnotations()[tideprojectv1alpha3.AnnotationSystemRollback] == "true"
+	// Rollback-in-flight resume detector, mirroring the approve arm's
+	// exp.Status.Promotion check above. ApplyRollback persists RolledBackAt
+	// BEFORE the one-shot annotation is consumed, so a non-nil RolledBackAt
+	// on a still-Succeeded experiment means the revert already landed and
+	// only the terminal write is outstanding. Gating solely on the
+	// annotation made this arm unreachable after the consume: the Project
+	// stayed genuinely reverted while the experiment reported Succeeded and
+	// "promotion approved and applied" forever, with no signal anything was
+	// pending. The detector existed and simply had no readers.
+	if !requested && exp.Status.RolledBackAt == nil {
 		return ctrl.Result{}, nil
 	}
 
-	var project tideprojectv1alpha3.Project
-	if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
-		if apierrors.IsNotFound(err) {
-			return r.patchParentUnresolved(ctx, exp, reasonProjectNotFound,
-				fmt.Sprintf("Project %q not found", exp.Spec.ProjectRef))
+	message := rollbackAlreadyAppliedMessage(exp)
+	if exp.Status.RolledBackAt == nil {
+		var project tideprojectv1alpha3.Project
+		if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
+			if apierrors.IsNotFound(err) {
+				return r.patchParentUnresolved(ctx, exp, reasonProjectNotFound,
+					fmt.Sprintf("Project %q not found", exp.Spec.ProjectRef))
+			}
+			return ctrl.Result{}, err
 		}
-		return ctrl.Result{}, err
-	}
 
-	// ApplyRollback persists project's spec revert AND exp.Status.RolledBackAt
-	// via its own status patch (self-contained, mirrors ApplyPromotion) —
-	// so exp already correctly reflects RolledBackAt server-side before the
-	// annotation-consume patch below runs.
-	message, err := ApplyRollback(ctx, r.Client, exp, &project)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("apply rollback: %w", err)
+		// ApplyRollback persists project's spec revert AND
+		// exp.Status.RolledBackAt via its own status patch (self-contained,
+		// mirrors ApplyPromotion) — so exp already correctly reflects
+		// RolledBackAt server-side before the annotation-consume patch below.
+		var err error
+		message, err = ApplyRollback(ctx, r.Client, exp, &project)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("apply rollback: %w", err)
+		}
 	}
+	// On the resume path the revert is already durable: re-running it would
+	// re-derive against a spec that is no longer the promoted one and would
+	// re-stamp RolledBackAt, losing when the rollback actually happened.
+	// Idempotency guard in the same spirit as the approve arm's
+	// skip-ApplyPromotion-once-recorded rule.
 
 	// Consume the one-shot rollback annotation via its OWN patch BEFORE the
 	// terminal status write — same T-04-G2 ordering as the approve arm
 	// above, via the local consumeAnnotation purity-contract helper (gates
 	// package's own consumeKey is unexported; this mirrors its shape
 	// exactly rather than duplicating a public export for one call site).
-	newAnno := consumeAnnotation(exp, tideprojectv1alpha3.AnnotationSystemRollback)
-	annoBase := exp.DeepCopy()
-	exp.SetAnnotations(newAnno)
-	if pErr := r.Patch(ctx, exp, client.MergeFrom(annoBase)); pErr != nil {
-		return ctrl.Result{}, pErr
+	if requested {
+		newAnno := consumeAnnotation(exp, tideprojectv1alpha3.AnnotationSystemRollback)
+		annoBase := exp.DeepCopy()
+		exp.SetAnnotations(newAnno)
+		if pErr := r.Patch(ctx, exp, client.MergeFrom(annoBase)); pErr != nil {
+			return ctrl.Result{}, pErr
+		}
 	}
 
 	patch := client.MergeFrom(exp.DeepCopy())

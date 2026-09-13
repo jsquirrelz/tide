@@ -912,6 +912,70 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 		Expect(reflect.DeepEqual(*preSpec, postProject.Spec)).To(BeTrue())
 	})
 
+	// ApplyRollback reverts the Project spec and persists RolledBackAt, then
+	// the one-shot rollback annotation is consumed in its own patch, and only
+	// then does the terminal status write land. reconcileSucceeded gated
+	// solely on that annotation, so a failure between the consume and the
+	// terminal write left the arm permanently unreachable: the Project is
+	// really rolled back while the experiment reads Succeeded /
+	// "promotion approved and applied" forever. Status.RolledBackAt is
+	// persisted BEFORE the consume precisely so it can serve as the resume
+	// detector — it just had no readers.
+	It("completes a rollback whose terminal write was lost after the annotation was consumed", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "phase", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-rollback-resume")
+
+		var preProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &preProject)).To(Succeed())
+		preSpec := preProject.Spec.DeepCopy()
+
+		approvePatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, exp, approvePatch)).To(Succeed())
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var succeeded tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &succeeded)).To(Succeed())
+		Expect(succeeded.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+		// Reproduce the interrupted state directly: the rollback was applied
+		// (spec reverted, RolledBackAt stamped) and the annotation consumed,
+		// but the terminal status patch never landed.
+		var live tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &live)).To(Succeed())
+		message, aErr := ApplyRollback(ctx, k8sClient, &succeeded, &live)
+		Expect(aErr).NotTo(HaveOccurred())
+		Expect(message).NotTo(BeEmpty())
+
+		var interrupted tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &interrupted)).To(Succeed())
+		Expect(interrupted.Status.RolledBackAt).NotTo(BeNil())
+		Expect(interrupted.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		Expect(interrupted.Annotations).NotTo(HaveKey(tideprojectv1alpha3.AnnotationSystemRollback))
+
+		// The Project really is reverted — the experiment must not keep
+		// claiming the promotion is applied.
+		var revertedProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &revertedProject)).To(Succeed())
+		Expect(reflect.DeepEqual(*preSpec, revertedProject.Spec)).To(BeTrue())
+
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.SystemExperimentPhaseRolledBack),
+			"a reverted Project must not be reported as an applied promotion")
+
+		// The recovery must not re-run the revert against a now-different spec.
+		var finalProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &finalProject)).To(Succeed())
+		Expect(reflect.DeepEqual(*preSpec, finalProject.Spec)).To(BeTrue())
+	})
+
 	It("ignores a replayed approve annotation against an already-Succeeded experiment", func() {
 		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
 			Level: "task", Field: "vendor", Value: "openai",
