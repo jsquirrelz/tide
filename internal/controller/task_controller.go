@@ -3750,8 +3750,28 @@ func (r *TaskReconciler) buildReduceEnvelopeIn(task *tideprojectv1alpha3.Task, s
 // (checkTidepoolReduceReadiness via dispatchTidepoolReduce) consumes this in
 // place of the ordinary prepareDispatch/createDispatchJob call chain that
 // reconcileDispatch would otherwise run for a ready Task.
+// resolveJudgeAttempt is the reduce judge's attempt-resolution seam. It
+// delegates to resolveDispatchAttempt — the SAME resolver every ordinary
+// dispatch uses — rather than calling nextAttempt directly.
+//
+// The distinction is billable. nextAttempt returns max(attempt labels)+1, and
+// resolveDispatchAttempt exists precisely because a fresh Job List
+// "over-counts the Job this dispatch just created." Once the judge has
+// patched Status.Attempt=N and created the attempt-N Job, a re-entry through
+// nextAttempt computes N+1 and creates a SECOND judge Job against the same
+// reduce input — two concurrent LLM calls, the first orphaned. A lost or
+// conflicted Phase=Running write after the Create is enough to re-enter; no
+// crash is required. Max-attempts enforcement is preserved because the
+// resolver falls through to nextAttempt on a NotFound or genuinely failed Job.
+//
+// Named rather than inlined so the regression test can pin it: this call was
+// the only raw nextAttempt outside resolveDispatchAttempt itself.
+func (r *TaskReconciler) resolveJudgeAttempt(ctx context.Context, task *tideprojectv1alpha3.Task) (int, error) {
+	return r.resolveDispatchAttempt(ctx, task)
+}
+
 func (r *TaskReconciler) dispatchTidepoolJudge(ctx context.Context, task *tideprojectv1alpha3.Task, project *tideprojectv1alpha3.Project, siblings []tideprojectv1alpha3.Task) (taskGateResult, error) {
-	attempt, err := r.nextAttempt(ctx, task)
+	attempt, err := r.resolveJudgeAttempt(ctx, task)
 	if err != nil {
 		return taskGateResult{}, err
 	}
