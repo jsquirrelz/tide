@@ -37,6 +37,12 @@ UNMEASURED = {
     "mcpLatencySeconds": "no per-call timing is recorded; MCPGrant carries issuedAt/expiresAt/spent only",
     "mcpErrors": "no per-call outcome is recorded; needs adapter or gateway instrumentation",
     "peakResources": "needs a metrics source in-cluster; pod status alone does not carry usage",
+    # costCentsPerVerifiedTask IS reported, but the gate asks for the FULL cost
+    # per verified Task. Claiming the dispatch figure satisfies that would
+    # overstate it, so the shortfall is named rather than left implicit.
+    "fullCostPerVerifiedTask": ("costCentsPerVerifiedTask is dispatch spend only; the gate also "
+                               "requires memory extraction/embedding, MCP fees, idle serving and "
+                               "review/repair cost, none of which are attributed per Task"),
 }
 
 

@@ -123,11 +123,22 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(metrics["taskWallSeconds"]["n"], 1)
         self.assertEqual(metrics["taskQueueSeconds"]["n"], 2)
 
+    def test_reported_per_task_cost_does_not_claim_to_be_the_full_cost(self):
+        # The gate asks for FULL cost per verified Task, including memory
+        # extraction, MCP fees, idle serving and review. costCentsPerVerifiedTask
+        # is dispatch spend alone, so letting it stand unqualified would overstate
+        # what the lap measured.
+        tasks = [timed_task(0, 1, 11)]
+        metrics = collect([{"passed": True}], {"status": {"budget": {"costSpentCents": 30}}},
+                          tasks, [], 1.0, True, fixture_results=[])
+        self.assertEqual(metrics["costCentsPerVerifiedTask"], 30)
+        self.assertIn("fullCostPerVerifiedTask", metrics["unmeasured"])
+
     def test_unmeasured_fields_carry_a_reason(self):
         metrics = collect([{"passed": True}], {"status": {"budget": {}}}, [], [], 1.0, True)
         for field in ("retrievalPrecision", "retrievalRecall", "falseSuccessRate",
                       "recurrentDefectRate", "staleMemoryIncidents",
-                      "mcpLatencySeconds", "peakResources"):
+                      "mcpLatencySeconds", "peakResources", "fullCostPerVerifiedTask"):
             self.assertIn(field, metrics["unmeasured"])
             self.assertTrue(metrics["unmeasured"][field],
                             "an unmeasured gate field must say WHY, so a lap is never "
