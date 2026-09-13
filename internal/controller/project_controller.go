@@ -2382,6 +2382,10 @@ func (r *ProjectReconciler) handleProjectJobCompletion(ctx context.Context, proj
 			if observed < expected {
 				logger.V(1).Info("requeue: reporter still materializing Milestone children",
 					"project", project.Name, "expected", expected, "observed", observed)
+				if sErr := setSuccessionBlockedIfNeeded(ctx, r.Client, project, &project.Status.Conditions,
+					"Milestone", &tidev1alpha3.MilestoneList{}); sErr != nil {
+					logger.Error(sErr, "setSuccessionBlockedIfNeeded failed (non-fatal)", "project", project.Name)
+				}
 				return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 			}
 		}

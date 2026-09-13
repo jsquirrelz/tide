@@ -238,6 +238,29 @@ const (
 	// succeeds, or explicitly via `tide resume` (D-13).
 	ConditionIntegrationIncomplete = "IntegrationIncomplete"
 
+	// ConditionSuccessionBlocked — this level cannot advance because at least
+	// one of its own children reached a terminal Failed phase. Succession
+	// waits for every child to satisfy the boundary (Succeeded or Culled), so
+	// a Failed child parks the parent indefinitely; before this condition the
+	// only trace was a V(1) log line, leaving the run apparently Running while
+	// it could never progress. Planner-level failures raise no FailureHalt
+	// (setFailureHaltIfNeeded is Task-scoped), so this is the sole
+	// operator-visible signal for that class.
+	//
+	// The condition is diagnostic, never a terminal: the level stays in its
+	// current phase and keeps requeueing, so `tide resume --retry-failed`
+	// (which resets Failed levels at all four kinds) clears the failure and
+	// succession proceeds. Cleared automatically once no child is Failed.
+	ConditionSuccessionBlocked = "SuccessionBlocked"
+
+	// ReasonChildFailed — at least one child named in the condition message
+	// has Status.Phase=Failed. Recovery is `tide resume --retry-failed`.
+	ReasonChildFailed = "ChildFailed"
+
+	// ReasonChildrenProgressing — no child is Failed; succession is merely
+	// waiting on children still in flight. Used to clear ConditionSuccessionBlocked.
+	ReasonChildrenProgressing = "ChildrenProgressing"
+
 	// ReasonIntegrationIncomplete — the in-Job verify gate (`git merge-base
 	// --is-ancestor` per expected branch, D-06) found at least one Succeeded
 	// task's branch missing from the run branch after the bounded retry

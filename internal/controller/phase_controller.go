@@ -987,6 +987,10 @@ func (r *PhaseReconciler) handleJobCompletion(ctx context.Context, ph *tideproje
 		}
 		logger.V(1).Info("boundary push deferred: Plan children exist but not all Succeeded",
 			"phase", ph.Name, "expected", expected, "observed", observed)
+		if sErr := setSuccessionBlockedIfNeeded(ctx, r.Client, ph, &ph.Status.Conditions,
+			"Plan", &tideprojectv1alpha3.PlanList{}); sErr != nil {
+			logger.Error(sErr, "setSuccessionBlockedIfNeeded failed (non-fatal)", "phase", ph.Name)
+		}
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 

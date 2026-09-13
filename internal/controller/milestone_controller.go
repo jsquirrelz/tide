@@ -1073,6 +1073,14 @@ func (r *MilestoneReconciler) handleJobCompletion(ctx context.Context, ms *tidep
 		}
 		logger.V(1).Info("boundary push deferred: Phase children exist but not all Succeeded",
 			"milestone", ms.Name, "expected", expected, "observed", observed)
+		// Succession has no failure arm by design (recovery is `tide resume
+		// --retry-failed`), but a terminally Failed child parked this level
+		// with no operator-visible signal at all — planner-level failures
+		// raise no FailureHalt. Surface it; never change the phase.
+		if sErr := setSuccessionBlockedIfNeeded(ctx, r.Client, ms, &ms.Status.Conditions,
+			"Phase", &tideprojectv1alpha3.PhaseList{}); sErr != nil {
+			logger.Error(sErr, "setSuccessionBlockedIfNeeded failed (non-fatal)", "milestone", ms.Name)
+		}
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 
