@@ -20,6 +20,10 @@ from workload_fixtures import aggregate as aggregate_fixtures
 FIXTURE_MEASURED = ("retrievalPrecision", "retrievalRecall", "falseSuccessRate",
                     "staleMemoryIncidents", "recurrentDefectRate")
 
+# Fields only the memory-ON run can speak to. A baseline has no memory, so it
+# cannot measure retrieval and must not be held to it.
+CANDIDATE_ONLY = ("retrievalPrecision", "retrievalRecall")
+
 # Gate-list fields with no data source yet. Emitting them as a bare None reads
 # as "measured, came out empty"; naming the reason keeps a lap from being
 # mistaken for having covered them. See docs/mcp-memory-design.md §"Delivery
@@ -193,7 +197,14 @@ def compare(baseline, candidate, trials=1):
         return {"baseline": a, "withMemory": b,
                 "delta": (b - a) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else None}
 
-    blockers = sorted(set(baseline.get("unmeasured") or {}) | set(candidate.get("unmeasured") or {}))
+    # Retrieval describes the memory-ON run. A memory-off baseline seeds
+    # nothing, so precision/recall are unmeasurable there BY CONSTRUCTION —
+    # unioning both sides' gaps made the baseline's structural inability a
+    # permanent blocker, leaving the gate BLOCKED no matter how good the
+    # evidence was. Everything else is measurable on both runs, so a gap on
+    # either side is a real gap.
+    blockers = sorted(set(candidate.get("unmeasured") or {}) |
+                      (set(baseline.get("unmeasured") or {}) - set(CANDIDATE_ONLY)))
     if trials < 2:
         # The gate list requires repeated paired trials with disclosed
         # uncertainty; one pair is a point estimate wearing a conclusion's

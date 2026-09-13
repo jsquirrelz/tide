@@ -177,6 +177,37 @@ class FixtureWiringTests(unittest.TestCase):
         self.assertNotIn("recurrentDefectRate", with_prior["unmeasured"])
         self.assertEqual(with_prior["recurrentDefectRate"], 1.0)
 
+    def test_the_baseline_cannot_block_on_retrieval_it_structurally_lacks(self):
+        # A memory-off baseline seeds nothing, so retrieval precision/recall are
+        # unmeasurable there BY CONSTRUCTION. Unioning both runs' unmeasured
+        # sets therefore left the gate permanently BLOCKED no matter how good
+        # the evidence was -- the baseline's inability became a blocker forever.
+        # Retrieval describes the memory-on run; take it from the candidate.
+        baseline = run_fixture(False)
+        candidate = run_fixture(True)
+        baseline["unmeasured"] = {"retrievalPrecision": "no memory in a baseline",
+                                  "retrievalRecall": "no memory in a baseline"}
+        candidate["unmeasured"] = {}
+        report = compare(baseline, candidate, trials=2)
+        self.assertEqual(report["blockers"], [])
+        self.assertEqual(report["gate_decision"], "MEASURED_PENDING_REVIEW")
+
+    def test_the_candidate_still_blocks_on_retrieval_it_did_not_measure(self):
+        baseline, candidate = run_fixture(False), run_fixture(True)
+        baseline["unmeasured"] = {}
+        candidate["unmeasured"] = {"retrievalPrecision": "not measured"}
+        report = compare(baseline, candidate, trials=2)
+        self.assertIn("retrievalPrecision", report["blockers"])
+
+    def test_non_retrieval_gaps_still_block_from_either_side(self):
+        # Cost, timing and correctness are measurable on both runs, so a gap in
+        # either is a real gap.
+        baseline, candidate = run_fixture(False), run_fixture(True)
+        baseline["unmeasured"] = {"falseSuccessRate": "not measured"}
+        candidate["unmeasured"] = {}
+        report = compare(baseline, candidate, trials=2)
+        self.assertIn("falseSuccessRate", report["blockers"])
+
     def test_measured_fixtures_shrink_the_compare_blockers(self):
         runs = []
         for memory in (False, True):
