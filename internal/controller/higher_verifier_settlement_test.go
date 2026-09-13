@@ -27,6 +27,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	batchv1 "k8s.io/api/batch/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -368,6 +369,35 @@ func TestExhaustionCommitsExitReasonAtomically(t *testing.T) {
 				}
 				if exitReasonOf(source) == "" {
 					t.Error("persisted exhaustion state is missing LoopStatus.ExitReason")
+				}
+				// Condition precedence, now that both writes share one patch: the
+				// caller's specific ConditionFailed reason must still win over the
+				// exhaustion state's generic ReasonVerifyExhausted on the SAME
+				// condition type. This is exactly what the stamp hook's placement
+				// (after the exhaustion condition, before the patch) preserves —
+				// move the hook earlier and the caller's reason is silently
+				// swallowed, with no other assertion to catch it.
+				var conditions []metav1.Condition
+				if v, ok := source.(*tide.Plan); ok {
+					conditions = v.Status.Conditions
+				} else {
+					conditions = *higherVerifierTarget(source, level).Conditions
+				}
+				failed := meta.FindStatusCondition(conditions, tide.ConditionFailed)
+				paused := meta.FindStatusCondition(conditions, tide.ConditionWaveOrLevelPaused)
+				if leg == "requireApproval" {
+					if failed != nil && failed.Status == metav1.ConditionTrue {
+						t.Errorf("a parked (not failed) level must not carry Failed=True: %+v", failed)
+					}
+					if paused == nil || paused.Reason != tide.ReasonVerifyExhausted {
+						t.Errorf("park marker = %+v, want WaveOrLevelPaused/%s", paused, tide.ReasonVerifyExhausted)
+					}
+					return
+				}
+				wantReason := map[string]string{"milestone": "VerifyBlocked", "phase": "VerifyBlocked", "plan": "PlanCheckExhausted"}[level]
+				if failed == nil || failed.Status != metav1.ConditionTrue || failed.Reason != wantReason {
+					t.Errorf("Failed condition = %+v, want True/%s (caller reason must outrank %s)",
+						failed, wantReason, tide.ReasonVerifyExhausted)
 				}
 			})
 		}

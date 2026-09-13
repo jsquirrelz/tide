@@ -28,6 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 )
 
 // ---------- checkBudgetBlocked ----------
@@ -99,7 +100,7 @@ func TestSetBudgetBlockedIfNeeded_SetsCondition(t *testing.T) {
 		WithStatusSubresource(project).
 		Build()
 
-	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 50); err != nil {
+	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 50, budget.Defaults{}); err != nil {
 		t.Fatalf("setBudgetBlockedIfNeeded: %v", err)
 	}
 
@@ -139,7 +140,7 @@ func TestSetBudgetBlockedIfNeeded_CapNotExceeded_NoOp(t *testing.T) {
 		WithStatusSubresource(project).
 		Build()
 
-	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 0); err != nil {
+	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 0, budget.Defaults{}); err != nil {
 		t.Fatalf("setBudgetBlockedIfNeeded: %v", err)
 	}
 
@@ -171,10 +172,10 @@ func TestSetBudgetBlockedIfNeeded_Idempotent(t *testing.T) {
 		Build()
 
 	// Call twice — second call must be a no-op (no patch).
-	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 0); err != nil {
+	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 0, budget.Defaults{}); err != nil {
 		t.Fatalf("first call: %v", err)
 	}
-	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 0); err != nil {
+	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 0, budget.Defaults{}); err != nil {
 		t.Fatalf("second call (idempotent): %v", err)
 	}
 
@@ -192,7 +193,7 @@ func TestSetBudgetBlockedIfNeeded_NilProject_NoOp(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	c := fake.NewClientBuilder().WithScheme(s).Build()
 	// Must not panic and must return nil.
-	if err := setBudgetBlockedIfNeeded(context.Background(), c, nil, 0); err != nil {
+	if err := setBudgetBlockedIfNeeded(context.Background(), c, nil, 0, budget.Defaults{}); err != nil {
 		t.Fatalf("expected nil error for nil project; got %v", err)
 	}
 }
@@ -217,7 +218,7 @@ func TestSetBudgetBlockedIfNeeded_CapRaised_ClearsCondition(t *testing.T) {
 		WithStatusSubresource(project).
 		Build()
 
-	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 0); err != nil {
+	if err := setBudgetBlockedIfNeeded(context.Background(), c, project, 0, budget.Defaults{}); err != nil {
 		t.Fatalf("setBudgetBlockedIfNeeded: %v", err)
 	}
 

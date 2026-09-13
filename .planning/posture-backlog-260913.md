@@ -1,0 +1,184 @@
+---
+id: posture-backlog-260913
+created: 2026-09-13
+status: open
+production_gate: BLOCKED
+---
+
+# Recorded posture backlog — 2026-09-13
+
+Three adversarial sweeps (torn-write class, retryable-forever class, operator
+production posture) ran against the whole tree after the F-74/F-75 closeouts.
+They surfaced substantially more than the findings list contained, which is
+itself the lesson: an empty findings list recorded only the bugs a lap had
+happened to trip, never a systematic sweep.
+
+Five items were verified and fixed the same day (F-76, F-77). Everything below
+is **recorded and open** — the point of this file is that none of it stays
+invisible. Items are grouped by the structural cause they share, because
+fixing the cause is cheaper than fixing the instances.
+
+## Structural cause 1 — child-succession has no failure or exhaustion arm
+
+Every "children not yet satisfied" answer routes to the same unbounded
+`RequeueAfter: 5s`, whether the shortfall is genuinely in flight or
+authoritatively permanent. Boundary-push and wave-integration both solved this
+with a `.status` attempt tally plus a declared terminal; succession has
+neither.
+
+- A **Failed** child leaves Milestone/Phase polling forever
+  (`milestone_controller.go:1074`, `phase_controller.go:988`);
+  `boundarySatisfiedBy` accepts only Succeeded/Culled and nothing rolls a child
+  failure up. Human-only escape.
+- `observed < expected` children polls forever at four levels
+  (`project_controller.go:2379`, `milestone:1047`, `phase:963`, `plan:1164`)
+  and **nothing handles a failed reporter Job** at those levels, though the
+  tidepool path does (`tidepool.go:536,592`).
+- A genuinely childless imported/stub level with no Job polls 5s forever
+  (`milestone_controller.go:1105`, `phase:1019`, `plan:1173`) — the
+  `envReaderPresent` arm assumes children may still be materializing, but with
+  the production bound reader `readBoundReceipt` returns gone without ever
+  consulting the envelope.
+- Terminal `ImportFailed` is treated as "import pending" forever
+  (`dispatch_helpers.go:1653`, `project_controller.go:1768`), and the
+  documented `retry-import` escape hatch is unreachable — it is consulted only
+  inside the `ImportComplete == True` branch (`import_controller.go:199-221`),
+  so after a failure it is never read, contradicting the contract in
+  `shared_types.go:405-410`.
+
+## Structural cause 2 — consume-before-commit without a resume detector
+
+The codebase has three correct defenses (a resume detector at
+`experiment_controller.go:897`, the `cull_refund.go` write-ahead journal, and
+`rescope_hold.go:294`'s guard field stamped atomically with its mutation).
+Each site below copied a neighbor's *ordering* without its *detector*. The
+governing rule, which should become the review check: **consume-first ordering
+is only legal when a status field persisted before the consume can re-drive the
+arm.**
+
+- `maybePauseForWaveApprove` (`plan_controller.go:2795`) — the Plan patch
+  consumes the approval and stamps `wave-approved-N` together, then a separate
+  loop clears each Task's `wave-paused` label. The next reconcile
+  short-circuits on the label *before* re-checking the approval, and
+  `plan_controller.go:2871` is the only deleter of that label repo-wide, so a
+  conflict partway through the loop strands those Tasks permanently. Needs no
+  crash. **Highest-severity liveness item in the backlog.**
+- System-loop rollback (`experiment_controller.go:1034`) consumes its trigger
+  before writing `Phase=RolledBack`; the Project spec reverts but the
+  experiment still reads Succeeded. `Status.RolledBackAt` is persisted before
+  the consume and would be the perfect detector — it has zero non-test readers.
+- One-shot budget bypass (`project_controller.go:2425`) and the push-lease
+  bypass (`:1495`, which also deletes the failed Job before clearing the phase)
+  have the same shape. The TTL bypass form is immune, which is why `cap.go:73`
+  already calls it "raceless".
+- `checkReadinessGates` (`task_controller.go:1278`) spends the approval several
+  frames before dispatch is durable, reachable without a crash via the vendor
+  gate or slot acquisition parking.
+
+## Structural cause 3 — cross-object and metadata↔status splits
+
+F-75's stamp hook collapses intra-object status splits only. Status
+subresources make annotation↔status writes necessarily two calls.
+
+- **The uncovered half of F-75**: `exhaustVerifyLoop` commits the level
+  terminal atomically, then writes `ConditionVerifyHalt` to the *Project* via
+  `setVerifyHaltIfNeeded`, with the error swallowed as non-fatal
+  (`level_status.go:249`). A transient conflict suffices — no crash needed.
+  Without that condition `checkDispatchHolds` never engages and the project
+  keeps spending while the dashboard shows no blocking pill. Task has a repair
+  arm (`handleVerifyHaltedTerminal`, whose comment names this failure);
+  Plan/Phase/Milestone/Project have none, and re-entry is impossible because
+  `level_verify.go:160` requires `Phase == Verifying`. This is the
+  "higher-level halt recovery" item F-63 already lists as open.
+- **Project-level `VerifyHalted` is laundered into `Complete`**
+  (`level_verify.go:590` → `project_controller.go:1627`): `levelVerifyConverged`
+  fires because `ExitReason != ""`, `checkProjectComplete` patches Complete,
+  and the boundary push runs — **a blocked project-level verdict publishes to
+  the remote anyway.** Severity is high: it is an external, irreversible side
+  effect of a blocked verdict.
+- The Plan completion handler is reachable exactly once
+  (`plan_controller.go:357` returns above the arm at `:375`), unlike
+  Phase/Milestone which order the guards the other way. Three last-chance
+  writes hang off it, including one where a lost optimistic-lock race leaves a
+  Plan armed for wave materialization but not parked — **child Tasks then
+  dispatch billable executor Jobs unapproved**, defeating the Phase 62 OVR-02
+  invariant, unconditionally for a rescoped re-plan.
+- The reporter declares success on a truncated child batch
+  (`materialize.go:423` + `ChildrenAlreadyMaterialized:191` returning true on
+  the first match) — dying after child 1 of N exits 0 and children 2..N never
+  exist. The `WinnerCarry` path skips that pre-check for exactly this reason.
+
+## Discrete high-severity items
+
+- **`--budget-reserve-per-dispatch-cents=0` is a documented, supported value
+  that wedges every level.** `ReadCompletedOut` hard-requires the
+  `estimated-cost` label (`completed_single.go:33`), but `jobspec.go` stamps it
+  only when the estimate is > 0. Two contracts conflict and both are
+  test-pinned. The chart default is 100, so default installs are safe.
+- **Duplicate billable judge Job**: `dispatchTidepoolJudge`
+  (`task_controller.go:3754`) is the only raw `nextAttempt` call outside
+  `resolveDispatchAttempt`; a lost `Phase=Running` write yields two concurrent
+  judge Jobs on the same output — double LLM spend, first orphaned. No test
+  coverage.
+- A TTL-GC'd *completed* verifier Job is indistinguishable from "never
+  dispatched" and earns a fresh **billable** re-dispatch with no attempt
+  counter (`level_verify.go:209`, `plan_controller.go:1308`).
+- Push Jobs set `BackoffLimit: 2` and a TTL but **no `ActiveDeadlineSeconds`**
+  (`push_helpers.go:349`), so a hung push pod never terminalizes and the
+  salvage path parks on it forever. `import_jobspec.go:117` adds a 600s
+  deadline for exactly this reason.
+- `prepareDispatch` writes `Failed` without `CompletedAt`
+  (`task_controller.go:1563`), which permanently disables the
+  `failure_halt.go:111` resume fence — every other Task Failed write stamps it.
+- Eval reservation leaked on a permanent build error
+  (`experiment_controller.go:633` misses the `releaseOnError()` its neighbours
+  call), draining into the sticky `EvalBudgetHalt`.
+- `siblingTerminal` (`experiment_controller.go:830`) omits `Culled`, which
+  `tidepoolTerminalCount` counts and documents as necessary to avoid requeueing
+  forever; `Culled` appears nowhere in `internal/systemloop/`.
+- Multi-group aggregate-cap mutual deadlock under the **chart defaults**
+  (`tidepool_rails.go:298`, `maxShape: 5` / `aggregateCap: 10`): three groups
+  hold each other at 30s forever, and `maxShape > aggregateCap` makes a group
+  permanently unadmittable with no cross-validation or CEL guard.
+- Memory: `admit` counts expired records as live so a filled scope is
+  permanently full and served as 429 (`internal/memory/store.go:300`); and
+  `MaxTokenSeconds = 900` versus the 1200s executor wall-clock floor means the
+  recall credential dies 300s before the pod, after which **required** recall
+  degrades open in `memory_client.py`.
+
+## Operator posture gaps (chart/manager, beyond F-76)
+
+- **No gauges anywhere** — every metric is a counter or histogram, so
+  budget-blocked, halted-verification, stuck-wave and pool-saturation are
+  invisible to alerting. This is exactly the failure class this codebase's own
+  history is made of.
+- No `PodDisruptionBudget`, no `PrometheusRule`, no on-call runbook; a node
+  drain takes down the only `failurePolicy: Fail` webhook backend.
+- Metrics are unauthenticated (the `metrics-auth` RBAC grant has no consumer);
+  closing it needs a matching chart change so the scraper can present a token.
+- `egress-proxy.yaml` has no resource requests/limits — BestEffort QoS on the
+  sole permitted network path for every dispatch pod, and rejected under a
+  ResourceQuota requiring limits.
+- `metrics-certs.yaml` ships unsubstituted `SERVICE_NAME`/`SERVICE_NAMESPACE`
+  helmify placeholders, creating a garbage Certificate on every install.
+- `signing-secret.yaml` guards on `lookup`, which returns nil under
+  `helm template` and Argo CD's default render path — the HMAC key regenerates
+  on every sync, invalidating in-flight credproxy tokens.
+- Nothing guards `replicas > 1` with leader election explicitly disabled; the
+  pools and reservation store are per-process, so N replicas means N× the
+  concurrency cap and N× reservation headroom. The chart already `fail`s on bad
+  enum values; this guard is the matching shape.
+- `leaderElection.enabled` is dead config (nothing parses it), and the
+  lease/renew/retry invariant is validated only inside `mgr.Start`, so a typo
+  CrashLoops after a green install rather than failing at render.
+- `terminationGracePeriodSeconds: 10` is hardcoded below controller-runtime's
+  30s graceful-shutdown default, truncating drain and the OTel span flush.
+- `docs/production.md` still says "at v1.0" / "Known limitations at v1.0" while
+  the charts ship 0.0.11.
+
+## What was fixed today
+
+F-76 (chart-tier budget caps enforced; metrics TLS; watchNamespace cache
+scoping; readyz cache-sync) and F-77 (completion-Job absence terminal at the
+reader boundary, closing the half of the 260912-jgn wedge that reopened one
+frame later in the fallback).

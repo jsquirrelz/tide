@@ -32,6 +32,8 @@ spec:
           - --rate-limit-default-rpm={{ .Values.rateLimits.defaults.requestsPerMinute | default 60 }}
           - --rate-limit-default-burst={{ .Values.rateLimits.defaults.burst | default 10 }}
           - --budget-reserve-per-dispatch-cents={{ .Values.budget.reservePerDispatchCents | default 100 }}
+          - --budget-default-absolute-cap-cents={{ .Values.budget.defaults.absoluteCapCents | default 0 }}
+          - --budget-default-rolling-window-cap-cents={{ .Values.budget.defaults.rollingWindowCapCents | default 0 }}
           {{- if .Values.pricing.overrides }}
           - --pricing-overrides-json={{ .Values.pricing.overrides | toJson }}
           {{- end }}

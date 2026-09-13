@@ -203,7 +203,7 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 			if fbErr := setPricingFallbackIfNeeded(ctx, r.Client, project, usage.PricingFallbackModel); fbErr != nil {
 				logger.Error(fbErr, "setPricingFallbackIfNeeded failed (non-fatal)", "task", task.Name)
 			}
-			if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); bErr != nil {
+			if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project), r.Deps.Reservations.CapDefaults()); bErr != nil {
 				logger.Error(bErr, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 			}
 			// D-04/WARNING-3: zero floor-clearers is a failed verification
@@ -264,7 +264,7 @@ func (r *TaskReconciler) dispatchTournamentReduce(ctx context.Context, task *tid
 		if emitErr := r.emitTaskMetrics(ctx, task, project, usage, time.Now(), "", true); emitErr != nil {
 			logger.Error(emitErr, "failed to emit task metrics (non-fatal)", "task", task.Name)
 		}
-		if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project)); bErr != nil {
+		if bErr := setBudgetBlockedIfNeeded(ctx, r.Client, project, r.Deps.Reservations.TotalReservedForProject(project), r.Deps.Reservations.CapDefaults()); bErr != nil {
 			logger.Error(bErr, "setBudgetBlockedIfNeeded failed (non-fatal)", "task", task.Name)
 		}
 	}

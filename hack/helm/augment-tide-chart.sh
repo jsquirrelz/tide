@@ -194,7 +194,10 @@ cp "${HACK_DIR}/dispatch-egress-networkpolicy.yaml" "${CHART_DIR}/templates/disp
 # 8. Phase 2 Deployment augmentation: envFrom (TIDE_SIGNING_KEY secret), Phase 2 CLI
 #    args (--credproxy-image, --default-file-touch-mode, --rate-limit-default-rpm,
 #    --rate-limit-default-burst) plus Phase 14 args (--budget-reserve-per-dispatch-cents
-#    and the conditional --pricing-overrides-json). The Phase 13 D-01 --subagent-image
+#    and the conditional --pricing-overrides-json) and the 260913-ppr chart-tier
+#    cap args (--budget-default-absolute-cap-cents / -rolling-window-cap-cents),
+#    which carry the budget.defaults.* keys values.yaml has documented since
+#    Phase 4 but nothing consumed. The Phase 13 D-01 --subagent-image
 #    stub flag is deliberately NOT injected (it forced the stub in every v1.0.0 install;
 #    the subagent default now flows via CLAUDE_SUBAGENT_IMAGE env — see 8e below). Also
 #    the tide-projects PVC volume + volumeMount at /workspaces (no subPath).
@@ -236,6 +239,8 @@ PHASE2_ARGS_REPLACEMENT = """args:
           - --rate-limit-default-rpm={{ .Values.rateLimits.defaults.requestsPerMinute | default 60 }}
           - --rate-limit-default-burst={{ .Values.rateLimits.defaults.burst | default 10 }}
           - --budget-reserve-per-dispatch-cents={{ .Values.budget.reservePerDispatchCents | default 100 }}
+          - --budget-default-absolute-cap-cents={{ .Values.budget.defaults.absoluteCapCents | default 0 }}
+          - --budget-default-rolling-window-cap-cents={{ .Values.budget.defaults.rollingWindowCapCents | default 0 }}
           {{- if .Values.pricing.overrides }}
           - --pricing-overrides-json={{ .Values.pricing.overrides | toJson }}
           {{- end }}

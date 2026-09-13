@@ -20,8 +20,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -35,6 +37,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -150,6 +153,8 @@ func main() {
 	// Phase 14 flags (Plan 14-05 wiring — D-02/D-05 operator tuning).
 	var pricingOverridesJSON string
 	var budgetReservePerDispatchCents int64
+	var budgetDefaultAbsoluteCapCents int64
+	var budgetDefaultRollingWindowCapCents int64
 	// Phase 53 flag (CFG-01/D-01 — chart config surface for the verify tier).
 	var verifyLevelsJSON string
 	// Phase 59 flag (D-02/D-14/D-15 — chart config surface for the
@@ -192,6 +197,17 @@ func main() {
 		"JSON map of model-ID to price overrides in cents/MTok (Helm pricing.overrides, D-02); validated at startup")
 	flag.Int64Var(&budgetReservePerDispatchCents, "budget-reserve-per-dispatch-cents", 100,
 		"Flat per-dispatch reservation estimate in cents (Helm budget.reservePerDispatchCents, D-05); 0 disables pre-charge")
+	// 260913-ppr: charts/tide/values.yaml has documented budget.defaults.* as
+	// install-wide caps since Phase 4, but nothing consumed them — an operator
+	// lowering the chart default to bound a run got no enforcement at all.
+	// A per-Project cap always wins; these bind only a Project that left its
+	// own cap at 0 (CEL admits it, and it previously meant unlimited).
+	flag.Int64Var(&budgetDefaultAbsoluteCapCents, "budget-default-absolute-cap-cents", 0,
+		"Chart-tier absolute cap in cents for Projects with no cap of their own "+
+			"(Helm budget.defaults.absoluteCapCents); 0 = no default")
+	flag.Int64Var(&budgetDefaultRollingWindowCapCents, "budget-default-rolling-window-cap-cents", 0,
+		"Chart-tier rolling-window cap in cents for Projects with no cap of their own "+
+			"(Helm budget.defaults.rollingWindowCapCents); 0 = no default")
 	// Phase 53 flag (CFG-01/D-01/D-04): the structured per-level verify posture
 	// map. Rides a flag (not an env var) per RESEARCH Finding 8 — a single
 	// structured value, same shape as --pricing-overrides-json, not 15
@@ -325,6 +341,11 @@ func main() {
 	}
 	if budgetReservePerDispatchCents < 0 {
 		fmt.Fprintf(os.Stderr, "--budget-reserve-per-dispatch-cents must be >= 0 (got %d)\n", budgetReservePerDispatchCents)
+		os.Exit(1)
+	}
+	if budgetDefaultAbsoluteCapCents < 0 || budgetDefaultRollingWindowCapCents < 0 {
+		fmt.Fprintf(os.Stderr, "--budget-default-*-cap-cents must be >= 0 (got %d, %d)\n",
+			budgetDefaultAbsoluteCapCents, budgetDefaultRollingWindowCapCents)
 		os.Exit(1)
 	}
 	// Phase 53 startup validation (T-53-03 / ASVS V5): same fail-fast shape as
@@ -474,7 +495,8 @@ func main() {
 		RenewDeadline:          &leaderRenew,
 		RetryPeriod:            &leaderRetry,
 		HealthProbeBindAddress: ":8081",
-		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
+		Cache:                  managerCacheOptions(watchNamespace),
+		Metrics:                managerMetricsOptions(metricsAddr),
 		WebhookServer:          webhook.NewServer(webhook.Options{Port: 9443, CertDir: webhookCertPath}),
 	})
 	if err != nil {
@@ -486,7 +508,7 @@ func main() {
 		setupLog.Error(err, "unable to set up health check")
 		os.Exit(1)
 	}
-	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
+	if err := mgr.AddReadyzCheck("informer-synced", cacheSyncHealthz(mgr)); err != nil {
 		setupLog.Error(err, "unable to set up ready check")
 		os.Exit(1)
 	}
@@ -531,6 +553,14 @@ func main() {
 	//    estimation. The recovering store gates reconciliation/admission until
 	//    the startup runnable publishes its uncached snapshot.
 	reservationStore := budget.NewRecoveringReservationStore()
+	// Chart-tier caps ride the production store (set once here, never mutated)
+	// so the halt predicate and the reservation gate resolve the SAME effective
+	// cap. The System-loop's independent eval store deliberately keeps the zero
+	// value — its pool is bounded by its own eval budget, not Project caps.
+	reservationStore.Defaults = budget.Defaults{
+		AbsoluteCapCents:      budgetDefaultAbsoluteCapCents,
+		RollingWindowCapCents: budgetDefaultRollingWindowCapCents,
+	}
 	//    b.3 Phase 55 SYS-04: a SECOND, wholly independent ReservationStore
 	//    for the System-loop eval-budget pool. Deliberately never handed to
 	//    any production reconciler (T-55-21 — the two pools must never
@@ -985,5 +1015,56 @@ func main() {
 	if err := mgr.Start(signalCtx); err != nil {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
+	}
+}
+
+// managerCacheOptions honors --watch-namespace at the CACHE, which is what
+// charts/tide/values.yaml has documented since Phase 1 ("wires it through to
+// the Manager's cache.ByObject namespace filter") but the manager never did:
+// the value reached only the reconciler predicates, so a per-namespace install
+// still ran full-cluster informers over Secrets, Pods and Jobs — paying
+// cluster-wide memory and watch load, and needing cluster-wide reads, for a
+// scoping the operator believed they had bought.
+//
+// Empty means all namespaces (the documented cluster-scoped posture, AUTH-02).
+// The predicates stay in place as defense in depth.
+func managerCacheOptions(watchNamespace string) cache.Options {
+	if watchNamespace == "" {
+		return cache.Options{}
+	}
+	return cache.Options{DefaultNamespaces: map[string]cache.Config{watchNamespace: {}}}
+}
+
+// managerMetricsOptions serves metrics over TLS, which is how the chart has
+// always scraped them: the ServiceMonitor uses scheme https on port 8443 with
+// insecureSkipVerify against a self-signed cert, and docs/observability.md
+// documents `curl -k https://…:8443/metrics`. controller-runtime defaults
+// SecureServing to false, so the binary answered plaintext and every scrape
+// failed with "server gave HTTP response to HTTPS client" — silently, which
+// also hid every other failure mode from the operator.
+//
+// No FilterProvider: the ServiceMonitor presents no bearer token, so enabling
+// authn/authz here would break scraping rather than secure it. Closing the
+// unauthenticated-metrics gap needs a matching chart change and is recorded as
+// a separate finding instead of half-done here.
+func managerMetricsOptions(addr string) metricsserver.Options {
+	return metricsserver.Options{BindAddress: addr, SecureServing: true}
+}
+
+// cacheSyncHealthz gates readiness on informer cache sync, mirroring
+// cmd/dashboard/main.go. readyz was healthz.Ping, so the manager reported
+// Ready before its caches synced and before the webhook server loaded certs —
+// and with failurePolicy: Fail on all three webhooks at replicas: 1, every
+// Project/Plan/Wave write cluster-wide was rejected during that window,
+// including the manager's own child-CR creates. healthz stays Ping so the
+// kubelet can still tell "starting" from "deadlocked".
+func cacheSyncHealthz(mgr ctrl.Manager) healthz.Checker {
+	return func(_ *http.Request) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if !mgr.GetCache().WaitForCacheSync(ctx) {
+			return errors.New("informer cache not yet synced")
+		}
+		return nil
 	}
 }

@@ -47,18 +47,52 @@ import (
 // (BYPASS-04 / D-04) lives in ProjectReconciler.handleBudgetGate, scoped to the
 // bypass/resume path, so the TaskReconciler dispatch gate is unaffected.
 func IsCapExceeded(project *tidev1alpha3.Project) bool {
+	return IsCapExceededWith(project, Defaults{})
+}
+
+// Defaults carries the chart-tier budget caps (charts/tide/values.yaml
+// budget.defaults.*), populated once at Manager wiring time and never mutated
+// thereafter. The zero value means "no chart default", which reproduces the
+// pre-260913-ppr behavior exactly.
+type Defaults struct {
+	AbsoluteCapCents      int64
+	RollingWindowCapCents int64
+}
+
+// EffectiveCaps is the SINGLE precedence decision for what actually bounds a
+// Project's spend, so the halt predicate and the reservation gate can never
+// disagree about it.
+//
+// Precedence is per-field: an authored per-Project cap always wins for that
+// field — in EITHER direction, since raising a cap above the install default
+// is a deliberate per-Project decision the operator made in the CR. A chart
+// default applies only where the Project left that field at 0, which the CRD
+// admits (Minimum=0) and which previously meant unlimited.
+//
+// Both zero stays unlimited: a deployment that configured no default gains no
+// new denial from this resolver.
+func EffectiveCaps(project *tidev1alpha3.Project, d Defaults) (absolute, rolling int64) {
+	if project == nil {
+		return 0, 0
+	}
+	absolute, rolling = project.Spec.Budget.AbsoluteCapCents, project.Spec.Budget.RollingWindowCapCents
+	if absolute <= 0 && d.AbsoluteCapCents > 0 {
+		absolute = d.AbsoluteCapCents
+	}
+	if rolling <= 0 && d.RollingWindowCapCents > 0 {
+		rolling = d.RollingWindowCapCents
+	}
+	return absolute, rolling
+}
+
+// IsCapExceededWith is IsCapExceeded resolved against chart-tier defaults.
+func IsCapExceededWith(project *tidev1alpha3.Project, d Defaults) bool {
 	if project == nil {
 		return false
 	}
-	// Absolute cap check (unchanged — backward compatible).
-	if project.Spec.Budget.AbsoluteCapCents > 0 && project.Status.Budget.CostSpentCents > project.Spec.Budget.AbsoluteCapCents {
-		return true
-	}
-	// Phase 04.1 P4.1: rolling cap check.
-	if project.Spec.Budget.RollingWindowCapCents > 0 && project.Status.Budget.CostSpentCents > project.Spec.Budget.RollingWindowCapCents {
-		return true
-	}
-	return false
+	absolute, rolling := EffectiveCaps(project, d)
+	spent := project.Status.Budget.CostSpentCents
+	return (absolute > 0 && spent > absolute) || (rolling > 0 && spent > rolling)
 }
 
 // IsBypassed checks the project's annotations for a budget bypass per D-D4.

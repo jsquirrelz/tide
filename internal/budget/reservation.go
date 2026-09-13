@@ -95,10 +95,26 @@ func ReservedCostJobSelector() labels.Selector {
 // below are prefix SWEEPS over a task's own key namespace, not a second copy
 // of the key-derivation formula.
 type ReservationStore struct {
+	// Defaults are the chart-tier budget caps that bind a Project which left
+	// its own cap at 0. Set once at Manager wiring time alongside the store
+	// itself and never mutated thereafter; the zero value preserves the
+	// per-Project-only behavior.
+	Defaults Defaults
+
 	mu              sync.RWMutex
 	m               map[string]int64
 	projects        map[string]string
 	recoveryPending atomic.Bool
+}
+
+// CapDefaults is the nil-safe accessor for the chart-tier caps, so callers
+// without a configured store (fixtures, pre-Phase-14 paths) resolve to
+// "no chart default" rather than panicking.
+func (s *ReservationStore) CapDefaults() Defaults {
+	if s == nil {
+		return Defaults{}
+	}
+	return s.Defaults
 }
 
 // NewReservationStore constructs an empty ReservationStore.
@@ -379,8 +395,7 @@ func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedC
 	if project == nil {
 		return true
 	}
-	absCap := project.Spec.Budget.AbsoluteCapCents
-	rollCap := project.Spec.Budget.RollingWindowCapCents
+	absCap, rollCap := EffectiveCaps(project, s.Defaults)
 	var capCents int64
 	switch {
 	case absCap > 0 && rollCap > 0:

@@ -31,6 +31,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -343,5 +344,57 @@ func TestPanelCompletionRequiresOriginalJob(t *testing.T) {
 	// error that wedges the Verifying Task behind exponential backoff.
 	if err == nil || !errors.Is(err, podjob.ErrCompletionJobGone) || retryableReceiptRead(err) || len(results) != 0 {
 		t.Fatalf("missing original Job produced consumable panel: %+v %v", results, err)
+	}
+}
+
+// The 260912-jgn fix classified authoritative completion-Job absence as
+// terminal at readBoundReceipt, but the designed fallback it unblocks then
+// re-Gets the SAME absent Job to recover an estimate — and that NotFound was
+// wrapped as a bare error, so retryableReceiptRead reclassified it retryable
+// and the Task wedged in exactly the way the fix was meant to end. Only the
+// caller-passed-nil arm actually reached the fallback; a deleted (rather than
+// never-supplied) Job still wedged.
+func TestMissingUsageDegradesWhenOriginalJobDeleted(t *testing.T) {
+	for _, verifier := range []bool{false, true} {
+		name := "executor"
+		if verifier {
+			name = "verifier"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			p := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "fixture", UID: "project-uid"}}
+			task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", Namespace: p.Namespace, UID: "task-uid"}}
+			task.Status.Attempt = 1
+			jobName := podjob.JobName(task.UID, 1)
+			if verifier {
+				jobName = podjob.VerifierJobName("task", string(task.UID), 1)
+			}
+			// The caller still holds the cached Job; the API no longer has it.
+			gone := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: jobName, Namespace: p.Namespace, UID: "job-uid",
+				Labels: map[string]string{"tideproject.k8s/estimated-cost": "999"}}}
+			scheme := runtime.NewScheme()
+			if err := tidev1.AddToScheme(scheme); err != nil {
+				t.Fatal(err)
+			}
+			if err := batchv1.AddToScheme(scheme); err != nil {
+				t.Fatal(err)
+			}
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p, task).Build()
+			r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: c}}
+
+			usage, err := r.missingTaskCompletionUsage(ctx, task, p, gone, verifier, 1)
+			if err != nil && retryableReceiptRead(err) {
+				t.Fatalf("authoritative Job absence must not be retryable — that is the wedge: %v", err)
+			}
+			if err != nil {
+				t.Fatalf("fallback must degrade, not error: %v", err)
+			}
+			if !usage.CostUnknown {
+				t.Errorf("a gone Job cannot prove usage; want CostUnknown, got %+v", usage)
+			}
+			if usage.EstimatedCostCents != 0 {
+				t.Errorf("stale cached label must not supply the debit, got %d", usage.EstimatedCostCents)
+			}
+		})
 	}
 }

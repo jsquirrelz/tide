@@ -67,6 +67,15 @@ func (r *TaskReconciler) missingTaskCompletionUsage(ctx context.Context, task *t
 		return podjob.UnknownCompletionUsage(nil)
 	}
 	jobs, err := r.taskCompletionJobs(ctx, task, project, job, verifier, seats)
+	if errors.Is(err, podjob.ErrCompletionJobGone) {
+		// The caller handed us a cached Job the API no longer has. That is the
+		// same authoritative absence readBoundReceipt already classified as
+		// terminal — re-Getting it can never succeed, so propagating the error
+		// would re-wedge the very ascent 260912-jgn unblocked. Degrade exactly
+		// as the nil-Job arm does: unknown debit, never zero, and never from
+		// the stale cached estimated-cost label.
+		return podjob.UnknownCompletionUsage(nil)
+	}
 	if err != nil {
 		return dispatch.Usage{}, err
 	}
@@ -90,6 +99,9 @@ func (r *TaskReconciler) taskCompletionJobs(ctx context.Context, task *tidev1.Ta
 		for i := range seats {
 			seat := &batchv1.Job{}
 			if err := reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: fmt.Sprintf("%s-seat%d", name, i)}, seat); err != nil {
+				if apierrors.IsNotFound(err) {
+					return nil, fmt.Errorf("%w: read completed verifier cohort: %w", podjob.ErrCompletionJobGone, err)
+				}
 				return nil, fmt.Errorf("read completed verifier cohort: %w", err)
 			}
 			jobs[i] = seat
@@ -97,6 +109,9 @@ func (r *TaskReconciler) taskCompletionJobs(ctx context.Context, task *tidev1.Ta
 	} else {
 		fresh := &batchv1.Job{}
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(job), fresh); err != nil {
+			if apierrors.IsNotFound(err) {
+				return nil, fmt.Errorf("%w: read completed Job reservation: %w", podjob.ErrCompletionJobGone, err)
+			}
 			return nil, fmt.Errorf("read completed Job reservation: %w", err)
 		}
 		jobs[0] = fresh

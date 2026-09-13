@@ -2410,7 +2410,7 @@ func (r *ProjectReconciler) handleBudgetGate(ctx context.Context, project *tidev
 
 	// Existing cap check follows — now sees the post-reset CostSpentCents value.
 	bypassed := budget.IsBypassed(project, now)
-	capExceeded := budget.IsCapExceeded(project)
+	capExceeded := budget.IsCapExceededWith(project, r.Deps.Reservations.CapDefaults())
 
 	if project.Status.Phase == tidev1alpha3.PhaseBudgetExceeded && bypassed {
 		// Bypass is active — clear BudgetExceeded and record Event.

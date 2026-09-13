@@ -69,12 +69,13 @@ func checkBudgetBlocked(project *tideprojectv1alpha3.Project) bool {
 //
 // Called by the TaskReconciler after each cap check. The patch error is returned
 // so callers can log it non-fatally.
-func setBudgetBlockedIfNeeded(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, reservedCents int64) error {
+func setBudgetBlockedIfNeeded(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, reservedCents int64, defaults budget.Defaults) error {
 	if project == nil {
 		return nil
 	}
 
-	capExceeded := budget.IsCapExceeded(project)
+	capExceeded := budget.IsCapExceededWith(project, defaults)
+	effectiveAbsoluteCap, _ := budget.EffectiveCaps(project, defaults)
 
 	if capExceeded {
 		// Idempotent check — avoid a spurious patch if already set.
@@ -91,7 +92,7 @@ func setBudgetBlockedIfNeeded(ctx context.Context, c client.Client, project *tid
 				"Cost spent %d cents (+ %d reserved) exceeds cap %d cents; dispatch halted project-wide",
 				project.Status.Budget.CostSpentCents,
 				reservedCents,
-				project.Spec.Budget.AbsoluteCapCents,
+				effectiveAbsoluteCap,
 			),
 			LastTransitionTime: metav1.Now(),
 		})
