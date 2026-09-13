@@ -1,6 +1,9 @@
+import json
+import pathlib
+import tempfile
 import unittest
 
-from workload_compare import collect, compare
+from workload_compare import collect, compare, emit
 
 
 def run_fixture(memory, cost=6, calls=5):
@@ -40,6 +43,47 @@ class CompareTests(unittest.TestCase):
         bad["independentlyVerifiedCompletion"] = False
         with self.assertRaises(AssertionError):
             compare(bad, run_fixture(True))
+
+
+class EmitTests(unittest.TestCase):
+    """Emission is the production path CollectTests never touches.
+
+    CollectTests calls collect() on hand-built dicts, so it says nothing about
+    whether a lap actually writes workload-metrics.json, nor what happens when
+    an input is missing. That mattered because the inline form buried every
+    input problem in a bare `except: pass`: a lap that silently emitted no
+    metrics was indistinguishable from one that did. For M3 the metrics are the
+    deliverable, so a lost record has to be loud.
+    """
+
+    def _evidence(self, with_rows=True):
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        if with_rows:
+            (tmp / "inference-requests.jsonl").write_text(json.dumps(
+                {"response": {"choices": [{"message": {"tool_calls": [
+                    {"function": {"name": "memory_search"}}]}}]}}) + "\n")
+        (tmp / "tasks.json").write_text(json.dumps([{"status": {"phase": "Succeeded"}}]))
+        return tmp
+
+    def test_emit_writes_metrics_from_captured_evidence(self):
+        evidence = self._evidence()
+        metrics = emit(evidence, [{"passed": True}],
+                       {"status": {"budget": {"costSpentCents": 9, "tokensSpent": 90}}},
+                       12.5, True)
+        self.assertIsNotNone(metrics, "a lap with captured evidence must emit metrics")
+        written = json.loads((evidence / "workload-metrics.json").read_text())
+        self.assertEqual(written["costCents"], 9)
+        self.assertEqual(written["recallSearches"], 1)
+        self.assertTrue(written["independentlyVerifiedCompletion"])
+
+    def test_missing_capture_warns_instead_of_passing_silently(self):
+        evidence = self._evidence(with_rows=False)
+        warnings = []
+        metrics = emit(evidence, [{"passed": True}], {}, 1.0, False, warn=warnings.append)
+        self.assertIsNone(metrics)
+        self.assertFalse((evidence / "workload-metrics.json").exists())
+        self.assertTrue(warnings, "a lost metrics record must never be silent — for M3 it is the deliverable")
+        self.assertIn("inference-requests.jsonl", warnings[0])
 
 
 if __name__ == "__main__":

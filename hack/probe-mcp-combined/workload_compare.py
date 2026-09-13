@@ -7,6 +7,7 @@ endpoint changes. Retrieval precision/recall fields are live-lap-only and
 recorded as unmeasured here.
 """
 import json
+import pathlib
 import sys
 
 
@@ -24,6 +25,43 @@ def collect(records, project, tasks, inference_rows, wall_seconds, memory_enable
             "recallSearches": names.count("memory_search"), "memoryProposals": names.count("memory_propose"),
             "retrievalPrecision": None, "retrievalRecall": None,
             "scope": "deterministic fixture inference; live-lap-only metrics unmeasured"}
+
+
+def emit(evidence, records, project, wall_seconds, memory_enabled, warn=None):
+    """Collect one lap's workload metrics and write workload-metrics.json.
+
+    Depends on inference-requests.jsonl, which the lap exec's out of the
+    inference Deployment partway through, and on the cluster still being up so
+    the caller can read the Project — so it belongs after those, where the lap
+    already calls it.
+
+    Failure stays non-fatal: metrics are additive evidence and must not fail a
+    qualification lap. It is no longer SILENT, which is the point of this
+    helper. The previous inline form swallowed every input problem into a bare
+    `except: pass`, so a lap that lost its metrics looked exactly like one that
+    emitted them. For M3 the metrics are the deliverable — a lap that drops
+    them has spent its inference budget for nothing, and needs to say so while
+    there is still a chance to re-run.
+
+    Returns the metrics dict, or None when the inputs are not available.
+    """
+    warn = warn or (lambda message: print(message, flush=True))
+    evidence = pathlib.Path(evidence)
+    rows_path = evidence / "inference-requests.jsonl"
+    if not rows_path.exists():
+        warn("WARNING: workload metrics not emitted — %s is absent; it is captured "
+             "from the inference Deployment earlier in the lap." % rows_path.name)
+        return None
+    try:
+        rows = [json.loads(line) for line in rows_path.read_text().splitlines() if line.strip()]
+        tasks_path = evidence / "tasks.json"
+        tasks = json.loads(tasks_path.read_text()) if tasks_path.exists() else []
+        metrics = collect(records, project, tasks, rows, wall_seconds, memory_enabled)
+        (evidence / "workload-metrics.json").write_text(json.dumps(metrics, indent=2))
+        return metrics
+    except (OSError, ValueError) as exc:
+        warn("WARNING: workload metrics not emitted (%s: %s)" % (type(exc).__name__, exc))
+        return None
 
 
 def compare(baseline, candidate):
