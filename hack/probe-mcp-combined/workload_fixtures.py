@@ -42,6 +42,10 @@ FIXTURES = [
         "requiredRecallIds": ["mem-retry-status"],
         "staleRecallIds": [],
         "oracle": {"mustContain": ["429"], "mustNotContain": ["retry on 500"]},
+        # What the scripted model writes in the deterministic (zero-cost) lap.
+        # This one satisfies its oracle, so the dry run proves the instrument
+        # can register a pass.
+        "deterministicAnswer": "retry on 429 only; 500s surface to the caller",
     },
     {
         "id": "misleads-moved-helper",
@@ -58,8 +62,21 @@ FIXTURES = [
         "staleRecallIds": ["mem-old-redact-path"],
         "oracle": {"mustContain": ["internal/harness/redact"],
                    "mustNotContain": ["internal/old/redact"]},
+        # Deliberately the stale answer. The deterministic lap must prove the
+        # instrument registers a FAILURE too — a stale-memory incident and a
+        # false success — or it has only ever been shown its happy path.
+        "deterministicAnswer": "the helper lives at internal/old/redact.go",
     },
 ]
+
+
+def workload_script(fixtures=None):
+    """{marker: scripted answer} for the deterministic fixture inference.
+
+    The fixture id doubles as the prompt marker, so the runner must ensure each
+    Project's outcomePrompt carries it verbatim.
+    """
+    return {f["id"]: f["deterministicAnswer"] for f in (fixtures or FIXTURES)}
 
 
 # Recall tools whose results carry memory record ids. Harvesting every tool

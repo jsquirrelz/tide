@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from workload_fixtures import FIXTURES, aggregate, judge, recalled_ids, score
+from workload_fixtures import FIXTURES, aggregate, judge, recalled_ids, score, workload_script
 
 
 def row(calls=None, tool_results=None):
@@ -185,6 +185,22 @@ class FixtureDefinitionTests(unittest.TestCase):
             else:
                 self.assertTrue(fixture["staleRecallIds"],
                                 "%s must name the contradicted record" % fixture["id"])
+
+    def test_the_deterministic_lap_exercises_both_a_pass_and_a_failure(self):
+        # An instrument only ever shown its happy path has not been shown it
+        # can detect anything. The zero-cost lap must register a pass AND a
+        # failure, or the false-success and stale-memory metrics are untested
+        # when the paid lap finally runs.
+        outcomes = {judge(f["oracle"], f["deterministicAnswer"]) for f in FIXTURES}
+        self.assertEqual(outcomes, {True, False},
+                         "the scripted answers must produce at least one passing and "
+                         "one failing fixture")
+
+    def test_the_script_is_keyed_by_the_prompt_marker(self):
+        script = workload_script()
+        self.assertEqual(set(script), {f["id"] for f in FIXTURES})
+        for fixture in FIXTURES:
+            self.assertEqual(script[fixture["id"]], fixture["deterministicAnswer"])
 
     def test_seeded_ids_cover_every_referenced_id(self):
         for fixture in FIXTURES:
