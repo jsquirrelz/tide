@@ -1085,13 +1085,15 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 	// have a valid tiny status) — the reporter Job is in flight, Tasks will appear shortly.
 	// On a read error, skip the stamp and fall through to the children-based fallback below
 	// (Pitfall-1 parity: the envelope is a status optimization, not the success authority).
-	if envReadOK {
-		valPatch := client.MergeFrom(plan.DeepCopy())
-		plan.Status.ValidationState = "Validated"
-		if err := r.Status().Patch(ctx, plan, valPatch); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
+	// 260913-pln: the Validated stamp is DEFERRED past the gate decision below
+	// and, on the park leg, committed in the SAME patch as the park. It used to
+	// be its own write here, so a lost or conflicted park left the Plan ARMED
+	// (reconcileWaveMaterialization proceeds past the gate) but NOT parked —
+	// and child Tasks then dispatched billable executor Jobs UNAPPROVED. The
+	// consumer cannot catch that: checkParentApproval holds on the Plan's
+	// PHASE, which is exactly the field the lost write never set. Deferring
+	// makes the residual crash state armed-never-without-park; the fail-closed
+	// direction (not armed) merely stalls.
 
 	// Phase 12 CR-01 fix: gate-policy hook moved BEFORE the ChildCount requeue so
 	// the gate fires even when ChildCount>0. Previously the ChildCount requeue
@@ -1132,7 +1134,7 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 					if apErr := triggerArtifactPush(ctx, r.Client, r.Scheme, project, "plan", r.Deps.TidePushImage, r.sharedPVCName(), r.Deps.HelmProviderDefaults); apErr != nil {
 						logger.Info("artifact push trigger failed at plan park (non-fatal)", "plan", plan.Name, "error", apErr.Error())
 					}
-					return r.patchPlanAwaitingApproval(ctx, plan, policy)
+					return r.patchPlanAwaitingApproval(ctx, plan, policy, envReadOK)
 				}
 				// Annotation present at the hook (operator approved before the park fired):
 				// consume it and write Running+ApprovedByUser so the condition is recorded
@@ -1144,6 +1146,17 @@ func (r *PlanReconciler) handlePlannerJobCompletion(ctx context.Context, plan *t
 				// Fall through to ChildCount-gated succession (D-03).
 			}
 			// alreadyApproved: fall through to ChildCount-gated succession.
+		}
+	}
+
+	// Deferred Validated stamp (260913-pln): every path reaching here declined
+	// to park, so arming alone cannot strand an unapproved Plan in the armed
+	// state. The park leg above already committed this field with its own patch.
+	if envReadOK && plan.Status.ValidationState != "Validated" {
+		valPatch := client.MergeFrom(plan.DeepCopy())
+		plan.Status.ValidationState = "Validated"
+		if err := r.Status().Patch(ctx, plan, valPatch); err != nil {
+			return ctrl.Result{}, err
 		}
 	}
 
@@ -2301,7 +2314,7 @@ func (r *PlanReconciler) patchPlanFailed(ctx context.Context, plan *tideprojectv
 
 // patchPlanAwaitingApproval parks the Plan at Status.Phase=AwaitingApproval
 // per Plan 04-05 gate seam (T-04-G4 mitigation — no requeue).
-func (r *PlanReconciler) patchPlanAwaitingApproval(ctx context.Context, plan *tideprojectv1alpha3.Plan, policy tideprojectv1alpha3.GatePolicy) (ctrl.Result, error) {
+func (r *PlanReconciler) patchPlanAwaitingApproval(ctx context.Context, plan *tideprojectv1alpha3.Plan, policy tideprojectv1alpha3.GatePolicy, armValidated bool) (ctrl.Result, error) {
 	reason := tideprojectv1alpha3.ReasonAwaitingApproval
 	message := "Plan awaiting operator approve annotation (tideproject.k8s/approve-plan=true)"
 	if policy == gates.PolicyPause {
@@ -2321,7 +2334,13 @@ func (r *PlanReconciler) patchPlanAwaitingApproval(ctx context.Context, plan *ti
 	// concurrent approve's Running+ApprovedByUser write — that clobber consumes
 	// the one-shot approve annotation and wedges the level at AwaitingApproval.
 	// See patchMilestoneAwaitingApproval for the full race description.
-	return patchLevelStatus(ctx, r.Client, plan, &plan.Status.Conditions, &plan.Status.Phase, tideprojectv1alpha3.LevelPhaseAwaitingApproval, true, ctrl.Result{},
+	// armValidated rides the stamp hook so the wave path is armed in the SAME
+	// write that holds it — never armed-without-park (260913-pln).
+	var arm func()
+	if armValidated {
+		arm = func() { plan.Status.ValidationState = "Validated" }
+	}
+	return patchLevelStatusMutating(ctx, r.Client, plan, &plan.Status.Conditions, arm, &plan.Status.Phase, tideprojectv1alpha3.LevelPhaseAwaitingApproval, true, ctrl.Result{},
 		metav1.Condition{
 			Type:    tideprojectv1alpha3.ConditionWaveOrLevelPaused,
 			Status:  metav1.ConditionTrue,
