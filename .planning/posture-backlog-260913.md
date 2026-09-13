@@ -13,8 +13,10 @@ They surfaced substantially more than the findings list contained, which is
 itself the lesson: an empty findings list recorded only the bugs a lap had
 happened to trip, never a systematic sweep.
 
-Five items were verified and fixed the same day (F-76, F-77). Everything below
-is **recorded and open** — the point of this file is that none of it stays
+Seven findings were verified and fixed on 2026-09-13 (F-76 through F-82) — see
+"What was fixed" at the end. Items already fixed are marked **[FIXED]** inline
+below so the structural grouping stays readable; everything unmarked is
+**recorded and open**. The point of this file is that none of it stays
 invisible. Items are grouped by the structural cause they share, because
 fixing the cause is cheaper than fixing the instances.
 
@@ -56,13 +58,14 @@ governing rule, which should become the review check: **consume-first ordering
 is only legal when a status field persisted before the consume can re-drive the
 arm.**
 
-- `maybePauseForWaveApprove` (`plan_controller.go:2795`) — the Plan patch
+- **[FIXED — F-79, `ff99f3ce`]** `maybePauseForWaveApprove` (`plan_controller.go:2795`) — the Plan patch
   consumes the approval and stamps `wave-approved-N` together, then a separate
   loop clears each Task's `wave-paused` label. The next reconcile
   short-circuits on the label *before* re-checking the approval, and
   `plan_controller.go:2871` is the only deleter of that label repo-wide, so a
   conflict partway through the loop strands those Tasks permanently. Needs no
-  crash. **Highest-severity liveness item in the backlog.**
+  crash. The idempotent clear is now re-run by the short-circuit instead of
+  being skipped, so a partial application self-heals.
 - System-loop rollback (`experiment_controller.go:1034`) consumes its trigger
   before writing `Phase=RolledBack`; the Project spec reverts but the
   experiment still reads Succeeded. `Status.RolledBackAt` is persisted before
@@ -80,7 +83,8 @@ arm.**
 F-75's stamp hook collapses intra-object status splits only. Status
 subresources make annotation↔status writes necessarily two calls.
 
-- **The uncovered half of F-75**: `exhaustVerifyLoop` commits the level
+- **[PARTLY FIXED — F-78, `569177ad`]** The uncovered half of F-75:
+  `exhaustVerifyLoop` commits the level
   terminal atomically, then writes `ConditionVerifyHalt` to the *Project* via
   `setVerifyHaltIfNeeded`, with the error swallowed as non-fatal
   (`level_status.go:249`). A transient conflict suffices — no crash needed.
@@ -89,20 +93,29 @@ subresources make annotation↔status writes necessarily two calls.
   arm (`handleVerifyHaltedTerminal`, whose comment names this failure);
   Plan/Phase/Milestone/Project have none, and re-entry is impossible because
   `level_verify.go:160` requires `Phase == Verifying`. This is the
-  "higher-level halt recovery" item F-63 already lists as open.
-- **Project-level `VerifyHalted` is laundered into `Complete`**
+  "higher-level halt recovery" item F-63 already lists as open. F-78 closed
+  the consequence (a held level can no longer be laundered into Succeeded) and
+  added the missing planner-level `tide resume` recovery; the cross-object
+  write itself is still non-atomic with its error swallowed, so the Project
+  can still miss `ConditionVerifyHalt` and keep dispatching elsewhere.
+- **[FIXED — F-78, `569177ad`]** Project-level `VerifyHalted` was laundered into `Complete`
   (`level_verify.go:590` → `project_controller.go:1627`): `levelVerifyConverged`
   fires because `ExitReason != ""`, `checkProjectComplete` patches Complete,
   and the boundary push runs — **a blocked project-level verdict publishes to
   the remote anyway.** Severity is high: it is an external, irreversible side
   effect of a blocked verdict.
-- The Plan completion handler is reachable exactly once
+- **[PARTLY FIXED — F-82, `88eae722`]** The Plan completion handler is reachable exactly once
   (`plan_controller.go:357` returns above the arm at `:375`), unlike
   Phase/Milestone which order the guards the other way. Three last-chance
   writes hang off it, including one where a lost optimistic-lock race leaves a
   Plan armed for wave materialization but not parked — **child Tasks then
   dispatch billable executor Jobs unapproved**, defeating the Phase 62 OVR-02
-  invariant, unconditionally for a rescoped re-plan.
+  invariant, unconditionally for a rescoped re-plan. F-82 made the arming and
+  the park ONE write, so that specific fail-open is closed (the residual crash
+  state is now fail-closed: not armed, the Plan stalls). The guard ORDERING is
+  still unfixed — it is what turns any torn write in this handler from
+  self-healing into permanent, and Phase/Milestone place the equivalent guard
+  after their terminal/Running short-circuits with a comment explaining why.
 - The reporter declares success on a truncated child batch
   (`materialize.go:423` + `ChildrenAlreadyMaterialized:191` returning true on
   the first match) — dying after child 1 of N exits 0 and children 2..N never
