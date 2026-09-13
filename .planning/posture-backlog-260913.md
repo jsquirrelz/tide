@@ -37,12 +37,27 @@ neither.
   actually broken was visibility: planner-level failures raise no FailureHalt,
   so the only trace was a V(1) log. F-85 adds `ConditionSuccessionBlocked`
   (naming the failed children and the recovery verb) at the three planner
-  deferral arms. Still open: the same signal for Plan→Task, and whether a
+  deferral arms. The Plan→Task arm was added later by F-88 (`c4f9a5b7`); still
+  open is whether a conservative-profile run should escalate rather than wait.
+- **[FIXED — F-88, `c4f9a5b7`]** `observed < expected` children polls forever at
+  four levels (`project_controller.go:2379`, `milestone:1047`, `phase:963`,
+  `plan:1164`) and **nothing handled a failed reporter Job** at those levels,
+  though the tidepool path does (`tidepool.go:536,592`). The poll itself is
+  still by design; what was missing was the signal. A dead reporter is strictly
+  worse than a failed child — a failed child at least appears in a `kubectl
+  get`, whereas a dead reporter means the children never existed to look at, so
+  the level stalled with no condition, no terminal and a V(1) log.
+  `ConditionSuccessionBlocked` now also reports `ReasonReporterFailed`, naming
+  the Jobs to inspect, and ONLY when no reporter attempt is still in flight (a
+  failed attempt with a live retry is progress; reporting it would cry wolf on
+  every ordinary re-plan). Failed children keep precedence, so F-85's behaviour
+  is unchanged wherever children exist. Detection sits inside
+  `setSuccessionBlockedIfNeeded`, which already has the parent's namespace and
+  UID, so the three existing call sites were untouched.
+  The same commit closes F-85's other leftover: **Plan→Task had no succession
+  signal at all**, making the one level whose children are the billable Tasks
+  the only level that could stall invisibly. Still open from F-85: whether a
   conservative-profile run should escalate rather than wait.
-- `observed < expected` children polls forever at four levels
-  (`project_controller.go:2379`, `milestone:1047`, `phase:963`, `plan:1164`)
-  and **nothing handles a failed reporter Job** at those levels, though the
-  tidepool path does (`tidepool.go:536,592`).
 - A genuinely childless imported/stub level with no Job polls 5s forever
   (`milestone_controller.go:1105`, `phase:1019`, `plan:1173`) — the
   `envReaderPresent` arm assumes children may still be materializing, but with
