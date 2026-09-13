@@ -126,6 +126,9 @@ def collect(records, project, tasks, inference_rows, wall_seconds, memory_enable
             "independentlyVerifiedCompletion": verified_completion,
             "costCents": cost, "tokens": budget.get("tokensSpent"),
             "unknownCostDispatches": budget.get("unknownCostDispatches", 0),
+            # Carried so a later trial summary can compute recurrence without
+            # the evidence directories, which are disposable.
+            "fixtureResults": list(fixture_results or []),
             "verifiedTasks": len(succeeded) if verified_completion else 0,
             "costCentsPerVerifiedTask": per_task,
             "inferenceCalls": len(inference_rows), "wallSeconds": round(wall_seconds, 1),
@@ -229,6 +232,60 @@ def compare(baseline, candidate, trials=1):
                                "proposals": candidate.get("memoryProposals")},
             "scope": ("quality/cost conclusions require the live M3 lap at fixed model/repo/prompt "
                       "versions AND every field in `blockers` resolved")}
+
+
+def _spread(values):
+    present = [v for v in values if isinstance(v, (int, float))]
+    if not present:
+        return {"n": 0, "min": None, "max": None, "mean": None}
+    return {"n": len(present), "min": min(present), "max": max(present),
+            "mean": round(sum(present) / len(present), 4)}
+
+
+def summarize_trials(pairs):
+    """Combine N (baseline, candidate) pairs into one report with its spread.
+
+    A single pair is a point estimate wearing a conclusion's clothes, so the
+    gate list asks for repeated trials AND disclosed uncertainty. Every figure
+    here is reported as min/max/mean across trials rather than a single number:
+    two trials that disagree must stay visibly uncertain, and a mean alone
+    would hide that one run behaved differently.
+
+    An empty trial set is refused rather than summarised, which would otherwise
+    produce a clean-looking verdict over no evidence at all.
+    """
+    if not pairs:
+        raise AssertionError("no trials to summarise; a verdict over zero evidence is not a verdict")
+    reports = [compare(baseline, candidate, trials=len(pairs)) for baseline, candidate in pairs]
+    blockers = {b for report in reports for b in report["blockers"]}
+
+    # Recurrence is a property of the trial SET: a defect cannot recur inside a
+    # single lap, which is why collect() reports it unmeasured. Computed here
+    # against every EARLIER trial. Trials carrying no fixture results leave it
+    # unmeasured rather than reporting 0.0, which would read as "no defect ever
+    # recurred" on evidence that cannot support it.
+    per_trial = [candidate.get("fixtureResults") or [] for _, candidate in pairs]
+    recurrence = None
+    if all(per_trial) and len(per_trial) > 1:
+        rates = [aggregate_fixtures(results, per_trial[:i])["recurrentDefectRate"]
+                 for i, results in enumerate(per_trial) if i]
+        recurrence = _spread(rates)
+        blockers.discard("recurrentDefectRate")
+    blockers = sorted(blockers)
+    return {"schemaVersion": 1, "trials": len(pairs),
+            "gate_decision": "BLOCKED" if blockers else "MEASURED_PENDING_REVIEW",
+            "blockers": blockers,
+            "costCentsDelta": _spread([r["costCents"]["delta"] for r in reports]),
+            "tokensDelta": _spread([r["tokens"]["delta"] for r in reports]),
+            "wallSecondsDelta": _spread([r["wallSeconds"]["delta"] for r in reports]),
+            "candidateFalseSuccessRate": _spread([p[1].get("falseSuccessRate") for p in pairs]),
+            "baselineFalseSuccessRate": _spread([p[0].get("falseSuccessRate") for p in pairs]),
+            "candidateRetrievalPrecision": _spread([p[1].get("retrievalPrecision") for p in pairs]),
+            "candidateRetrievalRecall": _spread([p[1].get("retrievalRecall") for p in pairs]),
+            "candidateStaleMemoryIncidents": _spread([p[1].get("staleMemoryIncidents") for p in pairs]),
+            "recurrentDefectRate": recurrence,
+            "scope": ("spread across %d paired trial(s) at fixed inputs; a verdict is evidence for "
+                      "an operator decision, never an approval" % len(pairs))}
 
 
 if __name__ == "__main__":

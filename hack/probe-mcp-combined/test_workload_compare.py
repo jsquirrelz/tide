@@ -3,7 +3,7 @@ import pathlib
 import tempfile
 import unittest
 
-from workload_compare import collect, compare, emit
+from workload_compare import collect, compare, emit, summarize_trials
 from workload_fixtures import score
 
 
@@ -221,6 +221,85 @@ class FixtureWiringTests(unittest.TestCase):
         # Still blocked: instrumentation-backed fields remain unmeasured.
         self.assertEqual(report["gate_decision"], "BLOCKED")
         self.assertIn("mcpLatencySeconds", report["blockers"])
+
+
+class TrialSummaryTests(unittest.TestCase):
+    """Repeated paired trials, with the uncertainty actually disclosed.
+
+    A single pair is a point estimate wearing a conclusion's clothes. The gate
+    list asks for repeated trials AND disclosed uncertainty, so the summary
+    reports the spread across trials rather than one number, and refuses to
+    imply more precision than the trial count supports.
+    """
+
+    def pair(self, base_cost=6, cand_cost=7):
+        baseline, candidate = run_fixture(False, cost=base_cost), run_fixture(True, cost=cand_cost)
+        baseline["unmeasured"] = {}
+        candidate["unmeasured"] = {}
+        return baseline, candidate
+
+    def test_spread_is_reported_not_a_single_number(self):
+        summary = summarize_trials([self.pair(6, 7), self.pair(6, 11)])
+        cost = summary["costCentsDelta"]
+        self.assertEqual((cost["min"], cost["max"]), (1, 5))
+        self.assertEqual(cost["n"], 2)
+
+    def test_the_trial_count_reaches_the_verdict(self):
+        one = summarize_trials([self.pair()])
+        self.assertTrue(any(b.startswith("repeatedPairedTrials") for b in one["blockers"]))
+        two = summarize_trials([self.pair(), self.pair()])
+        self.assertFalse(any(b.startswith("repeatedPairedTrials") for b in two["blockers"]))
+        self.assertEqual(two["gate_decision"], "MEASURED_PENDING_REVIEW")
+
+    def test_recurrence_is_computed_across_trials_not_within_one(self):
+        # A defect cannot "recur" inside a single lap -- recurrence is a
+        # property of the trial SET. The metrics record therefore carries its
+        # per-fixture results so a later summary can look across trials without
+        # the (disposable) evidence directories.
+        def trial(correct):
+            fixture = {"id": "h", "family": "memory-helps", "requiredRecallIds": ["mem-1"],
+                       "oracle": {"mustContain": ["429"]}}
+            results = [score(fixture, ["mem-1"], "retry on 429" if correct else "retry on 500", True)]
+            baseline = run_fixture(False)
+            baseline["unmeasured"] = {}
+            candidate = collect([{"passed": True}], {"status": {"budget": {}}},
+                                [{"status": {"phase": "Succeeded"}}], [], 1.0, True,
+                                fixture_results=results)
+            candidate["unmeasured"] = {}
+            return baseline, candidate
+
+        repeated = summarize_trials([trial(False), trial(False)])
+        self.assertEqual(repeated["recurrentDefectRate"]["max"], 1.0)
+        self.assertNotIn("recurrentDefectRate", repeated["blockers"])
+
+        clean = summarize_trials([trial(True), trial(True)])
+        self.assertEqual(clean["recurrentDefectRate"]["max"], 0.0)
+
+    def test_recurrence_stays_blocked_when_trials_carry_no_fixture_results(self):
+        # A lap leaves recurrence unmeasured (it cannot recur within one run).
+        # Records carrying no fixture results give the summary nothing to look
+        # across, and inventing 0.0 would read as "no defect ever recurred" on
+        # evidence that cannot support it.
+        def bare():
+            baseline, candidate = self.pair()
+            candidate["unmeasured"] = {"recurrentDefectRate": "needs repeated trials"}
+            candidate["fixtureResults"] = []
+            return baseline, candidate
+
+        summary = summarize_trials([bare(), bare()])
+        self.assertIn("recurrentDefectRate", summary["blockers"])
+        self.assertIsNone(summary["recurrentDefectRate"])
+
+    def test_an_empty_trial_set_is_refused(self):
+        # Summarising nothing would report a clean verdict over no evidence.
+        with self.assertRaises(AssertionError):
+            summarize_trials([])
+
+    def test_a_disagreeing_trial_widens_the_spread_rather_than_averaging_it_away(self):
+        # Two trials that disagree must stay visibly uncertain; reporting only
+        # a mean would hide that one run behaved differently.
+        summary = summarize_trials([self.pair(6, 6), self.pair(6, 20)])
+        self.assertNotEqual(summary["costCentsDelta"]["min"], summary["costCentsDelta"]["max"])
 
 
 class EmitTests(unittest.TestCase):
