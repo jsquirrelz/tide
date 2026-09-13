@@ -63,14 +63,23 @@ neither.
   `envReaderPresent` arm assumes children may still be materializing, but with
   the production bound reader `readBoundReceipt` returns gone without ever
   consulting the envelope.
-- **[PARTLY FIXED — F-86, `0c962d38`]** Terminal `ImportFailed` is treated as
-  "import pending" forever (`dispatch_helpers.go:1653`,
-  `project_controller.go:1768`) — that half is STILL OPEN: the dispatch holds
-  cannot distinguish not-started from terminally-failed, so child dispatch
-  polls 5s forever with a V(1) log. The `retry-import` escape hatch half is
-  fixed: it was unreachable from Failed and, from Complete, reset to a state
-  that immediately re-parked without re-importing. It now restarts the import
-  from both terminal states and is consumed one-shot.
+- **[FIXED — F-86 `0c962d38` + F-89 `9ff96681`]** Terminal `ImportFailed` was
+  treated as "import pending" forever (`dispatch_helpers.go:1653`,
+  `project_controller.go:1768`). F-86 fixed the escape hatch: `retry-import` was
+  unreachable from Failed and, from Complete, reset to a state that immediately
+  re-parked without re-importing; it now restarts the import from both terminal
+  states and is consumed one-shot. F-89 fixed the holds. They could not tell
+  not-started from terminally-failed because the question was unanswerable from
+  outside — the phase classifier was a method on `ImportReconciler`, so nothing
+  else could ask. Extracted as `importStateOf` and shared; a terminal import now
+  parks at 30s like the other operator-cleared holds and its log names the
+  retry verb, instead of re-reconciling every child of the project every 5
+  seconds while claiming to be "pending".
+  Noted while in view, still open and harmless today: the classifier's
+  in-progress arms match on `cond.Message`, and the only in-progress marker any
+  writer emits is `Reason=CopyingEnvelopes` — so the message-matching arms are
+  dead code. The IN-01 TODO (make the phase a machine-owned field) still stands;
+  F-89 moved the logic byte-for-byte rather than re-deciding it.
 
 ## Structural cause 2 — consume-before-commit without a resume detector
 
