@@ -2,7 +2,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from check import (verify, tasks_complete, one_authorized_forward, imported_image_digest,
+from check import (verify, read_artifact, tasks_complete, one_authorized_forward, imported_image_digest,
                    artifact_task, structural_results)
 
 
@@ -98,6 +98,36 @@ class ArtifactEvidenceTests(unittest.TestCase):
         (self.worktree / "result.txt").write_text("alpha:new")
         with self.assertRaises(AssertionError):
             verify(self.root, "fixture-task", "alpha:new")
+
+    def test_artifact_mode_returns_the_committed_text_for_independent_judging(self):
+        # The M3 gate requires INDEPENDENT receipts. Implementing a fixture's
+        # oracle as the Task's own verification.gateCommand would mean a wrong
+        # answer can never reach Succeeded, so falseSuccessRate would be
+        # structurally 0 and the metric would silently mean nothing. So this
+        # mode returns the text and the runner judges it out-of-band.
+        receipt = read_artifact(self.root, "fixture-task")
+        self.assertEqual(receipt["content"], "alpha:observed")
+        self.assertTrue(receipt["cleanWorktree"])
+        self.assertEqual(receipt["bytes"], len("alpha:observed"))
+
+    def test_artifact_mode_still_refuses_an_uncommitted_result(self):
+        # An answer left in the worktree was never really produced by the run;
+        # judging it would score work the system did not commit.
+        (self.worktree / "result.txt").write_text("uncommitted")
+        with self.assertRaises(AssertionError):
+            read_artifact(self.root, "fixture-task")
+
+    def test_artifact_mode_bounds_what_it_returns(self):
+        big = "x" * 200000
+        (self.worktree / "result.txt").write_text(big)
+        self.git("add", "result.txt")
+        self.git("commit", "-m", "big")
+        receipt = read_artifact(self.root, "fixture-task")
+        self.assertLess(len(receipt["content"]), len(big))
+        self.assertTrue(receipt["truncated"])
+        # The true size is still reported, so truncation cannot be mistaken
+        # for a small artifact.
+        self.assertEqual(receipt["bytes"], len(big))
 
 
 if __name__ == "__main__":

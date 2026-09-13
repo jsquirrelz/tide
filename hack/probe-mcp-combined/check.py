@@ -73,6 +73,43 @@ def structural_results(text):
     return results
 
 
+# Bounds the receipt so a runaway artifact cannot blow up `kubectl logs`. The
+# true size is reported separately, so a truncated read can never be mistaken
+# for a small artifact.
+_MAX_ARTIFACT_BYTES = 64 * 1024
+
+
+def read_artifact(root, task_uid):
+    """Return the committed artifact text for INDEPENDENT judging.
+
+    The M3 gate requires independent receipts. The tempting shortcut is to
+    express a held-out fixture's oracle as the Task's own
+    verification.gateCommand — but then a wrong answer can never reach
+    Succeeded, so falseSuccessRate is structurally 0 and the metric silently
+    means nothing. This returns the text instead and lets the runner judge it
+    out-of-band, exactly as `verify` proves a value without trusting the run
+    that produced it.
+
+    Same clean-worktree discipline as verify: an answer left uncommitted was
+    never really produced by the run, and judging it would score work the
+    system never stood behind.
+    """
+    worktree = root / "worktrees" / task_uid
+    text = (worktree / "result.txt").read_text()
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(worktree), *args],
+                              check=True, capture_output=True, text=True).stdout
+
+    if git("show", "HEAD:result.txt") != text or git("status", "--porcelain"):
+        raise AssertionError("output was not committed in the clean Task worktree")
+    encoded = text.encode()
+    return {"taskUID": task_uid, "headSHA": git("rev-parse", "HEAD").strip(),
+            "content": encoded[:_MAX_ARTIFACT_BYTES].decode("utf-8", "ignore"),
+            "truncated": len(encoded) > _MAX_ARTIFACT_BYTES,
+            "bytes": len(encoded), "cleanWorktree": True}
+
+
 def verify_structural(root, task_uid):
     worktree = root / "worktrees" / task_uid
     text = (worktree / "result.txt").read_text()
@@ -87,7 +124,9 @@ def verify_structural(root, task_uid):
 
 
 if __name__ == "__main__":
-    if os.environ.get("EXPECTED_MODE") == "structural":
+    if os.environ.get("EXPECTED_MODE") == "artifact":
+        print(json.dumps(read_artifact(Path("/workspace"), os.environ["TASK_UID"])))
+    elif os.environ.get("EXPECTED_MODE") == "structural":
         print(json.dumps(verify_structural(Path("/workspace"), os.environ["TASK_UID"])))
     else:
         print(json.dumps(verify(Path("/workspace"), os.environ["TASK_UID"], os.environ["EXPECTED_RESULT"])))
