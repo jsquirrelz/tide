@@ -1059,7 +1059,7 @@
       "developmentOverlayCount": 0,
       "managerUIDPatchPerformed": false
     },
-    "result": "RUNNING, acceptance not yet observed",
+    "result": "RUNNING, both Tasks current accepted; root/Project acceptance pending",
     "plannerJobRunningObserved": true,
     "oldFailedProjectPreserved": true,
     "firstTaskAccepted": {
@@ -1136,6 +1136,86 @@
       "acceptedAt": "2026-10-04T22:33:15Z",
       "dependencyIntentAfterNativeAcceptance": true,
       "result": "PARTIAL, Project acceptance still pending"
+    },
+    "bothTasksAccepted": {
+      "observedAt": "2026-10-04T22:35:31.341821+00:00",
+      "projectUID": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+      "projectBudget": {
+        "costSpentCents": 5,
+        "tokensSpent": 100,
+        "windowStart": "2026-10-04T22:31:03Z"
+      },
+      "bothTasksCurrentNativeAccepted": true,
+      "tasks": [
+        {
+          "uid": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "name": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb",
+          "generation": 2,
+          "acceptedAt": "2026-10-04T22:35:29Z",
+          "executorID": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7",
+          "checkerID": "tide-stage-check-343018425f8575401bf391532fb71573a24e0520",
+          "executorSettledCostCents": 1,
+          "checkerSettledCostCents": 1
+        },
+        {
+          "uid": "905163c2-a37b-47bb-b6b6-2ba7a96cdebe",
+          "name": "task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf",
+          "generation": 1,
+          "acceptedAt": "2026-10-04T22:33:15Z",
+          "executorID": "tide-stage-task-4669dc9b132d41bcb18b3cf6b6b1eabad6e67b80",
+          "checkerID": "tide-stage-check-9116d87090084fd8a30f1899d799371d8e3ce658",
+          "executorSettledCostCents": 1,
+          "checkerSettledCostCents": 1
+        }
+      ],
+      "rootUID": "29353d62-8ceb-42b0-b49a-a2b2ec60c9ad",
+      "rootResourceVersion": "1106077",
+      "outcomeExecutionPresent": false,
+      "rootConditions": [
+        {
+          "lastTransitionTime": "2026-10-04T22:30:16Z",
+          "message": "Current containing revisions match their committed manifests and complete child UID seals",
+          "observedGeneration": 1,
+          "reason": "ContainingAdmissionVerified",
+          "status": "True",
+          "type": "ContainingAdmissionReady"
+        },
+        {
+          "lastTransitionTime": "2026-10-04T22:30:17Z",
+          "message": "Immutable planning inputs and durable attempt are recorded; planner dispatch is pending",
+          "observedGeneration": 1,
+          "reason": "PlannerIntentRecorded",
+          "status": "True",
+          "type": "PlannerIntentReady"
+        },
+        {
+          "lastTransitionTime": "2026-10-04T22:30:15Z",
+          "message": "Independent Stage outcome execution and acceptance await runtime qualification",
+          "observedGeneration": 2,
+          "reason": "StageRuntimeUnavailable",
+          "status": "False",
+          "type": "Ready"
+        },
+        {
+          "lastTransitionTime": "2026-10-04T22:31:13Z",
+          "message": "stage outcome child task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe revision 1: accepted Task requires authoritative observed execution",
+          "observedGeneration": 2,
+          "reason": "OutcomeIntentHeld",
+          "status": "False",
+          "type": "OutcomeIntentReady"
+        },
+        {
+          "lastTransitionTime": "2026-10-04T22:31:13Z",
+          "message": "Independent Stage outcome dispatch awaits runtime qualification",
+          "observedGeneration": 2,
+          "reason": "OutcomeDispatchDisabled",
+          "status": "False",
+          "type": "OutcomeDispatchReady"
+        }
+      ],
+      "result": "PARTIAL, root and Project acceptance pending",
+      "typedAPIProbeBothExecutionFieldsPresent": true,
+      "typedAPIProbeSHA256": "847537f4309f0476fd4743a8d9c2ac01504f474c42363d0c433fc012917dfc65"
     }
   }
 }
