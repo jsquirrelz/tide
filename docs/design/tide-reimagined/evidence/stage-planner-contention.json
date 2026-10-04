@@ -1,0 +1,155 @@
+{
+  "source": {
+    "manifestSHA256": "7ac51e1505ccce395c704a009ce900c329d2457d1e0ad7bfd545d0601ec9b3e5",
+    "entries": 1643,
+    "productionChanges": [
+      "internal/controller/stage_outcome_reconcile.go"
+    ],
+    "newRegression": "internal/controller/stage_planner_contention_test.go",
+    "sourceExact": true
+  },
+  "nativeRunEvidence": "stage-clean-a01-direct-two.json",
+  "finding": "Plain admission Lease contention in Stage planner recovery/publication accumulated failure backoff; original clean parent resumed after 1002 seconds.",
+  "correction": "Retry only exact ErrAdmissionLeaseBusy at these two recovery boundaries after one second without an error. Preserve joined failures and all admission/settlement fences.",
+  "red": {
+    "path": "/tmp/tide-stage-planner-contention-20261004/planner-contention-red.jsonl",
+    "sha256": "6dca4341d04fda1596fda4729247494016266d8d7df55cad3153ef3a7f3cc9c1",
+    "exit": 1,
+    "packageSeconds": 4.071,
+    "topLevel": 2,
+    "subtests": 0,
+    "failures": [
+      "TestStagePlannerRecoveryRetriesLeaseContention"
+    ],
+    "skips": []
+  },
+  "sandboxedFollowup": {
+    "path": "/tmp/tide-stage-planner-contention-20261004/planner-contention-green.jsonl",
+    "sha256": "c79980aba9fbc1c5d3823c5217e4b383108b3e7777db62de85f86f51036f80c2",
+    "exit": 1,
+    "packageSeconds": 6.559,
+    "topLevel": 4,
+    "subtests": 5,
+    "failures": [
+      "TestStageOutcomeReconcileContinuesAfterSettledPlannerRecovery",
+      "TestStagePlannerRecoveryRetriesLeaseContention"
+    ],
+    "skips": []
+  },
+  "sandboxedDiagnostic": {
+    "path": "/tmp/tide-stage-planner-contention-20261004/planner-contention-diagnostic.jsonl",
+    "sha256": "eba9b59e9941fd91a295b79f206ebaefcb354a316f52ac05ca92a31accba1f50",
+    "exit": 1,
+    "packageSeconds": 3.282,
+    "topLevel": 1,
+    "subtests": 0,
+    "failures": [
+      "TestStagePlannerRecoveryRetriesLeaseContention"
+    ],
+    "skips": []
+  },
+  "focused": {
+    "path": "/tmp/tide-stage-planner-contention-20261004/planner-contention-green-unsandboxed.jsonl",
+    "sha256": "d75d200be8ee00d6de3b1a5187c9d71f1b696d9f860bf53b14da822ad0f05d39",
+    "exit": 0,
+    "packageSeconds": 10.775,
+    "topLevel": 4,
+    "subtests": 5,
+    "failures": [],
+    "skips": []
+  },
+  "focusedSelector": "^TestStage(PlannerRecovery(RetriesLeaseContention|PreservesJoinedContentionFailure)|OutcomeReconcile(ContinuesAfterSettledPlannerRecovery|HoldsUnarchivedHistoricalPlanner))$",
+  "focusedCommand": [
+    "go",
+    "test",
+    "-count=1",
+    "-json",
+    "./internal/controller",
+    "-run",
+    "^TestStage(PlannerRecovery(RetriesLeaseContention|PreservesJoinedContentionFailure)|OutcomeReconcile(ContinuesAfterSettledPlannerRecovery|HoldsUnarchivedHistoricalPlanner))$"
+  ],
+  "permissionFailure": "Sandboxed fixtures could not retain required shared Git-directory group permissions. Same source and selector pass with filesystem permissions available; production fence unchanged.",
+  "lint": {
+    "command": [
+      "make",
+      "lint-fix"
+    ],
+    "startedAt": "2026-10-04T22:58:13.892211+00:00",
+    "finishedAt": "2026-10-04T23:01:23.107822+00:00",
+    "exit": 0,
+    "elapsedSeconds": 189.2119466420263,
+    "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665"
+  },
+  "unit": {
+    "exit": 0,
+    "elapsedSeconds": 154.76297174207866,
+    "finishedAt": "2026-10-04T23:04:27.001177+00:00",
+    "topLevelPasses": 2117,
+    "subtestPasses": 2358,
+    "topLevelSkips": [],
+    "subtestSkips": [],
+    "packagePasses": 45,
+    "failures": [],
+    "timeouts": [],
+    "ginkgoSummaries": [
+      "Ran 42 of 42 Specs in 13.013 seconds\u001b[0m",
+      "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+      "Ran 9 of 9 Specs in 9.094 seconds\u001b[0m",
+      "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+    ],
+    "sourceExact": true,
+    "logSHA256": "7025ba43b415db2df1d51994c7c000c70b1da996f1c2f9badee33ce666032cc4",
+    "ownedServers": 4,
+    "ownedServersAbsent": true,
+    "unitWallSeconds": 139.53937831148505,
+    "ci300sWallPassed": true
+  },
+  "cleanBuild": "NOT RUN on this source",
+  "runtime": "NOT RUN on this source",
+  "limits": [
+    "Focused and unit evidence do not qualify concurrency or full A01\u2013A19.",
+    "Full Stage group remains failed at preceding unchanged 20-minute watchdog.",
+    "Accepted native A01 remains tied to the earlier 1b11959f image; no runtime overlay was applied."
+  ],
+  "unitCommand": [
+    "make",
+    "test"
+  ],
+  "testRouting": {
+    "command": [
+      "python3",
+      "hack/scripts/check_test_tiers.py",
+      "--output",
+      "/tmp/tide-stage-planner-contention-20261004/test-tier-inventory.json"
+    ],
+    "exit": 0,
+    "total": 2637,
+    "counts": {
+      "test-controller-api": 1,
+      "test-controller-outcome-completion": 16,
+      "test-controller-outcome-protocol": 22,
+      "test-controller-stage-protocol": 60,
+      "test-controller-task-protocol": 51,
+      "test-envtest": 1,
+      "test-financial-protocol": 9,
+      "test-native-git-protocol": 76,
+      "test-stage-protocol": 284,
+      "unit": 2117
+    },
+    "completeAndDisjoint": true,
+    "newTests": [
+      {
+        "tier": "test-controller-stage-protocol",
+        "package": "github.com/jsquirrelz/tide/internal/controller",
+        "test": "TestStagePlannerRecoveryPreservesJoinedContentionFailure"
+      },
+      {
+        "tier": "test-controller-stage-protocol",
+        "package": "github.com/jsquirrelz/tide/internal/controller",
+        "test": "TestStagePlannerRecoveryRetriesLeaseContention"
+      }
+    ],
+    "inventorySHA256": "410e948f5bfc58cda05cb309cf747f36e59f8d2db6951ba5831c09c8275d5d2e",
+    "logSHA256": "70c3f563d42ba7c9ccb81dfaf98b76609b445bf6f394c51b5d32917f306418e1"
+  }
+}

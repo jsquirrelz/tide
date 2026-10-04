@@ -120,10 +120,18 @@ func (r *StageReconciler) reconcileStagePlannerRecovery(ctx context.Context, sco
 	if !handled && err == nil {
 		return false, ctrl.Result{}, nil
 	}
+	// Expected Project Lease contention must not accumulate failure backoff
+	// while Tasks settle. Joined recovery or cleanup failures remain errors.
+	if err == stageadmission.ErrAdmissionLeaseBusy {
+		return true, ctrl.Result{RequeueAfter: time.Second}, nil
+	}
 	if err != nil {
 		return true, ctrl.Result{}, err
 	}
 	if err := r.publishRecoveredStagePlan(ctx, scope); err != nil {
+		if err == stageadmission.ErrAdmissionLeaseBusy {
+			return true, ctrl.Result{RequeueAfter: time.Second}, nil
+		}
 		return true, ctrl.Result{}, err
 	}
 	var current tidev1.Stage

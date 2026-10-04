@@ -28,7 +28,7 @@ the current repository build or production deployment. The full goal remains ope
 | A18 | NOT RUN | Full continuing legacy/Stage coexistence and retained evidence qualification remains. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with admitted settlement/continuing legacy work remain. |
 
-Current endpoint-correction source: 1,642-entry manifest SHA256
+Accepted endpoint-correction runtime source: 1,642-entry manifest SHA256
 `d1bdf770e08ff5f32aee6e00ccba522f413bd1348c9b175bfe00487640496820`.
 [Runtime/fix evidence](evidence/stage-clean-runtime-qualification.json):
 focused cross-role admission/recovery checks (5 top-level / 17 subtests), lint
@@ -38,8 +38,12 @@ manager and all six companion images now build from `1b11959f`; exact digests
 resolve through Kind CRI. Fresh corrected A01 has both Tasks, root Stage and Project
 accepted; [native evidence](evidence/stage-clean-a01-direct-two.json) retains all six
 attempts, Job/Pod identities, immutable input/output refs and exact accounting.
-Its long parent retry delay is a demonstrated defect; the focused contention
-correction requires separate qualification before a new clean runtime claim.
+Its long parent retry delay is a demonstrated defect. The focused
+[contention correction](evidence/stage-planner-contention.json) passes 4 top-level
+/ 5 subtests, lint and unit (2,117 top-level / 2,358 subtests, zero skips; unit
+139.539s within 300s). Its 1,643-entry source manifest SHA256 is
+`7ac51e1505ccce395c704a009ce900c329d2457d1e0ad7bfd545d0601ec9b3e5`.
+Clean-build/runtime qualification of this correction remains NOT RUN.
 Prior namespace
 configuration and Helm render/read-only RBAC checks remain scoped to `014c27b3`
 ([configuration evidence](evidence/stage-development-configuration.json)).

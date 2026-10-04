@@ -6778,3 +6778,28 @@ and all five unarchived-historical-planner rejection cases.
 `d75d200be8ee00d6de3b1a5187c9d71f1b696d9f860bf53b14da822ad0f05d39`.
 Both the RED and permission-limited failures remain retained privately.
 Repository lint and unit qualification for this focused source are still pending.
+
+
+The contention correction passed required `make lint-fix` (exit 0, zero issues,
+189.212s including custom linter rebuild) and `make test` (exit 0, 154.763s total;
+unit phase 139.539s within the unchanged 300s CI bound). Executed: 2,117 top-level
+tests / 2,358 subtests / 45 packages, zero skips/failures/watchdog timeouts.
+All four observed owned API/etcd servers exited naturally. Frozen source stayed
+exact: 1,643 entries, manifest SHA256
+`7ac51e1505ccce395c704a009ce900c329d2457d1e0ad7bfd545d0601ec9b3e5`.
+Unit log SHA256 `7025ba43b415db2df1d51994c7c000c70b1da996f1c2f9badee33ce666032cc4`.
+[evidence/stage-planner-contention.json](evidence/stage-planner-contention.json)
+keeps RED, permission-limited failures, focused PASS and lint/unit results separate.
+The new Stage regressions are excluded from ordinary unit by the existing tier
+selectors and executed by the recorded focused command; unit does not replace
+that evidence. Full Stage-suite qualification remains failed at its earlier
+watchdog. Test routing audit is in progress. A fresh clean build and runtime
+qualification of this correction have not yet run.
+
+
+Test routing audit completed with exit 0: 2,637 top-level tests assigned completely
+and disjointly; both new regressions belong to `test-controller-stage-protocol`
+(60 top-level tests in that tier). This inventory check executes no runtime
+acceptance scenarios and does not turn the earlier full Stage failure into PASS.
+The reviewed source correction and its bounded evidence are ready for a local
+checkpoint; no push or production deployment is implied.
