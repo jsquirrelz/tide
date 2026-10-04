@@ -578,7 +578,7 @@
     ]
   },
   "runtime": {
-    "result": "RUNNING, concurrent acceptance unqualified",
+    "result": "FAIL, fresh A02 overlap and accepted integration progression",
     "manager": {
       "observedAt": "2026-10-04T23:16:48.608545+00:00",
       "sourceCommit": "a0fbf612a495da72346cb8660f53e0c9b9d09ba6",
@@ -643,7 +643,13 @@
       "browserResult": "NOT RUN"
     },
     "privatePacket": "/tmp/tide-stage-planner-contention-20261004/a02-parallel",
-    "noClockOrCapReset": true
+    "noClockOrCapReset": true,
+    "failureEvidence": "stage-clean-a02-concurrency.json",
+    "runtimeExecutionTerminal": false,
+    "observerResult": {
+      "exit": -15,
+      "finishedAt": "2026-10-04T23:32:08.485984+00:00"
+    }
   },
   "limits": [
     "Focused and unit evidence do not qualify concurrency or full A01\u2013A19.",

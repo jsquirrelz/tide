@@ -6856,3 +6856,67 @@ Fresh browser correlation is NOT RUN. Build/runtime-start evidence is in
 [evidence/stage-planner-contention.json](evidence/stage-planner-contention.json);
 private observations are at
 `/tmp/tide-stage-planner-contention-20261004/a02-parallel`.
+
+
+### 2026-10-04 — Fresh clean A02 FAIL: serial executors and stale integration candidate
+
+The fresh `a0fbf612` run fails the required positive worker overlap. First
+executor `tide-stage-task-3c9c7e7c22521f478c92fdeb1e504284b86cc077`,
+Task UID `f5efd440-cc21-43eb-80be-9ff61d090f3f`, Job UID
+`beaf61dd-e916-44ec-85d6-c46883f80c29`, Pod UID
+`24cd3074-162e-4853-9220-a8a93b465af2`, ran its subagent container
+23:22:44–23:23:20 UTC. Third executor
+`tide-stage-task-b06ce3358c00f75f0e75577e0e4d3af42f78c820`, Task UID
+`18fecfba-e4a4-48c1-8863-5beddec6612a`, Job UID
+`8718e32e-37bb-4297-a012-f8979651d757`, Pod UID
+`f68c3855-11c5-4e9c-9b68-715bfad89ccb`, started at 23:23:25. The
+five-second gap makes this criterion FAIL regardless of eventual acceptance.
+Task intents were requested at 23:22:03 and 23:22:41; original creation intents
+at 23:22:17 and 23:22:56. Protected Job activation and startup consumed the
+remaining interval. Capacity configuration alone did not deliver concurrency.
+
+Both executors and both independent checks completed and settled. First Task
+accepted; third Task acceptance repeatedly fails with the exact manager error
+`project integration head changed; checkpoint requires new independent checks`.
+The current Task condition still shows an earlier Lease conflict, so it does
+not expose the present acceptance blocker. The checked input/output refs and
+paid evidence are retained. `TaskAcceptancePublisher.publish` rejects a head
+that differs from the checked base and does not contain the checked integration
+candidate. That publication fence must remain; the missing bounded recheck path
+needs correction rather than promotion of an unchecked combination. Exact Git
+head/base SHA comparison was not collected; the source-conditional manager
+failure establishes the mismatch at this scope.
+
+The fixture currently has four Stages and three Tasks. All eight admitted roles
+are Completed and exactly settled: 8 fixture cents / 160 tokens, no Unknown or
+pending usage, no active owned Jobs. Dependent Task
+`c9f8a616-5370-46eb-8d82-da0900b28fd1` still has no execution intent or reservation.
+No parent or Project acceptance is claimed. Namespace API inspection also finds
+zero Milestone, Phase or Plan resources; no placeholder containers were created.
+The bounded public summary
+[evidence/stage-clean-a02-concurrency.json](evidence/stage-clean-a02-concurrency.json)
+retains all eight native role/input/output identities, Job/Pod image and timing,
+charges, exact failure and limitations.
+
+After those irreversible fixture criteria failed and all admitted roles settled,
+only the exact owned evidence observer PID 13924 was verified and SIGTERM'ed.
+The enclosing tool session 11040 exited 241; observer result is -15. This is an
+intentional failed-procedure capture, not a watchdog PASS or proof of terminal
+Project/Stage state. No runtime resource, original execution, cap, clock or paid
+record was changed by stopping that observer. The failed live resources remain
+available for inspection and their normal recovery semantics.
+
+Reassessment: multiple parallel fixtures now lack actual executor overlap.
+Do not rerun unchanged merely to obtain a different timing sample. Next work is
+to measure Lease-held preparation/binding/activation costs and repeated witness
+reads, then implement and qualify bounded independent rechecking after sibling
+integration advancement. Task dispatch already has a one-second contention
+retry; blindly repeating the Stage timer correction there is insufficient.
+The manager's controller-runtime configuration disables ordinary client QPS
+throttling by default; the explicit 10-QPS ledger config belongs only to optional
+MCP registration, which this fixture does not use. A QPS increase is therefore
+not an evidenced fix. Preserve all final uncached write fences, original retry
+windows/budgets, prior paid check archives and independent acceptance.
+Fresh browser correlation, the representative coding workflow and the rest of
+A01–A19/full adoption remain open. No additional source correction has been
+applied to the failed A02 run.

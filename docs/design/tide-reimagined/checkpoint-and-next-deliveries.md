@@ -50,8 +50,10 @@ on `1b11959f` now has clean native A01 acceptance (six settled roles / 6 fixture
 cents / 120 tokens), with a demonstrated 1,002-second parent contention delay.
 See [clean A01 evidence](evidence/stage-clean-a01-direct-two.json). The focused
 contention correction on `a0fbf612` now passes lint, unit and all seven clean
-repository image builds. Fresh A02 is running with unchanged fixture/caps;
-concurrent acceptance and fresh workbench correlation remain unqualified.
+repository image builds. Fresh A02 retains unchanged fixture/caps but fails
+executor overlap and acceptance after sibling integration-head advancement.
+Admission timing and bounded independent rechecking need correction before the
+next run; fresh workbench correlation remains unqualified.
 
 ## Next bounded milestone: concurrent execution and acceptance
 

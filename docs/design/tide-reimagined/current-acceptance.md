@@ -9,7 +9,7 @@ the current repository build or production deployment. The full goal remains ope
 | ID | Current result | Evidence / remaining acceptance |
 | --- | --- | --- |
 | A01 | PASS, scoped clean native runtime; complete browser NOT RUN | [Clean A01](evidence/stage-clean-a01-direct-two.json) accepts both Tasks, root Stage and Project on `1b11959f`: six settled roles / 6 fixture cents / 120 tokens, no Unknown or pending usage. Dependent intent and reservation follow accepted first Task. Elapsed 1,427s includes a 1,002s parent contention retry delay. Fresh workbench/log-source correlation remains. Initial clean [failure](evidence/stage-clean-runtime-qualification.json) and earlier overlaid [pass](evidence/stage-a01-direct-two-task.json) remain separate. |
-| A02 | FAIL, prior run; fresh clean run RUNNING | Prior parallel workers did not overlap; first checker settled Unknown and third Task accepted. [Prior failure](evidence/stage-a02-concurrency-retry.json) remains binding. Fresh Project `cc414d97-adaa-4a88-a875-603f9a4e4246` now runs on the clean `a0fbf612` build with unchanged fixture/caps; actual overlap, dependency hold and accepted accounting remain unqualified. [Current run](evidence/stage-planner-contention.json). **Next milestone.** |
+| A02 | FAIL, fresh clean runtime | [Clean A02](evidence/stage-clean-a02-concurrency.json) on `a0fbf612`: executors have a 5s gap; first Task accepted, second acceptance requires a new independent check after integration-head advancement. Eight roles settled / 8 fixture cents / 160 tokens, zero Unknown/pending usage; dependent Task remains unrequested. Owned evidence observer stopped after confirmed failure; runtime records/clocks retained. [Prior failure](evidence/stage-a02-concurrency-retry.json) remains separate. **Next milestone.** |
 | A03 | NOT RUN, complete runtime | Schema/protocol negatives exist; complete API rejection/race/no-partial-dispatch qualification remains. |
 | A04 | NOT RUN, complete runtime | Materialization recovery tests exist; interrupted reporting/restart fixture remains. |
 | A05 | NOT RUN, complete runtime | Revision-bound approvals and CLI tests exist; live stale/ambiguous/current approval sequence remains. |
@@ -44,8 +44,8 @@ Its long parent retry delay is a demonstrated defect. The focused
 139.539s within 300s). Its 1,643-entry source manifest SHA256 is
 `7ac51e1505ccce395c704a009ce900c329d2457d1e0ad7bfd545d0601ec9b3e5`.
 All seven images and host CLI build from a clean `a0fbf612` Git archive and their
-Kind CRI identities verify, with zero overlays. Fresh A02 is RUNNING;
-runtime acceptance of this correction remains unqualified.
+Kind CRI identities verify, with zero overlays. Fresh A02 FAILs executor overlap
+and accepted integration progression; full runtime acceptance remains unqualified.
 Prior namespace
 configuration and Helm render/read-only RBAC checks remain scoped to `014c27b3`
 ([configuration evidence](evidence/stage-development-configuration.json)).
