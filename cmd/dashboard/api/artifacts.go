@@ -54,6 +54,7 @@ const gitPATKey = "GIT_PAT"
 // (T-37-07-04 path-traversal mitigation).
 var artifactKinds = map[string]bool{
 	"project":   true,
+	"stage":     true,
 	"milestone": true,
 	"phase":     true,
 	"plan":      true,
@@ -66,20 +67,25 @@ var artifactKinds = map[string]bool{
 // see the fetch-time creds note in Get), and the gitfetch Store (the cached git
 // read path).
 type ArtifactsHandler struct {
-	Client    client.Client
-	Clientset kubernetes.Interface
-	Store     *gitfetch.Store
-	Log       logr.Logger
+	StageWorkspaceRoot string
+	Client             client.Client
+	JobsReader         client.Reader
+	Clientset          kubernetes.Interface
+	Store              *gitfetch.Store
+	Log                logr.Logger
 }
 
 // artifactFile is one planning artifact blob. Content is the FULL file body as
 // a string (no caps, no truncation — D-03); SizeBytes is its byte length.
 // Mirrors the TS ArtifactFile type (dashboard/web/src/lib/api.ts, plan 37-05).
 type artifactFile struct {
-	Name      string `json:"name"`
-	Path      string `json:"path"`
-	Content   string `json:"content"`
-	SizeBytes int64  `json:"sizeBytes"`
+	Name      string                         `json:"name"`
+	Path      string                         `json:"path"`
+	Content   string                         `json:"content"`
+	SizeBytes int64                          `json:"sizeBytes"`
+	Reference *tidev1alpha3.StageArtifactRef `json:"reference,omitempty"`
+	Evidence  string                         `json:"evidence,omitempty"`
+	Encoding  string                         `json:"encoding,omitempty"`
 }
 
 // nodeArtifacts is the R-04 state-discriminated response. State is always
@@ -87,11 +93,16 @@ type artifactFile struct {
 // the error state; Files is ALWAYS a (possibly empty) array, never null.
 // Mirrors the TS NodeArtifacts type (plan 37-05).
 type nodeArtifacts struct {
-	State     string         `json:"state"`
-	Branch    string         `json:"branch,omitempty"`
-	CommitSHA string         `json:"commitSHA,omitempty"`
-	Files     []artifactFile `json:"files"`
-	Error     string         `json:"error,omitempty"`
+	Source     string         `json:"source,omitempty"`
+	ScopeState string         `json:"scopeState,omitempty"`
+	ProjectUID string         `json:"projectUid,omitempty"`
+	ScopeUID   string         `json:"scopeUid,omitempty"`
+	Namespace  string         `json:"namespace,omitempty"`
+	State      string         `json:"state"`
+	Branch     string         `json:"branch,omitempty"`
+	CommitSHA  string         `json:"commitSHA,omitempty"`
+	Files      []artifactFile `json:"files"`
+	Error      string         `json:"error,omitempty"`
 }
 
 // emptyState builds a nodeArtifacts in a non-available state with an
@@ -114,7 +125,7 @@ func (h *ArtifactsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 
 	if !artifactKinds[kind] {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid kind %q (must be one of project, milestone, phase, plan, task)", kind))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid kind %q (must be one of project, stage, milestone, phase, plan, task)", kind))
 		return
 	}
 
@@ -124,6 +135,10 @@ func (h *ArtifactsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	namespace := r.URL.Query().Get("namespace")
+	if (r.URL.Query().Get("projectUid") != "" || r.URL.Query().Get("scopeUid") != "") && (namespace == "" || r.URL.Query().Get("projectUid") == "" || r.URL.Query().Get("scopeUid") == "") {
+		writeError(w, http.StatusBadRequest, "namespace, projectUid and scopeUid must be supplied together")
+		return
+	}
 	if namespace == "" {
 		namespace = "default"
 	}
@@ -138,10 +153,41 @@ func (h *ArtifactsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf("failed to get project: %s", err.Error()))
 		return
 	}
+	if proj.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		h.getStageArtifacts(w, r, &proj, kind, name)
+		return
+	}
+	if kind == "stage" {
+		writeError(w, http.StatusBadRequest, "Stage artifacts require a Stage-mode Project")
+		return
+	}
+
+	projectUID, scopeUID := r.URL.Query().Get("projectUid"), r.URL.Query().Get("scopeUid")
+	if projectUID != "" || scopeUID != "" {
+		if string(proj.UID) != projectUID {
+			writeError(w, 409, "project identity changed")
+			return
+		}
+		inventory := DispatchesHandler{Client: h.Client, JobsReader: h.JobsReader}
+		members, err := inventory.members(ctx, &proj)
+		if err != nil {
+			writeError(w, 503, "artifact scope membership unavailable")
+			return
+		}
+		member, found := members[scopeUID]
+		if !found || strings.ToLower(member.Kind) != kind || member.Name != name {
+			writeError(w, 409, "artifact scope identity changed")
+			return
+		}
+	}
+	writeResult := func(result nodeArtifacts) {
+		result.ProjectUID, result.ScopeUID, result.Namespace = string(proj.UID), scopeUID, namespace
+		writeJSON(w, http.StatusOK, result)
+	}
 
 	// no-git: a Project without a git remote has no run branch to read.
 	if proj.Spec.Git == nil || proj.Spec.Git.RepoURL == "" {
-		writeJSON(w, http.StatusOK, emptyState("no-git"))
+		writeResult(emptyState("no-git"))
 		return
 	}
 
@@ -149,7 +195,7 @@ func (h *ArtifactsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	// until the first push lands there is nothing to fetch.
 	branch := proj.Status.Git.BranchName
 	if branch == "" {
-		writeJSON(w, http.StatusOK, emptyState("absent"))
+		writeResult(emptyState("absent"))
 		return
 	}
 
@@ -164,7 +210,7 @@ func (h *ArtifactsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if credErr != "" {
 		na := emptyState("error")
 		na.Error = credErr
-		writeJSON(w, http.StatusOK, na)
+		writeResult(na)
 		return
 	}
 
@@ -175,7 +221,7 @@ func (h *ArtifactsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		h.Log.Error(err, "gitfetch artifacts failed", "project", projectName, "kind", kind, "name", name)
 		na := emptyState("error")
 		na.Error = err.Error()
-		writeJSON(w, http.StatusOK, na)
+		writeResult(na)
 		return
 	}
 
@@ -197,11 +243,11 @@ func (h *ArtifactsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(matched) == 0 {
-		writeJSON(w, http.StatusOK, emptyState("absent"))
+		writeResult(emptyState("absent"))
 		return
 	}
 
-	writeJSON(w, http.StatusOK, nodeArtifacts{
+	writeResult(nodeArtifacts{
 		State:     "available",
 		Branch:    branch,
 		CommitSHA: sha,

@@ -1,0 +1,252 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+
+	"github.com/go-chi/chi/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	batchv1 "k8s.io/api/batch/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+)
+
+func TestBudgetIncludesPreJobNativeReservations(t *testing.T) {
+	for _, state := range []string{"requested", "unknown", "settled", "missing-protection", "foreign-project", "executor", "check"} {
+		t.Run(state, func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			_ = tidev1.AddToScheme(scheme)
+			_ = batchv1.AddToScheme(scheme)
+			project := newProject("root", "ns", "")
+			project.UID = "root-uid"
+			project.Spec.TopologyMode = tidev1.TopologyModeStages
+			project.Spec.Budget.AbsoluteCapCents = 100
+			project.Status.Budget.CostSpentCents = 0
+			stamp := metav1.NewTime(time.Unix(1000, 0))
+			scope := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "retained-stage", Namespace: "ns", UID: "retained-stage-uid", Finalizers: []string{budget.StageAccountingFinalizer}}, Spec: tidev1.StageSpec{ProjectRef: tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}}, Status: tidev1.StageStatus{PlannerExecution: &tidev1.StagePlannerExecution{ID: "planning-attempt", OwnerUID: "retained-stage-uid", State: "Requested", RequestedAt: stamp, Reservation: &tidev1.StagePlannerReservation{Cents: 10, ReservedAt: stamp}}}}
+			status, reserved := 200, int64(10)
+			objects := make([]client.Object, 0, 3)
+			objects = append(objects, project, scope)
+			switch state {
+			case "unknown", "settled":
+				scope.Status.PlannerExecution.State = "Unknown"
+				scope.Status.PlannerExecution.FinishedAt = &stamp
+				if state == "settled" {
+					scope.Status.PlannerExecution.Settled = true
+					reserved = 0
+				}
+			case "missing-protection":
+				scope.Finalizers = nil
+				status = 503
+			case "foreign-project":
+				scope.Spec.ProjectRef.UID = "other-project"
+				reserved = 0
+			case "executor", "check":
+				parent := tidev1.TaskStageRef{Name: "retained-parent", UID: "retained-parent-uid", Revision: 1}
+				execution := &tidev1.StageTaskExecution{ID: "executor-attempt", OwnerUID: "retained-task-uid", Parent: parent, State: "Requested", RequestedAt: stamp, Reservation: &tidev1.StagePlannerReservation{Cents: 25, ReservedAt: stamp}}
+				task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "retained-task", Namespace: "ns", UID: "retained-task-uid", Finalizers: []string{budget.StageTaskAccountingFinalizer}}, Spec: tidev1.TaskSpec{ProjectRef: &scope.Spec.ProjectRef, StageRef: &parent}, Status: tidev1.TaskStatus{StageExecution: execution}}
+				reserved = 35
+				if state == "check" {
+					cost := int64(37)
+					execution.State, execution.Settled, execution.SettledCostCents, execution.JobUID, execution.FinishedAt = "Completed", true, &cost, "original-executor-job", &stamp
+					task.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ID: "check-attempt", OwnerUID: string(task.UID), Parent: parent, ExecutorID: execution.ID, ExecutorJobUID: execution.JobUID, ExecutorInput: execution.Input, State: "Requested", RequestedAt: stamp, Reservation: &tidev1.StagePlannerReservation{Cents: 7, ReservedAt: stamp}}
+					project.Status.Budget.CostSpentCents = cost
+					reserved = 17
+				}
+				objects = append(objects, task)
+			}
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
+			h := DispatchesHandler{Client: c, JobsReader: c}
+			router := chi.NewRouter()
+			router.Get("/projects/{name}/budget", h.GetBudget)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest("GET", "/projects/root/budget?namespace=ns&projectUid=root-uid", nil))
+			if response.Code != status {
+				t.Fatalf("status=%d want=%d: %s", response.Code, status, response.Body.String())
+			}
+			if status != 200 {
+				return
+			}
+			var result projectBudgetSnapshot
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			count := 0
+			if reserved > 0 {
+				count = 1
+				if state == "executor" || state == "check" {
+					count = 2
+				}
+			}
+			if result.ReservationCount != count || result.ReservedCents != reserved || result.ExplicitCapHeadroomCents == nil || *result.ExplicitCapHeadroomCents != 100-project.Status.Budget.CostSpentCents-reserved {
+				t.Fatalf("native reservation/headroom lost: %+v", result)
+			}
+		})
+	}
+}
+
+func TestBudgetRetainedReservationsAndSettlement(t *testing.T) {
+	for _, state := range []string{"running", "complete", "acknowledged", "pending", "invalid-estimate", "replaced-project"} {
+		t.Run(state, func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			_ = tidev1.AddToScheme(scheme)
+			_ = batchv1.AddToScheme(scheme)
+			p := newProject("root", "ns", "Running")
+			p.UID = "root-uid"
+			p.Spec.Budget.AbsoluteCapCents = 1000
+			p.Status.Budget.CostSpentCents = 300
+			p.Status.Budget.UnknownCostDispatches = 1
+			controller := true
+			job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "tide-project-root-uid-1", Namespace: "ns", UID: "job-uid", Labels: map[string]string{"tideproject.k8s/project-uid": "root-uid", "tideproject.k8s/task-uid": "root-uid", "tideproject.k8s/role": "planner", "tideproject.k8s/attempt": "1", "tideproject.k8s/estimated-cost": "200"}, OwnerReferences: []metav1.OwnerReference{{APIVersion: tidev1.GroupVersion.String(), Kind: "Project", Name: p.Name, UID: p.UID, Controller: &controller}}}}
+			status, reserved := 200, int64(200)
+			uid := "root-uid"
+			switch state {
+			case "complete", "acknowledged":
+				job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: "True"}}
+				if state == "acknowledged" {
+					p.Status.Budget.PlannerRolledUpUID = job.Name
+					reserved = 0
+				}
+			case "pending":
+				p.Status.Budget.PendingUsage = &tidev1.PendingUsageSettlement{}
+				status = 503
+			case "invalid-estimate":
+				delete(job.Labels, "tideproject.k8s/estimated-cost")
+				status = 503
+			case "replaced-project":
+				uid = "old-root"
+				status = 409
+			}
+			foreign := job.DeepCopy()
+			foreign.Name = "foreign-job"
+			foreign.UID = "foreign-job-uid"
+			foreign.Labels["tideproject.k8s/project-uid"] = "another-project"
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p, job, foreign).Build()
+			h := DispatchesHandler{Client: c}
+			router := chi.NewRouter()
+			router.Get("/projects/{name}/budget", h.GetBudget)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest("GET", "/projects/root/budget?namespace=ns&projectUid="+uid, nil))
+			if response.Code != status {
+				t.Fatalf("status=%d want=%d: %s", response.Code, status, response.Body.String())
+			}
+			if status != 200 {
+				return
+			}
+			var result projectBudgetSnapshot
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if result.ProjectUID != "root-uid" || result.ReservedCents != reserved || result.RecordedCents != 300 || result.UnknownCostDispatches != 1 || result.ExplicitCapHeadroomCents == nil || *result.ExplicitCapHeadroomCents != 700-reserved {
+				t.Fatalf("incorrect accounting: %+v", result)
+			}
+		})
+	}
+}
+
+func TestProjectBudgetLimitProvenance(t *testing.T) {
+	p := newProject("root", "ns", "Running")
+	p.Spec.Budget = tidev1.BudgetConfig{}
+	p.Status.Budget.CostSpentCents = 300
+	rows := projectBudgetLimits(p, nil, 200)
+	if rows[0].CapCents != nil || rows[1].CapCents != nil {
+		t.Fatal("unknown defaults presented as unlimited")
+	}
+	p.Spec.Budget.AbsoluteCapCents = 2000
+	defaults := budget.Defaults{AbsoluteCapCents: 1000, RollingWindowCapCents: 400}
+	rows = projectBudgetLimits(p, &defaults, 200)
+	if *rows[0].CapCents != 2000 || rows[0].Source != "Project" || *rows[0].HeadroomCents != 1500 {
+		t.Fatalf("Project override lost: %+v", rows[0])
+	}
+	if *rows[1].CapCents != 400 || rows[1].Source != "installation configuration" || *rows[1].HeadroomCents != 0 {
+		t.Fatalf("rolling default lost: %+v", rows[1])
+	}
+	rows = projectBudgetLimits(p, &budget.Defaults{}, 200)
+	if rows[1].CapCents == nil || *rows[1].CapCents != 0 || rows[1].HeadroomCents != nil {
+		t.Fatalf("configured unlimited misrepresented: %+v", rows[1])
+	}
+}
+
+func TestBudgetSnapshotRejectsTruncationAndConcurrentSettlement(t *testing.T) {
+	for _, state := range []string{"current", "truncated", "read-failed", "changed", "stale-scope"} {
+		t.Run(state, func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			_ = tidev1.AddToScheme(scheme)
+			_ = batchv1.AddToScheme(scheme)
+			p := newProject("root", "ns", "Running")
+			p.UID = "root-uid"
+			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p).Build()
+			gets := 0
+			c := interceptor.NewClient(base, interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if err := c.Get(ctx, key, obj, opts...); err != nil {
+						return err
+					}
+					if _, ok := obj.(*tidev1.Project); ok {
+						gets++
+						if gets == 2 && state == "changed" {
+							obj.SetResourceVersion("concurrent-settlement")
+						}
+					}
+					return nil
+				},
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if _, ok := list.(*batchv1.JobList); ok {
+						options := &client.ListOptions{}
+						options.ApplyOptions(opts)
+						if options.Namespace != "ns" || options.Limit != dispatchInventoryLimit+1 || options.LabelSelector.String() != "tideproject.k8s/project-uid=root-uid" {
+							t.Fatalf("unbounded or unscoped reservation read: %+v", options)
+						}
+						if state == "read-failed" {
+							return errors.New("injected reservation read failure")
+						}
+						if state == "truncated" {
+							list.SetContinue("more-jobs")
+							return nil
+						}
+					}
+					return c.List(ctx, list, opts...)
+				},
+			})
+			h := DispatchesHandler{Client: c, JobsReader: c}
+			router := chi.NewRouter()
+			router.Get("/projects/{name}/budget", h.GetBudget)
+			scopeUID := "root-uid"
+			want := 200
+			switch state {
+			case "truncated":
+				want = 422
+			case "read-failed":
+				want = 503
+			case "changed":
+				want = 409
+			case "stale-scope":
+				scopeUID = "deleted-uid"
+				want = 409
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest("GET", "/projects/root/budget?namespace=ns&projectUid=root-uid&scopeUid="+scopeUID, nil))
+			if response.Code != want {
+				t.Fatalf("status=%d want=%d body=%s", response.Code, want, response.Body.String())
+			}
+			if want == 200 {
+				var data projectBudgetSnapshot
+				if err := json.Unmarshal(response.Body.Bytes(), &data); err != nil {
+					t.Fatal(err)
+				}
+				if data.ScopeUID != scopeUID {
+					t.Fatalf("scope identity lost: %+v", data)
+				}
+			}
+		})
+	}
+}

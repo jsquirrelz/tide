@@ -44,9 +44,9 @@ export default function AppShell({ header, children }: AppShellProps) {
   void setSplitRatio;
 
   return (
-    <div className="flex h-screen flex-col bg-[var(--color-surface-base)] text-[var(--color-text-primary)]">
+    <div className="flex h-dvh min-w-0 flex-col bg-[var(--color-surface-base)] text-[var(--color-text-primary)]">
       {header}
-      <main className="flex-1 overflow-hidden" data-split-ratio={splitRatio}>
+      <main className="min-h-0 min-w-0 flex-1 overflow-hidden" data-split-ratio={splitRatio}>
         {children}
       </main>
       <ToastContainer />

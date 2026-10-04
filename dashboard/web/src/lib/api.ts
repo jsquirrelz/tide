@@ -42,6 +42,10 @@ export type DashboardConfig = {
  * payload that omits it (the `?? []` default in buildPlanningGraph handles it).
  */
 export type ProjectSummary = {
+	/** Omitted by older servers; those projects retain legacy semantics. */
+	topologyMode?: "legacy" | "stages";
+  /** Native Kubernetes identity; absent only in older server payloads. */
+  uid?: string;
   name: string;
   namespace: string;
   phase: string;
@@ -80,6 +84,9 @@ export type EnvelopeSummary = {
  * zeroed `{0,0,0}`.
  */
 export type ChildRef = {
+  parentUid?: string;
+  /** Native Kubernetes identity; absent only in older server payloads. */
+  uid?: string;
   name: string;
   namespace: string;
   phase: string;
@@ -164,6 +171,8 @@ export async function fetchProject(
 
 /** Mirrors cmd/dashboard/api/plans.go::planTaskCard (plan 04-17). */
 export type PlanTaskCard = {
+  /** Native Kubernetes identity; absent only in older server payloads. */
+  uid?: string;
   name: string;
   phase: string;
   waveIndex: number;
@@ -183,6 +192,8 @@ export type PlanTaskCard = {
  * no "Plan check" line (53-08).
  */
 export type PlanDetail = {
+  /** Native Kubernetes identity; absent only in older server payloads. */
+  uid?: string;
   name: string;
   namespace: string;
   phase: string;
@@ -328,6 +339,9 @@ export type ArtifactFile = {
   path: string;
   content: string;
   sizeBytes: number;
+  reference?: { commit: string; path: string; sha256: string; sourceUID: string; executionID?: string };
+  evidence?: string;
+  encoding?: "base64";
 };
 
 /**
@@ -339,6 +353,9 @@ export type ArtifactFile = {
  * carries the operator-facing message only when `state === "error"`.
  */
 export type NodeArtifacts = {
+  projectUid?: string; scopeUid?: string; namespace?: string;
+  source?: "retained-workspace";
+  scopeState?: string;
   state: ArtifactState;
   branch?: string;
   commitSHA?: string;
@@ -361,18 +378,22 @@ export async function fetchNodeArtifacts(
   name: string,
   project: string,
   namespace?: string,
+  options?: { projectUid?: string; scopeUid?: string; signal?: AbortSignal },
 ): Promise<NodeArtifacts> {
   const base = `/api/v1/nodes/${encodeURIComponent(kind)}/${encodeURIComponent(
     name,
   )}/artifacts?project=${encodeURIComponent(project)}`;
-  const url = withNamespace(base, namespace);
-  const res = await fetch(url);
+  let url = withNamespace(base, namespace);
+  if (options?.projectUid) url += `&projectUid=${encodeURIComponent(options.projectUid)}&scopeUid=${encodeURIComponent(options.scopeUid ?? "")}`;
+  const res = await fetch(url, { signal: options?.signal });
   if (!res.ok) {
     throw new Error(
       `fetchNodeArtifacts(${kind}/${name}) failed: ${await readError(res)}`,
     );
   }
-  return (await res.json()) as NodeArtifacts;
+  const result = await res.json() as NodeArtifacts;
+  if (options?.projectUid && (result.projectUid !== options.projectUid || result.scopeUid !== options.scopeUid || result.namespace !== namespace)) throw new Error("Artifacts belong to another scope");
+  return result;
 }
 
 /**
@@ -383,6 +404,8 @@ export async function fetchNodeArtifacts(
  * so any backend rename surfaces as a compile-time error here.
  */
 export type ProjectSettings = {
+  projectUid?: string;
+  namespace?: string;
   outcomePrompt: string;
   repo: {
     repoURL: string;
@@ -421,16 +444,14 @@ export type ProjectSettings = {
 export async function fetchProjectSettings(
   name: string,
   namespace?: string,
+  options?: { projectUid?: string; signal?: AbortSignal },
 ): Promise<ProjectSettings> {
-  const url = withNamespace(
-    `/api/v1/projects/${encodeURIComponent(name)}/settings`,
-    namespace,
-  );
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(
-      `fetchProjectSettings(${name}) failed: ${await readError(res)}`,
-    );
-  }
-  return (await res.json()) as ProjectSettings;
+  const query = new URLSearchParams();
+  if (namespace) query.set("namespace", namespace);
+  if (options?.projectUid) query.set("projectUid", options.projectUid);
+  const res = await fetch(`/api/v1/projects/${encodeURIComponent(name)}/settings?${query}`, { signal: options?.signal });
+  if (!res.ok) throw new Error(`fetchProjectSettings(${name}) failed: ${await readError(res)}`);
+  const result = await res.json() as ProjectSettings;
+  if (options?.projectUid && (result.projectUid !== options.projectUid || result.namespace !== namespace)) throw new Error("Settings belong to another Project run");
+  return result;
 }

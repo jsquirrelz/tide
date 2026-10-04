@@ -66,6 +66,7 @@ import (
 	dashboardembed "github.com/jsquirrelz/tide/cmd/dashboard/embed"
 	"github.com/jsquirrelz/tide/cmd/dashboard/gitfetch"
 	"github.com/jsquirrelz/tide/cmd/dashboard/hub"
+	"github.com/jsquirrelz/tide/internal/budget"
 )
 
 // shutdownTimeout bounds the graceful HTTP shutdown when ctx is
@@ -78,12 +79,21 @@ func main() {
 	var apiAddr string
 	var probeAddr string
 	var metricsAddr string
+	var defaultAbsolute, defaultRolling int64
 
 	flag.StringVar(&apiAddr, "api-bind-address", ":8080", "Bind address for the dashboard HTTP API (browser-facing)")
+	var stageWorkspaceRoot string
+	flag.StringVar(&stageWorkspaceRoot, "stage-workspace-root", "/workspaces",
+		"Read-only shared Project workspace mount for pinned Stage artifacts")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081",
 		"Bind address for the manager-level health probes (cache-sync-gated)")
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0",
 		"Bind address for the manager metrics endpoint (0 disables; dashboard does not register custom metrics in v1.0)")
+
+	flag.Int64Var(&defaultAbsolute, "budget-default-absolute-cap-cents", -1,
+		"Manager installation absolute budget default in cents (-1 means unknown)")
+	flag.Int64Var(&defaultRolling, "budget-default-rolling-window-cap-cents", -1,
+		"Manager installation rolling budget default in cents (-1 means unknown)")
 
 	opts := zap.Options{Development: false}
 	opts.BindFlags(flag.CommandLine)
@@ -92,6 +102,15 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 	//nolint:logcheck // controller-runtime logr idiom; klogr LoggerWithName helper not adopted
 	setupLog := ctrl.Log.WithName("setup")
+
+	var budgetDefaults *budget.Defaults
+	if defaultAbsolute < -1 || defaultRolling < -1 || (defaultAbsolute == -1) != (defaultRolling == -1) {
+		setupLog.Error(nil, "budget defaults must both be nonnegative or both omitted")
+		os.Exit(1)
+	}
+	if defaultAbsolute >= 0 {
+		budgetDefaults = &budget.Defaults{AbsoluteCapCents: defaultAbsolute, RollingWindowCapCents: defaultRolling}
+	}
 
 	signalCtx := ctrl.SetupSignalHandler()
 
@@ -169,10 +188,12 @@ func main() {
 	//    (RegisterRoutes in router.go) so the route table is identical
 	//    between production and TestZeroMutationRoutes.
 	router := RegisterRoutes(Dependencies{
-		Client:     mgr.GetClient(),
-		JobsReader: mgr.GetAPIReader(),
-		Hub:        pubsubHub,
-		Clientset:  clientset,
+		StageWorkspaceRoot: stageWorkspaceRoot,
+		BudgetDefaults:     budgetDefaults,
+		Client:             mgr.GetClient(),
+		JobsReader:         mgr.GetAPIReader(),
+		Hub:                pubsubHub,
+		Clientset:          clientset,
 		//nolint:logcheck // controller-runtime logr idiom; klogr LoggerWithName helper not adopted
 		Log:                setupLog.WithName("router"),
 		SPAFS:              spaFS,

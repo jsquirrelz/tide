@@ -36,6 +36,7 @@ import (
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/owner"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
 
@@ -101,12 +102,14 @@ type projectCondition struct {
 // size and avoid surfacing transient fields (managedFields, etc.) the
 // dashboard never needs.
 type projectSummary struct {
-	Name                 string             `json:"name"`
-	Namespace            string             `json:"namespace"`
-	Phase                string             `json:"phase"`
-	ActiveMilestoneCount int                `json:"activeMilestoneCount"`
-	Budget               budgetSummary      `json:"budget"`
-	BlockingConditions   []projectCondition `json:"blockingConditions"`
+	TopologyMode         tidev1alpha3.ProjectTopologyMode `json:"topologyMode"`
+	UID                  string                           `json:"uid"`
+	Name                 string                           `json:"name"`
+	Namespace            string                           `json:"namespace"`
+	Phase                string                           `json:"phase"`
+	ActiveMilestoneCount int                              `json:"activeMilestoneCount"`
+	Budget               budgetSummary                    `json:"budget"`
+	BlockingConditions   []projectCondition               `json:"blockingConditions"`
 }
 
 // budgetSummary captures the three Budget fields the dashboard's status
@@ -156,6 +159,8 @@ type projectDetail struct {
 // object, never a zeroed one). Neither field changes shape for a project
 // with no oversight state (both stay absent).
 type childRef struct {
+	UID                string             `json:"uid"`
+	ParentUID          string             `json:"parentUid"`
 	Name               string             `json:"name"`
 	Namespace          string             `json:"namespace"`
 	Phase              string             `json:"phase"`
@@ -211,7 +216,7 @@ func (h *ProjectsHandler) List(w http.ResponseWriter, r *http.Request) {
 	// projects List). On error the map stays empty and every project
 	// reports activeMilestoneCount=0 — same partial-result semantics as
 	// the per-project path used to have.
-	activeByProject := h.activeMilestoneCountsByProject(ctx, opts)
+	activeByProject := h.activeMilestoneCountsByProject(ctx, opts, projects.Items)
 
 	// Pre-allocate so an empty result still serializes as `[]`, not
 	// `null` — D-UI-SPEC empty-state contract relies on the empty-array
@@ -239,7 +244,11 @@ func projectKey(namespace, name string) string {
 // "Failed". On List error: logs and returns an empty map (consistent
 // with the previous per-project countActiveMilestones partial-result
 // behavior — never 500s the parent List request).
-func (h *ProjectsHandler) activeMilestoneCountsByProject(ctx context.Context, opts []client.ListOption) map[string]int {
+func (h *ProjectsHandler) activeMilestoneCountsByProject(ctx context.Context, opts []client.ListOption, projects []tidev1alpha3.Project) map[string]int {
+	projectUIDs := make(map[string]string, len(projects))
+	for _, p := range projects {
+		projectUIDs[projectKey(p.Namespace, p.Name)] = string(p.UID)
+	}
 	var ms tidev1alpha3.MilestoneList
 	if err := h.Client.List(ctx, &ms, opts...); err != nil {
 		h.Log.Error(err, "list milestones for active-count failed (returning empty map)")
@@ -251,7 +260,11 @@ func (h *ProjectsHandler) activeMilestoneCountsByProject(ctx context.Context, op
 		if m.Status.Phase == tidev1alpha3.LevelPhaseSucceeded || m.Status.Phase == tidev1alpha3.LevelPhaseFailed {
 			continue
 		}
-		out[projectKey(m.Namespace, m.Spec.ProjectRef)]++
+		key := projectKey(m.Namespace, m.Spec.ProjectRef)
+		uid, exists := projectUIDs[key]
+		if exists && matchesReadLineage(m, uid, "Project", m.Spec.ProjectRef, uid) {
+			out[key]++
+		}
 	}
 	return out
 }
@@ -346,7 +359,7 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 
 	spendIdxCtx, cancel := context.WithTimeout(ctx, h.spendIndexTimeout())
 	defer cancel()
-	spendIdx, err := budget.SubtreeSpendIndex(spendIdxCtx, h.Client, h.JobsReader, p.Namespace)
+	spendIdx, err := budget.ExecutorSubtreeSpendIndex(spendIdxCtx, h.Client, h.JobsReader, p.Namespace)
 	if err != nil {
 		h.Log.Error(err, "build subtree spend index failed; envelopes omitted", "project", p.Name)
 		spendIdx = nil
@@ -359,14 +372,16 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 		h.Log.Error(err, "list milestones failed", "project", p.Name)
 	}
 	detail.Milestones = make([]childRef, 0, len(ms.Items))
-	milestoneNames := make(map[string]bool, len(ms.Items))
+	milestoneNames := make(map[string]string, len(ms.Items))
 	for i := range ms.Items {
 		m := &ms.Items[i]
-		if m.Spec.ProjectRef != p.Name {
+		if m.Spec.ProjectRef != p.Name || !matchesReadLineage(m, string(p.UID), "Project", p.Name, string(p.UID)) {
 			continue
 		}
-		milestoneNames[m.Name] = true
+		milestoneNames[m.Name] = string(m.UID)
 		ref := childRef{
+			UID:                string(m.UID),
+			ParentUID:          string(p.UID),
 			Name:               m.Name,
 			Namespace:          m.Namespace,
 			Phase:              m.Status.Phase,
@@ -391,14 +406,16 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 		h.Log.Error(err, "list phases failed", "project", p.Name)
 	}
 	detail.Phases = make([]childRef, 0, len(phs.Items))
-	phaseNames := make(map[string]bool, len(phs.Items))
+	phaseNames := make(map[string]string, len(phs.Items))
 	for i := range phs.Items {
 		ph := &phs.Items[i]
-		if !milestoneNames[ph.Spec.MilestoneRef] {
+		if parentUID, ok := milestoneNames[ph.Spec.MilestoneRef]; !ok || !matchesReadLineage(ph, string(p.UID), "Milestone", ph.Spec.MilestoneRef, parentUID) {
 			continue
 		}
-		phaseNames[ph.Name] = true
+		phaseNames[ph.Name] = string(ph.UID)
 		ref := childRef{
+			UID:                string(ph.UID),
+			ParentUID:          milestoneNames[ph.Spec.MilestoneRef],
 			Name:               ph.Name,
 			Namespace:          ph.Namespace,
 			Phase:              ph.Status.Phase,
@@ -426,10 +443,12 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 	detail.Plans = make([]childRef, 0, len(pls.Items))
 	for i := range pls.Items {
 		pl := &pls.Items[i]
-		if !phaseNames[pl.Spec.PhaseRef] {
+		if parentUID, ok := phaseNames[pl.Spec.PhaseRef]; !ok || !matchesReadLineage(pl, string(p.UID), "Phase", pl.Spec.PhaseRef, parentUID) {
 			continue
 		}
 		detail.Plans = append(detail.Plans, childRef{
+			UID:                string(pl.UID),
+			ParentUID:          phaseNames[pl.Spec.PhaseRef],
 			Name:               pl.Name,
 			Namespace:          pl.Namespace,
 			Phase:              pl.Status.Phase,
@@ -481,7 +500,7 @@ func (h *ProjectsHandler) countActiveMilestones(ctx context.Context, p *tidev1al
 	count := 0
 	for i := range ms.Items {
 		m := &ms.Items[i]
-		if m.Spec.ProjectRef != p.Name {
+		if m.Spec.ProjectRef != p.Name || !matchesReadLineage(m, string(p.UID), "Project", p.Name, string(p.UID)) {
 			continue
 		}
 		if m.Status.Phase != tidev1alpha3.LevelPhaseSucceeded && m.Status.Phase != tidev1alpha3.LevelPhaseFailed {
@@ -536,6 +555,8 @@ func summarize(p *tidev1alpha3.Project, activeMilestoneCount int) projectSummary
 	}
 
 	return projectSummary{
+		TopologyMode:         p.Spec.TopologyMode.Effective(),
+		UID:                  string(p.UID),
 		Name:                 p.Name,
 		Namespace:            p.Namespace,
 		Phase:                p.Status.Phase,
@@ -579,3 +600,21 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 // namespace query param. Reserved for future input-validation needs;
 // today's handlers tolerate any string and let the apiserver reject.
 var ErrInvalidNamespace = errors.New("invalid namespace query parameter")
+
+// matchesReadLineage preserves name-only historical compatibility while refusing
+// explicit identity anchors that contradict the currently resolved Project or
+// parent. A retained child of a deleted object must not enter its replacement's
+// tree, totals or selection merely because names were reused.
+func matchesReadLineage(obj metav1.Object, projectUID, parentKind, parentName, parentUID string) bool {
+	if anchor := obj.GetLabels()[owner.LabelProjectUID]; projectUID != "" && anchor != "" && anchor != projectUID {
+		return false
+	}
+	for _, ref := range obj.GetOwnerReferences() {
+		if ref.Kind == parentKind || (ref.Controller != nil && *ref.Controller) {
+			if ref.Kind != parentKind || ref.Name != parentName || (parentUID != "" && string(ref.UID) != parentUID) {
+				return false
+			}
+		}
+	}
+	return true
+}

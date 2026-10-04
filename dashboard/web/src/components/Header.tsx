@@ -49,7 +49,7 @@ function applyTheme(theme: Theme) {
  *   4. Theme toggle — minimal cycle button in v1.0 (system | dark | light);
  *      the dropdown menu UX lands in plan 04-15 alongside ProjectPicker.
  *
- * Height: 48px fixed (`--spacing-12`). Border-bottom: 1px subtle. Background:
+ * Minimum height: 48px; controls wrap on narrow screens. Border-bottom: 1px subtle. Background:
  * --color-surface-raised.
  */
 export default function Header({ connectionStatus, projectPicker, viewSwitcher }: HeaderProps) {
@@ -75,10 +75,10 @@ export default function Header({ connectionStatus, projectPicker, viewSwitcher }
 
   return (
     <header
-      className="flex h-12 items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] px-4"
+      className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] px-4"
       role="banner"
     >
-      <div className="flex items-center gap-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <span
           className="mono font-semibold tracking-tight text-[var(--color-text-primary)]"
           style={{ fontSize: "var(--text-heading)", fontWeight: 600 }}
@@ -89,7 +89,7 @@ export default function Header({ connectionStatus, projectPicker, viewSwitcher }
         {projectPicker}
         {viewSwitcher}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         {connectionStatus}
         <button
           type="button"

@@ -1,0 +1,104 @@
+import { useEffect, useState, useRef, type ReactNode } from "react";
+import { useProjects } from "../lib/projects";
+import { projectSelection, resourceID, sameProject, selectionFromURL, selectionURL, type WorkbenchSelection } from "./identity";
+import { useProjectSnapshot, type ProjectSnapshot } from "./useProjectSnapshot";
+import DockLayout from "./DockLayout";
+import AgentRoster from "./AgentRoster";
+import LogConsole from "./LogConsole";
+import WorkflowPane from "./WorkflowPane";
+import ActivityPane from "./ActivityPane";
+import BudgetPane from "./BudgetPane";
+import ArtifactViewer from "../components/ArtifactViewer";
+import ScopeExplorer from "./ScopeExplorer";
+import ScopeInspector from "./ScopeInspector";
+import TelemetryPane from "./TelemetryPane";
+import ProjectSettingsPanel from "../components/ProjectSettingsPanel";
+import type { Pane } from "./layout";
+import "./workbench.css";
+
+
+export default function Workbench() {
+  const { projects, error: listError, loading, refetch } = useProjects();
+  const [selection, setSelection] = useState<WorkbenchSelection | null>(() => selectionFromURL(new URL(window.location.href)));
+  const [refresh, setRefresh] = useState(0);
+  const [search, setSearch] = useState("");
+  const scope = selection?.resource.project ?? null;
+  const snapshot = useProjectSnapshot(scope, refresh);
+  const model = snapshot?.data;
+  const scopes = model?.scopes ?? [];
+  const taskStates = scopes.filter(s => s.nativeKind === "Task").reduce<Record<string, number>>((counts, task) => { const state = task.state || "Unknown"; counts[state] = (counts[state] ?? 0) + 1; return counts; }, {});
+  function select(next: WorkbenchSelection, replace = false) {
+    const url = selectionURL(next, window.location.href);
+    window.history[replace ? "replaceState" : "pushState"]({}, "", url);
+    setSelection(next);
+  }
+  useEffect(() => { const back = () => setSelection(selectionFromURL(new URL(window.location.href))); window.addEventListener("popstate", back); return () => window.removeEventListener("popstate", back); }, []);
+  useEffect(() => {
+    if (selection || !projects.length || new URL(window.location.href).searchParams.has("project")) return;
+    const first = projects.find(p => p.uid);
+    if (first?.uid) select(projectSelection({ name: first.name, namespace: first.namespace, uid: first.uid }), true);
+  }, [projects, selection]);
+
+
+  function paneBody(pane: Pane, setPin: (pin?: WorkbenchSelection) => void) {
+    const current = pane.pin ?? selection;
+    if (!current) return <p>Select a Project run to inspect its work.</p>;
+    return <PaneSnapshot key={pane.id} current={current} pinned={!!pane.pin} shared={snapshot} refresh={refresh}>
+      {ownSnapshot => paneContent(pane, current, ownSnapshot, setPin)}
+    </PaneSnapshot>;
+  }
+
+  function paneContent(pane: Pane, current: WorkbenchSelection, ownSnapshot: ProjectSnapshot | null, setPin: (pin?: WorkbenchSelection) => void) {
+    const scope = current.resource.project;
+    const model = ownSnapshot?.data;
+    const scopes = model?.scopes ?? [];
+    if (!model) return <p>{ownSnapshot?.error ?? "Loading Project snapshot…"}</p>;
+    if (pane.type === "agents") return <AgentRoster project={current.resource.project} selection={current} onSelect={select} />;
+    if (pane.type === "logs") return <LogConsole selection={current} onSelect={next => pane.pin ? setPin(next) : select(next)} />;
+    if (pane.type === "activity") return <ActivityPane selection={current} onSelect={select} />;
+    if (pane.type === "settings") {
+      const detail = model.root.source as import("../lib/api").ProjectDetail;
+      return <><h3>Project settings · {scope.namespace}/{scope.name}</h3><ProjectSettingsPanel key={JSON.stringify([scope.namespace, scope.uid])} projectName={scope.name} projectUid={scope.uid} namespace={scope.namespace} statusPhase={detail.phase} budgetSpentCents={detail.budget.currentSpend} budgetCapCents={detail.budget.capCents} conditions={detail.blockingConditions ?? []} /></>;
+    }
+    const selected = scopes.find(s => resourceID(s.key) === resourceID(current.resource));
+    if (!selected) return <p>The selected resource is absent from this snapshot. Its identity has not been reassigned.</p>;
+    if (pane.type === "telemetry") return <TelemetryPane root={model.root} selected={selected} />;
+    if (pane.type === "explorer") return <><p className="tide-muted">{model.disclosure}</p><ScopeExplorer key={JSON.stringify([scope.namespace, scope.uid])} scopes={scopes} selection={current} search={search} onSelect={select} />{model.identityGaps.length > 0 && <p role="status">Identity unavailable for {model.identityGaps.length} retained resources.</p>}</>;
+    if (pane.type === "workflow") return <WorkflowPane selectedUid={current.resource.uid} scopes={scopes} onSelect={select} />;
+    if (pane.type === "budget") return <BudgetPane selected={selected} onSelect={select} />;
+    if (pane.type === "evidence" || pane.type === "deliverables") return <>
+      <h3>{selected.title} · {pane.type === "evidence" ? "Evidence" : "Produced artifacts"}</h3>
+      <p className="tide-muted">Native {selected.nativeKind}{pane.type === "deliverables" && ` · ${selected.state || "Unknown"}`}</p>
+      <p className="tide-muted">{model.mode === "stages" ? "Stage records pin artifact commits, content hashes, scope UIDs and attempts." : "Legacy artifacts are read from this scope’s named path at the shown Git commit."} File presence does not establish revision approval, acceptance, export, sharing, or deployment.</p>
+      {pane.type === "evidence" && <ScopeInspector selected={selected} />}
+      <ArtifactViewer key={resourceID(selected.key)} kind={selected.nativeKind.toLowerCase()} name={selected.key.name} project={scope.name} projectUid={scope.uid} scopeUid={selected.key.uid} namespace={scope.namespace} gateParked={["AwaitingApproval", "WaitingApproval"].includes(selected.state)} />
+      {pane.type === "deliverables" && <p className="tide-muted">Export, sharing and deployment require separate recorded evidence; no browser action executes them.</p>}
+    </>;
+    const pending: Record<string, string> = { agents: "Dispatch inventory is not connected yet. Task counts are not presented as an all-role agent roster.", logs: "Select an exact dispatch after the dispatch inventory is connected. No log source is currently bound.", activity: "Domain-event subscription is not connected yet. No events are synthesized from logs.", deliverables: "Revision-bound artifact and delivery evidence is not connected yet.", settings: "Read-only Project settings are not connected yet.", telemetry: "Optional telemetry integration is not connected to this pane yet." };
+    return <p className="tide-muted">{pending[pane.type]}</p>;
+  }
+
+  return <main className="tide-workbench" aria-label="TIDE workbench">
+    <a className="tide-skip" href="#pane-0">Skip to panes</a>
+    <header className="tide-toolbar"><a href="/" className="tide-wordmark">TIDE</a><label>Project <select aria-label="Project and namespace" value={scope ? JSON.stringify([scope.namespace, scope.uid]) : ""} onChange={e => { const p = projects.find(p => JSON.stringify([p.namespace, p.uid]) === e.target.value); if (p?.uid) select(projectSelection({ name: p.name, namespace: p.namespace, uid: p.uid })); }}><option value="">Select a run</option>{projects.map(p => <option key={`${p.namespace}/${p.uid ?? p.name}`} value={JSON.stringify([p.namespace, p.uid])} disabled={!p.uid}>{p.namespace}/{p.name}{!p.uid ? " · UID unavailable" : ""}</option>)}</select></label><input aria-label="Search scopes" placeholder="Search scopes…" value={search} onChange={e => setSearch(e.target.value)} /><button onClick={() => { refetch(); setRefresh(n => n + 1); }}>Refresh</button><span className="tide-freshness">{snapshot?.fetchedAt ? `Snapshot ${new Date(snapshot.fetchedAt).toLocaleTimeString()} · updates every 5s` : loading ? "Loading inventory" : "No snapshot"}</span></header>
+    {(listError || snapshot?.error) && <p role="alert" className="tide-error">{listError?.message ?? snapshot?.error}</p>}
+    <div className="tide-run-summary"><strong>{scope ? `${scope.namespace}/${scope.name}` : "No Project selected"}</strong><span>{model ? `${scopes.length - 1} ${model.mode === "stages" ? "Stage/Task" : "legacy"} scopes` : "Scope inventory unavailable"}</span><span aria-label="Task state totals">{model ? `${Object.values(taskStates).reduce((sum, count) => sum + count, 0)} Tasks${Object.entries(taskStates).sort(([a], [b]) => a.localeCompare(b)).map(([state, count]) => ` · ${count} ${state}`).join("")}` : ""}</span><span>{snapshot?.state === "current" ? "Read-only snapshot" : snapshot?.state ?? "Read-only"}</span></div>
+    <DockLayout render={paneBody} scopeLabel={(p, setPin) => <button className="tide-panel__scope" aria-label={`${p.pin ? "Unpin" : "Pin"} ${p.type} scope`} disabled={!selection} title={p.pin ? `Pinned: ${p.pin.resource.project.namespace}/${p.pin.resource.name}` : "Following shared selection"} onClick={() => setPin(p.pin ? undefined : selection ?? undefined)}>{p.pin ? `Pinned · ${p.pin.resource.project.namespace}/${p.pin.resource.project.name} · ${p.pin.resource.name}` : selection?.resource.name ?? "No scope"}</button>} />
+  </main>;
+}
+
+/** A pin owns its read lifecycle; shared Project switches cannot cancel it. */
+export function PaneSnapshot({ current, pinned, shared, refresh, children }: {
+  current: WorkbenchSelection; pinned: boolean; shared: ProjectSnapshot | null;
+  refresh: number; children: (snapshot: ProjectSnapshot | null) => ReactNode;
+}) {
+  const own = useProjectSnapshot(pinned ? current.resource.project : null, refresh);
+  const matchingShared = shared && sameProject(shared.scope, current.resource.project) ? shared : null;
+  const initial = useRef<ProjectSnapshot | null>(null);
+  if (pinned && matchingShared?.data) initial.current = matchingShared;
+  const fallback = initial.current && sameProject(initial.current.scope, current.resource.project) ? initial.current : null;
+  // Reuse the matching shared snapshot while the pin's first request is pending.
+  // A pin's error must remain visible rather than falling back to stale shared data.
+  const snapshot = pinned ? own?.state === "loading" && fallback ? fallback : own : matchingShared;
+  return <>{children(snapshot)}</>;
+}

@@ -1,0 +1,148 @@
+package api
+
+import (
+	"context"
+	"fmt"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+const scopeStateAwaitingAcceptance = "AwaitingAcceptance"
+
+// Stage membership requires both authored immutable references and actual
+// controller identity. Unlike the legacy adapter, name-only lineage is unsafe.
+// Retained revisions remain inspectable; membership does not authorize work.
+func (h *DispatchesHandler) stageScopeMembers(ctx context.Context, project *tidev1.Project) (map[string]dispatchOwner, []dispatchMemberObject, error) {
+	reader := h.JobsReader
+	if reader == nil {
+		reader = h.Client
+	}
+	var stages tidev1.StageList
+	var tasks tidev1.TaskList
+	for _, list := range []client.ObjectList{&stages, &tasks} {
+		if err := reader.List(ctx, list, client.InNamespace(project.Namespace), client.Limit(dispatchInventoryLimit+1)); err != nil {
+			return nil, nil, err
+		}
+		if list.GetContinue() != "" {
+			return nil, nil, fmt.Errorf("scope inventory truncated")
+		}
+	}
+	if len(stages.Items)+len(tasks.Items) > dispatchInventoryLimit {
+		return nil, nil, fmt.Errorf("scope inventory exceeds limit")
+	}
+	uid := string(project.UID)
+	members := map[string]dispatchOwner{uid: {Kind: "Project", Name: project.Name, UID: uid}}
+	objects := make([]dispatchMemberObject, 0, len(stages.Items)+len(tasks.Items))
+	type child struct {
+		dispatchMemberObject
+		parent tidev1.ScopeRef
+	}
+	children := make(map[string][]child)
+	add := func(obj client.Object, kind string, root, parent tidev1.ScopeRef) {
+		if root.Kind != "Project" || root.Name != project.Name || root.UID != uid || obj.GetUID() == "" || obj.GetNamespace() != project.Namespace {
+			return
+		}
+		ref := metav1.GetControllerOf(obj)
+		if ref == nil || ref.Kind != parent.Kind || ref.Name != parent.Name || string(ref.UID) != parent.UID || !matchesReadLineage(obj, uid, parent.Kind, parent.Name, parent.UID) {
+			return
+		}
+		entry := dispatchMemberObject{object: obj, kind: kind}
+		objects = append(objects, entry)
+		children[parent.UID] = append(children[parent.UID], child{entry, parent})
+	}
+	for i := range stages.Items {
+		scope := &stages.Items[i]
+		if scope.Spec.ParentRef.Kind == "Project" || scope.Spec.ParentRef.Kind == "Stage" {
+			add(scope, "Stage", scope.Spec.ProjectRef, scope.Spec.ParentRef)
+		}
+	}
+	for i := range tasks.Items {
+		task := &tasks.Items[i]
+		if task.Spec.StageRef != nil && task.Spec.ProjectRef != nil {
+			add(task, "Task", *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Stage", Name: task.Spec.StageRef.Name, UID: task.Spec.StageRef.UID})
+		}
+	}
+	queue := []string{uid}
+	for i := 0; i < len(queue); i++ {
+		parent := members[queue[i]]
+		for _, child := range children[parent.UID] {
+			key := string(child.object.GetUID())
+			if _, known := members[key]; known || child.parent.Kind != parent.Kind || child.parent.Name != parent.Name {
+				continue
+			}
+			members[key] = dispatchOwnerFromObject(child.kind, child.object, parent.UID)
+			queue = append(queue, key)
+		}
+	}
+	return members, objects, nil
+}
+
+// These are observed display states, not acceptance or admission decisions.
+// Ignore stale conditions; planner completion and executor success stand alone.
+func currentScopeCondition(conditions []metav1.Condition, generation int64, kind string) *metav1.Condition {
+	for i := range conditions {
+		if conditions[i].Type == kind && conditions[i].ObservedGeneration == generation {
+			return &conditions[i]
+		}
+	}
+	return nil
+}
+
+func stageProjectScopeState(project *tidev1.Project) string {
+	if ready := currentScopeCondition(project.Status.Conditions, project.Generation, "StageReady"); ready != nil {
+		if ready.Status == metav1.ConditionTrue && ready.Reason == "StageProjectAccepted" {
+			return scopeStateAccepted
+		}
+		if ready.Status != metav1.ConditionTrue {
+			return ready.Reason
+		}
+	}
+	return "Pending"
+}
+
+func stageScopeState(scope *tidev1.Stage) string {
+	if ready := currentScopeCondition(scope.Status.Conditions, scope.Generation, "Ready"); ready != nil {
+		if ready.Status == metav1.ConditionFalse || ready.Status == metav1.ConditionUnknown {
+			return ready.Reason
+		}
+		if ready.Status == metav1.ConditionTrue && ready.Reason == "StageAccepted" {
+			return scopeStateAccepted
+		}
+	}
+	if scope.Status.PlannerExecution != nil {
+		return "Planning" + scope.Status.PlannerExecution.State
+	}
+	if scope.Status.AdmittedRevision != nil {
+		return "Admitted"
+	}
+	if scope.Status.PendingRevision != nil {
+		return "PendingAdmission"
+	}
+	return "Pending"
+}
+
+func stageTaskScopeState(task *tidev1.Task) string {
+	if ready := currentScopeCondition(task.Status.Conditions, task.Generation, "StageReady"); ready != nil {
+		if ready.Status == metav1.ConditionTrue && ready.Reason == "TaskAccepted" {
+			return scopeStateAccepted
+		}
+		if ready.Status != metav1.ConditionTrue {
+			return ready.Reason
+		}
+	}
+	if task.Status.StageCheckExecution != nil {
+		return "Checking" + task.Status.StageCheckExecution.State
+	}
+	if execution := task.Status.StageExecution; execution != nil {
+		if execution.State == "Completed" {
+			return scopeStateAwaitingAcceptance
+		}
+		return "Execution" + execution.State
+	}
+	if task.Status.Phase == "Succeeded" {
+		return scopeStateAwaitingAcceptance
+	}
+	return "Pending"
+}

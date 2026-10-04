@@ -81,11 +81,13 @@ func newArtifactsHandler(t *testing.T, cs kubernetes.Interface, f gitfetch.Fetch
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
 	}
+	directReader := builder.Build()
 	h := &ArtifactsHandler{
-		Client:    builder.Build(),
-		Clientset: cs,
-		Store:     store,
-		Log:       testr.New(t),
+		Client:     rejectingScopeCache{directReader},
+		JobsReader: directReader,
+		Clientset:  cs,
+		Store:      store,
+		Log:        testr.New(t),
 	}
 	r := chi.NewRouter()
 	r.Route("/api/v1", func(r chi.Router) {
@@ -466,5 +468,46 @@ func TestArtifactsHTTPSEmptyPATError(t *testing.T) {
 	}
 	if f.fetchCalled {
 		t.Errorf("fetch must NOT run when creds resolution errors")
+	}
+}
+
+func TestArtifactsRejectReplacedProjectBeforeReadingGit(t *testing.T) {
+	project := gitProject()
+	project.UID = "current-project"
+	project.Spec.Git = nil
+	router := newArtifactsHandler(t, nil, &fakeFetcher{}, project)
+	response := httptest.NewRecorder()
+	url := "/api/v1/nodes/project/" + project.Name + "/artifacts?project=" + project.Name + "&namespace=" + project.Namespace + "&projectUid=old-project&scopeUid=current-project"
+	router.ServeHTTP(response, httptest.NewRequest("GET", url, nil))
+	if response.Code != http.StatusConflict {
+		t.Fatalf("old Project identity returned %d, want 409", response.Code)
+	}
+}
+
+func TestArtifactsCurrentScopeIdentityOnEmptyState(t *testing.T) {
+	project := gitProject()
+	project.UID = "current-project"
+	project.Spec.Git = nil
+	router := newArtifactsHandler(t, nil, &fakeFetcher{}, project)
+	for _, scopeUID := range []string{"current-project", "old-scope"} {
+		response := httptest.NewRecorder()
+		url := "/api/v1/nodes/project/" + project.Name + "/artifacts?project=" + project.Name + "&namespace=" + project.Namespace + "&projectUid=current-project&scopeUid=" + scopeUID
+		router.ServeHTTP(response, httptest.NewRequest("GET", url, nil))
+		if scopeUID == "old-scope" {
+			if response.Code != 409 {
+				t.Fatalf("stale scope status %d", response.Code)
+			}
+			continue
+		}
+		if response.Code != 200 {
+			t.Fatalf("current scope status %d: %s", response.Code, response.Body.String())
+		}
+		var result nodeArtifacts
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.ProjectUID != "current-project" || result.ScopeUID != scopeUID || result.Namespace != project.Namespace || result.State != "no-git" {
+			t.Fatalf("wrong artifact identity: %+v", result)
+		}
 	}
 }

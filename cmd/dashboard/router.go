@@ -37,6 +37,7 @@ import (
 	dashboardapi "github.com/jsquirrelz/tide/cmd/dashboard/api"
 	"github.com/jsquirrelz/tide/cmd/dashboard/gitfetch"
 	"github.com/jsquirrelz/tide/cmd/dashboard/hub"
+	"github.com/jsquirrelz/tide/internal/budget"
 )
 
 // Dependencies is the injection surface for RegisterRoutes. cmd/dashboard
@@ -44,6 +45,9 @@ import (
 // the embedded SPA filesystem; tests build one with a fake client + nil
 // hub to assert route-table shape (zero-mutation guard).
 type Dependencies struct {
+	StageWorkspaceRoot string
+	// BudgetDefaults mirrors the manager installation flags; nil means unknown.
+	BudgetDefaults *budget.Defaults
 	// Client is the controller-runtime client backed by the informer cache.
 	// Per D-D2 the dashboard SA has read-only RBAC; this client is the
 	// dashboard's source of truth for all reads.
@@ -168,6 +172,9 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 		Client: deps.Client,
 		Log:    deps.Log,
 	}
+	dispatchesHandler := &dashboardapi.DispatchesHandler{
+		Client: deps.Client, JobsReader: deps.JobsReader, BudgetDefaults: deps.BudgetDefaults,
+	}
 	execDagHandler := &dashboardapi.ExecutionDAGHandler{
 		Client: deps.Client,
 		Log:    deps.Log,
@@ -207,10 +214,12 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 	var ah *dashboardapi.ArtifactsHandler
 	if deps.Client != nil && deps.Clientset != nil && deps.Store != nil {
 		ah = &dashboardapi.ArtifactsHandler{
-			Client:    deps.Client,
-			Clientset: deps.Clientset,
-			Store:     deps.Store,
-			Log:       deps.Log,
+			StageWorkspaceRoot: deps.StageWorkspaceRoot,
+			JobsReader:         deps.JobsReader,
+			Client:             deps.Client,
+			Clientset:          deps.Clientset,
+			Store:              deps.Store,
+			Log:                deps.Log,
 		}
 	}
 	// PromQL proxy handler (Q1: proxy, not a second browser datasource).
@@ -232,6 +241,12 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/projects", ph.List)
 		r.Get("/projects/{name}", ph.Get)
+		r.Get("/projects/{name}/dispatches", dispatchesHandler.Get)
+		r.Get("/projects/{name}/scopes", dispatchesHandler.GetScopes)
+		r.Get("/projects/{name}/activity", dispatchesHandler.GetActivity)
+		r.Get("/projects/{name}/budget", dispatchesHandler.GetBudget)
+		r.Get("/projects/{name}/workflow", dispatchesHandler.GetWorkflow)
+		r.Get("/projects/{name}/inspector", dispatchesHandler.GetInspector)
 		r.Get("/projects/{name}/execution-dag", execDagHandler.Get)
 		r.Get("/plans/{name}", plansHandler.Get)
 		r.Get("/tasks/{name}", tasksHandler.Get)
@@ -246,6 +261,8 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 		}
 		if lh != nil {
 			r.Get("/tasks/{name}/log", lh.ServeHTTP)
+			dispatchLogs := &dashboardapi.DispatchLogsHandler{Inventory: dispatchesHandler, Logs: lh}
+			r.Get("/projects/{name}/dispatch-log", dispatchLogs.ServeHTTP)
 		}
 		// PromQL proxy routes — always registered per DASH-05 (GET-only).
 		// Handler self-degrades to {status:unavailable} when endpoint is empty.

@@ -225,3 +225,14 @@ func TestSettingsHonestDefaults(t *testing.T) {
 		t.Errorf("unknown project status=%d want 404", resp2.StatusCode)
 	}
 }
+
+func TestSettingsRejectsReplacementProjectUID(t *testing.T) {
+	project := fullSettingsProject()
+	project.UID = "current-run"
+	router := newSettingsHandler(t, project)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest("GET", "/api/v1/projects/prj-1/settings?namespace=default&projectUid=old-run", nil))
+	if response.Code != http.StatusConflict {
+		t.Fatalf("replacement settings returned %d; want 409", response.Code)
+	}
+}

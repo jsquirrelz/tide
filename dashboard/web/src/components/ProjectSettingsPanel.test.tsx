@@ -18,6 +18,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -242,4 +243,17 @@ describe("ProjectSettingsPanel (Test 4) — fetch failure", () => {
     await screen.findByTestId("settings-status-strip");
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
+});
+
+it("cancels old run settings and ignores a late response even if transport ignores abort", async () => {
+  let finish!: (settings: ProjectSettings) => void;
+  mockFetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce({ ...SETTINGS, outcomePrompt: "Current run outcome" });
+  const props = { projectName: "same", namespace: "ns", statusPhase: "Running", budgetSpentCents: 0, budgetCapCents: 1000, conditions: [] };
+  const view = render(<ProjectSettingsPanel {...props} projectUid="old" />);
+  view.rerender(<ProjectSettingsPanel {...props} projectUid="new" />);
+  expect(mockFetch.mock.calls[0][2].signal.aborted).toBe(true);
+  await screen.findByText("Current run outcome");
+  await act(async () => finish({ ...SETTINGS, outcomePrompt: "Obsolete outcome" }));
+  expect(screen.queryByText("Obsolete outcome")).not.toBeInTheDocument();
+  expect(screen.getByText("Current run outcome")).toBeInTheDocument();
 });

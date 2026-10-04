@@ -123,6 +123,8 @@ export const SSE_LOG_TERMINAL_EVENT_TYPES = [
 ] as const;
 
 export type SSEStreamOptions = {
+  /** Callback consumers with their own bounded buffer can avoid duplicate retention. */
+  retainEvents?: boolean;
   /**
    * CR-05 fix: per-event callback fired synchronously for EVERY incoming
    * MessageEvent (not subject to the stream-buffer cap). Consumers that
@@ -181,6 +183,8 @@ export function useSSEStream(
   // onMessageRef).
   const onTerminalRef = useRef<SSEStreamOptions["onTerminal"]>(options?.onTerminal);
   onTerminalRef.current = options?.onTerminal;
+  const retainEventsRef = useRef(options?.retainEvents !== false);
+  retainEventsRef.current = options?.retainEvents !== false;
   const terminalTypesRef = useRef<readonly string[] | undefined>(
     options?.terminalEventTypes,
   );
@@ -237,7 +241,7 @@ export function useSSEStream(
         // see continuous tail behavior. Track totalReceived monotonically
         // so derived consumers can distinguish "new events" from "events
         // I already saw at the same index" when slicing shifts indices.
-        const appended = resultRef.current.events.concat(e);
+        const appended = retainEventsRef.current ? resultRef.current.events.concat(e) : [];
         const nextEvents =
           appended.length > MAX_SSE_EVENTS
             ? appended.slice(appended.length - MAX_SSE_EVENTS)

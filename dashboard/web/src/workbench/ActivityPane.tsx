@@ -1,0 +1,42 @@
+import { useEffect, useState } from "react";
+import type { WorkbenchSelection, ResourceKind } from "./identity";
+
+type DomainEvent = { uid: string; scope: { kind: ResourceKind; name: string; uid: string }; reason: string; message: string; source: string; type: string; time: string; count: number };
+type Inventory = { projectUid: string; namespace: string; coverage: string; events: DomainEvent[] };
+export default function ActivityPane({ selection, onSelect }: { selection: WorkbenchSelection; onSelect: (value: WorkbenchSelection) => void }) {
+  const project = selection.resource.project;
+  const identity = JSON.stringify([project.namespace, project.uid]);
+  const [snapshot, setSnapshot] = useState<{ identity: string; data?: Inventory; error?: string }>();
+  const [paused, setPaused] = useState(false);
+  const [scopeOnly, setScopeOnly] = useState(false);
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    if (paused) return;
+    let active = true;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function read() {
+      try {
+        const response = await fetch(`/api/v1/projects/${encodeURIComponent(project.name)}/activity?${new URLSearchParams({ namespace: project.namespace, projectUid: project.uid })}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`Activity unavailable (HTTP ${response.status})`);
+        const data = await response.json() as Inventory;
+        if (data.projectUid !== project.uid || data.namespace !== project.namespace) throw new Error("Activity belongs to another run");
+        if (active) setSnapshot({ identity, data });
+      } catch (error) { if (active) setSnapshot({ identity, error: error instanceof Error ? error.message : String(error) }); }
+      finally { if (active) timer = setTimeout(read, 5000); }
+    }
+    void read();
+    return () => { active = false; controller.abort(); clearTimeout(timer); };
+    // The serialized identity represents this Project incarnation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identity, paused]);
+  const current = snapshot?.identity === identity ? snapshot : undefined;
+  const events = (current?.data?.events ?? []).filter(e => (!scopeOnly || e.scope.uid === selection.resource.uid) && `${e.reason} ${e.message} ${e.scope.name}`.toLowerCase().includes(search.toLowerCase()));
+  return <>
+    <div role="group" aria-label="Activity controls"><button onClick={() => setPaused(value => !value)}>{paused ? "Follow activity" : "Pause activity"}</button><label><input type="checkbox" checked={scopeOnly} onChange={e => setScopeOnly(e.target.checked)} />Selected scope</label><input aria-label="Search activity" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search events…" /></div>
+    <p className="tide-muted">{paused ? "Paused snapshot" : "Following · refreshes every 5 seconds"} · up to 500 retained events</p>
+    {current?.error && <p role="status">{current.error}</p>}
+    {!current && <p>{paused ? "Resume to load this Project’s events." : "Loading domain events…"}</p>}
+    {current?.data && <><p className="tide-muted">{current.data.coverage}</p>{!events.length && <p>No retained events match this view.</p>}<ol className="tide-workflow-list" aria-label="Domain activity">{events.map(e => <li key={e.uid}><time dateTime={e.time}>{new Date(e.time).toLocaleTimeString()}</time><strong> {e.type} · {e.reason}</strong><button onClick={() => onSelect({ resource: { project, ...e.scope } })}>{e.scope.kind}/{e.scope.name}</button><p>{e.message}</p><small>{e.source || "Source unavailable"} · {e.count} occurrence{e.count === 1 ? "" : "s"}</small></li>)}</ol></>}
+  </>;
+}

@@ -231,3 +231,41 @@ describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
     vi.useRealTimers();
   });
 });
+
+
+describe("native artifact evidence", () => {
+  it("switches duplicate output paths with exact per-attempt provenance", async () => {
+    const reference = { commit: "executor-commit", path: "out.json", sha256: "executor-hash", sourceUID: "task-uid", executionID: "executor-attempt" };
+    mockFetch.mockResolvedValue({ state: "available", source: "retained-workspace", scopeState: "TaskAcceptancePending", branch: "tide/run", files: [
+      { name: "out.json", path: "out.json", content: '{"role":"executor"}', sizeBytes: 19, reference, evidence: "Executor output" },
+      { name: "out.json", path: "out.json", content: '{"role":"check"}', sizeBytes: 16, reference: { ...reference, commit: "check-commit", sha256: "check-hash", executionID: "check-attempt" }, evidence: "Independent check output" },
+    ] });
+    render(<ArtifactViewer kind="task" name="t" project="p" gateParked={false} />);
+    const tab = await screen.findByRole("tab", { name: "Independent check output · out.json" });
+    await waitFor(() => {
+      fireEvent.click(tab);
+      expect(tab).toHaveAttribute("aria-selected", "true");
+    });
+    expect(screen.getByText("check-commit")).toBeInTheDocument();
+    expect(screen.getByText("check-hash")).toBeInTheDocument();
+    expect(screen.getByText("check-attempt")).toBeInTheDocument();
+    expect(screen.getByText("TaskAcceptancePending")).toBeInTheDocument();
+    expect(screen.queryByText("Accepted artifact")).toBeNull();
+    expect(screen.getByTestId("artifact-json").textContent).toContain('"role": "check"');
+    fireEvent.keyDown(tab, { key: "ArrowLeft" });
+    expect(screen.getByText("executor-commit")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Executor output · out.json" })).toHaveFocus();
+  });
+
+  it("offers exact binary bytes without rendering them as markup", async () => {
+    mockFetch.mockResolvedValue({ state: "available", source: "retained-workspace", scopeState: "Accepted", files: [
+      { name: "result.bin", path: "result.bin", content: "AP8=", encoding: "base64", sizeBytes: 2, evidence: "Accepted artifact" },
+    ] });
+    render(<ArtifactViewer kind="task" name="t" project="p" gateParked={false} />);
+    const link = await screen.findByRole("link", { name: "Download exact bytes" });
+    expect(link).toHaveAttribute("href", "data:application/octet-stream;base64,AP8=");
+    expect(link).toHaveAttribute("download", "result.bin");
+    expect(screen.getByText("Binary artifact · 2 bytes")).toBeInTheDocument();
+    expect(screen.queryByText("AP8=")).toBeNull();
+  });
+});

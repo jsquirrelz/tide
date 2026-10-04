@@ -89,6 +89,8 @@ type secretRef struct {
 
 // projectSettings mirrors the TS ProjectSettings type field-for-field (plan 37-05).
 type projectSettings struct {
+	ProjectUID    string         `json:"projectUid"`
+	Namespace     string         `json:"namespace"`
 	OutcomePrompt string         `json:"outcomePrompt"`
 	Repo          repoSettings   `json:"repo"`
 	Models        modelSettings  `json:"models"`
@@ -105,6 +107,11 @@ func (h *SettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	name := chi.URLParam(r, "name")
 	namespace := r.URL.Query().Get("namespace")
+	uid := r.URL.Query().Get("projectUid")
+	if uid != "" && namespace == "" {
+		writeError(w, 400, "namespace is required with projectUid")
+		return
+	}
 
 	if namespace != "" {
 		var p tidev1alpha3.Project
@@ -115,6 +122,10 @@ func (h *SettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 			}
 			h.Log.Error(err, "get project failed", "name", name, "namespace", namespace)
 			writeError(w, http.StatusInternalServerError, fmt.Sprintf("failed to get project: %s", err.Error()))
+			return
+		}
+		if uid != "" && string(p.UID) != uid {
+			writeError(w, 409, "project identity changed")
 			return
 		}
 		h.writeSettings(w, &p)
@@ -155,6 +166,7 @@ func resolvedLevelModel(levelCfg *tidev1alpha3.LevelConfig, fallback string) str
 // test proves no secret value bytes appear (SettingsHandler holds no clientset).
 func (h *SettingsHandler) writeSettings(w http.ResponseWriter, p *tidev1alpha3.Project) {
 	settings := projectSettings{
+		ProjectUID: string(p.UID), Namespace: p.Namespace,
 		OutcomePrompt: p.Spec.OutcomePrompt,
 		Repo: repoSettings{
 			BranchName: p.Status.Git.BranchName,

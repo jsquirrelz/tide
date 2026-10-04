@@ -52,6 +52,7 @@ type PlansHandler struct {
 // Mirrors the frontend ExecutionTaskData shape (ExecutionDAGView.tsx)
 // minus the StatusValue coercion the React layer applies to `phase`.
 type planTaskCard struct {
+	UID       string   `json:"uid"`
 	Name      string   `json:"name"`
 	Phase     string   `json:"phase"`
 	WaveIndex int      `json:"waveIndex"`
@@ -64,6 +65,7 @@ type planTaskCard struct {
 // `phase` to the StatusValue union and folding `activeDispatchWave`
 // from the pointer to `undefined` on nil.
 type planDetail struct {
+	UID                string         `json:"uid"`
 	Name               string         `json:"name"`
 	Namespace          string         `json:"namespace"`
 	Phase              string         `json:"phase"`
@@ -149,7 +151,7 @@ func (h *PlansHandler) Get(w http.ResponseWriter, r *http.Request) {
 	cards := make([]planTaskCard, 0, len(tasks.Items))
 	for i := range tasks.Items {
 		tk := &tasks.Items[i]
-		if tk.Spec.PlanRef != name {
+		if tk.Spec.PlanRef != name || !matchesReadLineage(tk, pl.Labels["tideproject.k8s/project-uid"], "Plan", pl.Name, string(pl.UID)) {
 			continue
 		}
 		phase := tk.Status.Phase
@@ -161,6 +163,7 @@ func (h *PlansHandler) Get(w http.ResponseWriter, r *http.Request) {
 			deps = []string{}
 		}
 		cards = append(cards, planTaskCard{
+			UID:       string(tk.UID),
 			Name:      tk.Name,
 			Phase:     phase,
 			WaveIndex: waveByTask[tk.Name],
@@ -211,6 +214,7 @@ func (h *PlansHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, planDetail{
+		UID:                 string(pl.UID),
 		Name:                pl.Name,
 		Namespace:           pl.Namespace,
 		Phase:               pl.Status.Phase,

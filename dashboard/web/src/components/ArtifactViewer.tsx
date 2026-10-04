@@ -23,6 +23,8 @@ export type ArtifactViewerProps = {
   kind: string;
   name: string;
   project: string;
+  projectUid?: string;
+  scopeUid?: string;
   namespace?: string;
   /** True when the node's status is AwaitingApproval — drives R-01's
    *  materializing display state + 10s polling window. */
@@ -183,33 +185,41 @@ export default function ArtifactViewer({
   kind,
   name,
   project,
+  projectUid,
+  scopeUid,
   namespace,
   gateParked,
 }: ArtifactViewerProps) {
   const [data, setData] = useState<NodeArtifacts | null>(null);
   const [selected, setSelected] = useState(0);
   const mountedRef = useRef(true);
+  const requestRef = useRef<AbortController>();
 
   const load = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     try {
-      const result = await fetchNodeArtifacts(kind, name, project, namespace);
-      if (!mountedRef.current) return;
+      const result = await fetchNodeArtifacts(kind, name, project, namespace, { projectUid, scopeUid, signal: controller.signal });
+      if (!mountedRef.current || controller.signal.aborted) return;
       setData(result);
     } catch (err) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || controller.signal.aborted) return;
       setData({
         state: "error",
         files: [],
         error: err instanceof Error ? err.message : String(err),
       });
     }
-  }, [kind, name, project, namespace]);
+  }, [kind, name, project, projectUid, scopeUid, namespace]);
 
   useEffect(() => {
     mountedRef.current = true;
+    setData(null);
     void load();
     return () => {
       mountedRef.current = false;
+      requestRef.current?.abort();
     };
   }, [load]);
 
@@ -255,7 +265,7 @@ export default function ArtifactViewer({
       <StatePanel
         testId="artifact-state-error"
         heading="Couldn't fetch artifacts"
-        body="The dashboard could not read the run branch. Check the dashboard logs: kubectl logs deploy/tide-dashboard"
+        body={data.source === "retained-workspace" ? `Retained evidence could not be verified: ${data.error || "Read unavailable"}` : "The dashboard could not read the run branch. Check the dashboard logs: kubectl logs deploy/tide-dashboard"}
         action={{ label: "Retry", onClick: () => void load() }}
       />
     );
@@ -278,7 +288,7 @@ export default function ArtifactViewer({
           testId="artifact-state-materializing"
           spinner
           heading="Artifacts materializing"
-          body="Committing planning artifacts to the run branch — this usually takes under a minute."
+          body={data.source === "retained-workspace" ? "Waiting for this scope's immutable artifact references." : "Committing planning artifacts to the run branch — this usually takes under a minute."}
         />
       );
     }
@@ -286,7 +296,7 @@ export default function ArtifactViewer({
       <StatePanel
         testId="artifact-state-absent"
         heading="Artifacts not available for this run"
-        body="This node's planner has not committed artifacts to the run branch. Runs started before v1.0.7 have no in-git artifacts."
+        body={data.source === "retained-workspace" ? "This scope has no retained artifact references yet." : "This node's planner has not committed artifacts to the run branch. Runs started before v1.0.7 have no in-git artifacts."}
         action={{ label: "Check again", onClick: () => void load() }}
       />
     );
@@ -301,6 +311,14 @@ export default function ArtifactViewer({
       data-testid="artifact-state-available"
       className="flex h-full w-full flex-col"
     >
+      <dl aria-label="Artifact provenance" className="px-6 py-3 text-xs" style={{ overflowWrap: "anywhere" }}>
+        {data.source && <><dt>Source</dt><dd>Retained workspace</dd><dt>Scope state</dt><dd>{data.scopeState || "Unavailable"}</dd></>}
+        {active?.evidence && <><dt>Evidence</dt><dd>{active.evidence}</dd></>}
+        <dt>Branch</dt><dd>{data.branch || "Unavailable"}</dd>
+        <dt>Commit</dt><dd>{active?.reference?.commit || data.commitSHA || "Unavailable"}</dd>
+        <dt>Path</dt><dd>{active?.path || "Unavailable"}</dd>
+        {active?.reference && <><dt>SHA-256</dt><dd>{active.reference.sha256}</dd><dt>Source UID</dt><dd>{active.reference.sourceUID}</dd><dt>Attempt</dt><dd>{active.reference.executionID || "No execution attempt"}</dd></>}
+      </dl>
       {files.length > 1 && (
         <div
           role="tablist"
@@ -323,7 +341,7 @@ export default function ArtifactViewer({
             const isSelected = i === selected;
             return (
               <button
-                key={f.path}
+                key={`${f.reference?.commit || data.commitSHA}:${f.path}:${f.reference?.executionID || ""}`}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
@@ -343,7 +361,7 @@ export default function ArtifactViewer({
                     : "2px solid transparent",
                 }}
               >
-                {f.name}
+                {f.evidence ? `${f.evidence} · ${f.name}` : f.name}
               </button>
             );
           })}
@@ -359,7 +377,12 @@ export default function ArtifactViewer({
           <p style={{ color: "var(--color-text-muted)", fontSize: "14px" }}>
             This artifact is empty.
           </p>
-        ) : active.name.endsWith(".json") ? (
+        ) : active.encoding === "base64" ? (
+          <div>
+            <p>Binary artifact · {active.sizeBytes} bytes</p>
+            <a download={active.name.split("/").at(-1)} href={`data:application/octet-stream;base64,${active.content}`}>Download exact bytes</a>
+          </div>
+        ) : active.name.endsWith(".json") || (data.source === "retained-workspace" && !active.name.endsWith(".md")) ? (
           <pre
             data-testid="artifact-json"
             style={{
@@ -372,7 +395,7 @@ export default function ArtifactViewer({
               whiteSpace: "pre",
             }}
           >
-            {prettyJSON(active.content)}
+            {active.name.endsWith(".json") ? prettyJSON(active.content) : active.content}
           </pre>
         ) : (
           <Markdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>

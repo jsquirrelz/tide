@@ -113,7 +113,7 @@ export default function ProjectPicker({
         : "Select project");
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative min-w-0 max-w-full">
       <button
         type="button"
         onClick={toggle}
@@ -123,7 +123,7 @@ export default function ProjectPicker({
         aria-disabled={isEmpty}
         data-testid="project-picker-trigger"
         className={clsx(
-          "inline-flex items-center gap-2 rounded border border-[var(--color-border-subtle)] bg-transparent px-3 py-1",
+          "inline-flex max-w-full items-center gap-2 rounded border border-[var(--color-border-subtle)] bg-transparent px-3 py-1",
           "text-[var(--color-text-primary)] hover:bg-[var(--color-surface-overlay)]",
         )}
         style={{
@@ -131,8 +131,8 @@ export default function ProjectPicker({
           fontSize: "13px",
         }}
       >
-        <span>{triggerLabel}</span>
-        <ChevronDown size={14} aria-hidden="true" />
+        <span className="truncate" title={triggerLabel}>{triggerLabel}</span>
+        <ChevronDown className="shrink-0" size={14} aria-hidden="true" />
       </button>
       {/* Empty-state copy is surfaced unconditionally — see comment above.
           Non-empty panels still gate on isOpen so the dropdown stays out of
@@ -151,7 +151,7 @@ export default function ProjectPicker({
           role="dialog"
           aria-label="Project picker panel"
           className={clsx(
-            "absolute top-full left-0 z-40 mt-2 w-72 rounded border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] p-2 shadow-lg",
+            "absolute top-full left-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] p-2 shadow-lg",
           )}
         >
           <ul role="listbox" className="flex flex-col gap-1">

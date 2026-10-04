@@ -1423,3 +1423,48 @@ func TestSpendIndexTimeoutDefaultsWhenZero(t *testing.T) {
 		t.Errorf("spendIndexTimeout()=%s, want default %s", got, defaultSpendIndexTimeout)
 	}
 }
+
+func TestProjectReadModelPreservesUIDsAndRejectsStaleLineage(t *testing.T) {
+	p := newProject("alpha", "default", "Running")
+	p.UID = "current-project"
+	m := newMilestone("m", "default", p.Name, "Running")
+	m.UID = "current-milestone"
+	ph := newPhase("phase", "default", m.Name, "Running")
+	ph.UID = "current-phase"
+	pl := newPlan("plan", "default", ph.Name, "Running")
+	pl.UID = "current-plan"
+	stale := newMilestone("old", "default", p.Name, "Running")
+	stale.Labels = map[string]string{"tideproject.k8s/project-uid": "deleted-project"}
+	stalePhase := newPhase("old-phase", "default", m.Name, "Running")
+	stalePhase.OwnerReferences = []metav1.OwnerReference{{Kind: "Milestone", Name: m.Name, UID: "deleted-milestone"}}
+	_, router := newHandler(t, p, m, ph, pl, stale, stalePhase)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/projects/alpha?namespace=default", nil))
+	if w.Code != 200 {
+		t.Fatalf("GET failed: %s", w.Body.String())
+	}
+	var got projectDetail
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.UID != string(p.UID) || len(got.Milestones) != 1 || len(got.Phases) != 1 || len(got.Plans) != 1 {
+		t.Fatalf("incorrect identity/tree: %+v", got)
+	}
+	for _, pair := range []struct {
+		got         childRef
+		uid, parent string
+	}{{got.Milestones[0], string(m.UID), string(p.UID)}, {got.Phases[0], string(ph.UID), string(m.UID)}, {got.Plans[0], string(pl.UID), string(ph.UID)}} {
+		if pair.got.UID != pair.uid || pair.got.ParentUID != pair.parent {
+			t.Errorf("lost UID binding: %+v", pair.got)
+		}
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/projects", nil))
+	var list []projectSummary
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].UID != string(p.UID) || list[0].ActiveMilestoneCount != 1 {
+		t.Fatalf("stale milestone inflated list: %+v", list)
+	}
+}

@@ -27,6 +27,15 @@ import {
   useTaskLog,
 } from "./sse";
 
+it("allows a bounded callback consumer to disable duplicate event retention", () => {
+  const received = vi.fn();
+  const { result } = renderHook(() => useSSEStream("/test-logs", { retainEvents: false, onMessage: received }));
+  act(() => FakeEventSource.instances.at(-1)!._emitMessage({ data: "line" }));
+  expect(received).toHaveBeenCalledOnce();
+  expect(result.current.events).toEqual([]);
+  expect(result.current.totalReceived).toBe(1);
+});
+
 // FakeEventSource captures construction args and exposes hooks to pump
 // open/message/error events from the test.
 type FakeMessage = { data: string; lastEventId?: string };

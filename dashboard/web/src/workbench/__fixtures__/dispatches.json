@@ -1,0 +1,208 @@
+{
+  "projectUid": "project-payments-1",
+  "namespace": "platform",
+  "fetchedAt": "2026-09-14T05:05:00Z",
+  "coverage": "deterministic eight-dispatch browser fixture",
+  "dispatches": [
+    {
+      "uid": "job-0",
+      "name": "dispatch-0",
+      "namespace": "platform",
+      "role": "planner",
+      "activity": "planner",
+      "owner": {
+        "kind": "Plan",
+        "name": "reliable-checkout-acceptance-contract-work",
+        "uid": "pl-0-0"
+      },
+      "attempt": 1,
+      "state": "Running",
+      "createdAt": "2026-09-14T05:00:00Z",
+      "pods": [
+        {
+          "name": "pod-0",
+          "uid": "pod-uid-0",
+          "phase": "Running",
+          "containers": [
+            "subagent"
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "job-1",
+      "name": "dispatch-1",
+      "namespace": "platform",
+      "role": "executor",
+      "activity": "executor",
+      "owner": {
+        "kind": "Plan",
+        "name": "reliable-checkout-implementation-work",
+        "uid": "pl-0-1"
+      },
+      "attempt": 1,
+      "state": "Running",
+      "createdAt": "2026-09-14T05:00:00Z",
+      "pods": [
+        {
+          "name": "pod-1",
+          "uid": "pod-uid-1",
+          "phase": "Running",
+          "containers": [
+            "subagent"
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "job-2",
+      "name": "dispatch-2",
+      "namespace": "platform",
+      "role": "verifier",
+      "activity": "verifier",
+      "owner": {
+        "kind": "Plan",
+        "name": "operational-visibility-acceptance-contract-work",
+        "uid": "pl-1-0"
+      },
+      "attempt": 1,
+      "state": "Running",
+      "createdAt": "2026-09-14T05:00:00Z",
+      "pods": [
+        {
+          "name": "pod-2",
+          "uid": "pod-uid-2",
+          "phase": "Running",
+          "containers": [
+            "subagent"
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "job-3",
+      "name": "dispatch-3",
+      "namespace": "platform",
+      "role": "reporter",
+      "activity": "reporter",
+      "owner": {
+        "kind": "Plan",
+        "name": "operational-visibility-implementation-work",
+        "uid": "pl-1-1"
+      },
+      "attempt": 1,
+      "state": "Running",
+      "createdAt": "2026-09-14T05:00:00Z",
+      "pods": [
+        {
+          "name": "pod-3",
+          "uid": "pod-uid-3",
+          "phase": "Running",
+          "containers": [
+            "subagent"
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "job-4",
+      "name": "dispatch-4",
+      "namespace": "platform",
+      "role": "executor",
+      "activity": "executor",
+      "owner": {
+        "kind": "Plan",
+        "name": "reliable-checkout-acceptance-contract-work",
+        "uid": "pl-0-0"
+      },
+      "attempt": 1,
+      "state": "Running",
+      "createdAt": "2026-09-14T05:00:00Z",
+      "pods": [
+        {
+          "name": "pod-4",
+          "uid": "pod-uid-4",
+          "phase": "Running",
+          "containers": [
+            "subagent"
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "job-5",
+      "name": "dispatch-5",
+      "namespace": "platform",
+      "role": "planner",
+      "activity": "planner",
+      "owner": {
+        "kind": "Plan",
+        "name": "reliable-checkout-implementation-work",
+        "uid": "pl-0-1"
+      },
+      "attempt": 1,
+      "state": "Running",
+      "createdAt": "2026-09-14T05:00:00Z",
+      "pods": [
+        {
+          "name": "pod-5",
+          "uid": "pod-uid-5",
+          "phase": "Running",
+          "containers": [
+            "subagent"
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "job-6",
+      "name": "dispatch-6",
+      "namespace": "platform",
+      "role": "verifier",
+      "activity": "verifier",
+      "owner": {
+        "kind": "Plan",
+        "name": "operational-visibility-acceptance-contract-work",
+        "uid": "pl-1-0"
+      },
+      "attempt": 1,
+      "state": "Succeeded",
+      "createdAt": "2026-09-14T05:00:00Z",
+      "pods": [
+        {
+          "name": "pod-6",
+          "uid": "pod-uid-6",
+          "phase": "Running",
+          "containers": [
+            "subagent"
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "job-7",
+      "name": "dispatch-7",
+      "namespace": "platform",
+      "role": "executor",
+      "activity": "reducer",
+      "owner": {
+        "kind": "Plan",
+        "name": "operational-visibility-implementation-work",
+        "uid": "pl-1-1"
+      },
+      "attempt": 1,
+      "state": "Succeeded",
+      "createdAt": "2026-09-14T05:00:00Z",
+      "pods": [
+        {
+          "name": "pod-7",
+          "uid": "pod-uid-7",
+          "phase": "Running",
+          "containers": [
+            "subagent"
+          ]
+        }
+      ]
+    }
+  ]
+}
