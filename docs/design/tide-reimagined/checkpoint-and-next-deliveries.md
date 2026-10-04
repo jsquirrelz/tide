@@ -38,12 +38,19 @@ artifacts are safe to publish. The checkpoint is a recoverable source baseline,
 not a curated series attributing every prior edit to an individual change.
 
 Qualification is limited by [current-acceptance.md](current-acceptance.md).
-The current Go source passes lint and ordinary unit checks; complete Stage qualification FAILED at its unchanged 20-minute watchdog
+At preservation time, Go source passed lint and ordinary unit checks; complete Stage qualification FAILED at its unchanged 20-minute watchdog
 (227 top-level / 705 subtest passes); financial requalification passed 9 top-level / 33 subtests. Earlier all-tier
-results describe earlier snapshots. The latest manager has six development
+results describe earlier snapshots. The then-current manager had six development
 overlays and lacks subsequent read/cleanup changes. The dashboard's pin build
 uses canonical source but its thin local image layering is not the repository
-Dockerfile qualification requested for the next milestone.
+Dockerfile qualification requested for the next milestone. Subsequent work
+reconciled those overlays through explicit development configuration and built
+all seven images from repository archives. The namespace-inventory correction
+on `1b11959f` now has clean native A01 acceptance (six settled roles / 6 fixture
+cents / 120 tokens), with a demonstrated 1,002-second parent contention delay.
+See [clean A01 evidence](evidence/stage-clean-a01-direct-two.json). The focused
+contention correction needs separate lint/unit/build/runtime qualification;
+concurrent acceptance and fresh workbench correlation remain the next delivery.
 
 ## Next bounded milestone: concurrent execution and acceptance
 

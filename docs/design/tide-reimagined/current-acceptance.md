@@ -8,7 +8,7 @@ the current repository build or production deployment. The full goal remains ope
 
 | ID | Current result | Evidence / remaining acceptance |
 | --- | --- | --- |
-| A01 | FAIL, clean runtime; historical scoped PASS | Fresh zero-overlay run sealed root admission, then endpoint admission requested cluster-wide Jobs under namespace-only RBAC. Original planner settled Unknown / 10 cents; no Tasks ran. [Clean runtime](evidence/stage-clean-runtime-qualification.json). Namespace-inventory correction passes lint/unit and all seven clean rebuilds; fresh A01 has both Tasks accepted / 5 fixture cents, independent root/Project acceptance pending. Earlier overlaid [A01](evidence/stage-a01-direct-two-task.json) accepted two Tasks / 6 cents / 120 tokens. |
+| A01 | PASS, scoped clean native runtime; complete browser NOT RUN | [Clean A01](evidence/stage-clean-a01-direct-two.json) accepts both Tasks, root Stage and Project on `1b11959f`: six settled roles / 6 fixture cents / 120 tokens, no Unknown or pending usage. Dependent intent and reservation follow accepted first Task. Elapsed 1,427s includes a 1,002s parent contention retry delay. Fresh workbench/log-source correlation remains. Initial clean [failure](evidence/stage-clean-runtime-qualification.json) and earlier overlaid [pass](evidence/stage-a01-direct-two-task.json) remain separate. |
 | A02 | FAIL | Nested acceptance has scoped evidence; parallel workers did not overlap. Latest first checker settled Unknown; third Task accepted. Old deadlines and failures remain binding. See [retry](evidence/stage-a02-concurrency-retry.json). **Next milestone.** |
 | A03 | NOT RUN, complete runtime | Schema/protocol negatives exist; complete API rejection/race/no-partial-dispatch qualification remains. |
 | A04 | NOT RUN, complete runtime | Materialization recovery tests exist; interrupted reporting/restart fixture remains. |
@@ -35,8 +35,12 @@ focused cross-role admission/recovery checks (5 top-level / 17 subtests), lint
 (zero issues) and unit (2,117 top-level / 2,358 subtests, 45 packages, zero skips)
 PASS. Unit wall time 202.165s satisfies the unchanged 300s CI bound. The corrected
 manager and all six companion images now build from `1b11959f`; exact digests
-resolve through Kind CRI. Fresh corrected A01 has both Tasks accepted; independent root/Project acceptance
-is pending. Prior namespace
+resolve through Kind CRI. Fresh corrected A01 has both Tasks, root Stage and Project
+accepted; [native evidence](evidence/stage-clean-a01-direct-two.json) retains all six
+attempts, Job/Pod identities, immutable input/output refs and exact accounting.
+Its long parent retry delay is a demonstrated defect; the focused contention
+correction requires separate qualification before a new clean runtime claim.
+Prior namespace
 configuration and Helm render/read-only RBAC checks remain scoped to `014c27b3`
 ([configuration evidence](evidence/stage-development-configuration.json)).
 

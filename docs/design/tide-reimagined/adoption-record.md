@@ -6713,3 +6713,68 @@ Fresh corrected A01 now has native `TaskAccepted` for its first Task and a depen
 
 
 Both fresh A01 Tasks now have current-generation native `TaskAccepted`, two executor and two checker settlements, plus the planner charge: Project total five fixture cents, zero unknown dispatches and no pending usage. The root has no independent outcome intent yet and still displays the earlier child-missing-execution hold. A read-only typed API probe from clean `1b11959f` confirms both Tasks currently have Project references and execution records, so the displayed missing-execution message describes an earlier observation. Repeated Stage lease-contention errors occurred during Task progression; current admission leases are released. Root reconciliation/backoff and current outcome preparation require further observation before attributing the hold to a specific cause. The observer remains running within its original bound; no workload restart, deadline/cap reset, state rewrite or acceptance assertion occurs. A01 stays unqualified for complete clean-runtime acceptance, and A02 remains next.
+
+
+### 2026-10-04 — Clean A01 native acceptance and parent contention diagnosis
+
+The original corrected zero-overlay A01 observer (tool session 1442) completed
+with exit 0, without a runtime restart, UID patch, cap increase or clock reset.
+On repository source `1b11959f`, both current-generation Tasks accepted, then
+root Stage `29353d62-8ceb-42b0-b49a-a2b2ec60c9ad` accepted at 22:53:51 UTC
+and Project `74d04e24-e649-4e0e-b2b2-8994cfd41362` accepted at 22:53:52.
+All six original roles are Completed and settled at one fixture cent each;
+Project accounting is exactly 6 cents / 120 tokens, zero Unknown executions
+and no pending usage. Second Task intent (22:33:17) and reservation (22:33:25)
+follow first Task acceptance (22:33:15). The retained summary is
+[evidence/stage-clean-a01-direct-two.json](evidence/stage-clean-a01-direct-two.json),
+including all six Job/Pod identities, image digests, native input/output refs,
+terminal usage, conditions and hashes of 712 private observations.
+
+Elapsed time from Project creation to acceptance is 1,427 seconds. The parent
+last returned raw Lease contention at 22:35:29; outcome intent resumed natively
+at 22:52:11, 1,002 seconds later. Its prior missing-Task-execution condition was
+stale: an authoritative typed read already showed both execution records.
+The manager stayed Ready with zero restarts and the exact qualified image.
+The configured metrics endpoint is disabled; a read-only API proxy metrics
+probe returned connection refused and supplies no reconciliation metric proof.
+Source inspection shows planner recovery and publication return plain admission
+Lease contention as errors; controller-runtime allows maximum 1,000-second
+failure backoff. The timing and held-Lease regression support this diagnosis.
+No current nil-execution defect or runtime restart is inferred.
+
+Focused command:
+`go test -count=1 -json ./internal/controller -run '^TestStagePlannerRecovery(RetriesLeaseContention|PreservesJoinedContentionFailure)$'`.
+Before correction, exit 1: the bounded retry regression FAILed with raw
+`project admission lease is held by another worker`; the joined-error guard
+PASSed. Private log:
+`/tmp/tide-stage-endpoint-namespace-20261004/planner-contention-red.jsonl`.
+A focused correction converts only the exact contention sentinel in planner
+recovery/publication into a one-second, nil-error retry. Joined cleanup/recovery
+failures remain errors. This is separate, not yet qualified source; the accepted
+run used the earlier `1b11959f` image throughout.
+
+A sandboxed follow-up reached the intended retry behavior, then held outcome
+preparation because the retained Git fixture could not keep its required shared
+group permissions. The pre-existing settled-planner continuation test held at
+the same point. Those runs are failures, not green evidence; their private logs
+are retained. The same focused checks are being verified with filesystem
+permissions available, without weakening the production permission fence.
+
+Qualification limits: fresh browser correlation is NOT RUN. All six worker
+stdout captures are zero bytes; terminal messages and immutable receipts prove
+execution but do not establish complete log-source coverage. Fixture prices
+are not provider billing or a representative coding benchmark. This serial
+fixture establishes no independent executor overlap. Initial clean failure and
+historical overlaid acceptance remain intact. A02, complete A01 browser checks,
+full Stage-suite watchdog, other A01–A19 procedures and release requirements
+remain open.
+
+
+Focused verification with the required filesystem permissions completed with
+exit 0: 4 top-level tests / 5 subtests, zero skips, 10.775s package time.
+The exact selector also exercised continuation after settled planner recovery
+and all five unarchived-historical-planner rejection cases.
+`planner-contention-green-unsandboxed.jsonl` SHA256:
+`d75d200be8ee00d6de3b1a5187c9d71f1b696d9f860bf53b14da822ad0f05d39`.
+Both the RED and permission-limited failures remain retained privately.
+Repository lint and unit qualification for this focused source are still pending.
