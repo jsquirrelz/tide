@@ -1,0 +1,311 @@
+{
+  "fixtureVersion": 1,
+  "name": "reject-concurrent-root-batches",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "stages",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 8
+      }
+    },
+    {
+      "id": "pending0",
+      "uid": "fixture-pending0",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending1",
+      "uid": "fixture-pending1",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending2",
+      "uid": "fixture-pending2",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending3",
+      "uid": "fixture-pending3",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending4",
+      "uid": "fixture-pending4",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending5",
+      "uid": "fixture-pending5",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending6",
+      "uid": "fixture-pending6",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending7",
+      "uid": "fixture-pending7",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending8",
+      "uid": "fixture-pending8",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "A",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending9",
+      "uid": "fixture-pending9",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "B",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending10",
+      "uid": "fixture-pending10",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "B",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending11",
+      "uid": "fixture-pending11",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "B",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending12",
+      "uid": "fixture-pending12",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "B",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending13",
+      "uid": "fixture-pending13",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "B",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending14",
+      "uid": "fixture-pending14",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "B",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending15",
+      "uid": "fixture-pending15",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "B",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    },
+    {
+      "id": "pending16",
+      "uid": "fixture-pending16",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "pendingBatch": "B",
+      "noWork": {
+        "reason": "explicit fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "valid": false,
+    "reason": "FanoutExceeded"
+  }
+}

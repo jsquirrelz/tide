@@ -1,0 +1,66 @@
+{
+  "fixtureVersion": 1,
+  "name": "reject-mixed-children",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "stages",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 8
+      }
+    },
+    {
+      "id": "root",
+      "uid": "fixture-root",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks"
+    },
+    {
+      "id": "one",
+      "uid": "fixture-one",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "root",
+      "parentUID": "fixture-root"
+    },
+    {
+      "id": "two",
+      "uid": "fixture-two",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "root",
+      "parentUID": "fixture-root"
+    },
+    {
+      "id": "nested",
+      "uid": "fixture-nested",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "noWork": {
+        "reason": "fixture",
+        "evidenceRefs": [
+          "fixture:check"
+        ]
+      },
+      "parent": "root",
+      "parentUID": "fixture-root",
+      "childMode": "tasks"
+    }
+  ],
+  "expected": {
+    "valid": false,
+    "reason": "ChildModeMismatch"
+  }
+}

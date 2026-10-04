@@ -1,0 +1,54 @@
+{
+  "fixtureVersion": 1,
+  "name": "legacy",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "legacy"
+    },
+    {
+      "id": "milestone",
+      "uid": "fixture-milestone",
+      "kind": "Milestone",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project"
+    },
+    {
+      "id": "phase",
+      "uid": "fixture-phase",
+      "kind": "Phase",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "milestone",
+      "parentUID": "fixture-milestone"
+    },
+    {
+      "id": "plan",
+      "uid": "fixture-plan",
+      "kind": "Plan",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "phase",
+      "parentUID": "fixture-phase"
+    },
+    {
+      "id": "one",
+      "uid": "fixture-one",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "plan",
+      "parentUID": "fixture-plan"
+    }
+  ],
+  "expected": {
+    "valid": true
+  },
+  "notes": "Read adaptation only; original native identities and fixed hierarchy remain."
+}

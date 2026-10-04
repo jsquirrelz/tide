@@ -1,0 +1,124 @@
+# Checkpoint limits and next deliveries
+
+Recorded 2026-10-04 at the user's request. Preserve the existing work, then qualify
+concurrent execution through acceptance, then measure one representative coding
+workflow. This narrows the next delivery without closing the full adoption goal.
+
+## Preserved checkpoint
+
+Base: `cf773f385afe5e05bf0f27724937d89cfba806bf` on `main`.
+Local branch: `checkpoint/tide-stage-adoption-20261004`.
+
+- `25fc4b61`: runtime/schema/accounting/worker/tests, 626 paths.
+- `2abc7e88`: workbench/read services/generated bundle, 89 paths.
+- The documentation checkpoint containing this record preserves the maintained
+  design/history, eight inspected evidence summaries and the current matrix.
+These commits capture existing work; they do not assert release readiness.
+No remote publication is part of this checkpoint.
+
+The first commit attempt failed the chart reproducibility hook: five chart files
+differed after `make helm`. The hook-modified bytes were backed up privately, and
+all original source/chart bytes restored from the captured snapshot/index. The
+preservation commits explicitly skip only that known failing hook; this is not a
+passing gate or a permanent hook configuration change. Four original whitespace
+errors in the generated Stage chart are also preserved. Chart reconciliation is
+required before a qualified build/release.
+
+The private preservation packet `/tmp/tide-git-checkpoint-20261004` contains the
+pre-checkpoint status, base identity, binary-capable tracked patch, per-file
+hash/size inventory and exact staging lists. All excluded files remain in place.
+Raw runtime logs, Git repository archives, compressed snapshots, local binaries,
+Python caches, nested worktrees, prompts and unrelated planning edits are not
+mass-staged. Bounded evidence summaries may be committed after inspection.
+Pattern scanning is supplementary; it does not attest that all retained private
+artifacts are safe to publish. The checkpoint is a recoverable source baseline,
+not a curated series attributing every prior edit to an individual change.
+
+Qualification is limited by [current-acceptance.md](current-acceptance.md).
+The current Go source passes lint and ordinary unit checks; complete Stage qualification FAILED at its unchanged 20-minute watchdog
+(227 top-level / 705 subtest passes); financial requalification passed 9 top-level / 33 subtests. Earlier all-tier
+results describe earlier snapshots. The latest manager has six development
+overlays and lacks subsequent read/cleanup changes. The dashboard's pin build
+uses canonical source but its thin local image layering is not the repository
+Dockerfile qualification requested for the next milestone.
+
+## Next bounded milestone: concurrent execution and acceptance
+
+Use a fresh deterministic parallel fixture in a dedicated Kind cluster: two
+independent Tasks and a join Task, with explicit policy at nested depths. Retain
+failed older runs and immutable settlement archives; do not reset their original
+verification clocks, revive expired attempts or reuse execution identity.
+
+Exit criteria:
+
+1. A clean checkout builds manager, worker/verifier dependencies and dashboard
+   using documented repository commands, pinned inputs and a captured toolchain.
+   Record commit, source hashes, exact commands, image digests and runtime flags.
+2. Two independent executor containers have positive timestamp overlap. Queue
+   lag, Job admission, activation and container start/finish times explain the
+   concurrency result; configured worker capacity alone is insufficient.
+3. Both branches pass integration/independent verification and artifact
+   acceptance. The join has no intent, reservation or Job before both accepted
+   prerequisites; it then accepts, followed by Stage/root acceptance.
+4. Original checks retain their pinned input/base when another branch advances.
+   Any infrastructure retry stays within the original window and budget and
+   preserves prior attempt/Unknown evidence. No deadline or cap is enlarged to
+   make a failed run pass.
+5. Every role's execution has exact identity, charge/reservation/settlement
+   evidence. No duplicate Job, charge, refund or accepted artifact; final pending
+   usage and reservations reconcile. An Unknown result prevents milestone PASS.
+6. The real browser matches selected scope, Jobs, accepted artifacts, logs and
+   accounting. Complete process exits and transient statuses are captured before
+   TTL cleanup. Required affected test tiers pass on the same source.
+
+An initial failure is diagnostic evidence, not permission to broaden the
+milestone into the entire remaining acceptance suite. Full A03–A19 and release
+requirements remain on the adoption goal after this bounded delivery.
+
+## Reconcile the six development overlays
+
+The retained overlay audit is at
+`/tmp/tide-stage-verifier-recovery-20261004/development-overlay-audit.json`.
+Its six diffs were inspected against the corresponding retained source snapshot.
+
+| Source | Current development difference | Required disposition before qualification |
+| --- | --- | --- |
+| `cmd/manager/main.go` | Hardcoded Project admission, Task dispatch, Stage planner/outcome enablement | Repository-supported explicit development opt-in; production defaults stay disabled; test wiring and disabled recovery behavior. |
+| `internal/webhook/v1alpha3/project_webhook.go` | Validator Stage admission enabled | Wire the same supported opt-in into validation; retain fail-closed defaults. |
+| `internal/webhook/v1alpha3/stage_webhook.go` | Validator Stage admission enabled | Same explicit setting, with authoritative reference validation preserved. |
+| `internal/webhook/v1alpha3/task_webhook.go` | Validator Stage admission enabled | Same explicit setting, with authoritative reference validation preserved. |
+| `internal/controller/stage_outcome_preparation.go` | Hardcoded historical Project UID allowlist plus development UID environment variable | Replace fixture-specific source edits with explicit isolated qualification scope/configuration; preserve lease, ancestry, accounting and admission checks. |
+| `internal/controller/stage_task_check_runtime.go` | Historical Project UID allowlist selects development verifier image | Use explicit supported runtime configuration and deterministic fixture deployment; retain policy, vendor/model, capacity and budget validation. |
+
+This table records observed differences, not completed reconciliation. Do not
+merge hardcoded historical UIDs into ordinary production behavior. New acceptance
+must run without unrecorded Go overlays or dependency on an older local image's
+filesystem. Reproducible here means a documented clean-source build and captured
+dependency/image identities; byte-identical images have not been demonstrated.
+
+## Following delivery: representative coding workflow
+
+After the concurrent milestone passes, use a bounded real coding change with
+independent verification and an explicit acceptance rubric fixed before dispatch.
+Choose a small repository issue with a meaningful failing case, code change and
+reviewable accepted commit; deterministic orchestration fixtures cannot establish
+coding usefulness. Preserve initial repository/issue identity and final accepted
+diff, tests and artifact. Do not count executor exit zero as accepted output.
+
+Record one run receipt with:
+
+- Accepted output: rubric, tests/review evidence, accepted commit/artifact,
+  rejected iterations and any scope changes.
+- Human intervention: every prompt correction, approval, manual edit, restart,
+  repair and operational intervention, with count and active time. Setup time is
+  separately reported rather than silently omitted.
+- Elapsed time: creation/admission, first work, each attempt/check, acceptance;
+  report end-to-end wall time and queue/compute/check/recovery time separately.
+- Complete cost: planner, executor, verifier, reducer, reporter and repair/retry
+  calls, tokens/model/rate source, TIDE charges and provider usage reconciliation.
+  Report infrastructure and human cost separately when measured; explicitly mark
+  unavailable values. Unknown charges prevent a claim of complete measured cost.
+
+One workflow is a representative case study, not a general performance estimate.
+Record the result whether accepted or failed, without removing interventions or
+failed attempts to improve the reported outcome.

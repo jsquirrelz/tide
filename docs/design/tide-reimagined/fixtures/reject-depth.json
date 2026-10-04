@@ -1,0 +1,81 @@
+{
+  "fixtureVersion": 1,
+  "name": "reject-depth",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "stages",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 8
+      }
+    },
+    {
+      "id": "s0",
+      "uid": "fixture-s0",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "stages"
+    },
+    {
+      "id": "s1",
+      "uid": "fixture-s1",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "stages"
+    },
+    {
+      "id": "s2",
+      "uid": "fixture-s2",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "stages"
+    },
+    {
+      "id": "s3",
+      "uid": "fixture-s3",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "stages"
+    },
+    {
+      "id": "s4",
+      "uid": "fixture-s4",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "one",
+      "uid": "fixture-one",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s4",
+      "parentUID": "fixture-s4"
+    }
+  ],
+  "expected": {
+    "valid": false,
+    "reason": "DepthExceeded"
+  }
+}

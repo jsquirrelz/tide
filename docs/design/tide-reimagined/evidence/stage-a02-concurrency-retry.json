@@ -1,0 +1,318 @@
+{
+  "classification": "Fresh scoped A02 qualification after Task executor capacity-ordering correction",
+  "acceptanceResult": "FAIL: actual independent executor work intervals do not overlap",
+  "runtimeQualified": false,
+  "browserQualified": false,
+  "productionQualified": false,
+  "recordedAt": "2026-10-04T11:48:45.897778+00:00",
+  "source": {
+    "sourceFiles": 1468,
+    "sourceManifestSHA256": "a3320703bec9dfd0d7fdede636a620d04d79f18fe6ef255514f9e364d58fbc05",
+    "newFiles": [],
+    "changed": [
+      "internal/controller/stage_task_dispatch.go",
+      "internal/controller/stage_task_dispatch_api_test.go",
+      "internal/controller/stage_task_job_bind.go",
+      "internal/controller/stage_task_job_bind_test.go",
+      "internal/dispatch/podjob/endpoints.go",
+      "internal/dispatch/podjob/endpoints_test.go",
+      "internal/dispatch/podjob/executor_capacity_test.go"
+    ],
+    "removedGeneratedBundleFiles": []
+  },
+  "correctionEvidence": "stage-task-capacity-intent.json",
+  "originalFailedAttempt": "stage-a02-concurrency.json",
+  "build": {
+    "tag": "tide-stage-capacity-intent-manager:20261004-scoped",
+    "sourceFiles": 1468,
+    "sourceManifestSHA256": "a3320703bec9dfd0d7fdede636a620d04d79f18fe6ef255514f9e364d58fbc05",
+    "overlayCount": 6,
+    "imageBuildExit": 0,
+    "imageBuildSeconds": 8.89702179748565,
+    "loadExit": 0,
+    "loadSeconds": 91.79052710719407,
+    "image": "sha256:e1c1a30c873ca9dbcc99287f86946d25b705058da7addbaeba4cc031dc57b169",
+    "finishedAt": "2026-10-04T11:44:32.255608+00:00"
+  },
+  "cli": {
+    "exit": 0,
+    "seconds": 26.681103236041963,
+    "binarySHA256": "adf27f4df74d247861c40dc4cee504059337cf33a93720c41b8c4ed8db175de7"
+  },
+  "project": {
+    "name": "stage-concurrent-retry-1791114404",
+    "namespace": "stage-first",
+    "uid": "fe17924f-73a7-4118-b76f-77e16c9925f8",
+    "generation": 1,
+    "creationTimestamp": "2026-10-04T11:46:47Z"
+  },
+  "managerPod": {
+    "name": "stage-manager-89cb48986-ldtw6",
+    "uid": "503c946d-87c9-49d6-9737-9571db88719c",
+    "ready": true,
+    "imageID": "sha256:e1c1a30c873ca9dbcc99287f86946d25b705058da7addbaeba4cc031dc57b169",
+    "developmentOutcomeProjectUID": "fe17924f-73a7-4118-b76f-77e16c9925f8",
+    "templateSpecExactExceptNewDevelopmentScope": true
+  },
+  "configuration": {
+    "ts": "2026-10-04T11:46:48Z",
+    "executorConcurrency": 2,
+    "plannerConcurrency": 1,
+    "maxConcurrentReconciles": {
+      "Project": 1,
+      "Milestone": 1,
+      "Phase": 2,
+      "Plan": 4,
+      "Wave": 8,
+      "Task": 16
+    }
+  },
+  "configurationRollout": {
+    "operations": [
+      {
+        "operation": "configuration",
+        "exit": 0
+      },
+      {
+        "operation": "imageAndConfig",
+        "exit": 0
+      },
+      {
+        "operation": "ready",
+        "exit": 0
+      }
+    ],
+    "deploymentSpecExactExceptImageAndConfigMap": true,
+    "originalConfigMapDataExact": true,
+    "allSixProfilesExact": true,
+    "finishedAt": "2026-10-04T11:46:04.045105+00:00"
+  },
+  "scopeRollout": {
+    "exit": 0,
+    "finishedAt": "2026-10-04T11:46:49.537102+00:00"
+  },
+  "inference": {
+    "name": "inference-parallel-20261004",
+    "uid": "85bfa8f4-a626-4024-903e-bfc324056cd3",
+    "image": "tide-stage-check-langgraph:20261001",
+    "imageID": "docker.io/library/tide-stage-check-langgraph@sha256:50396b594f989941adec17d03681489bb95cf9b190de2c6ecdc0c492514c54fb",
+    "fixtureSHA256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4",
+    "tlsCertificateSHA256": "b71da70153fbe700d52478e5e7c47b1636cfe64a72d9f953a372569759c9c4d9",
+    "source": "new deterministic TLS fixture; original endpoint unchanged"
+  },
+  "fixture": {
+    "sourceSHA256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4",
+    "expectedStages": 4,
+    "expectedTasks": 3,
+    "expectedNativeExecutions": 14,
+    "independentTaskKeys": [
+      "first",
+      "third"
+    ],
+    "dependentStageKey": "second",
+    "workerWallClockSeconds": 60,
+    "executorInferenceDelayPerCallSeconds": 12
+  },
+  "workerImageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+  "developmentOverlayCount": 6,
+  "developmentOverlayChanges": "Append original failed A02 UID to the existing outcome/verifier allowlists; retain all previous scopes",
+  "budgetCapsWorkerDeadlinesAndProfilesChanged": false,
+  "limitations": [
+    "Worker overlap, accepted Stage dependency hold, all original charges/native archives and Project acceptance remain to be observed",
+    "Original failed attempt and its 25-cent charge remain retained",
+    "Separate verifier admission-fence Unknown and other role ordering findings remain open",
+    "Default timing and production adoption remain unqualified",
+    "Current first verifier input is pinned to an ancestor integration base, but revalidation rebuilds with the current branch head and blocks original Job activation; no clock or receipt reset performed"
+  ],
+  "initialObservation": {
+    "observedAt": "2026-10-04T11:51:20.022333+00:00",
+    "projectBudget": {
+      "costSpentCents": 3,
+      "tokensSpent": 60,
+      "windowStart": "2026-10-04T11:48:39Z"
+    },
+    "stageCount": 4,
+    "dependentTaskUID": "b333aa29-486a-49ce-8602-02aa7114d157",
+    "dependentExecutorAndVerifierIntentAbsent": true
+  },
+  "preparedBrowserAssertions": {
+    "syntaxCheckExit": 0,
+    "expectedTasks": 3,
+    "expectedEdges": 2,
+    "expectedWaveSizes": [
+      2,
+      1
+    ],
+    "executed": false
+  },
+  "runtimeStatus": "Executor recovery succeeded without overlap; original first verifier Job remains suspended after valid branch advancement",
+  "prospectiveAdmissionFinding": {
+    "error": "stage Task Job does not match protected dispatch receipt",
+    "originalFirstTaskUID": "d653300c-566c-4a11-a3fc-b31ae55bf0c1",
+    "originalThirdTaskUID": "519c32d0-313d-41c5-ba77-91261123aaf5",
+    "projectCostCents": 4,
+    "reservedTaskCentsEach": 10,
+    "dispatchIntentAbsent": true,
+    "unknownCharges": 0,
+    "correctionChecks": {
+      "recordedAt": "2026-10-04T11:59:27.748450+00:00",
+      "regressionRed": {
+        "exit": 1,
+        "topLevelFailures": 1,
+        "seconds": 2.267,
+        "logSHA256": "a9a8c36bb386d187e9837e5959d808f49e17cc33818ecbb0274c1b29f112ff0b"
+      },
+      "focusedFinal": {
+        "exit": 0,
+        "topLevelPasses": 27,
+        "subtestPasses": 101,
+        "packages": [
+          "github.com/jsquirrelz/tide/internal/budget\t3.415s",
+          "github.com/jsquirrelz/tide/internal/dispatch/podjob\t3.321s"
+        ],
+        "logSHA256": "a9a333ff8ae83c238a3ae822bbdcfc9ac4c9ae784d6dc0e741705ad1cb56757e"
+      }
+    }
+  },
+  "prospectiveCorrectionRollout": {
+    "operations": [
+      {
+        "operation": "image",
+        "exit": 0
+      },
+      {
+        "operation": "ready",
+        "exit": 0
+      }
+    ],
+    "projectUID": "fe17924f-73a7-4118-b76f-77e16c9925f8",
+    "heldTaskUIDs": [
+      "d653300c-566c-4a11-a3fc-b31ae55bf0c1",
+      "519c32d0-313d-41c5-ba77-91261123aaf5"
+    ],
+    "originalExecutionIDs": [
+      "tide-stage-task-2d372e0059da51e11cb2d61111bebbec2aeb9028",
+      "tide-stage-task-f80d9ef388e904c8d395b0a33dd128dcffb60008"
+    ],
+    "deploymentSpecExactExceptImage": true,
+    "managerPod": {
+      "name": "stage-manager-75dfb6b65-t5ptn",
+      "uid": "da5537be-4b73-4b9e-acbd-65d955e3ce0e",
+      "imageID": "sha256:461e7a8e5cd79aa134ce87453f7a542756c2dc60150216124064cb00774ba342",
+      "ready": true
+    },
+    "finishedAt": "2026-10-04T12:16:49.610021+00:00"
+  },
+  "prospectiveCorrectionEvidence": "stage-prospective-task-admission.json",
+  "actualExecutorWorkIntervals": {
+    "originalExecutors": [
+      {
+        "taskUID": "519c32d0-313d-41c5-ba77-91261123aaf5",
+        "path": "third.txt",
+        "podUID": "fe4dc4cc-1019-4a03-9bcd-69fb85139b79",
+        "executionID": "tide-stage-task-f80d9ef388e904c8d395b0a33dd128dcffb60008",
+        "jobUID": "6ab47912-420e-469b-b2ab-4bf175ca16f1",
+        "startedAt": "2026-10-04T12:18:01Z",
+        "finishedAt": "2026-10-04T12:18:37Z",
+        "exitCode": 0
+      },
+      {
+        "taskUID": "d653300c-566c-4a11-a3fc-b31ae55bf0c1",
+        "path": "first.txt",
+        "podUID": "4482f965-736b-4d72-864a-e59ec46f4894",
+        "executionID": "tide-stage-task-2d372e0059da51e11cb2d61111bebbec2aeb9028",
+        "jobUID": "2358b5d5-af14-4040-822e-b126a97318db",
+        "startedAt": "2026-10-04T12:18:40Z",
+        "finishedAt": "2026-10-04T12:19:13Z",
+        "exitCode": 0
+      }
+    ],
+    "overlapSeconds": 0,
+    "gapSeconds": 3.0,
+    "bothOriginalHeldAttemptsRecovered": true,
+    "actualWorkOverlapQualified": false
+  },
+  "verifierBaseFinding": {
+    "projectUID": "fe17924f-73a7-4118-b76f-77e16c9925f8",
+    "taskUID": "d653300c-566c-4a11-a3fc-b31ae55bf0c1",
+    "executionID": "tide-stage-check-a8b27c7b527eb2288c4033cf20e4fd739798c185",
+    "jobUID": "22f4c82b-137e-43b1-a3cb-f3ef77bf5010",
+    "jobSuspend": true,
+    "jobStatus": {
+      "conditions": [
+        {
+          "lastProbeTime": "2026-10-04T12:19:58Z",
+          "lastTransitionTime": "2026-10-04T12:19:58Z",
+          "message": "Job suspended",
+          "reason": "JobSuspended",
+          "status": "True",
+          "type": "Suspended"
+        }
+      ],
+      "ready": 0,
+      "terminating": 0,
+      "uncountedTerminatedPods": {}
+    },
+    "podUIDs": [],
+    "input": {
+      "commit": "44df3535a35f816e6bb1dceed37d545cc194386d",
+      "path": "task-check-input.json",
+      "sha256": "48e2e439b5834d5bd6bc1b3561103f7222338a04799d13598be7424d05927f5b",
+      "sourceUID": "d653300c-566c-4a11-a3fc-b31ae55bf0c1"
+    },
+    "retainedBaseCommit": "1169014db8361d188083bbaa9bd5e256f756a1a2",
+    "currentProjectBranchCommit": "01f3a4b79e37d48dcdea7070c3f2914c31ff7c0a",
+    "candidateCommit": "0d42814f28de3f0d9843627ebd66b7fc7024dd25",
+    "retainedBaseAncestorOfCurrentBranchExit": 0,
+    "baseChanged": true,
+    "state": "Running",
+    "reservationCents": 10,
+    "dispatchStartedAt": "2026-10-04T12:19:52Z",
+    "projectBudget": {
+      "costSpentCents": 7,
+      "tokensSpent": 140,
+      "windowStart": "2026-10-04T11:48:39Z"
+    }
+  },
+  "expiredVerifierRecovery": {
+    "correctiveEvidence": "stage-verifier-activation-recovery.json",
+    "sourceManifestSHA256": "dfe7d40f37166c68d685ac2b2c10a9b3b7a8030e1b9c98f8c621b088b8733cf2",
+    "managerImage": "sha256:be3f32de85fdf04a628f81121b4b5a211a6691bbd964488fd590a9c1c8a170fe",
+    "originalRecovery": {
+      "index": 17,
+      "observedAt": "2026-10-04T13:10:39.068309+00:00",
+      "state": "Unknown",
+      "settled": true,
+      "settledCostCents": 10,
+      "projectBudget": {
+        "costSpentCents": 17,
+        "tokensSpent": 140,
+        "unknownCostDispatches": 1,
+        "windowStart": "2026-10-04T11:48:39Z"
+      },
+      "originalJobCount": 0,
+      "originalPodCount": 0,
+      "originalIdentityAndClocksExact": true,
+      "projectUID": "fe17924f-73a7-4118-b76f-77e16c9925f8",
+      "taskUID": "d653300c-566c-4a11-a3fc-b31ae55bf0c1",
+      "executionID": "tide-stage-check-a8b27c7b527eb2288c4033cf20e4fd739798c185",
+      "jobUID": "22f4c82b-137e-43b1-a3cb-f3ef77bf5010",
+      "originalInput": {
+        "commit": "44df3535a35f816e6bb1dceed37d545cc194386d",
+        "path": "task-check-input.json",
+        "sha256": "48e2e439b5834d5bd6bc1b3561103f7222338a04799d13598be7424d05927f5b",
+        "sourceUID": "d653300c-566c-4a11-a3fc-b31ae55bf0c1"
+      },
+      "requestedAt": "2026-10-04T12:19:36Z",
+      "dispatchStartedAt": "2026-10-04T12:19:52Z",
+      "finishedAt": "2026-10-04T13:10:33Z",
+      "archiveCommit": "6c837b0faf826688ec20c327a1084211de2e07c7",
+      "archiveSHA256": "603b028d187689c895a2362152f3653a9d18b21f1c8aaec078339a09e8dca2c5",
+      "archiveMatchesOriginalReceipt": true,
+      "dependentTaskUnrequested": true,
+      "allAttemptClocksRetained": true
+    },
+    "originalObserverWindowExhausted": true,
+    "freshHappyPathAcceptance": false
+  }
+}

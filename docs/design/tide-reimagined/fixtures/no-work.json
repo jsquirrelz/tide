@@ -1,0 +1,38 @@
+{
+  "fixtureVersion": 1,
+  "name": "no-work",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "stages",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 8
+      }
+    },
+    {
+      "id": "root",
+      "uid": "fixture-root",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "noWork": {
+        "reason": "Existing output satisfies the revised outcome",
+        "evidenceRefs": [
+          "fixture:accepted-existing-output"
+        ]
+      },
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks"
+    }
+  ],
+  "expected": {
+    "valid": true
+  },
+  "notes": "No-work is explicit; runtime must still verify the current acceptance contract."
+}

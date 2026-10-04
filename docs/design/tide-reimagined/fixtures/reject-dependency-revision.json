@@ -1,0 +1,110 @@
+{
+  "fixtureVersion": 1,
+  "name": "reject-dependency-revision",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "stages",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 8
+      }
+    },
+    {
+      "id": "root",
+      "uid": "fixture-root",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "stages"
+    },
+    {
+      "id": "left",
+      "uid": "fixture-left",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "root",
+      "parentUID": "fixture-root",
+      "childMode": "tasks"
+    },
+    {
+      "id": "right",
+      "uid": "fixture-right",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "root",
+      "parentUID": "fixture-root",
+      "childMode": "tasks"
+    },
+    {
+      "id": "join",
+      "uid": "fixture-join",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "executionDependencies": [
+        {
+          "target": {
+            "kind": "Stage",
+            "name": "left",
+            "uid": "fixture-left"
+          },
+          "revision": 2,
+          "evidence": "accepted"
+        },
+        {
+          "target": {
+            "kind": "Stage",
+            "name": "right",
+            "uid": "fixture-right"
+          },
+          "revision": 1,
+          "evidence": "accepted"
+        }
+      ],
+      "parent": "root",
+      "parentUID": "fixture-root",
+      "childMode": "tasks"
+    },
+    {
+      "id": "l",
+      "uid": "fixture-l",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "left",
+      "parentUID": "fixture-left"
+    },
+    {
+      "id": "r",
+      "uid": "fixture-r",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "right",
+      "parentUID": "fixture-right"
+    },
+    {
+      "id": "j",
+      "uid": "fixture-j",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "join",
+      "parentUID": "fixture-join"
+    }
+  ],
+  "expected": {
+    "valid": false,
+    "reason": "DependencyRevisionMismatch"
+  },
+  "notes": "Left and right are independent; join requires accepted outcomes of both."
+}

@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS: scoped real-data desktop pin persistence through reload, named restoration after explicit unpin, and reset",
+  "scope": "A12/A13 persistent pane selection in the production workbench using retained A02 Project data",
+  "browser": "Chrome/154.0.8037.93",
+  "projectUID": "fe17924f-73a7-4118-b76f-77e16c9925f8",
+  "pinnedTaskUID": "d653300c-566c-4a11-a3fc-b31ae55bf0c1",
+  "selectedTaskUID": "519c32d0-313d-41c5-ba77-91261123aaf5",
+  "checks": {
+    "pinnedNativeAccountingRendered": true,
+    "pinSurvivesReset": true,
+    "namedPinRestoredAfterExplicitUnpin": true,
+    "pinSurvivesMove": true,
+    "pinSurvivesScopeSelection": true,
+    "keyboardGeometrySurvivesReload": true,
+    "pinLostOnReload": false,
+    "namedGeometryRestored": true,
+    "namedRestoreHasPin": true
+  },
+  "runtimeExceptions": 0,
+  "httpFailures": 0,
+  "apiInterception": false,
+  "backendMutations": false,
+  "browserURLAndAffectedLocalStorageRestored": true,
+  "privateEvidenceDirectory": "/tmp/tide-workbench-pin-persistence-20261004/browser-green-ready",
+  "captureSHA256": "69a45d1c1e573542c4a62b01f9732076d9488490d5479e40427b6c6663c0e6d6",
+  "sources": {
+    "dashboard/web/src/workbench/Workbench.tsx": "8e8c2a0543b8b504187a719e91a5996b80558a5d343b019b22ad993fe5a83a18",
+    "dashboard/web/src/workbench/DockLayout.tsx": "a7cdf27d63e5450f251de3c4a016ede0b7d53367aaaaae14219655637c13bf5f",
+    "dashboard/web/src/workbench/layout.ts": "a12eda379fffedd6419c038e5809422e0ebcc8c0cf9617050949b4f3bf06c8b7"
+  },
+  "screenshots": {
+    "after-named-restore.png": "4330cf96ad6ce9253dc5df5f0fdf7a2268f26d483d689972d2ee7ad9bade680d",
+    "after-reload.png": "1f085560e002474fca6e34bdd76b7221b7fd4095f0b2de77feb3e14dfc545246",
+    "after-reset.png": "ed58e8aab3cc382e796ea51cbaa20bb379cab0c5294e1cf2e0eb2c7a657a6861",
+    "pinned-after-selection.png": "b40e805489d7cd51578d2b64ed196fa110466cfb1098bf2f5c5dd334baafc730",
+    "pinned-moved.png": "fe5689f066c0bd9c450e3e148b28f981ae46d8355dc66887c57560892b3dff6e"
+  },
+  "driverCorrection": "First named-restore observation omitted the name after reload; original capture retained. Corrected driver re-enters the name and observes geometry restoration. Pin loss occurs in both observations.",
+  "implementationChanged": true,
+  "fixQualified": true,
+  "fullWorkbenchQualified": false,
+  "privateCandidate": {
+    "path": "/tmp/tide-workbench-pin-persistence-20261004",
+    "applied": true,
+    "focusedTests": {
+      "exit": 0,
+      "files": 3,
+      "tests": 13,
+      "seconds": 4.8,
+      "logSHA256": "bc21ab32dada6a887f78c49c50f1b3344d88c21b9d7c1bd77c8f15ee8a7b2908"
+    },
+    "red": {
+      "exit": 1,
+      "executed": 1,
+      "focusSkips": 4,
+      "logSHA256": "2913c2e5a0919518b0389636ea03b9cc714a49275d9318514079714a05fa1fc4"
+    },
+    "intermediateFindings": [
+      "isolated identity suite first lacked existing legacy adapter dependency",
+      "Node Web Storage getter is unavailable in Vitest 1; reading window.localStorage also returns unavailable; Dock interaction fixture supplies standard string storage only"
+    ],
+    "fullFrontendOrBuildQualified": true,
+    "browserFixQualified": true,
+    "canonicalBeforeHashesStillExact": false,
+    "applicationNote": "Applied after the frozen Go runner terminated; canonical source now includes the candidate and two test typing corrections",
+    "productionBuildQualified": true,
+    "repositoryFrontend": {
+      "initialMakeExit": 2,
+      "initialFailure": "TypeScript rejects unsupported exact option in two new getByRole test calls",
+      "initialLogSHA256": "dc33aa1789ea0ba9009ccb0f9450370e173411429fd3be951559e50dd51edd8b",
+      "correction": "Remove unsupported exact option; exact string role names remain",
+      "correctedCommand": "npm run build && npm run test",
+      "correctedExit": 1,
+      "typecheckAndProductionBuildPassed": true,
+      "testFiles": 52,
+      "passedFiles": 48,
+      "failedFiles": 4,
+      "tests": 441,
+      "passedTests": 404,
+      "failedTests": 37,
+      "testDurationSeconds": 34.36,
+      "failure": "Existing App, view-switcher, NodeDetailPanel and ResizeHandle cases encounter undefined localStorage in the current test runtime; no baseline attribution or suite qualification claimed",
+      "newLayoutTestsPassed": 5,
+      "newDockTestsPassed": 2,
+      "testLogSHA256": "a509c2b337c10e16d97f8de0efbc792b9f9a5ade7ff123b45e8c724bd90abd01",
+      "embeddedAssetsRegenerated": false,
+      "imageRolledOut": false,
+      "browserCorrectionQualified": false,
+      "followup": {
+        "command": "make dashboard-frontend",
+        "exit": 0,
+        "files": 52,
+        "tests": 441,
+        "seconds": 44.64,
+        "logSHA256": "2b291a7baac70b7b28df1f979eb98c470881570cf2aa2953d5da021a8065a3aa",
+        "embeddedAssetsRegenerated": true,
+        "embeddedAssetsMatch": true,
+        "telemetryMarkerPresent": true
+      }
+    }
+  },
+  "originalFailure": {
+    "status": "FAIL: pane pin is lost on reload and is absent from named layout restoration",
+    "checks": {
+      "pinSurvivesMove": true,
+      "pinSurvivesScopeSelection": true,
+      "keyboardGeometrySurvivesReload": true,
+      "pinLostOnReload": true,
+      "namedGeometryRestored": true,
+      "namedRestoreHasPin": false
+    },
+    "privateEvidenceDirectory": "/tmp/tide-stage-historical-check-cleanup-20261004/pins-observation-corrected",
+    "captureSHA256": "fe6f0e97dbc4fb2a24c948248ebfb2b102955d8d071bc5160ba1c715c5042007",
+    "screenshots": {
+      "after-named-restore.png": "28e7d5cc00309635d782ac7f3a250e685a93a7f0b90d700cfc9b6b23a4e1542e",
+      "after-reload.png": "fbd8668caed1122b8d1ee98663bad3179f8ed68872de66aebffae79bf0de74b2",
+      "pinned-after-selection.png": "dc7b41efd026df87609de09892d8c165f92f27ff9dbeadc699b568946df8a0b8",
+      "pinned-moved.png": "b0f89c209d9e2826001457196af26da71bc0ab0d63e25fe243d2507aed8ab17a"
+    }
+  },
+  "productionQualified": false,
+  "recordedAt": "2026-10-04T19:14:08.878403+00:00",
+  "source": {
+    "sourceFiles": 1621,
+    "sourceManifestSHA256": "72d3ebcd43bc8151fd03ee62a09b09f17ab34173e28bd1bcd1d88081e473a873",
+    "newFiles": [
+      "cmd/dashboard/embed/dist/assets/index-C6G9lojv.js",
+      "dashboard/web/dist/assets/index-C6G9lojv.js",
+      "dashboard/web/src/workbench/DockLayout.test.tsx"
+    ],
+    "changed": [
+      "cmd/dashboard/embed/dist/index.html",
+      "dashboard/web/dist/index.html",
+      "dashboard/web/src/__tests__/setup.ts",
+      "dashboard/web/src/workbench/DockLayout.tsx",
+      "dashboard/web/src/workbench/Workbench.tsx",
+      "dashboard/web/src/workbench/layout.test.ts",
+      "dashboard/web/src/workbench/layout.ts"
+    ],
+    "removedGeneratedBundleFiles": [
+      "cmd/dashboard/embed/dist/assets/index-dw4vdXXs.js",
+      "dashboard/web/dist/assets/index-dw4vdXXs.js"
+    ],
+    "GoInputsUnchanged": true
+  },
+  "allSourceInputsExact": true,
+  "build": {
+    "binaryBuildExit": 0,
+    "binaryBuildSeconds": 40.68584306538105,
+    "binarySHA256": "baf5ce2a9754a92c450b4902fadea678c5c3df67a43a2db880879dabe9c9ab61",
+    "sourceFiles": 1621,
+    "sourceManifestSHA256": "72d3ebcd43bc8151fd03ee62a09b09f17ab34173e28bd1bcd1d88081e473a873",
+    "overlayCount": 0,
+    "tag": "tide-workbench-pins-dashboard:20261004-canonical",
+    "image": "sha256:70a4a2e1ef3346e0e9dc6da41fa2c53efb192694722be7a08477be0bbc46c11c",
+    "imageBuildExit": 0,
+    "finishedAt": "2026-10-04T19:06:33.317766+00:00"
+  },
+  "runtimePod": {
+    "name": "stage-dashboard-6cf65f57c4-5qrpj",
+    "uid": "148c5e3b-93cb-4237-a774-e923dde231a3",
+    "imageID": "sha256:70a4a2e1ef3346e0e9dc6da41fa2c53efb192694722be7a08477be0bbc46c11c",
+    "ready": true,
+    "deploymentUID": "3cde1033-bfb4-4d73-9624-ce6eadc77a18",
+    "settingsExactApartFromImage": true
+  },
+  "storageCorrection": {
+    "rootNode": "22.22.1",
+    "frontendNode": "26.0.0",
+    "cause": "Vitest 1 skips browser globals already present in Node, leaving the unavailable Node storage getter; bind actual jsdom local/session stores in test setup",
+    "isolatedExistingRed": {
+      "exit": 1,
+      "tests": 11,
+      "logSHA256": "b2535ea5cf59d62227852091158fe66bfd3f3a847efffc962760ccea3dc56436"
+    },
+    "focusedGreen": {
+      "exit": 0,
+      "tests": 13,
+      "logSHA256": "ae38836dacb2eb81a34676d47e09aa858a45957df68dcbd53bfc1ca0218f5987"
+    },
+    "productionStorageFallbackAdded": false,
+    "dockUsesActualJsdomStorage": true
+  },
+  "runtimePreservation": {
+    "projects": 20,
+    "accountingSpecsReferencesUnchanged": true,
+    "imageOnlyDeploymentChange": true,
+    "managerRolledOut": false
+  },
+  "browserQualification": {
+    "viewport": {
+      "width": 1440,
+      "height": 960
+    },
+    "runtimeExceptions": 0,
+    "httpFailures": 0,
+    "afterReloadAndNamedRestoreVisuallyInspected": true,
+    "pinnedBudgetMatchesOriginalNativeLedger": true,
+    "browserURLAndAffectedLocalStorageRestored": true,
+    "initialIdentityOnlyCaptureRetained": "/tmp/tide-workbench-pin-persistence-20261004/browser-green",
+    "initialCaptureLimitation": "Pin identity passed while some panes still loading; final capture waits for rendered exact accounting"
+  },
+  "limitations": [
+    "Scoped desktop pin defect closure does not qualify full A12/A13 or all workbench behavior",
+    "Task-selected dispatch roster remains Project-wide and Unknown blocker headline needs correction",
+    "Current broad Stage protocol watchdog failure remains retained",
+    "Full adoption and production remain unqualified"
+  ]
+}
