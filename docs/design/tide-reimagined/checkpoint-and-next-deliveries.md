@@ -49,8 +49,9 @@ all seven images from repository archives. The namespace-inventory correction
 on `1b11959f` now has clean native A01 acceptance (six settled roles / 6 fixture
 cents / 120 tokens), with a demonstrated 1,002-second parent contention delay.
 See [clean A01 evidence](evidence/stage-clean-a01-direct-two.json). The focused
-contention correction needs separate lint/unit/build/runtime qualification;
-concurrent acceptance and fresh workbench correlation remain the next delivery.
+contention correction on `a0fbf612` now passes lint, unit and all seven clean
+repository image builds. Fresh A02 is running with unchanged fixture/caps;
+concurrent acceptance and fresh workbench correlation remain unqualified.
 
 ## Next bounded milestone: concurrent execution and acceptance
 

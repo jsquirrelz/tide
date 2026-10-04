@@ -6803,3 +6803,56 @@ and disjointly; both new regressions belong to `test-controller-stage-protocol`
 acceptance scenarios and does not turn the earlier full Stage failure into PASS.
 The reviewed source correction and its bounded evidence are ready for a local
 checkpoint; no push or production deployment is implied.
+
+
+### 2026-10-04 — Contention correction clean rebuild and fresh A02 start
+
+Local checkpoint `a0fbf612a495da72346cb8660f53e0c9b9d09ba6` preserves the
+focused source correction, regressions and qualification. Normal commit hooks
+ran; chart hooks were naturally inapplicable, with no explicit skip. Only the
+three unrelated planning edits remain tracked modifications, and their captured
+hashes are exact. The earlier clean native A01 result is preserved separately in
+`06ea7d24`; the original preservation branch remains unchanged.
+
+A fresh Git archive of `a0fbf612` matches all 1,640 committed qualification
+inputs; three established ignored dashboard/web/dist files are absent, while
+committed embedded outputs match. Archive SHA256:
+`bb920115acd1127fa5a4c50b970cfa8c1a8b1d8bc9e1f2c60b7319cfc39d276f`.
+The initial archive check used the wrong output-directory prefix and stopped
+before build-script preparation; an attempted invocation found no script and
+ran no build. The check was corrected against the previous verified ignored-file
+list, without adding overlays or altering source.
+
+All seven serial repository Dockerfile builds PASS: manager 81.608s,
+dashboard 25.635s, worker 1.729s, credproxy 1.531s, push 1.393s, reporter 1.761s,
+Git HTTP 0.961s. Five companion config identities match the preceding clean
+build. Host CLI from the same archive PASSes in 56.032s, Go 1.26.3 darwin/amd64,
+SHA256 `da67e4598005cfd4ae8185cb575d76fc18845ff9ae542416aab8174688ddcb2b`.
+Only changed manager/dashboard images were loaded into the dedicated Kind
+cluster (exit 0, 36.757s); all seven runtime manifest/config identities verify
+through CRI. Zero development overlays or historical image bases were used.
+Cache-assisted procedure reproducibility is proven at this scope; universally
+byte-identical rebuilds and snapshot-pinned OS package repositories are not.
+
+Only isolated Deployment UID `06067e0c-8e39-4351-aeff-ac3cdd84fbef` was updated.
+Its new Ready Pod `stage-manager-77bc796ccd-kxhzm`, UID
+`64b4c770-8e8a-4f1e-ba17-ec1c3296f194`, has zero restarts and exact clean image
+`docker.io/library/tide-stage-qualified-manager@sha256:60a6b515442e7cc64569bb65fd14e142b1966cb5bdf663d6ef6e96b5bc007042`.
+Explicit development opt-in, namespace boundary, policies, profiles and volumes
+remain in place. Original deployments and their historical records are retained.
+
+Fresh A02 Project `repository-a02-parallel-1791155808`, UID
+`cc414d97-adaa-4a88-a875-603f9a4e4246`, was created at 23:17:32 UTC through the
+clean CLI (exit 0, 3.462s). The unchanged canonical inference fixture and parallel
+template retain Project cap 200 cents, Stage verification 20 cents / 12 minutes,
+zero quality repairs and existing worker clocks. No UID allowlist patch was
+performed. The retained observer captures actual Jobs/Pods/conditions and exits
+unsuccessfully on settled Unknown; its original 1,200 x 2-second bound remains.
+Expected structure without retries is four Stages, three Tasks, fourteen roles
+and 14 fixture cents / 280 tokens, but these are prospective assertions, not
+observed acceptance. Actual executor overlap, accepted branch/dependency hold,
+pinned verifier base, exact charges and root/Project acceptance must still pass.
+Fresh browser correlation is NOT RUN. Build/runtime-start evidence is in
+[evidence/stage-planner-contention.json](evidence/stage-planner-contention.json);
+private observations are at
+`/tmp/tide-stage-planner-contention-20261004/a02-parallel`.
