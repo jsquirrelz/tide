@@ -1,0 +1,83 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	batchv1 "k8s.io/api/batch/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func stageTaskCheckActivationExpired(e *tidev1.StageTaskCheckExecution, now time.Time) bool {
+	return e != nil && e.DispatchStartedAt != nil && !now.Before(e.DispatchStartedAt.Add(stageJobActivationWindow))
+}
+
+// Suspended Jobs have no Kubernetes active deadline. Retain an Unknown decision
+// under the original cleanup Lease once the original activation window expires,
+// then stop exact original work before conservative accounting. Retries neither
+// renew transport nor reset the attempt's clock, and late output cannot revoke
+// this durable decision. An already activated Job keeps ordinary completion.
+func (r *TaskReconciler) expireStageTaskCheckActivation(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease) (bool, error) {
+	e := task.Status.StageCheckExecution
+	if e == nil || e.State != stageExecutionRunning || e.JobUID == "" || e.Settled || e.Output != nil || !stageTaskCheckActivationExpired(e, time.Now()) {
+		return false, nil
+	}
+	var job batchv1.Job
+	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: e.JobName}, &job); err != nil {
+		return false, client.IgnoreNotFound(err)
+	}
+	if !stageTaskCheckNeverActivated(&job) {
+		return false, nil
+	}
+	if _, _, err := stageadmission.RecoverTaskCheckOutput(ctx, repo, task); !errors.Is(err, stageadmission.ErrTaskCheckOutputMissing) {
+		return false, err
+	}
+	if err := r.checkStageTaskCheckRecoveryJob(ctx, task, &job); err != nil {
+		return true, err
+	}
+	check := func(ctx context.Context, current *tidev1.Task, _ *tidev1.StageTaskCheckExecution) error {
+		if err := lease.CheckProject(ctx, project); err != nil {
+			return err
+		}
+		if _, err := r.stageTaskCheckDispatchedIdentity(ctx, current); err != nil {
+			return err
+		}
+		if _, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, current); err != nil {
+			return err
+		}
+		if !stageTaskCheckActivationExpired(current.Status.StageCheckExecution, time.Now()) {
+			return fmt.Errorf("task check activation window changed during expiry recovery")
+		}
+		var fresh batchv1.Job
+		if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(&job), &fresh); err != nil {
+			return err
+		}
+		if err := checkStageTaskCheckAccountingJobIdentity(current, &fresh); err != nil {
+			return err
+		}
+		if fresh.UID != job.UID || fresh.ResourceVersion != job.ResourceVersion || !stageTaskCheckNeverActivated(&fresh) {
+			return fmt.Errorf("task check Job changed during activation expiry recovery")
+		}
+		return r.fenceStageTaskRecoveryJob(ctx, &fresh)
+	}
+	next := e.DeepCopy()
+	next.State = stageExecutionUnknown
+	finished := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+	next.FinishedAt = &finished
+	terminal, err := (stageadmission.TaskCheckExecutionStore{Reader: r.Deps.CompletionReader, Status: r.Status(), Check: check}).Write(ctx, task, next)
+	if err != nil {
+		return true, err
+	}
+	err = r.stopStageTaskCheckUnknownWork(ctx, terminal, func(ctx context.Context) error { return lease.CheckProject(ctx, project) })
+	return true, err
+}
+
+func stageTaskCheckNeverActivated(job *batchv1.Job) bool {
+	return job.Spec.Suspend != nil && *job.Spec.Suspend && job.Annotations[stageJobActivatedAnnotation] == "" && job.Status.StartTime == nil && job.Status.CompletionTime == nil && job.Status.Active == 0 && job.Status.Succeeded == 0 && job.Status.Failed == 0 && !isJobSucceeded(job) && !isJobFailed(job)
+}

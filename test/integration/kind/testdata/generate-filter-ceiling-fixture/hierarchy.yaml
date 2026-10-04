@@ -16,7 +16,10 @@
 # level="project", project_controller.go) — its round is chart-default-N
 # only, proven by the OTHER three trees' explicit override.
 #
-# N=2 is deliberately AT the ceiling: every Project below sets
+# The Project chart default is N=3. Hosting Projects keep their Project
+# maxShape at 2, so unrelated root planning parks before creating any
+# siblings. gf-project-project alone overrides the Project ceiling to 3.
+# Lower-level N=2 is deliberately AT the ceiling: every Project below sets
 # spec.fanout.maxShape: 2 (Phase 56 D-10's per-Project rail override,
 # ResolveTidepoolRails), matching the n:2 chart default
 # (subagent.generateFilter.levels.<level>.n) the Ginkgo spec's helm upgrade
@@ -229,5 +232,5 @@ spec:
     task: auto
     pauseBetweenWaves: false
   fanout:
-    maxShape: 2
+    maxShape: 3
   maxAttemptsPerTask: 3

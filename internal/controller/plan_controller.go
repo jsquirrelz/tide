@@ -263,6 +263,12 @@ func (r *PlanReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 //
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tideprojectv1alpha3.Plan) (ctrl.Result, bool, error) {
+	// Recover a persisted verdict before child/dispatch early returns.
+	if plan.Status.Phase == tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		res, err := recoverLevelVerifyHalt(ctx, r.Client, r.resolveProjectForPlan(ctx, plan), &plan.Status.LoopStatus)
+		return res, true, err
+	}
+
 	// Phase 59 FAN-04 T-59-07-02: a scratch Plan synthesized by
 	// ensureRungHostingChain (hosting_chain.go) for a phase/milestone/
 	// project-rung generate-and-filter round is a materialization anchor
@@ -1437,7 +1443,7 @@ func (r *PlanReconciler) dispatchPlanVerifier(ctx context.Context, plan *tidepro
 	}
 
 	if r.Deps.ReserveEstimateCents > 0 {
-		r.Deps.Reservations.ReserveForProject(project, string(plan.UID), r.Deps.ReserveEstimateCents)
+		r.Deps.Reservations.ReserveNonExecutorForProject(project, string(plan.UID), r.Deps.ReserveEstimateCents)
 		reserved = true
 	}
 	releaseOnError := func() {

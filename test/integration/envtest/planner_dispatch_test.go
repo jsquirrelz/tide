@@ -342,12 +342,13 @@ var _ = Describe("Phase 40-04 D-02 — subagent.levels override-key mapping reso
 		waitITCacheSync(lrProjectName, &tideprojectv1alpha3.Project{})
 
 		// Bypass init-Job/PVC ceremony (mirrors boundary_push_test.go's makeProjectBP
-		// helper): stamping BranchName lets reconcilePhase3Lifecycle — and its Step 0b
-		// project-level planner dispatch — run without a real init Pod completing.
+		// helper): stamp the completed Git setup this model-resolution test bypasses.
+		// Planning follows Git initialization, so BranchName alone is insufficient.
 		var gotProj tideprojectv1alpha3.Project
 		Expect(mgrClient.Get(ctx, types.NamespacedName{Name: lrProjectName, Namespace: "default"}, &gotProj)).To(Succeed())
 		projPatch := client.MergeFrom(gotProj.DeepCopy())
 		gotProj.Status.Git.BranchName = "tide/run-" + lrProjectName + "-1700000000"
+		gotProj.Status.Git.CloneComplete = true
 		Expect(k8sClient.Status().Patch(ctx, &gotProj, projPatch)).To(Succeed())
 
 		// The suite-registered (background) ProjectReconciler carries no SigningKey

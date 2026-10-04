@@ -1,0 +1,188 @@
+package controller
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"reflect"
+
+	"github.com/go-git/go-git/v5/plumbing"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	. "github.com/onsi/gomega"
+	batchv1 "k8s.io/api/batch/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project) {
+	// Accounting recovery above completed under a billing hold. Acceptance is a
+	// separate effect and must recheck the current gates after that hold clears.
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+	Expect(err).NotTo(HaveOccurred())
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
+	Expect(err).NotTo(HaveOccurred())
+	executor, check := task.Status.StageExecution.DeepCopy(), task.Status.StageCheckExecution.DeepCopy()
+	spent := project.Status.Budget.CostSpentCents
+	r.StageTaskDispatchEnabled = true
+	assertHeld := func() {
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		Expect(err).To(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		_, _, err = stageadmission.ReadTaskAcceptance(ctx, repo, task.Namespace, *task.Spec.ProjectRef, input.Subject.Task, executor.ID)
+		Expect(errors.Is(err, stageadmission.ErrTaskAcceptanceMissing)).To(BeTrue())
+		branch, err := repo.Reference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), false)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(branch.Hash().String()).To(Equal(input.BaseCommit))
+	}
+	assertHeld() // Existing Project billing halt holds publication, not settlement.
+	meta.RemoveStatusCondition(&project.Status.Conditions, tidev1.ConditionBillingHalt)
+	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold acceptance"})
+	Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+	assertHeld()
+	meta.RemoveStatusCondition(&task.Status.Conditions, tidev1.ConditionVerifyHalt)
+	Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+	model := r.Deps.VerifyDefaults.Model
+	r.Deps.VerifyDefaults.Model = "changed-check-runtime"
+	assertHeld()
+	r.Deps.VerifyDefaults.Model = model
+	checkJob := &batchv1.Job{}
+	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Status.StageCheckExecution.JobName}, checkJob)).To(Succeed())
+	checkJob.Spec.Suspend = new(true)
+	Expect(k8sClient.Update(ctx, checkJob)).To(Succeed())
+	assertHeld()
+	checkJob.Spec.Suspend = new(false)
+	Expect(k8sClient.Update(ctx, checkJob)).To(Succeed())
+	lost := errors.New("lost accepted effect response")
+	injected := false
+	// Fail the first Task read after the actual compare-and-set. The checkpoint
+	// is promoted but supplies no accepted prerequisite until receipt recovery.
+	r.Deps.CompletionReader = &stageTaskAcceptanceReadFault{Reader: k8sClient, get: func(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+		if _, ok := obj.(*tidev1.Task); ok && key == client.ObjectKeyFromObject(task) && !injected {
+			branch, err := repo.Reference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), false)
+			if err == nil && branch.Hash().String() == input.CandidateCommit {
+				injected = true
+				return lost
+			}
+		}
+		return k8sClient.Get(ctx, key, obj, opts...)
+	}}
+	_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+	Expect(errors.Is(err, lost)).To(BeTrue())
+	Expect(injected).To(BeTrue())
+	r.Deps.CompletionReader = k8sClient
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	_, _, err = stageadmission.VerifyAcceptedTask(ctx, k8sClient, repo, task)
+	Expect(errors.Is(err, stageadmission.ErrTaskAcceptanceMissing)).To(BeTrue())
+	interruptions := make([]map[string]any, 1, 3)
+	interruptions[0] = map[string]any{"boundary": "integration-promotion", "taskResourceVersion": task.ResourceVersion, "accepted": false}
+	injected = false
+	r.Deps.CompletionReader = &stageTaskAcceptanceReadFault{Reader: k8sClient, get: func(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+		if _, ok := obj.(*tidev1.Task); ok && key == client.ObjectKeyFromObject(task) && !injected {
+			_, _, err := stageadmission.ReadTaskAcceptance(ctx, repo, task.Namespace, *task.Spec.ProjectRef, input.Subject.Task, executor.ID)
+			if err == nil {
+				injected = true
+				return lost
+			}
+		}
+		return k8sClient.Get(ctx, key, obj, opts...)
+	}}
+	_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+	Expect(errors.Is(err, lost)).To(BeTrue())
+	Expect(injected).To(BeTrue())
+	r.Deps.CompletionReader = k8sClient
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	retained, _, err := stageadmission.VerifyAcceptedTask(ctx, k8sClient, repo, task)
+	Expect(err).NotTo(HaveOccurred())
+	interruptions = append(interruptions, map[string]any{"boundary": "acceptance-retention", "taskResourceVersion": task.ResourceVersion, "acceptance": retained})
+	previousClient := r.Client
+	conditionFault := &stageTaskAcceptanceConditionFault{Client: previousClient, cause: lost}
+	r.Client = conditionFault
+	_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+	Expect(errors.Is(err, lost)).To(BeTrue())
+	Expect(conditionFault.injected).To(BeTrue())
+	r.Client = previousClient
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	interruptions = append(interruptions, map[string]any{"boundary": "accepted-condition", "taskResourceVersion": task.ResourceVersion, "acceptance": retained, "conditions": task.Status.Conditions})
+	for range 2 {
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	}
+	ref, record, err := stageadmission.VerifyAcceptedTask(ctx, k8sClient, repo, task)
+	Expect(err).NotTo(HaveOccurred(), "complete independent evidence must be published through Task reconciliation")
+	Expect(record.Verification.ID).To(Equal(task.Status.StageCheckExecution.ID))
+	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
+	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold future work after acceptance"})
+	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+	r.Deps.VerifyDefaults.Model = "future-check-model"
+	_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+	Expect(err).NotTo(HaveOccurred(), "future admission configuration and billing must not revoke retained accepted work")
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
+	// Retained acceptance stays readable when new dispatch is disabled and its
+	// original check Job is gone. No new charge or execution identity is created.
+	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: task.Status.StageCheckExecution.JobName, Namespace: task.Namespace}}
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(job), job)).To(Succeed())
+	Expect(k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+	r.StageTaskDispatchEnabled = false
+	_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
+	recovered, _, err := stageadmission.VerifyAcceptedTask(ctx, k8sClient, repo, task)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(recovered).To(Equal(ref))
+	Expect(reflect.DeepEqual(task.Status.StageExecution, executor)).To(BeTrue())
+	Expect(reflect.DeepEqual(task.Status.StageCheckExecution, check)).To(BeTrue())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(spent))
+	if path := os.Getenv("TIDE_STAGE_TASK_ACCEPTANCE_EVIDENCE"); path != "" {
+		branch, err := repo.Reference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), false)
+		Expect(err).NotTo(HaveOccurred())
+		raw, err := json.MarshalIndent(map[string]any{"qualification": "actual envtest Task reconciliation, Lease, integration publication and immutable acceptance; fixture worker outcomes, commands and artifact hashes; no inference/Kind/browser runtime qualification", "task": task, "project": project, "acceptance": ref, "record": record, "projectBranchHead": branch.Hash().String(), "interruptions": interruptions}, "", "  ")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(path, append(raw, '\n'), 0600)).To(Succeed())
+	}
+}
+
+// Only the observed read boundary is interrupted; all writes remain real API writes.
+type stageTaskAcceptanceReadFault struct {
+	client.Reader
+	get func(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error
+}
+
+func (r *stageTaskAcceptanceReadFault) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return r.get(ctx, key, obj, opts...)
+}
+
+type stageTaskAcceptanceConditionFault struct {
+	client.Client
+	cause    error
+	injected bool
+}
+
+func (c *stageTaskAcceptanceConditionFault) Status() client.SubResourceWriter {
+	return &stageTaskAcceptanceStatusFault{SubResourceWriter: c.Client.Status(), owner: c}
+}
+
+type stageTaskAcceptanceStatusFault struct {
+	client.SubResourceWriter
+	owner *stageTaskAcceptanceConditionFault
+}
+
+func (w *stageTaskAcceptanceStatusFault) Patch(ctx context.Context, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+	if err := w.SubResourceWriter.Patch(ctx, obj, patch, opts...); err != nil {
+		return err
+	}
+	if task, ok := obj.(*tidev1.Task); ok && meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady") && !w.owner.injected {
+		w.owner.injected = true
+		return w.owner.cause
+	}
+	return nil
+}

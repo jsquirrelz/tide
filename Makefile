@@ -16,6 +16,10 @@ endif
 # tools. (i.e. podman)
 CONTAINER_TOOL ?= docker
 
+# Unit package timeout; serial qualification may override this without changing
+# the default package deadline or CI wall-time gate.
+UNIT_GO_TEST_TIMEOUT ?= 360s
+
 # Integration test budget knobs. The outer timeout protects the shell command;
 # KIND_GO_TEST_TIMEOUT must exceed the kind suite's helm --wait window.
 #
@@ -96,20 +100,26 @@ vet: demo-fixture ## Run go vet against code.
 	go vet ./...
 
 .PHONY: test
-test: manifests generate fmt vet setup-envtest ## Run the UNIT tier (TEST-01: -short skips the slow leader-election envtest; excludes the test/integration tier — that runs via test-int-fast/test-int).
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -short -timeout 360s $$(go list ./... | grep -v /e2e | grep -v /test/integration) -coverprofile cover.out
+test: manifests generate fmt vet setup-envtest ## Run TEST-01 after preparation; Git protocols and the full controller API suite run in TEST-02.
+	$(MAKE) test-only
 
 .PHONY: test-only
-test-only: ## Run the UNIT tier without re-running manifests/generate/fmt/vet/setup-envtest (assumes prep already done). Used by CI's TEST-01 timing assertion. Integration tier excluded (runs via test-int-fast).
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -short -timeout 360s $$(go list ./... | grep -v /e2e | grep -v /test/integration) -coverprofile cover.out
+test-only: ## Run TEST-01 with its existing watchdog; preserve controller helper tests and combine their coverage.
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -short -timeout $(UNIT_GO_TEST_TIMEOUT) $$(go list ./... | grep -v /e2e | grep -v /test/integration | grep -Ev '/internal/(controller|stage)(/|$$)|/pkg/git(/|$$)') -skip '^TestVerificationLoopAccounting' -coverprofile cover.out
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -short -timeout $(UNIT_GO_TEST_TIMEOUT) ./internal/controller/... -skip '^(TestControllers$$|TestStage|TestNative)' -coverprofile cover-controller-unit.out
+	tail -n +2 cover-controller-unit.out >> cover.out
+
+.PHONY: verify-test-tiers
+verify-test-tiers: ## Verify complete, disjoint TEST-01/TEST-02 routing from Go's test inventory and the actual Makefile selectors.
+	python3 hack/scripts/check_test_tiers.py
 
 .PHONY: test-leader-election
 test-leader-election: manifests generate fmt vet setup-envtest ## Run the slow CTRL-03 leader-election envtest (~60s; excluded from `make test`).
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -timeout 180s -v -ginkgo.focus="Leader Election"
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -run '^TestControllers$$' -timeout 180s -v -ginkgo.focus="Leader Election"
 
 .PHONY: test-heavy
 test-heavy: manifests generate fmt vet setup-envtest ## Run the heavy controller envtests extracted from the unit tier (Phase 38 DEBT-03; selects Ginkgo Label("heavy")).
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -timeout 20m -v -ginkgo.v -ginkgo.label-filter='heavy'
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -run '^TestControllers$$' -timeout 20m -v -ginkgo.v -ginkgo.label-filter='heavy'
 
 ##@ Phase 4 kind-harness E2E (plan 04-14)
 
@@ -153,10 +163,15 @@ test-int: manifests generate fmt vet setup-envtest test-int-kind-prep ## Run ful
 	@set -e; \
 	export KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)"; \
 	export TIDE_BINARY="$$(pwd)/bin/tide"; \
-	echo "=== Layer A (envtest, Ginkgo-only, no retries) ==="; \
-	go test ./test/integration/envtest/... -v -timeout=10m -ginkgo.v --ginkgo.label-filter='envtest'; \
-	echo "=== Layer A2 (heavy controller envtests, Phase 38 DEBT-03, no retries) ==="; \
-	go test ./internal/controller/... -timeout 20m -ginkgo.v -ginkgo.label-filter='heavy'; \
+	$(MAKE) test-envtest; \
+	$(MAKE) test-stage-protocol; \
+	$(MAKE) test-native-git-protocol; \
+	$(MAKE) test-financial-protocol; \
+	$(MAKE) test-controller-stage-protocol; \
+	$(MAKE) test-controller-outcome-protocol; \
+	$(MAKE) test-controller-outcome-completion; \
+	$(MAKE) test-controller-task-protocol; \
+	$(MAKE) test-controller-api; \
 	echo "=== Layer B (kind: Ginkgo specs + plain go-test contract tests, no retries) ==="; \
 	timeout $(INTEGRATION_TIMEOUT) go test ./test/integration/kind/... -v -timeout=$(KIND_GO_TEST_TIMEOUT) -ginkgo.v
 
@@ -173,12 +188,50 @@ test-int-kind: manifests generate fmt vet setup-envtest test-int-kind-prep ## Ru
 	echo "=== Layer B (kind: Ginkgo specs + plain go-test contract tests, no retries) ==="; \
 	timeout $(INTEGRATION_TIMEOUT) go test ./test/integration/kind/... -v -timeout=$(KIND_GO_TEST_TIMEOUT) -ginkgo.v
 
-test-int-fast: manifests generate fmt vet setup-envtest ## Run Layer A integration tests only (envtest; no Docker/kind needed). ~90s clean locally; -timeout=10m gives headroom on slow/contended CI runners. NO flake-attempts — a non-deterministic envtest spec is a bug to fix, not retry.
-	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
-		go test ./test/integration/envtest/... -v -timeout=10m -ginkgo.v --ginkgo.label-filter='envtest'
-	@echo "=== Layer A2 (heavy controller envtests, Phase 38 DEBT-03, no retries) ==="
-	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
-		go test ./internal/controller/... -timeout 20m -ginkgo.v -ginkgo.label-filter='heavy'
+# TEST-02 owns native Git/financial protocols and the complete controller API
+# suite. These are separate, non-overlapping invocations so the original 20m
+# protocol watchdog applies to each semantic group. No retries or omitted tail.
+.PHONY: test-envtest test-stage-protocol test-controller-stage-protocol test-controller-outcome-protocol test-controller-task-protocol test-controller-api
+
+test-int-fast: manifests generate fmt vet setup-envtest ## Run all TEST-02 groups serially without Docker/kind or flake retries.
+	$(MAKE) test-envtest
+	$(MAKE) test-stage-protocol
+	$(MAKE) test-native-git-protocol
+	$(MAKE) test-financial-protocol
+	$(MAKE) test-controller-stage-protocol
+	$(MAKE) test-controller-outcome-protocol
+	$(MAKE) test-controller-outcome-completion
+	$(MAKE) test-controller-task-protocol
+	$(MAKE) test-controller-api
+
+test-envtest: ## Run the existing Layer A integration package with its original 10m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./test/integration/envtest/... -count=1 -v -timeout=10m -ginkgo.v --ginkgo.label-filter='envtest'
+
+test-stage-protocol: ## Run every Stage contract/Git protocol test with the existing TEST-02 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/stage/... -count=1 -v -timeout=20m
+
+.PHONY: test-native-git-protocol test-financial-protocol
+test-native-git-protocol: ## Run native Git worktree/reference protocols with the existing TEST-02 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./pkg/git/... -count=1 -v -timeout=20m
+
+test-financial-protocol: ## Run native verification-loop accounting protocols with the existing TEST-02 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/budget/... -count=1 -v -timeout=20m -run '^TestVerificationLoopAccounting'
+
+test-controller-stage-protocol: ## Run Stage lifecycle/controller protocols; Task, outcome and Ginkgo API groups run separately (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^Test(Stage|Native)' -skip '^TestStage(Outcome|Task)'
+
+test-controller-outcome-protocol: ## Run native Stage outcome admission/activation protocols with the existing 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestStageOutcome' -skip '^TestStageOutcome(Completion|Settled|Terminal|Unstarted)'
+
+.PHONY: test-controller-outcome-completion
+test-controller-outcome-completion: ## Run all outcome completion/settlement/deletion protocols with the existing 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestStageOutcome(Completion|Settled|Terminal|Unstarted)'
+
+test-controller-task-protocol: ## Run all native Stage Task controller protocols with the existing 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestStageTask'
+
+test-controller-api: ## Run the complete controller Ginkgo suite, including heavy and leader-election specs (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestControllers$$' -ginkgo.v
 
 test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + tide-reporter + tide-import Docker images and load them into the tide-test kind cluster. Also builds bin/tide for the kind E2E (D-10, 29-04).
 	# Phase 29 plan 29-04 (D-10): build the tide CLI binary so the kind E2E can

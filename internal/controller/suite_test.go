@@ -27,6 +27,8 @@ import (
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -118,14 +120,10 @@ func TestControllers(t *testing.T) {
 	RunSpecs(t, "Controller Suite")
 }
 
-// Phase 38 DEBT-03: the -short unit tier (TEST-01, `make test`) skips specs
-// carrying Label("heavy"). Labels are the single source of truth for the
-// heavy/unit split; this code-level guard exists because the umbrella
-// `make test` invocation spans non-Ginkgo packages, where a
-// -ginkgo.label-filter flag would be rejected as an unknown flag (RESEARCH Q4).
-// The heavy tier runs the labeled specs via `make test-heavy` and the
-// Layer A2 lines in test-int-fast / test-int. The leader-election spec keeps
-// its own testing.Short() guard + dedicated make test-leader-election target.
+// Focused -short controller checks retain the historical heavy-spec guard.
+// The complete controller API suite runs without -short in TEST-02 via
+// test-controller-api. Plain controller helpers remain in TEST-01, while native
+// Stage protocols run separately in test-controller-stage-protocol.
 var _ = BeforeEach(func() {
 	if testing.Short() && slices.Contains(CurrentSpecReport().Labels(), "heavy") {
 		Skip("heavy spec: excluded from the -short unit tier (Phase 38 DEBT-03); runs via make test-heavy / test-int")
@@ -174,6 +172,7 @@ var _ = BeforeSuite(func() {
 	k8sClient, err = client.New(cfg, client.Options{Scheme: scheme.Scheme})
 	Expect(err).NotTo(HaveOccurred())
 	Expect(k8sClient).NotTo(BeNil())
+	excludeSchemaFixturesFromReferentialAdmission(ctx, k8sClient)
 
 	// Start a webhook server bound to the envtest-provisioned host/port/certDir
 	// so the cluster's ValidatingWebhookConfiguration (installed above) can
@@ -200,6 +199,8 @@ var _ = BeforeSuite(func() {
 	Expect(webhookv1alpha3.SetupWaveWebhookWithManager(mgr)).To(Succeed())
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook (serves v1alpha3, Phase 40 plan 40-03).
 	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr)).To(Succeed())
+	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr)).To(Succeed())
+	Expect(webhookv1alpha3.SetupStageWebhookWithManager(mgr)).To(Succeed())
 
 	// mgrClient is the manager's cached client; supports custom field indexers.
 	mgrClient = mgr.GetClient()
@@ -268,4 +269,27 @@ func getFirstFoundEnvTestBinaryDir() string {
 		}
 	}
 	return ""
+}
+
+// CRD-only fixtures intentionally contain placeholder identities. Exclude those
+// labeled fixtures from Stage and Task validating webhooks in this test API server
+// only. Production manifests have no exclusion; the webhook package tests
+// their installed admission behavior independently.
+func excludeSchemaFixturesFromReferentialAdmission(ctx context.Context, c client.Client) {
+	var configs admissionv1.ValidatingWebhookConfigurationList
+	Expect(c.List(ctx, &configs)).To(Succeed())
+	for i := range configs.Items {
+		config := &configs.Items[i]
+		changed := false
+		for j := range config.Webhooks {
+			hook := &config.Webhooks[j]
+			if hook.Name == "vstage-v1alpha3.kb.io" || hook.Name == "vtask-v1alpha3.kb.io" || hook.Name == "vproject-v1alpha3.kb.io" {
+				hook.ObjectSelector = &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "test.tideproject.k8s/schema-only", Operator: metav1.LabelSelectorOpDoesNotExist}}}
+				changed = true
+			}
+		}
+		if changed {
+			Expect(c.Update(ctx, config)).To(Succeed())
+		}
+	}
 }

@@ -189,6 +189,9 @@ def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
             f"read envelope {path!s}: 'verify' must be a JSON object, got {type(verify).__name__}"
         )
 
+    if raw.get("level") == "stage" and raw.get("rung"):
+        raise EnvelopeError("Stage planners cannot use legacy rung dispatch")
+
     env = EnvelopeIn(
         api_version=got_api_version,
         kind=got_kind,
@@ -221,6 +224,8 @@ def write_envelope_out(
     terminal_reason: str = "",
     loop_run_id: str = "",
     attempt_id: str = "",
+    task_uid: str = "",
+    completed_at: str = "",
     run_evidence: dict[str, Any] | None = None,
     verdict: dict[str, Any] | None = None,
     child_crds: list[dict[str, Any]] | None = None,
@@ -228,6 +233,9 @@ def write_envelope_out(
     artifacts: list[str] | None = None,
     reduce_winner: str = "",
     planning_artifact: str = "",
+    stage_proposal: dict[str, Any] | None = None,
+    stage_task_check: dict[str, Any] | None = None,
+    stage_outcome_check: dict[str, Any] | None = None,
     usage: dict[str, Any] | None = None,
 ) -> None:
     """Write an EnvelopeOut document to path (D-01 scope, extended by
@@ -337,6 +345,10 @@ def write_envelope_out(
     }
     if exit_code != 0:
         out["reason"] = reason
+    if task_uid:
+        out["taskUID"] = task_uid
+    if completed_at:
+        out["completedAt"] = completed_at
     if loop_run_id:
         out["loopRunID"] = loop_run_id
     if attempt_id:
@@ -350,10 +362,16 @@ def write_envelope_out(
         out["childCount"] = len(child_crds)
     if git is not None:
         out["git"] = git
+    if stage_task_check is not None:
+        out["stageTaskCheck"] = stage_task_check
+    if stage_outcome_check is not None:
+        out["stageOutcomeCheck"] = stage_outcome_check
     if artifacts is not None:
         out["artifacts"] = artifacts
     if reduce_winner:
         out["reduce"] = {"winner": reduce_winner}
+    if stage_proposal is not None:
+        out["stageProposal"] = stage_proposal
     if planning_artifact:
         out["planningArtifact"] = planning_artifact
     if usage is not None:
@@ -361,7 +379,7 @@ def write_envelope_out(
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(json.dumps(out).encode("utf-8"))
+    target.write_bytes(json.dumps(out, ensure_ascii=stage_proposal is None).encode("utf-8"))
     os.chmod(target, 0o644)
 
 

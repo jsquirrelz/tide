@@ -1,0 +1,414 @@
+[
+  {
+    "kind": "Project",
+    "apiVersion": "tideproject.k8s/v1alpha3",
+    "metadata": {
+      "name": "run",
+      "namespace": "test",
+      "uid": "project-uid",
+      "resourceVersion": "1",
+      "finalizers": [
+        "tideproject.k8s/project-cleanup"
+      ]
+    },
+    "spec": {
+      "topologyMode": "stages",
+      "stageDefaults": {
+        "verification": {
+          "commands": [
+            "true"
+          ],
+          "requiredArtifacts": [],
+          "maxRepairAttempts": 2,
+          "budgetCents": 53
+        }
+      },
+      "schemaRevision": "",
+      "targetRepo": "",
+      "outcomePrompt": "Build the requested outcome.\nPreserve its acceptance criteria.",
+      "secretRefs": {},
+      "gates": {},
+      "verification": {},
+      "budget": {
+        "absoluteCapCents": 0
+      },
+      "planAdmission": {},
+      "subagent": {
+        "levels": {}
+      }
+    },
+    "status": {
+      "stageRootPending": {
+        "key": {
+          "revision": 1,
+          "planDigest": "888ec28023a3c5f7dc544f8c452417bc10b5d9487d16c424e266acfac0df5408"
+        },
+        "artifact": {
+          "path": "root-manifest.json",
+          "commit": "d2d2cacdaeece6d9e7d988517797367b2fdad2d1",
+          "sha256": "9bd80ea955f239b8b4f84b948432ddb61531412cd24c6a9dcb201143bd9b7f8c",
+          "sourceUID": "project-uid"
+        },
+        "manifest": {
+          "path": "root-manifest.json",
+          "commit": "d2d2cacdaeece6d9e7d988517797367b2fdad2d1",
+          "sha256": "9bd80ea955f239b8b4f84b948432ddb61531412cd24c6a9dcb201143bd9b7f8c",
+          "sourceUID": "project-uid"
+        },
+        "manifestDigest": "9bd80ea955f239b8b4f84b948432ddb61531412cd24c6a9dcb201143bd9b7f8c",
+        "effectivePolicyDigest": "286a11a63b6fbe551f2d330deef17df5a64ecd930494930f6bcd86a5fe2782d6",
+        "childMode": "stages"
+      },
+      "stageRootAdmission": {
+        "key": {
+          "revision": 1,
+          "planDigest": "888ec28023a3c5f7dc544f8c452417bc10b5d9487d16c424e266acfac0df5408"
+        },
+        "artifact": {
+          "path": "root-manifest.json",
+          "commit": "d2d2cacdaeece6d9e7d988517797367b2fdad2d1",
+          "sha256": "9bd80ea955f239b8b4f84b948432ddb61531412cd24c6a9dcb201143bd9b7f8c",
+          "sourceUID": "project-uid"
+        },
+        "manifest": {
+          "path": "root-manifest.json",
+          "commit": "d2d2cacdaeece6d9e7d988517797367b2fdad2d1",
+          "sha256": "9bd80ea955f239b8b4f84b948432ddb61531412cd24c6a9dcb201143bd9b7f8c",
+          "sourceUID": "project-uid"
+        },
+        "manifestDigest": "9bd80ea955f239b8b4f84b948432ddb61531412cd24c6a9dcb201143bd9b7f8c",
+        "effectivePolicyDigest": "286a11a63b6fbe551f2d330deef17df5a64ecd930494930f6bcd86a5fe2782d6",
+        "childMode": "stages",
+        "seal": "df77435ad2c6a0089b46246634ce0c76edf5b1cb5c227f919fe7fd92abaefb2c",
+        "admittedAt": "1970-01-01T00:01:40Z"
+      },
+      "budget": {
+        "costSpentCents": 53
+      },
+      "git": {
+        "branchName": "tide/run-existing",
+        "cloneComplete": true,
+        "baseSHA": "6eef9ea514924369ec4eedceab8e350934a3aa86"
+      },
+      "boundaryPush": {},
+      "loopStatus": {}
+    }
+  },
+  {
+    "kind": "Stage",
+    "apiVersion": "tideproject.k8s/v1alpha3",
+    "metadata": {
+      "name": "stage-2378427512e73ef51d4b93c9dcd7eb5e9576e8267012652a76dd",
+      "namespace": "test",
+      "uid": "cohort-stage-uid",
+      "resourceVersion": "12",
+      "ownerReferences": [
+        {
+          "apiVersion": "tideproject.k8s/v1alpha3",
+          "kind": "Project",
+          "name": "run",
+          "uid": "project-uid",
+          "controller": true,
+          "blockOwnerDeletion": true
+        }
+      ],
+      "finalizers": [
+        "tideproject.k8s/stage-accounting"
+      ]
+    },
+    "spec": {
+      "plan": {
+        "revision": 2,
+        "digest": "e5250dd064a05a29282ad471ffaeaa7b7070d2cdefa36ca8b51dbb839a360558",
+        "artifact": {
+          "path": "plan.md",
+          "commit": "a7f84f15ac7791857166922fcc95fd588a9b7096",
+          "sha256": "3d825759d0bfaa461d8f7fa7f1d5e4d85d98151a10fb01d27e6b2c2647aa8fb0",
+          "sourceUID": "cohort-stage-uid",
+          "executionID": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb"
+        },
+        "childrenManifest": {
+          "path": "manifest.json",
+          "commit": "a7f84f15ac7791857166922fcc95fd588a9b7096",
+          "sha256": "4fd8015dfb1cff1a941ad7861b7a8da73b702d25cf1f2736ec006b671be562b2",
+          "sourceUID": "cohort-stage-uid",
+          "executionID": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb"
+        },
+        "childMode": "tasks",
+        "acceptance": [
+          {
+            "id": "done",
+            "description": "The output passes its check"
+          }
+        ]
+      },
+      "projectRef": {
+        "kind": "Project",
+        "name": "run",
+        "uid": "project-uid"
+      },
+      "parentRef": {
+        "kind": "Project",
+        "name": "run",
+        "uid": "project-uid"
+      },
+      "parentAdmission": {
+        "revision": 1,
+        "planDigest": "888ec28023a3c5f7dc544f8c452417bc10b5d9487d16c424e266acfac0df5408",
+        "childKey": "root"
+      },
+      "title": "Project outcome",
+      "goal": "Build the requested outcome.\nPreserve its acceptance criteria."
+    },
+    "status": {
+      "plannerExecution": {
+        "reservation": {
+          "cents": 7,
+          "reservedAt": "1970-01-01T00:35:00Z"
+        },
+        "dispatchStartedAt": "1970-01-01T00:35:00Z",
+        "id": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb",
+        "ownerUID": "cohort-stage-uid",
+        "targetRevision": 2,
+        "input": {
+          "path": "planner-input.json",
+          "commit": "19c6cfc14c300faf949b1a9736f8150f1e0fa81a",
+          "sha256": "4b6761cad29e944b2570f4a738b88589d819a7b8c14633dc354c21b0851a5682",
+          "sourceUID": "cohort-stage-uid"
+        },
+        "attempt": 1,
+        "jobName": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb",
+        "jobUID": "cohort-repair-planner-job",
+        "state": "Completed",
+        "requestedAt": "1970-01-01T00:35:00Z",
+        "finishedAt": "1970-01-01T00:36:40Z",
+        "output": {
+          "path": "out.json",
+          "commit": "ebeed2d4429d58ee0824611d18a0ac03cc5fbb04",
+          "sha256": "ca7e5a43e3fe18b974b8c9d0f550a90d1cd824459c452d30e44d5e99b76f1918",
+          "sourceUID": "cohort-stage-uid",
+          "executionID": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb"
+        },
+        "settled": true,
+        "settledCostCents": 7
+      },
+      "verificationExecution": {
+        "reservation": {
+          "cents": 17,
+          "reservedAt": "1970-01-01T00:45:00Z"
+        },
+        "dispatchStartedAt": "1970-01-01T00:45:00Z",
+        "id": "tide-stage-outcome-4a03b134ab0c1d58ba102fd68882b54767ab270f",
+        "ownerUID": "cohort-stage-uid",
+        "targetRevision": 2,
+        "input": {
+          "path": "stage-outcome-input.json",
+          "commit": "000cfa6d5a847b9bf9ab90ca3903adde3182345f",
+          "sha256": "fa61980e2473eedcf7e0b41d49b40cbe3e2d1982485f33cf00e46f35f852171e",
+          "sourceUID": "cohort-stage-uid"
+        },
+        "attempt": 2,
+        "jobName": "tide-stage-outcome-4a03b134ab0c1d58ba102fd68882b54767ab270f",
+        "jobUID": "cohort-second-evaluation-job",
+        "state": "Completed",
+        "requestedAt": "1970-01-01T00:45:00Z",
+        "finishedAt": "1970-01-01T00:46:40Z",
+        "output": {
+          "path": "out.json",
+          "commit": "b88e1852ab02a350b2d469fc98045c7891fb00a1",
+          "sha256": "18ba5d3243c063adad250ea332be062c6935bdaaacfa5d77990ec8ce2ca62d5d",
+          "sourceUID": "cohort-stage-uid",
+          "executionID": "tide-stage-outcome-4a03b134ab0c1d58ba102fd68882b54767ab270f"
+        },
+        "settled": true,
+        "settledCostCents": 17,
+        "revision": {
+          "revision": 2,
+          "planDigest": "e5250dd064a05a29282ad471ffaeaa7b7070d2cdefa36ca8b51dbb839a360558"
+        }
+      },
+      "pendingRevision": {
+        "key": {
+          "revision": 2,
+          "planDigest": "e5250dd064a05a29282ad471ffaeaa7b7070d2cdefa36ca8b51dbb839a360558"
+        },
+        "artifact": {
+          "path": "plan.md",
+          "commit": "a7f84f15ac7791857166922fcc95fd588a9b7096",
+          "sha256": "3d825759d0bfaa461d8f7fa7f1d5e4d85d98151a10fb01d27e6b2c2647aa8fb0",
+          "sourceUID": "cohort-stage-uid",
+          "executionID": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb"
+        },
+        "manifest": {
+          "path": "manifest.json",
+          "commit": "a7f84f15ac7791857166922fcc95fd588a9b7096",
+          "sha256": "4fd8015dfb1cff1a941ad7861b7a8da73b702d25cf1f2736ec006b671be562b2",
+          "sourceUID": "cohort-stage-uid",
+          "executionID": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb"
+        },
+        "manifestDigest": "4fd8015dfb1cff1a941ad7861b7a8da73b702d25cf1f2736ec006b671be562b2",
+        "effectivePolicyDigest": "286a11a63b6fbe551f2d330deef17df5a64ecd930494930f6bcd86a5fe2782d6",
+        "childMode": "tasks"
+      },
+      "admittedRevision": {
+        "key": {
+          "revision": 2,
+          "planDigest": "e5250dd064a05a29282ad471ffaeaa7b7070d2cdefa36ca8b51dbb839a360558"
+        },
+        "artifact": {
+          "path": "plan.md",
+          "commit": "a7f84f15ac7791857166922fcc95fd588a9b7096",
+          "sha256": "3d825759d0bfaa461d8f7fa7f1d5e4d85d98151a10fb01d27e6b2c2647aa8fb0",
+          "sourceUID": "cohort-stage-uid",
+          "executionID": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb"
+        },
+        "manifest": {
+          "path": "manifest.json",
+          "commit": "a7f84f15ac7791857166922fcc95fd588a9b7096",
+          "sha256": "4fd8015dfb1cff1a941ad7861b7a8da73b702d25cf1f2736ec006b671be562b2",
+          "sourceUID": "cohort-stage-uid",
+          "executionID": "tide-stage-plan-ad890e74c9b0b8d185217f012a90a436ee11dcbb"
+        },
+        "manifestDigest": "4fd8015dfb1cff1a941ad7861b7a8da73b702d25cf1f2736ec006b671be562b2",
+        "effectivePolicyDigest": "286a11a63b6fbe551f2d330deef17df5a64ecd930494930f6bcd86a5fe2782d6",
+        "childMode": "tasks",
+        "seal": "5da61f64966ef7b77cd291856b9ae4dde1b8b04d45d2648b86d4bbf9a1d25ec4",
+        "admittedAt": "1970-01-01T00:01:40Z"
+      }
+    }
+  },
+  {
+    "kind": "Task",
+    "apiVersion": "tideproject.k8s/v1alpha3",
+    "metadata": {
+      "name": "task-fed443d093ba89637bd9e566daeb8d9a5abc2bf76510258b05d3",
+      "namespace": "test",
+      "uid": "cohort-repair-task-uid",
+      "resourceVersion": "5",
+      "ownerReferences": [
+        {
+          "apiVersion": "tideproject.k8s/v1alpha3",
+          "kind": "Stage",
+          "name": "stage-2378427512e73ef51d4b93c9dcd7eb5e9576e8267012652a76dd",
+          "uid": "cohort-stage-uid",
+          "controller": true,
+          "blockOwnerDeletion": true
+        }
+      ],
+      "finalizers": [
+        "tideproject.k8s/stage-task-accounting"
+      ]
+    },
+    "spec": {
+      "stageRef": {
+        "name": "stage-2378427512e73ef51d4b93c9dcd7eb5e9576e8267012652a76dd",
+        "uid": "cohort-stage-uid",
+        "revision": 2,
+        "planDigest": "e5250dd064a05a29282ad471ffaeaa7b7070d2cdefa36ca8b51dbb839a360558",
+        "childKey": "work"
+      },
+      "projectRef": {
+        "kind": "Project",
+        "name": "run",
+        "uid": "project-uid"
+      },
+      "filesTouched": [
+        "out.txt"
+      ],
+      "promptPath": "task-prompts/526f8bd496fa63798d77b2a5e3a9d325ccf9bec6317f5ae3935b12f41fdb4ddb.md",
+      "declaredOutputPaths": [
+        "out.txt"
+      ],
+      "gates": {},
+      "verification": {
+        "maxIterations": 0
+      },
+      "dev": {}
+    },
+    "status": {
+      "stageCheckExecution": {
+        "executorID": "tide-stage-task-2ad54153996e8de6c3546f53046816adf216de46",
+        "executorJobUID": "cohort-executor-job",
+        "executorInput": {
+          "path": "task-input.json",
+          "commit": "d473061d7cdfd0ce13d07a7fd7d69ebe49c8a848",
+          "sha256": "32a7926996bfb79082a577192b7abc02836e603a600f23ed7255c2d769480829",
+          "sourceUID": "cohort-repair-task-uid"
+        },
+        "reservation": {
+          "cents": 13,
+          "reservedAt": "1970-01-01T00:41:40Z"
+        },
+        "dispatchStartedAt": "1970-01-01T00:41:40Z",
+        "id": "tide-stage-check-d044b67dc7cc89a4f942f1d0b1841f568bf0fe73",
+        "ownerUID": "cohort-repair-task-uid",
+        "parent": {
+          "name": "stage-2378427512e73ef51d4b93c9dcd7eb5e9576e8267012652a76dd",
+          "uid": "cohort-stage-uid",
+          "revision": 2,
+          "planDigest": "e5250dd064a05a29282ad471ffaeaa7b7070d2cdefa36ca8b51dbb839a360558",
+          "childKey": "work"
+        },
+        "input": {
+          "path": "task-check-input.json",
+          "commit": "b4654aa78fde594bb59d7058fad62cd6814ccb30",
+          "sha256": "9105d1430fcc0e0d3f7766328b746774eae698cb305ee76acca0a41d03c12d1c",
+          "sourceUID": "cohort-repair-task-uid"
+        },
+        "attempt": 1,
+        "jobName": "tide-stage-check-d044b67dc7cc89a4f942f1d0b1841f568bf0fe73",
+        "jobUID": "cohort-task-check-job",
+        "state": "Completed",
+        "requestedAt": "1970-01-01T00:41:40Z",
+        "finishedAt": "1970-01-01T00:43:20Z",
+        "output": {
+          "path": "out.json",
+          "commit": "bacff98f1bc6b369f5859892a5069ff879584e10",
+          "sha256": "35472c0e35a641863e7f987edeee4cf016a9f14ac6c31eba9f25feb65cde6d93",
+          "sourceUID": "cohort-repair-task-uid",
+          "executionID": "tide-stage-check-d044b67dc7cc89a4f942f1d0b1841f568bf0fe73"
+        },
+        "settled": true,
+        "settledCostCents": 13
+      },
+      "stageExecution": {
+        "reservation": {
+          "cents": 11,
+          "reservedAt": "1970-01-01T00:38:20Z"
+        },
+        "dispatchStartedAt": "1970-01-01T00:38:20Z",
+        "id": "tide-stage-task-2ad54153996e8de6c3546f53046816adf216de46",
+        "ownerUID": "cohort-repair-task-uid",
+        "parent": {
+          "name": "stage-2378427512e73ef51d4b93c9dcd7eb5e9576e8267012652a76dd",
+          "uid": "cohort-stage-uid",
+          "revision": 2,
+          "planDigest": "e5250dd064a05a29282ad471ffaeaa7b7070d2cdefa36ca8b51dbb839a360558",
+          "childKey": "work"
+        },
+        "input": {
+          "path": "task-input.json",
+          "commit": "d473061d7cdfd0ce13d07a7fd7d69ebe49c8a848",
+          "sha256": "32a7926996bfb79082a577192b7abc02836e603a600f23ed7255c2d769480829",
+          "sourceUID": "cohort-repair-task-uid"
+        },
+        "attempt": 1,
+        "jobName": "tide-stage-task-2ad54153996e8de6c3546f53046816adf216de46",
+        "jobUID": "cohort-executor-job",
+        "state": "Completed",
+        "requestedAt": "1970-01-01T00:38:20Z",
+        "finishedAt": "1970-01-01T00:40:00Z",
+        "output": {
+          "path": "out.json",
+          "commit": "f42b849bee7fba8f697e794411bfd30a05892b3b",
+          "sha256": "cdfcb118f585b54c4d290bcfd0e0778323773a2c7799cc3241463528d9ec9e74",
+          "sourceUID": "cohort-repair-task-uid",
+          "executionID": "tide-stage-task-2ad54153996e8de6c3546f53046816adf216de46"
+        },
+        "settled": true,
+        "settledCostCents": 11
+      },
+      "loopStatus": {}
+    }
+  }
+]

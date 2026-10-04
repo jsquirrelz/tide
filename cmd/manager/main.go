@@ -616,6 +616,8 @@ func main() {
 	}
 	endpointAdmission := &podjob.EndpointAdmission{
 		Reader: mgr.GetAPIReader(), MCP: mcpAdmission, MemoryService: memoryAdmission,
+		ExecutorCapacity: cfg.ExecutorConcurrency,
+		WatchNamespace:   watchNamespace,
 		ReadyForDispatch: reservationStore.RecoveryReady,
 	}
 	dispatcher := &podjob.PodJobBackend{
@@ -715,7 +717,8 @@ func main() {
 		// unwired here despite the field existing on ProjectReconciler — its
 		// own sharedPVCName() accessor always fell back to
 		// defaultSharedPVCName regardless of --workspaces-pvc-name.
-		SharedPVCName: sharedPVCName,
+		SharedPVCName:      sharedPVCName,
+		StageWorkspaceRoot: "/workspaces",
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Project")
 		os.Exit(1)
@@ -786,6 +789,7 @@ func main() {
 		os.Exit(1)
 	}
 	if err := (&controller.TaskReconciler{
+		StageWorkspaceRoot:      "/workspaces",
 		Client:                  mgr.GetClient(),
 		Scheme:                  mgr.GetScheme(),
 		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Task,
@@ -976,6 +980,27 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := webhookv1alpha3.SetupStageWebhookWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create webhook", "kind", "Stage")
+		os.Exit(1)
+	}
+
+	if err := webhookv1alpha3.SetupTaskWebhookWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create webhook", "kind", "Task")
+		os.Exit(1)
+	}
+
+	if err := (&controller.StageReconciler{
+		Deps:          plannerDeps,
+		APIReader:     mgr.GetAPIReader(),
+		WorkspaceRoot: "/workspaces",
+		SharedPVCName: sharedPVCName,
+		Client:        mgr.GetClient(),
+		Scheme:        mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "failed to create controller", "controller", "stage")
+		os.Exit(1)
+	}
 	// +kubebuilder:scaffold:builder
 
 	// 9. Register Phase 2 budget.PreCharge as a Manager Runnable (D-D1 / Pitfall C).
@@ -1000,7 +1025,8 @@ func main() {
 	// snapshot is published. A read failure stops startup; it is not an empty
 	// reservation set. Legacy receipt TTLs are removed before publication.
 	if err := mgr.Add(ctrlmgr.RunnableFunc(func(ctx context.Context) error {
-		if err := budget.RecoverRetainedReservations(ctx, mgr.GetClient(), mgr.GetAPIReader(), reservationStore); err != nil {
+		reader := managerRecoveryReader(mgr.GetAPIReader(), watchNamespace)
+		if err := budget.RecoverRetainedReservations(ctx, mgr.GetClient(), reader, reservationStore); err != nil {
 			return fmt.Errorf("reservation recovery failed: %w", err)
 		}
 		setupLog.Info("reservation store rederived from in-flight jobs",

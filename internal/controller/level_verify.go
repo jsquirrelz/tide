@@ -337,7 +337,7 @@ func dispatchLevelVerifier(
 
 	reserved := false
 	if deps.ReserveEstimateCents > 0 {
-		deps.Reservations.ReserveForProject(project, uid, deps.ReserveEstimateCents)
+		deps.Reservations.ReserveNonExecutorForProject(project, uid, deps.ReserveEstimateCents)
 		reserved = true
 	}
 	releaseOnError := func() {

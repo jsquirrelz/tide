@@ -29,6 +29,7 @@ import (
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
 )
 
@@ -233,6 +234,16 @@ type BuildOptions struct {
 	// — the two fields are set together or not at all).
 	WorktreeBranch string
 
+	// StageTaskCheck selects a private exact-commit integration checkout for
+	// native Stage Task verification. The checked builder validates transport
+	// only; the controller must retain check intent/accounting before create.
+	StageTaskCheck *dispatch.StageTaskCheckContext
+
+	// StageOutcomeCheck selects a separate read-only verification checkpoint
+	// for the original Stage owner. Current admission and retained-input authority
+	// remain controller obligations before creating and activating the Job.
+	StageOutcomeCheck *dispatch.StageOutcomeCheckContext
+
 	// OTLPEndpoint is the manager's own OTEL collector endpoint (D-11,
 	// Plan 54-04), forwarded onto the subagent container unchanged so its
 	// TracerProvider resolves the SAME collector value the manager's own
@@ -406,7 +417,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		if opts.ParentObj != nil {
 			parentUID = string(opts.ParentObj.GetUID())
 		}
-		jobName = VerifierJobName(opts.Level, parentUID, opts.Attempt)
+		jobName = stageTaskTransportPath(opts, VerifierJobName(opts.Level, parentUID, opts.Attempt))
 		labels["tideproject.k8s/role"] = "verifier"
 		labels["tideproject.k8s/level"] = opts.Level
 		// T-52-05 (accept): verifierInFlightCount filters on role+project
@@ -429,7 +440,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		if opts.Task != nil {
 			parentUID = string(opts.Task.UID)
 		}
-		jobName = JobName(opts.Task.UID, opts.Attempt)
+		jobName = stageTaskTransportPath(opts, JobName(opts.Task.UID, opts.Attempt))
 		labels["tideproject.k8s/task-uid"] = string(opts.Task.UID)
 		labels["tideproject.k8s/role"] = "executor"
 		// D-05: stamp estimated-cost label for restart rederivation via
@@ -476,7 +487,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// binding, D-C3) only when opts.EnvelopeSeatSuffix is set — see that
 	// field's doc comment (Phase 58 FAN-03 K-panel seats). Empty suffix
 	// (every pre-Phase-58 caller) is byte-identical to envelopeUID.
-	envelopePathUID := envelopeUID + opts.EnvelopeSeatSuffix
+	envelopePathUID := stageTaskTransportPath(opts, envelopeUID+opts.EnvelopeSeatSuffix)
 	envelopeDir := "/workspace/envelopes/" + envelopePathUID
 
 	// 5. Build envelope-writer init container (standard init — NOT a sidecar).
@@ -716,6 +727,8 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// its own function (mirrors buildOTLPEnv/buildShadowEnv above) to keep
 	// this function's own cyclomatic complexity down (gocyclo).
 	subagentEnv = append(subagentEnv, buildEnvelopeSeatEnv(opts, envelopeDir)...)
+	subagentEnv = append(subagentEnv, buildStageWorktreeEnv(opts, kind, envelopePathUID)...)
+	subagentEnv = append(subagentEnv, buildStageTaskCheckJobEnv(opts)...)
 	// cascade-13: only wire the localhost-credproxy plumbing (base-url + cert trust + cert
 	// mount) when credproxy is actually injected. Without it, SSL_CERT_FILE would point at an
 	// empty emptyDir and the cert mount would reference a removed volume (hard API error).
@@ -967,7 +980,7 @@ func buildFilterEnv(opts BuildOptions) []corev1.EnvVar {
 // Extracted from BuildJobSpec to keep its cyclomatic complexity under
 // gocyclo's limit (same discipline as buildShadowEnv/buildOTLPEnv).
 func buildEnvelopeSeatEnv(opts BuildOptions, envelopeDir string) []corev1.EnvVar {
-	if opts.EnvelopeSeatSuffix == "" {
+	if opts.EnvelopeSeatSuffix == "" && stageTaskTransportID(opts) == "" {
 		return nil
 	}
 	return []corev1.EnvVar{
@@ -1068,21 +1081,39 @@ func buildEgressProxyEnv(opts BuildOptions) []corev1.EnvVar {
 // already-cloned LOCAL bare repo already staged on the shared PVC by an
 // earlier clone-mode Job (T-52-12).
 func buildWorktreeCheckoutContainer(opts BuildOptions, kind JobKind, parentUID, subPath string) (corev1.Container, bool) {
-	if kind != JobKindVerifier || opts.WorktreeCheckoutImage == "" || opts.WorktreeBranch == "" {
+	stagePlanner := kind == JobKindPlanner && opts.Level == stageTransportLevel && opts.ReadOnly && opts.EnvelopeSeatSuffix != ""
+	taskID := stageTaskTransportID(opts)
+	if (kind != JobKindVerifier && !stagePlanner && taskID == "") || opts.WorktreeCheckoutImage == "" || opts.WorktreeBranch == "" {
 		return corev1.Container{}, false
 	}
+	if stagePlanner {
+		parentUID += opts.EnvelopeSeatSuffix
+	}
+	mode := worktreeCheckoutMode
+	var checkArgs []string
+	if taskID != "" {
+		parentUID, mode = taskID, "task-attempt-checkout"
+		if opts.StageOutcomeCheck != nil {
+			mode = "stage-outcome-checkout"
+		}
+		if opts.StageTaskCheck != nil {
+			mode = "task-check-checkout"
+			checkArgs = []string{"--candidate-commit=" + opts.StageTaskCheck.CandidateCommit}
+		}
+	}
 	return corev1.Container{
-		Name:  "worktree-checkout",
+		Name:  worktreeCheckoutMode,
 		Image: opts.WorktreeCheckoutImage,
-		Args: []string{
-			"--mode=worktree-checkout",
+		Env:   buildStageTaskCheckAgentEnv(opts),
+		Args: append([]string{
+			"--mode=" + mode,
 			// Mirrors internal/harness/worktree.go's workspaceRoot+"repo.git"
 			// bare-repo path convention — the SAME "/workspace" mount path
 			// every container in this PodSpec already targets.
 			"--repo=/workspace/repo.git",
 			"--uid=" + parentUID,
 			"--branch=" + opts.WorktreeBranch,
-		},
+		}, checkArgs...),
 		VolumeMounts: []corev1.VolumeMount{
 			{
 				Name:      VolumeProjectWorkspace,
@@ -1213,4 +1244,13 @@ func applyDispatchReservationLabels(labels map[string]string, opts BuildOptions)
 	if opts.EstimatedCostCents > 0 {
 		labels["tideproject.k8s/estimated-cost"] = strconv.FormatInt(opts.EstimatedCostCents, 10)
 	}
+}
+
+// Stage worktree paths follow immutable attempt identity; token identity stays
+// the controlling Stage UID. Legacy dispatches retain their existing paths.
+func buildStageWorktreeEnv(opts BuildOptions, kind JobKind, envelopePathUID string) []corev1.EnvVar {
+	if (kind != JobKindPlanner || opts.Level != stageTransportLevel) && stageTaskTransportID(opts) == "" {
+		return nil
+	}
+	return []corev1.EnvVar{{Name: "TIDE_WORKTREE_DIR", Value: "/workspace/worktrees/" + envelopePathUID}}
 }

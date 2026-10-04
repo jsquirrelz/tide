@@ -1,0 +1,154 @@
+package stage
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+func outcomeCheckInputFixture(t *testing.T) *OutcomeCheckInput {
+	t.Helper()
+	api, repo, _, scope, tasks := outcomeSubjectFixture(t)
+	subject, err := ReadOutcomeSubject(context.Background(), api, repo, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check, err := ReadTaskCheckExecutionInput(context.Background(), repo, tasks[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &OutcomeCheckInput{Version: 1, Subject: subject, Provider: check.Provider, Image: check.Image, Caps: check.Caps}
+}
+
+func TestOutcomeCheckInputStrictSnapshot(t *testing.T) {
+	input := outcomeCheckInputFixture(t)
+	raw, err := encodeOutcomeCheckInput(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy, err := DecodeOutcomeCheckInput(raw)
+	if err != nil || !reflect.DeepEqual(input, copy) {
+		t.Fatal("bounded input changed on decoding", err)
+	}
+	copy.Subject.Scope.Goal = "changed"
+	if reflect.DeepEqual(input, copy) {
+		t.Fatal("decoded input aliases the original")
+	}
+	for _, scenario := range []string{"unknown field", "duplicate field", "trailing JSON", "invalid UTF-8", "oversized", "version", "unsealed revision", "policy change", "missing ancestry", "cyclic ancestry", "wrong child revision", "missing acceptance", "duplicate child", "empty implicit work", "unpinned image", "unbounded caps", "credential injection"} {
+		t.Run(scenario, func(t *testing.T) {
+			current, err := DecodeOutcomeCheckInput(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			candidate := raw
+			switch scenario {
+			case "unknown field":
+				candidate = append([]byte(`{"unknown":true,`), raw[1:]...)
+			case "credential injection":
+				candidate = append([]byte(`{"signedToken":"not-permitted",`), raw[1:]...)
+			case "duplicate field":
+				candidate = append([]byte(`{"version":1,`), raw[1:]...)
+			case "trailing JSON":
+				candidate = append(append([]byte{}, raw...), []byte(` {}`)...)
+			case "invalid UTF-8":
+				candidate = []byte{0xff}
+			case "oversized":
+				candidate = bytes.Repeat([]byte(" "), plannerInputMaxBytes+1)
+			case "version":
+				current.Version++
+			case "unsealed revision":
+				current.Subject.Admission.Seal = ""
+			case "policy change":
+				current.Subject.Policy.Policy.Verification.Commands = new([]string{"false"})
+			case "missing ancestry":
+				current.Subject.Ancestry = nil
+			case "cyclic ancestry":
+				current.Subject.Ancestry[0].Parent = current.Subject.Stage
+			case "wrong child revision":
+				current.Subject.Children[0].Binding.Revision++
+			case "missing acceptance":
+				current.Subject.Children[0].Acceptance.ExecutionID = ""
+			case "duplicate child":
+				current.Subject.Children[1] = current.Subject.Children[0]
+			case "empty implicit work":
+				current.Subject.Children = []OutcomeChild{}
+			case "unpinned image":
+				current.Image = "worker:latest"
+			case "unbounded caps":
+				current.Caps.WallClockSeconds = 0
+			}
+			if bytes.Equal(candidate, raw) {
+				candidate, err = json.Marshal(current)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if decoded, err := DecodeOutcomeCheckInput(candidate); err == nil || decoded != nil {
+				t.Fatalf("%s supplied a valid outcome snapshot", scenario)
+			}
+		})
+	}
+}
+
+func TestOutcomeCheckEnvelopeBindsIndependentStageRuntime(t *testing.T) {
+	input := outcomeCheckInputFixture(t)
+	raw, err := encodeOutcomeCheckInput(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := tidev1.StageArtifactRef{Path: "stage-outcome-input.json", Commit: strings.Repeat("b", 40), SHA256: plannerInputDigest(raw), SourceUID: input.Subject.Stage.UID}
+	e, err := NewOutcomeExecution(outcomeSubjectStage(input.Subject), ref, input.Subject.Admission.Key, 1, metav1.NewTime(time.Unix(1000, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope, err := input.Envelope(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if envelope.Role != "verifier" || envelope.Level != "stage" || envelope.TaskUID != input.Subject.Stage.UID || envelope.AttemptID != e.ID || envelope.StageOutcomeCheck == nil || envelope.StageOutcomeCheck.InputDigest != ref.SHA256 || envelope.StageTaskCheck != nil || envelope.SignedToken != "" || envelope.IsRepoWriteCapable() {
+		t.Fatal("Stage check envelope lost independent read-only identity")
+	}
+	saved, err := canonicalJSON(input.Subject)
+	if err != nil || !bytes.Equal(envelope.StageOutcomeCheck.Subject, saved) {
+		t.Fatal("Stage check envelope changed its exact subject", err)
+	}
+	for _, scenario := range []string{"foreign owner", "input hash", "revision"} {
+		t.Run(scenario, func(t *testing.T) {
+			e := e.DeepCopy()
+			switch scenario {
+			case "foreign owner":
+				e.OwnerUID = "foreign-stage"
+			case "input hash":
+				e.Input.SHA256 = strings.Repeat("f", 64)
+			case "revision":
+				e.Revision.PlanDigest = strings.Repeat("e", 64)
+			}
+			if _, err := input.Envelope(e); err == nil {
+				t.Fatal("changed binding supplied a check envelope")
+			}
+		})
+	}
+	golden, err := json.MarshalIndent(envelope, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden = append(golden, '\n')
+	path := "../../pkg/dispatch/testdata/stage_outcome_check_wire.json"
+	if os.Getenv("TIDE_UPDATE_OUTCOME_WIRE_GOLDEN") == "1" {
+		if err := os.WriteFile(path, golden, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actual, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(actual, golden) {
+		t.Fatal("Go-emitted Stage outcome wire golden differs", err)
+	}
+}

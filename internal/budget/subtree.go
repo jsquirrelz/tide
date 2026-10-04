@@ -266,9 +266,9 @@ func SubtreeCommittedCents(ctx context.Context, c client.Client, store *Reservat
 	return settled, reserved, nil
 }
 
-// SubtreeCommittedCentsIncludingDerived is the cull refund measurement. It
-// includes only the Task keys (bare and derived) that the existing refund path
-// releases. General subtree enforcement additionally includes planner sources.
+// SubtreeCommittedCentsIncludingDerived is a general Task reservation measure,
+// including derived keys. Executor envelopes use ExecutorSubtreeCommittedCents;
+// releasing Project reservations remains independent of allocation retirement.
 func SubtreeCommittedCentsIncludingDerived(ctx context.Context, c client.Client, store *ReservationStore, ns, kind, name string) (settled, reserved int64, err error) {
 	settled, uids, err := subtreeSettledAndUIDs(ctx, c, ns, kind, name)
 	if err != nil {
@@ -286,6 +286,10 @@ func SubtreeCommittedCentsIncludingDerived(ctx context.Context, c client.Client,
 // supplied set. A List failure is returned, never swallowed into a low
 // number that would silently authorize more spend.
 func SubtreeReservedFromJobs(ctx context.Context, c client.Client, ns string, taskUIDs []string) (int64, error) {
+	return subtreeReservedFromJobs(ctx, c, ns, taskUIDs, false)
+}
+
+func subtreeReservedFromJobs(ctx context.Context, c client.Client, ns string, taskUIDs []string, executorOnly bool) (int64, error) {
 	if len(taskUIDs) == 0 {
 		return 0, nil
 	}
@@ -303,7 +307,7 @@ func SubtreeReservedFromJobs(ctx context.Context, c client.Client, ns string, ta
 	}
 	var total int64
 	for _, o := range obligations {
-		if _, wanted := want[o.SourceUID]; wanted {
+		if _, wanted := want[o.SourceUID]; wanted && (!executorOnly || o.LeafExecutor) {
 			total += o.Cents
 		}
 	}
@@ -367,6 +371,10 @@ func (idx *spendIndex) For(kind, name string) (settled, reserved int64) {
 // A List error is returned from the constructor, never swallowed into a
 // partial index.
 func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.Reader, ns string) (SpendIndex, error) {
+	return subtreeSpendIndex(ctx, c, jobsReader, ns, false)
+}
+
+func subtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.Reader, ns string, executorOnly bool) (SpendIndex, error) {
 	if jobsReader == nil {
 		jobsReader = c
 	}
@@ -422,7 +430,9 @@ func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.R
 	settledByUID := make(map[string]int64, len(tasks.Items))
 	for i := range tasks.Items {
 		t := &tasks.Items[i]
-		settledByUID[string(t.UID)] = t.Status.LoopStatus.CostCents
+		if !executorOnly || IsLeafExecutorTask(t) {
+			settledByUID[string(t.UID)] = t.Status.LoopStatus.CostCents
+		}
 	}
 	reservedByUID := make(map[string]int64, len(jobs.Items))
 	obligations, err := OutstandingObligations(ctx, jobsReader, jobs.Items)
@@ -430,7 +440,9 @@ func SubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.R
 		return nil, err
 	}
 	for _, o := range obligations {
-		reservedByUID[o.SourceUID] += o.Cents
+		if !executorOnly || o.LeafExecutor {
+			reservedByUID[o.SourceUID] += o.Cents
+		}
 	}
 
 	totals := make(map[string]nodeTotals, len(tasks.Items)+len(plans.Items)+len(phases.Items))

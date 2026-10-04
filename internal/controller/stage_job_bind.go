@@ -1,0 +1,210 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	batchv1 "k8s.io/api/batch/v1"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// stagePlannerJobBinder persists creation intent and binds the observed suspended
+// Job UID. The caller owns the renewable admission Lease throughout Ensure.
+// Check verifies actual retained input/Job contents, credentials, holds and
+// capacity. Create must use the configured endpoint admission boundary.
+// Lost responses escape to the caller; recovery reads before building or creating.
+type stagePlannerJobBinder struct {
+	lane   stageNativeJobLane
+	Reader client.Reader
+	Client client.Client
+	Build  func(context.Context, *tidev1.Stage, *tidev1.Project) (*batchv1.Job, error)
+	Create func(context.Context, *batchv1.Job) error
+	Check  func(context.Context, *tidev1.Stage, *tidev1.Project, *batchv1.Job) error
+}
+
+func (b stagePlannerJobBinder) Ensure(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, *batchv1.Job, error) {
+	if b.Reader == nil || b.Client == nil || b.Build == nil || b.Create == nil || b.Check == nil || expected == nil || expected.UID == "" || b.lane.execution(expected) == nil {
+		return nil, nil, fmt.Errorf("stage Job binding requires observed identity and admission dependencies")
+	}
+	scope, project, err := b.readScope(ctx, expected)
+	if err != nil {
+		return nil, nil, err
+	}
+	var job batchv1.Job
+	err = b.Reader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: b.lane.execution(scope).JobName}, &job)
+	if err == nil {
+		return b.bind(ctx, scope, project, &job)
+	}
+	if !apierrors.IsNotFound(err) {
+		return nil, nil, err
+	}
+	if b.lane.execution(scope).JobUID != "" || b.lane.execution(scope).DispatchStartedAt != nil {
+		return nil, nil, fmt.Errorf("started Stage Job is missing; execution recovery is required")
+	}
+	candidate, err := b.Build(ctx, scope.DeepCopy(), project.DeepCopy())
+	if err != nil {
+		return nil, nil, err
+	}
+	if candidate == nil || candidate.UID != "" || candidate.ResourceVersion != "" {
+		return nil, nil, fmt.Errorf("stage Job builder returned an existing or absent Job")
+	}
+	if err := b.check(ctx, scope, project, candidate); err != nil {
+		return nil, nil, err
+	}
+	next := b.lane.execution(scope).DeepCopy()
+	if next.DispatchStartedAt == nil {
+		stamp := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+		for _, lower := range []*metav1.Time{&next.RequestedAt, &next.Reservation.ReservedAt} {
+			if stamp.Before(lower) {
+				stamp = *lower
+			}
+		}
+		next.DispatchStartedAt = &stamp
+	}
+	scope, err = b.writeExecution(ctx, scope, project, candidate, next)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := b.check(ctx, scope, project, candidate); err != nil {
+		return nil, nil, err
+	}
+	if err := (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project); err != nil {
+		return nil, nil, err
+	}
+	if err := b.Create(ctx, candidate.DeepCopy()); err != nil {
+		return nil, nil, err
+	}
+	if err := b.Reader.Get(ctx, client.ObjectKeyFromObject(candidate), &job); err != nil {
+		return nil, nil, err
+	}
+	return b.bind(ctx, scope, project, &job)
+}
+
+func (b stagePlannerJobBinder) readScope(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, *tidev1.Project, error) {
+	var scope tidev1.Stage
+	if err := b.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &scope); err != nil {
+		return nil, nil, err
+	}
+	if err := b.lane.checkBindingAttempt(expected, &scope); err != nil {
+		return nil, nil, err
+	}
+	var project tidev1.Project
+	if err := b.Reader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: scope.Spec.ProjectRef.Name}, &project); err != nil {
+		return nil, nil, err
+	}
+	if scope.Spec.ProjectRef != (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) || project.Spec.TopologyMode != tidev1.TopologyModeStages || !project.DeletionTimestamp.IsZero() || !slices.Contains(project.Finalizers, budget.ProjectAccountingFinalizer) || project.Status.Budget.PendingUsage != nil {
+		return nil, nil, fmt.Errorf("stage Job binding requires the active original Project")
+	}
+	return &scope, &project, nil
+}
+
+func (b stagePlannerJobBinder) check(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job) error {
+	e := b.lane.execution(scope)
+	owner := metav1.GetControllerOf(job)
+	if owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageAccountingKind || owner.Name != scope.Name || owner.UID != scope.UID || job.Namespace != scope.Namespace || job.Name != e.ID || job.Name != e.JobName {
+		return fmt.Errorf("stage Job binding identity mismatch")
+	}
+	if job.Labels["tideproject.k8s/project-uid"] != string(project.UID) || job.Labels["tideproject.k8s/task-uid"] != string(scope.UID) || job.Labels["tideproject.k8s/role"] != b.lane.role() || job.Labels["tideproject.k8s/attempt"] != strconv.FormatInt(int64(e.Attempt), 10) || job.Labels["tideproject.k8s/estimated-cost"] != strconv.FormatInt(e.Reservation.Cents, 10) {
+		return fmt.Errorf("stage Job binding accounting mismatch")
+	}
+	if !job.DeletionTimestamp.IsZero() || job.Spec.Suspend == nil || !*job.Spec.Suspend || job.Annotations[stageJobActivatedAnnotation] != "" {
+		return fmt.Errorf("stage Job binding requires an unactivated suspended Job")
+	}
+	return b.Check(ctx, scope.DeepCopy(), project.DeepCopy(), job.DeepCopy())
+}
+
+func (b stagePlannerJobBinder) writeExecution(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job, next *tidev1.StagePlannerExecution) (*tidev1.Stage, error) {
+	check := func(ctx context.Context, scope *tidev1.Stage) error {
+		if err := b.check(ctx, scope, project, job); err != nil {
+			return err
+		}
+		objects := []client.Object{project}
+		if job.UID != "" {
+			objects = append(objects, job)
+		}
+		return (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, objects...)
+	}
+	if b.lane == stageNativeOutcomeJob {
+		own := scope.Status.VerificationExecution.DeepCopy()
+		own.StagePlannerExecution = *next.DeepCopy()
+		return (stageadmission.OutcomeExecutionStore{Reader: b.Reader, Status: b.Client.Status(), Check: func(ctx context.Context, s *tidev1.Stage, _ *tidev1.StageOutcomeExecution) error {
+			return check(ctx, s)
+		}}).Write(ctx, scope, own)
+	}
+	return (stageadmission.PlannerExecutionStore{Reader: b.Reader, Status: b.Client.Status(), Check: func(ctx context.Context, s *tidev1.Stage, _ *tidev1.StagePlannerExecution) error {
+		return check(ctx, s)
+	}}).Write(ctx, scope, next)
+}
+
+func (b stagePlannerJobBinder) bind(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job) (*tidev1.Stage, *batchv1.Job, error) {
+	e := b.lane.execution(scope)
+	if job.UID == "" || e.DispatchStartedAt == nil || e.JobUID != "" && e.JobUID != string(job.UID) {
+		return nil, nil, fmt.Errorf("stage Job binding has no creation receipt or changed UID")
+	}
+	if e.JobUID != "" && job.Spec.Suspend != nil && !*job.Spec.Suspend {
+		// Activation recovery is observational and never reissues a Job or credential.
+		if err := (stagePlannerJobStarter{Reader: b.Reader, lane: b.lane}).validate(ctx, scope, scope, project, job, job); err != nil {
+			return nil, nil, err
+		}
+		if job.Annotations[stageJobActivatedAnnotation] != string(job.UID) {
+			return nil, nil, fmt.Errorf("bound Stage Job activation receipt is missing")
+		}
+		return scope, job, nil
+	}
+	job, err := b.checkBindingJob(ctx, scope, project, job)
+	if err != nil {
+		return nil, nil, err
+	}
+	obligations, err := budget.OutstandingObligations(ctx, b.Reader, []batchv1.Job{*job})
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(obligations) != 1 || obligations[0].DispatchID != e.ID {
+		return nil, nil, fmt.Errorf("stage Job binding has no matching financial obligation")
+	}
+	next := e.DeepCopy()
+	next.JobUID = string(job.UID)
+	next.State = stageExecutionRunning
+	observed, err := b.writeExecution(ctx, scope, project, job, next)
+	if err != nil {
+		return nil, nil, err
+	}
+	return observed, job, nil
+}
+
+// The Job controller can publish suspension status after our first Get. Recheck
+// that same incarnation once with current status, then repeat full authority.
+// All specification/metadata changes and later write failures still escape.
+func (b stagePlannerJobBinder) checkBindingJob(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, observed *batchv1.Job) (*batchv1.Job, error) {
+	originalErr := b.check(ctx, scope, project, observed)
+	if originalErr == nil {
+		return observed, nil
+	}
+	if ctx.Err() != nil {
+		return nil, originalErr
+	}
+	var current batchv1.Job
+	if err := b.Reader.Get(ctx, client.ObjectKeyFromObject(observed), &current); err != nil {
+		return nil, originalErr
+	}
+	expected := observed.DeepCopy()
+	expected.ResourceVersion = current.ResourceVersion
+	expected.ManagedFields = current.ManagedFields
+	expected.Status = current.Status
+	if current.ResourceVersion == "" || current.ResourceVersion == observed.ResourceVersion || !current.DeletionTimestamp.IsZero() || isJobSucceeded(&current) || isJobFailed(&current) || !apiequality.Semantic.DeepEqual(expected, &current) {
+		return nil, originalErr
+	}
+	if err := b.check(ctx, scope, project, &current); err != nil {
+		return nil, err
+	}
+	return &current, nil
+}

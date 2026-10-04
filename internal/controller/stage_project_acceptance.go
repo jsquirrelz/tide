@@ -1,0 +1,65 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/uuid"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+const stageProjectAcceptedReason = "StageProjectAccepted"
+const stageRuntimeUnavailableReason = "StageRuntimeUnavailable"
+
+// Observation continues after dispatch rollback. Accounting recovery precedes
+// this path; the original Project Lease serializes publication with writers.
+func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context, project *tidev1.Project) (ctrl.Result, error) {
+	result := ctrl.Result{RequeueAfter: 30 * time.Second}
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.SettlementReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
+	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	err = lease.Run(ctx, func(ctx context.Context) error {
+		repo, proofErr := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+		if proofErr == nil {
+			_, proofErr = stageadmission.ObserveAcceptedProject(ctx, r.SettlementReader, repo, project)
+		}
+		var current tidev1.Project
+		if err := r.SettlementReader.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
+			return err
+		}
+		if current.UID != project.UID || current.ResourceVersion != project.ResourceVersion || !current.DeletionTimestamp.IsZero() || current.Status.Budget.PendingUsage != nil {
+			return fmt.Errorf("project changed during acceptance observation")
+		}
+		if err := lease.CheckProject(ctx, &current); err != nil {
+			return err
+		}
+		condition := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageProjectAcceptedReason, Message: "Every authored root Stage has current sealed membership, accepted children, independent outcome and original archived charge", ObservedGeneration: current.Generation}
+		if errors.Is(proofErr, stageadmission.ErrProjectAcceptancePending) {
+			condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "RootStagesPending", "Root Stage independent acceptance is pending"
+		} else if proofErr != nil {
+			condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "StageProjectAcceptanceUnverified", "Current root membership and retained acceptance could not be verified; original work and charges remain retained"
+		}
+		before := current.DeepCopy()
+		if meta.SetStatusCondition(&current.Status.Conditions, condition) {
+			if err := r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+				return err
+			}
+		}
+		if errors.Is(proofErr, stageadmission.ErrProjectAcceptancePending) {
+			return nil
+		}
+		return proofErr
+	})
+	return result, err
+}

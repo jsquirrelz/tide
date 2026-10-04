@@ -175,7 +175,7 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
 
 
 def build_agent_for_role(
-    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None
+    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None, level: str = ""
 ) -> Any:
     """Build the LangGraph agent for `role`, resolving its tool set and
     response_format from ROLE_REGISTRY exactly once (D-11).
@@ -188,6 +188,13 @@ def build_agent_for_role(
     if role not in ROLE_REGISTRY:
         raise UnknownRoleError(role)
     tools, response_format = ROLE_REGISTRY[role]
+    if role == "planner" and level == "stage":
+        from verifier.stage_emission import StagePlannerEmission
+        tools = [git_read, read_file]
+        response_format = ToolStrategy(StagePlannerEmission)
+    if role == "verifier" and level == "stage":
+        from verifier.stage_outcome_check import StageOutcomeDecision
+        response_format = ToolStrategy(StageOutcomeDecision)
     if mcp_tools:
         if role == "reduce" or {t.name for t in tools} & {t.name for t in mcp_tools}:
             raise ValueError("mcp role or tool name collision")
@@ -388,6 +395,8 @@ def run_agent(
             from verifier.memory_client import memory_tools
             role_tools.extend(memory_tools())
         kwargs = {"mcp_tools": role_tools} if role_tools else {}
+        if role in {"planner", "verifier"} and level == "stage":
+            kwargs["level"] = level
         compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
         result: dict[str, Any] | None = None
         with get_usage_metadata_callback() as usage_callback:
@@ -412,10 +421,13 @@ def run_agent(
                 if usage_sink is not None:
                     usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
     _, response_format = ROLE_REGISTRY[role]
+    if role == "planner" and level == "stage":
+        from verifier.stage_emission import StagePlannerEmission
+        response_format = ToolStrategy(StagePlannerEmission)
     if response_format is not None:
         expected_type = response_format.schema
         structured = result.get("structured_response")
         if isinstance(structured, expected_type):
-            return structured.model_dump_json(by_alias=True)
+            return structured.model_dump_json(by_alias=True, exclude_none=(role == "planner" and level == "stage"))
     content = result["messages"][-1].content
     return content if isinstance(content, str) else str(content)

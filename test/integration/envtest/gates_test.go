@@ -99,7 +99,21 @@ var _ = Describe("Plan 12-03 — GATE-04 descent hold envtest (run-1 finding-1 r
 			Expect(k8sClient.Create(ctx, ms)).To(Succeed())
 			waitITCacheSync(msName, &tideprojectv1alpha3.Milestone{})
 
-			// 2. Park the Milestone at AwaitingApproval.
+			// 2. Finish the manager's initial dispatch before seeding the parked
+			// state. Waiting only for object existence lets its in-flight Running
+			// status patch overwrite our AwaitingApproval fixture after children
+			// have started observing the hold. The planner Job stays nonterminal
+			// in envtest, so Running is stable until this explicit park.
+			Eventually(func(g Gomega) {
+				g.Expect(mgrClient.Get(ctx, types.NamespacedName{Name: msName, Namespace: "default"}, ms)).To(Succeed())
+				g.Expect(ms.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+				var planner batchv1.Job
+				g.Expect(k8sClient.Get(ctx, types.NamespacedName{
+					Name: fmt.Sprintf("tide-milestone-%s-1", ms.UID), Namespace: "default",
+				}, &planner)).To(Succeed())
+			}, 15*time.Second, 50*time.Millisecond).Should(Succeed())
+
+			// Park the Milestone at AwaitingApproval.
 			Expect(mgrClient.Get(ctx, types.NamespacedName{Name: msName, Namespace: "default"}, ms)).To(Succeed())
 			msPatch := client.MergeFrom(ms.DeepCopy())
 			ms.Status.Phase = "AwaitingApproval"

@@ -325,6 +325,11 @@ type TaskReconcilerDeps struct {
 // TaskReconciler reconciles a Task object at Standard depth (D-C1).
 // Task is owned by Plan; the parent ref is set via internal/owner.EnsureOwnerRef.
 type TaskReconciler struct {
+	// StageTaskDispatchEnabled remains false in production until Stage runtime
+	// qualification passes. Completion and deletion recovery are independent.
+	StageTaskDispatchEnabled bool
+	// StageWorkspaceRoot locates immutable Stage admission artifacts.
+	StageWorkspaceRoot string
 	client.Client
 	Scheme *runtime.Scheme
 
@@ -358,6 +363,7 @@ func (r *TaskReconciler) sharedPVCName() string {
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=tasks,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=tasks/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=tasks/finalizers,verbs=update
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=stages,verbs=get;list;watch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=plans,verbs=get;list;watch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=phases,verbs=get;list;watch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=milestones,verbs=get;list;watch
@@ -385,6 +391,9 @@ func (r *TaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 
 	// 2. Handle deletion with a bounded-deadline cleanup (CTRL-05, Pitfall 21).
 	if !task.DeletionTimestamp.IsZero() {
+		if task.Spec.StageRef != nil || task.Status.StageExecution != nil || controllerutil.ContainsFinalizer(&task, budget.StageTaskAccountingFinalizer) {
+			return r.reconcileStageTaskDeletion(ctx, &task)
+		}
 		return finalizer.HandleDeletion(ctx, r.Client, &task, taskFinalizer,
 			func(_ context.Context) error {
 				logger.Info("task cleanup", "name", task.Name)
@@ -393,6 +402,11 @@ func (r *TaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 				r.Deps.Reservations.Release(string(task.UID))
 				return nil
 			}, finalizerCleanupTimeout)
+	}
+
+	// Stage Tasks have independent admission and never enter legacy ownership.
+	if task.Spec.StageRef != nil {
+		return r.reconcileStageTaskAdmission(ctx, &task)
 	}
 
 	// 3. Ensure finalizer is set on create.
@@ -3023,7 +3037,7 @@ func (r *TaskReconciler) dispatchVerifier(ctx context.Context, task *tideproject
 	}
 
 	if r.Deps.ReserveEstimateCents > 0 {
-		r.Deps.Reservations.ReserveForProject(project, string(task.UID), r.Deps.ReserveEstimateCents)
+		r.Deps.Reservations.ReserveNonExecutorForProject(project, string(task.UID), r.Deps.ReserveEstimateCents)
 		reserved = true
 	}
 	releaseOnError := func() {
@@ -3231,7 +3245,7 @@ func (r *TaskReconciler) dispatchVerifyPanel(
 				"desired", desired, "already", already, "incremental", incremental, "task", task.Name)
 			return ctrl.Result{RequeueAfter: 30 * time.Second}, false, nil
 		}
-		r.Deps.Reservations.ReserveForProject(project, string(task.UID), desired)
+		r.Deps.Reservations.ReserveNonExecutorForProject(project, string(task.UID), desired)
 		reserved = true
 	}
 	releaseOnError := func() {
@@ -5348,10 +5362,18 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 // on what constitutes a dependency edge.
 //
 // Guards: UID self-skip (Pitfall 1), empty projectName nil-return (Pitfall 2).
+// Native Stage Tasks use UID-bound execution prerequisites, including declarations
+// on containing Stages, through their separate bounded Project inventory mapper.
 func (r *TaskReconciler) globalDependentsMapper(ctx context.Context, obj client.Object) []reconcile.Request {
+	if scope, ok := obj.(*tideprojectv1alpha3.Stage); ok {
+		return r.nativeScopeTaskDependents(ctx, scope.Namespace, scope.Spec.ProjectRef, tideprojectv1alpha3.ScopeRef{Kind: "Stage", Name: scope.Name, UID: string(scope.UID)})
+	}
 	task, ok := obj.(*tideprojectv1alpha3.Task)
 	if !ok {
 		return nil
+	}
+	if task.Spec.StageRef != nil {
+		return r.nativeTaskDependents(ctx, task)
 	}
 	projectName := task.Labels[owner.LabelProject]
 	if projectName == "" {
@@ -5514,7 +5536,8 @@ func isJobTerminal(job *batchv1.Job) bool {
 
 // SetupWithManager wires the watch with Owns(&batchv1.Job{}) per CTRL-02, a
 // newStatusPhaseOrDepsChangedPredicate returns a predicate.Predicate that fires
-// only on Task UpdateEvents where the Status.Phase or Spec.DependsOn changed.
+// on legacy Task phase/dependency changes or native Stage Task execution/check
+// evidence, membership, dependencies and accepted-condition changes.
 // This is the WR-02 guard on globalDependentsMapper's Task watch: no-op
 // resourceVersion-only bumps are excluded so global re-derivation is not
 // triggered spuriously on every controller-manager heartbeat or label patch.
@@ -5536,7 +5559,7 @@ func newStatusPhaseOrDepsChangedPredicate() predicate.Predicate {
 				return true // conservative: let untyped events through
 			}
 			return oldT.Status.Phase != newT.Status.Phase ||
-				!slices.Equal(oldT.Spec.DependsOn, newT.Spec.DependsOn)
+				!slices.Equal(oldT.Spec.DependsOn, newT.Spec.DependsOn) || nativeTaskEvidenceChanged(oldT, newT)
 		},
 		CreateFunc:  func(event.CreateEvent) bool { return true },
 		DeleteFunc:  func(event.DeleteEvent) bool { return true },
@@ -5582,6 +5605,11 @@ func (r *TaskReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&tideprojectv1alpha3.Task{}).
 		Owns(&batchv1.Job{}).
+		Watches(
+			&tideprojectv1alpha3.Stage{},
+			handler.EnqueueRequestsFromMapFunc(r.globalDependentsMapper),
+			builder.WithPredicates(newNativeStageEvidenceChangedPredicate()),
+		).
 		Watches(
 			&tideprojectv1alpha3.Task{},
 			handler.EnqueueRequestsFromMapFunc(r.globalDependentsMapper),

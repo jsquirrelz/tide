@@ -1,0 +1,155 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/uuid"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// Recover retained output before absence can imply unknown usage. A repository
+// read failure cannot establish absence of a previously committed receipt.
+func (r *StageReconciler) recoverStagePlannerOutput(ctx context.Context, expected *tidev1.Stage) (bool, error) {
+	e := expected.Status.PlannerExecution
+	if e == nil || e.JobUID == "" || e.Reservation == nil || e.DispatchStartedAt == nil || e.State == stageExecutionUnknown && e.Output == nil {
+		return false, nil
+	}
+	repo, err := r.stageRepository(expected)
+	if err != nil {
+		return true, err
+	}
+	ref, out, err := stageadmission.RecoverPlannerOutput(ctx, repo, expected)
+	if errors.Is(err, stageadmission.ErrPlannerOutputMissing) && e.Output == nil {
+		return r.captureStagePlannerOutput(ctx, expected)
+	}
+	if err != nil {
+		return true, err
+	}
+	if e.Output != nil && !reflect.DeepEqual(e.Output, ref) {
+		return true, fmt.Errorf("retained Stage output differs from published receipt")
+	}
+	if !out.TerminalReason.Valid() || out.ExitCode == 0 && out.TerminalReason != dispatch.TerminalReasonCompleted {
+		return true, fmt.Errorf("retained Stage output has inconsistent terminal reason")
+	}
+	if r.Deps.Reservations == nil {
+		return true, fmt.Errorf("stage output recovery requires reservation storage")
+	}
+	var project tidev1.Project
+	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: expected.Namespace, Name: expected.Spec.ProjectRef.Name}, &project); err != nil {
+		return true, err
+	}
+	if expected.Spec.ProjectRef != (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) || project.Spec.TopologyMode != tidev1.TopologyModeStages || !slices.Contains(project.Finalizers, budget.ProjectAccountingFinalizer) {
+		return true, fmt.Errorf("stage output Project identity or protection changed")
+	}
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
+	if err != nil {
+		return true, err
+	}
+	err = lease.Run(ctx, func(workCtx context.Context) error {
+		return r.settleStagePlannerOutput(workCtx, expected, &project, ref, out, lease)
+	})
+	return true, err
+}
+
+func (r *StageReconciler) settleStagePlannerOutput(ctx context.Context, expected *tidev1.Stage, project *tidev1.Project, ref *tidev1.StageArtifactRef, out dispatch.EnvelopeOut, lease *stageadmission.AdmissionLease) error {
+	var current tidev1.Stage
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return err
+	}
+	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || current.Spec.ProjectRef != expected.Spec.ProjectRef || !slices.Contains(current.Finalizers, budget.StageAccountingFinalizer) {
+		return fmt.Errorf("stage changed before output recovery")
+	}
+	check := func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StagePlannerExecution) error {
+		if err := lease.Check(ctx); err != nil {
+			return err
+		}
+		return r.checkStageOutputStopped(ctx, scope)
+	}
+	next := current.Status.PlannerExecution.DeepCopy()
+	historicalAdmitted := historicalAdmittedStagePlanner(&current)
+	next.Output = ref
+	next.State = stageExecutionFailed
+	if out.ExitCode == 0 {
+		next.State = stageExecutionCompleted
+	}
+	stamp := metav1.NewTime(out.CompletedAt)
+	next.FinishedAt = &stamp
+	terminal, err := (stageadmission.PlannerExecutionStore{Reader: r.APIReader, Status: r.Status(), Check: check}).Write(ctx, &current, next)
+	if err != nil {
+		return err
+	}
+	if err := budget.FinishPendingUsage(ctx, r.Client, r.APIReader, project); err != nil {
+		return err
+	}
+	if err := check(ctx, terminal, next); err != nil {
+		return err
+	}
+	if err := budget.RollUpPlannerUsage(ctx, r.Client, project, terminal, out.Usage, next.ID); err != nil {
+		return err
+	}
+	if !historicalAdmitted {
+		if err := r.archiveStagePlannerSettlement(ctx, terminal, project, lease); err != nil {
+			return err
+		}
+	}
+	if err := lease.Check(ctx); err != nil {
+		return err
+	}
+	if err := budget.ReleaseStageBypassClaim(ctx, r.APIReader, r.Client, terminal); err != nil {
+		return err
+	}
+	r.Deps.Reservations.Release(next.ID)
+	return nil
+}
+
+// Already admitted historical producers can finish recovery without inventing
+// their missing charge. This exception supplies neither an archive nor authority
+// to publish a new plan; publication still verifies the admitted materialization.
+func historicalAdmittedStagePlanner(scope *tidev1.Stage) bool {
+	e := scope.Status.PlannerExecution
+	plan := scope.Spec.Plan
+	admitted := scope.Status.AdmittedRevision
+	return e != nil && e.Settled && e.SettledCostCents == nil && plan != nil && admitted != nil &&
+		plan.Revision == e.TargetRevision && plan.Revision == admitted.Key.Revision &&
+		plan.Digest == admitted.Key.PlanDigest && plan.Artifact.ExecutionID == e.ID
+}
+
+func (r *StageReconciler) checkStageOutputStopped(ctx context.Context, scope *tidev1.Stage) error {
+	e := scope.Status.PlannerExecution
+	var job batchv1.Job
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: e.JobName}, &job)
+	if err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+	if err == nil {
+		owner := metav1.GetControllerOf(&job)
+		if string(job.UID) != e.JobUID || owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageAccountingKind || owner.Name != scope.Name || owner.UID != scope.UID {
+			return fmt.Errorf("stage output Job identity changed")
+		}
+		terminal := false
+		for _, condition := range job.Status.Conditions {
+			if condition.Status == corev1.ConditionTrue && (condition.Type == batchv1.JobComplete || condition.Type == batchv1.JobFailed) {
+				terminal = true
+			}
+		}
+		if !terminal || job.Status.Active != 0 {
+			return fmt.Errorf("stage output waits for terminal Job")
+		}
+		if _, err := budget.OutstandingObligations(ctx, r.APIReader, []batchv1.Job{job}); err != nil {
+			return err
+		}
+	}
+	return r.checkStagePlannerPodsStopped(ctx, scope)
+}

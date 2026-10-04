@@ -20,6 +20,7 @@ package budget
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"strings"
@@ -104,6 +105,7 @@ type ReservationStore struct {
 	mu              sync.RWMutex
 	m               map[string]int64
 	projects        map[string]string
+	nonExecutor     map[string]bool
 	recoveryPending atomic.Bool
 }
 
@@ -154,15 +156,28 @@ func reservationProjectScope(project *tidev1alpha3.Project) string {
 }
 
 func (s *ReservationStore) reserveScoped(scope, taskUID string, estimatedCents int64) {
+	s.reserveScopedLane(scope, taskUID, estimatedCents, false)
+}
+
+func (s *ReservationStore) reserveScopedLane(scope, taskUID string, estimatedCents int64, nonExecutor bool) {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.setScopedLaneLocked(scope, taskUID, estimatedCents, nonExecutor)
+}
+
+// setScopedLaneLocked requires the store write lock.
+func (s *ReservationStore) setScopedLaneLocked(scope, taskUID string, estimatedCents int64, nonExecutor bool) {
 	if s.m == nil {
 		s.m = make(map[string]int64)
 	}
 	s.m[taskUID] = estimatedCents
+	if s.nonExecutor == nil {
+		s.nonExecutor = make(map[string]bool)
+	}
+	s.nonExecutor[taskUID] = nonExecutor
 	if s.projects == nil {
 		s.projects = make(map[string]string)
 	}
@@ -188,6 +203,7 @@ func (s *ReservationStore) Release(taskUID string) {
 	defer s.mu.Unlock()
 	delete(s.m, taskUID)
 	delete(s.projects, taskUID)
+	delete(s.nonExecutor, taskUID)
 }
 
 // ReserveGroup atomically reserves every member of a tidepool group. Readers
@@ -226,6 +242,7 @@ func (s *ReservationStore) reserveGroupScoped(scope string, estimates map[string
 	}
 	for key := range estimates {
 		s.projects[key] = scope
+		// Group re-reservation must not erase a known verifier lane.
 	}
 }
 
@@ -333,6 +350,7 @@ func (s *ReservationStore) ReleaseDerived(taskUID string) int {
 		if strings.HasPrefix(key, prefix) {
 			delete(s.m, key)
 			delete(s.projects, key)
+			delete(s.nonExecutor, key)
 			count++
 		}
 	}
@@ -441,13 +459,34 @@ func RederiveReservations(ctx context.Context, c client.Reader, store *Reservati
 	if err != nil {
 		return err
 	}
+	stageObligations, err := stageReservations(ctx, c)
+	if err != nil {
+		return err
+	}
+	obligations = append(obligations, stageObligations...)
+	taskObligations, err := stageTaskReservations(ctx, c, nil)
+	if err != nil {
+		return err
+	}
+	obligations = append(obligations, taskObligations...)
+	nonExecutor := make(map[string]bool, len(obligations))
+	identities := make(map[string]Obligation, len(obligations))
 	for _, obligation := range obligations {
+		if prior, exists := identities[obligation.Key]; exists {
+			if prior != obligation {
+				return fmt.Errorf("conflicting reservation recovery key %q", obligation.Key)
+			}
+			continue
+		}
+		identities[obligation.Key] = obligation
+		nonExecutor[obligation.Key] = !obligation.LeafExecutor
 		restored[obligation.Key] = obligation.Cents
 		projects[obligation.Key] = obligation.Namespace + "/" + obligation.ProjectUID
 	}
 	store.mu.Lock()
 	store.m = restored
 	store.projects = projects
+	store.nonExecutor = nonExecutor
 	store.mu.Unlock()
 	store.recoveryPending.Store(false)
 	return nil

@@ -313,6 +313,12 @@ func TestBudgetMove_ValidationAccountsForReservedFromJobs(t *testing.T) {
 			c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(project, msA, phA, plA, tkX, phB, inFlightJob).Build()
 
 			err := budgetMoveRun(context.Background(), c, "default", "milestone/ms-a", "phase/ph-b", 700, io.Discard)
+			if kind == "Plan" {
+				if err != nil {
+					t.Fatalf("planner reservation consumed executor allocation: %v", err)
+				}
+				return
+			}
 			if err == nil || !strings.Contains(err.Error(), "has only $6.00 remaining") {
 				t.Fatalf("expected reservation-based refusal with 600 cents remaining, got %v", err)
 			}

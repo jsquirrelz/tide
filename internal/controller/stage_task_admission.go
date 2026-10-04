@@ -1,0 +1,174 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expected *tidev1.Task) (ctrl.Result, error) {
+	reader := r.Deps.CompletionReader
+	if reader == nil {
+		reader = r.Client
+	} // Only for recording the unavailable observation.
+	var current tidev1.Task
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return ctrl.Result{}, err
+	}
+	if current.UID != expected.UID || !current.DeletionTimestamp.IsZero() {
+		return ctrl.Result{}, fmt.Errorf("task changed before Stage admission observation")
+	}
+	if handled, result, err := r.reconcileStageTaskCheckHistoryCleanup(ctx, &current); handled {
+		return result, err
+	}
+	if handled, result, err := r.reconcileStageTaskDispatch(ctx, &current); handled {
+		conditionErr := r.recordStageTaskDispatchCondition(ctx, &current, err)
+		if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
+			// Cooperative contention is a held observation, not an execution
+			// failure. Preserve bounded polling and any condition write error.
+			return result, conditionErr
+		}
+		return result, errors.Join(err, conditionErr)
+	}
+	if handled, result, err := r.reconcileStageTaskCompletion(ctx, &current); handled {
+		if r.StageTaskDispatchEnabled {
+			return result, errors.Join(err, r.recordStageTaskDispatchCondition(ctx, &current, err))
+		}
+		return result, err
+	}
+	if handled, result, err := r.reconcileStageTaskCheckDispatch(ctx, &current); handled {
+		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
+	}
+	if handled, result, err := r.reconcileStageTaskCheckCompletion(ctx, &current); handled {
+		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
+	}
+	if handled, result, err := r.reconcileStageTaskAcceptance(ctx, &current); handled {
+		if err != nil {
+			return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
+		}
+		return result, nil
+	}
+	before := current.DeepCopy()
+	condition := metav1.Condition{Type: "ContainingAdmissionReady", Status: metav1.ConditionFalse, Reason: "ContainingAdmissionUnverified", ObservedGeneration: current.Generation}
+	if err := r.verifyStageTaskAdmission(ctx, &current); err != nil {
+		condition.Message = err.Error()
+	} else {
+		condition.Status = metav1.ConditionTrue
+		condition.Reason = "ContainingAdmissionVerified"
+		condition.Message = "Containing revisions and the complete Task batch match their pinned content and UID seals"
+	}
+	meta.SetStatusCondition(&current.Status.Conditions, condition)
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskApprovalCondition(ctx, &current))
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskCapacityCondition(ctx, &current))
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskHoldsCondition(ctx, &current))
+	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", Message: "Stage Task dispatch is disabled in this manager pending runtime qualification", ObservedGeneration: current.Generation}
+	if current.Status.StageExecution != nil {
+		ready.Reason, ready.Message = "TaskAcceptancePending", "Executor dispatch and exit status do not establish accepted Task work"
+	}
+	meta.SetStatusCondition(&current.Status.Conditions, ready)
+	if !reflect.DeepEqual(before.Status, current.Status) {
+		if err := r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}
+
+func (r *TaskReconciler) recordStageTaskDispatchCondition(ctx context.Context, expected *tidev1.Task, workErr error) error {
+	reader := r.Deps.CompletionReader
+	if reader == nil {
+		reader = r.Client
+	}
+	var current tidev1.Task
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return err
+	}
+	if current.UID != expected.UID || !current.DeletionTimestamp.IsZero() {
+		return fmt.Errorf("task changed before dispatch observation")
+	}
+	before := current.DeepCopy()
+	condition := metav1.Condition{Type: "StageDispatchReady", Status: metav1.ConditionFalse, Reason: "StageDispatchHeld", ObservedGeneration: current.Generation}
+	if workErr != nil {
+		condition.Message = workErr.Error()
+	} else {
+		condition.Status, condition.Reason = metav1.ConditionTrue, "StageExecutionObserved"
+		condition.Message = "Executor dispatch or completion was observed; integration and acceptance remain independent"
+	}
+	meta.SetStatusCondition(&current.Status.Conditions, condition)
+	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Executor dispatch and exit status do not establish accepted Task work", ObservedGeneration: current.Generation})
+	if reflect.DeepEqual(before.Status, current.Status) {
+		return nil
+	}
+	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}
+
+func (r *TaskReconciler) stageTaskApprovalCondition(ctx context.Context, task *tidev1.Task) metav1.Condition {
+	condition := metav1.Condition{Type: "ContainingApprovalReady", Status: metav1.ConditionFalse, Reason: "ContainingApprovalUnverified", ObservedGeneration: task.Generation}
+	if r.Deps.CompletionReader == nil {
+		condition.Message = "Stage Task approval observation requires an authoritative reader"
+		return condition
+	}
+	if err := stageadmission.VerifyTaskRequiredApprovals(ctx, r.Deps.CompletionReader, task); err != nil {
+		condition.Message = err.Error()
+		return condition
+	}
+	condition.Status = metav1.ConditionTrue
+	condition.Reason = "ContainingApprovalVerified"
+	condition.Message = "All required containing revision approvals match current plans and effective policies"
+	return condition
+}
+
+func (r *TaskReconciler) verifyStageTaskAdmission(ctx context.Context, task *tidev1.Task) error {
+	if r.Deps.CompletionReader == nil {
+		return fmt.Errorf("stage Task admission requires an authoritative reader")
+	}
+	if task.Spec.ProjectRef == nil {
+		return fmt.Errorf("stage Task has no Project identity")
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID)
+	if err != nil {
+		return err
+	}
+	return stageadmission.VerifyTaskContainingAdmission(ctx, r.Deps.CompletionReader, repo, task)
+}
+
+func (r *TaskReconciler) stageTaskCapacityCondition(ctx context.Context, task *tidev1.Task) metav1.Condition {
+	condition := metav1.Condition{Type: "ExecutorCapacityReady", Status: metav1.ConditionFalse, Reason: "ExecutorCapacityUnverified", ObservedGeneration: task.Generation}
+	if r.Deps.CompletionReader == nil {
+		condition.Message = "Stage Task capacity observation requires an authoritative reader"
+		return condition
+	}
+	if err := stageadmission.VerifyTaskExecutorCapacity(ctx, r.Deps.CompletionReader, task); err != nil {
+		condition.Message = err.Error()
+		return condition
+	}
+	condition.Status = metav1.ConditionTrue
+	condition.Reason = "ExecutorCapacityObserved"
+	condition.Message = "Current executor occupancy fits all ancestor ceilings; dispatch must recheck under the Project Lease"
+	return condition
+}
+
+func (r *TaskReconciler) stageTaskHoldsCondition(ctx context.Context, task *tidev1.Task) metav1.Condition {
+	condition := metav1.Condition{Type: "ExecutionHoldsClear", Status: metav1.ConditionFalse, Reason: "ExecutionHoldsUnverified", ObservedGeneration: task.Generation}
+	if r.Deps.CompletionReader == nil {
+		condition.Message = "Stage Task holds require an authoritative reader"
+		return condition
+	}
+	if err := stageadmission.VerifyTaskExecutionHolds(ctx, r.Deps.CompletionReader, task); err != nil {
+		condition.Message = err.Error()
+		return condition
+	}
+	condition.Status = metav1.ConditionTrue
+	condition.Reason = "ExecutionHoldsObservedClear"
+	condition.Message = "No billing, failure, verification, rescope or cull hold was observed; dispatch must recheck under the Project Lease"
+	return condition
+}

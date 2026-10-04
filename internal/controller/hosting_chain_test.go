@@ -29,6 +29,8 @@ import (
 	"strings"
 	"testing"
 
+	batchv1 "k8s.io/api/batch/v1"
+
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -804,5 +806,48 @@ func TestTaskReconcile_RungSeedTask_OwnerRefStep4DoesNotConflictWithRealOwner(t 
 	}
 	if ownedByScratchPlan {
 		t.Error("seed task was re-owned by the scratch Plan — Step 4 must skip Rung-tagged Tasks entirely, never substitute a different owner")
+	}
+}
+
+func TestProjectParkedPlannerPreservesGitInitialization(t *testing.T) {
+	ctx := context.Background()
+	s := fakeSchemeWithAll(t)
+	project := hostingChainTestProject("parked-host")
+	project.Status.Phase = tideprojectv1alpha3.PhaseInitialized
+	project.Spec.Git = &tideprojectv1alpha3.GitConfig{RepoURL: "https://example.test/repo.git", CredsSecretRef: "git-creds"}
+	maxShape := int32(2)
+	project.Spec.Fanout = &tideprojectv1alpha3.FanoutConfig{MaxShape: &maxShape}
+	c := fake.NewClientBuilder().WithScheme(s).WithObjects(project).WithStatusSubresource(project).Build()
+	r := &ProjectReconciler{Client: c, Scheme: s, Deps: PlannerReconcilerDeps{
+		SigningKey: []byte("test-signing-key"), TidePushImage: "tide-push:test",
+		GenerateFilterDefaults: map[string]pkgdispatch.GenerateFilterLevelDefault{"project": {Enabled: true, N: 3}},
+	}}
+	for range 3 {
+		if err := c.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.reconcilePhase3Lifecycle(ctx, project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+		t.Fatal(err)
+	}
+	if project.Status.Git.BranchName == "" {
+		t.Fatal("parked planner prevented run branch initialization")
+	}
+	var clone batchv1.Job
+	if err := c.Get(ctx, client.ObjectKey{Namespace: project.Namespace, Name: "tide-clone-" + string(project.UID)}, &clone); err != nil {
+		t.Fatalf("parked planner prevented clone dispatch: %v", err)
+	}
+	if !meta.IsStatusConditionTrue(project.Status.Conditions, conditionGenerateFilterRoundParked) {
+		t.Fatal("Project round did not remain parked")
+	}
+	var tasks tideprojectv1alpha3.TaskList
+	if err := c.List(ctx, &tasks); err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks.Items) != 0 {
+		t.Fatalf("parked root created %d Tasks", len(tasks.Items))
 	}
 }

@@ -76,6 +76,36 @@ class DispatchOverride(BaseModel):
     )
 
 
+class Evidence(Enum):
+    plan = 'plan'
+    accepted = 'accepted'
+
+
+class Kind(Enum):
+    Project = 'Project'
+    Stage = 'Stage'
+    Task = 'Task'
+
+
+class Target(BaseModel):
+    kind: Kind
+    name: constr(
+        pattern=r'^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$',
+        min_length=1,
+        max_length=253,
+    )
+    uid: constr(min_length=1, max_length=128)
+
+
+class ExecutionDependency(BaseModel):
+    evidence: Evidence
+    revision: conint(ge=1)
+    target: Target = Field(
+        ...,
+        description='ScopeRef pins a namespaced resource incarnation. Namespace is local to its referrer.',
+    )
+
+
 class Milestone(Enum):
     auto = 'auto'
     approve = 'approve'
@@ -120,12 +150,34 @@ class Gates(BaseModel):
     )
 
 
+class ProjectRef(BaseModel):
+    kind: Kind
+    name: constr(
+        pattern=r'^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$',
+        min_length=1,
+        max_length=253,
+    )
+    uid: constr(min_length=1, max_length=128)
+
+
 class Rung(Enum):
     project = 'project'
     milestone = 'milestone'
     phase = 'phase'
     plan = 'plan'
     task = 'task'
+
+
+class StageRef(BaseModel):
+    childKey: constr(min_length=1, max_length=64)
+    name: constr(
+        pattern=r'^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$',
+        min_length=1,
+        max_length=253,
+    )
+    planDigest: constr(pattern=r'^[a-f0-9]{64}$')
+    revision: conint(ge=1)
+    uid: constr(min_length=1, max_length=128)
 
 
 class Strategy(Enum):
@@ -247,6 +299,11 @@ class TaskSpec(BaseModel):
         None,
         description="DispatchOverride is the materialized landing spot for\nTidepoolSpec.SiblingOverrides[i] (Phase 57 D-01) — siblings have\nSpec.Tidepool nil'd by ExpandTidepool, so the group-level field\ncannot survive expansion. Also directly authorable for a hand-applied\nfixture Task.",
     )
+    executionDependencies: list[ExecutionDependency] | None = Field(
+        None,
+        description='ExecutionDependencies pin accepted outcomes in the Stage topology.',
+        max_length=32,
+    )
     filesTouched: list[str] = Field(
         ...,
         description='FilesTouched declares the workspace paths this Task intends to write (D-F2).',
@@ -256,9 +313,13 @@ class TaskSpec(BaseModel):
         None,
         description='Gates declares per-level gate policy for this Task (Phase 25 DISP-03).\nWhen Gates.Task == "approve", the task controller parks this Task at\nAwaitingApproval after its global indegree reaches 0 — implementing the\ntask-level approve gate that composes with global dispatch readiness.\nDefault (zero-value) is "auto" (no hold). Mirrors the Gates pattern on\nProjectSpec; the Task-level field takes precedence over the Project-level\nProject.Spec.Gates.Task when evaluating task gate policy.',
     )
-    planRef: constr(min_length=1) = Field(
-        ...,
+    planRef: constr(min_length=1) | None = Field(
+        None,
         description='PlanRef is the name of the owning Plan (same namespace). Used for\nownership and Task listing; NOT a dep constraint.',
+    )
+    projectRef: ProjectRef | None = Field(
+        None,
+        description='ProjectRef pins the Project incarnation for a Stage-owned Task.',
     )
     promptPath: constr(min_length=1) = Field(
         ...,
@@ -271,6 +332,10 @@ class TaskSpec(BaseModel):
     sharedContext: str | None = Field(
         None,
         description="SharedContext is the wave-scoped shared context string stamped by the\norchestrator at Task creation time (Phase 20 D-05). Populated from the\nparent planner's EnvelopeOut.SharedContext; byte-identical across all\nTasks in the same wave. The dispatcher reads this at Task dispatch time\nand places it in EnvelopeIn.SharedContext (D-07).\nEmpty for Tasks authored before Phase 20 or where the parent planner\nemitted no SharedContext; omitempty keeps older CRD objects small.",
+    )
+    stageRef: StageRef | None = Field(
+        None,
+        description='StageRef binds this Task to one immutable Stage revision and child key.',
     )
     tidepool: Tidepool | None = Field(
         None,

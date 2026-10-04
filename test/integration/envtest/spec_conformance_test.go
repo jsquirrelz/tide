@@ -55,6 +55,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -380,6 +381,23 @@ var _ = Describe("SpecConformance", Label("envtest"), func() {
 			Eventually(func() error {
 				return mgrClient.Get(ctx, client.ObjectKey{Name: "ms03-b", Namespace: globalWaveNamespace}, &tideprojectv1alpha3.Milestone{})
 			}, "5s", "100ms").Should(Succeed())
+
+			// Complete initial dispatch before injecting the post-planner park.
+			// Object existence alone allows an in-flight Running patch to overwrite
+			// the fixture. Envtest leaves these planner Jobs nonterminal, so each
+			// milestone is stable once its Running transition is observed.
+			for _, name := range []string{"ms03-a", "ms03-b"} {
+				Eventually(func(g Gomega) {
+					var milestone tideprojectv1alpha3.Milestone
+					g.Expect(mgrClient.Get(ctx, types.NamespacedName{Name: name, Namespace: globalWaveNamespace}, &milestone)).To(Succeed())
+					g.Expect(milestone.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
+					var planner batchv1.Job
+					g.Expect(k8sClient.Get(ctx, types.NamespacedName{
+						Name: fmt.Sprintf("tide-milestone-%s-1", milestone.UID), Namespace: globalWaveNamespace,
+					}, &planner)).To(Succeed())
+					g.Expect(metav1.IsControlledBy(&planner, &milestone)).To(BeTrue())
+				}, "10s", "100ms").Should(Succeed())
+			}
 
 			// Status-inject AwaitingApproval on Milestone A (simulates post-planner gate park).
 			var msAObj tideprojectv1alpha3.Milestone

@@ -113,7 +113,7 @@ func (r *ProjectReconciler) readPushEnvelope(ctx context.Context, namespace, pus
 }
 
 const (
-	projectFinalizer = "tideproject.k8s/project-cleanup"
+	projectFinalizer = budget.ProjectAccountingFinalizer
 	// conditionTypeCycleDetected is the shared name for both the Project's
 	// CycleDetected status condition Type and the Plan's ValidationState value —
 	// the same "a cycle was detected" signal surfaced at two levels.
@@ -199,6 +199,14 @@ type ProjectReconciler struct {
 	// --workspaces-pvc-name flag on the manager (Blocker #2/#3 architecture).
 	SharedPVCName string
 
+	// StageWorkspaceRoot is the manager mount containing <Project UID>/workspace.
+	// Empty disables root-intent persistence for callers without a mounted repository.
+	StageWorkspaceRoot string
+
+	// StageAdmissionEnabled permits root child creation/sealing only after runtime
+	// qualification. Production wiring remains false while Stage execution is incomplete.
+	StageAdmissionEnabled bool
+
 	// Recorder emits K8s Events for observable budget and bypass transitions
 	// (T-02-10-05 — audit trail for AbsoluteCapReached; T-02-10-01 — bypass).
 	Recorder record.EventRecorder
@@ -208,6 +216,8 @@ type ProjectReconciler struct {
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=projects/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=projects/finalizers,verbs=update
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=milestones,verbs=get;list;watch;create
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=stages,verbs=create
+// +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;create;update
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
@@ -229,6 +239,9 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	// 2. Handle deletion with a bounded-deadline cleanup (CTRL-05, Pitfall 21).
 	if !project.DeletionTimestamp.IsZero() {
+		if project.Spec.TopologyMode == tidev1alpha3.TopologyModeStages {
+			return r.reconcileStageProjectDeletion(ctx, &project)
+		}
 		return finalizer.HandleDeletion(ctx, r.Client, &project, projectFinalizer,
 			func(_ context.Context) error {
 				logger.Info("project cleanup", "name", project.Name)
@@ -240,6 +253,45 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		if err := budget.FinishPendingUsage(ctx, r.Client, r.SettlementReader, &project); err != nil {
 			return ctrl.Result{}, err
 		}
+	}
+
+	// Stage Projects use isolated workspace bootstrap and never enter legacy
+	// planner/completion logic. Retained root acceptance survives dispatch rollback.
+	// Deletion and pending usage recovery above continue to work independently.
+	if project.Spec.TopologyMode == tidev1alpha3.TopologyModeStages {
+		if !controllerutil.ContainsFinalizer(&project, projectFinalizer) {
+			patch := client.MergeFromWithOptions(project.DeepCopy(), client.MergeFromWithOptimisticLock{})
+			controllerutil.AddFinalizer(&project, projectFinalizer)
+			if err := r.Patch(ctx, &project, patch); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+		if project.Status.StageRootAdmission != nil {
+			return r.reconcileStageProjectAcceptance(ctx, &project)
+		}
+		base := project.DeepCopy()
+		reason, message := stageRuntimeUnavailableReason, "Stage root admission is disabled in this manager pending runtime qualification"
+		if r.StageAdmissionEnabled {
+			reason, message = "RootAdmissionPending", "Stage workspace and root admission are pending"
+		}
+		if meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
+			Type: "StageReady", Status: metav1.ConditionFalse, Reason: reason,
+			Message: message, ObservedGeneration: project.Generation,
+		}) {
+			if err := r.Status().Patch(ctx, &project, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+		if r.Deps.Dispatcher != nil {
+			return r.reconcileStageWorkspace(ctx, &project)
+		}
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+
+	// Repair the Project's own halted verdict before graph, budget or PVC
+	// gates can defer lifecycle reconciliation. Pending usage settles above.
+	if project.Status.Phase == tidev1alpha3.LevelPhaseVerifyHalted {
+		return recoverLevelVerifyHalt(ctx, r.Client, &project, &project.Status.LoopStatus)
 	}
 
 	// 3. Ensure finalizer is set on create.
@@ -506,7 +558,10 @@ func (r *ProjectReconciler) handleInitJobCompletion(ctx context.Context, project
 //
 //nolint:gocyclo // reconcile lifecycle is a flat sequence of state-transition arms; splitting would obscure the contract
 func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, project *tidev1alpha3.Project) (ctrl.Result, error) {
-	logger := logf.FromContext(ctx)
+	// Recover a persisted verdict before child/dispatch early returns.
+	if project.Status.Phase == tidev1alpha3.LevelPhaseVerifyHalted {
+		return recoverLevelVerifyHalt(ctx, r.Client, project, &project.Status.LoopStatus)
+	}
 
 	// Step -1 (Phase 34 D-13): consume the reset-boundary-push annotation
 	// applied by `tide resume` (or directly via kubectl annotate). Runs
@@ -597,12 +652,20 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 		// Job absent, or present-and-running: fall through to normal dispatch below.
 	}
 
-	// Step 0b: Dispatch project-level planner Job (D-A2 5th dispatch site).
-	//nolint:staticcheck // SA1019: result.Requeue is read here as part of the reconcile control-flow contract; behavior-preserving
-	if result, err := r.reconcileProjectPlannerDispatch(ctx, project); err != nil || result.Requeue || result.RequeueAfter > 0 {
+	if stopped, result, err := r.reconcileProjectWorkspace(ctx, project); stopped || err != nil {
 		return result, err
 	}
+	// Planning holds must not starve branch initialization or clone observation:
+	// existing descendants still need the shared Git workspace for staging.
+	// Boundary pushes remain handled by the Complete fast-path above.
+	return r.reconcileProjectPlannerDispatch(ctx, project)
+}
 
+// reconcileProjectWorkspace handles shared branch/clone state only. A stopped
+// result preserves legacy early-return behavior. Completion and planner dispatch
+// remain the caller's responsibility and are never inferred from workspace state.
+func (r *ProjectReconciler) reconcileProjectWorkspace(ctx context.Context, project *tidev1alpha3.Project) (bool, ctrl.Result, error) {
+	logger := logf.FromContext(ctx)
 	// Step 1: Branch-name init (D-B6). Format: tide/run-<project>-<unix>.
 	// Unix epoch only — refnames cannot contain ":" so RFC3339 is forbidden.
 	//
@@ -620,18 +683,15 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 		if err := r.Status().Patch(ctx, project, patch); err != nil {
 			if apierrors.IsConflict(err) {
 				// Stale read — another reconcile already stamped BranchName.
-				return ctrl.Result{Requeue: true}, nil
+				return true, ctrl.Result{Requeue: true}, nil
 			}
-			return ctrl.Result{}, fmt.Errorf("patch branch name: %w", err)
+			return true, ctrl.Result{}, fmt.Errorf("patch branch name: %w", err)
 		}
 		// Continue to clone dispatch on next reconcile.
-		return ctrl.Result{Requeue: true}, nil
+		return true, ctrl.Result{Requeue: true}, nil
 	}
 
-	// Step 2 (bypass-annotation handling) moved to Step -0.5 above: it must
-	// precede the Complete fast-path and the mid-run push observation arm,
-	// both of which return into reconcileBoundaryPush before reaching here
-	// while the classified failed push Job still exists.
+	// The caller handles topology-specific holds and boundary-push behavior.
 
 	// Step 3: Clone Job dispatch (D-B4 PVC layout init).
 	pvcName := r.sharedPVCName()
@@ -639,7 +699,10 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 	var existingClone batchv1.Job
 	cloneErr := r.Get(ctx, types.NamespacedName{Name: cloneJobName, Namespace: project.Namespace}, &existingClone)
 	if cloneErr != nil && !apierrors.IsNotFound(cloneErr) {
-		return ctrl.Result{}, cloneErr
+		return true, ctrl.Result{}, cloneErr
+	}
+	if project.Spec.TopologyMode == tidev1alpha3.TopologyModeStages && cloneErr == nil && !metav1.IsControlledBy(&existingClone, project) {
+		return true, ctrl.Result{}, fmt.Errorf("stage clone Job ownership mismatch")
 	}
 	// Phase 35 D-07 (Pattern 4): generation-scoped clone-dispatch halt. A prior
 	// clone Job that terminal-failed with an unresolvable baseRef stamps
@@ -675,13 +738,20 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 		cloneJob := buildCloneJob(project, pvcName, cloneOpts, r.Scheme)
 		if cErr := r.Create(ctx, cloneJob); cErr != nil {
 			if !apierrors.IsAlreadyExists(cErr) {
-				return ctrl.Result{}, fmt.Errorf("create clone job: %w", cErr)
+				return true, ctrl.Result{}, fmt.Errorf("create clone job: %w", cErr)
 			}
 			// AlreadyExists: idempotent success.
 		}
 		logger.Info("created clone Job", "job", cloneJobName)
 	}
 
+	return r.observeProjectClone(ctx, project, &existingClone, cloneErr)
+}
+
+func (r *ProjectReconciler) observeProjectClone(ctx context.Context, project *tidev1alpha3.Project, clone *batchv1.Job, cloneErr error) (bool, ctrl.Result, error) {
+	logger := logf.FromContext(ctx)
+	existingClone := *clone
+	cloneJobName := fmt.Sprintf("tide-clone-%s", project.UID)
 	// D-02 / BYPASS-02: set-on-success — flip CloneComplete when the clone Job
 	// reports terminal success. CloneComplete is NEVER set at dispatch time; a
 	// failed clone leaves it false so dispatch is retried.
@@ -710,7 +780,7 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 				LastTransitionTime: metav1.Now(),
 			})
 			if pErr := r.Status().Patch(ctx, project, patch); pErr != nil {
-				return ctrl.Result{}, fmt.Errorf("patch CloneComplete: %w", pErr)
+				return true, ctrl.Result{}, fmt.Errorf("patch CloneComplete: %w", pErr)
 			}
 		} else {
 			// Envelope not yet readable. If the Job completed longer ago than the
@@ -722,10 +792,10 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 				patch := client.MergeFrom(project.DeepCopy())
 				project.Status.Git.CloneComplete = true
 				if pErr := r.Status().Patch(ctx, project, patch); pErr != nil {
-					return ctrl.Result{}, fmt.Errorf("patch CloneComplete: %w", pErr)
+					return true, ctrl.Result{}, fmt.Errorf("patch CloneComplete: %w", pErr)
 				}
 			} else {
-				return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+				return true, ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 			}
 		}
 	}
@@ -767,19 +837,19 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 					LastTransitionTime: metav1.Now(),
 				})
 				if pErr := r.Status().Patch(ctx, project, condPatch); pErr != nil {
-					return ctrl.Result{}, fmt.Errorf("patch BaseRefUnresolvable condition: %w", pErr)
+					return true, ctrl.Result{}, fmt.Errorf("patch BaseRefUnresolvable condition: %w", pErr)
 				}
 				logger.Info("clone Job failed: baseRef unresolvable; halting re-dispatch (generation-scoped), Job left for TTL GC",
 					"job", cloneJobName, "baseRef", env.BaseRef, "generation", project.Generation)
 				// The halt is the CONDITION (Pitfall 2): do NOT delete the Job
 				// and do NOT requeue — a spec edit bumps the generation and the
 				// dispatch guard releases.
-				return ctrl.Result{}, nil
+				return true, ctrl.Result{}, nil
 			}
 		}
 		logger.Info("clone Job terminal-failed; deleting to re-dispatch", "job", cloneJobName, "failed", existingClone.Status.Failed)
 		if dErr := r.Delete(ctx, &existingClone, client.PropagationPolicy(metav1.DeletePropagationBackground)); dErr != nil && !apierrors.IsNotFound(dErr) {
-			return ctrl.Result{}, fmt.Errorf("delete failed clone job: %w", dErr)
+			return true, ctrl.Result{}, fmt.Errorf("delete failed clone job: %w", dErr)
 		}
 		condPatch := client.MergeFrom(project.DeepCopy())
 		meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
@@ -790,17 +860,13 @@ func (r *ProjectReconciler) reconcilePhase3Lifecycle(ctx context.Context, projec
 			LastTransitionTime: metav1.Now(),
 		})
 		if pErr := r.Status().Patch(ctx, project, condPatch); pErr != nil {
-			return ctrl.Result{}, fmt.Errorf("patch CloneFailed condition: %w", pErr)
+			return true, ctrl.Result{}, fmt.Errorf("patch CloneFailed condition: %w", pErr)
 		}
 		// Requeue so the next reconcile re-dispatches now that the failed Job is gone.
-		return ctrl.Result{Requeue: true}, nil
+		return true, ctrl.Result{Requeue: true}, nil
 	}
 
-	// Step 4 (boundary push): handled by reconcileBoundaryPush via the
-	// Step-0 Complete fast-path above. A non-Complete project that reaches
-	// here has no run branch to push yet, so there is nothing to do.
-
-	return ctrl.Result{}, nil
+	return false, ctrl.Result{}, nil
 }
 
 // reconcileBoundaryPush is the bounded, controller-driven boundary-push retry
@@ -3152,12 +3218,18 @@ func (r *ProjectReconciler) checkGlobalCycleGate(
 	return false, computedWaves, nil
 }
 
-// taskToProject maps a Task to a reconcile.Request for its owning Project,
-// read from the canonical tideproject.k8s/project label (owner.LabelProject).
+// taskToProject maps a Task to its owning Project. Native Tasks use the immutable
+// spec reference; legacy Tasks retain the canonical Project label mapper.
 // This re-enqueues the Project on any Task DependsOn edit so checkGlobalCycleGate
 // re-runs and the sticky CycleDetected condition clears once the cycle is broken
-// (WR-02). Returns an empty slice for Tasks not yet project-labeled.
-func (r *ProjectReconciler) taskToProject(_ context.Context, obj client.Object) []reconcile.Request {
+// (WR-02). Legacy Tasks without a Project label do not enqueue a Project.
+func (r *ProjectReconciler) taskToProject(ctx context.Context, obj client.Object) []reconcile.Request {
+	if task, ok := obj.(*tidev1alpha3.Task); ok && task.Spec.StageRef != nil {
+		if task.Spec.ProjectRef == nil || task.Spec.PlanRef != "" {
+			return nil
+		}
+		return r.stageMemberToProject(ctx, obj, *task.Spec.ProjectRef)
+	}
 	projectName := obj.GetLabels()[owner.LabelProject]
 	if projectName == "" {
 		return nil
@@ -3165,6 +3237,28 @@ func (r *ProjectReconciler) taskToProject(_ context.Context, obj client.Object) 
 	return []reconcile.Request{{
 		NamespacedName: types.NamespacedName{Namespace: obj.GetNamespace(), Name: projectName},
 	}}
+}
+
+func (r *ProjectReconciler) stageToProject(ctx context.Context, obj client.Object) []reconcile.Request {
+	scope, ok := obj.(*tidev1alpha3.Stage)
+	if !ok {
+		return nil
+	}
+	return r.stageMemberToProject(ctx, obj, scope.Spec.ProjectRef)
+}
+
+// Native members use their immutable Project incarnation, including nested
+// Stage changes. A name reused by another Project must not receive old events.
+func (r *ProjectReconciler) stageMemberToProject(ctx context.Context, obj client.Object, ref tidev1alpha3.ScopeRef) []reconcile.Request {
+	if r.SettlementReader == nil || ref.Kind != "Project" || ref.Name == "" || ref.UID == "" {
+		return nil
+	}
+	key := client.ObjectKey{Namespace: obj.GetNamespace(), Name: ref.Name}
+	var project tidev1alpha3.Project
+	if err := r.SettlementReader.Get(ctx, key, &project); err != nil || string(project.UID) != ref.UID || project.Spec.TopologyMode != tidev1alpha3.TopologyModeStages {
+		return nil
+	}
+	return []reconcile.Request{{NamespacedName: key}}
 }
 
 // SetupWithManager wires the watch with Owns(&batchv1.Job{}) per CTRL-02,
@@ -3206,6 +3300,7 @@ func (r *ProjectReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// cycle gate so the CycleDetected condition clears when the operator
 		// breaks the cycle (WR-02). Tasks are not owned by Project.
 		Watches(&tidev1alpha3.Task{}, handler.EnqueueRequestsFromMapFunc(r.taskToProject)).
+		Watches(&tidev1alpha3.Stage{}, handler.EnqueueRequestsFromMapFunc(r.stageToProject)).
 		WithEventFilter(nsPred).
 		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles}).
 		Named("project").

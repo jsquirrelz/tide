@@ -1,0 +1,63 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"slices"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+)
+
+// Completed-work authority excludes new endpoint capacity, credentials,
+// headroom and remaining wall time. It still requires current revision gates,
+// protected original owners and complete archived original-loop charges.
+func (r *StageReconciler) checkStageAcceptanceAuthority(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, lease *stageadmission.AdmissionLease) error {
+	project, err := r.stageOutcomeCompletionProject(ctx, scope)
+	if err != nil {
+		return err
+	}
+	if lease == nil || !project.DeletionTimestamp.IsZero() || !scope.DeletionTimestamp.IsZero() || project.Status.Budget.PendingUsage != nil || !slices.Contains(scope.Finalizers, budget.StageAccountingFinalizer) {
+		return fmt.Errorf("stage acceptance requires protected owners and cleared Project accounting")
+	}
+	if err := lease.CheckProject(ctx, project); err != nil {
+		return err
+	}
+	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, scope)
+	if err != nil {
+		return err
+	}
+	provider, image, caps, err := r.resolveStageOutcomeRuntime(project, scope)
+	if err != nil {
+		return err
+	}
+	caps, err = stageOutcomeRuntimeCaps(caps, input.Subject.Policy)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(provider, input.Provider) || image != input.Image || !reflect.DeepEqual(caps, input.Caps) {
+		return fmt.Errorf("stage acceptance runtime differs from original independent input")
+	}
+	accounting := budget.StageVerificationLoopAccounting{Reader: r.APIReader, Repository: repo, Store: r.Deps.Reservations, Now: r.stageOutcomeNow,
+		Check: func(ctx context.Context, original *tidev1.Project, _ *tidev1.Stage) error {
+			return lease.CheckProject(ctx, original)
+		}}
+	view, err := accounting.Read(ctx, scope, scope.Status.VerificationExecution.ID)
+	if err != nil {
+		return err
+	}
+	e := scope.Status.VerificationExecution
+	if view.ReservedCents != 0 || view.SettledCents != *e.SettledCostCents || e.FinishedAt == nil || e.FinishedAt.After(view.Deadline) || view.BudgetCents != nil && view.SettledCents > *view.BudgetCents {
+		return fmt.Errorf("stage acceptance lacks complete original-loop financial and deadline coverage")
+	}
+	if err := r.checkStageOutcomeOutputStopped(ctx, scope); err != nil {
+		return err
+	}
+	if err := r.checkStageAcceptedOutcomeJob(ctx, scope, input); err != nil {
+		return err
+	}
+	return lease.CheckProject(ctx, project)
+}

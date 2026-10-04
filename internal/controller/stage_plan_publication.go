@@ -1,0 +1,174 @@
+package controller
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/util/uuid"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expected *tidev1.Stage) error {
+	var current tidev1.Stage
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return err
+	}
+	if current.UID != expected.UID {
+		return fmt.Errorf("stage changed before recovered plan publication")
+	}
+	e := current.Status.PlannerExecution
+	if e == nil || e.State != stageExecutionCompleted || !e.Settled {
+		return nil
+	}
+	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
+	if err != nil {
+		return err
+	}
+	repo, err := r.stageRepository(&current)
+	if err != nil {
+		return err
+	}
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
+	if err != nil {
+		return err
+	}
+	return lease.Run(ctx, func(ctx context.Context) error {
+		if current.Status.AdmittedRevision != nil {
+			if _, _, err := stageadmission.VerifyStageMaterialization(ctx, r.APIReader, repo, &current); err != nil {
+				return err
+			}
+			return lease.Check(ctx)
+		}
+		name, email := resolveAgentIdentity(ancestry.Project, r.Deps.HelmProviderDefaults)
+		var batch *stageadmission.PlannerProposal
+		var retainedInput *stageadmission.PlannerInput
+		publisher := stageadmission.PlannerPlanPublication{Reader: r.APIReader, Writer: r.Client, Repository: repo, AuthorName: name, AuthorEmail: email,
+			Check: func(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput) error {
+				retainedInput = input
+				if err := lease.Check(ctx); err != nil {
+					return err
+				}
+				if err := r.checkStagePlanPublication(ctx, repo, scope, project, input); err != nil {
+					return err
+				}
+				if batch != nil {
+					return r.validateStagePlanProposal(ctx, repo, scope, project, batch)
+				}
+				return nil
+			},
+			Validate: func(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, proposal *stageadmission.PlannerProposal) error {
+				batch = proposal
+				if err := r.validateStagePlanProposal(ctx, repo, scope, project, proposal); err != nil {
+					return err
+				}
+				return lease.Check(ctx)
+			},
+		}
+		published, err := publisher.Publish(ctx, &current)
+		if err != nil {
+			return err
+		}
+		if retainedInput == nil {
+			return fmt.Errorf("publication did not verify retained input")
+		}
+		store := stageadmission.RevisionIntentStore{Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
+			return publisher.Check(ctx, scope, ancestry.Project, retainedInput)
+		}}
+		pending, err := store.Record(ctx, published, retainedInput.Policy)
+		if err != nil {
+			return err
+		}
+		return r.materializeStageChildren(ctx, repo, ancestry.Project, pending, retainedInput, publisher.Check)
+	})
+}
+
+func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput) error {
+	chain, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
+	if err != nil {
+		return err
+	}
+	if chain.Project.UID != project.UID || chain.Project.ResourceVersion != project.ResourceVersion {
+		return fmt.Errorf("publication Project changed")
+	}
+	if err := stageadmission.VerifyContainingAdmission(ctx, r.APIReader, repo, scope); err != nil {
+		return err
+	}
+	containing := &stageadmission.Ancestry{Project: chain.Project, Stages: chain.Stages[:len(chain.Stages)-1]}
+	if err := stageadmission.CheckRequiredApprovals(containing); err != nil {
+		return fmt.Errorf("%w: %w", errStagePlanningHeld, err)
+	}
+	if held, _ := checkDispatchHolds(ctx, project, stagePlannerLevel, scope.Name); held || checkRescopeHold(project) || project.Status.Phase == tidev1.LevelPhaseVerifyHalted {
+		return errStagePlanningHeld
+	}
+	for _, ancestor := range chain.Stages {
+		for _, condition := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionBudgetBlocked, tidev1.ConditionRescopeHold, tidev1.ConditionCulled} {
+			if meta.IsStatusConditionTrue(ancestor.Status.Conditions, condition) {
+				return errStagePlanningHeld
+			}
+		}
+	}
+	policy := stageadmission.ResolvePolicy(chain.PolicyLayers()...)
+	if err := stageadmission.ValidatePolicy(policy.Policy); err != nil {
+		return err
+	}
+	normalized := scope.DeepCopy()
+	normalized.Spec.Plan = input.Scope.PriorPlan.DeepCopy()
+	actual, err := stageadmission.NewPlannerInput(normalized, project, policy, ResolveProvider(project, stagePlannerLevel, r.Deps.HelmProviderDefaults), resolveImage(project, stagePlannerLevel, r.Deps.HelmProviderDefaults), project.Status.Git.BaseSHA, input.TargetRevision, input.Caps, stagePlannerInputAncestry(chain)...)
+	if err != nil {
+		return err
+	}
+	if input.Version == 1 {
+		actual.Version, actual.Ancestry = 1, nil
+	}
+	a, err := json.Marshal(actual)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(a, b) {
+		return fmt.Errorf("planner publication inputs changed")
+	}
+	return fenceStagePlannerAncestry(ctx, r.APIReader, chain)
+}
+
+func (r *StageReconciler) validateStagePlanProposal(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, proposal *stageadmission.PlannerProposal) error {
+	inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, project)
+	if err != nil {
+		return err
+	}
+	chain, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
+	if err != nil {
+		return err
+	}
+	policy := stageadmission.ResolvePolicy(chain.PolicyLayers()...)
+	if proposal.Tasks != nil {
+		for _, child := range proposal.Tasks.Children {
+			if child.Spec == nil {
+				return fmt.Errorf("task proposal is incomplete")
+			}
+			spec := tidev1.TaskSpec{Verification: child.Spec.Verification, DeclaredOutputPaths: child.Spec.DeclaredOutputPaths}
+			if err := stageadmission.ValidateTaskAcceptanceContract(spec, policy); err != nil {
+				return fmt.Errorf("task child %s: %w", child.ChildKey, err)
+			}
+		}
+	}
+	if err := inventory.ValidatePlannerProposalGraph(scope, scope.Status.PlannerExecution.TargetRevision, policy, proposal); err != nil {
+		return err
+	}
+	if err := r.checkStageTaskProposalConfiguration(project, proposal); err != nil {
+		return err
+	}
+	if err := r.checkStageProposalEvidence(ctx, repo, project, inventory, proposal); err != nil {
+		return err
+	}
+	return fenceStagePlannerAncestry(ctx, r.APIReader, chain)
+}

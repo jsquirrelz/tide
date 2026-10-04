@@ -424,6 +424,12 @@ func runWithClient(
 		return exitInvariant
 	}
 
+	// Resolve identity and topology before any legacy artifact or child write.
+	parent, exitCode := resolveParent(ctx, c, cfg, stderr)
+	if exitCode != exitSuccess {
+		return exitCode
+	}
+
 	// 5c. 63-14 relap gap-closure: write an ordinary LangGraph planner's
 	// inline PlanningArtifact content to the shared PVC BEFORE the
 	// idempotency check (step 7) so a prior partial completion (children
@@ -437,12 +443,6 @@ func runWithClient(
 		reporter.FilesystemPromptWriter(cfg.Workspace)); err != nil {
 		fmt.Fprintf(stderr, "tide-reporter: write planning artifact: %v\n", err)
 		return exitInvariant
-	}
-
-	// 6. Resolve the parent CR by name to obtain its live UID (needed for ownerRef).
-	parent, exitCode := resolveParent(ctx, c, cfg, stderr)
-	if exitCode != exitSuccess {
-		return exitCode
 	}
 
 	// 7. Check idempotency: if children are already materialized, exit 0.
@@ -667,6 +667,10 @@ func resolveParent(ctx context.Context, c client.Client, cfg reporterConfig, std
 		var obj tidev1alpha3.Project
 		if err := c.Get(ctx, key, &obj); err != nil {
 			fmt.Fprintf(stderr, "tide-reporter: get Project %q: %v\n", cfg.ParentName, err)
+			return nil, exitInvariant
+		}
+		if err := reporter.ValidateLegacyMaterializationParent(&obj); err != nil {
+			fmt.Fprintf(stderr, "tide-reporter: %v\n", err)
 			return nil, exitInvariant
 		}
 		return &obj, exitSuccess

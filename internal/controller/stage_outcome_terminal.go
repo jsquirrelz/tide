@@ -1,0 +1,62 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// Called only after exact native settlement, cleared Project accounting and
+// stopped original work are verified. Observations confer no Stage acceptance.
+func (r *StageReconciler) observeSettledStageOutcome(ctx context.Context, expected *tidev1.Stage, project *tidev1.Project) (ctrl.Result, error) {
+	current, err := r.stageOutcomeObservedIdentity(ctx, expected)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	e := current.Status.VerificationExecution
+	if !current.DeletionTimestamp.IsZero() || !e.Settled {
+		return ctrl.Result{}, fmt.Errorf("terminal outcome observation requires a settled current Stage")
+	}
+	dispatchStatus := metav1.ConditionFalse
+	dispatchReason, readyReason := "", ""
+	switch e.State {
+	case stageExecutionCompleted:
+		dispatchStatus = metav1.ConditionTrue
+		dispatchReason, readyReason = "OutcomeAttemptCompleted", "StageAcceptancePending"
+	case stageExecutionFailed:
+		dispatchReason, readyReason = "OutcomeAttemptFailed", "StageOutcomeFailed"
+	case stageExecutionUnknown:
+		dispatchReason, readyReason = "OutcomeAttemptUnknown", "StageOutcomeUnknown"
+	default:
+		return ctrl.Result{}, fmt.Errorf("settled outcome observation requires a terminal attempt")
+	}
+	before := current.DeepCopy()
+	conditions := []metav1.Condition{
+		{Type: "OutcomeIntentReady", Status: metav1.ConditionTrue, Reason: "OutcomeIntentRecorded", Message: "Original independent outcome input and attempt are retained"},
+		{Type: "OutcomeDispatchReady", Status: dispatchStatus, Reason: dispatchReason, Message: "Original outcome attempt is terminal; its exact charge is archived and its work has stopped"},
+		{Type: "OutcomeSettlementReady", Status: metav1.ConditionTrue, Reason: "OutcomeChargeArchived", Message: "Native charge matches the settled receipt and the Project has no pending usage"},
+		{Type: "Ready", Status: metav1.ConditionFalse, Reason: readyReason, Message: "Terminal outcome evidence does not independently establish Stage acceptance"},
+	}
+	for _, condition := range conditions {
+		condition.ObservedGeneration = current.Generation
+		meta.SetStatusCondition(&current.Status.Conditions, condition)
+	}
+	current.Status.ObservedGeneration = current.Generation
+	if err := r.fenceStageOutcomeObject(ctx, project); err != nil {
+		return ctrl.Result{}, err
+	}
+	if !reflect.DeepEqual(before.Status, current.Status) {
+		if err := r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	// Watch notifications and polling still run settlement/late-work recovery.
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}

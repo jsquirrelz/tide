@@ -85,6 +85,7 @@ func main() {
 	var certValidity time.Duration
 	var teeBodyDir string
 	var checkReady bool
+	var requireStageCredentials bool
 
 	flag.StringVar(&listenAddr, "listen-addr", "127.0.0.1:8443", "Address for the HTTPS proxy listener")
 	flag.StringVar(&certDir, "cert-dir", "/etc/tide/proxy", "Directory for minted TLS cert and key")
@@ -102,6 +103,8 @@ func main() {
 	flag.BoolVar(&checkReady, "check-ready", false,
 		"Dial --listen-addr and exit 0/1 without starting the server "+
 			"(the sidecar's StartupProbe/ReadinessProbe ExecAction invokes this)")
+	flag.BoolVar(&requireStageCredentials, "require-stage-credentials", false,
+		"Require attempt-bound provider credentials before startup")
 	flag.Parse()
 
 	// -check-ready is a standalone readiness-probe mode: dial the listener this
@@ -172,6 +175,20 @@ func main() {
 	if len(providerKeys) == 0 {
 		log.Error(nil, "no provider API key configured; at least one provider route's key env var must be set",
 			"triedEnvVars", unresolvedKeyEnvVars)
+		os.Exit(1)
+	}
+
+	attemptID := os.Getenv("TIDE_STAGE_EXECUTION_ID")
+	credentialBinding := os.Getenv("TIDE_STAGE_CREDENTIAL_BINDING")
+	if requireStageCredentials && (attemptID == "" || credentialBinding == "") {
+		log.Error(nil, "stage credential binding failed")
+		os.Exit(1)
+	}
+	bindingErr := credproxy.VerifyCredentialBinding(
+		signingKey, taskUID, attemptID, credentialBinding, providerKeys, os.Getenv("TIDE_INFERENCE_ENDPOINT"),
+	)
+	if bindingErr != nil {
+		log.Error(bindingErr, "stage credential binding failed")
 		os.Exit(1)
 	}
 

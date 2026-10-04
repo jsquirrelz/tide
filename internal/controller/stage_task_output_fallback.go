@@ -1,0 +1,71 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	batchv1 "k8s.io/api/batch/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+var errStageTaskOutputJobMissing = errors.New("task output fallback Job absent")
+
+func (r *TaskReconciler) readStageTaskCompletionOutput(ctx context.Context, scope *tidev1.Task) (dispatch.EnvelopeOut, error) {
+	if err := r.checkStageTaskOutputStopped(ctx, scope); err != nil {
+		return dispatch.EnvelopeOut{}, err
+	}
+	out, err := stageadmission.ReadRuntimeTaskOutput(ctx, r.StageWorkspaceRoot, scope)
+	if err == nil && (!out.TerminalReason.Valid() || out.ExitCode == 0 && out.TerminalReason != dispatch.TerminalReasonCompleted) {
+		err = stageadmission.ErrRuntimeTaskOutputInvalid
+	}
+	if err == nil {
+		return out, r.checkStageTaskOutputStopped(ctx, scope)
+	}
+	if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, stageadmission.ErrRuntimeTaskOutputInvalid) {
+		return dispatch.EnvelopeOut{}, err
+	}
+	return r.unknownStageTaskTerminalOutput(ctx, scope)
+}
+
+// Unknown terminal output is a conservative failure receipt. It never guesses
+// success or zero usage from a missing, truncated or malformed runtime file.
+func (r *TaskReconciler) unknownStageTaskTerminalOutput(ctx context.Context, scope *tidev1.Task) (dispatch.EnvelopeOut, error) {
+	var out dispatch.EnvelopeOut
+	e := scope.Status.StageExecution
+	var job batchv1.Job
+	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: e.JobName}, &job); err != nil {
+		if apierrors.IsNotFound(err) {
+			return out, errStageTaskOutputJobMissing
+		}
+		return out, err
+	}
+	if err := r.checkStageTaskOutputStopped(ctx, scope); err != nil {
+		return out, err
+	}
+	if err := (stagePlannerJobStarter{Reader: r.Deps.CompletionReader}).fence(ctx, &job); err != nil {
+		return out, err
+	}
+	usage, err := podjob.UnknownCompletionUsage([]*batchv1.Job{&job})
+	if err != nil {
+		return out, err
+	}
+	if string(job.UID) != e.JobUID || usage.EstimatedCostCents < e.Reservation.Cents {
+		return out, fmt.Errorf("task terminal fallback identity or estimate changed")
+	}
+	finished := time.Now().UTC().Truncate(time.Second)
+	for _, stamp := range []time.Time{e.RequestedAt.Time, e.Reservation.ReservedAt.Time, e.DispatchStartedAt.Time} {
+		if finished.Before(stamp) {
+			finished = stamp
+		}
+	}
+	out = dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(scope.UID), AttemptID: e.ID, ExitCode: 1, TerminalReason: dispatch.TerminalReasonInvalidOutput, CompletedAt: finished, Reason: "terminal Stage Task has no usable output", Usage: usage}
+	return out, nil
+}

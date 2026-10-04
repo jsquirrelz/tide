@@ -1,0 +1,442 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	batchv1 "k8s.io/api/batch/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func TestStageAcceptanceControllerPublishesAfterOriginalLoopExpiry(t *testing.T) {
+	r, p, s, job := approvedSyntheticStageOutcome(t)
+	ctx := context.Background()
+	spent := p.Status.Budget.CostSpentCents
+	// The result finished inside its pinned original loop. Acceptance recovers
+	// later without renewing credentials, admitting workers or restarting time.
+	r.OutcomeNow = func() time.Time { return s.Status.VerificationExecution.RequestedAt.Add(24 * time.Hour) }
+	r.Deps.EndpointAdmission.ReadyForDispatch = func() bool { t.Fatal("acceptance readmitted endpoint"); return false }
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+	var receipt *tidev1.StageOutcomeExecution
+	for i := range 3 {
+		if _, err := r.Reconcile(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+			t.Fatal(err)
+		}
+		if p.Status.Budget.CostSpentCents != spent+13 || p.Status.Budget.PendingUsage != nil || !s.Status.VerificationExecution.Settled {
+			t.Fatal("acceptance changed original settlement")
+		}
+		if i == 0 {
+			receipt = s.Status.VerificationExecution.DeepCopy()
+		}
+		if !reflect.DeepEqual(receipt, s.Status.VerificationExecution) {
+			t.Fatal("acceptance changed original attempt")
+		}
+	}
+	repo, err := r.stageRepository(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, accepted, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, s)
+	if err != nil || ref.ExecutionID != receipt.ID || !reflect.DeepEqual(&accepted.Execution, receipt) {
+		t.Fatal("controller did not publish exact current acceptance", err)
+	}
+	ready := meta.FindStatusCondition(s.Status.Conditions, "Ready")
+	if ready == nil || ready.Status != metav1.ConditionTrue || ready.Reason != "StageAccepted" || ready.ObservedGeneration != s.Generation || r.Deps.Reservations.TotalReservedForProject(p) != 0 {
+		t.Fatal("native acceptance did not supply current accepted observation")
+	}
+	// Rollback and original Job TTL preserve the authenticated record.
+	if err := r.Delete(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	r.OutcomeDispatchEnabled = false
+	if _, err := r.Reconcile(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, s)
+	if err != nil || !reflect.DeepEqual(ref, again) || !meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+		t.Fatal("rollback lost accepted evidence", err)
+	}
+}
+
+func TestStageAcceptanceControllerInvalidatesChangedChildEvidence(t *testing.T) {
+	ctx := context.Background()
+	r, p, s, _ := approvedSyntheticStageOutcome(t)
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+	for range 2 {
+		if _, err := r.Reconcile(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+		t.Fatal("fixture did not reach native acceptance")
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	receipt, spent := s.Status.VerificationExecution.DeepCopy(), p.Status.Budget.CostSpentCents
+	repo, err := r.stageRepository(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, record, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var task tidev1.Task
+	if err := r.Get(ctx, client.ObjectKey{Namespace: s.Namespace, Name: input.Subject.Children[0].Binding.Scope.Name}, &task); err != nil {
+		t.Fatal(err)
+	}
+	original := task.Spec.DeepCopy()
+	task.Spec.StageRef.Revision++
+	if err := r.Update(ctx, &task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Reconcile(ctx, request); err == nil {
+		t.Fatal("changed child supplied current acceptance")
+	}
+	if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+		t.Fatal(err)
+	}
+	ready := meta.FindStatusCondition(s.Status.Conditions, "Ready")
+	if ready == nil || ready.Status == metav1.ConditionTrue || ready.Reason != "StageAcceptanceUnverified" {
+		t.Fatal("failed verification left stale accepted status", ready)
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(receipt, s.Status.VerificationExecution) || spent != p.Status.Budget.CostSpentCents {
+		t.Fatal("acceptance invalidation changed original attempt or charge")
+	}
+	again, historical, err := stageadmission.ReadStageAcceptance(ctx, repo, s.Namespace, s.Spec.ProjectRef, record.Stage, record.Execution.ID)
+	if err != nil || !reflect.DeepEqual(ref, again) || !reflect.DeepEqual(record, historical) {
+		t.Fatal("changed child erased original immutable acceptance", err)
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(&task), &task); err != nil {
+		t.Fatal(err)
+	}
+	task.Spec = *original
+	if err := r.Update(ctx, &task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Reconcile(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	if !meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") || !reflect.DeepEqual(receipt, s.Status.VerificationExecution) || spent != p.Status.Budget.CostSpentCents {
+		t.Fatal("restoring exact evidence changed attempt, charge or acceptance")
+	}
+}
+
+func TestStageAcceptanceControllerHoldsNewPublication(t *testing.T) {
+	for _, fault := range []string{"billing", "verify hold", "runtime", "failed Job"} {
+		t.Run(fault, func(t *testing.T) {
+			r, p, s, job := approvedSyntheticStageOutcome(t)
+			ctx := context.Background()
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+			if _, err := r.Reconcile(ctx, request); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			receipt, spent := s.Status.VerificationExecution.DeepCopy(), p.Status.Budget.CostSpentCents
+			switch fault {
+			case "billing":
+				meta.SetStatusCondition(&p.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Fixture"})
+				if err := r.Status().Update(ctx, p); err != nil {
+					t.Fatal(err)
+				}
+			case "verify hold":
+				meta.SetStatusCondition(&s.Status.Conditions, metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionUnknown, Reason: "Fixture"})
+				if err := r.Status().Update(ctx, s); err != nil {
+					t.Fatal(err)
+				}
+			case "runtime":
+				r.Deps.VerifierImage = "example.invalid/changed@sha256:" + strings.Repeat("c", 64)
+			case "failed Job":
+				if err := r.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil {
+					t.Fatal(err)
+				}
+				job.Status.Conditions = append(job.Status.Conditions, batchv1.JobCondition{Type: batchv1.JobFailed, Status: "True"})
+				if err := r.Status().Update(ctx, job); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := r.Reconcile(ctx, request); err == nil {
+				t.Fatal("held authority published Stage acceptance")
+			}
+			repo, err := r.stageRepository(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner := tidev1.ScopeRef{Kind: "Stage", Name: s.Name, UID: string(s.UID)}
+			if _, _, err := stageadmission.ReadStageAcceptance(ctx, repo, s.Namespace, s.Spec.ProjectRef, owner, receipt.ID); !errors.Is(err, stageadmission.ErrStageAcceptanceMissing) {
+				t.Fatal("held publication retained accepted evidence", err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			if p.Status.Budget.CostSpentCents != spent || !reflect.DeepEqual(receipt, s.Status.VerificationExecution) || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+				t.Fatal("acceptance hold changed original charge or attempt")
+			}
+		})
+	}
+}
+
+func TestStageAcceptanceControllerRecoversAcceptedConditionResponse(t *testing.T) {
+	for _, after := range []bool{false, true} {
+		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
+			r, p, s, _ := approvedSyntheticStageOutcome(t)
+			ctx := context.Background()
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+			if _, err := r.Reconcile(ctx, request); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			receipt, spent := s.Status.VerificationExecution.DeepCopy(), p.Status.Budget.CostSpentCents
+			fault := &outcomeTerminalPatchFault{Client: r.Client, after: after, failure: errors.New("lost accepted condition response")}
+			r.Client, r.APIReader = fault, fault
+			if _, err := r.Reconcile(ctx, request); !errors.Is(err, fault.failure) || !fault.fired {
+				t.Fatal("accepted condition write cut not exercised", err)
+			}
+			repo, err := r.stageRepository(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner := tidev1.ScopeRef{Kind: "Stage", Name: s.Name, UID: string(s.UID)}
+			ref, _, err := stageadmission.ReadStageAcceptance(ctx, repo, s.Namespace, s.Spec.ProjectRef, owner, receipt.ID)
+			if err != nil {
+				t.Fatal("condition response lost native acceptance", err)
+			}
+			for range 2 {
+				if _, err := r.Reconcile(ctx, request); err != nil {
+					t.Fatal(err)
+				}
+				if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			again, _, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, s)
+			if err != nil || !reflect.DeepEqual(ref, again) || !reflect.DeepEqual(receipt, s.Status.VerificationExecution) || spent != p.Status.Budget.CostSpentCents || !meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+				t.Fatal("accepted condition recovery changed attempt, cost or artifact", err)
+			}
+		})
+	}
+}
+
+// Component evidence: retained accepted children plus synthetic root outcome.
+// Project observation must recover after rollback and Job TTL without new work.
+func TestStageProjectObservesAcceptedRootAfterRollback(t *testing.T) {
+	ctx := context.Background()
+	r, p, root, job := approvedSyntheticStageOutcome(t)
+	for range 2 {
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(root)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(root), root); err != nil {
+		t.Fatal(err)
+	}
+	if !meta.IsStatusConditionTrue(root.Status.Conditions, "Ready") {
+		t.Fatal("root fixture is not accepted")
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	before := p.DeepCopy()
+	receipt := root.Status.VerificationExecution.DeepCopy()
+	if err := r.Delete(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	projectReconciler := &ProjectReconciler{Client: r.Client, Scheme: r.Scheme, SettlementReader: r.APIReader, StageWorkspaceRoot: r.WorkspaceRoot, Deps: r.Deps}
+	for range 2 {
+		if _, err := projectReconciler.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(p)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+			t.Fatal(err)
+		}
+		ready := meta.FindStatusCondition(p.Status.Conditions, "StageReady")
+		if ready == nil || ready.Status != metav1.ConditionTrue || ready.Reason != "StageProjectAccepted" || ready.ObservedGeneration != p.Generation {
+			t.Fatalf("accepted root did not establish current Project observation: %+v", ready)
+		}
+		if !reflect.DeepEqual(before.Status.Budget, p.Status.Budget) || !reflect.DeepEqual(before.Status.StageRootAdmission, p.Status.StageRootAdmission) || before.Status.Phase != p.Status.Phase {
+			t.Fatal("Project observation changed accounting, root admission or legacy phase")
+		}
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(root), root); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(receipt, root.Status.VerificationExecution) {
+		t.Fatal("Project observation restarted original root attempt")
+	}
+}
+
+type projectAcceptancePatchFault struct {
+	client.Client
+	after, fired bool
+	failure      error
+}
+
+func (f *projectAcceptancePatchFault) Status() client.SubResourceWriter {
+	return projectAcceptanceFaultStatus{SubResourceWriter: f.Client.Status(), fault: f}
+}
+
+type projectAcceptanceFaultStatus struct {
+	client.SubResourceWriter
+	fault *projectAcceptancePatchFault
+}
+
+func (w projectAcceptanceFaultStatus) Patch(ctx context.Context, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+	project, ok := obj.(*tidev1.Project)
+	if !ok || w.fault.fired || !meta.IsStatusConditionTrue(project.Status.Conditions, "StageReady") {
+		return w.SubResourceWriter.Patch(ctx, obj, patch, opts...)
+	}
+	w.fault.fired = true
+	if w.fault.after {
+		if err := w.SubResourceWriter.Patch(ctx, obj, patch, opts...); err != nil {
+			return err
+		}
+	}
+	return w.fault.failure
+}
+
+func TestStageProjectAcceptanceRecoversConditionWriteCuts(t *testing.T) {
+	for _, after := range []bool{false, true} {
+		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
+			ctx := context.Background()
+			r, p, root, _ := approvedSyntheticStageOutcome(t)
+			for range 2 {
+				if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(root)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			before := p.DeepCopy()
+			fault := &projectAcceptancePatchFault{Client: r.Client, after: after, failure: errors.New("lost Project acceptance condition response")}
+			pr := &ProjectReconciler{Client: fault, Scheme: r.Scheme, SettlementReader: fault, StageWorkspaceRoot: r.WorkspaceRoot, Deps: r.Deps}
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(p)}
+			if _, err := pr.Reconcile(ctx, request); !errors.Is(err, fault.failure) || !fault.fired {
+				t.Fatal("Project condition boundary not interrupted", err)
+			}
+			for range 2 {
+				if _, err := pr.Reconcile(ctx, request); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			if !meta.IsStatusConditionTrue(p.Status.Conditions, "StageReady") || !reflect.DeepEqual(before.Status.Budget, p.Status.Budget) || !reflect.DeepEqual(before.Status.StageRootAdmission, p.Status.StageRootAdmission) {
+				t.Fatal("lost condition response changed original accounting or admission")
+			}
+		})
+	}
+}
+
+func TestStageProjectAcceptanceInvalidatesChangedChildren(t *testing.T) {
+	ctx := context.Background()
+	r, p, root, _ := approvedSyntheticStageOutcome(t)
+	for range 2 {
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(root)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pr := &ProjectReconciler{Client: r.Client, Scheme: r.Scheme, SettlementReader: r.APIReader, StageWorkspaceRoot: r.WorkspaceRoot, Deps: r.Deps}
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(p)}
+	if _, err := pr.Reconcile(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	before := p.DeepCopy()
+	if err := r.Get(ctx, client.ObjectKeyFromObject(root), root); err != nil {
+		t.Fatal(err)
+	}
+	receipt := root.Status.VerificationExecution.DeepCopy()
+	repo, err := r.stageRepository(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var task tidev1.Task
+	if err := r.Get(ctx, client.ObjectKey{Namespace: p.Namespace, Name: input.Subject.Children[0].Binding.Scope.Name}, &task); err != nil {
+		t.Fatal(err)
+	}
+	task.Spec.StageRef.Revision++
+	if err := r.Update(ctx, &task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pr.Reconcile(ctx, request); err == nil {
+		t.Fatal("changed child still established Project completion")
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	ready := meta.FindStatusCondition(p.Status.Conditions, "StageReady")
+	if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != "StageProjectAcceptanceUnverified" {
+		t.Fatal("changed child left stale Project acceptance", ready)
+	}
+	if !reflect.DeepEqual(before.Status.Budget, p.Status.Budget) || !reflect.DeepEqual(before.Status.StageRootAdmission, p.Status.StageRootAdmission) {
+		t.Fatal("failed observation changed original accounting or root admission")
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(root), root); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(receipt, root.Status.VerificationExecution) {
+		t.Fatal("failed Project observation changed original outcome")
+	}
+	if _, _, err := stageadmission.ReadStageAcceptance(ctx, repo, root.Namespace, root.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Stage", Name: root.Name, UID: string(root.UID)}, receipt.ID); err != nil {
+		t.Fatal("failed Project observation erased historical acceptance", err)
+	}
+}

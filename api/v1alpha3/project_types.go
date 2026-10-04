@@ -252,6 +252,11 @@ type SubagentConfig struct {
 // rename, v1alpha3) — the Go field names and JSON tags are unchanged from
 // the prior schema revision; only the meaning attached to each key moved.
 type LevelOverrides struct {
+	// Stage overrides Stage authoring at every nesting depth. It does not
+	// reuse the legacy artifact-level remapping.
+	// +optional
+	Stage *LevelConfig `json:"stage,omitempty"`
+
 	// Milestone optionally overrides settings for the planner that authors
 	// MILESTONE.md (the Project-level planning dispatch).
 	// +optional
@@ -521,18 +526,23 @@ type BudgetStatus struct {
 // status patch as the tally. The source lives in this Project's namespace.
 // Only the manager acknowledges or clears this record; clearing never refunds.
 type PendingUsageSettlement struct {
-	// +kubebuilder:validation:Enum=Milestone;Phase;Plan;Task
+	// +kubebuilder:validation:Enum=Milestone;Phase;Plan;Task;Stage
 	SourceKind string `json:"sourceKind"`
 	// Lane selects a finite source marker. Omitted means a child planner,
 	// preserving recovery of transactions written before Task settlement.
 	// +kubebuilder:validation:Enum=executor;verifier;reduce
 	// +optional
 	Lane string `json:"lane,omitempty"`
-	// SourceCostCents is committed with the Task acknowledgement. Recovery
+	// SourceCostCents is committed with the native execution acknowledgement. Recovery
 	// does not depend on the completed Job or its envelope still existing.
 	// +kubebuilder:validation:Minimum=0
 	// +optional
 	SourceCostCents int64 `json:"sourceCostCents,omitempty"`
+	// SourceCostRecorded distinguishes a new Stage planner charge, including
+	// exact zero, from historical transactions that omitted the source amount.
+	// Missing historical charge information holds planner acknowledgement.
+	// +optional
+	SourceCostRecorded bool `json:"sourceCostRecorded,omitempty"`
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253
 	SourceName string `json:"sourceName"`
@@ -634,7 +644,19 @@ type MemoryRequest struct {
 // ProjectSpec defines the desired state of Project.
 // +kubebuilder:validation:XValidation:rule="self.targetRepo.startsWith('http://') || self.targetRepo.startsWith('https://') || self.targetRepo.startsWith('git@')",message="targetRepo must be an http(s) or SSH (git@) URL; file:// is not a supported production transport (go-git's file:// transport requires a system git binary absent from production images)"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision >= oldSelf.rescope.revision)",message="rescope revision must not move backwards"
+// +kubebuilder:validation:XValidation:rule="(has(self.topologyMode) ? self.topologyMode : 'legacy') == (has(oldSelf.topologyMode) ? oldSelf.topologyMode : 'legacy')",message="Project topology mode is immutable"
+// +kubebuilder:validation:XValidation:rule="(!has(self.stageDefaults) && !has(self.stageLimits) && !has(self.stageRootManifest)) || (has(self.topologyMode) && self.topologyMode == 'stages')",message="Stage inputs require Stage topology mode"
 type ProjectSpec struct {
+	// TopologyMode is immutable; absence retains legacy execution semantics.
+	// +optional
+	TopologyMode ProjectTopologyMode `json:"topologyMode,omitempty"`
+	// +optional
+	StageDefaults *StagePolicy `json:"stageDefaults,omitempty"`
+	// +optional
+	StageLimits *StageLimits `json:"stageLimits,omitempty"`
+	// +optional
+	StageRootManifest *StageArtifactRef `json:"stageRootManifest,omitempty"`
+
 	// MCP requests scoped third-party tools through an operator-approved gateway.
 	// Absent disables MCP. Requires an explicitly qualified runtime image.
 	// +optional
@@ -800,7 +822,17 @@ const (
 
 // ProjectStatus defines the observed state of Project.
 // PERSIST-02 / Pitfall 4: NO aggregate schedule fields here.
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.stageRootAdmission) || has(self.stageRootAdmission)",message="root admission evidence cannot be removed"
 type ProjectStatus struct {
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="self.childMode == 'stages' && !has(self.seal)",message="root pending admission must contain unsealed Stages"
+	StageRootPending *StageAdmissionRecord `json:"stageRootPending,omitempty"`
+	// Root sets are immutable; subsequent changes use Stage rescope or a new Project.
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="self.childMode == 'stages' && has(self.seal) && has(self.admittedAt)",message="root admission requires sealed Stages"
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="root admission is immutable"
+	StageRootAdmission *StageAdmissionRecord `json:"stageRootAdmission,omitempty"`
+
 	// VerifierRolledUpUID identifies the last verifier Job whose usage was
 	// durably charged. It is independent of planner and outcome markers.
 	// +kubebuilder:validation:MaxLength=253
@@ -903,6 +935,7 @@ type ProjectStatus struct {
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
 
 // Project is the Schema for the projects API
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.stageRootAdmission) || (has(self.spec.stageRootManifest) == has(oldSelf.spec.stageRootManifest) && (!has(self.spec.stageRootManifest) || self.spec.stageRootManifest == oldSelf.spec.stageRootManifest))",message="root manifest is immutable once admitted"
 type Project struct {
 	metav1.TypeMeta `json:",inline"`
 

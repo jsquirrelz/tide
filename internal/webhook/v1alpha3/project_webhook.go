@@ -48,17 +48,28 @@ func SetupProjectWebhookWithManager(mgr ctrl.Manager) error {
 // matching admin/billing surfaces is rejected at admission regardless of
 // operator configuration. The hardcoded denylist is the primary gate; the
 // runtime credproxy enforcer is the secondary fail-safe.
-type ProjectCustomValidator struct{}
+type ProjectCustomValidator struct {
+	// StageAdmissionEnabled controls new Stage-mode Projects only. Existing work
+	// must remain writable for settlement and recovery while admission is disabled.
+	// Manager wiring stays false until Stage runtime qualification is complete.
+	StageAdmissionEnabled bool
+}
 
 // ValidateCreate is invoked on every Project POST.
 func (v *ProjectCustomValidator) ValidateCreate(_ context.Context, obj *tideprojectv1alpha3.Project) (admission.Warnings, error) {
 	projectlog.V(1).Info("ValidateCreate (P4.2 denylist enforcement)", "name", obj.GetName())
+	if obj.Spec.TopologyMode == tideprojectv1alpha3.TopologyModeStages && !v.StageAdmissionEnabled {
+		return nil, fmt.Errorf("stage admission is disabled")
+	}
 	return v.validate(obj)
 }
 
 // ValidateUpdate is invoked on every Project PUT/PATCH.
-func (v *ProjectCustomValidator) ValidateUpdate(_ context.Context, _ *tideprojectv1alpha3.Project, newObj *tideprojectv1alpha3.Project) (admission.Warnings, error) {
+func (v *ProjectCustomValidator) ValidateUpdate(_ context.Context, oldObj *tideprojectv1alpha3.Project, newObj *tideprojectv1alpha3.Project) (admission.Warnings, error) {
 	projectlog.V(1).Info("ValidateUpdate (P4.2 denylist enforcement)", "name", newObj.GetName())
+	if oldObj.Spec.TopologyMode.Effective() != newObj.Spec.TopologyMode.Effective() {
+		return nil, fmt.Errorf("project topology mode is immutable")
+	}
 	return v.validate(newObj)
 }
 

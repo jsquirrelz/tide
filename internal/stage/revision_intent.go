@@ -1,0 +1,76 @@
+package stage
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// RevisionIntentStore records exact materialization inputs without creating
+// children or granting admission. Validate must verify artifacts, current policy,
+// ancestry/holds, complete proposal and the caller's Project admission Lease.
+type RevisionIntentStore struct {
+	Reader   client.Reader
+	Status   client.SubResourceWriter
+	Validate func(context.Context, *tidev1.Stage, *tidev1.StageAdmissionRecord) error
+}
+
+func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage, policy ResolvedPolicy) (*tidev1.Stage, error) {
+	if s.Reader == nil || s.Status == nil || s.Validate == nil || expected == nil || expected.UID == "" || expected.ResourceVersion == "" || expected.Spec.Plan == nil {
+		return nil, fmt.Errorf("revision intent requires observed plan, storage and validation")
+	}
+	digest, err := PolicyDigest(policy)
+	if err != nil {
+		return nil, err
+	}
+	plan := expected.Spec.Plan
+	next := &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: plan.Revision, PlanDigest: plan.Digest}, Artifact: plan.Artifact, Manifest: plan.ChildrenManifest, ManifestDigest: plan.ChildrenManifest.SHA256, EffectivePolicyDigest: digest, ChildMode: plan.ChildMode}
+	if err := validatePublicationIntent(next); err != nil {
+		return nil, err
+	}
+	reader := PlannerPlanStore{Reader: s.Reader}
+	current, err := reader.read(ctx, expected)
+	if err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(current.Spec.Plan, plan) {
+		return nil, fmt.Errorf("plan changed before revision intent")
+	}
+	if err := s.Validate(ctx, current.DeepCopy(), next.DeepCopy()); err != nil {
+		return nil, err
+	}
+	if reflect.DeepEqual(current.Status.PendingRevision, next) {
+		return current, nil
+	}
+	if current.ResourceVersion != expected.ResourceVersion {
+		return nil, fmt.Errorf("stage changed before revision intent")
+	}
+	if current.Status.PendingRevision != nil || current.Status.AdmittedRevision != nil {
+		return nil, fmt.Errorf("existing admission requires explicit revision recovery or rescope")
+	}
+	fresh, err := reader.read(ctx, current)
+	if err != nil {
+		return nil, err
+	}
+	if fresh.ResourceVersion != current.ResourceVersion {
+		return nil, fmt.Errorf("stage changed during revision validation")
+	}
+	if err := s.Validate(ctx, fresh.DeepCopy(), next.DeepCopy()); err != nil {
+		return nil, err
+	}
+	fresh.Status.PendingRevision = next
+	if err := s.Status.Update(ctx, fresh); err != nil {
+		return nil, fmt.Errorf("record pending revision: %w", err)
+	}
+	observed, err := reader.read(ctx, expected)
+	if err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(observed.Spec.Plan, plan) || !reflect.DeepEqual(observed.Status.PendingRevision, next) {
+		return nil, fmt.Errorf("pending revision read-back changed")
+	}
+	return observed, nil
+}

@@ -1,0 +1,306 @@
+"""Independent Stage outcome worker uses the single Go-emitted wire fixture."""
+
+import hashlib
+import json
+import subprocess
+import tarfile
+
+import pytest
+
+from verifier.tests.conftest import _repo_root
+
+
+def git(worktree, *args):
+    return subprocess.run(["git", "-C", str(worktree), *args], check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+
+
+@pytest.fixture
+def outcome_input(tmp_path, monkeypatch):
+    root = _repo_root()
+    body = json.loads((root / "pkg/dispatch/testdata/stage_outcome_check_wire.json").read_text())
+    with tarfile.open(root / "internal/stage/testdata/outcome-subject/repo.tar.gz") as archive:
+        archive.extractall(tmp_path, filter="data")
+    repo = tmp_path / "repo.git"
+    worktree = tmp_path / "worktree"
+    base = body["stageOutcomeCheck"]["subject"]["baseCommit"]
+    subprocess.run(["git", "--git-dir=" + str(repo), "worktree", "add", "--detach", str(worktree), base], check=True, capture_output=True, timeout=30)
+    git(worktree, "update-ref", "refs/tide/stage-outcome-checkpoints/" + body["attemptID"], base)
+    path = tmp_path / "in.json"
+    path.write_text(json.dumps(body))
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(worktree))
+    monkeypatch.setenv("TIDE_CHECK_JOB_UID", "independent-outcome-job-uid")
+    return path, worktree, body
+
+
+@pytest.fixture
+def nested_outcome_input(tmp_path, monkeypatch):
+    # Wholly synthetic native receipts emitted/authenticated by Go. These are
+    # worker protocol checks, with no actual Kind Job or acceptance publication.
+    root = _repo_root()
+    body = json.loads((root / "pkg/dispatch/testdata/stage_nested_outcome_check_wire.json").read_text())
+    with tarfile.open(root / "internal/stage/testdata/nested-outcome/repo.tar.gz") as archive:
+        archive.extractall(tmp_path, filter="data")
+    repo, worktree = tmp_path / "repo.git", tmp_path / "worktree"
+    base = body["stageOutcomeCheck"]["subject"]["baseCommit"]
+    subprocess.run(["git", "--git-dir=" + str(repo), "worktree", "add", "--detach", str(worktree), base], check=True, capture_output=True, timeout=30)
+    git(worktree, "update-ref", "refs/tide/stage-outcome-checkpoints/" + body["attemptID"], base)
+    path = tmp_path / "in.json"
+    path.write_text(json.dumps(body))
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(worktree))
+    monkeypatch.setenv("TIDE_CHECK_JOB_UID", "independent-nested-outcome-job-uid")
+    return path, worktree, body
+
+
+def test_nested_outcome_worker_reads_native_accepted_stage_children(nested_outcome_input):
+    path, _, body = nested_outcome_input
+    assert run_outcome(path, body) == 0
+    out = json.loads(path.with_name("out.json").read_text())
+    result = out["stageOutcomeCheck"]
+    assert result["subject"] == body["stageOutcomeCheck"]["subject"]
+    assert result["jobUID"] == "independent-nested-outcome-job-uid"
+    assert result["checkedCommit"] == result["subject"]["baseCommit"]
+    assert result["criteria"] == [{"id": "done", "verdict": "APPROVED", "reason": "Checked this exact criterion against integrated work"}]
+    assert out["verdict"]["verdict"] == "APPROVED" and out["terminalReason"] == "completed"
+
+
+@pytest.mark.parametrize("fault", ["acceptance hash", "owner UID", "child revision", "parent revision", "parent digest", "wrong kind", "wrong checkpoint", "reused child Job", "reused descendant Job", "missing acceptance", "indirect acceptance", "missing original input", "missing output", "missing charge", "missing loop"])
+def test_nested_outcome_worker_refuses_changed_or_missing_proof(nested_outcome_input, monkeypatch, fault):
+    from verifier import __main__ as entrypoint
+    from verifier.stage_outcome_check import _committed_bytes
+    path, worktree, body = nested_outcome_input
+    subject = body["stageOutcomeCheck"]["subject"]
+    child = subject["children"][0]
+    record = json.loads(_committed_bytes(str(worktree), child["acceptance"]))
+    execution = record["execution"]
+    owner_hash = hashlib.sha256(child["binding"]["Scope"]["uid"].encode()).hexdigest()
+    execution_hash = hashlib.sha256(execution["id"].encode()).hexdigest()
+    acceptance_name = f"refs/tide/stage-acceptances/{owner_hash}/{execution_hash}"
+    if fault == "acceptance hash":
+        child["acceptance"]["sha256"] = "f" * 64
+    elif fault == "owner UID":
+        child["binding"]["Scope"]["uid"] = "replacement"
+    elif fault == "child revision":
+        child["binding"]["Revision"] += 1
+    elif fault == "parent revision":
+        subject["scope"]["priorPlan"]["revision"] += 1
+        subject["admission"]["key"]["revision"] += 1
+    elif fault == "parent digest":
+        subject["scope"]["priorPlan"]["digest"] = "f" * 64
+        subject["admission"]["key"]["planDigest"] = "f" * 64
+    elif fault == "wrong kind":
+        child["binding"]["Scope"]["kind"] = "Task"
+    elif fault == "wrong checkpoint":
+        child["integratedCommit"] = "f" * 40
+    elif fault == "reused child Job":
+        monkeypatch.setenv("TIDE_CHECK_JOB_UID", execution["jobUID"])
+    elif fault == "reused descendant Job":
+        original = json.loads(_committed_bytes(str(worktree), execution["input"]))
+        grandchild = original["subject"]["children"][0]
+        accepted = json.loads(_committed_bytes(str(worktree), grandchild["acceptance"]))
+        monkeypatch.setenv("TIDE_CHECK_JOB_UID", accepted["execution"]["jobUID"])
+    elif fault == "missing acceptance":
+        git(worktree, "update-ref", "-d", acceptance_name)
+    elif fault == "indirect acceptance":
+        git(worktree, "update-ref", "refs/heads/indirect-acceptance", child["acceptance"]["commit"])
+        git(worktree, "symbolic-ref", acceptance_name, "refs/heads/indirect-acceptance")
+    elif fault == "missing original input":
+        git(worktree, "update-ref", "-d", f"refs/tide/stage-outcome-inputs/{owner_hash}/{execution['input']['sha256']}")
+    elif fault == "missing output":
+        git(worktree, "update-ref", "-d", f"refs/tide/stage-outcome-outputs/{owner_hash}/{execution_hash}")
+    elif fault == "missing charge":
+        git(worktree, "update-ref", "-d", f"refs/tide/stage-outcome-settlements/{owner_hash}/{execution_hash}")
+    elif fault == "missing loop":
+        loop_hash = hashlib.sha256((child["binding"]["Scope"]["uid"] + "\0" + execution["id"]).encode()).hexdigest()
+        git(worktree, "update-ref", "-d", f"refs/tide/stage-verification-loops/{loop_hash}/{hashlib.sha256(b'1').hexdigest()}")
+    path.write_text(json.dumps(body))
+    called = []
+    assert entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")), build_model=lambda env: called.append(True), run_agent_fn=lambda *a, **k: called.append(True)) == 1
+    assert called == []
+    out = json.loads(path.with_name("out.json").read_text())
+    assert out["exitCode"] == 1 and "stageOutcomeCheck" not in out
+
+
+@pytest.mark.parametrize("fault", ["depth", "cycle", "scope count", "aggregate bytes"])
+def test_nested_outcome_worker_bounds_retained_tree(nested_outcome_input, fault):
+    from verifier.stage_outcome_check import _child_evidence, CheckError
+    _, worktree, body = nested_outcome_input
+    subject = body["stageOutcomeCheck"]["subject"]
+    budget = {"bytes": 131072 if fault == "aggregate bytes" else 0, "stages": 64 if fault == "scope count" else 1, "tasks": 0, "uids": {subject["stage"]["uid"]}}
+    path = ("one", "two", "three", "four") if fault == "depth" else (subject["stage"]["uid"],) if fault == "cycle" else ()
+    with pytest.raises(CheckError):
+        _child_evidence(str(worktree), subject, "independent-nested-outcome-job-uid", _budget=budget, _path=path)
+
+
+def run_outcome(path, body, *, mutate=None):
+    from verifier import __main__ as entrypoint
+
+    def infer(model, prompt, **kwargs):
+        assert kwargs["level"] == "stage" and kwargs["role"] == "verifier"
+        for criterion in body["stageOutcomeCheck"]["subject"]["scope"]["priorPlan"]["acceptance"]:
+            assert criterion["description"] in prompt
+        kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
+        decision = {"verdict": "APPROVED", "summary": "checked", "findings": [], "criteria": [
+            {"id": c["id"], "verdict": "APPROVED", "reason": "Checked this exact criterion against integrated work"}
+            for c in body["stageOutcomeCheck"]["subject"]["scope"]["priorPlan"]["acceptance"]
+        ]}
+        if mutate:
+            mutate(decision)
+        return json.dumps(decision)
+
+    return entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")), build_model=lambda env: object(), run_agent_fn=infer)
+
+
+def test_outcome_worker_retains_exact_integrated_subject_and_each_criterion(outcome_input):
+    path, worktree, body = outcome_input
+    assert run_outcome(path, body) == 0
+    out = json.loads(path.with_name("out.json").read_text())
+    result = out["stageOutcomeCheck"]
+    assert result["subject"] == body["stageOutcomeCheck"]["subject"]
+    assert result["jobUID"] == "independent-outcome-job-uid"
+    assert result["checkedCommit"] == result["subject"]["baseCommit"]
+    assert result["inputDigest"] == body["stageOutcomeCheck"]["inputDigest"]
+    assert result["commands"] == [{"command": body["verify"]["commands"][0], "exitCode": 0}]
+    artifact = body["verify"]["requiredArtifacts"][0]
+    assert result["artifacts"] == [{"path": artifact, "sha256": hashlib.sha256((worktree / artifact).read_bytes()).hexdigest()}]
+    assert result["criteria"] == [{"id": "both", "verdict": "APPROVED", "reason": "Checked this exact criterion against integrated work"}]
+    assert out["taskUID"] == body["taskUID"] and out["attemptID"] == body["attemptID"] and out["loopRunID"] == body["loopRunID"]
+    assert out["git"]["headSHA"] == result["checkedCommit"]
+    assert out["verdict"]["verdict"] == "APPROVED" and out["terminalReason"] == "completed"
+    assert "stageTaskCheck" not in out and "childCRDs" not in out
+
+
+@pytest.mark.parametrize("failed", ["verification", "integration", "criterion"])
+def test_stage_outcome_failure_dominates_model_approval(outcome_input, failed):
+    path, _, body = outcome_input
+    mutate = None
+    if failed == "verification":
+        body["verify"]["commands"] = ["exit 9"]
+    elif failed == "integration":
+        body["stageOutcomeCheck"]["integrationGate"] = "exit 7"
+    else:
+        mutate = lambda d: d["criteria"][0].update(verdict="REPAIRABLE")
+    path.write_text(json.dumps(body))
+    assert run_outcome(path, body, mutate=mutate) == 0
+    out = json.loads(path.with_name("out.json").read_text())
+    assert out["verdict"]["verdict"] == "REPAIRABLE"
+    assert out["stageOutcomeCheck"]["criteria"][0]["verdict"] == ("REPAIRABLE" if failed == "criterion" else "APPROVED")
+
+
+@pytest.mark.parametrize("fault", ["missing criteria", "duplicate criteria", "foreign criterion", "invalid verdict", "empty reason", "unknown field", "unexpected no-work"])
+def test_outcome_rejects_incomplete_decisions_and_retains_consumed_usage(outcome_input, fault):
+    path, _, body = outcome_input
+    def mutate(d):
+        if fault == "missing criteria":
+            del d["criteria"]
+        elif fault == "duplicate criteria":
+            d["criteria"].append(d["criteria"][0])
+        elif fault == "foreign criterion":
+            d["criteria"][0]["id"] = "foreign"
+        elif fault == "invalid verdict":
+            d["criteria"][0]["verdict"] = "complete"
+        elif fault == "empty reason":
+            d["criteria"][0]["reason"] = "  "
+        elif fault == "unknown field":
+            d["waive"] = True
+        elif fault == "unexpected no-work":
+            d["noWork"] = {"verdict": "APPROVED", "reason": "No work needed"}
+    assert run_outcome(path, body, mutate=mutate) == 1
+    out = json.loads(path.with_name("out.json").read_text())
+    assert out["terminalReason"] == "invalid_output"
+    assert out["usage"]["inputTokens"] == 7 and out["usage"]["outputTokens"] == 3
+    assert out["loopRunID"] == body["loopRunID"] and out["attemptID"] == body["attemptID"]
+    assert "stageOutcomeCheck" not in out
+
+
+@pytest.mark.parametrize("fault", ["empty commands", "missing artifact", "dirty checkout", "ignored content", "attached checkout", "changed retained checkpoint", "indirect retained checkpoint", "wrong role", "wrong owner", "wrong run", "wrong attempt", "missing Job", "unsealed plan", "extra context", "implicit empty work", "empty criteria", "duplicate criteria", "invalid evidence", "malformed check refs", "child acceptance hash", "child acceptance missing", "reused child Job"])
+def test_outcome_holds_conflicting_input_before_inference(outcome_input, monkeypatch, fault):
+    from verifier import __main__ as entrypoint
+    path, worktree, body = outcome_input
+    context = body["stageOutcomeCheck"]
+    subject = context["subject"]
+    if fault == "empty commands":
+        body["verify"]["commands"] = []
+    elif fault == "missing artifact":
+        body["verify"]["requiredArtifacts"] = ["absent.txt"]
+    elif fault == "dirty checkout":
+        (worktree / "README.md").write_text("changed")
+    elif fault == "ignored content":
+        (worktree / "ignored.txt").write_text("changed")
+        git(worktree, "config", "core.excludesfile", str(path.with_name("ignore")))
+        path.with_name("ignore").write_text("ignored.txt\n")
+    elif fault == "attached checkout":
+        git(worktree, "checkout", "-b", "mutable-outcome")
+    elif fault == "changed retained checkpoint":
+        git(worktree, "update-ref", "refs/tide/stage-outcome-checkpoints/" + context["id"], "HEAD~1")
+    elif fault == "indirect retained checkpoint":
+        git(worktree, "update-ref", "refs/heads/indirect-outcome", "HEAD")
+        git(worktree, "symbolic-ref", "refs/tide/stage-outcome-checkpoints/" + context["id"], "refs/heads/indirect-outcome")
+    elif fault == "wrong role":
+        body["role"] = "planner"
+    elif fault == "wrong owner":
+        subject["stage"]["uid"] = "foreign"
+    elif fault == "wrong run":
+        body["loopRunID"] = "foreign"
+    elif fault == "wrong attempt":
+        body["attemptID"] = "foreign"
+    elif fault == "missing Job":
+        monkeypatch.delenv("TIDE_CHECK_JOB_UID")
+    elif fault == "unsealed plan":
+        subject["admission"]["key"]["revision"] += 1
+    elif fault == "extra context":
+        context["waive"] = True
+    elif fault == "implicit empty work":
+        subject["children"] = []
+    elif fault == "empty criteria":
+        subject["scope"]["priorPlan"]["acceptance"] = []
+    elif fault == "duplicate criteria":
+        subject["scope"]["priorPlan"]["acceptance"] *= 2
+    elif fault == "malformed check refs":
+        subject["scope"]["priorPlan"]["acceptance"][0]["checkRefs"] = None
+    elif fault == "reused child Job":
+        from verifier.stage_outcome_check import _committed_bytes
+        ref = subject["children"][0]["acceptance"]
+        receipt = json.loads(_committed_bytes(str(worktree), ref))
+        monkeypatch.setenv("TIDE_CHECK_JOB_UID", receipt["execution"]["jobUID"])
+    elif fault == "child acceptance hash":
+        subject["children"][0]["acceptance"]["sha256"] = "f" * 64
+    elif fault == "child acceptance missing":
+        subject["children"][0]["acceptance"]["path"] = "absent.json"
+    elif fault == "invalid evidence":
+        subject["evidence"] = [{"artifact": {"sha256": "a" * 64}, "bytes": "eA=="}]
+    path.write_text(json.dumps(body))
+    called = []
+    result = entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")), build_model=lambda env: called.append(True), run_agent_fn=lambda *a, **k: called.append(True))
+    assert result == 1 and called == []
+    out = json.loads(path.with_name("out.json").read_text())
+    assert "stageOutcomeCheck" not in out and out["exitCode"] == 1
+
+
+def test_explicit_no_work_requires_separate_independent_judgment(outcome_input):
+    # Worker-only shape mutation: it supplies no authoritative admission/input
+    # digest or Stage acceptance; the backend must authenticate exact stored input.
+    path, worktree, body = outcome_input
+    subject = body["stageOutcomeCheck"]["subject"]
+    subject["children"] = []
+    raw = (worktree / "README.md").read_bytes()
+    ref = {"path": "README.md", "commit": subject["baseCommit"], "sha256": hashlib.sha256(raw).hexdigest(), "sourceUID": subject["stage"]["uid"]}
+    import base64
+    subject["evidence"] = [{"artifact": ref, "bytes": base64.b64encode(raw).decode()}]
+    subject["scope"]["priorPlan"]["noWork"] = {"reason": "The complete outcome already exists", "evidenceRefs": [ref]}
+    path.write_text(json.dumps(body))
+    assert run_outcome(path, body) == 1
+    assert run_outcome(path, body, mutate=lambda d: d.update(noWork={"verdict": "BLOCKED", "reason": "The empty child list cannot prove this outcome"})) == 0
+    out = json.loads(path.with_name("out.json").read_text())
+    assert out["verdict"]["verdict"] == "BLOCKED" and out["stageOutcomeCheck"]["noWork"]["verdict"] == "BLOCKED"
+    assert run_outcome(path, body, mutate=lambda d: d.update(noWork={"verdict": "APPROVED", "reason": "Independently checked the authored rationale and committed evidence"})) == 0
+    out = json.loads(path.with_name("out.json").read_text())
+    assert out["stageOutcomeCheck"]["noWork"]["verdict"] == "APPROVED" and out["verdict"]["verdict"] == "APPROVED"
+
+
+def test_stage_outcome_agent_keeps_read_only_tools_and_criterion_response_model(monkeypatch):
+    from verifier import agent
+    from verifier.stage_outcome_check import StageOutcomeDecision
+    monkeypatch.setattr(agent, "create_agent", lambda *a, **k: k)
+    configured = agent.build_agent_for_role(object(), "verifier", level="stage")
+    assert [tool.name for tool in configured["tools"]] == ["git_read", "run_gate_command"]
+    assert configured["response_format"].schema is StageOutcomeDecision

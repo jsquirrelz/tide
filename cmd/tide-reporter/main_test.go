@@ -1639,3 +1639,33 @@ func TestParseFlagsWriteRoundPrompt(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveParentRejectsStageProjectBeforeLegacyReporting(t *testing.T) {
+	for _, mode := range []tidev1alpha3.ProjectTopologyMode{"", tidev1alpha3.TopologyModeLegacy, tidev1alpha3.TopologyModeStages} {
+		project := &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "default", UID: "project-uid"}, Spec: tidev1alpha3.ProjectSpec{TopologyMode: mode}}
+		c := buildFakeClient(t, project)
+		var stderr bytes.Buffer
+		got, code := resolveParent(context.Background(), c, reporterConfig{ParentKind: "Project", ParentName: project.Name, ParentNamespace: project.Namespace}, &stderr)
+		if mode == tidev1alpha3.TopologyModeStages {
+			if got != nil || code != exitInvariant || !strings.Contains(stderr.String(), reporter.ErrStageAdmissionRequired.Error()) {
+				t.Fatalf("Stage Project entered legacy reporter: %+v %d %s", got, code, stderr.String())
+			}
+		} else if got == nil || code != exitSuccess {
+			t.Fatalf("legacy Project rejected: %+v %d %s", got, code, stderr.String())
+		}
+	}
+}
+
+func TestStageProjectReporterRejectsBeforePlanningArtifactWrite(t *testing.T) {
+	workspace := t.TempDir()
+	project := &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "stage-project", Namespace: "default", UID: "stage-project-uid"}, Spec: tidev1alpha3.ProjectSpec{TopologyMode: tidev1alpha3.TopologyModeStages}}
+	writeOutJSON(t, workspace, "planner-uid", pkgdispatch.EnvelopeOut{PlanningArtifact: "legacy planning content"})
+	var stderr bytes.Buffer
+	code := runWithClient(context.Background(), reporterConfig{Workspace: workspace, TaskUID: "planner-uid", ParentKind: "Project", ParentName: project.Name, ParentNamespace: project.Namespace}, nil, &stderr, buildFakeClient(t, project))
+	if code != exitInvariant || !strings.Contains(stderr.String(), reporter.ErrStageAdmissionRequired.Error()) {
+		t.Fatalf("Stage reporter did not reject: %d %s", code, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(workspace, "planning")); !os.IsNotExist(err) {
+		t.Fatalf("legacy planning artifact written before Stage rejection: %v", err)
+	}
+}

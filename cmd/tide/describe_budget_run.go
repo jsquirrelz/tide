@@ -208,15 +208,15 @@ func renderEnvelopeRow(
 		return nil
 	}
 
-	settled, err := budget.SubtreeSettledCents(ctx, c, ns, kind, name)
+	settled, err := budget.ExecutorSubtreeSettledCents(ctx, c, ns, kind, name)
 	if err != nil {
 		return fmt.Errorf("compute settled spend for %s/%s: %w", kind, name, err)
 	}
-	uids, err := budget.DescendantReservationUIDs(ctx, c, ns, kind, name)
+	uids, err := budget.ExecutorTaskUIDs(ctx, c, ns, kind, name)
 	if err != nil {
 		return fmt.Errorf("compute descendant tasks for %s/%s: %w", kind, name, err)
 	}
-	reserved, err := budget.SubtreeReservedFromJobs(ctx, c, ns, uids)
+	reserved, err := budget.ExecutorSubtreeReservedFromJobs(ctx, c, ns, uids)
 	if err != nil {
 		return fmt.Errorf("compute reserved spend for %s/%s: %w", kind, name, err)
 	}

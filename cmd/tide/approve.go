@@ -233,6 +233,10 @@ func approveLevel(ctx context.Context, c client.Client, ns, projectName string) 
 		return fmt.Errorf("get project: %w", err)
 	}
 
+	if proj.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		return stageApprovalCandidates(ctx, c, &proj)
+	}
+
 	// Option A (DEBT-03), extended Phase 52 (RESEARCH Security row 3): discover
 	// the AwaitingApproval target FIRST in dependency-order, root to leaf —
 	// Project → Milestone → Phase → Plan → Task. The first matching level is
@@ -554,17 +558,41 @@ func patchApproveLevel(ctx context.Context, c client.Client, obj client.Object, 
 func newApproveCmd() *cobra.Command {
 	var waveFlag string
 	var systemFlag string
+	var target, expectedUID, projectUID, expectedVersion string
+	var stageOptions stageApprovalOptions
 	c := &cobra.Command{
-		Use:   "approve <project>",
-		Short: "Approve the current AwaitingApproval level, a specific wave, or a parked SystemExperiment",
+		Use:   "approve <project|stage/name>",
+		Short: "Approve an exact Stage revision or a legacy checkpoint",
 		Long: "tide approve writes the canonical approve annotation " +
 			"(tideproject.k8s/approve-<level>=true) on the Project's current " +
 			"AwaitingApproval level. With --wave <plan>/<N>, writes " +
 			"tideproject.k8s/approve-wave-<N>=true on the named Plan instead. " +
 			"With --system <experiment-name>, writes tideproject.k8s/approve-system=true " +
-			"on the named SystemExperiment instead — an explicit target, never discovered.",
+			"on the named SystemExperiment instead — an explicit target, never discovered. " +
+			"For stage/name, records a revision-bound status approval with --revision, --digest, " +
+			"--actor, --expected-uid, --project-uid and --resource-version. " +
+			"Approval does not establish acceptance or bypass dispatch checks.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			stageTarget := strings.HasPrefix(args[0], "stage/")
+			if stageTarget {
+				stageOptions.UID, stageOptions.ProjectUID, stageOptions.Version = expectedUID, projectUID, expectedVersion
+				if target != "" || waveFlag != "" || systemFlag != "" {
+					return fmt.Errorf("tide: Stage approval cannot be combined with --target, --wave or --system")
+				}
+				if _, err := validateStageApproval(args[0], stageOptions); err != nil {
+					return err
+				}
+			} else if cmd.Flags().Changed("revision") || cmd.Flags().Changed("digest") || cmd.Flags().Changed("actor") {
+				return fmt.Errorf("tide: --revision, --digest and --actor require stage/name")
+			}
+			if !stageTarget && (target != "" || expectedUID != "" || projectUID != "" || expectedVersion != "") {
+				if target == "" || expectedUID == "" || projectUID == "" || expectedVersion == "" ||
+					waveFlag != "" || systemFlag != "" {
+					return fmt.Errorf("tide: exact approval requires --target, --expected-uid, --project-uid and --resource-version " +
+						"together, without --wave or --system")
+				}
+			}
 			c, err := K8sClient()
 			if err != nil {
 				return err
@@ -576,11 +604,28 @@ func newApproveCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
+			if stageTarget {
+				return approveStage(cmd.Context(), c, ns, args[0], stageOptions, cmd.OutOrStdout())
+			}
+			if target != "" {
+				return approveExact(cmd.Context(), c, ns, args[0], target, expectedUID, projectUID, expectedVersion,
+					cmd.OutOrStdout())
+			}
 			return approveRun(cmd.Context(), c, ns, args[0], waveFlag, systemFlag, cmd.OutOrStdout())
 		},
 	}
 	c.Flags().StringVar(&waveFlag, "wave", "", "Approve a specific wave: <plan-name>/<integer>")
 	c.Flags().StringVar(&systemFlag, "system", "",
 		"Approve a parked SystemExperiment promotion by name (explicit target; never discovered)")
+	c.Flags().StringVar(&target, "target", "",
+		"Approve exactly project|milestone|phase|plan|task/name; requires all identity flags")
+	c.Flags().StringVar(&expectedUID, "expected-uid", "", "Required immutable scope UID for --target")
+	c.Flags().StringVar(&projectUID, "project-uid", "", "Required immutable Project UID for --target")
+	c.Flags().StringVar(&expectedVersion, "resource-version", "",
+		"Required observed resourceVersion for --target; changed snapshots must be inspected again")
+	c.Flags().Int64Var(&stageOptions.Revision, "revision", 0, "Exact Stage plan revision being reviewed")
+	c.Flags().StringVar(&stageOptions.Digest, "digest", "", "Exact Stage behavioral plan digest being reviewed")
+	c.Flags().StringVar(&stageOptions.Actor, "actor", "",
+		"Operator-supplied Stage approval provenance; Kubernetes RBAC authorizes the write")
 	return c
 }

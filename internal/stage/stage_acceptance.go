@@ -1,0 +1,149 @@
+package stage
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"time"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// StageAcceptance binds a sealed revision's independent result to original
+// immutable charge and loop membership. Input retains the complete child batch,
+// authored criteria, policy, approvals and ancestry. This is not a cost ledger.
+type StageAcceptance struct {
+	Version       int                          `json:"version"`
+	Namespace     string                       `json:"namespace"`
+	Project       tidev1.ScopeRef              `json:"project"`
+	Stage         tidev1.ScopeRef              `json:"stage"`
+	Execution     tidev1.StageOutcomeExecution `json:"execution"`
+	Settlement    tidev1.StageArtifactRef      `json:"settlement"`
+	LoopMember    tidev1.StageArtifactRef      `json:"loopMember"`
+	CheckedCommit string                       `json:"checkedCommit"`
+}
+
+func validateStageAcceptance(ctx context.Context, repo *gogit.Repository, record *StageAcceptance) (*OutcomeCheckInput, error) {
+	if record == nil || record.Version != 1 || !validOutcomeSettlementProject(record.Project) || !validBoundScope(record.Stage) || record.Stage.Kind != kindStage {
+		return nil, fmt.Errorf("invalid Stage acceptance identity")
+	}
+	ref, settlement, err := ReadOutcomeSettlement(ctx, repo, record.Namespace, record.Project, record.Stage, record.Execution.ID)
+	if err != nil {
+		return nil, err
+	}
+	if *ref != record.Settlement || !reflect.DeepEqual(settlement.Execution, record.Execution) {
+		return nil, fmt.Errorf("stage acceptance differs from its immutable charge archive")
+	}
+	input, err := ReadOutcomeCheckInputArtifact(ctx, repo, record.Stage, record.Execution.Input)
+	if err != nil {
+		return nil, err
+	}
+	scope := outcomeSubjectStage(input.Subject)
+	scope.Status.VerificationExecution = record.Execution.DeepCopy()
+	e := scope.Status.VerificationExecution
+	if e.State != plannerCompleted || !e.Settled || e.Output == nil || e.JobUID == "" || e.DispatchStartedAt == nil || e.FinishedAt == nil {
+		return nil, fmt.Errorf("stage acceptance requires completed independent work and acknowledged usage")
+	}
+	if err := validateOutcomeExecutionInputBinding(scope, input); err != nil {
+		return nil, err
+	}
+	out, err := ReadOutcomeOutput(ctx, repo, scope, *e.Output)
+	if err != nil {
+		return nil, err
+	}
+	if out.ExitCode != 0 || out.TerminalReason != dispatch.TerminalReasonCompleted || out.Usage.CostUnknown || out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved || out.StageOutcomeCheck == nil || out.StageOutcomeCheck.CheckedCommit != record.CheckedCommit {
+		return nil, fmt.Errorf("stage acceptance lacks complete independent passing evidence")
+	}
+	if err := validateStageAcceptanceLoop(ctx, repo, scope, input, record, out.CompletedAt); err != nil {
+		return nil, err
+	}
+	return input, nil
+}
+
+func validateStageAcceptanceLoop(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, input *OutcomeCheckInput, record *StageAcceptance, completedAt time.Time) error {
+	loop, err := ReadVerificationLoop(ctx, repo, record.Namespace, record.Project, record.Stage, record.Execution.ID)
+	if err != nil {
+		return err
+	}
+	// Repair/succession acceptance requires its own complete loop protocol. The
+	// initial path cannot silently ignore additional members or their charges.
+	if err := loop.CheckInitialOutcome(scope); err != nil {
+		return err
+	}
+	if len(loop.artifacts) != 1 || loop.artifacts[0] != record.LoopMember {
+		return fmt.Errorf("stage acceptance loop membership changed")
+	}
+	policy := input.Subject.Policy.Policy.Verification
+	e := &record.Execution
+	if policy.MaxDuration == nil || policy.MaxDuration.Duration <= 0 || completedAt.After(e.RequestedAt.Add(policy.MaxDuration.Duration)) {
+		return fmt.Errorf("stage acceptance outcome exceeded its original finite loop deadline")
+	}
+	if policy.BudgetCents != nil && *e.SettledCostCents > *policy.BudgetCents {
+		return fmt.Errorf("stage acceptance outcome exceeded its original loop budget")
+	}
+	return loop.Check(ctx, repo)
+}
+
+func verifyCurrentStageAcceptance(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope *tidev1.Stage, record *StageAcceptance) error {
+	if scope == nil || !reflect.DeepEqual(scope.Status.VerificationExecution, &record.Execution) {
+		return fmt.Errorf("stage acceptance attempt changed")
+	}
+	input, err := validateStageAcceptance(ctx, repo, record)
+	if err != nil {
+		return err
+	}
+	actual, err := ReadOutcomeSubject(ctx, reader, repo, scope)
+	if err != nil {
+		return err
+	}
+	// Other accepted work may have advanced the shared branch. It must still
+	// contain this exact checked checkpoint; never move the branch backwards.
+	if err := requireCommitContains(ctx, repo, actual.BaseCommit, record.CheckedCommit); err != nil {
+		return err
+	}
+	actual.BaseCommit = input.Subject.BaseCommit
+	if !reflect.DeepEqual(actual, input.Subject) {
+		return fmt.Errorf("stage acceptance revision, policy, ancestry or accepted children changed")
+	}
+	return nil
+}
+
+// VerifyAcceptedStage verifies current sealed membership, approvals, children,
+// original outcome and integration. Mutation callers must hold the Project Lease.
+func VerifyAcceptedStage(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Stage) (*tidev1.StageArtifactRef, *StageAcceptance, error) {
+	if reader == nil || expected == nil || expected.ResourceVersion == "" || expected.Status.VerificationExecution == nil {
+		return nil, nil, fmt.Errorf("stage acceptance requires authoritative observed execution")
+	}
+	ctx, _ = withAcceptanceReads(ctx)
+	ctx, err := acceptanceReadPath(ctx, currentAcceptancePathKey{}, string(expected.UID))
+	if err != nil {
+		return nil, nil, err
+	}
+	fence := func() error {
+		var current tidev1.Stage
+		if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+			return err
+		}
+		if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !current.DeletionTimestamp.IsZero() {
+			return fmt.Errorf("stage changed during acceptance observation")
+		}
+		return nil
+	}
+	if err := fence(); err != nil {
+		return nil, nil, err
+	}
+	ref, record, err := ReadStageAcceptance(ctx, repo, expected.Namespace, expected.Spec.ProjectRef, tidev1.ScopeRef{Kind: kindStage, Name: expected.Name, UID: string(expected.UID)}, expected.Status.VerificationExecution.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := verifyCurrentStageAcceptance(ctx, reader, repo, expected, record); err != nil {
+		return nil, nil, err
+	}
+	if err := fence(); err != nil {
+		return nil, nil, err
+	}
+	return ref, record, nil
+}

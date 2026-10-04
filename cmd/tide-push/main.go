@@ -24,6 +24,8 @@ limitations under the License.
 //	                 buildCloneJob). Reads GIT_PAT for private repos;
 //	                 public repos work without one.
 //
+//	--mode=task-attempt-checkout — writable Stage Task attempt checkout at
+//	                 an exact commit; --uid is the execution ID, --branch its base SHA.
 //	--mode=worktree-checkout — Phase 52 D-07: provisions a read-only,
 //	                 DETACHED worktree checkout (no branch minted) for a
 //	                 level-verify dispatch at a level that never ran an
@@ -165,6 +167,9 @@ type pushConfig struct {
 	// the checked Phase/Milestone/Project/Plan's own UID, not a task UID).
 	// Phase 52 D-07.
 	UID string
+	// CandidateCommit is the exact executor commit for task-check-checkout.
+	// Branch carries the exact integration base in that mode.
+	CandidateCommit string
 }
 
 // EnvelopeStage maps one on-PVC envelope directory (UID-keyed, the same key the
@@ -364,7 +369,8 @@ func agentSignature() object.Signature {
 
 func main() {
 	fs := flag.NewFlagSet("tide-push", flag.ExitOnError)
-	mode := fs.String("mode", "", "operating mode: clone | push")
+	mode := fs.String("mode", "", "operating mode: clone | push | worktree-checkout | "+
+		"task-attempt-checkout | task-check-checkout | stage-outcome-checkout")
 	repoURL := fs.String("repo-url", "", "clone-mode: remote URL")
 	branch := fs.String("branch", "", "push-mode: per-run branch (D-B6 format)")
 	lastPushedSHA := fs.String("last-pushed-sha", "", "push-mode: lease anchor (empty on first push)")
@@ -397,6 +403,7 @@ func main() {
 		"worktree-checkout mode: absolute path to the bare repo (e.g. /workspace/repo.git)")
 	uid := fs.String("uid", "",
 		"worktree-checkout mode: the checked level's own UID (mirrors envelopeUID; Phase 52 D-07)")
+	candidateCommit := fs.String("candidate-commit", "", "task-check-checkout mode: exact executor commit")
 
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "tide-push: flag parse: %v\n", err)
@@ -405,6 +412,7 @@ func main() {
 
 	cfg := pushConfig{
 		Mode:                  *mode,
+		CandidateCommit:       *candidateCommit,
 		RepoURL:               *repoURL,
 		Branch:                *branch,
 		LastPushedSHA:         *lastPushedSHA,
@@ -460,8 +468,15 @@ func run(ctx context.Context, cfg pushConfig, _ io.Writer, stderr io.Writer) int
 		return runPush(ctx, cfg, stderr)
 	case "worktree-checkout":
 		return runWorktreeCheckout(cfg, stderr)
+	case "task-attempt-checkout":
+		return runTaskAttemptCheckout(cfg, stderr)
+	case "task-check-checkout":
+		return runTaskCheckCheckout(ctx, cfg, stderr)
+	case "stage-outcome-checkout":
+		return runStageOutcomeCheckout(ctx, cfg, stderr)
 	default:
-		fmt.Fprintf(stderr, "tide-push: unknown mode %q (want clone|push|worktree-checkout)\n", cfg.Mode)
+		fmt.Fprintf(stderr, "tide-push: unknown mode %q (want %s)\n", cfg.Mode,
+			"clone|push|worktree-checkout|task-attempt-checkout|task-check-checkout|stage-outcome-checkout")
 		return exitInvariant
 	}
 }
@@ -1838,4 +1853,17 @@ func redactPAT(msg, pat string) string {
 		msg = strings.ReplaceAll(msg, enc, "<redacted>")
 	}
 	return msg
+}
+
+// runTaskAttemptCheckout provisions a writable execution branch at a pinned
+// commit. The caller supplies the durable execution ID in --uid and the exact
+// saved base commit in --branch. Retry never repoints existing work.
+func runTaskAttemptCheckout(cfg pushConfig, stderr io.Writer) int {
+	dir, err := pkggit.AddTaskAttemptWorktree(cfg.Repo, cfg.UID, cfg.Branch)
+	if err != nil {
+		fmt.Fprintf(stderr, "tide-push: task-attempt-checkout: %v\n", err)
+		return exitGenericFail
+	}
+	fmt.Fprintf(stderr, "tide-push: task-attempt-checkout: provisioned %s @ %s -> %s\n", cfg.UID, cfg.Branch, dir)
+	return exitSuccess
 }

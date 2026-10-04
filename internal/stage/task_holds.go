@@ -1,0 +1,63 @@
+package stage
+
+import (
+	"context"
+	"fmt"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// VerifyTaskExecutionHolds checks execution holds other than budget headroom on the Task and
+// its complete original ancestry. Absence of these holds does not establish
+// approval, budget, prerequisite, capability or dispatch authority. Admission
+// must repeat this check under the Project Lease immediately before writes.
+func VerifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *tidev1.Task) error {
+	ancestry, err := ReadTaskAncestry(ctx, reader, task)
+	if err != nil {
+		return err
+	}
+	var current tidev1.Task
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
+		return err
+	}
+	if current.UID != task.UID || task.ResourceVersion == "" || current.ResourceVersion != task.ResourceVersion {
+		return fmt.Errorf("task changed during execution hold observation")
+	}
+	// Cull intent is authoritative before its status condition is propagated.
+	if current.Spec.Culled != nil {
+		return fmt.Errorf("task %s has a declared cull execution hold", current.Name)
+	}
+	if err := checkExecutionHoldConditions(kindProject, ancestry.Project.Name, ancestry.Project.Status.Conditions); err != nil {
+		return err
+	}
+	if ancestry.Project.Status.Phase == tidev1.LevelPhaseVerifyHalted {
+		return fmt.Errorf("project %s verification remains halted", ancestry.Project.Name)
+	}
+	for _, scope := range ancestry.Stages {
+		if err := checkExecutionHoldConditions(kindStage, scope.Name, scope.Status.Conditions); err != nil {
+			return err
+		}
+	}
+	if err := checkExecutionHoldConditions(kindTask, current.Name, current.Status.Conditions); err != nil {
+		return err
+	}
+	if current.Status.Phase == tidev1.LevelPhaseVerifyHalted {
+		return fmt.Errorf("task %s verification remains halted", task.Name)
+	}
+	return fenceTaskApprovalAncestry(ctx, reader, &current, ancestry)
+}
+
+// A stale generation does not implicitly resume a durable hold. Unknown hold
+// status is unavailable authority; only explicit False (or no hold) is clear.
+func checkExecutionHoldConditions(kind, name string, conditions []metav1.Condition) error {
+	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionRescopeHold, tidev1.ConditionCulled} {
+		condition := meta.FindStatusCondition(conditions, hold)
+		if condition != nil && condition.Status != metav1.ConditionFalse {
+			return fmt.Errorf("%s %s has %s execution hold", kind, name, hold)
+		}
+	}
+	return nil
+}

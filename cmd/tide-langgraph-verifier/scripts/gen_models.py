@@ -18,6 +18,7 @@ never imported by the shipped `verifier` runtime package.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import sys
 from pathlib import Path
@@ -124,6 +125,170 @@ def _generate_one(
     output_path.write_text(result if result.endswith("\n") else result + "\n")
 
 
+def _stage_emission_schema(crd_dir: Path) -> dict:
+    """Project authored inputs from the CRDs; membership is admission-owned."""
+    stage = copy.deepcopy(
+        _extract_spec_schema(crd_dir / "tideproject.k8s_stages.yaml", "Stage")
+    )
+    task = copy.deepcopy(
+        _extract_spec_schema(crd_dir / "tideproject.k8s_tasks.yaml", "Task")
+    )
+    prerequisite = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "childKey": {"type": "string", "minLength": 1, "maxLength": 64},
+            "target": copy.deepcopy(stage["properties"]["projectRef"]),
+            "revision": {"type": "integer", "minimum": 1},
+            "evidence": {"type": "string", "enum": ["plan", "accepted"]},
+        },
+        "required": ["evidence"],
+    }
+    prerequisite["properties"]["target"]["properties"]["kind"]["enum"] = [
+        "Stage",
+        "Task",
+    ]
+    stage_fields = [
+        "title",
+        "goal",
+        "contextRefs",
+        "policy",
+        "plan",
+        "budget",
+        "concurrency",
+    ]
+    task_fields = [
+        "promptPath",
+        "filesTouched",
+        "declaredOutputPaths",
+        "caps",
+        "verification",
+        "dev",
+        "sharedContext",
+        "tidepool",
+        "dispatchOverride",
+    ]
+
+    def proposal(source, fields):
+        return {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                name: copy.deepcopy(source["properties"][name]) for name in fields
+            },
+            "required": [name for name in source.get("required", []) if name in fields],
+        }
+
+    stage_proposal = proposal(stage, stage_fields)
+    task_proposal = proposal(task, task_fields)
+    task_proposal["properties"]["gate"] = copy.deepcopy(
+        task["properties"]["gates"]["properties"]["task"]
+    )
+    for spec in [stage_proposal, task_proposal]:
+        execution = copy.deepcopy(prerequisite)
+        execution["properties"]["evidence"]["enum"] = ["accepted"]
+        spec["properties"]["executionDependencies"] = {
+            "type": "array",
+            "maxItems": 32,
+            "items": execution,
+        }
+    stage_proposal["properties"]["planningPrerequisites"] = {
+        "type": "array",
+        "maxItems": 32,
+        "items": prerequisite,
+    }
+
+    def manifest(mode, spec):
+        return {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "manifestVersion": {"type": "integer", "enum": [1]},
+                "childMode": {"type": "string", "enum": [mode]},
+                "children": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "properties": {
+                            "childKey": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                            },
+                            "spec": spec,
+                        },
+                        "required": ["childKey", "spec"],
+                    },
+                },
+            },
+            "required": ["manifestVersion", "childMode", "children"],
+        }
+
+    result = {
+        "title": "StagePlannerEmission",
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "version": {"type": "integer", "enum": [1]},
+            "planningMarkdown": {"type": "string", "minLength": 1, "maxLength": 65536},
+            "manifest": {
+                "anyOf": [
+                    manifest("stages", stage_proposal),
+                    manifest("tasks", task_proposal),
+                ]
+            },
+            "acceptance": copy.deepcopy(
+                stage["properties"]["plan"]["properties"]["acceptance"]
+            ),
+            "noWork": copy.deepcopy(
+                stage["properties"]["plan"]["properties"]["noWork"]
+            ),
+            "taskPrompts": {
+                "type": "object",
+                "maxProperties": 16,
+                "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 65536,
+                },
+            },
+        },
+        "required": ["version", "planningMarkdown", "manifest", "acceptance"],
+    }
+
+    def close_objects(node):
+        if isinstance(node, dict):
+            if node.get("type") == "object" and "properties" in node:
+                node["additionalProperties"] = False
+            for value in node.values():
+                close_objects(value)
+        elif isinstance(node, list):
+            for value in node:
+                close_objects(value)
+
+    close_objects(result)
+    return result
+
+
+def _generate_stage_emission(crd_dir: Path, output_dir: Path) -> None:
+    result = generate(
+        json.dumps(_stage_emission_schema(crd_dir)),
+        input_file_type=InputFileType.JsonSchema,
+        output_model_type=DataModelType.PydanticV2BaseModel,
+        class_name="StagePlannerEmission",
+        disable_timestamp=True,
+        custom_file_header=FILE_HEADER,
+        formatters=[Formatter.BLACK, Formatter.ISORT],
+    )
+    if not isinstance(result, str) or not result.strip():
+        raise SchemaExtractionError("Stage emission schema generated no code")
+    (output_dir / "stage_planner_emission.py").write_text(
+        result if result.endswith("\n") else result + "\n"
+    )
+
+
 def _write_init(output_dir: Path) -> None:
     """Write __init__.py re-exporting exactly the five *Spec classes —
     never a bare `import *`, so nested helper classes each generated
@@ -163,7 +328,10 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         for kind, crd_filename, module_stem, class_name in CRD_KINDS:
-            _generate_one(kind, crd_filename, module_stem, class_name, crd_dir, output_dir)
+            _generate_one(
+                kind, crd_filename, module_stem, class_name, crd_dir, output_dir
+            )
+        _generate_stage_emission(crd_dir, output_dir)
         _write_init(output_dir)
     except SchemaExtractionError as exc:
         print(f"gen_models.py: {exc}", file=sys.stderr)

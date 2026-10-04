@@ -87,6 +87,9 @@ func LoadMCPAdmission(catalogPath, keyPath, issuer, keyID, ledgerNamespace strin
 
 // BuildJobSpecChecked guards both endpoint and MCP inputs for every role.
 func BuildJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
+	if err := validateStageTaskTransport(opts); err != nil {
+		return nil, err
+	}
 	var raw map[string]json.RawMessage
 	if len(opts.EnvelopeInJSON) > 0 && (dispatch.RejectDuplicateJSONKeys(opts.EnvelopeInJSON) != nil || json.Unmarshal(opts.EnvelopeInJSON, &raw) != nil) {
 		return nil, errors.New("invalid dispatch envelope")
@@ -94,9 +97,15 @@ func BuildJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
 	if _, exists := raw["mcp"]; exists {
 		return nil, errors.New("MCP grant must be resolved by Job admission")
 	}
+	if _, exists := raw["stageOutcomeCheck"]; exists && opts.StageOutcomeCheck == nil {
+		return nil, errors.New("native Stage outcome requires explicit transport")
+	}
 	job, err := buildInferenceJobSpecChecked(opts)
 	if err != nil {
 		return nil, err
+	}
+	if stageTaskTransportID(opts) != "" {
+		job.Spec.Suspend = new(true)
 	}
 	if opts.Project != nil && opts.Project.Spec.MCP != nil {
 		request, marshalErr := json.Marshal(opts.Project.Spec.MCP)

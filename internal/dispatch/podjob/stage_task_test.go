@@ -1,0 +1,107 @@
+package podjob
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+)
+
+func stageTaskTransportFixture() BuildOptions {
+	opts := buildTestOptions()
+	opts.Task.Spec.PlanRef = ""
+	opts.Task.Spec.StageRef = &tidev1.TaskStageRef{Name: "parent", UID: "stage-uid", Revision: 1, PlanDigest: strings.Repeat("b", 64), ChildKey: "work"}
+	id := "tide-stage-task-" + strings.Repeat("a", 40)
+	opts.Task.Status.StageExecution = &tidev1.StageTaskExecution{ID: id, JobName: id, OwnerUID: string(opts.Task.UID), Parent: *opts.Task.Spec.StageRef, Attempt: 1}
+	opts.WorktreeCheckoutImage = "checkout:test"
+	opts.WorktreeBranch = strings.Repeat("c", 40)
+	opts.EnvelopeInJSON, _ = json.Marshal(dispatch.EnvelopeIn{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: string(opts.Task.UID), Role: "executor", Level: "task", AttemptID: id, LoopRunID: string(opts.Task.UID), Prompt: "retained prompt", SignedToken: opts.SignedToken})
+	return opts
+}
+
+func TestStageTaskAttemptTransport(t *testing.T) {
+	opts := stageTaskTransportFixture()
+	job, err := BuildJobSpecChecked(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := opts.Task.Status.StageExecution.ID
+	if job.Spec.Suspend == nil || !*job.Spec.Suspend {
+		t.Fatal("Task transport is not suspended before binding")
+	}
+	if job.Name != id {
+		t.Fatal("Job does not use execution identity", job.Name)
+	}
+	if job.Labels["tideproject.k8s/task-uid"] != string(opts.Task.UID) {
+		t.Fatal("lost Task credential identity")
+	}
+	checkout := false
+	for _, c := range job.Spec.Template.Spec.InitContainers {
+		if c.Name == "worktree-checkout" {
+			checkout = containsArg(c.Args, "--mode=task-attempt-checkout") && containsArg(c.Args, "--uid="+id) && containsArg(c.Args, "--branch="+opts.WorktreeBranch)
+		}
+	}
+	if !checkout {
+		t.Fatal("checkout lacks execution and pinned commit")
+	}
+	for _, c := range job.Spec.Template.Spec.Containers {
+		if c.Name != ContainerNameSubagent {
+			continue
+		}
+		values := map[string]string{}
+		for _, e := range c.Env {
+			values[e.Name] = e.Value
+		}
+		if values["TIDE_WORKTREE_DIR"] != "/workspace/worktrees/"+id || values["TIDE_ENVELOPE_PATH"] != "/workspace/envelopes/"+id+"/in.json" || values["TIDE_TASK_UID"] != string(opts.Task.UID) {
+			t.Fatal("runtime paths or identity changed", values["TIDE_WORKTREE_DIR"], values["TIDE_ENVELOPE_PATH"])
+		}
+	}
+}
+
+func TestStageTaskAttemptTransportRejectsMismatch(t *testing.T) {
+	for _, scenario := range []string{"missing receipt", "owner", "parent", "attempt", "unsafe ID", "Job name", "moving base", "missing checkout", "seat suffix", "read only", "mutable prompt", "envelope identity", "token", "kind"} {
+		t.Run(scenario, func(t *testing.T) {
+			opts := stageTaskTransportFixture()
+			var in dispatch.EnvelopeIn
+			if err := json.Unmarshal(opts.EnvelopeInJSON, &in); err != nil {
+				t.Fatal(err)
+			}
+			switch scenario {
+			case "missing receipt":
+				opts.Task.Status.StageExecution = nil
+			case "owner":
+				opts.Task.Status.StageExecution.OwnerUID = "other"
+			case "parent":
+				opts.Task.Status.StageExecution.Parent.Revision++
+			case "attempt":
+				opts.Attempt++
+			case "unsafe ID":
+				opts.Task.Status.StageExecution.ID = "../escape"
+			case "Job name":
+				opts.Task.Status.StageExecution.JobName = "other"
+			case "moving base":
+				opts.WorktreeBranch = "main"
+			case "missing checkout":
+				opts.WorktreeCheckoutImage = ""
+			case "seat suffix":
+				opts.EnvelopeSeatSuffix = "-seat"
+			case "read only":
+				opts.ReadOnly = true
+			case "mutable prompt":
+				in.PromptPath = "prompts/changed.json"
+			case "envelope identity":
+				in.AttemptID = "other"
+			case "token":
+				in.SignedToken = "other"
+			case "kind":
+				opts.Kind = JobKindPlanner
+			}
+			opts.EnvelopeInJSON, _ = json.Marshal(in)
+			if _, err := BuildJobSpecChecked(opts); err == nil {
+				t.Fatal("accepted inconsistent Task transport")
+			}
+		})
+	}
+}

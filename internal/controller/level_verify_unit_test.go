@@ -38,6 +38,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
@@ -770,6 +771,141 @@ func TestBlockedProjectVerifyNeverReachesComplete(t *testing.T) {
 			completes := got == levelVerifyConverged
 			if completes != tc.wantComplete {
 				t.Errorf("decision = %v (proceeds-to-Complete=%v), want proceeds-to-Complete=%v", got, completes, tc.wantComplete)
+			}
+		})
+	}
+}
+
+// A persisted terminal verdict must repair an interrupted cross-object halt write
+// even when existing children take the planner's idempotency exit.
+func TestVerifyHaltInterruptedProjectWrite(t *testing.T) {
+	for _, level := range []string{"phase", "milestone", "plan", "project"} {
+		t.Run(level, func(t *testing.T) {
+			ctx := context.Background()
+			project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "fixture", UID: "project-uid"}}
+			ms := &tideprojectv1alpha3.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "milestone", Namespace: "fixture"}, Spec: tideprojectv1alpha3.MilestoneSpec{ProjectRef: project.Name}}
+			ph := &tideprojectv1alpha3.Phase{ObjectMeta: metav1.ObjectMeta{Name: "phase", Namespace: "fixture"}, Spec: tideprojectv1alpha3.PhaseSpec{MilestoneRef: ms.Name}}
+			plan := &tideprojectv1alpha3.Plan{ObjectMeta: metav1.ObjectMeta{Name: "plan", Namespace: "fixture"}, Spec: tideprojectv1alpha3.PlanSpec{PhaseRef: ph.Name}}
+			scheme := runtime.NewScheme()
+			if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+				t.Fatal(err)
+			}
+			if err := batchv1.AddToScheme(scheme); err != nil {
+				t.Fatal(err)
+			}
+			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, ms, ph, plan).WithStatusSubresource(project, ms, ph, plan).Build()
+			var obj client.Object
+			var conditions *[]metav1.Condition
+			var phase *string
+			var loop *tideprojectv1alpha3.LoopStatus
+			var reconcile func(client.Client) error
+			switch level {
+			case "phase":
+				obj, conditions, phase, loop = ph, &ph.Status.Conditions, &ph.Status.Phase, &ph.Status.LoopStatus
+				reconcile = func(c client.Client) error {
+					r := &PhaseReconciler{Client: c, Scheme: scheme}
+					_, err := r.reconcilePlannerDispatch(ctx, ph)
+					return err
+				}
+			case "milestone":
+				obj, conditions, phase, loop = ms, &ms.Status.Conditions, &ms.Status.Phase, &ms.Status.LoopStatus
+				reconcile = func(c client.Client) error {
+					r := &MilestoneReconciler{Client: c, Scheme: scheme}
+					_, err := r.reconcilePlannerDispatch(ctx, ms)
+					return err
+				}
+			case "plan":
+				obj, conditions, phase, loop = plan, &plan.Status.Conditions, &plan.Status.Phase, &plan.Status.LoopStatus
+				reconcile = func(c client.Client) error {
+					r := &PlanReconciler{Client: c, Scheme: scheme}
+					_, _, err := r.reconcilePlannerDispatch(ctx, plan)
+					return err
+				}
+			case "project":
+				obj, conditions, phase, loop = project, &project.Status.Conditions, &project.Status.Phase, &project.Status.LoopStatus
+				reconcile = func(c client.Client) error {
+					r := &ProjectReconciler{Client: c, Scheme: scheme}
+					_, err := r.reconcilePhase3Lifecycle(ctx, project)
+					return err
+				}
+			}
+			injected := 0
+			c := interceptor.NewClient(base, interceptor.Funcs{SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+				if p, ok := obj.(*tideprojectv1alpha3.Project); ok && checkVerifyHalt(p) && injected < 2 {
+					injected++
+					return fmt.Errorf("injected Project halt write failure")
+				}
+				return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+			}})
+			completedAt := time.Now().Add(-time.Minute)
+			_, haltErr := exhaustVerifyLoop(ctx, c, project, obj, conditions, phase, level, tideprojectv1alpha3.LoopPolicy{}, completedAt, "blocked fixture", func(string) {
+				loop.ExitReason = tideprojectv1alpha3.ExitEscalated
+				loop.LastEvaluation = &tideprojectv1alpha3.EvaluationSummary{CompletedAt: &metav1.Time{Time: completedAt}}
+			})
+			if haltErr == nil {
+				t.Fatal("initial hold write failure must request workqueue retry")
+			}
+			if injected != 1 {
+				t.Fatal("fault injection did not execute")
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+				t.Fatal(err)
+			}
+			if checkVerifyHalt(project) {
+				t.Fatal("fixture must lose the Project hold")
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
+				t.Fatal(err)
+			}
+			if err := reconcile(c); err == nil {
+				t.Fatal("recovery write failure must request workqueue retry")
+			}
+			if injected != 2 {
+				t.Fatal("recovery did not attempt the Project hold write")
+			}
+			for range 3 {
+				if err := base.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
+					t.Fatal(err)
+				}
+				if *phase != tideprojectv1alpha3.LevelPhaseVerifyHalted {
+					t.Fatalf("lost terminal verdict: %s", *phase)
+				}
+				if err := reconcile(base); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+				t.Fatal(err)
+			}
+			if !checkVerifyHalt(project) {
+				t.Fatal("terminal level never repaired interrupted Project hold")
+			}
+			for _, dispatchLevel := range []string{"project", "milestone", "phase", "plan", "task"} {
+				if held, _ := checkDispatchHolds(ctx, project, dispatchLevel, "new-work"); !held {
+					t.Errorf("%s dispatch escaped hold", dispatchLevel)
+				}
+			}
+			// Emulate the CLI's Project-clear-before-level-reset interruption. A stale
+			// terminal level must not undo the durable operator resume fence.
+			project.Annotations = map[string]string{tideprojectv1alpha3.AnnotationVerifyResumedAt: time.Now().UTC().Format(time.RFC3339)}
+			if err := base.Update(ctx, project); err != nil {
+				t.Fatal(err)
+			}
+			project.Status.Conditions = nil
+			if err := base.Status().Update(ctx, project); err != nil {
+				t.Fatal(err)
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
+				t.Fatal(err)
+			}
+			if err := reconcile(base); err != nil {
+				t.Fatal(err)
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+				t.Fatal(err)
+			}
+			if checkVerifyHalt(project) {
+				t.Fatal("stale verdict undid operator resume")
 			}
 		})
 	}

@@ -582,6 +582,187 @@ spec:
                     0'
                 - message: secretRefs.gitCredentials is obsolete; use spec.git.credsSecretRef
                   rule: '!has(self.gitCredentials) || size(self.gitCredentials) == 0'
+              stageDefaults:
+                description: StagePolicy contains authored overrides, without admission
+                  defaults that erase inheritance.
+                properties:
+                  approval:
+                    description: StageApprovalPolicy requires review of the exact material
+                      revision when requested.
+                    properties:
+                      mode:
+                        enum:
+                        - automatic
+                        - required
+                        type: string
+                    type: object
+                  failure:
+                    description: StageFailurePolicy governs failure handling, not accepted
+                      child dispositions.
+                    properties:
+                      profile:
+                        enum:
+                        - strict
+                        - conservative
+                        type: string
+                    type: object
+                  integration:
+                    description: StageIntegrationPolicy does not waive independently
+                      required acceptance evidence.
+                    properties:
+                      enabled:
+                        type: boolean
+                      gateCommand:
+                        maxLength: 4096
+                        minLength: 1
+                        type: string
+                      maxInfrastructureAttempts:
+                        format: int32
+                        maximum: 3
+                        minimum: 1
+                        type: integer
+                    type: object
+                  planning:
+                    description: StagePlanningPolicy selects a capability independent
+                      of containment depth.
+                    properties:
+                      candidates:
+                        description: The resolved count is additionally bounded by installation
+                          capability rails.
+                        format: int32
+                        minimum: 2
+                        type: integer
+                      enabled:
+                        type: boolean
+                      prompt:
+                        maxLength: 16384
+                        type: string
+                      strategy:
+                        enum:
+                        - single
+                        - generateAndFilter
+                        - tournament
+                        type: string
+                    type: object
+                  verification:
+                    description: StageVerificationPolicy preserves explicit zero budgets
+                      and zero additional repairs.
+                    properties:
+                      budgetCents:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      commands:
+                        description: Pointer slices distinguish an explicit replacement
+                          with [] from inheritance.
+                        items:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                        maxItems: 16
+                        type: array
+                      enabled:
+                        type: boolean
+                      gateCommand:
+                        maxLength: 4096
+                        minLength: 1
+                        type: string
+                      maxDuration:
+                        type: string
+                        x-kubernetes-validations:
+                        - message: duration must be positive and at most 24 hours
+                          rule: duration(self) > duration('0s') && duration(self) <=
+                            duration('24h')
+                      maxRepairAttempts:
+                        format: int32
+                        maximum: 5
+                        minimum: 0
+                        type: integer
+                      onExhaustion:
+                        enum:
+                        - escalate
+                        - requireApproval
+                        type: string
+                      requiredArtifacts:
+                        items:
+                          maxLength: 1024
+                          minLength: 1
+                          type: string
+                        maxItems: 32
+                        type: array
+                    type: object
+                type: object
+              stageLimits:
+                description: StageLimits can tighten the qualified product ceilings
+                  for future admission.
+                properties:
+                  maxActiveStages:
+                    format: int32
+                    maximum: 64
+                    minimum: 1
+                    type: integer
+                  maxActiveTasks:
+                    format: int32
+                    maximum: 256
+                    minimum: 1
+                    type: integer
+                  maxChildren:
+                    format: int32
+                    maximum: 16
+                    minimum: 1
+                    type: integer
+                  maxDependencies:
+                    format: int32
+                    maximum: 32
+                    minimum: 1
+                    type: integer
+                  maxDepth:
+                    format: int32
+                    maximum: 4
+                    minimum: 1
+                    type: integer
+                  maxExpandedEdges:
+                    format: int32
+                    maximum: 4096
+                    minimum: 1
+                    type: integer
+                  maxManifestBytes:
+                    format: int32
+                    maximum: 262144
+                    minimum: 1
+                    type: integer
+                type: object
+              stageRootManifest:
+                description: StageArtifactRef identifies committed content. Materializing
+                  output is not a valid ref.
+                properties:
+                  commit:
+                    description: Repository object format is verified against the actual
+                      repository on reads.
+                    pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                    type: string
+                  executionID:
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                  path:
+                    maxLength: 1024
+                    minLength: 1
+                    pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                    type: string
+                  sha256:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  sourceUID:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                required:
+                - commit
+                - path
+                - sha256
+                - sourceUID
+                type: object
               subagent:
                 description: |-
                   Subagent declares provider+model selection for planner/executor dispatch
@@ -738,6 +919,52 @@ spec:
                             - xai
                             type: string
                         type: object
+                      stage:
+                        description: |-
+                          Stage overrides Stage authoring at every nesting depth. It does not
+                          reuse the legacy artifact-level remapping.
+                        properties:
+                          endpoint:
+                            description: Endpoint selects an operator-managed named
+                              inference profile.
+                            pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
+                            type: string
+                          image:
+                            description: |-
+                              Image is the per-level subagent container image override, active
+                              since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
+                              Spec.Subagent.Image → chart default). The image IS the framework
+                              selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
+                              LangGraph image — orthogonal to Vendor (the LLM provider entity).
+                            type: string
+                          model:
+                            description: Model identifier for this level (e.g., "claude-haiku-4-5").
+                            type: string
+                          params:
+                            additionalProperties:
+                              type: string
+                            description: |-
+                              Params carries per-vendor tuning passthrough (temperature, thinking
+                              budget, etc.). Validation lives in the provider's Subagent impl.
+                            type: object
+                          vendor:
+                            description: |-
+                              Vendor overrides the LLM provider ENTITY for this level (Phase 54
+                              MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
+                              "xai". LangGraph is a framework, never a Vendor value (D-01); the
+                              framework/runtime choice is carried by Image, not Vendor (D-03).
+                              Recognized != enabled — an unset field falls through to
+                              Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
+                              D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
+                              and dispatch-time enabled-registry gate).
+                            enum:
+                            - anthropic
+                            - openai
+                            - amazon
+                            - google
+                            - xai
+                            type: string
+                        type: object
                       task:
                         description: Task optionally overrides settings for the task
                           executor (diffs).
@@ -822,6 +1049,13 @@ spec:
                   file:// is NOT supported: go-git's file:// transport requires a system
                   git binary absent from production images.
                 minLength: 1
+                type: string
+              topologyMode:
+                description: TopologyMode is immutable; absence retains legacy execution
+                  semantics.
+                enum:
+                - legacy
+                - stages
                 type: string
               verification:
                 description: |-
@@ -1385,6 +1619,12 @@ spec:
             - message: rescope revision must not move backwards
               rule: '!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision
                 >= oldSelf.rescope.revision)'
+            - message: Project topology mode is immutable
+              rule: '(has(self.topologyMode) ? self.topologyMode : ''legacy'') == (has(oldSelf.topologyMode)
+                ? oldSelf.topologyMode : ''legacy'')'
+            - message: Stage inputs require Stage topology mode
+              rule: (!has(self.stageDefaults) && !has(self.stageLimits) && !has(self.stageRootManifest))
+                || (has(self.topologyMode) && self.topologyMode == 'stages')
           status:
             description: status defines the observed state of Project
             properties:
@@ -1471,6 +1711,7 @@ spec:
                         - Phase
                         - Plan
                         - Task
+                        - Stage
                         type: string
                       sourceName:
                         maxLength: 253
@@ -1812,6 +2053,231 @@ spec:
                   double-superseding the same revision.
                 format: int64
                 type: integer
+              stageRootAdmission:
+                description: Root sets are immutable; subsequent changes use Stage rescope
+                  or a new Project.
+                properties:
+                  admittedAt:
+                    format: date-time
+                    type: string
+                  artifact:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  childMode:
+                    enum:
+                    - stages
+                    - tasks
+                    type: string
+                  effectivePolicyDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  key:
+                    description: StageRevisionKey pins material content independently
+                      of display names.
+                    properties:
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - planDigest
+                    - revision
+                    type: object
+                  manifest:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  manifestDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  seal:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                required:
+                - artifact
+                - childMode
+                - effectivePolicyDigest
+                - key
+                - manifest
+                - manifestDigest
+                type: object
+                x-kubernetes-validations:
+                - message: root admission requires sealed Stages
+                  rule: self.childMode == 'stages' && has(self.seal) && has(self.admittedAt)
+                - message: root admission is immutable
+                  rule: self == oldSelf
+                - message: seal and admittedAt must be published together
+                  rule: has(self.seal) == has(self.admittedAt)
+              stageRootPending:
+                description: |-
+                  StageAdmissionRecord retains the manifest needed to finish interrupted writes.
+                  Seal and AdmittedAt are published atomically after every child binding is verified.
+                properties:
+                  admittedAt:
+                    format: date-time
+                    type: string
+                  artifact:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  childMode:
+                    enum:
+                    - stages
+                    - tasks
+                    type: string
+                  effectivePolicyDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  key:
+                    description: StageRevisionKey pins material content independently
+                      of display names.
+                    properties:
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - planDigest
+                    - revision
+                    type: object
+                  manifest:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  manifestDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  seal:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                required:
+                - artifact
+                - childMode
+                - effectivePolicyDigest
+                - key
+                - manifest
+                - manifestDigest
+                type: object
+                x-kubernetes-validations:
+                - message: root pending admission must contain unsealed Stages
+                  rule: self.childMode == 'stages' && !has(self.seal)
+                - message: seal and admittedAt must be published together
+                  rule: has(self.seal) == has(self.admittedAt)
               verifierRolledUpUID:
                 description: |-
                   VerifierRolledUpUID identifies the last verifier Job whose usage was
@@ -1819,9 +2285,18 @@ spec:
                 maxLength: 253
                 type: string
             type: object
+            x-kubernetes-validations:
+            - message: root admission evidence cannot be removed
+              rule: '!has(oldSelf.stageRootAdmission) || has(self.stageRootAdmission)'
         required:
         - spec
         type: object
+        x-kubernetes-validations:
+        - message: root manifest is immutable once admitted
+          rule: '!has(oldSelf.status) || !has(oldSelf.status.stageRootAdmission) ||
+            (has(self.spec.stageRootManifest) == has(oldSelf.spec.stageRootManifest)
+            && (!has(self.spec.stageRootManifest) || self.spec.stageRootManifest ==
+            oldSelf.spec.stageRootManifest))'
     served: true
     storage: true
     subresources:

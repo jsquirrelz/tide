@@ -57,6 +57,11 @@ resources:
   kind: Task
   path: github.com/jsquirrelz/tide/api/v1alpha3
   version: v1alpha3
+  webhooks:
+    conversion: true
+    defaulting: true
+    validation: true
+    webhookVersion: v1
 - api:
     crdVersion: v1
     namespaced: true
@@ -77,4 +82,18 @@ resources:
   kind: MCPGrant
   path: github.com/jsquirrelz/tide/api/v1alpha3
   version: v1alpha3
+- api:
+    crdVersion: v1
+    namespaced: true
+  controller: true
+  domain: k8s
+  group: tideproject
+  kind: Stage
+  path: github.com/jsquirrelz/tide/api/v1alpha3
+  version: v1alpha3
+  webhooks:
+    conversion: true
+    defaulting: true
+    validation: true
+    webhookVersion: v1
 version: "3"

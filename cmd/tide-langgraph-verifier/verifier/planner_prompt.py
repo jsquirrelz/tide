@@ -90,6 +90,12 @@ def render_planner_system_prompt(level: str = DEFAULT_LEVEL, rung: str = "") -> 
     `{{if .Rung}}` block) and would waste output re-authoring the same
     content inline.
     """
+    if level == "stage":
+        if rung:
+            raise ValueError("Stage planners cannot use legacy rung dispatch")
+        from verifier.stage_emission import SYSTEM_PROMPT
+        return SYSTEM_PROMPT
+
     child_kind, parent_ref_field = _LEVEL_CONTRACT.get(level, _LEVEL_CONTRACT[DEFAULT_LEVEL])
 
     if child_kind == "Task":

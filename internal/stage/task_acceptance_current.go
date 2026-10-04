@@ -1,0 +1,131 @@
+package stage
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func verifyCurrentTaskAcceptance(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, record *TaskAcceptance) error {
+	input, ancestry, err := verifyTaskAcceptanceMembership(ctx, reader, repo, expected, record)
+	if err != nil {
+		return err
+	}
+	if err := verifyTaskAcceptanceBranch(ctx, repo, input.Branch, record); err != nil {
+		return err
+	}
+	return fenceTaskApprovalAncestry(ctx, reader, expected, ancestry)
+}
+
+func verifyTaskAcceptanceBranch(ctx context.Context, repo *gogit.Repository, branchName string, record *TaskAcceptance) error {
+	branch, err := repo.Reference(plumbing.NewBranchReferenceName(branchName), false)
+	if err != nil {
+		return err
+	}
+	if branch.Type() != plumbing.HashReference {
+		return fmt.Errorf("task acceptance requires a direct Project integration branch")
+	}
+	return requireCommitContains(ctx, repo, branch.Hash().String(), record.Integration.IntegratedCommit)
+}
+
+// Publication validates all membership and evidence obligations before advancing
+// the branch. Accepted reads additionally require actual branch containment.
+func verifyTaskAcceptanceMembership(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, record *TaskAcceptance) (*TaskInput, *Ancestry, error) {
+	if expected == nil || expected.Status.StageExecution == nil || !reflect.DeepEqual(expected.Status.StageExecution, &record.Execution) {
+		return nil, nil, fmt.Errorf("task acceptance attempt changed")
+	}
+	input, err := validateTaskAcceptance(ctx, repo, record)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !reflect.DeepEqual(input.Spec, expected.Spec) {
+		return nil, nil, fmt.Errorf("task acceptance content differs from retained input")
+	}
+	if err := VerifyTaskContainingAdmission(ctx, reader, repo, expected); err != nil {
+		return nil, nil, err
+	}
+	ancestry, err := ReadTaskAncestry(ctx, reader, expected)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := CheckRequiredApprovals(ancestry); err != nil {
+		return nil, nil, err
+	}
+	parent := ancestry.Stages[len(ancestry.Stages)-1]
+	policy := ResolvePolicy(ancestry.PolicyLayers()...)
+	if !reflect.DeepEqual(input.Admission, parent.Status.AdmittedRevision) || !reflect.DeepEqual(input.ParentPlan, parent.Spec.Plan) || !reflect.DeepEqual(input.Policy, policy) || input.Branch != ancestry.Project.Status.Git.BranchName {
+		return nil, nil, fmt.Errorf("task acceptance revision or effective policy changed")
+	}
+	if expected.Spec.Culled != nil {
+		return nil, nil, fmt.Errorf("culled Task cannot provide current accepted work")
+	}
+	if err := checkExecutionHoldConditions(kindTask, expected.Name, expected.Status.Conditions); err != nil {
+		return nil, nil, err
+	}
+	if expected.Status.Phase == tidev1.LevelPhaseVerifyHalted {
+		return nil, nil, fmt.Errorf("task %s verification remains halted", expected.Name)
+	}
+	for _, scope := range ancestry.Stages {
+		if err := checkExecutionHoldConditions(kindStage, scope.Name, scope.Status.Conditions); err != nil {
+			return nil, nil, err
+		}
+	}
+	return input, ancestry, nil
+}
+
+// VerifyAcceptedTask validates the current exact attempt's immutable acceptance
+// against live sealed membership, revision approvals, policy and integration.
+// It grants no reservation/dispatch authority. Caller must hold the Project Lease.
+func VerifyAcceptedTask(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task) (*tidev1.StageArtifactRef, *TaskAcceptance, error) {
+	return readCurrentTaskAcceptance(ctx, reader, repo, expected)
+}
+
+// ObserveAcceptedTask verifies current immutable acceptance without acquiring
+// a Lease or writing. It fences the observed Task version before and after the
+// existing membership, approval, policy and branch checks. This is a read
+// snapshot and grants no admission, integration or dispatch authority.
+func ObserveAcceptedTask(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task) (*tidev1.StageArtifactRef, *TaskAcceptance, error) {
+	if reader == nil || expected == nil || expected.ResourceVersion == "" {
+		return nil, nil, fmt.Errorf("task acceptance observation requires authoritative identity")
+	}
+	fence := func() error {
+		var current tidev1.Task
+		if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+			return err
+		}
+		if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion {
+			return fmt.Errorf("task changed during acceptance observation")
+		}
+		return nil
+	}
+	if err := fence(); err != nil {
+		return nil, nil, err
+	}
+	ref, record, err := readCurrentTaskAcceptance(ctx, reader, repo, expected)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := fence(); err != nil {
+		return nil, nil, err
+	}
+	return ref, record, nil
+}
+
+func readCurrentTaskAcceptance(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task) (*tidev1.StageArtifactRef, *TaskAcceptance, error) {
+	if reader == nil || expected == nil || expected.Spec.ProjectRef == nil || expected.Status.StageExecution == nil {
+		return nil, nil, fmt.Errorf("accepted Task requires authoritative observed execution")
+	}
+	ref, record, err := ReadTaskAcceptance(ctx, repo, expected.Namespace, *expected.Spec.ProjectRef, tidev1.ScopeRef{Kind: kindTask, Name: expected.Name, UID: string(expected.UID)}, expected.Status.StageExecution.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := verifyCurrentTaskAcceptance(ctx, reader, repo, expected, record); err != nil {
+		return nil, nil, err
+	}
+	return ref, record, nil
+}

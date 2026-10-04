@@ -59,6 +59,9 @@ func retainJobAcknowledgements(ctx context.Context, c client.Client, reader clie
 		if id != dispatchID {
 			continue
 		}
+		if err := validateReceiptJobAcknowledgement(ctx, reader, job, source, project, o); err != nil {
+			return err
+		}
 		if !terminalObligationJob(job) {
 			return fmt.Errorf("budget: cannot acknowledge nonterminal Job %s", job.Name)
 		}
@@ -82,6 +85,20 @@ func retainJobAcknowledgements(ctx context.Context, c client.Client, reader clie
 			job.Annotations[ReduceDispatchAnnotation] = id
 		}
 		if err := c.Patch(ctx, job, patch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateReceiptJobAcknowledgement(ctx context.Context, reader client.Reader, job *batchv1.Job, source client.Object, project *tidev1.Project, o Obligation) error {
+	if scope, ok := source.(*tidev1.Stage); ok {
+		if _, _, err := classifyStageJob(job, scope, project, o); err != nil {
+			return err
+		}
+	}
+	if task, ok := source.(*tidev1.Task); ok && isStageTaskSettlement(task) {
+		if _, _, err := classifyStageTaskJob(ctx, reader, job, task, project, o, false); err != nil {
 			return err
 		}
 	}

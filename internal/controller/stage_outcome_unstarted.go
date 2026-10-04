@@ -1,0 +1,113 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func (r *StageReconciler) checkUnstartedStageOutcomeAbsent(ctx context.Context, expected *tidev1.Stage) error {
+	scope, err := r.stageOutcomeObservedIdentity(ctx, expected)
+	if err != nil {
+		return err
+	}
+	e := scope.Status.VerificationExecution
+	if scope.DeletionTimestamp.IsZero() || e.Reservation == nil || e.Reservation.Cents < 1 || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil || e.State != stageExecutionRequested && e.State != stageExecutionFailed || e.SettledCostCents != nil && *e.SettledCostCents != 0 {
+		return fmt.Errorf("unstarted cleanup requires protected deleting reserved identity")
+	}
+	absent := func() error {
+		var job batchv1.Job
+		err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: e.JobName}, &job)
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("unstarted outcome has a Job without creation authority")
+	}
+	if err := absent(); err != nil {
+		return err
+	}
+	var pods corev1.PodList
+	if err := r.APIReader.List(ctx, &pods, client.InNamespace(scope.Namespace), client.Limit(4097)); err != nil {
+		return err
+	}
+	if pods.ResourceVersion == "" || pods.Continue != "" || len(pods.Items) > 4096 {
+		return fmt.Errorf("unstarted outcome Pod inventory is incomplete or exceeds bound")
+	}
+	for i := range pods.Items {
+		_, candidate, err := stageOutcomeAccountingPod(scope, &pods.Items[i], "")
+		if candidate || err != nil {
+			return fmt.Errorf("unstarted outcome Pod requires original identity recovery")
+		}
+	}
+	if err := r.fenceStageOutcomeObject(ctx, scope); err != nil {
+		return err
+	}
+	if err := r.fenceStageOutcomePodInventory(ctx, scope.Namespace, &pods); err != nil {
+		return err
+	}
+	if err := absent(); err != nil {
+		return err
+	}
+	return ctx.Err()
+}
+
+// Zero applies only after positive absence under the original cleanup Lease.
+// A creation intent or uncertain worker instead retains conservative coverage.
+func (r *StageReconciler) finishUnstartedStageOutcome(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {
+	check := func(ctx context.Context, current *tidev1.Stage, _ *tidev1.StageOutcomeExecution) error {
+		owner, err := r.stageOutcomeCompletionProject(ctx, current)
+		if err != nil {
+			return err
+		}
+		if err := lease.CheckProject(ctx, owner); err != nil {
+			return err
+		}
+		if _, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, current); err != nil {
+			return err
+		}
+		if _, _, err := stageadmission.RecoverOutcomeOutput(ctx, repo, current); !errors.Is(err, stageadmission.ErrOutcomeOutputMissing) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("unstarted outcome has retained output")
+		}
+		return r.checkUnstartedStageOutcomeAbsent(ctx, current)
+	}
+	e := scope.Status.VerificationExecution
+	if err := check(ctx, scope, e); err != nil {
+		return err
+	}
+	if e.Settled {
+		return r.archiveStageOutcomeSettlement(ctx, repo, scope, project, lease)
+	}
+	next := e.DeepCopy()
+	next.State = stageExecutionFailed
+	if next.FinishedAt == nil {
+		stamp := outcomeCompletionTime(e)
+		next.FinishedAt = &stamp
+	}
+	terminal, err := (stageadmission.OutcomeExecutionStore{Reader: r.APIReader, Status: r.Status(), Check: check}).Write(ctx, scope, next)
+	if err != nil {
+		return err
+	}
+	if err := check(ctx, terminal, next); err != nil {
+		return err
+	}
+	if err := budget.RollUpVerifierUsage(ctx, r.Client, project, terminal, dispatch.Usage{}, e.ID); err != nil {
+		return err
+	}
+	return r.archiveStageOutcomeSettlement(ctx, repo, terminal, project, lease)
+}

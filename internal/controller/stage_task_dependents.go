@@ -1,0 +1,131 @@
+package controller
+
+import (
+	"context"
+	"reflect"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+)
+
+// Notifications carry no admission authority. Reconciliation still validates
+// accepted evidence, containing revisions and every hold under the Project Lease.
+func (r *TaskReconciler) nativeTaskDependents(ctx context.Context, changed *tidev1.Task) []reconcile.Request {
+	if changed.Spec.ProjectRef == nil {
+		return nil
+	}
+	return r.nativeScopeTaskDependents(ctx, changed.Namespace, *changed.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: changed.Name, UID: string(changed.UID)})
+}
+
+func (r *TaskReconciler) nativeScopeTaskDependents(ctx context.Context, namespace string, projectRef tidev1.ScopeRef, changed tidev1.ScopeRef) []reconcile.Request {
+	reader := r.Deps.CompletionReader
+	if reader == nil || changed.UID == "" {
+		return nil
+	}
+	var project tidev1.Project
+	if err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: projectRef.Name}, &project); err != nil {
+		return nil
+	}
+	if projectRef != (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) {
+		return nil
+	}
+	inventory, err := stageadmission.ReadProjectInventory(ctx, reader, &project)
+	if err != nil {
+		log.FromContext(ctx).V(1).Info("could not read Stage Task dependents", "scope", changed.Name, "kind", changed.Kind, "error", err)
+		return nil
+	}
+	stages := make(map[string]*tidev1.Stage, len(inventory.Stages))
+	for i := range inventory.Stages {
+		scope := &inventory.Stages[i]
+		stages[string(scope.UID)] = scope
+	}
+	var requests []reconcile.Request
+	for i := range inventory.Tasks {
+		task := &inventory.Tasks[i]
+		if string(task.UID) == changed.UID || !task.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if nativeTaskDependsOn(task, changed, stages) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		}
+	}
+	return requests
+}
+
+func nativeTaskDependsOn(task *tidev1.Task, changed tidev1.ScopeRef, stages map[string]*tidev1.Stage) bool {
+	if nativeTaskDependencyMatches(task.Spec.ExecutionDependencies, changed) {
+		return true
+	}
+	if task.Spec.StageRef == nil {
+		return false
+	}
+	ref := tidev1.ScopeRef{Kind: stageAccountingKind, Name: task.Spec.StageRef.Name, UID: task.Spec.StageRef.UID}
+	seen := make(map[string]bool)
+	for ref.Kind == stageAccountingKind {
+		if ref == changed {
+			return true
+		}
+		scope := stages[ref.UID]
+		if scope == nil || scope.Name != ref.Name || seen[ref.UID] {
+			return false
+		}
+		seen[ref.UID] = true
+		if nativeTaskDependencyMatches(scope.Spec.ExecutionDependencies, changed) {
+			return true
+		}
+		ref = scope.Spec.ParentRef
+	}
+	return false
+}
+
+func nativeTaskDependencyMatches(dependencies []tidev1.StagePrerequisite, changed tidev1.ScopeRef) bool {
+	for _, dependency := range dependencies {
+		if dependency.Evidence == "accepted" && dependency.Target == changed {
+			// A revision change must also wake the dependent to expose its stale
+			// binding. The admission path, rather than this notification, checks it.
+			return true
+		}
+	}
+	return false
+}
+
+func newNativeStageEvidenceChangedPredicate() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			before, beforeOK := e.ObjectOld.(*tidev1.Stage)
+			after, afterOK := e.ObjectNew.(*tidev1.Stage)
+			if !beforeOK || !afterOK {
+				return false
+			}
+			return before.UID != after.UID ||
+				!reflect.DeepEqual(before.Spec, after.Spec) ||
+				!reflect.DeepEqual(before.Status, after.Status) ||
+				!reflect.DeepEqual(before.DeletionTimestamp, after.DeletionTimestamp) ||
+				!reflect.DeepEqual(before.Finalizers, after.Finalizers) ||
+				!reflect.DeepEqual(before.OwnerReferences, after.OwnerReferences) ||
+				!reflect.DeepEqual(before.Labels, after.Labels) ||
+				!reflect.DeepEqual(before.Annotations, after.Annotations)
+		},
+		CreateFunc:  func(event.CreateEvent) bool { return true },
+		DeleteFunc:  func(event.DeleteEvent) bool { return true },
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
+func nativeTaskEvidenceChanged(before, after *tidev1.Task) bool {
+	if before.Spec.StageRef == nil && after.Spec.StageRef == nil {
+		return false
+	}
+	return !reflect.DeepEqual(before.Spec.ProjectRef, after.Spec.ProjectRef) ||
+		!reflect.DeepEqual(before.Spec.StageRef, after.Spec.StageRef) ||
+		!reflect.DeepEqual(before.Spec.ExecutionDependencies, after.Spec.ExecutionDependencies) ||
+		!reflect.DeepEqual(before.Status.StageExecution, after.Status.StageExecution) ||
+		!reflect.DeepEqual(before.Status.StageCheckExecution, after.Status.StageCheckExecution) ||
+		!reflect.DeepEqual(meta.FindStatusCondition(before.Status.Conditions, "StageReady"), meta.FindStatusCondition(after.Status.Conditions, "StageReady"))
+}

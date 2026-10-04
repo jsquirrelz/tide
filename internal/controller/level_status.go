@@ -32,6 +32,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -39,7 +40,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/gates"
@@ -218,9 +218,9 @@ func consumeApproveAndResume(
 //   - EscalationEscalate (and the empty/default case): the Phase 51
 //     behavior, unchanged — obj moves to LevelPhaseVerifyHalted and
 //     setVerifyHaltIfNeeded freezes new dispatch project-wide via
-//     ConditionVerifyHalt. setVerifyHaltIfNeeded's own error is logged and
-//     tolerated (non-fatal), matching haltVerify's prior posture — the
-//     level's own terminal patch above already landed.
+//     ConditionVerifyHalt. A failed Project write returns an error so the
+//     workqueue retries even when a status-only event is filtered. Terminal
+//     reconciliation repairs the hold without replaying the verdict.
 func exhaustVerifyLoop(
 	ctx context.Context,
 	c client.Client,
@@ -247,7 +247,7 @@ func exhaustVerifyLoop(
 		return result, nil
 	}
 	if hErr := setVerifyHaltIfNeeded(ctx, c, project, completedAt); hErr != nil {
-		logf.FromContext(ctx).Error(hErr, "setVerifyHaltIfNeeded failed (non-fatal)", "level", level)
+		return ctrl.Result{}, fmt.Errorf("persist %s verification halt: %w", level, hErr)
 	}
 	return result, nil
 }

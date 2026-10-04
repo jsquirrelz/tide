@@ -51,6 +51,24 @@ import (
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
+// ErrStageAdmissionRequired prevents a legacy envelope from bypassing Stage
+// manifest validation and revision sealing, including a misleading empty batch.
+var ErrStageAdmissionRequired = errors.New("stage topology requires revision-sealed manifest admission")
+
+// ValidateLegacyMaterializationParent guards every legacy materialization entry
+// point. Stage-mode Projects and Stages must use the Stage admission protocol.
+func ValidateLegacyMaterializationParent(parent metav1.Object) error {
+	switch scope := parent.(type) {
+	case *tideprojectv1alpha3.Project:
+		if scope != nil && scope.Spec.TopologyMode.Effective() != tideprojectv1alpha3.TopologyModeLegacy {
+			return ErrStageAdmissionRequired
+		}
+	case *tideprojectv1alpha3.Stage:
+		return ErrStageAdmissionRequired
+	}
+	return nil
+}
+
 // maxSharedContextBytes is the etcd DoS guard for LLM-authored SharedContext
 // blobs (T-20-03-01). etcd imposes a hard ~1.5 MiB per-object limit; curated
 // wave-scoped summaries are expected to be ~300–700 tokens (~300–700 bytes),
@@ -111,9 +129,12 @@ var ErrTidepoolShapeRejected = errors.New("materialize: tidepool shape rejected"
 // ErrSupersededNameCollision is the CR-04 sentinel: a fresh re-plan child's
 // name is already occupied by an old, rescope-superseded child that D-01
 // deliberately keeps alive ("visible, inert"). errors.Is matches it through
-// the wrapped error rejectSupersededNameCollision returns, so a caller can
+// the wrapped error rejectChildNameCollision returns, so a caller can
 // distinguish this poisoned-batch class from a generic create failure.
 var ErrSupersededNameCollision = errors.New("materialize: fresh child name collides with a rescope-superseded child")
+
+// ErrChildOwnershipCollision means a retained name belongs to a different or unknown parent.
+var ErrChildOwnershipCollision = errors.New("materialize: child name has incompatible ownership")
 
 // TidepoolShapeRejectedError carries the structured detail behind
 // ErrTidepoolShapeRejected. errors.Is(err, ErrTidepoolShapeRejected) matches
@@ -367,6 +388,9 @@ func stampParentRef(obj client.Object, parentName string) {
 // a Task child carrying a tidepool block — see WithPromptWriter. Every
 // pre-59-13 caller passes zero opts and is byte-identical.
 func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.Scheme, parent metav1.Object, children []pkgdispatch.ChildCRDSpec, opts ...ExpandTidepoolOption) error {
+	if err := ValidateLegacyMaterializationParent(parent); err != nil {
+		return err
+	}
 	// Pre-flight: enforce Kind allowlist + tidepool shape rails BEFORE any K8s
 	// API call. Any violation aborts the WHOLE batch (planner contract
 	// violation — the envelope is poisoned; refuse to materialize any of it).
@@ -475,11 +499,10 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 				if !apierrors.IsAlreadyExists(err) {
 					return fmt.Errorf("MaterializeChildCRDs: create %s/%s: %w", child.Kind, obj.GetName(), err)
 				}
-				// AlreadyExists: idempotent success (SUB-03 / Pitfall F) — covers
-				// every expanded tidepool member (siblings + reduce) too.
-				// EXCEPT when the occupant is a rescope-superseded old child
-				// (CR-04) — see rejectSupersededNameCollision.
-				if cErr := rejectSupersededNameCollision(ctx, c, obj, child.Kind); cErr != nil {
+				// AlreadyExists is idempotent only for a non-superseded child
+				// with the intended immutable controller owner. This applies
+				// to expanded tidepool members (siblings + reduce) too.
+				if cErr := rejectChildNameCollision(ctx, c, obj, child.Kind); cErr != nil {
 					return cErr
 				}
 			}
@@ -488,7 +511,7 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 	return nil
 }
 
-// rejectSupersededNameCollision inspects whatever object already occupies
+// rejectChildNameCollision inspects whatever object already occupies
 // obj's name after an AlreadyExists Create, and refuses the whole batch when
 // that occupant is an old, rescope-superseded child.
 //
@@ -512,9 +535,10 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 // rejected: every spec.dependsOn edge in the same envelope references the
 // original names, so a suffix would silently break the declared DAG.
 //
-// An occupant that is NOT superseded keeps the original idempotent-success
-// behavior. A failure to READ the occupant is surfaced, never assumed benign.
-func rejectSupersededNameCollision(ctx context.Context, c client.Client, obj client.Object, kind string) error {
+// A non-superseded occupant is idempotent only when its immutable controller
+// owner matches the intended parent. Read failures require retry, including
+// deletion between Create and Get; no missing child counts as materialized.
+func rejectChildNameCollision(ctx context.Context, c client.Client, obj client.Object, kind string) error {
 	// DeepCopyObject yields a fresh object of the same concrete type; the Get
 	// overwrites every field, so no state from the un-created obj survives.
 	existing, ok := obj.DeepCopyObject().(client.Object)
@@ -522,15 +546,17 @@ func rejectSupersededNameCollision(ctx context.Context, c client.Client, obj cli
 		return fmt.Errorf("MaterializeChildCRDs: unexpected DeepCopyObject type %T for %s/%s", obj, kind, obj.GetName())
 	}
 	if err := c.Get(ctx, client.ObjectKeyFromObject(obj), existing); err != nil {
-		if apierrors.IsNotFound(err) {
-			// Deleted between the Create and this Get — the next reporter pass
-			// creates it cleanly. Nothing was silently swallowed.
-			return nil
-		}
 		return fmt.Errorf("MaterializeChildCRDs: inspect existing %s/%s after AlreadyExists: %w", kind, obj.GetName(), err)
 	}
 	if !rescopeSupersededChild(existing) {
-		return nil // ordinary watch-lag / retry collision — idempotent success.
+		expected, actual := metav1.GetControllerOf(obj), metav1.GetControllerOf(existing)
+		if expected == nil || expected.UID == "" || actual == nil || actual.UID != expected.UID || actual.Kind != expected.Kind || actual.Name != expected.Name || actual.APIVersion != expected.APIVersion {
+			return fmt.Errorf("MaterializeChildCRDs: existing %s/%s does not have the intended controller owner: %w", kind, obj.GetName(), ErrChildOwnershipCollision)
+		}
+		if wanted, found := obj.GetLabels()[owner.LabelProjectUID], existing.GetLabels()[owner.LabelProjectUID]; wanted != "" && found != "" && wanted != found {
+			return fmt.Errorf("MaterializeChildCRDs: existing %s/%s has a conflicting Project UID: %w", kind, obj.GetName(), ErrChildOwnershipCollision)
+		}
+		return nil
 	}
 	return fmt.Errorf(
 		"MaterializeChildCRDs: fresh child %s/%s collides with a rescope-superseded child of the same name "+

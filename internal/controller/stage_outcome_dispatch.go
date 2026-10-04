@@ -1,0 +1,188 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	batchv1 "k8s.io/api/batch/v1"
+	"k8s.io/apimachinery/pkg/util/uuid"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// Compose only the initial independent attempt under its original Project Lease.
+// Normal production dispatch remains disabled. Completion, missing/deleting Job
+// recovery, replacements and acceptance have separate qualification boundaries.
+func (r *StageReconciler) dispatchStageOutcome(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, *batchv1.Job, error) {
+	if !r.stageOutcomeDispatchConfigured() || expected == nil || expected.UID == "" {
+		return nil, nil, fmt.Errorf("stage outcome dispatch requires recovered accounting and configured worker admission")
+	}
+	var current tidev1.Stage
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return nil, nil, err
+	}
+	if current.UID != expected.UID || !current.DeletionTimestamp.IsZero() || !sameStageOutcomeAttempt(expected, &current) {
+		return nil, nil, fmt.Errorf("stage outcome dispatch identity changed")
+	}
+	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
+	if err != nil {
+		return nil, nil, err
+	}
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
+	if err != nil {
+		return nil, nil, err
+	}
+	var scope *tidev1.Stage
+	var job *batchv1.Job
+	err = lease.Run(ctx, func(ctx context.Context) error {
+		repo, err := r.stageRepository(&current)
+		if err != nil {
+			return err
+		}
+		scope, job, err = r.dispatchStageOutcomeWithLease(ctx, repo, &current, lease)
+		return err
+	})
+	return scope, job, err
+}
+func (r *StageReconciler) stageOutcomeDispatchConfigured() bool {
+	return r.OutcomeDispatchEnabled && r.Client != nil && r.APIReader != nil && r.Scheme != nil && r.SharedPVCName != "" && r.Deps.CredproxyImage != "" && r.Deps.TidePushImage != "" && r.Deps.Reservations != nil && r.Deps.Reservations.RecoveryReady() && r.Deps.ReserveEstimateCents > 0 && r.Deps.EndpointAdmission != nil && r.Deps.EndpointAdmission.Reader != nil && r.Deps.EndpointAdmission.ReadyForDispatch != nil && r.Deps.EndpointAdmission.ReadyForDispatch()
+}
+func sameStageOutcomeAttempt(expected, current *tidev1.Stage) bool {
+	if expected.Status.VerificationExecution == nil {
+		return current.Status.VerificationExecution == nil
+	}
+	return current.Status.VerificationExecution != nil && current.Status.VerificationExecution.ID == expected.Status.VerificationExecution.ID
+}
+
+func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, repo *gogit.Repository, current *tidev1.Stage, lease *stageadmission.AdmissionLease) (*tidev1.Stage, *batchv1.Job, error) {
+	prepared, err := r.prepareStageOutcomeWithLease(ctx, repo, current, lease)
+	if err != nil {
+		return nil, nil, err
+	}
+	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, prepared)
+	if err != nil {
+		return nil, nil, err
+	}
+	estimate := r.Deps.ReserveEstimateCents
+	if endpoint := input.Provider.Endpoint; endpoint != nil {
+		estimate = max(estimate, endpoint.ReserveCents)
+	}
+	admission := budget.StageOutcomeReservationAdmission{Reader: r.APIReader, Client: r.Client, Store: r.Deps.Reservations, Check: func(ctx context.Context, p *tidev1.Project, s *tidev1.Stage) error {
+		_, err := r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, false)
+		return err
+	}}
+	reserved, err := admission.Reserve(ctx, prepared, estimate)
+	if err != nil {
+		return nil, nil, err
+	}
+	if e := reserved.Status.VerificationExecution; e.State == stageExecutionRequested && e.DispatchStartedAt == nil {
+		if _, err := admission.ClaimBypass(ctx, reserved); err != nil {
+			return nil, nil, err
+		}
+	}
+	check := func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project, j *batchv1.Job) error {
+		input, err := r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, true)
+		if err != nil {
+			return err
+		}
+		if err := r.checkStageOutcomeJobSpec(ctx, s, p, input, r.SharedPVCName, j); err != nil {
+			return err
+		}
+		if j.UID != "" {
+			if err := r.Deps.EndpointAdmission.CheckExisting(ctx, j); err != nil {
+				return err
+			}
+		}
+		return lease.Check(ctx)
+	}
+	binder := stageOutcomeJobBinder{Reader: r.APIReader, Client: r.Client, Check: check,
+		Build: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project) (*batchv1.Job, error) {
+			input, err := r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, true)
+			if err != nil {
+				return nil, err
+			}
+			return r.buildStageOutcomeJobWithCredentials(ctx, s, p, input, r.SharedPVCName)
+		}, Create: func(ctx context.Context, j *batchv1.Job) error {
+			return r.Deps.EndpointAdmission.Create(ctx, r.Client, j)
+		}}
+	bound, job, err := binder.Ensure(ctx, reserved)
+	if err != nil {
+		return nil, nil, err
+	}
+	started, err := (stageOutcomeJobStarter{Reader: r.APIReader, Writer: r.Client, Check: check}).Start(ctx, bound, job)
+	return bound, started, err
+}
+
+// Financial admission owns Reserve/ClaimBypass. All subsequent mutation checks
+// authenticate the original current input and merged reserved headroom again.
+func (r *StageReconciler) verifyStageOutcomeDispatchInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease, reserved bool) (*stageadmission.OutcomeCheckInput, error) {
+	if project == nil {
+		return nil, fmt.Errorf("stage outcome dispatch requires original Project")
+	}
+	read, err := r.readStageOutcomeDispatchInput(ctx, repo, scope, project, lease)
+	if err != nil {
+		return nil, err
+	}
+	stored, loop := read.input, read.loop
+	estimate := r.Deps.ReserveEstimateCents
+	if endpoint := stored.Provider.Endpoint; endpoint != nil {
+		estimate = max(estimate, endpoint.ReserveCents)
+	}
+	accounting := budget.StageVerificationLoopAccounting{Reader: r.APIReader, Repository: repo, Store: r.Deps.Reservations,
+		Now: r.stageOutcomeNow, WorkerGraceSeconds: new(int64(podjob.DefaultWallClockGraceSeconds)),
+		Check: func(ctx context.Context, original *tidev1.Project, _ *tidev1.Stage) error {
+			if original.UID != project.UID || original.ResourceVersion != project.ResourceVersion {
+				return fmt.Errorf("stage outcome loop Project changed during financial admission")
+			}
+			return lease.CheckProject(ctx, original)
+		}}
+	if err := accounting.CheckAdmission(ctx, scope, scope.Status.VerificationExecution.ID, scope.Status.VerificationExecution.ID, estimate); err != nil {
+		return nil, err
+	}
+	if reserved {
+		if err := (budget.StageOutcomeReservationAdmission{Reader: r.APIReader, Store: r.Deps.Reservations}).CheckReservedHeadroom(ctx, scope, project); err != nil {
+			return nil, err
+		}
+	}
+	if err := loop.Check(ctx, repo); err != nil {
+		return nil, err
+	}
+	return stored, lease.CheckProject(ctx, project)
+}
+
+type stageOutcomeDispatchRead struct {
+	input *stageadmission.OutcomeCheckInput
+	loop  *stageadmission.VerificationLoop
+}
+
+// Only this synchronous read-only validation shares a bounded native proof.
+// Its final object/reference fence precedes the two independent financial
+// observations; no proof survives a mutation or another dispatch validation.
+func (r *StageReconciler) readStageOutcomeDispatchInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (*stageOutcomeDispatchRead, error) {
+	return stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (*stageOutcomeDispatchRead, error) {
+		stored, err := stageadmission.ReadOutcomeExecutionInput(ctx, observed, scope)
+		if err != nil {
+			return nil, err
+		}
+		fresh, owner, err := r.stageOutcomePreparationInput(ctx, observed, scope, lease)
+		if err != nil {
+			return nil, err
+		}
+		if !reflect.DeepEqual(stored, fresh) || owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion {
+			return nil, fmt.Errorf("stage outcome current input or Project differs from retained admission")
+		}
+		loop, err := stageadmission.ReadVerificationLoop(ctx, observed, scope.Namespace, scope.Spec.ProjectRef, stored.Subject.Stage, scope.Status.VerificationExecution.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := loop.CheckInitialOutcome(scope); err != nil {
+			return nil, err
+		}
+		return &stageOutcomeDispatchRead{input: stored, loop: loop}, nil
+	})
+}

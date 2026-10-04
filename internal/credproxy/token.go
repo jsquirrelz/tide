@@ -103,6 +103,19 @@ func Sign(signingKey []byte, taskUID string, validFor time.Duration) (string, er
 // that explicitly test for cross-Pod replay; at runtime the sidecar treats
 // both as auth failures.
 func Verify(signingKey []byte, token string, expectedTaskUID string) error {
+	return verifyAt(signingKey, token, expectedTaskUID, time.Now())
+}
+
+// VerifyFor authenticates the existing token and requires it to remain valid
+// for the requested interval from now. It neither renews nor reissues tokens.
+func VerifyFor(signingKey []byte, token string, expectedTaskUID string, required time.Duration) error {
+	if required < 0 {
+		return errors.New("credproxy: negative required validity")
+	}
+	return verifyAt(signingKey, token, expectedTaskUID, time.Now().Add(required))
+}
+
+func verifyAt(signingKey []byte, token string, expectedTaskUID string, at time.Time) error {
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(raw) != TokenLen {
 		return ErrBadTokenLength
@@ -113,7 +126,7 @@ func Verify(signingKey []byte, token string, expectedTaskUID string) error {
 	gotMAC := raw[NonceLen+ExpiryLen:]
 
 	expiry := int64(binary.BigEndian.Uint64(expBytes))
-	if time.Now().Unix() > expiry {
+	if at.Unix() > expiry {
 		return ErrExpired
 	}
 

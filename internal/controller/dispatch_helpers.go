@@ -461,6 +461,29 @@ func levelOverrideKey(level string) string {
 	}
 }
 
+// levelConfigForDispatch shares the explicit configuration lookup across
+// image, provider, endpoint and vendor-model admission. Stage uses its own slot
+// at every depth; legacy dispatch retains levelOverrideKey's artifact mapping.
+func levelConfigForDispatch(project *tideprojectv1alpha3.Project, level string) *tideprojectv1alpha3.LevelConfig {
+	if project == nil {
+		return nil
+	}
+	switch levelOverrideKey(level) {
+	case "stage":
+		return project.Spec.Subagent.Levels.Stage
+	case "milestone":
+		return project.Spec.Subagent.Levels.Milestone
+	case "phase":
+		return project.Spec.Subagent.Levels.Phase
+	case "plan":
+		return project.Spec.Subagent.Levels.Plan
+	case "task":
+		return project.Spec.Subagent.Levels.Task
+	default:
+		return nil
+	}
+}
+
 // resolveVendor walks Project.Spec.Subagent precedence chain for the given
 // dispatch level (Phase 54 MIG-03 D-02), first mapping it to its
 // Levels.<overrideKey> slot via levelOverrideKey (D-02), and returns the
@@ -479,19 +502,7 @@ func resolveVendor(project *tideprojectv1alpha3.Project, level string, helmDefau
 		return resolveEndpointProfile(ref, helmDefaults).Vendor
 	}
 	key := levelOverrideKey(level)
-	var levelCfg *tideprojectv1alpha3.LevelConfig
-	if project != nil {
-		switch key {
-		case "milestone":
-			levelCfg = project.Spec.Subagent.Levels.Milestone
-		case "phase":
-			levelCfg = project.Spec.Subagent.Levels.Phase
-		case "plan":
-			levelCfg = project.Spec.Subagent.Levels.Plan
-		case "task":
-			levelCfg = project.Spec.Subagent.Levels.Task
-		}
-	}
+	levelCfg := levelConfigForDispatch(project, level)
 	switch {
 	case levelCfg != nil && levelCfg.Vendor != "":
 		return levelCfg.Vendor
@@ -522,19 +533,7 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 	key := levelOverrideKey(level)
 
 	// Helper to read per-level overrides.
-	var levelCfg *tideprojectv1alpha3.LevelConfig
-	if project != nil {
-		switch key {
-		case "milestone":
-			levelCfg = project.Spec.Subagent.Levels.Milestone
-		case "phase":
-			levelCfg = project.Spec.Subagent.Levels.Phase
-		case "plan":
-			levelCfg = project.Spec.Subagent.Levels.Plan
-		case "task":
-			levelCfg = project.Spec.Subagent.Levels.Task
-		}
-	}
+	levelCfg := levelConfigForDispatch(project, level)
 
 	// A named profile owns model, protocol, auth, pricing and capacity together.
 	if ref := endpointRef(project, level, false); ref != "" {
@@ -660,19 +659,7 @@ func checkVendorOverrideRequiresModel(project *tideprojectv1alpha3.Project, leve
 // under a non-default vendor still never counts.
 func vendorOverrideModelSatisfied(project *tideprojectv1alpha3.Project, level, vendor string, helmDefaults ProviderDefaults) bool {
 	key := levelOverrideKey(level)
-	var levelCfg *tideprojectv1alpha3.LevelConfig
-	if project != nil {
-		switch key {
-		case "milestone":
-			levelCfg = project.Spec.Subagent.Levels.Milestone
-		case "phase":
-			levelCfg = project.Spec.Subagent.Levels.Phase
-		case "plan":
-			levelCfg = project.Spec.Subagent.Levels.Plan
-		case "task":
-			levelCfg = project.Spec.Subagent.Levels.Task
-		}
-	}
+	levelCfg := levelConfigForDispatch(project, level)
 
 	if (levelCfg != nil && levelCfg.Model != "") ||
 		(project != nil && project.Spec.Subagent.Model != "") {
@@ -1321,20 +1308,7 @@ func MaterializeChildCRDs(ctx context.Context, c client.Client, scheme *runtime.
 // the "project" level's prior silent fall-through (the CRD had no
 // Levels.Project) is dead: it now resolves via the Levels.Milestone slot.
 func resolveImage(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) string {
-	key := levelOverrideKey(level)
-	var levelCfg *tideprojectv1alpha3.LevelConfig
-	if project != nil {
-		switch key {
-		case "milestone":
-			levelCfg = project.Spec.Subagent.Levels.Milestone
-		case "phase":
-			levelCfg = project.Spec.Subagent.Levels.Phase
-		case "plan":
-			levelCfg = project.Spec.Subagent.Levels.Plan
-		case "task":
-			levelCfg = project.Spec.Subagent.Levels.Task
-		}
-	}
+	levelCfg := levelConfigForDispatch(project, level)
 	switch {
 	case levelCfg != nil && levelCfg.Image != "":
 		return levelCfg.Image
@@ -1717,17 +1691,7 @@ func endpointRef(project *tideprojectv1alpha3.Project, level string, verifier bo
 	if verifier && project.Spec.Subagent.VerifierEndpoint != "" {
 		return project.Spec.Subagent.VerifierEndpoint
 	}
-	var cfg *tideprojectv1alpha3.LevelConfig
-	switch levelOverrideKey(level) {
-	case "milestone":
-		cfg = project.Spec.Subagent.Levels.Milestone
-	case "phase":
-		cfg = project.Spec.Subagent.Levels.Phase
-	case "plan":
-		cfg = project.Spec.Subagent.Levels.Plan
-	case "task":
-		cfg = project.Spec.Subagent.Levels.Task
-	}
+	cfg := levelConfigForDispatch(project, level)
 	if cfg != nil && cfg.Endpoint != "" {
 		return cfg.Endpoint
 	}

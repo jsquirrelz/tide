@@ -1,0 +1,156 @@
+"""Exact-checkpoint evidence captured by the independent native verifier.
+
+No model tool can author this record. The manager still authenticates the
+stopped Job and its input, settles usage and publishes acceptance separately.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from typing import Any
+
+from .envelope import EnvelopeIn
+
+COMMIT = re.compile(r"[a-f0-9]{40}\Z")
+DIGEST = re.compile(r"[a-f0-9]{64}\Z")
+CHECK_ID = re.compile(r"tide-stage-check-[a-f0-9]{40}\Z")
+EXECUTOR_ID = re.compile(r"tide-stage-task-[a-f0-9]{40}\Z")
+
+
+class CheckError(Exception):
+    """Missing or conflicting independent check evidence, always fail closed."""
+
+
+def _text(value: Any, limit: int) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and "\0" not in value and len(value.encode("utf-8")) <= limit
+
+
+def _git(worktree: str, *args: str, limit: int = 65536) -> bytes:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_NO_REPLACE_OBJECTS="1")
+    try:
+        result = subprocess.run(
+            ["git", "--literal-pathspecs", "-C", worktree, "-c", f"safe.directory={worktree}", *args],
+            capture_output=True, check=False, timeout=30, env=env,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise CheckError("checkpoint Git read failed") from exc
+    if result.returncode != 0 or len(result.stdout) > limit or len(result.stderr) > 65536:
+        raise CheckError("checkpoint Git read failed or exceeded limit")
+    return result.stdout
+
+
+def _artifacts(worktree: str, checkpoint: str, paths: list[str]) -> list[dict[str, str]]:
+    artifacts = []
+    for path in paths:
+        entry = _git(worktree, "ls-tree", "-z", "--full-tree", checkpoint, "--", path)
+        entries = entry.rstrip(b"\0").split(b"\0")
+        if len(entries) != 1 or b"\t" not in entries[0]:
+            raise CheckError("required artifact is missing or is not a regular committed file")
+        metadata, actual_path = entries[0].split(b"\t", 1)
+        fields = metadata.split(b" ")
+        if len(fields) != 3 or fields[0] not in (b"100644", b"100755") or fields[1] != b"blob" or actual_path != path.encode("utf-8"):
+            raise CheckError("required artifact is not a regular committed file")
+        blob = fields[2].decode("ascii")
+        size = int(_git(worktree, "cat-file", "-s", blob))
+        if size > 2 * 1024 * 1024:
+            raise CheckError("required artifact exceeded limit")
+        data = _git(worktree, "cat-file", "blob", blob, limit=2 * 1024 * 1024)
+        if len(data) != size:
+            raise CheckError("required artifact size changed")
+        artifacts.append({"path": path, "sha256": hashlib.sha256(data).hexdigest()})
+    return artifacts
+
+
+@dataclass
+class TaskCheck:
+    context: dict[str, Any]
+    worktree: str
+    job_uid: str
+    checkpoint: str
+    commands: list[str]
+    paths: list[str]
+    artifacts: list[dict[str, str]]
+
+    def validate_checkpoint(self) -> None:
+        if _git(self.worktree, "rev-parse", "HEAD").decode().strip() != self.checkpoint:
+            raise CheckError("checkpoint changed during verification")
+        if _git(self.worktree, "rev-parse", "--symbolic-full-name", "HEAD").strip() != b"HEAD":
+            raise CheckError("checkpoint checkout must be detached")
+        if _git(self.worktree, "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"):
+            raise CheckError("checkpoint checkout contains uncommitted or ignored content")
+        ref = "refs/tide/task-checkpoints/" + self.context["id"]
+        if _git(self.worktree, "rev-parse", "--verify", ref).decode().strip() != self.checkpoint:
+            raise CheckError("retained checkpoint identity changed")
+        base, candidate = self.context["baseCommit"], self.context["candidateCommit"]
+        if base == candidate:
+            if self.checkpoint != base:
+                raise CheckError("checkpoint differs from exact no-change inputs")
+        elif _git(self.worktree, "show", "-s", "--format=%P", self.checkpoint).decode().strip() != base + " " + candidate:
+            raise CheckError("checkpoint does not retain the exact integration parents")
+
+    def finish(self, commands: list[tuple[str, int, str]], gate: list[tuple[str, int, str]]) -> dict[str, Any]:
+        self.validate_checkpoint()
+        if _artifacts(self.worktree, self.checkpoint, self.paths) != self.artifacts:
+            raise CheckError("committed artifact evidence changed")
+        if [entry[0] for entry in commands] != self.commands:
+            raise CheckError("command evidence does not cover the exact contract")
+        result = dict(self.context)
+        result.update(
+            jobUID=self.job_uid, checkedCommit=self.checkpoint,
+            commands=[{"command": command, "exitCode": code} for command, code, _ in commands],
+            artifacts=self.artifacts,
+        )
+        if "integrationGate" in self.context:
+            if len(gate) != 1 or gate[0][0] != self.context["integrationGate"]:
+                raise CheckError("integration gate evidence is missing")
+            result["integrationGateResult"] = {"command": gate[0][0], "exitCode": gate[0][1]}
+        elif gate:
+            raise CheckError("undeclared integration gate evidence")
+        return result
+
+
+def begin(env: EnvelopeIn, worktree: str) -> TaskCheck | None:
+    if "stageTaskCheck" not in env.raw:
+        return None
+    context = env.raw["stageTaskCheck"]
+    required = {"version", "id", "executorID", "executorJobUID", "inputDigest", "baseCommit", "candidateCommit"}
+    if not isinstance(context, dict) or not required <= context.keys() or context.keys() - required - {"integrationGate"}:
+        raise CheckError("invalid Stage Task check context")
+    if type(context["version"]) is not int or context["version"] != 1 or env.role != "verifier" or env.level != "task" or env.rung:
+        raise CheckError("invalid Stage Task check role or version")
+    for key, pattern in (("id", CHECK_ID), ("executorID", EXECUTOR_ID), ("inputDigest", DIGEST), ("baseCommit", COMMIT), ("candidateCommit", COMMIT)):
+        if not isinstance(context[key], str) or not pattern.fullmatch(context[key]):
+            raise CheckError("invalid Stage Task check identity or commit")
+    job_uid = os.environ.get("TIDE_CHECK_JOB_UID", "")
+    if not _text(job_uid, 128) or not _text(context["executorJobUID"], 128) or job_uid == context["executorJobUID"]:
+        raise CheckError("Stage Task check requires a distinct Job incarnation")
+    if env.raw.get("attemptID") != context["id"] or env.raw.get("loopRunID") != env.task_uid or not _text(env.task_uid, 128):
+        raise CheckError("Stage Task check envelope identity changed")
+    if "integrationGate" in context and not _text(context["integrationGate"], 4096):
+        raise CheckError("invalid Stage Task integration gate")
+    verify = env.verify
+    if not isinstance(verify, dict):
+        raise CheckError("Stage Task check requires a verification contract")
+    commands, paths = verify.get("commands"), verify.get("requiredArtifacts", [])
+    if not isinstance(commands, list) or not 1 <= len(commands) <= 17 or any(not _text(cmd, 4096) for cmd in commands):
+        raise CheckError("Stage Task check requires bounded nonempty commands")
+    if not isinstance(paths, list) or len(paths) > 64:
+        raise CheckError("invalid Stage Task artifact contract")
+    for path in paths:
+        if not _text(path, 4096) or PurePosixPath(path).is_absolute() or any(part in ("", ".", "..") for part in path.split("/")) or "\\" in path:
+            raise CheckError("invalid Stage Task artifact path")
+    if len(set(paths)) != len(paths):
+        raise CheckError("duplicate Stage Task artifact paths")
+    checkpoint = _git(worktree, "rev-parse", "HEAD").decode().strip()
+    if not COMMIT.fullmatch(checkpoint):
+        raise CheckError("invalid Stage Task checkpoint")
+    check = TaskCheck(dict(context), worktree, job_uid, checkpoint, list(commands), list(paths), [])
+    check.validate_checkpoint()
+    check.artifacts = _artifacts(worktree, checkpoint, paths)
+    return check

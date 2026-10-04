@@ -221,7 +221,7 @@ func (r *MilestoneReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// it). Non-fatal on error: a budget evaluation failure must not block
 	// the reconcile loop the way a dispatch error would.
 	if milestone.Spec.Budget != nil {
-		settled, reserved, bErr := budget.SubtreeCommittedCents(ctx, r.Client, r.Deps.Reservations, milestone.Namespace, "Milestone", milestone.Name)
+		settled, reserved, bErr := budget.ExecutorSubtreeCommittedCents(ctx, r.Client, r.Deps.Reservations, milestone.Namespace, "Milestone", milestone.Name)
 		if bErr != nil {
 			logger.Error(bErr, "budget envelope: SubtreeCommittedCents failed (non-fatal)", "milestone", milestone.Name)
 		} else if sErr := setBudgetExhaustedIfNeeded(ctx, r.Client, &milestone, settled+reserved, milestone.Spec.Budget.AllocatedCents, time.Now()); sErr != nil {
@@ -299,6 +299,11 @@ func (r *MilestoneReconciler) resolveProjectNameForMilestone(ctx context.Context
 //
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *MilestoneReconciler) reconcilePlannerDispatch(ctx context.Context, ms *tideprojectv1alpha3.Milestone) (ctrl.Result, error) {
+	// Recover a persisted verdict before child/dispatch early returns.
+	if ms.Status.Phase == tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		return recoverLevelVerifyHalt(ctx, r.Client, r.resolveProject(ctx, ms), &ms.Status.LoopStatus)
+	}
+
 	// Step 1: Terminal short-circuit. Culled joins the terminal set (D-06) —
 	// see plan_controller.go's terminal short-circuit for the WR-09
 	// succession-fight rationale.

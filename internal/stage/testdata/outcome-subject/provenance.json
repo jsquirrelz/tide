@@ -1,0 +1,8 @@
+{
+  "source": "docs/design/tide-reimagined/evidence/stage-native-prerequisite-watch.json",
+  "purpose": "Read-only independent-check input tests; original observed parent remains unaccepted",
+  "sha256": {
+    "repo.tar.gz": "8a944fac6f02f485e94f91a9436b41964c2e13286cae7e516d456b1177651333",
+    "objects.json": "98785d55df12ce5c1f67dc19838b5e52f8020f1cfe541eab075d3a2f3659dcb7"
+  }
+}

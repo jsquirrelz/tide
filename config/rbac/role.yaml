@@ -44,12 +44,21 @@ rules:
   - update
   - watch
 - apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - create
+  - get
+  - update
+- apiGroups:
   - tideproject.k8s
   resources:
   - milestones
   - phases
   - plans
   - projects
+  - stages
   - tasks
   - waves
   verbs:
@@ -78,6 +87,7 @@ rules:
   - milestones/status
   - phases/status
   - plans/status
+  - stages/status
   - systemcandidates/status
   - systemexperiments/status
   - tasks/status

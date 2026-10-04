@@ -1,0 +1,210 @@
+package controller
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"sort"
+	"strings"
+	"time"
+
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/filemode"
+	"github.com/go-git/go-git/v5/plumbing/object"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+	batchv1 "k8s.io/api/batch/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// Produced Git content and executor termination are fixtures. The independent
+// dispatcher uses real retained input/output/settlement, API, Lease and transport;
+// envtest runs no worker Pod or inference request.
+func stageTaskCheckCandidateFixture(root string, project *tidev1.Project, task *tidev1.Task) string {
+	repo, err := openStageRepository(root, string(project.UID))
+	Expect(err).NotTo(HaveOccurred())
+	base, err := repo.CommitObject(plumbing.NewHash(project.Status.Git.BaseSHA))
+	Expect(err).NotTo(HaveOccurred())
+	tree, err := base.Tree()
+	Expect(err).NotTo(HaveOccurred())
+	blob := &plumbing.MemoryObject{}
+	blob.SetType(plumbing.BlobObject)
+	w, err := blob.Writer()
+	Expect(err).NotTo(HaveOccurred())
+	_, err = w.Write([]byte("fixture produced Task output\n"))
+	Expect(err).NotTo(HaveOccurred())
+	Expect(w.Close()).To(Succeed())
+	hash, err := repo.Storer.SetEncodedObject(blob)
+	Expect(err).NotTo(HaveOccurred())
+	tree.Entries = append(tree.Entries, object.TreeEntry{Name: "out.txt", Mode: filemode.Regular, Hash: hash})
+	sort.Sort(object.TreeEntrySorter(tree.Entries))
+	encoded := &plumbing.MemoryObject{}
+	Expect(tree.Encode(encoded)).To(Succeed())
+	treeHash, err := repo.Storer.SetEncodedObject(encoded)
+	Expect(err).NotTo(HaveOccurred())
+	author := object.Signature{Name: "Fixture", Email: "fixture@example.invalid", When: time.Unix(1000, 0).UTC()}
+	commit := &object.Commit{Author: author, Committer: author, TreeHash: treeHash, ParentHashes: []plumbing.Hash{base.Hash}, Message: "fixture candidate"}
+	encoded = &plumbing.MemoryObject{}
+	Expect(commit.Encode(encoded)).To(Succeed())
+	candidate, err := repo.Storer.SetEncodedObject(encoded)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(repo.Storer.SetReference(plumbing.NewHashReference(plumbing.ReferenceName("refs/tide/fixture-task-candidates/"+string(task.UID)), candidate))).To(Succeed())
+	// This fixture has no Project bootstrap controller. Initialize its original
+	// branch explicitly; independent check dispatch must leave it untouched.
+	Expect(repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), base.Hash))).To(Succeed())
+	return candidate.String()
+}
+
+func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project, ready *bool, accept bool) {
+	r.Deps.VerifierImage = "example.invalid/verifier@sha256:" + strings.Repeat("b", 64)
+	r.Deps.VerifyDefaults = VerifyDefaults{Vendor: "openai", Model: "fixture-check-model"}
+	executor := task.Status.StageExecution.DeepCopy()
+	_, _, err := stageTaskCheckReconcileFixture(ctx, r, task)
+	Expect(err).NotTo(HaveOccurred(), "production dispatch gate must retain observation without check intent")
+	Expect(task.Status.StageCheckExecution).To(BeNil())
+	r.StageTaskDispatchEnabled = true
+	_, _, err = stageTaskCheckReconcileFixture(ctx, r, task)
+	Expect(err).To(HaveOccurred(), "recovery readiness and billing halt must prevent check intent")
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	Expect(task.Status.StageCheckExecution).To(BeNil())
+	*ready = true
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	meta.RemoveStatusCondition(&project.Status.Conditions, tidev1.ConditionBillingHalt)
+	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+	// Equality is insufficient for a Project cap. A prepared independent intent
+	// may wait without a reservation or Job, and cannot inherit consumed bypass.
+	project.Spec.Budget.AbsoluteCapCents = project.Status.Budget.CostSpentCents + r.Deps.ReserveEstimateCents
+	Expect(k8sClient.Update(ctx, project)).To(Succeed())
+	fault := &stageTaskDispatchFault{Client: k8sClient, lane: "verifier", boundary: "intent", failure: errors.New("lost independent check dispatch response")}
+	r.Client = fault
+	_, _, err = stageTaskCheckReconcileFixture(ctx, r, task)
+	Expect(errors.Is(err, fault.failure)).To(BeTrue(), "intent: %v", err)
+	Expect(fault.boundary).To(BeEmpty())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	interruptions := make([]map[string]any, 1, 5)
+	interruptions[0] = map[string]any{"boundary": "intent", "taskResourceVersion": task.ResourceVersion, "checkExecution": task.Status.StageCheckExecution.DeepCopy(), "jobCreates": fault.creates}
+	_, _, err = stageTaskCheckReconcileFixture(ctx, r, task)
+	Expect(err).To(HaveOccurred())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	Expect(task.Status.StageCheckExecution).NotTo(BeNil())
+	Expect(task.Status.StageCheckExecution.Reservation).To(BeNil())
+	Expect(task.Status.StageCheckExecution.DispatchStartedAt).To(BeNil())
+	project.Spec.Budget.AbsoluteCapCents++
+	Expect(k8sClient.Update(ctx, project)).To(Succeed())
+	// A sibling can integrate after this independent check input was retained.
+	// Preserve its original base and attempt; a branch rewrite still blocks it.
+	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+	Expect(err).NotTo(HaveOccurred())
+	retained, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
+	Expect(err).NotTo(HaveOccurred())
+	originalCheck := task.Status.StageCheckExecution.DeepCopy()
+	branchName := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
+	diverged := stageTaskCheckBranchFixture(repo, retained.BaseCommit, false)
+	Expect(repo.Storer.SetReference(plumbing.NewHashReference(branchName, diverged))).To(Succeed())
+	_, _, err = stageTaskCheckReconcileFixture(ctx, r, task)
+	Expect(err).To(HaveOccurred(), "a branch rewrite must prevent admission")
+	Expect(task.Status.StageCheckExecution.Reservation).To(BeNil())
+	Expect(task.Status.StageCheckExecution.DispatchStartedAt).To(BeNil())
+	Expect(fault.creates).To(BeZero())
+	advanced := plumbing.NewHash(retained.BaseCommit)
+	if !accept {
+		advanced = stageTaskCheckBranchFixture(repo, retained.BaseCommit, true)
+	}
+	Expect(repo.Storer.SetReference(plumbing.NewHashReference(branchName, advanced))).To(Succeed())
+	for _, boundary := range []string{"reservation", "create", "binding", "activation"} {
+		fault.boundary = boundary
+		_, _, err := stageTaskCheckReconcileFixture(ctx, r, task)
+		Expect(errors.Is(err, fault.failure)).To(BeTrue(), "%s: %v", boundary, err)
+		Expect(fault.boundary).To(BeEmpty(), boundary)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		Expect(reflect.DeepEqual(task.Status.StageExecution, executor)).To(BeTrue())
+		interruptions = append(interruptions, map[string]any{"boundary": boundary, "taskResourceVersion": task.ResourceVersion, "checkExecution": task.Status.StageCheckExecution.DeepCopy(), "jobCreates": fault.creates})
+		if boundary == "reservation" {
+			Expect(task.Status.StageCheckExecution.Reservation.Cents).To(Equal(int64(250)))
+			Expect(task.Status.StageCheckExecution.DispatchStartedAt).To(BeNil())
+			r.Deps.Reservations = budget.NewReservationStore()
+		}
+	}
+	Expect(fault.creates).To(Equal(1))
+	bound, job, err := stageTaskCheckReconcileFixture(ctx, r, task)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(*job.Spec.Suspend).To(BeFalse())
+	Expect(job.Annotations[stageJobActivatedAnnotation]).To(Equal(string(job.UID)))
+	Expect(bound.Status.StageCheckExecution.JobUID).To(Equal(string(job.UID)))
+	Expect(job.Labels["tideproject.k8s/role"]).To(Equal("verifier"))
+	Expect(reflect.DeepEqual(bound.Status.StageExecution, executor)).To(BeTrue())
+	Expect(fault.creates).To(Equal(1))
+	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(Equal(int64(250)))
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, bound)
+	Expect(err).NotTo(HaveOccurred())
+	branch, err := repo.Reference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), false)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(branch.Hash()).To(Equal(advanced))
+	Expect(input).To(Equal(retained))
+	Expect(bound.Status.StageCheckExecution.Input).To(Equal(originalCheck.Input))
+	Expect(bound.Status.StageCheckExecution.ID).To(Equal(originalCheck.ID))
+	Expect(bound.Status.StageCheckExecution.RequestedAt).To(Equal(originalCheck.RequestedAt))
+	Expect(input.CandidateCommit).NotTo(Equal(input.BaseCommit))
+	retainStageTaskCheckDispatchEvidence(project, bound, job, input, interruptions)
+	assertStageTaskCheckCompletionAPI(ctx, r, bound, project, job, ready, accept)
+	DeferCleanup(func() {
+		Expect(client.IgnoreNotFound(k8sClient.Delete(context.Background(), job, client.PropagationPolicy(metav1.DeletePropagationBackground)))).To(Succeed())
+	})
+}
+
+func stageTaskCheckReconcileFixture(ctx context.Context, r *TaskReconciler, task *tidev1.Task) (*tidev1.Task, *batchv1.Job, error) {
+	_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	if e := task.Status.StageCheckExecution; e != nil && e.JobUID != "" {
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: e.JobName}, &job)).To(Succeed())
+		return task, &job, err
+	}
+	return task, nil, err
+}
+
+func retainStageTaskCheckDispatchEvidence(project *tidev1.Project, task *tidev1.Task, job *batchv1.Job, input *stageadmission.TaskCheckInput, interruptions []map[string]any) {
+	path := os.Getenv("TIDE_STAGE_TASK_CHECK_DISPATCH_EVIDENCE")
+	if path == "" {
+		return
+	}
+	rawSpec, err := json.Marshal(job.Spec)
+	Expect(err).NotTo(HaveOccurred())
+	result := map[string]any{
+		"qualification": "envtest independent check dispatch; fixture executor Git/output/status; no verifier Pod, inference, debit or acceptance",
+		"project":       map[string]any{"name": project.Name, "namespace": project.Namespace, "uid": project.UID, "resourceVersion": project.ResourceVersion, "budget": project.Status.Budget},
+		"task":          map[string]any{"name": task.Name, "uid": task.UID, "resourceVersion": task.ResourceVersion, "executor": task.Status.StageExecution, "checkExecution": task.Status.StageCheckExecution},
+		"job":           map[string]any{"name": job.Name, "uid": job.UID, "resourceVersion": job.ResourceVersion, "labels": job.Labels, "suspend": job.Spec.Suspend, "activatedUID": job.Annotations[stageJobActivatedAnnotation], "specSHA256": fmt.Sprintf("%x", sha256.Sum256(rawSpec))},
+		"input":         input, "interruptions": interruptions,
+	}
+	raw, err := json.MarshalIndent(result, "", "  ")
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.WriteFile(path, append(raw, '\n'), 0600)).To(Succeed())
+}
+
+// Same-tree commits isolate branch ancestry from verifier content and runtime.
+func stageTaskCheckBranchFixture(repo *gogit.Repository, base string, descendant bool) plumbing.Hash {
+	parent, err := repo.CommitObject(plumbing.NewHash(base))
+	Expect(err).NotTo(HaveOccurred())
+	signature := object.Signature{Name: "Sibling", Email: "sibling@example.invalid", When: time.Unix(1001, 0).UTC()}
+	commit := &object.Commit{Author: signature, Committer: signature, TreeHash: parent.TreeHash, Message: "sibling integration"}
+	if descendant {
+		commit.ParentHashes = []plumbing.Hash{parent.Hash}
+	}
+	encoded := &plumbing.MemoryObject{}
+	Expect(commit.Encode(encoded)).To(Succeed())
+	hash, err := repo.Storer.SetEncodedObject(encoded)
+	Expect(err).NotTo(HaveOccurred())
+	return hash
+}

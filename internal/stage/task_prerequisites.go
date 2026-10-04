@@ -1,0 +1,94 @@
+package stage
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// TaskAcceptedPrerequisite pins the exact acceptance used to choose a base.
+// Scope identifies the Task or containing Stage declaring the requirement.
+type TaskAcceptedPrerequisite struct {
+	Scope            tidev1.ScopeRef          `json:"scope"`
+	Prerequisite     tidev1.StagePrerequisite `json:"prerequisite"`
+	Acceptance       tidev1.StageArtifactRef  `json:"acceptance"`
+	IntegratedCommit string                   `json:"integratedCommit"`
+}
+
+// taskExecutionBase selects an accepted checkpoint containing all prerequisites.
+// It never merges content or adopts unchecked mutable branch contents as a base.
+func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, ancestry *Ancestry) (string, []TaskAcceptedPrerequisite, error) {
+	if err := ctx.Err(); err != nil {
+		return "", nil, err
+	}
+	ctx, reads := withAcceptanceReads(ctx)
+	if err := reads.observeCurrent(ancestry.Project); err != nil {
+		return "", nil, err
+	}
+	for _, scope := range ancestry.Stages {
+		if err := reads.observeCurrent(scope); err != nil {
+			return "", nil, err
+		}
+	}
+	dependencies := make([]TaskAcceptedPrerequisite, 0, 160)
+	owner := tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}
+	for _, p := range task.Spec.ExecutionDependencies {
+		dependencies = append(dependencies, TaskAcceptedPrerequisite{Scope: owner, Prerequisite: p})
+	}
+	for _, scope := range ancestry.Stages {
+		for _, p := range scope.Spec.ExecutionDependencies {
+			dependencies = append(dependencies, TaskAcceptedPrerequisite{Scope: tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}, Prerequisite: p})
+		}
+	}
+	slices.SortFunc(dependencies, compareAcceptedPrerequisites)
+	base := ancestry.Project.Status.Git.BaseSHA
+	if !validRootCommit(base) {
+		return "", nil, fmt.Errorf("task execution requires an initialized Project Git base")
+	}
+	if _, err := repo.CommitObject(plumbing.NewHash(base)); err != nil {
+		return "", nil, fmt.Errorf("task execution base is unavailable: %w", err)
+	}
+	if len(dependencies) > 160 {
+		return "", nil, fmt.Errorf("task prerequisites exceed observation bound")
+	}
+	for n := range dependencies {
+		snapshot := &dependencies[n]
+		ref, integrated, err := ReadAcceptedPrerequisite(ctx, reader, repo, task.Namespace, projectScope(ancestry.Project), snapshot.Prerequisite)
+		if err != nil {
+			p := snapshot.Prerequisite
+			return "", nil, fmt.Errorf("accepted prerequisite %s %s UID %s revision %d: %w", p.Target.Kind, p.Target.Name, p.Target.UID, p.Revision, err)
+		}
+		snapshot.Acceptance, snapshot.IntegratedCommit = *ref, integrated
+		contains, err := commitContains(ctx, repo, base, snapshot.IntegratedCommit)
+		if err != nil {
+			return "", nil, err
+		}
+		if !contains {
+			if err := requireCommitContains(ctx, repo, snapshot.IntegratedCommit, base); err != nil {
+				return "", nil, fmt.Errorf("accepted prerequisites require a qualified combined integration base: %w", err)
+			}
+			base = snapshot.IntegratedCommit
+		}
+	}
+	if len(dependencies) > 0 {
+		if err := fenceAcceptedObjects(ctx, reader); err != nil {
+			return "", nil, err
+		}
+	}
+	return base, dependencies, nil
+}
+
+func compareAcceptedPrerequisites(a, b TaskAcceptedPrerequisite) int {
+	for _, pair := range [][2]string{{a.Scope.Kind, b.Scope.Kind}, {a.Scope.UID, b.Scope.UID}, {a.Prerequisite.Target.Kind, b.Prerequisite.Target.Kind}, {a.Prerequisite.Target.UID, b.Prerequisite.Target.UID}} {
+		if order := cmp.Compare(pair[0], pair[1]); order != 0 {
+			return order
+		}
+	}
+	return cmp.Compare(a.Prerequisite.Revision, b.Prerequisite.Revision)
+}

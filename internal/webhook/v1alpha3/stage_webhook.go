@@ -1,0 +1,104 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package v1alpha3
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+
+	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/stage"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
+)
+
+// +kubebuilder:rbac:groups=tideproject.k8s,resources=stages,verbs=get;list;watch
+
+// SetupStageWebhookWithManager uses authoritative reads. New Stage creation
+// remains disabled until materialization and runtime qualification are complete.
+func SetupStageWebhookWithManager(mgr ctrl.Manager) error {
+	return ctrl.NewWebhookManagedBy(mgr, &tideprojectv1alpha3.Stage{}).
+		WithValidator(&StageCustomValidator{Reader: mgr.GetAPIReader()}).
+		WithDefaulter(&StageCustomDefaulter{}).Complete()
+}
+
+// +kubebuilder:webhook:path=/mutate-tideproject-k8s-v1alpha3-stage,mutating=true,failurePolicy=fail,sideEffects=None,groups=tideproject.k8s,resources=stages,verbs=create;update,versions=v1alpha3,name=mstage-v1alpha3.kb.io,admissionReviewVersions=v1
+
+// StageCustomDefaulter deliberately leaves authored policy leaves absent.
+// Effective defaults are resolved with ancestry and never persisted as overrides.
+type StageCustomDefaulter struct{}
+
+func (*StageCustomDefaulter) Default(_ context.Context, _ *tideprojectv1alpha3.Stage) error {
+	return nil
+}
+
+// +kubebuilder:webhook:path=/validate-tideproject-k8s-v1alpha3-stage,mutating=false,failurePolicy=fail,sideEffects=None,groups=tideproject.k8s,resources=stages,verbs=create;update,versions=v1alpha3,name=vstage-v1alpha3.kb.io,admissionReviewVersions=v1
+
+// StageCustomValidator validates identity and preserves recovery writes while
+// new admission is disabled. Full proposal/manifest admission is still required
+// before enabling StageAdmissionEnabled in the production manager.
+type StageCustomValidator struct {
+	Reader                client.Reader
+	StageAdmissionEnabled bool
+}
+
+func (v *StageCustomValidator) ValidateCreate(ctx context.Context, obj *tideprojectv1alpha3.Stage) (admission.Warnings, error) {
+	if !v.StageAdmissionEnabled {
+		return nil, fmt.Errorf("stage admission is disabled")
+	}
+	if obj == nil {
+		return nil, fmt.Errorf("stage is required")
+	}
+	// Kubernetes assigns the UID before CREATE admission, but the child is
+	// not stored yet. Validate proposed containment and authoritative parents;
+	// existing-child incarnation checks remain on the update/runtime paths.
+	proposed := obj.DeepCopy()
+	proposed.UID = ""
+	_, err := stage.ReadAncestry(ctx, v.Reader, proposed)
+	return nil, err
+}
+
+func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newObj *tideprojectv1alpha3.Stage) (admission.Warnings, error) {
+	if oldObj == nil || newObj == nil {
+		return nil, fmt.Errorf("old and new Stage are required")
+	}
+	if oldObj.UID != newObj.UID || oldObj.Name != newObj.Name || oldObj.Namespace != newObj.Namespace || oldObj.Spec.ProjectRef != newObj.Spec.ProjectRef || oldObj.Spec.ParentRef != newObj.Spec.ParentRef || oldObj.Spec.ParentAdmission != newObj.Spec.ParentAdmission {
+		return nil, fmt.Errorf("stage identity and parent membership are immutable")
+	}
+	if !v.StageAdmissionEnabled && !reflect.DeepEqual(oldObj.Status.AdmittedRevision, newObj.Status.AdmittedRevision) {
+		return nil, fmt.Errorf("stage admission is disabled; a new revision seal cannot be published")
+	}
+	// Status, metadata and display-only edits must remain possible for recovery
+	// and inspection even if a parent was deleted or admission is disabled.
+	oldSpec, newSpec := oldObj.Spec.DeepCopy(), newObj.Spec.DeepCopy()
+	oldSpec.Title = ""
+	newSpec.Title = ""
+	if reflect.DeepEqual(oldSpec, newSpec) {
+		return nil, nil
+	}
+	if !v.StageAdmissionEnabled {
+		return nil, fmt.Errorf("stage admission is disabled")
+	}
+	_, err := stage.ReadAncestry(ctx, v.Reader, newObj)
+	return nil, err
+}
+
+func (*StageCustomValidator) ValidateDelete(_ context.Context, _ *tideprojectv1alpha3.Stage) (admission.Warnings, error) {
+	return nil, nil
+}

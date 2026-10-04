@@ -47,6 +47,8 @@ const (
 	memoryCAPath    = "/etc/tide/memory/ca.crt"
 )
 
+const memoryRecallOptional = "optional"
+
 // MemoryScopeAnnotation records the resolved scope digest for evidence.
 const MemoryScopeAnnotation = "tideproject.k8s/memory-scope"
 
@@ -157,7 +159,7 @@ func (a *EndpointAdmission) prepareMemory(ctx context.Context, job *batchv1.Job)
 	budget := project.Spec.Memory.MaxPromptTokens
 	recall := project.Spec.Memory.Recall
 	if recall == "" {
-		recall = "optional"
+		recall = memoryRecallOptional
 	}
 	runtime.Env = append(runtime.Env,
 		corev1.EnvVar{Name: memoryTokenEnv, Value: token},

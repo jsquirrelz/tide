@@ -1,0 +1,48 @@
+package controller
+
+import (
+	"strings"
+	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+)
+
+func TestStageTaskRuntimeResolution(t *testing.T) {
+	project := &tidev1.Project{}
+	task := &tidev1.Task{}
+	task.Namespace = "test"
+	defaults := ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64), Models: map[string]string{"task": "gpt-5.4-mini"}, PerLevelVendors: map[string]string{"task": "openai"}}
+	provider, image, caps, err := resolveStageTaskRuntime(project, task, defaults)
+	if err != nil || provider.Vendor != "openai" || provider.Model != "gpt-5.4-mini" || image != defaults.Image || caps.WallClockSeconds != 1200 || caps.Iterations != 20 || caps.InputTokens != 1000000 || caps.OutputTokens != 131072 {
+		t.Fatalf("bounded runtime defaults differ: %v", err)
+	}
+	if task.Spec.Caps != nil {
+		t.Fatal("resolution changed authored caps")
+	}
+	task.Spec.Caps = &tidev1.Caps{WallClockSeconds: 300, Iterations: 7, InputTokens: 1000, OutputTokens: 500}
+	_, _, caps, err = resolveStageTaskRuntime(project, task, defaults)
+	if err != nil || caps.WallClockSeconds != 300 || caps.Iterations != 7 || caps.InputTokens != 1000 || caps.OutputTokens != 500 {
+		t.Fatalf("explicit runtime caps not preserved: %v", err)
+	}
+	for _, invalid := range []string{"negative caps", "auxiliary", "override", "mutable image", "vendor mismatch"} {
+		t.Run(invalid, func(t *testing.T) {
+			candidate := task.DeepCopy()
+			config := defaults
+			switch invalid {
+			case "negative caps":
+				candidate.Spec.Caps.InputTokens = -1
+			case "auxiliary":
+				candidate.Spec.Rung = "plan"
+			case "override":
+				candidate.Spec.DispatchOverride = &tidev1.DispatchOverride{}
+			case "mutable image":
+				config.Image = "executor:latest"
+			case "vendor mismatch":
+				config.PerLevelVendors = map[string]string{"task": "anthropic"}
+			}
+			if _, _, _, err := resolveStageTaskRuntime(project, candidate, config); err == nil {
+				t.Fatal("invalid runtime accepted")
+			}
+		})
+	}
+}

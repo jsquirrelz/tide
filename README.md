@@ -201,7 +201,7 @@ Common contributor commands:
 
 ```bash
 make test          # unit tier
-make test-int-fast # envtest integration tier
+make test-int-fast # Native Git/financial + Stage protocols + full API + envtest
 make lint          # golangci-lint plus custom analyzers
 make helm          # regenerate Helm charts
 ```

@@ -1,0 +1,245 @@
+{
+  "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+  "kind": "TaskEnvelopeIn",
+  "taskUID": "root-uid",
+  "role": "verifier",
+  "level": "stage",
+  "prompt": "Independently verify every authored Stage outcome criterion against the pinned integrated work and exact retained evidence",
+  "filesTouched": null,
+  "declaredOutputPaths": null,
+  "caps": {
+    "wallClockSeconds": 60,
+    "iterations": 4,
+    "inputTokens": 1000,
+    "outputTokens": 1000
+  },
+  "loopRunID": "root-uid",
+  "attemptID": "tide-stage-outcome-2608e14f4f047b9882e7c757fef29b034ff80610",
+  "proxyEndpoint": "",
+  "signedToken": "",
+  "provider": {
+    "vendor": "anthropic",
+    "model": "synthetic-model"
+  },
+  "verify": {
+    "gateCommand": "true",
+    "commands": [
+      "true"
+    ]
+  },
+  "stageOutcomeCheck": {
+    "version": 1,
+    "id": "tide-stage-outcome-2608e14f4f047b9882e7c757fef29b034ff80610",
+    "inputDigest": "175f7e3404675cd4c934d70ad26e2528cf30773d918cb60aa23543b6e161daaa",
+    "subject": {
+      "admission": {
+        "admittedAt": "1970-01-01T00:15:00Z",
+        "artifact": {
+          "commit": "515db081743380451b7eb5a742ad59ec4dd06fe1",
+          "executionID": "planner-execution",
+          "path": "children.json",
+          "sha256": "a0bfd40eeafb797651a58e3c2538a40d2d45326c02938a378ab77fd26291ad83",
+          "sourceUID": "root-uid"
+        },
+        "childMode": "stages",
+        "effectivePolicyDigest": "76815a3a380e3d99d70dbe3829111d9dfb969d2a2dd28a01b027bb38af7edc7d",
+        "key": {
+          "planDigest": "92b6d53096dde098688aed74d1951505c41c5f07f827638cf38c4ab1c5a376f7",
+          "revision": 1
+        },
+        "manifest": {
+          "commit": "515db081743380451b7eb5a742ad59ec4dd06fe1",
+          "executionID": "planner-execution",
+          "path": "children.json",
+          "sha256": "a0bfd40eeafb797651a58e3c2538a40d2d45326c02938a378ab77fd26291ad83",
+          "sourceUID": "root-uid"
+        },
+        "manifestDigest": "a0bfd40eeafb797651a58e3c2538a40d2d45326c02938a378ab77fd26291ad83",
+        "seal": "46ce37b912651c3ff29317f2b3b14f6359ce87b46fc03d52d6d761568f4e9c7a"
+      },
+      "ancestry": [
+        {
+          "parent": {
+            "kind": "Project",
+            "name": "run",
+            "uid": "project-uid"
+          },
+          "stage": {
+            "kind": "Stage",
+            "name": "stage-2378427512e73ef51d4b93c9dcd7eb5e9576e8267012652a76dd",
+            "uid": "root-uid"
+          }
+        }
+      ],
+      "baseCommit": "fe57bbd4f12fc036b5ae52d3ea02c4a20c1e48e0",
+      "branch": "tide/run-existing",
+      "children": [
+        {
+          "acceptance": {
+            "commit": "121c5d59bf58882dc1b84cba18ef2dc6e88eafd0",
+            "executionID": "tide-stage-outcome-b3c064ef9403e6a4c3d63fd8c91ff1b9da2cdc80",
+            "path": "stage-acceptance.json",
+            "sha256": "32c2baec55b3ff4572b00f6d7ee2073259deb2334676d32f22002e3ca2d289d0",
+            "sourceUID": "nested-first"
+          },
+          "binding": {
+            "ChildKey": "first",
+            "Revision": 1,
+            "Scope": {
+              "kind": "Stage",
+              "name": "stage-4697520e5385919f5da05700554763963cdbe02df522df658b45",
+              "uid": "nested-first"
+            }
+          },
+          "integratedCommit": "fe57bbd4f12fc036b5ae52d3ea02c4a20c1e48e0"
+        },
+        {
+          "acceptance": {
+            "commit": "b399e420cd467e72212162622d087f9b099fcbb6",
+            "executionID": "tide-stage-outcome-4b179361a987533a7458af34809e75e283da284e",
+            "path": "stage-acceptance.json",
+            "sha256": "e98605e86c485179c63412ee19e474bb3f2906f8d645396ac00bd41c7651113b",
+            "sourceUID": "nested-second"
+          },
+          "binding": {
+            "ChildKey": "second",
+            "Revision": 1,
+            "Scope": {
+              "kind": "Stage",
+              "name": "stage-a423e68c7f2e6ca4c7b571a2065fafcb5cd05910e55cff14befd",
+              "uid": "nested-second"
+            }
+          },
+          "integratedCommit": "fe57bbd4f12fc036b5ae52d3ea02c4a20c1e48e0"
+        }
+      ],
+      "evidence": [],
+      "namespace": "test",
+      "policy": {
+        "policy": {
+          "approval": {
+            "mode": "automatic"
+          },
+          "failure": {
+            "profile": "strict"
+          },
+          "integration": {
+            "enabled": true,
+            "maxInfrastructureAttempts": 3
+          },
+          "planning": {
+            "enabled": true,
+            "strategy": "single"
+          },
+          "verification": {
+            "budgetCents": 20,
+            "commands": [
+              "true"
+            ],
+            "enabled": true,
+            "maxDuration": "2m0s",
+            "maxRepairAttempts": 0,
+            "onExhaustion": "escalate",
+            "requiredArtifacts": []
+          }
+        },
+        "sources": {
+          "approval.mode": {
+            "kind": "builtin"
+          },
+          "failure.profile": {
+            "kind": "builtin"
+          },
+          "integration.enabled": {
+            "kind": "builtin"
+          },
+          "integration.maxInfrastructureAttempts": {
+            "kind": "builtin"
+          },
+          "planning.enabled": {
+            "kind": "builtin"
+          },
+          "planning.strategy": {
+            "kind": "builtin"
+          },
+          "verification.budgetCents": {
+            "kind": "Project",
+            "name": "run",
+            "uid": "project-uid"
+          },
+          "verification.commands": {
+            "kind": "Project",
+            "name": "run",
+            "uid": "project-uid"
+          },
+          "verification.enabled": {
+            "kind": "builtin"
+          },
+          "verification.maxDuration": {
+            "kind": "Project",
+            "name": "run",
+            "uid": "project-uid"
+          },
+          "verification.maxRepairAttempts": {
+            "kind": "builtin"
+          },
+          "verification.onExhaustion": {
+            "kind": "builtin"
+          },
+          "verification.requiredArtifacts": {
+            "kind": "builtin"
+          }
+        }
+      },
+      "scope": {
+        "goal": "Build the requested outcome.\nPreserve its acceptance criteria.",
+        "parentAdmission": {
+          "childKey": "root",
+          "planDigest": "72a92760e2f0cafbdb72ae09e11fef67bb9ff119bdd5b9ed0a55e557f12a03e5",
+          "revision": 1
+        },
+        "parentRef": {
+          "kind": "Project",
+          "name": "run",
+          "uid": "project-uid"
+        },
+        "priorPlan": {
+          "acceptance": [
+            {
+              "description": "Deliver the outcome",
+              "id": "done"
+            }
+          ],
+          "artifact": {
+            "commit": "515db081743380451b7eb5a742ad59ec4dd06fe1",
+            "executionID": "planner-execution",
+            "path": "children.json",
+            "sha256": "a0bfd40eeafb797651a58e3c2538a40d2d45326c02938a378ab77fd26291ad83",
+            "sourceUID": "root-uid"
+          },
+          "childMode": "stages",
+          "childrenManifest": {
+            "commit": "515db081743380451b7eb5a742ad59ec4dd06fe1",
+            "executionID": "planner-execution",
+            "path": "children.json",
+            "sha256": "a0bfd40eeafb797651a58e3c2538a40d2d45326c02938a378ab77fd26291ad83",
+            "sourceUID": "root-uid"
+          },
+          "digest": "92b6d53096dde098688aed74d1951505c41c5f07f827638cf38c4ab1c5a376f7",
+          "revision": 1
+        },
+        "projectRef": {
+          "kind": "Project",
+          "name": "run",
+          "uid": "project-uid"
+        }
+      },
+      "stage": {
+        "kind": "Stage",
+        "name": "stage-2378427512e73ef51d4b93c9dcd7eb5e9576e8267012652a76dd",
+        "uid": "root-uid"
+      },
+      "version": 1
+    }
+  }
+}

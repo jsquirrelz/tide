@@ -35,6 +35,76 @@ import (
 
 // ---------- MaterializeChildCRDs tests (use fake client) ----------
 
+type disappearingMaterializationClient struct{ client.Client }
+
+func (c disappearingMaterializationClient) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	err := c.Client.Create(ctx, obj, opts...)
+	if apierrors.IsAlreadyExists(err) {
+		if deleteErr := c.Delete(ctx, obj); deleteErr != nil {
+			return deleteErr
+		}
+	}
+	return err
+}
+
+func TestMaterializeChildCRDsRetriesDisappearingOccupant(t *testing.T) {
+	c := fakeClientForTest(t)
+	parent := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "target", Namespace: "default", UID: "target-uid"}}
+	raw, _ := json.Marshal(tideprojectv1alpha3.MilestoneSpec{ProjectRef: parent.Name})
+	children := []pkgdispatch.ChildCRDSpec{{Kind: "Milestone", Name: "child", Spec: runtime.RawExtension{Raw: raw}}}
+	if err := MaterializeChildCRDs(context.Background(), c, c.Scheme(), parent, children); err != nil {
+		t.Fatal(err)
+	}
+	err := MaterializeChildCRDs(context.Background(), disappearingMaterializationClient{c}, c.Scheme(), parent, children)
+	if !apierrors.IsNotFound(err) {
+		t.Fatalf("missing occupant must require retry, got %v", err)
+	}
+	if err := MaterializeChildCRDs(context.Background(), c, c.Scheme(), parent, children); err != nil {
+		t.Fatal(err)
+	}
+	var got tideprojectv1alpha3.Milestone
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: "child"}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !metav1.IsControlledBy(&got, parent) {
+		t.Fatal("retry lost intended ownership")
+	}
+}
+
+func TestMaterializeChildCRDsRejectsForeignOccupant(t *testing.T) {
+	for _, tc := range []struct {
+		name, ownerName string
+		ownerUID        types.UID
+		controller      bool
+	}{
+		{"another Project", "other", "other-uid", true},
+		{"recreated Project", "target", "deleted-uid", true},
+		{"non-controller reference", "target", "target-uid", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fakeClientForTest(t)
+			scheme := c.Scheme()
+			parent := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "target", Namespace: "default", UID: "target-uid"}}
+			existing := &tideprojectv1alpha3.Milestone{ObjectMeta: metav1.ObjectMeta{Name: "shared-child", Namespace: "default", UID: "retained-child", OwnerReferences: []metav1.OwnerReference{{APIVersion: "tideproject.k8s/v1alpha3", Kind: "Project", Name: tc.ownerName, UID: tc.ownerUID, Controller: &tc.controller}}}, Spec: tideprojectv1alpha3.MilestoneSpec{ProjectRef: tc.ownerName}}
+			if err := c.Create(context.Background(), existing); err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(tideprojectv1alpha3.MilestoneSpec{ProjectRef: parent.Name})
+			err := MaterializeChildCRDs(context.Background(), c, scheme, parent, []pkgdispatch.ChildCRDSpec{{Kind: "Milestone", Name: existing.Name, Spec: runtime.RawExtension{Raw: raw}}})
+			if !errors.Is(err, ErrChildOwnershipCollision) {
+				t.Fatalf("wanted ownership collision, got %v", err)
+			}
+			var got tideprojectv1alpha3.Milestone
+			if err := c.Get(context.Background(), client.ObjectKeyFromObject(existing), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.UID != existing.UID || got.OwnerReferences[0].UID != tc.ownerUID || got.Spec.ProjectRef != tc.ownerName {
+				t.Fatal("foreign occupant was modified")
+			}
+		})
+	}
+}
+
 // fakeClientForTest returns a fake controller-runtime client with TIDE schema registered.
 func fakeClientForTest(t *testing.T) client.Client {
 	t.Helper()
@@ -166,6 +236,9 @@ func TestMaterializeChildCRDsIdempotent(t *testing.T) {
 		},
 		Spec: tideprojectv1alpha3.PhaseSpec{MilestoneRef: "parent-milestone"},
 	}
+	if err := owner.EnsureOwnerRef(existing, milestone, scheme); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.Create(context.Background(), existing); err != nil {
 		t.Fatalf("pre-create Phase: %v", err)
 	}
@@ -267,6 +340,9 @@ func TestMaterializeChildCRDs_OrdinaryAlreadyExistsStillIdempotent(t *testing.T)
 	existing := &tideprojectv1alpha3.Plan{
 		ObjectMeta: metav1.ObjectMeta{Name: "plan-01", Namespace: "default"},
 		Spec:       tideprojectv1alpha3.PlanSpec{PhaseRef: "anchor-phase"},
+	}
+	if err := owner.EnsureOwnerRef(existing, parent, scheme); err != nil {
+		t.Fatal(err)
 	}
 	if err := c.Create(context.Background(), existing); err != nil {
 		t.Fatalf("create existing plan: %v", err)
@@ -2034,5 +2110,38 @@ func TestChildrenAlreadyMaterialized_TruncatedBatchIsNotComplete(t *testing.T) {
 				t.Errorf("ChildrenAlreadyMaterialized = %v, want %v (existing=%v)", got, tc.want, tc.existing)
 			}
 		})
+	}
+}
+
+func TestLegacyMaterializerRejectsStageTopology(t *testing.T) {
+	for _, empty := range []bool{false, true} {
+		c := fakeClientForTest(t)
+		parent := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "stage-project", Namespace: "default", UID: "stage-project-uid"}, Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: tideprojectv1alpha3.TopologyModeStages}}
+		children := []pkgdispatch.ChildCRDSpec{{Kind: "Milestone", Name: "wrong-topology", Spec: runtime.RawExtension{Raw: []byte(`{}`)}}}
+		if empty {
+			children = nil
+		}
+		err := MaterializeChildCRDs(context.Background(), c, c.Scheme(), parent, children)
+		if !errors.Is(err, ErrStageAdmissionRequired) {
+			t.Fatalf("legacy materializer accepted Stage Project (empty=%t)", empty)
+		}
+		var milestones tideprojectv1alpha3.MilestoneList
+		if err := c.List(context.Background(), &milestones); err != nil {
+			t.Fatal(err)
+		}
+		if len(milestones.Items) != 0 {
+			t.Fatal("legacy child created before Stage rejection")
+		}
+	}
+}
+
+func TestLegacyMaterializationParentPreservesLegacyAndRejectsStage(t *testing.T) {
+	for _, mode := range []tideprojectv1alpha3.ProjectTopologyMode{"", tideprojectv1alpha3.TopologyModeLegacy} {
+		if err := ValidateLegacyMaterializationParent(&tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: mode}}); err != nil {
+			t.Fatalf("legacy parent rejected: %v", err)
+		}
+	}
+	if err := ValidateLegacyMaterializationParent(&tideprojectv1alpha3.Stage{}); !errors.Is(err, ErrStageAdmissionRequired) {
+		t.Fatalf("Stage parent accepted by legacy materializer: %v", err)
 	}
 }

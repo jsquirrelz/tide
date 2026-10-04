@@ -586,19 +586,16 @@ func cullSeedSpanReason(res *cullCascadeResult, seed cullSeed) string {
 // (T-62-07-02) — releasing first would inflate the refund by the in-flight
 // amount.
 //
-// F2: uses budget.SubtreeCommittedCentsIncludingDerived, not the exact-match
-// SubtreeCommittedCents — committed now includes the subtree's derived
-// tidepool filter/tournament-seat reservations, so the refund never hands an
-// ancestor envelope headroom that a live filter or tournament round still
-// holds (T-64-10). This measurement must agree with what refundSeed's
-// ReleaseDerived sweep above is about to release, or the two would drift.
+// Envelope retirement counts only leaf-executor commitments. Derived verifier
+// reservations remain charged to the Project and are still released by the
+// existing ReleaseDerived sweep; they never consume an executor-only allocation.
 func buildCullRefundPlan(
 	ctx context.Context, c client.Client, store *budget.ReservationStore,
 	ns string, seed cullSeed, node *refundNode,
 ) (cullRefundPlan, error) {
 	var plan cullRefundPlan
 
-	settled, reserved, err := budget.SubtreeCommittedCentsIncludingDerived(ctx, c, store, ns, seed.Kind, seed.Name)
+	settled, reserved, err := budget.ExecutorSubtreeCommittedCents(ctx, c, store, ns, seed.Kind, seed.Name)
 	if err != nil {
 		return plan, err
 	}

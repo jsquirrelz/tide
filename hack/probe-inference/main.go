@@ -55,6 +55,10 @@ func main() {
 	stage := flag.String("stage", "setup", "setup, jobs, or check (apply each after its predecessor completes)")
 	runtimeImage := flag.String("runtime-image", "tide-endpoints-runtime:local", "locally loaded runtime image")
 	proxyImage := flag.String("proxy-image", "tide-endpoints-credproxy:local", "locally loaded credential proxy image")
+	checkoutImage := flag.String("checkout-image", "tide-stage-check-push:20261001",
+		"locally loaded exact-checkpoint worker")
+	checkInput := flag.String("check-input", "", "stage-check-jobs: JSON captured from the seed Job")
+	negativeCheck := flag.Bool("negative-check", false, "Stage check fixture: run/capture a failing integration gate")
 	flag.Parse()
 	var items []any
 	var err error
@@ -65,6 +69,29 @@ func main() {
 		items, err = render(checkTemplate, map[string]string{"Image": *runtimeImage, "Check": checkScript})
 	case "jobs":
 		items, err = jobs(*runtimeImage, *proxyImage)
+	case "stage-check-setup":
+		items, err = stageCheckSetup(*runtimeImage)
+	case "stage-check-jobs":
+		items, err = stageCheckJobs(*runtimeImage, *proxyImage, *checkoutImage, *checkInput, *negativeCheck)
+	case "stage-check-check":
+		script := stageCheckScript
+		if *checkInput != "" {
+			var encoded []byte
+			encoded, err = os.ReadFile(*checkInput)
+			if err != nil {
+				break
+			}
+			literal, encodeErr := json.Marshal(string(encoded))
+			if encodeErr != nil {
+				err = encodeErr
+				break
+			}
+			script = "import json\nCONTEXT=json.loads(" + string(literal) + ")\n" + script
+		}
+		if *negativeCheck {
+			script = "NEGATIVE = True\n" + script
+		}
+		items, err = render(checkTemplate, map[string]string{"Image": *runtimeImage, "Check": script})
 	default:
 		err = fmt.Errorf("stage must be setup, jobs, or check")
 	}

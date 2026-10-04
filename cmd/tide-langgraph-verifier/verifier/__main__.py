@@ -22,13 +22,16 @@ from __future__ import annotations
 import json
 import os
 import posixpath
+import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 from verifier import agent, inference, sandbox, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
+from verifier import stage_task_check, stage_outcome_check
 
 ENVELOPE_PATH_ENV = "TIDE_ENVELOPE_PATH"
 TASK_UID_ENV = "TIDE_TASK_UID"
@@ -190,8 +193,32 @@ def _resolve_prompt_artifact_content(raw_content: str) -> tuple[str | None, bool
     return prompt_value, True
 
 
+def _stage_output_identity(env: EnvelopeIn | None) -> dict[str, str]:
+    if env is None:
+        return {}
+    # Stage Task transport binds this exact manager-authored attempt format,
+    # executor role, Task level and original Task UID (podjob/stage_task.go).
+    stage_executor = (
+        env.role == "executor" and env.level == "task"
+        and bool(env.task_uid) and env.raw.get("loopRunID") == env.task_uid
+        and isinstance(env.raw.get("attemptID"), str)
+        and re.fullmatch(r"tide-stage-task-[a-f0-9]{40}", env.raw["attemptID"]) is not None
+    )
+    if env.level != "stage" and "stageTaskCheck" not in env.raw and not stage_executor:
+        return {}
+    identity = {
+        "task_uid": env.task_uid,
+        "attempt_id": env.raw.get("attemptID", ""),
+        "completed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+    if "stageTaskCheck" in env.raw or "stageOutcomeCheck" in env.raw:
+        identity["loop_run_id"] = env.raw.get("loopRunID", "")
+    return identity
+
+
 def _fail_emission_miss(
-    in_path: str, stub_path: str, detail: str, *, usage: dict[str, Any] | None = None
+    in_path: str, stub_path: str, detail: str, *, usage: dict[str, Any] | None = None,
+    stage_env: EnvelopeIn | None = None,
 ) -> int:
     """Fail-closed helper for BOTH structured-output-miss classes
     (T-57-08-02): the model never called the emission tool at all
@@ -238,10 +265,29 @@ def _fail_emission_miss(
             reason=detail,
             terminal_reason="invalid_output",
             usage=usage,
+            **_stage_output_identity(stage_env),
         )
     except OSError:
         pass  # mirrors _fail: in.json's own directory may not exist at all
     return 1
+
+
+def _handle_stage_planner_result(in_path, stub_path, env, result_text, *, usage=None):
+    from verifier import stage_emission
+    try:
+        if env.rung:
+            raise ValueError("Stage planners cannot use legacy rung dispatch")
+        emission = stage_emission.parse_emission(result_text)
+    except (ValueError, TypeError) as exc:
+        return _fail_emission_miss(in_path, stub_path,
+                                   f"{EMISSION_MISS_REASON}: invalid Stage proposal: {str(exc)[:1024]}", usage=usage, stage_env=env)
+    envelope.write_envelope_out(_out_path_for(in_path), exit_code=0,
+                                result="Stage proposal emitted", terminal_reason="completed",
+                                stage_proposal=emission.model_dump(mode="json", exclude_none=True), usage=usage,
+                                **_stage_output_identity(env))
+    envelope.write_termination_stub(stub_path, exit_code=0, reason="Stage proposal emitted",
+                                    terminal_reason="completed", usage=usage)
+    return 0
 
 
 def _handle_planner_result(
@@ -264,6 +310,8 @@ def _handle_planner_result(
     None on this success path only if the caller passed None, which never
     happens from main()'s own call site.
     """
+    if env.level == "stage":
+        return _handle_stage_planner_result(in_path, stub_path, env, result_text, usage=usage)
     try:
         emission = childcrd.parse_emission(result_text)
     except childcrd.EmissionError as exc:
@@ -365,7 +413,8 @@ def _path_in_declared_scope(path: str, declared_output_paths: list[str]) -> bool
 
 
 def _empty_diff_blocked(
-    in_path: str, stub_path: str, *, usage: dict[str, Any] | None = None
+    in_path: str, stub_path: str, *, usage: dict[str, Any] | None = None,
+    stage_env: EnvelopeIn | None = None,
 ) -> int:
     """Fail-closed helper for an executor dispatch whose worktree carries no
     changes to commit — mirrors cmd/claude-subagent/main.go:177-181's exact
@@ -391,6 +440,7 @@ def _empty_diff_blocked(
             reason=reason,
             terminal_reason="blocked",
             usage=usage,
+            **_stage_output_identity(stage_env),
         )
     except OSError:
         pass  # mirrors _fail: in.json's own directory may not exist at all
@@ -451,11 +501,12 @@ def _handle_executor_result(
             f"scope-base-unresolved: {exc}",
             terminal_reason="tool_failure",
             usage=usage,
+            stage_env=env,
         )
 
     diff_paths = list(dict.fromkeys(committed_paths + uncommitted_paths))
     if not diff_paths:
-        return _empty_diff_blocked(in_path, stub_path, usage=usage)
+        return _empty_diff_blocked(in_path, stub_path, usage=usage, stage_env=env)
 
     declared_output_paths = env.raw.get("declaredOutputPaths") or []
     violations = [p for p in diff_paths if not _path_in_declared_scope(p, declared_output_paths)]
@@ -474,7 +525,7 @@ def _handle_executor_result(
                 smuggled = []
             if smuggled:
                 detail += f"; agent-created commit(s): {', '.join(smuggled)}"
-        return _fail(in_path, stub_path, detail, terminal_reason="blocked", usage=usage)
+        return _fail(in_path, stub_path, detail, terminal_reason="blocked", usage=usage, stage_env=env)
 
     # WR-04 (60-REVIEW.md): collapse any agent-created commits back to the
     # checkout base BEFORE the deterministic commit, so the branch carries
@@ -492,13 +543,15 @@ def _handle_executor_result(
                 f"commit-failed: {exc}",
                 terminal_reason="tool_failure",
                 usage=usage,
+                stage_env=env,
             )
 
     try:
         head_sha, is_empty = commit.commit_worktree(worktree_dir, env.task_uid)
     except commit.CommitError as exc:
         return _fail(
-            in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure", usage=usage
+            in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure", usage=usage,
+            stage_env=env,
         )
 
     if is_empty:
@@ -507,7 +560,7 @@ def _handle_executor_result(
         # dispatch (there is no legitimate way for a deterministic,
         # single-writer post-loop step to see this). Treat identically to
         # the true empty-diff case rather than silently succeeding.
-        return _empty_diff_blocked(in_path, stub_path, usage=usage)
+        return _empty_diff_blocked(in_path, stub_path, usage=usage, stage_env=env)
 
     changed_files, changed_file_total = commit.changed_file_manifest(worktree_dir)
     artifacts = [path for _status, path in changed_files]
@@ -532,6 +585,7 @@ def _handle_executor_result(
         artifacts=artifacts,
         run_evidence=run_evidence,
         usage=usage,
+        **_stage_output_identity(env),
     )
     envelope.write_termination_stub(
         stub_path,
@@ -893,6 +947,7 @@ def main(
             resolved_in_path,
             stub_path,
             f"unsupported-vendor: expected one of {sorted(SUPPORTED_VENDORS)!r}, got {env.provider_vendor!r}",
+            stage_env=env,
         )
 
     # D-11: resolve Role EXACTLY ONCE, immediately after the vendor gate and
@@ -903,7 +958,7 @@ def main(
     # reach build_model with an unresolved role.
     role = env.role
     if role not in agent.ROLE_REGISTRY:
-        return _fail(resolved_in_path, stub_path, f"unknown-role: {role!r}")
+        return _fail(resolved_in_path, stub_path, f"unknown-role: {role!r}", stage_env=env)
 
     # T-57-14 (plan 57-14 Task 2 live-lap defect): a write-capable planner
     # dispatch (agent.ROLE_REGISTRY grants write_file/edit_file to
@@ -927,12 +982,22 @@ def main(
         try:
             commit.ensure_worktree(env.task_uid, env.raw.get("branch", ""), tools._worktree_dir())
         except commit.CommitError as exc:
-            return _fail(resolved_in_path, stub_path, f"worktree-setup-failed: {exc}")
+            return _fail(resolved_in_path, stub_path, f"worktree-setup-failed: {exc}", stage_env=env)
 
     try:
         sandbox.check()
     except OSError as exc:
-        return _fail(resolved_in_path, stub_path, str(exc))
+        return _fail(resolved_in_path, stub_path, str(exc), stage_env=env)
+
+    try:
+        task_check = stage_task_check.begin(env, tools._worktree_dir())
+    except stage_task_check.CheckError as exc:
+        return _fail(resolved_in_path, stub_path, f"stage-task-check: {exc}", stage_env=env)
+
+    try:
+        outcome_check = stage_outcome_check.begin(env, tools._worktree_dir())
+    except stage_task_check.CheckError as exc:
+        return _fail(resolved_in_path, stub_path, f"stage-outcome-check: {exc}", stage_env=env)
 
     # MIG-01: read the prompt from promptPath when the envelope carries no
     # inline prompt. promptPath is manager-authored, never model-authored,
@@ -945,18 +1010,18 @@ def main(
     if not prompt and prompt_path:
         resolved_prompt_path = _resolve_prompt_path(prompt_path)
         if resolved_prompt_path is None:
-            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}")
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}", stage_env=env)
         try:
             raw_prompt_content = Path(resolved_prompt_path).read_text(encoding="utf-8")
         except OSError as exc:
-            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: {exc}")
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: {exc}", stage_env=env)
         # Phase 63 plan 63-14: a promptPath file in the promptArtifact shape
         # ({"spec":{"prompt":...}}) resolves to its inner .spec.prompt text;
         # a non-JSON promptPath file resolves to its raw text unchanged (see
         # _resolve_prompt_artifact_content's docstring for the full shape).
         prompt, is_artifact = _resolve_prompt_artifact_content(raw_prompt_content)
         if is_artifact and not prompt:
-            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: empty .spec.prompt in promptArtifact")
+            return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: empty .spec.prompt in promptArtifact", stage_env=env)
 
     # Quick task 260729-lge2: a deterministic, non-agentic pre-step —
     # substitutes __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__
@@ -996,6 +1061,10 @@ def main(
     # advisory narration only, never the authoritative result (that's the
     # out-of-band capture below).
     command_results: list[tuple[str, int, str]] | None = None
+    integration_results: list[tuple[str, int, str]] = []
+    mechanical_check = task_check or outcome_check
+    if mechanical_check is not None and "integrationGate" in mechanical_check.context:
+        integration_results = _run_commands_out_of_band([mechanical_check.context["integrationGate"]], tools._worktree_dir())
     if env.verify is not None:
         gate_command = env.verify.get("gateCommand", "")
         if gate_command:
@@ -1010,7 +1079,7 @@ def main(
         # constructed, so no dispatch to a provider ever happened. Passing
         # nothing (rather than a fabricated zero) keeps this genuinely
         # never-attempted case distinguishable from a real zero-cost run.
-        return _fail(resolved_in_path, stub_path, f"agent-error: {exc}")
+        return _fail(resolved_in_path, stub_path, f"agent-error: {exc}", stage_env=env)
 
     # D-1 (plan 64-06): ONE raw usage-aggregation sink for this dispatch.
     # agent.run_agent populates it in place (plan 64-05's usage_sink
@@ -1039,10 +1108,12 @@ def main(
                 stub_path,
                 f"{EMISSION_MISS_REASON}: recursion limit reached without a schema-valid emission: {exc}",
                 usage=_assemble_usage(env, raw_usage),
+                stage_env=env,
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
             return _fail(
-                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
+                stage_env=env,
             )
         return _handle_planner_result(
             resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
@@ -1064,7 +1135,8 @@ def main(
             result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage)
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
             return _fail(
-                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
+                stage_env=env,
             )
         return _handle_executor_result(
             resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
@@ -1101,6 +1173,7 @@ def main(
                 stub_path,
                 "reduce-context-missing: env.reduce carries no siblings",
                 terminal_reason="invalid_output",
+                stage_env=env,
             )
         sibling_names = [s.get("name", "") for s in reduce_siblings]
         reduce_system_prompt = reduce_prompt.render_reduce_system_prompt(
@@ -1117,17 +1190,22 @@ def main(
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any reduce agent-loop failure is a structured, nonzero exit
             return _fail(
-                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
+                stage_env=env,
             )
         return _handle_reduce_result(
             resolved_in_path, stub_path, sibling_names, result_text, usage=_assemble_usage(env, raw_usage)
         )
 
     try:
-        result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
+        if outcome_check is not None:
+            result_text = run_agent_fn(model, outcome_check.prompt(prompt), role="verifier", level="stage", usage_sink=raw_usage)
+        else:
+            result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
         return _fail(
-            resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage)
+            resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
+            stage_env=env,
         )
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
@@ -1137,7 +1215,7 @@ def main(
     # mixed-fleet guarantee).
     verdict_out: dict[str, Any] | None = None
     if command_results is not None:
-        assembled = _assemble_verdict(result_text, command_results)
+        assembled = _assemble_verdict(result_text, integration_results + command_results)
         verdict_out = assembled.model_dump(by_alias=True)
     elif env.level == "system":
         # Phase 55 System-loop pure-judgment dispatch: env.verify is never
@@ -1184,6 +1262,14 @@ def main(
         )
         verdict_out = final_decision.model_dump(by_alias=True)
 
+    outcome_result = None
+    if outcome_check is not None:
+        try:
+            outcome_result, outcome_decision = outcome_check.finish(command_results or [], integration_results, result_text)
+            verdict_out = outcome_decision.model_dump(by_alias=True)
+        except stage_task_check.CheckError as exc:
+            return _fail(resolved_in_path, stub_path, f"stage-outcome-check: {exc}", usage=_assemble_usage(env, raw_usage), terminal_reason="invalid_output", stage_env=env)
+
     # T-53-28: findings.json is written iff a parseable verdict was
     # assembled — the EXACT condition applyLoopStatus's LastEvaluation
     # predicate reads through the role-aware ReadVerifierOut relay
@@ -1220,12 +1306,23 @@ def main(
                 print(f"{GATE_OUTPUT_FILENAME} write failed: {exc}", file=sys.stderr)
 
     usage = _assemble_usage(env, raw_usage)
+    check_result = None
+    if task_check is not None:
+        try:
+            check_result = task_check.finish(command_results or [], integration_results)
+        except stage_task_check.CheckError as exc:
+            return _fail(resolved_in_path, stub_path, f"stage-task-check: {exc}", usage=usage, stage_env=env)
     envelope.write_envelope_out(
         _out_path_for(resolved_in_path),
         exit_code=0,
         result=_one_line(result_text),
         verdict=verdict_out,
         usage=usage,
+        terminal_reason="completed" if mechanical_check is not None else "",
+        git={"headSHA": mechanical_check.checkpoint} if mechanical_check is not None else None,
+        stage_task_check=check_result,
+        stage_outcome_check=outcome_result,
+        **(_stage_output_identity(env) if mechanical_check is not None else {}),
     )
     envelope.write_termination_stub(
         stub_path,
@@ -1247,6 +1344,7 @@ def _fail(
     *,
     terminal_reason: str = "",
     usage: dict[str, Any] | None = None,
+    stage_env: EnvelopeIn | None = None,
 ) -> int:
     """Write a structured failure TerminationStub and (best-effort)
     EnvelopeOut, then return exit code 1 — fail-closed, never a silent
@@ -1269,6 +1367,9 @@ def _fail(
     nothing, so a genuine zero-cost run and a never-attempted one stay
     distinguishable on the wire (T-64-22).
     """
+    identity = _stage_output_identity(stage_env)
+    if identity and not terminal_reason:
+        terminal_reason = "tool_failure"
     envelope.write_termination_stub(
         stub_path, exit_code=1, reason=reason, terminal_reason=terminal_reason, usage=usage
     )
@@ -1280,6 +1381,7 @@ def _fail(
             reason=reason,
             terminal_reason=terminal_reason,
             usage=usage,
+            **identity,
         )
     except OSError:
         pass  # in.json's own directory may not exist at all (envelope-missing)

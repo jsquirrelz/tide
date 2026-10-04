@@ -1486,3 +1486,80 @@ var _ = Describe("ProjectReconciler post-ImportComplete adoption guard", Label("
 
 // Ensure ctrl is used to avoid unused import errors.
 var _ ctrl.Result
+
+func TestStageProjectStaysOutsideLegacyLifecycle(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := batchv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "stage-mode", Namespace: "fixture", UID: "stage-project"}, Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: tideprojectv1alpha3.TopologyModeStages}}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(project).WithObjects(project).Build()
+	r := &ProjectReconciler{Client: c, Scheme: scheme}
+	for range 3 {
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(project)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got tideprojectv1alpha3.Project
+	if err := c.Get(ctx, client.ObjectKeyFromObject(project), &got); err != nil {
+		t.Fatal(err)
+	}
+	condition := meta.FindStatusCondition(got.Status.Conditions, "StageReady")
+	if condition == nil || condition.Status != metav1.ConditionFalse || condition.Reason != "StageRuntimeUnavailable" {
+		t.Fatalf("missing closed Stage runtime condition: %+v", condition)
+	}
+	if len(got.Finalizers) != 1 || got.Finalizers[0] != projectFinalizer {
+		t.Fatal("Stage Project lacks accounting deletion protection")
+	}
+	if got.Status.Phase != "" {
+		t.Fatal("Stage Project entered a legacy phase")
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 0 {
+		t.Fatal("Stage Project dispatched legacy work")
+	}
+}
+
+func TestStageTaskStaysOutsideLegacyLifecycle(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := batchv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	task := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "stage-task", Namespace: "fixture", UID: "stage-task-uid"}, Spec: tideprojectv1alpha3.TaskSpec{StageRef: &tideprojectv1alpha3.TaskStageRef{Name: "stage", UID: "stage-uid"}}}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(task).WithObjects(task).Build()
+	r := &TaskReconciler{Client: c, Scheme: scheme}
+	for range 3 {
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(ctx, client.ObjectKeyFromObject(task), &got); err != nil {
+		t.Fatal(err)
+	}
+	condition := meta.FindStatusCondition(got.Status.Conditions, "StageReady")
+	if condition == nil || condition.Status != metav1.ConditionFalse || condition.Reason != "StageRuntimeUnavailable" {
+		t.Fatalf("missing Stage runtime condition: %+v", condition)
+	}
+	if len(got.Finalizers) != 0 || len(got.OwnerReferences) != 0 {
+		t.Fatal("Stage Task entered legacy initialization")
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 0 {
+		t.Fatal("Stage Task dispatched legacy work")
+	}
+}

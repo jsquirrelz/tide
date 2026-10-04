@@ -1,0 +1,59 @@
+package stage
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// VerifyCurrentTaskInput compares the retained attempt snapshot to fresh
+// containing admission, approvals, policy, prompt, accepted prerequisites, base
+// and runtime inputs.
+// Runtime arguments must come from current configuration, not the saved input.
+// This read-only check does not establish holds, capacity, financial authority,
+// or the caller's Project Lease. Prerequisite receipts are reread in NewTaskInput.
+func VerifyCurrentTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
+	if reader == nil || repo == nil || expected == nil || expected.UID == "" || expected.ResourceVersion == "" || expected.Status.StageExecution == nil {
+		return nil, fmt.Errorf("current Task input requires observed execution and authoritative storage")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var current tidev1.Task
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return nil, err
+	}
+	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !current.DeletionTimestamp.IsZero() || !apiequality.Semantic.DeepEqual(current.Status.StageExecution, expected.Status.StageExecution) {
+		return nil, fmt.Errorf("task execution changed during current input verification")
+	}
+	if err := validateTaskExecution(&current, current.Status.StageExecution); err != nil {
+		return nil, err
+	}
+	owner := tidev1.ScopeRef{Kind: kindTask, Name: current.Name, UID: string(current.UID)}
+	stored, err := ReadTaskInputArtifact(ctx, repo, owner, current.Status.StageExecution.Input)
+	if err != nil {
+		return nil, err
+	}
+	fresh, err := NewTaskInput(ctx, reader, repo, &current, provider, image, caps)
+	if err != nil {
+		return nil, err
+	}
+	wanted, err := encodeTaskInput(stored)
+	if err != nil {
+		return nil, err
+	}
+	actual, err := encodeTaskInput(fresh)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(actual, wanted) {
+		return nil, fmt.Errorf("current Task input differs from retained execution snapshot")
+	}
+	return stored, nil
+}

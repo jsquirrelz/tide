@@ -1,0 +1,68 @@
+package stage
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+)
+
+func TestReadPendingPlanChildren(t *testing.T) {
+	for _, scenario := range []string{"valid", "policy changed", "manifest hash", "plan digest", "approval", "unsealed binding", "cancelled"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			w, _ := plannerArtifactFixture(t)
+			plan, err := w.Persist(ctx, plannerEnvelopeFixture(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.Stage.Spec.Plan = plan
+			if scenario == "approval" {
+				w.Policy.Policy.Approval.Mode = new("required")
+			}
+			policyDigest, err := PolicyDigest(w.Policy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			record := &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: plan.Revision, PlanDigest: plan.Digest}, Artifact: plan.Artifact, Manifest: plan.ChildrenManifest, ManifestDigest: plan.ChildrenManifest.SHA256, EffectivePolicyDigest: policyDigest, ChildMode: plan.ChildMode}
+			w.Stage.Status.PendingRevision = record
+			switch scenario {
+			case "policy changed":
+				w.Policy.Policy.Failure.Profile = new("conservative")
+			case "manifest hash":
+				plan.ChildrenManifest.SHA256 = plan.Artifact.SHA256
+				record.Manifest = plan.ChildrenManifest
+				record.ManifestDigest = plan.ChildrenManifest.SHA256
+			case "plan digest":
+				plan.Digest = plan.Artifact.SHA256
+				record.Key.PlanDigest = plan.Digest
+			case "unsealed binding":
+				record.Seal = plan.Digest
+			case "cancelled":
+				cancel()
+			}
+			before := w.Stage.DeepCopy()
+			children, err := ReadPendingPlanChildren(ctx, w.Repository, w.Project, w.Stage, w.Policy)
+			if scenario == "valid" {
+				if err != nil || len(children) != 1 {
+					t.Fatal("complete manifest not reconstructed", err)
+				}
+				task := children[0].Pending.(*tidev1.Task)
+				if task.UID != "" || task.Spec.StageRef.UID != string(w.Stage.UID) || task.Spec.StageRef.PlanDigest != plan.Digest {
+					t.Fatal("invalid pending child identity")
+				}
+			} else if err == nil || children != nil {
+				t.Fatal("invalid manifest returned children")
+			}
+			if scenario == "approval" && !errors.Is(err, ErrApprovalRequired) {
+				t.Fatal("approval hold lost", err)
+			}
+			if !reflect.DeepEqual(before, w.Stage) {
+				t.Fatal("reader mutated parent")
+			}
+		})
+	}
+}

@@ -1,0 +1,83 @@
+package stage
+
+import (
+	"reflect"
+	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dag"
+)
+
+func taskExecutionGraphFixture() (tidev1.ScopeRef, []ProjectGraphScope) {
+	p := tidev1.ScopeRef{Kind: "Project", Name: "project", UID: "project-uid"}
+	root := tidev1.ScopeRef{Kind: "Stage", Name: "root", UID: "root-uid"}
+	first := tidev1.ScopeRef{Kind: "Stage", Name: "first", UID: "first-uid"}
+	second := tidev1.ScopeRef{Kind: "Stage", Name: "second", UID: "second-uid"}
+	third := tidev1.ScopeRef{Kind: "Stage", Name: "independent", UID: "third-uid"}
+	return p, []ProjectGraphScope{
+		{Scope: root, Parent: p, Revision: 1},
+		{Scope: first, Parent: root, Revision: 3},
+		{Scope: second, Parent: root, Revision: 2, Execution: []tidev1.StagePrerequisite{{Target: first, Revision: 3, Evidence: "accepted"}}},
+		{Scope: third, Parent: root, Revision: 1},
+		{Scope: tidev1.ScopeRef{Kind: "Task", Name: "a", UID: "a-uid"}, Parent: first, Revision: 3},
+		{Scope: tidev1.ScopeRef{Kind: "Task", Name: "b", UID: "b-uid"}, Parent: second, Revision: 2},
+		{Scope: tidev1.ScopeRef{Kind: "Task", Name: "c", UID: "c-uid"}, Parent: third, Revision: 1},
+	}
+}
+
+func TestTaskExecutionGraphExpandsStageDependenciesAndPreservesParallelWork(t *testing.T) {
+	p, scopes := taskExecutionGraphFixture()
+	g, err := ReadTaskExecutionGraph(p, scopes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(g.Edges, []dag.Edge{{From: "a-uid", To: "b-uid"}}) || !reflect.DeepEqual(g.Waves, [][]string{{"a-uid", "c-uid"}, {"b-uid"}}) {
+		t.Fatalf("native Stage completion barrier lost: %+v", g)
+	}
+}
+
+func TestTaskExecutionGraphDoesNotTurnPlanReadinessIntoTaskCompletion(t *testing.T) {
+	p, scopes := taskExecutionGraphFixture()
+	scopes[2].Planning = scopes[2].Execution
+	scopes[2].Execution = nil
+	scopes[2].Planning[0].Evidence = "plan"
+	g, err := ReadTaskExecutionGraph(p, scopes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Edges) != 0 || !reflect.DeepEqual(g.Waves, [][]string{{"a-uid", "b-uid", "c-uid"}}) {
+		t.Fatalf("plan readiness incorrectly serialized executors: %+v", g)
+	}
+}
+
+func TestTaskExecutionGraphRetainsEmptyScopeIdentity(t *testing.T) {
+	p, scopes := taskExecutionGraphFixture()
+	scopes = append(scopes[:4], scopes[5:]...)
+	g, err := ReadTaskExecutionGraph(p, scopes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Edges) != 0 || !reflect.DeepEqual(g.EmptyReferences, []string{"Stage/first (UID first-uid)"}) {
+		t.Fatalf("empty scope became an invented Task: %+v", g)
+	}
+}
+
+func TestTaskExecutionGraphRejectsMismatchedRevisionAndExpandedLimits(t *testing.T) {
+	for _, mutation := range []string{"revision", "expanded edges"} {
+		t.Run(mutation, func(t *testing.T) {
+			p, scopes := taskExecutionGraphFixture()
+			var limits *tidev1.StageLimits
+			if mutation == "revision" {
+				scopes[2].Execution[0].Revision++
+			} else {
+				other := scopes[4]
+				other.Scope.Name, other.Scope.UID = "extra", "extra-uid"
+				scopes = append(scopes, other)
+				limits = &tidev1.StageLimits{MaxExpandedEdges: new(int32(1))}
+			}
+			if g, err := ReadTaskExecutionGraph(p, scopes, limits); g != nil || err == nil {
+				t.Fatalf("invalid native execution topology accepted: %+v %v", g, err)
+			}
+		})
+	}
+}

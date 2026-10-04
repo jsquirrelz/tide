@@ -169,8 +169,16 @@ Status:          within budget
 
 When `CostSpentCents > AbsoluteCapCents`, the status line reads
 `OVER BUDGET` (uppercase). T-04-C3 mitigation by construction — the
-renderer reads ONLY `Status.Budget` + `Spec.Budget.AbsoluteCapCents`; it
-never touches `Spec.SecretRefs` or `ProviderSecretRef`.
+Project summary reads `Status.Budget` + `Spec.Budget.AbsoluteCapCents`; it
+never reads secret values. This summary uses the explicit Project cap, not
+installation defaults.
+
+Human output also lists configured Milestone/Phase envelopes. Their settled and
+reserved amounts cover descendant leaf Task executors only; planner, verifier,
+reducer and auxiliary planning work remains in Project accounting. Reservations
+are reconstructed from validated outstanding Jobs. Overlapping ancestor rows
+are separate limits and must not be added together. The JSON format remains the
+Project summary and does not include these envelope rows.
 
 ### 3.5 `artifact-get` — read a TIDE artifact (dry-run in v1.0)
 
@@ -213,16 +221,65 @@ Streams the Task's executor pod logs to stdout. Honours `ctx.Done()` so
 Ctrl-C terminates the stream cleanly. v1.0 implementation lands in plan
 04-08.
 
-### 3.7 `approve` — advance a human-gated checkpoint (plan 04-08)
+### 3.7 `approve` — signal approval of a human-gated checkpoint
+
+For an inspected Stage revision:
 
 ```bash
-tide approve my-project --level milestone
-tide approve my-project --wave 3
+tide approve stage/my-stage --namespace my-namespace \
+  --revision 2 --digest '<plan-digest>' --actor '<operator-label>' \
+  --expected-uid '<stage-uid>' --project-uid '<project-uid>' \
+  --resource-version '<observed-resource-version>'
 ```
 
-Writes the `tideproject.k8s/approve-wave-N` (or level-specific) annotation
-that the gates reconciler watches for. v1.0 implementation lands in plan
-04-08.
+All six flags are required. The command verifies the Stage snapshot, immutable
+Project/ancestor references, and matching pending revision/artifact, then writes
+`status.approval` with an optimistic resource-version check. The record binds the
+Stage and Project UIDs, revision, plan digest, reviewed artifact hash and pending
+effective-policy digest. `--actor` is operator-supplied provenance; Kubernetes
+RBAC authorizes the write. The caller needs read access to the ancestry and patch
+access to `stages/status`. Conflicts require inspection before a fresh command;
+the CLI does not automatically retry. Matching existing approval preserves its
+timestamp. Stage Projects require this explicit target and do not enter legacy
+approval discovery. `tide approve PROJECT` lists up to 16 matching unapproved
+Stage revision snapshots and returns an error without approving any of them.
+Listings scan at most 32 pages of 128 namespace records; larger inventories or
+pagination failures require inspecting an explicit Stage target. Truncation is
+reported, and listed snapshots may change before an approval command runs.
+
+This records review only. Stage runtime qualification is still pending; approval
+does not enable dispatch, prove acceptance, or bypass fresh controller validation
+of content, effective policy, admission and holds.
+
+For legacy checkpoints:
+
+```bash
+tide approve my-project
+tide approve my-project --wave my-plan/3
+```
+
+The default command discovers the first awaiting level. `--wave` names a specific
+Plan/wave. Both write one-shot annotations consumed by the controller.
+
+For an exact inspected legacy scope, provide all identity fields:
+
+```bash
+tide approve my-project --namespace my-namespace \
+  --target milestone/my-milestone \
+  --expected-uid '<scope-uid>' --project-uid '<project-uid>' \
+  --resource-version '<observed-resource-version>'
+```
+
+`--target` supports `project`, `milestone`, `phase`, `plan` and `task`. The selected
+object must still be awaiting approval, with the same UID and resource version.
+Child targets must carry matching Project name and UID labels. Missing identity
+anchors, terminating objects, failed work and changed snapshots are refused.
+Concurrent changes cause a patch conflict; inspect again before issuing a fresh
+command. These flags cannot be combined with `--wave` or `--system`.
+
+Success records the approval signal; the controller still has to consume it and
+evaluate applicable holds. This legacy command does not establish plan-revision
+approval, successful checks or acceptance.
 
 ### 3.8 `reject` — halt a Project at the next reconcile (plan 04-08)
 

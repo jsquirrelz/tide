@@ -46,6 +46,15 @@ e.g. for plans that need extra scrutiny.
 The dashboard surfaces all four as **copy-to-clipboard** buttons (DASH-05:
 read-only end-to-end). No mutation endpoints on the dashboard backend.
 
+For exact legacy-scope approval, the CLI also accepts `--target kind/name` with
+`--expected-uid`, `--project-uid` and `--resource-version`. It checks the inspected
+identity and refuses concurrent changes instead of discovering another scope.
+See the [exact approval example](cli.md#37-approve--signal-approval-of-a-human-gated-checkpoint).
+This writes the same one-shot signal; it does not bind approval to an artifact
+revision. The workbench inspector offers this command for eligible snapshots and
+explains missing identity or an already-present signal. Copying does not submit
+approval. Run it with the updated CLI; older CLI binaries lack these flags.
+
 ## Annotation handshake
 
 The verbs above write canonical annotation keys; the reconcilers (Phase 4

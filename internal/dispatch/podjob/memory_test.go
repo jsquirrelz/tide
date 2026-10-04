@@ -45,7 +45,7 @@ func memoryFixture(t *testing.T, kind JobKind) (BuildOptions, *EndpointAdmission
 	opts.SubagentImage = "example.invalid/runtime@sha256:" + strings.Repeat("a", 64)
 	opts.Task.Spec.Caps.WallClockSeconds = 120
 	opts.Caps = opts.Task.Spec.Caps
-	opts.Project.Spec.Memory = &tidev1.MemoryRequest{Mode: "project", Recall: "optional", MaxPromptTokens: 1500}
+	opts.Project.Spec.Memory = &tidev1.MemoryRequest{Mode: "project", Recall: memoryRecallOptional, MaxPromptTokens: 1500}
 	opts.EnvelopeInJSON, _ = json.Marshal(dispatch.EnvelopeIn{APIVersion: dispatch.APIVersionV1Alpha1,
 		Kind: dispatch.KindTaskEnvelopeIn, TaskUID: string(opts.Task.UID), Role: string(kind)})
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -116,7 +116,7 @@ func TestMemoryCredentialAttachesToExecutorJobs(t *testing.T) {
 		t.Fatalf("credential scope/role/dispatch wrong: %+v", claims)
 	}
 	if envValue(subagent, memoryURLEnv) == "" || envValue(subagent, memoryCAEnv) != memoryCAPath ||
-		envValue(subagent, memoryRecallEnv) != "optional" || envValue(subagent, memoryBudgetEnv) != "1500" {
+		envValue(subagent, memoryRecallEnv) != memoryRecallOptional || envValue(subagent, memoryBudgetEnv) != "1500" {
 		t.Fatal("memory environment incomplete")
 	}
 	if prepared.Annotations[MemoryScopeAnnotation] != want.Digest() {
@@ -218,7 +218,7 @@ func TestRequiredRecallWithoutServiceRefusesDispatch(t *testing.T) {
 	if _, err = unconfigured.prepareMemory(context.Background(), job); err == nil {
 		t.Fatal("required recall dispatched without a configured service")
 	}
-	opts.Project.Spec.Memory.Recall = "optional"
+	opts.Project.Spec.Memory.Recall = memoryRecallOptional
 	c = fake.NewClientBuilder().WithScheme(runtime2()).WithObjects(opts.Project).Build()
 	optional := &EndpointAdmission{Reader: c}
 	if _, err = optional.prepareMemory(context.Background(), job); err != nil {

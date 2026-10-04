@@ -99,7 +99,13 @@ func buildInferenceJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
 // Kubernetes Jobs are the durable reservations, so restart needs no lease repair.
 type EndpointAdmission struct {
 	Reader client.Reader
-	MCP    *MCPAdmission
+	// ExecutorCapacity is the shared cluster-wide executor Job ceiling. Zero
+	// preserves callers that have not configured this admission boundary.
+	ExecutorCapacity int
+	// WatchNamespace limits worker inventory for a namespaced installation.
+	// Empty selects the cluster-wide installation scope.
+	WatchNamespace string
+	MCP            *MCPAdmission
 	// MemoryService mints scoped recall credentials for executor Jobs of
 	// memory-enabled Projects; nil disables the optional capability.
 	MemoryService *MemoryAdmission
@@ -109,6 +115,14 @@ type EndpointAdmission struct {
 }
 
 func (a *EndpointAdmission) Create(ctx context.Context, c client.Client, job *batchv1.Job) error {
+	return a.CreateWithIntent(ctx, c, job, nil)
+}
+
+// CreateWithIntent checks shared capacity before persisting native creation
+// intent. The synchronous callback runs under the list/create lock, immediately
+// before the API create; it must not call admission methods or spawn work.
+// Callback/API failures remain uncertain and must retain conservative recovery.
+func (a *EndpointAdmission) CreateWithIntent(ctx context.Context, c client.Client, job *batchv1.Job, intent func(context.Context) error) error {
 	if a != nil && a.ReadyForDispatch != nil && !a.ReadyForDispatch() {
 		return errors.New("reservation recovery incomplete; dispatch held")
 	}
@@ -120,15 +134,20 @@ func (a *EndpointAdmission) Create(ctx context.Context, c client.Client, job *ba
 	if err != nil {
 		return err
 	}
-	if err := a.createEndpointJob(ctx, c, prepared); err != nil {
+	if err := a.createEndpointJob(ctx, c, prepared, intent); err != nil {
 		return err
 	}
 	*job = *prepared
 	return nil
 }
 
-func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Client, job *batchv1.Job) error {
-	if job.Labels[EndpointLabel] == "" {
+func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Client, job *batchv1.Job, intent func(context.Context) error) error {
+	if job.Labels[EndpointLabel] == "" && (a == nil || a.ExecutorCapacity == 0) {
+		if intent != nil {
+			if err := intent(ctx); err != nil {
+				return err
+			}
+		}
 		return c.Create(ctx, job)
 	}
 	if a == nil || a.Reader == nil {
@@ -142,12 +161,120 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 	} else if !apierrors.IsNotFound(err) {
 		return err
 	}
+	if err := a.checkExecutorCapacity(ctx, job, false); err != nil {
+		return err
+	}
+	if job.Labels[EndpointLabel] != "" {
+		if err := a.checkEndpointJob(ctx, job, false); err != nil {
+			return err
+		}
+	}
+	if intent != nil {
+		if err := intent(ctx); err != nil {
+			return err
+		}
+	}
+	return c.Create(ctx, job)
+}
+
+// CheckExisting revalidates a retained Job without allocating another endpoint
+// slot or preparing credentials. The caller must fence its owner and validate
+// the retained Job specification before activation.
+func (a *EndpointAdmission) CheckExisting(ctx context.Context, job *batchv1.Job) error {
+	if a != nil && a.ReadyForDispatch != nil && !a.ReadyForDispatch() {
+		return errors.New("reservation recovery incomplete; dispatch held")
+	}
+	if job == nil || job.UID == "" || job.ResourceVersion == "" {
+		return errors.New("endpoint recovery requires a retained Job identity")
+	}
+	if a == nil || a.Reader == nil {
+		return errors.New("endpoint recovery requires an uncached reader")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.fenceEndpointJob(ctx, job); err != nil {
+		return err
+	}
+	if err := a.checkExecutorCapacity(ctx, job, true); err != nil {
+		return err
+	}
+	if job.Labels[EndpointLabel] != "" {
+		if err := a.checkEndpointJob(ctx, job, true); err != nil {
+			return err
+		}
+	}
+	return a.fenceEndpointJob(ctx, job)
+}
+
+// All executor sources share list+create serialization, including legacy Jobs
+// and Jobs without named inference endpoints. Suspended and deleting Jobs own
+// slots; a terminal Job with active Pods still occupies its worker.
+func (a *EndpointAdmission) checkExecutorCapacity(ctx context.Context, job *batchv1.Job, existing bool) error {
+	if a.ExecutorCapacity < 0 {
+		return errors.New("invalid executor capacity")
+	}
+	if a.ExecutorCapacity == 0 || job.Labels["tideproject.k8s/role"] != "executor" {
+		return nil
+	}
+	var jobs batchv1.JobList
+	opts := []client.ListOption{client.MatchingLabels{"tideproject.k8s/role": "executor"}, client.Limit(4097)}
+	if a.WatchNamespace != "" {
+		if job.Namespace != a.WatchNamespace {
+			return errors.New("executor Job is outside the installation namespace")
+		}
+		opts = append(opts, client.InNamespace(a.WatchNamespace))
+	}
+	if err := a.Reader.List(ctx, &jobs, opts...); err != nil {
+		return err
+	}
+	if len(jobs.Items) > 4096 || jobs.Continue != "" {
+		return errors.New("executor capacity Job scan exceeded bound")
+	}
+	found := false
+	for i := range jobs.Items {
+		current := &jobs.Items[i]
+		if current.UID == job.UID && current.Name == job.Name && current.Namespace == job.Namespace {
+			found = true
+		}
+	}
+	if existing && !found {
+		return errors.New("executor capacity lost retained Job")
+	}
+	occupied, err := a.executorOccupiedSlots(ctx, jobs.Items)
+	if err != nil {
+		return err
+	}
+	if !existing {
+		occupied++
+	}
+	if occupied > a.ExecutorCapacity {
+		return errors.New("executor worker capacity is full")
+	}
+	return nil
+}
+
+func (a *EndpointAdmission) fenceEndpointJob(ctx context.Context, expected *batchv1.Job) error {
+	var current batchv1.Job
+	if err := a.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return err
+	}
+	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion ||
+		!current.DeletionTimestamp.IsZero() || isJobTerminal(&current) {
+		return errors.New("endpoint Job changed or is no longer active")
+	}
+	return nil
+}
+
+func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.Job, existingSlot bool) error {
 	var e dispatch.InferenceEndpoint
 	if err := json.Unmarshal([]byte(job.Annotations[EndpointAnnotation]), &e); err != nil {
 		return errors.New("invalid endpoint admission profile")
 	}
 	if err := e.ValidateResolved(job.Namespace); err != nil {
 		return err
+	}
+	if job.Labels[EndpointLabel] != e.Name {
+		return errors.New("endpoint label does not match admission profile")
 	}
 	var secret corev1.Secret
 	if err := a.Reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: e.SecretName}, &secret); err != nil {
@@ -162,8 +289,11 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 		}
 	}
 	var jobs batchv1.JobList
-	if err := a.Reader.List(ctx, &jobs); err != nil {
+	if err := a.Reader.List(ctx, &jobs, client.Limit(4097)); err != nil {
 		return err
+	}
+	if len(jobs.Items) > 4096 || jobs.Continue != "" {
+		return errors.New("endpoint admission Job scan exceeded bound")
 	}
 	active := 0
 	projectUID := job.Labels["tideproject.k8s/project-uid"]
@@ -183,18 +313,22 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 	}
 	var reserved int64
 	for _, o := range obligations {
+		if o.Cents < 0 || o.Cents > math.MaxInt64-reserved {
+			return errors.New("inference endpoint reservation budget overflow")
+		}
 		reserved += o.Cents
 	}
-	if active >= e.MaxConcurrent {
+	if active > e.MaxConcurrent || !existingSlot && active == e.MaxConcurrent {
 		return errors.New("inference endpoint capacity exhausted; dispatch held")
 	}
-	if err := checkEndpointProjectBudget(ctx, a.Reader, job.Namespace, projectUID, reserved); err != nil {
+	if err := checkEndpointProjectBudget(ctx, a.Reader, job, projectUID, reserved); err != nil {
 		return err
 	}
-	return c.Create(ctx, job)
+	return nil
 }
 
-func checkEndpointProjectBudget(ctx context.Context, reader client.Reader, namespace, projectUID string, reserved int64) error {
+func checkEndpointProjectBudget(ctx context.Context, reader client.Reader, job *batchv1.Job, projectUID string, reserved int64) error {
+	namespace := job.Namespace
 	// Named endpoints retain a positive conservative debit when settlement is
 	// unknown; they cannot gain unlimited budget by claiming zero token price.
 	var projects tidev1.ProjectList
@@ -211,7 +345,13 @@ func checkEndpointProjectBudget(ctx context.Context, reader client.Reader, names
 		}
 		committed := p.Status.Budget.CostSpentCents + reserved
 		if (p.Spec.Budget.AbsoluteCapCents > 0 && committed > p.Spec.Budget.AbsoluteCapCents) || (p.Spec.Budget.RollingWindowCapCents > 0 && committed > p.Spec.Budget.RollingWindowCapCents) {
-			return errors.New("inference endpoint reservation exceeds Project budget")
+			bypassed, err := stageOutcomeEndpointBypass(ctx, reader, p, job)
+			if err != nil {
+				return err
+			}
+			if !bypassed {
+				return errors.New("inference endpoint reservation exceeds Project budget")
+			}
 		}
 		return nil
 	}

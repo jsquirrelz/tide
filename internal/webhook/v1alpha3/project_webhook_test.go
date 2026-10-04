@@ -142,3 +142,29 @@ func TestProjectWebhook_ValidateDelete_IsNoop(t *testing.T) {
 		t.Errorf("expected no error on delete; got %v", err)
 	}
 }
+
+func TestProjectStageAdmissionBoundary(t *testing.T) {
+	stage := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: tideprojectv1alpha3.TopologyModeStages}}
+	disabled := &ProjectCustomValidator{}
+	if _, err := disabled.ValidateCreate(context.Background(), stage); err == nil || !strings.Contains(err.Error(), "stage admission is disabled") {
+		t.Fatalf("Stage creation was not held: %v", err)
+	}
+	enabled := &ProjectCustomValidator{StageAdmissionEnabled: true}
+	if _, err := enabled.ValidateCreate(context.Background(), stage); err != nil {
+		t.Fatalf("enabled admission rejected Stage topology: %v", err)
+	}
+	updated := stage.DeepCopy()
+	updated.Status.Budget.CostSpentCents = 100
+	if _, err := disabled.ValidateUpdate(context.Background(), stage, updated); err != nil {
+		t.Fatalf("disabled new admission blocked existing settlement update: %v", err)
+	}
+	legacy := &tideprojectv1alpha3.Project{}
+	if _, err := enabled.ValidateUpdate(context.Background(), legacy, stage); err == nil {
+		t.Fatal("legacy Project switched controller families")
+	}
+	explicit := legacy.DeepCopy()
+	explicit.Spec.TopologyMode = tideprojectv1alpha3.TopologyModeLegacy
+	if _, err := disabled.ValidateUpdate(context.Background(), legacy, explicit); err != nil {
+		t.Fatalf("explicit legacy changed effective mode: %v", err)
+	}
+}

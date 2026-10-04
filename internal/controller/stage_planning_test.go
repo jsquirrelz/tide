@@ -1,0 +1,288 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func TestStagePlanningRequiresContainingApproval(t *testing.T) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", UID: "project-uid"}}
+	project.Spec.StageDefaults = &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new("required")}}
+	outer := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer"}}
+	local := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "inner"}}
+	local.Spec.Policy = &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new("automatic")}}
+	r := &StageReconciler{Deps: PlannerReconcilerDeps{Reservations: budget.NewReservationStore(), ReserveEstimateCents: 10}}
+	ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{outer}}
+	if err := r.stagePlanningHolds(context.Background(), ancestry); err != nil {
+		t.Fatal("local proposal approval must not block its own planning", err)
+	}
+	ancestry.Stages = append(ancestry.Stages, local)
+	err := r.stagePlanningHolds(context.Background(), ancestry)
+	if !errors.Is(err, errStagePlanningHeld) || !errors.Is(err, stageadmission.ErrApprovalRequired) {
+		t.Fatal("descendant planning ignored containing approval", err)
+	}
+}
+
+func TestStagePlanningAncestorHoldsAndBudgetHeadroom(t *testing.T) {
+	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionBudgetBlocked, tidev1.ConditionRescopeHold, tidev1.ConditionCulled, "budget headroom"} {
+		t.Run(hold, func(t *testing.T) {
+			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "ns", UID: "project-uid"}}
+			outer := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer"}}
+			local := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "inner"}}
+			ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{outer, local}}
+			r := &StageReconciler{Deps: PlannerReconcilerDeps{Reservations: budget.NewReservationStore(), ReserveEstimateCents: 10}}
+			if err := r.stagePlanningHolds(context.Background(), ancestry); err != nil {
+				t.Fatal("unheld ancestry rejected", err)
+			}
+			if hold == "budget headroom" {
+				project.Spec.Budget.AbsoluteCapCents = 100
+				project.Status.Budget.CostSpentCents = 90
+			} else {
+				meta.SetStatusCondition(&outer.Status.Conditions, metav1.Condition{Type: hold, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "held"})
+			}
+			if err := r.stagePlanningHolds(context.Background(), ancestry); !errors.Is(err, errStagePlanningHeld) {
+				t.Fatal("ancestor hold ignored", err)
+			}
+		})
+	}
+}
+
+func TestStagePlannerCapacityUsesCurrentSubtreeAndDurableAttempts(t *testing.T) {
+	outer := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", UID: "outer"}, Spec: tidev1.StageSpec{Concurrency: &tidev1.StageConcurrency{Planner: new(int32(1))}}}
+	local := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", UID: "local"}}
+	sibling := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "sibling", UID: "sibling"}, Status: tidev1.StageStatus{PlannerExecution: &tidev1.StagePlannerExecution{State: "Requested"}}}
+	stale := sibling
+	stale.UID = "old-sibling"
+	unrelated := sibling
+	unrelated.UID = "other-root"
+	inventory := &stageadmission.ProjectInventory{Stages: []tidev1.Stage{*outer, *local, sibling, stale, unrelated}}
+	graph := &stageadmission.CurrentProjectGraph{Scopes: []stageadmission.ProjectGraphScope{
+		{Scope: tidev1.ScopeRef{UID: "outer"}, Parent: tidev1.ScopeRef{UID: "project"}},
+		{Scope: tidev1.ScopeRef{UID: "local"}, Parent: tidev1.ScopeRef{UID: "outer"}},
+		{Scope: tidev1.ScopeRef{UID: "sibling"}, Parent: tidev1.ScopeRef{UID: "outer"}},
+		{Scope: tidev1.ScopeRef{UID: "other-root"}, Parent: tidev1.ScopeRef{UID: "project"}},
+	}}
+	ancestry := &stageadmission.Ancestry{Stages: []*tidev1.Stage{outer, local}}
+	if err := checkStagePlannerCapacity(ancestry, inventory, graph); !errors.Is(err, errStagePlanningHeld) {
+		t.Fatal("ancestor ceiling ignored", err)
+	}
+	outer.Spec.Concurrency.Planner = new(int32(2))
+	if err := checkStagePlannerCapacity(ancestry, inventory, graph); err != nil {
+		t.Fatal("stale or unrelated attempt counted", err)
+	}
+	inventory.Stages[1].Status.PlannerExecution = &tidev1.StagePlannerExecution{State: "Running"}
+	local.Status.PlannerExecution = inventory.Stages[1].Status.PlannerExecution
+	if err := checkStagePlannerCapacity(ancestry, inventory, graph); err != nil {
+		t.Fatal("current attempt counted twice", err)
+	}
+	inventory.Stages[2].Status.PlannerExecution = &tidev1.StagePlannerExecution{State: "Completed"}
+	outer.Spec.Concurrency.Planner = new(int32(1))
+	if err := checkStagePlannerCapacity(ancestry, inventory, graph); err != nil {
+		t.Fatal("terminal sibling counted as active", err)
+	}
+}
+
+func TestStagePlanningCapabilityRequestsDoNotDisappear(t *testing.T) {
+	for _, capability := range []string{"MCP", "memory"} {
+		t.Run(capability, func(t *testing.T) {
+			p := &tidev1.Project{}
+			if capability == "MCP" {
+				p.Spec.MCP = &tidev1.MCPRequest{Servers: []tidev1.MCPServerRequest{{Roles: []string{rolePlanner}}}}
+			} else {
+				p.Spec.Memory = &tidev1.MemoryRequest{Mode: "project", Recall: "required"}
+			}
+			a := &stageadmission.Ancestry{Project: p, Stages: []*tidev1.Stage{{ObjectMeta: metav1.ObjectMeta{Name: "stage"}}}}
+			if err := (&StageReconciler{}).stagePlanningHolds(context.Background(), a); !errors.Is(err, errStagePlanningHeld) {
+				t.Fatal("unqualified requested capability silently omitted", err)
+			}
+		})
+	}
+}
+
+var _ = Describe("Stage planning context provenance", Label("stage-planning"), func() {
+	It("reads pinned Project context and rejects unproven sources or prerequisites", func() {
+		ctx := context.Background()
+		project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "context-project", UID: "context-project-uid"}}
+		repo, ref := admissionManifestRepository(project, []byte("immutable Project context"))
+		project.Status.Git.BaseSHA = ref.Commit
+		scope := &tidev1.Stage{Spec: tidev1.StageSpec{ContextRefs: []tidev1.StageArtifactRef{ref}}}
+		ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
+		inventory := &stageadmission.ProjectInventory{Project: project}
+		graph := &stageadmission.CurrentProjectGraph{}
+		r := &StageReconciler{}
+		Expect(r.checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph)).To(Succeed())
+		for _, fault := range []string{"hash", "base", "producer", "accepted prerequisite", "missing plan"} {
+			scope.Spec.ContextRefs = []tidev1.StageArtifactRef{ref}
+			scope.Spec.PlanningPrerequisites = nil
+			switch fault {
+			case "hash":
+				scope.Spec.ContextRefs[0].SHA256 = strings.Repeat("a", 64)
+			case "base":
+				scope.Spec.ContextRefs[0].Commit = strings.Repeat("b", 40)
+			case "producer":
+				scope.Spec.ContextRefs[0].SourceUID = "foreign-project"
+			case "accepted prerequisite":
+				scope.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Stage", Name: "other", UID: "other"}, Revision: 1, Evidence: "accepted"}}
+			case "missing plan":
+				scope.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Stage", Name: "other", UID: "other"}, Revision: 1, Evidence: "plan"}}
+			}
+			Expect(r.checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph)).NotTo(Succeed(), fault)
+		}
+	})
+})
+
+func TestStagePlanningBudgetBypass(t *testing.T) {
+	for _, scenario := range []string{"one-shot", "timed", "expired", "recovery", "billing", "stage hold"} {
+		t.Run(scenario, func(t *testing.T) {
+			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", UID: "project-uid", Annotations: map[string]string{"tideproject.k8s/bypass-budget": "true"}}}
+			project.Spec.Budget.AbsoluteCapCents = 100
+			project.Status.Budget.CostSpentCents = 100
+			project.Status.Phase = tidev1.PhaseBudgetExceeded
+			meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBudgetBlocked, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "cap reached"})
+			scope := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "stage"}}
+			store := budget.NewReservationStore()
+			wantHeld := false
+			switch scenario {
+			case "timed", "expired":
+				delete(project.Annotations, "tideproject.k8s/bypass-budget")
+				duration := time.Hour
+				if scenario == "expired" {
+					duration = -time.Hour
+					wantHeld = true
+				}
+				project.Annotations["tideproject.k8s/bypass-budget-until"] = time.Now().Add(duration).UTC().Format(time.RFC3339)
+			case "recovery":
+				store = budget.NewRecoveringReservationStore()
+				wantHeld = true
+			case "billing":
+				meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "billing hold"})
+				wantHeld = true
+			case "stage hold":
+				meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBudgetBlocked, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "Stage hold"})
+				wantHeld = true
+			}
+			deps := PlannerReconcilerDeps{Reservations: store, ReserveEstimateCents: 10}
+			r := &StageReconciler{Deps: deps}
+			err := r.stagePlanningHolds(context.Background(), &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}})
+			if errors.Is(err, errStagePlanningHeld) != wantHeld {
+				t.Fatalf("Stage planning held=%v, want %v: %v", err != nil, wantHeld, err)
+			}
+			// Root preparation performs no reservation, and has no Stage ancestor yet.
+			rootHeld := scenario == "expired" || scenario == "billing"
+			_, err = (&ProjectReconciler{Deps: deps}).stageRootPolicy(context.Background(), project)
+			if errors.Is(err, errStageRootHeld) != rootHeld {
+				t.Fatalf("root preparation held=%v, want %v: %v", err != nil, rootHeld, err)
+			}
+			if scenario == "one-shot" && project.Annotations["tideproject.k8s/bypass-budget"] != "true" {
+				t.Fatal("preparation consumed bypass without dispatch")
+			}
+		})
+	}
+}
+
+func TestStagePlanningDoesNotReserveCurrentAttemptTwice(t *testing.T) {
+	ctx := context.Background()
+	_, c, scope := stageBindFixture(t)
+	project := &tidev1.Project{}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: scope.Spec.ProjectRef.Name}, project); err != nil {
+		t.Fatal(err)
+	}
+	project.Spec.Budget.AbsoluteCapCents = 400
+	if err := c.Update(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+	store := budget.NewReservationStore()
+	store.ReserveForProject(project, scope.Status.PlannerExecution.ID, 250)
+	r := &StageReconciler{Client: c, APIReader: c, Deps: PlannerReconcilerDeps{Reservations: store, ReserveEstimateCents: 250}}
+	ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
+	if err := r.stagePlanningHolds(ctx, ancestry); err != nil {
+		t.Fatal("current 250-cent reservation counted twice against 400-cent cap", err)
+	}
+	store.ReserveForProject(project, "sibling", 150)
+	if err := r.stagePlanningHolds(ctx, ancestry); !errors.Is(err, errStagePlanningHeld) {
+		t.Fatal("additional obligation failed to block dispatch", err)
+	}
+}
+
+func TestStagePlanningRetainsClaimedAttemptBypass(t *testing.T) {
+	ctx := context.Background()
+	_, c, scope := stageBindFixture(t)
+	var project tidev1.Project
+	if err := c.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: scope.Spec.ProjectRef.Name}, &project); err != nil {
+		t.Fatal(err)
+	}
+	project.Spec.Budget.AbsoluteCapCents = 200
+	project.Annotations = map[string]string{"tideproject.k8s/stage-budget-bypass": string(project.UID) + "/" + string(scope.UID) + "/" + scope.Status.PlannerExecution.ID}
+	if err := c.Update(ctx, &project); err != nil {
+		t.Fatal(err)
+	}
+	r := &StageReconciler{Client: c, APIReader: c, Deps: PlannerReconcilerDeps{Reservations: budget.NewReservationStore(), ReserveEstimateCents: 250}}
+	if err := r.stagePlanningHolds(ctx, &stageadmission.Ancestry{Project: &project, Stages: []*tidev1.Stage{scope}}); err != nil {
+		t.Fatal("claimed attempt lost one-shot budget authority", err)
+	}
+}
+
+func TestStagePlanningCapabilityInheritance(t *testing.T) {
+	for _, scenario := range []string{"default", "generateAndFilter", "tournament", "disabled", "explicit single"} {
+		t.Run(scenario, func(t *testing.T) {
+			strategy := "tournament"
+			if scenario == "generateAndFilter" {
+				strategy = scenario
+			}
+			layers := []stageadmission.PolicyLayer{}
+			if scenario != "default" {
+				layers = append(layers, stageadmission.PolicyLayer{Source: stageadmission.PolicySource{Kind: "Project", UID: "project"}, Policy: &tidev1.StagePolicy{Planning: &tidev1.StagePlanningPolicy{Strategy: &strategy, Candidates: new(int32(2))}}})
+			}
+			if scenario == "disabled" || scenario == "explicit single" {
+				local := &tidev1.StagePlanningPolicy{Enabled: new(false)}
+				if scenario == "explicit single" {
+					local = &tidev1.StagePlanningPolicy{Strategy: new("single")}
+				}
+				layers = append(layers, stageadmission.PolicyLayer{Source: stageadmission.PolicySource{Kind: "Stage", UID: "child"}, Policy: &tidev1.StagePolicy{Planning: local}})
+			}
+			policy := stageadmission.ResolvePolicy(layers...)
+			err := checkStagePlanningCapability(policy)
+			unavailable := scenario == "generateAndFilter" || scenario == "tournament"
+			if errors.Is(err, errStageCapabilityUnavailable) != unavailable {
+				t.Fatalf("capability classification: %v", err)
+			}
+			if (unavailable || scenario == "disabled") != errors.Is(err, errStagePlanningHeld) {
+				t.Fatalf("hold classification: %v", err)
+			}
+			if scenario == "default" || scenario == "explicit single" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}

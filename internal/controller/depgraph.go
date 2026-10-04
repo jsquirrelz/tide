@@ -214,12 +214,21 @@ func buildGlobalEdges(
 		}
 	}
 
+	// The collecting callback cannot fail; read projections use the same walker
+	// with a bounded callback instead.
+	_ = walkGlobalEdges(resolver, tasks, plans, phases, func(from, to string) error { addEdge(from, to); return nil })
+	return edges
+}
+
+func walkGlobalEdges(resolver *scopeResolver, tasks []tideprojectv1alpha3.Task, plans []tideprojectv1alpha3.Plan, phases []tideprojectv1alpha3.Phase, addEdge func(string, string) error) error {
 	// 6a. Task-level DependsOn fan-out.
 	for i := range tasks {
 		t := &tasks[i]
 		for _, dep := range t.Spec.DependsOn {
 			for _, from := range resolver.resolveScope(dep) {
-				addEdge(from, t.Name)
+				if err := addEdge(from, t.Name); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -233,7 +242,9 @@ func buildGlobalEdges(
 			toTasks := resolver.tasksByPlan[p.Name]
 			for _, from := range fromTasks {
 				for _, to := range toTasks {
-					addEdge(from, to)
+					if err := addEdge(from, to); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -254,11 +265,13 @@ func buildGlobalEdges(
 			}
 			for _, from := range fromTasks {
 				for _, to := range toTasks {
-					addEdge(from, to)
+					if err := addEdge(from, to); err != nil {
+						return err
+					}
 				}
 			}
 		}
 	}
 
-	return edges
+	return nil
 }

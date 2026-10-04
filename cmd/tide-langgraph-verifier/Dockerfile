@@ -96,6 +96,9 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 COPY cmd/tide-langgraph-verifier/verifier/inference.py /app/verifier/inference.py
 COPY cmd/tide-langgraph-verifier/verifier/mcp_client.py /app/verifier/mcp_client.py
 COPY cmd/tide-langgraph-verifier/verifier/command_capture.py /app/verifier/command_capture.py
+COPY cmd/tide-langgraph-verifier/verifier/stage_task_check.py /app/verifier/stage_task_check.py
+COPY cmd/tide-langgraph-verifier/verifier/stage_outcome_check.py /app/verifier/stage_outcome_check.py
+COPY cmd/tide-langgraph-verifier/verifier/stage_emission.py /app/verifier/stage_emission.py
 COPY cmd/tide-langgraph-verifier/verifier/sandbox.py \
      cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/__main__.py \
@@ -166,7 +169,7 @@ USER 1000
 # Extended again (Phase 64 D-1) for verifier.pricing — the hand-ported
 # price table + cost formulas the envelope assembly site imports to
 # populate usage.estimatedCostCents, same forgotten-COPY class.
-RUN cd / && python -c "import verifier.mcp_client, verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence, verifier.params, verifier.reduce_prompt, verifier.pricing"
+RUN cd / && python -c "import verifier.mcp_client, verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence, verifier.params, verifier.reduce_prompt, verifier.pricing, verifier.stage_task_check, verifier.stage_outcome_check, verifier.stage_emission"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this

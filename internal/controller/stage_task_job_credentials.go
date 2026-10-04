@@ -1,0 +1,46 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	batchv1 "k8s.io/api/batch/v1"
+)
+
+// Construction records only observed credential/PVC identities and a signed
+// runtime binding. Recovery validates the retained Job instead of renewing it.
+func (r *TaskReconciler) buildStageTaskJobWithCredentials(ctx context.Context, task *tidev1.Task, project *tidev1.Project, input *stageadmission.TaskInput, pvc string) (*batchv1.Job, error) {
+	authority := r.jobAuthority()
+	refs, err := authority.stageCredentialRefsForProvider(ctx, project, input.Provider)
+	if err != nil {
+		return nil, err
+	}
+	job, err := r.buildStageTaskJob(task, project, input, refs[1].UID, pvc)
+	if err != nil {
+		return nil, err
+	}
+	if err := authority.bindCredentials(ctx, string(task.UID), task.Status.StageExecution.ID, project, job); err != nil {
+		return nil, err
+	}
+	if err := authority.bindStageJobWorkspace(ctx, job, pvc); err != nil {
+		return nil, err
+	}
+	return job, nil
+}
+
+func (r *TaskReconciler) checkStageTaskJobCredentials(ctx context.Context, project *tidev1.Project, job *batchv1.Job, pvc string) error {
+	authority := r.jobAuthority()
+	if err := authority.checkStageJobCredentials(ctx, project, job); err != nil {
+		return err
+	}
+	observed, err := authority.stageDispatchWorkspace(ctx, job.Namespace, pvc)
+	if err != nil {
+		return err
+	}
+	if job.Annotations[stageJobWorkspaceAnnotation] != string(observed.UID) {
+		return fmt.Errorf("task Job workspace identity changed")
+	}
+	return nil
+}

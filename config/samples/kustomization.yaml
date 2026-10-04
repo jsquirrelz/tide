@@ -35,4 +35,6 @@ resources:
   - tide_v1alpha3_task_epsilon.yaml
   - tide_v1alpha3_task_theta.yaml
 - tideproject_v1alpha3_mcpgrant.yaml
+# Stage runtime qualification is pending; apply only through admission once enabled.
+# - tideproject_v1alpha3_stage.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

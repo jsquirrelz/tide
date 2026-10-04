@@ -28,14 +28,16 @@ A working `kubectl` on the path is also assumed for envtest setup and cluster in
 
 ## Development workflow
 
-Four canonical entry-surface targets cover the test pyramid. Use them rather than ad-hoc `go test` invocations so CI and local runs converge.
+The canonical targets cover the test pyramid. Use them so CI and local runs converge.
 
-- `make test` — unit + envtest suite. Honors the TEST-01 30s budget; `-short` skips the slow leader-election spec.
-- `make test-int` — full integration tier (Layer A envtest specs + Layer B kind specs). Requires Docker + kind; runs under the TEST-02 budget (`INTEGRATION_TIMEOUT=1800s`, `KIND_GO_TEST_TIMEOUT=20m`).
+- `make test` — TEST-01 unit and controller helper tests, with the existing 360s package watchdog. CI measures `make test-only` against a 300s wall budget after preparation.
+- `make test-int-fast` — all nine TEST-02 groups, serially: existing Layer A envtest (10m watchdog), Stage Git protocols, native Git worktree/reference protocols, native financial protocols, Stage lifecycle controller protocols, outcome admission/activation, outcome completion/settlement/deletion, Task controller protocols, and the complete controller API suite (20m watchdog per group). Includes heavy and leader-election specs; requires no Kind cluster. Each group also has its own CI matrix job, with no flake retries.
+- `make verify-test-tiers` — inventory every top-level Go test without starting fixtures and verify that the actual Makefile selectors assign each test exactly once across TEST-01 and TEST-02. Missing, duplicate, or empty groups fail, as does an incomplete CI matrix.
+- `make test-int` — all TEST-02 groups plus Layer B Kind. Requires Docker + a dedicated Kind cluster; existing Layer B deadlines are `INTEGRATION_TIMEOUT=5700s` and `KIND_GO_TEST_TIMEOUT=90m`.
 - `make test-e2e-kind` — Phase 4 dashboard + gate-flow + tail kind E2E. Builds + helm-installs the chart against a dedicated kind cluster.
 - `make lint` — golangci-lint plus the DAG / dispatch / provider import firewalls and TIDE's custom analyzers (crosspool, providerfirewall, metric-cardinality).
 
-Run all four before sending a PR. CI runs them on every push to a PR branch.
+Run `make test`, `make test-int-fast`, `make verify-test-tiers`, and `make lint` before sending a PR. CI runs these checks on pull requests; the heavier Kind integration and E2E suites run nightly and on demand.
 
 ## Branch naming
 

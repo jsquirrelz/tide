@@ -67,3 +67,43 @@ webhooks:
     resources:
     - waves
   sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: '{{ include "tide.fullname" . }}-webhook-service'
+      namespace: '{{ .Release.Namespace }}'
+      path: /validate-tideproject-k8s-v1alpha3-stage
+  failurePolicy: Fail
+  name: vstage-v1alpha3.kb.io
+  rules:
+  - apiGroups:
+    - tideproject.k8s
+    apiVersions:
+    - v1alpha3
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - stages
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: '{{ include "tide.fullname" . }}-webhook-service'
+      namespace: '{{ .Release.Namespace }}'
+      path: /validate-tideproject-k8s-v1alpha3-task
+  failurePolicy: Fail
+  name: vtask-v1alpha3.kb.io
+  rules:
+  - apiGroups:
+    - tideproject.k8s
+    apiVersions:
+    - v1alpha3
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - tasks
+  sideEffects: None

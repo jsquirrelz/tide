@@ -1,0 +1,81 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	"k8s.io/apimachinery/pkg/util/uuid"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// Acceptance follows accounting recovery. New publication uses the development
+// dispatch gate; existing immutable acceptance remains observable during rollback.
+func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task *tidev1.Task) (bool, ctrl.Result, error) {
+	e := task.Status.StageCheckExecution
+	if e == nil || e.State != stageExecutionCompleted || !e.Settled || e.Output == nil {
+		return false, ctrl.Result{}, nil
+	}
+	result := ctrl.Result{RequeueAfter: 30 * time.Second}
+	if r.Deps.CompletionReader == nil {
+		return true, result, fmt.Errorf("task acceptance requires authoritative reads")
+	}
+	project, err := r.stageTaskCompletionProject(ctx, task)
+	if err != nil {
+		return true, result, err
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+	if err != nil {
+		return true, result, err
+	}
+	out, err := stageadmission.ReadTaskCheckOutput(ctx, repo, task, *e.Output)
+	if err != nil {
+		return true, result, err
+	}
+	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved {
+		return false, ctrl.Result{}, nil
+	}
+	if !r.StageTaskDispatchEnabled {
+		_, _, err := stageadmission.ReadTaskAcceptance(ctx, repo, task.Namespace, *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, task.Status.StageExecution.ID)
+		if errors.Is(err, stageadmission.ErrTaskAcceptanceMissing) {
+			return false, ctrl.Result{}, nil
+		}
+		if err != nil {
+			return true, result, err
+		}
+	}
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
+	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
+		return true, ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	if err != nil {
+		return true, result, err
+	}
+	err = lease.Run(ctx, func(ctx context.Context) error {
+		var current tidev1.Task
+		if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
+			return err
+		}
+		if current.UID != task.UID || current.ResourceVersion != task.ResourceVersion {
+			return fmt.Errorf("task changed before acceptance")
+		}
+		observed, err := r.observeStageTaskAcceptance(ctx, repo, &current, project, lease)
+		if err != nil {
+			return err
+		}
+		if !observed && r.StageTaskDispatchEnabled {
+			if err := r.publishStageTaskAcceptance(ctx, repo, &current, project, lease); err != nil {
+				return err
+			}
+		} else if !observed {
+			return stageadmission.ErrTaskAcceptanceMissing
+		}
+		return r.recordStageTaskAcceptance(ctx, &current, lease)
+	})
+	return true, result, err
+}

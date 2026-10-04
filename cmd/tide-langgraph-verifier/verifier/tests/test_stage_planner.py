@@ -1,0 +1,310 @@
+import json
+from datetime import datetime, timezone
+
+import pytest
+
+from verifier.planner_prompt import render_planner_system_prompt
+
+
+def proposal():
+    return {
+        "version": 1,
+        "planningMarkdown": "# Deliver the outcome",
+        "acceptance": [{"id": "done", "description": "The output passes its check"}],
+        "manifest": {
+            "manifestVersion": 1,
+            "childMode": "tasks",
+            "children": [
+                {
+                    "childKey": "work",
+                    "spec": {
+                        "promptPath": "prompts/work.md",
+                        "filesTouched": ["out.txt"],
+                        "declaredOutputPaths": ["out.txt"],
+                    },
+                }
+            ],
+        },
+        "taskPrompts": {"prompts/work.md": "Produce out.txt and verify its contents"},
+    }
+
+
+def test_stage_prompt_has_its_own_emission_contract():
+    prompt = render_planner_system_prompt("stage")
+    assert "StagePlannerEmission" in prompt
+    assert "planRef" not in prompt
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "membership",
+        "missing prompt",
+        "extra prompt",
+        "duplicate key",
+        "empty",
+        "acceptance",
+        "over fanout",
+        "legacy",
+    ],
+)
+def test_stage_emission_rejects_invalid_batches(mutation):
+    from verifier.stage_emission import parse_emission
+
+    body = proposal()
+    if mutation == "membership":
+        body["manifest"]["children"][0]["spec"]["planRef"] = "legacy"
+    elif mutation == "missing prompt":
+        body["taskPrompts"] = {}
+    elif mutation == "extra prompt":
+        body["taskPrompts"]["other.md"] = "unrelated"
+    elif mutation == "duplicate key":
+        body["manifest"]["children"] *= 2
+    elif mutation == "empty":
+        body["manifest"]["children"] = []
+        body["taskPrompts"] = {}
+    elif mutation == "acceptance":
+        body["acceptance"] = []
+    elif mutation == "over fanout":
+        body["manifest"]["children"] *= 17
+    else:
+        body = {
+            "children": [
+                {"kind": "Task", "name": "work", "spec": {"planRef": "legacy"}}
+            ],
+            "planning_markdown": "Legacy plan",
+        }
+    with pytest.raises(ValueError):
+        parse_emission(json.dumps(body))
+
+
+def test_stage_emission_preserves_tasks_and_nested_stages():
+    from verifier.stage_emission import parse_emission
+
+    body = proposal()
+    parsed = parse_emission(json.dumps(body))
+    assert parsed.model_dump(mode="json", exclude_none=True) == body
+    body["manifest"] = {
+        "manifestVersion": 1,
+        "childMode": "stages",
+        "children": [
+            {
+                "childKey": "subgoal",
+                "spec": {"title": "Subgoal", "goal": "Deliver independent work"},
+            }
+        ],
+    }
+    body.pop("taskPrompts")
+    assert (
+        parse_emission(json.dumps(body)).model_dump(mode="json", exclude_none=True)
+        == body
+    )
+
+
+def test_stage_emission_rejects_duplicate_json_and_oversized_utf8():
+    from verifier.stage_emission import parse_emission
+
+    raw = json.dumps(proposal()).replace('"version": 1', '"version": 1, "version": 1')
+    with pytest.raises(ValueError):
+        parse_emission(raw)
+    body = proposal()
+    body["planningMarkdown"] = "é" * 40000
+    with pytest.raises(ValueError):
+        parse_emission(json.dumps(body))
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_stage_dispatch_terminal_output_is_separate(tmp_path, envelope_in_dict, valid):
+    from verifier import __main__ as entrypoint
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(
+        json.dumps(
+            envelope_in_dict(
+                role="planner",
+                level="stage",
+                attemptID="tide-stage-plan-fixture",
+                provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+            )
+        )
+    )
+    body = proposal()
+    if not valid:
+        body["taskPrompts"] = {}
+
+    def run(model, prompt, **kwargs):
+        kwargs["usage_sink"].update(
+            input_tokens=7,
+            output_tokens=3,
+            cache_read_tokens=0,
+            cache_creation_tokens=0,
+            iterations=1,
+        )
+        return json.dumps(body)
+
+    stub = tmp_path / "termination-log"
+    code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(stub),
+        build_model=lambda env: object(),
+        run_agent_fn=run,
+    )
+    assert code == (0 if valid else 1)
+    out = json.loads((tmp_path / "out.json").read_text())
+    receipt = json.loads(stub.read_text())
+    source = json.loads(in_path.read_text())
+    assert out["taskUID"] == source["taskUID"]
+    assert out["attemptID"] == source["attemptID"]
+    completed = datetime.fromisoformat(out["completedAt"].replace("Z", "+00:00"))
+    assert completed.utcoffset().total_seconds() == 0
+    assert 0 <= (datetime.now(timezone.utc) - completed).total_seconds() < 30
+    assert out["usage"]["inputTokens"] == receipt["usage"]["inputTokens"] == 7
+    assert "childCRDs" not in out and "planningArtifact" not in out
+    assert not (tmp_path / "children").exists()
+    if valid:
+        assert out["stageProposal"] == body
+    else:
+        assert "stageProposal" not in out and out["terminalReason"] == "invalid_output"
+
+
+def test_stage_agent_uses_read_tools_and_stage_response(monkeypatch):
+    from verifier import agent
+    from verifier.stage_emission import StagePlannerEmission
+
+    captured = {}
+
+    class Graph:
+        def invoke(self, *args, **kwargs):
+            return {
+                "structured_response": StagePlannerEmission.model_validate(proposal()),
+                "messages": [],
+            }
+
+    def build(model, **kwargs):
+        captured.update(kwargs)
+        return Graph()
+
+    monkeypatch.setattr(agent, "create_agent", build)
+    raw = agent.run_agent(
+        object(), "Deliver the outcome", role="planner", level="stage"
+    )
+    assert json.loads(raw) == proposal()
+    assert captured["response_format"].schema is StagePlannerEmission
+    assert {tool.name for tool in captured["tools"]} == {"git_read", "read_file"}
+
+
+def test_empty_stage_proposal_requires_committed_no_work_evidence():
+    from verifier.stage_emission import parse_emission
+
+    body = proposal()
+    body["manifest"]["children"] = []
+    body["taskPrompts"] = {}
+    body["noWork"] = {
+        "reason": "Outcome already satisfied",
+        "evidenceRefs": [
+            {
+                "path": "result.md",
+                "commit": "a" * 40,
+                "sha256": "b" * 64,
+                "sourceUID": "prior-evidence",
+            }
+        ],
+    }
+    assert parse_emission(json.dumps(body)).noWork is not None
+    body["noWork"]["evidenceRefs"] = []
+    with pytest.raises(ValueError):
+        parse_emission(json.dumps(body))
+
+
+def test_stage_wire_golden_is_shared_with_go(tmp_path):
+    from pathlib import Path
+    from verifier.envelope import write_envelope_out
+    from verifier.stage_emission import parse_emission
+
+    golden = json.loads(
+        (
+            Path(__file__).resolve().parents[4]
+            / "pkg/dispatch/testdata/stage_planner_envelope.json"
+        ).read_text()
+    )
+    parsed = parse_emission(json.dumps(golden["stageProposal"]))
+    target = tmp_path / "out.json"
+    write_envelope_out(
+        target,
+        exit_code=0,
+        result="Stage proposal emitted",
+        terminal_reason="completed",
+        stage_proposal=parsed.model_dump(mode="json", exclude_none=True),
+    )
+    assert json.loads(target.read_text()) == golden
+
+
+def test_stage_rung_rejected_before_model_or_worktree(tmp_path, envelope_in_dict):
+    from verifier import __main__ as entrypoint
+
+    source = tmp_path / "in.json"
+    source.write_text(
+        json.dumps(envelope_in_dict(role="planner", level="stage", rung="plan"))
+    )
+
+    def forbidden(env):
+        raise AssertionError("Stage rung reached model construction")
+
+    code = entrypoint.main(
+        in_path=str(source),
+        termination_message_path=str(tmp_path / "stub"),
+        build_model=forbidden,
+    )
+    assert code != 0
+    assert not (tmp_path / "children").exists()
+
+
+@pytest.mark.parametrize(
+    "dependency",
+    [
+        {
+            "target": {"kind": "Project", "name": "project", "uid": "project-uid"},
+            "revision": 1,
+            "evidence": "accepted",
+        },
+        {"childKey": "sibling", "revision": 1, "evidence": "accepted"},
+    ],
+)
+def test_stage_dependency_transport_matches_go_restrictions(dependency):
+    from verifier.stage_emission import parse_emission
+
+    body = proposal()
+    body["manifest"]["children"][0]["spec"]["executionDependencies"] = [dependency]
+    with pytest.raises(ValueError):
+        parse_emission(json.dumps(body))
+
+
+@pytest.mark.parametrize("failure", ["tool", "exhausted"])
+def test_stage_agent_failure_retains_execution_identity(tmp_path, envelope_in_dict, failure):
+    from verifier import __main__ as entrypoint
+    from verifier import agent
+
+    body = envelope_in_dict(
+        role="planner", level="stage", attemptID="tide-stage-plan-failed",
+        provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
+    )
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(body))
+
+    def run(model, prompt, **kwargs):
+        kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
+        if failure == "exhausted":
+            raise agent.EmissionExhaustedError("fixture exhaustion")
+        raise RuntimeError("fixture tool failure")
+
+    code = entrypoint.main(
+        in_path=str(source), termination_message_path=str(tmp_path / "stub"),
+        build_model=lambda env: object(), run_agent_fn=run,
+    )
+    assert code == 1
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["taskUID"] == body["taskUID"]
+    assert out["attemptID"] == body["attemptID"]
+    assert out["terminalReason"] == ("invalid_output" if failure == "exhausted" else "tool_failure")
+    assert out["usage"]["inputTokens"] == 7
+    assert datetime.fromisoformat(out["completedAt"].replace("Z", "+00:00")).utcoffset().total_seconds() == 0

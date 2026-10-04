@@ -1,0 +1,105 @@
+package controller
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	. "github.com/onsi/gomega"
+	batchv1 "k8s.io/api/batch/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project, job *batchv1.Job, ready *bool, accept bool) {
+	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+	Expect(err).NotTo(HaveOccurred())
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
+	Expect(err).NotTo(HaveOccurred())
+	in, err := input.Envelope(task.Status.StageCheckExecution)
+	Expect(err).NotTo(HaveOccurred())
+	executor := task.Status.StageExecution.DeepCopy()
+	checkID := task.Status.StageCheckExecution.ID
+	fixtureStageTaskCheckTerminalOutput(r.StageWorkspaceRoot, task, job, *in.StageTaskCheck, input.CandidateCommit, accept)
+	r.StageTaskDispatchEnabled = false
+	*ready = false
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	spent := project.Status.Budget.CostSpentCents
+	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold new work"})
+	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+	fault := &stageTaskDispatchFault{Client: k8sClient, lane: "verifier", failure: errors.New("lost independent completion response")}
+	r.Client = fault
+	interruptions := make([]map[string]any, 0, 4)
+	for _, boundary := range []string{"check-output", "project-pending", "check-settlement", "project-clear"} {
+		fault.boundary = boundary
+		_, _, err := r.reconcileStageTaskCheckCompletion(ctx, task)
+		Expect(errors.Is(err, fault.failure)).To(BeTrue(), "%s: %v", boundary, err)
+		Expect(fault.boundary).To(BeEmpty(), boundary)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(reflect.DeepEqual(task.Status.StageExecution, executor)).To(BeTrue())
+		interruptions = append(interruptions, map[string]any{"boundary": boundary, "taskResourceVersion": task.ResourceVersion, "checkExecution": task.Status.StageCheckExecution.DeepCopy(), "projectResourceVersion": project.ResourceVersion, "budget": project.Status.Budget})
+	}
+	// Reconciliation itself finishes the retained archive while all new dispatch
+	// remains disabled. Repetition cannot charge this exact check a second time.
+	for range 2 {
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(spent + 13))
+		Expect(project.Status.Budget.PendingUsage).To(BeNil())
+		Expect(task.Status.StageCheckExecution.Settled).To(BeTrue())
+		Expect(*task.Status.StageCheckExecution.SettledCostCents).To(Equal(int64(13)))
+		Expect(task.Status.LoopStatus.CostCents).To(Equal(*executor.SettledCostCents + 13))
+		Expect(task.Status.StageCheckExecution.ID).To(Equal(checkID))
+		Expect(reflect.DeepEqual(task.Status.StageExecution, executor)).To(BeTrue())
+		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeFalse())
+	}
+	Expect(readStageTaskCheckSettlement(ctx, repo, task)).To(Succeed())
+	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
+	ref, _, err := stageadmission.ReadTaskCheckSettlement(ctx, repo, task.Namespace, *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, checkID)
+	Expect(err).NotTo(HaveOccurred())
+	if path := os.Getenv("TIDE_STAGE_TASK_CHECK_COMPLETION_EVIDENCE"); path != "" {
+		raw, err := json.MarshalIndent(map[string]any{"qualification": "envtest check completion and exact 13-cent debit; fixture native REPAIRABLE transport and terminal Job; no Pod, inference or Task acceptance", "task": task, "project": project, "settlement": ref, "interruptions": interruptions}, "", "  ")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(path, append(raw, '\n'), 0600)).To(Succeed())
+	}
+	if accept {
+		assertStageTaskAcceptedAPI(ctx, r, task, project)
+	}
+}
+
+func fixtureStageTaskCheckTerminalOutput(root string, task *tidev1.Task, job *batchv1.Job, check dispatch.StageTaskCheckContext, candidate string, accept bool) {
+	finished := time.Now().UTC().Truncate(time.Second)
+	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), LoopRunID: string(task.UID), AttemptID: check.ID,
+		ExitCode: 0, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: finished, Usage: dispatch.Usage{InputTokens: 16, OutputTokens: 4, EstimatedCostCents: 13},
+		Verdict: &dispatch.GateDecision{Verdict: dispatch.VerdictRepairable}, Git: &dispatch.GitOutput{HeadSHA: candidate},
+		StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: check, JobUID: string(job.UID), CheckedCommit: candidate, Commands: []dispatch.StageTaskCommandResult{{Command: "test -f out.txt", ExitCode: 1}}}}
+	if accept {
+		out.Verdict.Verdict = dispatch.VerdictApproved
+		out.StageTaskCheck.Commands[0].ExitCode = 0
+		out.StageTaskCheck.Artifacts = []dispatch.StageTaskArtifactCheck{{Path: "out.txt", SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("fixture produced Task output\n")))}}
+	}
+	raw, err := json.Marshal(out)
+	Expect(err).NotTo(HaveOccurred())
+	path := filepath.Join(root, task.Spec.ProjectRef.UID, "workspace", "envelopes", check.ID, "out.json")
+	Expect(os.MkdirAll(filepath.Dir(path), 0750)).To(Succeed())
+	Expect(os.WriteFile(path, raw, 0600)).To(Succeed())
+	job.Status.Succeeded = 1
+	job.Status.StartTime = task.Status.StageCheckExecution.DispatchStartedAt.DeepCopy()
+	job.Status.CompletionTime = new(metav1.NewTime(finished))
+	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: *job.Status.CompletionTime}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: *job.Status.CompletionTime}}
+	Expect(k8sClient.Status().Update(context.Background(), job)).To(Succeed())
+}

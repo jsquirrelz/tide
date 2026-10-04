@@ -11,12 +11,15 @@ resources:
 - bases/tideproject.k8s_systemcandidates.yaml
 - bases/tideproject.k8s_systemexperiments.yaml
 - bases/tideproject.k8s_mcpgrants.yaml
+- bases/tideproject.k8s_stages.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:
 # [WEBHOOK] To enable webhook, uncomment all the sections with [WEBHOOK] prefix.
 # patches here are for enabling the conversion webhook for each CRD
 - path: patches/webhook_in_plans.yaml
+- path: patches/webhook_in_stages.yaml
+- path: patches/webhook_in_tasks.yaml
 # +kubebuilder:scaffold:crdkustomizewebhookpatch
 
 # [WEBHOOK] To enable webhook, uncomment the following section

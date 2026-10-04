@@ -8,6 +8,18 @@ metadata:
   labels:
   {{- include "tide-crds.labels" . | nindent 4 }}
 spec:
+  conversion:
+    strategy: Webhook
+    webhook:
+      clientConfig:
+        service:
+          name: webhook-service
+          namespace: '{{ .Release.Namespace }}s{{ .Release.Namespace }}y{{ .Release.Namespace
+            }}s{{ .Release.Namespace }}t{{ .Release.Namespace }}e{{ .Release.Namespace
+            }}m{{ .Release.Namespace }}'
+          path: /convert
+      conversionReviewVersions:
+      - v1
   group: tideproject.k8s
   names:
     kind: Task
@@ -183,6 +195,61 @@ spec:
                     - xai
                     type: string
                 type: object
+              executionDependencies:
+                description: ExecutionDependencies pin accepted outcomes in the Stage
+                  topology.
+                items:
+                  description: StagePrerequisite pins the required evidence of a particular
+                    scope revision.
+                  properties:
+                    evidence:
+                      enum:
+                      - plan
+                      - accepted
+                      type: string
+                    revision:
+                      format: int64
+                      minimum: 1
+                      type: integer
+                    target:
+                      description: ScopeRef pins a namespaced resource incarnation.
+                        Namespace is local to its referrer.
+                      properties:
+                        kind:
+                          enum:
+                          - Project
+                          - Stage
+                          - Task
+                          type: string
+                        name:
+                          maxLength: 253
+                          minLength: 1
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                          type: string
+                        uid:
+                          maxLength: 128
+                          minLength: 1
+                          type: string
+                      required:
+                      - kind
+                      - name
+                      - uid
+                      type: object
+                  required:
+                  - evidence
+                  - revision
+                  - target
+                  type: object
+                  x-kubernetes-validations:
+                  - message: Project completion cannot be a prerequisite
+                    rule: self.target.kind != 'Project'
+                  - message: plan evidence requires a Stage target
+                    rule: self.evidence != 'plan' || self.target.kind == 'Stage'
+                maxItems: 32
+                type: array
+                x-kubernetes-validations:
+                - message: execution dependencies require accepted evidence
+                  rule: self.all(d, d.evidence == 'accepted')
               filesTouched:
                 description: FilesTouched declares the workspace paths this Task intends
                   to write (D-F2).
@@ -248,6 +315,35 @@ spec:
                 x-kubernetes-validations:
                 - message: parent Plan reference is immutable
                   rule: self == oldSelf
+              projectRef:
+                description: ProjectRef pins the Project incarnation for a Stage-owned
+                  Task.
+                properties:
+                  kind:
+                    enum:
+                    - Project
+                    - Stage
+                    - Task
+                    type: string
+                  name:
+                    maxLength: 253
+                    minLength: 1
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                    type: string
+                  uid:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                required:
+                - kind
+                - name
+                - uid
+                type: object
+                x-kubernetes-validations:
+                - message: Task projectRef must identify a Project
+                  rule: self.kind == 'Project'
+                - message: Task Project reference is immutable
+                  rule: self == oldSelf
               promptPath:
                 description: |-
                   PromptPath is the PVC-relative path (under the per-Project workspace root)
@@ -289,6 +385,40 @@ spec:
                   Empty for Tasks authored before Phase 20 or where the parent planner
                   emitted no SharedContext; omitempty keeps older CRD objects small.
                 type: string
+              stageRef:
+                description: StageRef binds this Task to one immutable Stage revision
+                  and child key.
+                properties:
+                  childKey:
+                    maxLength: 64
+                    minLength: 1
+                    type: string
+                  name:
+                    maxLength: 253
+                    minLength: 1
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                    type: string
+                  planDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  revision:
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  uid:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                required:
+                - childKey
+                - name
+                - planDigest
+                - revision
+                - uid
+                type: object
+                x-kubernetes-validations:
+                - message: parent Stage revision membership is immutable
+                  rule: self == oldSelf
               tidepool:
                 description: |-
                   Tidepool declares this Task's membership in an N-way fan-out group
@@ -533,13 +663,24 @@ spec:
             required:
             - declaredOutputPaths
             - filesTouched
-            - planRef
             - promptPath
             type: object
             x-kubernetes-validations:
             - message: 'cull marker is immutable once set (D-06: culled is terminal;
                 rescope the parent to recover)'
               rule: '!has(oldSelf.culled) || (has(self.culled) && self.culled == oldSelf.culled)'
+            - message: exactly one of planRef or stageRef is required
+              rule: has(self.planRef) != has(self.stageRef)
+            - message: projectRef is required only for Stage-owned Tasks
+              rule: has(self.stageRef) == has(self.projectRef)
+            - message: Task ownership mode is immutable
+              rule: has(self.stageRef) == has(oldSelf.stageRef)
+            - message: Stage Tasks use typed executionDependencies
+              rule: '!has(self.stageRef) || !has(self.dependsOn) || size(self.dependsOn)
+                == 0'
+            - message: typed executionDependencies require Stage ownership
+              rule: has(self.stageRef) || !has(self.executionDependencies) || size(self.executionDependencies)
+                == 0
           status:
             description: status defines the observed state of Task
             properties:
@@ -997,6 +1138,595 @@ spec:
                   (retryOrExhaustTournamentMerge), and the fresh object carries empty
                   status, so a stale marker can never leak across a retry.
                 type: string
+              stageCheckExecution:
+                description: |-
+                  StageCheckExecution is independent from StageExecution. Retain its exact
+                  charge and archive before replacing it, including after Unknown settlement.
+                properties:
+                  attempt:
+                    format: int32
+                    maximum: 2147483647
+                    minimum: 1
+                    type: integer
+                  dispatchStartedAt:
+                    description: |-
+                      DispatchStartedAt means Job creation may have been attempted. Missing Job
+                      evidence after this point must be recovered conservatively, never recreated.
+                    format: date-time
+                    type: string
+                  executorID:
+                    description: ExecutorID, Job UID and input identify the settled
+                      original executor.
+                    maxLength: 253
+                    minLength: 1
+                    pattern: ^tide-stage-task-[a-f0-9]{40}$
+                    type: string
+                  executorInput:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  executorJobUID:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  finishedAt:
+                    format: date-time
+                    type: string
+                  id:
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                  input:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  jobName:
+                    maxLength: 63
+                    minLength: 1
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                    type: string
+                  jobUID:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  output:
+                    description: Output is the terminal envelope artifact, not an admitted
+                      plan or usage acknowledgement.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  ownerUID:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  parent:
+                    description: TaskStageRef identifies immutable parent revision membership
+                      in Stage mode.
+                    properties:
+                      childKey:
+                        maxLength: 64
+                        minLength: 1
+                        type: string
+                      name:
+                        maxLength: 253
+                        minLength: 1
+                        pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                        type: string
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      uid:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - childKey
+                    - name
+                    - planDigest
+                    - revision
+                    - uid
+                    type: object
+                  requestedAt:
+                    format: date-time
+                    type: string
+                  reservation:
+                    description: Reservation is absent for an unreserved prepared intent.
+                    properties:
+                      cents:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      reservedAt:
+                        format: date-time
+                        type: string
+                    required:
+                    - cents
+                    - reservedAt
+                    type: object
+                  settled:
+                    description: Settled is written only after durable Project accounting
+                      acknowledges this attempt.
+                    type: boolean
+                  settledCostCents:
+                    description: |-
+                      SettledCostCents is this attempt's exact Project charge, copied from the
+                      pending settlement in the same acknowledgement patch as Settled. It is
+                      not an additional tally. Nil means a historical receipt lacks attribution.
+                    format: int64
+                    minimum: 0
+                    type: integer
+                  state:
+                    enum:
+                    - Requested
+                    - Running
+                    - Completed
+                    - Failed
+                    - Unknown
+                    type: string
+                required:
+                - attempt
+                - executorID
+                - executorInput
+                - executorJobUID
+                - id
+                - input
+                - jobName
+                - ownerUID
+                - parent
+                - requestedAt
+                - state
+                type: object
+                x-kubernetes-validations:
+                - message: input must belong to the execution owner
+                  rule: self.input.sourceUID == self.ownerUID
+                - message: output must bind this execution
+                  rule: '!has(self.output) || (self.output.sourceUID == self.ownerUID
+                    && has(self.output.executionID) && self.output.executionID == self.id)'
+                - message: terminal state requires finishedAt and active state forbids
+                    it
+                  rule: (self.state in ['Completed', 'Failed', 'Unknown']) == has(self.finishedAt)
+                - message: completed execution requires output evidence
+                  rule: self.state != 'Completed' || has(self.output)
+                - message: only terminal executions carry output
+                  rule: '!has(self.output) || self.state in [''Completed'', ''Failed'',
+                    ''Unknown'']'
+                - message: active execution cannot be settled
+                  rule: '!has(self.settled) || !self.settled || self.state in [''Completed'',
+                    ''Failed'', ''Unknown'']'
+                - message: running execution requires an observed Job UID
+                  rule: self.state != 'Running' || has(self.jobUID)
+                - message: requested execution cannot have an observed Job UID
+                  rule: self.state != 'Requested' || !has(self.jobUID)
+                - message: completion cannot precede request
+                  rule: '!has(self.finishedAt) || self.finishedAt >= self.requestedAt'
+                - message: execution inputs are immutable
+                  rule: self.id != oldSelf.id || (self.ownerUID == oldSelf.ownerUID
+                    && self.input == oldSelf.input && self.parent.revision == oldSelf.parent.revision
+                    && self.attempt == oldSelf.attempt && self.jobName == oldSelf.jobName
+                    && self.requestedAt == oldSelf.requestedAt)
+                - message: observed Job identity is immutable
+                  rule: self.id != oldSelf.id || !has(oldSelf.jobUID) || (has(self.jobUID)
+                    && self.jobUID == oldSelf.jobUID)
+                - message: terminal receipt is immutable
+                  rule: self.id != oldSelf.id || !(oldSelf.state in ['Completed', 'Failed',
+                    'Unknown']) || (self.state == oldSelf.state && self.finishedAt ==
+                    oldSelf.finishedAt && has(self.output) == has(oldSelf.output) &&
+                    (!has(oldSelf.output) || self.output == oldSelf.output))
+                - message: running execution cannot rewind
+                  rule: self.id != oldSelf.id || oldSelf.state != 'Running' || self.state
+                    != 'Requested'
+                - message: settlement acknowledgement cannot rewind
+                  rule: self.id != oldSelf.id || !has(oldSelf.settled) || !oldSelf.settled
+                    || (has(self.settled) && self.settled)
+                - message: replacement requires a settled terminal attempt and next
+                    counter
+                  rule: self.id == oldSelf.id || (oldSelf.state in ['Completed', 'Failed',
+                    'Unknown'] && has(oldSelf.settled) && oldSelf.settled && self.state
+                    == 'Requested' && !has(self.dispatchStartedAt) && self.attempt ==
+                    oldSelf.attempt + 1 && self.parent.revision >= oldSelf.parent.revision
+                    && self.ownerUID == oldSelf.ownerUID)
+                - message: reservation cannot precede request
+                  rule: '!has(self.reservation) || self.reservation.reservedAt >= self.requestedAt'
+                - message: dispatch requires a prior reservation
+                  rule: '!has(self.dispatchStartedAt) || (has(self.reservation) && self.dispatchStartedAt
+                    >= self.reservation.reservedAt)'
+                - message: completion cannot precede reservation
+                  rule: '!has(self.finishedAt) || !has(self.reservation) || self.finishedAt
+                    >= self.reservation.reservedAt'
+                - message: completion cannot precede dispatch
+                  rule: '!has(self.finishedAt) || !has(self.dispatchStartedAt) || self.finishedAt
+                    >= self.dispatchStartedAt'
+                - message: reserved running execution requires dispatch receipt
+                  rule: '!has(self.reservation) || self.state != ''Running'' || has(self.dispatchStartedAt)'
+                - message: reservation receipt is immutable
+                  rule: self.id != oldSelf.id || !has(oldSelf.reservation) || (has(self.reservation)
+                    && self.reservation == oldSelf.reservation)
+                - message: reservation must be recorded before execution
+                  rule: self.id != oldSelf.id || has(oldSelf.reservation) || !has(self.reservation)
+                    || (oldSelf.state == 'Requested' && self.state == 'Requested')
+                - message: dispatch receipt is immutable
+                  rule: self.id != oldSelf.id || !has(oldSelf.dispatchStartedAt) ||
+                    (has(self.dispatchStartedAt) && self.dispatchStartedAt == oldSelf.dispatchStartedAt)
+                - message: dispatch must be recorded after durable reservation and before
+                    execution
+                  rule: self.id != oldSelf.id || has(oldSelf.dispatchStartedAt) || !has(self.dispatchStartedAt)
+                    || (oldSelf.state == 'Requested' && self.state == 'Requested' &&
+                    has(oldSelf.reservation))
+                - message: Task execution membership is immutable
+                  rule: self.parent == oldSelf.parent
+                - message: running Task execution requires reservation and dispatch
+                    receipts
+                  rule: self.state != 'Running' || (has(self.reservation) && has(self.dispatchStartedAt))
+                - message: check input must be a retained independent snapshot
+                  rule: self.input.path == 'task-check-input.json' && !has(self.input.executionID)
+                - message: invalid Stage Task check execution identity
+                  rule: self.id == self.jobName && self.id.matches('^tide-stage-check-[a-f0-9]{40}$')
+                - message: charged cost requires settlement acknowledgement
+                  rule: '!has(self.settledCostCents) || (has(self.settled) && self.settled)'
+                - message: settled attempt cost is immutable
+                  rule: self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents)
+                    && self.settledCostCents == oldSelf.settledCostCents)
+                - message: check executor identity is immutable
+                  rule: self.id != oldSelf.id || self.executorID == oldSelf.executorID
+                - message: check executor Job identity is immutable
+                  rule: self.id != oldSelf.id || self.executorJobUID == oldSelf.executorJobUID
+                - message: check executor input is immutable
+                  rule: self.id != oldSelf.id || self.executorInput == oldSelf.executorInput
+                - message: check must pin its owner's retained executor input
+                  rule: self.executorInput.sourceUID == self.ownerUID && self.executorInput.path
+                    == 'task-input.json' && !has(self.executorInput.executionID)
+                - message: check requires an independent Job UID
+                  rule: '!has(self.jobUID) || self.jobUID != self.executorJobUID'
+                - message: check acknowledgement requires exact charged cost
+                  rule: '!has(self.settled) || !self.settled || has(self.settledCostCents)'
+              stageExecution:
+                description: StageExecution is the bounded current executor attempt
+                  for Stage-owned Tasks.
+                properties:
+                  attempt:
+                    format: int32
+                    maximum: 2147483647
+                    minimum: 1
+                    type: integer
+                  dispatchStartedAt:
+                    description: |-
+                      DispatchStartedAt means Job creation may have been attempted. Missing Job
+                      evidence after this point must be recovered conservatively, never recreated.
+                    format: date-time
+                    type: string
+                  finishedAt:
+                    format: date-time
+                    type: string
+                  id:
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                  input:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  jobName:
+                    maxLength: 63
+                    minLength: 1
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                    type: string
+                  jobUID:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  output:
+                    description: Output is the terminal envelope artifact, not an admitted
+                      plan or usage acknowledgement.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  ownerUID:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  parent:
+                    description: TaskStageRef identifies immutable parent revision membership
+                      in Stage mode.
+                    properties:
+                      childKey:
+                        maxLength: 64
+                        minLength: 1
+                        type: string
+                      name:
+                        maxLength: 253
+                        minLength: 1
+                        pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                        type: string
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      uid:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - childKey
+                    - name
+                    - planDigest
+                    - revision
+                    - uid
+                    type: object
+                  requestedAt:
+                    format: date-time
+                    type: string
+                  reservation:
+                    description: Reservation is absent for an unreserved prepared intent.
+                    properties:
+                      cents:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      reservedAt:
+                        format: date-time
+                        type: string
+                    required:
+                    - cents
+                    - reservedAt
+                    type: object
+                  settled:
+                    description: Settled is written only after durable Project accounting
+                      acknowledges this attempt.
+                    type: boolean
+                  settledCostCents:
+                    description: |-
+                      SettledCostCents is this attempt's exact Project charge, copied from the
+                      pending settlement in the same acknowledgement patch as Settled. It is
+                      not an additional tally. Nil means a historical receipt lacks attribution.
+                    format: int64
+                    minimum: 0
+                    type: integer
+                  state:
+                    enum:
+                    - Requested
+                    - Running
+                    - Completed
+                    - Failed
+                    - Unknown
+                    type: string
+                required:
+                - attempt
+                - id
+                - input
+                - jobName
+                - ownerUID
+                - parent
+                - requestedAt
+                - state
+                type: object
+                x-kubernetes-validations:
+                - message: input must belong to the execution owner
+                  rule: self.input.sourceUID == self.ownerUID
+                - message: output must bind this execution
+                  rule: '!has(self.output) || (self.output.sourceUID == self.ownerUID
+                    && has(self.output.executionID) && self.output.executionID == self.id)'
+                - message: terminal state requires finishedAt and active state forbids
+                    it
+                  rule: (self.state in ['Completed', 'Failed', 'Unknown']) == has(self.finishedAt)
+                - message: completed execution requires output evidence
+                  rule: self.state != 'Completed' || has(self.output)
+                - message: only terminal executions carry output
+                  rule: '!has(self.output) || self.state in [''Completed'', ''Failed'',
+                    ''Unknown'']'
+                - message: active execution cannot be settled
+                  rule: '!has(self.settled) || !self.settled || self.state in [''Completed'',
+                    ''Failed'', ''Unknown'']'
+                - message: running execution requires an observed Job UID
+                  rule: self.state != 'Running' || has(self.jobUID)
+                - message: requested execution cannot have an observed Job UID
+                  rule: self.state != 'Requested' || !has(self.jobUID)
+                - message: completion cannot precede request
+                  rule: '!has(self.finishedAt) || self.finishedAt >= self.requestedAt'
+                - message: execution inputs are immutable
+                  rule: self.id != oldSelf.id || (self.ownerUID == oldSelf.ownerUID
+                    && self.input == oldSelf.input && self.parent.revision == oldSelf.parent.revision
+                    && self.attempt == oldSelf.attempt && self.jobName == oldSelf.jobName
+                    && self.requestedAt == oldSelf.requestedAt)
+                - message: observed Job identity is immutable
+                  rule: self.id != oldSelf.id || !has(oldSelf.jobUID) || (has(self.jobUID)
+                    && self.jobUID == oldSelf.jobUID)
+                - message: terminal receipt is immutable
+                  rule: self.id != oldSelf.id || !(oldSelf.state in ['Completed', 'Failed',
+                    'Unknown']) || (self.state == oldSelf.state && self.finishedAt ==
+                    oldSelf.finishedAt && has(self.output) == has(oldSelf.output) &&
+                    (!has(oldSelf.output) || self.output == oldSelf.output))
+                - message: running execution cannot rewind
+                  rule: self.id != oldSelf.id || oldSelf.state != 'Running' || self.state
+                    != 'Requested'
+                - message: settlement acknowledgement cannot rewind
+                  rule: self.id != oldSelf.id || !has(oldSelf.settled) || !oldSelf.settled
+                    || (has(self.settled) && self.settled)
+                - message: replacement requires a settled terminal attempt and next
+                    counter
+                  rule: self.id == oldSelf.id || (oldSelf.state in ['Completed', 'Failed',
+                    'Unknown'] && has(oldSelf.settled) && oldSelf.settled && self.state
+                    == 'Requested' && !has(self.dispatchStartedAt) && self.attempt ==
+                    oldSelf.attempt + 1 && self.parent.revision >= oldSelf.parent.revision
+                    && self.ownerUID == oldSelf.ownerUID)
+                - message: reservation cannot precede request
+                  rule: '!has(self.reservation) || self.reservation.reservedAt >= self.requestedAt'
+                - message: dispatch requires a prior reservation
+                  rule: '!has(self.dispatchStartedAt) || (has(self.reservation) && self.dispatchStartedAt
+                    >= self.reservation.reservedAt)'
+                - message: completion cannot precede reservation
+                  rule: '!has(self.finishedAt) || !has(self.reservation) || self.finishedAt
+                    >= self.reservation.reservedAt'
+                - message: completion cannot precede dispatch
+                  rule: '!has(self.finishedAt) || !has(self.dispatchStartedAt) || self.finishedAt
+                    >= self.dispatchStartedAt'
+                - message: reserved running execution requires dispatch receipt
+                  rule: '!has(self.reservation) || self.state != ''Running'' || has(self.dispatchStartedAt)'
+                - message: reservation receipt is immutable
+                  rule: self.id != oldSelf.id || !has(oldSelf.reservation) || (has(self.reservation)
+                    && self.reservation == oldSelf.reservation)
+                - message: reservation must be recorded before execution
+                  rule: self.id != oldSelf.id || has(oldSelf.reservation) || !has(self.reservation)
+                    || (oldSelf.state == 'Requested' && self.state == 'Requested')
+                - message: dispatch receipt is immutable
+                  rule: self.id != oldSelf.id || !has(oldSelf.dispatchStartedAt) ||
+                    (has(self.dispatchStartedAt) && self.dispatchStartedAt == oldSelf.dispatchStartedAt)
+                - message: dispatch must be recorded after durable reservation and before
+                    execution
+                  rule: self.id != oldSelf.id || has(oldSelf.dispatchStartedAt) || !has(self.dispatchStartedAt)
+                    || (oldSelf.state == 'Requested' && self.state == 'Requested' &&
+                    has(oldSelf.reservation))
+                - message: Task execution membership is immutable
+                  rule: self.parent == oldSelf.parent
+                - message: running Task execution requires reservation and dispatch
+                    receipts
+                  rule: self.state != 'Running' || (has(self.reservation) && has(self.dispatchStartedAt))
+                - message: executor input must be a retained Task snapshot
+                  rule: self.input.path == 'task-input.json' && !has(self.input.executionID)
+                - message: invalid Stage Task execution identity
+                  rule: self.id == self.jobName && self.id.matches('^tide-stage-task-[a-f0-9]{40}$')
+                - message: charged cost requires settlement acknowledgement
+                  rule: '!has(self.settledCostCents) || (has(self.settled) && self.settled)'
+                - message: settled attempt cost is immutable
+                  rule: self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents)
+                    && self.settledCostCents == oldSelf.settledCostCents)
               startedAt:
                 description: |-
                   StartedAt is the wall-clock time the reconciler dispatched the Job for this
@@ -1088,6 +1818,53 @@ spec:
         x-kubernetes-validations:
         - message: a task cannot depend on itself
           rule: '!has(self.spec.dependsOn) || !(self.metadata.name in self.spec.dependsOn)'
+        - message: Stage executor must bind Task membership
+          rule: '!has(self.status) || !has(self.status.stageExecution) || (has(self.spec.stageRef)
+            && self.status.stageExecution.parent.name == self.spec.stageRef.name &&
+            self.status.stageExecution.parent.uid == self.spec.stageRef.uid && self.status.stageExecution.parent.revision
+            == self.spec.stageRef.revision && self.status.stageExecution.parent.planDigest
+            == self.spec.stageRef.planDigest && self.status.stageExecution.parent.childKey
+            == self.spec.stageRef.childKey)'
+        - message: durable Stage executor cannot be erased
+          rule: '!has(oldSelf.status) || !has(oldSelf.status.stageExecution) || (has(self.status)
+            && has(self.status.stageExecution))'
+        - message: first Stage executor must be requested attempt one
+          rule: (has(oldSelf.status) && has(oldSelf.status.stageExecution)) || !has(self.status)
+            || !has(self.status.stageExecution) || (self.status.stageExecution.attempt
+            == 1 && self.status.stageExecution.state == 'Requested' && !has(self.status.stageExecution.dispatchStartedAt))
+        - message: Stage check must bind Task membership
+          rule: '!has(self.status) || !has(self.status.stageCheckExecution) || (has(self.spec.stageRef)
+            && self.status.stageCheckExecution.parent.name == self.spec.stageRef.name
+            && self.status.stageCheckExecution.parent.uid == self.spec.stageRef.uid
+            && self.status.stageCheckExecution.parent.revision == self.spec.stageRef.revision
+            && self.status.stageCheckExecution.parent.planDigest == self.spec.stageRef.planDigest
+            && self.status.stageCheckExecution.parent.childKey == self.spec.stageRef.childKey)'
+        - message: durable Stage check cannot be erased
+          rule: '!has(oldSelf.status) || !has(oldSelf.status.stageCheckExecution) ||
+            (has(self.status) && has(self.status.stageCheckExecution))'
+        - message: first Stage check must be requested attempt one
+          rule: (has(oldSelf.status) && has(oldSelf.status.stageCheckExecution)) ||
+            !has(self.status) || !has(self.status.stageCheckExecution) || (self.status.stageCheckExecution.attempt
+            == 1 && self.status.stageCheckExecution.state == 'Requested' && !has(self.status.stageCheckExecution.dispatchStartedAt))
+        - message: new Stage check must bind the exact settled successful executor
+          rule: '!has(self.status) || !has(self.status.stageCheckExecution) || (has(oldSelf.status)
+            && has(oldSelf.status.stageCheckExecution) && self.status.stageCheckExecution.id
+            == oldSelf.status.stageCheckExecution.id) || (has(self.status.stageExecution)
+            && self.status.stageExecution.state == ''Completed'' && has(self.status.stageExecution.settled)
+            && self.status.stageExecution.settled && has(self.status.stageExecution.settledCostCents)
+            && has(self.status.stageExecution.jobUID) && has(self.status.stageExecution.finishedAt)
+            && self.status.stageCheckExecution.executorID == self.status.stageExecution.id
+            && self.status.stageCheckExecution.executorJobUID == self.status.stageExecution.jobUID
+            && self.status.stageCheckExecution.executorInput.path == self.status.stageExecution.input.path
+            && self.status.stageCheckExecution.executorInput.commit == self.status.stageExecution.input.commit
+            && self.status.stageCheckExecution.executorInput.sha256 == self.status.stageExecution.input.sha256
+            && self.status.stageCheckExecution.executorInput.sourceUID == self.status.stageExecution.input.sourceUID
+            && self.status.stageCheckExecution.requestedAt >= self.status.stageExecution.finishedAt)'
+        - message: executor replacement requires independent check settlement
+          rule: '!has(oldSelf.status) || !has(oldSelf.status.stageExecution) || !has(self.status)
+            || !has(self.status.stageExecution) || self.status.stageExecution.id ==
+            oldSelf.status.stageExecution.id || !has(self.status.stageCheckExecution)
+            || (has(self.status.stageCheckExecution.settled) && self.status.stageCheckExecution.settled)'
     served: true
     storage: true
     subresources:

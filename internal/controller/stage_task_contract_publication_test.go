@@ -1,0 +1,40 @@
+package controller
+
+import (
+	"context"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	. "github.com/onsi/gomega"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// An unusable second child must hold the whole batch before publishing a plan
+// or creating the otherwise usable first Task. Original planner accounting must
+// still settle; acceptance validation cannot strand its stopped execution.
+func assertStageTaskContractPublicationHeld(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, fault *stageDispatchLostCreate) {
+	for range 2 {
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
+		Expect(err).To(HaveOccurred(), "unusable Task acceptance must reject plan publication")
+		Expect(err.Error()).To(ContainSubstring("task acceptance requires"))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
+		Expect(scope.Spec.Plan).To(BeNil())
+		Expect(scope.Status.PendingRevision).To(BeNil())
+		Expect(scope.Status.AdmittedRevision).To(BeNil())
+		Expect(scope.Status.PlannerExecution.State).To(Equal(stageExecutionCompleted))
+		Expect(scope.Status.PlannerExecution.Settled).To(BeTrue())
+	}
+	Expect(fault.planPatches).To(BeZero())
+	Expect(fault.childCreates).To(BeZero())
+	var tasks tidev1.TaskList
+	Expect(k8sClient.List(ctx, &tasks, client.InNamespace(scope.Namespace))).To(Succeed())
+	for _, task := range tasks.Items {
+		Expect(task.Spec.StageRef == nil || task.Spec.StageRef.UID != string(scope.UID)).To(BeTrue(), "batch rejection must not create any Task")
+	}
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(37)))
+	Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	Expect(project.Annotations[budget.StageBypassClaimAnnotation]).To(BeEmpty())
+	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
+}

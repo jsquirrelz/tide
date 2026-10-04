@@ -42,7 +42,10 @@ as available. Keep executable examples aligned with the chart `appVersion`.
 
 `.github/workflows/ci.yaml` owns main-push/pull-request validation: module
 tidiness, linter configuration, lint and architecture checks, dashboard embed
-freshness, unit tests, Layer A envtest, chart reproducibility, and the Python
+freshness, unit tests, the nine TEST-02 groups (Layer A envtest, Stage Git protocols,
+native Git worktree/reference and financial protocols, Stage lifecycle, outcome
+admission/activation, outcome completion/settlement/deletion, Task controller
+protocols, and the complete controller API suite), chart reproducibility, and the Python
 runtime/image/read-only checks. Nightly Kind and intentional live-cost workflows
 remain separate. Superseded runs on the same branch or PR are cancelled.
 
@@ -52,3 +55,7 @@ job display names are preserved. Before merging, repository administrators must
 replace any required `Tests / Run on Ubuntu` or `Lint / Run on Ubuntu` contexts
 with the corresponding surviving `ci` checks. No remote branch-protection
 settings are changed by this source update.
+
+Include the nine `Layer A / …` matrix contexts alongside the unit check in
+required checks. Moving integration work to independent runners does not update
+remote branch-protection settings.

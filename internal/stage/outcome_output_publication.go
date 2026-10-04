@@ -1,0 +1,60 @@
+package stage
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// OutcomeOutputPublisher publishes retained transport into the independent
+// verification receipt only. Check must authenticate stopped work, financial
+// protection and the original Project Lease. This does not settle or accept work.
+type OutcomeOutputPublisher struct {
+	Reader     client.Reader
+	Status     client.SubResourceWriter
+	Repository *gogit.Repository
+	Check      func(context.Context, *tidev1.Stage, dispatch.EnvelopeOut) error
+}
+
+func (p OutcomeOutputPublisher) Ensure(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, dispatch.EnvelopeOut, error) {
+	var empty dispatch.EnvelopeOut
+	if p.Reader == nil || p.Status == nil || p.Repository == nil || p.Check == nil || expected == nil || expected.UID == "" || expected.ResourceVersion == "" || expected.Status.VerificationExecution == nil {
+		return nil, empty, fmt.Errorf("stage outcome publication requires observed execution and authority checks")
+	}
+	ref, out, err := RecoverOutcomeOutput(ctx, p.Repository, expected)
+	if err != nil {
+		return nil, empty, err
+	}
+	next := expected.Status.VerificationExecution.DeepCopy()
+	if next.Output != nil && !reflect.DeepEqual(next.Output, ref) {
+		return nil, empty, fmt.Errorf("stage outcome published output differs from retained receipt")
+	}
+	next.Output, next.State = ref, plannerFailed
+	if out.ExitCode == 0 {
+		next.State = plannerCompleted
+	}
+	stamp := metav1.NewTime(out.CompletedAt)
+	next.FinishedAt = &stamp
+	normalizeOutcomeExecutionTimes(next)
+	store := OutcomeExecutionStore{Reader: p.Reader, Status: p.Status, Check: func(ctx context.Context, current *tidev1.Stage, proposed *tidev1.StageOutcomeExecution) error {
+		actual, err := ReadOutcomeOutput(ctx, p.Repository, current, *ref)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(proposed, next) || !reflect.DeepEqual(actual, out) {
+			return fmt.Errorf("stage outcome output changed during publication")
+		}
+		return p.Check(ctx, current, actual)
+	}}
+	observed, err := store.Write(ctx, expected, next)
+	if err != nil {
+		return nil, empty, err
+	}
+	return observed, out, nil
+}

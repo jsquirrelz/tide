@@ -44,6 +44,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -115,4 +116,20 @@ func setVerifyHaltIfNeeded(ctx context.Context, c client.Client, project *tidepr
 		LastTransitionTime: metav1.Now(),
 	})
 	return c.Status().Patch(ctx, project, patch)
+}
+
+// recoverLevelVerifyHalt finishes the cross-object write from a durable halted
+// verdict. Call before child-exists and dispatch guards: neither a lost write
+// nor a manager restart may strand the hold behind those early returns.
+func recoverLevelVerifyHalt(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, loop *tideprojectv1alpha3.LoopStatus) (ctrl.Result, error) {
+	if project == nil {
+		// Parent resolution can fail transiently; a terminal object has no other
+		// work left that would guarantee a subsequent reconcile.
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+	var completedAt time.Time
+	if loop != nil && loop.LastEvaluation != nil && loop.LastEvaluation.CompletedAt != nil {
+		completedAt = loop.LastEvaluation.CompletedAt.Time
+	}
+	return ctrl.Result{}, setVerifyHaltIfNeeded(ctx, c, project, completedAt)
 }

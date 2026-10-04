@@ -51,6 +51,7 @@ func terminalObligationJob(job *batchv1.Job) bool {
 // Obligation is a recoverable reservation, derived from original dispatch
 // identity and durable source acknowledgement rather than Job scheduling state.
 type Obligation struct {
+	LeafExecutor                                      bool
 	Namespace, ProjectUID, SourceUID, Key, DispatchID string
 	Cents                                             int64
 }
@@ -100,7 +101,7 @@ func projectObligations(ctx context.Context, reader client.Reader, jobs []batchv
 		if i < len(jobs) && job.UID == "" {
 			return nil, fmt.Errorf("budget: job %s missing UID", job.Name)
 		}
-		o, settled, err := classifyObligation(ctx, reader, job, p)
+		o, settled, err := classifyObligation(ctx, reader, job, p, i == len(jobs))
 		if err != nil {
 			return nil, fmt.Errorf("budget: job %s: %w", job.Name, err)
 		}
@@ -167,7 +168,7 @@ func obligationIdentity(job *batchv1.Job) (Obligation, string, error) {
 		return fail("missing controlling dispatch identity")
 	}
 	switch ref.Kind {
-	case "Project", "Milestone", "Phase", "Plan", "Task":
+	case "Project", "Milestone", "Phase", "Plan", "Task", stageSourceKind:
 	default:
 		return fail("unknown dispatch source kind")
 	}
@@ -211,17 +212,32 @@ func obligationIdentity(job *batchv1.Job) (Obligation, string, error) {
 	if uid != string(ref.UID) {
 		return fail("dispatch source UID mismatch")
 	}
+	return sourceObligationIdentity(job, o, lane)
+}
+
+// The caller has validated owner, role, attempt and reservation source identity.
+func sourceObligationIdentity(job *batchv1.Job, o Obligation, lane string) (Obligation, string, error) {
+	ref := metav1.GetControllerOf(job)
+	uid := o.SourceUID
+	attempt := job.Labels["tideproject.k8s/attempt"]
+	seat := job.Labels["tideproject.k8s/verify-seat"]
+	if ref.Kind == "Task" && (strings.HasPrefix(job.Name, stageTaskJobPrefix) || strings.HasPrefix(job.Name, stageTaskCheckJobPrefix)) {
+		return stageTaskJobIdentity(job, o, lane)
+	}
+	if ref.Kind == stageSourceKind {
+		return stageJobIdentity(job, o, lane)
+	}
 	level := strings.ToLower(ref.Kind)
-	o.DispatchID = fmt.Sprintf("tide-%s-%s-%d", level, uid, attempt)
+	o.DispatchID = fmt.Sprintf("tide-%s-%s-%s", level, uid, attempt)
 	if lane == "verifier" {
-		o.DispatchID = fmt.Sprintf("tide-verifier-%s-%s-%d", level, uid, attempt)
+		o.DispatchID = fmt.Sprintf("tide-verifier-%s-%s-%s", level, uid, attempt)
 	}
 	expected := o.DispatchID
 	if seat != "" {
 		expected += "-seat" + seat
 	}
 	if job.Name != expected {
-		return fail("dispatch name and attempt disagree")
+		return Obligation{}, "", fmt.Errorf("dispatch name and attempt disagree")
 	}
 	return o, lane, nil
 }
@@ -252,7 +268,7 @@ func reduceObligationIdentity(job *batchv1.Job, o Obligation) (Obligation, strin
 	return o, reduceLane, nil
 }
 
-func classifyObligation(ctx context.Context, reader client.Reader, job *batchv1.Job, project *tidev1.Project) (Obligation, bool, error) {
+func classifyObligation(ctx context.Context, reader client.Reader, job *batchv1.Job, project *tidev1.Project, proposed bool) (Obligation, bool, error) {
 	invalid := func(message string) (Obligation, bool, error) { return Obligation{}, false, fmt.Errorf("%s", message) }
 	o, lane, err := obligationIdentity(job)
 	if err != nil {
@@ -277,8 +293,17 @@ func classifyObligation(ctx context.Context, reader client.Reader, job *batchv1.
 	if err := reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: ref.Name}, source); err != nil {
 		return Obligation{}, false, err
 	}
+	if task, ok := source.(*tidev1.Task); ok {
+		o.LeafExecutor = lane == "executor" && IsLeafExecutorTask(task)
+	}
 	if source.GetUID() != ref.UID {
 		return invalid("dispatch source was replaced")
+	}
+	if task, ok := source.(*tidev1.Task); ok && (isStageTaskSettlement(task) || strings.HasPrefix(job.Name, stageTaskJobPrefix) || strings.HasPrefix(job.Name, stageTaskCheckJobPrefix)) {
+		return classifyStageTaskJob(ctx, reader, job, task, project, o, proposed)
+	}
+	if scope, ok := source.(*tidev1.Stage); ok {
+		return classifyStageJob(job, scope, project, o)
 	}
 	var marker, expected string
 	if root, ok := source.(*tidev1.Project); ok {

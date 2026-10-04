@@ -1,0 +1,731 @@
+package controller
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"time"
+
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	ctrl "sigs.k8s.io/controller-runtime"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	. "github.com/onsi/gomega"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+type stageDispatchLostCreate struct {
+	client.Client
+	calls             int
+	lost              error
+	losePlan          bool
+	planPatches       int
+	loseChild         bool
+	childCreates      int
+	loseDependencies  bool
+	dependencyUpdates int
+	childUIDs         map[string]string
+	loseBinding       bool
+	loseActivation    bool
+	loseSeal          bool
+	sealWrites        int
+}
+
+var errStageSealLostResponse = errors.New("lost composed admission seal response")
+
+var errStageBindingLostResponse = errors.New("lost composed binding response")
+var errStageActivationLostResponse = errors.New("lost composed activation response")
+
+var errStageDependencyLostResponse = errors.New("lost dependency update response")
+
+var errStageChildLostResponse = errors.New("lost child creation response")
+
+var errStagePlanLostResponse = errors.New("lost plan publication response")
+
+// Kubernetes 1.36 rejects persisted Complete+Active status. This reader fault
+// explicitly models a contradictory observation; it is not live Job evidence.
+type stagePlannerActiveRead struct{ client.Reader }
+
+func (r stagePlannerActiveRead) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if err := r.Reader.Get(ctx, key, obj, opts...); err != nil {
+		return err
+	}
+	if job, ok := obj.(*batchv1.Job); ok && isJobTerminal(job) {
+		job.Status.Active = 1
+	}
+	return nil
+}
+
+func (c *stageDispatchLostCreate) Patch(ctx context.Context, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+	if err := c.Client.Patch(ctx, obj, patch, opts...); err != nil {
+		return err
+	}
+	if job, ok := obj.(*batchv1.Job); ok && job.Annotations[stageJobActivatedAnnotation] != "" && c.loseActivation {
+		c.loseActivation = false
+		return errStageActivationLostResponse
+	}
+	if scope, ok := obj.(*tidev1.Stage); ok && scope.Spec.Plan != nil {
+		c.planPatches++
+		if c.losePlan {
+			c.losePlan = false
+			return errStagePlanLostResponse
+		}
+	}
+	return nil
+}
+
+type stageDispatchStatusFault struct {
+	client.SubResourceWriter
+	owner *stageDispatchLostCreate
+}
+
+func (c *stageDispatchLostCreate) Status() client.SubResourceWriter {
+	return &stageDispatchStatusFault{SubResourceWriter: c.Client.Status(), owner: c}
+}
+
+func (w *stageDispatchStatusFault) Update(ctx context.Context, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+	sealChanged := false
+	if scope, ok := obj.(*tidev1.Stage); ok && scope.Status.AdmittedRevision != nil {
+		var previous tidev1.Stage
+		if err := w.owner.Get(ctx, client.ObjectKeyFromObject(scope), &previous); err != nil {
+			return err
+		}
+		sealChanged = !reflect.DeepEqual(previous.Status.AdmittedRevision, scope.Status.AdmittedRevision)
+	}
+	if err := w.SubResourceWriter.Update(ctx, obj, opts...); err != nil {
+		return err
+	}
+	if sealChanged {
+		w.owner.sealWrites++
+		if w.owner.loseSeal {
+			w.owner.loseSeal = false
+			return errStageSealLostResponse
+		}
+	}
+	if scope, ok := obj.(*tidev1.Stage); ok && w.owner.loseBinding && scope.Status.PlannerExecution != nil && scope.Status.PlannerExecution.State == stageExecutionRunning && scope.Status.PlannerExecution.JobUID != "" {
+		w.owner.loseBinding = false
+		return errStageBindingLostResponse
+	}
+	return nil
+}
+
+func (c *stageDispatchLostCreate) Update(ctx context.Context, obj client.Object, opts ...client.UpdateOption) error {
+	if err := c.Client.Update(ctx, obj, opts...); err != nil {
+		return err
+	}
+	dependencies := false
+	switch child := obj.(type) {
+	case *tidev1.Task:
+		dependencies = len(child.Spec.ExecutionDependencies) != 0
+	case *tidev1.Stage:
+		dependencies = len(child.Spec.PlanningPrerequisites) != 0 || len(child.Spec.ExecutionDependencies) != 0
+	}
+	if dependencies {
+		c.dependencyUpdates++
+		if c.loseDependencies {
+			c.loseDependencies = false
+			return errStageDependencyLostResponse
+		}
+	}
+	return nil
+}
+
+func (c *stageDispatchLostCreate) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	childKey := ""
+	switch child := obj.(type) {
+	case *tidev1.Task:
+		childKey = child.Spec.StageRef.ChildKey
+	case *tidev1.Stage:
+		childKey = child.Spec.ParentAdmission.ChildKey
+	}
+	if childKey != "" {
+		// This API/Git fixture uses the suite's explicit schema-only bypass;
+		// production Stage Task admission remains disabled.
+		obj.SetLabels(map[string]string{"test.tideproject.k8s/schema-only": "true"})
+		c.childCreates++
+		if err := c.Client.Create(ctx, obj, opts...); err != nil {
+			return err
+		}
+		if c.childUIDs == nil {
+			c.childUIDs = make(map[string]string)
+		}
+		c.childUIDs[childKey] = string(obj.GetUID())
+		if c.loseChild {
+			c.loseChild = false
+			return errStageChildLostResponse
+		}
+		return nil
+	}
+	if _, ok := obj.(*batchv1.Job); !ok {
+		return c.Client.Create(ctx, obj, opts...)
+	}
+	c.calls++
+	if err := c.Client.Create(ctx, obj, opts...); err != nil {
+		return err
+	}
+	if c.calls == 1 {
+		return c.lost
+	}
+	return nil
+}
+
+// Real API/Git fixture: no Job controller, Pods or provider calls.
+func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, pvc, scenario string) {
+	signing := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: stageSigningSecret, Namespace: project.Namespace}, Data: map[string][]byte{stageSigningKey: r.Deps.SigningKey}}
+	provider := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: project.Spec.ProviderSecretRef, Namespace: project.Namespace}, Data: map[string][]byte{"ANTHROPIC_API_KEY": []byte("fixture-value")}}
+	for _, secret := range []*corev1.Secret{signing, provider} {
+		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+		defer func() { Expect(k8sClient.Delete(ctx, secret)).To(Succeed()) }()
+	}
+	// Exercise consumption inside composition, not just recovery of an old claim.
+	delete(project.Annotations, budget.StageBypassClaimAnnotation)
+	project.Annotations["tideproject.k8s/bypass-budget"] = "true"
+	Expect(k8sClient.Update(ctx, project)).To(Succeed())
+	ready := false
+	r.Deps.EndpointAdmission = &podjob.EndpointAdmission{Reader: k8sClient, ReadyForDispatch: func() bool { return ready }}
+	fault := &stageDispatchLostCreate{Client: k8sClient, lost: errors.New("lost composed Job create response")}
+	r.Client = fault
+	defer func() { r.Client = k8sClient }()
+	r.SharedPVCName = pvc
+	r.PlannerDispatchEnabled = true
+	defer func() { r.PlannerDispatchEnabled = false }()
+	reconcileDispatch := func() (*tidev1.Stage, *batchv1.Job, error) {
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
+		if err != nil {
+			return nil, nil, err
+		}
+		var current tidev1.Stage
+		if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), &current); err != nil {
+			return nil, nil, err
+		}
+		var job batchv1.Job
+		if err := k8sClient.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: current.Status.PlannerExecution.JobName}, &job); err != nil {
+			return nil, nil, err
+		}
+		return &current, &job, nil
+	}
+	_, _, err := reconcileDispatch()
+	Expect(err).To(HaveOccurred())
+	Expect(fault.calls).To(Equal(0))
+	ready = true
+	_, _, err = reconcileDispatch()
+	Expect(errors.Is(err, fault.lost)).To(BeTrue(), "composed dispatch error: %v", err)
+	var retained batchv1.Job
+	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: scope.Status.PlannerExecution.JobName}, &retained)).To(Succeed())
+	defer func() {
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &retained, client.PropagationPolicy(metav1.DeletePropagationBackground), client.Preconditions{UID: &retained.UID}))).To(Succeed())
+	}()
+	Expect(*retained.Spec.Suspend).To(BeTrue())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Annotations["tideproject.k8s/bypass-budget"]).To(BeEmpty())
+	Expect(project.Annotations[budget.StageBypassClaimAnnotation]).To(Equal(string(project.UID) + "/" + string(scope.UID) + "/" + scope.Status.PlannerExecution.ID))
+	var workspace corev1.PersistentVolumeClaim
+	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: pvc}, &workspace)).To(Succeed())
+	Expect(retained.Annotations[stageJobWorkspaceAnnotation]).To(Equal(string(workspace.UID)))
+	workspace.Status.Phase = corev1.ClaimLost
+	Expect(k8sClient.Status().Update(ctx, &workspace)).To(Succeed())
+	_, _, err = reconcileDispatch()
+	Expect(err).To(HaveOccurred(), "unavailable workspace must prevent activation")
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(&retained), &retained)).To(Succeed())
+	Expect(*retained.Spec.Suspend).To(BeTrue())
+	Expect(fault.calls).To(Equal(1))
+	workspace.Status.Phase = corev1.ClaimBound
+	Expect(k8sClient.Status().Update(ctx, &workspace)).To(Succeed())
+	fault.loseBinding = true
+	_, _, err = reconcileDispatch()
+	Expect(errors.Is(err, errStageBindingLostResponse)).To(BeTrue(), "binding response loss: %v", err)
+	var committed tidev1.Stage
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), &committed)).To(Succeed())
+	Expect(committed.Status.PlannerExecution.JobUID).To(Equal(string(retained.UID)))
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(&retained), &retained)).To(Succeed())
+	Expect(*retained.Spec.Suspend).To(BeTrue(), "failed binding response must not activate the Job")
+	fault.loseActivation = true
+	_, _, err = reconcileDispatch()
+	Expect(errors.Is(err, errStageActivationLostResponse)).To(BeTrue(), "activation response loss: %v", err)
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(&retained), &retained)).To(Succeed())
+	Expect(*retained.Spec.Suspend).To(BeFalse(), "activation was committed before response loss")
+	Expect(retained.Annotations[stageJobActivatedAnnotation]).To(Equal(string(retained.UID)))
+	activationVersion := retained.ResourceVersion
+	bound, started, err := reconcileDispatch()
+	Expect(err).NotTo(HaveOccurred())
+	Expect(started.UID).To(Equal(retained.UID))
+	Expect(started.ResourceVersion).To(Equal(activationVersion), "lost activation recovery must be observational")
+	Expect(*started.Spec.Suspend).To(BeFalse())
+	Expect(bound.Status.PlannerExecution.JobUID).To(Equal(string(retained.UID)))
+	Expect(started.Annotations[stageJobActivatedAnnotation]).To(Equal(string(retained.UID)))
+	key := r.Deps.SigningKey
+	r.Deps.SigningKey = nil
+	defer func() { r.Deps.SigningKey = key }()
+	observed, actual, err := reconcileDispatch()
+	Expect(err).NotTo(HaveOccurred(), "activated recovery must not rebuild credentials")
+	Expect(observed.ResourceVersion).To(Equal(bound.ResourceVersion))
+	Expect(actual.ResourceVersion).To(Equal(started.ResourceVersion))
+	Expect(fault.calls).To(Equal(1))
+	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(observed.UID), AttemptID: observed.Status.PlannerExecution.ID, ExitCode: 0, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC(), Result: "fixture planner finished", Usage: dispatch.Usage{EstimatedCostCents: 37, InputTokens: 100, OutputTokens: 20}}
+	fixture, err := os.ReadFile("../../pkg/dispatch/testdata/stage_planner_envelope.json")
+	Expect(err).NotTo(HaveOccurred())
+	var proposed dispatch.EnvelopeOut
+	Expect(json.Unmarshal(fixture, &proposed)).To(Succeed())
+	// Add a dependent Task without changing the shared single-child wire fixture.
+	var wire map[string]json.RawMessage
+	Expect(json.Unmarshal(proposed.StageProposal, &wire)).To(Succeed())
+	var manifest stageadmission.ChildManifest[stageadmission.TaskProposal]
+	Expect(json.Unmarshal(wire["manifest"], &manifest)).To(Succeed())
+	manifest.Children[0].Spec.Verification.GateCommand = "test -f out.txt"
+	manifest.Children = append(manifest.Children, stageadmission.ManifestChild[stageadmission.TaskProposal]{ChildKey: "check", Spec: &stageadmission.TaskProposal{PromptPath: "prompts/check.md", FilesTouched: []string{"check.txt"}, DeclaredOutputPaths: []string{"check.txt"}, ExecutionDependencies: []stageadmission.ProposalPrerequisite{{ChildKey: "work", Evidence: "accepted"}}}})
+	manifest.Children[1].Spec.Verification.GateCommand = "test -f check.txt"
+	if scenario == "missing Task acceptance contract" {
+		manifest.Children[1].Spec.Verification.GateCommand = ""
+	}
+	wire["manifest"], err = json.Marshal(manifest)
+	Expect(err).NotTo(HaveOccurred())
+	var prompts map[string]string
+	Expect(json.Unmarshal(wire["taskPrompts"], &prompts)).To(Succeed())
+	prompts["prompts/check.md"] = "Check the produced output"
+	wire["taskPrompts"], err = json.Marshal(prompts)
+	Expect(err).NotTo(HaveOccurred())
+	nested := scenario == "nested stages"
+	if nested {
+		nestedManifest := stageadmission.ChildManifest[stageadmission.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stageadmission.ManifestChild[stageadmission.StageProposal]{
+			{ChildKey: "work", Spec: &stageadmission.StageProposal{Title: "Build", Goal: "Produce the requested output"}},
+			{ChildKey: "check", Spec: &stageadmission.StageProposal{Title: "Check", Goal: "Check the output", PlanningPrerequisites: []stageadmission.ProposalPrerequisite{{ChildKey: "work", Evidence: "plan"}}, ExecutionDependencies: []stageadmission.ProposalPrerequisite{{ChildKey: "work", Evidence: "accepted"}}}},
+		}}
+		wire["manifest"], err = json.Marshal(nestedManifest)
+		Expect(err).NotTo(HaveOccurred())
+		delete(wire, "taskPrompts")
+	}
+	noWork := scenario == "no work" || scenario == "invalid no-work evidence"
+	if noWork {
+		wire["manifest"] = json.RawMessage(`{"manifestVersion":1,"childMode":"stages","children":[]}`)
+		delete(wire, "taskPrompts")
+		sum := sha256.Sum256([]byte("base repository fixture"))
+		ref := tidev1.StageArtifactRef{Path: "children.json", Commit: project.Status.Git.BaseSHA, SHA256: hex.EncodeToString(sum[:]), SourceUID: string(project.UID)}
+		if scenario == "invalid no-work evidence" {
+			ref.Path = "missing-evidence.json"
+		}
+		wire["noWork"], err = json.Marshal(tidev1.StageNoWork{Reason: "Requested outcome already exists", EvidenceRefs: []tidev1.StageArtifactRef{ref}})
+		Expect(err).NotTo(HaveOccurred())
+	}
+	out.StageProposal, err = json.Marshal(wire)
+	Expect(err).NotTo(HaveOccurred())
+	outputPath := filepath.Join(r.WorkspaceRoot, string(project.UID), "workspace", "envelopes", string(observed.UID)+"-"+observed.Status.PlannerExecution.ID, "out.json")
+	Expect(os.MkdirAll(filepath.Dir(outputPath), 0755)).To(Succeed())
+	raw, err := json.Marshal(out)
+	Expect(err).NotTo(HaveOccurred())
+	if scenario == "terminal invalid output" {
+		raw = []byte(`{"usage":null}`)
+	}
+	if scenario != "terminal missing output" {
+		Expect(os.WriteFile(outputPath, raw, 0644)).To(Succeed())
+	}
+	_, err = r.recoverStagePlannerOutput(ctx, observed)
+	Expect(err).To(HaveOccurred(), "saved output cannot settle a still-active Job")
+	finished := metav1.NewTime(time.Now().UTC())
+	actual.Status.StartTime = observed.Status.PlannerExecution.DispatchStartedAt.DeepCopy()
+	actual.Status.CompletionTime = &finished
+	actual.Status.Succeeded = 1
+	actual.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: finished}, {Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: finished}}
+	Expect(k8sClient.Status().Update(ctx, actual)).To(Succeed())
+	originalReader := r.APIReader
+	r.APIReader = stagePlannerActiveRead{Reader: originalReader}
+	_, err = r.recoverStagePlannerOutput(ctx, observed)
+	Expect(err).To(HaveOccurred(), "terminal condition cannot settle an active planner Job")
+	var held tidev1.Stage
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), &held)).To(Succeed())
+	Expect(held.Status.PlannerExecution.Output).To(BeNil(), "active Job must not publish terminal output")
+	Expect(held.Status.PlannerExecution.Settled).To(BeFalse(), "active Job must not advance accounting")
+	r.APIReader = originalReader
+	lostStatus := errors.New("lost terminal output status response")
+	r.Client = &stageBindFaultClient{Client: k8sClient, target: 1, after: true, failure: lostStatus}
+	_, err = r.recoverStagePlannerOutput(ctx, observed)
+	Expect(errors.Is(err, lostStatus)).To(BeTrue(), "output recovery error: %v", err)
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+	repo, err := r.stageRepository(observed)
+	Expect(err).NotTo(HaveOccurred())
+	ref, _, err := stageadmission.RecoverPlannerOutput(ctx, repo, observed)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(observed.Status.PlannerExecution.Output).To(Equal(ref))
+	removeErr := os.Remove(outputPath)
+	Expect(removeErr == nil || os.IsNotExist(removeErr)).To(BeTrue(), "runtime file removal failed: %v", removeErr)
+	Expect(observed.Status.PlannerExecution.Settled).To(BeFalse())
+	r.Client = fault
+	Expect(k8sClient.Delete(ctx, actual, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+	if noWork {
+		assertStageNoWorkPublication(ctx, r, observed, project, fault, scenario == "no work")
+		return
+	}
+	if scenario == "missing Task acceptance contract" {
+		assertStageTaskContractPublicationHeld(ctx, r, observed, project, fault)
+		return
+	}
+	validProposal := scenario != "terminal missing output" && scenario != "terminal invalid output"
+	if validProposal {
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		if !nested {
+			taskModel := project.Spec.Subagent.Levels.Task.Model
+			project.Spec.Subagent.Levels.Task.Model = ""
+			Expect(k8sClient.Update(ctx, project)).To(Succeed())
+			_, heldErr := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+			Expect(heldErr).To(HaveOccurred(), "invalid Task provider must prevent plan publication")
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+			Expect(observed.Spec.Plan).To(BeNil())
+			Expect(observed.Status.PlannerExecution.Settled).To(BeTrue(), "publication hold must not block accounting")
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+			project.Spec.Subagent.Levels.Task.Model = taskModel
+			Expect(k8sClient.Update(ctx, project)).To(Succeed())
+		}
+		fault.losePlan = true
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+		Expect(errors.Is(err, errStagePlanLostResponse)).To(BeTrue(), "publication should expose lost response: %v", err)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+		Expect(observed.Spec.Plan).NotTo(BeNil())
+	}
+	if validProposal {
+		fault.loseChild = true
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+		Expect(errors.Is(err, errStageChildLostResponse)).To(BeTrue(), "materialization should expose lost response: %v", err)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+	}
+	if validProposal {
+		fault.loseDependencies = true
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+		Expect(errors.Is(err, errStageDependencyLostResponse)).To(BeTrue(), "dependency finalization should expose lost response: %v", err)
+		Expect(fault.childCreates).To(Equal(2))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+		Expect(observed.Status.AdmittedRevision).To(BeNil())
+	}
+	var sealed *tidev1.StageAdmissionRecord
+	if validProposal {
+		if nested {
+			assertPendingNestedStages(ctx, r, observed, fault, false)
+		} else {
+			assertStageTasksPending(ctx, r, observed)
+		}
+		fault.loseSeal = true
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+		Expect(errors.Is(err, errStageSealLostResponse)).To(BeTrue(), "seal publication should expose lost response: %v", err)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+		Expect(observed.Status.AdmittedRevision).NotTo(BeNil())
+		sealed = observed.Status.AdmittedRevision.DeepCopy()
+	}
+	for range 2 {
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+	}
+	wantState, wantCents, wantUnknown := stageExecutionCompleted, int64(37), int64(0)
+	if scenario == "terminal missing output" || scenario == "terminal invalid output" {
+		wantState, wantCents, wantUnknown = stageExecutionFailed, 250, 1
+	}
+	Expect(observed.Status.PlannerExecution.State).To(Equal(wantState))
+	Expect(observed.Status.PlannerExecution.Settled).To(BeTrue())
+	Expect(observed.Status.PlannerExecution.SettledCostCents).To(Equal(new(wantCents)))
+	_, plannerArchive, archiveErr := stageadmission.ReadPlannerExecutionSettlement(ctx, repo, observed)
+	Expect(archiveErr).NotTo(HaveOccurred(), "normal planner completion must retain the exact charge before publication")
+	Expect(plannerArchive.Execution).To(Equal(*observed.Status.PlannerExecution))
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(wantCents))
+	Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	Expect(project.Status.Budget.UnknownCostDispatches).To(Equal(wantUnknown))
+	if validProposal {
+		Expect(observed.Status.AdmittedRevision).To(Equal(sealed), "recovery must preserve the original seal and timestamp")
+		Expect(fault.sealWrites).To(Equal(1), "lost response retry must not republish admission")
+	} else {
+		Expect(observed.Status.AdmittedRevision).To(BeNil())
+	}
+	if wantState == stageExecutionCompleted {
+		Expect(observed.Spec.Plan).NotTo(BeNil())
+		Expect(observed.Status.PendingRevision).NotTo(BeNil())
+		Expect(observed.Status.PendingRevision.Manifest).To(Equal(observed.Spec.Plan.ChildrenManifest))
+		Expect(observed.Status.PendingRevision.Seal).To(BeEmpty())
+		Expect(observed.Spec.Plan.Artifact.ExecutionID).To(Equal(observed.Status.PlannerExecution.ID))
+		Expect(fault.planPatches).To(Equal(1), "lost response retry must not rewrite the plan")
+		Expect(fault.childCreates).To(Equal(2), "lost response retry must not recreate children")
+		Expect(fault.dependencyUpdates).To(Equal(1), "lost response retry must not rewrite dependencies")
+		if nested {
+			assertPendingNestedStages(ctx, r, observed, fault, true)
+		} else {
+			var tasks tidev1.TaskList
+			Expect(k8sClient.List(ctx, &tasks, client.InNamespace(observed.Namespace))).To(Succeed())
+			matched := 0
+			for n := range tasks.Items {
+				task := &tasks.Items[n]
+				if task.Spec.StageRef != nil && task.Spec.StageRef.UID == string(observed.UID) {
+					matched++
+					Expect(string(task.UID)).To(Equal(fault.childUIDs[task.Spec.StageRef.ChildKey]))
+					if task.Spec.StageRef.ChildKey == "check" {
+						Expect(task.Spec.ExecutionDependencies).To(HaveLen(1))
+						ref := task.Spec.ExecutionDependencies[0]
+						Expect(ref.Target.Kind).To(Equal("Task"))
+						Expect(ref.Target.UID).To(Equal(fault.childUIDs["work"]))
+						Expect(ref.Revision).To(Equal(observed.Spec.Plan.Revision))
+						Expect(ref.Evidence).To(Equal("accepted"))
+					} else {
+						Expect(task.Spec.ExecutionDependencies).To(BeEmpty())
+					}
+					Expect(task.Spec.StageRef.PlanDigest).To(Equal(observed.Spec.Plan.Digest))
+					Expect(task.Status.Phase).To(BeEmpty())
+
+				}
+			}
+			Expect(matched).To(Equal(2))
+			if scenario == "Task dispatch" || scenario == "Task acceptance" {
+				assertStageTaskNormalDispatch(ctx, r, observed, project, scenario == "Task acceptance")
+			} else {
+				assertStageTaskAdmissionObservation(ctx, r, observed, project, scenario)
+			}
+			for n := range tasks.Items {
+				task := &tasks.Items[n]
+				if task.Spec.StageRef != nil && task.Spec.StageRef.UID == string(observed.UID) {
+					Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, task))).To(Succeed())
+				}
+			}
+		}
+	} else {
+		Expect(observed.Spec.Plan).To(BeNil())
+	}
+	Expect(project.Annotations[budget.StageBypassClaimAnnotation]).To(BeEmpty())
+	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
+}
+
+// Qualify the pending hold, then verify the committed nested seal before cleanup.
+func assertPendingNestedStages(ctx context.Context, r *StageReconciler, parent *tidev1.Stage, fault *stageDispatchLostCreate, admitted bool) {
+	var children tidev1.StageList
+	Expect(k8sClient.List(ctx, &children, client.InNamespace(parent.Namespace))).To(Succeed())
+	matched := 0
+	for n := range children.Items {
+		child := &children.Items[n]
+		if child.Spec.ParentRef.UID != string(parent.UID) {
+			continue
+		}
+		matched++
+		Expect(string(child.UID)).To(Equal(fault.childUIDs[child.Spec.ParentAdmission.ChildKey]))
+		Expect(child.Spec.ParentAdmission.PlanDigest).To(Equal(parent.Spec.Plan.Digest))
+		Expect(child.Spec.Plan).To(BeNil())
+		if child.Spec.ParentAdmission.ChildKey == "check" {
+			Expect(child.Spec.PlanningPrerequisites).To(HaveLen(1))
+			Expect(child.Spec.ExecutionDependencies).To(HaveLen(1))
+			for _, ref := range []tidev1.StagePrerequisite{child.Spec.PlanningPrerequisites[0], child.Spec.ExecutionDependencies[0]} {
+				Expect(ref.Target.Kind).To(Equal("Stage"))
+				Expect(ref.Target.UID).To(Equal(fault.childUIDs["work"]))
+				Expect(ref.Revision).To(Equal(int64(1)), "unplanned nested Stage pins its first plan revision")
+			}
+			Expect(child.Spec.PlanningPrerequisites[0].Evidence).To(Equal("plan"))
+			Expect(child.Spec.ExecutionDependencies[0].Evidence).To(Equal("accepted"))
+		} else {
+			Expect(child.Spec.PlanningPrerequisites).To(BeEmpty())
+			Expect(child.Spec.ExecutionDependencies).To(BeEmpty())
+		}
+		if admitted {
+			Expect(r.verifyContainingAdmission(ctx, child)).To(Succeed())
+		} else {
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(child)}
+			_, err := r.Reconcile(ctx, request)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, request.NamespacedName, child)).To(Succeed())
+			Expect(meta.IsStatusConditionFalse(child.Status.Conditions, "ContainingAdmissionReady")).To(BeTrue())
+			Expect(child.Status.PlannerExecution).To(BeNil())
+		}
+	}
+	if admitted {
+		for n := range children.Items {
+			child := &children.Items[n]
+			if child.Spec.ParentRef.UID != string(parent.UID) {
+				continue
+			}
+			Expect(k8sClient.Delete(ctx, child)).To(Succeed())
+			_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(child)})
+			Expect(err).NotTo(HaveOccurred())
+		}
+	}
+	Expect(matched).To(Equal(2))
+	Expect(fault.calls).To(Equal(1), "pending children must not create planner Jobs")
+}
+
+// Observe the seal published by normal reconciliation; Task execution remains held.
+func assertStageTaskAdmissionObservation(ctx context.Context, r *StageReconciler, parent *tidev1.Stage, project *tidev1.Project, completionScenario string) {
+	tr := &TaskReconciler{Client: k8sClient, StageWorkspaceRoot: r.WorkspaceRoot, Deps: TaskReconcilerDeps{CompletionReader: k8sClient}}
+	var all tidev1.TaskList
+	Expect(k8sClient.List(ctx, &all, client.InNamespace(parent.Namespace))).To(Succeed())
+	var children []*tidev1.Task
+	var bindings []stageadmission.ChildBinding
+	for n := range all.Items {
+		task := &all.Items[n]
+		if task.Spec.StageRef == nil || task.Spec.StageRef.UID != string(parent.UID) {
+			continue
+		}
+		children = append(children, task)
+		bindings = append(bindings, stageadmission.ChildBinding{ChildKey: task.Spec.StageRef.ChildKey, Scope: tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, Revision: task.Spec.StageRef.Revision})
+	}
+	Expect(children).To(HaveLen(2))
+	// The storage/completion fixture prepares the independent child. Hash-derived
+	// names do not have workflow order, and a dependent child must remain held.
+	if len(children[0].Spec.ExecutionDependencies) != 0 {
+		children[0], children[1] = children[1], children[0]
+	}
+	Expect(children[0].Spec.ExecutionDependencies).To(BeEmpty())
+	observe := func(task *tidev1.Task, admitted bool) {
+		request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)}
+		_, err := tr.Reconcile(ctx, request)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, request.NamespacedName, task)).To(Succeed())
+		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "ContainingAdmissionReady")).To(Equal(admitted))
+		Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "StageReady")).To(BeTrue())
+		Expect(task.Status.Phase).To(BeEmpty())
+	}
+	repo, err := r.stageRepository(parent)
+	Expect(err).NotTo(HaveOccurred())
+	raw, err := stageadmission.ReadGitManifest(ctx, repo, parent.Spec.Plan.ChildrenManifest, project.Spec.StageLimits)
+	Expect(err).NotTo(HaveOccurred())
+	manifest, err := stageadmission.DecodeTaskProposalsWithLimits(raw, project.Spec.StageLimits, func(*stageadmission.TaskProposal) error { return nil })
+	Expect(err).NotTo(HaveOccurred())
+	seal, err := stageadmission.MaterializationSeal(parent.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Stage", Name: parent.Name, UID: string(parent.UID)}, parent.Status.PendingRevision.Key, manifest, bindings)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(parent), parent)).To(Succeed())
+	Expect(parent.Status.AdmittedRevision).NotTo(BeNil())
+	Expect(parent.Status.AdmittedRevision.Seal).To(Equal(seal))
+	parentVersion := parent.ResourceVersion
+	_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(parent)})
+	Expect(err).NotTo(HaveOccurred(), "admitted revision must recover without pending child writes")
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(parent), parent)).To(Succeed())
+	Expect(parent.ResourceVersion).To(Equal(parentVersion), "admitted recovery must preserve the original record")
+	for _, task := range children {
+		observe(task, true)
+		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "ContainingApprovalReady")).To(BeTrue())
+	}
+	version := children[0].ResourceVersion
+	observe(children[0], true)
+	Expect(children[0].ResourceVersion).To(Equal(version), "unchanged admission observation must not rewrite status")
+	assertStageTaskExecutionStorage(ctx, r, children[0], project)
+	assertStageTaskCapacityObservation(ctx, parent, children, tr)
+	assertStageTaskHoldObservation(ctx, project, parent, children[0], tr)
+	assertStageTaskApprovalTransitions(ctx, parent, children[0], observe)
+	children[1].Spec.SharedContext = "changed sibling content"
+	Expect(k8sClient.Update(ctx, children[1])).To(Succeed())
+	observe(children[0], false)
+	_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(parent)})
+	Expect(err).To(HaveOccurred(), "admitted recovery must reject changed sibling content")
+	var jobs batchv1.JobList
+	Expect(k8sClient.List(ctx, &jobs, client.InNamespace(parent.Namespace))).To(Succeed())
+	for n := range jobs.Items {
+		for _, task := range children {
+			Expect(metav1.IsControlledBy(&jobs.Items[n], task)).To(BeFalse())
+		}
+	}
+	assertStageTaskCompletionReconcile(ctx, r, children[0], project, completionScenario)
+}
+
+func assertStageTaskApprovalTransitions(ctx context.Context, parent *tidev1.Stage, task *tidev1.Task, observe func(*tidev1.Task, bool)) {
+	original := parent.Spec.Policy.DeepCopy()
+	if parent.Spec.Policy == nil {
+		parent.Spec.Policy = &tidev1.StagePolicy{}
+	}
+	parent.Spec.Policy.Approval = &tidev1.StageApprovalPolicy{Mode: new("required")}
+	Expect(k8sClient.Update(ctx, parent)).To(Succeed())
+	observe(task, false) // The changed policy also invalidates the retained seal.
+	Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "ContainingApprovalReady")).To(BeTrue())
+	ancestry, err := stageadmission.ReadTaskAncestry(ctx, k8sClient, task)
+	Expect(err).NotTo(HaveOccurred())
+	digest, err := stageadmission.PolicyDigest(stageadmission.ResolvePolicy(ancestry.PolicyLayers()...))
+	Expect(err).NotTo(HaveOccurred())
+	parent.Status.Approval = &tidev1.StageApprovalRecord{ProjectUID: parent.Spec.ProjectRef.UID, StageUID: string(parent.UID), Key: tidev1.StageRevisionKey{Revision: parent.Spec.Plan.Revision, PlanDigest: parent.Spec.Plan.Digest}, ArtifactHash: parent.Spec.Plan.Artifact.SHA256, EffectivePolicyDigest: digest, ApprovedAt: metav1.Now(), Actor: "fixture-operator"}
+	Expect(k8sClient.Status().Update(ctx, parent)).To(Succeed())
+	observe(task, false)
+	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "ContainingApprovalReady")).To(BeTrue())
+	parent.Status.Approval.Key.Revision++
+	Expect(k8sClient.Status().Update(ctx, parent)).To(Succeed())
+	observe(task, false)
+	Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "ContainingApprovalReady")).To(BeTrue())
+	parent.Spec.Policy = original
+	Expect(k8sClient.Update(ctx, parent)).To(Succeed())
+	observe(task, true)
+	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "ContainingApprovalReady")).To(BeTrue(), "automatic policy ignores historical approval")
+}
+
+func assertStageTasksPending(ctx context.Context, r *StageReconciler, parent *tidev1.Stage) {
+	tr := &TaskReconciler{Client: k8sClient, StageWorkspaceRoot: r.WorkspaceRoot, Deps: TaskReconcilerDeps{CompletionReader: k8sClient}}
+	var tasks tidev1.TaskList
+	Expect(k8sClient.List(ctx, &tasks, client.InNamespace(parent.Namespace))).To(Succeed())
+	matched := 0
+	for n := range tasks.Items {
+		task := &tasks.Items[n]
+		if task.Spec.StageRef == nil || task.Spec.StageRef.UID != string(parent.UID) {
+			continue
+		}
+		matched++
+		request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)}
+		_, err := tr.Reconcile(ctx, request)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, request.NamespacedName, task)).To(Succeed())
+		Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "ContainingAdmissionReady")).To(BeTrue())
+		Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "StageReady")).To(BeTrue())
+		Expect(task.Status.Phase).To(BeEmpty())
+	}
+	Expect(matched).To(Equal(2))
+}
+
+func assertStageNoWorkPublication(ctx context.Context, r *StageReconciler, parent *tidev1.Stage, project *tidev1.Project, fault *stageDispatchLostCreate, valid bool) {
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(parent)}
+	fault.losePlan = true
+	_, err := r.Reconcile(ctx, request)
+	if valid {
+		Expect(errors.Is(err, errStagePlanLostResponse)).To(BeTrue(), "%v", err)
+	} else {
+		Expect(err).To(HaveOccurred())
+	}
+	Expect(k8sClient.Get(ctx, request.NamespacedName, parent)).To(Succeed())
+	if valid {
+		fault.loseSeal = true
+		_, err = r.Reconcile(ctx, request)
+		Expect(errors.Is(err, errStageSealLostResponse)).To(BeTrue(), "%v", err)
+		Expect(k8sClient.Get(ctx, request.NamespacedName, parent)).To(Succeed())
+		Expect(parent.Status.AdmittedRevision).NotTo(BeNil())
+		record := parent.Status.AdmittedRevision.DeepCopy()
+		// Initial outcome observation changes conditions, never this exact seal.
+		// Subsequent observations must preserve both the seal and object version.
+		_, err = r.Reconcile(ctx, request)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, request.NamespacedName, parent)).To(Succeed())
+		Expect(parent.Status.AdmittedRevision).To(Equal(record))
+		condition := meta.FindStatusCondition(parent.Status.Conditions, "OutcomeIntentReady")
+		Expect(condition).NotTo(BeNil())
+		Expect(condition.Reason).To(Equal("OutcomeDispatchDisabled"))
+		version := parent.ResourceVersion
+		for range 2 {
+			_, err = r.Reconcile(ctx, request)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, request.NamespacedName, parent)).To(Succeed())
+			Expect(parent.Status.AdmittedRevision).To(Equal(record))
+			Expect(parent.ResourceVersion).To(Equal(version))
+		}
+		Expect(parent.Spec.Plan.NoWork).NotTo(BeNil())
+		Expect(fault.sealWrites).To(Equal(1))
+	} else {
+		Expect(parent.Spec.Plan).To(BeNil())
+		Expect(parent.Status.PendingRevision).To(BeNil())
+		Expect(parent.Status.AdmittedRevision).To(BeNil())
+	}
+	Expect(fault.childCreates).To(BeZero())
+	Expect(fault.dependencyUpdates).To(BeZero())
+	Expect(fault.calls).To(Equal(1))
+	Expect(meta.IsStatusConditionTrue(parent.Status.Conditions, "Ready")).To(BeFalse())
+	Expect(meta.IsStatusConditionTrue(parent.Status.Conditions, "AcceptanceReady")).To(BeFalse())
+	Expect(parent.Status.PlannerExecution.Settled).To(BeTrue())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(37)))
+	Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	Expect(project.Annotations[budget.StageBypassClaimAnnotation]).To(BeEmpty())
+	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
+}

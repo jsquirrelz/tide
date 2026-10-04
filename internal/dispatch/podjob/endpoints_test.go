@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -138,6 +139,7 @@ func TestEndpointAdmissionCapacityRestartAndBudget(t *testing.T) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	accepted := []*batchv1.Job{}
+	var intents atomic.Int32
 	for i := range 8 {
 		wg.Add(1)
 		go func(i int) {
@@ -159,7 +161,10 @@ func TestEndpointAdmissionCapacityRestartAndBudget(t *testing.T) {
 			}
 			j.UID = types.UID("job-" + string(o.Task.UID))
 			j.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(o.Task, tidev1.GroupVersion.WithKind("Task"))}
-			if err = admission.Create(ctx, c, j); err == nil {
+			if err = admission.CreateWithIntent(ctx, c, j, func(context.Context) error {
+				intents.Add(1)
+				return nil
+			}); err == nil {
 				mu.Lock()
 				accepted = append(accepted, j)
 				mu.Unlock()
@@ -167,10 +172,15 @@ func TestEndpointAdmissionCapacityRestartAndBudget(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	if len(accepted) != 2 {
-		t.Fatalf("capacity accepted %d, want 2", len(accepted))
+	if len(accepted) != 2 || intents.Load() != 2 {
+		t.Fatalf("capacity accepted %d / recorded %d intents, want 2", len(accepted), intents.Load())
 	}
 	restarted := &EndpointAdmission{Reader: c}
+	for _, retained := range accepted {
+		if err := restarted.CheckExisting(ctx, retained); err != nil {
+			t.Fatalf("retained Job counted its endpoint slot twice: %v", err)
+		}
+	}
 	o := opts
 	o.Task = opts.Task.DeepCopy()
 	o.Task.Status.Attempt = 1

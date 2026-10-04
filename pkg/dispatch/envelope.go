@@ -91,8 +91,9 @@ type EnvelopeIn struct {
 	Rung string `json:"rung,omitempty"`
 
 	// Prompt is the full prompt body the subagent should act on.
-	// For executor dispatches this field is empty — the executor reads the
+	// Legacy executor dispatches leave this empty and read the
 	// prompt in-pod from PromptPath off its own namespace PVC (defect #10b).
+	// Stage Task dispatches carry their retained, admitted prompt bytes inline.
 	// For planner dispatches (role="planner") this field carries the resolved
 	// outcome prompt directly (the outcome prompt is not a PVC artifact).
 	Prompt string `json:"prompt"`
@@ -202,6 +203,13 @@ type EnvelopeIn struct {
 	// RequiredArtifacts stay empty on the latter; only EvidencePacketPath is
 	// set. Omitted from JSON when nil, mirroring Dispatch/Dev.
 	Verify *VerifyContext `json:"verify,omitempty"`
+
+	// StageTaskCheck selects exact-checkpoint verification for a Stage Task.
+	// It is absent from all legacy verifier and executor inputs.
+	StageTaskCheck *StageTaskCheckContext `json:"stageTaskCheck,omitempty"`
+	// StageOutcomeCheck selects independent current-revision Stage verification.
+	// It is absent from planner, executor, Task-check and legacy inputs.
+	StageOutcomeCheck *StageOutcomeCheckContext `json:"stageOutcomeCheck,omitempty"`
 
 	// SharedContext is the wave-scoped shared context string emitted by the
 	// parent planner and stamped byte-identically onto all wave siblings by
@@ -528,6 +536,19 @@ type EnvelopeOut struct {
 	// existing file write). omitempty so non-planner and CLI-planner
 	// out.json documents stay byte-identical.
 	PlanningArtifact string `json:"planningArtifact,omitempty"`
+
+	// StageProposal is the bounded versioned Stage authoring transport. It is
+	// deliberately separate from legacy ChildCRDs. The Stage controller must
+	// validate its typed manifest, provenance and policy before materialization;
+	// a successful envelope alone is not admission or acceptance.
+	StageProposal json.RawMessage `json:"stageProposal,omitempty"`
+
+	// StageTaskCheck carries native independent process/checkpoint evidence.
+	// It never establishes Task or containing Stage acceptance alone.
+	StageTaskCheck *StageTaskCheckResult `json:"stageTaskCheck,omitempty"`
+	// StageOutcomeCheck retains independent Stage process and criterion results.
+	// A successful result still requires immutable accepted outcome publication.
+	StageOutcomeCheck *StageOutcomeCheckResult `json:"stageOutcomeCheck,omitempty"`
 }
 
 // ReduceOutcome carries a judge reduce dispatch's winner selection (Phase 56

@@ -1,0 +1,142 @@
+"""Bounded Stage authoring transport; admission remains controller-owned."""
+
+from __future__ import annotations
+
+import json
+from pathlib import PurePosixPath
+
+from pydantic import model_validator
+
+from verifier.models.stage_planner_emission import (
+    StagePlannerEmission as GeneratedEmission,
+)
+
+MAX_EMISSION_BYTES = 1024 * 1024
+MAX_MANIFEST_BYTES = 262144
+MAX_TEXT_BYTES = 65536
+
+
+def _relative_path(path: str) -> bool:
+    return (
+        bool(path)
+        and len(path) <= 1024
+        and "\\" not in path
+        and not any(ord(character) < 32 or ord(character) == 127 for character in path)
+        and not PurePosixPath(path).is_absolute()
+        and all(part not in ("", ".", "..") for part in path.split("/"))
+    )
+
+
+class StagePlannerEmission(GeneratedEmission):
+    @model_validator(mode="after")
+    def validate_transport(self):
+        body = self.model_dump(mode="json", exclude_none=True)
+        manifest = body["manifest"]
+        children = manifest["children"]
+        if (
+            len(json.dumps(manifest, ensure_ascii=False).encode("utf-8"))
+            > MAX_MANIFEST_BYTES
+        ):
+            raise ValueError("Stage manifest exceeds byte limit")
+        if len(body["planningMarkdown"].encode("utf-8")) > MAX_TEXT_BYTES:
+            raise ValueError("Stage planning document exceeds byte limit")
+        keys = [child["childKey"] for child in children]
+        if len(keys) != len(set(keys)):
+            raise ValueError("duplicate Stage manifest child key")
+        ids = [item["id"] for item in body["acceptance"]]
+        if len(ids) != len(set(ids)):
+            raise ValueError("duplicate Stage acceptance ID")
+        if bool(children) == bool(body.get("noWork")):
+            raise ValueError(
+                "empty Stage manifest requires explicit noWork evidence; nonempty work cannot claim noWork"
+            )
+        prompts = body.get("taskPrompts") or {}
+        paths = (
+            [child["spec"]["promptPath"] for child in children]
+            if manifest["childMode"] == "tasks"
+            else []
+        )
+        if len(paths) != len(set(paths)) or set(prompts) != set(paths):
+            raise ValueError("taskPrompts must match every Task promptPath exactly")
+        for path, prompt in prompts.items():
+            if not _relative_path(path) or len(prompt.encode("utf-8")) > MAX_TEXT_BYTES:
+                raise ValueError("invalid Task prompt path or byte size")
+        for child in children:
+            for field in ("planningPrerequisites", "executionDependencies"):
+                seen = set()
+                for dependency in child["spec"].get(field, []):
+                    if bool(dependency.get("childKey")) == bool(
+                        dependency.get("target")
+                    ):
+                        raise ValueError(
+                            "dependency requires exactly one symbolic or bound target"
+                        )
+                    if (
+                        dependency.get("childKey")
+                        and dependency.get("revision") is not None
+                    ):
+                        raise ValueError("symbolic dependency cannot carry a revision")
+                    if (
+                        dependency.get("target")
+                        and dependency["evidence"] == "plan"
+                        and dependency["target"]["kind"] != "Stage"
+                    ):
+                        raise ValueError("plan evidence requires a Stage target")
+                    key = json.dumps(dependency, sort_keys=True)
+                    if key in seen:
+                        raise ValueError("duplicate Stage dependency")
+                    seen.add(key)
+                    if dependency.get("target") and not dependency.get("revision"):
+                        raise ValueError("bound dependency requires a revision")
+        return self
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate Stage proposal JSON key")
+        result[key] = value
+    return result
+
+
+def parse_emission(raw: str) -> StagePlannerEmission:
+    if not isinstance(raw, str):
+        raise ValueError("Stage proposal must be JSON text")
+    if len(raw.encode("utf-8")) > MAX_EMISSION_BYTES:
+        raise ValueError("Stage proposal exceeds byte limit")
+    try:
+        value = json.loads(raw, object_pairs_hook=_unique_object)
+    except RecursionError as exc:
+        raise ValueError("Stage proposal nesting exceeds parser limit") from exc
+    return StagePlannerEmission.model_validate(value)
+
+
+SYSTEM_PROMPT = """You author one TIDE Stage, at any nesting depth.
+Use the assigned goal, context and resolved planning policy in the user input.
+Read repository evidence with the available read tools. Return a structured
+StagePlannerEmission; do not apply Kubernetes objects or change the repository.
+
+Include version=1, a complete planningMarkdown document, and 1–32 acceptance
+criteria with unique IDs and verifiable descriptions. Supply one manifest with
+manifestVersion=1, childMode=tasks or stages, and at most 16 uniquely keyed
+children. Prefer direct Tasks when the outcome needs no further decomposition.
+Choose nested Stages only when independently planned sub-outcomes are useful.
+Use only authored spec fields exposed by the emission schema. Server identities,
+parent membership, revision digests and admission seals belong to the controller.
+
+For Tasks, include complete instructions in taskPrompts, keyed by each Task's
+promptPath. Each path must be unique and relative without dot components. Declare
+filesTouched and declaredOutputPaths accurately. Dependencies name a sibling by
+childKey without a revision, or a bound Stage/Task target plus revision. Project
+completion is not a dependency target; plan evidence targets Stages. Execution requires accepted
+evidence. Declare dependencies, never a schedule or waves. Independent work may
+run concurrently, so serialize Tasks that would conflict on files.
+
+An empty manifest requires explicit noWork with committed evidence references;
+it is a proposal for independent acceptance, never automatic success. Nonempty
+work cannot include noWork. The entire response is limited to 1 MiB, the manifest
+to 256 KiB, and each planning document or Task prompt to 64 KiB of UTF-8 bytes.
+The controller validates capabilities, ancestry, limits, policy, approval and
+artifact provenance before admitting any child. Emission alone authorizes no work.
+"""

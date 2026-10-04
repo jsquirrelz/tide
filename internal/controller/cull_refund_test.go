@@ -468,9 +468,8 @@ func newCullTidepoolSibling(name, planRef, groupName string) *tideprojectv1alpha
 //
 // After cullRefund: every one of t2's three keys must report ReservedFor ==
 // 0 (T-64-09 — the derived sweep), and the moved amount must equal the phase
-// envelope minus (settled + bare + derived) — proving the derived
-// reservations were counted as COMMITTED before release, never refunded
-// away (T-64-10).
+// envelope minus leaf-executor commitments. Derived verifier reservations
+// remain Project obligations until released; they do not consume this envelope.
 func TestCullRefund_TidepoolDerivedKeys_ReleasedAndMeasured(t *testing.T) {
 	ctx := context.Background()
 	project := newCullProject("proj")
@@ -501,10 +500,10 @@ func TestCullRefund_TidepoolDerivedKeys_ReleasedAndMeasured(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cullRefund: %v", err)
 	}
-	// committed = settled(1200) + bare(300) + derived(100+50) = 1650;
-	// refund = 5000 - 1650 = 3350.
-	if moved != 3350 {
-		t.Errorf("moved = %d; want 3350 (derived reservations counted as committed, not refunded away)", moved)
+	// executor committed = settled(1200) + bare(300) = 1500;
+	// allocation returned = 5000 - 1500 = 3500.
+	if moved != 3500 {
+		t.Errorf("moved = %d; want 3500 (derived reservations stay outside executor allocation)", moved)
 	}
 	for _, key := range []string{t2UID, t2UID + "-filter", t2UID + "-filter-seat0"} {
 		if got := store.ReservedFor(key); got != 0 {
@@ -516,8 +515,8 @@ func TestCullRefund_TidepoolDerivedKeys_ReleasedAndMeasured(t *testing.T) {
 	if err := c.Get(ctx, cullObjKey("ms"), &gotMS); err != nil {
 		t.Fatalf("get ms: %v", err)
 	}
-	if gotMS.Spec.Budget.AllocatedCents != 5350 {
-		t.Errorf("ms.Spec.Budget.AllocatedCents = %d; want 5350 (2000 + 3350 refund)", gotMS.Spec.Budget.AllocatedCents)
+	if gotMS.Spec.Budget.AllocatedCents != 5500 {
+		t.Errorf("ms.Spec.Budget.AllocatedCents = %d; want 5500 (2000 + 3500 refund)", gotMS.Spec.Budget.AllocatedCents)
 	}
 
 	// Idempotence: a resumed/repeated pass must no-op, including the derived

@@ -54,6 +54,9 @@ package kind_integration
 //     winner's real child lands owned by the REAL target, never the
 //     scratch anchor.
 //
+// The lower seams use N=2; the Project seam uses N=3. Hosting Projects
+// keep their Project rail at 2, parking unwanted root rounds before any
+// dispatch. The Project-seam target alone permits N=3.
 // All four seams run CONCURRENTLY from ONE shared namespace + hierarchy
 // apply (testdata/generate-filter-ceiling-fixture/hierarchy.yaml's four
 // DISJOINT Project trees) — cheaper than a per-seam namespace lifecycle
@@ -93,6 +96,7 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -111,6 +115,9 @@ const (
 	// agree — the round requests EXACTLY the resolved ceiling, never over
 	// it (must_have: "at that level's configured maxShape ceiling").
 	genFilterCeilingN = 2
+	// Hosting Projects retain maxShape=2; a chart N=3 parks their unrelated
+	// root planning. Only the Project-seam target opts into project maxShape=3.
+	genFilterProjectN = 3
 
 	// GenerateFilterSalvagePruned mirrors internal/controller/generate_
 	// filter_salvage.go's package-local conditionGenerateFilterSalvagePruned
@@ -219,12 +226,12 @@ var _ = Describe("Generate-and-filter round — zero-spend ceiling mechanics acr
 		waitForControllerReady()
 	})
 
-	It("drives a real N=2 generate-filter round to winner-only materialization + salvage + prune at all four seams, exercising the scratch hosting-chain for phase/milestone/project", func() {
+	It("drives real bounded generate-filter rounds to winner-only materialization + salvage + prune at all four seams, exercising the scratch hosting-chain for phase/milestone/project", func() {
 		By("=== plan seam: gf-plan-plan (rung=plan, no hosting-chain scratch needed) ===")
 		var planTarget tideprojectv1alpha3.Plan
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "gf-plan-plan", Namespace: genFilterNS}, &planTarget)).To(Succeed())
 		planRound := genFilterRoundName("plan", string(planTarget.UID))
-		genFilterAssertRoundConverges(planRound, "plan")
+		genFilterAssertRoundConverges(planRound, "plan", genFilterCeilingN)
 		genFilterAssertWinnerChildMaterialized("stub-task-1", string(planTarget.UID), "plan gf-plan-plan target")
 		genFilterAssertSalvageAndPrune(planRound)
 
@@ -232,7 +239,7 @@ var _ = Describe("Generate-and-filter round — zero-spend ceiling mechanics acr
 		var phaseTarget tideprojectv1alpha3.Phase
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "gf-phase-phase", Namespace: genFilterNS}, &phaseTarget)).To(Succeed())
 		phaseRound := genFilterRoundName("phase", string(phaseTarget.UID))
-		genFilterAssertRoundConverges(phaseRound, "phase")
+		genFilterAssertRoundConverges(phaseRound, "phase", genFilterCeilingN)
 		genFilterAssertScratchHostNeverDispatchedPlan(phaseRound + "-host-plan")
 		genFilterAssertWinnerChildMaterialized("stub-plan-1", string(phaseTarget.UID), "phase gf-phase-phase target")
 		genFilterAssertSalvageAndPrune(phaseRound)
@@ -241,7 +248,7 @@ var _ = Describe("Generate-and-filter round — zero-spend ceiling mechanics acr
 		var msTarget tideprojectv1alpha3.Milestone
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "gf-milestone-milestone", Namespace: genFilterNS}, &msTarget)).To(Succeed())
 		msRound := genFilterRoundName("milestone", string(msTarget.UID))
-		genFilterAssertRoundConverges(msRound, "milestone")
+		genFilterAssertRoundConverges(msRound, "milestone", genFilterCeilingN)
 		genFilterAssertScratchHostNeverDispatchedPhase(msRound + "-host-phase")
 		genFilterAssertScratchHostNeverDispatchedPlan(msRound + "-host-plan")
 		genFilterAssertWinnerChildMaterialized("stub-phase-1", string(msTarget.UID), "milestone gf-milestone-milestone target")
@@ -251,12 +258,26 @@ var _ = Describe("Generate-and-filter round — zero-spend ceiling mechanics acr
 		var projTarget tideprojectv1alpha3.Project
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: "gf-project-project", Namespace: genFilterNS}, &projTarget)).To(Succeed())
 		projRound := genFilterRoundName("project", string(projTarget.UID))
-		genFilterAssertRoundConverges(projRound, "project")
+		genFilterAssertRoundConverges(projRound, "project", genFilterProjectN)
 		genFilterAssertScratchHostNeverDispatchedPlan(projRound + "-host-plan")
 		genFilterAssertWinnerChildMaterialized("stub-milestone-1", string(projTarget.UID), "project gf-project-project target")
 		genFilterAssertSalvageAndPrune(projRound)
 
-		GinkgoWriter.Println("FAN-04: zero-spend generate-and-filter round verified live at all four seams — N=2 siblings, N verdicts, deterministic winner, winner-only materialization, salvage staged, prune attempted, scratch hosting-chain never dispatched")
+		By("Proving hosting Projects parked unrelated root rounds while their selected lower seams completed")
+		for _, name := range []string{"gf-plan-project", "gf-phase-project", "gf-milestone-project"} {
+			var hosting tideprojectv1alpha3.Project
+			Eventually(func() bool {
+				if err := k8sClient.Get(ctx, client.ObjectKey{Name: name, Namespace: genFilterNS}, &hosting); err != nil {
+					return false
+				}
+				return meta.IsStatusConditionTrue(hosting.Status.Conditions, "GenerateFilterRoundParked")
+			}, time.Minute, time.Second).Should(BeTrue(), "hosting Project %s must park its N=3 root round at maxShape=2", name)
+			var seed tideprojectv1alpha3.Task
+			err := k8sClient.Get(ctx, client.ObjectKey{Name: genFilterRoundName("project", string(hosting.UID)), Namespace: genFilterNS}, &seed)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "hosting Project %s must not create an unrelated root seed", name)
+		}
+
+		GinkgoWriter.Println("FAN-04: zero-spend generate-and-filter round verified live at all four seams — N=2 lower-level / N=3 Project siblings, N verdicts, deterministic winner, winner-only materialization, salvage staged, prune attempted, scratch hosting-chain never dispatched")
 	})
 })
 
@@ -300,14 +321,13 @@ func genFilterHelmArgs(enable bool) []string {
 	if enable {
 		args = append(args,
 			// D-15: generateFilter is OFF by default at every level on every
-			// fresh install — explicitly open all FOUR gates at the shared
-			// n:2 ceiling this spec's fixture also authors on the CR itself
-			// (plan/phase/milestone) or relies on as the chart default
-			// (project).
+			// fresh install. Lower seams use N=2; the root uses N=3 so
+			// hosting Projects with maxShape=2 park their unrelated root
+			// rounds. The Project-seam target explicitly permits N=3.
 			"--set-json", fmt.Sprintf(`subagent.generateFilter.levels.plan={"enabled":true,"n":%d}`, genFilterCeilingN),
 			"--set-json", fmt.Sprintf(`subagent.generateFilter.levels.phase={"enabled":true,"n":%d}`, genFilterCeilingN),
 			"--set-json", fmt.Sprintf(`subagent.generateFilter.levels.milestone={"enabled":true,"n":%d}`, genFilterCeilingN),
-			"--set-json", fmt.Sprintf(`subagent.generateFilter.levels.project={"enabled":true,"n":%d}`, genFilterCeilingN),
+			"--set-json", fmt.Sprintf(`subagent.generateFilter.levels.project={"enabled":true,"n":%d}`, genFilterProjectN),
 			// 58-05 Task 1 precedent: repoint the verify-role dispatch image
 			// at the ALREADY kind-loaded stub-subagent so dispatchOneFilter
 			// Verifier's K=1 filter-verifier Jobs resolve to a deterministic,
@@ -357,23 +377,26 @@ func genFilterTaskPhase(name string) string {
 }
 
 // genFilterAssertRoundConverges drives round through the WHOLE mechanics
-// path at N=2 and asserts every must_have truth this plan's acceptance
+// path at the requested N and asserts every must_have truth this plan's acceptance
 // criteria states, up to (but not including) the salvage/prune assertions
 // (a separate helper, since they must run AFTER this function proves the
 // round itself reached Succeeded — stageAndPruneGenerateFilterRound only
 // fires from the carry-resolved branch of handleTidepoolFilterCompletion).
-func genFilterAssertRoundConverges(round, level string) {
+func genFilterAssertRoundConverges(round, level string, n int) {
 	GinkgoHelper()
 	s0 := genFilterSiblingName(round, 0)
 	s1 := genFilterSiblingName(round, 1)
-	siblings := []string{s0, s1}
+	siblings := make([]string, n)
+	for i := range siblings {
+		siblings[i] = genFilterSiblingName(round, i)
+	}
 
 	By(fmt.Sprintf("[%s] waiting for the seed Task %q to materialize (round-trigger fired)", level, round))
 	Eventually(func() error {
 		return k8sClient.Get(ctx, client.ObjectKey{Name: round, Namespace: genFilterNS}, &tideprojectv1alpha3.Task{})
 	}, 3*time.Minute, 2*time.Second).Should(Succeed(), "seed/reduce Task %s must materialize", round)
 
-	By(fmt.Sprintf("[%s] waiting for N=%d siblings to materialize with the D-15 tidepool label triple", level, genFilterCeilingN))
+	By(fmt.Sprintf("[%s] waiting for N=%d siblings to materialize with the D-15 tidepool label triple", level, n))
 	for _, name := range siblings {
 		n := name
 		Eventually(func() error {
@@ -389,10 +412,10 @@ func genFilterAssertRoundConverges(round, level string) {
 		Expect(t.Spec.Rung).To(Equal(level), "sibling %s must be dispatched at Rung=%s", name, level)
 	}
 
-	By(fmt.Sprintf("[%s] asserting the DAG is not multiplied by N: exactly %d Tasks carry this round's tidepool-group label (N siblings + 1 reduce)", level, genFilterCeilingN+1))
+	By(fmt.Sprintf("[%s] asserting the DAG is not multiplied by N: exactly %d Tasks carry this round's tidepool-group label (N siblings + 1 reduce)", level, n+1))
 	var roundTasks tideprojectv1alpha3.TaskList
 	Expect(k8sClient.List(ctx, &roundTasks, client.InNamespace(genFilterNS), client.MatchingLabels{owner.LabelTidepoolGroup: round})).To(Succeed())
-	Expect(roundTasks.Items).To(HaveLen(genFilterCeilingN+1), "round %s must have exactly N siblings + 1 reduce Task, never more", round)
+	Expect(roundTasks.Items).To(HaveLen(n+1), "round %s must have exactly N siblings + 1 reduce Task, never more", round)
 
 	By(fmt.Sprintf("[%s] waiting for both siblings to dispatch as PLANNER Jobs and Succeed (zero spend, stub image)", level))
 	for _, name := range siblings {
@@ -408,12 +431,12 @@ func genFilterAssertRoundConverges(round, level string) {
 		siblingUIDs[i] = string(t.UID)
 	}
 
-	By(fmt.Sprintf("[%s] asserting no OOM on either sibling's planner Pod", level))
+	By(fmt.Sprintf("[%s] asserting no OOM on any sibling's planner Pod", level))
 	genFilterAssertNoOOMForTaskUIDs(siblingUIDs)
 
-	By(fmt.Sprintf("[%s] waiting for both K=1 filter-verifier Jobs to reach terminal and land a real per-candidate GateDecision", level))
+	By(fmt.Sprintf("[%s] waiting for all K=1 filter-verifier Jobs to reach terminal and land a real per-candidate GateDecision", level))
 	stubs := genFilterAwaitFilterVerdicts(siblingUIDs)
-	Expect(stubs).To(HaveLen(genFilterCeilingN), "every candidate must land its own filter-verifier verdict")
+	Expect(stubs).To(HaveLen(n), "every candidate must land its own filter-verifier verdict")
 	for _, uid := range siblingUIDs {
 		stub, ok := stubs[uid]
 		Expect(ok).To(BeTrue(), "candidate %s must have a readable filter-verifier termination stub", uid)

@@ -3049,3 +3049,41 @@ func TestDeleteBranchesFlag(t *testing.T) {
 		}
 	})
 }
+
+func TestRunTaskAttemptCheckoutMode(t *testing.T) {
+	base := t.TempDir()
+	bareSrc, srcHead := seedBareRepo(t, base)
+	ws := t.TempDir()
+	bareDest := filepath.Join(ws, "repo.git")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, err := pkggit.Clone(ctx, "file://"+bareSrc, bareDest, "")
+	if err != nil {
+		t.Fatalf("Clone: %v", err)
+	}
+
+	cfg := pushConfig{
+		Mode:   "task-attempt-checkout",
+		Repo:   bareDest,
+		UID:    "tide-stage-task-" + strings.Repeat("a", 40),
+		Branch: srcHead.String(),
+	}
+
+	exit, stderr := stderrAndRun(t, ctx, cfg, "")
+	if exit != exitSuccess {
+		t.Fatalf("worktree-checkout exit=%d, stderr=%s", exit, stderr)
+	}
+
+	wtDir := filepath.Join(ws, "worktrees", "tide-stage-task-"+strings.Repeat("a", 40))
+	if _, err := os.Stat(filepath.Join(wtDir, ".git")); err != nil {
+		t.Errorf("expected .git in worktree %q: %v", wtDir, err)
+	}
+	head, err := exec.Command("git", "-C", wtDir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("rev-parse HEAD: %v", err)
+	}
+	if got := strings.TrimSpace(string(head)); got != srcHead.String() {
+		t.Errorf("worktree HEAD = %q; want %q", got, srcHead.String())
+	}
+}

@@ -91,38 +91,20 @@ jobs:
         run: make verify-dashboard-freshness
 
       # Pre-fetch test scaffolding (manifests/generate/fmt/vet/setup-envtest)
-      # BEFORE the timed test step so the TEST-01 180s budget measures actual
+      # BEFORE the timed test step so the TEST-01 300s budget measures actual
       # test runtime, not envtest binary download or controller-gen invocation.
       - name: Prepare test environment (manifests + envtest binaries)
         run: |
           make manifests generate fmt vet
           make setup-envtest
 
-      # TEST-01: UNIT tier only, under budget.
-      # The `test-only` target runs `go test` WITHOUT re-running manifests/
-      # generate/fmt/vet/setup-envtest (those ran in the prep step above), so
-      # the budget measures actual test runtime — exactly what TEST-01
-      # specifies. The Makefile's test target uses `-short` (skips the slow
-      # leader-election spec, Plan 08) and `-timeout 360s` (hung-test protection,
-      # separate from this wall-clock budget).
-      #
-      # UNIT-ONLY: `make test-only` now excludes the test/integration tier
-      # (its package selector greps out /test/integration). The envtest
-      # integration suite moved to the TEST-02 step below, which runs it via
-      # `make test-int-fast`. NO flake-attempts (v1.0.7): a non-deterministic
-      # envtest spec is a bug to fix at its root (timeout/race/ordering), not to
-      # retry — retries masked a real kind regression for days. If a Layer A spec
-      # flakes here, fix its determinism.
-      #
-      # Budget raised to 300s (v1.0.6): the internal/controller Ginkgo envtest
-      # *unit* suite that dominates this tier has grown cumulatively across many
-      # phases — the prior "~34s locally" note is stale; it now runs ~120s
-      # locally, and ~120s tripped the old 120s go-test -timeout, PANICKING the
-      # suite (TestControllers timed out at 2m0s). 300s gives CI's slow 2-core
-      # shared runners real headroom while still catching a runaway regression.
-      # NOTE (v1.0.7 tech-debt): the controller envtest suite has outgrown the
-      # "unit" classification — the proper fix is to move its heavier specs to
-      # the TEST-02 integration tier rather than keep raising this budget.
+      - name: Verify complete test-tier routing
+        run: make verify-test-tiers
+
+      # TEST-01 retains the 300s wall budget and 360s package watchdog.
+      # Pure/helper controller tests stay here. Native Stage Git protocols and
+      # the full controller Ginkgo API suite run in the TEST-02 matrix below.
+      # The partition is audited against the complete top-level test inventory.
       - name: Unit suite (TEST-01 — UNIT-ONLY, <300s budget)
         run: |
           set -e
@@ -136,15 +118,50 @@ jobs:
             exit 1
           fi
 
-      # TEST-02 (Layer A): envtest integration tier, moved out of TEST-01.
-      # Runs via `make test-int-fast` with NO flake-attempts (v1.0.7). A
-      # contention-flaky envtest spec (budget/indegree/init/boundary_push) is a
-      # real bug — fix its determinism (deterministic slack on the Eventually, a
-      # proper wait, or the underlying race), never a retry. test-int-fast
-      # re-runs manifests/generate/fmt/vet/setup-envtest as prereqs; the
-      # "Prepare test environment" step above already warmed those.
-      - name: Layer A envtest integration tier (TEST-02 — no flake retries)
-        run: make test-int-fast
+  integration-envtest:
+    name: Layer A / ${{ matrix.tier }}
+    runs-on: ubuntu-latest
+    # The existing TEST-02 protocol watchdog is 20m. Give each independent
+    # semantic group its own runner; TEST-01's budgets remain unchanged.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tier: envtest
+            target: test-envtest
+          - tier: Stage protocols
+            target: test-stage-protocol
+          - tier: Native Git protocols
+            target: test-native-git-protocol
+          - tier: Financial protocols
+            target: test-financial-protocol
+          - tier: Stage controller protocols
+            target: test-controller-stage-protocol
+          - tier: Stage outcome admission
+            target: test-controller-outcome-protocol
+          - tier: Stage outcome completion
+            target: test-controller-outcome-completion
+          - tier: Task controller protocols
+            target: test-controller-task-protocol
+          - tier: controller API
+            target: test-controller-api
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Prepare test environment
+        run: make manifests generate fmt vet setup-envtest
+      - name: TEST-02 (no flake retries)
+        run: make ${{ matrix.target }}
 
   helm-lint:
     name: Helm chart pair lint (D-E1 / REQ-DIST-01)

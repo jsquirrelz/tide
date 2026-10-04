@@ -211,7 +211,7 @@ func (r *PhaseReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	// it). Non-fatal on error: a budget evaluation failure must not block
 	// the reconcile loop the way a dispatch error would.
 	if phase.Spec.Budget != nil {
-		settled, reserved, bErr := budget.SubtreeCommittedCents(ctx, r.Client, r.Deps.Reservations, phase.Namespace, "Phase", phase.Name)
+		settled, reserved, bErr := budget.ExecutorSubtreeCommittedCents(ctx, r.Client, r.Deps.Reservations, phase.Namespace, "Phase", phase.Name)
 		if bErr != nil {
 			logger.Error(bErr, "budget envelope: SubtreeCommittedCents failed (non-fatal)", "phase", phase.Name)
 		} else if sErr := setBudgetExhaustedIfNeeded(ctx, r.Client, &phase, settled+reserved, phase.Spec.Budget.AllocatedCents, time.Now()); sErr != nil {
@@ -272,6 +272,11 @@ func (r *PhaseReconciler) resolveProjectNameForPhase(ctx context.Context, ph *ti
 //
 //nolint:gocyclo // a flat state machine of mutually-exclusive dispatch arms; splitting obscures the contract
 func (r *PhaseReconciler) reconcilePlannerDispatch(ctx context.Context, ph *tideprojectv1alpha3.Phase) (ctrl.Result, error) {
+	// Recover a persisted verdict before child/dispatch early returns.
+	if ph.Status.Phase == tideprojectv1alpha3.LevelPhaseVerifyHalted {
+		return recoverLevelVerifyHalt(ctx, r.Client, r.resolveProject(ctx, ph), &ph.Status.LoopStatus)
+	}
+
 	logger := logf.FromContext(ctx)
 
 	// Phase 59 FAN-04 T-59-07-02: a scratch Phase synthesized by

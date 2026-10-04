@@ -1,0 +1,197 @@
+import hashlib
+import json
+import subprocess
+
+import pytest
+
+
+def git(worktree, *args):
+    return subprocess.run(
+        ["git", "-C", str(worktree), *args],
+        check=True, capture_output=True, text=True, timeout=30,
+    ).stdout.strip()
+
+
+@pytest.fixture
+def check_input(tmp_path, fixture_worktree, envelope_in_dict, monkeypatch):
+    git(fixture_worktree, "checkout", "--detach", "HEAD")
+    git(fixture_worktree, "commit", "--allow-empty", "-m", "check fixture parent")
+    checkpoint = git(fixture_worktree, "rev-parse", "HEAD")
+    tracked = git(fixture_worktree, "ls-tree", "--name-only", "HEAD").splitlines()[0]
+    check_id = "tide-stage-check-" + "a" * 40
+    git(fixture_worktree, "update-ref", "refs/tide/task-checkpoints/" + check_id, checkpoint)
+    body = envelope_in_dict(
+        role="verifier", level="task", prompt="Verify the exact checkpoint",
+        attemptID=check_id, loopRunID="task-uid",
+        verify={"commands": [f"test -f {tracked}"], "requiredArtifacts": [tracked]},
+        stageTaskCheck={
+            "version": 1, "id": check_id,
+            "executorID": "tide-stage-task-" + "b" * 40,
+            "executorJobUID": "executor-job-uid", "inputDigest": "c" * 64,
+            "baseCommit": checkpoint, "candidateCommit": checkpoint,
+        },
+    )
+    body["loopRunID"] = body["taskUID"]
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(body))
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_CHECK_JOB_UID", "checker-job-uid")
+    return in_path, fixture_worktree, body
+
+
+def run_check(in_path):
+    from verifier import __main__ as entrypoint
+
+    def infer(model, prompt, **kwargs):
+        kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
+        return '{"verdict":"APPROVED","summary":"checked","findings":[]}'
+
+    return entrypoint.main(
+        in_path=str(in_path), termination_message_path=str(in_path.with_name("termination-log")),
+        build_model=lambda env: object(), run_agent_fn=infer,
+    )
+
+
+def test_stage_check_captures_exact_checkpoint_commands_and_artifact_bytes(check_input):
+    in_path, worktree, body = check_input
+    assert run_check(in_path) == 0
+    out = json.loads(in_path.with_name("out.json").read_text())
+    result = out["stageTaskCheck"]
+    assert result["checkedCommit"] == body["stageTaskCheck"]["baseCommit"]
+    assert result["commands"] == [{"command": body["verify"]["commands"][0], "exitCode": 0}]
+    artifact = body["verify"]["requiredArtifacts"][0]
+    assert result["artifacts"] == [{
+        "path": artifact, "sha256": hashlib.sha256((worktree / artifact).read_bytes()).hexdigest(),
+    }]
+    assert result["jobUID"] == "checker-job-uid"
+    assert result["inputDigest"] == body["stageTaskCheck"]["inputDigest"]
+    assert out["git"]["headSHA"] == result["checkedCommit"]
+    assert out["taskUID"] == body["taskUID"] and out["attemptID"] == body["attemptID"]
+    assert out["verdict"]["verdict"] == "APPROVED"
+    stub = json.loads(in_path.with_name("termination-log").read_text())
+    assert out["usage"] == stub["usage"] and out["usage"]["inputTokens"] == 7
+
+
+@pytest.mark.parametrize("failed", ["verification", "integration"])
+def test_failed_independent_command_dominates_approval(check_input, failed):
+    in_path, _, body = check_input
+    if failed == "verification":
+        body["verify"]["commands"] = ["exit 9"]
+    else:
+        body["stageTaskCheck"]["integrationGate"] = "exit 7"
+    in_path.write_text(json.dumps(body))
+    assert run_check(in_path) == 0
+    out = json.loads(in_path.with_name("out.json").read_text())
+    assert out["verdict"]["verdict"] == "REPAIRABLE"
+    result = out["stageTaskCheck"]
+    if failed == "verification":
+        assert result["commands"] == [{"command": "exit 9", "exitCode": 9}]
+    else:
+        assert result["integrationGateResult"] == {"command": "exit 7", "exitCode": 7}
+        assert result["commands"][0]["exitCode"] == 0
+
+
+@pytest.mark.parametrize("mutation", [
+    "empty commands", "too many commands", "bad artifact path", "missing artifact",
+    "duplicate artifact", "dirty checkout", "ignored content", "attached checkpoint",
+    "wrong parents", "missing retained checkpoint", "changed retained checkpoint",
+    "wrong attempt", "wrong run", "reused Job", "missing Job", "digest", "version",
+    "extra context", "executor role", "empty integration gate", "symlink artifact",
+])
+def test_stage_check_rejects_missing_or_conflicting_evidence_before_inference(check_input, monkeypatch, mutation):
+    from verifier import __main__ as entrypoint
+
+    in_path, worktree, body = check_input
+    context = body["stageTaskCheck"]
+    if mutation == "empty commands":
+        body["verify"]["commands"] = []
+    elif mutation == "too many commands":
+        body["verify"]["commands"] *= 18
+    elif mutation == "bad artifact path":
+        body["verify"]["requiredArtifacts"] = ["../escape"]
+    elif mutation == "missing artifact":
+        body["verify"]["requiredArtifacts"] = ["missing.txt"]
+    elif mutation == "duplicate artifact":
+        body["verify"]["requiredArtifacts"] *= 2
+    elif mutation == "dirty checkout":
+        (worktree / body["verify"]["requiredArtifacts"][0]).write_text("uncommitted")
+    elif mutation == "ignored content":
+        (worktree / "ignored.txt").write_text("unqualified")
+        (worktree / ".git" / "info" / "exclude").write_text("ignored.txt\n")
+    elif mutation == "attached checkpoint":
+        git(worktree, "checkout", "-b", "mutable-check")
+    elif mutation == "wrong parents":
+        context["candidateCommit"] = git(worktree, "rev-parse", "HEAD~1")
+    elif mutation == "missing retained checkpoint":
+        git(worktree, "update-ref", "-d", "refs/tide/task-checkpoints/" + context["id"])
+    elif mutation == "changed retained checkpoint":
+        git(worktree, "update-ref", "refs/tide/task-checkpoints/" + context["id"], "HEAD~1")
+    elif mutation == "wrong attempt":
+        body["attemptID"] = "wrong"
+    elif mutation == "wrong run":
+        body["loopRunID"] = "wrong"
+    elif mutation == "reused Job":
+        monkeypatch.setenv("TIDE_CHECK_JOB_UID", context["executorJobUID"])
+    elif mutation == "missing Job":
+        monkeypatch.delenv("TIDE_CHECK_JOB_UID")
+    elif mutation == "digest":
+        context["inputDigest"] = "wrong"
+    elif mutation == "version":
+        context["version"] = True
+    elif mutation == "extra context":
+        context["claimedApproved"] = True
+    elif mutation == "executor role":
+        body["role"] = "executor"
+    elif mutation == "empty integration gate":
+        context["integrationGate"] = " "
+    elif mutation == "symlink artifact":
+        (worktree / "link.txt").symlink_to(body["verify"]["requiredArtifacts"][0])
+        git(worktree, "add", "link.txt")
+        git(worktree, "commit", "-m", "symlink fixture")
+        checkpoint = git(worktree, "rev-parse", "HEAD")
+        context["baseCommit"] = context["candidateCommit"] = checkpoint
+        git(worktree, "update-ref", "refs/tide/task-checkpoints/" + context["id"], checkpoint)
+        body["verify"]["requiredArtifacts"] = ["link.txt"]
+    in_path.write_text(json.dumps(body))
+
+    def infer(env):
+        pytest.fail("invalid check reached inference")
+
+    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(in_path.with_name("termination-log")), build_model=infer) == 1
+    out = json.loads(in_path.with_name("out.json").read_text())
+    assert out["terminalReason"] == "tool_failure" and "stageTaskCheck" not in out
+    assert out["taskUID"] == body["taskUID"] and out["attemptID"] == body["attemptID"]
+    assert "usage" not in out
+
+
+def test_checkpoint_changed_after_inference_preserves_usage_and_rejects_result(check_input):
+    from verifier import __main__ as entrypoint
+
+    in_path, worktree, _ = check_input
+
+    def infer(model, prompt, **kwargs):
+        kwargs["usage_sink"].update(input_tokens=11, output_tokens=3, iterations=1)
+        git(worktree, "checkout", "--detach", "HEAD~1")
+        return '{"verdict":"APPROVED","summary":"claimed","findings":[]}'
+
+    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(in_path.with_name("termination-log")), build_model=lambda env: object(), run_agent_fn=infer) == 1
+    out = json.loads(in_path.with_name("out.json").read_text())
+    stub = json.loads(in_path.with_name("termination-log").read_text())
+    assert "stageTaskCheck" not in out and out["terminalReason"] == "tool_failure"
+    assert out["usage"] == stub["usage"] and out["usage"]["inputTokens"] == 11
+
+
+def test_native_kind_wire_is_shared_with_go(tmp_path):
+    from verifier.tests.conftest import _repo_root
+    from verifier import envelope
+
+    cases = json.loads((_repo_root() / "pkg/dispatch/testdata/stage_task_check_wire.json").read_text())
+    for name, fixture in cases.items():
+        in_path = tmp_path / (name + "-in.json")
+        in_path.write_text(json.dumps(fixture["input"]))
+        source = envelope.read_envelope_in(in_path)
+        result = fixture["output"]["stageTaskCheck"]
+        assert all(result[key] == value for key, value in source.raw["stageTaskCheck"].items())
+        out_path = tmp_path / (name + "-out.json")
+        envelope.write_envelope_out(out_path, exit_code=0, result="wire proof", stage_task_check=result)
+        assert json.loads(out_path.read_text())["stageTaskCheck"] == result

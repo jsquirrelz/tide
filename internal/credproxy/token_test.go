@@ -201,3 +201,38 @@ func TestVerify_BadTokenLength(t *testing.T) {
 		t.Fatalf("expected ErrBadTokenLength, got %v", err)
 	}
 }
+
+func TestVerifyForRemainingValidity(t *testing.T) {
+	key := []byte("fixture-key")
+	token, err := Sign(key, "stage", 2*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, uid string
+		required  time.Duration
+		wantError bool
+	}{
+		{"full interval", "stage", time.Hour, false},
+		{"valid now only", "stage", 3 * time.Hour, true},
+		{"wrong owner", "other", time.Hour, true},
+		{"negative interval", "stage", -time.Second, true},
+		{"current validity", "stage", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := VerifyFor(key, token, tc.uid, tc.required); (err != nil) != tc.wantError {
+				t.Fatalf("validity result error=%v, want error=%v", err, tc.wantError)
+			}
+		})
+	}
+	expired, err := Sign(key, "stage", -time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(VerifyFor(key, expired, "stage", time.Minute), ErrExpired) {
+		t.Fatal("expired token accepted")
+	}
+	if !errors.Is(VerifyFor(key, "invalid", "stage", time.Minute), ErrBadTokenLength) {
+		t.Fatal("malformed token accepted")
+	}
+}

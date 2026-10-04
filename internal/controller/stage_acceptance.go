@@ -1,0 +1,132 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"time"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/uuid"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// Accounting and stopped-work recovery precede acceptance. New publication
+// uses the development outcome gate; rollback can observe retained acceptance.
+func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project) (bool, ctrl.Result, error) {
+	e := scope.Status.VerificationExecution
+	if e == nil || e.State != stageExecutionCompleted || !e.Settled || e.Output == nil {
+		return false, ctrl.Result{}, nil
+	}
+	result := ctrl.Result{RequeueAfter: 30 * time.Second}
+	out, err := stageadmission.ReadOutcomeOutput(ctx, repo, scope, *e.Output)
+	if err != nil {
+		return true, result, err
+	}
+	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved {
+		return false, ctrl.Result{}, nil
+	}
+	owner := tidev1.ScopeRef{Kind: "Stage", Name: scope.Name, UID: string(scope.UID)}
+	_, _, err = stageadmission.ReadStageAcceptance(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, e.ID)
+	missing := errors.Is(err, stageadmission.ErrStageAcceptanceMissing)
+	if err != nil && !missing {
+		return true, result, err
+	}
+	if missing && !r.OutcomeDispatchEnabled {
+		return false, ctrl.Result{}, nil
+	}
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
+	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
+		return true, ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	if err != nil {
+		return true, result, err
+	}
+	err = lease.Run(ctx, func(ctx context.Context) error {
+		current, err := r.stageOutcomeObservedIdentity(ctx, scope)
+		if err != nil {
+			return err
+		}
+		if missing {
+			name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+			_, err := (stageadmission.StageAcceptanceWriter{Reader: r.APIReader, Repository: repo, AuthorName: name, AuthorEmail: email,
+				Check: func(ctx context.Context, stage *tidev1.Stage, _ *stageadmission.StageAcceptance) error {
+					return r.checkStageAcceptanceAuthority(ctx, repo, stage, lease)
+				},
+			}).Persist(ctx, current)
+			if err != nil {
+				return err
+			}
+		}
+		return r.recordStageAcceptance(ctx, repo, current, lease)
+	})
+	return true, result, err
+}
+
+const stageAcceptedReason = "StageAccepted"
+
+func (r *StageReconciler) recordStageAcceptance(ctx context.Context, repo *gogit.Repository, expected *tidev1.Stage, lease *stageadmission.AdmissionLease) error {
+	current, err := r.stageOutcomeObservedIdentity(ctx, expected)
+	if err != nil {
+		return err
+	}
+	if _, _, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, current); err != nil {
+		return err
+	}
+	project, err := r.stageOutcomeCompletionProject(ctx, current)
+	if err != nil {
+		return err
+	}
+	if project.Status.Budget.PendingUsage != nil || !project.DeletionTimestamp.IsZero() {
+		return fmt.Errorf("stage acceptance observation requires cleared original Project accounting")
+	}
+	if err := r.checkStageOutcomeOutputStopped(ctx, current); err != nil {
+		return err
+	}
+	if err := lease.CheckProject(ctx, project); err != nil {
+		return err
+	}
+	before := current.DeepCopy()
+	conditions := []metav1.Condition{
+		{Type: "OutcomeIntentReady", Status: metav1.ConditionTrue, Reason: "OutcomeIntentRecorded", Message: "Original independent outcome input and attempt are retained"},
+		{Type: "OutcomeDispatchReady", Status: metav1.ConditionTrue, Reason: "OutcomeAttemptCompleted", Message: "Original outcome attempt is terminal; its exact charge is archived and its work has stopped"},
+		{Type: "OutcomeSettlementReady", Status: metav1.ConditionTrue, Reason: "OutcomeChargeArchived", Message: "Native charge matches the settled receipt and the Project has no pending usage"},
+		{Type: "Ready", Status: metav1.ConditionTrue, Reason: stageAcceptedReason, Message: "Current sealed revision, accepted children, integration, independent outcome and exact charge are accepted"},
+	}
+	for _, condition := range conditions {
+		condition.ObservedGeneration = current.Generation
+		meta.SetStatusCondition(&current.Status.Conditions, condition)
+	}
+	current.Status.ObservedGeneration = current.Generation
+	if reflect.DeepEqual(before.Status, current.Status) {
+		return nil
+	}
+	return r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}
+
+// An unsuccessful observation cannot leave an old success claim current. This
+// optimistic status-only write grants no work authority and preserves receipts.
+func (r *StageReconciler) invalidateUnverifiedStageAcceptance(ctx context.Context, expected *tidev1.Stage) error {
+	ready := meta.FindStatusCondition(expected.Status.Conditions, "Ready")
+	if ready == nil || ready.Status != metav1.ConditionTrue || ready.Reason != stageAcceptedReason {
+		return nil
+	}
+	var current tidev1.Stage
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return err
+	}
+	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion {
+		return fmt.Errorf("stage changed before acceptance invalidation")
+	}
+	before := current.DeepCopy()
+	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageAcceptanceUnverified", Message: "Current accepted membership and retained evidence could not be verified; original outcome and charge remain retained", ObservedGeneration: current.Generation})
+	current.Status.ObservedGeneration = current.Generation
+	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}

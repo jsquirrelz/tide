@@ -1,0 +1,139 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"k8s.io/apimachinery/pkg/api/meta"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+type outcomeTerminalPatchFault struct {
+	client.Client
+	after, fired bool
+	failure      error
+}
+
+func (f *outcomeTerminalPatchFault) Status() client.SubResourceWriter {
+	return outcomeTerminalPatchStatus{SubResourceWriter: f.Client.Status(), fault: f}
+}
+
+type outcomeTerminalPatchStatus struct {
+	client.SubResourceWriter
+	fault *outcomeTerminalPatchFault
+}
+
+func (w outcomeTerminalPatchStatus) Patch(ctx context.Context, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+	f := w.fault
+	scope, ok := obj.(*tidev1.Stage)
+	if !ok || f.fired || !meta.IsStatusConditionTrue(scope.Status.Conditions, "OutcomeSettlementReady") {
+		return w.SubResourceWriter.Patch(ctx, obj, patch, opts...)
+	}
+	f.fired = true
+	if f.after {
+		if err := w.SubResourceWriter.Patch(ctx, obj, patch, opts...); err != nil {
+			return err
+		}
+	}
+	return f.failure
+}
+
+func TestStageOutcomeTerminalObservationLostResponse(t *testing.T) {
+	for _, after := range []bool{false, true} {
+		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
+			r, p, s, _ := terminalSyntheticOutcome(t)
+			ctx := context.Background()
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+			if _, err := r.Reconcile(ctx, request); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			receipt, spent := s.Status.VerificationExecution.DeepCopy(), p.Status.Budget.CostSpentCents
+			fault := &outcomeTerminalPatchFault{Client: r.Client, after: after, failure: errors.New("synthetic lost terminal observation response")}
+			r.Client, r.APIReader = fault, fault
+			if _, err := r.Reconcile(ctx, request); !errors.Is(err, fault.failure) || !fault.fired {
+				t.Fatalf("terminal observation cut was not reached: %v", err)
+			}
+			for range 2 {
+				if _, err := r.Reconcile(ctx, request); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			if !meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeSettlementReady") || !reflect.DeepEqual(receipt, s.Status.VerificationExecution) || p.Status.Budget.CostSpentCents != spent {
+				t.Fatal("terminal retry lost observation or changed the original charge")
+			}
+		})
+	}
+}
+
+func TestStageOutcomeSettledAttemptDoesNotReadmit(t *testing.T) {
+	for _, unknown := range []bool{false, true} {
+		t.Run(map[bool]string{false: "failed", true: "unknown"}[unknown], func(t *testing.T) {
+			r, p, s, job := terminalSyntheticOutcome(t)
+			ctx := context.Background()
+			if unknown {
+				if err := r.Delete(ctx, job); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(filepath.Join(r.WorkspaceRoot, string(p.UID), "workspace", "envelopes", s.Status.VerificationExecution.ID, "out.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+			if _, err := r.Reconcile(ctx, request); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			receipt, spent := s.Status.VerificationExecution.DeepCopy(), p.Status.Budget.CostSpentCents
+			admissions := 0
+			r.Deps.EndpointAdmission.ReadyForDispatch = func() bool { admissions++; return false }
+			for range 3 {
+				if _, err := r.Reconcile(ctx, request); err != nil {
+					t.Fatal(err)
+				}
+				if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if admissions != 0 {
+				t.Fatalf("settled outcome re-entered endpoint admission %d times", admissions)
+			}
+			condition := meta.FindStatusCondition(s.Status.Conditions, "OutcomeDispatchReady")
+			want := "OutcomeAttemptFailed"
+			if unknown {
+				want = "OutcomeAttemptUnknown"
+			}
+			if condition == nil || condition.Reason != want || condition.ObservedGeneration != s.Generation || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+				t.Fatal("settled failed or unknown attempt lacks truthful terminal observation", condition)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(receipt, s.Status.VerificationExecution) || p.Status.Budget.CostSpentCents != spent || r.Deps.Reservations.TotalReservedForProject(p) != 0 {
+				t.Fatal("terminal observation rewrote execution, charged twice or reserved work")
+			}
+		})
+	}
+}
