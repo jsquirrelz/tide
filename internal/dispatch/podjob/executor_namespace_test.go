@@ -2,9 +2,13 @@ package podjob
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -13,6 +17,91 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
+
+func TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles(t *testing.T) {
+	for _, kind := range []JobKind{JobKindPlanner, JobKindExecutor, JobKindVerifier} {
+		t.Run(string(kind), func(t *testing.T) {
+			ctx := context.Background()
+			opts := namedOptions(t, kind)
+			parentKind := "Task"
+			if kind == JobKindPlanner {
+				opts.ParentObj, opts.Task, opts.Level = opts.Project, nil, "project"
+				parentKind = "Project"
+			}
+			var input dispatch.EnvelopeIn
+			if err := json.Unmarshal(opts.EnvelopeInJSON, &input); err != nil {
+				t.Fatal(err)
+			}
+			input.Provider.Endpoint.MaxConcurrent = 1
+			input.Provider.Endpoint.Namespaces = []string{"test", "other"}
+			endpoint := input.Provider.Endpoint.WithDigest()
+			input.Provider.Endpoint = &endpoint
+			opts.EnvelopeInJSON, _ = json.Marshal(input)
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job.UID = "local-job"
+			job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(opts.ParentObj, tidev1.GroupVersion.WithKind(parentKind))}
+			outside := job.DeepCopy()
+			outside.Name, outside.Namespace, outside.UID = "outside", "other", "outside-job"
+			scheme := runtime.NewScheme()
+			for _, add := range []func(*runtime.Scheme) error{corev1.AddToScheme, batchv1.AddToScheme, tidev1.AddToScheme} {
+				if err := add(scheme); err != nil {
+					t.Fatal(err)
+				}
+			}
+			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "inference-key", Namespace: "test"}, Data: map[string][]byte{"api-key": []byte("fixture-key")}}
+			objects := []client.Object{opts.Project, secret, outside}
+			if opts.Task != nil {
+				objects = append(objects, opts.Task)
+			}
+			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
+			reader := interceptor.NewClient(base, interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				var options client.ListOptions
+				options.ApplyOptions(opts)
+				if options.Namespace != "test" {
+					return errors.New("namespaced endpoint inventory was not scoped")
+				}
+				if err := c.List(ctx, list, opts...); err != nil {
+					return err
+				}
+				list.(metav1.ListInterface).SetResourceVersion("fixture-snapshot")
+				return nil
+			}})
+			admission := &EndpointAdmission{Reader: reader, WatchNamespace: "test", ReadyForDispatch: func() bool { return true }}
+			if err := admission.Create(ctx, base, job); err != nil {
+				t.Fatalf("namespace-only endpoint admission failed for %s: %v", kind, err)
+			}
+			if err := base.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil {
+				t.Fatal(err)
+			}
+			if err := admission.CheckExisting(ctx, job); err != nil {
+				t.Fatalf("retained local Job could not activate: %v", err)
+			}
+			candidate := job.DeepCopy()
+			candidate.Name, candidate.UID, candidate.ResourceVersion = "second", "", ""
+			intents := 0
+			if err := admission.CreateWithIntent(ctx, base, candidate, func(context.Context) error { intents++; return nil }); err == nil || intents != 0 {
+				t.Fatal("full local endpoint admitted another Job or recorded its intent")
+			}
+			if err := admission.CheckProviderCapacity(ctx, "other", input.Provider, nil); err == nil || !strings.Contains(err.Error(), "outside the installation namespace") {
+				t.Fatal("namespace-only preflight accepted a foreign request")
+			}
+			foreign := candidate.DeepCopy()
+			foreign.Namespace = "other"
+			if err := admission.Create(ctx, base, foreign); err == nil || !strings.Contains(err.Error(), "outside the installation namespace") {
+				t.Fatal("namespace-only endpoint admitted a foreign Job")
+			}
+			if err := base.Delete(ctx, job); err != nil {
+				t.Fatal(err)
+			}
+			if err := (&EndpointAdmission{Reader: base}).Create(ctx, base, candidate); err == nil {
+				t.Fatal("cluster installation ignored the occupied foreign endpoint slot")
+			}
+		})
+	}
+}
 
 func TestExecutorCapacityUsesInstallationNamespace(t *testing.T) {
 	scheme := runtime.NewScheme()

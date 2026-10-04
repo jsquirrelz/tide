@@ -31,6 +31,9 @@ func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace
 	if a == nil || a.Reader == nil || a.ReadyForDispatch == nil || !a.ReadyForDispatch() {
 		return errors.New("endpoint preflight requires recovered authoritative admission")
 	}
+	if a.WatchNamespace != "" && namespace != a.WatchNamespace {
+		return errors.New("endpoint request is outside the installation namespace")
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if existing != nil {

@@ -1,0 +1,506 @@
+{
+  "recordedAt": "2026-10-04T22:12:40.288492+00:00",
+  "sourceCommit": "014c27b334e326148feb0ab47ff716b39515ba42",
+  "sourceManifestSHA256": "90f5d477d2b03479180b167c296a81ddf992f9e56159ea04fdb47681abad4b6f",
+  "sourceOverlays": 0,
+  "cluster": "tide-stage-check-20261001",
+  "namespace": "stage-qualified-014c27b3",
+  "installation": {
+    "command": [
+      "kubectl",
+      "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+      "--context=kind-tide-stage-check-20261001",
+      "create",
+      "-f",
+      "/tmp/tide-stage-qualified-runtime-20261004/installation-namespace-rbac-private.json"
+    ],
+    "exit": 0,
+    "elapsedSeconds": 1.5276638977229595,
+    "finishedAt": "2026-10-04T21:51:26.218865+00:00"
+  },
+  "isolation": {
+    "manifestSHA256": "68ef93f5872a543492c8d8ad05e187871e9adc1f608f4f545d971a4df07ba7b8",
+    "clusterRoleBindings": 0,
+    "roleBindings": 1,
+    "roleBindingNamespace": "stage-qualified-014c27b3",
+    "existingClusterRoleModified": false,
+    "webhookRegistrationScope": "cluster-scoped registration, selected namespace only",
+    "webhookNamespaceSelectorsExact": true,
+    "existingNamespaceMatches": false,
+    "originalRejectedManifestRetained": true
+  },
+  "liveIdentities": {
+    "observedAt": "2026-10-04T21:53:11.305894+00:00",
+    "namespace": "stage-qualified-014c27b3",
+    "sourceCommit": "014c27b334e326148feb0ab47ff716b39515ba42",
+    "runtimeDevelopmentFlagEnabled": true,
+    "developmentSourceOverlays": 0,
+    "historicalUIDAllowlistEnvPresent": false,
+    "rbacChecks": [
+      {
+        "namespace": "stage-qualified-014c27b3",
+        "resource": "projects",
+        "verb": "list",
+        "allowed": true,
+        "expected": true,
+        "matched": true
+      },
+      {
+        "namespace": "stage-first",
+        "resource": "projects",
+        "verb": "list",
+        "allowed": false,
+        "expected": false,
+        "matched": true
+      },
+      {
+        "namespace": "stage-qualified-014c27b3",
+        "resource": "secrets",
+        "verb": "get",
+        "allowed": true,
+        "expected": true,
+        "matched": true
+      },
+      {
+        "namespace": "stage-first",
+        "resource": "secrets",
+        "verb": "get",
+        "allowed": false,
+        "expected": false,
+        "matched": true
+      },
+      {
+        "namespace": "stage-qualified-014c27b3",
+        "resource": "clusterrolebindings",
+        "verb": "create",
+        "allowed": false,
+        "expected": false,
+        "matched": true
+      }
+    ],
+    "identities": [
+      {
+        "kind": "Deployment",
+        "name": "stage-manager",
+        "uid": "06067e0c-8e39-4351-aeff-ac3cdd84fbef",
+        "phase": null,
+        "containers": []
+      },
+      {
+        "kind": "Pod",
+        "name": "inference-fixture",
+        "uid": "d67119b3-741f-4889-9da2-14471abbf7c4",
+        "phase": "Running",
+        "containers": [
+          {
+            "name": "inference",
+            "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+            "ready": true
+          }
+        ]
+      },
+      {
+        "kind": "Pod",
+        "name": "repo-fixture",
+        "uid": "5b110144-e454-4251-880a-52e4c637adc6",
+        "phase": "Running",
+        "containers": [
+          {
+            "name": "git-http",
+            "imageID": "docker.io/library/tide-stage-qualified-git-http@sha256:ff003933ed887742837d6651c273ebf7011d8c73db9223773236f8517daa0e2d",
+            "ready": true
+          }
+        ]
+      },
+      {
+        "kind": "Pod",
+        "name": "stage-manager-759946688f-hjl4q",
+        "uid": "0020247d-d6fa-4369-a244-f9f4c55b8668",
+        "phase": "Running",
+        "containers": [
+          {
+            "name": "manager",
+            "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:4596a59b8e4f117646b793d32a1a8b0e9915f673114d4c3814b7c41a6bd1b719",
+            "ready": true
+          }
+        ]
+      },
+      {
+        "kind": "PersistentVolumeClaim",
+        "name": "fixture-git",
+        "uid": "d529b674-4eca-4c8a-b665-fbe1b80bf549",
+        "phase": "Bound",
+        "containers": []
+      },
+      {
+        "kind": "PersistentVolumeClaim",
+        "name": "tide-projects",
+        "uid": "2851d849-ce7a-447b-98e5-6c3c505a2fa8",
+        "phase": "Bound",
+        "containers": []
+      }
+    ]
+  },
+  "schemaComparison": [
+    {
+      "resource": "projects",
+      "schemaExact": true,
+      "liveSHA256": "0d96227e8d3cf4bea1bd80ee30b8c1f6504912c5f460f60e721dd3e7a1e9453b",
+      "sourceSHA256": "0d96227e8d3cf4bea1bd80ee30b8c1f6504912c5f460f60e721dd3e7a1e9453b"
+    },
+    {
+      "resource": "stages",
+      "schemaExact": true,
+      "liveSHA256": "780701580f4197d98705f950e7650f241328fd50169807b5ef78c558496258c1",
+      "sourceSHA256": "780701580f4197d98705f950e7650f241328fd50169807b5ef78c558496258c1"
+    },
+    {
+      "resource": "tasks",
+      "schemaExact": true,
+      "liveSHA256": "d117a2ba42000132c0a9d5facd90e120507f34d0b0418034d4e45f06d773505b",
+      "sourceSHA256": "d117a2ba42000132c0a9d5facd90e120507f34d0b0418034d4e45f06d773505b"
+    }
+  ],
+  "readiness": {
+    "manager": {
+      "command": [
+        "kubectl",
+        "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+        "--context=kind-tide-stage-check-20261001",
+        "-n",
+        "stage-qualified-014c27b3",
+        "rollout",
+        "status",
+        "deployment/stage-manager",
+        "--timeout=180s"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 10.230334007181227,
+      "finishedAt": "2026-10-04T21:51:36.451458+00:00"
+    },
+    "inference": {
+      "command": [
+        "kubectl",
+        "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+        "--context=kind-tide-stage-check-20261001",
+        "-n",
+        "stage-qualified-014c27b3",
+        "wait",
+        "pod/inference-fixture",
+        "--for=condition=Ready",
+        "--timeout=120s"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.22592778131365776,
+      "finishedAt": "2026-10-04T21:51:36.678280+00:00"
+    },
+    "git": {
+      "command": [
+        "kubectl",
+        "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+        "--context=kind-tide-stage-check-20261001",
+        "-n",
+        "stage-qualified-014c27b3",
+        "wait",
+        "pod/repo-fixture",
+        "--for=condition=Ready",
+        "--timeout=120s"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.5972120957449079,
+      "finishedAt": "2026-10-04T21:51:37.276755+00:00"
+    }
+  },
+  "admissionNegative": {
+    "exit": 1,
+    "expectedRejected": true,
+    "webhookReached": true,
+    "missingProjectIdentityRejected": true,
+    "observedAt": "2026-10-04T21:53:58.735305+00:00"
+  },
+  "initialAutoReviewRejection": {
+    "action": "initial installation with ClusterRoleBinding",
+    "executed": false,
+    "reason": "persistent cluster-wide privilege expansion and cluster-scoped webhook blast radius",
+    "resolution": "replace with namespaced RoleBinding and exact new-namespace webhook selectors; revised action approved"
+  },
+  "endpointConfigurationCorrection": {
+    "failureObserved": "inference endpoint is not granted to this namespace",
+    "previousGrants": {
+      "fixture-one": [
+        "stage-first"
+      ],
+      "fixture-two": [
+        "stage-first"
+      ],
+      "fixture-parallel": [
+        "stage-first"
+      ]
+    },
+    "newGrants": {
+      "fixture-one": [
+        "stage-qualified-014c27b3"
+      ],
+      "fixture-two": [
+        "stage-qualified-014c27b3"
+      ],
+      "fixture-parallel": [
+        "stage-qualified-014c27b3"
+      ]
+    },
+    "previousRevision": "repository-014c27b3-r1",
+    "newRevision": "repository-014c27b3-r2",
+    "sourceChanged": false,
+    "projectIntentReservedOrDispatchedBeforeChange": false,
+    "originalNamespaceModified": false,
+    "deadlineOrCapModified": false,
+    "patchSHA256": "8b2ec7d4157bc6ff2adac9caf7df67cc0b11dafe90fb3bb121edf12515e3742b"
+  },
+  "postCorrectionGrantCheck": {
+    "observedAt": "2026-10-04T22:06:19.023933+00:00",
+    "allThreeEndpointGrantsExact": true,
+    "profiles": [
+      {
+        "name": "fixture-one",
+        "revision": "repository-014c27b3-r2",
+        "namespaces": [
+          "stage-qualified-014c27b3"
+        ]
+      },
+      {
+        "name": "fixture-two",
+        "revision": "repository-014c27b3-r2",
+        "namespaces": [
+          "stage-qualified-014c27b3"
+        ]
+      },
+      {
+        "name": "fixture-parallel",
+        "revision": "repository-014c27b3-r2",
+        "namespaces": [
+          "stage-qualified-014c27b3"
+        ]
+      }
+    ],
+    "stageUID": "fe3646ee-fcc8-4a5f-848e-7b83c36c912f",
+    "stageConditions": [
+      {
+        "lastTransitionTime": "2026-10-04T21:56:06Z",
+        "message": "Current containing revisions match their committed manifests and complete child UID seals",
+        "observedGeneration": 1,
+        "reason": "ContainingAdmissionVerified",
+        "status": "True",
+        "type": "ContainingAdmissionReady"
+      },
+      {
+        "lastTransitionTime": "2026-10-04T22:05:47Z",
+        "message": "Immutable planning inputs and durable attempt are recorded; planner dispatch is pending",
+        "observedGeneration": 1,
+        "reason": "PlannerIntentRecorded",
+        "status": "True",
+        "type": "PlannerIntentReady"
+      },
+      {
+        "lastTransitionTime": "2026-10-04T21:56:06Z",
+        "message": "Stage execution and acceptance are not enabled",
+        "observedGeneration": 1,
+        "reason": "StageRuntimeUnavailable",
+        "status": "False",
+        "type": "Ready"
+      }
+    ],
+    "plannerIntentRecorded": true,
+    "pods": [
+      {
+        "name": "inference-fixture",
+        "uid": "d67119b3-741f-4889-9da2-14471abbf7c4",
+        "phase": "Running"
+      },
+      {
+        "name": "repo-fixture",
+        "uid": "5b110144-e454-4251-880a-52e4c637adc6",
+        "phase": "Running"
+      },
+      {
+        "name": "stage-manager-59b9485489-vszw2",
+        "uid": "9e597ea1-d387-4291-989b-a51479d5670e",
+        "phase": "Running"
+      }
+    ]
+  },
+  "a01CleanRuntime": {
+    "result": "FAIL",
+    "reason": "cluster-scope endpoint Job inventory denied by namespace-only manager RBAC; missing unbound original Job settled Unknown",
+    "projectUID": "5ea7b15d-51ba-46d8-a1ef-4772759171f0",
+    "stageUID": "fe3646ee-fcc8-4a5f-848e-7b83c36c912f",
+    "dispatchID": "tide-stage-plan-fc6dcacc7f2fb5d1a53e2dd67a24d5e372b58022",
+    "settledCostCents": 10,
+    "unknownCostDispatches": 1,
+    "observerStoppedAfterFailure": true,
+    "observerPID": 781,
+    "runtimeMutatedByCaptureStop": false,
+    "observedAt": "2026-10-04T22:05:51.842080+00:00",
+    "capturedAt": "2026-10-04T22:10:50.087573+00:00",
+    "projectName": "repository-a01-two-1791150954",
+    "projectGeneration": 1,
+    "createdAt": "2026-10-04T21:55:57Z",
+    "rootAdmission": {
+      "admittedAt": "2026-10-04T21:56:06Z",
+      "artifact": {
+        "commit": "1bb63b4ddf95d39ab8b8363445725d5dc6a19d25",
+        "path": "root-manifest.json",
+        "sha256": "c197cc82050e6b968b004427649372e57a2a7a35f9559ffe83ebd2b73fe2acc7",
+        "sourceUID": "5ea7b15d-51ba-46d8-a1ef-4772759171f0"
+      },
+      "childMode": "stages",
+      "effectivePolicyDigest": "1d50074fc68444e30be73a95dd7f9094a4ec68f11405cd8daf8c8c1de98f44cd",
+      "key": {
+        "planDigest": "0630371ba917e90bfbea79cb6f4bf6f1030cb18b3454d74ee02892280f57816a",
+        "revision": 1
+      },
+      "manifest": {
+        "commit": "1bb63b4ddf95d39ab8b8363445725d5dc6a19d25",
+        "path": "root-manifest.json",
+        "sha256": "c197cc82050e6b968b004427649372e57a2a7a35f9559ffe83ebd2b73fe2acc7",
+        "sourceUID": "5ea7b15d-51ba-46d8-a1ef-4772759171f0"
+      },
+      "manifestDigest": "c197cc82050e6b968b004427649372e57a2a7a35f9559ffe83ebd2b73fe2acc7",
+      "seal": "6457dd4917b70bba78c6542e2d554d0d1b9d4dc140dfe269dfa15e11a81d471f"
+    },
+    "plannerExecution": {
+      "attempt": 1,
+      "dispatchStartedAt": "2026-10-04T22:05:48Z",
+      "finishedAt": "2026-10-04T22:05:50Z",
+      "id": "tide-stage-plan-fc6dcacc7f2fb5d1a53e2dd67a24d5e372b58022",
+      "input": {
+        "commit": "cdfb763889ce0fac18cedb7300ad26f466b6f14c",
+        "path": "planner-input.json",
+        "sha256": "2a89d2c5c37d5644841d07b9df32c8cde7e5d850a2a06a24ae7cd97b424f8da4",
+        "sourceUID": "fe3646ee-fcc8-4a5f-848e-7b83c36c912f"
+      },
+      "jobName": "tide-stage-plan-fc6dcacc7f2fb5d1a53e2dd67a24d5e372b58022",
+      "ownerUID": "fe3646ee-fcc8-4a5f-848e-7b83c36c912f",
+      "requestedAt": "2026-10-04T22:05:46Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-10-04T22:05:47Z"
+      },
+      "settled": true,
+      "settledCostCents": 10,
+      "state": "Unknown",
+      "targetRevision": 1
+    },
+    "projectBudget": {
+      "costSpentCents": 10,
+      "unknownCostDispatches": 1,
+      "windowStart": "2026-10-04T22:05:51Z"
+    },
+    "remainingJobs": 0,
+    "tasksCreated": 0,
+    "pendingUsagePresent": false,
+    "observerExit": -15,
+    "outerCaptureExit": 241,
+    "noRuntimeReset": true
+  },
+  "fixQualification": {
+    "result": "focused PASS; lint PASS; ordinary unit PASS; clean rebuild/runtime pending",
+    "sourceFiles": [
+      "internal/dispatch/podjob/endpoints.go",
+      "internal/dispatch/podjob/endpoint_provider_capacity.go",
+      "internal/dispatch/podjob/executor_namespace_test.go"
+    ],
+    "focusedLogs": {
+      "red": {
+        "logSHA256": "ae39c83b905e745b9ac58144df728933c78a9b8a281c00759f595d04a906fd61",
+        "topLevelPasses": 0,
+        "subtestPasses": 0,
+        "failures": [
+          "--- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles (0.14s)",
+          "    --- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles/planner (0.13s)",
+          "    --- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles/executor (0.01s)",
+          "    --- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles/verifier (0.00s)"
+        ],
+        "skips": []
+      },
+      "focused": {
+        "logSHA256": "efd512dc999cb1825c74ad91e686daa6d87c9dff64a13e9b28359f6a7acaebf5",
+        "topLevelPasses": 4,
+        "subtestPasses": 14,
+        "failures": [
+          "--- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles (0.01s)",
+          "    --- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles/planner (0.00s)",
+          "    --- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles/executor (0.01s)",
+          "    --- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles/verifier (0.00s)"
+        ],
+        "skips": []
+      },
+      "focused-final": {
+        "logSHA256": "9b028709047f4200068622a9e3ac4e13604d9e5fd6813507797bda7c9ff5f064",
+        "topLevelPasses": 4,
+        "subtestPasses": 16,
+        "failures": [
+          "--- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles (0.02s)",
+          "    --- FAIL: TestEndpointAdmissionUsesInstallationNamespaceAcrossRoles/planner (0.00s)"
+        ],
+        "skips": []
+      },
+      "focused-valid-identities": {
+        "logSHA256": "b257933a1601c249ff739cdffd59335a8848f5bb7f95f1a6780b7ab0b79f30b1",
+        "topLevelPasses": 5,
+        "subtestPasses": 17,
+        "failures": [],
+        "skips": []
+      }
+    },
+    "lint": {
+      "command": [
+        "make",
+        "lint-fix"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 225.20537698734552,
+      "finishedAt": "2026-10-04T22:15:04.463711+00:00",
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665"
+    },
+    "sourceManifestSHA256": "d1bdf770e08ff5f32aee6e00ccba522f413bd1348c9b175bfe00487640496820",
+    "sourceManifestEntries": 1642,
+    "unit": {
+      "exit": 0,
+      "elapsedSeconds": 217.83970361296088,
+      "finishedAt": "2026-10-04T22:19:08.731673+00:00",
+      "topLevelPasses": 2117,
+      "subtestPasses": 2358,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.084 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.812 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "28c1153f94b8b74e7411b5771f3fa3890eb88be7a833bd1434a9163763d98d15",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 202.16499759815633,
+      "ci300sWallPassed": true
+    },
+    "tierRouting": {
+      "exit": 0,
+      "completeAndDisjoint": true,
+      "topLevelTests": 2635,
+      "unitTests": 2117,
+      "cacheWriteWarningRetained": true,
+      "logSHA256": "21378f7675fad6e19fda8b95dd5bd1764b0f70f9528ba82b89bdc2046a3251e2"
+    }
+  },
+  "limits": [
+    "Clean runtime A01 FAIL remains binding; earlier development A01 PASS has separate scope",
+    "A02 fresh concurrent acceptance and representative coding workflow have not run",
+    "Dashboard was built from clean source but is not yet installed for this new namespace",
+    "No production deployment or full adoption acceptance"
+  ]
+}

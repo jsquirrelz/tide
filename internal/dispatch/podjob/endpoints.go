@@ -102,7 +102,7 @@ type EndpointAdmission struct {
 	// ExecutorCapacity is the shared cluster-wide executor Job ceiling. Zero
 	// preserves callers that have not configured this admission boundary.
 	ExecutorCapacity int
-	// WatchNamespace limits worker inventory for a namespaced installation.
+	// WatchNamespace limits worker and endpoint inventory for a namespaced installation.
 	// Empty selects the cluster-wide installation scope.
 	WatchNamespace string
 	MCP            *MCPAdmission
@@ -266,6 +266,9 @@ func (a *EndpointAdmission) fenceEndpointJob(ctx context.Context, expected *batc
 }
 
 func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.Job, existingSlot bool) error {
+	if a.WatchNamespace != "" && job.Namespace != a.WatchNamespace {
+		return errors.New("endpoint Job is outside the installation namespace")
+	}
 	var e dispatch.InferenceEndpoint
 	if err := json.Unmarshal([]byte(job.Annotations[EndpointAnnotation]), &e); err != nil {
 		return errors.New("invalid endpoint admission profile")
@@ -289,7 +292,7 @@ func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.J
 		}
 	}
 	var jobs batchv1.JobList
-	if err := a.Reader.List(ctx, &jobs, client.Limit(4097)); err != nil {
+	if err := a.Reader.List(ctx, &jobs, a.providerInventoryOptions()...); err != nil {
 		return err
 	}
 	if len(jobs.Items) > 4096 || jobs.Continue != "" {

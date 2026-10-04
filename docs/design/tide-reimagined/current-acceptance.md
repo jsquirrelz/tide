@@ -8,7 +8,7 @@ the current repository build or production deployment. The full goal remains ope
 
 | ID | Current result | Evidence / remaining acceptance |
 | --- | --- | --- |
-| A01 | PASS, scoped development | Direct Stage with two accepted Tasks, accepted dependency release, 6 executions / 6 cents / 120 tokens. The live development manager retains six source overlays. See [A01](evidence/stage-a01-direct-two-task.json). Repeat using the newly built zero-overlay images. |
+| A01 | FAIL, clean runtime; historical scoped PASS | Fresh zero-overlay run sealed root admission, then endpoint admission requested cluster-wide Jobs under namespace-only RBAC. Original planner settled Unknown / 10 cents; no Tasks ran. [Clean runtime](evidence/stage-clean-runtime-qualification.json). Namespace-inventory correction requires clean rebuild and fresh acceptance. Earlier overlaid [A01](evidence/stage-a01-direct-two-task.json) accepted two Tasks / 6 cents / 120 tokens. |
 | A02 | FAIL | Nested acceptance has scoped evidence; parallel workers did not overlap. Latest first checker settled Unknown; third Task accepted. Old deadlines and failures remain binding. See [retry](evidence/stage-a02-concurrency-retry.json). **Next milestone.** |
 | A03 | NOT RUN, complete runtime | Schema/protocol negatives exist; complete API rejection/race/no-partial-dispatch qualification remains. |
 | A04 | NOT RUN, complete runtime | Materialization recovery tests exist; interrupted reporting/restart fixture remains. |
@@ -28,11 +28,15 @@ the current repository build or production deployment. The full goal remains ope
 | A18 | NOT RUN | Full continuing legacy/Stage coexistence and retained evidence qualification remains. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with admitted settlement/continuing legacy work remain. |
 
-Current development-configuration source: 1,642-entry manifest SHA256
-`90f5d477d2b03479180b167c296a81ddf992f9e56159ea04fdb47681abad4b6f`. [Configuration evidence](evidence/stage-development-configuration.json):
-focused namespace/identity/recovery checks, lint (zero issues), unit
-(2,116 top-level / 2,355 subtests, 45 packages, zero skips) and Helm render/read-only
-RBAC pass. Unit wall time 209.723s satisfies the unchanged 300s CI bound.
+Current endpoint-correction source: 1,642-entry manifest SHA256
+`d1bdf770e08ff5f32aee6e00ccba522f413bd1348c9b175bfe00487640496820`.
+[Runtime/fix evidence](evidence/stage-clean-runtime-qualification.json):
+focused cross-role admission/recovery checks (5 top-level / 17 subtests), lint
+(zero issues) and unit (2,117 top-level / 2,358 subtests, 45 packages, zero skips)
+PASS. Unit wall time 202.165s satisfies the unchanged 300s CI bound. The corrected
+manager still needs a clean rebuild and fresh runtime acceptance. Prior namespace
+configuration and Helm render/read-only RBAC checks remain scoped to `014c27b3`
+([configuration evidence](evidence/stage-development-configuration.json)).
 
 The complete Stage group remains FAIL at its unchanged 20-minute watchdog on the
 preceding snapshot (227 top-level / 705 subtests passed; 57 did not complete).
@@ -53,8 +57,12 @@ digest to the matching image. The restart exposed a workbench-cluster etcd WAL C
 failure; its original data is retained, and staged recovery passed pre/post TIDE
 identity, spec, financial and native-reference checks, plus all 127 Job UIDs.
 See [build and recovery evidence](evidence/stage-repository-build-qualification.json).
-Fresh concurrent acceptance remains unqualified; the existing deployments retain
-their original images. Byte-identical rebuilds are not demonstrated.
+The new namespace uses the clean manager and worker image digests, a namespaced
+RoleBinding and exact-namespace webhook selectors; original deployments retain
+their images. Boundary probes pass. The first clean A01 runtime FAIL and endpoint
+configuration correction are retained in [runtime evidence](evidence/stage-clean-runtime-qualification.json).
+Fresh concurrent acceptance remains unqualified. Byte-identical rebuilds are not
+demonstrated.
 Production Stage creation/dispatch remain gated. F-93's missing terminal helper
 capture and the original default-parallel etcd timeout still need resolution or
 formal disposition. Release/Helm, deprecation and rollback are unfinished.

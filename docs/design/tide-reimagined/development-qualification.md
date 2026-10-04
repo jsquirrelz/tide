@@ -77,5 +77,15 @@ Exact commands, input/image identities, logs and installed Python versions are i
 The original disk-full build failure and subsequent capacity/recovery actions
 remain recorded. Build cache reuse is permitted; byte-identical images and
 snapshot-pinned operating-system package repositories are not demonstrated.
-Existing manager/dashboard deployments remain unchanged. New namespace routing,
-end-to-end concurrent acceptance and required test qualification still follow.
+Original manager/dashboard deployments remain unchanged. The fresh namespace
+uses a namespaced RoleBinding to the existing manager role, with no new
+ClusterRoleBinding. Its webhook registrations select only the fresh namespace.
+Namespace access probes and authoritative missing-Project rejection pass.
+Inference profile `namespaces`, revision, URL and CA reference must all be
+reconciled with the installation; copying a previous namespace grant is rejected.
+The first zero-overlay A01 run failed during endpoint Job admission because one
+query still requested cluster-wide inventory. Its Unknown attempt and 10-cent
+conservative settlement remain retained; it will not be revived. A focused
+namespace-inventory correction is under qualification.
+See [runtime evidence](evidence/stage-clean-runtime-qualification.json).
+Fresh accepted A01, concurrent acceptance and browser qualification still follow.

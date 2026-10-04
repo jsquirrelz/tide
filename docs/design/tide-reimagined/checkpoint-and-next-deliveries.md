@@ -97,8 +97,8 @@ Historical overlay differences are retained above. The repository now implements
 explicit namespace-scoped development opt-in; the two fixture UID/image overlays
 are retired by a fresh isolated namespace and the existing verifier image setting.
 See [development configuration](development-qualification.md) and its
-[evidence](evidence/stage-development-configuration.json). Clean image/runtime
-qualification is still pending. Do not
+[evidence](evidence/stage-development-configuration.json). All seven clean repository image builds now pass; first fresh runtime acceptance
+fails at endpoint inventory and remains under correction. Do not
 merge hardcoded historical UIDs into ordinary production behavior. New acceptance
 must run without unrecorded Go overlays or dependency on an older local image's
 filesystem. Reproducible here means a documented clean-source build and captured
