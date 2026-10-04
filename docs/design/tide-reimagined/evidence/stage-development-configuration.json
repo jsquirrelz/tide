@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "status": "Development configuration, lint/unit/tier routing, fixture and Helm checks PASS; clean repository manager image FAIL due Docker disk exhaustion; concurrent runtime acceptance pending",
-  "recordedAt": "2026-10-04T21:03:49.049234+00:00",
+  "status": "Development configuration, lint/unit/tier routing, fixture, Helm and clean repository image builds PASS; initial disk-full build retained; concurrent runtime acceptance pending",
+  "recordedAt": "2026-10-04T21:40:33.121409+00:00",
   "preservationCheckpointCommit": "ee6b67a8b920d87986b44ff9183a7da067d8fcee",
   "source": {
     "sourceFiles": 1642,
@@ -249,6 +249,37 @@
     "imageVolumeContainerDeletionPerformed": false,
     "dockerRestartPerformed": false,
     "buildRetried": false,
-    "nextAction": "Provide sufficient Docker build capacity while preserving existing runtime and retained evidence; then retry the same clean repository build and retain both outcomes"
+    "nextAction": "Provide sufficient Docker build capacity while preserving existing runtime and retained evidence; then retry the same clean repository build and retain both outcomes",
+    "subsequentRepairEvidence": "stage-repository-build-qualification.json"
+  },
+  "repositoryBuildQualificationEvidence": "stage-repository-build-qualification.json",
+  "repositoryManagerImageBuildAfterCapacityRepair": {
+    "sourceCommit": "014c27b334e326148feb0ab47ff716b39515ba42",
+    "sourceArchiveSHA256": "8fcb1abe1c040622f0a0527e2941ed91672414801ce3fb0635747b13a01807a9",
+    "qualifiedManifestSHA256": "90f5d477d2b03479180b167c296a81ddf992f9e56159ea04fdb47681abad4b6f",
+    "matchingArchiveEntries": 1639,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-C6G9lojv.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-stage-development-config-20261004/clean-source",
+    "developmentOverlayCount": 0,
+    "chartReproducibilityHook": "PASS, normal hook, no skip",
+    "productionQualified": false,
+    "command": [
+      "make",
+      "docker-build",
+      "IMG=tide-stage-qualified-manager:014c27b3"
+    ],
+    "DOCKER_DEFAULT_PLATFORM": "linux/amd64",
+    "tag": "tide-stage-qualified-manager:014c27b3",
+    "startedAt": "2026-10-04T21:19:33.095087+00:00",
+    "finishedAt": "2026-10-04T21:20:09.702485+00:00",
+    "elapsedSeconds": 36.606639380566776,
+    "exit": 0,
+    "logSHA256": "806cdf5dde0bf1f889ced9386fccaed927349d79fae2a9e8937887a7130173d5",
+    "imageID": "sha256:28e5c12978b08363b11c2e6f5b89721b76fa23ef0d27ae5de3aa55f7b0b20222"
   }
 }

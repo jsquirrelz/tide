@@ -65,3 +65,17 @@ authoritative Project/parent identities, empty-scope rejection, recovery writes
 and retained namespace-scoped reservation recovery. Broad qualification and
 fresh runtime acceptance are recorded separately in the
 [current matrix](current-acceptance.md) and [adoption history](adoption-record.md).
+
+The clean `014c27b3` archive now builds the manager, dashboard, worker/verifier,
+credential proxy, push, reporter and fixture Git HTTP server through their
+repository Dockerfiles. All seven images are loaded into the dedicated Stage Kind
+cluster and have explicit manifest-digest aliases verified through CRI. The CLI
+also compiles from that archive with Go 1.26.3 and no Go overlay/workspace flags.
+The manager compiler is Go 1.26.4; the worker carries Go 1.26.5 and Python 3.13.14.
+Exact commands, input/image identities, logs and installed Python versions are in
+[repository build evidence](evidence/stage-repository-build-qualification.json).
+The original disk-full build failure and subsequent capacity/recovery actions
+remain recorded. Build cache reuse is permitted; byte-identical images and
+snapshot-pinned operating-system package repositories are not demonstrated.
+Existing manager/dashboard deployments remain unchanged. New namespace routing,
+end-to-end concurrent acceptance and required test qualification still follow.

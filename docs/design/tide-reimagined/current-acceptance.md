@@ -8,7 +8,7 @@ the current repository build or production deployment. The full goal remains ope
 
 | ID | Current result | Evidence / remaining acceptance |
 | --- | --- | --- |
-| A01 | PASS, scoped development | Direct Stage with two accepted Tasks, accepted dependency release, 6 executions / 6 cents / 120 tokens. Six manager source overlays remain. See [A01](evidence/stage-a01-direct-two-task.json). Repeat from the reconciled repository build. |
+| A01 | PASS, scoped development | Direct Stage with two accepted Tasks, accepted dependency release, 6 executions / 6 cents / 120 tokens. The live development manager retains six source overlays. See [A01](evidence/stage-a01-direct-two-task.json). Repeat using the newly built zero-overlay images. |
 | A02 | FAIL | Nested acceptance has scoped evidence; parallel workers did not overlap. Latest first checker settled Unknown; third Task accepted. Old deadlines and failures remain binding. See [retry](evidence/stage-a02-concurrency-retry.json). **Next milestone.** |
 | A03 | NOT RUN, complete runtime | Schema/protocol negatives exist; complete API rejection/race/no-partial-dispatch qualification remains. |
 | A04 | NOT RUN, complete runtime | Materialization recovery tests exist; interrupted reporting/restart fixture remains. |
@@ -46,12 +46,15 @@ changing operator values. The normal reproducibility commit hook now PASSES
 on `014c27b3`, with no hook skip.
 [Development configuration](development-qualification.md) now replaces the six
 source overlays with explicit namespace opt-in and existing image configuration.
-The clean `014c27b3` manager image build FAILED during compilation with Docker
-filesystem exhaustion. Source uses zero overlays and pinned Dockerfile inputs.
-Bounded unused build-cache cleanup reclaimed 85.12 MB and preserved all 152 image
-identities, three containers and 13 volumes; Docker still reports zero available
-space. Build capacity must be restored before a justified retry. Fresh concurrent
-acceptance remains unqualified.
+The initial clean manager image build FAILED from Docker filesystem exhaustion.
+After an 8 GiB capacity increase, all seven repository image builds and the clean
+host CLI PASS on `014c27b3`, with zero overlays. Kind resolves each loaded manifest
+digest to the matching image. The restart exposed a workbench-cluster etcd WAL CRC
+failure; its original data is retained, and staged recovery passed pre/post TIDE
+identity, spec, financial and native-reference checks, plus all 127 Job UIDs.
+See [build and recovery evidence](evidence/stage-repository-build-qualification.json).
+Fresh concurrent acceptance remains unqualified; the existing deployments retain
+their original images. Byte-identical rebuilds are not demonstrated.
 Production Stage creation/dispatch remain gated. F-93's missing terminal helper
 capture and the original default-parallel etcd timeout still need resolution or
 formal disposition. Release/Helm, deprecation and rollback are unfinished.
