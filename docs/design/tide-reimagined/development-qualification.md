@@ -85,7 +85,12 @@ Inference profile `namespaces`, revision, URL and CA reference must all be
 reconciled with the installation; copying a previous namespace grant is rejected.
 The first zero-overlay A01 run failed during endpoint Job admission because one
 query still requested cluster-wide inventory. Its Unknown attempt and 10-cent
-conservative settlement remain retained; it will not be revived. A focused
-namespace-inventory correction is under qualification.
+conservative settlement remain retained; it will not be revived. The namespace-inventory correction is checkpointed at `1b11959f`, passes
+required lint/unit checks, and all seven images plus the CLI rebuild from its
+verified Git archive. Each exact runtime digest resolves through CRI. Only the
+new qualification manager rolls out; a fresh Project is running its planner.
+Namespaced installations own only their configured inventory; separately
+installed managers still require disjoint endpoint capacity. Empty-scope
+installations retain cluster-wide inventory.
 See [runtime evidence](evidence/stage-clean-runtime-qualification.json).
 Fresh accepted A01, concurrent acceptance and browser qualification still follow.

@@ -8,7 +8,7 @@ the current repository build or production deployment. The full goal remains ope
 
 | ID | Current result | Evidence / remaining acceptance |
 | --- | --- | --- |
-| A01 | FAIL, clean runtime; historical scoped PASS | Fresh zero-overlay run sealed root admission, then endpoint admission requested cluster-wide Jobs under namespace-only RBAC. Original planner settled Unknown / 10 cents; no Tasks ran. [Clean runtime](evidence/stage-clean-runtime-qualification.json). Namespace-inventory correction requires clean rebuild and fresh acceptance. Earlier overlaid [A01](evidence/stage-a01-direct-two-task.json) accepted two Tasks / 6 cents / 120 tokens. |
+| A01 | FAIL, clean runtime; historical scoped PASS | Fresh zero-overlay run sealed root admission, then endpoint admission requested cluster-wide Jobs under namespace-only RBAC. Original planner settled Unknown / 10 cents; no Tasks ran. [Clean runtime](evidence/stage-clean-runtime-qualification.json). Namespace-inventory correction passes lint/unit and all seven clean rebuilds; fresh A01 planner Job is running, acceptance pending. Earlier overlaid [A01](evidence/stage-a01-direct-two-task.json) accepted two Tasks / 6 cents / 120 tokens. |
 | A02 | FAIL | Nested acceptance has scoped evidence; parallel workers did not overlap. Latest first checker settled Unknown; third Task accepted. Old deadlines and failures remain binding. See [retry](evidence/stage-a02-concurrency-retry.json). **Next milestone.** |
 | A03 | NOT RUN, complete runtime | Schema/protocol negatives exist; complete API rejection/race/no-partial-dispatch qualification remains. |
 | A04 | NOT RUN, complete runtime | Materialization recovery tests exist; interrupted reporting/restart fixture remains. |
@@ -34,7 +34,8 @@ Current endpoint-correction source: 1,642-entry manifest SHA256
 focused cross-role admission/recovery checks (5 top-level / 17 subtests), lint
 (zero issues) and unit (2,117 top-level / 2,358 subtests, 45 packages, zero skips)
 PASS. Unit wall time 202.165s satisfies the unchanged 300s CI bound. The corrected
-manager still needs a clean rebuild and fresh runtime acceptance. Prior namespace
+manager and all six companion images now build from `1b11959f`; exact digests
+resolve through Kind CRI. Fresh corrected A01 is running; acceptance is pending. Prior namespace
 configuration and Helm render/read-only RBAC checks remain scoped to `014c27b3`
 ([configuration evidence](evidence/stage-development-configuration.json)).
 
