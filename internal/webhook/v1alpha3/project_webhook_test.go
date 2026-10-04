@@ -145,11 +145,12 @@ func TestProjectWebhook_ValidateDelete_IsNoop(t *testing.T) {
 
 func TestProjectStageAdmissionBoundary(t *testing.T) {
 	stage := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: tideprojectv1alpha3.TopologyModeStages}}
+	stage.Namespace = "default"
 	disabled := &ProjectCustomValidator{}
 	if _, err := disabled.ValidateCreate(context.Background(), stage); err == nil || !strings.Contains(err.Error(), "stage admission is disabled") {
 		t.Fatalf("Stage creation was not held: %v", err)
 	}
-	enabled := &ProjectCustomValidator{StageAdmissionEnabled: true}
+	enabled := &ProjectCustomValidator{StageAdmissionEnabled: true, StageAdmissionNamespace: "default"}
 	if _, err := enabled.ValidateCreate(context.Background(), stage); err != nil {
 		t.Fatalf("enabled admission rejected Stage topology: %v", err)
 	}

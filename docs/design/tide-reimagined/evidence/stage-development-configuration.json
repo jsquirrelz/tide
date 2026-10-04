@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "status": "Development runtime flag and scoped webhook admission implemented; lint/unit/Helm render/RBAC PASS; reproducible image and concurrent runtime acceptance pending",
+  "recordedAt": "2026-10-04T20:29:32.322349+00:00",
+  "preservationCheckpointCommit": "ee6b67a8b920d87986b44ff9183a7da067d8fcee",
+  "source": {
+    "sourceFiles": 1642,
+    "GoInputs": 1106,
+    "testTreeInputs": 143,
+    "sourceManifestSHA256": "90f5d477d2b03479180b167c296a81ddf992f9e56159ea04fdb47681abad4b6f",
+    "newFiles": [
+      "charts/tide-crds/.helmignore",
+      "charts/tide-crds/Chart.yaml",
+      "charts/tide-crds/templates/_helpers.tpl",
+      "charts/tide-crds/templates/mcpgrant-crd.yaml",
+      "charts/tide-crds/templates/milestone-crd.yaml",
+      "charts/tide-crds/templates/phase-crd.yaml",
+      "charts/tide-crds/templates/plan-crd.yaml",
+      "charts/tide-crds/templates/project-crd.yaml",
+      "charts/tide-crds/templates/stage-crd.yaml",
+      "charts/tide-crds/templates/systemcandidate-crd.yaml",
+      "charts/tide-crds/templates/systemexperiment-crd.yaml",
+      "charts/tide-crds/templates/task-crd.yaml",
+      "charts/tide-crds/templates/wave-crd.yaml",
+      "charts/tide-crds/values.yaml",
+      "charts/tide/templates/stage-admin-rbac.yaml",
+      "charts/tide/templates/stage-editor-rbac.yaml",
+      "charts/tide/templates/stage-viewer-rbac.yaml",
+      "cmd/manager/stage_development.go",
+      "cmd/manager/stage_development_test.go",
+      "internal/webhook/v1alpha3/stage_development_test.go"
+    ],
+    "changed": [
+      "charts/tide/templates/manager-rbac.yaml",
+      "charts/tide/templates/mutating-webhook-configuration.yaml",
+      "charts/tide/templates/validating-webhook-configuration.yaml",
+      "cmd/manager/main.go",
+      "internal/controller/suite_test.go",
+      "internal/webhook/v1alpha3/project_webhook.go",
+      "internal/webhook/v1alpha3/project_webhook_test.go",
+      "internal/webhook/v1alpha3/stage_webhook.go",
+      "internal/webhook/v1alpha3/stage_webhook_test.go",
+      "internal/webhook/v1alpha3/task_webhook.go",
+      "internal/webhook/v1alpha3/task_webhook_test.go",
+      "internal/webhook/v1alpha3/webhook_suite_test.go",
+      "test/integration/envtest/suite_test.go"
+    ]
+  },
+  "checks": {
+    "baseline-flag-red.log": {
+      "sha256": "68514f4612eb120a1b440ee96162d47d42aededc121ffbbe513c7084e40b5da9",
+      "topLevelPasses": 0,
+      "subtestPasses": 0
+    },
+    "focused-final.log": {
+      "sha256": "6f03264d8c5ab164d85042186405559ace41d4a62f6d331568e5708d2ed2c1f2",
+      "topLevelPasses": 4,
+      "subtestPasses": 3
+    },
+    "lint.log": {
+      "sha256": "b494e51fef67a6a6b8b7892aa972aaebf53766b360388a5f3d43d55e6f093ff3",
+      "topLevelPasses": 0,
+      "subtestPasses": 0
+    },
+    "lint-final.log": {
+      "sha256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "topLevelPasses": 0,
+      "subtestPasses": 0
+    },
+    "helm-regenerate.log": {
+      "sha256": "952624f11e26de74ea87972983639f8d17ebf4e0e106331dce2e2a650a55b97e",
+      "topLevelPasses": 0,
+      "subtestPasses": 0
+    },
+    "helm-checks.log": {
+      "sha256": "9d91628ff2c946cb212dc4cede5fe9ca2673457b1ed92678dcf4e8997a9a5db9",
+      "topLevelPasses": 0,
+      "subtestPasses": 0
+    }
+  },
+  "unit": {
+    "exit": 0,
+    "elapsedSeconds": 234.86473498307168,
+    "finishedAt": "2026-10-04T20:25:15.731554+00:00",
+    "topLevelPasses": 2116,
+    "subtestPasses": 2355,
+    "topLevelSkips": [],
+    "subtestSkips": [],
+    "packagePasses": 45,
+    "failures": [],
+    "timeouts": [],
+    "ginkgoSummaries": [
+      "Ran 42 of 42 Specs in 14.332 seconds\u001b[0m",
+      "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+      "Ran 9 of 9 Specs in 9.320 seconds\u001b[0m",
+      "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+    ],
+    "sourceExact": true,
+    "logSHA256": "7f99d35f0c117ee112c65f8492fad3f4987aba974a0312708810dfc33a626406",
+    "ownedServers": 4,
+    "ownedServersAbsent": true,
+    "unitWallSeconds": 209.72296982631087,
+    "ci300sWallPassed": true
+  },
+  "developmentOptIn": {
+    "flag": "--development-stage-runtime",
+    "default": false,
+    "requiresExplicitValidWatchNamespace": true,
+    "webhookAdmissionConfinedToNamespace": true,
+    "foreignStatusRecoveryPermitted": true,
+    "legacyAdmissionPreserved": true,
+    "verifierImageConfiguration": "TIDE_VERIFIER_IMAGE",
+    "historicalProjectUIDAllowlistRequired": false,
+    "sourceOverlayCountRequired": 0
+  },
+  "parallelFixture": {
+    "repositoryPath": "hack/probe-inference/inference_fixture.py",
+    "sha256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4",
+    "exactEarlierPrivateParallelFixture": true
+  },
+  "chartGeneration": {
+    "command": [
+      "make",
+      "helm"
+    ],
+    "exit": 0,
+    "operatorValuesUnchanged": true,
+    "reproducibilityGatePending": true
+  },
+  "fullStageQualificationPassed": false,
+  "currentConcurrentAcceptancePassed": false,
+  "productionQualified": false,
+  "privateEvidenceDirectory": "/tmp/tide-stage-development-config-20261004",
+  "tierAudit": {
+    "exit": 0,
+    "logSHA256": "dad6a4dc1d56f363aae0cdfff21a934b824921896e630c37ac4c8271054f682c",
+    "selectedTopLevelTests": 2634,
+    "exactlyOnce": true
+  }
+}

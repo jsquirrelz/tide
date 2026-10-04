@@ -198,9 +198,9 @@ var _ = BeforeSuite(func() {
 	Expect(webhookv1alpha3.SetupPlanWebhookWithManager(mgr, "warn")).To(Succeed())
 	Expect(webhookv1alpha3.SetupWaveWebhookWithManager(mgr)).To(Succeed())
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook (serves v1alpha3, Phase 40 plan 40-03).
-	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr)).To(Succeed())
-	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr)).To(Succeed())
-	Expect(webhookv1alpha3.SetupStageWebhookWithManager(mgr)).To(Succeed())
+	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr, "")).To(Succeed())
+	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr, "")).To(Succeed())
+	Expect(webhookv1alpha3.SetupStageWebhookWithManager(mgr, "")).To(Succeed())
 
 	// mgrClient is the manager's cached client; supports custom field indexers.
 	mgrClient = mgr.GetClient()

@@ -31,10 +31,10 @@ import (
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=stages,verbs=get;list;watch
 
 // SetupStageWebhookWithManager uses authoritative reads. New Stage creation
-// remains disabled until materialization and runtime qualification are complete.
-func SetupStageWebhookWithManager(mgr ctrl.Manager) error {
+// remains disabled by default; explicit development is confined to one namespace.
+func SetupStageWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace string) error {
 	return ctrl.NewWebhookManagedBy(mgr, &tideprojectv1alpha3.Stage{}).
-		WithValidator(&StageCustomValidator{Reader: mgr.GetAPIReader()}).
+		WithValidator(&StageCustomValidator{Reader: mgr.GetAPIReader(), StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
 		WithDefaulter(&StageCustomDefaulter{}).Complete()
 }
 
@@ -56,14 +56,16 @@ func (*StageCustomDefaulter) Default(_ context.Context, _ *tideprojectv1alpha3.S
 type StageCustomValidator struct {
 	Reader                client.Reader
 	StageAdmissionEnabled bool
+	// Namespace confines enabled development admission; status recovery remains writable.
+	StageAdmissionNamespace string
 }
 
 func (v *StageCustomValidator) ValidateCreate(ctx context.Context, obj *tideprojectv1alpha3.Stage) (admission.Warnings, error) {
-	if !v.StageAdmissionEnabled {
-		return nil, fmt.Errorf("stage admission is disabled")
-	}
 	if obj == nil {
 		return nil, fmt.Errorf("stage is required")
+	}
+	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
+		return nil, fmt.Errorf("stage admission is disabled")
 	}
 	// Kubernetes assigns the UID before CREATE admission, but the child is
 	// not stored yet. Validate proposed containment and authoritative parents;
@@ -81,7 +83,7 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 	if oldObj.UID != newObj.UID || oldObj.Name != newObj.Name || oldObj.Namespace != newObj.Namespace || oldObj.Spec.ProjectRef != newObj.Spec.ProjectRef || oldObj.Spec.ParentRef != newObj.Spec.ParentRef || oldObj.Spec.ParentAdmission != newObj.Spec.ParentAdmission {
 		return nil, fmt.Errorf("stage identity and parent membership are immutable")
 	}
-	if !v.StageAdmissionEnabled && !reflect.DeepEqual(oldObj.Status.AdmittedRevision, newObj.Status.AdmittedRevision) {
+	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) && !reflect.DeepEqual(oldObj.Status.AdmittedRevision, newObj.Status.AdmittedRevision) {
 		return nil, fmt.Errorf("stage admission is disabled; a new revision seal cannot be published")
 	}
 	// Status, metadata and display-only edits must remain possible for recovery
@@ -92,7 +94,7 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 	if reflect.DeepEqual(oldSpec, newSpec) {
 		return nil, nil
 	}
-	if !v.StageAdmissionEnabled {
+	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
 	_, err := stage.ReadAncestry(ctx, v.Reader, newObj)

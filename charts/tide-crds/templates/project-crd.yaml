@@ -1700,11 +1700,17 @@ spec:
                         type: string
                       sourceCostCents:
                         description: |-
-                          SourceCostCents is committed with the Task acknowledgement. Recovery
+                          SourceCostCents is committed with the native execution acknowledgement. Recovery
                           does not depend on the completed Job or its envelope still existing.
                         format: int64
                         minimum: 0
                         type: integer
+                      sourceCostRecorded:
+                        description: |-
+                          SourceCostRecorded distinguishes a new Stage planner charge, including
+                          exact zero, from historical transactions that omitted the source amount.
+                          Missing historical charge information holds planner acknowledgement.
+                        type: boolean
                       sourceKind:
                         enum:
                         - Milestone

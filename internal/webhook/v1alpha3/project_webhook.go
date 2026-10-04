@@ -34,9 +34,9 @@ var projectlog = logf.Log.WithName("project-webhook-v1alpha3") //nolint:logcheck
 // Phase 04.1 P4.2: rejects PathPrefix values matching admin/billing surfaces
 // regardless of operator configuration (defense in depth alongside the
 // runtime credproxy enforcer).
-func SetupProjectWebhookWithManager(mgr ctrl.Manager) error {
+func SetupProjectWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace string) error {
 	return ctrl.NewWebhookManagedBy(mgr, &tideprojectv1alpha3.Project{}).
-		WithValidator(&ProjectCustomValidator{}).
+		WithValidator(&ProjectCustomValidator{StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
 		Complete()
 }
 
@@ -51,14 +51,16 @@ func SetupProjectWebhookWithManager(mgr ctrl.Manager) error {
 type ProjectCustomValidator struct {
 	// StageAdmissionEnabled controls new Stage-mode Projects only. Existing work
 	// must remain writable for settlement and recovery while admission is disabled.
-	// Manager wiring stays false until Stage runtime qualification is complete.
+	// Manager defaults remain false; isolated development requires explicit opt-in.
 	StageAdmissionEnabled bool
+	// Namespace confines enabled development admission; status recovery remains writable.
+	StageAdmissionNamespace string
 }
 
 // ValidateCreate is invoked on every Project POST.
 func (v *ProjectCustomValidator) ValidateCreate(_ context.Context, obj *tideprojectv1alpha3.Project) (admission.Warnings, error) {
 	projectlog.V(1).Info("ValidateCreate (P4.2 denylist enforcement)", "name", obj.GetName())
-	if obj.Spec.TopologyMode == tideprojectv1alpha3.TopologyModeStages && !v.StageAdmissionEnabled {
+	if obj.Spec.TopologyMode == tideprojectv1alpha3.TopologyModeStages && !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
 	return v.validate(obj)
@@ -98,4 +100,10 @@ func (v *ProjectCustomValidator) validate(project *tideprojectv1alpha3.Project) 
 		}
 	}
 	return nil, nil
+}
+
+// Enabled development admission requires an exact nonempty namespace.
+// Manager defaults and an empty scope both remain fail-closed.
+func allowsStageAdmission(enabled bool, namespace, objectNamespace string) bool {
+	return enabled && namespace != "" && namespace == objectNamespace
 }

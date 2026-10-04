@@ -30,9 +30,9 @@ import (
 
 // SetupTaskWebhookWithManager preserves legacy Task admission and uses direct
 // API reads for Stage references. Stage creation remains disabled by default.
-func SetupTaskWebhookWithManager(mgr ctrl.Manager) error {
+func SetupTaskWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace string) error {
 	return ctrl.NewWebhookManagedBy(mgr, &tideprojectv1alpha3.Task{}).
-		WithValidator(&TaskCustomValidator{Reader: mgr.GetAPIReader()}).
+		WithValidator(&TaskCustomValidator{Reader: mgr.GetAPIReader(), StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
 		WithDefaulter(&TaskCustomDefaulter{}).Complete()
 }
 
@@ -51,6 +51,8 @@ func (*TaskCustomDefaulter) Default(_ context.Context, _ *tideprojectv1alpha3.Ta
 type TaskCustomValidator struct {
 	Reader                client.Reader
 	StageAdmissionEnabled bool
+	// Namespace confines enabled development admission; status recovery remains writable.
+	StageAdmissionNamespace string
 }
 
 func (v *TaskCustomValidator) ValidateCreate(ctx context.Context, obj *tideprojectv1alpha3.Task) (admission.Warnings, error) {
@@ -60,7 +62,7 @@ func (v *TaskCustomValidator) ValidateCreate(ctx context.Context, obj *tideproje
 	if obj.Spec.StageRef == nil {
 		return nil, nil
 	}
-	if !v.StageAdmissionEnabled {
+	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
 		return nil, fmt.Errorf("stage task admission is disabled")
 	}
 	// The CREATE UID is assigned before storage. Only creation skips the
@@ -90,7 +92,7 @@ func (v *TaskCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newObj
 	if reflect.DeepEqual(oldSpec, newSpec) {
 		return nil, nil
 	}
-	if !v.StageAdmissionEnabled {
+	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) {
 		return nil, fmt.Errorf("stage task admission is disabled")
 	}
 	ancestry, err := stage.ReadTaskAncestry(ctx, v.Reader, newObj)

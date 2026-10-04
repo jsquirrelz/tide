@@ -1,0 +1,67 @@
+# Repository development qualification
+
+Stage adoption remains unqualified for production. The manager defaults continue
+to disable new Stage admission, planning, Task execution and independent outcome
+dispatch. Existing completion and accounting recovery retain their separate paths.
+
+The development configuration replaces the six retained Go source overlays:
+
+- `--development-stage-runtime` explicitly enables the development Stage runtime.
+- `--watch-namespace=<isolated-namespace>` is required when that flag is enabled;
+  an empty or invalid namespace fails startup before manager construction.
+- Project, Stage and Task webhooks admit new Stage work only in that namespace.
+  Foreign material changes and new revision seals remain held; metadata/status
+  recovery and legacy Task admission remain writable.
+- `TIDE_VERIFIER_IMAGE=<image>@sha256:<digest>` uses the existing shared verifier
+  configuration for Task and Stage checks. Native runtime resolution still
+  validates the pinned image, provider/model, policy and bounded caps. No
+  historical Project UID allowlist or image replacement source overlay is needed.
+
+Use a fresh namespace in a dedicated Kind cluster for the next fixture. The
+existing development manager watches `stage-first`; preserve that namespace and
+its failed/Unknown attempts. Configure the new manager's cache, reservation
+recovery, webhook routing, endpoint credentials and workspace for the isolated
+namespace. Namespace scoping is not a substitute for Project leases, identity
+validation, accepted dependency readiness or accounting fences.
+
+Build the qualification images from a clean repository revision using the
+repository Dockerfiles, for example:
+
+```sh
+make docker-build IMG=tide-stage-manager:<revision>
+docker build -f Dockerfile.dashboard -t tide-stage-dashboard:<revision> .
+```
+
+These are local build commands, not push/deployment commands. The dashboard
+Dockerfile runs the frontend build from `package-lock.json` before embedding it.
+Capture the target platform explicitly when it differs from the builder host.
+The pinned Go, Node and runtime base image digests are in the Dockerfiles; retain
+their resolved identities and toolchain/package versions with each build.
+
+Runtime qualification also needs repository builds and recorded identities for
+the worker, verifier, credential proxy, push/reporter and deterministic inference
+fixture. Passing a host manager compile does not prove those images, overlays,
+Job activation or acceptance. Do not layer the qualification binary over an
+older development image to conceal build dependencies.
+
+The preservation checkpoint's clean archive at
+`/tmp/tide-git-checkpoint-20261004/clean-source` successfully compiled the manager
+with:
+
+```sh
+go build -mod=readonly -trimpath -buildvcs=false \
+  -o /tmp/tide-git-checkpoint-20261004/checkpoint-manager ./cmd/manager
+```
+
+That was a host compile of `ee6b67a8`, with Go 1.26.3 on darwin/amd64 and zero
+overlays. It predates the development flag and is not the milestone image build.
+Its Git archive matches 1,619 qualification entries. Three ignored frontend
+build outputs are intentionally absent; their committed embedded counterparts
+match the retained hashes, and a fresh frontend build remains required.
+
+The baseline binary refused the new development flag with exit 2. The new focused
+tests cover explicit namespace requirements, foreign admission rejection,
+authoritative Project/parent identities, empty-scope rejection, recovery writes
+and retained namespace-scoped reservation recovery. Broad qualification and
+fresh runtime acceptance are recorded separately in the
+[current matrix](current-acceptance.md) and [adoption history](adoption-record.md).

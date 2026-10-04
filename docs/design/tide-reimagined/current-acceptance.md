@@ -28,19 +28,25 @@ the current repository build or production deployment. The full goal remains ope
 | A18 | NOT RUN | Full continuing legacy/Stage coexistence and retained evidence qualification remains. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with admitted settlement/continuing legacy work remain. |
 
-Current source: 1,622-input manifest SHA256
-`ee2844f329947ab037e61b6bee1790aa5388277dd90c0204a8303789d5d95673`.
-Lint passed with zero issues; unit passed 2,114 top-level tests / 2,352 subtests
-in 45 packages. Frontend passed 441 tests in 52 files, TypeScript and production
-bundle build. The complete Stage protocol run FAILED at its unchanged 20-minute watchdog
-after 227 top-level / 705 subtest passes (57 selected top-level tests did not
-complete). Financial requalification passed 9 top-level / 33 subtests. Earlier Stage timeout remains
-recorded.
-These counts are separate tiers, not a summed end-to-end acceptance claim.
+Current development-configuration source: 1,642-entry manifest SHA256
+`90f5d477d2b03479180b167c296a81ddf992f9e56159ea04fdb47681abad4b6f`. [Configuration evidence](evidence/stage-development-configuration.json):
+focused namespace/identity/recovery checks, lint (zero issues), unit
+(2,116 top-level / 2,355 subtests, 45 packages, zero skips) and Helm render/read-only
+RBAC pass. Unit wall time 209.723s satisfies the unchanged 300s CI bound.
 
-The chart reproducibility commit hook FAILED on five generated chart files;
-the original bytes were restored and preserved. Release packaging is not
-qualified. Production Stage creation/dispatch remain gated. F-93's missing terminal helper
+The complete Stage group remains FAIL at its unchanged 20-minute watchdog on the
+preceding snapshot (227 top-level / 705 subtests passed; 57 did not complete).
+Financial passed 9 top-level / 33 subtests at that snapshot. Frontend passed 441
+tests in 52 files; frontend source is unchanged. These are separate scopes, not
+a summed end-to-end acceptance claim.
+
+The chart reproducibility commit hook previously FAILED. Supported regeneration
+now restores missing retained-charge fields and Stage role templates without
+changing operator values; the reproducibility gate still awaits verification.
+[Development configuration](development-qualification.md) now replaces the six
+source overlays with explicit namespace opt-in and existing image configuration.
+A clean repository image and fresh concurrent acceptance remain unqualified.
+Production Stage creation/dispatch remain gated. F-93's missing terminal helper
 capture and the original default-parallel etcd timeout still need resolution or
 formal disposition. Release/Helm, deprecation and rollback are unfinished.
 

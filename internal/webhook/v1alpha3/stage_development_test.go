@@ -1,0 +1,101 @@
+package v1alpha3
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+)
+
+func TestStageDevelopmentWebhookNamespaceBoundary(t *testing.T) {
+	ctx := context.Background()
+	const namespace = "qualification"
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: namespace, UID: "project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	ref := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	stage := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "stage", Namespace: namespace, UID: "stage-uid"}, Spec: tidev1.StageSpec{ProjectRef: ref, ParentRef: ref, ParentAdmission: tidev1.StageParentAdmission{Revision: 1, PlanDigest: strings.Repeat("a", 64), ChildKey: "root"}, Title: "Outcome", Goal: "Verify the outcome", Plan: &tidev1.StagePlanBinding{Revision: 2, Digest: strings.Repeat("b", 64), ChildMode: "tasks"}}}
+	stage.Status.AdmittedRevision = &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 2, PlanDigest: stage.Spec.Plan.Digest}}
+	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", Namespace: namespace, UID: "task-uid"}, Spec: tidev1.TaskSpec{ProjectRef: &ref, StageRef: &tidev1.TaskStageRef{Name: stage.Name, UID: string(stage.UID), Revision: 2, PlanDigest: stage.Spec.Plan.Digest, ChildKey: "task"}}}
+	scheme := runtime.NewScheme()
+	if err := tidev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, stage).Build()
+	pv := &ProjectCustomValidator{StageAdmissionEnabled: true, StageAdmissionNamespace: namespace}
+	sv := &StageCustomValidator{Reader: reader, StageAdmissionEnabled: true, StageAdmissionNamespace: namespace}
+	tv := &TaskCustomValidator{Reader: reader, StageAdmissionEnabled: true, StageAdmissionNamespace: namespace}
+	t.Run("empty scope remains disabled", func(t *testing.T) {
+		if _, err := (&ProjectCustomValidator{StageAdmissionEnabled: true}).ValidateCreate(ctx, project); err == nil {
+			t.Fatal("empty development scope enabled admission")
+		}
+		if _, err := sv.ValidateCreate(ctx, nil); err == nil {
+			t.Fatal("nil Stage admitted")
+		}
+	})
+	t.Run("in-scope references remain authoritative", func(t *testing.T) {
+		if _, err := pv.ValidateCreate(ctx, project); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sv.ValidateCreate(ctx, stage); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tv.ValidateCreate(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+		changed := stage.DeepCopy()
+		changed.Spec.ProjectRef.UID = "replaced-project"
+		changed.Spec.ParentRef.UID = "replaced-project"
+		if _, err := sv.ValidateCreate(ctx, changed); err == nil {
+			t.Fatal("development admission waived Project identity")
+		}
+		changedTask := task.DeepCopy()
+		changedTask.Spec.StageRef.Revision++
+		if _, err := tv.ValidateCreate(ctx, changedTask); err == nil {
+			t.Fatal("development admission waived parent revision")
+		}
+	})
+	t.Run("foreign admission held but recovery writable", func(t *testing.T) {
+		foreignProject := project.DeepCopy()
+		foreignStage := stage.DeepCopy()
+		foreignTask := task.DeepCopy()
+		foreignProject.Namespace, foreignStage.Namespace, foreignTask.Namespace = "outside", "outside", "outside"
+		_, pe := pv.ValidateCreate(ctx, foreignProject)
+		_, se := sv.ValidateCreate(ctx, foreignStage)
+		_, te := tv.ValidateCreate(ctx, foreignTask)
+		for kind, err := range map[string]error{"Project": pe, "Stage": se, "Task": te} {
+			if err == nil || !strings.Contains(err.Error(), "admission is disabled") {
+				t.Fatalf("foreign %s admission was not held: %v", kind, err)
+			}
+		}
+		updatedProject := foreignProject.DeepCopy()
+		updatedProject.Status.Budget.CostSpentCents = 10
+		if _, err := pv.ValidateUpdate(ctx, foreignProject, updatedProject); err != nil {
+			t.Fatalf("foreign settlement write held: %v", err)
+		}
+		updatedStage := foreignStage.DeepCopy()
+		updatedStage.Status.ObservedGeneration++
+		if _, err := sv.ValidateUpdate(ctx, foreignStage, updatedStage); err != nil {
+			t.Fatalf("foreign Stage recovery held: %v", err)
+		}
+		updatedStage.Status.AdmittedRevision.Key.Revision++
+		if _, err := sv.ValidateUpdate(ctx, foreignStage, updatedStage); err == nil {
+			t.Fatal("foreign Stage published a new seal")
+		}
+		updatedTask := foreignTask.DeepCopy()
+		updatedTask.Status.Attempt++
+		if _, err := tv.ValidateUpdate(ctx, foreignTask, updatedTask); err != nil {
+			t.Fatalf("foreign Task recovery held: %v", err)
+		}
+		updatedTask.Spec.PromptPath = "new-material"
+		if _, err := tv.ValidateUpdate(ctx, foreignTask, updatedTask); err == nil {
+			t.Fatal("foreign Task material update admitted")
+		}
+		legacy := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "outside"}, Spec: tidev1.TaskSpec{PlanRef: "legacy-plan"}}
+		if _, err := tv.ValidateCreate(ctx, legacy); err != nil {
+			t.Fatalf("development scope held legacy admission: %v", err)
+		}
+	})
+}

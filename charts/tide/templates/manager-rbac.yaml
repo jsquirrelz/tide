@@ -59,6 +59,7 @@ rules:
   - phases
   - plans
   - projects
+  - stages
   - tasks
   - waves
   verbs:
@@ -103,18 +104,6 @@ rules:
   - systemcandidates
   - systemexperiments
   verbs:
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - tideproject.k8s
-  resources:
-  - stages
-  verbs:
-  - create
-  - delete
   - get
   - list
   - patch

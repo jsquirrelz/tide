@@ -90,7 +90,12 @@ Its six diffs were inspected against the corresponding retained source snapshot.
 | `internal/controller/stage_outcome_preparation.go` | Hardcoded historical Project UID allowlist plus development UID environment variable | Replace fixture-specific source edits with explicit isolated qualification scope/configuration; preserve lease, ancestry, accounting and admission checks. |
 | `internal/controller/stage_task_check_runtime.go` | Historical Project UID allowlist selects development verifier image | Use explicit supported runtime configuration and deterministic fixture deployment; retain policy, vendor/model, capacity and budget validation. |
 
-This table records observed differences, not completed reconciliation. Do not
+Historical overlay differences are retained above. The repository now implements
+explicit namespace-scoped development opt-in; the two fixture UID/image overlays
+are retired by a fresh isolated namespace and the existing verifier image setting.
+See [development configuration](development-qualification.md) and its
+[evidence](evidence/stage-development-configuration.json). Clean image/runtime
+qualification is still pending. Do not
 merge hardcoded historical UIDs into ordinary production behavior. New acceptance
 must run without unrecorded Go overlays or dependency on an older local image's
 filesystem. Reproducible here means a documented clean-source build and captured

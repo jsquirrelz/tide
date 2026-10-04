@@ -142,6 +142,7 @@ func main() {
 	var configPath string
 	var leaderElect bool
 	var watchNamespace string
+	var developmentStageRuntime bool
 	var metricsAddr string
 	var webhookCertPath string
 	// Phase 2 flags (Plan 12 wiring).
@@ -170,6 +171,9 @@ func main() {
 	flag.BoolVar(&leaderElect, "leader-elect", true, "Enable leader election (CTRL-03)")
 	flag.StringVar(&watchNamespace, "watch-namespace", "",
 		"Restrict watches to this namespace (AUTH-02). Empty = all namespaces.")
+	flag.BoolVar(&developmentStageRuntime, "development-stage-runtime", false,
+		"Enable unqualified Stage admission and dispatch only in an explicit --watch-namespace "+
+			"for isolated development qualification")
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8443",
 		"Bind address for the metrics endpoint (controllerManager.manager.args in values.yaml)")
 	flag.StringVar(&webhookCertPath, "webhook-cert-path", "/tmp/k8s-webhook-server/serving-certs",
@@ -325,6 +329,11 @@ func main() {
 	opts := zap.Options{Development: false}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
+	stageDevelopmentNamespace, stageDevelopmentErr := developmentStageNamespace(developmentStageRuntime, watchNamespace)
+	if stageDevelopmentErr != nil {
+		fmt.Fprintln(os.Stderr, stageDevelopmentErr)
+		os.Exit(1)
+	}
 	if len(endpointProfiles) > 0 && !leaderElect {
 		fmt.Fprintln(os.Stderr, "named endpoints require leader election for capacity admission")
 		os.Exit(1)
@@ -717,8 +726,9 @@ func main() {
 		// unwired here despite the field existing on ProjectReconciler — its
 		// own sharedPVCName() accessor always fell back to
 		// defaultSharedPVCName regardless of --workspaces-pvc-name.
-		SharedPVCName:      sharedPVCName,
-		StageWorkspaceRoot: "/workspaces",
+		SharedPVCName:         sharedPVCName,
+		StageWorkspaceRoot:    "/workspaces",
+		StageAdmissionEnabled: developmentStageRuntime,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Project")
 		os.Exit(1)
@@ -789,12 +799,13 @@ func main() {
 		os.Exit(1)
 	}
 	if err := (&controller.TaskReconciler{
-		StageWorkspaceRoot:      "/workspaces",
-		Client:                  mgr.GetClient(),
-		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Task,
-		ExecutorPool:            executorPool,
-		WatchNamespace:          watchNamespace,
+		StageTaskDispatchEnabled: developmentStageRuntime,
+		StageWorkspaceRoot:       "/workspaces",
+		Client:                   mgr.GetClient(),
+		Scheme:                   mgr.GetScheme(),
+		MaxConcurrentReconciles:  cfg.MaxConcurrentReconciles.Task,
+		ExecutorPool:             executorPool,
+		WatchNamespace:           watchNamespace,
 		// SharedPVCName reads the same sharedPVCName source as ProjectReconciler
 		// so the executor dispatch Job mounts the PVC the rest of the controller
 		// writes to (mirrors ImportReconciler's WR-03 wiring).
@@ -975,28 +986,30 @@ func main() {
 		setupLog.Error(err, "unable to create webhook", "kind", "Wave")
 		os.Exit(1)
 	}
-	if err := webhookv1alpha3.SetupProjectWebhookWithManager(mgr); err != nil {
+	if err := webhookv1alpha3.SetupProjectWebhookWithManager(mgr, stageDevelopmentNamespace); err != nil {
 		setupLog.Error(err, "unable to create webhook", "kind", "Project")
 		os.Exit(1)
 	}
 
-	if err := webhookv1alpha3.SetupStageWebhookWithManager(mgr); err != nil {
+	if err := webhookv1alpha3.SetupStageWebhookWithManager(mgr, stageDevelopmentNamespace); err != nil {
 		setupLog.Error(err, "unable to create webhook", "kind", "Stage")
 		os.Exit(1)
 	}
 
-	if err := webhookv1alpha3.SetupTaskWebhookWithManager(mgr); err != nil {
+	if err := webhookv1alpha3.SetupTaskWebhookWithManager(mgr, stageDevelopmentNamespace); err != nil {
 		setupLog.Error(err, "unable to create webhook", "kind", "Task")
 		os.Exit(1)
 	}
 
 	if err := (&controller.StageReconciler{
-		Deps:          plannerDeps,
-		APIReader:     mgr.GetAPIReader(),
-		WorkspaceRoot: "/workspaces",
-		SharedPVCName: sharedPVCName,
-		Client:        mgr.GetClient(),
-		Scheme:        mgr.GetScheme(),
+		PlannerDispatchEnabled: developmentStageRuntime,
+		OutcomeDispatchEnabled: developmentStageRuntime,
+		Deps:                   plannerDeps,
+		APIReader:              mgr.GetAPIReader(),
+		WorkspaceRoot:          "/workspaces",
+		SharedPVCName:          sharedPVCName,
+		Client:                 mgr.GetClient(),
+		Scheme:                 mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "failed to create controller", "controller", "stage")
 		os.Exit(1)

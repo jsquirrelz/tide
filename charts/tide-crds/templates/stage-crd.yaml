@@ -1125,6 +1125,13 @@ spec:
                     description: Settled is written only after durable Project accounting
                       acknowledges this attempt.
                     type: boolean
+                  settledCostCents:
+                    description: |-
+                      SettledCostCents retains the exact Project transaction charge. Historical
+                      planner receipts may lack it; missing cost never supplies archive authority.
+                    format: int64
+                    minimum: 0
+                    type: integer
                   state:
                     enum:
                     - Requested
@@ -1164,6 +1171,11 @@ spec:
                 - message: active execution cannot be settled
                   rule: '!has(self.settled) || !self.settled || self.state in [''Completed'',
                     ''Failed'', ''Unknown'']'
+                - message: charged cost requires settlement acknowledgement
+                  rule: '!has(self.settledCostCents) || (has(self.settled) && self.settled)'
+                - message: charged cost cannot change
+                  rule: self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents)
+                    && self.settledCostCents == oldSelf.settledCostCents)
                 - message: running execution requires an observed Job UID
                   rule: self.state != 'Running' || has(self.jobUID)
                 - message: requested execution cannot have an observed Job UID
@@ -1359,6 +1371,9 @@ spec:
                       acknowledges this attempt.
                     type: boolean
                   settledCostCents:
+                    description: |-
+                      SettledCostCents retains the exact Project transaction charge. Historical
+                      planner receipts may lack it; missing cost never supplies archive authority.
                     format: int64
                     minimum: 0
                     type: integer
@@ -1419,6 +1434,11 @@ spec:
                 - message: active execution cannot be settled
                   rule: '!has(self.settled) || !self.settled || self.state in [''Completed'',
                     ''Failed'', ''Unknown'']'
+                - message: charged cost requires settlement acknowledgement
+                  rule: '!has(self.settledCostCents) || (has(self.settled) && self.settled)'
+                - message: charged cost cannot change
+                  rule: self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents)
+                    && self.settledCostCents == oldSelf.settledCostCents)
                 - message: running execution requires an observed Job UID
                   rule: self.state != 'Running' || has(self.jobUID)
                 - message: requested execution cannot have an observed Job UID

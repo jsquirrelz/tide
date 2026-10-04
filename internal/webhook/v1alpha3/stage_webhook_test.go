@@ -73,7 +73,7 @@ var _ = Describe("Stage admission boundary", func() {
 		Expect(tideprojectv1alpha3.AddToScheme(scheme)).To(Succeed())
 		project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "default", UID: "project-uid"}, Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: tideprojectv1alpha3.TopologyModeStages}}
 		reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project).Build()
-		validator := &StageCustomValidator{Reader: reader, StageAdmissionEnabled: true}
+		validator := &StageCustomValidator{Reader: reader, StageAdmissionEnabled: true, StageAdmissionNamespace: "default"}
 		before := obj.DeepCopy()
 		_, err := validator.ValidateCreate(ctx, obj)
 		Expect(err).NotTo(HaveOccurred())

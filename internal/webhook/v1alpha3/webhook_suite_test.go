@@ -109,10 +109,10 @@ var _ = BeforeSuite(func() {
 	})
 	Expect(err).NotTo(HaveOccurred())
 
-	err = SetupStageWebhookWithManager(mgr)
+	err = SetupStageWebhookWithManager(mgr, "")
 	Expect(err).NotTo(HaveOccurred())
 
-	err = SetupTaskWebhookWithManager(mgr)
+	err = SetupTaskWebhookWithManager(mgr, "")
 	Expect(err).NotTo(HaveOccurred())
 
 	// +kubebuilder:scaffold:webhook
