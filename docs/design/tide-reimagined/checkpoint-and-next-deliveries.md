@@ -22,7 +22,10 @@ all original source/chart bytes restored from the captured snapshot/index. The
 preservation commits explicitly skip only that known failing hook; this is not a
 passing gate or a permanent hook configuration change. Four original whitespace
 errors in the generated Stage chart are also preserved. Chart reconciliation is
-required before a qualified build/release.
+required before a qualified build/release. The later `014c27b3` continuation
+regenerates the charts through the supported workflow and passes the normal
+reproducibility hook without a skip; the original preservation commits remain
+unchanged.
 
 The private preservation packet `/tmp/tide-git-checkpoint-20261004` contains the
 pre-checkpoint status, base identity, binary-capable tracked patch, per-file

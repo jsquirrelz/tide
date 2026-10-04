@@ -42,10 +42,16 @@ a summed end-to-end acceptance claim.
 
 The chart reproducibility commit hook previously FAILED. Supported regeneration
 now restores missing retained-charge fields and Stage role templates without
-changing operator values; the reproducibility gate still awaits verification.
+changing operator values. The normal reproducibility commit hook now PASSES
+on `014c27b3`, with no hook skip.
 [Development configuration](development-qualification.md) now replaces the six
 source overlays with explicit namespace opt-in and existing image configuration.
-A clean repository image and fresh concurrent acceptance remain unqualified.
+The clean `014c27b3` manager image build FAILED during compilation with Docker
+filesystem exhaustion. Source uses zero overlays and pinned Dockerfile inputs.
+Bounded unused build-cache cleanup reclaimed 85.12 MB and preserved all 152 image
+identities, three containers and 13 volumes; Docker still reports zero available
+space. Build capacity must be restored before a justified retry. Fresh concurrent
+acceptance remains unqualified.
 Production Stage creation/dispatch remain gated. F-93's missing terminal helper
 capture and the original default-parallel etcd timeout still need resolution or
 formal disposition. Release/Helm, deprecation and rollback are unfinished.
