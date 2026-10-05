@@ -7577,3 +7577,82 @@ The API reduction is measured fixture behavior, not a causal proof for the Kind
 build and fresh concurrency through join/root/Project acceptance remain NOT RUN.
 Failed runs and original windows are retained; A02 and the full goal stay open.
 The coding workflow and complete cost case study follow successful concurrency.
+
+
+### 2026-10-05 — Clean admission-read build and retained acceptance smoke qualification
+
+The exact `9f1f5fb0` Git archive is SHA-256
+`8f1fbd2e434719a684bd43c4a4fed916ad85a1e930a913e323bbd1e966640584`. All 1,650 archived qualification entries match
+1,653 frozen working-source entries; three ignored frontend outputs match the
+observed committed `cmd/dashboard/embed/dist` counterparts. Preparation initially
+uses an assumed embedding path and fails before a build; the actual filesystem
+and Git inventory establish the correct path. The original archive is retained
+and compared against fresh Git archive output before corrected qualification.
+Zero development overlays, no Go workspace/overlay flags and unchanged qualified
+chart inputs are recorded. No source mutation follows the preparation diagnostic.
+
+All seven repository builds pass: manager 152.572s,
+dashboard 46.544s, worker 2.116s,
+credential proxy 1.778s, push 1.442s,
+reporter 1.818s and Git HTTP server 1.233s.
+CLI passes 108.855s with Go 1.26.3 darwin/amd64. Five dependency
+image configs remain exact; only changed manager/dashboard images load into Kind
+(39.440s). All seven built config identities and digest references
+resolve through CRI. Cache reuse is permitted; byte-identical rebuilds and
+snapshot-pinned OS package repositories are not established.
+
+The manager-only namespace rollout passes in 7.034s, fenced by
+Deployment UID, resourceVersion and prior image. Ready Pod
+`c2cdac76-dc00-47d5-a3e6-76189097af0e` has zero restarts and digest
+`sha256:d939aab621c2c126e1c008cd9dc9ca27c03bceebf5485d9f9decf8fad0b4abe2`.
+All 56 non-Pod UIDs and declared configuration, 26 non-manager Pod UIDs and 22
+original financial/execution records remain exact. Baseline capture initially
+fails on an assumed `pvcs` alias; canonical `persistentvolumeclaims` succeeds
+before rollout. The diagnostic is read-only and retained. Config, capacity,
+credentials/TLS references, PVCs, clocks, caps and fixed inference delay are not
+changed. There is no new ClusterRoleBinding or production deployment.
+
+Actual native Git catalogs preserve 26 repositories / 723 references (616 native),
+SHA-256 `2f9ec8c84d309f1320f37308b30f2feea83b5c67e3b4f10f5ad0607f49a30e50`.
+All 167 previous Docker image IDs remain, with 169 afterward; three containers
+and 13 volumes remain exact. Available VM disk is 963,596 KiB.
+No additional prune or engine restart occurs during build/load/rollout; the
+separate exact-ID derived-cache preparation remains recorded in the source receipt.
+
+A bounded observer exits 0 in 60.986s / 11 captures, preserving both
+original accepted Task conditions for 60.027s, unchanged transition times,
+execution/check/outcome identities, Job UIDs, specifications and Project budget.
+Original failed A02 retains 20 fixture cents / 200 tokens, one Unknown and no
+pending usage or active worker Pods. No failed attempt is revived. This is
+retained acceptance stability, not new overlap or join/root/Project acceptance.
+[Clean build and live scope receipt](evidence/stage-admission-reads-repository-build.json)
+records exact commands, image/source identities, log hashes and preparation errors.
+
+Fresh unchanged-clock A02 is next. Full Stage/API and remaining runtime/browser,
+F-93/default-parallel etcd, coexistence/import/rollback/release and production
+qualification stay open. Dashboard is built/loaded but fresh deployment is NOT RUN.
+The representative coding workflow remains sequenced after concurrent acceptance.
+
+
+### 2026-10-05 — Fresh unchanged-fixture A02 observation begins
+
+Clean `9f1f5fb0` CLI applies a fresh parallel Project in 5.982s, exit 0:
+`repository-a02-admission-1791182425`, UID `5a3227d9-608b-40e1-9892-9b18e6a4e521`,
+created `2026-10-05T06:40:31Z`. Template specification and inference ConfigMap
+UID/content match the retained fixture; deterministic delay stays 12 seconds.
+Verification budget/window stay 20 cents / 12 minutes; Project cap stays 200 cents,
+with no failed attempt/Project revival, UID allowlist patch or clock reset.
+Project verification specifies maxRepairAttempts `0`; integration infrastructure
+attempts use the builtin default `3` unless a containing scope overrides it.
+The default comes from `ResolvePolicy`; `maxInfraRetries` is not a schema field.
+
+Observer PID/PGID `70439` begins `2026-10-05T06:41:19.405174+00:00`, with an unchanged
+40-minute capture bound, captured terminal return code on exit, private Job/Pod
+transitions and per-container log command exits/hashes. Capture begins after actual
+Project creation and does not redefine any runtime clock. Source/clean build
+qualification and original native/object/accounting preservation precede creation.
+
+[The live receipt](evidence/stage-admission-reads-a02-runtime.json) remains IN PROGRESS.
+Positive executor overlap, branch/join/root/Project native acceptance, final exact
+settlement and actual browser correlation are not yet established. Prior failed
+A02 results and paid archives remain separate and retained. Full goal stays open.

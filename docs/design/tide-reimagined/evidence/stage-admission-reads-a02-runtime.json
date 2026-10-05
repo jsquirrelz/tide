@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "result": "IN PROGRESS fresh clean A02; prior qualified runtime result remains FAIL",
+  "recordedAt": "2026-10-05T06:42:23.264608+00:00",
+  "sourceCommit": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd",
+  "cleanBuildReceipt": "stage-admission-reads-repository-build.json",
+  "project": {
+    "name": "repository-a02-admission-1791182425",
+    "uid": "5a3227d9-608b-40e1-9892-9b18e6a4e521",
+    "namespace": "stage-qualified-014c27b3",
+    "createdAt": "2026-10-05T06:40:31Z",
+    "resourceVersion": "1438148",
+    "sourceCommit": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd"
+  },
+  "cliApply": {
+    "command": [
+      "/tmp/tide-stage-admission-reads-build-20261005/tide",
+      "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+      "--context=kind-tide-stage-check-20261001",
+      "-n",
+      "stage-qualified-014c27b3",
+      "apply",
+      "-f",
+      "/tmp/tide-stage-admission-reads-build-20261005/a02-parallel/project.json"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-05T06:40:25.642001+00:00",
+    "finishedAt": "2026-10-05T06:40:31.623743+00:00",
+    "elapsedSeconds": 5.981742183677852,
+    "sourceCommit": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd",
+    "developmentOverlayCount": 0,
+    "managerUIDPatchPerformed": false,
+    "fixtureSpecUnchanged": true,
+    "inferenceFixtureUID": "c7a3d230-a612-4948-abbd-c73ac3f85334",
+    "inferenceFixtureSHA256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4"
+  },
+  "fixtureTemplateSHA256": "e6c40b7804e79e07ed2b15438c8611e55586885fe1077cc5d0fc66d6a20536a7",
+  "effectiveVerificationPolicy": {
+    "maxDuration": "12m",
+    "budgetCents": 20,
+    "maxRepairAttempts": 0
+  },
+  "projectCapCents": 200,
+  "deterministicInferenceDelaySeconds": 12,
+  "fixtureSpecUnchanged": true,
+  "clockOrCapReset": false,
+  "oldProjectOrAttemptRevived": false,
+  "observerProcess": {
+    "pid": 70439,
+    "pgid": 70439,
+    "command": [
+      "python3",
+      "/tmp/tide-stage-admission-reads-build-20261005/a02-parallel/observe.py"
+    ],
+    "startedAt": "2026-10-05T06:41:19.405174+00:00",
+    "captureWallBoundSeconds": 2400,
+    "fixtureClockReset": false
+  },
+  "qualification": {
+    "positiveExecutorOverlap": "PENDING",
+    "independentTaskNativeAcceptance": "PENDING",
+    "joinHeldUntilAcceptedPrerequisites": "PENDING",
+    "joinRootAndProjectNativeAcceptance": "PENDING",
+    "completeAccounting": "PENDING",
+    "actualBrowserCorrelation": "NOT RUN",
+    "completeA02Acceptance": false
+  },
+  "priorRuntimeEvidence": "stage-bounded-check-a02-runtime.json",
+  "limits": [
+    "A started observer and clean build do not establish concurrency or acceptance",
+    "Original 12-minute verification windows and budgets are retained; no fixture delay is enlarged",
+    "Capture is bounded at 40 minutes with no restart; runtime timestamps retain actual creation and dispatch times",
+    "Complete Stage/API qualification, fresh dashboard/browser correlation and the representative coding workflow remain open"
+  ],
+  "privatePacket": "/tmp/tide-stage-admission-reads-build-20261005/a02-parallel",
+  "integrationInfrastructureAttempts": {
+    "authoredProjectOverride": null,
+    "builtinDefault": 3,
+    "defaultSource": "internal/stage/policy.go:ResolvePolicy",
+    "scopeOverridesMustBeObserved": true
+  }
+}

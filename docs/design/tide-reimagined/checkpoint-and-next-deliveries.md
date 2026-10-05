@@ -198,3 +198,10 @@ nested-fixture API reduction is approximately 42%; no deployed latency improveme
 is yet claimed. [Source limits](evidence/stage-task-admission-reads.json) retain
 the full Stage/API exclusions. Rebuild this exact checkpoint before a fresh
 unchanged-clock A02 attempt; retained failed runs are not reused or revived.
+
+The subsequent `9f1f5fb0` admission-read correction now passes all seven clean
+repository image builds plus CLI and verified Kind identities, with zero overlays.
+Only the isolated manager image/source annotation changes; both original accepted
+conditions stay stable for 60 seconds / 11 captures, with original accounting and
+26 Git catalogs exact. [Current build receipt](evidence/stage-admission-reads-repository-build.json)
+records scope and limits. No fresh concurrent acceptance or browser gain is claimed.

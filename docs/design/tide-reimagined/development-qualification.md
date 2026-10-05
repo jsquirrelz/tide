@@ -119,3 +119,10 @@ observation preserves both retained TaskAccepted conditions for 65 seconds /
 This does not accept the failed A02 run or establish latency/concurrency gains.
 Dashboard remains built/loaded with fresh deployment and browser qualification
 pending. See [the latest build receipt](evidence/stage-accepted-condition-repository-build.json).
+
+The subsequent `9f1f5fb0` admission-read correction now passes all seven clean
+repository image builds plus CLI and verified Kind identities, with zero overlays.
+Only the isolated manager image/source annotation changes; both original accepted
+conditions stay stable for 60 seconds / 11 captures, with original accounting and
+26 Git catalogs exact. [Current build receipt](evidence/stage-admission-reads-repository-build.json)
+records scope and limits. No fresh concurrent acceptance or browser gain is claimed.

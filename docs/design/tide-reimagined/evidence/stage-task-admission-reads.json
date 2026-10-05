@@ -354,5 +354,7 @@
     },
     "completeAndDisjoint": true
   },
-  "sourceCheckpoint": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd"
+  "sourceCheckpoint": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd",
+  "cleanBuildFollowUp": "stage-admission-reads-repository-build.json",
+  "followUpNote": "Initial NOT RUN build limits describe source qualification time; the linked clean build and scoped live follow-up are subsequent evidence, without new concurrent acceptance"
 }
