@@ -60,8 +60,9 @@ The subsequent source correction addresses suspended executor/verifier Lease con
 without changing admitted work. A local API profile now measures hundreds of
 repeated witness reads at individual admission boundaries; it is evidence for
 investigating read amplification, not a demonstrated Kind speedup. Qualification
-and exact limits are recorded in the chronological adoption record. This source
-has not replaced the deployed `a0fbf612` image or changed the failed A02 outcome.
+and exact limits are recorded in the chronological adoption record. The combined
+source now builds cleanly as `cd961494` and replaces only the
+isolated manager image. Its fresh run has not changed the prior A02 FAIL.
 
 ## Next bounded milestone: concurrent execution and acceptance
 
@@ -104,8 +105,9 @@ history, exhausted coverage or changed authority. Existing lost-promotion
 acceptance recovery remains available after expiry. Unstarted expiry requires
 Job/Pod absence for zero settlement; attempted creation remains conservative
 Unknown. These API cases use synthetic worker output and sibling integration.
-They do not establish worker overlap or clean runtime acceptance. Build this
-changed source without overlays before a fresh fixture; preserve expired runs.
+They do not establish worker overlap or clean runtime acceptance. The clean
+`cd961494` build and fresh fixture now establish the next runtime
+observation; preserve expired runs and retain the prior FAIL until new evidence.
 
 ## Reconcile the six development overlays
 
@@ -129,7 +131,10 @@ See [development configuration](development-qualification.md) and its
 [evidence](evidence/stage-development-configuration.json). All seven images and
 the CLI pass clean repository builds on `a0fbf612` with zero overlays. Clean native
 A01 passes on `1b11959f`; clean A02 fails on `a0fbf612`. Subsequent contention and
-bounded-check changes are source-qualified but not image-built or deployed. Do not
+bounded-check changes now pass all seven clean image builds plus CLI on
+`cd961494`; the isolated manager is deployed with verified identity and a fresh
+parallel fixture is in progress. See [build evidence](evidence/stage-bounded-check-repository-build.json).
+Concurrent acceptance and the fresh browser remain unqualified. Do not
 merge hardcoded historical UIDs into ordinary production behavior. New acceptance
 must run without unrecorded Go overlays or dependency on an older local image's
 filesystem. Reproducible here means a documented clean-source build and captured

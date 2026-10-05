@@ -88,9 +88,15 @@ query still requested cluster-wide inventory. Its Unknown attempt and 10-cent
 conservative settlement remain retained; it will not be revived. The namespace-inventory correction is checkpointed at `1b11959f`, passes
 required lint/unit checks, and all seven images plus the CLI rebuild from its
 verified Git archive. Each exact runtime digest resolves through CRI. Only the
-new qualification manager rolls out; a fresh Project is running its planner.
+new qualification manager rolls out; the corresponding A01 Project later accepts.
 Namespaced installations own only their configured inventory; separately
 installed managers still require disjoint endpoint capacity. Empty-scope
 installations retain cluster-wide inventory.
 See [runtime evidence](evidence/stage-clean-runtime-qualification.json).
-Fresh accepted A01, concurrent acceptance and browser qualification still follow.
+Clean native A01 subsequently accepts on `1b11959f`; clean A02 on `a0fbf612`
+fails positive executor overlap and advancement-bound check replacement. The
+contention/bounded-check composition now builds all seven images and the CLI
+from clean `cd961494`, with exact CRI identities and no overlays. Its isolated
+manager is Ready; a fresh unchanged parallel fixture is in progress. Dashboard
+is built/loaded, but fresh workbench deployment and browser correlation remain
+pending. See [current build evidence](evidence/stage-bounded-check-repository-build.json).

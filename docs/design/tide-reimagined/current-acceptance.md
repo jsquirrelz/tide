@@ -28,20 +28,18 @@ the current repository build or production deployment. The full goal remains ope
 | A18 | NOT RUN | Full continuing legacy/Stage coexistence and retained evidence qualification remains. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with admitted settlement/continuing legacy work remain. |
 
-Current deployed qualification remains scoped to clean native A01 on `1b11959f`
-and failed A02 on `a0fbf612`. All seven images and the CLI built from the latter
-clean Git archive with zero overlays and verified Kind CRI identities.
-[Build/runtime evidence](evidence/stage-planner-contention.json) records its
-focused, lint and unit passes; these do not qualify concurrent acceptance.
-
-Subsequent source checkpoints correct [suspended-Job contention](evidence/stage-task-contention-and-read-cost.json)
-and compose [bounded Task rechecking](evidence/stage-task-check-window.json):
-53 Task-controller tests / 244 subtests, six of 457 API specs, native acceptance,
-lint and unit PASS (2,117 / 2,358, zero skips/failures; unit 196.907s within 300s).
-The original check window, cumulative budget and attempt limit remain binding.
-This source is not image-built or deployed; A02 remains FAIL. Fresh changed-source
-runtime overlap, complete acceptance and browser correlation are the next proof.
-Admission read amplification remains a measured cost target, not a proven cause.
+Native acceptance evidence remains clean A01 on `1b11959f` and failed A02 on
+`a0fbf612`. Subsequent [contention](evidence/stage-task-contention-and-read-cost.json)
+and [bounded-check](evidence/stage-task-check-window.json) source passes 53 Task
+controller tests / 244 subtests, six of 457 API specs, native acceptance, lint and
+unit (2,117 / 2,358; zero skips/failures; unit 196.907s within 300s).
+All seven images and CLI now pass [clean builds on `cd961494`](evidence/stage-bounded-check-repository-build.json)
+with zero overlays and verified Kind CRI identities. The isolated manager is
+Ready on that digest; only its image/source annotation changed. Fresh nested
+parallel Project `60a5734a-9a38-40dc-80f2-e3a9312eb1e4` is in progress with original
+fixture caps and delay. A02 retains its prior FAIL until new acceptance evidence.
+Dashboard/browser correlation remains pending; read amplification is a measured
+cost target, not a demonstrated Kind cause or speedup.
 
 The complete Stage tier remains FAIL at its unchanged 20-minute watchdog on the
 recorded preceding snapshot. Frontend checks passed 441 tests in 52 files at the

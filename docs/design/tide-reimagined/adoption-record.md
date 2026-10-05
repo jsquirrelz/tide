@@ -7111,3 +7111,65 @@ usefulness or provider ROI.
 
 Private packet: `/tmp/tide-stage-task-recheck-20261004`; earlier candidates and
 failures remain retained. Public bounded summary: [Task check-window qualification](evidence/stage-task-check-window.json).
+
+
+## 2026-10-04 — Clean bounded-check builds and fresh concurrent observation
+
+The preceding goal turn made progress: source checkpoint `cd961494` retains the
+bounded-check composition, serial required checks and exact qualification limits.
+This continuation verifies the current worktree and builds that commit from a
+clean Git archive, not from the unrelated planning edits or retained raw files.
+Archive SHA256 `c7cb9282f693ef7f553fd60fb74e795de587c8a7c2bc867fbd517f710ed64543`
+matches all 1,647 committed qualification entries. The three ignored frontend
+outputs are absent and their committed embedded copies match; dashboard Docker
+build regenerates the frontend through its normal lockfile build. Zero overlays.
+
+All seven repository image builds PASS serially on linux/amd64. Manager uses
+`make docker-build`; dashboard, worker/verifier, credential proxy, push, reporter
+and fixture Git HTTP server use their existing repository Dockerfiles. Manager
+build takes 109.959s and dashboard 35.823s; five others reuse valid build cache
+and produce the same config identities as their preceding clean builds. Source
+entries remain exact afterward. CLI uses the established readonly-module,
+trimpath, buildvcs=false recipe and PASSes in 48.489s with Go 1.26.3 darwin/amd64;
+no Go overlays/workspace flags. Binary SHA256:
+`58f0553f7f81f6974058389a977df7692bac154a4ec66a7c73ded168d18ff49f`.
+An exploratory `tide project apply --help` fails because no `project` subcommand
+exists; the actual supported `tide apply` help and retained command resolve the
+syntax before any API write.
+
+Only the changed manager/dashboard images load into dedicated Kind
+`tide-stage-check-20261001` (34.136s, exit 0). All seven manifest aliases resolve
+through CRI to the exact fresh built config IDs. New manager manifest is
+`sha256:9d6e2483363982292d6f37c1c4872de67a9e3914e9136bd96f87a84159092be9`;
+config ID is `sha256:e12997be6677fb391d3323cc35d8e9223eea5b906aefe7d855ffdcb106bcf304`.
+Namespace-scoped rollout tests the original Deployment UID and image, changes
+only its image and source annotation, and PASSes in 3.660s. Ready Pod
+`stage-manager-6b577b4477-kdfst`, UID `c3c52e66-502d-437a-9197-cda7f07dd325`,
+reports exact digest and zero restarts. Flags, endpoints, capacity, money, RBAC,
+webhooks and PVCs are unchanged; no production enablement.
+
+Pre/post verification retains every existing Docker identity: all 161 original
+image IDs are among 163 afterward; all three containers and 13 volumes remain.
+Disk headroom falls from about 1.9 GiB to 1.2 GiB without pruning/restart. All 14
+retained Project/Stage/Task specs, execution receipts and Project accounting
+remain exact after rollout. Canonical inference fixture SHA256
+`f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4` matches
+the existing mounted ConfigMap; no fixture delay or inference response changes.
+
+The clean CLI applies new Project `repository-a02-bounded-1791166030`, UID
+`60a5734a-9a38-40dc-80f2-e3a9312eb1e4`, at 02:07:11 UTC (apply exit 0, 0.435s).
+It uses original 12-minute/20-cent verification policy, 200-cent Project cap,
+12-second parallel inference delay and the freshly verified worker digest.
+Observer PID 36404/session 75125 captures exact owned runtime state and terminal
+logs. Its root planner has completed/settled the first fixture cent; observation
+is still in progress. No overlap or new concurrent acceptance PASS is claimed.
+Older failed runs retain their original clocks, caps, money and evidence.
+
+Dashboard build/load does not deploy or qualify the fresh browser. Native A01
+stays scoped PASS on `1b11959f`; preceding clean A02 stays FAIL on `a0fbf612`.
+Full acceptance, remaining tiers, import/coexistence/rollback/release, F-93 and
+default-parallel etcd remain open. Cache reuse is recorded; byte-identical future
+images and snapshot-pinned OS repositories are not established.
+
+Private packet: `/tmp/tide-stage-bounded-check-build-20261005`. Bounded inspected
+summary: [clean bounded-check builds](evidence/stage-bounded-check-repository-build.json).
