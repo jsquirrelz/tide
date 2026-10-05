@@ -8151,3 +8151,30 @@ attempt/accounting reconciliation and actual browser evidence remain required.
 The representative coding workflow follows only after this milestone passes.
 See [bounded receipt](evidence/stage-accepted-observation.json) and
 [current matrix](current-acceptance.md). Full adoption and production remain open.
+
+
+## 2026-10-05 — Fresh A02 demonstrates actual independent executor overlap
+
+Same fresh Project UID `18f74a3a-1611-4a9b-8333-efa3a9f0131e`, unchanged
+fixture and repository-built `9c2328b6` manager. Two grandchild revision-1 Tasks
+with plan digest `73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6`
+have actual subagent container overlap **17 seconds**. Third worker runs
+14:37:24–14:38:03 UTC (39s); first worker runs 14:37:46–14:38:33 UTC (47s).
+Both exit 0. Pod UIDs `da01ee4b-21a8-44f0-974f-a060ed5f4640` and
+`18622504-85ca-4ac8-8193-ab8916463615` bind to exact original Task executor
+Jobs; verifier containers are excluded from this timing measurement.
+Request-to-start is 47s and 98s respectively; Pod-creation-to-start is 6s and 7s.
+Positive executor overlap passes this scoped criterion. Full A02 remains IN
+PROGRESS: independent check, every branch/join/root/Project acceptance, complete
+ledger and actual browser evidence are still required within the original bound.
+No comparative throughput or accepted-coding economics claim follows from overlap.
+
+Inspect retained dependency-image recipes and copied source paths against
+`4750e2fd` → `9c2328b6`: all worker, credproxy, push, reporter and Git HTTP inputs
+are unchanged, with original built image identities retained. These are inspected
+input identities, not five fresh builds or byte-identical reproducibility claims.
+The dashboard imports `internal/controller`, so its `3a1d3c0d` compiled closure
+contains changed controller source and cannot be called identical to `9c2328b6`.
+Record that rebuild requirement separately; avoid build load during this bounded
+runtime observation. [Receipt](evidence/stage-accepted-observation.json) records
+exact Task/Job/Pod timing and inspected build limits.

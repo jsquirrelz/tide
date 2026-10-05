@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-10-05T14:30:02.507166+00:00",
+  "recordedAt": "2026-10-05T14:40:05.236797+00:00",
   "sourceParent": "d6a5dfb7b92fedd449baca7c018940500ff75af7",
   "purpose": "Reduce accepted-Task reconciliation contention without granting unleased publication or admission authority",
   "observation": {
@@ -719,7 +719,7 @@
     }
   },
   "freshA02": {
-    "status": "IN PROGRESS",
+    "status": "IN PROGRESS; positive 17s executor overlap PASS, acceptance/ledger/browser pending",
     "project": {
       "name": "repository-a02-observation-1791210201",
       "uid": "18f74a3a-1611-4a9b-8333-efa3a9f0131e",
@@ -760,6 +760,154 @@
       "every attempt and complete ledger reconciliation with zero Unknown/pending reservations",
       "actual browser correlation"
     ],
-    "productionDeployment": false
+    "productionDeployment": false,
+    "executorTiming": {
+      "recordedAt": "2026-10-05T14:39:01.801151+00:00",
+      "lastObservedAt": "2026-10-05T14:38:55.212072+00:00",
+      "projectUID": "18f74a3a-1611-4a9b-8333-efa3a9f0131e",
+      "workerContainers": [
+        {
+          "podUID": "da01ee4b-21a8-44f0-974f-a060ed5f4640",
+          "jobUID": "7b84c8db-38e3-4ef3-96d7-21a430f1ec36",
+          "jobCreatedAt": "2026-10-05T14:37:04Z",
+          "podCreatedAt": "2026-10-05T14:37:18Z",
+          "owner": {
+            "name": "task-b9f04d58125dab2406b22a31f3d7665b79f181b5c82939a366b1",
+            "childKey": "third",
+            "stageUID": "2637294c-e9d0-4941-9eaf-ef97e4e29021",
+            "revision": 1,
+            "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+          },
+          "ownerUID": "a195ec7a-579b-4fec-9d56-294fdf264e7c",
+          "attemptID": "tide-stage-task-de8b9ec47f39a847abe0b19e00ddd3a7da53d823",
+          "requestedAt": "2026-10-05T14:36:37Z",
+          "reservedAt": "2026-10-05T14:36:47Z",
+          "dispatchStartedAt": "2026-10-05T14:36:56Z",
+          "startedAt": "2026-10-05T14:37:24Z",
+          "finishedAt": "2026-10-05T14:38:03Z",
+          "exitCode": 0,
+          "requestToContainerStartSeconds": 47.0,
+          "podCreationToContainerStartSeconds": 6.0,
+          "containerElapsedSeconds": 39.0
+        },
+        {
+          "podUID": "18622504-85ca-4ac8-8193-ab8916463615",
+          "jobUID": "370dd637-5729-4ada-9cb2-dc753858d9df",
+          "jobCreatedAt": "2026-10-05T14:36:34Z",
+          "podCreatedAt": "2026-10-05T14:37:39Z",
+          "owner": {
+            "name": "task-7fca3658f50641c0e9847741872b14213024fa2b63638c4b483c",
+            "childKey": "first",
+            "stageUID": "2637294c-e9d0-4941-9eaf-ef97e4e29021",
+            "revision": 1,
+            "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+          },
+          "ownerUID": "7c4ba35d-7cab-4623-83a7-e8a10b6c2e68",
+          "attemptID": "tide-stage-task-672aa467e0d45aa4c554dee28d066b168fadb2e3",
+          "requestedAt": "2026-10-05T14:36:08Z",
+          "reservedAt": "2026-10-05T14:36:19Z",
+          "dispatchStartedAt": "2026-10-05T14:36:26Z",
+          "startedAt": "2026-10-05T14:37:46Z",
+          "finishedAt": "2026-10-05T14:38:33Z",
+          "exitCode": 0,
+          "requestToContainerStartSeconds": 98.0,
+          "podCreationToContainerStartSeconds": 7.0,
+          "containerElapsedSeconds": 47.0
+        }
+      ],
+      "completeTiming": true,
+      "completeA02Acceptance": false,
+      "signedOverlapSeconds": 17.0,
+      "positiveExecutorOverlap": true
+    }
+  },
+  "retainedComponentSourceReconciliation": {
+    "recordedAt": "2026-10-05T14:36:55.332392+00:00",
+    "result": "PASS inspected unchanged recipe/copied-source paths for five retained dependency images",
+    "components": {
+      "worker": {
+        "originalBuildSource": "4750e2fd",
+        "candidateSource": "9c2328b6",
+        "recipeAndCopiedSourcePrefixes": [
+          "cmd/tide-langgraph-verifier/"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "credproxy": {
+        "originalBuildSource": "4750e2fd",
+        "candidateSource": "9c2328b6",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/credproxy/",
+          "cmd/credproxy/",
+          "internal/credproxy/",
+          "pkg/dispatch/",
+          "go.mod",
+          "go.sum"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "push": {
+        "originalBuildSource": "4750e2fd",
+        "candidateSource": "9c2328b6",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-push/",
+          "cmd/tide-push/",
+          "pkg/git/",
+          "internal/gitleaks/",
+          "go.mod",
+          "go.sum"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "reporter": {
+        "originalBuildSource": "4750e2fd",
+        "candidateSource": "9c2328b6",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-reporter/",
+          "api/",
+          "internal/reporter/",
+          "internal/owner/",
+          "internal/otelinit/",
+          "internal/harness/redact/",
+          "internal/subagent/common/",
+          "pkg/dispatch/",
+          "pkg/otelai/",
+          "cmd/tide-reporter/",
+          "go.mod",
+          "go.sum"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "gitHTTP": {
+        "originalBuildSource": "4750e2fd",
+        "candidateSource": "9c2328b6",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-git-http-server/"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      }
+    },
+    "dashboard": {
+      "retainedBuildSource": "3a1d3c0d",
+      "candidateSource": "9c2328b6",
+      "controllerDependencyChanges": [
+        "internal/controller/stage_task_acceptance.go",
+        "internal/controller/stage_task_acceptance_api_test.go",
+        "internal/controller/stage_task_acceptance_authority.go",
+        "internal/controller/stage_task_acceptance_condition.go"
+      ],
+      "sameCompiledClosureClaim": false,
+      "candidateRebuildRequiredBeforeSingleSnapshotBuildQualification": true
+    },
+    "limits": [
+      "Tracked input and recipe identity inspection only; external package repositories and byte-identical rebuilds are not attested",
+      "Retained images preserve original pinned runtime identities; not five new builds",
+      "Dashboard imports internal/controller and cannot be declared identical to the candidate compiled closure"
+    ]
   }
 }
