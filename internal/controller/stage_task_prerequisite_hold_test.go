@@ -1,0 +1,40 @@
+package controller
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+)
+
+func TestStageTaskPrerequisiteHoldPreservesFailures(t *testing.T) {
+	readFailure := errors.New("failed authoritative prerequisite read")
+	cleanupFailure := errors.New("failed original Job cleanup")
+	for _, pending := range []error{stageadmission.ErrStageAcceptanceMissing,
+		stageadmission.ErrTaskAcceptanceMissing, stageadmission.ErrStageAcceptancePending,
+		stageadmission.ErrTaskAcceptancePending} {
+		t.Run(pending.Error(), func(t *testing.T) {
+			wrapped := fmt.Errorf("accepted prerequisite identity: %w", pending)
+			for _, err := range []error{wrapped, errors.Join(wrapped),
+				fmt.Errorf("lease result: %w", errors.Join(errors.Join(wrapped)))} {
+				if !stageTaskPrerequisitePending(err) {
+					t.Fatal("expected prerequisite wait becomes an error retry", err)
+				}
+			}
+			for _, err := range []error{errors.Join(wrapped, cleanupFailure),
+				fmt.Errorf("dispatch recovery: %w", errors.Join(wrapped, readFailure))} {
+				if stageTaskPrerequisitePending(err) {
+					t.Fatal("prerequisite wait hid a cleanup or authoritative read failure")
+				}
+			}
+		})
+	}
+	for _, err := range []error{nil, readFailure, stageadmission.ErrAdmissionLeaseBusy,
+		errors.New(stageadmission.ErrStageAcceptancePending.Error()),
+		errors.New(stageadmission.ErrTaskAcceptancePending.Error())} {
+		if stageTaskPrerequisitePending(err) {
+			t.Fatal("unclassified or unavailable-authority error became a prerequisite wait", err)
+		}
+	}
+}

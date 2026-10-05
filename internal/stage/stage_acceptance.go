@@ -2,6 +2,7 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"time"
@@ -11,6 +12,10 @@ import (
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+// ErrStageAcceptancePending means an unchanged observed Stage has no outcome
+// attempt yet. It is a held prerequisite, never evidence of acceptance.
+var ErrStageAcceptancePending = errors.New("stage acceptance requires authoritative observed execution")
 
 // StageAcceptance binds a sealed revision's independent result to original
 // immutable charge and loop membership. Input retains the complete child batch,
@@ -114,7 +119,7 @@ func verifyCurrentStageAcceptance(ctx context.Context, reader client.Reader, rep
 // VerifyAcceptedStage verifies current sealed membership, approvals, children,
 // original outcome and integration. Mutation callers must hold the Project Lease.
 func VerifyAcceptedStage(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Stage) (*tidev1.StageArtifactRef, *StageAcceptance, error) {
-	if reader == nil || expected == nil || expected.ResourceVersion == "" || expected.Status.VerificationExecution == nil {
+	if reader == nil || expected == nil || expected.ResourceVersion == "" {
 		return nil, nil, fmt.Errorf("stage acceptance requires authoritative observed execution")
 	}
 	ctx, _ = withAcceptanceReads(ctx)
@@ -134,6 +139,9 @@ func VerifyAcceptedStage(ctx context.Context, reader client.Reader, repo *gogit.
 	}
 	if err := fence(); err != nil {
 		return nil, nil, err
+	}
+	if expected.Status.VerificationExecution == nil {
+		return nil, nil, ErrStageAcceptancePending
 	}
 	ref, record, err := ReadStageAcceptance(ctx, repo, expected.Namespace, expected.Spec.ProjectRef, tidev1.ScopeRef{Kind: kindStage, Name: expected.Name, UID: string(expected.UID)}, expected.Status.VerificationExecution.ID)
 	if err != nil {

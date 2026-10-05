@@ -1,0 +1,342 @@
+{
+  "schemaVersion": 1,
+  "result": "PASS scoped affected source qualification; clean build/runtime NOT RUN",
+  "recordedAt": "2026-10-05T11:06:43.114081+00:00",
+  "sourceBaseCommit": "ec69db8835995b013ad02b9d41a2de8c9be41b23",
+  "qualifiedSourceFileCount": 1655,
+  "sourceManifestSHA256": "9a361976dc526fb37abb18d650270e5fa8f5a248865f56680a00738140600b94",
+  "changedSourceFiles": [
+    "internal/controller/stage_task_admission.go",
+    "internal/controller/stage_task_dispatch_api_test.go",
+    "internal/controller/stage_task_prerequisite_hold_test.go",
+    "internal/stage/stage_acceptance.go",
+    "internal/stage/task_acceptance_current.go",
+    "internal/stage/acceptance_pending_test.go"
+  ],
+  "observedFailure": {
+    "runtimeSource": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd",
+    "runtimeReceipt": "stage-admission-reads-a02-runtime.json",
+    "symptom": "Expected unavailable prerequisite acceptance returned as a reconciliation error with RequeueAfter, which controller-runtime ignores",
+    "runtimeConcurrencyResult": "FAIL 101-second executor gap; parent requested outcome never dispatches within original observation bound",
+    "causalLimit": "Error retry behavior is observed; improvement to Kind overlap is not established"
+  },
+  "behavior": [
+    "Four exact native acceptance missing/pending sentinels become 30-second bounded normal holds after condition recording",
+    "Fresh read/UID/resourceVersion/deleting Stage failures and invalid reader configuration remain errors",
+    "Single-cause errors.Join created by AdmissionLease cleanup is unwrapped; multiple joined causes remain errors so release/renewal/cleanup/API failures cannot disappear",
+    "No acceptance, reservation, capacity, clock, policy, inference delay or Project cap is waived; dependency watches retain earlier wakeups"
+  ],
+  "diagnosticChecks": {
+    "apiRed": {
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-timeout=20m",
+        "-v",
+        "./internal/controller",
+        "-run",
+        "^TestControllers$",
+        "-ginkgo.focus=Task acceptance"
+      ],
+      "exit": 1,
+      "startedAt": "2026-10-05T07:07:15.209874+00:00",
+      "finishedAt": "2026-10-05T07:08:50.892594+00:00",
+      "elapsedSeconds": 95.68027978669852,
+      "logSHA256": "338d3bc2cf3253877b89310c0771e5b9f65ad240687811d1ae480332cae6a931"
+    },
+    "firstApiGreenFailed": {
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-timeout=20m",
+        "-v",
+        "./internal/controller",
+        "-run",
+        "^TestControllers$",
+        "-ginkgo.focus=Task acceptance"
+      ],
+      "exit": 1,
+      "startedAt": "2026-10-05T07:12:38.097097+00:00",
+      "finishedAt": "2026-10-05T07:14:20.690804+00:00",
+      "elapsedSeconds": 102.59090437740088,
+      "logSHA256": "d52d360305f9634def1b9f648faa6a680150633d9036965e273746ddd77e6537"
+    },
+    "correctedApiAndClassifier": {
+      "hold-classifier": {
+        "exit": 0,
+        "elapsedSeconds": 51.12677984125912,
+        "finishedAt": "2026-10-05T10:52:09.806116+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 4,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "6fdc050f847990baf7dfa5fee4d82755ddde7bb02d6292b708f69dee08b9c57d",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "api-green-corrected": {
+        "exit": 0,
+        "elapsedSeconds": 97.79900925327092,
+        "finishedAt": "2026-10-05T10:53:47.778610+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 2 of 457 Specs in 82.699 seconds\u001b[0m",
+          "2 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m455 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "2e5c4e565cd1a7a05e50442532b81613e57df14aa67c87bad91ae5d5ff6f0f9e",
+        "ownedServers": 2,
+        "ownedServersAbsent": true
+      }
+    },
+    "authorityFences": {
+      "authority-fences": {
+        "exit": 0,
+        "elapsedSeconds": 16.53300146292895,
+        "finishedAt": "2026-10-05T10:55:16.923452+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 2,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "0e81219e138dcac3227c1c29a623ad56af52e836d9c6b931d0f6476fda073d17",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      }
+    },
+    "lint": {
+      "lint-fix": {
+        "exit": 0,
+        "elapsedSeconds": 247.3055216157809,
+        "finishedAt": "2026-10-05T10:59:43.999088+00:00",
+        "topLevelPasses": 0,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 0,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      }
+    }
+  },
+  "diagnosticNotes": [
+    "First implementation rejected all joined errors and failed the same real API case; observed AdmissionLease.runWithRenewals always uses errors.Join, including a single surviving cause",
+    "Corrected helper allows only a single cause through each join and retains every additional cause as an error",
+    "Initial RED and first GREEN wrappers did not audit owned envtest processes; no owned-server absence claim for those runs",
+    "Corrected GREEN and later owned-process runs capture descendant identity, terminal code, source identity and naturally absent owned servers"
+  ],
+  "qualification": {
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 179.5803615907207,
+      "finishedAt": "2026-10-05T11:03:40.986265+00:00",
+      "topLevelPasses": 2117,
+      "subtestPasses": 2373,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.300 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.668 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "96e8ceac26a334e10b9d5b2bcfb00119742765de2d3da5f5519a70d380f62b9b",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 159.2548533929512,
+      "ci300sWallPassed": true
+    },
+    "stage-focused": {
+      "exit": 0,
+      "elapsedSeconds": 165.60355868469924,
+      "finishedAt": "2026-10-05T11:06:29.985746+00:00",
+      "topLevelPasses": 14,
+      "subtestPasses": 419,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "38365babde08434268729ee2b264b8c2f107e6cd83d373507250e6307101925f",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-task-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 73.42488390021026,
+      "finishedAt": "2026-10-05T11:07:45.468377+00:00",
+      "topLevelPasses": 54,
+      "subtestPasses": 248,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "d79f0c414547488a52bc4a46cd0429c272a072589c9a83a9d9cabb9f7611a6ca",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 326.427301810123,
+      "finishedAt": "2026-10-05T11:13:15.520281+00:00",
+      "topLevelPasses": 60,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "0c4839ff26437d4a8ad848b737ddc9ad8e871dd65b86567cb44ed7b2559f0a1d",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "api-final": {
+      "exit": 0,
+      "elapsedSeconds": 100.56815730314702,
+      "finishedAt": "2026-10-05T11:14:59.049044+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 2 of 457 Specs in 81.298 seconds\u001b[0m",
+        "2 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m455 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "67fb8345156b18a1b3cd142569ff130247c68eb600dbb7a853aa18c3929255e4",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    },
+    "verify-test-tiers": {
+      "exit": 0,
+      "elapsedSeconds": 101.21272336412221,
+      "finishedAt": "2026-10-05T11:16:44.087053+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "eddde0f1430144acd226635918d8c7acd0c07b0f50594945d943acbe3443d45e",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 247.3055216157809,
+      "finishedAt": "2026-10-05T10:59:43.999088+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "limits": [
+    "PASS only stated affected source targets; no Kind performance or complete Stage/API claim",
+    "Complete Stage tier retains historical 20-minute FAIL; complete controller API 457 specs NOT RUN",
+    "Clean source checkpoint/build/rollout and fresh changed-source A02 NOT RUN for this correction",
+    "Browser Task roster scope remains FAIL; native runtime archive comparison does not prove current-authority validation or complete acceptance",
+    "Full A03\u2013A19, F-93/default-parallel etcd, workbench, coexistence/import/rollback/release, production and representative coding workflow remain open"
+  ],
+  "privatePacket": "/tmp/tide-stage-prerequisite-holds-20261005",
+  "updatedAt": "2026-10-05T11:17:26.181771+00:00",
+  "qualificationCommands": {
+    "test": [
+      "make",
+      "test"
+    ],
+    "stage-focused": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "./internal/stage",
+      "-run",
+      "^Test(AcceptancePending|StageAcceptance|TaskAcceptance|StagePrerequisite|TaskExecutionBase|TaskContainingAdmission|TaskInput|AcceptedStagePrerequisite)"
+    ],
+    "test-controller-task-protocol": [
+      "make",
+      "test-controller-task-protocol"
+    ],
+    "test-controller-stage-protocol": [
+      "make",
+      "test-controller-stage-protocol"
+    ],
+    "api-final": [
+      "go",
+      "test",
+      "-count=1",
+      "-timeout=20m",
+      "-v",
+      "./internal/controller",
+      "-run",
+      "^TestControllers$",
+      "-ginkgo.focus=Task acceptance"
+    ],
+    "verify-test-tiers": [
+      "make",
+      "verify-test-tiers"
+    ],
+    "lint-fix": [
+      "make",
+      "lint-fix"
+    ]
+  },
+  "qualificationEnvironment": {
+    "KUBEBUILDER_ASSETS": "/Users/justinsearles/Projects/tide/bin/k8s/1.36.2-darwin-amd64",
+    "GOFLAGS": "-count=1 -v",
+    "TIDE_IMPORT_OUTCOME_OUTPUT": "/tmp/tide-stage-outcome-output-20261002/worker-out.json",
+    "outputFixtureSHA256": "96cb6722c1918360039e56ecc39b0aa27de6c32e943a7a195b5b617d4426d5a5",
+    "envtestEvidence": "Real API plus synthetic Task/check output; not Kind worker/inference performance"
+  },
+  "checkpointParentCommit": "990881be676fb9e7087ecf6065f685902b59dced",
+  "testRoutingLog": "python3 hack/scripts/check_test_tiers.py\n{\"total\": 2646, \"counts\": {\"test-controller-api\": 1, \"test-controller-outcome-completion\": 21, \"test-controller-outcome-protocol\": 22, \"test-controller-stage-protocol\": 60, \"test-controller-task-protocol\": 54, \"test-envtest\": 1, \"test-financial-protocol\": 9, \"test-native-git-protocol\": 76, \"test-stage-protocol\": 285, \"unit\": 2117}, \"completeAndDisjoint\": true}\n"
+}

@@ -2,6 +2,7 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -10,6 +11,10 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+// ErrTaskAcceptancePending means the observed prerequisite has no executor
+// attempt yet. Caller identity fences and all admission obligations remain.
+var ErrTaskAcceptancePending = errors.New("accepted Task requires authoritative observed execution")
 
 func verifyCurrentTaskAcceptance(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, record *TaskAcceptance) error {
 	input, ancestry, err := verifyTaskAcceptanceMembership(ctx, reader, repo, expected, record)
@@ -117,8 +122,11 @@ func ObserveAcceptedTask(ctx context.Context, reader client.Reader, repo *gogit.
 }
 
 func readCurrentTaskAcceptance(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task) (*tidev1.StageArtifactRef, *TaskAcceptance, error) {
-	if reader == nil || expected == nil || expected.Spec.ProjectRef == nil || expected.Status.StageExecution == nil {
+	if reader == nil || expected == nil || expected.Spec.ProjectRef == nil {
 		return nil, nil, fmt.Errorf("accepted Task requires authoritative observed execution")
+	}
+	if expected.Status.StageExecution == nil {
+		return nil, nil, ErrTaskAcceptancePending
 	}
 	ref, record, err := ReadTaskAcceptance(ctx, repo, expected.Namespace, *expected.Spec.ProjectRef, tidev1.ScopeRef{Kind: kindTask, Name: expected.Name, UID: string(expected.UID)}, expected.Status.StageExecution.ID)
 	if err != nil {

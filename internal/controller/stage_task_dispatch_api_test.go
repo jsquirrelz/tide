@@ -181,9 +181,11 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 		},
 	}
 	probe := stageTaskAdmissionReadProbe(tr)
+	var lastResult ctrl.Result
 	reconcile := func(task *tidev1.Task) error {
 		finishProbe := probe(task)
-		_, err := tr.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		var err error
+		lastResult, err = tr.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
 		finishProbe(err)
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 		return err
@@ -194,7 +196,8 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(reconcile(work)).NotTo(Succeed(), "recovery readiness gates preparation")
 	Expect(work.Status.StageExecution).To(BeNil())
 	ready = true
-	Expect(reconcile(dependent)).NotTo(Succeed(), "unaccepted prerequisite must prevent preparation")
+	Expect(reconcile(dependent)).To(Succeed(), "unaccepted prerequisite must hold without an error retry")
+	Expect(lastResult.RequeueAfter).To(Equal(30 * time.Second))
 	Expect(dependent.Status.StageExecution).To(BeNil())
 	Expect(store.TotalReservedForProject(project)).To(BeZero())
 	interruptions := make([]map[string]any, 0, 5)

@@ -35,6 +35,9 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 	}
 	if handled, result, err := r.reconcileStageTaskDispatch(ctx, &current); handled {
 		conditionErr := r.recordStageTaskDispatchCondition(ctx, &current, err)
+		if stageTaskPrerequisitePending(err) {
+			return ctrl.Result{RequeueAfter: 30 * time.Second}, conditionErr
+		}
 		if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
 			// Cooperative contention is a held observation, not an execution
 			// failure. Preserve bounded polling and any condition write error.
@@ -50,6 +53,9 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 	}
 	if handled, result, err := r.reconcileStageTaskCheckDispatch(ctx, &current); handled {
 		conditionErr := r.recordStageTaskCheckCondition(ctx, &current, err)
+		if stageTaskPrerequisitePending(err) {
+			return ctrl.Result{RequeueAfter: 30 * time.Second}, conditionErr
+		}
 		if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
 			return result, conditionErr
 		}
@@ -88,6 +94,29 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 		}
 	}
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}
+
+// Missing acceptance is an expected admission hold. Native evidence errors,
+// identity changes, transport failures and joined cleanup failures still use
+// error recovery. Dependency watches may wake the Task before bounded polling.
+func stageTaskPrerequisitePending(err error) bool {
+	for err != nil {
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			causes := joined.Unwrap()
+			if len(causes) != 1 {
+				return false
+			}
+			err = causes[0]
+			continue
+		}
+		switch err {
+		case stageadmission.ErrStageAcceptanceMissing, stageadmission.ErrTaskAcceptanceMissing,
+			stageadmission.ErrStageAcceptancePending, stageadmission.ErrTaskAcceptancePending:
+			return true
+		}
+		err = errors.Unwrap(err)
+	}
+	return false
 }
 
 func (r *TaskReconciler) recordStageTaskDispatchCondition(ctx context.Context, expected *tidev1.Task, workErr error) error {
