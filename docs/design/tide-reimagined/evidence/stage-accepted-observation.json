@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-10-05T14:05:25.968504+00:00",
+  "recordedAt": "2026-10-05T14:30:02.507166+00:00",
   "sourceParent": "d6a5dfb7b92fedd449baca7c018940500ff75af7",
   "purpose": "Reduce accepted-Task reconciliation contention without granting unleased publication or admission authority",
   "observation": {
@@ -170,13 +170,13 @@
     "exactAtCheckpoint": true
   },
   "qualification": {
-    "requiredLintAndUnit": "PASS",
+    "requiredLintAndUnit": "PASS after test-only fixture correction",
     "TaskAndStageProtocols": "PASS",
-    "extendedAPIAndFocusedStage": "Focused Stage PASS 14/419; extended API FAIL 4 of 5 selected passed; test-only correction IN PROGRESS",
-    "repositoryBuild": "PASS exact 9c2328b6 manager and CLI, zero overlays; not installed",
-    "runtimeOptimization": "NOT RUN; candidate held at source gate",
-    "concurrentAcceptance": "FAIL, unchanged",
-    "representativeCodingWorkflow": "NOT RUN",
+    "extendedAPIAndFocusedStage": "PASS scoped; prior focused Stage and unchanged-production API cases retained; corrected Task acceptance 2/457 PASS",
+    "repositoryBuild": "PASS clean manager and CLI; other components retain original qualified sources",
+    "runtimeOptimization": "IN PROGRESS fresh A02; scoped preservation/stability PASS",
+    "concurrentAcceptance": "IN PROGRESS; four prior bounded A02 observations remain FAIL",
+    "representativeCodingWorkflow": "NOT RUN; follows concurrent acceptance",
     "fullControllerAPISuite": "NOT RUN",
     "fullStageSuite": "Historical watchdog FAIL retained; not rerun",
     "productionQualified": false
@@ -393,7 +393,7 @@
       "sourceMutation": false,
       "resolution": "Retry only after repository-build-source.json exists"
     },
-    "runtimeInstall": "NOT RUN; extended API gate prevents candidate rollout",
+    "runtimeInstall": "PASS isolated manager rollout; concurrent acceptance still IN PROGRESS",
     "otherComponents": "Not rebuilt for this candidate; previous original qualification sources retained"
   },
   "fixtureCorrection": {
@@ -403,7 +403,363 @@
     "productionSourcesExactToBuilt9c2328b6": true,
     "observedFailure": "Live API correctly rejected change to immutable terminal receipt (422)",
     "correction": "Current verification hold remains a live status change; checker mismatch is presented only in an observed snapshot and rejected against retained proof",
-    "correctedRequiredLintUnitAndFocusedAPI": "IN PROGRESS",
-    "currentManifestSHA256": "7331f4f3a61072ba1542f26131b8945cf8273bbec49df122cd0471a9ed441285"
+    "correctedRequiredLintUnitAndFocusedAPI": "PASS scoped; full API suite NOT RUN",
+    "currentManifestSHA256": "7331f4f3a61072ba1542f26131b8945cf8273bbec49df122cd0471a9ed441285",
+    "checkpoint": "8f801da0f9c5cc19ebb32a5a3492f00c5a0348db"
+  },
+  "checksAfterFixtureCorrection": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 176.00981326494366,
+      "finishedAt": "2026-10-05T14:06:32.441351+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 192.15444594435394,
+      "finishedAt": "2026-10-05T14:09:46.016339+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.236 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.050 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "add1ca7844cea9c14add14040ec2fc1852a480f56ec6b562612d64878779f542",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 174.42418622039258,
+      "ci300sWallPassed": true
+    },
+    "api-final": {
+      "exit": 0,
+      "elapsedSeconds": 99.57756103668362,
+      "finishedAt": "2026-10-05T14:11:27.255098+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 2 of 457 Specs in 85.578 seconds\u001b[0m",
+        "2 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m455 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "4579de01bf00f3ae8b740595f8757481f51b50330d30141c85cb03674ba8b4f8",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    },
+    "verify-test-tiers": {
+      "exit": 0,
+      "elapsedSeconds": 115.92773466743529,
+      "finishedAt": "2026-10-05T14:13:24.207463+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "c6d83a53760fb0a972659824d8ff36088bd452c1cf99678488708258faab7a0b",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "testTierInventory": {
+    "total": 2647,
+    "completeAndDisjoint": true,
+    "executedInventoryVerificationExit": 0,
+    "fullStageSuiteExecuted": false,
+    "fullAPISuiteExecuted": false
+  },
+  "builtCandidateTestReconciliation": {
+    "recordedAt": "2026-10-05T14:12:20.693630+00:00",
+    "buildSource": "9c2328b62e7b01839296e0055794171b788ad50c",
+    "qualificationSource": "8f801da0f9c5cc19ebb32a5a3492f00c5a0348db",
+    "manifestEntries": 1656,
+    "committedEntries": 1653,
+    "sourceDifference": [
+      "internal/controller/stage_task_acceptance_api_test.go"
+    ],
+    "allProductionAndEmbeddedInputsExact": true,
+    "controllerDoesNotEmbedTestFile": true,
+    "correctedTestChangesNoCompiledManagerOrCLIInputs": true,
+    "managerConfigImageID": "sha256:b4c4bd3899f24fac0f44131e6b9cbbb32c99d79b293f820ef1a7297a93331a97",
+    "scope": "Clean 9c2328b6 binaries; fixture-only 8f801da0 source qualification, no source overlay"
+  },
+  "runtimeRollout": {
+    "exit": 0,
+    "elapsedSeconds": 5.599677519872785,
+    "recordedAt": "2026-10-05T14:16:10.308597+00:00",
+    "deploymentUID": "06067e0c-8e39-4351-aeff-ac3cdd84fbef",
+    "previousImage": "docker.io/library/tide-stage-qualified-manager@sha256:fa022dcff430a32727cbcef8e2c60a9b216059c948d9a1c33548d2f63cdbfaad",
+    "image": "docker.io/library/tide-stage-qualified-manager@sha256:b0475ecfd313323034bcf00b59a8e416d95c2cabc5a9321b12fca585ab91c148",
+    "namespace": "stage-qualified-014c27b3",
+    "onlyImageAndSourceAnnotationChanged": true,
+    "existingLoopbackProfilingArgumentPreserved": true,
+    "fences": [
+      "deployment UID",
+      "resourceVersion",
+      "previous image",
+      "original argument list"
+    ],
+    "dashboardDeployed": false,
+    "productionDeployment": false
+  },
+  "runtimePreservation": {
+    "recordedAt": "2026-10-05T14:16:24.723630+00:00",
+    "deploymentUIDExact": true,
+    "onlyImageAndSourceAnnotationDiffer": true,
+    "existingLoopbackProfilingArgumentPreserved": true,
+    "nonPodObjectCount": 95,
+    "allNonPodUIDsAndDeclaredConfigurationExact": true,
+    "nonManagerPodCount": 48,
+    "nonManagerPodUIDsExact": true,
+    "financialObjectCount": 38,
+    "originalFinancialExecutionFieldsExact": true,
+    "managerPod": {
+      "name": "stage-manager-7dcb7fbf5c-d8d7h",
+      "uid": "8e21d93f-41b7-4842-a508-ea635cf8ec4b",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:b0475ecfd313323034bcf00b59a8e416d95c2cabc5a9321b12fca585ab91c148",
+      "restartCount": 0,
+      "ready": true
+    },
+    "nativeReferencesExact": {
+      "repositories": 28,
+      "references": 829,
+      "nativeReferences": 711,
+      "beforeAndAfterSHA256": "9b7fba04a56b682771f9e002f82c8c33f1017261958743e87749639f608bdd86"
+    },
+    "sourceExact": {
+      "workingFiles": 1656,
+      "archivedFiles": 1653,
+      "fixtureOnlyDifference": [
+        "internal/controller/stage_task_acceptance_api_test.go"
+      ],
+      "productionAndEmbeddedInputsExact": true
+    },
+    "allOriginalDockerImageIDsPreserved": true,
+    "beforeImages": 173,
+    "afterImages": 174,
+    "containers": 3,
+    "volumes": 13,
+    "availableKiB": 1085124,
+    "buildPhasePrune": false,
+    "postBuildCachePruning": {
+      "recordedAt": "2026-10-05T14:11:40.256882+00:00",
+      "selectedCache": {
+        "CreatedAt": "2026-10-05 13:55:20.862275216 +0000 UTC",
+        "Description": "cached mount /root/.cache/go-build from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o manager ./cmd/manager with id \"//root/.cache/go-build\"",
+        "ID": "4tqaxev9v6qw1q87g415rk9l1",
+        "LastUsedAt": "8 minutes ago",
+        "Mutable": true,
+        "Parents": null,
+        "Reclaimable": true,
+        "Shared": false,
+        "Size": "1.041GB",
+        "Type": "exec.cachemount",
+        "UsageCount": 2
+      },
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--filter",
+        "id=4tqaxev9v6qw1q87g415rk9l1",
+        "--force"
+      ],
+      "exit": 0,
+      "logSHA256": "21e845204c2978e8692791d2f2b7f2d7dc4681e57413e740b4c7744da74c00f3",
+      "availableKiBBefore": 200380,
+      "availableKiBAfter": 1238704,
+      "guardKiB": 610576,
+      "allOriginalImageIDsPreserved": true,
+      "allOriginalContainersAndVolumesExact": true,
+      "GoModuleAndNpmDownloadCachesRetained": true,
+      "engineRestart": false,
+      "qualification": "Completed manager/CLI build only; candidate not rolled out",
+      "limit": "Future Docker Go builds recompile"
+    },
+    "engineRestart": false,
+    "productionDeployment": false
+  },
+  "acceptedConditionStability": {
+    "exit": 0,
+    "result": "PASS scoped accepted-condition stability on retained original failed A02",
+    "elapsedSeconds": 65.1612708568573,
+    "observationCount": 11,
+    "last": {
+      "index": 10,
+      "observedAt": "2026-10-05T14:18:16.556309+00:00",
+      "elapsedSeconds": 64.3461870169267,
+      "exit": 0,
+      "taskUIDs": [
+        "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+        "52189643-6e2a-46fe-b714-48a8b987e736"
+      ],
+      "readyAccepted": [
+        true,
+        true
+      ],
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-10-05T04:26:19Z",
+          "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+          "observedGeneration": 1,
+          "reason": "TaskAccepted",
+          "status": "True",
+          "type": "StageReady"
+        },
+        {
+          "lastTransitionTime": "2026-10-05T05:06:57Z",
+          "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+          "observedGeneration": 1,
+          "reason": "TaskAccepted",
+          "status": "True",
+          "type": "StageReady"
+        }
+      ],
+      "originalExecutorChecksOutcomeAndProjectBudgetExact": true,
+      "specsAndJobUIDsExact": true,
+      "activeProjectPods": 0,
+      "spentFixtureCents": 20,
+      "tokens": 200,
+      "Unknowns": 1,
+      "pendingUsage": false,
+      "stableSeconds": 63.80424680095166
+    },
+    "freshConcurrencyClaim": false,
+    "completeA02Acceptance": false,
+    "fixtureRestart": false,
+    "clockOrCapEdit": false
+  },
+  "diagnosticProfile": {
+    "startedAt": "2026-10-05T14:19:29.183150+00:00",
+    "finishedAt": "2026-10-05T14:19:44.905187+00:00",
+    "elapsedSeconds": 17.27052808366716,
+    "requestedProfileSeconds": 15,
+    "profileBytes": 139412,
+    "profileSHA256": "bae39a86fc48f28c1c3c3ef218986deec67fa38ff672f6273e9f28045f289b51",
+    "managerPod": {
+      "name": "stage-manager-7dcb7fbf5c-d8d7h",
+      "uid": "8e21d93f-41b7-4842-a508-ea635cf8ec4b",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:b0475ecfd313323034bcf00b59a8e416d95c2cabc5a9321b12fca585ab91c148",
+      "restartCount": 0,
+      "ready": true
+    },
+    "podFencedBeforeAndAfter": true,
+    "loopbackOnly": true,
+    "productionDeployment": false,
+    "profilePrivate": true,
+    "outputs": {
+      "top": {
+        "command": [
+          "go",
+          "tool",
+          "pprof",
+          "-top",
+          "-nodecount=30",
+          "/tmp/tide-stage-accepted-observation-20261005/manager-cpu-15s-private.pb.gz"
+        ],
+        "exit": 0,
+        "outputSHA256": "7f49d1c7c3fb6508afe9c7d6b4a428e826b45229d551a2681f32ce65ff789b63"
+      },
+      "cumulative": {
+        "command": [
+          "go",
+          "tool",
+          "pprof",
+          "-top",
+          "-cum",
+          "-nodecount=30",
+          "/tmp/tide-stage-accepted-observation-20261005/manager-cpu-15s-private.pb.gz"
+        ],
+        "exit": 0,
+        "outputSHA256": "50dbb2235c3ea4e4abee64f4a0e260dbb40a95d8d0b676428aa43c5f0b8f651a"
+      }
+    },
+    "concurrentAcceptanceClaim": false,
+    "limitations": [
+      "Retained failed/completed fixture state; no fresh concurrent dispatch",
+      "Observation after manager restart; not an isolated comparative throughput benchmark"
+    ],
+    "interpretation": "Task acceptance remains CPU intensive; profiles differ in post-restart timing and retained state on a shared node, so no comparative throughput improvement is claimed"
+  },
+  "runtimeImageIdentity": {
+    "manager": {
+      "sourceCommit": "9c2328b62e7b01839296e0055794171b788ad50c",
+      "buildTag": "tide-stage-qualified-manager:9c2328b6",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-manager@sha256:b0475ecfd313323034bcf00b59a8e416d95c2cabc5a9321b12fca585ab91c148",
+      "manifestDigest": "sha256:b0475ecfd313323034bcf00b59a8e416d95c2cabc5a9321b12fca585ab91c148",
+      "configImageID": "sha256:b4c4bd3899f24fac0f44131e6b9cbbb32c99d79b293f820ef1a7297a93331a97",
+      "builtConfigImageIDMatches": true,
+      "digestReferenceResolvableByCRI": true
+    }
+  },
+  "freshA02": {
+    "status": "IN PROGRESS",
+    "project": {
+      "name": "repository-a02-observation-1791210201",
+      "uid": "18f74a3a-1611-4a9b-8333-efa3a9f0131e",
+      "namespace": "stage-qualified-014c27b3",
+      "createdAt": "2026-10-05T14:23:26Z",
+      "resourceVersion": "1835150",
+      "sourceCommit": "9c2328b62e7b01839296e0055794171b788ad50c"
+    },
+    "observer": {
+      "pid": 21939,
+      "pgid": 21939,
+      "command": [
+        "python3",
+        "/tmp/tide-stage-accepted-observation-20261005/a02-parallel/observe.py"
+      ],
+      "startedAt": "2026-10-05T14:23:27.105141+00:00",
+      "captureWallBoundSeconds": 2400,
+      "fixtureClockReset": false
+    },
+    "fixtureTemplateSHA256": "e6c40b7804e79e07ed2b15438c8611e55586885fe1077cc5d0fc66d6a20536a7",
+    "fixtureClocksCapsAndInferenceUnchanged": true,
+    "realCLIApplyExit": 0,
+    "earlyPreflightFailure": {
+      "recordedAt": "2026-10-05T14:23:15.709482+00:00",
+      "classification": "Artifact privacy cleanup removed owner execute bit from CLI",
+      "CLIProcessLaunched": false,
+      "generatedProjectName": "repository-a02-observation-1791210068",
+      "projectAbsentVerifiedByAPI": true,
+      "observerTerminalVerified": true,
+      "previousCLIMode": "0o600",
+      "restoredCLIMode": "0700",
+      "binarySHA256Exact": true,
+      "fixtureClockReset": false
+    },
+    "requiredBeforePASS": [
+      "positive executor container timestamp overlap",
+      "both branches, join, root Stage and Project native acceptance",
+      "every attempt and complete ledger reconciliation with zero Unknown/pending reservations",
+      "actual browser correlation"
+    ],
+    "productionDeployment": false
   }
 }

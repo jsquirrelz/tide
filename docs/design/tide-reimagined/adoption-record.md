@@ -8103,3 +8103,51 @@ are IN PROGRESS. Candidate import/rollout and fresh concurrency remain NOT RUN.
 Original diagnostic `a32b0bc2` manager remains deployed; original A02 is FAIL.
 [Receipt](evidence/stage-accepted-observation.json) and the single current matrix
 keep the partial source/build qualifications separate from runtime acceptance.
+
+
+## 2026-10-05 — Corrected source qualification, isolated rollout and fresh concurrency observation
+
+Fixture-only checkpoint `8f801da0` preserves immutable terminal receipt validation.
+Corrected lint exits 0 in 176.010s; `make test` exits 0 in 192.154s,
+2,118 top-level / 2,375 subtests / 45 packages, unit wall 174.424s within
+300 seconds. Affected Task acceptance API executes two of 457 specs, both pass
+in 99.578s; log SHA256 `4579de01bf00f3ae8b740595f8757481f51b50330d30141c85cb03674ba8b4f8`.
+Tier inventory exits 0 in 115.928s: 2,647 tests complete and disjoint. Owned
+API/etcd processes terminate and all 1,656 qualified source inputs remain exact.
+Prior four passing API cases and focused protocols remain recorded separately;
+full API is NOT RUN and full Stage retains its historical watchdog failure.
+
+Clean `9c2328b6` manager/CLI and corrected `8f801da0` qualification differ only
+in the API test file. Every production/embedded input matches, with no source
+overlay. After successful builds, reclaim only one completed unshared compiler
+cache: available capacity 200,380 → 1,238,704 KiB. All 173 original image IDs,
+three containers, 13 volumes and dependency-download caches remain exact; no
+engine restart. Future Docker Go builds must recompile. Kind import exits 0
+in 22.087s; manager-only rollout exits 0 in 5.600s at 14:16 UTC. Deployment UID,
+arguments, namespace configuration and loopback profiling setting are retained.
+Runtime digest `sha256:b0475ecfd313323034bcf00b59a8e416d95c2cabc5a9321b12fca585ab91c148`
+resolves to the built config image. All 95 non-Pod identities/configurations,
+48 non-manager Pod UIDs, 38 financial/execution snapshots and 28 repositories /
+829 refs (711 native) remain exact. Retained accepted Tasks remain stable for
+63.804s / 11 captures with original conditions, clocks, charges and Unknown evidence.
+This does not accept an older failed A02.
+
+A fenced 15-second loopback CPU profile succeeds on the new zero-restart manager.
+Task acceptance remains CPU intensive. Post-restart timing/retained state and
+shared-node load prevent an isolated comparative throughput claim. Temporary
+profiling port-forward is stopped; raw profile remains private.
+
+The first fresh CLI launch fails before execution because private-artifact chmod
+removed the CLI executable bit. Observer also exits before loading identity.
+Retain both failures, verify the generated Project absent, restore owner execution
+on the hash-identical binary, and retry with apply success required before observing.
+Real repository-built CLI apply exits 0 in 5.119s; fresh Project
+`repository-a02-observation-1791210201`, UID `18f74a3a-1611-4a9b-8333-efa3a9f0131e`,
+created 14:23:26 UTC. Original deterministic fixture template, inference deployment,
+clocks and caps are unchanged. Observer starts 14:23:27 UTC with the original
+2,400-second bound; no older fixture is revived. Status is IN PROGRESS, not PASS.
+Positive worker overlap, every branch/join/root/Project native acceptance, complete
+attempt/accounting reconciliation and actual browser evidence remain required.
+The representative coding workflow follows only after this milestone passes.
+See [bounded receipt](evidence/stage-accepted-observation.json) and
+[current matrix](current-acceptance.md). Full adoption and production remain open.
