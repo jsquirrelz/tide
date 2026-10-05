@@ -148,6 +148,7 @@ func TestTaskContainingAdmission(t *testing.T) {
 				t.Fatalf("Task input %s: %v", scenario, inputErr)
 			}
 			if inputErr == nil {
+				assertTaskAdmissionReadBoundaries(t, reader, repo, expected, stages, tasks, provider, input.Image, input.Caps)
 				assertTaskAcceptancePipeline(t, c, repo, tasks[0], tasks[1], input)
 				t.Run("dependent input held before prerequisite acceptance", func(t *testing.T) {
 					_, err := NewTaskInput(ctx, reader, repo, tasks[1], provider, "example.invalid/executor@sha256:"+strings.Repeat("a", 64), dispatch.Caps{WallClockSeconds: 300, Iterations: 10, InputTokens: 1000, OutputTokens: 1000})

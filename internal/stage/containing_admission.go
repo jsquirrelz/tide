@@ -38,14 +38,7 @@ func VerifyContainingAdmission(ctx context.Context, reader client.Reader, repo *
 	if err != nil {
 		return err
 	}
-	project := ancestry.Project
-	manifest, err := verifyDefaultRootAdmission(ctx, repo, project)
-	if err != nil {
-		return err
-	}
-	layers := ancestry.PolicyLayers()
-	record := project.Status.StageRootAdmission
-	inventory, err := ReadProjectInventory(ctx, reader, project)
+	inventory, err := ReadProjectInventory(ctx, reader, ancestry.Project)
 	if err != nil {
 		return err
 	}
@@ -53,6 +46,48 @@ func VerifyContainingAdmission(ctx context.Context, reader client.Reader, repo *
 	if err != nil {
 		return err
 	}
+	if err := verifyContainingAdmissionSnapshot(ctx, repo, ancestry, inventory, graph); err != nil {
+		return err
+	}
+	// A multi-object read is not atomic. Fence every current Stage used to
+	// establish membership, and then the Project, before publishing observation.
+	for n := range inventory.Stages {
+		observed := &inventory.Stages[n]
+		if _, used := graph.ResourceVersions[string(observed.UID)]; !used {
+			continue
+		}
+		var fresh tidev1.Stage
+		if err := reader.Get(ctx, client.ObjectKeyFromObject(observed), &fresh); err != nil {
+			return err
+		}
+		if fresh.UID != observed.UID || fresh.ResourceVersion != observed.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
+			return fmt.Errorf("stage changed during containing admission verification")
+		}
+	}
+	project := ancestry.Project
+	var fresh tidev1.Project
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(project), &fresh); err != nil {
+		return err
+	}
+	if fresh.UID != project.UID || fresh.ResourceVersion != project.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
+		return fmt.Errorf("project changed during containing admission verification")
+	}
+	return nil
+}
+
+// One validation may share its ancestry and complete inventory between Stage
+// and Task content checks. This helper reads immutable Git content and the
+// supplied observations only. The caller must freshly fence every current
+// object it uses before returning; no snapshot survives a validation boundary.
+func verifyContainingAdmissionSnapshot(ctx context.Context, repo *gogit.Repository, ancestry *Ancestry, inventory *ProjectInventory, graph *CurrentProjectGraph) error {
+	project := ancestry.Project
+	manifest, err := verifyDefaultRootAdmission(ctx, repo, project)
+	if err != nil {
+		return err
+	}
+	layers := ancestry.PolicyLayers()
+	record := project.Status.StageRootAdmission
+	expected := ancestry.Stages[len(ancestry.Stages)-1]
 	if graph.ResourceVersions[string(expected.UID)] != expected.ResourceVersion || expected.UID == "" || expected.ResourceVersion == "" {
 		return fmt.Errorf("stage is not in the current containing revision")
 	}
@@ -91,28 +126,6 @@ func VerifyContainingAdmission(ctx context.Context, reader client.Reader, repo *
 		if err := verifyContainingSeal(inventory, tidev1.ScopeRef{Kind: kindStage, Name: parent.Name, UID: string(parent.UID)}, parent.Status.AdmittedRevision, children); err != nil {
 			return err
 		}
-	}
-	// A multi-object read is not atomic. Fence every current Stage used to
-	// establish membership, and then the Project, before publishing observation.
-	for n := range inventory.Stages {
-		observed := &inventory.Stages[n]
-		if _, used := graph.ResourceVersions[string(observed.UID)]; !used {
-			continue
-		}
-		var fresh tidev1.Stage
-		if err := reader.Get(ctx, client.ObjectKeyFromObject(observed), &fresh); err != nil {
-			return err
-		}
-		if fresh.UID != observed.UID || fresh.ResourceVersion != observed.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("stage changed during containing admission verification")
-		}
-	}
-	var fresh tidev1.Project
-	if err := reader.Get(ctx, client.ObjectKeyFromObject(project), &fresh); err != nil {
-		return err
-	}
-	if fresh.UID != project.UID || fresh.ResourceVersion != project.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-		return fmt.Errorf("project changed during containing admission verification")
 	}
 	return nil
 }

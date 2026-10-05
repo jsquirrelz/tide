@@ -54,7 +54,7 @@ func NewTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Reposit
 	if err != nil {
 		return nil, err
 	}
-	if err := VerifyTaskContainingAdmission(ctx, reader, repo, task); err != nil {
+	if err := verifyTaskAdmissionWithAncestry(ctx, reader, repo, task, ancestry); err != nil {
 		return nil, err
 	}
 	if err := CheckRequiredApprovals(ancestry); err != nil {

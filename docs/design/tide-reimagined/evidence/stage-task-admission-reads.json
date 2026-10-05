@@ -1,0 +1,357 @@
+{
+  "schemaVersion": 1,
+  "result": "PASS scoped source qualification; changed-source clean build and fresh runtime NOT RUN",
+  "recordedAt": "2026-10-05T06:24:23.674210+00:00",
+  "sourceBaseCommit": "e21baa7c5a210f23d6815f1802efcdd5add2be60",
+  "sourceManifestSHA256": "beaec1d590aaa0df99bd3fb16ad15af737b31638ef80650072c20ce242d8e651",
+  "qualifiedSourceFileCount": 1653,
+  "changedSourceFiles": {
+    "internal/stage/containing_admission.go": "42663755e835228770dc28e1e3dd7b282a02656277fff796784cc88d208e2133",
+    "internal/stage/task_admission.go": "ea7c020707094b8ba93ed299553efb21a9da82d8bd6465deab40974ea1a353b9",
+    "internal/stage/task_input.go": "c61a05e09f312a6cd99bfed5a7e019e05710f4b0e9b5499c63e9ed03fa8ea9f1",
+    "internal/stage/task_admission_test.go": "d9ca336303bfafef5f946516447eeb348fd148f92f0c2aef81a1f937e405c677",
+    "internal/stage/task_admission_reads_test.go": "4391453a4d7c613e452b356f95c543cd36db0fcf7041a5e352a20d74ad1c3063"
+  },
+  "observedFailure": "The nested admission regression uses 26 API reads and execution input uses 38, including duplicated complete Stage and Task inventories; prior A02 has a 20-second executor gap, without a proven causal attribution",
+  "behavior": "Share one observed ancestry/inventory/graph only within one validation, retain immutable Git content checks, and freshly fence all current objects before returning; no snapshot crosses validation, Lease or mutation boundaries",
+  "diagnosticChecks": {
+    "focused-red": {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "-count=1",
+        "-timeout=5m",
+        "./internal/stage",
+        "-run",
+        "^TestTaskContainingAdmission$/^valid$/^bounded_admission_reads$"
+      ],
+      "exit": 1,
+      "elapsedSeconds": 23.242208353243768,
+      "logSHA256": "d76209c2054d634dc5b0ff7a67f3682766887def3391773c7de4c1ee7f38bfeb",
+      "finishedAt": "2026-10-05T05:38:29.629408+00:00"
+    },
+    "focused-green": {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "-count=1",
+        "-timeout=10m",
+        "./internal/stage",
+        "-run",
+        "^Test(TaskContainingAdmission|ContainingAdmissionChecksCompleteSeals|TaskAncestry|Ancestry|TaskRequiredApprovals)"
+      ],
+      "exit": 1,
+      "elapsedSeconds": 3.2923327134922147,
+      "logSHA256": "0c5071dc22576db067125396d796609c69ecaa28a3abac709d9a6b3f02a5b06e",
+      "finishedAt": "2026-10-05T05:40:22.907337+00:00"
+    },
+    "focused-green-corrected": {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "-count=1",
+        "-timeout=10m",
+        "./internal/stage",
+        "-run",
+        "^Test(TaskContainingAdmission|ContainingAdmissionChecksCompleteSeals|TaskAncestry|Ancestry|TaskRequiredApprovals)"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 68.63346768077463,
+      "logSHA256": "86307247f8d46249fbbd8c20ac4bcccfb3910b6d83bea98f0990b8e2236dd984",
+      "finishedAt": "2026-10-05T05:42:56.344373+00:00",
+      "counts": {
+        "topLevelPasses": 3,
+        "subtestPasses": 362,
+        "failures": [],
+        "skips": []
+      }
+    }
+  },
+  "diagnosticNotes": [
+    "First corrected-source attempt fails compilation before tests; it is retained as a diagnostic, not functional GREEN",
+    "Initial lint overlaps final test strengthening and is diagnostic only; frozen-source lint below is authoritative"
+  ],
+  "measuredReads": {
+    "containingAdmission": {
+      "before": {
+        "gets": 22,
+        "stageLists": 2,
+        "taskLists": 2,
+        "total": 26
+      },
+      "after": {
+        "gets": 13,
+        "stageLists": 1,
+        "taskLists": 1,
+        "total": 15
+      }
+    },
+    "executionInput": {
+      "before": {
+        "gets": 34,
+        "stageLists": 2,
+        "taskLists": 2,
+        "total": 38
+      },
+      "after": {
+        "gets": 20,
+        "stageLists": 1,
+        "taskLists": 1,
+        "total": 22
+      }
+    },
+    "fixture": "sealed nested two-Task, three-Stage, one-Project fixture; counts actual wrapped Reader API calls",
+    "liveKindLatencyMeasured": false
+  },
+  "freshFenceFaultCases": 48,
+  "sameContextRevalidationFailureCases": 2,
+  "qualification": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 113.51549474988133,
+      "finishedAt": "2026-10-05T05:57:24.931534+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 227.48258751258254,
+      "finishedAt": "2026-10-05T06:01:16.208186+00:00",
+      "topLevelPasses": 2117,
+      "subtestPasses": 2373,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 14.422 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.714 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "14916f4319d95f057587a6a1c3d20fd835da00593ec2f386edfc744b4b409df3",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 203.3620598791167,
+      "ci300sWallPassed": true
+    },
+    "stage-focused": {
+      "exit": 0,
+      "elapsedSeconds": 77.1286497907713,
+      "finishedAt": "2026-10-05T06:02:37.073069+00:00",
+      "topLevelPasses": 16,
+      "subtestPasses": 425,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "aa8b9bb2019e3e65dbf3a0617e84e2b3b1e830cd589d3e13d58caa3540322836",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-task-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 94.09071275498718,
+      "finishedAt": "2026-10-05T06:04:14.857140+00:00",
+      "topLevelPasses": 53,
+      "subtestPasses": 244,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "13e33374b1fdc3a30fc4bf694d67ec893b69ca75b039d26b1e59674a35c5d795",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 404.64243012852967,
+      "finishedAt": "2026-10-05T06:11:03.699900+00:00",
+      "topLevelPasses": 60,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "05b51e5e89dad97834003d299ee605795534db252bd78dd95c161ed0b9faf417",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-outcome-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 525.1545948684216,
+      "finishedAt": "2026-10-05T06:19:52.498698+00:00",
+      "topLevelPasses": 22,
+      "subtestPasses": 76,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "55743b6f0ea823dae2ccf8101207e143b3f4a65d576d47da902bbeb6301117af",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "api-final": {
+      "exit": 0,
+      "elapsedSeconds": 118.02834248449653,
+      "finishedAt": "2026-10-05T06:21:54.501725+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 2 of 457 Specs in 93.499 seconds\u001b[0m",
+        "2 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m455 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "a2a825adc35c7bec9fb0d7d084ce6060cce21bf3cd1356868cc3ad1ffb72acd5",
+      "ownedServers": 2,
+      "ownedServersAbsent": true,
+      "apiSpecsExecuted": 2,
+      "apiSpecsExcluded": 455,
+      "completeAPIGate": false
+    },
+    "verify-test-tiers": {
+      "exit": 0,
+      "elapsedSeconds": 137.51550968829542,
+      "finishedAt": "2026-10-05T06:24:15.717228+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "6566a02529926023f133c3695f7ea0c97ff970c10ada9d5d02f38c2fba72e462",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "qualificationCommands": {
+    "lint-fix": [
+      "make",
+      "lint-fix"
+    ],
+    "test": [
+      "make",
+      "test"
+    ],
+    "stage-focused": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "./internal/stage",
+      "-run",
+      "^Test(ReadAncestry|ReadTaskAncestry|AncestryApproval|TaskApproval|ContainingAdmission|TaskContainingAdmission|TaskInput|TaskExecutionBase|TaskAcceptanceContract)"
+    ],
+    "test-controller-task-protocol": [
+      "make",
+      "test-controller-task-protocol"
+    ],
+    "test-controller-stage-protocol": [
+      "make",
+      "test-controller-stage-protocol"
+    ],
+    "test-controller-outcome-protocol": [
+      "make",
+      "test-controller-outcome-protocol"
+    ],
+    "api-final": [
+      "go",
+      "test",
+      "-count=1",
+      "-timeout=20m",
+      "-v",
+      "./internal/controller",
+      "-run",
+      "^TestControllers$",
+      "-ginkgo.focus=Task acceptance"
+    ],
+    "verify-test-tiers": [
+      "make",
+      "verify-test-tiers"
+    ]
+  },
+  "qualificationEnvironment": {
+    "GOFLAGS": "-count=1 -v",
+    "KUBEBUILDER_ASSETS": "bin/k8s/1.36.2-darwin-amd64",
+    "syntheticOutcomeOutputRequired": true
+  },
+  "capacityPreparation": {
+    "recordedAt": "2026-10-05T06:03:48.268467+00:00",
+    "elapsedSeconds": 19.77110092714429,
+    "selectedCacheIDs": 11,
+    "onlyQualificationOwnedRecomputableGoBuildCache": true,
+    "exactIDFiltersVerified": true,
+    "images": 167,
+    "containers": 3,
+    "volumes": 13,
+    "allOriginalDockerIdentitiesExact": true,
+    "availableKiB": 1669820,
+    "imagePrune": false,
+    "volumePrune": false,
+    "containerPrune": false,
+    "compilerOrModuleCacheMountPrune": false,
+    "engineRestart": false,
+    "settingsChange": false,
+    "sourceOrRuntimeEvidenceDeletion": false
+  },
+  "limits": [
+    "Complete Stage tier and outcome completion tier are not rerun; prior unchanged 20-minute Stage watchdog FAIL remains open",
+    "Focused real API acceptance uses synthetic worker output; excluded specs are not a passing full API gate",
+    "No changed-source clean build, deployed-source speedup, fresh overlap, join/root/Project acceptance, browser or coding-cost claim",
+    "Five Stage source paths change; schemas, markers, generated manifests, caps, deadlines and deterministic fixture delay do not change",
+    "Recomputable cache pruning preserves image/container/volume identity; that check alone does not audit native Git content"
+  ],
+  "privatePacket": "/tmp/tide-stage-admission-reads-20261005",
+  "testRoutingInventory": {
+    "total": 2644,
+    "counts": {
+      "test-controller-api": 1,
+      "test-controller-outcome-completion": 21,
+      "test-controller-outcome-protocol": 22,
+      "test-controller-stage-protocol": 60,
+      "test-controller-task-protocol": 53,
+      "test-envtest": 1,
+      "test-financial-protocol": 9,
+      "test-native-git-protocol": 76,
+      "test-stage-protocol": 284,
+      "unit": 2117
+    },
+    "completeAndDisjoint": true
+  }
+}

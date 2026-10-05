@@ -21,8 +21,23 @@ func VerifyTaskContainingAdmission(ctx context.Context, reader client.Reader, re
 	if err != nil {
 		return err
 	}
+	return verifyTaskAdmissionWithAncestry(ctx, reader, repo, expected, ancestry)
+}
+
+func verifyTaskAdmissionWithAncestry(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, ancestry *Ancestry) error {
+	if expected == nil || expected.UID == "" || expected.ResourceVersion == "" || repo == nil {
+		return fmt.Errorf("task admission requires observed identity and repository")
+	}
+	inventory, err := ReadProjectInventory(ctx, reader, ancestry.Project)
+	if err != nil {
+		return err
+	}
+	graph, err := inventory.CurrentGraph()
+	if err != nil {
+		return err
+	}
 	parent := ancestry.Stages[len(ancestry.Stages)-1]
-	if err := VerifyContainingAdmission(ctx, reader, repo, parent); err != nil {
+	if err := verifyContainingAdmissionSnapshot(ctx, repo, ancestry, inventory, graph); err != nil {
 		return err
 	}
 	policy := ResolvePolicy(ancestry.PolicyLayers()...)
@@ -53,14 +68,6 @@ func VerifyTaskContainingAdmission(ctx context.Context, reader client.Reader, re
 		return fmt.Errorf("task parent plan content changed")
 	}
 	if err := checkPendingTaskPrompts(ctx, repo, plan.ChildrenManifest.Commit, manifest); err != nil {
-		return err
-	}
-	inventory, err := ReadProjectInventory(ctx, reader, ancestry.Project)
-	if err != nil {
-		return err
-	}
-	graph, err := inventory.CurrentGraph()
-	if err != nil {
 		return err
 	}
 	for _, scope := range ancestry.Stages {
