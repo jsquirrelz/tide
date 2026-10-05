@@ -16,10 +16,10 @@ import (
 
 // This extends the wholly synthetic native nested fixture with a sealed Task
 // batch. It exercises the real input/readers, without Jobs or Lease authority.
-func stagePrerequisiteTaskFixture(t *testing.T) (client.Client, *gogit.Repository, *tidev1.Project, []*tidev1.Stage, *tidev1.Task) {
+func stagePrerequisiteTaskFixture(t *testing.T, deeper ...bool) (client.Client, *gogit.Repository, *tidev1.Project, []*tidev1.Stage, *tidev1.Task) {
 	t.Helper()
 	ctx := context.Background()
-	api, repo, project, stages := nestedOutcomeFixture(t)
+	api, repo, project, stages := nestedOutcomeFixture(t, deeper...)
 	parent, prerequisite := stages[2], stages[1]
 	target := tidev1.ScopeRef{Kind: kindStage, Name: prerequisite.Name, UID: string(prerequisite.UID)}
 	manifest := &ChildManifest[TaskProposal]{ManifestVersion: 1, ChildMode: childModeTasks, Children: []ManifestChild[TaskProposal]{{ChildKey: "follow", Spec: &TaskProposal{PromptPath: "task-prompts/follow.md", DeclaredOutputPaths: []string{"result.txt"}, FilesTouched: []string{"result.txt"}, ExecutionDependencies: []ProposalPrerequisite{{Target: &target, Revision: 1, Evidence: evidenceAccepted}}}}}}

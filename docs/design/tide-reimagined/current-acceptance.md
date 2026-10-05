@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Overlap PASS; complete FAIL | [Clean `2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): **23s actual executor overlap**, two Tasks current accepted and scoped same-build browser PASS. Both accepted Stages become unverified during join advancement; join/root/Project acceptance is absent at the original 40-minute exit 1. Native archive audit reconciles 12 settlements / 12 fixture cents / 240 tokens and four retained acceptances; Post-bound exact Git/live-API audit: four scopes PASS, join/second/root/Project FAIL; later accounting includes one Unknown (22 cents / 240 tokens). Original bound remains FAIL. Prior failures retained; bounded delivery stays open. |
+| A02 | Overlap PASS; complete FAIL | [Clean `2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): **23s actual executor overlap**, two Tasks current accepted and scoped same-build browser PASS. Both accepted Stages become unverified during join advancement; join/root/Project acceptance is absent at the original 40-minute exit 1. Native archive audit reconciles 12 settlements / 12 fixture cents / 240 tokens and four retained acceptances; Post-bound exact Git/live-API audit: four scopes PASS, join/second/root/Project FAIL; final archive comparison reconciles 13 settlements: 12 paid cents plus 10 conservative Unknown cents / 240 tokens. Original bound remains FAIL. Prior failures retained; bounded delivery stays open. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -35,6 +35,11 @@ recipes/copied inputs reconcile. Lint, unit (2,118 top-level / 2,375 subtests /
 Both digest-pinned rollouts preserve 46 financial/execution objects and all
 889 refs across 29 repositories. All 19 original accepted conditions remain exact
 for 61.149s / 10 captures. Fresh complete runtime/browser qualification remains.
+
+Working [Task input observation correction](evidence/task-native-input-observation.json):
+focused, lint and unit PASS; complete Stage protocol **FAIL at 20m** (271 top-level /
+1,310 subtests passed; 16 top-level cases uncompleted). Affected Task/Stage
+protocols and 2,650-test inventory PASS; candidate build/runtime NOT RUN.
 
 Complete Stage suite retains a historical 20-minute watchdog FAIL; full API and
 new real-API counter-case are NOT RUN. F-93/default-parallel etcd, adoption and

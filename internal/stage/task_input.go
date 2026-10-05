@@ -49,6 +49,15 @@ type TaskInput struct {
 // NewTaskInput verifies current containing admission, approval and executable
 // base using an authoritative reader. The snapshot grants no dispatch authority.
 func NewTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
+	return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*TaskInput, error) {
+		return newObservedTaskInput(ctx, reader, observed, task, provider, image, caps)
+	})
+}
+
+// One read-only construction shares bounded native proofs across recursive
+// prerequisites. Fresh API fences remain inside; native objects and references
+// are authenticated before success and retained only for this observation.
+func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
 	ctx, _ = withAcceptanceReads(ctx)
 	ancestry, err := ReadTaskAncestry(ctx, reader, task)
 	if err != nil {

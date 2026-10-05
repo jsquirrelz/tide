@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	billy "github.com/go-git/go-billy/v5"
+	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/storage"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type nestedInputReadCounter struct {
@@ -15,6 +17,108 @@ type nestedInputReadCounter struct {
 	fs     billy.Filesystem
 	inputs map[plumbing.Hash]string
 	counts map[string]int
+}
+
+type taskInputNativeChangeReader struct {
+	client.Client
+	repo      *gogit.Repository
+	task      client.ObjectKey
+	accepted  string
+	reference plumbing.ReferenceName
+	fired     bool
+}
+
+func (r *taskInputNativeChangeReader) Get(ctx context.Context, key client.ObjectKey, out client.Object, opts ...client.GetOption) error {
+	reads, _ := ctx.Value(acceptanceReadsKey{}).(*acceptanceReads)
+	if !r.fired && key == r.task && reads != nil && reads.objects[r.accepted] != nil {
+		r.fired = true
+		if err := r.repo.Storer.RemoveReference(r.reference); err != nil {
+			return err
+		}
+	}
+	return r.Client.Get(ctx, key, out, opts...)
+}
+
+func TestTaskInputFencesNativeReferenceAfterBaseSelection(t *testing.T) {
+	api, repo, _, stages, task := stagePrerequisiteTaskFixture(t, true)
+	ref := stages[3].Status.VerificationExecution.Input
+	r := &taskInputNativeChangeReader{Client: api, repo: repo, task: client.ObjectKeyFromObject(task), accepted: string(stages[1].UID), reference: outcomeCheckInputReference(string(stages[3].UID), ref.SHA256)}
+	runtime := syntheticNestedRuntime()
+	input, err := NewTaskInput(context.Background(), r, repo, task, runtime.Provider, runtime.Image, runtime.Caps)
+	if !r.fired || err == nil || input != nil {
+		t.Fatal("native prerequisite reference changed after selection but stale Task input escaped", err, r.fired)
+	}
+}
+
+// A dependent Task's single read-only input observation must share native
+// authentication across its accepted Stage proof and current membership read.
+// Independent calls still reread the original objects; the final uncached
+// authentication pass is outside this counter.
+func TestTaskInputLimitsRepeatedNativeInputReads(t *testing.T) {
+	api, repo, _, stages, task := stagePrerequisiteTaskFixture(t, true)
+	counter := &nestedInputReadCounter{Storer: repo.Storer, fs: repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem(), inputs: make(map[plumbing.Hash]string)}
+	for _, scope := range stages {
+		if scope.Status.VerificationExecution == nil {
+			continue
+		}
+		ref := scope.Status.VerificationExecution.Input
+		commit, err := repo.CommitObject(plumbing.NewHash(ref.Commit))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := commit.File(ref.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counter.inputs[file.Hash] = string(scope.UID)
+	}
+	repo.Storer = counter
+	ctx := context.Background()
+	runtime := syntheticNestedRuntime()
+	var baseline map[string]int
+	for n := range 2 {
+		counter.counts = make(map[string]int)
+		input, err := NewTaskInput(ctx, api, repo, task, runtime.Provider, runtime.Image, runtime.Caps)
+		if err != nil || input == nil {
+			t.Fatal("dependent input observation failed", err)
+		}
+		t.Logf("observation %d retained input reads: %v", n, counter.counts)
+		if len(counter.counts) < 2 {
+			t.Fatal("accepted Stage and nested child input reads were not exercised")
+		}
+		for uid, count := range counter.counts {
+			if count != 1 {
+				t.Errorf("one Task input observation reread native input %s: %d times", uid, count)
+			}
+		}
+		if n == 0 {
+			baseline = counter.counts
+		} else if !reflect.DeepEqual(baseline, counter.counts) {
+			t.Fatal("independent observation reused prior native proof")
+		}
+	}
+	ref := stages[3].Status.VerificationExecution.Input
+	name := outcomeCheckInputReference(string(stages[3].UID), ref.SHA256)
+	retained, err := repo.Reference(name, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Storer.RemoveReference(name); err != nil {
+		t.Fatal(err)
+	}
+	if input, err := NewTaskInput(ctx, api, repo, task, runtime.Provider, runtime.Image, runtime.Caps); err == nil || input != nil {
+		t.Fatal("prior observation concealed missing nested input")
+	}
+	if err := repo.Storer.SetReference(retained); err != nil {
+		t.Fatal(err)
+	}
+	counter.counts = make(map[string]int)
+	if _, err := NewTaskInput(ctx, api, repo, task, runtime.Provider, runtime.Image, runtime.Caps); err != nil {
+		t.Fatal("restored proof failed fresh observation", err)
+	}
+	if !reflect.DeepEqual(baseline, counter.counts) {
+		t.Fatal("restored proof skipped native authentication")
+	}
 }
 
 func (s *nestedInputReadCounter) Filesystem() billy.Filesystem { return s.fs }

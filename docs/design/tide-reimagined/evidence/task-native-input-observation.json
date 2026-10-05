@@ -1,0 +1,306 @@
+{
+  "recordedAt": "2026-10-05T17:12:57.335477+00:00",
+  "implementation": "NewTaskInput shares one synchronous bounded native observation across current admission and accepted prerequisite reads; current API fences and final native reference/object authentication remain",
+  "baselineRuntimeSource": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
+  "candidateSourceCheckpoint": "Commit containing this receipt; exact tested source identified by sourceManifestSHA256",
+  "sourceManifestSHA256": "788e5a90779f121967343defa0777589a05cd4641f24eea11e656bdce43e61ec",
+  "sourcePaths": 1656,
+  "changePaths": [
+    "internal/stage/task_input.go",
+    "internal/stage/outcome_read_amplification_test.go",
+    "internal/stage/stage_prerequisite_test.go"
+  ],
+  "initialRegressionAttempt": {
+    "startedAt": "2026-10-05T17:01:13.486211+00:00",
+    "finishedAt": "2026-10-05T17:01:35.237200+00:00",
+    "elapsedSeconds": 21.746923817321658,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=5m",
+      "./internal/stage",
+      "-run",
+      "^TestTaskInputLimitsRepeatedNativeInputReads$"
+    ],
+    "exit": 1,
+    "sourceExact": true,
+    "logSHA256": "4d867b33cf5d8464da9142ae66e5374d0274ac3508a322d28802e6a56966a4f6",
+    "qualification": "Fixture coverage assertion failed: the original helper did not include the nested prerequisite. Not the discriminating RED. Test helper now forwards optional deeper fixture selection without changing existing callers."
+  },
+  "red": {
+    "startedAt": "2026-10-05T17:02:34.253997+00:00",
+    "finishedAt": "2026-10-05T17:03:14.026330+00:00",
+    "elapsedSeconds": 39.772460367530584,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=5m",
+      "./internal/stage",
+      "-run",
+      "^TestTaskInputLimitsRepeatedNativeInputReads$"
+    ],
+    "exit": 1,
+    "sourceExact": true,
+    "logSHA256": "9a603d14f46190c9c351fa3a76da6af8fc9c4369c3fea2a43f9d47a689b54dd0",
+    "observationCounts": {
+      "acceptedStageInput": 10,
+      "grandchildInput": 35
+    },
+    "repeatedIndependentObservationSameCounts": true
+  },
+  "focusedGreen": {
+    "startedAt": "2026-10-05T17:04:33.055376+00:00",
+    "finishedAt": "2026-10-05T17:08:16.460760+00:00",
+    "elapsedSeconds": 223.4071943219751,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=5m",
+      "./internal/stage",
+      "-run",
+      "^Test(TaskInput(LimitsRepeatedNativeInputReads|FencesNativeReferenceAfterBaseSelection|FencesStagePrerequisiteAfterBaseSelection)|NestedOutcomeLimitsRepeatedNativeInputReads|NativeObservation)"
+    ],
+    "exit": 0,
+    "sourceExact": true,
+    "logSHA256": "d6a03bd404472ee3e464c53c8c0f1a08bcd8db30757245c90147fdfaf4a7f0f6",
+    "topLevelPasses": 15,
+    "subtestPasses": 20,
+    "observationCounts": {
+      "acceptedStageInput": 1,
+      "grandchildInput": 1
+    },
+    "independentFreshObservations": true,
+    "missingReferenceThenRestorationTested": true,
+    "nativeReferenceChangeDuringAPIReadRejected": true,
+    "existingAPIChangedPrerequisiteRejected": true
+  },
+  "dependencyInputs": {
+    "recordedAt": "2026-10-05T17:10:55.386330+00:00",
+    "result": "PASS unchanged tracked recipes/copied prefixes in frozen candidate source",
+    "candidateManifestSHA256": "788e5a90779f121967343defa0777589a05cd4641f24eea11e656bdce43e61ec",
+    "components": {
+      "worker": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "cmd/tide-langgraph-verifier/",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "credproxy": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/credproxy/",
+          "cmd/credproxy/",
+          "internal/credproxy/",
+          "pkg/dispatch/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "push": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-push/",
+          "cmd/tide-push/",
+          "pkg/git/",
+          "internal/gitleaks/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "reporter": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-reporter/",
+          "api/",
+          "internal/reporter/",
+          "internal/owner/",
+          "internal/otelinit/",
+          "internal/harness/redact/",
+          "internal/subagent/common/",
+          "pkg/dispatch/",
+          "pkg/otelai/",
+          "cmd/tide-reporter/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "gitHTTP": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-git-http-server/",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      }
+    },
+    "managerDashboardCLIRequireCandidateBuild": true,
+    "productionQualification": false,
+    "limits": [
+      "Retained image input identity audit, not five fresh or byte-identical rebuilds",
+      "Candidate source gates remain running; clean committed-source archive and image identities are not yet qualified"
+    ]
+  },
+  "requiredSourceGates": "INCOMPLETE: complete Stage protocol FAIL at original watchdog; lint, unit, affected Task/Stage protocols and complete/disjoint inventory PASS",
+  "candidateCleanBuild": "NOT RUN",
+  "candidateRuntime": "NOT RUN",
+  "completeA02Acceptance": false,
+  "productionQualified": false,
+  "limits": [
+    "Read-count regression uses wholly synthetic native/API fixtures, without live Jobs or inference",
+    "Original-storer read counts exclude independent uncached final authentication; not a claim of total disk IO or measured Kind speedup",
+    "No cap, original window, admission Lease or accounting rule changed",
+    "Original forty-minute A02 FAIL and later conservative Unknown remain unchanged"
+  ],
+  "sourceGatesCompleted": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 303.99380827508867,
+      "finishedAt": "2026-10-05T17:14:28.887406+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 233.05256202071905,
+      "finishedAt": "2026-10-05T17:18:24.431872+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.833 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.886 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "ab196f37aef59e1720c3ac6d2bf17a6cb016ca863ee74c9607a06dd9774ea353",
+      "ownedServers": 3,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 205.92910387273878,
+      "ci300sWallPassed": true
+    },
+    "test-stage-protocol": {
+      "exit": 2,
+      "elapsedSeconds": 1211.1497061345726,
+      "finishedAt": "2026-10-05T17:38:38.434227+00:00",
+      "topLevelPasses": 271,
+      "subtestPasses": 1310,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/stage\t1202.243s",
+        "FAIL\nmake: *** [test-stage-protocol] Error 1"
+      ],
+      "timeouts": [
+        "panic: test timed out after 20m0s"
+      ],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "11c028ac30d801638d5a0b9241f52eca7f05249d5d80ba389d8da7f375129d6a",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-task-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 90.5392692098394,
+      "finishedAt": "2026-10-05T17:41:15.266666+00:00",
+      "topLevelPasses": 54,
+      "subtestPasses": 248,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "5c15283c138f4dfc97ea46276cd5d0a9e767d6c571a9a5260eb496cd362b8e80",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 380.47139003686607,
+      "finishedAt": "2026-10-05T17:47:37.572758+00:00",
+      "topLevelPasses": 61,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "c8753363009684aa4a0e8c0c8a5a62a25927e3c8803ae1b52cf02aefc17d9f68",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "verify-test-tiers": {
+      "exit": 0,
+      "elapsedSeconds": 148.23948145192116,
+      "finishedAt": "2026-10-05T17:50:07.647019+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "377a41e428b310bf84dabdfbd57f777f68fcd23d6cec50483b21085374dbdc84",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "sourceGatesInProgress": null,
+  "completeStageProtocolQualification": "FAIL original 20m watchdog; 271 top-level and 1310 subtests passed, active verification-loop cohort fixture construction interrupted; no complete suite PASS",
+  "inventory": {
+    "total": 2650,
+    "stageProtocolTopLevelCases": 287,
+    "stageProtocolCompleted": 271,
+    "stageProtocolNotCompleted": 16,
+    "completeAndDisjoint": true,
+    "executedFullCoverageClaim": false
+  },
+  "buildCapacityInspection": {
+    "recordedAt": "2026-10-05T17:26:14.609309+00:00",
+    "cacheRows": 452,
+    "filesystemStatBlockSizeFreeAvailable": "4096 1053963 163775",
+    "ordinaryAvailableMiB": 639.75,
+    "mutationPerformed": false
+  }
+}

@@ -8588,3 +8588,112 @@ is eight seconds later. This is loss of duration headroom through admission
 latency, not expiry of the whole original policy window. No cap/clock extension
 or original-attempt revival. Profiled repeated validation and this dispatch
 boundary now give the next focused regression a concrete timing target.
+
+
+## 2026-10-05 — Final Unknown archive reconciles without accepting failed work
+
+Separate export captures API at 16:57:42.626 UTC, 573,440 bytes and 60 refs;
+reference content is exact before/after and matches the exported repository.
+Independent archive comparison exits 0: 13 unique settlements reconcile exactly
+to 22 fixture cents / 240 tokens, comprising 12 paid attempts (12 cents) and
+one conservative Unknown (10 cents). Unknown original check input hash, exact
+terminal API receipt, dispatch-start intent, reservation coverage and original
+ancestry match. No output or bound Job UID is invented. All four original
+acceptance records, historical paid check and verifier artifacts remain intact.
+
+This is scoped archive/API reconciliation, not another current-authority
+acceptance validator run or proof of actual provider usage for Unknown.
+Original bounded FAIL, join/root/Project nonacceptance and complete browser
+limits remain unchanged. No original window or cap is reset. The next focused
+read-amplification regression addresses the observed admission-headroom failure.
+
+
+## 2026-10-05 — Task input observation RED/GREEN reduces repeated native reads
+
+Join headroom failure and the post-bound profile motivate a bounded Task input
+read regression. First test attempt fails its fixture-coverage assertion: the
+helper uses an unnested accepted prerequisite. Retain that result as a fixture
+issue, not the discriminating RED. Optional deeper fixture selection now forwards
+to the existing nested fixture, leaving all existing callers unchanged.
+
+Corrected RED executes 17:02:34.254–17:03:14.026 UTC, exit 1. Each of two
+independent input observations fetches accepted Stage input 10 times and
+grandchild input 35 times from the original storer. `NewTaskInput` now wraps
+its complete read-only construction in the existing bounded native observation,
+with fresh API fences inside and native object/reference authentication before
+return. No cache crosses the synchronous observation boundary.
+
+Focused GREEN executes 17:04:33.055–17:08:16.461 UTC (223.407s), exit 0:
+15 top-level / 20 subtests. Both independent observations fetch each input once;
+missing-reference rejection and exact restoration remain fresh. New late native
+reference mutation and existing late API prerequisite mutation reject stale
+inputs. Existing native tamper/cancellation/context/conflict/bound-fallback
+checks execute and pass. Counts exclude final uncached authentication and are
+not a measured Kind speedup. No cap, clock, Lease or accounting gate is relaxed.
+
+Frozen 1,656-path candidate manifest is used for serial repository lint/unit,
+complete Stage protocol watchdog, affected Task/Stage controller protocols and
+test-tier audit. Gates currently IN PROGRESS; candidate build and runtime NOT
+RUN. Five retained dependency recipes/copied prefixes remain exact; changed
+manager/dashboard/CLI require committed-source builds. Original A02 FAIL and
+Unknown charge remain unchanged. [Candidate evidence](evidence/task-native-input-observation.json).
+
+
+## 2026-10-05 — Candidate lint/unit gates pass; full Stage protocol starts
+
+Same frozen source passes `make lint-fix`, exit 0, zero issues, 303.994s.
+`make test` exits 0 in 233.053s: 2,118 top-level / 2,375 subtests / 45 packages;
+unit phase 205.929s passes the unchanged 300s CI gate. Three observed owned
+API/etcd servers are absent afterward. All 1,656 source hashes remain exact.
+
+`make test-stage-protocol` starts 17:18:25.550 UTC, PID/PGID 44430, with its
+original 20-minute package watchdog. It is IN PROGRESS, not a replacement for
+the retained historical FAIL. Affected Task/Stage controller protocols and the
+complete/disjoint test inventory audit follow serially. No source build or
+runtime qualification is claimed for the candidate yet.
+
+
+## 2026-10-05 — Complete Stage watchdog fails; independent affected gates continue
+
+`make test-stage-protocol` terminates exit 2 at the unchanged 20m package
+watchdog, 17:38:38.434 UTC, command elapsed 1,211.150s; package records
+1,202.243s. It passes 271 top-level / 1,310 subtests without a recorded assertion
+failure before `panic: test timed out after 20m0s`. Active stack is
+`TestVerificationLoopReadBoundsRepeatedObjects` constructing
+`retainedRepairCohortFixture`, through `VerificationLoopWriter.Append`.
+No owned API/etcd servers; all 1,656 candidate source hashes remain exact.
+Log SHA256 `11c028ac30d801638d5a0b9241f52eca7f05249d5d80ba389d8da7f375129d6a`.
+This contradicts complete Stage source qualification; individual passes do not
+cover the interrupted/unexecuted tail. No deadline extension or unchanged rerun.
+
+Separate remaining-gate runner retains prior results and starts affected
+`make test-controller-task-protocol` 17:39:43.415 UTC, PID/PGID 49203; Stage
+controller protocols and complete/disjoint inventory follow. Final runner will
+still report failure because the complete Stage group failed. The expensive
+verification-loop construction/validation path is the next profiling target
+after these frozen-source runs terminate. Candidate build/runtime NOT RUN.
+
+Read-only build capacity inspection records 452 cache rows and filesystem
+block size 4,096, free blocks 1,053,963, ordinary available blocks 163,775
+(about 640 MiB available). No cache/image/container/volume mutation, restart or
+settings change. Later build requires a preservation-backed capacity decision;
+metadata marked reclaimable is not by itself proof of safe or useful reclaim.
+
+
+## 2026-10-05 — Remaining affected protocols and inventory finish; limits remain
+
+Same frozen candidate passes affected Task controller protocols in 90.539s:
+54 top-level / 248 subtests; Stage controller protocols in 380.471s:
+61 top-level / 176 subtests. Both commands exit 0, no skips or owned API/etcd
+servers, exact source hashes. Complete/disjoint test-tier audit exits 0 in
+148.239s: 2,650 top-level inventory entries, including 287 Stage protocols.
+The full Stage watchdog completed 271 of those; 16 top-level cases remain
+interrupted/unexecuted. Inventory completeness is not executed full coverage.
+
+Remaining runner is terminal exit 1 because it retains the original Stage
+watchdog failure. All required runs are terminal before checkpointing. This
+is a reviewable source/evidence checkpoint with qualification limits, not a
+qualified runtime or release. No unchanged full rerun. Profile the interrupted
+verification-loop cohort construction before choosing another correction.
+Candidate build/runtime and full controller API qualification remain NOT RUN;
+original A02 FAIL/Unknown and full A01–A19/adoption/release/F-93 remain open.
