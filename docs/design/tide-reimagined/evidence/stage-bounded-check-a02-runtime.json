@@ -479,5 +479,14 @@
       "dispatchStartedAt": "2026-10-05T02:13:09Z"
     }
   ],
-  "independentAdmissionInterpretation": "Independent Tasks existed within one second in the same admitted Stage; their intents were recorded 67 seconds apart. This locates the visible delay after Task materialization, without proving which admission read or scheduling cause dominates."
+  "independentAdmissionInterpretation": "Independent Tasks existed within one second in the same admitted Stage; their intents were recorded 67 seconds apart. This locates the visible delay after Task materialization, without proving which admission read or scheduling cause dominates.",
+  "postRunRecovery": {
+    "evidence": "stage-outcome-activation-expiry.json",
+    "sourceCommit": "afc2fdfbd6ed241c90b7640645f8b58b51bb9014",
+    "result": "PASS scoped original expiry cleanup after bounded A02 FAIL",
+    "projectFixtureCostCents": 20,
+    "tokens": 200,
+    "unknownPaidArchives": 1,
+    "originalA02ResultUnchanged": "FAIL"
+  }
 }

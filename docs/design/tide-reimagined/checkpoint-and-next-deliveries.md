@@ -110,9 +110,14 @@ They do not establish worker overlap or clean runtime acceptance. The clean
 observation: it ended exit 1 at the unchanged capture bound, with a 20-second
 executor gap and a containing outcome Job suspended past both original windows.
 Both independent immutable Task acceptances and grandchild Stage acceptance are
-retained, but parent/join/Project acceptance and final accounting fail. Expiry
-cleanup and stable accepted-condition publication are next correction targets;
-preserve expired runs and retain FAIL until changed-source evidence passes.
+retained, but parent/join/Project acceptance and final accounting fail at that capture. The focused
+expiry correction `afc2fdfb` now passes clean build and original live cleanup: one
+conservative Unknown charge, stopped original Job, 20 fixture cents / 200 tokens,
+no pending usage or active worker Pods, with all original clocks/receipts intact.
+[Recovery evidence](evidence/stage-outcome-activation-expiry.json) does not accept
+the failed branch or close A02. Admission latency and stable accepted-condition
+publication are next correction targets; preserve failed runs until fresh
+concurrent execution through acceptance passes.
 
 ## Reconcile the six development overlays
 
@@ -138,7 +143,9 @@ the CLI pass clean repository builds on `a0fbf612` with zero overlays. Clean nat
 A01 passes on `1b11959f`; clean A02 fails on `a0fbf612`. Subsequent contention and
 bounded-check changes now pass all seven clean image builds plus CLI on
 `cd961494`; the isolated manager is deployed with verified identity and a fresh
-parallel fixture is in progress. See [build evidence](evidence/stage-bounded-check-repository-build.json).
+parallel fixture ended FAIL. The expiry correction `afc2fdfb` then passes
+[clean builds](evidence/stage-outcome-expiry-repository-build.json) and original
+failed-attempt cleanup without acceptance. See [prior build evidence](evidence/stage-bounded-check-repository-build.json).
 Concurrent acceptance and the fresh browser remain unqualified. Do not
 merge hardcoded historical UIDs into ordinary production behavior. New acceptance
 must run without unrecorded Go overlays or dependency on an older local image's

@@ -7316,3 +7316,67 @@ paths including the bounded source receipt. Normal hooks ran without overrides
 all unstaged source/history/planning edits. All 1,652 qualified source bytes and
 the three protected planning hashes remain exact. `main` and the preservation
 branch are unchanged. No remote publication or new runtime pass is claimed.
+
+
+### 2026-10-05 — Clean expiry build and original failed-attempt recovery
+
+The documentation checkpoint `0a345ef77ee237316718c9da503e07b211f790d4`
+records terminal A02 failure and final source qualification. Normal hooks passed
+with no overrides; the index is empty, all 1,652 source hashes and the three
+protected planning hashes are exact, and `main`/preservation remain unchanged.
+
+A clean `git archive afc2fdfbd6ed241c90b7640645f8b58b51bb9014` authenticates
+1,649 committed qualification entries; the three ignored frontend dist outputs
+match committed embedded copies. Archive SHA-256
+`324f33eb7e7ea671590b80e9148ae8d5a8f58ab0aba3fb0e43ca3ea53d19d7c5`.
+All seven repository image recipes pass with zero overlays: manager 181.071s,
+dashboard 40.723s; worker/proxy/push/reporter/Git HTTP 0.983–2.022s with valid
+unchanged cached identities. The CLI's first command was denied access to the
+host Go cache; its retained diagnostic is not a build gate. The same authorized
+`go build -mod=readonly -trimpath -buildvcs=false ... ./cmd/tide` passes in
+142.672s with Go 1.26.3 darwin/amd64, no GOFLAGS/GOWORK, and the prior identical
+CLI hash `58f0553f7f81f6974058389a977df7692bac154a4ec66a7c73ded168d18ff49f`.
+All source hashes match after building. Existing 163 Docker images are preserved
+(165 after two changed images), along with all three containers and 13 volumes;
+no prune/restart/disk change. Exact commands, times, logs and platform/config/CRI
+identities are in [build evidence](evidence/stage-outcome-expiry-repository-build.json).
+This is a documented clean-source recipe with captured identities and allowed
+cache reuse, without a byte-identical/hermetic rebuild claim.
+
+Only changed manager/dashboard images load into the dedicated Kind cluster
+(35.639s); all seven runtime digest aliases authenticate through CRI. Only the
+existing isolated manager rolls out, with UID/resource-version/image tests
+(4.560s). Ready Pod `stage-manager-c77d99cb4-cm45r`, UID
+`26026df4-8b48-4aca-a8e4-7dc70ce92b8f`, has zero restarts and exact manager digest
+`sha256:a309ade4187e709839f8cc3115bd7a8b733a985ca56ff7b7b09c3d730763d01f`.
+Arguments, capacity, resource/storage configuration, inference configuration,
+RBAC, PVCs, and non-manager Pods retain their original state. Dashboard is built
+and loaded, without a fresh deployment/browser qualification claim.
+
+The original failed A02 Project `60a5734a-9a38-40dc-80f2-e3a9312eb1e4`, Stage
+`5a522358-27d8-4f4f-9267-f11c36aeb52d` and outcome
+`tide-stage-outcome-e02031efe744fd4f7c046a29382f06909157bf4c` retain original
+input, revision, Job identity, requested/dispatch clocks, loop and reservation.
+No fixture restart, clock/cap change, manual status write or Job deletion occurs.
+The manager durably records Unknown, stops original Job
+`2c877df1-36ae-4638-9057-7ddf8bb4d34f`, then settles its original conservative
+10-cent reservation exactly once. The observer completes exit 0 after 38 captures
+/ 224.275s, including 65.873s of stable terminal accounting. Eleven native paid
+archives reconcile 20 fixture cents (ten known charges plus one Unknown) and
+200 tokens, with no pending usage or active worker Pods. The original input hash
+is verified; the new archive exactly matches the settled execution. All 107
+previous native references across four retained Projects keep their original
+commits, and every retained Project/Stage/Task spec is unchanged. Native receipt
+and observation hashes are in [live recovery evidence](evidence/stage-outcome-activation-expiry.json).
+Private raw evidence stays in `/tmp/tide-stage-outcome-expiry-build-20261005`.
+
+This closes the scoped expired-reservation recovery finding on the original
+failed attempt; it does not create accepted output or revive its exhausted
+window. A02 retains its 20-second executor gap and failed containing/join/Project
+acceptance. The trade-off is conservative Unknown accounting when no usable
+output exists, rather than stranding an obligation or claiming zero cost from
+Job absence. Known-output preservation has source coverage, not this live case.
+Admission latency and stable accepted-condition publication are next bounded
+corrections. Fresh changed-source concurrent acceptance and browser correlation,
+complete A03–A19, representative coding measurement, F-93/default-parallel etcd,
+coexistence, rollback and release remain open; production Stage dispatch stays gated.

@@ -97,10 +97,15 @@ Clean native A01 subsequently accepts on `1b11959f`; clean A02 on `a0fbf612`
 fails positive executor overlap and advancement-bound check replacement. The
 contention/bounded-check composition now builds all seven images and the CLI
 from clean `cd961494`, with exact CRI identities and no overlays. Its isolated
-manager is Ready; the fresh unchanged parallel fixture ended FAIL at its bounded
+manager was Ready; the fresh unchanged parallel fixture ended FAIL at its bounded
 capture: no executor overlap, and a containing outcome remained suspended past
 its original windows. Bounded Task replacement acceptance passed independently.
-Expiry recovery is under source qualification; no changed-source runtime pass is
-claimed. Dashboard
+The focused expiry correction `afc2fdfb` passes source qualification and all seven
+clean image builds plus CLI. Its manager rollout preserves namespace configuration,
+and the original expired outcome stops and settles Unknown once. Eleven paid
+archives reconcile 20 fixture cents / 200 tokens; no pending usage or active
+worker Pods remain. This is recovery of a failed attempt, without new acceptance.
+See [expiry build evidence](evidence/stage-outcome-expiry-repository-build.json)
+and [live recovery](evidence/stage-outcome-activation-expiry.json). Dashboard
 is built/loaded, but fresh workbench deployment and browser correlation remain
 pending. See [current build evidence](evidence/stage-bounded-check-repository-build.json).
