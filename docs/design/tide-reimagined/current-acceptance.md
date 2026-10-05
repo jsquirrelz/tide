@@ -9,7 +9,7 @@ the current repository build or production deployment. The full goal remains ope
 | ID | Current result | Evidence / remaining acceptance |
 | --- | --- | --- |
 | A01 | PASS, scoped clean native runtime; complete browser NOT RUN | [Clean A01](evidence/stage-clean-a01-direct-two.json) accepts both Tasks, root Stage and Project on `1b11959f`: six settled roles / 6 fixture cents / 120 tokens, no Unknown or pending usage. Dependent intent and reservation follow accepted first Task. Elapsed 1,427s includes a 1,002s parent contention retry delay. Fresh workbench/log-source correlation remains. Initial clean [failure](evidence/stage-clean-runtime-qualification.json) and earlier overlaid [pass](evidence/stage-a01-direct-two-task.json) remain separate. |
-| A02 | FAIL, fresh clean runtime | [Clean A02](evidence/stage-clean-a02-concurrency.json) on `a0fbf612`: executors have a 5s gap; first Task accepted, the other independent Task requires a new independent check after integration-head advancement. Eight roles settled / 8 fixture cents / 160 tokens, zero Unknown/pending usage; dependent Task remains unrequested. Owned evidence observer stopped after confirmed failure; runtime records/clocks retained. [Prior failure](evidence/stage-a02-concurrency-retry.json) remains separate. **Next milestone.** |
+| A02 | FAIL, fresh clean runtime | [Current `cd961494` run](evidence/stage-bounded-check-a02-runtime.json): 20s executor gap; both independent Tasks accept, first through a bounded second check after sibling integration. Original paid receipt/window/budget retained. Parent/join/Project observation continues; complete browser NOT RUN. [Prior clean failure](evidence/stage-clean-a02-concurrency.json) on `a0fbf612` remains separate. **Next milestone.** |
 | A03 | NOT RUN, complete runtime | Schema/protocol negatives exist; complete API rejection/race/no-partial-dispatch qualification remains. |
 | A04 | NOT RUN, complete runtime | Materialization recovery tests exist; interrupted reporting/restart fixture remains. |
 | A05 | NOT RUN, complete runtime | Revision-bound approvals and CLI tests exist; live stale/ambiguous/current approval sequence remains. |
@@ -37,7 +37,8 @@ All seven images and CLI now pass [clean builds on `cd961494`](evidence/stage-bo
 with zero overlays and verified Kind CRI identities. The isolated manager is
 Ready on that digest; only its image/source annotation changed. Fresh nested
 parallel Project `60a5734a-9a38-40dc-80f2-e3a9312eb1e4` is in progress with original
-fixture caps and delay. A02 retains its prior FAIL until new acceptance evidence.
+fixture caps and delay. Its executor overlap fails; bounded replacement accepts.
+Parent/join/Project observation continues on the same owned handle.
 Dashboard/browser correlation remains pending; read amplification is a measured
 cost target, not a demonstrated Kind cause or speedup.
 

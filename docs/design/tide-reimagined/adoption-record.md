@@ -7173,3 +7173,43 @@ images and snapshot-pinned OS repositories are not established.
 
 Private packet: `/tmp/tide-stage-bounded-check-build-20261005`. Bounded inspected
 summary: [clean bounded-check builds](evidence/stage-bounded-check-repository-build.json).
+
+
+## 2026-10-04 — Fresh overlap failure and native bounded replacement acceptance
+
+Continue the existing `cd961494` Project and observer; do not restart its fixture
+or enlarge its original caps. Actual first executor container runs 02:13:54–
+02:14:37 UTC, exit 0; third runs 02:14:57–02:15:38, exit 0. Positive overlap is
+zero with a 20-second gap. A02 remains FAIL even though both independent Tasks
+now accept. The changed source corrects the previously stalled replacement path,
+not the measured worker overlap.
+
+Third Task UID `52189643-6e2a-46fe-b714-48a8b987e736` accepts on its first check;
+first Task UID `d6efd74a-de6c-48d8-8354-d7c1c95b722d` accepts after independent
+check 2, ID `tide-stage-check-d9fa46fdc39d0ebb9d988a489cdb4cc6c8850f15`, Job UID
+`8dd759ea-9bfe-4921-b2b2-8294da7cd649`. Native Git reads authenticate both
+acceptance receipts, all three paid-check archives and both first-Task inputs.
+The first executor, subject and candidate remain identical; the second check base
+is exactly the accepted third Task's integrated commit. Its original paid receipt
+compares exactly to the pre-replacement settled native status.
+
+Original first requested time is 02:15:06 UTC, deadline 02:27:06. Second requested
+time is 02:18:20 and finish 02:19:51, within that unchanged deadline. Checks cost
+1 + 1 = 2 fixture cents against original 20-cent budget and three-total-check bound.
+Retained worker caps are 480s then 335s; actual second Job deadline is 395s,
+including the original 60s grace. Acceptance references and hashes retain the
+original execution evidence. The private verifier initially asserts duration
+spelling `12m`; canonical retained value is `12m0s`. Rechecking the same 720s
+policy passes without source, money, clock or runtime edits.
+
+Manager logs retain repeated unaccepted-Stage prerequisite errors, Lease resource
+version conflicts and two endpoint-Job change errors. They identify scheduling
+and read-cost investigation targets; this observation does not prove a specific
+latency cause. The dependent Task remains unrequested at the recorded snapshot.
+Grandchild outcome progression is under the same live observer PID 36404/session
+75125. Do not call the Project accepted or its partial ledger final. Dashboard
+and browser, complete affected tiers and the full adoption goal remain open.
+
+Bounded inspected summary: [fresh bounded-check runtime](evidence/stage-bounded-check-a02-runtime.json).
+Raw logs, captures and authenticated native artifacts remain under
+`/tmp/tide-stage-bounded-check-build-20261005/a02-parallel`.
