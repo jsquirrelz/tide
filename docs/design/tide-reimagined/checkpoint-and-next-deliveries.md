@@ -191,3 +191,10 @@ Record one run receipt with:
 One workflow is a representative case study, not a general performance estimate.
 Record the result whether accepted or failed, without removing interventions or
 failed attempts to improve the reported outcome.
+
+The admission-read checkpoint `9f1f5fb0` now passes eight scoped source targets
+with one inventory per validation and fresh final authority fences. Its measured
+nested-fixture API reduction is approximately 42%; no deployed latency improvement
+is yet claimed. [Source limits](evidence/stage-task-admission-reads.json) retain
+the full Stage/API exclusions. Rebuild this exact checkpoint before a fresh
+unchanged-clock A02 attempt; retained failed runs are not reused or revived.

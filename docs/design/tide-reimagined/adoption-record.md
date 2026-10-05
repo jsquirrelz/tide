@@ -7526,3 +7526,54 @@ Admission latency is the next correction target for the bounded concurrent
 milestone. The representative coding workflow follows that milestone and remains
 NOT RUN. Full A03–A19, complete Stage/API qualification, F-93/default-parallel
 etcd, coexistence/import/rollback/release and production gates remain open.
+
+
+### 2026-10-05 — Bound admission reads with fresh authority fences
+
+The observed nested two-Task / three-Stage fixture uses 26 API reads for Task
+containing admission and 38 for execution input, including two complete Stage
+and two complete Task inventories per validation. The read-budget RED exits 1
+in 23.242s. A focused correction shares observed ancestry, one inventory and one
+current graph within a validation, while retaining immutable Git checks and final
+fresh Project, current Stage and Task membership fences. Snapshots never cross
+validation, Project Lease or mutation boundaries. Caps, deadlines and the fixed
+12-second inference delay stay unchanged. No API cache is introduced.
+
+An initial compile failure is observed and corrected before test execution; it
+is retained as a diagnostic. Final tests measure 15 reads for admission and 22
+for input (13 / 20 Gets plus one Stage and one Task List). Forty-eight faults
+cover read failures, replacement, resourceVersion changes and deletion after
+both inventories; the Project fault specifically exercises its final fence
+after Git validation. Two same-context revalidation cases reject a new read
+failure, excluding reuse across independent validations.
+
+Frozen manifest `beaec1d590aaa0df99bd3fb16ad15af737b31638ef80650072c20ce242d8e651` covers 1,653 files.
+All eight serial scoped targets pass: lint zero issues; unit 2,117 top-level /
+2,373 all-depth subtests / 45 packages (203.362s unit wall <= 300s CI); Stage
+focus 16 / 425; Task controller 53 / 244; Stage controller 60 / 176;
+outcome admission/activation controller 22 / 76;
+API acceptance 2 of 457 specs with 455 excluded; complete disjoint routing.
+Observed owned API/etcd processes end naturally and are absent after each target.
+The initial lint overlaps test strengthening and is diagnostic only; final lint
+qualifies the frozen bytes. Complete Stage, outcome completion and complete API are not requalified;
+the historical Stage watchdog FAIL and broader acceptance limits remain open.
+
+Source checkpoint `9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd` records five Stage source paths and the
+[bounded receipt](evidence/stage-task-admission-reads.json), with normal hooks,
+no overrides or publication. Qualified bytes, protected planning files, `main`
+and the original preservation branch remain exact; index ends empty.
+
+Build capacity preparation prunes only 11 freshly revalidated exact-ID regular
+Go-build cache records from prior successful canonical qualification builds.
+They are reclaimable, unshared and recomputable. Compiler/module cache mounts,
+167 images, three containers and 13 volumes stay exact; no image/volume/container
+prune, engine restart, settings change or source/runtime evidence deletion.
+Available capacity becomes 1,669,820 KiB. Private selection/operation logs and
+identity checks are retained. Identity preservation alone is not a native Git
+filesystem audit. This differs from the earlier offline recovery evidence transfer.
+
+The API reduction is measured fixture behavior, not a causal proof for the Kind
+20-second executor gap or a measured deployment speedup. Changed-source clean
+build and fresh concurrency through join/root/Project acceptance remain NOT RUN.
+Failed runs and original windows are retained; A02 and the full goal stay open.
+The coding workflow and complete cost case study follow successful concurrency.
