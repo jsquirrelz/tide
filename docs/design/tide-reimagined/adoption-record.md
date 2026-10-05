@@ -7455,3 +7455,74 @@ plus the scoped receipt. Normal hooks pass without overrides and restore all
 unstaged history/planning edits. All 1,652 qualified source bytes and protected
 planning hashes are exact, and the index is empty. Clean build and live stability
 remain separate qualification steps; no remote publication occurs.
+
+
+### 2026-10-05: private recovery evidence transfer and clean accepted-condition build
+
+The `7f712273` clean CLI build passes in 46.091s with Go 1.26.3 on
+darwin/amd64. Container builds initially remain NOT RUN because the dedicated
+Docker VM has only 589,888 KiB available. No prune, settings change, engine
+restart or live etcd directory modification is used in this continuation.
+Both healthy development clusters have verified private logical etcd snapshots.
+
+The task-created offline `/var/lib/tide-etcd-recovery-20261004` directory is
+canonical, disjoint from live `/var/lib/etcd`, has no nested mounts, and is not the
+running etcd data directory. A private GNU tar archive preserves its bytes,
+ownership, modes, timestamps, links, ACLs and xattrs. The initial compare exits 2:
+Docker `exec` omitted `-i`, so tar received no stdin. Corrected and final fresh
+byte/metadata comparisons both exit 0 before the duplicated offline directory
+is removed. Archive: 90,546,712 bytes, SHA-256
+`b1de024fddfabc5c80a9dc716f9d7fda2fa0f6782ddcc459e3f8bcff1e98ce5f`.
+The entire 26-file / 121,270,292-byte private packet is copied into ignored
+`.acceptance-runs/stage-capacity-20261005`, byte-verified, with files 0600 and
+directories 0700. Snapshots and raw recovery data remain private. The restore
+procedure is retained in that packet. This preserves retained offline evidence;
+it does not establish unapplied WAL completeness or resolve the earlier WAL
+fault, F-93 or default-parallel etcd qualification.
+
+Before/after checks preserve all 165 Docker images, three containers, 13 volumes,
+122 TIDE object UIDs/specifications/recorded financial fields and 151 Job UIDs;
+no active Jobs are observed. VM availability becomes 1,508,937,728 bytes.
+The object status hash is not itself a native Git filesystem audit. Exact
+procedure, snapshot status and archive failure/correction are in
+[the bounded capacity receipt](evidence/stage-capacity-archival-transfer.json).
+
+All seven images now build from the `7f712273` Git archive with zero overlays:
+manager 70.071s, dashboard 36.404s, worker 1.537s, credential proxy 1.405s,
+push 4.074s, reporter 2.108s and Git HTTP server 1.804s, all exit 0. Five
+cached dependency image configs are unchanged. Manager and dashboard are loaded
+in 38.990s; all seven exact image-config/manifest aliases resolve through Kind
+CRI. All 1,652 working-source entries and 1,649 archived-source entries remain
+exact; three ignored frontend outputs remain excluded with matching committed
+embedded counterparts. Build cache reuse is permitted; byte-identical rebuilds
+and snapshot-pinned OS package repositories are not demonstrated.
+
+The isolated manager rolls out in 4.341s with exact Deployment UID,
+resourceVersion and previous-image tests. Its Ready Pod has zero restarts and
+manager digest `sha256:8f6668c9a00eaa9d5174872c6cfc578384dd11c4a2c587e4cc3c8be026e1d034`.
+Only manager image/source annotation change. All 56 non-Pod object identities
+and specifications, 26 non-manager Pod UIDs and 22 original financial/execution
+records remain exact. Initial Pod preservation parsing assumed the wrong app
+label and failed; the corrected check uses the actual Deployment selector
+`app=stage-qualified-manager`. No workload mutation follows that diagnostic.
+A separate actual Git catalog confirms all 26 Stage-cluster repositories / 723
+references (616 native) are byte-identical before/after. The unrelated Workbench
+cluster has no local-path native repository root and is excluded from this Git
+catalog check; its cluster object preservation was checked separately.
+
+A bounded observer exits 0 after 66.109s / 12 captures. Both original independent
+Task UIDs retain current-generation `TaskAccepted` conditions and unchanged
+transition times for 65.270s. Original executor/check/outcome identities,
+financial fields, specs and Job UIDs remain exact. The original failed Project
+still has 20 fixture cents / 200 tokens, one conservative Unknown, no pending
+usage and no active Project worker Pods. No attempt, deadline, cap, reservation
+or fixture clock is reset. This is accepted-condition stability on the failed
+run, not new concurrent execution or join/root/Project acceptance. A02 remains
+FAIL. Dashboard is built/loaded but fresh deployment/browser correlation remain
+NOT RUN. [Clean build and scoped live receipt](evidence/stage-accepted-condition-repository-build.json)
+retains commands, logs/hashes, exact image identities and preservation limits.
+
+Admission latency is the next correction target for the bounded concurrent
+milestone. The representative coding workflow follows that milestone and remains
+NOT RUN. Full A03–A19, complete Stage/API qualification, F-93/default-parallel
+etcd, coexistence/import/rollback/release and production gates remain open.

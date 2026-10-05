@@ -185,5 +185,12 @@
       }
     }
   },
-  "checkpointLimits": "Local source checkpoint 7f712273 passes recorded scoped source qualification; clean repository builds and live stability/concurrency remain NOT RUN; no remote publication"
+  "checkpointLimits": "Local source checkpoint 7f712273 passes recorded scoped source qualification; clean repository builds and live stability/concurrency remain NOT RUN; no remote publication",
+  "subsequentQualification": {
+    "recordedAt": "2026-10-05T05:27:55Z",
+    "receipt": "stage-accepted-condition-repository-build.json",
+    "cleanRepositoryBuilds": "PASS all seven images plus CLI",
+    "liveAcceptedConditionStability": "PASS scoped 65s / 12 captures",
+    "completeA02Acceptance": false
+  }
 }

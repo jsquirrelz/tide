@@ -32,14 +32,17 @@ All seven images and CLI pass [clean repository builds on `afc2fdfb`](evidence/s
 The prior `cd961494` A02 observer ended exit 1 after 1,200 observations: no worker overlap.
 The original outcome later settles on `afc2fdfb`: 20 fixture cents / 200 tokens,
 including one conservative Unknown; no pending usage or active worker Pods.
-The third Task's Ready condition returned to pending despite native acceptance.
+The third Task's Ready condition returned to pending despite native acceptance;
+the subsequent `7f712273` correction now passes scoped live stability.
 
 The subsequent [outcome expiry correction](evidence/stage-outcome-activation-expiry.json)
 is checkpointed at `afc2fdfb`: lint, unit (2,117 / 2,373 at all depths; 204.103s),
 complete outcome completion (21 / 57) and disjoint test routing. Native paid archives
 confirm original live expiry cleanup; this does not close A02 or complete A07.
-Accepted-condition correction `7f712273` passes: lint/unit, 53 Task protocols, native contract,
-focused API (1/457) and complete routing; clean build/live stability NOT RUN.
+Accepted-condition correction `7f712273` passes lint/unit, 53 Task protocols, native contract,
+focused API (1/457), complete routing and [seven clean image builds plus CLI](evidence/stage-accepted-condition-repository-build.json).
+Its isolated manager retains both accepted conditions for 65s / 12 captures;
+26 repositories / 723 refs (616 native) and original execution/accounting remain exact.
 Admission latency, fresh concurrent acceptance and browser remain unqualified.
 
 The complete Stage tier remains FAIL at its unchanged 20-minute watchdog on its

@@ -16,6 +16,14 @@ Local branch: `checkpoint/tide-stage-adoption-20261004`.
 These commits capture existing work; they do not assert release readiness.
 No remote publication is part of this checkpoint.
 
+Continuation work is isolated on `refactor/stage-concurrency-qualification`.
+Focused source checkpoints include `cd961494` (bounded independent checks),
+`afc2fdfb` (expired suspended outcome cleanup) and `7f712273` (verified accepted
+condition retention). Their source gates, clean builds and scoped live results
+are recorded separately; A02 remains FAIL. Normal hooks run without overrides
+for these continuation checkpoints. `main`, the original preservation branch,
+unrelated planning edits and excluded private artifacts remain preserved.
+
 The first commit attempt failed the chart reproducibility hook: five chart files
 differed after `make helm`. The hook-modified bytes were backed up privately, and
 all original source/chart bytes restored from the captured snapshot/index. The
@@ -115,9 +123,14 @@ expiry correction `afc2fdfb` now passes clean build and original live cleanup: o
 conservative Unknown charge, stopped original Job, 20 fixture cents / 200 tokens,
 no pending usage or active worker Pods, with all original clocks/receipts intact.
 [Recovery evidence](evidence/stage-outcome-activation-expiry.json) does not accept
-the failed branch or close A02. Admission latency and stable accepted-condition
-publication are next correction targets; preserve failed runs until fresh
-concurrent execution through acceptance passes.
+the failed branch or close A02. The accepted-condition correction `7f712273`
+passes the required source checks, all seven clean repository image builds plus
+CLI and a scoped live observation: both accepted conditions remain stable for
+65 seconds / 12 captures. All 26 retained Stage-cluster repositories and 723
+references (616 native) remain exact. This
+[build and observation](evidence/stage-accepted-condition-repository-build.json)
+does not close the failed fixture. Admission latency is the next correction target;
+preserve failed runs until fresh concurrent execution through acceptance passes.
 
 ## Reconcile the six development overlays
 

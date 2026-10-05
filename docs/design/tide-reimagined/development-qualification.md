@@ -109,3 +109,13 @@ See [expiry build evidence](evidence/stage-outcome-expiry-repository-build.json)
 and [live recovery](evidence/stage-outcome-activation-expiry.json). Dashboard
 is built/loaded, but fresh workbench deployment and browser correlation remain
 pending. See [current build evidence](evidence/stage-bounded-check-repository-build.json).
+
+
+The accepted-condition correction `7f712273` subsequently passes all seven clean
+repository image builds plus CLI, zero overlays and exact Kind CRI identities.
+Only the isolated manager image/source annotation rolls out. A bounded live
+observation preserves both retained TaskAccepted conditions for 65 seconds /
+12 captures, with original accounting and 26 native repository catalogs exact.
+This does not accept the failed A02 run or establish latency/concurrency gains.
+Dashboard remains built/loaded with fresh deployment and browser qualification
+pending. See [the latest build receipt](evidence/stage-accepted-condition-repository-build.json).
