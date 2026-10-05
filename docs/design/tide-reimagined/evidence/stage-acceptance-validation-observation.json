@@ -2,7 +2,7 @@
   "classification": "Source correction qualifies focused/lint/unit/complete Stage and all affected controller/financial targets; complete/disjoint inventory PASS; candidate build/runtime NOT RUN",
   "recordedAt": "2026-10-05T19:12:23.810583+00:00",
   "baseCheckpoint": "b5f76920f7cfbbd811a2019e51c34b34df958380",
-  "candidateSourceCheckpoint": "Commit containing this receipt; exact tested source identified by sourceManifestSHA256",
+  "candidateSourceCheckpoint": "8ed8dfee8760728031740ffe623559c2432e15d6",
   "sourceManifestSHA256": "dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394",
   "sourcePaths": 1656,
   "changedSourcePaths": [
@@ -266,7 +266,7 @@
     "Focused fixtures are synthetic native/API component tests, not actual Jobs or inference",
     "Counted input reads exclude the separate uncached final authentication pass",
     "Complete Stage and all affected source targets pass on this candidate; prior original20m watchdog FAIL remains historical",
-    "Candidate clean repository build and Kind/runtime/browser qualification NOT RUN",
+    "Candidate clean archive and CLI build PASS; manager/dashboard image builds and fresh Kind/runtime/browser qualification NOT RUN",
     "Original A02 overlap23s and complete acceptance FAIL unchanged; no original clock/cap reset",
     "Representative real coding measurement NOT RUN; deterministic fixture cents do not establish economics",
     "Full delivery0\u20135/A01\u2013A19/adoption/release/F93 remain open",
@@ -568,5 +568,103 @@
       "priorSeconds": 78.51,
       "candidateSeconds": 27.83
     }
+  },
+  "lastUpdatedAt": "2026-10-05T19:22:02.568556+00:00",
+  "candidateBuildPreparation": {
+    "source": {
+      "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+      "sourceArchiveSHA256": "617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965",
+      "qualifiedManifestSHA256": "dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394",
+      "matchingArchiveEntries": 1653,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "cleanSource": "/tmp/tide-stage-acceptance-validation-observation-20261005/clean-source",
+      "developmentOverlayCount": 0,
+      "normalCommitHooks": "normal hooks, no explicit override",
+      "chartSourceUnchangedFromQualified014c": true,
+      "productionQualified": false
+    },
+    "cli": {
+      "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+      "sourceArchiveSHA256": "617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965",
+      "qualifiedManifestSHA256": "dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394",
+      "matchingArchiveEntries": 1653,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "cleanSource": "/tmp/tide-stage-acceptance-validation-observation-20261005/clean-source",
+      "developmentOverlayCount": 0,
+      "normalCommitHooks": "normal hooks, no explicit override",
+      "chartSourceUnchangedFromQualified014c": true,
+      "productionQualified": false,
+      "command": [
+        "go",
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-o",
+        "/tmp/tide-stage-acceptance-validation-observation-20261005/tide",
+        "./cmd/tide"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 55.75568800140172,
+      "startedAt": "2026-10-05T19:19:14.452031+00:00",
+      "finishedAt": "2026-10-05T19:20:10.197651+00:00",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "toolchain": "go version go1.26.3 darwin/amd64",
+      "zeroGoOverlays": true,
+      "GOWORK": "off",
+      "binarySHA256": "0554dee1e5e894f622753b3a83c6075db1429a8e2c544b19de5db81cc6a993af"
+    },
+    "qualification": "Clean Git archive and host CLI only; manager/dashboard image builds and new complete A02 runtime/browser not run"
+  },
+  "buildCapacityProbe": {
+    "singleImageProbe": {
+      "recordedAt": "2026-10-05T19:19:00.063994+00:00",
+      "imageID": "sha256:0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3",
+      "exactNonForcedRemovalExit": 0,
+      "elapsedSeconds": 1.6896242462098598,
+      "archiveSHA256": "a4e927a846090b9ba2d6b048f31dc93203b0486bbeb6be5c86c116e7d18a46a3",
+      "recoveryReloadPreviouslyPassed": true,
+      "remainingAllImageIDsExactExceptSelected": true,
+      "allDefaultImageIDsExact": true,
+      "containersVolumesCRIExact": true,
+      "ordinaryAvailableBytesBefore": 652316672,
+      "ordinaryAvailableBytesAfter": 652324864,
+      "ordinaryAvailableBytesDelta": 8192,
+      "limits": [
+        "One recoverable inactive untagged TIDE manager image only",
+        "Archive retained; no cluster/cache/container/volume pruning; no VM change"
+      ]
+    },
+    "restoration": {
+      "recordedAt": "2026-10-05T19:21:08.219047+00:00",
+      "restoredImageID": "sha256:0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3",
+      "checks": {
+        "defaultImageIDs": true,
+        "allImageIDs": true,
+        "containers": true,
+        "volumeNames": true,
+        "selectedIdentity": true,
+        "criImageIDsExact": true
+      },
+      "allImages": 272,
+      "defaultImages": 176,
+      "containers": 3,
+      "volumes": 13,
+      "filesystem": "4096 1049306 159118",
+      "capacityProbe": "8 KiB recovered; restored image; no bulk removal or cache pruning",
+      "archiveSHA256": "a4e927a846090b9ba2d6b048f31dc93203b0486bbeb6be5c86c116e7d18a46a3"
+    },
+    "result": "Only 8192 bytes recovered; selected image restored; no bulk removal, cache prune or VM changes",
+    "nextStep": "Reassess a bounded build-capacity route before fresh canonical manager/dashboard builds"
   }
 }

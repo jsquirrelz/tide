@@ -8960,3 +8960,38 @@ runtime/browser acceptance remain NOT RUN. The installed source remains
 `2c5eed86`; the previous A02 original 40-minute bound remains FAIL. No extension
 of deadlines, relaxation of accounting, production deployment or overall adoption
 acceptance follows from this checkpoint.
+
+
+## 2026-10-05 — Checkpoint verified; clean archive and CLI pass; capacity probe reversed
+
+Normal-hook source/evidence checkpoint is
+`8ed8dfee8760728031740ffe623559c2432e15d6`. Both chart commit hooks skip because
+there are no matching changed paths; this is not a chart gate rerun. All 1,656
+qualified source hashes, three unrelated planning hashes, original main and
+preservation refs remain exact after hooks; index is empty. The six-path commit
+contains the qualified fix, regressions, receipt and maintained history/matrix.
+
+`git archive` from that exact commit has SHA256
+`617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965`:
+1,653 tracked qualification inputs match; three ignored SPA outputs match the
+committed embedded outputs. Chart/config inputs remain exact against their
+qualified source. Zero development overlays. Host CLI build exits 0 in 55.756s,
+19:19:14.452–19:20:10.198 UTC, Go 1.26.3 darwin/amd64, GOWORK=off:
+`go build -mod=readonly -trimpath -buildvcs=false -o <private packet>/tide ./cmd/tide`.
+Binary SHA256 `0554dee1e5e894f622753b3a83c6075db1429a8e2c544b19de5db81cc6a993af`.
+Manager/dashboard image builds and fresh A02 runtime/browser remain NOT RUN.
+
+The initial capacity script encounters the filesystem sandbox's Docker socket
+restriction before any action; the scoped operation subsequently runs through
+normal environment escalation. This is not an automatic approval rejection.
+Fresh preflight proves the archived image has no tags/digests, direct container
+or Kind CRI references and matches all proven archive layer identities.
+Exact non-forced `docker image rm --no-prune` of that one image exits 0, but
+ordinary available space increases only 8,192 bytes. BuildKit retains its layers;
+this result does not support mass image archival/removal as a capacity solution.
+The image is reloaded from its proven archive. At 19:21:08.219 UTC, all 272 engine
+image IDs, 176 default IDs, three container identities, 13 volumes, selected tags
+and layers, and both Kind CRI image catalogs match pre-probe state. Ordinary
+capacity remains about 622 MiB. No bulk removal/cache pruning, VM restart/settings
+change, cluster mutation, original clock/cap change or runtime acceptance claim.
+The capacity hypothesis is reassessed before a fresh canonical image build.

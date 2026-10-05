@@ -45,8 +45,11 @@ outcome admission 22 / 76; outcome completion 21 / 57.
 The 2,652-test inventory is complete/disjoint, not full integration coverage.
 Independent historical validations reduce repeated parent/grandchild input reads
 5/17 → 1/1 while retaining fresh authentication and callback rejection.
-Candidate clean build/runtime/browser **NOT RUN**; the isolated installation above
-still uses `2c5eed86`. Prior complete-suite failures remain in history.
+Checkpoint `8ed8dfee`: clean Git archive and CLI build **PASS**, zero overlays.
+Fresh manager/dashboard image builds and complete runtime/browser **NOT RUN**;
+the isolated installation above still uses `2c5eed86`. Docker build capacity
+remains unresolved; a one-image backup/removal probe recovered only 8 KiB and
+was fully reversed. Prior complete-suite failures remain in history.
 
 Full controller API and new real-API counter-case are NOT RUN on this candidate.
 F-93/default-parallel etcd, adoption and release qualification remain open.
