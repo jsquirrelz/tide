@@ -9,7 +9,7 @@ remains unqualified. The full goal remains open.
 | ID | Current result | Evidence / remaining acceptance |
 | --- | --- | --- |
 | A01 | PASS, scoped clean native runtime; complete browser NOT RUN | [Clean A01](evidence/stage-clean-a01-direct-two.json) accepts both Tasks, root Stage and Project on `1b11959f`: six settled roles / 6 fixture cents / 120 tokens, no Unknown or pending usage. Dependent intent and reservation follow accepted first Task. Elapsed 1,427s includes a 1,002s parent contention retry delay. Fresh workbench/log-source correlation remains. Initial clean [failure](evidence/stage-clean-runtime-qualification.json) and earlier overlaid [pass](evidence/stage-a01-direct-two-task.json) remain separate. |
-| A02 | FAIL, current clean runtime; capture terminal | [Retained `cd961494` run](evidence/stage-bounded-check-a02-runtime.json): 20s executor gap; immutable acceptance is recorded for both independent Tasks, first through a bounded second check after sibling integration. Original paid receipt/window/budget retained. Containing Stage outcome was suspended past activation/window expiry; dependent/join/Project acceptance FAIL. Original expired outcome later settles Unknown on `afc2fdfb`, without acceptance. Complete browser NOT RUN. [Prior clean failure](evidence/stage-clean-a02-concurrency.json) on `a0fbf612` remains separate. [Fresh `9f1f5fb0` attempt](evidence/stage-admission-reads-a02-runtime.json) has a 101s executor gap under unchanged fixture/caps; its original 40-minute observer exits 1 without join/root/Project acceptance. Both independent Task and grandchild Stage accepted conditions observed; fresh native archives/accounting remain independently unverified. **Next milestone.** |
+| A02 | FAIL, current clean runtime; capture terminal | [Retained `cd961494` run](evidence/stage-bounded-check-a02-runtime.json): 20s executor gap; immutable acceptance is recorded for both independent Tasks, first through a bounded second check after sibling integration. Original paid receipt/window/budget retained. Containing Stage outcome was suspended past activation/window expiry; dependent/join/Project acceptance FAIL. Original expired outcome later settles Unknown on `afc2fdfb`, without acceptance. Complete browser NOT RUN. [Prior clean failure](evidence/stage-clean-a02-concurrency.json) on `a0fbf612` remains separate. [Fresh `9f1f5fb0` attempt](evidence/stage-admission-reads-a02-runtime.json) has a 101s executor gap under unchanged fixture/caps; its original 40-minute observer exits 1 without join/root/Project acceptance. Two Task and grandchild Stage acceptance archives match terminal API; nine settled archives reconcile to 9 fixture cents / 180 tokens. Current-authority validators and complete browser remain NOT RUN. **Next milestone.** |
 | A03 | NOT RUN, complete runtime | Schema/protocol negatives exist; complete API rejection/race/no-partial-dispatch qualification remains. |
 | A04 | NOT RUN, complete runtime | Materialization recovery tests exist; interrupted reporting/restart fixture remains. |
 | A05 | NOT RUN, complete runtime | Revision-bound approvals and CLI tests exist; live stale/ambiguous/current approval sequence remains. |
@@ -43,7 +43,11 @@ with 48 fresh-fence fault cases. Clean build/isolated rollout PASS; live speedup
 Fresh executor overlap FAIL (101s gap); original capture exits 1 after 40 minutes.
 Fresh API spend is 9 fixture cents / 180 tokens across nine settled attempts;
 parent outcome remains unreserved Requested past its original deadline.
-These API observations do not establish independent archive reconciliation.
+Retained native executions, ancestry and input/output hashes now match that
+terminal API capture; current-authority validators were not rerun.
+
+Prerequisite-hold correction `4750e2fd` passes [affected source tiers](evidence/stage-prerequisite-holds.json);
+clean seven-image/CLI build is IN PROGRESS. Changed-source Kind/browser NOT RUN.
 
 Complete Stage qualification retains its historical 20-minute watchdog FAIL;
 full API is NOT RUN. Frontend passed 441 tests / 52 files at unchanged source,

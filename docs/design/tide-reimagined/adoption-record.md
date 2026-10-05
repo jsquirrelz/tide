@@ -7706,3 +7706,76 @@ Manager logs identify repeated expected prerequisite waits returned as errors,
 so controller-runtime ignores their accompanying requeue delay. A focused
 source correction is in progress; it is not part of the deployed `9f1f5fb0`
 build and does not change this failed runtime result.
+
+
+### 2026-10-05 — Failed A02 retained native archive reconciliation, scoped PASS
+
+Read-only export at 10:59:08–10:59:10Z retains identical reference content
+before/after: 47 reference files / 41 native references. Archive 460,800 bytes,
+SHA256 `241ebbcbb71f71c8ba017e3d27d2123e6a535de6c7a7124b5ef916933c815730`.
+Export occurs after the original observer; it is compared to the original
+07:21:17Z terminal API snapshot, not a restarted qualification window.
+
+Nine distinct immutable settlement executions exactly match terminal API state,
+including owner/Project identity, original ancestry, input/output SHA256 and
+charge. Sum is 9 fixture cents / 180 tokens / zero Unknown among completed
+attempts. Two Task acceptance records retain matching executor and verifier
+identities, approved zero-exit commands and hash-verified accepted artifacts.
+Both integrated commits are contained in the exported Project branch. The
+grandchild Stage acceptance execution matches its settlement and terminal API;
+settlement and loop-member hashes verify.
+
+[The runtime receipt](evidence/stage-admission-reads-a02-runtime.json) retains
+all bounded record identities and checks. Current-authority Go acceptance
+validators were not rerun, and the parent outcome remains unsettled in the
+terminal capture. Scoped archive reconciliation does not establish positive
+overlap, join/root/Project acceptance, browser correlation or complete A02.
+Fixture charges exclude infrastructure and human work. The full goal stays open.
+
+
+### 2026-10-05 — Expected prerequisite holds qualified and checkpointed
+
+Manager logs on clean `9f1f5fb0` show expected missing/unstarted native
+prerequisites returned as errors with a requeue result. Controller-runtime
+ignores the result when an error is returned. Real API regression first fails
+on the requirement that an unaccepted dependent holds normally without intent
+or reservation. The first implementation also fails: it rejects every joined
+error, while AdmissionLease always joins the work result and cleanup causes,
+even when only one non-nil cause survives. Both failures remain recorded.
+
+The corrected classifier unwraps single-cause joins and classifies only four
+exact missing/pending native acceptance sentinels as a 30-second normal hold
+after condition recording. Multiple joined causes remain errors, preserving
+release/renewal/cleanup/API failures. Fresh UID/version/read/deleting Stage and
+configuration faults remain errors. Dependency watches can wake earlier. No
+reservation, acceptance, cap, original window, model delay or policy is waived.
+
+[Source receipt](evidence/stage-prerequisite-holds.json) records the executed
+commands, source/log hashes, red/failed-first-green/corrected-green and process
+audits. Final frozen 1,655-file qualification passes:
+
+- `make lint-fix`: exit 0 / zero issues / 247.306s, source exact.
+- `make test`: 2,117 top-level / 2,373 subtest passes / 45 packages; 159.255s
+  unit wall within 300s CI; four owned servers naturally absent.
+- Acceptance/prerequisite contracts: 14 top-level / 419 subtests, 165.604s.
+- Task controller protocols: 54 top-level / 248 subtests, 73.425s.
+- Stage controller protocols: 60 top-level / 176 subtests, 326.427s.
+- Focused real API: 2 of 457 specs, both pass; 100.568s target / 81.298s
+  Ginkgo; 455 excluded; two owned servers naturally absent.
+- Test routing: all 2,646 tests complete and disjoint, 101.213s.
+
+Local checkpoint `4750e2fd25853c707ddf0e3db52cd3b49c1af9a3` contains six
+source/test files plus the bounded receipt. Normal hooks run without overrides;
+chart hooks have no applicable files, not a new chart-gate pass. Qualified
+source, main, original preservation branch and three original planning hashes
+remain exact; index is empty after checkpoint. No remote publication.
+
+Clean Git archive SHA256 `2869ee72d98208bf0effe54bd4526ff03dbd5aafe06a55d15f1644b78b344b98`
+matches 1,652 committed qualification files and three ignored build outputs
+through their committed embedded counterparts. Development overlays: zero.
+Seven repository image builds and CLI begin from that archive; build/load/
+rollout/fresh A02 remain IN PROGRESS / NOT RUN until actual terminal evidence.
+Read-only pre-build baseline retains 169 image IDs, three containers, 13
+volumes, 109 namespace objects and 27 repositories / 769 refs (657 native).
+No speedup, concurrency, complete Stage/API, browser or production claim follows
+from source PASS. Full adoption and representative coding workflow remain open.
