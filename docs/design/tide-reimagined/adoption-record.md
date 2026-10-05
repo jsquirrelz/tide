@@ -9474,3 +9474,43 @@ NOT RUN. The deployed `8ed8dfee` concurrent run remains terminal FAIL; complete
 coding measurement, full A01–A19, F-93/default-parallel etcd and adoption/release
 remain open.
 [candidate evidence](evidence/stage-task-check-input-observation.json)
+
+## 2026-10-05 — Task check-input candidate source qualification completes
+
+Source checkpoint `4b32e5ca77188f424a5e9e9ae78baabc7b6d8425` preserves the
+focused correction with normal Git hooks. All nine required/affected gates
+finish exit 0 on the exact 1,657-file frozen candidate. Complete Stage passes
+293 top-level tests / 1,412 subtests in 899.217s; Controller Task passes 54 / 248
+in 84.217s; Controller Stage 61 / 176 in 310.191s; financial 9 / 33 in 50.199s;
+outcome admission 22 / 76 in 447.304s. Outcome completion finishes 21 / 57
+in 861.390s, before its original 20-minute bound. No test skips, failures or
+timeouts occur. All owned servers are absent after their gates. Tier inventory
+passes in 104.777s with 2,656 disjoint entries; inventory is not executed full
+coverage. Full controller API and the new real-API counter-case remain NOT RUN.
+Earlier failures and the interrupted source freeze above remain part of history.
+
+A clean Git archive of the exact checkpoint passes 1,654 qualified tracked-input
+comparisons; three ignored frontend outputs match committed embedded outputs.
+Archive SHA256 is `20087a09470752f578b89a68096b5f6248fc46baebd2ba60f11dae6321708e55`.
+No development overlays apply. CLI build from this archive exits 0 in 47.609s
+with Go 1.26.3 darwin/amd64, GOWORK off, readonly modules, trimpath and buildvcs
+false. Binary SHA256 is `714038492592d485adb68e04731e71622436614423e9cab3c5a2d2f6e232d2ce`.
+Canonical manager/dashboard builds and fresh runtime/browser remain NOT RUN.
+
+Capacity preparation losslessly compresses exactly eight inactive private packet
+artifacts at their existing paths. Full decoded bytes/hashes, owner, mode,
+mtime and original extended attributes remain exact. Per-file allocated bytes
+fall by 403,935,232 in total. This is not an attributed global free-space gain;
+host availability fluctuates. The compaction receipt assigned startedAt within
+its loop, so its exact start timestamp is unestablished; elapsed/finish remain
+valid. All 274 Docker image identities, three containers and 13 volumes remain
+unchanged. Existing startup/runtime guards and build limits are retained and
+must be checked again before a canonical image build.
+
+The installed `8ed8dfee` fixture stays terminal FAIL. Source qualification does
+not establish runtime speed or concurrent acceptance. The bounded next delivery
+remains canonical candidate images followed by a fresh unchanged concurrent
+fixture reaching join/Stage/root/Project acceptance, exact accounting and browser
+correlation. Representative coding measurement follows that passing milestone.
+Full adoption and production deployment remain unqualified.
+[candidate evidence](evidence/stage-task-check-input-observation.json)

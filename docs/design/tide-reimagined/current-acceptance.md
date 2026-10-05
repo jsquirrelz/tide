@@ -32,26 +32,22 @@ canonical repository-built manager/dashboard, zero overlays. Kind identity,
 rollout and preservation **PASS**; 23 retained accepted conditions stay exact
 for 62.479s / ten captures. Fresh complete A02/browser remain unqualified.
 
-Latest qualified source candidate: [`8ed8dfee`](evidence/stage-acceptance-validation-observation.json).
+Latest qualified source candidate: [`4b32e5ca`](evidence/stage-task-check-input-observation.json).
 All nine required/affected source gates **PASS**, including complete Stage
-(289 top-level / 1,412 subtests, 908.119s within the original 20-minute limit)
-and unit (2,118 / 2,375 across 45 packages). Full controller API and the new
-real-API counter-case are **NOT RUN**; inventory is not executed full coverage.
-Historical input reads fall 5/17 → 1/1 with fresh authentication/callback rejection.
-No deployed latency gain is claimed.
+(293 top-level / 1,412 subtests, 899.217s within the original 20-minute limit),
+unit (2,118 / 2,375 across 45 packages, 178.824s within the 300s CI wall),
+and outcome completion (21 / 57, 861.390s within its original 20-minute limit).
+Full controller API and the new real-API counter-case are **NOT RUN**;
+inventory is not executed full coverage. Historical Task settlement input
+reads fall 3/3 → 1/1; repeated reads within one observation avoid 24 traversals.
+Fresh authentication/reference-removal rejection remains; no deployed gain is claimed.
 
-Pending [Task check-input/settlement candidate](evidence/stage-task-check-input-observation.json):
-focused/lint/unit **PASS**; affected protocols **IN PROGRESS**.
-New canonical builds and fresh runtime/browser **NOT RUN**.
-
-Clean archive, CLI and canonical manager/dashboard images **PASS**; zero overlays.
-Five retained support-image recipe/copied-input audits **PASS**, not fresh rebuilds.
-Dashboard attempts 1/2 **FAIL: capacity guards**; one retry startup is refused.
-Serialized attempt 3 **PASS** in 797.451s, with unchanged timeout/guards.
-Failures, lossless preservation audits and the restored tool-symlink scope error
-remain in [history](adoption-record.md). Kind load/rollout/preservation **PASS**;
-fresh complete runtime/browser remain unqualified. Original images/volumes
-and accounting/native references remain preserved.
+`4b32e5ca` clean archive and CLI **PASS**; zero development overlays.
+New manager/dashboard builds and fresh runtime/browser are **NOT RUN**.
+Five support-image recipe/copied-input audits **PASS**, not fresh rebuilds.
+The installed `8ed8dfee` canonical manager/dashboard builds and preservation
+remain scoped **PASS**; its complete concurrent runtime remains **FAIL**.
+Original images, volumes, accounting and native references remain preserved.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): concurrent execution
 through join/Stage/root/Project acceptance, exact accounting and real browser
