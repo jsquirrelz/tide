@@ -3,6 +3,9 @@
 Recorded 2026-10-04 at the user's request. Preserve the existing work, then qualify
 concurrent execution through acceptance, then measure one representative coding
 workflow. This narrows the next delivery without closing the full adoption goal.
+Current results live only in [current-acceptance.md](current-acceptance.md).
+The dated checkpoint/build notes below preserve historical qualification;
+[adoption-record.md](adoption-record.md) records subsequent results.
 
 ## Preserved checkpoint
 

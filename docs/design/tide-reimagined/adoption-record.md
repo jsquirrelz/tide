@@ -7844,3 +7844,146 @@ acceptance, final reconciliation and actual browser correlation remain unproven.
 All prior failed attempts and their settled/Unknown evidence remain separate.
 The representative coding workflow follows concurrent acceptance; the full
 adoption goal remains open.
+
+
+### 2026-10-05 — Prerequisite-hold A02 executor overlap FAIL, 18s gap
+
+Actual retained subagent intervals: Task `e2223a58-64ec-48c5-9c97-93cbd2d7fe2f`,
+Job `4f0e3062-9f2f-42dc-9f6f-489eb298961d`, Pod
+`05811edc-0656-44d7-808b-e7ad9c84eb54` runs 11:47:41–11:48:21Z, exit 0.
+Task `168b1b48-e38a-4f21-93f3-f01d7a188eea`, Job
+`e46e690f-1b8e-4961-80fb-dbebf3b19d8d`, Pod
+`b0ba6427-0085-43f7-826b-3b702ee2e4f5` runs 11:48:39–11:49:18Z, exit 0.
+Both belong to grandchild Stage `97b72b96-6631-42a8-a626-e93a1b1d309e`,
+revision 1 / matching digest, and have no execution dependencies. Intent requests
+are 46 seconds apart. The original observer remains active for acceptance,
+recovery and accounting under its original bound, without restart or clock reset.
+
+A concurrent dashboard startup reproduction uses the clean loaded image and
+namespace-only read role at 11:48:17Z. It remains unready and logs forbidden
+cluster-scope Project reads; its task-owned Deployment is scaled to zero after
+capture. This activity is explicit: the failed overlap is real, but the run
+is not an isolated comparative throughput benchmark. Subsequent dashboard
+namespace source edits are not part of the deployed `4750e2fd` runtime.
+[Updated receipt](evidence/stage-prerequisite-holds-a02-runtime.json) retains
+these bounds. Do not repeat an unchanged fixture without a new evidence-based
+correction. Full goal and representative coding workflow remain open.
+
+
+### 2026-10-05 — Prerequisite-hold A02 terminal FAIL; native charges reconcile
+
+The original `4750e2fd` observer exits 1 at 12:18:28.883812Z after
+2,401.117s. Its original 40-minute bound and all fixture clocks/caps remain
+unchanged. Actual executor overlap fails with an 18-second gap. Both independent
+Tasks, the grandchild Stage and its containing branch retain accepted records;
+the join executor completes and settles, but join/root/Project acceptance is not
+observed by the original bound. Last changed object capture is 12:16:53.911666Z;
+unchanged state continues through the last original observer read. No pending
+usage, unsettled execution or active worker Pod remains in that capture.
+
+Post-observer read-only Git export is fenced before/after and matches exported
+reference contents: 563,200 bytes, 60 reference files / 53 native refs, archive
+SHA256 `e8b48cc15b21a2d8ab43ae5e4886d92541860f9419f61fa06953f598160e92d2`.
+Twelve unique immutable settlements reconcile to 12 fixture cents / 240 tokens,
+with four accepted records. Eleven executions match final captured API state;
+one superseded verifier matches its earlier retained original API capture
+exactly. Original ancestry, input/output/artifact hashes and accepted integration
+containment verify. Current-authority Go validators are not rerun. Fixture
+charges exclude infrastructure and human work. Later progression cannot change
+the bounded FAIL. [Runtime receipt](evidence/stage-prerequisite-holds-a02-runtime.json)
+retains terminal exit, hashes, identities, records and limits.
+
+This is the fourth failed overlap observation. Do not repeat the unchanged
+fixture or enlarge delay/windows/caps. Next runtime work must measure admission,
+Lease contention, Job activation and Pod startup before selecting a correction.
+Captured manager error counts identify retry load, not queue or Lease duration;
+no bottleneck or comparative speedup is established. Full A02 and coding workflow
+remain open.
+
+
+### 2026-10-05 — Dashboard ownership/cache source checkpoint and clean build
+
+Actual selected-Task browser showed seven Project Jobs rather than its two
+owned Jobs. Focused test reproduces eight rather than two, exit 1. Correction
+passes eight focused tests for native/legacy descendants, same-name peers,
+UID/namespace/kind membership, deduplication, missing selection, exact Pod
+binding and obsolete response cancellation. Scope membership comes from the
+selected pane's Project snapshot; Project rows and Task rows retain their
+respective meaning. An absent scope never falls back to Project-wide inventory.
+
+Task-owned namespace-only dashboard startup fails on forbidden cluster-scope
+Project cache reads. Add explicit `--watch-namespace`; empty default retains
+all-namespace cache behavior. Real informer HTTP test passes both default and
+namespace boundary cases (one top-level / two subtests), including same-name
+Projects in separate namespaces. An initial mapper fixture failure is retained
+separately. No namespace read role is broadened.
+
+Canonical frontend first fails TypeScript on the new test hook returning
+VitestUtils; corrected hook returns void. `make dashboard-frontend` then exits 0,
+449 tests / 53 files, 36.36s test duration / 122.323s target. Generated embedded
+assets match that build. `make lint-fix` exits 0 in 85.367s. `make test` exits 0 in
+149.535s: 2,118 top-level / 2,375 subtest passes across 45 packages. All 1,656
+source manifest entries remain exact through required checks; manager/controller
+source is unchanged. Source checkpoint `3a1d3c0d` contains eight reviewed paths,
+512 additions / 60 deletions, including generated asset rename and bounded
+receipt. Normal hooks run without overrides; both chart hooks have no applicable
+files and are not reported as executed chart qualification. Protected planning
+edits, `main` and the original preservation branch remain unchanged.
+
+Exact checkpoint archive builds through `Dockerfile.dashboard` in 134.430s,
+exit 0, zero overlays, 1,653 committed inputs exact. Archive SHA256
+`ea524b7d3d011d4883022ae24dc9d3f6e86fca53e40454e999b49fca6d6f3f78`;
+image config `sha256:66a07828f98fcb7d86910225d56fcf798ced88c2dc0f602c8738245f1c12724d`.
+This qualifies the changed dashboard; the prior seven-image/CLI runtime build
+remains attached to its original `4750e2fd` checkpoint.
+
+Capacity guard initially prevents loading (493,828 KiB available versus
+610,576 KiB required). Derived binary/npm/output cache pruning is recorded.
+After build completion, reclaim one exact disposable Go compilation cache,
+`igh46kovong9r8qrhd5lz6vgl` (898.3 MB logical). Later Docker Go builds recompile;
+module cache, all 172 images / three containers / 13 volumes, source and retained
+native evidence remain preserved. Available 1,865,980 KiB exceeds the unchanged
+guard. No engine restart. Kind load exits 0 in 23.459s.
+
+Only the original task-owned dashboard Deployment is patched with UID/RV/image/
+replica fences, the new image and namespace flag. Rollout exits 0 in 15.397s;
+Pod UID `dc1d0371-d3fe-4ae3-8f54-a9904297e14e` is ready, zero restarts, exact
+config image ID. Original namespace-only read role and manager Deployment
+specification/UID remain exact. Green startup logs contain no forbidden read.
+[Dashboard receipt](evidence/workbench-roster-scope.json) separates source,
+clean build, startup and browser qualification. Full workbench, adoption and
+representative coding workflow remain open.
+
+
+### 2026-10-05 — Scoped real browser ownership/log/accounting correction PASS
+
+Clean `3a1d3c0d` dashboard with original namespace-only read role serves real
+Project/Stage/Task inventory. Actual selection shows 12 Project dispatches,
+seven in the grandchild subtree and two belonging to the selected Task, with
+zero foreign Task rows. One-click tree selection and exact executor Job/Pod
+binding agree on original immutable identity. Accounting matches live endpoint:
+12 fixture cents / 240 tokens, zero Unknown / outstanding reservations.
+
+Initial browser driver uses the wrong log CSS selector and exits 1; corrected
+selector still times out because it incorrectly assumes nonempty subagent logs.
+Both failures are retained. Actual screen shows Ended / zero retained lines;
+direct exact Kubernetes subagent logs exit 0 with zero bytes. Source-qualified
+check verifies that truthful empty terminal state, then binds worktree-checkout
+on the same Pod and compares its one retained line exactly to direct logs
+(258 bytes, SHA256 `f1f8cc930af5eb57d1d198c805cf7d9f4e8d35154dc39a3c9a4a5b4d11177f38`).
+No application source changes occur between browser observations.
+
+Desktop 1440×960 and 1280×800 expose all six default panes; 390×844 explicitly
+switches to Agents and exposes both selected Task dispatches. All captures are
+visually inspected; page width equals viewport width, runtime exceptions zero,
+failed HTTP responses zero. An initial narrow capture left Explorer selected;
+final driver asserts the actual pane switch rather than silently skipping it.
+Task-owned Chrome profiles are closed; no user browser tabs are changed.
+
+[Updated receipt](evidence/workbench-roster-scope.json) retains source/checkpoint,
+build/image/Pod identity, exact procedures, failures, direct-source log results,
+browser checks and screenshot hashes. A13/A15 scoped defect closure PASS;
+complete criteria remain NOT RUN. Browser observations occur after the original
+A02 bound and cannot turn its runtime FAIL into PASS. Role/model attribution,
+full workbench/recovery/coexistence/import/rollback/release and the representative
+coding workflow remain open. Production remains gated.

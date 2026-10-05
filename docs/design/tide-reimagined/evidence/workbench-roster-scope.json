@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordedAt": "2026-10-05T12:17:21.959218+00:00",
-  "result": "PASS focused source regression, canonical frontend, lint and unit; clean image/browser NOT RUN",
+  "result": "PASS scoped source, clean dashboard image, namespace-only startup and actual browser correction; full A13/A15 NOT RUN",
   "basedOnCommit": "454d7e79accec9f2222a8b5dbf57ce78068c72e1",
   "sourceHashes": {
     "cmd/dashboard/main.go": "700f4aa84ecf9cefc5471214127807b7285baca5b5ce21e1bd76c7cdb33ac20e",
@@ -167,15 +167,273 @@
     "failureLines": [],
     "frontendSummaries": []
   },
-  "cleanRepositoryImage": "NOT RUN",
-  "actualBrowserCorrection": "NOT RUN",
+  "cleanRepositoryImage": {
+    "sourceCommit": "3a1d3c0dfb66e46a70e25a01327017b4c3018203",
+    "command": [
+      "docker",
+      "build",
+      "--platform=linux/amd64",
+      "-f",
+      "Dockerfile.dashboard",
+      "--iidfile",
+      "/tmp/tide-workbench-roster-scope-20261005/dashboard-image-id.txt",
+      "-t",
+      "tide-stage-workbench-dashboard:3a1d3c0d",
+      "/tmp/tide-workbench-roster-scope-20261005/clean-source"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-05T12:22:23.220519+00:00",
+    "finishedAt": "2026-10-05T12:24:37.652254+00:00",
+    "elapsedSeconds": 134.42967728804797,
+    "archiveSHA256": "ea524b7d3d011d4883022ae24dc9d3f6e86fca53e40454e999b49fca6d6f3f78",
+    "exactCommittedInputs": 1653,
+    "developmentOverlayCount": 0,
+    "logSHA256": "851b3a53da5140624f36ae4e3a056526bad3357d93cb7fb44d3f421100058ea6",
+    "imageID": "sha256:66a07828f98fcb7d86910225d56fcf798ced88c2dc0f602c8738245f1c12724d",
+    "imageInspect": "sha256:66a07828f98fcb7d86910225d56fcf798ced88c2dc0f602c8738245f1c12724d"
+  },
+  "actualBrowserCorrection": {
+    "browser": "Chrome/154.0.8037.93",
+    "sourceCommit": "3a1d3c0dfb66e46a70e25a01327017b4c3018203",
+    "projectUID": "fe601e3a-d664-4d76-86d6-c5641598aa07",
+    "taskUID": "e2223a58-64ec-48c5-9c97-93cbd2d7fe2f",
+    "apiInterception": false,
+    "backendMutations": false,
+    "taskOwnedChrome": true,
+    "checks": {
+      "projectInventoryCount": true,
+      "stageDescendantsExcludeAncestorPeers": true,
+      "oneClickTaskScope": true,
+      "emptyEndedStreamMatchesDirectSource": true,
+      "nonemptyContainerStreamMatchesDirectSource": true,
+      "exactPodLogBinding": true,
+      "accountingMatchesEndpoint": true,
+      "mobileAgentsPaneAccess": true
+    },
+    "screenshots": [
+      {
+        "width": 1440,
+        "height": 960,
+        "viewport": 1440,
+        "pageWidth": 1440,
+        "rows": 2,
+        "visiblePanes": [
+          "explorer",
+          "workflow",
+          "agents",
+          "logs",
+          "activity",
+          "budget"
+        ]
+      },
+      {
+        "width": 1280,
+        "height": 800,
+        "viewport": 1280,
+        "pageWidth": 1280,
+        "rows": 2,
+        "visiblePanes": [
+          "explorer",
+          "workflow",
+          "agents",
+          "logs",
+          "activity",
+          "budget"
+        ]
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "viewport": 390,
+        "pageWidth": 390,
+        "rows": 2,
+        "visiblePanes": [
+          "agents"
+        ]
+      }
+    ],
+    "projectRows": 12,
+    "stageRows": 7,
+    "expectedTaskRows": 2,
+    "taskRows": 2,
+    "foreignTaskRows": 0,
+    "selectedJobUID": "4f0e3062-9f2f-42dc-9f6f-489eb298961d",
+    "selectedPodUID": "05811edc-0656-44d7-808b-e7ad9c84eb54",
+    "accounting": {
+      "recordedCents": 12,
+      "tokens": 240,
+      "unknownCostDispatches": 0,
+      "reservationCount": 0
+    },
+    "runtimeExceptions": 0,
+    "httpFailures": [],
+    "result": "PASS scoped real browser roster, selection, exact logs and accounting",
+    "command": [
+      "node",
+      "/tmp/tide-workbench-roster-scope-20261005/observe_browser.mjs"
+    ],
+    "exit": 0,
+    "nodeVersion": "22.22.1",
+    "visuallyInspected": true,
+    "driverSHA256": "217434067713cd24bfb7460ee574900fb08dcba72fe505818d17e16a6177119a",
+    "resultSHA256": "422c41e49aa72b35781278917e4cc2095d75d90e3c8484b325633866ddd5d6cc",
+    "screenshotSHA256": {
+      "1440": "5aa8f1d259ad56e1c5e078c3933795ca3f38e3816f7e661cb8fde2b93944a837",
+      "1280": "691ea01d769b75efe415d6bf06cda75ccc10038cc29ad5f7a19822a670db9779",
+      "390": "e192669fdca2a75becfb0dde29bd5a6bef3df105dd5dde324b50485ff20a5949"
+    }
+  },
   "fullA13A15Acceptance": false,
   "runtimeSourceModified": false,
   "limits": [
-    "Focused source/frontend success does not close observed browser failure",
-    "New dashboard source is not deployed; runtime remains clean 4750e2fd",
-    "Complete A13/A15 and workbench remain unqualified",
-    "No production or remote publication"
+    "Scoped roster/cache/log/accounting closure does not qualify full A11/A13/A14/A15/A16/A17 procedures or eight-agent fixture",
+    "Clean image qualifies dashboard 3a1d3c0d; seven-image/CLI runtime qualification remains tied to 4750e2fd",
+    "Browser uses live state after original runtime observer; it cannot change the original bounded A02 FAIL",
+    "Current role/model attribution remains unavailable in the Budget pane; no complete coding cost claimed",
+    "No production deployment or remote publication"
   ],
-  "updatedAt": "2026-10-05T12:18:49.894864+00:00"
+  "updatedAt": "2026-10-05T12:43:55.991720+00:00",
+  "sourceCheckpoint": "3a1d3c0dfb66e46a70e25a01327017b4c3018203",
+  "kindLoad": {
+    "command": [
+      "kind",
+      "load",
+      "docker-image",
+      "tide-stage-workbench-dashboard:3a1d3c0d",
+      "--name",
+      "tide-stage-check-20261001"
+    ],
+    "exit": 0,
+    "elapsedSeconds": 23.45912433974445
+  },
+  "startupGreen": {
+    "startedAt": "2026-10-05T12:30:45.567591+00:00",
+    "finishedAt": "2026-10-05T12:31:00.965530+00:00",
+    "elapsedSeconds": 15.39734351914376,
+    "patchExit": 0,
+    "rolloutExit": 0,
+    "deploymentUID": "1ca116a6-876c-4d55-a313-9b5c83fe687f",
+    "podName": "stage-dashboard-qualification-5689495d8f-48gwl",
+    "podUID": "dc1d0371-d3fe-4ae3-8f54-a9904297e14e",
+    "image": "docker.io/library/tide-stage-workbench-dashboard:3a1d3c0d",
+    "imageConfigID": "sha256:66a07828f98fcb7d86910225d56fcf798ced88c2dc0f602c8738245f1c12724d",
+    "repoDigests": [],
+    "runtimeImageID": "sha256:66a07828f98fcb7d86910225d56fcf798ced88c2dc0f602c8738245f1c12724d",
+    "restartCount": 0,
+    "ready": true,
+    "namespaceFlag": "--watch-namespace=stage-qualified-014c27b3",
+    "originalNamespaceOnlyRoleRetained": true,
+    "managerDeploymentSpecAndUIDExact": true,
+    "logsExit": 0,
+    "logsSHA256": "8c9be4c56dc2807497f97c6dc9deaddb4d380f6d0d9d790250850653b2e2bacc",
+    "clusterScopeForbiddenInGreenLogs": false
+  },
+  "capacity": {
+    "initialReconciliation": {
+      "recordedAt": "2026-10-05T12:20:50.974569+00:00",
+      "selectedDerivedCacheOutputs": [
+        {
+          "id": "ufi9qxqn0l07x77wdkvonh1n8",
+          "description": "mount / from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o manager ./cmd/manager",
+          "type": "regular",
+          "size": "78.79MB",
+          "shared": false,
+          "reclaimable": true,
+          "exit": 0
+        },
+        {
+          "id": "tp8s1d0caaaor9mfz6jir1k3k",
+          "description": "mount / from exec /bin/sh -c npm ci",
+          "type": "regular",
+          "size": "206.1MB",
+          "shared": false,
+          "reclaimable": true,
+          "exit": 0
+        }
+      ],
+      "imagesContainersVolumesExact": true,
+      "counts": [
+        171,
+        3,
+        13
+      ],
+      "capacity": "Filesystem     1024-blocks     Used Available Capacity Mounted on\noverlay           69459268 65284816    613700     100% /",
+      "compilerOrModuleCacheMountsSelected": false,
+      "engineRestarted": false
+    },
+    "initialImportGuardFailure": {
+      "cacheID": "mj1grhc12ndhd7snp81f36rug",
+      "pruneExit": 0,
+      "imagesContainersVolumesExact": true,
+      "availableKiB": 493828,
+      "requiredGuardKiB": 610576,
+      "kindLoadAttempted": false,
+      "reason": "Actual capacity guard failed after build-output prune"
+    },
+    "compilerCacheReconciliation": {
+      "recordedAt": "2026-10-05T12:29:11.430300+00:00",
+      "cacheID": "igh46kovong9r8qrhd5lz6vgl",
+      "description": "cached mount /root/.cache/go-build from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o manager ./cmd/manager with id \"//root/.cache/go-build\"",
+      "type": "exec.cachemount",
+      "logicalSize": "898.3MB",
+      "exit": 0,
+      "imagesContainersVolumesExact": true,
+      "counts": [
+        172,
+        3,
+        13
+      ],
+      "availableKiB": 1865980,
+      "importGuardKiB": 610576,
+      "tradeoff": "Exact disposable Go compilation cache reclaimed after clean build completion; later Docker Go builds recompile. Module cache, source, all images/containers/volumes and retained native evidence preserved",
+      "engineRestarted": false
+    }
+  },
+  "directSourceLogs": [
+    {
+      "container": "subagent",
+      "command": [
+        "kubectl",
+        "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+        "--context=kind-tide-stage-check-20261001",
+        "-n",
+        "stage-qualified-014c27b3",
+        "logs",
+        "tide-stage-task-fbab56a7e66b2fb6c247d943ef8b255538bbc8fd-cbndw",
+        "-c",
+        "subagent",
+        "--timestamps"
+      ],
+      "exit": 0,
+      "bytes": 0,
+      "lines": 0,
+      "SHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "container": "worktree-checkout",
+      "command": [
+        "kubectl",
+        "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+        "--context=kind-tide-stage-check-20261001",
+        "-n",
+        "stage-qualified-014c27b3",
+        "logs",
+        "tide-stage-task-fbab56a7e66b2fb6c247d943ef8b255538bbc8fd-cbndw",
+        "-c",
+        "worktree-checkout",
+        "--timestamps"
+      ],
+      "exit": 0,
+      "bytes": 258,
+      "lines": 1,
+      "SHA256": "f1f8cc930af5eb57d1d198c805cf7d9f4e8d35154dc39a3c9a4a5b4d11177f38"
+    }
+  ],
+  "browserDriverLimits": [
+    "Initial driver used incorrect log CSS selector; retained failure has zero HTTP errors/exceptions",
+    "Second driver required nonempty subagent output; direct exact Kubernetes logs proved zero bytes, matching Ended / zero browser lines",
+    "Corrected source-qualified driver verifies both accurate empty terminal stream and exact nonempty checkout line",
+    "Initial narrow capture stayed on Explorer; final driver explicitly asserts Agents pane access using actual control text",
+    "No application source edits were made between these browser observations"
+  ]
 }

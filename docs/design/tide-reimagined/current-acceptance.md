@@ -1,60 +1,48 @@
 # Current adoption acceptance
 
-Updated 2026-10-05. This is the short current view; [adoption-record.md](adoption-record.md)
-retains the chronological evidence, failures and source/image identities. The
-[verification map](acceptance-verification.md) defines the complete procedures.
-PASS applies only to its stated snapshot and scope. Production deployment
-remains unqualified. The full goal remains open.
+Updated 2026-10-05. This is the single current view. [History](adoption-record.md)
+retains dated evidence and failures; [procedures](acceptance-verification.md)
+define full acceptance. PASS applies only to the stated source and scope.
+Full adoption and production deployment remain unqualified.
 
-| ID | Current result | Evidence / remaining acceptance |
+| ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
-| A01 | PASS, scoped clean native runtime; complete browser NOT RUN | [Clean A01](evidence/stage-clean-a01-direct-two.json) accepts both Tasks, root Stage and Project on `1b11959f`: six settled roles / 6 fixture cents / 120 tokens, no Unknown or pending usage. Dependent intent and reservation follow accepted first Task. Elapsed 1,427s includes a 1,002s parent contention retry delay. Fresh workbench/log-source correlation remains. Initial clean [failure](evidence/stage-clean-runtime-qualification.json) and earlier overlaid [pass](evidence/stage-a01-direct-two-task.json) remain separate. |
-| A02 | FAIL latest completed; fresh run IN PROGRESS | [Completed `9f1f5fb0` run](evidence/stage-admission-reads-a02-runtime.json): 101s executor gap; two Task/grandchild acceptance archives and nine settlements match terminal API (9 fixture cents / 180 tokens). Join/root/Project do not accept within 40 minutes; parent remains Requested beyond its window. [Fresh `4750e2fd` run](evidence/stage-prerequisite-holds-a02-runtime.json) uses the unchanged fixture after qualified clean build/preservation. Overlap, complete acceptance/accounting and browser remain unproven. **Next milestone.** |
-| A03 | NOT RUN, complete runtime | Schema/protocol negatives exist; complete API rejection/race/no-partial-dispatch qualification remains. |
-| A04 | NOT RUN, complete runtime | Materialization recovery tests exist; interrupted reporting/restart fixture remains. |
-| A05 | NOT RUN, complete runtime | Revision-bound approvals and CLI tests exist; live stale/ambiguous/current approval sequence remains. |
-| A06 | NOT RUN, complete runtime | Holds/recovery have scoped coverage; complete failure, halt-write interruption and resume sequence remains. |
-| A07 | NOT RUN, complete runtime | [Outcome expiry recovery](evidence/stage-outcome-activation-expiry.json) passes full scoped source tier, clean build and live original expiry cleanup; one conservative Unknown / no acceptance. Complete bounded retry, repair and acceptance/restart remains. |
-| A08 | NOT RUN, complete runtime | Live rescope with independent work and pinned dependency remains. |
-| A09 | NOT RUN, complete runtime | Accounting protocols pass at recorded snapshots; simultaneous ancestor/Project limits and restart/Unknown qualification remains. |
-| A10 | NOT RUN, complete runtime | Write-boundary tests exist; full runtime interruption/TTL uniqueness evidence remains. |
-| A11 | NOT RUN, complete browser | Real desktop panes observed; full viewport/eight-agent/narrow acceptance remains. |
-| A12 | NOT RUN, complete browser | [Pins](evidence/workbench-pin-persistence.json) pass reload, named restore, movement and reset on real desktop data; entire layout procedure remains. |
-| A13 | FAIL, scoped browser | Pin persistence passes; selected Task roster still shows Project-wide dispatches (7 observed, 2 owned). Complete selection/deep-link/Back qualification remains. |
-| A14 | NOT RUN, complete browser | Identity/cancellation tests exist; complete delayed switch/disconnect/pause/end-workload browser sequence remains. |
-| A15 | FAIL, scoped browser | Task roster ownership filtering fails; all supported role/container streams and independent Events require full qualification. |
-| A16 | NOT RUN, complete browser | Real accounting snapshots and artifact/check distinctions observed; full coverage/attribution/gate/command procedure remains. |
-| A17 | NOT RUN, complete browser | Keyboard layout interaction has scoped evidence; full accessibility/graph alternative/announcement procedure remains. |
-| A18 | NOT RUN | Full continuing legacy/Stage coexistence and retained evidence qualification remains. |
+| A01 | PASS, scoped native runtime; browser NOT RUN | [Clean two-Task run](evidence/stage-clean-a01-direct-two.json) on `1b11959f`: both Tasks/root Stage/Project accepted; six settled roles, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
+| A02 | FAIL, bounded runtime | [Latest clean `4750e2fd` run](evidence/stage-prerequisite-holds-a02-runtime.json): actual 18s executor gap. Two Tasks/grandchild/containing branch have retained acceptance; 12 settlements reconcile to 12 fixture cents / 240 tokens. Join executor completed; join/root/Project acceptance absent at original 40-minute exit 1. [Prior run](evidence/stage-admission-reads-a02-runtime.json) failed after 40 minutes. **Next bounded delivery.** |
+| A03 | NOT RUN, complete runtime | Reference/topology rejection, race and no-partial-dispatch qualification remains. |
+| A04 | NOT RUN, complete runtime | Interrupted child reporting/materialization and restart fixture remains. |
+| A05 | NOT RUN, complete runtime | Live stale/ambiguous/current revision-bound approval sequence remains. |
+| A06 | NOT RUN, complete runtime | Full failure, halt-write interruption and operator resume sequence remains. |
+| A07 | NOT RUN, complete runtime | [Scoped expiry cleanup](evidence/stage-outcome-activation-expiry.json) passes with conservative Unknown; full retry/repair/acceptance/restart remains. |
+| A08 | NOT RUN, complete runtime | Live rescope, independent continuation and pinned dependencies remain. |
+| A09 | NOT RUN, complete runtime | Simultaneous ancestor/Project limits, restart and Unknown qualification remains. |
+| A10 | NOT RUN, complete runtime | Runtime write interruptions, TTL cleanup and uniqueness evidence remain. |
+| A11 | NOT RUN, complete browser | Full desktop/eight-agent/390×844 viewport qualification remains. |
+| A12 | NOT RUN, complete browser | [Scoped pins](evidence/workbench-pin-persistence.json) pass reload/named restore/movement/reset; full layout procedure remains. |
+| A13 | NOT RUN complete; scoped correction PASS | [Clean browser correction](evidence/workbench-roster-scope.json) passes Project/Stage/Task membership and exact Pod binding; full selection/deep-link/Back procedure remains. |
+| A14 | NOT RUN, complete browser | Full delayed switching, stale responses, disconnect/pause/end-workload sequence remains. |
+| A15 | NOT RUN complete; scoped correction PASS | [Roster and exact stream checks](evidence/workbench-roster-scope.json) pass real endpoints; complete supported-role streams and independent Events remain. |
+| A16 | NOT RUN, complete browser | Full accounting coverage/attribution, artifacts/checks/gates and command handoffs remain. |
+| A17 | NOT RUN, complete browser | Full keyboard/accessibility/dependency alternatives/announcements remain. |
+| A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with admitted settlement/continuing legacy work remain. |
 
-Latest deployed source `4750e2fd` passes [seven clean image builds plus CLI](evidence/stage-prerequisite-holds-repository-build.json), with zero overlays and verified Kind identities.
-Both original independent Task accepted conditions remain stable for 65s / 12 captures;
-27 repositories / 769 references (657 native) and original execution/accounting stay exact.
-The older `cd961494` A02 retains 20 fixture cents / 200 tokens, one Unknown,
-no pending usage or active worker Pods; cleanup does not accept its join/root/Project.
+Qualified deployed source `4750e2fd`: [affected source checks](evidence/stage-prerequisite-holds.json)
+and [seven clean repository images plus CLI](evidence/stage-prerequisite-holds-repository-build.json)
+PASS with zero overlays and verified Kind identities. Original accepted conditions
+remain stable for 65s / 12 captures; 27 repositories / 769 refs (657 native) and
+retained execution/accounting remain exact. This does not establish concurrency.
 
-Admission-read correction `9f1f5fb0` passes [scoped source checks](evidence/stage-task-admission-reads.json):
-lint, unit (2,117 / 2,373; 203.362s unit wall), 16 focused Stage tests,
-53 Task / 60 Stage controller protocols, outcome admission/activation protocols,
-2 of 457 API acceptance specs and disjoint routing.
-Measured nested-fixture reads fall 26→15 for admission and 38→22 for execution input,
-with 48 fresh-fence fault cases. Clean build/isolated rollout PASS; live speedup is unqualified.
-Fresh executor overlap FAIL (101s gap); original capture exits 1 after 40 minutes.
-Fresh API spend is 9 fixture cents / 180 tokens across nine settled attempts;
-parent outcome remains unreserved Requested past its original deadline.
-Retained native executions, ancestry and input/output hashes now match that
-terminal API capture; current-authority validators were not rerun.
+Dashboard `3a1d3c0d`: [source, clean image, namespace-only startup and browser](evidence/workbench-roster-scope.json)
+PASS within scope. Frontend: 449 tests / 53 files; lint and unit: 2,118 top-level /
+2,375 subtests / 45 packages. Real roster: Project 12 → subtree 7 → Task 2;
+exact empty/ended and emitted container logs and 12-cent / 240-token accounting
+match sources. Desktop six panes and narrow Agents access are visually checked,
+without overflow, browser exceptions or failed HTTP responses. Full procedures remain.
+Complete Stage suite retains a historical 20-minute watchdog FAIL; full API is
+NOT RUN. F-93/default-parallel etcd and release qualification remain open.
 
-Prerequisite-hold correction `4750e2fd` passes [affected source tiers](evidence/stage-prerequisite-holds.json);
-clean build/rollout and retained stability PASS. Fresh A02 IN PROGRESS; browser NOT RUN.
-
-Complete Stage qualification retains its historical 20-minute watchdog FAIL;
-full API is NOT RUN. Frontend passed 441 tests / 52 files at unchanged source,
-but Task roster ownership still fails in-browser. F-93/default-parallel etcd,
-full A03–A19, coexistence/import/rollback/release and production remain open.
-The representative coding workflow follows concurrent acceptance and is NOT RUN.
-
-Detailed source hashes, executed counts, commands, historical qualifications and
-limits belong in [adoption-record.md](adoption-record.md) and its linked evidence.
-See [checkpoint limits and next deliveries](checkpoint-and-next-deliveries.md).
+[Checkpoint and delivery order](checkpoint-and-next-deliveries.md): preserve →
+concurrent execution through acceptance and browser → representative coding
+workflow with accepted output, human intervention, elapsed time and complete cost.
+That coding workflow is NOT RUN; fixture cents do not establish its economics.
