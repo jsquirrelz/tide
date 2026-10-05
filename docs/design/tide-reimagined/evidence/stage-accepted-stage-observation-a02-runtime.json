@@ -140,12 +140,11 @@
     "positiveExecutorOverlap": true
   },
   "progress": {
-    "observedAt": "2026-10-05T16:06:37.149604+00:00",
-    "fixtureCostCents": 7,
-    "tokens": 140,
-    "bothIndependentExecutors": "Completed/settled",
-    "independentChecks": "Requested",
-    "joinIntent": "absent",
+    "observedAt": "2026-10-05T16:18:59.882874+00:00",
+    "fixtureCostCents": 10,
+    "tokens": 200,
+    "accepted": "Both independent Tasks and grandchild Stage",
+    "joinIntent": null,
     "completeAcceptance": false
   },
   "scopedBrowser": {
@@ -255,8 +254,8 @@
     "ownedLoopbackPortForwardStopped": true
   },
   "joinAdmissionProgress": {
-    "recordedAt": "2026-10-05T16:10:09.116252+00:00",
-    "lastObservedAt": "2026-10-05T16:09:08.473625+00:00",
+    "recordedAt": "2026-10-05T16:19:01.049968+00:00",
+    "lastObservedAt": "2026-10-05T16:18:09.450783+00:00",
     "projectUID": "feea40fc-a2dd-4cec-a6ed-66ed710ffa8c",
     "requiredAcceptedScopes": {
       "dd181a01-605f-4fcd-8b6d-6d01acd04e4a": {
@@ -268,6 +267,11 @@
         "conditionTime": "2026-10-05T16:08:58Z",
         "firstObservedAt": "2026-10-05T16:09:02.575308+00:00",
         "captureSHA256": "583c3931ef7babfc67789d668f1b3769dd0e208a74e56d6815b58c7562151621"
+      },
+      "27e7a2cb-a54a-4a78-8e05-8f86a0daa944": {
+        "conditionTime": "2026-10-05T16:16:19Z",
+        "firstObservedAt": "2026-10-05T16:16:23.077216+00:00",
+        "captureSHA256": "3399c47443cb6f3ae5ac8c1d29a65db772e214822e073d9048fd9a7cce38c027"
       }
     },
     "joinIntent": null,
@@ -276,5 +280,39 @@
     "joinAdmissionAfterAllAccepted": false,
     "completeA02Acceptance": false
   },
-  "evidenceDriverCorrection": "Copied join analyzer initially retained prior fixture UIDs and matched zero current prerequisites; original non-qualification result retained, current complete UID map corrected and rerun, no runtime change"
+  "evidenceDriverCorrection": "Copied join analyzer initially retained prior fixture UIDs and matched zero current prerequisites; original non-qualification result retained, current complete UID map corrected and rerun, no runtime change",
+  "grandchildAcceptance": {
+    "uid": "27e7a2cb-a54a-4a78-8e05-8f86a0daa944",
+    "condition": {
+      "lastTransitionTime": "2026-10-05T16:16:19Z",
+      "message": "Current sealed revision, accepted children, integration, independent outcome and exact charge are accepted",
+      "observedGeneration": 2,
+      "reason": "StageAccepted",
+      "status": "True",
+      "type": "Ready"
+    },
+    "firstObservation": {
+      "observedAt": "2026-10-05T16:16:23.077216+00:00",
+      "captureSHA256": "3399c47443cb6f3ae5ac8c1d29a65db772e214822e073d9048fd9a7cce38c027"
+    },
+    "outcome": {
+      "dispatchStartedAt": "2026-10-05T16:12:02Z",
+      "finishedAt": "2026-10-05T16:13:08Z",
+      "id": "tide-stage-outcome-9753439819dae26bde2d0ca7288ab78de4c29016",
+      "jobUID": "9bc20185-1569-4515-b7d5-5b8d905b3568",
+      "requestedAt": "2026-10-05T16:10:47Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-10-05T16:11:49Z"
+      },
+      "revision": {
+        "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6",
+        "revision": 1
+      },
+      "settled": true,
+      "settledCostCents": 1,
+      "state": "Completed"
+    },
+    "qualification": "Current acceptance observed through actual manager; independent native archive/authority audit pending"
+  }
 }

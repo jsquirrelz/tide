@@ -8444,3 +8444,23 @@ observations now match. Grandchild/first Stage acceptance and join intent remain
 pending; no fixture clock/cap/runtime edit.
 [Current runtime/browser receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
 retains screenshot hashes, exact identities and qualification limits.
+
+
+## 2026-10-05 — Fresh grandchild accepts; original observer boundary remains fixed
+
+Grandchild UID `27e7a2cb-a54a-4a78-8e05-8f86a0daa944` outcome
+`tide-stage-outcome-9753439819dae26bde2d0ca7288ab78de4c29016`, Job UID
+`9bc20185-1569-4515-b7d5-5b8d905b3568`, is requested 16:10:47, dispatch
+starts 16:12:02 and finishes 16:13:08 UTC. Original receipt settles one
+fixture cent. A 16:14:47 authority attempt rejects changed verification-loop
+financial sources; no source/clock/cap intervention. Current Ready=True /
+StageAccepted transitions at 16:16:19, first captured 2026-10-05T16:16:23.077216+00:00.
+Both independent Task accepted conditions remain current. At this observation,
+10 fixture cents / 200 tokens are recorded and join intent is absent.
+
+Containing first Stage, join, second Stage and root/Project acceptance remain
+pending. Original observer deadline stays 16:34:07.917151 UTC. Independent
+native/archive and final artifact/root/Project browser correlation remain pending;
+no acceptance claim is inferred from a completed Job or this partial progress.
+[Fresh receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
+retains exact original attempt, timestamps and current acceptance scope.
