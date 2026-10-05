@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Historical overlap PASS; complete FAIL | [`2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): 23s executor overlap and two accepted Tasks; join/root/Project absent at the original 40-minute exit 1. Scoped native/browser evidence passes; final 13 settlements reconcile 12 paid plus 10 Unknown fixture cents / 240 tokens. Fresh `8ed8dfee` complete acceptance remains NOT RUN. |
+| A02 | Historical overlap PASS; complete FAIL | [`2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): 23s executor overlap and two accepted Tasks; join/root/Project absent at the original 40-minute exit 1. Scoped native/browser evidence passes; final 13 settlements reconcile 12 paid plus 10 Unknown fixture cents / 240 tokens. Fresh `8ed8dfee` run **IN PROGRESS**, with unchanged clocks/caps; no acceptance claim. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -27,9 +27,10 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Current isolated installation: [`2c5eed86`](evidence/stage-accepted-stage-observation.json),
-clean source with zero overlays. Its build/preservation and scoped browser evidence
-remain historical; fresh candidate runtime acceptance is **NOT RUN**.
+Current isolated installation: [`8ed8dfee`](evidence/stage-acceptance-validation-observation.json),
+canonical repository-built manager/dashboard, zero overlays. Kind identity,
+rollout and preservation **PASS**; 23 retained accepted conditions stay exact
+for 62.479s / ten captures. Fresh complete A02/browser remain unqualified.
 
 Current source candidate: [`8ed8dfee`](evidence/stage-acceptance-validation-observation.json).
 All nine required/affected source gates **PASS**, including complete Stage
@@ -44,8 +45,9 @@ Five retained support-image recipe/copied-input audits **PASS**, not fresh rebui
 Dashboard attempts 1/2 **FAIL: capacity guards**; one retry startup is refused.
 Serialized attempt 3 **PASS** in 797.451s, with unchanged timeout/guards.
 Failures, lossless preservation audits and the restored tool-symlink scope error
-remain in [history](adoption-record.md). Kind load/rollout and fresh runtime/browser
-qualification remain **NOT RUN**. Existing images/volumes remain preserved.
+remain in [history](adoption-record.md). Kind load/rollout/preservation **PASS**;
+fresh complete runtime/browser remain unqualified. Original images/volumes
+and accounting/native references remain preserved.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): concurrent execution
 through join/Stage/root/Project acceptance, exact accounting and real browser

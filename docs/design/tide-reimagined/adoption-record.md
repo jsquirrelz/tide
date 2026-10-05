@@ -9286,3 +9286,52 @@ compiler output, dependency and source/dist archives preserve work/rebuild input
 generated cache identities are deliberately retired. Ordinary VM availability
 rises from 561,364,992 to 847,781,888 bytes, clearing the original 610,576 KiB
 Kind-import guard. Manager import starts next; rollout/A02 remain NOT RUN.
+
+
+## 2026-10-05 — Exact repository images roll out; retained acceptance stays stable
+
+Both canonical application images import into dedicated Kind successfully:
+manager 21.152s and dashboard 24.735s, with exact built-config/CRI manifest
+identities. The original 610,576 KiB import guard remains unchanged. Manager
+rollout exits 0 in 7.729s at 21:47:57.188 UTC; dashboard exits 0 in 18.492s
+at 21:53:19.334 UTC. Both Deployment UIDs, arguments and configuration remain;
+only application image and qualification-source annotation change to `8ed8dfee`.
+No production installation, inference fixture, TLS, seed or PVC is replaced.
+
+After-rollout comparison passes for all 135 retained non-Pod objects and 71
+non-runtime Pod UIDs. All 54 financial objects retain their execution/budget/
+pending fields and original 69 Jobs. All 30 native repositories / 949 references
+(819 native) remain exact, catalog SHA256
+`413dfe71f12e7d065970591ab46e4cd16d3d5ec6b355ac28c3228626ec08b163`.
+Both new application Pods are Ready, zero restarts, with exact pinned manifest
+image IDs. All original 272 Docker images, three containers and 13 volumes
+remain; 274 all-images now include the two new application builds.
+
+An initial preservation assertion exits 1 because its helper compares the
+272-image `--all` baseline against the 178-image default display. Independent
+matching-scope inventory shows no missing original image. Correcting only that
+read-only inventory scope yields terminal preservation PASS; this failure is
+retained and does not represent a restored or deleted image.
+
+The original accepted-condition observer exits 0 in 64.799s: ten captures,
+23 accepted targets, 62.479s of exact continuous conditions, unchanged specs,
+financial execution fields and Job identities. This protects retained historical
+work; it does not qualify fresh concurrency. Canonical source/archive/CLI/
+manager/dashboard builds and zero overlays remain verified. Five support-image
+input audits remain unchanged-input reuse, not fresh rebuilds.
+
+Fresh bounded A02 follows with the original fixture, windows and caps; complete
+join/root/Project/native/accounting/browser acceptance remains unqualified.
+The representative coding measurement follows only after that milestone passes.
+Full A01–A19, F-93/default-parallel etcd and adoption/release remain open.
+[evidence](evidence/stage-acceptance-validation-observation.json) retains the
+image digests, rollout identities, observed counts and qualification limits.
+
+Fresh Project `repository-a02-stage-observation-1791237413`, UID
+`7e9638d0-6072-458e-8515-f47b5b55a893`, is created through the clean CLI
+at 21:56:57 UTC, apply exit 0 / 4.442s. Original deterministic fixture UID/
+server hash, all Project spec fields, 12m verification windows, 20-cent check
+budgets and 200-cent Project cap remain unchanged. A separate process group
+observes under the original 2,400-second capture watchdog; complete acceptance
+is IN PROGRESS and no overlap, latency, native acceptance or economics result
+is inferred from creation. Older failed runs are not restarted or edited.
