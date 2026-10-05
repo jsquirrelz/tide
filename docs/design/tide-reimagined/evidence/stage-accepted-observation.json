@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-10-05T14:40:05.236797+00:00",
+  "recordedAt": "2026-10-05T14:48:34.973502+00:00",
   "sourceParent": "d6a5dfb7b92fedd449baca7c018940500ff75af7",
   "purpose": "Reduce accepted-Task reconciliation contention without granting unleased publication or admission authority",
   "observation": {
@@ -719,7 +719,7 @@
     }
   },
   "freshA02": {
-    "status": "IN PROGRESS; positive 17s executor overlap PASS, acceptance/ledger/browser pending",
+    "status": "IN PROGRESS; 17s executor overlap, two Task accepted conditions and scoped real browser PASS; join/root/Project and full ledger pending",
     "project": {
       "name": "repository-a02-observation-1791210201",
       "uid": "18f74a3a-1611-4a9b-8333-efa3a9f0131e",
@@ -819,6 +819,109 @@
       "completeA02Acceptance": false,
       "signedOverlapSeconds": 17.0,
       "positiveExecutorOverlap": true
+    },
+    "browserScopedObservation": {
+      "browser": "Chrome/154.0.8037.93",
+      "sourceCommit": "3a1d3c0dfb66e46a70e25a01327017b4c3018203",
+      "projectUID": "18f74a3a-1611-4a9b-8333-efa3a9f0131e",
+      "taskUID": "a195ec7a-579b-4fec-9d56-294fdf264e7c",
+      "apiInterception": false,
+      "backendMutations": false,
+      "taskOwnedChrome": true,
+      "checks": {
+        "projectInventoryCount": true,
+        "stageDescendantsExcludeAncestorPeers": true,
+        "oneClickTaskScope": true,
+        "emptyEndedStreamMatchesDirectSource": true,
+        "nonemptyContainerStreamMatchesDirectSource": true,
+        "exactPodLogBinding": true,
+        "accountingMatchesEndpoint": true,
+        "mobileAgentsPaneAccess": true
+      },
+      "screenshots": [
+        {
+          "width": 1440,
+          "height": 960,
+          "viewport": 1440,
+          "pageWidth": 1440,
+          "rows": 2,
+          "visiblePanes": [
+            "explorer",
+            "workflow",
+            "agents",
+            "logs",
+            "activity",
+            "budget"
+          ]
+        },
+        {
+          "width": 1280,
+          "height": 800,
+          "viewport": 1280,
+          "pageWidth": 1280,
+          "rows": 2,
+          "visiblePanes": [
+            "explorer",
+            "workflow",
+            "agents",
+            "logs",
+            "activity",
+            "budget"
+          ]
+        },
+        {
+          "width": 390,
+          "height": 844,
+          "viewport": 390,
+          "pageWidth": 390,
+          "rows": 2,
+          "visiblePanes": [
+            "agents"
+          ]
+        }
+      ],
+      "projectRows": 10,
+      "stageRows": 7,
+      "expectedTaskRows": 2,
+      "taskRows": 2,
+      "foreignTaskRows": 0,
+      "selectedJobUID": "7b84c8db-38e3-4ef3-96d7-21a430f1ec36",
+      "selectedPodUID": "da01ee4b-21a8-44f0-974f-a060ed5f4640",
+      "accounting": {
+        "recordedCents": 9,
+        "tokens": 180,
+        "unknownCostDispatches": 0,
+        "reservationCount": 1
+      },
+      "runtimeExceptions": 0,
+      "httpFailures": [],
+      "result": "PASS scoped real browser roster, selection, exact logs and accounting",
+      "recordedAt": "2026-10-05T14:46:34.888143+00:00",
+      "visualInspectionPerformed": true,
+      "dashboardPodUID": "dc1d0371-d3fe-4ae3-8f54-a9904297e14e",
+      "managerSourceCommit": "9c2328b62e7b01839296e0055794171b788ad50c",
+      "screenshotSHA256": {
+        "roster-after-1440.png": "1d71635d716fe9e473f7c7e5cd34b92ea3ac2eb893615b3f01f18a9e35c77de9",
+        "roster-after-1280.png": "1bc969dcc19216e2f43d1a2eb477ae22794a2ee0650b3eacca89e16206922969",
+        "roster-after-390.png": "0baaebab9edfb63bee035965ccb7ea05820166303dcbc34c179049526d43f8d5"
+      },
+      "timestampCorrection": {
+        "recordedAt": "2026-10-05T14:44:56.363341+00:00",
+        "failure": "Expected direct log omitted timestamp included by dashboard Kubernetes PodLogOptions.Timestamps=true",
+        "visualInspectionPerformed": true,
+        "directLogNowIncludesTimestamps": true,
+        "directTextExactlyMatchesCapturedBrowserDOM": true,
+        "stdoutBytes": 258,
+        "stdoutSHA256": "057637cea323172a1ce875f02602b16b1e8ab6e2cb5b357379ad8f1e739bf0f9",
+        "productionSourceChanged": false,
+        "fixtureStateChanged": false
+      },
+      "completeA02Acceptance": false,
+      "limits": [
+        "Browser observes one accepted independent Task while Project outcome is still running",
+        "Dashboard retains its clean 3a1d3c0d build; changed controller dependency compiled closure is not rebuilt for 9c2328b6",
+        "Final complete ledger and artifact/root/Project browser correlation remain required"
+      ]
     }
   },
   "retainedComponentSourceReconciliation": {

@@ -8178,3 +8178,32 @@ contains changed controller source and cannot be called identical to `9c2328b6`.
 Record that rebuild requirement separately; avoid build load during this bounded
 runtime observation. [Receipt](evidence/stage-accepted-observation.json) records
 exact Task/Job/Pod timing and inspected build limits.
+
+
+## 2026-10-05 — Fresh accepted Task correlated in the real browser
+
+Same bounded A02 run: both independent Tasks accept by 14:43 UTC; grandchild
+Stage accepts by the 14:46:30 capture. Join Task has no execution intent while
+its containing accepted-Stage prerequisite remains unavailable. Complete root/
+Project acceptance and final ledger are still pending; original observer stays live.
+
+Existing clean `3a1d3c0d` dashboard, Pod UID
+`dc1d0371-d3fe-4ae3-8f54-a9904297e14e`, serves the fresh Project and accepted
+third Task UID `a195ec7a-579b-4fec-9d56-294fdf264e7c` in actual Chrome 154.
+Project roster 10 → grandchild subtree 7 → exact Task 2, no foreign owner rows.
+One-click selection binds executor Job UID `7b84c8db-38e3-4ef3-96d7-21a430f1ec36`
+and Pod UID `da01ee4b-21a8-44f0-974f-a060ed5f4640`. Empty subagent stream is
+truthfully ended; checkout container emits one timestamped line matching direct
+Kubernetes logs exactly (258 bytes). First driver attempt omits timestamps in
+its direct expected log and fails comparison. Inspect the actual screen/DOM and
+`PodLogOptions.Timestamps=true`, retain failed artifacts, then recapture direct
+logs with `--timestamps`. No app code or fixture mutation. Corrected driver exits
+0: exact logs, scope ownership and accounting pass. Browser snapshot reports nine
+settled fixture cents / 180 tokens, zero Unknowns and one live reservation; this
+is a running snapshot, not final accounting. Desktop 1440×960 and 1280×800 show
+six panes; 390×844 gives one-click Agents access with both rows. All screenshots
+visually inspected; no page overflow, runtime exceptions or failed HTTP responses.
+Task-owned Chrome closes and dashboard loopback port-forward stops. Raw artifacts
+remain private. Complete accepted artifacts/root/Project browser correlation and
+candidate dashboard compiled-closure qualification remain outstanding.
+See [receipt](evidence/stage-accepted-observation.json).
