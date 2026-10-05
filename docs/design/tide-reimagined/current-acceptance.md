@@ -47,10 +47,10 @@ Independent historical validations reduce repeated parent/grandchild input reads
 5/17 → 1/1 while retaining fresh authentication and callback rejection.
 Checkpoint `8ed8dfee`: clean Git archive and CLI build **PASS**, zero overlays.
 Canonical manager image build **PASS** (912.473s), config ID `1d0d9341`.
-Dashboard attempt 1 **FAIL: capacity guard** after 54.124s during `npm ci`;
-no source defect established. The unchanged host/VM guards remain in force.
-Trimming unused extents only in the new private build cache and lossless
-private-archive compaction pass; retry preflight **FAIL** before build startup.
+Dashboard attempts 1/2 **FAIL: capacity guards** during npm/SPA builds; one
+retry startup is refused before Docker starts. No source defect established.
+The unchanged guards remain; serialized dashboard attempt 3 **IN PROGRESS**.
+Lossless private artifact compaction and isolated cache trim pass.
 Original images/volumes remain preserved; no application source overlays. Complete fresh runtime/browser
 **NOT RUN**; the isolated installation still uses `2c5eed86`. Prior failures and
 the reversed 8 KiB image-removal probe remain in history.

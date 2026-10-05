@@ -9092,3 +9092,61 @@ Dashboard retry preflight exits 1 **before launching Docker**: host available
 available is 319,221,760 bytes. No second image build has started. The refusal
 is retained separately from the first canceled build, and capacity is reassessed.
 All three protected planning-file hashes remain exact.
+
+
+## 2026-10-05 — Manager binary identity and corrected compaction boundary
+
+Disposable network-disabled manager metadata/Git probes complete and are removed.
+Manager binary SHA256 `810c7bd512ac80fa66d3d1f46a266201b9e2590678b90f6ff9a8ab5c20f6ebc4`,
+78,803,099 bytes, package `github.com/jsquirrelz/tide/cmd/manager`, Go 1.26.4;
+runtime Git 2.47.3. These are build identities; Kind import/rollout remains NOT RUN.
+
+The private-tool compression discovery misses an ancestor symlink: one packet's
+`bin` resolves into repository-generated tools. Four tools undergo byte-preserving
+compression; the fifth copy fails permission checks and is absent. The operation
+stops. All four original tools are then restored with installed ditto's explicit
+no-compression flags; full SHA256, ownership/mode/mtime and original allocation
+all match. An initial restoration helper fails because this Python lacks
+`os.listxattr`, before replacing any original; its own complete disposable copy
+is removed after hash validation. Native ditto restoration exits 0.
+
+All prior 64 TIDE-binary and fourteen source-TAR compression targets are audited
+for resolved containment and remain inside private temporary storage. The corrected
+tool pass requires each resolved candidate to remain inside its private packet
+and excludes open files. No source edit, retained runtime change or acceptance
+claim results from this maintenance.
+
+
+## 2026-10-05 — Second dashboard guard stop; serialize Docker storage work
+
+Corrected private-tool compaction and separate full-hash/containment audit pass
+for nine files, saving 193,736,704 allocated bytes. The fourteen archive and
+64 previous TIDE-binary targets also resolve inside private temporary storage.
+Compaction completes on 475 inactive private observation JSON/JSONL/log/text files,
+saving 1,193,013,248 allocated bytes. Full bytes and metadata are verified before
+each replacement, with open-file exclusion, resolved containment and mtime/size
+checks; a separate all-file audit has not yet run. Two helper syntax failures
+precede any file mutation and are corrected before execution.
+
+Dashboard build attempt 2 actually starts 20:35:16.304 UTC and exits -15 at
+20:38:00.482 UTC, 164.186s, enclosing exit 1. `npm ci` passes; SPA build is
+canceled by the unchanged VM ordinary-space guard. Post-stop observed availability
+is 92,913,664 bytes versus the original 128 MiB minimum; source remains exact.
+A concurrent backup of the new builder image overlaps this interval; ordinary
+VM space recovers to about 316 MB when that image export completes. This supports
+temporary export contention, not a dashboard source defect. Subsequent Docker
+storage operations must be serialized rather than sharing the narrow VM margin.
+
+The new builder-image backup exits 0 in 32.126s at 20:38:14.986 UTC. Archive is
+262,470,144 bytes, SHA256 `487b03fd7e302ff516309389c1ee01613e6532dc86ecadbd355112997ab4d564`.
+Config ID and all six layer diff IDs match the newly added builder image. Both
+new container configs/IDs are retained for reconstruction. The image has not
+been removed or reload-tested; original 272 images/runtime remain untouched.
+No new A02 clock, Project, rollout, full runtime acceptance or economics claim.
+
+Separate full SHA256/containment verification passes for all 475 compressed
+observation files. Serialized dashboard attempt 3 starts 20:39:48.098 UTC,
+with the same 1,800s watchdog and original host/VM guards. No concurrent Docker
+storage mutation is performed. Isolated rollout scripts are prepared with
+current `2c5eed86` prior images and original UID/RV/image/args fences, but are
+not executed; fresh before-rollout captures remain prerequisites.

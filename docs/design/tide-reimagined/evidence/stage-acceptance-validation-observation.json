@@ -347,8 +347,8 @@
     "managerDashboardCLIRequireCandidateBuild": true,
     "productionQualification": false,
     "limits": [
-      "Retained image input identity audit, not five fresh or byte-identical rebuilds",
-      "Candidate source gates remain running; clean committed-source archive and image identities are not yet qualified"
+      "Five retained recipe/copied-input audits PASS, not fresh or byte-identical rebuilds",
+      "Candidate source gates, clean archive, CLI and manager build PASS; dashboard/Kind/runtime/browser qualification incomplete"
     ]
   },
   "candidateSourcePatchSHA256": "0281c525aa661c8db3ee09df273850a376e89069e34662da06a976ba807529b1",
@@ -569,7 +569,7 @@
       "candidateSeconds": 27.83
     }
   },
-  "lastUpdatedAt": "2026-10-05T20:24:08.023383+00:00",
+  "lastUpdatedAt": "2026-10-05T20:41:18.911476+00:00",
   "candidateBuildPreparation": {
     "source": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
@@ -624,7 +624,7 @@
       "GOWORK": "off",
       "binarySHA256": "0554dee1e5e894f622753b3a83c6075db1429a8e2c544b19de5db81cc6a993af"
     },
-    "qualification": "Clean archive/CLI/manager image PASS; dashboard attempt1 guard FAIL, retry preflight guard FAIL before build; fresh runtime/browser NOT RUN",
+    "qualification": "Archive/CLI/manager PASS; dashboard two build attempts FAIL capacity guards, one retry startup refused; serialize future Docker storage operations; no Kind/runtime/browser acceptance",
     "manager": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
       "sourceArchiveSHA256": "617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965",
@@ -683,6 +683,57 @@
       "hostRunningGuardBytes": 1310720000,
       "sourceExact": true,
       "recordedAt": "2026-10-05T20:23:50.069543+00:00"
+    },
+    "managerIdentity": {
+      "recordedAt": "2026-10-05T20:27:21.600007+00:00",
+      "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+      "configImageID": "sha256:1d0d934159de8ec29d4de5c9a3ba03eb5e8ccf1360675b037144b9509397877b",
+      "runtimeLayers": [
+        "sha256:7211d01aba8fa2e9eb71ad34395cd313df5fc51a6b69b92d2dfad32cc37759cb",
+        "sha256:792192bd7e8287b2f996140964ca45c9bc2b7de3f599b6c396143358d66490bf",
+        "sha256:1f72afe00468e4179a06e15554d211c421c672773566e803e6587d178c16b776"
+      ],
+      "imageBytes": 99332643,
+      "binaryBytes": 78803099,
+      "binarySHA256": "810c7bd512ac80fa66d3d1f46a266201b9e2590678b90f6ff9a8ab5c20f6ebc4",
+      "toolchain": "go1.26.4",
+      "modulePath": "github.com/jsquirrelz/tide/cmd/manager",
+      "runtimeGitVersion": "git version 2.47.3",
+      "sourceArchiveSHA256": "617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965",
+      "sourceOverlayCount": 0,
+      "metadataContainerRemoved": true,
+      "runtimeProbeContainerRemoved": true,
+      "KindLoad": "NOT RUN"
+    },
+    "dashboardAttempt2": {
+      "results": [
+        {
+          "role": "dashboard",
+          "exit": -15,
+          "elapsedSeconds": 164.1864636624232,
+          "startedAt": "2026-10-05T20:35:16.303898+00:00",
+          "finishedAt": "2026-10-05T20:38:00.482152+00:00",
+          "stopReason": "Docker VM ordinary free-space guard reached",
+          "sourceExact": true,
+          "postCapacity": {
+            "hostAvailableBytes": 5975281664,
+            "dockerVMOrdinaryAvailableBytes": 92913664,
+            "cacheFileAllocatedBytes": 4217180160
+          }
+        }
+      ],
+      "terminal": true,
+      "exit": 1,
+      "logSHA256": "371e4126c4b769cc6690ac92576d9080c0bbac2028f0814b4fbe3531076071f6",
+      "qualification": "FAIL VM free-space guard during SPA build, no source failure established"
+    },
+    "dashboardAttempt3": {
+      "status": "IN PROGRESS",
+      "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+      "startedAt": "2026-10-05T20:39:48.097753+00:00",
+      "timeoutSeconds": 1800,
+      "DockerStorageOperationsSerialized": true,
+      "guardsUnchanged": true
     }
   },
   "buildCapacityProbe": {
@@ -924,6 +975,90 @@
       "allocatedBytesSaved": 1028726784,
       "scope": "14 inactive retained private source TAR files; paths/full bytes/ownership/mode/mtime preserved",
       "hostFreeSpaceIndependent": true
+    },
+    "toolCompactionScopeCorrection": {
+      "failure": "Private packet bin ancestor symlink escaped into generated repository tools; operation stopped on fifth tool permission failure",
+      "originalCompactionExit": 1,
+      "restoration": {
+        "result": "PASS",
+        "tools": [
+          {
+            "path": "/Users/justinsearles/Projects/tide/bin/controller-gen-v0.20.1",
+            "sha256": "d4e0fa5f938e9290fb00bf600bc818018eb745ff2ccb42a2359638813985513b",
+            "allBytesMetadataExact": true,
+            "uncompressedRestored": true,
+            "allocatedBytes": 35758080,
+            "originalAllocatedBytes": 35758080
+          },
+          {
+            "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+            "sha256": "35a9f39f8eb9515de0d4c7f371242a2a55ce656430ecf1efa4e0528c13fcfc1e",
+            "allBytesMetadataExact": true,
+            "uncompressedRestored": true,
+            "allocatedBytes": 46739456,
+            "originalAllocatedBytes": 46739456
+          },
+          {
+            "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint-v2.11.4",
+            "sha256": "46b5036696375421bb45c5c05d89d19479ad8f253e6243e21cdcb281e90fd1d6",
+            "allBytesMetadataExact": true,
+            "uncompressedRestored": true,
+            "allocatedBytes": 65409024,
+            "originalAllocatedBytes": 65409024
+          },
+          {
+            "path": "/Users/justinsearles/Projects/tide/bin/helmify-v0.4.17",
+            "sha256": "b4dff8c1c7ffef35aa10a0d99c239d19f6d6713dba804eaebdb07ba0f7264bec",
+            "allBytesMetadataExact": true,
+            "uncompressedRestored": true,
+            "allocatedBytes": 26304512,
+            "originalAllocatedBytes": 26304512
+          }
+        ],
+        "scopeError": "Private packet bin ancestor linked to repository; four byte-preserving compressions restored; failed fifth copy absent"
+      },
+      "priorCompactionPathsChecked": {
+        "generatedTIDEBinaries": 64,
+        "sourceArchives": 14,
+        "allResolvedPathsInsidePrivateTmp": true
+      },
+      "correctedRule": "Resolve every candidate path and require containment inside its private packet before mutation"
+    },
+    "correctedPrivateToolCompaction": {
+      "files": 9,
+      "allBytesExact": true,
+      "allResolvedInsidePrivateTmp": true,
+      "allocatedBytesSaved": 193736704
+    },
+    "privateObservationCompaction": {
+      "files": 475,
+      "allocatedBytesSaved": 1193013248,
+      "bytesMetadataVerifiedBeforeReplacement": true,
+      "scope": "Inactive retained private observation JSON/JSONL/log/text files only; full contents/paths/ownership/mode/mtime retained; no working tree or runtime image/volume changes",
+      "independentAllFileVerification": {
+        "files": 475,
+        "allBytesExact": true,
+        "allResolvedInsidePrivateTmp": true,
+        "allocatedBytesSaved": 1193013248
+      }
+    },
+    "privateBuilderImageBackup": {
+      "result": "PASS archive/config/all layer integrity",
+      "recordedAt": "2026-10-05T20:38:14.986492+00:00",
+      "imageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+      "archiveBytes": 262470144,
+      "archiveSHA256": "487b03fd7e302ff516309389c1ee01613e6532dc86ecadbd355112997ab4d564",
+      "runtimeLayersExact": true,
+      "sourceBuilderContainerIDs": [
+        "c68d5a7126e5ec13fc0afc03a74f5740f70c7dd431cc118e90d76f33115bc737",
+        "41b9a790395520a8ae653348d735875be9f0abbe553cbe0e65738bfc6ab442ff"
+      ],
+      "commandExit": 0,
+      "elapsedSeconds": 32.12645872030407,
+      "imageRemoved": false,
+      "reload": "NOT RUN",
+      "original272ImagesUntouched": true,
+      "scope": "Only newly added private builder image; container configs and host caches retained for exact reconstruction"
     }
   }
 }
