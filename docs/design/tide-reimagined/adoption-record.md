@@ -9371,3 +9371,55 @@ besides exact roster/log/accounting and actual screenshots. These procedures
 are prepared, not executed. Complete A02 remains FAIL regardless of any later
 acceptance progress in this run; the real coding workflow still follows a
 passing concurrent milestone.
+
+## 2026-10-05 — Fresh concurrent acceptance terminal FAIL; native ledger reconciled
+
+The original `8ed8dfee` observer exits 1 after 1,942.071s, before its unchanged
+2,400-second capture bound, when the first containing Stage settles Unknown.
+The measured 24-second executor gap remains FAIL. Two Tasks and their grandchild
+Stage reach accepted completion. The first containing Stage does not; the join
+remains held with no executor intent, reservation or Job. The second Stage,
+root Stage and Project remain unaccepted. No clocks, caps, delays, source or
+manager arguments change, and no failed run is restarted.
+
+First Stage attempt `tide-stage-outcome-1e31d82178fb950a5a0fcf294e3f5a16f996041f`
+requests at 22:21:36 UTC, dispatches at 22:23:32 and binds suspended Job
+`164961e5-5d6e-46c6-a6d6-86a41da3961d` at 22:23:58. It never activates or
+creates a Pod. Activation is held because the remaining verification duration
+cannot contain the original worker and Job grace. The original five-minute
+activation deadline is 22:28:32; Unknown records FinishedAt 22:29:50. This is
+activation expiry, not exhaustion of the entire 12-minute verification loop.
+
+Read-only native export exits 0: 501,760 bytes / 51 references, SHA256
+`e1d9007eb23f00d1fc8c872091da31c7a6fe1bb38c3c8e164324f25877e30b81`.
+Before/export/after references match exactly. Native archive/API reconciliation
+passes its scoped comparison: 11 unique settlements, 10 paid fixture cents
+plus 10 conservative Unknown cents, 200 tokens and three native acceptances.
+No Project pending usage, active owned Pods or unsettled execution reservations
+remain. One earlier check receipt matches its retained historical API capture.
+Actual provider usage for the never-activated Unknown outcome is unproven.
+
+The exact clean-source production acceptance harness independently reruns all
+eight scopes against live API and fenced native evidence: exit 1 in 18.827s,
+three accepted scopes and five rejected scopes. References remain unchanged.
+Post-observer diagnostics do not turn this failed run into current acceptance.
+Complete browser correlation is NOT RUN because its acceptance prerequisite
+failed; the representative real coding workflow also remains NOT RUN.
+
+After the observer is terminal, a 15-second loopback-only CPU profile captures
+the exact Ready manager Pod (same UID/image, restart count zero): exit 0 in
+17.207s, 131,045 bytes, SHA256
+`790fffc538088ecfef07ea4f1e1adc18081eefc313b8f51aae5c1cfcdee6c173`,
+29.73s total CPU samples. Cumulative paths include Task check-input artifact
+reads (19.11%), Task check-input reconstruction (16.18%), canonical JSON
+(16.65%) and duplicate-key validation (14.43%). A small read-only native export
+runs concurrently. This shared-node profile directs the next regression;
+it is not an isolated benchmark or a deployed latency improvement.
+
+All nine source gates and canonical manager/dashboard builds on `8ed8dfee`
+remain scoped PASS with zero development overlays. Complete concurrent runtime
+and acceptance remain FAIL. The next correction must demonstrate a regression,
+preserve fresh authority fences, pass affected gates, and qualify a fresh
+original fixture from a new canonical repository build. Full A01–A19,
+F-93/default-parallel etcd, adoption and release remain open.
+[evidence](evidence/stage-acceptance-validation-observation.json)

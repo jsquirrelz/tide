@@ -569,7 +569,7 @@
       "candidateSeconds": 27.83
     }
   },
-  "lastUpdatedAt": "2026-10-05T22:16:45.417648+00:00",
+  "lastUpdatedAt": "2026-10-05T22:40:18.181547+00:00",
   "candidateBuildPreparation": {
     "source": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
@@ -1588,7 +1588,7 @@
       "logSHA256": "a15f036ddf2dd52fcd9a754016ce12e9fbaa716b31aa3500366ef3f898782936"
     },
     "freshA02": {
-      "result": "FAIL executor overlap; original acceptance observer still IN PROGRESS",
+      "result": "FAIL executor overlap and complete acceptance; original observer terminal exit 1",
       "projectIdentity": {
         "name": "repository-a02-stage-observation-1791237413",
         "uid": "7e9638d0-6072-458e-8515-f47b5b55a893",
@@ -1693,15 +1693,168 @@
         "goVersion": "go version go1.26.3 darwin/amd64",
         "elapsedSeconds": null,
         "elapsedLimit": "Build terminal exit captured; elapsed timer not instrumented",
-        "authorityExecution": "NOT RUN; original bounded observer terminal and export required",
+        "authorityExecution": "Executed after original failed observer: exit 1, three accepted scopes and five rejected scopes",
         "productionSourceEdits": false
       },
       "preparedAcceptanceChecks": {
-        "nativeAudit": "Compiled against exact clean source; not executed",
-        "browser": "Prepared all eight scope conditions and accepted artifact correlation; not executed",
-        "joinTiming": "UID-derived original fixture analysis; not executed",
-        "accounting": "Requires all current acceptances, unique paid settlements, exact tokens/cost, no Unknown/pending/unsettled reservation/active owned Pod"
+        "nativeAudit": "Executed terminal exit 1: three accepted scopes, five rejected scopes",
+        "browser": "NOT RUN: complete acceptance prerequisite failed",
+        "joinTiming": "Executed original captures; no join intent or Job; three of four prerequisites accepted",
+        "accounting": "Scoped 11-settlement reconciliation PASS; one Unknown excludes complete acceptance"
+      },
+      "observerTerminal": {
+        "exit": 1,
+        "childExit": 1,
+        "stopReason": null,
+        "startedAt": "2026-10-05T21:58:07.874262+00:00",
+        "finishedAt": "2026-10-05T22:30:30.039445+00:00",
+        "elapsedSeconds": 1942.0713437860832,
+        "logSHA256": "1f8f8549464a60ee7b27e9642d1cce177f1c0e3f6bac4f26c8c85409e4df66ca",
+        "nativeProjectAcceptanceObserved": false,
+        "completeA02Acceptance": false,
+        "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+      },
+      "nativeExport": {
+        "exit": 0,
+        "archiveSHA256": "e1d9007eb23f00d1fc8c872091da31c7a6fe1bb38c3c8e164324f25877e30b81",
+        "archiveBytes": 501760,
+        "beforeAfterReferenceContentExact": true,
+        "exportMatchesFencedReferenceContent": true,
+        "referenceFileCount": 51,
+        "apiObservedAt": "2026-10-05T22:31:39.683844+00:00"
+      },
+      "nativeLedger": {
+        "recordedAt": "2026-10-05T22:32:43.847584+00:00",
+        "result": "PASS scoped retained native archive reconciliation against terminal and historical original API captures",
+        "captureObservedAt": "2026-10-05T22:31:39.683844+00:00",
+        "lastObserverAt": "2026-10-05T22:30:29.260284+00:00",
+        "historicalExecutionMatches": 1,
+        "captureSHA256": "fabbf1043a05c63c0e93d92f5e9b2aac6b50ae0a58c0417cb48a80c4500a4861",
+        "settledAttemptCount": 11,
+        "settledFixtureCostCents": 20,
+        "tokens": 200,
+        "unknownSettlementCount": 1,
+        "paidAttemptCount": 10,
+        "paidFixtureCostCents": 10,
+        "conservativeUnknownCostCents": 10,
+        "nativeCurrentAuthorityValidatorRerun": false,
+        "projectPendingUsageAbsent": true,
+        "noActiveOwnedPods": true,
+        "noUnsettledExecutionReservations": true,
+        "joinRootProjectAccepted": false,
+        "completeA02Acceptance": false,
+        "limits": [
+          "Export is after original bounded observer; native records are matched against export-time API and retained original historical API captures",
+          "Current-authority Go acceptance validators are not independently rerun by this archive comparison",
+          "One Unknown charge conservatively covers an original bound but never-activated suspended Stage outcome; actual provider usage is not proven",
+          "Fixture charges exclude infrastructure and human work; no real coding ROI claim"
+        ],
+        "acceptedScopeCount": 3
+      },
+      "nativeAuthorityAudit": {
+        "startedAt": "2026-10-05T22:32:44.927790+00:00",
+        "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+        "projectUID": "7e9638d0-6072-458e-8515-f47b5b55a893",
+        "goContextBoundSeconds": 180,
+        "runnerBoundSeconds": 240,
+        "backendMutationCalls": 0,
+        "originalObserverExit": 1,
+        "auditScope": "post-observer current native/API diagnostic; original failed run is not accepted",
+        "completeA02Acceptance": false,
+        "exit": 1,
+        "finishedAt": "2026-10-05T22:33:03.754995+00:00",
+        "elapsedSeconds": 18.82678147777915,
+        "liveRefsEqualBeforeExportAndAfterAudit": true,
+        "referenceSHA256": "204c67bd477be44a89e78dcdfabd9b5ec2d6dea5b790b850e2b34bace76390a5",
+        "logSHA256": "fd3f4be9cadf22dcf0f21b924bb288151e7ee898681d23af46e897f22a16ddc0",
+        "acceptedScopes": [
+          "first Task",
+          "third Task",
+          "grandchild Stage"
+        ],
+        "unacceptedScopes": [
+          "join Task",
+          "first Stage",
+          "second Stage",
+          "root Stage",
+          "Project"
+        ]
+      },
+      "joinAdmission": {
+        "recordedAt": "2026-10-05T22:38:07.481382+00:00",
+        "lastObservedAt": "2026-10-05T22:30:29.260284+00:00",
+        "projectUID": "7e9638d0-6072-458e-8515-f47b5b55a893",
+        "requiredAcceptedScopes": {
+          "a5f4cade-3656-446a-9dff-3537dc42ad17": {
+            "conditionTime": "2026-10-05T22:13:27Z",
+            "firstObservedAt": "2026-10-05T22:13:29.337629+00:00",
+            "captureSHA256": "ccaa7e5f4801eed1780c64ac0260bc29d5ca474ccf16581c2504a90045e225fc"
+          },
+          "993c5ef2-d75d-4674-8153-7d125afc71ee": {
+            "conditionTime": "2026-10-05T22:16:23Z",
+            "firstObservedAt": "2026-10-05T22:16:25.433654+00:00",
+            "captureSHA256": "9b9a8021e60e833bc21a8c29928be0523b3fd5c4ea24bf02769a3f2e4b1583e9"
+          },
+          "6bf2913b-dc12-49f1-97ca-dc584c3d0bdf": {
+            "conditionTime": "2026-10-05T22:21:17Z",
+            "firstObservedAt": "2026-10-05T22:21:20.967308+00:00",
+            "captureSHA256": "cfd48892928f7e5f89e1b89434a1f5a6b6c38fc9bcc7366392a21f89ea681767"
+          }
+        },
+        "joinIntent": null,
+        "joinJobUIDs": {},
+        "prematureIntentObservations": [],
+        "joinAdmissionAfterAllAccepted": false,
+        "completeA02Acceptance": false
+      },
+      "activationExpiry": {
+        "stageUID": "a20eb1b7-f1ea-4bc3-9565-c3aad5f541e9",
+        "attemptID": "tide-stage-outcome-1e31d82178fb950a5a0fcf294e3f5a16f996041f",
+        "jobUID": "164961e5-5d6e-46c6-a6d6-86a41da3961d",
+        "requestedAt": "2026-10-05T22:21:36Z",
+        "dispatchStartedAt": "2026-10-05T22:23:32Z",
+        "boundJobCreatedAt": "2026-10-05T22:23:58Z",
+        "originalActivationWindowSeconds": 300,
+        "activationDeadline": "2026-10-05T22:28:32Z",
+        "settledUnknownFinishedAt": "2026-10-05T22:29:50Z",
+        "workerActivated": false,
+        "podCreated": false,
+        "activeDeadlineSeconds": 540,
+        "holdReason": "verification loop remaining duration cannot contain original worker and Job grace",
+        "clockOrCapExtended": false
       }
+    },
+    "postObserverCPUProfile": {
+      "startedAt": "2026-10-05T22:31:31.762020+00:00",
+      "finishedAt": "2026-10-05T22:31:47.315778+00:00",
+      "elapsedSeconds": 17.207430792972445,
+      "requestedProfileSeconds": 15,
+      "profileBytes": 131045,
+      "profileSHA256": "790fffc538088ecfef07ea4f1e1adc18081eefc313b8f51aae5c1cfcdee6c173",
+      "managerPod": {
+        "name": "stage-manager-db99dc654-sf5c5",
+        "uid": "aa0fddae-15c8-49ca-add8-2544acb20d30",
+        "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:addbf53589b8a75f00e12ff638481c8e6d69ab70d957704f772028ca1fd5cc9f",
+        "restartCount": 0,
+        "ready": true
+      },
+      "podFencedBeforeAndAfter": true,
+      "loopbackOnly": true,
+      "productionDeployment": false,
+      "profilePrivate": true,
+      "concurrentAcceptanceClaim": false,
+      "limitations": [
+        "Profile is diagnostic on a shared node, not an isolated comparative throughput benchmark",
+        "Original bounded observer terminal must be recorded separately; late cleanup/work is not original-bound acceptance"
+      ],
+      "totalCPUSampleSeconds": 29.73,
+      "hotPathsCumulativePercent": {
+        "ReadTaskCheckInputArtifact": 19.11,
+        "NewTaskCheckInput": 16.18,
+        "canonicalJSON": 16.65,
+        "RejectDuplicateJSONKeys": 14.43
+      },
+      "concurrentReadonlyExport": true
     }
   }
 }
