@@ -8316,3 +8316,49 @@ dashboard builds, isolated rollout/preservation and fresh complete A02 acceptanc
 remain pending. Original failed fixture clocks/caps/results are unchanged.
 [Source/build receipt](evidence/stage-accepted-stage-observation.json) and
 [current acceptance](current-acceptance.md) retain qualification limits.
+
+
+## 2026-10-05 — Same-checkpoint manager/dashboard/CLI qualify and preserve current state; fresh A02 starts
+
+Clean checkpoint `2c5eed86` manager build exits 0 in 400.654s, dashboard in
+53.440s and CLI in 114.894s. Source archive and all 1,656 qualified working
+inputs remain exact; zero overlays. Dashboard Go backend compiles current
+controller changes; matching unchanged frontend steps reuse BuildKit outputs.
+No new frontend test execution is claimed. CLI first sandbox attempt fails
+before compilation on existing compiler-cache access; retained separately,
+same-source build with cache access passes. No source workaround is introduced.
+
+Disk reaches zero availability during compilation. Five disposable compiler
+outputs and eleven obsolete source-copy caches are selected by exact verified
+unshared/reclaimable IDs. Source-cache cleanup does not immediately restore
+visible headroom. A proposed npm installation-cache cleanup stops at its guard
+before mutation; that cache is retained. After both builds finish, completed
+manager output and the completed Go compiler cache are reclaimed. All original
+174 image IDs, three containers and 13 volumes remain preserved, along with
+both new images; no Docker engine restart. Disk before import is 984,704 KiB.
+
+Kind imports pass (manager 25.040s, dashboard 14.930s), with built image config
+digests matching CRI and pinned manifest references. Manager rollout 4.286s
+and dashboard rollout 13.443s both exit 0. Only image/source annotations change;
+namespace read-only dashboard settings and existing loopback profile argument
+remain exact. New Pods are ready, zero restarts. Full current preservation
+passes: 115 non-Pod UIDs/configurations, 59 non-runtime Pod UIDs, 46 original
+financial/execution objects, 29 repositories / 889 refs (765 native),
+catalog SHA256 `532ec80fe259e1b31b0e38784c6863181a625e8334ec9d0fb110f7b99fe77c18`.
+All 19 prior accepted conditions, original budgets/executions/specs/Job UIDs
+stay exact for 61.149s / 10 captures (observer exit 0 in 62.514s). The previous
+failed A02 does not become qualified by this stability observation.
+
+Fresh real CLI apply exits 0 in 4.438s.
+Project `repository-a02-stage-observation-1791215569`, UID `feea40fc-a2dd-4cec-a6ed-66ed710ffa8c`, created
+2026-10-05T15:52:53Z, is independent of every prior failed fixture. Same
+fixture template SHA256 `e6c40b7804e79e07ed2b15438c8611e55586885fe1077cc5d0fc66d6a20536a7`,
+12m/20-cent verification cap, max repairs zero, 200-cent Project cap, executor
+limit two and 12s inference delay remain unchanged. Original 40-minute observer
+is IN PROGRESS. Positive real executor overlap, every branch/join/root/Project
+current native acceptance, complete settlement/artifact audit and actual browser
+correlation remain exit criteria. Representative real coding workflow remains
+NOT RUN, following that complete milestone.
+[Build/preservation receipt](evidence/stage-accepted-stage-observation.json),
+[fresh runtime receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
+and [current matrix](current-acceptance.md) record current scope and exclusions.

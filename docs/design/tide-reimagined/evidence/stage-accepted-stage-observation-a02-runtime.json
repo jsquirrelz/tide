@@ -1,0 +1,59 @@
+{
+  "recordedAt": "2026-10-05T15:54:08.202297+00:00",
+  "result": "IN PROGRESS original bounded fresh A02 observer",
+  "sourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
+  "project": {
+    "name": "repository-a02-stage-observation-1791215569",
+    "uid": "feea40fc-a2dd-4cec-a6ed-66ed710ffa8c",
+    "namespace": "stage-qualified-014c27b3",
+    "createdAt": "2026-10-05T15:52:53Z",
+    "resourceVersion": "1893495",
+    "sourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a"
+  },
+  "cliApply": {
+    "command": [
+      "/tmp/tide-stage-accepted-stage-observation-20261005/tide",
+      "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+      "--context=kind-tide-stage-check-20261001",
+      "-n",
+      "stage-qualified-014c27b3",
+      "apply",
+      "-f",
+      "/tmp/tide-stage-accepted-stage-observation-20261005/a02-parallel/project.json"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-05T15:52:49.570864+00:00",
+    "finishedAt": "2026-10-05T15:52:54.008434+00:00",
+    "elapsedSeconds": 4.4375500893220305,
+    "sourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
+    "developmentOverlayCount": 0,
+    "managerUIDPatchPerformed": false,
+    "fixtureSpecUnchanged": true,
+    "inferenceFixtureUID": "c7a3d230-a612-4948-abbd-c73ac3f85334",
+    "inferenceFixtureSHA256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4"
+  },
+  "fixtureTemplateSHA256": "e6c40b7804e79e07ed2b15438c8611e55586885fe1077cc5d0fc66d6a20536a7",
+  "originalBoundSeconds": 2400,
+  "capsUnchanged": {
+    "verifierMaxDuration": "12m",
+    "verifierBudgetFixtureCents": 20,
+    "maxRepairs": 0,
+    "projectCapFixtureCents": 200,
+    "workerConcurrency": 2,
+    "inferenceDelaySeconds": 12
+  },
+  "freshIndependentProject": true,
+  "originalFailedFixturesNotRestarted": true,
+  "managerAndDashboardBuildReceipt": "stage-accepted-stage-observation.json",
+  "runtimePreservation": "29 repositories / 889 refs / 765 native refs exact; 46 financial/execution objects exact; all 19 original accepted conditions stable 61.149s",
+  "qualification": {
+    "actualPositiveExecutorOverlap": "NOT YET OBSERVED",
+    "completeEveryBranchJoinRootProjectAcceptance": "NOT YET OBSERVED",
+    "nativeSettlementsAndArtifacts": "NOT YET RECONCILED",
+    "completeLiveBrowserCorrelation": "NOT RUN",
+    "representativeRealCodingWorkflow": "NOT RUN; follows complete concurrency milestone",
+    "productionQualified": false
+  },
+  "privatePacket": "/tmp/tide-stage-accepted-stage-observation-20261005/a02-parallel",
+  "priorOriginalBoundFailure": "stage-accepted-observation-a02-runtime.json"
+}
